@@ -20,11 +20,16 @@
 import type { Sprint } from "@/lib/stores/workspace-types";
 import { lastChange, type Changepoint } from "@/lib/analytics/changepoint";
 import { enoughData } from "@/lib/analytics/min-sample";
-import { comparableDays, usualSprintDays, type CeremonyCadence } from "@/lib/sprints/cadence";
-import type { WorkingCalendar } from "@/lib/sprints/calendar";
+import { DEFAULT_CADENCE, comparableDays, type CeremonyCadence } from "@/lib/sprints/cadence";
 import { velocity, type Velocity } from "@/lib/sprints/metrics";
-import { pointsAtLength, startAfter } from "@/lib/sprints/next-sprint";
+import {
+  comingSprint,
+  pointsAtLength,
+  startAfter,
+  teamSprintDays,
+} from "@/lib/sprints/next-sprint";
 import { hasSyntheticDates, todayIso } from "@/lib/sprints/series";
+import { selectActiveSprint } from "@/lib/stores/sprint-selectors";
 import type { Validation } from "@/lib/utils/form";
 
 export type VelocitySource = "manual" | "sprints";
@@ -113,6 +118,8 @@ export interface ReplayedSprints {
   onFile: number;
   /** Set when lengths differ: the plan's working days, and the sprints' shortest and longest. */
   at: { days: number; shortest: number; longest: number } | null;
+  /** With `at`: the working days each one ran, which is how often a run draws it. */
+  weights?: number[];
   /** The pace changed among them, or they're the ones since it did; null otherwise. */
   change: PaceChange | null;
 }
@@ -125,6 +132,8 @@ export const canReplaySince = (change: PaceChange | null): boolean =>
  * The latest `window` finished sprints. Sprints of other lengths than the
  * plan's (`cadence.sprintLengthDays`) are put on its length by their points
  * per working day, as Velocity does: 15 points in one week are 30 in two.
+ * The plan's working days are the team's own (`teamSprintDays`): a team that
+ * runs Monday to Thursday has 4 in a week, not the calendar's 5.
  */
 export function replayedSprints(
   sprints: readonly Sprint[],
@@ -139,7 +148,7 @@ export function replayedSprints(
     cadence
   );
   const ran = all.points.map((points, i) => ({ points, days: past[i]?.full ?? null }));
-  const days = usualSprintDays(cadence);
+  const days = teamSprintDays(sprints, cadence);
 
   // At one length first: a run of short sprints isn't a slower pace.
   const found = lastChange(pointsAtLength(ran, days).points);
@@ -154,12 +163,13 @@ export function replayedSprints(
   const last = window === "change" ? DEFAULT_SPRINT_WINDOW : window;
   const count = since ?? (last === "all" ? n : Math.min(last, n));
 
-  const { points, at } = pointsAtLength(ran.slice(n - count), days);
+  const { points, weights, at } = pointsAtLength(ran.slice(n - count), days);
   return {
     points,
     sprintIds: all.sprintIds.slice(n - count),
     onFile: n,
     at,
+    ...(weights ? { weights } : {}),
     change: change && (since !== undefined || change.since < count) ? change : null,
   };
 }
@@ -181,21 +191,27 @@ function typedSprints(values: readonly number[]): Sprint[] {
 /**
  * The headline velocity: the shared definition over the sprints, or the typed
  * list (oldest first). When the forecast counts its sprints at the plan's
- * length (`replayed.at`), so does this: a team that moved to one-week sprints
- * read "15 points per sprint" beside a date that runs on 30.
+ * length (`replayed.at`), so does this, by the points and the working days of
+ * the last three together, as every other page's next sprint: 14 points in a
+ * three-day sprint after 32 and 30 in ten days each are 33 a sprint. Averaged
+ * one by one they were 36.2, beside a 33 on Velocity.
  */
 export function headlineVelocity(
   source: VelocitySource,
   sprints: readonly Sprint[],
   typed: readonly number[],
-  replayed?: Pick<ReplayedSprints, "points" | "at">
+  replayed?: Pick<ReplayedSprints, "points" | "at" | "weights">
 ): Velocity {
   if (source !== "sprints") return velocity(typedSprints(typed));
   const last = velocity(sprints);
-  if (!replayed?.at || last.count === 0) return last;
-  const points = replayed.points.slice(-last.count);
-  const total = points.reduce((a, b) => a + b, 0);
-  return { ...last, points, average: Math.round((total / points.length) * 10) / 10 };
+  if (!replayed?.at || !replayed.weights || last.count === 0) return last;
+  const sum = (values: readonly number[]) => values.reduce((a, b) => a + b, 0);
+  const perDay = sum(last.points) / sum(replayed.weights.slice(-last.count));
+  return {
+    ...last,
+    points: replayed.points.slice(-last.count),
+    average: Math.round(perDay * replayed.at.days * 10) / 10,
+  };
 }
 
 /** The source in use: the user's choice, else typed numbers if there are any, else the sprints. */
@@ -215,39 +231,59 @@ export function resolveVelocitySource(config: {
 export interface PlanStart {
   date: string;
   from: "user" | "sprint" | "today";
+  /** "sprint": the name of the one it starts with, once that is created. */
+  with?: string;
+  /** "sprint", with none created yet: the running one it comes after. */
+  after?: { name: string; endDate: string };
   /** The start the user typed, once it has passed: the date is the default one. */
   expired?: string;
 }
 
 /**
- * The start date to plan from: the one the user set, else the first day
- * after the running sprint, else today.
+ * The start date to plan from: the one the user set, else the first day of
+ * the sprint that comes next (next-sprint's `comingSprint`, the one the rest
+ * of the app forecasts), else today when that has gone by.
  *
- * A start set weeks ago isn't one any more. It gave dates counted from then
- * for the points left now: 80 points left, a start three weeks back, and a
- * commit date three weeks too early. It passes when it falls before the
- * running sprint began, or before today with none running. A sprint that
- * ended and was never closed isn't running: a start inside it has passed, and
- * the default is never in the past either.
+ * A start that has gone by isn't one any more. What the team has done since
+ * is off the backlog already, so the dates counted those days twice: with a
+ * start on the first day of the running sprint a release was "very likely"
+ * on its last day, and "very unlikely" the morning after. Only a number
+ * typed for the scope (`typedScope`) stands as it was, so with one a start
+ * inside the running sprint holds until that sprint is over.
  */
 export function effectiveStartDate(
   configured: string | undefined,
-  activeSprint: Sprint | undefined,
-  today: string = todayIso(),
-  calendar?: WorkingCalendar
+  sprints: readonly Sprint[],
+  {
+    cadence = DEFAULT_CADENCE,
+    today = todayIso(),
+    typedScope = false,
+  }: { cadence?: CeremonyCadence; today?: string; typedScope?: boolean } = {}
 ): PlanStart {
-  const running = activeSprint && !hasSyntheticDates(activeSprint) ? activeSprint : undefined;
+  const active = selectActiveSprint({ sprints });
+  const running =
+    active && !hasSyntheticDates(active) && active.endDate.slice(0, 10) >= today
+      ? active
+      : undefined;
   const typed = configured && /^\d{4}-\d{2}-\d{2}$/.test(configured) ? configured : undefined;
-  const began =
-    running && running.endDate.slice(0, 10) >= today ? running.startDate.slice(0, 10) : undefined;
-  const since = began && began < today ? began : today;
-  if (typed && typed >= since) return { date: typed, from: "user" };
-  const next = running ? startAfter(running, calendar) : null;
+  const began = typedScope && running ? running.startDate.slice(0, 10) : today;
+  if (typed && (typed >= today || typed >= began)) return { date: typed, from: "user" };
+  const expired = typed ? { expired: typed } : {};
+  const next = comingSprint(sprints, cadence, today);
+  const date = next.startDate.slice(0, 10);
+  // With no sprint to go by, the one that comes next would start today.
+  if (date < today || (date === today && !next.sprint && !running)) {
+    return { date: today, from: "today", ...expired };
+  }
   return {
-    ...(next && next >= today
-      ? { date: next, from: "sprint" as const }
-      : { date: today, from: "today" as const }),
-    ...(typed ? { expired: typed } : {}),
+    date,
+    from: "sprint",
+    ...(next.sprint
+      ? { with: next.sprint.name }
+      : running
+        ? { after: { name: running.name, endDate: running.endDate.slice(0, 10) } }
+        : {}),
+    ...expired,
   };
 }
 

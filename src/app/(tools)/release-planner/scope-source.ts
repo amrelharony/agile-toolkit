@@ -17,10 +17,17 @@
  * however big they turn out to be, and the page says so.
  */
 
-import { STORY_MAP_ID, type Sprint, type Story, type StoryMap } from "@/lib/stores/workspace-types";
+import {
+  STORY_MAP_ID,
+  type Sprint,
+  type Story,
+  type StoryMap,
+  type StoryMapCard,
+} from "@/lib/stores/workspace-types";
+import { plural } from "@/lib/charts/chart-text";
 import { findLink } from "@/lib/handoffs/links";
 import { estimatePoints, sliceCards, sliceTotals } from "@/lib/story-map/points";
-import { isExampleId } from "@/components/tool-frame/example-data";
+import { isExampleId } from "@/lib/utils/example-id";
 import { buildExampleSlices, buildExampleSteps } from "@/app/(tools)/story-mapper/example";
 
 export type ScopeSource = "backlog" | "slice" | "typed";
@@ -110,6 +117,11 @@ export interface SliceScope {
    */
   done?: { points: number; cards: number };
   skipped?: number;
+  /**
+   * The cards counted at their backlog story's points and not at their own
+   * estimate, and what that adds to the map's total. Absent when none is.
+   */
+  resized?: { cards: number; points: number };
 }
 
 /**
@@ -144,6 +156,19 @@ export function storyMapSlices(map: StoryMap | undefined): SliceScope[] {
 }
 
 /**
+ * The size a card was given on the map since its story took the old one
+ * (Planning Poker, opened from the card, saves the agreed size there): the
+ * story still has what it was sent. Undefined once the story was sized again
+ * itself, or the user kept the two separate: then the story's own counts.
+ */
+function newerOnMap(card: StoryMapCard, story: Story): number | undefined {
+  const link = findLink(card.sentTo, "backlog-story");
+  const points = estimatePoints(card.estimate);
+  if (!link?.sent || !points || points === link.sent.points) return undefined;
+  return story.points === link.sent.points && link.seen?.points !== points ? points : undefined;
+}
+
+/**
  * What is left of each slice. A card sent to the backlog follows its story:
  * a done one is finished, and one in the sprint the forecast starts after is
  * that sprint's own work, as in `backlogScope`. A card never sent, or whose
@@ -152,7 +177,8 @@ export function storyMapSlices(map: StoryMap | undefined): SliceScope[] {
  *
  * Its size follows the story too, once that has points: the team refined it
  * there. By the card's old estimate a slice had 3 points left where the
- * backlog, on the same page, had 21 for the same two stories.
+ * backlog, on the same page, had 21 for the same two stories. The exception
+ * is a card sized again on the map since (`newerOnMap`).
  */
 export function sliceLeft(
   slices: readonly SliceScope[],
@@ -167,18 +193,26 @@ export function sliceLeft(
     if (!cards) return slice;
     const left = { ...slice };
     const done = { points: 0, cards: 0 };
+    const resized = { cards: 0, points: 0 };
     let skipped = 0;
     for (const card of sliceCards(cards, map?.steps ?? [])) {
       const story = byId.get(findLink(card.sentTo, "backlog-story")?.targetId ?? "");
       if (!story) continue;
       const typed = estimatePoints(card.estimate);
-      const points = isEstimated(story) ? (story.points as number) : typed;
-      if (points !== typed) {
-        left.points = round1(left.points - (typed ?? 0) + (points ?? 0));
-        if (typed === undefined) left.unestimated--;
-      }
+      const points =
+        newerOnMap(card, story) ?? (isEstimated(story) ? (story.points as number) : typed);
       const finished = story.status === "done";
-      if (!finished && !(skipSprintId && story.sprintId === skipSprintId)) continue;
+      const elsewhere = !finished && skipSprintId !== undefined && story.sprintId === skipSprintId;
+      if (points !== typed) {
+        const more = (points ?? 0) - (typed ?? 0);
+        left.points = round1(left.points + more);
+        if (typed === undefined) left.unestimated--;
+        if (!elsewhere) {
+          resized.cards++;
+          resized.points = round1(resized.points + more);
+        }
+      }
+      if (!finished && !elsewhere) continue;
       left.cards--;
       if (points === undefined) left.unestimated--;
       else left.points = round1(left.points - points);
@@ -189,8 +223,25 @@ export function sliceLeft(
     }
     if (done.cards > 0) left.done = done;
     if (skipped > 0) left.skipped = skipped;
+    if (resized.cards > 0) left.resized = resized;
     return left;
   });
+}
+
+/**
+ * "2 cards count at their backlog story's points, 10 more than on the story
+ * map", or null: why the slice's total isn't the one its header shows there.
+ */
+export function resizedText({ resized }: SliceScope): string | null {
+  if (!resized) return null;
+  const { cards, points } = resized;
+  const by =
+    points === 0
+      ? "not at the story map's"
+      : `${plural(Math.abs(points), "point")} ${points > 0 ? "more" : "fewer"} than on the story map`;
+  return cards === 1
+    ? `1 card counts at its backlog story's points, ${by}`
+    : `${plural(cards, "card")} count at their backlog story's points, ${by}`;
 }
 
 /* ── Choosing ─────────────────────────────────────────────────────────── */

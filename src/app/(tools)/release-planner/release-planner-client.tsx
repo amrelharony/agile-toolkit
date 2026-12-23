@@ -50,6 +50,7 @@ import {
   SLICE_PARAM,
   backlogScope,
   readSliceParam,
+  resizedText,
   resolveScope,
   resolveScopeSource,
   shownStoryMap,
@@ -89,6 +90,7 @@ import {
   planItems,
   resolveItemsSource,
   resolveThroughputSource,
+  storiesToWrite,
   throughputSample,
   usualEpicSize,
   type ForecastMode,
@@ -185,9 +187,15 @@ export function ReleasePlannerClient() {
   /* -- Dates ---------------------------------------------------------------- */
   const activeSprint = useMemo(() => selectActiveSprint({ sprints }), [sprints]);
   const calendar = useMemo(() => cadenceCalendar(cadence), [cadence]);
+  // Where the scope is counted, before the start says whose stories to leave
+  // out: a backlog with only the running sprint's stories is still a backlog.
+  const openBacklog = useMemo(() => backlogScope(stories, sprints), [stories, sprints]);
+  const scopeSource = resolveScopeSource(config, openBacklog);
+  const itemsSource = resolveItemsSource(config.itemsSource, openBacklog);
+  const typedScope = (mode === "items" ? itemsSource : scopeSource) === "typed";
   const start = useMemo(
-    () => effectiveStartDate(config.startDate, activeSprint, today, calendar),
-    [config.startDate, activeSprint, today, calendar]
+    () => effectiveStartDate(config.startDate, sprints, { cadence, today, typedScope }),
+    [config.startDate, sprints, cadence, today, typedScope]
   );
   // Typed, else the length the team picked, else as its sprints have run: a
   // history of three-week sprints is replayed three weeks at a time while
@@ -210,7 +218,6 @@ export function ReleasePlannerClient() {
   // The map the Story Mapper shows, its example included while none is saved.
   const shownMap = useMemo(() => shownStoryMap(storyMap), [storyMap]);
   const slices = useMemo(() => storyMapSlices(shownMap), [shownMap]);
-  const scopeSource = resolveScopeSource(config, backlog);
   const slicesLeft = useMemo(
     () => sliceLeft(slices, shownMap, stories, runningBefore?.id),
     [slices, shownMap, stories, runningBefore?.id]
@@ -242,6 +249,7 @@ export function ReleasePlannerClient() {
       labels: fromSprints.sprintIds.map((id) => names.get(id) ?? id),
       onFile: fromSprints.onFile,
       at: fromSprints.at,
+      weights: fromSprints.weights,
       change,
       ...(change ? { changedAt: names.get(change.sprintId) ?? "that sprint" } : {}),
     };
@@ -334,7 +342,6 @@ export function ReleasePlannerClient() {
 
   const finished = useMemo(() => finishedOn(stories, cards), [stories, cards]);
   const throughputSource = resolveThroughputSource(config.throughputSource, finished);
-  const itemsSource = resolveItemsSource(config.itemsSource, backlog);
   // An epic's open stories count as Items left counts the backlog.
   const features = useMemo(
     () =>
@@ -385,7 +392,7 @@ export function ReleasePlannerClient() {
             {
               sample: forecastSample,
               itemsSource,
-              items: itemsLeft(itemsSource, backlog, forecastTyped.itemsCount),
+              items: itemsLeft(itemsSource, backlog, forecastTyped.itemsCount, features),
               changePct: forecastTyped.scopeChangePct,
               features,
               start,
@@ -512,7 +519,7 @@ export function ReleasePlannerClient() {
   const nothingYet =
     mode === "items"
       ? liveSample.values.length === 0 &&
-        itemsLeft(itemsSource, backlog, config.itemsCount) === null &&
+        itemsLeft(itemsSource, backlog, config.itemsCount, features) === null &&
         features.length === 0 &&
         !config.example
       : scope.points === null && sample.points.length === 0 && !config.example;
@@ -564,6 +571,7 @@ export function ReleasePlannerClient() {
                 config={config}
                 source={itemsSource}
                 backlog={backlog}
+                toWrite={storiesToWrite(features)}
                 onSource={(v) => updateConfig({ itemsSource: v })}
                 onQuiet={typeItems}
                 onCommit={commitItems}
@@ -630,7 +638,7 @@ export function ReleasePlannerClient() {
                   label="Start"
                   value={start.date}
                   onCommit={(v) => updateConfig({ startDate: v })}
-                  hint={<StartHint start={start} active={activeSprint} />}
+                  hint={<StartHint start={start} />}
                 />
                 {mode === "points" && (
                   <NumberField
@@ -835,6 +843,7 @@ function ScopeCard({
                       {scope.slice.done ? "left " : ""}in {plural(scope.slice.cards, "card")}.
                     </p>
                     {scope.slice.done && <p>{sliceDoneText(scope.slice)}.</p>}
+                    {scope.slice.resized && <p>{resizedText(scope.slice)}.</p>}
                     {scope.slice.skipped && runningBefore && (
                       <p>
                         Leaves out {plural(scope.slice.skipped, "card")} in {runningBefore.name},

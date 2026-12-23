@@ -8,8 +8,8 @@ import { changeText } from "@/lib/analytics/changepoint";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { plural } from "@/lib/charts/chart-text";
 import { formatDay } from "@/lib/sprints/release-forecast";
-import type { Sprint } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
+import { startsWhen } from "./describe";
 import { inputCls } from "./inputs";
 import {
   DEFAULT_SPRINT_WINDOW,
@@ -21,18 +21,18 @@ import {
 } from "./velocity-source";
 
 /** Under Start: where the date comes from, and that a start set earlier has passed. */
-export function StartHint({ start, active }: { start: PlanStart; active: Sprint | undefined }) {
-  const after = start.from === "sprint" ? active : undefined;
+export function StartHint({ start }: { start: PlanStart }) {
+  const when = startsWhen(start);
   if (start.expired) {
     return (
       <span className="text-warning">
-        The start you set, {formatDay(start.expired)}, has passed, so this is{" "}
-        {after ? `after ${after.name}` : "today"}.
+        The start you set, {formatDay(start.expired)}, has passed, so this is {when}.
       </span>
     );
   }
-  if (after) return `After ${after.name}, which ends ${formatDay(after.endDate.slice(0, 10))}.`;
-  return start.from === "today" ? "Today." : "Clear it to start after the active sprint, or today.";
+  if (!when) return "Clear it to start with the next sprint, or today.";
+  const ends = start.after ? `, which ends ${formatDay(start.after.endDate)}` : "";
+  return `${when.charAt(0).toUpperCase()}${when.slice(1)}${ends}.`;
 }
 
 /** Under Sprint length: whose length it is when none is typed, and what clearing it goes back to. */

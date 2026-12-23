@@ -495,11 +495,11 @@ describe("what the page says of its own numbers", () => {
     // The last three finished 15, 14 and 16 in a week each: 30 in two.
     expect(
       screen.getByText(
-        "30 points per sprint of 10 working days, the average of the last 3 sprints."
+        "30 points per sprint of 10 working days, at the pace of the last 3 sprints."
       )
     ).toBeInTheDocument();
     expect(screen.getByText("per sprint of 10 working days, last 3 sprints")).toBeInTheDocument();
-    expect(markdown()).toContain("| Velocity | 30 points per sprint of 10 working days, the");
+    expect(markdown()).toContain("| Velocity | 30 points per sprint of 10 working days, at the");
     expect(prompted.prompts[0].prompt).toContain(
       "Average Velocity: 30 pts/sprint (the last 3 sprints, each counted as a sprint of 10 working days, as the Release Planner shows it)"
     );
@@ -589,7 +589,8 @@ describe("a start inside a sprint that ended and was never closed", () => {
   };
 
   it("has passed too", () => {
-    const start = (today: string) => effectiveStartDate("2026-11-04", open, today);
+    const start = (today: string) =>
+      effectiveStartDate("2026-11-04", [open], { today, typedScope: true });
     // While it runs, a start inside it is a choice; the day after it isn't.
     expect(start("2026-11-13")).toEqual({ date: "2026-11-04", from: "user" });
     expect(start("2026-11-14")).toMatchObject({ expired: "2026-11-04" });

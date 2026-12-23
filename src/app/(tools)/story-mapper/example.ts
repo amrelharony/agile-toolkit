@@ -1,5 +1,5 @@
-import { exampleId } from "@/components/tool-frame/example-data";
 import type { StoryMapSlice, StoryMapStep } from "@/lib/stores/workspace-types";
+import { exampleId } from "@/lib/utils/example-id";
 
 /**
  * The example map: an online shop's buying journey. A first visit opens on

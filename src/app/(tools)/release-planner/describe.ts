@@ -5,7 +5,7 @@
 
 import { fmt, listAnd, plural } from "@/lib/charts/chart-text";
 import { formatDay, type DaysOff } from "@/lib/sprints/release-forecast";
-import type { ResolvedScope, SliceScope } from "./scope-source";
+import { resizedText, type ResolvedScope, type SliceScope } from "./scope-source";
 import type { ReleasePlan, VelocitySample } from "./plan";
 import type { PlanStart } from "./velocity-source";
 
@@ -37,8 +37,12 @@ export function scopeText(scope: ResolvedScope): string {
   if (scope.source === "typed") return `${pts}, typed`;
   const from =
     scope.source === "backlog" ? "the backlog" : `the story-map slice “${scope.slice?.name ?? ""}”`;
-  const done = scope.slice ? sliceDoneText(scope.slice) : null;
-  return `${pts} from ${from} (${scopeItemsText(scope)}${done ? `; ${done}` : ""})`;
+  const details = [
+    scopeItemsText(scope),
+    scope.slice && sliceDoneText(scope.slice),
+    scope.slice && resizedText(scope.slice),
+  ];
+  return `${pts} from ${from} (${details.filter(Boolean).join("; ")})`;
 }
 
 /** "16 points in 2 cards are done" or null: what a slice's points left were taken from. */
@@ -83,11 +87,20 @@ export function perSprintText({ at }: Pick<VelocitySample, "at">): string {
   return at ? `sprint of ${plural(at.days, "working day")}` : "sprint";
 }
 
-/** "21 points per sprint, the average of the last 3 sprints". */
+/**
+ * "21 points per sprint, the average of the last 3 sprints"; "33 points per
+ * sprint of 10 working days, at the pace of the last 3 sprints" when their
+ * lengths differ, as it is no average of the numbers listed above it then.
+ */
 export function headlineText(plan: Pick<ReleasePlan, "headline" | "sample">): string {
   const v = plan.headline;
   if (v.average === null) return "Not enough data";
-  const over = v.count === 1 ? "the last sprint" : `the average of the last ${v.count} sprints`;
+  const last = v.count === 1 ? "the last sprint" : `the last ${v.count} sprints`;
+  const over = plan.sample.at
+    ? `at the pace of ${last}`
+    : v.count === 1
+      ? last
+      : `the average of ${last}`;
   return `${fmt(v.average)} points per ${perSprintText(plan.sample)}, ${over}`;
 }
 
@@ -107,10 +120,16 @@ export function lengthText(plan: Pick<ReleasePlan, "lengthDays" | "lengthFrom">)
   return `${plural(plan.lengthDays, "day")}${LENGTH_FROM[plan.lengthFrom]}`;
 }
 
-/** "Jan 18, 2027 (after the running sprint)", and what became of a start that has passed. */
+/** "when Sprint 8 starts", "after Sprint 7", "today": why the forecast starts then; "" for a date set by hand. */
+export function startsWhen({ from, with: next, after }: PlanStart): string {
+  if (from !== "sprint") return from === "today" ? "today" : "";
+  if (next !== undefined) return `when ${next} starts`;
+  return after ? `after ${after.name}` : "when the next sprint would start";
+}
+
+/** "Jan 18, 2027 (after Sprint 7)", and what became of a start that has passed. */
 export function startText(start: PlanStart): string {
-  const from = { user: "", sprint: "after the running sprint", today: "today" }[start.from];
   const passed = start.expired ? `the start set for ${formatDay(start.expired)} has passed` : "";
-  const why = [from, passed].filter(Boolean).join("; ");
+  const why = [startsWhen(start), passed].filter(Boolean).join("; ");
   return `${formatDay(start.date)}${why ? ` (${why})` : ""}`;
 }

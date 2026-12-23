@@ -34,6 +34,8 @@ export interface VelocitySample {
   onFile?: number;
   /** Set when the points were put on the plan's sprint length (velocity-source). */
   at?: ReplayedSprints["at"];
+  /** With `at`: how often each one is drawn, its working days. */
+  weights?: ReplayedSprints["weights"];
   /**
    * From completed sprints: the lasting change in pace the Velocity card
    * warns of, looked for in all of them; null when there is none. Typed
@@ -115,7 +117,7 @@ const PCTS = [50, 75, 85, 95] as const;
 /** The forecast and its answers, or the reason there aren't any yet. */
 export function planRelease(input: ReleasePlanInput, given: SimulationOptions = {}): ReleasePlan {
   const shares = periodShares(input.start.date, input.lengthDays, input.calendar);
-  const options = { ...given, shares };
+  const options = { ...given, shares, weights: input.sample.weights };
   const effective = effectiveScope(input.scope.points, input.scopeChangePct);
   const n = input.sample.points.length;
   const blocked: Blocked | null =

@@ -64,6 +64,12 @@ export interface SimulationOptions {
   maxSprints?: number;
   /** How much of a full sprint each one ahead is (`periodShares`); whole without it, and past its end. */
   shares?: readonly number[];
+  /**
+   * How often each past sprint is drawn: its working days, when lengths
+   * differ. Three days stretched to ten say less about a sprint than ten did.
+   * All alike without it.
+   */
+  weights?: readonly number[];
 }
 
 /** mulberry32: a small, fast seeded generator, plenty for resampling. */
@@ -84,7 +90,33 @@ function rankAt(sorted: ArrayLike<number>, p: number): number {
   return sorted[Math.min(sorted.length - 1, Math.max(0, rank - 1))];
 }
 
-const usable = (samples: readonly number[]) => samples.filter((v) => Number.isFinite(v) && v >= 0);
+/** What a run draws its sprints from: 0 or more points each, as often as they weigh. */
+function drawsFrom(
+  samples: readonly number[],
+  weights?: readonly number[]
+): { values: number[]; draw: (rng: () => number) => number } {
+  const values: number[] = [];
+  const upTo: number[] = [];
+  let total = 0;
+  samples.forEach((v, i) => {
+    const weight = weights?.[i] ?? 1;
+    if (!(Number.isFinite(v) && v >= 0 && weight > 0)) return;
+    values.push(v);
+    total += weight;
+    upTo.push(total);
+  });
+  const even = upTo.every((t, i) => t === upTo[0] * (i + 1));
+  return {
+    values,
+    draw: (rng) => {
+      if (even) return values[Math.floor(rng() * values.length)];
+      const at = rng() * total;
+      let i = 0;
+      while (i < values.length - 1 && upTo[i] <= at) i++;
+      return values[i];
+    },
+  };
+}
 
 /**
  * What still counts as scope left over in a run: more than a billionth of
@@ -143,14 +175,15 @@ export function simulateRelease(
     seed = SEED,
     maxSprints = MAX_SPRINTS,
     shares = [],
+    weights,
   }: SimulationOptions = {}
 ): SprintForecast | null {
-  const draws = usable(samples);
-  if (!(scope > 0) || draws.length === 0 || iterations < 1) return null;
+  const { values, draw } = drawsFrom(samples, weights);
+  if (!(scope > 0) || values.length === 0 || iterations < 1) return null;
   const rng = seeded(seed);
   const runs = new Float64Array(iterations);
   let unfinished = 0;
-  const neverDone = draws.every((d) => d === 0);
+  const neverDone = values.every((v) => v === 0);
   const margin = leftOver(scope);
   for (let i = 0; i < iterations; i++) {
     if (neverDone) {
@@ -161,7 +194,7 @@ export function simulateRelease(
     let left = scope;
     let sprints = 0;
     while (left > margin && sprints < maxSprints) {
-      left -= draws[Math.floor(rng() * draws.length)] * (shares[sprints] ?? 1);
+      left -= draw(rng) * (shares[sprints] ?? 1);
       sprints++;
     }
     if (left > margin) {
@@ -226,18 +259,19 @@ export function deliverableIn(
     seed = SEED,
     maxSprints = MAX_SPRINTS,
     shares = [],
+    weights,
   }: SimulationOptions = {}
 ): Deliverable | null {
-  const draws = usable(samples);
+  const { values, draw } = drawsFrom(samples, weights);
   const asked = Math.floor(sprints);
   const n = Math.min(asked, maxSprints);
-  if (draws.length === 0 || !(n >= 1) || iterations < 1) return null;
+  if (values.length === 0 || !(n >= 1) || iterations < 1) return null;
   const rng = seeded(seed);
   const sums = new Float64Array(iterations);
   for (let i = 0; i < iterations; i++) {
     let sum = 0;
     for (let s = 0; s < n; s++) {
-      sum += draws[Math.floor(rng() * draws.length)] * (shares[s] ?? 1);
+      sum += draw(rng) * (shares[s] ?? 1);
     }
     sums[i] = sum;
   }

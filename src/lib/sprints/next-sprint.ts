@@ -93,19 +93,26 @@ const sum = (values: readonly number[]) => values.reduce((a, v) => a + v, 0);
 
 /**
  * Finished sprints' points at one length: each one's points per working day
- * times `days`. `at` is null, and the points as they are, when the lengths
- * and `days` are within a tenth of each other or a sprint has no real dates.
+ * times `days`, and its own working days as its `weights`, for an average or
+ * a draw that doesn't take a three-day sprint for a whole one. `at` is null,
+ * and the points as they are, when the lengths and `days` are within a tenth
+ * of each other or a sprint has no real dates.
  */
 export function pointsAtLength(
   sampled: readonly { points: number; days: number | null }[],
   days: number
-): { points: number[]; at: { days: number; shortest: number; longest: number } | null } {
+): {
+  points: number[];
+  weights?: number[];
+  at: { days: number; shortest: number; longest: number } | null;
+} {
   const lengths = sampled.flatMap((s) => (s.days === null ? [] : [s.days]));
   const same = { points: sampled.map((s) => s.points), at: null };
   if (lengths.length < sampled.length || lengths.length === 0) return same;
   if (spreadOf([...lengths, days]) <= SAME_LENGTH) return same;
   return {
     points: sampled.map((s) => round1((s.points * days) / (s.days as number))),
+    weights: lengths,
     at: { days, shortest: Math.min(...lengths), longest: Math.max(...lengths) },
   };
 }

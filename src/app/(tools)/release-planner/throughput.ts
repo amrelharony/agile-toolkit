@@ -123,7 +123,7 @@ export function throughputSample(
     typed: string;
     window?: ThroughputWindow;
     today: string;
-    /** The team's working week and holidays: a week it had off isn't one of the weeks. */
+    /** The team's working week and holidays: a week it mostly had off isn't one of the weeks. */
     calendar?: WorkingCalendar;
   }
 ): ThroughputSample {
@@ -156,14 +156,35 @@ export function resolveItemsSource(
   return picked ?? (backlog.stories > 0 ? "backlog" : "typed");
 }
 
-/** The items to finish: the open backlog stories, or the typed count; null when not set. */
+/**
+ * The stories the epics on the cut line are sized for and nobody has written
+ * yet, each epic once. The backlog doesn't hold them, so counting it alone
+ * said "7 items are done by Nov 27" above an epic of 20 with one story, below
+ * the line.
+ */
+export function storiesToWrite(features: readonly FeatureRow[]): number {
+  const byEpic = new Map<string, number>();
+  for (const { epicId, count, items, unwritten = 0 } of features) {
+    if (!epicId) continue;
+    const missing = count === "estimate" ? items : unwritten;
+    byEpic.set(epicId, Math.max(byEpic.get(epicId) ?? 0, missing));
+  }
+  return Array.from(byEpic.values()).reduce((a, b) => a + b, 0);
+}
+
+/**
+ * The items to finish: the open backlog stories and those the `features`
+ * still have to be split into, or the typed count; null when not set.
+ */
 export function itemsLeft(
   source: ItemsSource,
   backlog: Pick<BacklogScope, "stories">,
-  typed: number | undefined
+  typed: number | undefined,
+  features: readonly FeatureRow[] = []
 ): number | null {
-  if (source === "backlog") return backlog.stories > 0 ? backlog.stories : null;
-  return validItems(typed ?? null);
+  if (source === "typed") return validItems(typed ?? null);
+  const items = backlog.stories + storiesToWrite(features);
+  return items > 0 ? items : null;
 }
 
 /* ── Features ────────────────────────────────────────────────────────── */
@@ -477,6 +498,13 @@ function md(v: unknown): string {
 
 const dayOr = (d: string | null) => (d ? formatDay(d) : "Not within ten years");
 
+/** "open backlog stories, 19 of them still to write for the epics below"; "type a number" for a typed count. */
+function itemsSourceText({ itemsSource, features }: ItemsPlan): string {
+  const more = itemsSource === "backlog" ? storiesToWrite(features) : 0;
+  const from = ITEMS_SOURCE_LABEL[itemsSource].toLowerCase();
+  return more > 0 ? `${from}, ${fmt(more)} of them still to write for the epics below` : from;
+}
+
 /** The item forecast as Markdown, for a release update. */
 export function itemsMarkdown(plan: ItemsPlan, now: Date = new Date()): string {
   const f = plan.forecast;
@@ -493,7 +521,7 @@ export function itemsMarkdown(plan: ItemsPlan, now: Date = new Date()): string {
     "",
     "| Input | Value |",
     "|---|---|",
-    `| Items left | ${plan.items === null ? "—" : `${plan.items} (${ITEMS_SOURCE_LABEL[plan.itemsSource].toLowerCase()})`} |`,
+    `| Items left | ${plan.items === null ? "—" : `${plan.items} (${itemsSourceText(plan)})`} |`,
     `| Throughput | ${md(sampleLine(plan.sample))}${f.average === null ? "" : `, ${perWeekText(f.average)}`} |`,
     `| Weekly counts | ${plan.sample.values.length ? plan.sample.values.join(", ") : "—"} |`,
     `| Expected scope change | ${plan.changePct ? signedPct(plan.changePct) : "None included"} |`,

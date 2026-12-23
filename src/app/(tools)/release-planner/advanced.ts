@@ -6,7 +6,7 @@
 import { lastChange, type Changepoint } from "@/lib/analytics/changepoint";
 import { MIN_SAMPLE, enoughData } from "@/lib/analytics/min-sample";
 import { createRng } from "@/lib/utils/random";
-import { simulateRelease } from "@/lib/sprints/release-forecast";
+import { simulateRelease, type SimulationOptions } from "@/lib/sprints/release-forecast";
 
 const HISTORIES = 200;
 const RUNS = 500;
@@ -32,8 +32,8 @@ export interface P85Range {
 export function p85Range(
   scope: number,
   samples: readonly number[],
-  /** How much of a full sprint each one ahead is (release-forecast's periodShares). */
-  shares?: readonly number[]
+  /** How much of a full sprint each one ahead is, and how often each past one is drawn. */
+  { shares, weights }: Pick<SimulationOptions, "shares" | "weights"> = {}
 ): P85Range | null {
   const total = samples.reduce((a, b) => a + b, 0);
   if (!(scope > 0) || !(total > 0) || !enoughData(samples.length, "forecast")) return null;
@@ -41,8 +41,16 @@ export function p85Range(
   const sprints = Math.max(1, scope / (total / samples.length));
   const iterations = Math.max(100, Math.min(RUNS, Math.round(DRAWS / sprints)));
   const answers = Array.from({ length: HISTORIES }, (_, h) => {
-    const history = samples.map(() => samples[Math.floor(rng() * samples.length)]);
-    return simulateRelease(scope, history, { iterations, seed: h + 1, shares })?.p85 ?? Infinity;
+    const drawn = samples.map(() => Math.floor(rng() * samples.length));
+    const history = drawn.map((i) => samples[i]);
+    return (
+      simulateRelease(scope, history, {
+        iterations,
+        seed: h + 1,
+        shares,
+        weights: weights && drawn.map((i) => weights[i]),
+      })?.p85 ?? Infinity
+    );
   }).sort((a, b) => a - b);
   const at = (share: number) => {
     const v = answers[Math.round(share * (HISTORIES - 1))];

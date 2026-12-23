@@ -184,9 +184,12 @@ export function ForecastView({
   const range = useMemo(
     () =>
       advanced && showForecast && plan.effective
-        ? p85Range(plan.effective, plan.sample.points, plan.shares)
+        ? p85Range(plan.effective, plan.sample.points, {
+            shares: plan.shares,
+            weights: plan.sample.weights,
+          })
         : null,
-    [advanced, showForecast, plan.effective, plan.sample.points, plan.shares]
+    [advanced, showForecast, plan.effective, plan.sample, plan.shares]
   );
   const pace = useMemo(() => paceText(plan), [plan]);
   const daysOff = daysOffLine(plan.daysOff);
@@ -219,7 +222,10 @@ export function ForecastView({
         {/* Without a forecast (no scope, or out of reach) the date's answers
             still stand: what the team can deliver by then. */}
         {plan.target && !showForecast && (
-          <TargetPanel target={plan.target} id={`${titleId}-target`} />
+          <>
+            <TargetPanel target={plan.target} id={`${titleId}-target`} />
+            {daysOff && <p className="text-xs text-sub">{daysOff}</p>}
+          </>
         )}
 
         {showForecast && f && (

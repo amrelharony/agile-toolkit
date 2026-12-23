@@ -108,6 +108,7 @@ export function ItemsCard({
   config,
   source,
   backlog,
+  toWrite,
   onSource,
   onQuiet,
   onCommit,
@@ -116,6 +117,8 @@ export function ItemsCard({
   config: ReleasePlannerConfig;
   source: ItemsSource;
   backlog: BacklogScope;
+  /** Stories the epics on the cut line are sized for and nobody has written yet. */
+  toWrite: number;
   onSource: (v: ItemsSource) => void;
   onQuiet: (updates: Partial<ReleasePlannerConfig>) => void;
   onCommit: (updates: Partial<ReleasePlannerConfig>) => void;
@@ -141,7 +144,7 @@ export function ItemsCard({
           }))}
         />
         {source === "backlog" ? (
-          backlog.stories === 0 ? (
+          backlog.stories + toWrite === 0 ? (
             <p className="text-sm text-sub">
               No open stories yet. Add them in{" "}
               <Link href="/sprint-planning" className={linkCls}>
@@ -154,7 +157,8 @@ export function ItemsCard({
               <span className="font-data text-base text-text">
                 {plural(backlog.stories, "open story", "open stories")}
               </span>
-              , counted whatever their size: an item forecast trusts stories to be about the same
+              {toWrite > 0 && ` and ${fmt(toWrite)} the epics below still have to be split into`},
+              counted whatever their size: an item forecast trusts stories to be about the same
               size.
             </p>
           )
@@ -310,7 +314,7 @@ export function ThroughputCard({
             <p className="text-xs">
               Finished so far: {plural(finished.stories, "story", "stories")} on the Sprint board,{" "}
               {plural(finished.cards, "card")} on the Flow board. The week in progress counts once
-              it ends; one that was all holidays doesn&apos;t.
+              it ends; one the team mostly had off doesn&apos;t.
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <label htmlFor={windowId} className="text-sm text-text">

@@ -60,7 +60,7 @@ export interface ReleasePlannerConfig {
   velocityWindow?: SprintWindow;
   /** Calendar days per sprint; null follows the team's ceremony cadence. */
   sprintLengthDays: number | null;
-  /** First day to plan from (YYYY-MM-DD). Empty, or passed: after the running sprint, else today. */
+  /** First day to plan from (YYYY-MM-DD). Empty, or passed: with the next sprint, else today. */
   startDate: string;
   /** The date stakeholders ask about (YYYY-MM-DD); empty until picked. */
   targetDate: string;

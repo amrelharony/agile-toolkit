@@ -14,6 +14,11 @@
  * sprint lengths and scope changes. Both read the team's saved working week
  * and holidays (hence the server read) unless the caller passes its own.
  *
+ * What the caller leaves out, forecast reads off the team's own data with the
+ * page's functions: the open backlog, the finished sprints put on one length,
+ * the sprint length and the start. Put together by an agent instead, the same
+ * team got 99% where the page says 29%, and 32% where it says 96%.
+ *
  * throughput_forecast is the page's "count items" mode
  * (lib/sprints/throughput-forecast): items finished per week, typed or read
  * off a board (so it has a server read too), into when N items are done,
@@ -53,13 +58,12 @@ import {
 } from "@/lib/sprints/throughput-forecast";
 import { cardItems, storyItems } from "@/lib/flow";
 import { coverageText } from "@/lib/analytics/min-sample";
-import {
-  DEFAULT_CALENDAR,
-  MAX_HOLIDAYS,
-  normalizeCalendar,
-  type WorkingCalendar,
-} from "@/lib/sprints/calendar";
+import { cadenceCalendar, normalizeCadence } from "@/lib/sprints/cadence";
+import { MAX_HOLIDAYS, normalizeCalendar, type WorkingCalendar } from "@/lib/sprints/calendar";
+import { teamCycleDays } from "@/lib/sprints/next-sprint";
 import { todayIso } from "@/lib/sprints/series";
+import { plural } from "@/lib/charts/chart-text";
+import { selectActiveSprint } from "@/lib/stores/sprint-selectors";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   CEREMONY_CADENCE_ID,
@@ -67,8 +71,17 @@ import {
   type CeremonyCadenceDoc,
   type KanbanBoard,
   type KanbanCard,
+  type Sprint,
   type Story,
 } from "@/lib/stores/workspace-types";
+import { startsWhen } from "@/app/(tools)/release-planner/describe";
+import { backlogScope } from "@/app/(tools)/release-planner/scope-source";
+import {
+  DEFAULT_SPRINT_WINDOW,
+  effectiveStartDate,
+  replayedSprints,
+  sprintEndingBefore,
+} from "@/app/(tools)/release-planner/velocity-source";
 
 const IsoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
 
@@ -92,15 +105,28 @@ const CalendarParams = {
 };
 
 const ForecastParams = z.object({
-  backlogPoints: z.number().min(0).describe("Remaining scope in story points."),
+  backlogPoints: z
+    .number()
+    .min(0)
+    .optional()
+    .describe(
+      "Remaining scope in story points. Leave it out to use the open backlog, as the page does. When you count it yourself and the forecast starts after the running sprint, leave that sprint's stories out."
+    ),
   velocities: z
     .array(z.number().min(0))
     .min(
       MIN_SAMPLE.forecast,
       `Pass at least ${MIN_SAMPLE.forecast} past sprints: the page doesn't forecast from fewer.`
     )
+    .optional()
     .describe(
-      `Completed points of past sprints, at least ${MIN_SAMPLE.forecast} (as on the page), e.g. the last 6–8. Sprints that delivered 0 count: they are real history.`
+      `Completed points of past sprints, at least ${MIN_SAMPLE.forecast}. Leave them out to replay the team's own finished sprints, put on one length as on the page. Yours are drawn as they are, so give them all at sprintLengthDays' length: 15 points in one week are 30 in two. Sprints that delivered 0 count.`
+    ),
+  sprintsToReplay: z
+    .union([z.literal(6), z.literal(10), z.literal(20), z.literal("all"), z.literal("change")])
+    .optional()
+    .describe(
+      "Without velocities: how many of the team's latest finished sprints to replay (default 10), or 'change' for the ones since the pace last changed (team.change)."
     ),
   scopeChangePct: z
     .number()
@@ -124,7 +150,7 @@ const ForecastParams = z.object({
     .optional()
     .describe("Monte-Carlo iterations (default 10000)."),
   startDate: IsoDay.optional().describe(
-    "When the first forecast sprint starts, for dates: a finish date is the last working day of its sprint."
+    "When the first forecast sprint starts, for dates: a finish date is the last working day of its sprint. Default when the team's data is read: when its next sprint starts."
   ),
   sprintLengthDays: z
     .number()
@@ -133,7 +159,7 @@ const ForecastParams = z.object({
     .max(SPRINT_LENGTH_DAYS.max)
     .optional()
     .describe(
-      `Calendar days per sprint, ${SPRINT_LENGTH_DAYS.min} to ${SPRINT_LENGTH_DAYS.max} as on the page.`
+      `Calendar days per sprint, ${SPRINT_LENGTH_DAYS.min} to ${SPRINT_LENGTH_DAYS.max} as on the page. Default when the team's data is read: as long as it runs them.`
     ),
   targetDate: IsoDay.optional().describe(
     "Answer 'by this date?': the chance of finishing and the scope deliverable by then (deliverable.cappedAt is set past 500 sprints: the answers cover only that many)."
@@ -142,23 +168,28 @@ const ForecastParams = z.object({
 });
 
 type ForecastInput = z.infer<typeof ForecastParams>;
+/** With the scope and the velocities known, given or read. */
+type KnownForecast = ForecastInput & { backlogPoints: number; velocities: number[] };
 
+/** `weights`: how often each velocity is drawn, for sprints of different lengths. */
 export function releaseForecast(
-  params: ForecastInput,
-  calendar: WorkingCalendar = normalizeCalendar(params)
+  params: KnownForecast,
+  calendar: WorkingCalendar = normalizeCalendar(params),
+  weights?: number[]
 ) {
   const change = params.scopeChangePct ?? params.scopeBufferPct ?? 0;
   // The page's scope after the change, to the tenth it forecasts; 0 when nothing is left.
   const effectiveBacklog = effectiveScope(params.backlogPoints, change) ?? 0;
   const velocities = params.velocities.filter((v) => Number.isFinite(v) && v >= 0);
-  const avgVelocity =
-    velocities.length > 0
-      ? Math.round((velocities.reduce((a, b) => a + b, 0) / velocities.length) * 10) / 10
-      : 0;
+  const share = (i: number) => weights?.[i] ?? 1;
+  const total = velocities.reduce((sum, v, i) => sum + v * share(i), 0);
+  const drawn = velocities.reduce((sum, _, i) => sum + share(i), 0);
+  const avgVelocity = drawn > 0 ? Math.round((total / drawn) * 10) / 10 : 0;
   const { startDate, sprintLengthDays: length, targetDate } = params;
   const datesKnown = Boolean(startDate && length);
   const options = {
     ...(params.iterations ? { iterations: params.iterations } : {}),
+    ...(weights ? { weights } : {}),
     // Without dates there is nothing to say which sprint a holiday falls in.
     ...(datesKnown
       ? { shares: periodShares(startDate as string, length as number, calendar) }
@@ -225,16 +256,105 @@ export function releaseForecast(
 
 // ──────── tool.release_planner.forecast ────────
 
-/** The page's point forecast on the team's saved week and holidays, or on the caller's. */
-async function releaseForecastAction(boards: BoardRead, params: ForecastInput) {
-  const saved = params.workingDays && params.holidays ? null : await boards.cadence();
-  return releaseForecast(
-    params,
-    normalizeCalendar({
-      workingDays: params.workingDays ?? saved?.workingDays ?? DEFAULT_CALENDAR.workingDays,
-      holidays: params.holidays ?? saved?.holidays ?? [],
-    })
+/**
+ * The page's point forecast, on the caller's numbers and, for the ones left
+ * out, the team's own as the page reads them.
+ */
+export async function releaseForecastAction(
+  boards: BoardRead,
+  params: ForecastInput,
+  today: string = todayIso()
+) {
+  const { backlogPoints, velocities, workingDays, holidays } = params;
+  const cadence = normalizeCadence({
+    ...(await boards.cadence()),
+    ...(workingDays ? { workingDays } : {}),
+    ...(holidays ? { holidays } : {}),
+  });
+  const calendar = cadenceCalendar(cadence);
+  if (backlogPoints !== undefined && velocities !== undefined) {
+    return { ...releaseForecast({ ...params, backlogPoints, velocities }, calendar), team: null };
+  }
+
+  const [sprints, stories] = await Promise.all([
+    boards.sprints(),
+    backlogPoints === undefined ? boards.stories() : [],
+  ]);
+  const sprintLengthDays = params.sprintLengthDays ?? teamCycleDays(sprints, cadence, today);
+  const start = effectiveStartDate(params.startDate, sprints, {
+    cadence,
+    today,
+    typedScope: backlogPoints !== undefined,
+  });
+  const running = sprintEndingBefore(selectActiveSprint({ sprints }), start.date, today);
+  const backlog =
+    backlogPoints === undefined ? backlogScope(stories, sprints, running?.id) : undefined;
+  const replayed =
+    velocities === undefined
+      ? replayedSprints(sprints, params.sprintsToReplay ?? DEFAULT_SPRINT_WINDOW, {
+          ...cadence,
+          sprintLengthDays,
+        })
+      : undefined;
+
+  // As on the page: no forecast from fewer sprints, nor for a backlog without points.
+  const fewSprints = replayed !== undefined && replayed.points.length < MIN_SAMPLE.forecast;
+  const missing =
+    backlog && !(backlog.points > 0)
+      ? "No open story has points: pass backlogPoints, or count items with tool.release_planner.throughput_forecast."
+      : fewSprints
+        ? `The team has ${plural(replayed.points.length, "finished sprint")} with points and a forecast takes ${MIN_SAMPLE.forecast}: pass velocities, or count items with tool.release_planner.throughput_forecast.`
+        : null;
+  const forecast = releaseForecast(
+    {
+      ...params,
+      backlogPoints: backlogPoints ?? backlog?.points ?? 0,
+      velocities: velocities ?? replayed?.points ?? [],
+      sprintLengthDays,
+      startDate: start.date,
+    },
+    calendar,
+    replayed?.weights
   );
+  const name = new Map(sprints.map((s) => [s.id, s.name]));
+  return {
+    ...forecast,
+    ...(missing === null
+      ? {}
+      : {
+          sprints: { p50: null, p75: null, p85: null, p95: null },
+          minSprints: null,
+          maxSprints: null,
+          finishDates: null,
+          // Without a scope, what the team can deliver by the date still stands.
+          target: fewSprints || !forecast.target ? null : { ...forecast.target, chance: null },
+          note: missing,
+        }),
+    team: {
+      backlog: backlog ?? null,
+      velocities: replayed
+        ? {
+            points: replayed.points,
+            sprints: replayed.sprintIds.map((id) => name.get(id) ?? id),
+            finishedSprints: replayed.onFile,
+            atWorkingDays: replayed.at?.days ?? null,
+          }
+        : null,
+      change: replayed?.change
+        ? {
+            direction: replayed.change.direction,
+            before: replayed.change.before,
+            after: replayed.change.after,
+            sprint: name.get(replayed.change.sprintId) ?? replayed.change.sprintId,
+            sprintsSince: replayed.change.since,
+          }
+        : null,
+      startDate: start.date,
+      starts: startsWhen(start) || "on the date given",
+      startDatePassed: start.expired ?? null,
+      sprintLengthDays,
+    },
+  };
 }
 
 registry.register({
@@ -243,7 +363,7 @@ registry.register({
   name: "forecast",
   category: "read",
   description:
-    "Monte-Carlo release forecast, the same as the Release Planner page: how many sprints a backlog needs at the team's past velocities (at least 4, as on the page; 0-point sprints count). Returns {effectiveBacklog (after the scope change, to a tenth of a point), avgVelocity, sampleSize, sprints: {p50, p75, p85, p95} (null when that many runs never finish), unfinishedRuns, minSprints, maxSprints, finishDates: {p50, p85, p95} (with startDate + sprintLengthDays), target: {date, sprints, chance (0–1), deliverable: {p50, p85} points} (with targetDate), daysOff: {days, text} | null (working days the team's holidays take out of the sprints ahead), note (how rough the 85% and 95% answers are on under 10 sprints: pass it on) | null}. Read only.",
+    "Monte-Carlo release forecast, the same as the Release Planner page: how many sprints a backlog needs at the team's past velocities. Pass only targetDate, or nothing, for the answer the page opens with: whatever you leave out is read from the team's data as the page reads it (the open backlog, its last 10 finished sprints put on one length, the sprint length, and the start: when the next sprint starts), and team says what was read. Your own velocities (at least 4; 0-point sprints count) must all be at sprintLengthDays' length. Returns {effectiveBacklog (after the scope change, to a tenth of a point), avgVelocity, sampleSize, sprints: {p50, p75, p85, p95} (null when that many runs never finish), unfinishedRuns, minSprints, maxSprints, finishDates: {p50, p85, p95} (with startDate + sprintLengthDays), target: {date, sprints, chance (0–1), deliverable: {p50, p85} points} (with targetDate), daysOff: {days, text} | null (working days the team's holidays take out of the sprints ahead), note (how rough the 85% and 95% answers are on under 10 sprints, or why there is no forecast: pass it on) | null, team: {backlog: {points, stories, unestimated (open stories without points: not in the forecast), inOpenSprints, skipped (the running sprint's, left to that sprint)} | null, velocities: {points, sprints (names), finishedSprints, atWorkingDays (the length the points were put on) | null} | null, change: {direction, before, after, sprint, sprintsSince} | null (the pace changed: say so, and ask again with sprintsToReplay 'change'), startDate, starts, startDatePassed (yours, when it has gone by: the default is used) | null, sprintLengthDays} | null (when both backlogPoints and velocities were given)}. Read only.",
   paramsSchema: ForecastParams,
   handler: async (params) => releaseForecastAction(browserBoards, params),
   mcpHandler: async (params, ctx) => releaseForecastAction(serverBoards(ctx.userId), params),
@@ -252,14 +372,16 @@ registry.register({
 // ──────── tool.release_planner.throughput_forecast ────────
 
 const KIND_STORY = "workspace:story";
+const KIND_SPRINT = "workspace:sprint";
 const KIND_KANBAN = "workspace:kanbanBoard";
 const KIND_CADENCE = "workspace:ceremonyCadence";
 
 interface BoardRead {
   stories: () => Promise<Story[]>;
   cards: () => Promise<KanbanCard[]>;
-  /** The team's saved working week, for the day a week ends. */
-  cadence: () => Promise<Pick<CeremonyCadenceDoc, "workingDays" | "holidays"> | null>;
+  sprints: () => Promise<Sprint[]>;
+  /** The team's saved cadence: its working week and holidays, and how long a sprint is. */
+  cadence: () => Promise<CeremonyCadenceDoc | null>;
 }
 
 const browserBoards: BoardRead = {
@@ -267,6 +389,7 @@ const browserBoards: BoardRead = {
   cards: async () =>
     (useWorkspaceStore.getState().kanbanBoards ?? []).find((b) => b.id === KANBAN_BOARD_ID)
       ?.cards ?? [],
+  sprints: async () => useWorkspaceStore.getState().sprints ?? [],
   cadence: async () =>
     (useWorkspaceStore.getState().ceremonyCadences ?? []).find(
       (d) => d.id === CEREMONY_CADENCE_ID
@@ -277,6 +400,7 @@ const serverBoards = (userId: string): BoardRead => ({
   stories: () => serverListEntities<Story>(userId, KIND_STORY),
   cards: async () =>
     (await serverGetEntity<KanbanBoard>(userId, KIND_KANBAN, KANBAN_BOARD_ID))?.cards ?? [],
+  sprints: () => serverListEntities<Sprint>(userId, KIND_SPRINT),
   cadence: () => serverGetEntity<CeremonyCadenceDoc>(userId, KIND_CADENCE, CEREMONY_CADENCE_ID),
 });
 
@@ -403,7 +527,7 @@ registry.register({
   name: "throughput_forecast",
   category: "read",
   description:
-    "The Release Planner's item-count forecast: a seeded Monte Carlo over items finished per week (complete ISO weeks; quiet weeks count as 0 and are drawn like any other, a week that was all holidays isn't), the same numbers as the page. Throughput is typed (weeklyThroughput) or read off the Sprint board's finished stories or the Flow board's cards. Answers 'when will N items be done?' (items), 'how many by a date?' (targetDate) and the cut line through features in build order (features), all from the same runs: for the same items, a P85 date on or before the target, howMany.p85 reaching them and their cut-line row above the line go together, and a feature added at the end leaves the rows above it unchanged. Returns {source, start, weeks: {label, value}[], weeksUsed, enough (4+ weeks, one with a finish), notEnough ('few-weeks' | 'nothing-finished' | null), average (items a week), when: {items, weeks {p50, p85, p95} (null when that share doesn't finish within 520 weeks), dates {p50, p85, p95}, histogram {weeks, count}[], unfinished, chance (0–1 by targetDate, rounded down to 3 decimals: 0.85 or more exactly when dates.p85 is on or before targetDate) | null} | null, howMany: {target, weeks, p50, p85, p95 (at least this many items in 50/85/95% of runs), histogram {items, count}[]} | null, cutLine: {target, rows {name, items, cumulative, weeks, p50Date, p85Date, inByTarget}[], above (features done by the target in 85% of runs) | null} | null, trackRecord: {ahead (weeks), checks {from, to, weeksUsed, p50, p85, finished}[], met50, met85, expected50, expected85, verdict ('too-few' | 'holds' | 'too-hopeful' | 'too-careful')}: the same forecast made at past dates from the weeks before each, against what was finished; quote its verdict when someone asks how far to trust the forecast}, daysOff: {days, text} | null (working days the team's holidays take out of the weeks ahead), note (how rough the 85% and 95% answers are on under 10 weeks: pass it on) | null}. Read only.",
+    "The Release Planner's item-count forecast: a seeded Monte Carlo over items finished per week (complete ISO weeks; quiet weeks count as 0 and are drawn like any other, a week the team mostly had off isn't), the same numbers as the page. Throughput is typed (weeklyThroughput) or read off the Sprint board's finished stories or the Flow board's cards. Answers 'when will N items be done?' (items), 'how many by a date?' (targetDate) and the cut line through features in build order (features), all from the same runs: for the same items, a P85 date on or before the target, howMany.p85 reaching them and their cut-line row above the line go together, and a feature added at the end leaves the rows above it unchanged. Returns {source, start, weeks: {label, value}[], weeksUsed, enough (4+ weeks, one with a finish), notEnough ('few-weeks' | 'nothing-finished' | null), average (items a week), when: {items, weeks {p50, p85, p95} (null when that share doesn't finish within 520 weeks), dates {p50, p85, p95}, histogram {weeks, count}[], unfinished, chance (0–1 by targetDate, rounded down to 3 decimals: 0.85 or more exactly when dates.p85 is on or before targetDate) | null} | null, howMany: {target, weeks, p50, p85, p95 (at least this many items in 50/85/95% of runs), histogram {items, count}[]} | null, cutLine: {target, rows {name, items, cumulative, weeks, p50Date, p85Date, inByTarget}[], above (features done by the target in 85% of runs) | null} | null, trackRecord: {ahead (weeks), checks {from, to, weeksUsed, p50, p85, finished}[], met50, met85, expected50, expected85, verdict ('too-few' | 'holds' | 'too-hopeful' | 'too-careful')}: the same forecast made at past dates from the weeks before each, against what was finished; quote its verdict when someone asks how far to trust the forecast}, daysOff: {days, text} | null (working days the team's holidays take out of the weeks ahead), note (how rough the 85% and 95% answers are on under 10 weeks: pass it on) | null}. Read only.",
   paramsSchema: ThroughputParams,
   handler: async (params) => throughputForecastAction(browserBoards, params),
   mcpHandler: async (params, ctx) => throughputForecastAction(serverBoards(ctx.userId), params),
