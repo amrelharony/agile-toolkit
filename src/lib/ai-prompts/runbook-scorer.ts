@@ -52,7 +52,7 @@ export function generateRunbookScorerPrompts(data: {
         r.completeness ?? "not scored",
         r.testedRecently === undefined ? "not answered" : r.testedRecently ? "yes" : "no",
         r.hygiene === null ? "not scored" : r.hygiene.toFixed(2),
-        r.lastReviewedAt ?? "—",
+        r.lastReviewedAt ?? "no review date",
         (r.description ?? "—").slice(0, 80),
       ])
   );

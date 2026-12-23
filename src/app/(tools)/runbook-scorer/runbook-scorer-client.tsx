@@ -32,6 +32,9 @@ import type { Runbook, ScoreValue, RunbookScorer } from "@/lib/stores/workspace-
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { RUNBOOK_SCORER_ACTIONS } from "@/lib/history/event-actions";
 import { generateRunbookScorerPrompts } from "@/lib/ai-prompts/runbook-scorer";
+import { plural } from "@/lib/charts/chart-text";
+import { daysSince, freshnessAfter, withFreshness } from "@/lib/runbooks/freshness";
+import { todayIso } from "@/lib/sprints/series";
 
 interface RunbookState {
   runbooks: Runbook[];
@@ -73,29 +76,8 @@ function clampScore(v: number): ScoreValue {
   return n as ScoreValue;
 }
 
-/** Whole days since a YYYY-MM-DD review date (local dates), or null if unparseable. */
-function daysSinceReview(iso: string | undefined, now: Date = new Date()): number | null {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso ?? "");
-  if (!m) return null;
-  const reviewed = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  // Round: a DST change makes one day 23 or 25 hours long. A future date
-  // (a typo) counts as reviewed today.
-  return Math.max(0, Math.round((today - reviewed) / 86_400_000));
-}
-
-/**
- * Freshness suggested by review age: ≤30 days 5, ≤90 4, ≤180 3, ≤365 2,
- * older 1. Freshness used to be a manual slider with no link to Last
- * reviewed; setting the date now applies this, and picking a level overrides it.
- */
-function freshnessFromReviewAge(days: number): ScoreValue {
-  if (days <= 30) return 5;
-  if (days <= 90) return 4;
-  if (days <= 180) return 3;
-  if (days <= 365) return 2;
-  return 1;
-}
+/** "today", "1 day ago", "94 days ago" */
+const agoText = (days: number) => (days === 0 ? "today" : `${plural(days, "day")} ago`);
 
 /**
  * Hygiene once Freshness, Completeness and Tested are all answered; null
@@ -156,7 +138,13 @@ function emptyDraft(): RunbookDraft {
 }
 
 export function RunbookScorerClient() {
-  const [state, setState] = useRunbookScorer();
+  const [stored, setState] = useRunbookScorer();
+  const today = todayIso();
+  // Every number on the page reads the freshness of today, not the stored one.
+  const state = useMemo(
+    () => ({ runbooks: stored.runbooks.map((r) => withFreshness(r, today)) }),
+    [stored.runbooks, today]
+  );
   const { log } = useHistoryLogger("runbook-scorer");
   const [draft, setDraft] = useState<RunbookDraft>(emptyDraft);
   const [sortKey, setSortKey] = useState<SortKey>("hygiene");
@@ -225,6 +213,17 @@ export function RunbookScorerClient() {
     [state.runbooks]
   );
   const freshnessUnscored = state.runbooks.filter((r) => r.freshness === undefined).length;
+  // Scored before the day was kept, and never reviewed: nothing to age from.
+  // One that is stale already is in the count above the hint.
+  const undated = state.runbooks.filter(
+    (r) => r.freshness !== undefined && r.freshness >= 3 && !r.lastReviewedAt && !r.freshnessSetAt
+  ).length;
+  const staleHint = [
+    freshnessUnscored > 0 ? `${freshnessUnscored} without a freshness score` : "",
+    undated > 0 ? `${undated} without a review date can't go stale` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const untestedCount = useMemo(
     () => state.runbooks.filter((r) => r.testedRecently === false).length,
     [state.runbooks]
@@ -356,9 +355,7 @@ export function RunbookScorerClient() {
           icon={AlertTriangle}
           label="Stale (freshness <3)"
           value={staleCount}
-          hint={
-            freshnessUnscored > 0 ? `${freshnessUnscored} without a freshness score` : undefined
-          }
+          hint={staleHint || undefined}
           tone={staleCount > 0 ? "warning" : "default"}
         />
         <StatCard
@@ -562,7 +559,13 @@ function RunbookRow({
           onValueChange={(v) => onUpdate({ testedRecently: v === "yes" })}
         />
       </td>
-      <td className="py-2 pr-3 font-data text-sub">{runbook.lastReviewedAt ?? "—"}</td>
+      <td className="py-2 pr-3 text-sub">
+        {runbook.lastReviewedAt ? (
+          <span className="font-data">{runbook.lastReviewedAt}</span>
+        ) : (
+          "No review date"
+        )}
+      </td>
       <td className="py-2 pr-3">
         <Badge variant="outline" className={`${badgeClass} font-data`}>
           {hygiene === null ? "Not scored" : hygiene.toFixed(2)}
@@ -603,8 +606,9 @@ function RunbookEditor({
   const [reviewedDraft, setReviewedDraft] = useState(runbook.lastReviewedAt ?? "");
   useEffect(() => setDescriptionDraft(runbook.description ?? ""), [runbook.description]);
   useEffect(() => setReviewedDraft(runbook.lastReviewedAt ?? ""), [runbook.lastReviewedAt]);
-  const reviewAgeDays = daysSinceReview(runbook.lastReviewedAt);
-  const suggestedFreshness = reviewAgeDays === null ? null : freshnessFromReviewAge(reviewAgeDays);
+  const today = todayIso();
+  const reviewAgeDays = daysSince(runbook.lastReviewedAt, today);
+  const setDaysAgo = daysSince(runbook.freshnessSetAt, today);
 
   return (
     <div className="rounded-md border border-border bg-bg p-3">
@@ -641,16 +645,18 @@ function RunbookEditor({
             groupLabel={`Freshness for ${runbook.name}`}
             steps={SCORE_STEPS}
             value={runbook.freshness ?? null}
-            onValueChange={(v) => onUpdate({ freshness: clampScore(v) })}
-            onClear={() => onUpdate({ freshness: undefined })}
+            onValueChange={(v) => onUpdate({ freshness: clampScore(v), freshnessSetAt: today })}
+            onClear={() => onUpdate({ freshness: undefined, freshnessSetAt: undefined })}
             clearLabel={`Clear Freshness for ${runbook.name}`}
             size="sm"
             hint={
-              suggestedFreshness === null
-                ? "Set Last reviewed to get a suggested freshness."
-                : `Suggested ${suggestedFreshness} from Last reviewed ${reviewAgeDays} day${
-                    reviewAgeDays === 1 ? "" : "s"
-                  } ago. Pick another level to override.`
+              setDaysAgo !== null
+                ? `Set by hand ${agoText(setDaysAgo)}, and it ages from that day. A new Last reviewed date replaces it.`
+                : reviewAgeDays === null
+                  ? "Set Last reviewed to get a suggested freshness."
+                  : `Suggested ${freshnessAfter(reviewAgeDays)} from Last reviewed ${agoText(
+                      reviewAgeDays
+                    )}. Pick another level to override.`
             }
           />
           <ScalePicker
@@ -702,13 +708,19 @@ function RunbookEditor({
               onChange={(e) => setReviewedDraft(e.target.value)}
               onBlur={() => {
                 if (reviewedDraft !== (runbook.lastReviewedAt ?? "")) {
-                  // A new review date re-derives freshness from its age;
-                  // picking a level still overrides afterwards.
-                  const days = daysSinceReview(reviewedDraft);
-                  onUpdate({
-                    lastReviewedAt: reviewedDraft || undefined,
-                    ...(days === null ? {} : { freshness: freshnessFromReviewAge(days) }),
-                  });
+                  // A new review date takes over from a level set by hand;
+                  // picking one still overrides afterwards. Without a date the
+                  // freshness stays what it is today, not what it once was.
+                  const days = daysSince(reviewedDraft, today);
+                  onUpdate(
+                    days === null
+                      ? { lastReviewedAt: undefined, freshness: runbook.freshness }
+                      : {
+                          lastReviewedAt: reviewedDraft,
+                          freshness: freshnessAfter(days),
+                          freshnessSetAt: undefined,
+                        }
+                  );
                 }
               }}
               className="bg-surface border-border font-data"

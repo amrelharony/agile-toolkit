@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { generateRunbookScorerPrompts } from "@/lib/ai-prompts/runbook-scorer";
@@ -9,6 +9,8 @@ import { generateRunbookScorerPrompts } from "@/lib/ai-prompts/runbook-scorer";
  * - Freshness was a manual score with no link to "Last reviewed". Setting
  *   the review date now derives Freshness from its age (≤30 days = 5 …
  *   older than a year = 1) and says so; picking a level still overrides it.
+ *   It keeps falling as the review, or the day a level was picked, gets
+ *   older, on the page and for agents.
  * - Audit E20/T062: a new runbook was stored as 3 / 3 / untested and scored
  *   2.33, the same as a human rating, and with freshness 3 it never counted
  *   as stale. A new runbook is now "Not scored": no hygiene until all three
@@ -40,6 +42,9 @@ vi.stubGlobal(
 );
 
 import { RunbookScorerClient } from "@/app/(tools)/runbook-scorer/runbook-scorer-client";
+import { registry } from "@/lib/actions/registry";
+import "@/lib/actions/tools/runbook-scorer";
+import type { Runbook } from "@/lib/stores/workspace-types";
 
 const runbooks = () => (useWorkspaceStore.getState().runbookScorers ?? [])[0]?.runbooks ?? [];
 const runbook = () => runbooks()[0];
@@ -108,6 +113,117 @@ describe("Runbook freshness from Last reviewed", () => {
     pick("Freshness for DB failover", "4");
     expect(runbook()?.freshness).toBe(4);
     expect(runbook()?.lastReviewedAt).toBe("2026-10-09");
+  });
+});
+
+describe("Runbook scorer: a runbook nobody opens goes stale by itself", () => {
+  const seed = (patch: Partial<Runbook>) =>
+    useWorkspaceStore.setState({
+      runbookScorers: [
+        {
+          id: "runbookScorer:current",
+          runbooks: [{ ...LEGACY, freshness: 5, completeness: 5, testedRecently: true, ...patch }],
+        } as never,
+      ],
+    });
+  const setDay = (y: number, m: number, d: number) => vi.setSystemTime(new Date(y, m - 1, d, 12));
+  const openOn = (y: number, m: number, d: number) => {
+    cleanup();
+    setDay(y, m, d);
+    render(<RunbookScorerClient />);
+  };
+  const act = (verb: string, params: object = {}) =>
+    registry
+      .get(`tool.runbook_scorer.${verb}`)!
+      .handler(params, { userId: "u", source: "agent", squadProfileIds: [] });
+  const freshness = () => group("Freshness for DB failover");
+  const picked = () =>
+    within(freshness())
+      .getAllByRole("radio")
+      .find((r) => r.getAttribute("aria-checked") === "true")?.textContent;
+
+  it("in the tiles, the list, the export and the agent's answer", async () => {
+    seed({ lastReviewedAt: "2025-11-18" });
+    for (const [day, level, hygiene, stale] of [
+      [[2026, 2, 20], 3, "4.33", 0],
+      [[2026, 6, 20], 2, "4.00", 1],
+      [[2026, 12, 23], 1, "3.67", 1],
+    ] as const) {
+      openOn(...(day as [number, number, number]));
+      expect(screen.getByText(`Hygiene ${hygiene}`)).toBeInTheDocument();
+      expect(picked()).toBe(String(level));
+      expect(kpi("Avg hygiene")).toHaveTextContent(hygiene);
+      expect(kpi("Stale (freshness <3)")).toHaveTextContent(`(freshness <3)${stale}`);
+      expect(csvRows()[0].slice(2, 3)).toEqual([level]);
+      expect(await act("list_state")).toMatchObject({
+        avgHygiene: Number(hygiene),
+        staleCount: stale,
+        runbooks: [{ freshness: level }],
+      });
+    }
+    // Reading it changes nothing: the record is as it was saved.
+    expect(runbook()?.freshness).toBe(5);
+  });
+
+  it("ages a level picked by hand from that day, says so, and drops it for a new review", () => {
+    seed({ freshness: 2, lastReviewedAt: "2025-01-10" });
+    openOn(2026, 6, 1);
+    pick("Freshness for DB failover", "5");
+    expect(runbook()).toMatchObject({ freshness: 5, freshnessSetAt: "2026-06-01" });
+    expect(freshness()).toHaveAccessibleDescription(
+      "Set by hand today, and it ages from that day. A new Last reviewed date replaces it."
+    );
+    openOn(2026, 7, 11); // 40 days on
+    expect(picked()).toBe("4");
+    expect(freshness()).toHaveAccessibleDescription(/^Set by hand 40 days ago/);
+
+    setReviewed("2026-07-11");
+    expect(runbook()).not.toHaveProperty("freshnessSetAt");
+    expect(picked()).toBe("5");
+    expect(freshness()).toHaveAccessibleDescription(
+      "Suggested 5 from Last reviewed today. Pick another level to override."
+    );
+  });
+
+  it("keeps today's level when the review date is taken away, and Clear drops the day too", () => {
+    seed({ lastReviewedAt: "2025-01-10" });
+    openOn(2026, 6, 1);
+    expect(picked()).toBe("1");
+    setReviewed("");
+    expect(runbook()).toMatchObject({ freshness: 1 });
+    expect(runbook()).not.toHaveProperty("lastReviewedAt");
+    pick("Freshness for DB failover", "4");
+    fireEvent.click(screen.getByRole("button", { name: "Clear Freshness for DB failover" }));
+    expect(runbook()).not.toHaveProperty("freshness");
+    expect(runbook()).not.toHaveProperty("freshnessSetAt");
+  });
+
+  it("says when there is no review date to go stale from", () => {
+    seed({});
+    openOn(2030, 1, 1);
+    expect(screen.getByText("No review date")).toBeInTheDocument();
+    expect(kpi("Stale (freshness <3)")).toHaveTextContent(
+      "01 without a review date can't go stale"
+    );
+  });
+
+  it("doesn't say so of one that already counts as stale", () => {
+    seed({ freshness: 2 });
+    openOn(2026, 6, 1);
+    const tile = kpi("Stale (freshness <3)");
+    expect(tile).toHaveTextContent("1");
+    expect(tile).not.toHaveTextContent("can't go stale");
+  });
+
+  it("ages a level an agent sets, and null clears it with its day", async () => {
+    seed({ lastReviewedAt: "2025-01-10" });
+    setDay(2026, 6, 1);
+    await act("score_runbook", { runbookId: "rb1", freshness: 4 });
+    expect(await act("list_state")).toMatchObject({ runbooks: [{ freshness: 4 }] });
+    setDay(2026, 12, 23);
+    expect(await act("list_state")).toMatchObject({ staleCount: 1, runbooks: [{ freshness: 2 }] });
+    await act("score_runbook", { runbookId: "rb1", freshness: null });
+    expect(runbook()).not.toHaveProperty("freshnessSetAt");
   });
 });
 

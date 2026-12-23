@@ -1402,6 +1402,11 @@ export interface Runbook {
    * runbook is "not scored", not a 3 / 3 / untested rating (audit E20/T062).
    */
   freshness?: ScoreValue;
+  /**
+   * The day (YYYY-MM-DD) somebody set the freshness by hand; absent when the
+   * review date did. What it is today is lib/runbooks/freshness's to say.
+   */
+  freshnessSetAt?: string;
   completeness?: ScoreValue;
   testedRecently?: boolean;
   description?: string;
