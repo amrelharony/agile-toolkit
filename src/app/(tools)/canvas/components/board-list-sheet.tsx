@@ -398,7 +398,7 @@ function Group({
   const section = group.key !== OPEN_KEY;
   return (
     <section aria-labelledby={id}>
-      <div className="sticky top-[3.25rem] z-10 flex min-h-9 items-center gap-2 border-b border-border/60 bg-surface pl-3 pr-1.5 pointer-coarse:top-[3.75rem]">
+      <div className="sticky top-[3.25rem] z-10 flex min-h-9 items-center gap-2 border-b border-border bg-surface pl-3 pr-1.5 pointer-coarse:top-[3.75rem]">
         <h3
           id={id}
           className="flex min-w-0 flex-1 items-baseline gap-2 text-sm font-semibold text-text"
@@ -746,7 +746,7 @@ function SheetNote() {
   const note = useBoardNote();
   if (!note) return null;
   return (
-    <div className="flex items-center gap-2 border-b border-border/60 bg-surface-deep py-1 pl-3 pr-1.5 text-xs text-text">
+    <div className="flex items-center gap-2 border-b border-border bg-surface-deep py-1 pl-3 pr-1.5 text-xs text-text">
       <span className="min-w-0 flex-1 break-words py-1.5">{note.text}</span>
       {note.action && (
         <button
