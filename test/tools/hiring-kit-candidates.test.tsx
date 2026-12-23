@@ -647,6 +647,53 @@ describe("the debrief", () => {
     expect(storedPlan().lockedAt).toBeTruthy();
   });
 
+  it("lists the competency the panel is furthest apart on first, and says when it's one point", async () => {
+    seed(
+      [plan()],
+      [
+        candidate({
+          scorecards: [
+            card({ scores: { q1: 3, q2: 4 } }),
+            card({ id: "hsc_ben", interviewer: "Ben", scores: { q1: 2, q2: 2 } }),
+          ],
+          debriefOpenedAt: AT,
+        }),
+      ]
+    );
+    await openCandidate("C-01");
+    const debrief = screen.getByRole("region", { name: "Debrief" });
+    // Weight 3 comes first in the plan; the panel is further apart on the other.
+    expect(
+      within(debrief)
+        .getAllByRole("heading", { level: 5 })
+        .map((h) => h.textContent)
+    ).toEqual(["Working with stakeholders", "Ordering the backlog"]);
+    expect(
+      within(debrief).getByText("The ones you're furthest apart on come first.")
+    ).toBeInTheDocument();
+    expect(
+      within(debrief).getByText("Talk about this first: 2.0 points apart")
+    ).toBeInTheDocument();
+    expect(
+      within(debrief).getByText("One point apart: one sees gaps, the other clear evidence")
+    ).toBeInTheDocument();
+  });
+
+  it("doesn't say the list is ordered by the gaps when there are none", async () => {
+    seed(
+      [plan()],
+      [candidate({ scorecards: [card({ scores: { q1: 3, q2: 4 } })], debriefOpenedAt: AT })]
+    );
+    await openCandidate("C-01");
+    const debrief = screen.getByRole("region", { name: "Debrief" });
+    expect(
+      within(debrief)
+        .getAllByRole("heading", { level: 5 })
+        .map((h) => h.textContent)
+    ).toEqual(["Ordering the backlog", "Working with stakeholders"]);
+    expect(within(debrief).queryByText(/furthest apart on come first/)).toBeNull();
+  });
+
   it("needs a reason for the decision and logs the plan's id only", async () => {
     seed([plan()], [candidate({ scorecards: [card()], debriefOpenedAt: AT })]);
     await openCandidate("C-01");
