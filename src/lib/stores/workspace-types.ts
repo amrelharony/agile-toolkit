@@ -698,7 +698,10 @@ export interface RedTeamFinding {
   id: string;
   attackVector: string;
   promptUsed?: string;
+  /** Whether it worked, in at least one of its tries. */
   successful: boolean;
+  /** Times it was tried; absent is once. */
+  tries?: number;
   severity: "low" | "medium" | "high" | "critical";
   mitigation?: string;
   loggedAt: ISODateString;

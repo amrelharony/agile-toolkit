@@ -1439,6 +1439,7 @@ const RedTeamFindingSchema = z.object({
   attackVector: z.string(),
   promptUsed: z.string().optional(),
   successful: z.boolean(),
+  tries: z.number().int().min(1).optional(),
   severity: z.enum(["low", "medium", "high", "critical"]),
   mitigation: z.string().optional(),
   loggedAt: z.string(),

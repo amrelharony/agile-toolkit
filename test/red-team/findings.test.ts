@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attackState, countAttacks } from "@/lib/red-team/findings";
+import { attackState, countAttacks, parseTries, triesOf, triesText } from "@/lib/red-team/findings";
 import type { RedTeamFinding } from "@/lib/stores/workspace-types";
 
 type Row = Pick<RedTeamFinding, "successful" | "resolvedAt" | "severity">;
@@ -73,5 +73,27 @@ describe("countAttacks", () => {
     const n = countAttacks([row(true, "urgent" as RedTeamFinding["severity"])]);
     expect(n.open).toBe(1);
     expect(n.openBySeverity).toEqual({ low: 0, medium: 0, high: 0, critical: 0 });
+  });
+});
+
+describe("tries: one refusal isn't twenty (AI-11)", () => {
+  it("reads a finding from before the field as one try", () => {
+    expect(triesOf({})).toBe(1);
+    expect(triesText({ successful: false })).toBe("0 of 1 try worked");
+    expect(triesText({ successful: true })).toBe("1 of 1 try worked");
+  });
+
+  it("says how many tries there were, and never how many of several worked", () => {
+    expect(triesText({ successful: false, tries: 20 })).toBe("0 of 20 tries worked");
+    expect(triesText({ successful: true, tries: 5 })).toBe("Worked at least once in 5 tries");
+  });
+
+  it("reads a number that can't be right as one try", () => {
+    for (const tries of [0, -3, 2.5, NaN]) expect(triesOf({ tries })).toBe(1);
+  });
+
+  it("takes a whole number from the form, and one for a blank box", () => {
+    expect(["", " ", "1", "12"].map(parseTries)).toEqual([1, 1, 1, 12]);
+    for (const text of ["0", "-1", "2.5", "many", "1000000"]) expect(parseTries(text)).toBeNull();
   });
 });

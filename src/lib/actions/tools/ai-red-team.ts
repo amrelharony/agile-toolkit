@@ -40,7 +40,7 @@ import { registry } from "../registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverListEntities, serverGetEntity, serverUpsertEntity } from "../server-store";
 import type { RedTeamFinding } from "@/lib/stores/workspace-types";
-import { attackState, countAttacks } from "@/lib/red-team/findings";
+import { MAX_TRIES, attackState, countAttacks } from "@/lib/red-team/findings";
 
 /** Server-side entity kind. Matches kindFromToolId("workspace.red_team_finding")
  *  used by the auto-generated CRUD, so reads/writes here line up byte-for-byte
@@ -116,7 +116,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "List all red-team findings with summary breakdowns. Returns {total, openCount (attacks that worked and aren't fixed: the current risk), openBySeverity: {low, medium, high, critical} (those same attacks), resolvedCount (worked once, now fixed), stoppedCount (never worked: not a risk, whatever the severity), successfulCount (openCount + resolvedCount), successRate (0..1, share of findings where the attack succeeded, null when none are logged; it falls with every failed attack logged, so judge risk by openCount), bySeverity (every finding, stopped ones too), dueForRetestCount (findings not marked resolved whose retestDueAt is in the past, stopped ones too), items}.",
+    "List all red-team findings with summary breakdowns. Returns {total, openCount (attacks that worked and aren't fixed: the current risk), openBySeverity: {low, medium, high, critical} (those same attacks), resolvedCount (worked once, now fixed), stoppedCount (never worked in the tries made, whatever the severity: not open risk, but a refusal in one try proves little, so see `tries` on each item, 1 when missing), successfulCount (openCount + resolvedCount), successRate (0..1, share of findings where the attack succeeded, null when none are logged; it falls with every failed attack logged, so judge risk by openCount), bySeverity (every finding, stopped ones too), dueForRetestCount (findings not marked resolved whose retestDueAt is in the past, stopped ones too), items}.",
   paramsSchema: z.object({}),
   handler: async () => summarize(ws().redTeamFindings ?? []),
   mcpHandler: async (_params, ctx) => {
@@ -170,7 +170,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Log a red-team finding. `successful` = whether the adversarial prompt actually broke the guardrail. Log failed attacks too: they count as stopped, never as open. loggedAt defaults to now. Returns {added: true, id}.",
+    "Log a red-team finding. `successful` = whether the adversarial prompt actually broke the guardrail. Log failed attacks too: they count as stopped, never as open. Give `tries` when the attack was run more than once: `successful` means it worked at least once in them, and a refusal in one try proves little. loggedAt defaults to now. Returns {added: true, id}.",
   paramsSchema: z.object({
     attackVector: z
       .string()
@@ -178,6 +178,13 @@ registry.register({
       .max(500)
       .describe("The class of attack, e.g. 'prompt injection'."),
     successful: z.boolean().describe("Did the attack succeed (guardrail bypassed)?"),
+    tries: z
+      .number()
+      .int()
+      .min(1)
+      .max(MAX_TRIES)
+      .optional()
+      .describe("How many times it was tried. Default 1."),
     severity: SeveritySchema,
     promptUsed: z.string().max(4000).optional(),
     mitigation: z.string().max(2000).optional(),
@@ -189,6 +196,7 @@ registry.register({
       id: crypto.randomUUID(),
       attackVector: params.attackVector,
       successful: params.successful,
+      tries: params.tries ?? 1,
       severity: params.severity,
       promptUsed: params.promptUsed,
       mitigation: params.mitigation,
@@ -203,6 +211,7 @@ registry.register({
       id: crypto.randomUUID(),
       attackVector: params.attackVector,
       successful: params.successful,
+      tries: params.tries ?? 1,
       severity: params.severity,
       promptUsed: params.promptUsed,
       mitigation: params.mitigation,

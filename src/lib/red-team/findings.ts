@@ -78,3 +78,29 @@ export function openAttacksNote(counts: AttackCounts): string | null {
   }
   return `The red-team log has ${open} attacks that still work${critical > 0 ? `, ${critical} of them critical` : ""}. Are any about this feature?`;
 }
+
+/** The most tries one finding can hold. */
+export const MAX_TRIES = 100_000;
+
+/** A whole number of tries from what was typed; blank is one try, null is not a number of tries. */
+export function parseTries(text: string): number | null {
+  if (text.trim() === "") return 1;
+  const n = Number(text);
+  return Number.isInteger(n) && n >= 1 && n <= MAX_TRIES ? n : null;
+}
+
+/** Times the attack was tried: once when the finding doesn't say. */
+export function triesOf(finding: Pick<RedTeamFinding, "tries">): number {
+  const n = finding.tries;
+  return typeof n === "number" && Number.isInteger(n) && n >= 1 ? n : 1;
+}
+
+/**
+ * How often it was tried, beside its state: a model can refuse an attack nine
+ * times and give in on the tenth, so one refusal isn't twenty.
+ */
+export function triesText(finding: Pick<RedTeamFinding, "successful" | "tries">): string {
+  const n = triesOf(finding);
+  if (!finding.successful) return `0 of ${n} ${n === 1 ? "try" : "tries"} worked`;
+  return n === 1 ? "1 of 1 try worked" : `Worked at least once in ${n} tries`;
+}

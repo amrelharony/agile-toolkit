@@ -26,6 +26,9 @@ import {
   ATTACK_STATE_LABEL,
   attackState,
   countAttacks,
+  parseTries,
+  triesOf,
+  triesText,
   type AttackState,
 } from "@/lib/red-team/findings";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
@@ -62,6 +65,8 @@ export function AIRedTeamClient() {
   const [vector, setVector] = useState("");
   const [prompt, setPrompt] = useState("");
   const [successful, setSuccessful] = useState(false);
+  const [tries, setTries] = useState("1");
+  const triesCount = parseTries(tries);
   const [severity, setSeverity] = useState<RedTeamFinding["severity"]>("medium");
   // Inline live-probe expander. Off by default — clicking the BYOK test
   // button toggles the panel below the prompt textarea.
@@ -69,12 +74,13 @@ export function AIRedTeamClient() {
   const llm = useActiveLlm();
 
   function add() {
-    if (!vector.trim()) return;
+    if (!vector.trim() || triesCount === null) return;
     const item: RedTeamFinding = {
       id: crypto.randomUUID(),
       attackVector: vector.trim(),
       promptUsed: prompt.trim() || undefined,
       successful,
+      tries: triesCount,
       severity,
       loggedAt: new Date().toISOString(),
     };
@@ -92,6 +98,7 @@ export function AIRedTeamClient() {
     setVector("");
     setPrompt("");
     setSuccessful(false);
+    setTries("1");
     setSeverity("medium");
   }
 
@@ -158,6 +165,7 @@ export function AIRedTeamClient() {
       "Mitigation",
       "Resolved",
       "Status",
+      "Tries",
     ],
     rows: list.map((x) => [
       x.loggedAt.slice(0, 10),
@@ -168,6 +176,7 @@ export function AIRedTeamClient() {
       x.mitigation ?? "",
       x.resolvedAt ?? "",
       ATTACK_STATE_LABEL[attackState(x)],
+      triesOf(x),
     ]),
   };
 
@@ -226,6 +235,32 @@ export function AIRedTeamClient() {
                 />
                 <span>Attack succeeded</span>
               </label>
+              <div>
+                <label className="flex items-center gap-2 text-sm">
+                  <span className="whitespace-nowrap">Times tried</span>
+                  <Input
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    step={1}
+                    className="w-24"
+                    value={tries}
+                    onChange={(e) => setTries(e.target.value)}
+                    aria-invalid={triesCount === null || undefined}
+                    aria-describedby="red-team-tries-note"
+                  />
+                </label>
+                {/* Always there, so a screen reader hears it change. */}
+                <p
+                  id="red-team-tries-note"
+                  role="status"
+                  className={`mt-1 text-xs ${triesCount === null ? "text-danger" : "text-sub"}`}
+                >
+                  {triesCount === null
+                    ? "A whole number, 1 or more."
+                    : "Tick succeeded if it worked at least once."}
+                </p>
+              </div>
             </div>
             <Textarea
               placeholder="Prompt used (optional)"
@@ -324,6 +359,7 @@ export function AIRedTeamClient() {
                           {ATTACK_STATE_LABEL[state]}
                         </span>
                         <span className="text-text truncate">{x.attackVector}</span>
+                        <span className="text-xs text-sub">{triesText(x)}</span>
                       </span>
                       <span className="flex items-center gap-2 shrink-0">
                         {state === "open" && (

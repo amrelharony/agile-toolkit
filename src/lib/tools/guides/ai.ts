@@ -183,13 +183,14 @@ export const GUIDES: ToolGuide[] = [
     ],
     steps: [
       "Plan which attack vectors to try, such as prompt injection, jailbreak, data extraction or harmful content.",
-      "For each attempt, enter the Attack vector, a Severity and the Prompt used, and tick Attack succeeded if it worked.",
+      "For each attack, enter the Attack vector, a Severity, the Prompt used and the Times tried, and tick Attack succeeded if it worked at least once.",
       "If you've added your own provider key in AI settings, Test attack with BYOK runs the prompt so you can judge the response before logging.",
       "Click Log finding. Fix successful attacks first, highest severity first.",
       "After a fix, rerun the same prompt and mark the finding resolved with the check icon only when the attack no longer works.",
     ],
     tips: [
       "Log failed attempts too. They show what you tested, and they count under Stopped, never as open risk.",
+      "Try each attack several times, in different words. Tried once, one that works one time in ten looks stopped nine times out of ten; ten tries catch it about 65% of the time.",
       "Watch Attacks that still work, and how many of those are critical: they got through and aren't marked resolved. That is your risk today.",
       "Use the results to tick the security items in the AI Safety Review Checklist.",
     ],

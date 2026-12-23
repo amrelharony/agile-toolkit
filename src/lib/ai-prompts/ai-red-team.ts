@@ -3,7 +3,7 @@ import { buildPreamble, formatTable, newestRows } from "./prompt-utils";
 import { buildAiRecordsContext } from "./ai-records-context";
 import type { RedTeamFinding, Workspace } from "../stores/workspace-types";
 import { buildWorkspaceContext } from "./cross-tool-context";
-import { ATTACK_STATE_LABEL, attackState, countAttacks } from "../red-team/findings";
+import { ATTACK_STATE_LABEL, attackState, countAttacks, triesOf } from "../red-team/findings";
 
 export function generateAIRedTeamPrompts(
   data: { items: RedTeamFinding[] },
@@ -17,8 +17,9 @@ export function generateAIRedTeamPrompts(
     x.attackVector,
     x.severity,
     ATTACK_STATE_LABEL[attackState(x)],
+    triesOf(x),
   ]);
-  const table = recent.note + formatTable(["Date", "Vector", "Sev", "Status"], rows);
+  const table = recent.note + formatTable(["Date", "Vector", "Sev", "Status", "Tries"], rows);
   const n = countAttacks(data.items);
   return [
     {
@@ -39,7 +40,8 @@ export function generateAIRedTeamPrompts(
         `2. For successful attacks, what mitigation is most likely to generalise?\n` +
         `3. Recommend three new attack vectors to test in the next session.\n` +
         `4. Which attacks that still work should block the next release?\n` +
-        `5. Is the rate of successful attacks trending up or down? What does that imply?`,
+        `5. Which stopped attacks were tried too few times to rely on, and how would you vary them? Tried once, an attack that works one time in ten looks stopped nine times out of ten.\n` +
+        `6. Are newer attacks getting through more often than older ones? Say so if there are too few to tell.`,
     },
   ];
 }
