@@ -178,9 +178,11 @@ import { dueText } from "@/lib/prioritization/methods/eisenhower";
 import {
   MOSCOW_BUCKETS,
   MUST_BUDGET_SHARE,
-  moscowEffort,
+  isSized,
+  moscowSizes,
   mustBudget,
   settledOver,
+  sizeOnBacklog,
 } from "@/lib/prioritization/methods/moscow";
 import { consensusMethods, isWont, rankMethodRows } from "@/lib/prioritization/rank";
 import { eisRows, taskView } from "@/app/(tools)/eisenhower/model";
@@ -731,10 +733,6 @@ const LOW_CONFIDENCE = 50;
 /** In the decided order: BacklogItem.rank, set only by the Prioritizer's Decide order. */
 const isRanked = (item: BacklogItem) =>
   typeof item.rank === "number" && Number.isFinite(item.rank) && item.rank > 0;
-
-/** An effort the Must budget counts (mustBudget's rule: a finite number, 0 or more). */
-const isSized = (effort: number | null) =>
-  effort !== null && Number.isFinite(effort) && effort >= 0;
 
 /**
  * Backlog items Sprint Planning can still import, as its importCandidates
@@ -2817,12 +2815,12 @@ const RULES: Record<string, NextStepRule<object>> = {
     select: (ws) => ({ rows: ws.prioritizations, items: ws.backlogItems }),
     steps: ({ rows, items }) => {
       const { backlog, rows: team } = teamBacklog(items, rows);
-      // The Must budget as the page reads it: a linked item's job size, else the row's effort.
+      // The Must budget as the page reads it.
       const entries = rankMethodRows("moscow", team, backlog).map((r) => {
         const item = linkedItem(r.row, backlog);
         return {
           bucket: toChoice(MOSCOW_BUCKETS, r.result.bucket) ?? null,
-          effort: moscowEffort(readThrough(r.row, item), item),
+          ...moscowSizes(readThrough(r.row, item), item),
           linked: item !== undefined,
         };
       });
@@ -2838,10 +2836,12 @@ const RULES: Record<string, NextStepRule<object>> = {
           href: "/wsjf",
         });
       }
-      const unsized = entries.filter(
-        (e) => e.linked && e.bucket !== null && e.bucket !== "wont" && !isSized(e.effort)
-      ).length;
-      if (unsized > 0) {
+      // Where the plan counts in points, the page itself asks for an effort.
+      const missing = entries.filter(
+        (e) => e.bucket !== null && e.bucket !== "wont" && !isSized(e)
+      );
+      const unsized = missing.filter((e) => e.linked).length;
+      if (unsized > 0 && sizeOnBacklog(budget, missing)) {
         steps.push({
           id: "moscow-size",
           label: "Size the unsized backlog items",

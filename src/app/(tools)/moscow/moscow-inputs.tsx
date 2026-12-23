@@ -25,20 +25,20 @@ import {
   MOSCOW_BUCKETS,
   MOSCOW_LABEL,
   MOSCOW_MEANING,
-  moscowEffort,
+  moscowSizes,
   type MoscowBucket,
 } from "@/lib/prioritization/methods/moscow";
 import type { RankedRow } from "@/lib/prioritization/rank";
-import { bucketOf, effortOf } from "./budget";
+import { bucketOf, sizeText, sizesOf } from "./budget";
 
 const NO_ITEMS: BacklogItem[] = [];
 
 /**
  * MoSCoW's inputs in the method-tool shell: the bucket (required, never a
  * default: the form starts with none picked) and an optional effort for
- * the Must budget. A linked backlog item's job size replaces the effort,
- * so for a row (or an import) whose item has one, the job size shows in
- * its place, read-only: it's changed in the Backlog Prioritizer.
+ * the Must budget. A row (or an import) whose backlog item has a job size
+ * shows it below, read-only, with when it counts: it's changed in the
+ * Backlog Prioritizer.
  */
 export function MoscowInputs({
   method,
@@ -49,7 +49,7 @@ export function MoscowInputs({
   size,
   item,
 }: MethodInputsSlotProps) {
-  const jobSize = item ? moscowEffort(undefined, item) : null;
+  const { jobSize } = moscowSizes(undefined, item);
   return (
     <>
       <MethodInputs
@@ -59,13 +59,13 @@ export function MoscowInputs({
         errors={errors}
         custom={custom}
         size={size}
-        hide={jobSize !== null ? ["effort"] : undefined}
         labels={{ effort: "Effort (points, optional)" }}
       />
       {jobSize !== null && (
         <p className="text-sm text-sub">
-          Effort: <span className="font-mono text-text">{formatNumber(jobSize, 2)}</span>{" "}
-          {jobSize === 1 ? "point" : "points"} from the backlog job size.
+          Its backlog job size is{" "}
+          <span className="font-mono text-text">{formatNumber(jobSize, 2)}</span>. The Must budget
+          counts it once every item with a size has one, or while Effort is blank.
         </p>
       )}
     </>
@@ -79,7 +79,7 @@ export function MoscowInputs({
  */
 let refocusMove: string | null = null;
 
-/** A row's effort (and where it came from) and its "Move to" menu. */
+/** A row's effort and backlog job size, and its "Move to" menu. */
 export function MoscowRowValues({
   ranked,
   config,
@@ -94,7 +94,7 @@ export function MoscowRowValues({
   const moved = useRef(false);
   const { row } = ranked;
   const bucket = bucketOf(ranked);
-  const { effort, source } = effortOf(ranked, items);
+  const size = sizeText(sizesOf(ranked, items));
 
   useEffect(() => {
     if (refocusMove !== row.id) return;
@@ -111,17 +111,7 @@ export function MoscowRowValues({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <span className="font-mono text-xs text-sub">
-        {effort === null ? (
-          <span className="font-sans">No effort</span>
-        ) : (
-          <>
-            <span className="text-text">{formatNumber(effort, 2)}</span>{" "}
-            {effort === 1 ? "point" : "points"}
-            {source === "backlog" && <span className="font-sans"> · backlog job size</span>}
-          </>
-        )}
-      </span>
+      <span className="text-xs text-sub tabular-nums">{size ?? "No effort"}</span>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button

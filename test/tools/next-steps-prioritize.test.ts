@@ -373,7 +373,6 @@ describe("moscow", () => {
   it("sizes the planned backlog items that have no job size", () => {
     const prioritizations = [
       moscow("Linked", "should", undefined, { backlogItemId: "i1" }),
-      moscow("Own", "must"),
       moscow("Dropped", "wont", undefined, { backlogItemId: "i2" }),
     ];
     // The linked row reads its bucket from the item: a Must with no job size.
@@ -387,6 +386,11 @@ describe("moscow", () => {
     ]);
     const sized = [item("i1", { moscow: "must", jobSize: 3 }), backlogItems[1]];
     expect(steps("moscow", { prioritizations, backlogItems: sized })).toEqual([]);
+    // Next to a row that isn't on the backlog, the plan needs points: the page asks for them.
+    const own = [...prioritizations, moscow("Own", "must")];
+    expect(steps("moscow", { prioritizations: own, backlogItems })).toEqual([]);
+    const typed = [...prioritizations, moscow("Own", "must", 3)];
+    expect(steps("moscow", { prioritizations: typed, backlogItems })).toEqual([]);
   });
 
   it("ignores example rows", () => {

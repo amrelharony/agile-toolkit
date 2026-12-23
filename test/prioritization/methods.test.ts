@@ -31,9 +31,10 @@ import { cd3, latestStart } from "@/lib/prioritization/methods/cost-of-delay";
 import { dueText, eisenhowerQuadrant, urgency } from "@/lib/prioritization/methods/eisenhower";
 import {
   mustBudget,
-  moscowEffort,
+  moscowSizes,
   settledInside,
   settledOver,
+  sizeOnBacklog,
 } from "@/lib/prioritization/methods/moscow";
 import { tools } from "@/lib/constants/tools";
 
@@ -387,11 +388,102 @@ describe("MoSCoW", () => {
     ]);
   });
 
-  it("takes a linked item's job size as the effort, else the row's own", () => {
+  it("keeps a row's own effort and its backlog item's job size apart", () => {
     const item = { id: "b", name: "B", jobSize: 8, updatedAt: "x" };
-    expect(moscowEffort({ effort: 3 }, item)).toBe(8);
-    expect(moscowEffort({ effort: 3 })).toBe(3);
-    expect(moscowEffort({})).toBeNull();
+    expect(moscowSizes({ effort: 3 }, item)).toEqual({ effort: 3, jobSize: 8 });
+    expect(moscowSizes({ effort: 3 })).toEqual({ effort: 3, jobSize: null });
+    expect(moscowSizes({}, { ...item, jobSize: undefined })).toEqual({
+      effort: null,
+      jobSize: null,
+    });
+  });
+
+  // PR-11: points and job sizes don't add. A Must of 40 points among 10 and
+  // 10 read 50%, inside the limit, once its backlog item had job size 20.
+  describe("counts the Must budget on one scale", () => {
+    type Sizes = [bucket: "must" | "should" | "could", effort: number | null, jobSize?: number];
+    const budget = (...list: Sizes[]) =>
+      mustBudget(
+        list.map(([bucket, effort, jobSize]) => ({ bucket, effort, jobSize: jobSize ?? null }))
+      );
+
+    it("keeps the typed efforts while they cover the plan, whatever is linked", () => {
+      const typed = budget(["must", 40], ["should", 10], ["could", 10]);
+      const linked = budget(["must", 40, 20], ["should", 10], ["could", 10]);
+      expect(typed).toMatchObject({ scale: "effort", over: true, bound: "final", byJobSize: 0 });
+      expect(typed.share).toBeCloseTo(0.667, 3);
+      expect(linked).toEqual({ ...typed, noJobSize: 2 });
+      // It misled the other way too: 5 of 16 points read 54% with a job size of 13.
+      expect(budget(["must", 5, 13], ["should", 8], ["could", 3]).share).toBeCloseTo(0.3125, 4);
+    });
+
+    it("counts job sizes once every sized item has one, typed efforts or not", () => {
+      expect(budget(["must", null, 8], ["should", 5, 3], ["could", null, 1])).toMatchObject({
+        scale: "jobSize",
+        mustEffort: 8,
+        plannedEffort: 12,
+        byJobSize: 3,
+        bound: "final",
+        typedShare: null,
+      });
+    });
+
+    it("gives the share by the typed efforts too when the plan has both", () => {
+      // 60 of 88 points, but job sizes stop at 20: 20 of 44.
+      const b = budget(["must", 60, 20], ["should", 10, 8], ["could", 10, 8], ["could", 8, 8]);
+      expect(b).toMatchObject({ scale: "jobSize", over: false, bound: "final" });
+      expect(b.share).toBeCloseTo(0.4545, 4);
+      expect(b.typedShare).toBeCloseTo(0.6818, 4);
+    });
+
+    it("keeps comparing the two while an item has no size at all", () => {
+      const list: Sizes[] = [
+        ["must", 60, 20],
+        ["should", 10, 8],
+        ["could", 10, 8],
+        ["could", 8, 8],
+      ];
+      const waiting = budget(...list, ["could", null]);
+      expect(waiting).toMatchObject({ scale: "jobSize", over: false, bound: "upper" });
+      expect(waiting.typedShare).toBeCloseTo(0.6818, 4);
+      // An effort for it turns the verdict round, so it can't have been settled.
+      expect(budget(...list, ["could", 5])).toMatchObject({ scale: "effort", over: true });
+    });
+
+    it("never settles a share that mixes the two", () => {
+      const mixed = budget(["must", null, 13], ["should", 3], ["could", 2, 5]);
+      // The Could's 2 points count: a job size only stands in where nothing is typed.
+      expect(mixed).toMatchObject({
+        scale: "mixed",
+        mustEffort: 13,
+        plannedEffort: 18,
+        byJobSize: 1,
+        noJobSize: 1,
+        over: true,
+        bound: "provisional",
+      });
+      expect(settledOver(mixed)).toBe(false);
+      // All Musts is over on any scale.
+      expect(budget(["must", null, 13], ["must", 3], ["must", 2])).toMatchObject({
+        scale: "mixed",
+        share: 1,
+        bound: "final",
+      });
+    });
+
+    it("says where the unsized items get a size on the plan's scale", () => {
+      const here = [{ linked: true }, { linked: false }];
+      const none = { byJobSize: 0, noJobSize: 0 };
+      expect(sizeOnBacklog({ scale: "jobSize", ...none }, here)).toBe(true);
+      expect(sizeOnBacklog({ scale: "effort", ...none }, [{ linked: true }])).toBe(false);
+      // Nothing sized yet: job sizes only if every one of them can have one.
+      expect(sizeOnBacklog({ scale: null, ...none }, [{ linked: true }])).toBe(true);
+      expect(sizeOnBacklog({ scale: null, ...none }, here)).toBe(false);
+      // A mix is settled by the size that fewer items lack; an effort, set right here, on a tie.
+      const mix = (byJobSize: number, noJobSize: number) =>
+        sizeOnBacklog({ scale: "mixed", byJobSize, noJobSize }, here);
+      expect([mix(20, 1), mix(2, 2), mix(1, 4)]).toEqual([true, false, false]);
+    });
   });
 });
 
