@@ -38,6 +38,8 @@ import type {
 } from "@/lib/stores/workspace-types";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { SPRINT_PLANNING_ACTIONS } from "@/lib/history/event-actions";
+import type { CeremonyCadence } from "@/lib/sprints/cadence";
+import { forecastContext } from "@/lib/sprints/capacity";
 import { averageVelocity, completedSprints } from "@/lib/sprints/hub-view";
 import { sprintHref } from "@/lib/sprints/use-selected-sprint";
 import { todayIso } from "@/lib/sprints/series";
@@ -114,8 +116,8 @@ export interface PlanningData {
   stories: Story[];
   backlogItems: BacklogItem[];
   capacityPlans: CapacityPlan[];
-  /** The team's usual sprint in working days (from the cadence): "a normal sprint". */
-  usualDays?: number;
+  /** The team's cadence, for "a normal sprint" in the capacity forecast. */
+  cadence: CeremonyCadence;
   /** The retros, for the last one's open actions. Absent: none to plan in. */
   retroBoards?: readonly RetroBoard[];
   /** The impediments log, for the open ones. Absent: none to plan in. */
@@ -168,7 +170,7 @@ export function PlanningBoard({
   onCommitted?: () => void;
   log: (action: string, payload: Record<string, unknown>) => void;
 }) {
-  const { sprints, sprint, stories, backlogItems, capacityPlans, usualDays } = data;
+  const { sprints, sprint, stories, backlogItems, capacityPlans, cadence } = data;
   const retroBoards = data.retroBoards ?? NO_BOARDS;
   const impediments = data.impediments ?? NO_IMPEDIMENTS;
   const kanbanBoards = data.kanbanBoards;
@@ -191,8 +193,20 @@ export function PlanningBoard({
     [sprints, sprint.id]
   );
   const capacity = useMemo(
-    () => readCapacity(capacityPlans, sprint.id, velocity.average, usualDays),
-    [capacityPlans, sprint.id, velocity.average, usualDays]
+    () =>
+      readCapacity(
+        capacityPlans,
+        sprint.id,
+        velocity.average,
+        forecastContext({
+          plans: capacityPlans,
+          sprints,
+          sprintId: sprint.id,
+          cadence,
+          velocitySprintIds: velocity.sprintIds,
+        })
+      ),
+    [capacityPlans, sprints, sprint.id, velocity, cadence]
   );
   const suggestion = suggestedPoints(capacity, velocity.average);
   const inSprint = useMemo(() => sprintStories(stories, sprint.id), [stories, sprint.id]);
@@ -239,6 +253,9 @@ export function PlanningBoard({
         targetPoints,
         averageVelocity: velocity.average,
         capacityRatio: capacity.ratio,
+        capacityNormal: capacity.normal,
+        capacityDays: capacity.personDays,
+        capacityHint: capacity.hint,
         suggestedPoints: suggestion,
         leftovers,
         improvements,
@@ -880,6 +897,11 @@ export function PlanningBoard({
         <p className="mt-4 text-sm text-text" data-field="forecast">
           {forecastText(capacity, velocity.average)}
         </p>
+        {capacity.hint && (
+          <p className="mt-2 text-xs text-sub" data-field="forecast-hint">
+            {capacity.hint}
+          </p>
+        )}
         <PlanningBuffer
           sprint={sprint}
           plannedPoints={planned}

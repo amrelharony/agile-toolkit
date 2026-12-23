@@ -16,7 +16,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { registry } from "@/lib/actions/registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { addDays } from "@/lib/flow";
 import { LEGACY_STARTER } from "@/lib/sprints/review-doc";
+import { todayIso } from "@/lib/sprints/series";
 
 import "@/lib/actions/tools/impediments";
 import "@/lib/actions/tools/async-standup";
@@ -28,6 +30,8 @@ const ctx = { userId: "u", source: "agent" as const, squadProfileIds: [] as stri
 const call = <T>(id: string, params: Record<string, unknown> = {}) =>
   registry.get(id)!.handler(params, ctx) as Promise<T>;
 const ws = () => useWorkspaceStore.getState();
+/** Inside the team's cycle time window whenever this runs. */
+const daysAgo = (n: number) => addDays(todayIso(), -n) as string;
 
 beforeEach(() => {
   useWorkspaceStore.setState({
@@ -40,6 +44,7 @@ beforeEach(() => {
     stories: [],
     sprintGoals: [],
     kanbanBoards: [],
+    healthDashboards: [],
   });
 });
 
@@ -312,8 +317,8 @@ describe("tool.kanban stamps like the Flow board", () => {
               column: "done",
               class: "standard",
               createdAt: "2026-10-01",
-              startedAt: "2026-10-01",
-              completedAt: "2026-10-05",
+              startedAt: daysAgo(14),
+              completedAt: daysAgo(10),
             },
             // Moved out of Done by an older agent write: its stamp no longer counts.
             {
@@ -322,8 +327,8 @@ describe("tool.kanban stamps like the Flow board", () => {
               column: "review",
               class: "standard",
               createdAt: "2026-10-01",
-              startedAt: "2026-10-01",
-              completedAt: "2026-10-03",
+              startedAt: daysAgo(14),
+              completedAt: daysAgo(12),
             },
           ],
         },
@@ -332,7 +337,7 @@ describe("tool.kanban stamps like the Flow board", () => {
     const r = await call<Record<string, unknown>>("tool.kanban.list_state");
     expect(r).toMatchObject({
       blockedByColumn: { in_progress: 1, review: 0 },
-      // 1 to 5 October, both days counted.
+      // Card b: five days, both ends counted.
       avgCycleTimeDays: 5,
       p85CycleTimeDays: 5,
       cycleTimeSample: 1,

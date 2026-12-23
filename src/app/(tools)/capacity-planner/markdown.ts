@@ -1,13 +1,12 @@
 import type { CapacityConfig, CapacityMember } from "@/lib/stores/workspace-types";
-import { appliedDaysOff, planCapacity } from "@/lib/sprints/capacity";
 import {
-  capacityVerdict,
+  appliedDaysOff,
   countedPlan,
-  fmt,
-  forecastSentence,
-  hoursBreakdown,
-  interruptionLabel,
-} from "./model";
+  forecastHint,
+  planCapacity,
+  type ForecastContext,
+} from "@/lib/sprints/capacity";
+import { capacityVerdict, fmt, forecastSentence, hoursBreakdown, interruptionLabel } from "./model";
 
 /** "18 Oct 2026" */
 function mdDate(d: Date): string {
@@ -35,7 +34,7 @@ export function toMarkdown(
     config,
     sprintName,
     velocity,
-    usualDays,
+    forecast,
     committed,
   }: {
     members: CapacityMember[];
@@ -44,8 +43,8 @@ export function toMarkdown(
     sprintName?: string;
     /** Recent velocity, for the points forecast (absent or null: no forecast line). */
     velocity?: number | null;
-    /** The team's usual sprint in working days: "a normal sprint" for the forecast. */
-    usualDays?: number;
+    /** What the forecast measures the sprint against, as the page does. */
+    forecast?: ForecastContext;
     /** The commitment to report instead of the plan's own (a sprint's, from Sprint Planning). */
     committed?: string;
   },
@@ -71,7 +70,9 @@ export function toMarkdown(
     capacityVerdict(b)
   );
   if (typeof velocity === "number") {
-    lines.push("", `**Points forecast:** ${forecastSentence(plan, velocity, usualDays)}`);
+    lines.push("", `**Points forecast:** ${forecastSentence(plan, velocity, forecast)}`);
+    const hint = forecastHint(plan, velocity, forecast);
+    if (hint) lines.push("", hint);
   }
   if (commitment) lines.push("", `**Points committed:** ${cell(commitment)}`);
   lines.push(

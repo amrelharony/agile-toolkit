@@ -54,6 +54,21 @@ describe("stageExits", () => {
     expect(stageExits(items).get("in_progress")).toMatchObject({ p50: 7, p85: 7 });
   });
 
+  it("reads only the items finished in the range given", () => {
+    const early = [2, 2, 3, 3, 4].map((review, i) => finished(`e${i}`, review, review + 3));
+    const late = [12, 13, 14, 15, 16].map((review, i) => finished(`l${i}`, review, 20));
+    const items = [...early, ...late];
+    expect(stageExits(items).get("in_progress")).toMatchObject({ items: 10, p85: 15 });
+    expect(stageExits(items, { to: "2026-07-07" }).get("in_progress")).toMatchObject({
+      items: 5,
+      p85: 4,
+    });
+    expect(stageExits(items, { from: "2026-07-20" }).get("in_progress")).toMatchObject({
+      items: 5,
+      p85: 16,
+    });
+  });
+
   it("says nothing below five items, or with no moves recorded", () => {
     expect(stageExits([2, 3, 4, 5].map((r, i) => finished(`c${i}`, r, r + 1))).size).toBe(0);
     const stamped = cardItems(

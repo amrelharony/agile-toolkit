@@ -5,7 +5,7 @@
  *     evening start and a next-morning finish = 2, a UTC-evening stamp on
  *     its local day;
  *   - finishedItems keeps done items with a start, in order of completion,
- *     within a range;
+ *     within a range, and cycleWindow is the last N days, today included;
  *   - cycleSummary uses the shared nearest-rank percentile and a population
  *     spread;
  *   - ageingWip lists the active items, oldest first, flagged against P85.
@@ -13,11 +13,15 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  CYCLE_WINDOW_DAYS,
   ageingWip,
   cardItems,
   cycleDays,
   cycleSummary,
+  cycleWindow,
   finishedItems,
+  inDayRange,
+  lastDaysText,
   storyItems,
   type FlowItem,
 } from "@/lib/flow";
@@ -38,6 +42,34 @@ const item = (id: string, patch: Partial<FlowItem> = {}): FlowItem => ({
   basis: "history",
   blocked: false,
   ...patch,
+});
+
+describe("the window", () => {
+  it("is the last 90 days unless told otherwise, both ends included", () => {
+    expect(CYCLE_WINDOW_DAYS).toBe(90);
+    expect(cycleWindow("2026-12-22")).toEqual({ from: "2026-09-24", to: "2026-12-22" });
+    expect(cycleWindow("2026-12-22", 1)).toEqual({ from: "2026-12-22", to: "2026-12-22" });
+    expect([lastDaysText(90), lastDaysText(1)]).toEqual(["the last 90 days", "the last day"]);
+  });
+
+  it("takes a stamp by its local day; an open end is open and a missing day is outside", () => {
+    const range = { from: "2026-10-20", to: "2026-10-21" };
+    expect(inDayRange(local("2026-10-20", 0, 30), range)).toBe(true);
+    expect(inDayRange(local("2026-10-21", 23, 30), range)).toBe(true);
+    expect(inDayRange("2026-10-19", range)).toBe(false);
+    expect(inDayRange("2026-10-22", range)).toBe(false);
+    expect(inDayRange("2020-01-01", { to: "2026-10-21" })).toBe(true);
+    expect(inDayRange("2026-10-22", { to: "2026-10-21" })).toBe(false);
+    for (const none of [null, undefined, "", "soon"]) expect(inDayRange(none, {})).toBe(false);
+  });
+
+  it("keeps the items finished in it, the first and the last day too", () => {
+    const at = (id: string, doneOn: string) =>
+      item(id, { stage: "done", startedOn: doneOn, doneOn });
+    const items = [at("before", "2026-09-23"), at("first", "2026-09-24"), at("last", "2026-12-22")];
+    const ids = finishedItems(items, cycleWindow("2026-12-22")).map((f) => f.id);
+    expect(ids).toEqual(["first", "last"]);
+  });
 });
 
 describe("cycleDays", () => {

@@ -39,7 +39,9 @@ import {
   type Story,
   type WorkflowDefinition,
 } from "@/lib/stores/workspace-types";
+import { addDays } from "@/lib/flow/days";
 import { targetSplitOf } from "@/lib/flow/work-types";
+import { todayIso } from "@/lib/sprints/series";
 import "@/lib/actions/tools/kanban";
 
 const KIND_BOARD = "workspace:kanbanBoard";
@@ -63,6 +65,8 @@ const card = (id: string, patch: Partial<KanbanCard> = {}): KanbanCard => ({
   createdAt: "2026-11-01",
   ...patch,
 });
+/** The day `n` days ago: an SLE from history reads the last 90 days. */
+const day = (n: number) => addDays(todayIso(), -n) as string;
 const doneCard = (id: string, start: string, end: string) =>
   card(id, {
     column: "done",
@@ -201,9 +205,12 @@ describe("update_workflow and get_workflow", () => {
         {
           id: KANBAN_BOARD_ID,
           wipLimits: LIMITS,
-          cards: [1, 2, 3, 4, 8].map((d, i) =>
-            doneCard(`c${i}`, "2026-10-01", `2026-10-${String(d).padStart(2, "0")}`)
-          ),
+          cards: [1, 2, 3, 4, 8]
+            .map((d, i) => doneCard(`c${i}`, day(20), day(21 - d)))
+            .concat(
+              // Slow work from before the window doesn't move the suggestion.
+              doneCard("old", day(200), day(120))
+            ),
         },
       ],
     });
@@ -542,8 +549,8 @@ describe("the workflow verbs over MCP", () => {
       id: `s${n}`,
       title: `S${n}`,
       status: "done",
-      startedAt: "2026-10-01T09:00:00.000Z",
-      doneAt: `2026-10-0${n + 1}T15:00:00.000Z`,
+      startedAt: `${day(20)}T09:00:00.000Z`,
+      doneAt: `${day(20 - n)}T15:00:00.000Z`,
     }));
     for (const s of stories) rows.set(`workspace:story/${s.id}`, s);
     await mcp("tool.kanban.update_workflow", { board: "sprint", workItem: "A story" });

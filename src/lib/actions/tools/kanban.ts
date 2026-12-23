@@ -32,15 +32,20 @@ import { registry } from "../registry";
 import { detailLine, quotedWords, type DetailField } from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverListEntities, serverUpsertEntity } from "../server-store";
+import { cycleWindow } from "@/lib/flow/cycle";
+import { cycleWindowDaysOf } from "@/lib/health-dashboard/settings";
+import { todayIso } from "@/lib/sprints/series";
 import {
   BLOCK_SIDES,
   BLOCKER_CLUSTER_MAX,
+  HEALTH_DASHBOARD_ID,
   KANBAN_BOARD_ID,
   MEETING_CADENCES,
   WORK_TYPES,
   WORKFLOW_DEFINITION_ID,
   WORKFLOW_DEFINITION_KIND,
   WORKFLOW_SLE_PERCENTILES,
+  type HealthDashboardConfig,
   type KanbanBoard,
   type KanbanCard,
   type KanbanColumnId,
@@ -49,7 +54,13 @@ import {
   type WorkType,
   type WorkflowDefinition,
 } from "@/lib/stores/workspace-types";
-import { cycleStats, KANBAN_HISTORY_CAP, movedCard, WORKING } from "@/lib/kanban/flow";
+import {
+  boardWindowDays,
+  cycleStats,
+  KANBAN_HISTORY_CAP,
+  movedCard,
+  WORKING,
+} from "@/lib/kanban/flow";
 import {
   BOARD_NAME,
   CADENCE_ID_MAX,
@@ -84,6 +95,7 @@ import { isExampleId } from "@/lib/utils/example-id";
 
 const KIND_KANBAN = "workspace:kanbanBoard";
 const KIND_STORY = "workspace:story";
+const KIND_DASHBOARD = "workspace:healthDashboard";
 
 const COLUMNS: KanbanColumnId[] = ["backlog", "ready", "in_progress", "review", "done"];
 
@@ -107,7 +119,20 @@ function today(): string {
 
 const round1 = (n: number | null) => (n === null ? null : Math.round(n * 10) / 10);
 
-function summarize(board: KanbanBoard | null) {
+/** The team's cycle time window (the Team Dashboard's setting), as the page reads it. */
+const browserWindowDays = () => cycleWindowDaysOf(ws().healthDashboards);
+
+async function serverWindowDays(userId: string): Promise<number> {
+  const config = await serverGetEntity<HealthDashboardConfig>(
+    userId,
+    KIND_DASHBOARD,
+    HEALTH_DASHBOARD_ID
+  );
+  return cycleWindowDaysOf(config ? [config] : []);
+}
+
+function summarize(board: KanbanBoard | null, teamDays: number) {
+  const windowDays = boardWindowDays(board?.cards ?? [], teamDays);
   if (!board) {
     return {
       exists: false,
@@ -118,6 +143,7 @@ function summarize(board: KanbanBoard | null) {
       avgCycleTimeDays: null,
       p85CycleTimeDays: null,
       cycleTimeSample: 0,
+      cycleTimeWindowDays: windowDays,
     };
   }
   const byColumn: Record<string, number> = {};
@@ -135,7 +161,7 @@ function summarize(board: KanbanBoard | null) {
     (c) => (board.wipLimits[c] ?? 0) > 0 && byColumn[c] > board.wipLimits[c]
   ).map((c) => ({ column: c, count: byColumn[c], limit: board.wipLimits[c] }));
   // Cycle time of the cards in Done, counted as the page counts it.
-  const cycle = cycleStats(board.cards);
+  const cycle = cycleStats(board.cards, cycleWindow(todayIso(), windowDays));
   return {
     exists: true,
     totalCards: board.cards.length,
@@ -145,6 +171,7 @@ function summarize(board: KanbanBoard | null) {
     avgCycleTimeDays: round1(cycle.average),
     p85CycleTimeDays: round1(cycle.p85),
     cycleTimeSample: cycle.count,
+    cycleTimeWindowDays: windowDays,
   };
 }
 
@@ -155,12 +182,15 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise the kanban Flow board. Returns {exists, totalCards, byColumn: {column: count}, blockedByColumn: {column: count}, wipBreaches: {column, count, limit}[], avgCycleTimeDays | null, p85CycleTimeDays | null, cycleTimeSample} — cycle time is startedAt→completedAt of the cards in done, in whole local days with both counted (a card started and finished the same day took 1 day); the page quotes the average from 3 cards and the P85 from 5. The sprint board is the stories: read them with workspace.story.list.",
+    "Summarise the kanban Flow board. Returns {exists, totalCards, byColumn: {column: count}, blockedByColumn: {column: count}, wipBreaches: {column, count, limit}[], avgCycleTimeDays | null, p85CycleTimeDays | null, cycleTimeSample, cycleTimeWindowDays} — cycle time is startedAt→completedAt of the cards in done that finished in the last cycleTimeWindowDays days (the Team Dashboard's window, 90 unless the team changed it, as Cycle Time reads it), in whole local days with both counted (a card started and finished the same day took 1 day); the page quotes the average from 3 cards and the P85 from 5. The sprint board is the stories: read them with workspace.story.list.",
   paramsSchema: z.object({}),
-  handler: async () => summarize(browserBoard()),
+  handler: async () => summarize(browserBoard(), browserWindowDays()),
   mcpHandler: async (_params, ctx) => {
-    const board = await serverGetEntity<KanbanBoard>(ctx.userId, KIND_KANBAN, KANBAN_BOARD_ID);
-    return summarize(board ?? null);
+    const [board, windowDays] = await Promise.all([
+      serverGetEntity<KanbanBoard>(ctx.userId, KIND_KANBAN, KANBAN_BOARD_ID),
+      serverWindowDays(ctx.userId),
+    ]);
+    return summarize(board ?? null, windowDays);
   },
 });
 
@@ -329,7 +359,7 @@ async function serverWorld(userId: string, { stories = true } = {}): Promise<Wor
 
 const boardLimits = (board: KanbanBoard | null) => (board ?? emptyBoard()).wipLimits;
 
-function workflowState({ def, board, stories }: WorkflowWorld) {
+function workflowState({ def, board, stories }: WorkflowWorld, windowDays: number) {
   const described = describedBoard(def);
   const items = described
     ? workflowItems(described, { stories, boards: board ? [board] : [] })
@@ -339,7 +369,9 @@ function workflowState({ def, board, stories }: WorkflowWorld) {
     definition: def ? normalizeWorkflowDefinition(def) : null,
     board: described,
     wipLimits: boardLimits(board),
-    sleFromHistory: described ? sleFromHistory(items, def?.sle?.pct ?? 85) : null,
+    sleFromHistory: described
+      ? sleFromHistory(items, def?.sle?.pct ?? 85, cycleWindow(todayIso(), windowDays))
+      : null,
     versions: (def?.versions ?? []).map((v) => ({
       version: v.version,
       savedAt: v.savedAt,
@@ -355,10 +387,16 @@ registry.register({
   name: "get_workflow",
   category: "read",
   description:
-    "Read the team's Definition of Workflow (Kanban): one document describing one board. Returns {exists, definition (board, workItem, startPoint, finishPoint, workTypes, policies per stage, classPolicies, wipPolicy, pullPolicy, blockerPolicy, sle {days, pct}, statik notes, cadences, versions) | null, board: 'sprint' | 'flow' | null (the board it describes), wipLimits (both boards share them; the Sprint board's To do uses ready's), sleFromHistory: {days, pct, sample} | null (the pct-th percentile of the described board's finished items' cycle days, whole local days with both counted, from 5 items), versions: {version, savedAt, note?}[]}.",
+    "Read the team's Definition of Workflow (Kanban): one document describing one board. Returns {exists, definition (board, workItem, startPoint, finishPoint, workTypes, policies per stage, classPolicies, wipPolicy, pullPolicy, blockerPolicy, sle {days, pct}, statik notes, cadences, versions) | null, board: 'sprint' | 'flow' | null (the board it describes), wipLimits (both boards share them; the Sprint board's To do uses ready's), sleFromHistory: {days, pct, sample} | null (the pct-th percentile of the cycle days of the described board's items finished in the Team Dashboard's cycle time window, 90 days unless changed; whole local days with both counted, from 5 items), versions: {version, savedAt, note?}[]}.",
   paramsSchema: z.object({}),
-  handler: async () => workflowState(browserWorld()),
-  mcpHandler: async (_params, ctx) => workflowState(await serverWorld(ctx.userId)),
+  handler: async () => workflowState(browserWorld(), browserWindowDays()),
+  mcpHandler: async (_params, ctx) => {
+    const [world, windowDays] = await Promise.all([
+      serverWorld(ctx.userId),
+      serverWindowDays(ctx.userId),
+    ]);
+    return workflowState(world, windowDays);
+  },
 });
 
 const optText = (max: number = WORKFLOW_TEXT_MAX) => z.string().max(max).nullable().optional();

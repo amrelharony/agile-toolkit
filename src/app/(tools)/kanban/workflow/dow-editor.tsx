@@ -28,9 +28,13 @@ import {
   type WorkflowBoard,
   type WorkflowPatch,
 } from "@/lib/kanban/workflow";
+import { boardWindowDays } from "@/lib/kanban/flow";
 import { WORK_TYPE_LABEL, WORK_TYPE_MEANING } from "@/lib/flow/work-types";
-import { finishedItems } from "@/lib/flow/cycle";
+import { cycleWindow, finishedItems, lastDaysText } from "@/lib/flow/cycle";
 import type { FlowItem } from "@/lib/flow/types";
+import { cycleWindowDaysOf } from "@/lib/health-dashboard/settings";
+import { todayIso } from "@/lib/sprints/series";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { KANBAN_ACTIONS } from "@/lib/history/event-actions";
 import type { AiSource } from "@/lib/ai/task-types";
 import {
@@ -161,7 +165,9 @@ export function DowEditor({
   const [overrides, setOverrides] = useState<WorkflowDraft>({});
   const [errors, setErrors] = useState<FormErrors<string>>({});
   const [sleNote, setSleNote] = useState<string | null>(null);
-  const [sleShort, setSleShort] = useState<number | null>(null);
+  // Too few finished to suggest from: how many there were, and in how many days.
+  const [sleShort, setSleShort] = useState<{ have: number; windowDays: number } | null>(null);
+  const teamDays = useWorkspaceStore((s) => cycleWindowDaysOf(s.healthDashboards));
   const sleHintId = useId();
   const [suggested, setSuggested] = useState<{
     items: Suggestion[];
@@ -214,16 +220,19 @@ export function DowEditor({
   const suggestSle = () => {
     const pct = Number(draft.slePct) as (typeof WORKFLOW_SLE_PERCENTILES)[number];
     const items = itemsFor(board);
-    const s = sleFromHistory(items, pct);
+    // The items Cycle Time reads, so the suggestion is the SLE it shows.
+    const windowDays = boardWindowDays(items, teamDays);
+    const window = cycleWindow(todayIso(), windowDays);
+    const s = sleFromHistory(items, pct, window);
     if (!s) {
-      setSleShort(finishedItems(items).length);
+      setSleShort({ have: finishedItems(items, window).length, windowDays });
       setSleNote(null);
       return;
     }
     setSleShort(null);
     set({ sleDays: String(s.days) });
     setSleNote(
-      `${s.pct}% of ${s.sample} finished items took ${s.days} ${s.days === 1 ? "day" : "days"} or less. Save to keep it.`
+      `${s.pct}% of the ${s.sample} items finished in ${lastDaysText(windowDays)} took ${s.days} ${s.days === 1 ? "day" : "days"} or less. Save to keep it.`
     );
   };
 
@@ -519,11 +528,11 @@ export function DowEditor({
         )}
         {sleShort !== null && (
           <NotEnoughData
-            have={sleShort}
+            have={sleShort.have}
             need="distribution"
-            unit={["finished item", "finished items"]}
+            unit={["item with a start date", "items with a start date"]}
             action="Finish"
-            what="an SLE from history"
+            what={`an SLE from ${lastDaysText(sleShort.windowDays)}`}
           />
         )}
       </fieldset>

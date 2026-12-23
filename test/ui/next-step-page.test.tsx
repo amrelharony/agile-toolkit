@@ -4,6 +4,8 @@ import type { ReactNode } from "react";
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { NextStepPage } from "@/components/tool-frame/next-step-page";
+import { addDays } from "@/lib/flow";
+import { todayIso } from "@/lib/sprints/series";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 
 /**
@@ -97,14 +99,19 @@ describe("Team Dashboard's next step beside its example (T020)", () => {
 });
 
 describe("Cycle Time's next step with items typed by hand (T018, S10)", () => {
-  /** Items typed on the page, finished `days` days after 10 Dec (counted inclusively). */
+  /**
+   * Items typed on the page, started three weeks ago and taking `days` days
+   * (counted inclusively): all finished in the days Cycle Time opens on,
+   * whatever today is.
+   */
+  const started = addDays(todayIso(), -21) as string;
   const typeItems = (days: number[]) =>
     useCycleTimeStore.setState({
       items: days.map((d, i) => ({
         id: `t${i}`,
         name: `Item ${i + 1}`,
-        startDate: "2026-12-10",
-        endDate: `2026-12-${String(9 + d).padStart(2, "0")}`,
+        startDate: started,
+        endDate: addDays(started, d - 1) as string,
       })),
     });
   const MOVE_WORK = "Move work to Done on the board to see cycle times";
@@ -121,8 +128,26 @@ describe("Cycle Time's next step with items typed by hand (T018, S10)", () => {
     typeItems([1, 2, 3]);
     renderPage(<CycleTimeClient />);
     expect(card("Finish 2 more items to see the spread")).toHaveTextContent(
-      "You typed 3 finished items here and 0 items finished on your boards; a spread needs 5."
+      "3 of the items you typed and 0 on your boards finished in the last 90 days; a spread needs 5."
     );
+  });
+
+  it("reads the period picked on the page, so it never asks for a spread already on screen", () => {
+    const old = addDays(todayIso(), -200) as string;
+    useCycleTimeStore.setState({
+      items: [1, 2, 3, 4, 5].map((d) => ({
+        id: `t${d}`,
+        name: `Item ${d}`,
+        startDate: old,
+        endDate: addDays(old, d - 1) as string,
+      })),
+    });
+    renderPage(<CycleTimeClient />);
+    expect(card("Finish 5 more items to see the spread")).toHaveTextContent(
+      "0 of the items you typed and 0 on your boards finished in the last 90 days"
+    );
+    fireEvent.change(screen.getByLabelText("Finished in"), { target: { value: "all" } });
+    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
   });
 
   const FINISH_MORE = "Finish 2 more items to see the spread";

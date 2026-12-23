@@ -10,10 +10,14 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { registry } from "@/lib/actions/registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { KanbanBoard } from "@/lib/stores/workspace-types";
+import { addDays } from "@/lib/flow";
+import { todayIso } from "@/lib/sprints/series";
 
 import "@/lib/actions/tools/kanban";
 
 const KB_ID = "kanban:current";
+/** The day `n` days ago: the cycle time reads the last 90 days. */
+const day = (n: number) => addDays(todayIso(), -n) as string;
 
 function ctx() {
   return { userId: "u", source: "agent" as const, squadProfileIds: [] as string[] };
@@ -81,9 +85,19 @@ describe("tool.kanban.list_state", () => {
             title: "D",
             column: "done",
             class: "standard",
-            createdAt: "2026-01-01",
-            startedAt: "2026-01-01",
-            completedAt: "2026-01-05",
+            createdAt: day(8),
+            startedAt: day(8),
+            completedAt: day(4),
+          },
+          // Finished before the window: still a card in Done, but not in the average.
+          {
+            id: "e",
+            title: "E",
+            column: "done",
+            class: "standard",
+            createdAt: day(160),
+            startedAt: day(160),
+            completedAt: day(100),
           },
         ],
       })
@@ -93,15 +107,19 @@ describe("tool.kanban.list_state", () => {
       byColumn: Record<string, number>;
       wipBreaches: { column: string; count: number; limit: number }[];
       avgCycleTimeDays: number | null;
+      cycleTimeSample: number;
+      cycleTimeWindowDays: number;
     };
-    expect(r.totalCards).toBe(4);
+    expect(r.totalCards).toBe(5);
     expect(r.byColumn.in_progress).toBe(3);
     // in_progress limit 2, count 3 → breach
     expect(r.wipBreaches.find((w) => w.column === "in_progress")).toMatchObject({
       count: 3,
       limit: 2,
     });
-    expect(r.avgCycleTimeDays).toBe(5); // 2026-01-01 → 2026-01-05, both days counted
+    expect(r.avgCycleTimeDays).toBe(5); // 8 days ago → 4 days ago, both days counted
+    expect(r.cycleTimeSample).toBe(1);
+    expect(r.cycleTimeWindowDays).toBe(90);
   });
 });
 

@@ -49,7 +49,13 @@ import { cutText } from "@/lib/utils/cut-text";
 import { percentile } from "@/lib/sprints/metrics";
 import { todayIso } from "@/lib/sprints/series";
 import { cardItems, storyItems } from "@/lib/flow/items";
-import { cycleSummary, finishedItems } from "@/lib/flow/cycle";
+import {
+  CYCLE_WINDOW_DAYS,
+  cycleSummary,
+  cycleWindow,
+  finishedItems,
+  type DayRange,
+} from "@/lib/flow/cycle";
 import { dailyCounts, wipOf } from "@/lib/flow/counts";
 import { weekOf } from "@/lib/flow/throughput";
 import { addDays, dayNumber } from "@/lib/flow/days";
@@ -512,13 +518,15 @@ export interface SleSuggestion {
 /**
  * The `pct` percentile of the finished items' cycle days (whole local days,
  * both counted, as Cycle Time counts its SLE), from MIN_SAMPLE.distribution
- * finished items; null with fewer.
+ * finished items; null with fewer. `range` keeps to the items finished in it:
+ * pass the team's `cycleWindow` to suggest the SLE Cycle Time shows.
  */
 export function sleFromHistory(
   items: readonly FlowItem[],
-  pct: WorkflowSlePercentile = 85
+  pct: WorkflowSlePercentile = 85,
+  range: DayRange = {}
 ): SleSuggestion | null {
-  const days = finishedItems(items).map((f) => f.days);
+  const days = finishedItems(items, range).map((f) => f.days);
   if (days.length < MIN_SAMPLE.distribution) return null;
   const at = percentile(days, pct);
   if (at === null) return null;
@@ -540,9 +548,12 @@ export interface DeliveryToday {
    */
   perWeek: number | null;
   weeks: number;
-  /** 85% of finished items took this many days or less; null under MIN_SAMPLE.distribution. */
+  /**
+   * 85% of the items finished in the last `windowDays` days took this many
+   * days or less; null under MIN_SAMPLE.distribution.
+   */
   p85: number | null;
-  /** Finished items with a start (what P85 rests on). */
+  /** Items finished in that window with a start (what P85 rests on). */
   timed: number;
 }
 
@@ -554,10 +565,12 @@ const DELIVERY_WEEKS = 8;
  * rate reads the whole ISO weeks up to the one before today's, so a team
  * that has finished nothing lately reads 0 rather than the rate it had
  * when it last finished, and this week's few days don't count as a week.
+ * `windowDays` is the team's cycle time window (the Team Dashboard's).
  */
 export function deliveryToday(
   items: readonly FlowItem[],
-  today: string = todayIso()
+  today: string = todayIso(),
+  windowDays: number = CYCLE_WINDOW_DAYS
 ): DeliveryToday {
   const done = items.filter((i) => i.doneOn !== null);
   const byWeek = new Map<string, number>();
@@ -574,7 +587,7 @@ export function deliveryToday(
     const week = weekOf(addDays(today, -7 * back));
     if (week && first !== null && week >= first) weeks.push(week);
   }
-  const timed = finishedItems(items);
+  const timed = finishedItems(items, cycleWindow(today, windowDays));
   const p85 =
     timed.length >= MIN_SAMPLE.distribution ? cycleSummary(timed.map((f) => f.days)).p85 : null;
   return {

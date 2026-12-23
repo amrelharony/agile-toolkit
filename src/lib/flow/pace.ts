@@ -20,7 +20,7 @@
 import { MIN_SAMPLE, enoughData } from "@/lib/analytics/min-sample";
 import { percentile } from "@/lib/sprints/metrics";
 import { localDay } from "@/lib/sprints/series";
-import { cycleDays, type AgeingItem } from "./cycle";
+import { cycleDays, inDayRange, type AgeingItem, type DayRange } from "./cycle";
 import { cycleStints, isStageId, type StageId } from "./stages";
 import type { FlowItem } from "./types";
 
@@ -34,10 +34,18 @@ export interface StageExit {
   p85: number;
 }
 
-/** Each stage's exit ages, for the stages enough finished items went through. */
-export function stageExits(items: readonly FlowItem[]): Map<StageId, StageExit> {
+/**
+ * Each stage's exit ages, for the stages enough finished items went through:
+ * the ones finished in `range`, so an item's pace and its odds are read from
+ * the same period as the P85 beside them.
+ */
+export function stageExits(
+  items: readonly FlowItem[],
+  range: DayRange = {}
+): Map<StageId, StageExit> {
   const ages = new Map<StageId, number[]>();
   for (const item of items) {
+    if (!inDayRange(item.doneOn, range)) continue;
     const stints = cycleStints(item);
     if (!stints) continue;
     // Back in a stage after a review: the last time it left is the one that counts.

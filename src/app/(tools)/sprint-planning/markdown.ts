@@ -1,4 +1,5 @@
 import type { Sprint, Story } from "@/lib/stores/workspace-types";
+import { normalSprintText, type NormalSprint } from "@/lib/sprints/capacity";
 import { storyPoints, totalStoryPoints } from "@/lib/sprints/plan";
 import { gwtCell } from "@/lib/stories/fields";
 import {
@@ -21,6 +22,20 @@ function cell(v: unknown): string {
 const STATUS = (s: Story) => cell(s.status.replace("_", " "));
 
 /**
+ * The share after the hours. Against past sprints it is a share of their
+ * person-days, not of the hours printed before it: their own plans may have
+ * had another focus factor.
+ */
+function shareText(ratio: number, normal: NormalSprint | null, personDays: number | null): string {
+  const share = `${Math.round(ratio * 100)}%`;
+  return normal?.from === "past" && personDays !== null
+    ? `; ${personDays} person-days${
+        normal.lastDay ? " counting the last day" : ""
+      }, ${share} of ${normalSprintText(normal)} (${normal.personDays})`
+    : ` (${share} of ${normalSprintText(normal)})`;
+}
+
+/**
  * The sprint plan as Markdown: goal, commitment, capacity and the points it
  * suggests, the stories with their readiness, anything a closed sprint
  * left over that is still waiting to be carried over, and what the last
@@ -33,6 +48,9 @@ export function planToMarkdown({
   targetPoints,
   averageVelocity,
   capacityRatio = null,
+  capacityNormal = null,
+  capacityDays = null,
+  capacityHint = null,
   suggestedPoints = null,
   leftovers = [],
   improvements,
@@ -44,6 +62,12 @@ export function planToMarkdown({
   averageVelocity: number | null;
   /** Capacity as a share of a normal sprint (lib/sprints/capacity: pointsForecast). */
   capacityRatio?: number | null;
+  /** What that share is of: the past sprints' average, or a usual sprint. */
+  capacityNormal?: NormalSprint | null;
+  /** This sprint's person-days, for the past sprints' average to be compared with. */
+  capacityDays?: number | null;
+  /** What the forecast makes of a lower availability, as the page says it. */
+  capacityHint?: string | null;
   /** The points the capacity and velocity suggest. */
   suggestedPoints?: number | null;
   leftovers?: readonly LeftoverGroup[];
@@ -61,7 +85,9 @@ export function planToMarkdown({
   if (capacityHours !== null) {
     lines.push(
       `**Team capacity:** ${capacityHours} hours${
-        capacityRatio !== null ? ` (${Math.round(capacityRatio * 100)}% of a normal sprint)` : ""
+        capacityRatio !== null
+          ? shareText(capacityRatio, capacityNormal ?? null, capacityDays ?? null)
+          : ""
       }  `
     );
   }
@@ -69,6 +95,7 @@ export function planToMarkdown({
   if (suggestedPoints !== null) {
     lines.push(`**Suggested commitment:** about ${suggestedPoints} points  `);
   }
+  if (capacityHint) lines.push("", capacityHint);
   lines.push("", "## Stories", "");
   if (stories.length === 0) {
     lines.push("None yet.");

@@ -60,9 +60,15 @@ import {
   CAPACITY_PLAN_ID,
   appliedDaysOff,
   capacityPlanIdFor,
+  countedPlan,
   effectiveHours,
+  forecastContext,
+  forecastHint,
+  isBlankMember,
   planCapacity,
+  type ForecastContext,
 } from "@/lib/sprints/capacity";
+import { sprintLength, type SprintLength } from "@/lib/sprints/cadence";
 import { averageVelocity, completedSprints } from "@/lib/sprints/hub-view";
 import { velocity as velocityOf } from "@/lib/sprints/metrics";
 import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
@@ -77,21 +83,16 @@ import { MemberAddForm, MemberRow } from "./member-row";
 import {
   MAX_SPRINT_DAYS,
   capacityVerdict,
-  countedPlan,
   emptyPlan,
   fmt,
   forecastSentence,
   hoursBreakdown,
   interruptionLabel,
-  isBlankMember,
   isUntouchedConfig,
   lastPlanFor,
   planAsIs,
   planFromSource,
-  sprintLength,
   sprintLengthText,
-  usualSprintDays,
-  type SprintLength,
 } from "./model";
 import { NumberField } from "./number-field";
 import { revertRosterSync, syncFromRoster, type RosterSyncResult } from "./roster-sync";
@@ -208,10 +209,20 @@ function CapacityPlanner({ onPreviewChange }: NextStepPreviewProps) {
   const planId = capacityPlanIdFor(sprint?.id);
   const stored = plans.find((p) => p.id === planId);
   const length = useMemo(() => sprintLength(sprint, cadence), [sprint, cadence]);
-  const usualDays = useMemo(() => usualSprintDays(cadence), [cadence]);
   const velocity = useMemo(
     () => averageVelocity(completedSprints(sprints), sprint?.id),
     [sprints, sprint?.id]
+  );
+  const forecast = useMemo<ForecastContext>(
+    () =>
+      forecastContext({
+        plans,
+        sprints,
+        sprintId: sprint?.id,
+        cadence,
+        velocitySprintIds: velocity.sprintIds,
+      }),
+    [cadence, plans, sprints, sprint?.id, velocity.sprintIds]
   );
   const general = plans.find((p) => p.id === CAPACITY_PLAN_ID);
   // Shown, not saved, until the first edit.
@@ -275,7 +286,7 @@ function CapacityPlanner({ onPreviewChange }: NextStepPreviewProps) {
           sprints={sprints}
           length={length}
           velocity={velocity.average}
-          usualDays={usualDays}
+          forecast={forecast}
           onPreviewChange={onPreviewChange}
         />
       )}
@@ -461,7 +472,7 @@ function PlanEditor({
   sprints,
   length,
   velocity,
-  usualDays,
+  forecast,
   onPreviewChange,
 }: NextStepPreviewProps & {
   /** The stored plan, or the general plan's unsaved default. */
@@ -470,8 +481,8 @@ function PlanEditor({
   sprints: Sprint[];
   length: SprintLength;
   velocity: number | null;
-  /** The team's usual sprint in working days: "a normal sprint" for the forecast. */
-  usualDays: number;
+  /** What the points forecast measures this plan against (lib/sprints/capacity). */
+  forecast: ForecastContext;
 }) {
   const { members, config } = plan;
   useNextStepPreview(hasExampleItems(members), onPreviewChange);
@@ -690,11 +701,11 @@ function PlanEditor({
         config,
         sprintName: sprint?.name,
         velocity,
-        usualDays,
+        forecast,
         // A sprint's plan reports the sprint's commitment, not a second one.
         ...(sprint ? { committed: committed === null ? "" : fmt(committed) } : {}),
       }),
-    [members, config, sprint, velocity, usualDays, committed]
+    [members, config, sprint, velocity, forecast, committed]
   );
 
   const promptConfig = useMemo(
@@ -889,7 +900,7 @@ function PlanEditor({
             sprint={sprint}
             sprints={sprints}
             velocity={velocity}
-            usualDays={usualDays}
+            forecast={forecast}
           />
         </div>
 
@@ -1093,13 +1104,13 @@ function ForecastCard({
   sprint,
   sprints,
   velocity,
-  usualDays,
+  forecast,
 }: {
   plan: CapacityPlan;
   sprint: Sprint | undefined;
   sprints: Sprint[];
   velocity: number | null;
-  usualDays: number;
+  forecast: ForecastContext;
 }) {
   // Every finished sprint, oldest first by end date, for the checks below.
   const history = useMemo(
@@ -1109,12 +1120,18 @@ function ForecastCard({
   const confident = enoughData(history.length, "forecast");
   const confidence = confident ? bayesianForecastConfidence(history) : null;
   const shifted = enoughData(history.length, "changePoint") && hasRecentChangepoint(history, 3);
+  const hint = forecastHint(plan, velocity, forecast);
 
   return (
     <SectionCard title="Points forecast" icon={Target}>
       <p className="text-sm text-text" data-field="forecast">
-        {forecastSentence(plan, velocity, usualDays)}
+        {forecastSentence(plan, velocity, forecast)}
       </p>
+      {hint && (
+        <p className="mt-2 text-xs text-sub" data-field="forecast-hint">
+          {hint}
+        </p>
+      )}
       {shifted && (
         <p className="mt-2 text-xs text-sub">
           Velocity shifted in the last few sprints, so weigh the forecast with care (see the

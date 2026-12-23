@@ -17,7 +17,12 @@
 import type { Sprint, Story, Workspace } from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";
 import { edgeStatus, isOverdue, validEdges } from "@/lib/dependencies/edges";
-import { findCapacityPlan, pointsForecast } from "@/lib/sprints/capacity";
+import {
+  findCapacityPlan,
+  forecastContext,
+  normalSprintText,
+  pointsForecast,
+} from "@/lib/sprints/capacity";
 import { velocity } from "@/lib/sprints/metrics";
 import { carryOver } from "@/lib/sprints/progress";
 import { JIRA_SOURCE_TOOL } from "@/lib/jira/csv-export";
@@ -43,7 +48,7 @@ import { selectCadenceDoc } from "@/lib/sprints/use-ceremony-cadence";
 import { goalDocId } from "@/lib/sprints/goal-doc";
 import { unansweredGoal } from "@/app/(tools)/sprint-goal/doc";
 import { cycleStats } from "@/lib/kanban/flow";
-import { typedDays } from "@/app/(tools)/cycle-time/helpers";
+import { periodRange, typedDays, type CyclePeriod } from "@/app/(tools)/cycle-time/helpers";
 import { TYPE_ITEM_ID } from "@/app/(tools)/cycle-time/form";
 import type { WorkItem } from "@/app/(tools)/cycle-time/types";
 import { impedimentStatus } from "@/lib/impediments/model";
@@ -64,9 +69,20 @@ import { burnSeries, burnStatus, openUnpointed } from "@/lib/sprints/burn";
 import { predictability } from "@/lib/sprints/metrics";
 import { sprintTrends } from "@/lib/sprints/trends";
 import { hasSyntheticDates } from "@/lib/sprints/series";
-import { addDays, ageingWip, cardItems, cycleSummary, finishedItems, storyItems } from "@/lib/flow";
+import {
+  addDays,
+  ageingWip,
+  cardItems,
+  cycleSummary,
+  cycleWindow,
+  finishedItems,
+  inDayRange,
+  lastDaysText,
+  storyItems,
+} from "@/lib/flow";
 import { bottleneck, orderedStages } from "@/lib/value-stream/summary";
 import { dashboardKpis } from "@/lib/health-dashboard/kpis";
+import { cycleWindowDaysOf } from "@/lib/health-dashboard/settings";
 import { kpiReading } from "@/lib/health-dashboard/verdict";
 import { HEALTH_DASHBOARD_ID } from "@/lib/stores/workspace-types";
 import { DORA_DOC_ID } from "@/lib/dora/samples";
@@ -346,6 +362,12 @@ const nextStepsPhase42 = () => import("@/lib/tools/next-steps-phase42");
  */
 export interface CycleTimeNextStepPage {
   typed: readonly Pick<WorkItem, "startDate" | "endDate">[];
+  /**
+   * The period on screen, which every count here reads, so the step never
+   * asks for work the page already shows. Absent beside the example, whose
+   * period isn't yours: the days the page opens on count then.
+   */
+  period?: CyclePeriod;
   /**
    * The page shows its "Type an item" form (it doesn't beside its example),
    * so a step asking for more typed items can go straight to it.
@@ -1147,19 +1169,25 @@ const RULES: Record<string, NextStepRule<object>> = {
   }),
 
   "cumulative-flow": rule({
-    select: (ws) => ({ stories: ws.stories, boards: ws.kanbanBoards }),
-    steps: ({ stories, boards }) => {
+    select: (ws) => ({
+      stories: ws.stories,
+      boards: ws.kanbanBoards,
+      dashboards: ws.healthDashboards,
+    }),
+    steps: ({ stories, boards, dashboards }) => {
       const board = (boards ?? []).find((b) => b.id === FLOW_BOARD_ID);
-      const finished = finishedItems([
-        ...storyItems(stories ?? []),
-        ...cardItems(board?.cards ?? []),
-      ]);
+      // Counted over the window Cycle Time opens on, so the spread is there on arrival.
+      const windowDays = cycleWindowDaysOf(dashboards);
+      const finished = finishedItems(
+        [...storyItems(stories ?? []), ...cardItems(board?.cards ?? [])],
+        cycleWindow(todayIso(), windowDays)
+      );
       return finished.length >= MIN_SAMPLE.distribution
         ? [
             {
               id: "cfd-cycle-time",
               label: "See how long items take to finish in Cycle Time",
-              detail: `${plural(finished.length, "item")} finished on the boards. Little's Law gives an average; Cycle Time gives the spread.`,
+              detail: `${plural(finished.length, "item")} finished on the boards in ${lastDaysText(windowDays)}. Little's Law gives an average; Cycle Time gives the spread.`,
               href: "/cycle-time",
             },
           ]
@@ -1168,23 +1196,37 @@ const RULES: Record<string, NextStepRule<object>> = {
   }),
 
   "cycle-time": rule({
-    select: (ws) => ({ stories: ws.stories, boards: ws.kanbanBoards }),
+    select: (ws) => ({
+      stories: ws.stories,
+      boards: ws.kanbanBoards,
+      dashboards: ws.healthDashboards,
+    }),
     // `page`: the items typed on the page (its own store), which count with
     // the boards' as the page counts them.
-    steps: ({ stories, boards }, page?: CycleTimeNextStepPage) => {
+    steps: ({ stories, boards, dashboards }, page?: CycleTimeNextStepPage) => {
       const board = (boards ?? []).find((b) => b.id === FLOW_BOARD_ID);
       const items = [...storyItems(stories ?? []), ...cardItems(board?.cards ?? [])];
-      const finished = finishedItems(items);
-      // Both dates, the right way round: the page's own count (helpers typedDays).
-      const typed = (page?.typed ?? []).map(typedDays).filter((d): d is number => d !== null);
+      // The period on screen, else the window the page opens on, so the P85
+      // here is the one it shows.
+      const period = page?.period ?? cycleWindowDaysOf(dashboards);
+      const range = periodRange(period, todayIso());
+      const within = period === "all" ? "" : ` in ${lastDaysText(period)}`;
+      const finished = finishedItems(items, range);
+      // Both dates, the right way round: the page's own count (helpers
+      // typedDays), then only those that finished in the same period.
+      const everTyped = (page?.typed ?? []).filter((i) => typedDays(i) !== null);
+      const typed = everTyped
+        .filter((i) => inDayRange(i.endDate, range))
+        .map((i) => typedDays(i) as number);
       const count = finished.length + typed.length;
-      if (count < MIN_SAMPLE.distribution && typed.length > 0) {
+      // Items typed before the period still say where this person's work is kept.
+      if (count < MIN_SAMPLE.distribution && everTyped.length > 0) {
         const more = MIN_SAMPLE.distribution - count;
         return [
           {
             id: "cycle-time-finish-more",
             label: `Finish ${plural(more, "more item")} to see the spread`,
-            detail: `You typed ${plural(typed.length, "finished item")} here and ${plural(finished.length, "item")} finished on your boards; a spread needs ${MIN_SAMPLE.distribution}. Type more here, or move work to Done on the board.`,
+            detail: `${typed.length} of the items you typed and ${finished.length} on your boards finished${within}; a spread needs ${MIN_SAMPLE.distribution}. Type more${period === "all" ? "" : " from those days"} here, or move work to Done on the board.`,
             // Go opens the page's own form to type the next one; beside the
             // example, which hides the form, the board.
             href: page?.form ? `/cycle-time#${TYPE_ITEM_ID}` : "/kanban",
@@ -1197,7 +1239,7 @@ const RULES: Record<string, NextStepRule<object>> = {
             id: "cycle-time-move-work",
             label: "Move work to Done on the board to see cycle times",
             // "On your boards": the page's example never counts, so say whose items these are.
-            detail: `On your boards, ${plural(finished.length, "item")} finished with a start date; a spread needs ${MIN_SAMPLE.distribution}.`,
+            detail: `On your boards, ${plural(finished.length, "item")} finished with a start date${within}; a spread needs ${MIN_SAMPLE.distribution}.`,
             href: "/kanban",
           },
         ];
@@ -1210,7 +1252,7 @@ const RULES: Record<string, NextStepRule<object>> = {
             {
               id: "cycle-time-ageing",
               label: `Talk through the ${plural(old.length, "oldest item")} at the Daily Scrum`,
-              detail: `${old.length === 1 ? "It is" : "They are"} already older than 85% of finished work took (${p85} days).`,
+              detail: `${old.length === 1 ? "It is" : "They are"} already older than 85% of ${period === "all" ? "all finished work" : `the work finished${within}`} took (${p85} days).`,
               href: "/standup",
             },
           ]
@@ -1449,20 +1491,36 @@ const RULES: Record<string, NextStepRule<object>> = {
   }),
 
   "capacity-planner": rule({
-    select: (ws) => ({ sprints: ws.sprints, plans: ws.capacityPlans }),
-    steps: ({ sprints, plans }) => {
+    select: (ws) => ({
+      sprints: ws.sprints,
+      plans: ws.capacityPlans,
+      cadences: ws.ceremonyCadences,
+    }),
+    steps: ({ sprints, plans, cadences }) => {
       const sprint = focusSprint(sprints);
       if (!sprint) return [];
       const found = findCapacityPlan(plans, sprint.id);
       if (!found?.perSprint || real(found.plan.members).length === 0) return [];
-      const { ratio, points } = pointsForecast(found.plan, velocity(completed(sprints)).average);
+      // The page's own forecast: the same velocity, usual sprint and past plans.
+      const { average, sprintIds } = velocity(completed(sprints));
+      const { ratio, points, normal } = pointsForecast(
+        found.plan,
+        average,
+        forecastContext({
+          plans,
+          sprints,
+          sprintId: sprint.id,
+          cadence: normalizeCadence(selectCadenceDoc({ ceremonyCadences: cadences })),
+          velocitySprintIds: sprintIds,
+        })
+      );
       return [
         {
           id: "capacity-plan-sprint",
           label: "Plan the sprint with this capacity",
           detail:
             ratio !== null && points !== null
-              ? `Capacity is ${Math.round(ratio * 100)}% of a normal sprint, so plan about ${plural(points, "point")} in ${sprint.name}.`
+              ? `Capacity is ${Math.round(ratio * 100)}% of ${normalSprintText(normal)}, so plan about ${plural(points, "point")} in ${sprint.name}.`
               : `${sprint.name} has its own capacity plan. Use it to size the commitment.`,
           href: sprintHref("/sprint-planning", sprint.id),
         },
@@ -1830,8 +1888,9 @@ const RULES: Record<string, NextStepRule<object>> = {
       stories: ws.stories,
       boards: ws.kanbanBoards,
       dods: ws.definitionsOfDone,
+      dashboards: ws.healthDashboards,
     }),
-    steps: ({ sprints, stories, boards, dods }) => {
+    steps: ({ sprints, stories, boards, dods, dashboards }) => {
       const sprint = activeSprint(sprints);
       if (!sprint) {
         // No sprint running: the Flow board is the one in use.
@@ -1846,12 +1905,14 @@ const RULES: Record<string, NextStepRule<object>> = {
             href: "/impediments",
           });
         }
-        const finished = cycleStats(cards).count;
+        // Counted over the window Cycle Time opens on, so the spread is there on arrival.
+        const windowDays = cycleWindowDaysOf(dashboards);
+        const finished = cycleStats(cards, cycleWindow(todayIso(), windowDays)).count;
         if (finished >= MIN_SAMPLE.distribution) {
           steps.push({
             id: "kanban-cycle-time",
             label: "See how long cards take in Cycle Time",
-            detail: `${plural(finished, "finished card")} ${finished === 1 ? "has" : "have"} start and finish dates: enough for a cycle-time spread.`,
+            detail: `${plural(finished, "card")} with a start date finished in ${lastDaysText(windowDays)}: enough for a cycle-time spread.`,
             href: "/cycle-time",
           });
         }

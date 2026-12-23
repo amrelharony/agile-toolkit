@@ -6,7 +6,13 @@ import type { ReactNode } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import type { DodCriterion, KanbanCard, Sprint, Story } from "@/lib/stores/workspace-types";
+import {
+  HEALTH_DASHBOARD_ID,
+  type DodCriterion,
+  type KanbanCard,
+  type Sprint,
+  type Story,
+} from "@/lib/stores/workspace-types";
 import { DOD_DOC_ID } from "@/lib/dod/model";
 import { SELECTED_SPRINT_KEY, resetSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { storyProgress } from "@/lib/sprints/progress";
@@ -78,6 +84,7 @@ vi.stubGlobal(
 import { KanbanClient } from "@/app/(tools)/kanban/kanban-client";
 import { BOARD_VIEW_KEY, linkedBoard, pickBoardView } from "@/app/(tools)/kanban/board-view";
 import {
+  boardWindowDays,
   cardColumnSince,
   cycleStats,
   cycleTimeDays,
@@ -1470,6 +1477,13 @@ describe("flow board cards", () => {
     expect(flowVerdict(two, LIMITS, stats(two))).toBe(
       "1 card in progress; finish 2 more to see how long cards take."
     );
+    // With the window its statistics read, the sentence names it.
+    expect(flowVerdict(five, LIMITS, stats(five), 90)).toBe(
+      "Cards finished in the last 90 days took 5 days on average from start to done, and 85% finished within 11 days."
+    );
+    expect(flowVerdict(two, LIMITS, stats(two), 90)).toBe(
+      "1 card in progress and 1 finished with a start date in the last 90 days; finish 2 more to see how long cards take."
+    );
   });
 });
 
@@ -1642,10 +1656,13 @@ describe("flow board", () => {
   it("holds the averages until there are enough done cards", () => {
     const done = (d: number, i: number) =>
       card(`d${i}`, `Done ${i}`, { column: "done", startedAt: ago(d + 1), completedAt: ago(1) });
+    // The board reads its clock at mount: hold it, so the cards stay inside its window.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
     seed({ sprints: [], cards: [done(2, 1), done(4, 2)] });
     const { unmount } = renderBoard();
-    expect(screen.getByText("finish 1 more")).toBeInTheDocument();
-    expect(screen.getByText("finish 3 more")).toBeInTheDocument();
+    expect(screen.getByText("needs 1 more in the last 90 days")).toBeInTheDocument();
+    expect(screen.getByText("needs 3 more in the last 90 days")).toBeInTheDocument();
     unmount();
 
     seed({ sprints: [], cards: [1, 2, 3, 4, 10].map(done) });
@@ -1655,6 +1672,40 @@ describe("flow board", () => {
     expect(tile("Cycle avg").getByText("5d")).toBeInTheDocument();
     expect(tile("Cycle avg").getByText("±3.2 days")).toBeInTheDocument();
     expect(tile("85% within").getByText("11d")).toBeInTheDocument();
+    expect(tile("85% within").getByText("P85, the last 90 days")).toBeInTheDocument();
+  });
+
+  it("reads the team's cycle time window, not every card ever done", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+    const done = (id: string, took: number, daysAgo: number) =>
+      card(id, id, {
+        column: "done",
+        startedAt: ago(daysAgo + took - 1),
+        completedAt: ago(daysAgo),
+      });
+    const cards = [
+      ...[2, 3, 4, 5, 6].map((took, i) => done(`new${i}`, took, 10)),
+      ...[30, 31, 32, 33, 34].map((took, i) => done(`old${i}`, took, 120)),
+    ];
+    seed({ sprints: [], cards });
+    const { unmount } = renderBoard();
+    const tile = (label: string) => within(screen.getByText(label).closest(".panel")!);
+    expect(tile("85% within").getByText("6d")).toBeInTheDocument();
+    expect(tile("Cycle avg").getByText("4d")).toBeInTheDocument();
+    unmount();
+
+    // The team looks back further on the Team Dashboard: so does the board.
+    seed({ sprints: [], cards });
+    act(() =>
+      useWorkspaceStore.setState({
+        healthDashboards: [{ id: HEALTH_DASHBOARD_ID, cycleWindowDays: 180 }],
+      })
+    );
+    renderBoard();
+    expect(tile("85% within").getByText("33d")).toBeInTheDocument();
+    expect(tile("85% within").getByText("P85, the last 180 days")).toBeInTheDocument();
+    act(() => useWorkspaceStore.setState({ healthDashboards: [] }));
   });
 
   it("tints a card in work for longer than P85, counting from its start, not its column", () => {
@@ -1683,14 +1734,14 @@ describe("flow board", () => {
     renderBoard();
     expect(
       screen.getByText(
-        "1 day in Review, in work for 10 days, longer than 85% of finished cards took"
+        "1 day in Review, in work for 10 days, longer than 85% of the cards finished in the last 90 days took"
       )
     ).toBeInTheDocument();
     expect(screen.getByText("2 days in In progress")).toBeInTheDocument();
     expect(screen.getByText("5 days in In progress")).toBeInTheDocument();
     expect(
       screen.getByText(
-        "6 days in Review, in work for 7 days, longer than 85% of finished cards took"
+        "6 days in Review, in work for 7 days, longer than 85% of the cards finished in the last 90 days took"
       )
     ).toBeInTheDocument();
   });
@@ -1724,6 +1775,26 @@ describe("flow board", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove Exports" }));
     expect(screen.getByRole("heading", { name: "Backlog" })).toHaveFocus();
     expect(flowBoard()!.cards.map((c) => c.id)).toEqual(["z"]);
+  });
+
+  it("keeps the example's figures when the team's window is shorter than the example", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+    seed({ sprints: [], cards: [] });
+    useWorkspaceStore.setState({
+      healthDashboards: [{ id: "health-dashboard:current", cycleWindowDays: 3 }],
+    });
+    renderBoard();
+    fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    const tile = (label: string) => within(screen.getByText(label).closest(".panel")!);
+    expect(tile("85% within").getByText("7d")).toBeInTheDocument();
+    expect(tile("85% within").getByText("P85, the last 90 days")).toBeInTheDocument();
+    // One card of the team's own, and its own window counts.
+    const cards = flowBoard()!.cards;
+    expect(boardWindowDays(cards, 3)).toBe(90);
+    expect(boardWindowDays([...cards, card("mine", "Mine")], 3)).toBe(3);
+    expect(boardWindowDays([], 3)).toBe(3);
+    expect(boardWindowDays(cards, 180)).toBe(180);
   });
 
   it("reads the trend, the forecast and the trend test from complete weeks only", () => {
@@ -1773,7 +1844,9 @@ describe("flow board", () => {
     expect(tile("Cycle avg").getByText("5d")).toBeInTheDocument();
     expect(tile("85% within").getByText("7d")).toBeInTheDocument();
     expect(
-      screen.getByText(/in Review, in work for 9 days, longer than 85% of finished cards took/)
+      screen.getByText(
+        /in Review, in work for 9 days, longer than 85% of the cards finished in the last 90 days took/
+      )
     ).toBeInTheDocument();
 
     fireEvent.click(

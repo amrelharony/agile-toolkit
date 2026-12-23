@@ -405,6 +405,14 @@ describe("the read", () => {
     );
   });
 
+  it("names the one period there is, not “the last 1 sprints”", async () => {
+    const stories = ["a", "b", "c", "d", "e"].map((id) => done(id, 3));
+    seed({ sprints: [sprint(3)], stories });
+    renderPage();
+    expect(await screen.findByText("Over the last sprint, this board only")).toBeInTheDocument();
+    expect(screen.getByText("Over the last sprint")).toBeInTheDocument();
+  });
+
   it("draws a bar per sprint, newest first, each saying its split", async () => {
     seed();
     renderPage();
@@ -472,6 +480,11 @@ describe("the read", () => {
     const rate = within(glance).getByText("Finished per week").parentElement!;
     expect(within(rate).getByText("2")).toBeInTheDocument();
     expect(within(rate).getByText("Over the last 2 full weeks")).toBeInTheDocument();
+    // The P85 reads this week's items too, and says so as the verdict does.
+    const p85 = within(glance).getByText("Cycle time P85").parentElement!;
+    expect(
+      within(p85).getByText("Over the last 2 weeks and this week so far, this board only")
+    ).toBeInTheDocument();
     const bars = screen.getByRole("list", { name: "Work mix per week, newest first" });
     const items = within(bars).getAllByRole("listitem");
     expect(items[0]).toHaveTextContent(/W\d{2} \(so far\)/);

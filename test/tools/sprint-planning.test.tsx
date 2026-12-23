@@ -133,9 +133,10 @@ describe("Sprint Planning", () => {
     const { container } = renderPlanning();
     expect(container.querySelector('[data-field="capacity-hours"]')?.textContent).toBe("93.6 h");
     expect(container.querySelector('[data-field="velocity"]')?.textContent).toBe("26 pts");
-    // 93.6 of a normal 108.8 hours (86%) scales the velocity of 26 to 22.
+    // By the dates Sprint 2 has 7 working days and Sprint 1 had 8. Ann (80%) is
+    // off a day: 11.8 of the usual 16.2 person-days scale the velocity of 26 to 19.
     expect(container.querySelector('[data-field="commitment"]')?.textContent).toContain(
-      "1 story · 8 points against 22 points of capacity (36%)"
+      "1 story · 8 points against 19 points of capacity (42%)"
     );
     expect(screen.getByRole("list", { name: "Things to check" })).toHaveTextContent("no goal yet");
     // The button says what it saves: the stories' points.
@@ -246,7 +247,7 @@ describe("Sprint Planning", () => {
     renderPlanning();
     const md = screen.getByTestId("export-markdown").textContent ?? "";
     expect(md).toContain("# Sprint 2 — plan");
-    expect(md).toContain("**Commitment:** 8 points in 1 story (capacity target 22)");
+    expect(md).toContain("**Commitment:** 8 points in 1 story (capacity target 19)");
     expect(md).toContain("| Pay with a saved card | 8 | todo |  |");
   });
 

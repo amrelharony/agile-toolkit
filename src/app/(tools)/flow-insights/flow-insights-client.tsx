@@ -410,13 +410,23 @@ function FlowInsightsBody({ onPreviewChange }: NextStepPreviewProps = {}) {
   // The rate per week reads whole weeks only: this week, still under way,
   // would pull it down.
   const full = fullPeriods(x.periods);
+  const overFull =
+    full.length === 1
+      ? `Over the last ${board === "sprint" ? "sprint" : "week"}`
+      : `Over the last ${full.length} ${unitWord}`;
+  // What every other figure reads: this week too, said apart as the verdict does.
+  const overWindow = !x.periods.some((p) => p.open)
+    ? overFull
+    : full.length === 0
+      ? "This week so far"
+      : `${overFull} and this week so far`;
   const perPeriod = full.length > 0 ? full.reduce((n, p) => n + p.finished, 0) / full.length : null;
   const perNote =
     board === "sprint"
-      ? `Over the last ${x.periods.length} ${unitWord}`
+      ? overWindow
       : full.length === 0
         ? "Needs a full week"
-        : `Over the last ${full.length} full ${full.length === 1 ? "week" : "weeks"}`;
+        : `Over the last ${full.length === 1 ? "full week" : `${full.length} full weeks`}`;
   const latestStability = [...x.stability.rows].reverse().find((r) => r.pct !== null);
 
   return (
@@ -485,7 +495,11 @@ function FlowInsightsBody({ onPreviewChange }: NextStepPreviewProps = {}) {
         <Tile
           term="Cycle time P85"
           value={x.cycleP85 === null ? "—" : `${x.cycleP85} ${x.cycleP85 === 1 ? "day" : "days"}`}
-          note={x.cycleP85 === null ? `Shows from ${MIN_SAMPLE.distribution} finished` : undefined}
+          note={
+            x.cycleP85 === null
+              ? `Shows from ${MIN_SAMPLE.distribution} finished`
+              : `${overWindow}, this board only`
+          }
           href="/cycle-time"
           linkLabel="Cycle Time"
         />

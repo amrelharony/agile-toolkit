@@ -1,9 +1,15 @@
-import { NO_VALUE, fmt } from "@/lib/charts/chart-text";
-import { paceText, type AgeingItem, type ItemPace, type StageBreakdown } from "@/lib/flow";
+import { NO_VALUE, fmt, plural } from "@/lib/charts/chart-text";
+import {
+  lastDaysText,
+  paceText,
+  type AgeingItem,
+  type ItemPace,
+  type StageBreakdown,
+} from "@/lib/flow";
 import { chanceText } from "./pace-text";
 import type { CycleRow, CycleSource } from "./types";
 import { PERCENTILE_KEYS, SOURCE_LABEL, type CycleStats } from "./helpers";
-import { cycleTimeVerdict } from "./verdict";
+import { cycleTimeVerdict, type PeriodRead } from "./verdict";
 import { stageMarkdown } from "./stage-text";
 
 /** A table cell: one line, pipes escaped. */
@@ -29,6 +35,8 @@ export function cycleTimeToMarkdown(input: {
   stats: CycleStats;
   ageing: readonly AgeingItem[];
   sle: { pct: number; days: number | null };
+  /** The period the figures read; left out, every finished item. */
+  read?: PeriodRead;
   /** Each ageing item's pace by `kind:id`, and the days it is read against. */
   paces?: ReadonlyMap<string, ItemPace>;
   goalDays?: number | null;
@@ -36,6 +44,7 @@ export function cycleTimeToMarkdown(input: {
   stages?: StageBreakdown;
 }): string {
   const { today, rows, sources, stats, ageing, sle, stages, paces, goalDays } = input;
+  const read: PeriodRead = input.read ?? { period: "all", earlier: 0 };
   const s = stats.summary;
   const lines = [
     `# Cycle time — ${today}`,
@@ -45,9 +54,15 @@ export function cycleTimeToMarkdown(input: {
         .filter((src) => sources.has(src))
         .map((src) => SOURCE_LABEL[src])
         .join(", ") || NO_VALUE
-    }. Days count the start and the finish, so a same-day item is 1 day.`,
+    }. ${
+      read.period === "all"
+        ? "Every finished item."
+        : `Items finished in ${lastDaysText(read.period)}${
+            read.earlier > 0 ? ` (${plural(read.earlier, "earlier item")} left out)` : ""
+          }.`
+    } Days count the start and the finish, so a same-day item is 1 day.`,
     "",
-    `**${cycleTimeVerdict(stats, ageing, sle)}**`,
+    `**${cycleTimeVerdict(stats, ageing, sle, read)}**`,
     "",
     `- Finished items: ${s.count}`,
     `- Average: ${stats.averageQuoted && s.average !== null ? `${fmt(s.average)} days` : NO_VALUE}`,

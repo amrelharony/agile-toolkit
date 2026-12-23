@@ -39,7 +39,14 @@ import { checksByDate, entryShare } from "@/lib/health-check/score";
 import { isExampleId } from "@/lib/utils/example-id";
 import { impedimentSummary } from "@/lib/impediments/model";
 import { allStandupEntries, hasBlocker } from "@/lib/standup/entries";
-import { addDays, cardItems, cycleSummary, finishedItems, storyItems } from "@/lib/flow";
+import {
+  addDays,
+  cardItems,
+  cycleSummary,
+  cycleWindow,
+  finishedItems,
+  storyItems,
+} from "@/lib/flow";
 import { enoughData, type SampleKind } from "@/lib/analytics/min-sample";
 import { mannKendall } from "@/lib/analytics/trend-test";
 import {
@@ -440,8 +447,7 @@ function cycleKpi(src: DashboardSources, settings: HealthSettings, opts: Dashboa
     ...storyItems(src.stories ?? [], opts),
     ...cardItems(Array.isArray(board?.cards) ? board.cards : [], opts),
   ];
-  const from = addDays(src.today, -(days - 1)) ?? src.today;
-  const finished = finishedItems(items, { from, to: src.today });
+  const finished = finishedItems(items, cycleWindow(src.today, days));
   const summary = cycleSummary(finished.map((f) => f.days));
   const stories = finished.filter((f) => f.kind === "story").length;
   const cards = finished.filter((f) => f.kind === "card").length;

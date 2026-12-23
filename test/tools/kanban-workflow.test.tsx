@@ -1,10 +1,11 @@
-import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
+  HEALTH_DASHBOARD_ID,
   KANBAN_BOARD_ID,
   WORKFLOW_DEFINITION_ID,
   type BlockSpell,
@@ -22,6 +23,7 @@ import { KANBAN_ACTIONS } from "@/lib/history/event-actions";
 import { sourceHref } from "@/lib/handoffs/sources";
 import { BOARD_VIEW_KEY } from "@/app/(tools)/kanban/board-view";
 import { unnotedLog } from "@/app/(tools)/kanban/block-note-dialog";
+import { buildExample as buildBoardExample } from "@/app/(tools)/kanban/example";
 import { sprintBoardMarkdown, toMarkdown } from "@/app/(tools)/kanban/markdown";
 import { buildWorkflowExample } from "@/app/(tools)/kanban/workflow/example";
 import {
@@ -55,12 +57,23 @@ const toastSpy = vi.hoisted(() =>
     }
   )
 );
-const spies = vi.hoisted(() => ({ log: vi.fn(), sonify: vi.fn(), cheer: vi.fn() }));
+const spies = vi.hoisted(() => ({
+  log: vi.fn(),
+  sonify: vi.fn(),
+  cheer: vi.fn(),
+  /** The page's AI prompts, as last rendered. */
+  prompts: "",
+}));
 vi.mock("@/lib/utils/toast", () => ({ toast: toastSpy }));
 vi.mock("@/components/layout/tool-page-wrapper", () => ({
   ToolPageWrapper: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
-vi.mock("@/components/shared/ai-prompt-generator", () => ({ AiPromptGenerator: () => null }));
+vi.mock("@/components/shared/ai-prompt-generator", () => ({
+  AiPromptGenerator: ({ config }: { config: { prompts: { prompt: string }[] } }) => {
+    spies.prompts = config.prompts.map((p) => p.prompt).join("\n");
+    return null;
+  },
+}));
 vi.mock("@/components/shared/export-button", () => ({
   ExportButton: ({ markdown }: { markdown?: string }) => (
     <pre data-testid="export-markdown">{markdown}</pre>
@@ -102,6 +115,12 @@ const finished = (id: string, days: number): KanbanCard =>
     startedAt: ago(days + 10),
     completedAt: ago(10),
   });
+/** Done before the last 90 days: no cycle time figure counts it. */
+const LONG_AGO = card("old", "Done long ago", {
+  column: "done",
+  startedAt: ago(140),
+  completedAt: ago(100),
+});
 const sprint: Sprint = {
   id: "s7",
   name: "Sprint 7",
@@ -156,9 +175,14 @@ function Providers({ children }: { children: ReactNode }) {
     </TooltipProvider>
   );
 }
+// The card loads on demand: load it once here, so the first test doesn't wait on it.
+beforeAll(() => import("@/app/(tools)/kanban/workflow/workflow-section"));
+
 const renderBoard = () => render(<KanbanClient />, { wrapper: Providers });
 /** The card loads with next/dynamic: wait for it. */
 const section = () => screen.findByRole("tab", { name: "Definition" });
+/** The card on its own: a search of it skips the buttons of a full board. */
+const howWeWork = () => within(screen.getByText("How we work").closest<HTMLElement>(".panel")!);
 const openTab = async (name: string) => {
   const tab = await screen.findByRole("tab", { name });
   fireEvent.mouseDown(tab, { button: 0 });
@@ -431,11 +455,13 @@ describe("How we work: the definition", () => {
   });
 
   it("suggests an SLE from history once five items are finished", async () => {
-    seed({ cards: [finished("a", 2), finished("b", 3)] });
+    seed({ cards: [finished("a", 2), finished("b", 3), LONG_AGO] });
     const { unmount } = renderBoard();
     await section();
     fireEvent.click(screen.getByRole("button", { name: "Suggest from history" }));
-    expect(screen.getByText(/more finished items to see an SLE from history/)).toBeInTheDocument();
+    expect(
+      screen.getByText("Finish 3 more items with a start date to see an SLE from the last 90 days.")
+    ).toBeInTheDocument();
     unmount();
     seed({
       cards: [
@@ -444,13 +470,16 @@ describe("How we work: the definition", () => {
         finished("c", 4),
         finished("d", 5),
         finished("e", 9),
+        LONG_AGO,
       ],
     });
     renderBoard();
     await section();
     fireEvent.click(screen.getByRole("button", { name: "Suggest from history" }));
     expect(screen.getByLabelText("Finish within (days)")).toHaveValue(10);
-    expect(screen.getByText(/85% of 5 finished items took 10 days or less/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/85% of the 5 items finished in the last 90 days took 10 days or less/)
+    ).toBeInTheDocument();
   });
 
   it("drafts policies from templates without AI, and adds one with Undo", async () => {
@@ -510,7 +539,7 @@ describe("How we work: the definition", () => {
 
 describe("How we work: STATIK", () => {
   it("saves a step's notes, counts it, and reads what the board delivers", async () => {
-    seed({ cards: [finished("a", 2)] });
+    seed({ cards: [finished("a", 2), LONG_AGO] });
     renderBoard();
     await openTab("Design it (STATIK)");
     expect(await screen.findByText("0 of 7")).toBeInTheDocument();
@@ -527,7 +556,9 @@ describe("How we work: STATIK", () => {
     // Step 3 is read from the board, never typed.
     fireEvent.click(screen.getByRole("button", { name: /^3: What we deliver today/ }));
     expect(screen.getByText("Items finished")).toBeInTheDocument();
-    expect(screen.getByText(/Needs 5 finished items \(1 so far\)/)).toBeInTheDocument();
+    expect(
+      screen.getByText("Needs 5 finished with a start date in the last 90 days (1 so far)")
+    ).toBeInTheDocument();
     // The list holds only its dt/dd groups; the board's line sits beside it.
     const list = screen.getByText("Items finished").closest("dl")!;
     expect(Array.from(list.children).every((el) => el.tagName === "DIV")).toBe(true);
@@ -652,6 +683,39 @@ describe("How we work: versions", () => {
   });
 });
 
+/* ── The AI prompts ─────────────────────────────────────────────────── */
+
+describe("the AI prompts", () => {
+  it("move on with the board past midnight", () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    try {
+      const evening = new Date();
+      evening.setHours(23, 58, 0, 0);
+      vi.setSystemTime(evening);
+      // By the calendar: 24-hour days would slip one at a clock change.
+      const noon = (days: number) =>
+        new Date(`${addDays(todayIso(), -days)}T12:00:00`).toISOString();
+      const done = (id: string, days: number) =>
+        card(id, id, { column: "done", startedAt: noon(days + 6), completedAt: noon(days) });
+      // The first one finished on the window's first day.
+      seed({ cards: [done("a", 89), ...["b", "c", "d", "e"].map((id) => done(id, 10))] });
+      renderBoard();
+      expect(spies.prompts).toContain(
+        "P85 cycle time is 7.0d (cards finished in the last 90 days)"
+      );
+      vi.setSystemTime(new Date(evening.getTime() + 5 * 60_000));
+      act(() => {
+        vi.advanceTimersByTime(60_000);
+      });
+      expect(spies.prompts).toContain(
+        "Too few cards with a start date finished in the last 90 days to quote a P85 cycle time."
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 /* ── The example ────────────────────────────────────────────────────── */
 
 describe("the example workflow", () => {
@@ -673,6 +737,27 @@ describe("the example workflow", () => {
     expect(screen.getByLabelText("What one work item is")).toHaveValue("");
     expect(screen.queryByText("SLE: 85% within 8 days")).toBeNull();
   });
+
+  it("reads the example board's own days, whatever the team's window", async () => {
+    seed({ cards: buildBoardExample() });
+    useWorkspaceStore.setState({
+      healthDashboards: [{ id: HEALTH_DASHBOARD_ID, cycleWindowDays: 7 }],
+    });
+    try {
+      renderBoard();
+      await section();
+      const workflow = howWeWork();
+      fireEvent.click(workflow.getByRole("button", { name: "See an example workflow" }));
+      fireEvent.click(workflow.getByRole("button", { name: "Suggest from history" }));
+      expect(workflow.getByText(/items finished in the last 90 days took/)).toBeInTheDocument();
+      await openTab("Design it (STATIK)");
+      fireEvent.click(await workflow.findByRole("button", { name: /^3: What we deliver today/ }));
+      expect(workflow.getByText(/^\d+ days \(the last 90 days\)$/)).toBeInTheDocument();
+    } finally {
+      useWorkspaceStore.setState({ healthDashboards: [] });
+    }
+    // The whole example board, which is what the test is about, takes a while to draw.
+  }, 15_000);
 
   it("has STATIK notes, cadences and two versions, the second expecting a shorter cycle", () => {
     const ex = buildWorkflowExample(new Date("2026-11-20T10:00:00.000Z"));

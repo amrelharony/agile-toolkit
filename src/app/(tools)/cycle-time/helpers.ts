@@ -8,8 +8,9 @@
  * calendar days with the start and the finish both counted, so an item
  * started and finished on the same day took 1 day, not 0. Percentiles are
  * the shared nearest-rank `percentile` (lib/sprints/metrics, through
- * lib/flow cycleSummary), so the page, the Flow board and the agent quote
- * one P85.
+ * lib/flow cycleSummary). The page opens on the team's cycle time window
+ * (the Team Dashboard's, 90 days unless changed: lib/flow cycleWindow), so
+ * the page, the dashboard, the Flow board and the agent quote one P85.
  */
 
 import {
@@ -17,7 +18,9 @@ import {
   cardItems,
   cycleDays,
   cycleSummary,
+  cycleWindow,
   finishedItems,
+  inDayRange,
   itemPaces,
   stageBreakdown,
   stageExits,
@@ -25,10 +28,11 @@ import {
   weekOf,
   type AgeingItem,
   type CycleSummary,
+  type DayRange,
   type ItemPace,
   type StageBreakdown,
 } from "@/lib/flow";
-import { enoughData } from "@/lib/analytics/min-sample";
+import { MIN_SAMPLE, enoughData } from "@/lib/analytics/min-sample";
 import { percentile } from "@/lib/sprints/metrics";
 import { isoDayNumber } from "@/lib/sprints/calendar";
 import type { KanbanCard, Story } from "@/lib/stores/workspace-types";
@@ -80,6 +84,28 @@ export function typedRows(items: readonly WorkItem[]): CycleRow[] {
   return out;
 }
 
+/** A period's days, or "all" for every finished item. */
+export type CyclePeriod = number | "all";
+
+/**
+ * The periods the page offers, shortest first: the usual ones, the team's own
+ * window and the one on screen, which stays on offer when the team's window
+ * changes under it.
+ */
+export function periodOptions(teamDays: number, current: CyclePeriod = teamDays): CyclePeriod[] {
+  const days = new Set([30, 90, 180, 365, teamDays]);
+  if (current !== "all") days.add(current);
+  return [...Array.from(days).sort((a, b) => a - b), "all"];
+}
+
+/** The local days a period reads, up to and including `today`. */
+export const periodRange = (period: CyclePeriod, today: string): DayRange =>
+  period === "all" ? { to: today } : cycleWindow(today, period);
+
+/** The rows finished in `range`. */
+export const rowsIn = (rows: readonly CycleRow[], range: DayRange): CycleRow[] =>
+  rows.filter((r) => inDayRange(r.doneOn, range));
+
 /** Every row from the sources picked, in order of completion (oldest finish first). */
 export function rowsFrom(rows: readonly CycleRow[], sources: ReadonlySet<CycleSource>): CycleRow[] {
   return rows
@@ -88,6 +114,14 @@ export function rowsFrom(rows: readonly CycleRow[], sources: ReadonlySet<CycleSo
     .sort((a, b) => (a.r.doneOn < b.r.doneOn ? -1 : a.r.doneOn > b.r.doneOn ? 1 : a.i - b.i))
     .map(({ r }) => r);
 }
+
+/**
+ * Whether a longer period, and not more waiting, is what the weekly trend
+ * test needs: this one is too short to be sure of enough ISO weeks, or the
+ * sources already have them (`weeks`) and the period leaves some out.
+ */
+export const trendNeedsLongerPeriod = (period: CyclePeriod, weeks: number): boolean =>
+  period !== "all" && (period <= (MIN_SAMPLE.trend - 1) * 7 || enoughData(weeks, "trend"));
 
 /** The percentiles in the SLE table. */
 export const PERCENTILE_KEYS = [50, 75, 85, 90, 95] as const;
@@ -195,27 +229,29 @@ export function ageingRows(
 
 /**
  * Time in each status for the finished stories and cards of the sources
- * picked (typed items have no statuses), read with these waiting statuses:
- * lib/flow stageBreakdown, as tool.cycle_time.by_stage reads it.
+ * picked (typed items have no statuses), read with these waiting statuses
+ * and optionally only over the items finished in `range`: lib/flow
+ * stageBreakdown, as tool.cycle_time.by_stage reads it.
  */
 export function boardStages(
   stories: readonly Story[],
   cards: readonly KanbanCard[],
   sources: ReadonlySet<CycleSource>,
   waiting: readonly string[],
-  opts: { includeExamples?: boolean } = {}
+  opts: { includeExamples?: boolean; range?: DayRange } = {}
 ): StageBreakdown {
   const items = [
     ...(sources.has("story") ? storyItems(stories, opts) : []),
     ...(sources.has("card") ? cardItems(cards, opts) : []),
   ];
-  return stageBreakdown(items, { waiting });
+  return stageBreakdown(items, { waiting, ...opts.range });
 }
 
 /**
  * Each ageing item's pace (lib/flow/pace): its odds of still making
  * `sleDays`, from the finished rows shown, and how it compares with
- * finished work in its stage, from the boards picked.
+ * finished work in its stage, from the boards picked and the items
+ * finished in `range`.
  */
 export function ageingPaces(
   ageing: readonly AgeingItem[],
@@ -224,12 +260,15 @@ export function ageingPaces(
   stories: readonly Story[],
   cards: readonly KanbanCard[],
   sources: ReadonlySet<CycleSource>,
-  opts: { includeExamples?: boolean } = {}
+  opts: { includeExamples?: boolean; range?: DayRange } = {}
 ): Map<string, ItemPace> {
-  const exits = stageExits([
-    ...(sources.has("story") ? storyItems(stories, opts) : []),
-    ...(sources.has("card") ? cardItems(cards, opts) : []),
-  ]);
+  const exits = stageExits(
+    [
+      ...(sources.has("story") ? storyItems(stories, opts) : []),
+      ...(sources.has("card") ? cardItems(cards, opts) : []),
+    ],
+    opts.range
+  );
   return itemPaces(ageing, { finishedDays: rows.map((r) => r.days), sleDays, exits });
 }
 

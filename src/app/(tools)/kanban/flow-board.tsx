@@ -57,8 +57,10 @@ import {
   type WorkType,
 } from "@/lib/stores/workspace-types";
 import { describedBoard, sleText, stagePolicy } from "@/lib/kanban/workflow-view";
+import { cycleWindow, lastDaysText } from "@/lib/flow/cycle";
 import { WORK_TYPE_LABEL } from "@/lib/flow/work-types";
 import { withSpellNote, type SpellNote } from "@/lib/flow/block-stamps";
+import { cycleWindowDaysOf } from "@/lib/health-dashboard/settings";
 import { cn } from "@/lib/utils";
 import { emit as sonify } from "@/lib/sonification/emit";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
@@ -73,12 +75,14 @@ import { AgeBadge, BlockedBadge, BlockedToggle, ColumnPolicy, PersonInPlace } fr
 import { BlockWhy } from "./block-note-dialog";
 import { BoardDnd, DragPreview, DraggableCard, DropColumn } from "./board-dnd";
 import { WipLimitInput, clampWipLimit } from "./wip-limit-input";
+import { useToday } from "../health-check/use-today";
 import { useNow } from "./use-now";
 import {
   DEFAULT_WIP_LIMITS,
   EMPTY_CARD_DRAFT,
   FLOW_COLUMNS,
   FLOW_COLUMN_LABEL,
+  boardWindowDays,
   cardColumnSince,
   cycleStats,
   daysInWork,
@@ -425,7 +429,15 @@ export function FlowBoard({
     return map;
   }, [state.cards]);
 
-  const stats = useMemo(() => cycleStats(state.cards), [state.cards]);
+  // The team's P85 is one number: the window Cycle Time and the Team Dashboard read.
+  const teamDays = useWorkspaceStore((s) => cycleWindowDaysOf(s.healthDashboards));
+  const windowDays = boardWindowDays(state.cards, teamDays);
+  // By the minute, not `now`'s hour: a card finished after midnight counts at once.
+  const today = useToday();
+  const stats = useMemo(
+    () => cycleStats(state.cards, cycleWindow(today, windowDays)),
+    [state.cards, today, windowDays]
+  );
   const throughput7 = useMemo(() => throughputLastWeek(state.cards, now), [state.cards, now]);
   // The chart's line and sentence read complete weeks only; this week, still
   // under way, shows apart as "so far".
@@ -436,7 +448,7 @@ export function FlowBoard({
   // The full weeks before this one: what the forecast and the tests read.
   const statWeeks = useMemo(() => fullWeeks(state.cards, now), [state.cards, now]);
   const statCounts = useMemo(() => statWeeks.map((p) => p.value), [statWeeks]);
-  const verdict = flowVerdict(state.cards, state.wipLimits, stats);
+  const verdict = flowVerdict(state.cards, state.wipLimits, stats, windowDays);
   const violations = flowBreaches(state.cards, state.wipLimits);
   const inFlight = byColumn.in_progress.length + byColumn.review.length;
   const blockedInFlight = [...byColumn.in_progress, ...byColumn.review].filter(
@@ -445,6 +457,9 @@ export function FlowBoard({
   const showAverage = stats.average !== null && enoughData(stats.count, "average");
   const showSpread = stats.spread !== null && enoughData(stats.count, "distribution");
   const showP85 = stats.p85 !== null && enoughData(stats.count, "distribution");
+  // Done can hold older cards, so the days are part of what's missing.
+  const needs = (kind: "average" | "distribution") =>
+    `needs ${needMore(stats.count, kind)} more in ${lastDaysText(windowDays)}`;
 
   // ── Smart-default predictor for the in_progress WIP limit ──────────────
   const wipPrediction = usePredictedDefault<number>("kanban", "wipLimit", 3);
@@ -475,7 +490,7 @@ export function FlowBoard({
               ? showSpread
                 ? `±${fmt(stats.spread as number)} days`
                 : `from ${stats.count} cards`
-              : `finish ${needMore(stats.count, "average")} more`
+              : needs("average")
           }
           valueClassName="text-accent"
         />
@@ -483,7 +498,7 @@ export function FlowBoard({
           variant="compact"
           label="85% within"
           value={showP85 ? `${fmt(stats.p85 as number)}d` : "—"}
-          hint={showP85 ? "P85 cycle time" : `finish ${needMore(stats.count, "distribution")} more`}
+          hint={showP85 ? `P85, ${lastDaysText(windowDays)}` : needs("distribution")}
         />
         <StatCard
           variant="compact"
@@ -701,6 +716,7 @@ export function FlowBoard({
                       card={c}
                       now={now}
                       p85={showP85 ? stats.p85 : null}
+                      windowDays={windowDays}
                       moveRef={refFor(`move:${c.id}`)}
                       onEdit={(next) => editCard(c.id, next)}
                       onMove={(to) => moveCard(c.id, to)}
@@ -736,6 +752,7 @@ function FlowCard({
   card: c,
   now,
   p85,
+  windowDays,
   moveRef,
   onEdit,
   onMove,
@@ -750,6 +767,8 @@ function FlowCard({
   now: Date;
   /** The P85 cycle time once there are enough done cards: older open cards are flagged. */
   p85: number | null;
+  /** The days that P85 reads. */
+  windowDays: number;
   moveRef: (el: HTMLElement | null) => void;
   onEdit: (next: ItemText) => void;
   onMove: (to: KanbanColumnId) => void;
@@ -796,7 +815,7 @@ function FlowCard({
               warn={ageing}
               note={
                 ageing
-                  ? `in work for ${inWork} ${inWork === 1 ? "day" : "days"}, longer than 85% of finished cards took`
+                  ? `in work for ${inWork} ${inWork === 1 ? "day" : "days"}, longer than 85% of the cards finished in ${lastDaysText(windowDays)} took`
                   : undefined
               }
             />

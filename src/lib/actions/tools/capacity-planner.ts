@@ -10,13 +10,16 @@
  *                use (lib/sprints/capacity: findCapacityPlan).
  *
  *   1. list_state  — the sprint's plan (or the fallback), its effective hours
- *                    per member and in total, its share of a normal sprint,
- *                    and the points that suggests at the team's velocity.
+ *                    per member and in total, its share of a normal sprint
+ *                    (what the sprints behind the velocity had, else the
+ *                    same people over a usual sprint), and the points that
+ *                    suggests at the team's velocity.
  *   2. add_member  — add a team member to a sprint's plan (or the general one).
  *   3. set_config  — patch a plan's config (sprintDays, focusFactor, …).
  *
- * The hours come from lib/sprints/capacity (planCapacity), so an agent's
- * numbers match the page to the tenth of an hour.
+ * The hours and the forecast come from lib/sprints/capacity (planCapacity,
+ * pointsForecast), read with the team's cadence and the other sprints'
+ * plans as the page reads them, so an agent's numbers match the page.
  *
  * Entity kind "workspace:capacityPlan" (camelCase via kindFromToolId) matches
  * the browser sync engine so writes round-trip into the UI.
@@ -26,17 +29,22 @@ import { z } from "zod";
 import { registry } from "../registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverListEntities, serverUpsertEntity } from "../server-store";
-import type {
-  CapacityPlan,
-  CapacityMember,
-  CapacityConfig,
-  Sprint,
-} from "@/lib/stores/workspace-types";
 import {
-  CAPACITY_PLAN_ID,
+  CEREMONY_CADENCE_ID,
+  type CapacityPlan,
+  type CapacityMember,
+  type CapacityConfig,
+  type CeremonyCadenceDoc,
+  type Sprint,
+} from "@/lib/stores/workspace-types";
+import { normalizeCadence, sprintLength } from "@/lib/sprints/cadence";
+import {
   capacityPlanIdFor,
+  countedPlan,
+  effectiveHours,
   findCapacityPlan,
-  normalHours,
+  forecastContext,
+  forecastHint,
   planCapacity,
   pointsForecast,
 } from "@/lib/sprints/capacity";
@@ -44,25 +52,59 @@ import { velocity } from "@/lib/sprints/metrics";
 
 const KIND_CP = "workspace:capacityPlan";
 const KIND_SPRINT = "workspace:sprint";
+const KIND_CADENCE = "workspace:ceremonyCadence";
 
 const ws = () => useWorkspaceStore.getState();
 
-const DEFAULT_CONFIG: CapacityConfig = {
-  sprintDays: 10,
+const DEFAULT_CONFIG: Omit<CapacityConfig, "sprintDays"> = {
   ceremonyOverhead: 15,
   focusFactor: 0.8,
   hoursPerDay: 8,
   pointsCommitted: "",
 };
 
-/** A new, empty plan for `sprintId` (or the general plan). */
-function emptyPlan(sprintId?: string): CapacityPlan {
+/**
+ * A new, empty plan for `sprintId` (or the general plan), as long as the page
+ * would start it: the sprint's working days by its dates, else the cadence's.
+ */
+function emptyPlan(
+  sprintId: string | undefined,
+  sprint: Sprint | null | undefined,
+  cadence: CeremonyCadenceDoc | null | undefined
+): CapacityPlan {
+  const { workingDays } = sprintLength(sprint ?? undefined, normalizeCadence(cadence));
   return {
     id: capacityPlanIdFor(sprintId),
     members: [],
-    config: { ...DEFAULT_CONFIG },
+    config: { sprintDays: workingDays, ...DEFAULT_CONFIG },
     ...(sprintId ? { sprintId } : {}),
   };
+}
+
+const cadenceDoc = () => (ws().ceremonyCadences ?? []).find((d) => d.id === CEREMONY_CADENCE_ID);
+
+/** The plan to write to in the browser: the stored one, else a new one. */
+function planToEdit(sprintId?: string): CapacityPlan {
+  const id = capacityPlanIdFor(sprintId);
+  return (
+    (ws().capacityPlans ?? []).find((p) => p.id === id) ??
+    emptyPlan(
+      sprintId,
+      (ws().sprints ?? []).find((s) => s.id === sprintId),
+      cadenceDoc()
+    )
+  );
+}
+
+/** The same on the server, which reads the sprint and the cadence only for a new plan. */
+async function serverPlanToEdit(userId: string, sprintId?: string): Promise<CapacityPlan> {
+  const stored = await serverGetEntity<CapacityPlan>(userId, KIND_CP, capacityPlanIdFor(sprintId));
+  if (stored) return stored;
+  const [sprint, cadence] = await Promise.all([
+    sprintId ? serverGetEntity<Sprint>(userId, KIND_SPRINT, sprintId) : null,
+    serverGetEntity<CeremonyCadenceDoc>(userId, KIND_CADENCE, CEREMONY_CADENCE_ID),
+  ]);
+  return emptyPlan(sprintId, sprint, cadence);
 }
 
 const SprintIdParam = z
@@ -73,11 +115,14 @@ const SprintIdParam = z
     "The sprint whose plan to use. Omit for the general plan (capacity-planner:current), which also stands in for any sprint without its own."
   );
 
-function summarize(
-  found: { plan: CapacityPlan; perSprint: boolean } | undefined,
-  sprints: readonly Sprint[],
-  sprintId: string | undefined
-) {
+interface CapacityData {
+  plans: readonly CapacityPlan[];
+  sprints: readonly Sprint[];
+  cadence: CeremonyCadenceDoc | null | undefined;
+}
+
+function summarize({ plans, sprints, cadence }: CapacityData, sprintId: string | undefined) {
+  const found = findCapacityPlan(plans, sprintId);
   if (!found) {
     return {
       exists: false,
@@ -85,19 +130,41 @@ function summarize(
       perSprint: false,
       memberCount: 0,
       totalEffectiveHours: 0,
+      countedDays: 0,
+      personDays: 0,
+      normalPersonDays: 0,
       normalHours: 0,
+      normalFrom: null,
       capacityRatio: null,
       suggestedPoints: null,
+      note: null,
       config: null,
       perMember: [],
     };
   }
-  const { plan, perSprint } = found;
+  const { perSprint } = found;
+  // A blank row (older plans started with one) is nobody, as on the page.
+  const plan = countedPlan(found.plan);
   const summary = planCapacity(plan);
-  const forecast = pointsForecast(
-    plan,
-    velocity(sprints.filter((s) => s.status === "completed")).average
+  // The page's velocity: the latest finished sprints, never the one being planned.
+  const recent = velocity(sprints.filter((s) => s.status === "completed" && s.id !== sprintId));
+  const context = forecastContext({
+    plans,
+    sprints,
+    sprintId,
+    cadence: normalizeCadence(cadence),
+    velocitySprintIds: recent.sprintIds,
+  });
+  const forecast = pointsForecast(plan, recent.average, context);
+  const { ratio, points, personDays, days, normal } = forecast;
+  // The normal sprint in this plan's hours, so the two compare as the
+  // person-days do: a past sprint's own plan may have had another focus
+  // factor, and the forecast may count other days than the plan's hours.
+  const hoursADay = effectiveHours(
+    { availability: 100, daysOff: 0 },
+    { ...plan.config, sprintDays: 1 }
   );
+  const hoursAPersonDay = personDays ? summary.totalHours / personDays : hoursADay;
   return {
     exists: true,
     planId: plan.id,
@@ -105,9 +172,18 @@ function summarize(
     perSprint,
     memberCount: plan.members.length,
     totalEffectiveHours: summary.totalHours,
-    normalHours: normalHours(plan),
-    capacityRatio: forecast.ratio,
-    suggestedPoints: forecast.points,
+    countedDays: days ?? 0,
+    personDays: personDays ?? 0,
+    normalPersonDays: normal?.personDays ?? 0,
+    normalHours: normal ? Math.round(normal.personDays * hoursAPersonDay * 10) / 10 : 0,
+    normalFrom: normal
+      ? normal.from === "past"
+        ? ("past_sprints" as const)
+        : ("usual_sprint" as const)
+      : null,
+    capacityRatio: ratio,
+    suggestedPoints: points,
+    note: forecastHint(plan, recent.average, context),
     config: plan.config,
     perMember: plan.members.map((m) => ({
       id: m.id,
@@ -125,17 +201,24 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Read a sprint's capacity plan (its own, else the general plan) with computed effective hours. Returns {exists, planId, sprintId, perSprint (false when the general plan stands in), memberCount, totalEffectiveHours, normalHours (everyone fully available), capacityRatio (this sprint's share of a normal one), suggestedPoints (recent velocity × that share), config, perMember: {id, name, role, effectiveHours}[]}.",
+    "Read a sprint's capacity plan (its own, else the general plan) with computed effective hours. Returns {exists, planId, sprintId, perSprint (false when the general plan stands in), memberCount, totalEffectiveHours, countedDays (the working days the forecast counts: config.sprintDays plus the sprint's last day, which it leaves out for Monday-to-Friday dates; or the days the dates cover, when config.sprintDays is longer, or still the cadence's default and no finished sprint was that long; without a dated sprint, the finished sprints' average), personDays (countedDays less days off, × availability), normalPersonDays (a normal sprint's, which the forecast measures personDays against), normalHours (what totalEffectiveHours is capacityRatio of, at this plan's hours a day, focus factor and overhead, not what past sprints' own plans added up to), normalFrom ('past_sprints': the average of the last 3 finished sprints velocity is taken from, when each has its own capacity plan; 'usual_sprint': until then, the same people at the availability in the plan over the team's usual sprint with no days off, where someone at 0% counts as away; null with nobody in the plan), capacityRatio (personDays as a share of normalPersonDays: never a share of everyone at 100%, since velocity was earned at the team's own availability), suggestedPoints (recent velocity × that share), note (what the page says under the forecast when the plan's length and the dates don't agree, or an availability can be misread; else null), config, perMember: {id, name, role, effectiveHours}[]}.",
   paramsSchema: z.object({ sprintId: SprintIdParam }),
   handler: async ({ sprintId }) =>
-    summarize(findCapacityPlan(ws().capacityPlans, sprintId), ws().sprints ?? [], sprintId),
+    summarize(
+      {
+        plans: ws().capacityPlans ?? [],
+        sprints: ws().sprints ?? [],
+        cadence: cadenceDoc(),
+      },
+      sprintId
+    ),
   mcpHandler: async ({ sprintId }, ctx) => {
-    const ids = sprintId ? [capacityPlanIdFor(sprintId), CAPACITY_PLAN_ID] : [CAPACITY_PLAN_ID];
-    const plans = (
-      await Promise.all(ids.map((id) => serverGetEntity<CapacityPlan>(ctx.userId, KIND_CP, id)))
-    ).filter((p): p is CapacityPlan => Boolean(p));
-    const sprints = await serverListEntities<Sprint>(ctx.userId, KIND_SPRINT);
-    return summarize(findCapacityPlan(plans, sprintId), sprints, sprintId);
+    const [plans, sprints, cadence] = await Promise.all([
+      serverListEntities<CapacityPlan>(ctx.userId, KIND_CP),
+      serverListEntities<Sprint>(ctx.userId, KIND_SPRINT),
+      serverGetEntity<CeremonyCadenceDoc>(ctx.userId, KIND_CADENCE, CEREMONY_CADENCE_ID),
+    ]);
+    return summarize({ plans, sprints, cadence }, sprintId);
   },
 });
 
@@ -162,7 +245,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Add a team member to a sprint's capacity plan, or to the general plan without sprintId (availability 0–100, defaults 100; daysOff defaults 0). Creates that plan if absent. Returns {added: true, id, planId}.",
+    "Add a team member to a sprint's capacity plan, or to the general plan without sprintId (availability 0–100, defaults 100; daysOff defaults 0). Creates that plan if absent, as long as the sprint's working days by its dates (else the cadence's). Returns {added: true, id, planId}.",
   paramsSchema: z.object({
     name: z.string().min(1),
     role: z.string().optional(),
@@ -171,22 +254,19 @@ registry.register({
     sprintId: SprintIdParam,
   }),
   handler: async ({ sprintId, ...params }) => {
-    const id = capacityPlanIdFor(sprintId);
-    const plan = (ws().capacityPlans ?? []).find((p) => p.id === id) ?? emptyPlan(sprintId);
+    const plan = planToEdit(sprintId);
     const member = newMember(params);
     ws().upsertCapacityPlan({ ...plan, members: [...plan.members, member] });
-    return { added: true, id: member.id, planId: id };
+    return { added: true, id: member.id, planId: plan.id };
   },
   mcpHandler: async ({ sprintId, ...params }, ctx) => {
-    const id = capacityPlanIdFor(sprintId);
-    const plan =
-      (await serverGetEntity<CapacityPlan>(ctx.userId, KIND_CP, id)) ?? emptyPlan(sprintId);
+    const plan = await serverPlanToEdit(ctx.userId, sprintId);
     const member = newMember(params);
     await serverUpsertEntity<CapacityPlan>(ctx.userId, KIND_CP, {
       ...plan,
       members: [...plan.members, member],
     });
-    return { added: true, id: member.id, planId: id };
+    return { added: true, id: member.id, planId: plan.id };
   },
 });
 
@@ -211,22 +291,19 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Patch a capacity plan's config: sprintDays, ceremonyOverhead (0–100%), focusFactor (0–1, applied to the hours left after the Scrum events), hoursPerDay, pointsCommitted. Only the provided fields change. Targets the sprint's plan with sprintId, else the general plan; creates it if absent. Returns {updated: true, planId}.",
+    "Patch a capacity plan's config: sprintDays, ceremonyOverhead (0–100%), focusFactor (0–1, applied to the hours left after the Scrum events), hoursPerDay, pointsCommitted. Only the provided fields change. Targets the sprint's plan with sprintId, else the general plan; creates it if absent, with sprintDays from the sprint's dates (else the cadence) unless you give it. Returns {updated: true, planId}.",
   paramsSchema: ConfigPatch,
   handler: async ({ sprintId, ...patch }) => {
-    const id = capacityPlanIdFor(sprintId);
-    const plan = (ws().capacityPlans ?? []).find((p) => p.id === id) ?? emptyPlan(sprintId);
+    const plan = planToEdit(sprintId);
     ws().upsertCapacityPlan({ ...plan, config: { ...plan.config, ...patch } });
-    return { updated: true, planId: id };
+    return { updated: true, planId: plan.id };
   },
   mcpHandler: async ({ sprintId, ...patch }, ctx) => {
-    const id = capacityPlanIdFor(sprintId);
-    const plan =
-      (await serverGetEntity<CapacityPlan>(ctx.userId, KIND_CP, id)) ?? emptyPlan(sprintId);
+    const plan = await serverPlanToEdit(ctx.userId, sprintId);
     await serverUpsertEntity<CapacityPlan>(ctx.userId, KIND_CP, {
       ...plan,
       config: { ...plan.config, ...patch },
     });
-    return { updated: true, planId: id };
+    return { updated: true, planId: plan.id };
   },
 });

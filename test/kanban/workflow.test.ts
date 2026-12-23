@@ -255,6 +255,14 @@ describe("the SLE", () => {
     // Days 1, 2, 3, 4 and 9: the 85th percentile by nearest rank is 9.
     expect(sleFromHistory(items(five), 85)).toEqual({ days: 9, pct: 85, sample: 5 });
     expect(sleFromHistory(items(five), 50)).toEqual({ days: 3, pct: 50, sample: 5 });
+    // Kept to a range, only the items finished in it count.
+    const older = done("c0", "2026-05-01", "2026-06-30");
+    const range = { from: "2026-09-01", to: "2026-10-31" };
+    expect(sleFromHistory(items([...five, older]), 85)).toMatchObject({ days: 61, sample: 6 });
+    expect(sleFromHistory(items([...five, older]), 85, range)).toMatchObject({
+      days: 9,
+      sample: 5,
+    });
   });
 
   it("reads as a line", () => {
@@ -458,10 +466,16 @@ describe("boards, stages and policies", () => {
 
   it("reads what the board delivers today", () => {
     const cards = [1, 2, 3, 4, 5].map((n) => done(`c${n}`, "2026-10-01", `2026-10-0${n + 1}`));
-    const d = deliveryToday(items(cards));
+    const d = deliveryToday(items(cards), "2026-10-20");
     expect(d.finished).toBe(5);
     expect(d.timed).toBe(5);
     expect(d.p85).toBe(6);
+    // P85 reads the team's window; Items finished counts them all.
+    expect(deliveryToday(items(cards), "2026-10-20", 16)).toMatchObject({
+      finished: 5,
+      timed: 2,
+      p85: null,
+    });
     expect(deliveryToday([])).toEqual({
       finished: 0,
       perWeek: null,

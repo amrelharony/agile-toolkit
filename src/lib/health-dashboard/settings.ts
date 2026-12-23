@@ -14,6 +14,7 @@
 import type { HealthDashboardConfig, KpiThreshold } from "@/lib/stores/workspace-types";
 import { HEALTH_DASHBOARD_ID } from "@/lib/stores/workspace-types";
 import { DEFAULT_PREDICTABILITY_WINDOW } from "@/lib/sprints/metrics";
+import { CYCLE_WINDOW_DAYS } from "@/lib/flow/cycle";
 import { MAX_RANGE_DAYS } from "@/lib/flow/days";
 import type { FormErrors, Validation } from "@/lib/utils/form";
 
@@ -113,7 +114,7 @@ export interface HealthWindows {
   sprintWindow: number;
   /** Days a standup blocker stays recent. */
   blockerWindowDays: number;
-  /** Days of finished work cycle time looks at. */
+  /** Days of finished work cycle time looks at, here, on Cycle Time and on Kanban. */
   cycleWindowDays: number;
 }
 
@@ -128,7 +129,7 @@ export const WINDOW_KEYS: readonly HealthWindowKey[] = [
 export const DEFAULT_WINDOWS: HealthWindows = {
   sprintWindow: DEFAULT_PREDICTABILITY_WINDOW,
   blockerWindowDays: 7,
-  cycleWindowDays: 90,
+  cycleWindowDays: CYCLE_WINDOW_DAYS,
 };
 
 /** The range each window may take: whole numbers, at least a sprint or a day. */
@@ -243,6 +244,17 @@ export function settingsOf(config?: HealthDashboardConfig | null): HealthSetting
     if (typeof value === "number" && windowError(key, value) === null) windows[key] = value;
   }
   return { thresholds, windows };
+}
+
+/**
+ * The team's cycle time window in days, from the workspace's
+ * `healthDashboards`: what it set on the Team Dashboard, else the default.
+ * Cycle Time, the Flow board and their agent actions start from it, so the
+ * team's P85 is one number wherever it is quoted.
+ */
+export function cycleWindowDaysOf(configs: readonly HealthDashboardConfig[] | undefined): number {
+  return settingsOf((configs ?? []).find((c) => c?.id === HEALTH_DASHBOARD_ID)).windows
+    .cycleWindowDays;
 }
 
 /** The defaults as a checkable input. */

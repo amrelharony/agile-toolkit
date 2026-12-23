@@ -289,7 +289,9 @@ const SetParams = z.object({
   cycleWindowDays: z
     .number()
     .optional()
-    .describe("Days of finished work cycle time reads (1–1000)."),
+    .describe(
+      "Days of finished work cycle time reads (1–1000). Cycle Time and Kanban read the same days."
+    ),
   reset: z
     .boolean()
     .optional()

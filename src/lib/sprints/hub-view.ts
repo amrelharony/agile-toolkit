@@ -60,6 +60,8 @@ export interface AverageVelocity {
   average: number | null;
   /** How many sprints went into it. */
   count: number;
+  /** Their ids, oldest first: the sprints the capacity forecast measures against. */
+  sprintIds: string[];
 }
 
 /**
@@ -68,8 +70,8 @@ export interface AverageVelocity {
  */
 export function averageVelocity(completed: readonly Sprint[], excludeId?: string): AverageVelocity {
   const pool = excludeId ? completed.filter((s) => s.id !== excludeId) : completed;
-  const { average, count } = velocity(pool, { window: AVERAGE_WINDOW });
-  return { average, count };
+  const { average, count, sprintIds } = velocity(pool, { window: AVERAGE_WINDOW });
+  return { average, count, sprintIds };
 }
 
 /** "Day 3 of 10", "Starts in 2 days", "Ended 4 days ago", or "No dates set". */
@@ -157,7 +159,7 @@ function ratingOf(status: SprintStatus, opts: RatingOption): number | null {
 export function hubTiles(
   sprint: Sprint,
   status: SprintStatus,
-  average: AverageVelocity,
+  average: Pick<AverageVelocity, "average" | "count">,
   opts: RatingOption = {}
 ): Tile[] {
   const logged = status.lastDay !== null;
@@ -364,7 +366,7 @@ function releasePlannerLine(sprints: readonly Sprint[]): string {
  */
 export function toolStatusLines(
   status: SprintStatus,
-  teamAverage: AverageVelocity,
+  teamAverage: Pick<AverageVelocity, "average" | "count">,
   sprints: readonly Sprint[],
   opts: RatingOption = {}
 ): Record<SprintToolId, string> {

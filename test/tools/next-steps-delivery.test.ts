@@ -9,7 +9,7 @@ import type {
   ValueStreamStage,
   Workspace,
 } from "@/lib/stores/workspace-types";
-import { KANBAN_BOARD_ID } from "@/lib/stores/workspace-types";
+import { HEALTH_DASHBOARD_ID, KANBAN_BOARD_ID } from "@/lib/stores/workspace-types";
 
 /**
  * Next steps for the Track delivery tools (Phase 5): each reads the
@@ -195,7 +195,7 @@ describe("cycle time and cumulative flow", () => {
         id: "cycle-time-finish-more",
         label: "Finish 2 more items to see the spread",
         detail:
-          "You typed 2 finished items here and 1 item finished on your boards; a spread needs 5. Type more here, or move work to Done on the board.",
+          "2 of the items you typed and 1 on your boards finished in the last 90 days; a spread needs 5. Type more from those days here, or move work to Done on the board.",
         href: "/kanban",
       },
     ]);
@@ -222,13 +222,78 @@ describe("cycle time and cumulative flow", () => {
       completedAt: undefined,
     });
     const ws = { stories: [], kanbanBoards: boards([wip]) };
-    expect(withTyped(ws, { typed: typed([31, 31, 31, 31, 31]) })).toEqual([]);
+    const long = Array.from({ length: 5 }, () => ({
+      startDate: "2026-09-01",
+      endDate: "2026-10-01",
+    }));
+    expect(withTyped(ws, { typed: long })).toEqual([]);
     // Five typed items of 1 day: the same card is far older than the P85.
     expect(withTyped(ws, { typed: typed([1, 1, 1, 1, 1]) }).map((s) => s.id)).toEqual([
       "cycle-time-ageing",
     ]);
     // Without the page's items the board alone has nothing finished.
     expect(ids("cycle-time", ws)).toEqual(["cycle-time-move-work"]);
+  });
+
+  it("cycle-time: typed items count only when they finished in the days the page opens on", () => {
+    const ws = { stories: [], kanbanBoards: boards([]) };
+    // 90 days up to 26 Oct start on 29 Jul: the first is a day too old, the last not here yet.
+    const items = ["2026-07-28", "2026-07-29", "2026-10-26", "2026-10-27"].map((endDate) => ({
+      startDate: "2026-07-20",
+      endDate,
+    }));
+    expect(withTyped(ws, { typed: items }).map((s) => s.label)).toEqual([
+      "Finish 3 more items to see the spread",
+    ]);
+    // The team's own days, set on the Team Dashboard.
+    const healthDashboards = [{ id: HEALTH_DASHBOARD_ID, cycleWindowDays: 180 }];
+    const [step] = withTyped({ ...ws, healthDashboards }, { typed: items });
+    expect(step.label).toBe("Finish 2 more items to see the spread");
+    expect(step.detail).toContain("0 on your boards finished in the last 180 days");
+  });
+
+  it("cycle-time: reads the period on the page, not the one it opened on", () => {
+    // Five typed in June and one card from the spring: all before the 90 days it opens on.
+    const spring = card("c1", {
+      startedAt: "2026-04-01T09:00:00.000Z",
+      completedAt: "2026-04-03T09:00:00.000Z",
+    });
+    const wip = card("wip", {
+      column: "in_progress",
+      startedAt: "2026-10-12T09:00:00.000Z",
+      completedAt: undefined,
+    });
+    const ws = { stories: [], kanbanBoards: boards([spring, wip]) };
+    const june = Array.from({ length: 5 }, () => ({
+      startDate: "2026-06-01",
+      endDate: "2026-06-02",
+    }));
+    // Typed items the period leaves out still lead to the form, never only to the board.
+    expect(withTyped(ws, { typed: june, form: true })).toEqual([
+      {
+        id: "cycle-time-finish-more",
+        label: "Finish 5 more items to see the spread",
+        detail:
+          "0 of the items you typed and 0 on your boards finished in the last 90 days; a spread needs 5. Type more from those days here, or move work to Done on the board.",
+        href: "/cycle-time#type-an-item",
+      },
+    ]);
+    // "Any time" puts the spread on screen, so the step moves on to the ageing card.
+    expect(withTyped(ws, { typed: june, form: true, period: "all" })).toEqual([
+      expect.objectContaining({
+        id: "cycle-time-ageing",
+        detail: "It is already older than 85% of all finished work took (3 days).",
+      }),
+    ]);
+    // The period on screen wins over the team's own days, and the text names it.
+    const [step] = withTyped(ws, { typed: june.slice(0, 2), period: 180 });
+    expect(step.detail).toMatch(
+      /^2 of the items you typed and 0 on your boards finished in the last 180 days;/
+    );
+    const [any] = withTyped(ws, { typed: june.slice(0, 2), period: "all" });
+    expect(any.detail).toBe(
+      "2 of the items you typed and 1 on your boards finished; a spread needs 5. Type more here, or move work to Done on the board."
+    );
   });
 });
 

@@ -14,9 +14,12 @@
 import type { Sprint } from "@/lib/stores/workspace-types";
 import { dayDate, hasSyntheticDates, sprintLengthDays } from "./series";
 import {
+  countWorkingDays,
+  isoDayNumber,
   normalizeCalendar,
   normalizeHolidays,
   normalizeWorkingDays,
+  weekdayOf,
   type WorkingCalendar,
 } from "./calendar";
 
@@ -173,6 +176,163 @@ export function cadenceCalendar(
   cadence: Pick<CeremonyCadence, "workingDays" | "holidays"> | null | undefined
 ): WorkingCalendar {
   return normalizeCalendar(cadence);
+}
+
+/**
+ * The team's usual sprint in working days: the cadence's sprint length on
+ * its working week, with no holidays (a 14-day sprint on Monday to Friday is
+ * 10 days). At least 1. "A normal sprint" for the capacity forecast.
+ */
+export function usualSprintDays(
+  cadence: Pick<CeremonyCadence, "sprintLengthDays" | "workingDays" | "holidays">
+): number {
+  const perWeek = cadenceCalendar(cadence).workingDays.length;
+  return Math.max(1, Math.round((cadence.sprintLengthDays * perWeek) / 7));
+}
+
+export interface SprintLength {
+  /** Working days: the team's working weekdays, less team holidays. At least 1. */
+  workingDays: number;
+  /** Working weekdays before the holidays come off. */
+  weekdays: number;
+  /** Team holidays on a working weekday inside the sprint, "YYYY-MM-DD". */
+  holidays: string[];
+  /** From the sprint's own dates, or from the cadence's sprint length. */
+  source: "dates" | "cadence";
+  /** Calendar days from the first day to the last: the sprint's, or the cadence's. */
+  calendarDays: number;
+}
+
+/**
+ * How many working days the sprint has. With real dates: the team's working
+ * days (the cadence's working week and holidays, lib/sprints/calendar) from
+ * the first day up to the last, which is the convention the burndown's
+ * working-day axis uses (`sprintWorkingDays`): the last day is the review
+ * and retro. Without real dates, the cadence's sprint length scaled to the
+ * working week (a 14-day sprint on Monday to Friday is 10 days).
+ */
+export function sprintLength(
+  sprint: Pick<Sprint, "startDate" | "endDate"> | undefined,
+  cadence: Pick<CeremonyCadence, "sprintLengthDays" | "workingDays" | "holidays">
+): SprintLength {
+  const calendar = cadenceCalendar(cadence);
+  if (sprint && !hasSyntheticDates(sprint)) {
+    const a = isoDayNumber(sprint.startDate) as number;
+    const b = isoDayNumber(sprint.endDate) as number;
+    if (b > a) {
+      const holidays = calendar.holidays.filter((h) => {
+        const n = isoDayNumber(h);
+        const weekday = weekdayOf(h);
+        return (
+          n !== null &&
+          n >= a &&
+          n < b &&
+          weekday !== null &&
+          calendar.workingDays.includes(weekday)
+        );
+      });
+      return {
+        workingDays: Math.max(1, countWorkingDays(a, b, calendar)),
+        weekdays: countWorkingDays(a, b, { ...calendar, holidays: [] }),
+        holidays,
+        source: "dates",
+        calendarDays: b - a,
+      };
+    }
+  }
+  const working = usualSprintDays(cadence);
+  return {
+    workingDays: working,
+    weekdays: working,
+    holidays: [],
+    source: "cadence",
+    calendarDays: cadence.sprintLengthDays,
+  };
+}
+
+/** A dated sprint's working days, two ways. */
+export interface SprintDays {
+  /** As `sprintLength` counts them: up to the last day, which isn't counted. */
+  days: number;
+  /** With the last day, unless it is the next sprint's first (`comparableDays`). */
+  full: number;
+}
+
+type SprintDates = Pick<Sprint, "startDate" | "endDate">;
+
+const modWeek = (n: number) => ((n % 7) + 7) % 7;
+
+/** The most common value; of two as common, the later one. Null for none. */
+function mostCommon(values: readonly number[]): number | null {
+  const times = (v: number) => values.filter((x) => x === v).length;
+  return values.reduce<number | null>(
+    (best, v) => (best === null || times(v) >= times(best) ? v : best),
+    null
+  );
+}
+
+/**
+ * The working days of a sprint and of the finished ones it is compared with,
+ * counted alike; null for one without real dates.
+ *
+ * One team dates a week Monday to Friday, another Monday to the next Monday,
+ * and `sprintLength` leaves the last day out of both: 4 days and 5. So the
+ * last day counts here unless it belongs to the next sprint: one starts on
+ * it, or the sprint ends on the weekday it began. It does count when the next
+ * sprint starts later, or would after no more working days. Any other sprint,
+ * such as one that ends in the middle of a week, goes by the finished ones.
+ */
+export function comparableDays(
+  {
+    sprint,
+    past,
+    sprints = [],
+  }: {
+    /** The sprint being planned, if there is one. */
+    sprint?: SprintDates;
+    /** The finished sprints, oldest first. */
+    past: readonly (SprintDates | undefined)[];
+    /** Every sprint, for the one that starts where another ends. */
+    sprints?: readonly SprintDates[];
+  },
+  cadence: Pick<CeremonyCadence, "sprintLengthDays" | "workingDays" | "holidays">
+): { sprint: SprintDays | null; past: (SprintDays | null)[] } {
+  const calendar = cadenceCalendar(cadence);
+  const dated = (s: SprintDates | undefined) => {
+    const { source, workingDays } = sprintLength(s, cadence);
+    return s && source === "dates"
+      ? {
+          first: isoDayNumber(s.startDate) as number,
+          last: isoDayNumber(s.endDate) as number,
+          days: workingDays,
+        }
+      : null;
+  };
+  type Dated = NonNullable<ReturnType<typeof dated>>;
+  const finished = past.map(dated);
+  const known = finished.filter((s): s is Dated => s !== null);
+  const usualStart = mostCommon(known.map((s) => modWeek(s.first)));
+  const starts = sprints.flatMap((s) => dated(s)?.first ?? []);
+
+  /** Null when the sprint's own dates don't say. */
+  const lastDayCounts = ({ first, last }: Dated): boolean | null => {
+    if (starts.includes(last) || modWeek(last) === modWeek(first)) return false;
+    if (starts.some((day) => day > last)) return true;
+    // With none planned after it, the next would start on the usual weekday.
+    const next = last + 1 + modWeek((usualStart ?? modWeek(first)) - last - 1);
+    return countWorkingDays(last + 1, next, calendar) === 0 ? true : null;
+  };
+  const said = known.map(lastDayCounts);
+  const team = said.filter((v) => v === false).length <= said.filter((v) => v === true).length;
+  const read = (s: Dated | null): SprintDays | null =>
+    s && {
+      days: s.days,
+      full:
+        (lastDayCounts(s) ?? team)
+          ? Math.max(1, countWorkingDays(s.first, s.last + 1, calendar))
+          : s.days,
+    };
+  return { sprint: read(dated(sprint)), past: finished.map(read) };
 }
 
 export interface CeremonyOccurrence {
