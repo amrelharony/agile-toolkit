@@ -100,8 +100,10 @@ export function generateKudosPrompts(workspace?: Workspace | null): PromptDefini
     if (recentSprintsCompleted.length > 0) {
       lines.push("## Recently completed sprints");
       for (const s of recentSprintsCompleted) {
+        // A sprint without a commitment (brought in from a tracker) didn't promise 0.
+        const of = s.pointsPlanned > 0 ? `/${s.pointsPlanned}` : "";
         lines.push(
-          `- Sprint ${sanitizePromptCell(s.name ?? s.id, 60)} — ${s.pointsCompleted ?? 0}/${s.pointsPlanned ?? 0} pts`
+          `- Sprint ${sanitizePromptCell(s.name ?? s.id, 60)} — ${s.pointsCompleted ?? 0}${of} pts`
         );
       }
     }

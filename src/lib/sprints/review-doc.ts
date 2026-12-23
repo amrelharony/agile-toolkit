@@ -349,13 +349,15 @@ export function reviewNumbers(
       ...(fromSprint ? { fromSprint } : {}),
     };
   }
-  if (own.committed !== null) {
+  // Points done without a commitment count too: a sprint brought in from a tracker has none.
+  if (own.committed !== null || (own.completed ?? 0) > 0) {
+    const committed = own.committed ?? 0;
     return {
       ...base,
       source: "sprint",
-      committed: own.committed,
+      committed,
       completed: own.completed,
-      sayDo: sayDoRatio(own.committed, own.completed),
+      sayDo: sayDoRatio(committed, own.completed),
     };
   }
   return { ...base, source: "none", committed: 0, completed: null, sayDo: null };
