@@ -3,7 +3,10 @@
 /**
  * Voting widget (Phase 27).
  *
- * Renders a question + one button per option. Each click records the
+ * Renders a question + one button per option, laid out for what the vote
+ * is (lib/vote-kinds, from its options): a scale's chips, a yes and a no,
+ * or a list's rows, which fill by their share once revealed. One just
+ * placed here asks which it is first (KindChooser). Each click records the
  * voter's choice keyed by their user id; identical clicks toggle off.
  * Tallies stay hidden until "Reveal" is pressed (Planning Poker
  * convention). A round runs Reveal, then "New round", which starts the
@@ -31,12 +34,14 @@
  */
 
 import { memo, useMemo } from "react";
-import { Eye, RotateCcw, CheckCircle2 } from "lucide-react";
+import { CheckCircle2, Eye, RotateCcw, ThumbsDown, ThumbsUp, type LucideIcon } from "lucide-react";
 import type { WhiteboardVoting } from "@/lib/stores/workspace-types";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { MAX_TITLE_LEN } from "@/lib/whiteboard/object-validator";
 import { useBoardPeopleStore } from "../../lib/board-people";
 import { formatResult, newRoundPatch, voteResults } from "../../lib/vote-stats";
+import { VOTE_KINDS, voteKindOf, voteKindPatch, type VoteKind } from "../../lib/vote-kinds";
+import { useBoardChromeStore } from "../../hooks/use-board-chrome-store";
 import { useNewRoundTooSoon } from "../../hooks/use-new-round-guard";
 import { InlineEditor } from "./object-render-primitives";
 
@@ -116,6 +121,17 @@ function VotingObjectImpl({
     onUse({ votes: next });
   };
 
+  // Just placed here: it asks what it's for, the question and the scale to
+  // match, then opens the question to be typed over.
+  const kind = voteKindOf(o.options);
+  const choosing = useBoardChromeStore((s) => s.voteSetupId === o.id) && voters.length === 0;
+  const pickKind = (to: VoteKind) => {
+    useBoardChromeStore.getState().setVoteSetupId(null);
+    const patch = voteKindPatch(live(), to);
+    if (patch) onUse(patch);
+    onDoubleClick?.();
+  };
+
   return (
     // Pointer surface only: keyboard users select objects with Tab and
     // edit with Enter on the board (role="application"), as a frame's.
@@ -132,8 +148,8 @@ function VotingObjectImpl({
         transform: `translate3d(${o.x}px, ${o.y}px, 0)`,
         width: o.w,
         height: o.h,
-        background: "#0b0f17",
-        border: `2px solid ${selected ? "var(--accent)" : "#475569"}`,
+        background: "var(--wb-ground, #0b0f17)",
+        border: `2px solid ${selected ? "var(--accent)" : "var(--wb-line, #475569)"}`,
         borderRadius: 10,
         boxShadow: selected
           ? "0 0 12px color-mix(in srgb, var(--accent) 40%, transparent)"
@@ -146,7 +162,7 @@ function VotingObjectImpl({
         flexDirection: "column",
         padding: 10,
         boxSizing: "border-box",
-        color: "#e5e7eb",
+        color: "var(--wb-ink, #e5e7eb)",
         fontFamily: "ui-sans-serif, system-ui, sans-serif",
       }}
     >
@@ -175,11 +191,13 @@ function VotingObjectImpl({
               label="Vote question"
               maxLength={MAX_TITLE_LEN}
               background="transparent"
-              color="#e5e7eb"
+              color="var(--wb-ink, #e5e7eb)"
               fontSize={13}
               fontWeight={600}
               padding={0}
             />
+          ) : choosing ? (
+            "What kind of vote?"
           ) : (
             o.question || <span style={{ opacity: 0.6 }}>Untitled vote</span>
           )}
@@ -188,7 +206,7 @@ function VotingObjectImpl({
         {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
         <div
           data-board-control
-          style={{ display: "flex", gap: 4 }}
+          style={{ display: choosing ? "none" : "flex", gap: 4 }}
           onPointerDown={stop}
           onDoubleClick={stop}
         >
@@ -223,62 +241,91 @@ function VotingObjectImpl({
           )}
         </div>
       </div>
-      {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
-      <div
-        style={{
-          display: "flex",
-          flexWrap: "wrap",
-          gap: 4,
-          flex: 1,
-          alignContent: "flex-start",
-        }}
-        data-board-control
-        onPointerDown={stop}
-        onDoubleClick={stop}
-      >
-        {results.counts.map(({ option: opt, count }) => {
-          const isMine = myVote === opt;
-          const isTop = opt === top && count > 0;
-          return (
-            <button
-              key={opt}
-              type="button"
-              data-board-control
-              // Its 32 px minimum in a class, so a coarse pointer's 44 px
-              // (min-touch-coarse) can win over it, as an inline one can't.
-              className="min-touch-coarse min-w-8"
-              onClick={() => castVote(opt)}
-              aria-label={`Vote ${opt}${o.revealed ? ` (${count} votes)` : ""}`}
-              aria-pressed={isMine}
-              style={{
-                height: 32,
-                padding: "0 8px",
-                borderRadius: 6,
-                border: isMine ? "2px solid var(--accent)" : "1px solid #475569",
-                background: isTop
-                  ? "rgba(52, 211, 153, 0.18)"
-                  : isMine
-                    ? "color-mix(in srgb, var(--accent) 12%, transparent)"
-                    : "#1e293b",
-                color: "#e5e7eb",
-                fontFamily: "ui-monospace, SFMono-Regular, monospace",
-                fontSize: 13,
-                fontWeight: 700,
-                cursor: "pointer",
-                display: "flex",
-                alignItems: "center",
-                gap: 4,
-              }}
-            >
-              <span>{opt}</span>
-              {o.revealed && count > 0 && (
-                <span style={{ fontSize: 10, color: "#94a3b8" }}>·{count}</span>
-              )}
-              {isMine && <CheckCircle2 style={{ width: 10, height: 10, color: "var(--accent)" }} />}
-            </button>
-          );
-        })}
-      </div>
+      {choosing ? (
+        <KindChooser onPick={pickKind} />
+      ) : (
+        // eslint-disable-next-line jsx-a11y/no-static-element-interactions
+        <div
+          style={
+            kind === "choice"
+              ? { ...optionsArea, flexDirection: "column", gap: 4 }
+              : { ...optionsArea, flexWrap: "wrap", alignContent: "flex-start", gap: 4 }
+          }
+          data-vote-kind={kind}
+          data-board-control
+          onPointerDown={stop}
+          onDoubleClick={stop}
+        >
+          {results.counts.map(({ option: opt, count }) => {
+            const isMine = myVote === opt;
+            const isTop = opt === top && count > 0;
+            const share = o.revealed && results.total > 0 ? count / results.total : 0;
+            const Icon = kind === "yesNo" ? YES_NO_ICONS[opt.trim().toLowerCase()] : undefined;
+            const row = kind === "choice";
+            return (
+              <button
+                key={opt}
+                type="button"
+                data-board-control
+                // Its minimum in a class, so a coarse pointer's 44 px
+                // (min-touch-coarse) can win over it, as an inline one can't.
+                className="min-touch-coarse min-w-9"
+                onClick={() => castVote(opt)}
+                aria-label={`Vote ${opt}${o.revealed ? ` (${count} votes)` : ""}`}
+                aria-pressed={isMine}
+                style={{
+                  ...(row
+                    ? { width: "100%", minHeight: 36, justifyContent: "space-between" }
+                    : kind === "yesNo"
+                      ? { flex: "1 1 0", height: 48, justifyContent: "center", gap: 8 }
+                      : { height: 36, justifyContent: "center" }),
+                  padding: row ? "4px 10px" : "0 8px",
+                  borderRadius: 6,
+                  border: isMine ? "2px solid var(--accent)" : "1px solid var(--wb-line, #475569)",
+                  // A list's result is how far its row fills; the rest of
+                  // the kinds tint the top one.
+                  background:
+                    row && share > 0
+                      ? `linear-gradient(90deg, ${isTop ? TOP_TINT : "rgba(148, 163, 184, 0.28)"} ${share * 100}%, var(--wb-card, #1e293b) ${share * 100}%)`
+                      : isTop
+                        ? TOP_TINT
+                        : isMine
+                          ? "color-mix(in srgb, var(--accent) 12%, transparent)"
+                          : "var(--wb-card, #1e293b)",
+                  color: "var(--wb-ink, #e5e7eb)",
+                  fontFamily:
+                    kind === "estimate"
+                      ? "ui-monospace, SFMono-Regular, monospace"
+                      : "ui-sans-serif, system-ui, sans-serif",
+                  fontSize: isPicture(opt) ? 20 : 14,
+                  lineHeight: 1.2,
+                  fontWeight: row ? 500 : 700,
+                  textAlign: "left",
+                  cursor: "pointer",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 4,
+                }}
+              >
+                {Icon && <Icon style={{ width: 16, height: 16 }} aria-hidden="true" />}
+                <span style={row ? { flex: 1, minWidth: 0, overflowWrap: "anywhere" } : undefined}>
+                  {opt}
+                </span>
+                {o.revealed && count > 0 && (
+                  <span style={{ fontSize: 12, color: "var(--wb-soft, #cbd5e1)", fontWeight: 600 }}>
+                    {row ? `${count} · ${Math.round(share * 100)}%` : `·${count}`}
+                  </span>
+                )}
+                {isMine && (
+                  <CheckCircle2
+                    style={{ width: 12, height: 12, flexShrink: 0, color: "var(--accent)" }}
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
       <div
         data-vote-footer=""
         style={{
@@ -286,9 +333,9 @@ function VotingObjectImpl({
           flexWrap: "wrap",
           alignItems: "center",
           gap: "2px 6px",
-          fontSize: 11,
+          fontSize: 12,
           lineHeight: "16px",
-          color: "#94a3b8",
+          color: "var(--wb-soft, #94a3b8)",
           marginTop: 4,
         }}
       >
@@ -302,10 +349,61 @@ function VotingObjectImpl({
           aria-atomic="true"
           style={{ display: "inline-flex", flexWrap: "wrap", alignItems: "center", gap: "2px 6px" }}
         >
-          {o.revealed ? <VoteResultsLine results={results} /> : <span>{voters.length} voted</span>}
+          {choosing ? null : o.revealed ? (
+            <VoteResultsLine results={results} />
+          ) : (
+            <span>{voters.length} voted</span>
+          )}
         </span>
         {!o.revealed && <Voters voters={voters} />}
       </div>
+    </div>
+  );
+}
+
+const TOP_TINT = "rgba(52, 211, 153, 0.28)";
+const optionsArea: React.CSSProperties = { display: "flex", flex: 1, minHeight: 0 };
+const YES_NO_ICONS: Record<string, LucideIcon | undefined> = { yes: ThumbsUp, no: ThumbsDown };
+/** An option that's a picture ("☕"): drawn larger, or it's a grey speck. */
+const PICTURE = new RegExp("^\\p{Extended_Pictographic}\\uFE0F?$", "u");
+const isPicture = (opt: string) => PICTURE.test(opt.trim());
+
+/** A vote just placed: what is it for? One press sets its question and options. */
+function KindChooser({ onPick }: { onPick: (kind: VoteKind) => void }) {
+  return (
+    <div
+      role="group"
+      aria-label="What kind of vote?"
+      style={{ display: "flex", flexDirection: "column", gap: 4, flex: 1 }}
+    >
+      {VOTE_KINDS.map((k) => (
+        <button
+          key={k.id}
+          type="button"
+          data-board-control
+          className="min-touch-coarse border border-slate-600 bg-slate-800 hover:border-accent"
+          onPointerDown={stop}
+          onDoubleClick={stop}
+          onClick={() => onPick(k.id)}
+          style={{
+            flex: 1,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 8,
+            padding: "0 10px",
+            borderRadius: 6,
+            color: "var(--wb-ink, #e5e7eb)",
+            fontSize: 13,
+            cursor: "pointer",
+          }}
+        >
+          <span style={{ fontWeight: 600, whiteSpace: "nowrap" }}>{k.label}</span>
+          <span style={{ fontSize: 12, color: "var(--wb-soft, #94a3b8)", textAlign: "right" }}>
+            {k.hint}
+          </span>
+        </button>
+      ))}
     </div>
   );
 }
@@ -381,7 +479,7 @@ const roundBtn: React.CSSProperties = {
   borderRadius: 4,
   border: "none",
   background: "rgba(148,163,184,0.15)",
-  color: "#cbd5e1",
+  color: "var(--wb-soft, #cbd5e1)",
   cursor: "pointer",
   display: "flex",
   alignItems: "center",
@@ -395,7 +493,7 @@ const consensusBadge: React.CSSProperties = {
   padding: "0 6px",
   borderRadius: 999,
   background: "rgba(52, 211, 153, 0.18)",
-  color: "#6ee7b7",
+  color: "var(--wb-green, #6ee7b7)",
   fontWeight: 700,
 };
 

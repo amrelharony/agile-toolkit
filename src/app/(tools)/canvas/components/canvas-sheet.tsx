@@ -17,7 +17,6 @@ import { useCompactBoard } from "@/hooks/use-compact-board";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useBodyScrollLock } from "@/hooks/use-body-scroll-lock";
 import { useSwipeToClose } from "@/hooks/use-swipe-to-close";
-import { useMascotStore, type MascotCorner } from "@/lib/agent/mascot/store";
 import { AMR_SHEET_ATTR, closeAmrSheet } from "@/lib/layout/amr-sheet";
 import { AMR_PASS_ATTR } from "@/components/agent/mascot/mascot-nudge";
 import { useCloseWatcher } from "@/lib/layout/use-close-watcher";
@@ -30,7 +29,6 @@ import {
 } from "@/lib/whiteboard/keyboard";
 import { BOARD_Z } from "../lib/layers";
 import { KEYBOARD_PROXY_SELECTOR } from "../hooks/use-edit-on-touch";
-import { DOCK_SHEET_LEFT_VAR, DOCK_SHEET_RIGHT_VAR } from "../hooks/use-board-bottom-row";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { useBoardPortalState } from "./board-portal-host";
 
@@ -42,10 +40,10 @@ export type CanvasSheetSize = "peek" | "half" | "full";
 
 /**
  * Where it opens: from the bottom on a compact board in portrait, from the
- * side away from Amr on one in landscape, and as the right-hand panel the
- * drawers have always been on wider screens.
+ * right on one in landscape (its dock is a column on the left), and as the
+ * right-hand panel the drawers have always been on wider screens.
  */
-export type CanvasSheetPlacement = "bottom" | "left" | "right" | "panel";
+export type CanvasSheetPlacement = "bottom" | "right" | "panel";
 
 /**
  * The open sheets that stand beside the board, by their placement: the
@@ -54,102 +52,29 @@ export type CanvasSheetPlacement = "bottom" | "left" | "right" | "panel";
  * dialog is over the board, not beside it. What stands over the board's
  * top or side (the Find bar, the session timer's pill) keeps clear of them.
  */
-export const SIDE_SHEET_SELECTOR = ["panel", "left", "right"]
+export const SIDE_SHEET_SELECTOR = ["panel", "right"]
   .map((p) => `[data-sheet-placement="${p}"]`)
   .join(", ");
 
 /**
- * The sheet's top edge on a compact board: under the site header and Amr's
- * top band when he is docked there. The bottom one stops above his bottom
- * band (it includes the home indicator), as the trophy case's does
- * (gamification/trophy-case SHEET_BOTTOM), or above the keyboard if that is
- * higher. Without a band (Amr not loaded yet, Save-Data, parked at the
- * other end, or landscape) the header and the safe area alone.
+ * The sheet's edges on a compact board: under the status bar (a compact
+ * board has the page to itself: --header-h is only that there) and down to
+ * the home indicator, or the keyboard if that is higher. Amr's bands are
+ * nothing there (globals.css), as he's a button on the dock.
  */
 export const SHEET_TOP = "calc(var(--header-h, 56px) + var(--amr-band-top, 0px))";
 export const SHEET_BOTTOM = "var(--amr-band-bottom, env(safe-area-inset-bottom, 0px))";
-/** Past the app's left rail where there is one (a landscape phone from md). */
-const SHEET_LEFT = "var(--app-rail, 0px)";
-
-/** The room a side sheet keeps past the dock's column on its side, as CSS (0px with none). */
-function dockRoom(placement: "left" | "right"): string {
-  return `var(${placement === "left" ? DOCK_SHEET_LEFT_VAR : DOCK_SHEET_RIGHT_VAR}, 0px)`;
-}
-
-/**
- * A side sheet's edges and corners on the screen's side: flush with it,
- * past the app's rail, or, while the dock is a column on that side (a
- * landscape board: use-board-bottom-row's DOCK_SHEET_*_VAR), 8 px past
- * the column, so it stays in view and in reach. Off the edge, the sheet
- * gets the border and the rounded corners it has on its inner side
- * (min() makes them nothing while the variable is unset), and pads its
- * content clear of the notch only by what of the notch it doesn't already
- * clear (the column stands past it): its placement class's `pl-safe` /
- * `pr-safe`, as much as is left.
- */
-export function sideSheetEdge(placement: "left" | "right"): CSSProperties {
-  const dock = dockRoom(placement);
-  const round = `min(0.75rem, ${dock})`;
-  if (placement === "left") {
-    return {
-      left: `max(${SHEET_LEFT}, ${dock})`,
-      borderLeftWidth: `min(1px, ${dock})`,
-      borderTopLeftRadius: round,
-      borderBottomLeftRadius: round,
-      paddingLeft: `max(0px, calc(env(safe-area-inset-left, 0px) - ${dock}))`,
-    };
-  }
-  return {
-    right: dock,
-    borderRightWidth: `min(1px, ${dock})`,
-    borderTopRightRadius: round,
-    borderBottomRightRadius: round,
-    paddingRight: `max(0px, calc(env(safe-area-inset-right, 0px) - ${dock}))`,
-  };
-}
 
 /** A side sheet's width at each size: at most this, and this share of the screen. */
-const SIDE_SHEET_WIDTH: Readonly<Record<CanvasSheetSize, readonly [string, string]>> = {
-  full: ["28rem", "70vw"],
-  half: ["22rem", "50vw"],
-  peek: ["18rem", "45vw"],
+const SIDE_SHEET_WIDTH: Readonly<Record<CanvasSheetSize, string>> = {
+  full: "min(28rem, 70vw)",
+  half: "min(22rem, 50vw)",
+  peek: "min(18rem, 45vw)",
 };
 
-/**
- * A side sheet's width: its share of the screen less the room it keeps
- * past the dock's column (sideSheetEdge). Side sheets open on the side
- * away from Amr, so moved in past the column at their old width they'd
- * reach that much further towards him (under his figure at 640 px wide):
- * this way the far edge comes no further in than a sheet flush with the
- * screen's edge did.
- */
-export function sideSheetWidth(placement: "left" | "right", size: CanvasSheetSize): string {
-  const [cap, share] = SIDE_SHEET_WIDTH[size];
-  return `min(${cap}, calc(${share} - ${dockRoom(placement)}))`;
-}
-
-/**
- * The sheet's bottom edge with `kb` px of keyboard up, and Amr stepped
- * `amrLift` px up from his bottom corner (mascot-nudge: he moves aside
- * for a page control under him). His band (SHEET_BOTTOM) is where he
- * stands at rest; lifted, he stands that much higher, and a bottom
- * sheet's edge goes up with him so no row of it is ever under him.
- */
-export function sheetBottom(kb: number, amrLift = 0): string {
-  const lift = Math.max(0, Math.round(amrLift));
-  const band = lift > 0 ? `calc(${SHEET_BOTTOM} + ${lift}px)` : SHEET_BOTTOM;
-  return `max(${band}, ${Math.max(0, Math.round(kb))}px)`;
-}
-
-/** sheetBottom in px, his band `band` px (what the mascot sets --amr-band-bottom to). */
-export function sheetBottomPx(band: number, kb: number, amrLift = 0): number {
-  return Math.max(band + Math.max(0, Math.round(amrLift)), Math.max(0, Math.round(kb)));
-}
-
-/** The sheet's top edge, Amr stepped `amrLift` px down from his top corner (as sheetBottom). */
-export function sheetTop(amrLift = 0): string {
-  const lift = Math.max(0, Math.round(amrLift));
-  return lift > 0 ? `calc(${SHEET_TOP} + ${lift}px)` : SHEET_TOP;
+/** The sheet's bottom edge with `kb` px of keyboard up. */
+export function sheetBottom(kb: number): string {
+  return `max(${SHEET_BOTTOM}, ${Math.max(0, Math.round(kb))}px)`;
 }
 
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
@@ -223,72 +148,47 @@ function inTextField(target: EventTarget | null): boolean {
   );
 }
 
-/** The placement for a board of this kind, with Amr parked in `amrCorner`. */
-export function sheetPlacement(
-  compact: boolean,
-  landscape: boolean,
-  amrCorner: MascotCorner
-): CanvasSheetPlacement {
+/** The placement for a board of this kind. */
+export function sheetPlacement(compact: boolean, landscape: boolean): CanvasSheetPlacement {
   if (!compact) return "panel";
-  if (!landscape) return "bottom";
-  return amrCorner === "topRight" || amrCorner === "bottomRight" ? "left" : "right";
+  return landscape ? "right" : "bottom";
 }
 
-/** Where Amr is drawn, as the mascot store has it: his edge, and how far he's stepped off it. */
-interface AmrStand {
-  edge: "top" | "bottom";
-  lift: number;
-}
-
-/**
- * The box's position and size, as inline style (the edges are calc()s).
- * A bottom sheet keeps clear of Amr wherever he stands (sheetBottom,
- * sheetTop); a side sheet opens on the side away from him.
- */
+/** The box's position and size, as inline style (the edges are calc()s). */
 function sheetStyle(
   placement: CanvasSheetPlacement,
   size: CanvasSheetSize,
-  kb: number,
-  amr: AmrStand = { edge: "bottom", lift: 0 }
+  kb: number
 ): CSSProperties | undefined {
   if (placement === "panel") return undefined;
+  const bottom = sheetBottom(kb);
   if (placement === "bottom") {
-    const bottom = sheetBottom(kb, amr.edge === "bottom" ? amr.lift : 0);
-    const top = sheetTop(amr.edge === "top" ? amr.lift : 0);
-    const room = `calc(100dvh - ${top} - ${bottom})`;
-    const base: CSSProperties = { left: SHEET_LEFT, right: 0, bottom };
-    if (size === "full") return { ...base, top };
+    const room = `calc(100dvh - ${SHEET_TOP} - ${bottom})`;
+    const base: CSSProperties = { left: 0, right: 0, bottom };
+    if (size === "full") return { ...base, top: SHEET_TOP };
     if (size === "half") return { ...base, height: `min(50dvh, ${room})` };
     return { ...base, maxHeight: `min(45dvh, ${room})` };
   }
-  const bottom = sheetBottom(kb);
-  return {
-    ...sideSheetEdge(placement),
-    top: SHEET_TOP,
-    bottom,
-    width: sideSheetWidth(placement, size),
-  };
+  return { right: 0, top: SHEET_TOP, bottom, width: SIDE_SHEET_WIDTH[size] };
 }
 
 const PLACEMENT_CLASS: Record<CanvasSheetPlacement, string> = {
   bottom:
     "rounded-t-xl border-t border-border pl-safe pr-safe motion-safe:animate-in motion-safe:slide-in-from-bottom",
-  left: "rounded-r-xl border-r border-y border-border pl-safe motion-safe:animate-in motion-safe:slide-in-from-left",
   right:
     "rounded-l-xl border-l border-y border-border pr-safe motion-safe:animate-in motion-safe:slide-in-from-right",
-  // The drawers' box on wider screens, as before.
+  // On wider screens, down the right between the top bars and the bottom one.
   panel:
-    "right-3 top-20 bottom-3 w-[min(20rem,calc(100vw-1.5rem))] rounded-lg border border-border pr-safe pb-safe motion-safe:animate-in motion-safe:fade-in-0",
+    "right-3 top-[calc(var(--header-h,3.5rem)+4.5rem)] bottom-[4.25rem] pointer-coarse:top-[calc(var(--header-h,3.5rem)+5rem)] pointer-coarse:bottom-[4.75rem] w-[min(20rem,calc(100vw-1.5rem))] rounded-lg border border-border pr-safe pb-safe motion-safe:animate-in motion-safe:fade-in-0",
 };
 
-const SWIPE: Record<Exclude<CanvasSheetPlacement, "panel">, "down" | "left" | "right"> = {
+const SWIPE: Record<Exclude<CanvasSheetPlacement, "panel">, "down" | "right"> = {
   bottom: "down",
-  left: "left",
   right: "right",
 };
 
 /**
- * The header, under a 44 px handle on a bottom sheet: the only part a
+ * The header, under a handle on a bottom sheet: together the only part a
  * swipe closes the sheet from, in the sheet's own direction. Bound here,
  * not on the whole sheet, so a scroll in the body never reads as a swipe;
  * a pointercancel (the browser taking a gesture over) never closes it
@@ -302,7 +202,7 @@ function SheetGrab({
   onClose,
   children,
 }: {
-  direction: "down" | "left" | "right";
+  direction: "down" | "right";
   handle: boolean;
   onClose: () => void;
   children: ReactNode;
@@ -312,7 +212,7 @@ function SheetGrab({
   return (
     <div ref={ref} data-sheet-grab="" className="shrink-0 touch-none select-none">
       {handle && (
-        <div aria-hidden="true" className="flex h-11 items-center justify-center">
+        <div aria-hidden="true" className="flex h-5 items-center justify-center pt-1.5">
           <span className="h-1.5 w-10 rounded-full bg-sub/40" />
         </div>
       )}
@@ -461,14 +361,10 @@ export function CanvasSheet({
   const orientationLandscape = useMediaQuery("(orientation: landscape)");
   const dockColumn = useBoardChromeStore((s) => s.dockColumn);
   const landscape = orientationLandscape || dockColumn;
-  const amrCorner = useMascotStore((s) => s.corner);
-  const placement = sheetPlacement(compact, landscape, amrCorner);
-  // Where he's drawn, which a bottom sheet keeps clear of (sheetStyle).
-  const amrEdge = useMascotStore((s) => s.placed.edge);
-  const amrLift = useMascotStore((s) => s.lift);
+  const placement = sheetPlacement(compact, landscape);
   const modal = placement !== "panel" && size !== "peek" && modalProp !== false;
   const kb = useKeyboardInset(open && placement !== "panel");
-  const side = placement === "left" || placement === "right";
+  const side = placement === "right";
   // A side sheet's footer stays in view while there's room for it; with
   // the keyboard up there isn't, and it scrolls with the body.
   const footerPinned = !side || kb === 0;
@@ -685,7 +581,7 @@ export function CanvasSheet({
         placement === "panel" && panelClassName
       )}
       style={{
-        ...sheetStyle(placement, size, kb, { edge: amrEdge, lift: amrLift }),
+        ...sheetStyle(placement, size, kb),
         ...(placement === "panel" ? panelStyle : undefined),
       }}
       onFocus={(e) => {
@@ -770,7 +666,7 @@ function SheetHeader({
   onClose: () => void;
 }) {
   return (
-    <div className="flex items-center gap-2 border-b border-border px-3 py-2">
+    <div className="flex items-center gap-2 border-b border-border px-3 py-1">
       <h2
         id={titleId}
         className="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold text-text"

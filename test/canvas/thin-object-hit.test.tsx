@@ -92,13 +92,9 @@ describe("the hit stroke's width", () => {
     expect(THIN_HIT_WIDTH_CLASS).toBe(
       `pointer-coarse:[stroke-width:max(var(${THIN_HIT_WIDTH_VAR}),calc(${THIN_HIT_PX}px/var(${BOARD_ZOOM_VAR},1)))]`
     );
-    // Off for a fine pointer; on a coarse one it takes presses on its line.
-    expect(THIN_HIT_CLASS.split(" ")).toEqual([
-      "pointer-events-none",
-      "pointer-coarse:[pointer-events:stroke]",
-      THIN_HIT_WIDTH_CLASS,
-    ]);
-    expect(THIN_BOX_CLASS).toBe("pointer-coarse:pointer-events-none");
+    // It takes the presses on its line, with any pointer, and the box none.
+    expect(THIN_HIT_CLASS.split(" ")).toEqual(["[pointer-events:stroke]", THIN_HIT_WIDTH_CLASS]);
+    expect(THIN_BOX_CLASS).toBe("pointer-events-none");
   });
 });
 
@@ -190,18 +186,15 @@ function tap(type: string, x: number, y: number) {
 }
 
 describe("the board's thin strokes", () => {
-  it("give a line, an arrow and a Pen stroke a hit stroke, and their box none, on coarse pointers", () => {
+  it("give a line, an arrow and a Pen stroke a hit stroke, and their box none", () => {
     render(<WhiteboardCanvas boardId={BOARD} />);
-    for (const [id, own] of [
-      ["ln", 2],
-      ["ar", 2],
-      ["ink", 4],
-    ] as const) {
+    for (const id of ["ln", "ar", "ink"]) {
       expect(objectBox(id)).toHaveClass(THIN_BOX_CLASS);
       const hit = hitOf(id);
       expect(hit).not.toBeNull();
       expect(hit).toHaveClass(...THIN_HIT_CLASS.split(" "));
-      expect(hit.style.getPropertyValue(THIN_HIT_WIDTH_VAR)).toBe(`${own}px`);
+      expect(hit.style.getPropertyValue(THIN_HIT_WIDTH_VAR)).toBe("12px");
+      expect(hit.getAttribute("stroke-width")).toBe("12");
       expect(hit.getAttribute("stroke")).toBe("transparent");
     }
   });

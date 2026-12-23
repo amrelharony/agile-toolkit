@@ -27,7 +27,7 @@ vi.mock("@/app/(tools)/canvas/hooks/use-canvas-shortcuts", async (importOriginal
 }));
 
 import { BoardMenuSheet } from "@/app/(tools)/canvas/components/board-menu-sheet";
-import { BOARD_EXPORT_FORMATS } from "@/app/(tools)/canvas/components/export-menu";
+import { BOARD_EXPORT_FORMATS } from "@/app/(tools)/canvas/lib/export-formats";
 import type { BoardAction, BoardActionId } from "@/app/(tools)/canvas/hooks/use-board-actions";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
@@ -159,22 +159,36 @@ describe("BoardMenuSheet", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it("gives an editor the board's actions as 44 px rows", () => {
+  it("gives an editor the board's actions as tiles and 44 px rows", () => {
     const { actions, onClose } = sheet("editor");
     const board = screen.getByRole("region", { name: "Board" });
     for (const name of [
       "Rename…",
       "New board",
+      "Duplicate board",
       "Delete board…",
-      "Templates",
       "Import",
-      "Share",
       "Activity",
-      "Photo or image",
     ]) {
       expect(within(board).getByRole("button", { name })).toHaveClass("min-h-11");
     }
-    fireEvent.click(within(board).getByRole("button", { name: "Share" }));
+    // What's used most is a tile at the top, in a thumb's reach.
+    const quick = screen.getByRole("group", { name: "Quick actions" });
+    expect(
+      within(quick)
+        .getAllByRole("button")
+        .map((b) => b.textContent)
+    ).toEqual([
+      "AI insights",
+      "Templates",
+      "Photo",
+      "Share",
+      "Find",
+      "Frames",
+      "Comments",
+      "Present",
+    ]);
+    fireEvent.click(within(quick).getByRole("button", { name: "Share" }));
     expect(onClose).toHaveBeenCalled();
     expect(actions.share.run).toHaveBeenCalled();
   });
@@ -195,58 +209,64 @@ describe("BoardMenuSheet", () => {
 
   it("offers Present frames only once the board has a frame", () => {
     sheet("editor");
-    // Named by what it says (WCAG 2.5.3), so "tap Present frames" works.
-    expect(screen.getByRole("button", { name: "Present frames" })).toBeDisabled();
+    // Its name starts with what it says (WCAG 2.5.3), so "tap Present" works.
+    expect(screen.getByRole("button", { name: /^Present/ })).toBeDisabled();
   });
 
   it("has no mini-map toggle: the map doesn't show on a compact board", () => {
-    // The dock and the utility pill have the board's bottom corners there.
+    // The dock has the board's bottom edge there.
     sheet("viewer");
     const view = screen.getByRole("region", { name: "View" });
     expect(within(view).queryByRole("button", { name: "Mini-map" })).toBeNull();
   });
 
-  it("says which comment each Resolve closes", () => {
-    const now = new Date().toISOString();
-    const thread = (id: string, text: string) => ({
-      id,
-      boardId: A,
-      x: 0,
-      y: 0,
-      comments: [{ id: `${id}-c`, author: "Sam", text, createdAt: now }],
-    });
-    const comments = [thread("t1", "Move the demo"), thread("t2", "Check the budget")];
+  it("opens the board's frames and comments, saying how many are open", () => {
+    const thread = (id: string, resolved: boolean) => ({ id, boardId: A, x: 0, y: 0, resolved });
+    const onClose = vi.fn();
     render(
       <BoardMenuSheet
         open
-        onClose={vi.fn()}
+        onClose={onClose}
         mode="commenter"
         actions={actionsFor()}
         onExport={vi.fn()}
         objects={[]}
-        comments={comments as never}
+        comments={[thread("t1", false), thread("t2", true)] as never}
         insights={[]}
         toolId="canvas"
         toolName="Canvas"
       />
     );
-    expect(screen.getByRole("button", { name: "Resolve: Move the demo" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Resolve: Check the budget" })).toBeInTheDocument();
+    for (const [row, id] of [
+      ["Frames", "frames"],
+      ["Comments (1)", "commentList"],
+    ]) {
+      fireEvent.click(screen.getByRole("button", { name: row }));
+      expect(useBoardChromeStore.getState().sheet).toBe(id);
+      act(() => useBoardChromeStore.getState().closeSheet());
+    }
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 
   it.each(["viewer", "commenter"] as const)(
-    "gives a %s View, Find, Export and the Page, but nothing that edits",
+    "gives a %s View, Find, Export and the site's own, but nothing that edits",
     (mode) => {
       const { actions } = sheet(mode);
       expect(screen.queryByRole("region", { name: "Board" })).toBeNull();
       const view = screen.getByRole("region", { name: "View" });
       expect(within(view).queryByRole("button", { name: "Snap to grid" })).toBeNull();
       expect(within(view).getByRole("button", { name: "Show grid" })).toBeInTheDocument();
-      fireEvent.click(within(view).getByRole("button", { name: "Find" }));
+      const quick = screen.getByRole("group", { name: "Quick actions" });
+      expect(
+        within(quick)
+          .getAllByRole("button")
+          .map((b) => b.textContent)
+      ).toEqual(["Find", "Frames", "Comments", "Present"]);
+      fireEvent.click(within(quick).getByRole("button", { name: "Find" }));
       expect(actions.find.run).toHaveBeenCalled();
       // The same export list as an editor's.
       expect(exportLabels()).toEqual(BOARD_EXPORT_FORMATS.map((f) => f.label));
-      expect(screen.getByRole("region", { name: "Page" })).toBeInTheDocument();
+      expect(screen.getByRole("region", { name: "Agile Toolkit" })).toBeInTheDocument();
     }
   );
 

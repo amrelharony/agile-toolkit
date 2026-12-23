@@ -3,6 +3,8 @@
 import { useEffect, type RefObject } from "react";
 import { controlOwnsKey, isInsideScope } from "@/lib/whiteboard/keyboard";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { takesCrop } from "@/lib/whiteboard/image-crop";
+import { useCanvasStore } from "../use-canvas-store";
 import { isPlainKanban } from "../lib/kanban-columns";
 
 const isFormTarget = (t: EventTarget | null): boolean => {
@@ -84,9 +86,20 @@ export function isInlineEditable(obj: WhiteboardObject): boolean {
     obj.type === "mindMapNode" ||
     obj.type === "diagramShape" ||
     obj.type === "connector" ||
+    obj.type === "line" ||
+    obj.type === "arrow" ||
     // Tables start editing their first cell (see TableObject).
     obj.type === "table"
   );
+}
+
+/**
+ * Opens a picture's crop (image-cropper), its edit: as an editor's, but
+ * with no words to type, so nothing raises a phone's keyboard first
+ * (use-edit-on-touch).
+ */
+export function openCrop(id: string): void {
+  useCanvasStore.getState().setEditingObjectId(id);
 }
 
 /**
@@ -98,7 +111,7 @@ export function isInlineEditable(obj: WhiteboardObject): boolean {
  *
  * This is also the keyboard route to every double-click edit (WCAG
  * 2.1.1), so mind-map nodes, diagram shapes and connector labels are
- * included. Only while focus is on the board, and never when Enter
+ * included, and so is a picture's crop. Only while focus is on the board, and never when Enter
  * belongs to a focused button inside it (property panel, pins) —
  * cancelling it there made those buttons keyboard-dead.
  */
@@ -124,7 +137,13 @@ export function useEnterEditShortcut(params: {
       if (editingObjectId) return; // already editing
       if (selection.length !== 1) return;
       const obj = objectsById.get(selection[0]);
-      if (!obj || obj.locked || !isInlineEditable(obj)) return;
+      if (!obj || obj.locked) return;
+      if (takesCrop(obj)) {
+        e.preventDefault();
+        openCrop(obj.id);
+        return;
+      }
+      if (!isInlineEditable(obj)) return;
       e.preventDefault();
       setEditingObjectId(obj.id);
     };

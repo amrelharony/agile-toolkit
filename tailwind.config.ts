@@ -497,7 +497,7 @@ const config: Config = {
     // The compact board's stage is a size container named `board`
     // (canvas-client's COMPACT_STAGE, the guest's board box), so what's in
     // it can follow the board's own height, not the screen's: `board-short:`
-    // for a landscape board 20.625rem tall or less (a phone on its side,
+    // for a landscape board 23.5rem tall or less (a phone on its side,
     // 330 px at the default text size: its dock column's and edit bar's
     // names go, lib/thumb-dock-layout's BOARD_SHORT_REM), and
     // `board-from-[NNrem]:` from a height (the dock's column slots). In rem,
@@ -507,7 +507,7 @@ const config: Config = {
     plugin(({ addVariant, matchVariant }) => {
       addVariant(
         "board-short",
-        "@container board (max-height: 20.625rem) and (orientation: landscape)"
+        "@container board (max-height: 23.5rem) and (orientation: landscape)"
       );
       matchVariant("board-from", (value) => `@container board (min-height: ${value})`);
     }),

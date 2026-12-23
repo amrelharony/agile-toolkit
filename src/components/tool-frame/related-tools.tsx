@@ -6,6 +6,7 @@ import { getToolById } from "@/lib/constants/tools";
 import { SECTION_TONE } from "@/lib/ink/drawings/section-tone";
 import { getVisibleTools, isShelved, isVipOnly } from "@/lib/tools/catalog";
 import { useToolVisibility } from "@/lib/tools/use-visible-tools";
+import { cn } from "@/lib/utils";
 import { ToneIcon } from "@/components/ink/tone-icon";
 import { ToolDrawing } from "@/components/ink/tool-drawing";
 
@@ -21,8 +22,11 @@ const MAX_RELATED = 4;
  * because then its neighbours are what the visitor came for. VIP tools are
  * never suggested here and don't suggest anything themselves. Each shows its own
  * drawing, as on the home cards, or its icon on the section's wash until then.
+ *
+ * `stacked`: in a narrow panel (the canvas's Help), one under another, with
+ * no line above them.
  */
-export function RelatedTools({ toolId }: { toolId: string }) {
+export function RelatedTools({ toolId, stacked = false }: { toolId: string; stacked?: boolean }) {
   const { byId: visible } = useToolVisibility();
   const section = getSectionForTool(toolId);
   if (!section) return null;
@@ -44,12 +48,12 @@ export function RelatedTools({ toolId }: { toolId: string }) {
     <nav
       data-chrome="related"
       aria-labelledby="related-tools-heading"
-      className="mt-10 border-t border-border pt-6"
+      className={stacked ? undefined : "mt-10 border-t border-border pt-6"}
     >
       <h2 id="related-tools-heading" className="mb-3 text-sm font-semibold text-text">
         More in {section.label}
       </h2>
-      <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+      <ul className={cn("grid gap-2", !stacked && "sm:grid-cols-2 lg:grid-cols-4")}>
         {related.map((tool) => {
           const Icon = tool.icon;
           return (

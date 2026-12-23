@@ -10,7 +10,12 @@ const CLUSTER_COLORS = ["#00f0ff", "#a78bfa", "#34d399", "#f59e0b", "#f87171", "
 interface ClusterOverlayProps {
   clusters: readonly ClusterResult[];
   camera: Camera;
+  /** The board's width on screen, px: a label stays inside it. */
+  viewW: number;
 }
+
+/** A label's text: 11 px monospace, about this wide a character. */
+const CHAR_W = 6.8;
 
 /**
  * Dashed cluster outlines + label drawn over the canvas while the AI
@@ -18,7 +23,7 @@ interface ClusterOverlayProps {
  * 6-color palette indexed by cluster id so labels stay legible against
  * the cyberpunk background.
  */
-function ClusterOverlayImpl({ clusters, camera }: ClusterOverlayProps) {
+function ClusterOverlayImpl({ clusters, camera, viewW }: ClusterOverlayProps) {
   if (clusters.length === 0) return null;
   return (
     <svg
@@ -38,7 +43,11 @@ function ClusterOverlayImpl({ clusters, camera }: ClusterOverlayProps) {
         const y = (c.bbox.y - camera.y) * camera.zoom;
         const w = c.bbox.w * camera.zoom;
         const h = c.bbox.h * camera.zoom;
-        const labelX = x + 8;
+        const label = `Cluster ${c.id + 1} · ${c.objectIds.length}`;
+        const labelW = label.length * CHAR_W + 8;
+        // Over its box's corner, kept on screen while any of the box is.
+        const onScreen = Math.max(x + 8, Math.min(8, x + w - labelW));
+        const labelX = Math.min(onScreen, Math.max(x + 8 - w, viewW - labelW));
         const labelY = y - 6;
         return (
           <g key={c.id}>
@@ -57,7 +66,7 @@ function ClusterOverlayImpl({ clusters, camera }: ClusterOverlayProps) {
             <rect
               x={labelX - 4}
               y={labelY - 12}
-              width={`Cluster ${c.id + 1} · ${c.objectIds.length}`.length * 6 + 8}
+              width={labelW}
               height={16}
               fill="#0b0f17"
               opacity={0.9}
@@ -70,7 +79,7 @@ function ClusterOverlayImpl({ clusters, camera }: ClusterOverlayProps) {
               fill={color}
               fontFamily="ui-monospace, monospace"
             >
-              Cluster {c.id + 1} · {c.objectIds.length}
+              {label}
             </text>
           </g>
         );

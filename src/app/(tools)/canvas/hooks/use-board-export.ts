@@ -3,29 +3,69 @@
 import type { RefObject } from "react";
 import { fitToRects } from "@/lib/whiteboard/canvas-transform";
 import {
-  exportPng,
-  exportSvg,
-  exportJson,
-  exportJpg,
-  exportPdf,
+  capturePdfPage,
   exportCsv,
+  exportJpg,
+  exportJson,
+  exportPdf,
+  exportPng,
   exportPptx,
+  exportSvg,
+  type CaptureOptions,
 } from "@/lib/whiteboard/export";
+import { orderedFrames } from "@/lib/whiteboard/frame-order";
+import type { PdfPage } from "@/lib/whiteboard/pdf-file";
 import type {
   Whiteboard,
   WhiteboardCommentThread,
   WhiteboardObject,
 } from "@/lib/stores/workspace-types";
+import { toast } from "@/lib/utils/toast";
+import {
+  WHOLE_BOARD,
+  exportArea,
+  exportObjects,
+  frameArea,
+  type ExportArea,
+  type ExportScope,
+} from "../lib/export-area";
+import { sayBoardNote } from "../lib/board-note";
+import { screenBox } from "../lib/handle-subset";
 import { useCanvasStore } from "../use-canvas-store";
-import type { BoardExportFormat } from "../components/export-menu";
+import type { BoardExportFormat } from "../lib/export-formats";
+
+/** Exports the board, or `scope` of it, in `format`. */
+export type ExportBoard = (format: BoardExportFormat, scope?: ExportScope) => void;
+
+/** A picture's longer side, px: at least 2 and at most 4 to a px on screen. */
+const PICTURE_PX = 4000;
+
+/** Said when the board's frames are to be a PDF and it has none. */
+export const NO_FRAMES_NOTE = "Draw a frame first: each is a page";
+
+/** `raw` as a file's name: "Goals / Q1" would be a folder and a file on Windows. */
+export function fileName(raw: string, ext: string): string {
+  // eslint-disable-next-line no-control-regex
+  const safe = raw.replace(/[\\/:*?"<>|\x00-\x1f]/g, "_").trim();
+  return `${(safe || "canvas").slice(0, 100)}.${ext}`;
+}
+
+/** The DOM once React has moved the board and the browser has laid it out. */
+const painted = () =>
+  // Two rAFs: the first lands React's state→DOM transform, the second gives
+  // the browser a paint tick so html-to-image reads the post-transform
+  // layout. One was occasionally insufficient on Chromium with DevTools open.
+  new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
 
 /**
- * Exports the open board in one of the Export menu's formats.
+ * Exports the open board, one frame of it or the selection, in one of the
+ * Export menu's formats.
  *
  * The image formats (PNG, JPG, PDF) capture `viewportRef`'s DOM, fitted to
- * the whole board first; the rest are written from the board's data. The
- * desktop Export menu and the phone's Board menu both call the function
- * this returns, so the two lists can't export differently.
+ * what's exported first; the rest are written from the board's data. The
+ * desktop Export menu, the phone's Board menu, the Frames panel and the
+ * object menu all call the function this returns, so no two of them can
+ * export differently.
  */
 export function useBoardExport(params: {
   board: Whiteboard | undefined;
@@ -34,127 +74,120 @@ export function useBoardExport(params: {
   viewportSize: { w: number; h: number };
   /** The board stage: what the image formats capture. */
   viewportRef: RefObject<HTMLElement | null>;
-}): (format: BoardExportFormat) => void {
+}): ExportBoard {
   const { board, objects, comments, viewportSize, viewportRef } = params;
-  const setCamera = useCanvasStore((s) => s.setCamera);
 
-  // R5: sanitize the board name when used as a filename. A name like
-  // "Goals / Q1" produces "Goals / Q1.png" which Chrome interprets as
-  // a path component on Windows, dropping the file in a different
-  // directory or failing entirely. Strip the Windows-illegal set plus
-  // trim whitespace; fall back to "canvas" for blank/whitespace names.
-  const exportFilename = (ext: string) => {
-    const raw = (board?.name ?? "").trim();
-    // eslint-disable-next-line no-control-regex
-    const safe = (raw || "canvas").replace(/[\\/:*?"<>|\x00-\x1f]/g, "_").slice(0, 100);
-    return `${safe}.${ext}`;
-  };
   /**
-   * Fit the camera to the BOARD bounding box, await two animation frames
-   * so the CSS transform applied by WhiteboardCanvas actually paints,
-   * invoke the rasterise step, then restore the camera. We need the
-   * temporary camera change because html-to-image captures the DOM as-
-   * is — without fit-to-content the PNG/JPG/PDF would only contain
-   * whatever happened to be visible in the viewport at click time.
-   *
-   * Restore is wrapped in a try/finally so an export error doesn't leave
-   * the user looking at a zoomed-out blank canvas.
+   * Takes a picture of each of `areas` in turn with `take`: the camera
+   * fitted to it, since html-to-image captures the DOM as it is, and
+   * nothing selected, so no outline is in it. The camera and the selection
+   * come back after, an error or not. An empty board is taken as it
+   * stands (`null`).
    *
    * While it draws, `exporting` keeps every object in full detail: a big
    * board fits at well under 25%, where the live board draws stickies as
    * their colour and first line (low detail, whiteboard-canvas).
-   *
-   * Fit-margin is 10% (matches `onFit`), with a 40px world-space floor
-   * baked into `fitToRects` so a tight cluster doesn't crop at the very
-   * edge.
    */
-  const exportFullBoard = async (
-    rasterise: (node: HTMLElement) => Promise<void>
+  const picture = async (
+    areas: readonly (ExportArea | null)[],
+    take: (node: HTMLElement, opts: CaptureOptions, i: number) => Promise<void>
   ): Promise<void> => {
     const node = viewportRef.current;
-    if (!node || !board) return;
-    if (objects.length === 0) {
-      // Nothing to capture — fall back to a plain viewport snapshot so
-      // the user at least gets the empty board's background.
-      await rasterise(node);
-      return;
-    }
-    const savedCamera = useCanvasStore.getState().camera;
-    const { setExporting } = useCanvasStore.getState();
+    if (!node) return;
+    const { camera, selection, setCamera, setSelection, setExporting } = useCanvasStore.getState();
     try {
       setExporting(true);
-      const rects = objects.map((o) => ({ x: o.x, y: o.y, w: o.w, h: o.h }));
-      const fitted = fitToRects(rects, viewportSize.w, viewportSize.h, 0.1);
-      if (fitted) {
-        setCamera(fitted);
-        // Two rAFs: first lands React's state→DOM transform, second
-        // gives the browser a paint tick so html-to-image reads the
-        // post-transform layout. One rAF was occasionally insufficient
-        // on Chromium when DevTools was open (paint debounced).
-        await new Promise<void>((r) =>
-          requestAnimationFrame(() => requestAnimationFrame(() => r()))
+      setSelection([]);
+      for (let i = 0; i < areas.length; i++) {
+        const area = areas[i];
+        const fitted = area && fitToRects([area.rect], viewportSize.w, viewportSize.h, 0.02);
+        if (fitted) setCamera(fitted);
+        await painted();
+        const crop = area && fitted ? screenBox(area.rect, fitted) : undefined;
+        await take(
+          node,
+          crop
+            ? {
+                crop,
+                only: area?.only,
+                pixelRatio: Math.min(4, Math.max(2, PICTURE_PX / Math.max(crop.w, crop.h))),
+              }
+            : {},
+          i
         );
       }
-      await rasterise(node);
     } finally {
-      setCamera(savedCamera);
+      setCamera(camera);
+      setSelection(selection);
       setExporting(false);
     }
   };
 
-  const doExportPng = async () => {
-    if (!viewportRef.current || !board) return;
+  /** Says so when a picture can't be made: a remote image that won't load, or one too large. */
+  const attempt = async (work: () => Promise<void>) => {
     try {
-      await exportFullBoard((node) => exportPng(node, exportFilename("png")));
+      await work();
     } catch (err) {
-      // html-to-image can fail when remote images haven't CORS-loaded.
-      // Surface to the user via console only — the toast layer isn't
-      // wired here yet.
-      console.warn("[canvas] PNG export failed:", err);
+      console.warn("[canvas] export failed:", err);
+      toast.error("The export didn’t work", {
+        description: "An image on the board may not allow it. SVG and JSON still work.",
+      });
     }
   };
-  const doExportSvg = () => {
+
+  const run = async (format: BoardExportFormat, scope: ExportScope): Promise<void> => {
     if (!board) return;
-    exportSvg(board, objects, exportFilename("svg"));
-  };
-  const doExportJson = () => {
-    if (!board) return;
-    exportJson(board, objects, comments, exportFilename("json"));
-  };
-  const doExportJpg = async () => {
-    if (!viewportRef.current || !board) return;
-    try {
-      await exportFullBoard((node) => exportJpg(node, exportFilename("jpg")));
-    } catch (err) {
-      console.warn("[canvas] JPG export failed:", err);
+    const label =
+      scope.kind === "frame"
+        ? objects.find((o) => o.type === "frame" && o.id === scope.id && o.label)
+        : undefined;
+    const part =
+      scope.kind === "objects"
+        ? " selection"
+        : label?.type === "frame"
+          ? ` ${label.label}`
+          : scope.kind === "frame"
+            ? " frame"
+            : "";
+    const name = (ext: string) => fileName(`${board.name.trim() || "canvas"}${part}`, ext);
+    const taken = exportObjects(scope, objects);
+    const area = exportArea(scope, objects);
+
+    switch (format) {
+      case "png":
+        return attempt(() => picture([area], (node, o) => exportPng(node, name("png"), o)));
+      case "jpg":
+        return attempt(() => picture([area], (node, o) => exportJpg(node, name("jpg"), o)));
+      case "pdf":
+        return attempt(() =>
+          picture([area], async (node, o) =>
+            exportPdf([await capturePdfPage(node, o)], name("pdf"))
+          )
+        );
+      case "frames": {
+        const frames = orderedFrames(objects);
+        if (frames.length === 0) {
+          sayBoardNote(NO_FRAMES_NOTE);
+          return;
+        }
+        return attempt(async () => {
+          const pages: PdfPage[] = [];
+          await picture(frames.map(frameArea), async (node, o) => {
+            pages.push(await capturePdfPage(node, o));
+          });
+          exportPdf(pages, name("pdf"));
+        });
+      }
+      case "svg":
+        return exportSvg(board, taken, name("svg"));
+      case "csv":
+        return exportCsv(taken, name("csv"));
+      case "pptx":
+        return exportPptx(board, taken, name("html"));
+      case "json":
+        return exportJson(board, taken, comments, name("json"));
     }
   };
-  const doExportPdf = async () => {
-    if (!viewportRef.current || !board) return;
-    try {
-      await exportFullBoard((node) => exportPdf(node, exportFilename("pdf")));
-    } catch (err) {
-      console.warn("[canvas] PDF export failed:", err);
-    }
-  };
-  const doExportCsv = () => {
-    if (!board) return;
-    exportCsv(objects, exportFilename("csv"));
-  };
-  const doExportPptx = () => {
-    if (!board) return;
-    exportPptx(board, objects, exportFilename("html"));
-  };
-  return (format: BoardExportFormat) => {
-    const run: Record<BoardExportFormat, () => void> = {
-      png: () => void doExportPng(),
-      svg: doExportSvg,
-      jpg: () => void doExportJpg(),
-      pdf: () => void doExportPdf(),
-      csv: doExportCsv,
-      pptx: doExportPptx,
-      json: doExportJson,
-    };
-    run[format]();
-  };
+
+  return (format, scope = WHOLE_BOARD) => void run(format, scope);
 }

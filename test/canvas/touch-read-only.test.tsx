@@ -129,7 +129,9 @@ describe("a commenter on touch", () => {
       commentThreadId: threads()[0].id,
     });
     const sheet = screen.getByRole("dialog", { name: "Comment thread" });
-    expect(within(sheet).getByRole("textbox", { name: "Reply" })).toBeInTheDocument();
+    const field = within(sheet).getByRole("textbox", { name: "Comment" });
+    fireEvent.change(field, { target: { value: "Why this?" } });
+    fireEvent.click(within(sheet).getByRole("button", { name: "Comment" }));
     // Closing it leaves the comment on the board.
     fireEvent.click(within(sheet).getByRole("button", { name: "Close thread" }));
     expect(screen.queryByRole("dialog", { name: "Comment thread" })).toBeNull();

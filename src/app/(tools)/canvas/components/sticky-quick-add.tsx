@@ -1,6 +1,6 @@
 "use client";
 
-import { memo } from "react";
+import { memo, useRef, type PointerEvent as ReactPointerEvent } from "react";
 import { Plus } from "lucide-react";
 import type { Rect } from "@/lib/geometry/bbox";
 import { BOARD_Z } from "../lib/layers";
@@ -72,16 +72,19 @@ export function quickAddButtons(
   return buttons;
 }
 
-const NAMES: Record<NextStickyDir, string> = {
-  right: "Add sticky to the right",
-  below: "Add sticky below",
-  left: "Add sticky to the left",
+const WHERE: Record<NextStickyDir, string> = {
+  right: "to the right",
+  below: "below",
+  left: "to the left",
 };
 
 /**
- * The + buttons of one selected sticky (quickAddButtons): each places
- * the next sticky that way, the same colour and size, and opens it for
- * its text, as Tab in its editor does. Out of the Tab order, as the
+ * The + buttons of one selected sticky or shape (quickAddButtons): each
+ * places the next one that way, with the same look, and opens it for its
+ * text, as Tab in its editor does; a shape's next is joined to it by a
+ * connector, and a topic's is under it or after it (`names`). With a
+ * mouse (`onPull`), a + pulled away instead of clicked
+ * pulls a connector out of that side. Out of the Tab order, as the
  * resize handles are: the keyboard's way is Enter, then Tab. WhiteboardCanvas
  * shows them only for one unlocked sticky, the Select tool on, nothing
  * being dragged, resized or rotated, and the board at 50% or closer.
@@ -91,30 +94,52 @@ function StickyQuickAddImpl({
   coarse,
   knobUnder,
   barBelow,
+  adds = "sticky",
+  names,
   onAdd,
+  onPull,
 }: {
-  /** The sticky's box on screen, the viewport's px. */
+  /** The object's box on screen, the viewport's px. */
   box: Rect;
   coarse: boolean;
   knobUnder?: boolean;
   barBelow?: { top: number; bottom: number } | null;
+  /** What a click adds, for the buttons' names. */
+  adds?: string;
+  /** Each button's own name, for an object whose sides add different things: only these show. */
+  names?: Partial<Record<NextStickyDir, string>>;
   onAdd: (dir: NextStickyDir) => void;
+  /** A mouse's press on one, which the board takes: it runs `onTap` for a click. */
+  onPull?: (e: ReactPointerEvent, dir: NextStickyDir, onTap: () => void) => void;
 }) {
+  // A press the board took: its own click, if one still comes, adds nothing.
+  const taken = useRef(false);
+  const nameOf = (dir: NextStickyDir) => names?.[dir] ?? `Add ${adds} ${WHERE[dir]}`;
+  const buttons = quickAddButtons(box, { coarse, knobUnder, barBelow }).filter(
+    (b) => !names || names[b.dir] !== undefined
+  );
   return (
     <>
-      {quickAddButtons(box, { coarse, knobUnder, barBelow }).map((b) => (
+      {buttons.map((b) => (
         <button
           key={b.dir}
           type="button"
           tabIndex={-1}
-          aria-label={NAMES[b.dir]}
-          title={NAMES[b.dir]}
+          aria-label={nameOf(b.dir)}
+          title={`${nameOf(b.dir)}${onPull ? ", or drag to connect" : ""}`}
           data-quick-add={b.dir}
           data-canvas-export-ignore="true"
           // The board's own press (a marquee, clearing the selection) stays out of it.
-          onPointerDown={(e) => e.stopPropagation()}
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            taken.current = !!onPull && e.pointerType === "mouse" && e.button === 0;
+            if (taken.current) onPull?.(e, b.dir, () => onAdd(b.dir));
+          }}
           onDoubleClick={(e) => e.stopPropagation()}
-          onClick={() => onAdd(b.dir)}
+          onClick={() => {
+            if (!taken.current) onAdd(b.dir);
+            taken.current = false;
+          }}
           className="absolute flex items-center justify-center rounded-full border border-accent bg-surface text-accent shadow-sm hover:bg-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           style={{
             left: b.x,

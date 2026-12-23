@@ -18,7 +18,7 @@
 
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { retroFormats, type RetroColumn, type RetroFormat } from "@/lib/constants/retro-formats";
-import { parseHexColor } from "@/app/(tools)/canvas/lib/color-contrast";
+import { parseHexColor } from "@/lib/whiteboard/color-contrast";
 import {
   STICKY_PALETTE,
   TEMPLATES,

@@ -102,6 +102,27 @@ describe("ink graphics CSS", () => {
     still(block.match(/\.hc \.ink-part,\s*\.hc \.ink-lean,\s*\.hc \.ink-layer\s*\{([^}]*)\}/)?.[1]);
   });
 
+  it("takes the paper's shadow from the board it's on, not from the page around it", () => {
+    // A dark board on a light page, and a light one on a dark page: each block
+    // that hands a board its colours has to hand it the shadow's too.
+    const rules: postcss.Rule[] = [];
+    postcss.parse(css).walkRules((rule) => void rules.push(rule));
+    const boards = rules.filter(
+      (r) =>
+        r.selectors.some((s) => s.endsWith(".board-stage")) &&
+        r.some((d) => d.type === "decl" && d.prop === "--card")
+    );
+    expect(boards).toHaveLength(2);
+    for (const rule of boards) {
+      const names = rule.nodes.map((d) => (d.type === "decl" ? d.prop : ""));
+      expect(names, rule.selector).toEqual(
+        expect.arrayContaining(["--ink-shade", "--ink-shade-opacity"])
+      );
+    }
+    expect(block).toMatch(/\.ink-shade\s*\{\s*fill:\s*var\(--ink-shade\)/);
+    expect(block).not.toMatch(/\.(?:dark|light) \.ink-shade/);
+  });
+
   it("moves parts and leans the header only under a mouse", () => {
     const hover = media("(hover: hover) and (pointer: fine)");
     const moves = /\.ink-host:hover [^{]*\.ink-(?:lean|part-[\w-]+)/;
