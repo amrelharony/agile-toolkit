@@ -109,17 +109,32 @@ export const GUIDES: ToolGuide[] = [
     ],
     tips: [
       "The commander coordinates and decides. They shouldn't also be the one typing fixes.",
-      "Declare early. Lowering the severity later is cheap; a late declaration costs time.",
+      "Declare early, and take the higher severity when you're between two. Changing it on the card later is cheap; a late declaration costs time.",
       "Log the timeline as you go. Rebuilding it afterwards is slow and error-prone.",
     ],
     scales: [
       {
         name: "Severity matrix",
         values: [
-          { value: "SEV-1", meaning: "full team paged, 24/7 response, exec comms" },
-          { value: "SEV-2", meaning: "on-call paged, response within 30 minutes" },
-          { value: "SEV-3", meaning: "business-hours response, comms in #incidents" },
-          { value: "SEV-4", meaning: "goes to the backlog for the next sprint" },
+          {
+            value: "SEV-1",
+            meaning:
+              "most people can't use the product, or data is exposed: full team paged, 24/7 response, exec comms",
+          },
+          {
+            value: "SEV-2",
+            meaning:
+              "a core feature fails for many people: on-call paged, response within 30 minutes",
+          },
+          {
+            value: "SEV-3",
+            meaning:
+              "a few people are affected, or there's a workaround: business-hours response, comms in #incidents",
+          },
+          {
+            value: "SEV-4",
+            meaning: "nobody outside the team has noticed: goes to the backlog for the next sprint",
+          },
         ],
       },
     ],
