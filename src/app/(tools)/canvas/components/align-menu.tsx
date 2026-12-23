@@ -3,18 +3,23 @@
 /**
  * Align, on the property bar of two objects or more: a popover with the
  * six aligns, the two that space three or more out evenly, and Tidy up (a
- * grid in reading order: use-align-distribute). One bar stands by the
+ * grid in reading order: use-align-distribute), and Sort into groups for
+ * notes that have a colour, a writer, a tag or votes to go by
+ * (hooks/use-list-edits). One bar stands by the
  * selection, then, its styles and its layout together. A compact board
  * has the same in its More sheet.
  *
  * Aligns and spacing leave it open, as one often follows another (left,
- * then spaced down); Tidy up, which does it all, closes it.
+ * then spaced down); Tidy up and a sort, which do it all, close it.
  */
 
 import { useState } from "react";
 import { AlignStartVertical, Grid2x2Check } from "lucide-react";
 import type { AlignOp, DistributeOp } from "@/lib/whiteboard/align";
 import { ALIGN_CHOICES, DISTRIBUTE_CHOICES, type AlignChoice } from "../lib/align-ops";
+import type { GroupBy } from "../lib/group-by";
+import { SORT_CHOICES } from "../lib/sort-choices";
+import { useOpenCanvasActions } from "../hooks/use-canvas-shortcuts";
 import { BarPopover, ChipButton } from "./property-sections/primitives";
 
 export interface AlignActions {
@@ -64,15 +69,21 @@ export function AlignMenu({
   canDistribute: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const edit = useOpenCanvasActions();
+  // Read as it opens: the bar is there through every drag.
+  const [sorts, setSorts] = useState<GroupBy[]>([]);
   return (
     <BarPopover
       label="Align"
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={(next) => {
+        if (next) setSorts(edit?.sorts() ?? []);
+        setOpen(next);
+      }}
       // Clear of the objects, which move as its buttons are pressed.
       side="top"
       trigger={
-        <ChipButton label="Align" title="Align, space out or tidy up">
+        <ChipButton label="Align" title="Align, space out, tidy up or sort into groups">
           <AlignStartVertical className="h-4 w-4" aria-hidden="true" />
           Align
         </ChipButton>
@@ -97,6 +108,32 @@ export function AlignMenu({
             Tidy up
           </button>
         </div>
+        {sorts.length > 0 && (
+          <div
+            role="group"
+            aria-label="Sort into groups"
+            className="flex flex-wrap items-center gap-0.5 border-t border-border pt-1"
+          >
+            <span className="px-1.5 text-xs text-sub" aria-hidden="true">
+              Sort
+            </span>
+            {SORT_CHOICES.filter((c) => sorts.includes(c.by)).map(({ by, label, icon: Icon }) => (
+              <button
+                key={by}
+                type="button"
+                className="min-touch-coarse flex h-7 items-center justify-center gap-1 whitespace-nowrap rounded px-2 text-xs font-medium text-sub transition-colors hover:bg-surface-deep hover:text-text"
+                title={`Sort into groups ${label.toLowerCase()}, a frame for each`}
+                onClick={() => {
+                  edit?.groupBy(by);
+                  setOpen(false);
+                }}
+              >
+                <Icon className="h-4 w-4" aria-hidden="true" />
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </BarPopover>
   );
