@@ -41,9 +41,14 @@ export function velocityChartText(
   } else {
     const last = finished[finished.length - 1];
     const forecast = next ? `, and the next sprint is forecast at ${fmt(next.forecast)}` : "";
-    const lastLine = `${last.name} completed ${fmt(last.completed)} of ${fmt(last.committed)} committed${
-      last.grade && isNum(last.sayDoPct) ? ` (${last.sayDoPct}%)` : ""
-    }${forecast}.`;
+    // A sprint nobody said a commitment for (an imported one): "13 of 0" would read as a plan of 0.
+    const ofCommitted =
+      isNum(last.committed) && last.committed > 0
+        ? `${fmt(last.completed)} of ${fmt(last.committed)} committed${
+            last.grade && isNum(last.sayDoPct) ? ` (${last.sayDoPct}%)` : ""
+          }`
+        : plural(last.completed, "point");
+    const lastLine = `${last.name} completed ${ofCommitted}${forecast}.`;
     summary =
       velocity && velocity.average !== null
         ? `Velocity is ${fmt(velocity.average)} points over the last ${plural(

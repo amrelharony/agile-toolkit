@@ -29,6 +29,7 @@ import { WorkspaceLoading } from "@/components/shared/workspace-loading";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
 import { Field } from "@/components/ui/field";
 import { ToggleGroup } from "@/components/ui/toggle-group";
+import { ImportHistoryButton } from "@/components/work-history/import-history-button";
 import { generateFlowInsightsPrompts } from "@/lib/ai-prompts/flow-insights";
 import type { AiSource } from "@/lib/ai/task-types";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
@@ -397,7 +398,12 @@ function FlowInsightsBody({ onPreviewChange }: NextStepPreviewProps = {}) {
     return (
       <EmptyState
         icon={ChartColumnStacked}
-        action={<LoadExampleButton onLoad={() => setExample(buildExample(today))} />}
+        action={
+          <div className="flex flex-wrap justify-center gap-2">
+            <ImportHistoryButton toolId="flow-insights" />
+            <LoadExampleButton onLoad={() => setExample(buildExample(today))} />
+          </div>
+        }
       >
         Finish work on the Sprint or Flow board to see its mix: what kinds of work you finish, how
         much is repeat work, and how stable the team is. Or load an example to see it filled in.

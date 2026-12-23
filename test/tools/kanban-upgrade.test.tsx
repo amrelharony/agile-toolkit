@@ -350,6 +350,13 @@ describe("sprint board columns and ages", () => {
     expect(columnEnteredAt(story("a", "A", { status: "review", startedAt: ago(3) }))).toBe(ago(3));
     expect(columnEnteredAt(story("a", "A", { status: "done", doneAt: ago(1) }))).toBe(ago(1));
     expect(columnEnteredAt(story("a", "A", { status: "todo" }))).toBeNull();
+    // An import found it in progress: since when isn't known, so no days in the column.
+    const seen = [
+      { status: "in_progress" as const, from: "todo" as const, at: ago(3), seen: true },
+    ];
+    expect(
+      columnEnteredAt(story("a", "A", { status: "in_progress", statusHistory: seen }))
+    ).toBeNull();
     // The history's last entry disagrees with the status (a hand edit): don't trust it.
     const edited = story("a", "A", {
       status: "review",

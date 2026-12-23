@@ -100,7 +100,7 @@ export function columnEnteredAt(story: Story): string | null {
   const col = sprintColumnOf(story.status);
   const history = story.statusHistory ?? [];
   const last = history[history.length - 1];
-  if (last && last.status === story.status && valid(last.at)) return last.at;
+  if (last && last.status === story.status && valid(last.at)) return last.seen ? null : last.at;
   if (col === "done") return valid(story.doneAt) ? story.doneAt : null;
   if (col === "in_progress" || col === "review") {
     return valid(story.startedAt) ? story.startedAt : null;

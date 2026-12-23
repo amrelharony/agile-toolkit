@@ -102,6 +102,12 @@ export interface StoryStatusChange {
   /** The status it left (absent for a story created in `status`). */
   from?: StoryStatus;
   at: ISODateString;
+  /**
+   * An import of a tracker's file (lib/work-history) found it in `status`
+   * at `at`, and the file doesn't say since when: it was in it by then, and
+   * no start or time in status can be counted from it.
+   */
+  seen?: boolean;
 }
 
 /**
@@ -120,6 +126,12 @@ export interface StorySprintChange {
   points?: number;
   /** Moved because `from` was closed (the close dialog's carry-over). */
   carriedOver?: boolean;
+  /**
+   * Rebuilt from a tracker's export (lib/work-history), which says which
+   * sprints an item was in but not when it was added. `at` is then the
+   * sprint's first day, so it is no record of scope changing mid-sprint.
+   */
+  imported?: boolean;
 }
 
 export interface Story {
@@ -151,6 +163,12 @@ export interface Story {
   /** Sprint moves, oldest first; only the latest
    *  `STORY_SPRINT_HISTORY_CAP` (lib/sprints/story-status.ts) are kept. */
   sprintHistory?: StorySprintChange[];
+  /**
+   * The size an import of the tracker's file last gave it (lib/work-history).
+   * While `points` is the same, the next file can change both. Once they
+   * differ it was sized here, and keeps that size.
+   */
+  importedPoints?: number;
   /** The item this was sent from (review feedback, a tech-debt item). */
   sourceRef?: HandoffRef;
   /** Definition-of-Ready checks from a refinement session. */

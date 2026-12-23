@@ -168,19 +168,20 @@ function place(
 /**
  * The day work on the item started: its start stamp, else the first move
  * into an active stage since it last waited in a queue. Null while it waits
- * in a queue now (a stale stamp from an earlier attempt doesn't count).
+ * in a queue now (a stale stamp from an earlier attempt doesn't count), and
+ * when an import only found it there (`seen`): it had begun by then.
  */
 function startOf(item: Omit<FlowItem, "startedOn" | "doneOn">, startedAt?: string): string | null {
   const wf = workflowOf(item);
   const kind = (id: string) => stageOf(wf, id)?.kind;
   if (kind(item.stage) === "queue") return null;
   if (valid(startedAt)) return localDay(startedAt);
-  let start: string | null = null;
+  let first: FlowMove | null = null;
   for (const m of item.moves) {
-    if (kind(m.to) === "queue") start = null;
-    else if (start === null && kind(m.to) === "active") start = localDay(m.at);
+    if (kind(m.to) === "queue") first = null;
+    else if (first === null && kind(m.to) === "active") first = m;
   }
-  return start;
+  return first && !first.seen ? localDay(first.at) : null;
 }
 
 /** The day of the latest move into done, or null. */
@@ -343,9 +344,10 @@ function storyItem(
   const stage = sprintStage(story.status);
   const recorded = entries(story.statusHistory)
     .filter((c) => valid(c.at))
-    .map((c) =>
-      move(sprintStage(c.status), c.from === undefined ? undefined : sprintStage(c.from), c.at)
-    );
+    .map((c) => ({
+      ...move(sprintStage(c.status), c.from === undefined ? undefined : sprintStage(c.from), c.at),
+      ...(c.seen ? { seen: true } : {}),
+    }));
   const arrivedOn = storyArrival(stored, sprint);
   const startedAt = droppedIntoDone(story, recorded) ? undefined : story.startedAt;
   const enteredAt = stage === "done" ? story.doneAt : stage === "todo" ? undefined : startedAt;

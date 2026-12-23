@@ -24,6 +24,7 @@ import { chartTheme } from "@/components/charts/chart-theme";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { ImportHistoryButton } from "@/components/work-history/import-history-button";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { VELOCITY_ACTIONS } from "@/lib/history/event-actions";
 import { undoable } from "@/lib/utils/undoable";
@@ -464,6 +465,7 @@ export function VelocityClient() {
               <Plus aria-hidden="true" />
               Create your first sprint
             </Button>
+            <ImportHistoryButton toolId="velocity" />
             <LoadExampleButton onLoad={() => setExample(buildExample(today))} />
           </div>
         }
@@ -738,15 +740,18 @@ export function VelocityClient() {
         contentClassName="space-y-3"
         actions={
           !example && (
-            <Button
-              size="sm"
-              variant="toolkit"
-              onClick={() => setCreating({ source: "add" })}
-              className="gap-1.5"
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              Add sprint
-            </Button>
+            <div className="flex flex-wrap justify-end gap-2">
+              <ImportHistoryButton toolId="velocity" variant="outline" />
+              <Button
+                size="sm"
+                variant="toolkit"
+                onClick={() => setCreating({ source: "add" })}
+                className="gap-1.5"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Add sprint
+              </Button>
+            </div>
           )
         }
       >

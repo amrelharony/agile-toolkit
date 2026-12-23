@@ -25,6 +25,7 @@ import {
   LoadExampleButton,
   isExampleId,
 } from "@/components/tool-frame/example-data";
+import { ImportHistoryButton } from "@/components/work-history/import-history-button";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { RELEASE_PLANNER_ACTIONS } from "@/lib/history/event-actions";
 import { STORY_MAP_ID } from "@/lib/handoffs/poker-writeback";
@@ -614,7 +615,15 @@ export function ReleasePlannerClient() {
         </Fragment>
 
         {nothingYet ? (
-          <EmptyState icon={Rocket} action={<LoadExampleButton onLoad={loadExample} />}>
+          <EmptyState
+            icon={Rocket}
+            action={
+              <div className="flex flex-wrap justify-center gap-2">
+                <ImportHistoryButton toolId="release-planner" />
+                <LoadExampleButton onLoad={loadExample} />
+              </div>
+            }
+          >
             {mode === "items"
               ? "Nothing to forecast yet. Set the items left and the weekly throughput above, or load an example to see a forecast."
               : "Nothing to forecast yet. Choose the scope and the velocity above, or load an example to see a forecast."}

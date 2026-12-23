@@ -25,6 +25,11 @@
  *     read from the daily log's scope readings (Burnup's scope, or
  *     Burndown's flagged scope changes), else it isn't recorded.
  *
+ * Moves rebuilt from a tracker's export (`imported`, lib/work-history) say
+ * which sprints a story was in, so they show what was carried over. They
+ * don't say when it was added, so they are no record of the scope changing:
+ * a sprint known only from them has none, not a scope that held.
+ *
  * Moves are weighed by the points a story had when it moved, and dated by
  * the local day (`localDay`), never the UTC date of the stamp.
  */
@@ -234,7 +239,9 @@ export function sprintScope(
     source,
   });
 
-  const moves = dated(sprint) ? movesTouching(stories, sprint.id) : [];
+  const moves = dated(sprint)
+    ? movesTouching(stories, sprint.id).filter((m) => !m.change.imported)
+    : [];
   const { start, end } = daysOf(sprint);
   if (moves.some((m) => !m.change.carriedOver && m.day !== null && m.day <= end)) {
     const during = (day: string | null) => day !== null && day > start && day <= end;
