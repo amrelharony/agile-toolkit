@@ -5,7 +5,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { stepZ } from "@/app/(tools)/canvas/lib/z-step";
-import { selectionBox } from "@/app/(tools)/canvas/lib/selection-box";
+import { selectionBox, turnedFrame } from "@/app/(tools)/canvas/lib/selection-box";
 import { makeConnector } from "@/app/(tools)/canvas/lib/create-object";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { stylePatchFor, styleOf } from "@/app/(tools)/canvas/lib/style-clip";
@@ -112,6 +112,20 @@ describe("stepZ", () => {
     expect(stackAfter(pair, up)).toEqual(["second", "first"]);
     const down = stepZ(pair, new Set(["second"]), -1);
     expect(stackAfter(pair, down)).toEqual(["second", "first"]);
+  });
+});
+
+describe("turnedFrame", () => {
+  const frame = { x: 0, y: 0, w: 200, h: 100 };
+  const note = stickyFixture({ id: "t", ...frame });
+
+  it("takes in the corners a turned object puts out of its own box", () => {
+    expect(turnedFrame([note], frame)).toBe(frame);
+    const turned = turnedFrame([{ ...note, rotation: 90 } as typeof note], frame);
+    expect(turned.x).toBeCloseTo(50);
+    expect(turned.y).toBeCloseTo(-50);
+    expect(turned.w).toBeCloseTo(100);
+    expect(turned.h).toBeCloseTo(200);
   });
 });
 

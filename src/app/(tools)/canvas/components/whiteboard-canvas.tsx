@@ -216,7 +216,7 @@ import { FormatBar } from "./format-bar";
 import { useTypeAfterPlacing } from "../hooks/use-type-after-placing";
 import { useDropEmptyThreads } from "../hooks/use-drop-empty-threads";
 import { startCommentThread } from "../lib/comment-drafts";
-import { selectionFrame } from "../lib/selection-box";
+import { selectionFrame, turnedFrame } from "../lib/selection-box";
 import type { LineEnd } from "../lib/line-ends";
 import { bendCursor, connectorPath } from "../lib/connector-bend";
 import { withStuckEnds } from "../lib/stuck-ends";
@@ -991,6 +991,16 @@ export function WhiteboardCanvas({
       .filter((o): o is WhiteboardObject => !!o);
     return selectionFrame(selected, objectsById);
   }, [selection, objectsById]);
+  // What's placed beside the selection goes by what it covers turned.
+  const besideBbox = useMemo<Rect | null>(
+    () =>
+      selectionBbox &&
+      turnedFrame(
+        selection.flatMap((id) => objectsById.get(id) ?? []),
+        selectionBbox
+      ),
+    [selection, objectsById, selectionBbox]
+  );
   // One line or arrow by itself has a handle at each end, not a box's; a
   // connector has none: it goes where what it joins does.
   const onlySelected = selection.length === 1 ? objectsById.get(selection[0]) : undefined;
@@ -3593,9 +3603,9 @@ export function WhiteboardCanvas({
             isCoarse={inputClass.isCoarse}
           />
         )}
-      {showQuickAdd && selectionBbox && (
+      {showQuickAdd && besideBbox && (
         <StickyQuickAdd
-          box={screenBox(selectionBbox, camera)}
+          box={screenBox(besideBbox, camera)}
           coarse={inputClass.isCoarse}
           knobUnder={knobUnder}
           // The property bar, where it has come down under the note (a
@@ -3604,7 +3614,7 @@ export function WhiteboardCanvas({
             compactBoard
               ? null
               : propertyBarSpan(
-                  selectionBbox,
+                  besideBbox,
                   camera,
                   size.h,
                   inputClass.isCoarse,
@@ -3659,7 +3669,7 @@ export function WhiteboardCanvas({
       {/* Property panel — visible whenever any object is selected and
           no in-flight gesture. Anchored above the selection. With two
           objects or more an editor's has Align too (align-menu). */}
-      {selectionBbox &&
+      {besideBbox &&
         tool === "select" &&
         selection.length >= 1 &&
         !editChromeAside &&
@@ -3669,7 +3679,7 @@ export function WhiteboardCanvas({
         !editingObjectId && (
           <PropertyPanel
             selection={selectedObjects}
-            selectionBbox={selectionBbox}
+            selectionBbox={besideBbox}
             camera={camera}
             viewportHeight={size.h}
             viewportWidth={size.w}
