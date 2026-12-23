@@ -2,6 +2,9 @@ import { useHistoryStore } from "@/lib/history/history-store";
 import { useLlmStore } from "@/lib/stores/llm-store";
 import { resetCloudPersistedRegistry } from "@/lib/sync/use-cloud-persisted";
 import { clearVipHint } from "@/lib/vip/hint";
+import { forgetLocalDataInMemory } from "./local-data-resets";
+
+export { forgetLocalDataInMemory, resetOnLocalDataReplaced } from "./local-data-resets";
 
 /**
  * "Clear data on this browser".
@@ -56,33 +59,6 @@ const MASCOT_NOTE_KEYS: readonly string[] = [
   "mascot_helped", // sessionStorage: where he has offered a hand (mascot/engine/interactions/intent.ts)
   "mascot_weather", // sessionStorage: the visitor's weather, kept half an hour (lib/agent/mascot/context/weather.ts)
 ];
-
-/**
- * Resets for in-memory state that a lazily loaded module holds and would
- * write straight back over this browser's stored data once that is replaced.
- * The module registers its own, so this file doesn't have to import it into
- * every page's first load. Today that is Amr's mind (lib/agent/mascot/mind.ts),
- * which saves what he remembers a moment after anything happens to him.
- */
-const registeredResets = new Set<() => void>();
-
-/**
- * Have `reset` run whenever this browser's stored data is replaced: on every
- * clear, before the storage is swept, and on a restored backup, before it is
- * written (lib/data/backup.ts).
- */
-export function resetOnLocalDataReplaced(reset: () => void): void {
-  registeredResets.add(reset);
-}
-
-/**
- * Run the registered resets. For whatever replaces the stored data while the
- * page is still open: the reload that follows takes a moment, and a save in
- * that moment would land over the new data.
- */
-export function forgetLocalDataInMemory(): void {
-  registeredResets.forEach((reset) => attempt(reset));
-}
 
 type ClearedMessage = { type: "cleared"; at?: number };
 

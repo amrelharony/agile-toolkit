@@ -9,6 +9,7 @@
  * from them.
  */
 
+import { flushPacedWrites } from "@/lib/stores/paced-storage";
 import { forgetLocalDataInMemory, LEGACY_APP_KEYS } from "@/lib/utils/clear-local-data";
 
 export const BACKUP_FORMAT = "agile-toolkit-backup";
@@ -118,6 +119,7 @@ export function collectBackup(
   storage: Storage = window.localStorage,
   now = new Date()
 ): BackupFileV1 {
+  flushPacedWrites();
   const keys: Record<string, string> = {};
   for (const key of listKeys(storage)) {
     const value = storage.getItem(key);

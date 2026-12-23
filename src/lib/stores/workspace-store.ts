@@ -8,7 +8,8 @@ import {
 } from "@/lib/sprints/story-status";
 import { cleanStoryFields } from "@/lib/stories/fields";
 import { stampBoardBlocks, stampStoryBlocks } from "@/lib/flow/block-stamps";
-import { persist, createJSONStorage } from "zustand/middleware";
+import { persist } from "zustand/middleware";
+import { pacedJSONStorage } from "./paced-storage";
 import { reportStorageWriteFailure } from "./storage-health";
 import type {
   Workspace,
@@ -2399,7 +2400,7 @@ export const useWorkspaceStore = create<Workspace & WorkspaceActions>()(
         }
         return persistedState as Workspace & WorkspaceActions;
       },
-      storage: createJSONStorage(() => {
+      storage: pacedJSONStorage(() => {
         if (typeof window === "undefined") {
           return { getItem: () => null, setItem: () => {}, removeItem: () => {} };
         }
