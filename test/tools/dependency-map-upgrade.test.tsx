@@ -7,7 +7,7 @@ import type { DependencyEdge, DependencyMap, DependencyNode } from "@/lib/stores
 
 /**
  * Dependency Map, the one dependency model: a layered graph, edit in place,
- * a critical path that reads due dates, status filters, safe removal (a
+ * a longest chain that reads due dates, dates that clash, status filters, safe removal (a
  * node takes its edges, with a confirm and Undo), and the link helpers PI
  * Planning and Scrum of Scrums build on.
  */
@@ -17,7 +17,13 @@ vi.mock("@/lib/utils/toast", () => ({ toast: toastSpy }));
 vi.mock("@/components/layout/tool-page-wrapper", () => ({
   ToolPageWrapper: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
-vi.mock("@/components/shared/ai-prompt-generator", () => ({ AiPromptGenerator: () => null }));
+const shown = vi.hoisted(() => ({ prompts: "" }));
+vi.mock("@/components/shared/ai-prompt-generator", () => ({
+  AiPromptGenerator: ({ config }: { config: { prompts: { prompt: string }[] } }) => {
+    shown.prompts = config.prompts.map((p) => p.prompt).join("\n");
+    return null;
+  },
+}));
 vi.mock("@/components/shared/export-button", () => ({ ExportButton: () => null }));
 vi.mock("@/lib/history/use-history-logger", () => ({
   useHistoryLogger: () => ({ log: () => {} }),
@@ -26,12 +32,15 @@ vi.mock("@/lib/history/use-history-logger", () => ({
 import { DependencyMapClient } from "@/app/(tools)/dependency-map/dependency-map-client";
 import {
   cleanEdges,
-  criticalPath,
+  dateClashes,
   detectCycles,
   flow,
+  lastDue,
   layoutGraph,
+  longestChain,
 } from "@/app/(tools)/dependency-map/graph";
-import { dependencyVerdict } from "@/app/(tools)/dependency-map/verdict";
+import { dependencyVerdict, lastDueText } from "@/app/(tools)/dependency-map/verdict";
+import { generateDependencyMapPrompts } from "@/lib/ai-prompts/dependency-map";
 import { toMarkdown } from "@/app/(tools)/dependency-map/markdown";
 import { buildExample, withExample, withoutExample } from "@/app/(tools)/dependency-map/example";
 import {
@@ -136,7 +145,7 @@ describe("cycles", () => {
   });
 });
 
-describe("critical path", () => {
+describe("longest chain", () => {
   const nodes = [n("fraud"), n("pay"), n("checkout"), n("mobile"), n("side")];
 
   it("follows the longest open blocking chain in delivery order with each due date flagged", () => {
@@ -146,7 +155,7 @@ describe("critical path", () => {
       e("e3", "mobile", "checkout", "needs", { due: "2026-11-04" }),
       e("e4", "side", "checkout", "informs"),
     ];
-    const path = criticalPath(nodes, edges, TODAY);
+    const path = longestChain(nodes, edges, TODAY);
     expect(path.nodes).toEqual(["fraud", "pay", "checkout", "mobile"]);
     expect(path.steps.map((s) => [s.edge.id, s.overdue, s.atRisk, s.dueBeforeUpstream])).toEqual([
       ["e2", false, true, false],
@@ -161,12 +170,12 @@ describe("critical path", () => {
       e("e1", "checkout", "pay", "needs", { status: "resolved" }),
       e("e2", "mobile", "checkout"),
     ];
-    expect(criticalPath(nodes, resolved, TODAY).nodes).toEqual(["checkout", "mobile"]);
-    expect(criticalPath(nodes, [e("i", "pay", "checkout", "informs")], TODAY).steps).toEqual([]);
+    expect(longestChain(nodes, resolved, TODAY).nodes).toEqual(["checkout", "mobile"]);
+    expect(longestChain(nodes, [e("i", "pay", "checkout", "informs")], TODAY).steps).toEqual([]);
     expect(
-      criticalPath(nodes, [e("1", "pay", "checkout"), e("2", "checkout", "pay")], TODAY).steps
+      longestChain(nodes, [e("1", "pay", "checkout"), e("2", "checkout", "pay")], TODAY).steps
     ).toEqual([]);
-    expect(criticalPath([], [], TODAY).nodes).toEqual([]);
+    expect(longestChain([], [], TODAY).nodes).toEqual([]);
   });
 
   it("breaks a tie between equally long chains by the earlier due date", () => {
@@ -174,7 +183,174 @@ describe("critical path", () => {
       e("late", "pay", "fraud", "needs", { due: "2026-12-01" }),
       e("soon", "checkout", "side", "needs", { due: "2026-11-01" }),
     ];
-    expect(criticalPath(nodes, edges, TODAY).steps.map((s) => s.edge.id)).toEqual(["soon"]);
+    expect(longestChain(nodes, edges, TODAY).steps.map((s) => s.edge.id)).toEqual(["soon"]);
+  });
+});
+
+describe("dates that clash", () => {
+  const ids = ["copy", "banner", "email", "news", "auth", "profile", "app", "legal", "x", "y"];
+  const nodes = ids.map((id) => n(id, id));
+  const chain = [
+    e("1", "copy", "banner", "blocks", { due: "2027-01-08" }),
+    e("2", "banner", "email", "blocks", { due: "2027-01-11" }),
+    e("3", "email", "news", "blocks", { due: "2027-01-12" }),
+  ];
+  const side = [
+    e("auth", "auth", "profile", "blocks", { due: "2027-03-30" }),
+    e("app", "profile", "app", "blocks", { due: "2027-03-10" }),
+  ];
+  const clashes = (edges: DependencyEdge[]) =>
+    dateClashes(edges).map((c) => `${c.edge.id} waits on ${c.waitsOn.id}`);
+
+  it("are found on every chain, not only the longest", () => {
+    // The page used to say "none overdue; next due: copy → banner" and nothing else.
+    expect(clashes([...chain, ...side])).toEqual(["app waits on auth"]);
+    expect(dependencyVerdict({ nodes, edges: [...chain, ...side] }, "2027-01-04")).toBe(
+      "5 open dependencies, none overdue; next due: copy → banner, 8 Jan. Check 1 date: profile → app is due 10 Mar but waits on auth → profile, due 30 Mar."
+    );
+    // Resolving the late one clears it.
+    const done = { ...side[0], status: "resolved" as const };
+    expect(clashes([...chain, done, side[1]])).toEqual([]);
+  });
+
+  it("are found where a late provider feeds the longest chain", () => {
+    const legal = e("legal", "legal", "banner", "blocks", { due: "2027-02-20" });
+    // Everything after the banner waits on legal, however far down.
+    expect(clashes([...chain, legal])).toEqual(["2 waits on legal", "3 waits on legal"]);
+    const path = longestChain(nodes, [...chain, legal], "2027-01-04");
+    expect(path.steps.map((s) => [s.edge.id, s.dueBeforeUpstream])).toEqual([
+      ["1", false],
+      ["2", true],
+      ["3", true],
+    ]);
+    expect(dependencyVerdict({ nodes, edges: [...chain, legal] }, "2027-01-04")).toMatch(
+      /Check 2 dates: banner → email is due 11 Jan but waits on legal → banner, due 20 Feb, and 1 more like it\.$/
+    );
+  });
+
+  it("pass through a link with no date, and the same day is no clash", () => {
+    const undated = [
+      side[0],
+      e("mid", "profile", "app", "blocks"),
+      e("end", "app", "news", "blocks", { due: "2027-03-29" }),
+    ];
+    expect(clashes(undated)).toEqual(["end waits on auth"]);
+    expect(clashes([side[0], { ...side[1], due: "2027-03-30" }])).toEqual([]);
+    expect(clashes([])).toEqual([]);
+    // "informs" holds nothing up.
+    expect(clashes([{ ...side[0], kind: "informs" }, side[1]])).toEqual([]);
+  });
+
+  it("are still checked beside a circular wait, and never read through one", () => {
+    const ring = [
+      e("xy", "x", "y", "blocks", { due: "2027-05-01" }),
+      e("yx", "y", "x", "blocks", { due: "2027-04-01" }),
+      e("out", "y", "news", "blocks", { due: "2027-02-01" }),
+    ];
+    expect(clashes([...ring, ...side])).toEqual(["app waits on auth"]);
+    expect(longestChain(nodes, [...ring, ...side], TODAY).steps).toEqual([]);
+  });
+
+  it("names the link due last, which the longest chain need not hold", () => {
+    const licence = e("licence", "legal", "app", "blocks", { due: "2027-06-30" });
+    expect(lastDue([...chain, licence]).last?.id).toBe("licence");
+    expect(lastDue([...chain, { ...licence, status: "resolved" }]).last?.id).toBe("3");
+    expect(lastDue([e("a", "x", "y", "blocks")])).toEqual({ last: null, undated: 1 });
+  });
+
+  it("counts every open link for it, one that only informs too", () => {
+    // It read "Last due date on the whole map: B → C, 10 Mar 2027.", twenty days short.
+    const map = {
+      id: DEPENDENCY_MAP_ID,
+      nodes: [n("a", "A"), n("b", "B"), n("c", "C")],
+      edges: [
+        e("tell", "a", "b", "informs", { due: "2027-03-30" }),
+        e("wait", "b", "c", "blocks", { due: "2027-03-10" }),
+      ],
+    };
+    const says = "Last due date on the whole map: A → B, 30 Mar 2027.";
+    expect(lastDueText(map, map.edges, "2026-12-23")).toBe(says);
+    expect(toMarkdown(map, "2026-12-23")).toContain(says);
+    // A resolved one is over, and one without a date is open like any other.
+    const [tell, wait] = map.edges;
+    expect(lastDueText(map, [{ ...tell, status: "resolved" }, wait], "2026-12-23")).toBe(
+      "Last due date on the whole map: B → C, 10 Mar 2027."
+    );
+    expect(lastDueText(map, [{ ...tell, due: undefined }, wait], "2026-12-23")).toBe(
+      "Last due date on the whole map: B → C, 10 Mar 2027. 1 open link has no date."
+    );
+  });
+
+  it("never calls that the day the map is clear", () => {
+    const map = { nodes, edges: side };
+    const undated = { ...e("later", "app", "news", "blocks") };
+    // It read "Latest to clear: auth → profile, 28 Dec 2026", the first link of three.
+    const first = { ...side[0], due: "2026-12-28" };
+    expect(lastDueText(map, [first, { ...side[1], due: undefined }, undated], "2026-12-23")).toBe(
+      "Last due date on the whole map: auth → profile, 28 Dec 2026. 2 open links have no date."
+    );
+    // Both dates gone by and still open: nothing cleared on 24 November.
+    const past = [
+      { ...side[0], due: "2026-11-10" },
+      { ...side[1], due: "2026-11-24" },
+    ];
+    expect(lastDueText(map, past, "2026-12-23")).toBe(
+      "Last due date on the whole map: profile → app, 24 Nov 2026, already past."
+    );
+    expect(lastDueText(map, past, "2026-11-24")).not.toMatch(/already past/);
+    expect(lastDueText(map, [...past, undated], "2026-12-23")).toMatch(
+      /already past\. 1 open link has no date\.$/
+    );
+    expect(lastDueText(map, [undated], TODAY)).toBe(
+      "No link has a due date, so the map can't say when it is all clear."
+    );
+  });
+
+  it("aren't looked for between two items that only meet in a team", () => {
+    // PI Planning puts teams on the map: Checkout waits for Payments' refund API and,
+    // for something else, owes Mobile a guest checkout endpoint.
+    const from = (id: string) => ({ sourceRef: { tool: "pi-planning", id } });
+    const api = e("api", "x", "y", "blocks", { due: "2027-01-02", ...from("refund-api") });
+    const guest = e("guest", "y", "news", "blocks", { due: "2026-12-21", ...from("guest") });
+    expect(clashes([api, guest])).toEqual([]);
+    expect(dependencyVerdict({ nodes, edges: [api, guest] }, "2026-12-20")).not.toMatch(/Check/);
+    // A link drawn on the map itself is read as before, on either side of a sent one.
+    expect(clashes([api, { ...guest, sourceRef: undefined }])).toEqual(["guest waits on api"]);
+    expect(clashes([{ ...api, sourceRef: undefined }, guest])).toEqual(["guest waits on api"]);
+    // And passes a date on to it.
+    const drawn = e("drawn", "y", "app", "blocks");
+    const end = e("end", "app", "news", "blocks", { due: "2026-12-30", ...from("other") });
+    expect(clashes([api, drawn, end])).toEqual(["end waits on api"]);
+  });
+
+  it("give the years when they differ", () => {
+    // "due 30 Dec but waits on …, due 8 Jan" read as if the second came first.
+    const turn = [
+      { ...side[0], due: "2027-01-08" },
+      { ...side[1], due: "2026-12-30" },
+    ];
+    expect(dependencyVerdict({ nodes, edges: turn }, "2026-12-23")).toMatch(
+      /profile → app is due 30 Dec 2026 but waits on auth → profile, due 8 Jan 2027\.$/
+    );
+  });
+});
+
+describe("the AI prompts", () => {
+  it("give each link's status, date and owner, the dates to check, and claim nothing", () => {
+    const [risk, owners] = generateDependencyMapPrompts({
+      nodes: [n("a", "Auth"), n("p", "Profile")],
+      edges: [e("1", "a", "p", "blocks", { due: "2027-03-30", owner: "Priya" }), e("2", "p", "a")],
+      cycles: [],
+      longestChain: ["a", "p"],
+      checkDates: ["Profile → App is due 10 Mar 2027 but waits on Auth → Profile, due 30 Mar 2027"],
+    });
+    expect(risk.prompt).toContain("- Auth blocks Profile (open, due 2027-03-30, owner Priya)");
+    expect(risk.prompt).toContain("(open, no due date, no owner)");
+    expect(risk.prompt).toContain("- Profile → App is due 10 Mar 2027 but waits on");
+    expect(risk.prompt).toContain("Longest chain of open blocking links: 1.");
+    // It used to tell the AI that dependencies are "the #1 source of delivery delay".
+    expect(owners.prompt).not.toMatch(/#1 source/);
+    expect(risk.prompt + owners.prompt).not.toMatch(/critical path/i);
   });
 });
 
@@ -208,7 +384,7 @@ describe("verdict", () => {
       e("3", "m", "pay", "needs", { status: "resolved", due: "2026-10-01" }),
     ];
     expect(dependencyVerdict({ nodes, edges }, "2026-11-05")).toBe(
-      "2 open dependencies (1 at risk), 2 overdue, the oldest: Checkout → Mobile, due 30 Oct."
+      "2 open dependencies (1 at risk), 2 overdue, the oldest: Checkout → Mobile, due 30 Oct. Check 1 date: Checkout → Mobile is due 30 Oct but waits on Payments API → Checkout, due 2 Nov."
     );
     expect(dependencyVerdict({ nodes, edges: [edges[0]] }, TODAY)).toBe(
       "1 open dependency, none overdue; next due: Payments API → Checkout, 2 Nov."
@@ -233,14 +409,15 @@ describe("verdict", () => {
 });
 
 describe("Markdown export", () => {
-  it("lists dependencies, the critical path and the nodes", () => {
+  it("lists dependencies, the dates to check, the longest chain and the nodes", () => {
     const now = new Date(2026, 9, 23);
     const md = toMarkdown(buildExample(now), TODAY);
     expect(md).toContain("# Dependency Map — 23 Oct 2026");
     expect(md).toContain(
       "| Checkout | needs | Payments API | Open | Priya | 20 Oct 2026 (overdue) | Refund endpoint contract |"
     );
-    expect(md).toContain("## Critical path (3 links)");
+    expect(md).toContain("## Longest chain (3 links)");
+    expect(md).toContain("Last due date on the whole map: Checkout → Mobile app, 4 Nov 2026.");
     expect(md).toContain(
       "2. Payments API → Checkout, due 20 Oct 2026 (overdue, due before the link it waits on)"
     );
@@ -248,13 +425,13 @@ describe("Markdown export", () => {
     expect(toMarkdown({ nodes: [], edges: [] }, TODAY)).toContain("Nothing on the map yet.");
   });
 
-  it("reports circular waits instead of a critical path", () => {
+  it("reports circular waits instead of a longest chain", () => {
     const md = toMarkdown(
       { nodes: [n("a", "A"), n("b", "B")], edges: [e("1", "a", "b"), e("2", "b", "a")] },
       TODAY
     );
     expect(md).toContain("## Circular waits");
-    expect(md).not.toContain("## Critical path");
+    expect(md).not.toContain("## Longest chain");
   });
 });
 
@@ -410,16 +587,41 @@ describe("Dependency Map page", () => {
         new RegExp(
           `^4 open dependencies \\(1 at risk\\), 1 overdue: Payments API → Checkout, due ${dayLabel(
             dayFrom(new Date(), -3)
-          )}\\.$`
+          )}\\. Check 1 date: Payments API → Checkout is due .+ but waits on Fraud scoring → Payments API, due .+\\.$`
         )
       )
     ).toBeInTheDocument();
     expect(screen.getByRole("figure", { name: "Dependency graph" })).toBeInTheDocument();
-    expect(screen.getByRole("list", { name: "Critical path" }).children).toHaveLength(3);
+    expect(screen.getByRole("list", { name: "Longest chain" }).children).toHaveLength(3);
 
     ws().upsertDependencyMap({ ...map(), nodes: [...map().nodes, n("mine", "Mine")] });
     fireEvent.click(screen.getByRole("button", { name: "Clear example" }));
     expect(map().nodes.map((x) => x.id)).toEqual(["mine"]);
+  });
+
+  it("marks the date to check on its own row, and names the link due last", () => {
+    seed(
+      [n("a", "Auth"), n("p", "Profile"), n("app", "App")],
+      [
+        e("1", "a", "p", "blocks", { due: "2027-03-30" }),
+        e("2", "p", "app", "blocks", { due: "2027-03-10" }),
+      ]
+    );
+    renderMap();
+    const rows = within(screen.getByRole("list", { name: "Dependencies" })).getAllByRole(
+      "listitem"
+    );
+    expect(rows[1]).toHaveTextContent(
+      "Check the date: it waits on Auth → Profile, due 30 Mar 2027"
+    );
+    expect(rows[0]).not.toHaveTextContent("Check the date");
+    expect(shown.prompts).toContain(
+      "- Profile → App is due 10 Mar 2027 but waits on Auth → Profile, due 30 Mar 2027"
+    );
+    expect(
+      screen.getByText(/Last due date on the whole map: Auth → Profile, 30 Mar 2027\./)
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/critical path/i)).not.toBeInTheDocument();
   });
 
   it("counts only valid edges and loads old status-less edges as open", () => {

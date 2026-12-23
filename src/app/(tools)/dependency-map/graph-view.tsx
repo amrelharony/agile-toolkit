@@ -66,7 +66,7 @@ export function graphTable(
 /**
  * The map as a layered picture: providers on the left, the work that waits
  * on them to the right, arrows coloured by status (red overdue, amber at
- * risk, faded when resolved) and dashed for "informs". The critical path's
+ * risk, faded when resolved) and dashed for "informs". The longest chain's
  * nodes are outlined.
  *
  * The lists below stay the accessible way to read and edit the map; the
@@ -83,7 +83,7 @@ export function DependencyGraph({
   /** Clean edges only (both ends on the map). */
   edges: readonly DependencyEdge[];
   today: ISODateString;
-  /** Node ids on the critical path. */
+  /** Node ids on the longest chain. */
   critical: ReadonlySet<string>;
 }) {
   const uid = useId().replace(/:/g, "");
@@ -219,7 +219,7 @@ export function DependencyGraph({
       </svg>
       <p className="mt-2 text-xs text-sub">
         Solid: blocks or needs · Dashed: informs · Red: overdue · Amber: at risk · Faded: resolved ·
-        Outlined: on the critical path
+        Outlined: on the longest chain
       </p>
     </ChartFigure>
   );

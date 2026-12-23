@@ -1,9 +1,9 @@
 /**
- * The Dependency Map's analyses: which edges to trust, cycles, the critical
- * path with its due dates, and the layered layout the SVG draws.
+ * The Dependency Map's analyses: which edges to trust, cycles, the longest
+ * chain with its due dates, and the layered layout the SVG draws.
  *
  * Edges read in delivery order (`flow()` in lib/dependencies/graph), so the
- * graph reads left to right and the critical path in delivery order.
+ * graph reads left to right and the longest chain in delivery order.
  *
  * Pure, so the client, the Markdown export and the tests agree.
  */
@@ -18,14 +18,24 @@ export {
   KIND_MEANING,
   blockingEdges,
   cleanEdges,
+  dateClashes,
   detectCycles,
   flow,
   isBlocking,
+  lastDue,
+  type DateClash,
   type EdgeKind,
 } from "@/lib/dependencies/graph";
-import { adjacency, blockingEdges, detectCycles, flow, isBlocking } from "@/lib/dependencies/graph";
+import {
+  adjacency,
+  blockingEdges,
+  dateClashes,
+  detectCycles,
+  flow,
+  isBlocking,
+} from "@/lib/dependencies/graph";
 
-/** One link on the critical path, in delivery order. */
+/** One link on the longest chain, in delivery order. */
 export interface PathStep {
   edge: DependencyEdge;
   provider: string;
@@ -33,19 +43,24 @@ export interface PathStep {
   overdue: boolean;
   atRisk: boolean;
   /**
-   * Due before a link earlier in the chain: the consumer's deadline comes
-   * before the work it waits on is due, so it can't be met as planned.
+   * Due before a link it waits on (dateClashes), on this chain or on
+   * another that feeds into it.
    */
   dueBeforeUpstream: boolean;
 }
 
-export interface CriticalPath {
+/**
+ * The chain with the most links. It isn't the critical path, which is the
+ * one that takes longest: three short links outrank one licence due in six
+ * months. `lastDue` names the link that is due last.
+ */
+export interface LongestChain {
   /** Node ids, provider first. Empty when nothing blocks or a cycle exists. */
   nodes: string[];
   steps: PathStep[];
 }
 
-const NO_PATH: CriticalPath = { nodes: [], steps: [] };
+const NO_CHAIN: LongestChain = { nodes: [], steps: [] };
 
 /** The earliest due date on a chain ("" sorts after any date when absent). */
 const earliestDue = (edges: readonly DependencyEdge[]) =>
@@ -76,12 +91,12 @@ function better(a: Chain, b: Chain): boolean {
  * Longest-path is only defined on a DAG: with a cycle there is no answer
  * (the caller says so instead of showing a half-result).
  */
-export function criticalPath(
+export function longestChain(
   nodes: readonly DependencyNode[],
   edges: readonly DependencyEdge[],
   today: ISODateString
-): CriticalPath {
-  if (detectCycles(nodes, edges).length > 0) return NO_PATH;
+): LongestChain {
+  if (detectCycles(nodes, edges).length > 0) return NO_CHAIN;
   const adj = adjacency(blockingEdges(edges));
   const memo = new Map<string, Chain>();
   const visit = (u: string): Chain => {
@@ -101,20 +116,18 @@ export function criticalPath(
     const c = visit(n.id);
     if (c.edges.length > 0 && (overall.edges.length === 0 || better(c, overall))) overall = c;
   }
-  if (overall.edges.length === 0) return NO_PATH;
+  if (overall.edges.length === 0) return NO_CHAIN;
 
-  let latestUpstream = "";
+  const clashing = new Set(dateClashes(edges).map((c) => c.edge.id));
   const steps = overall.edges.map((edge): PathStep => {
     const { provider, consumer } = flow(edge);
-    const dueBeforeUpstream = Boolean(edge.due && latestUpstream && edge.due < latestUpstream);
-    if (edge.due && edge.due > latestUpstream) latestUpstream = edge.due;
     return {
       edge,
       provider,
       consumer,
       overdue: isOverdue(edge, today),
       atRisk: edgeStatus(edge) === "at-risk",
-      dueBeforeUpstream,
+      dueBeforeUpstream: clashing.has(edge.id),
     };
   });
   return { nodes: overall.nodes, steps };
