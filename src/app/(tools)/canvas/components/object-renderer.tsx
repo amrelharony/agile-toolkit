@@ -85,12 +85,15 @@ interface ObjectRendererProps {
    * list per node, and handed as a boolean, not the shared Set, so the
    * memo holds while the board around it changes. */
   hasChildren?: boolean;
-  /** A sticky's chain from its editor (Tab, Shift+Tab, Mod+Enter, Next). Stickies only. */
+  /** A topic's branch's colour, and how many topics it hides while collapsed. */
+  branchColor?: string;
+  foldedCount?: number;
+  /** The next one from a sticky's or a shape's editor (Tab, Shift+Tab, Mod+Enter, Next). */
   onStickyNext?: (id: string, text: string, dir: "right" | "below") => boolean;
   /** Whether a sticky has no next while it's blank (a new one). */
   stickyNextNeedsText?: (id: string) => boolean;
-  /** Saves a text box's measured height as its `h` (lib/text-height). Text only. */
-  onTextMeasured?: (id: string, h: number) => void;
+  /** Saves a text box's measured height as its `h`, and an auto box's width as its `w` (lib/text-height, lib/text-width). Text only. */
+  onTextMeasured?: (id: string, h: number, w?: number) => void;
   /**
    * Zoomed out past 25%, its text too small to read: a sticky draws its
    * colour and first line only. A boolean, so a zoom draws a note again
@@ -142,6 +145,8 @@ function ObjectRendererImpl({
   readOnly = false,
   onMindMapStructural,
   hasChildren = false,
+  branchColor,
+  foldedCount,
   onStickyNext,
   stickyNextNeedsText,
   onTextMeasured,
@@ -187,6 +192,7 @@ function ObjectRendererImpl({
           onPointerDown={onPointerDown}
           onDoubleClick={onDoubleClick}
           onCommitEdit={onCommitEdit}
+          onShapeNext={readOnly ? undefined : onStickyNext}
         />
       );
 
@@ -220,7 +226,16 @@ function ObjectRendererImpl({
 
     case "line":
     case "arrow":
-      return <LineObject object={o} selected={selected} onPointerDown={onPointerDown} />;
+      return (
+        <LineObject
+          object={o}
+          selected={selected}
+          editing={editing}
+          onPointerDown={onPointerDown}
+          onDoubleClick={onDoubleClick}
+          onCommitEdit={onCommitEdit}
+        />
+      );
 
     case "freehand":
       return (
@@ -233,7 +248,15 @@ function ObjectRendererImpl({
       );
 
     case "image":
-      return <ImageObject object={o} selected={selected} onPointerDown={onPointerDown} />;
+      return (
+        <ImageObject
+          object={o}
+          selected={selected}
+          cropping={editing ?? false}
+          onPointerDown={onPointerDown}
+          onDoubleClick={() => onDoubleClick?.(o.id)}
+        />
+      );
 
     case "embed":
       return <EmbedObject object={o} selected={selected} onPointerDown={onPointerDown} />;
@@ -301,6 +324,9 @@ function ObjectRendererImpl({
           onPointerDown={handle}
           onDoubleClick={() => onDoubleClick?.(o.id)}
           onCommitEdit={(text) => onCommitEdit?.(o.id, text)}
+          onShapeNext={
+            readOnly || !onStickyNext ? undefined : (text, dir) => onStickyNext(o.id, text, dir)
+          }
         />
       );
 
@@ -316,7 +342,11 @@ function ObjectRendererImpl({
           onPointerDown={handle}
           onDoubleClick={() => onDoubleClick?.(o.id)}
           onCommitEdit={(text) => onCommitEdit?.(o.id, text)}
-          onMutate={(patch) => onMutate?.(o.id, patch as Partial<WhiteboardObject>)}
+          branchColor={branchColor}
+          foldedCount={foldedCount}
+          onMutate={
+            readOnly ? undefined : (patch) => onMutate?.(o.id, patch as Partial<WhiteboardObject>)
+          }
           onStructuralAction={
             onMindMapStructural
               ? (action, text) => onMindMapStructural(o.id, action, text)

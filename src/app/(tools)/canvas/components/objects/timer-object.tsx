@@ -63,14 +63,22 @@ interface TimerObjectProps {
 
 /** Its text's line height: its own, so timerButtonsBox lays it out as drawn. */
 const LINE_HEIGHT = 1.6;
-const LABEL_FONT_PX = 11;
+const LABEL_FONT_PX = 13;
 const LABEL_GAP_PX = 2;
 /** The row of buttons' gap over it. */
 const ROW_GAP_PX = 4;
 /** A button's side (world px), and the gap between the two. */
-const BUTTON_PX = 22;
+const BUTTON_PX = 26;
 const BUTTON_GAP_PX = 4;
-const timeFontPx = (h: number) => Math.min(36, h * 0.45);
+/** The digits' own line height: closer than the text's, so the box holds the row under them. */
+const TIME_LINE_HEIGHT = 1.1;
+/** One digit's width to its height, in the monospace the time is set in. */
+const DIGIT_RATIO = 0.62;
+/** The time as large as its box takes: a timer made bigger is read from further away. */
+function timeFontPx(o: Pick<WhiteboardTimer, "w" | "h" | "durationSec">): number {
+  const digits = o.durationSec >= 3600 ? 7 : 5;
+  return Math.max(16, Math.min(o.h * 0.36, (o.w - 24) / (digits * DIGIT_RATIO)));
+}
 
 /**
  * Where a timer's buttons (Start or Pause, then Reset) are drawn, world
@@ -79,10 +87,12 @@ const timeFontPx = (h: number) => Math.min(36, h * 0.45);
  * is). A finger's resize handles keep their targets off it
  * (lib/handle-subset handlesOver).
  */
-export function timerButtonsBox(o: Pick<WhiteboardTimer, "x" | "y" | "w" | "h" | "label">): Rect {
+export function timerButtonsBox(
+  o: Pick<WhiteboardTimer, "x" | "y" | "w" | "h" | "label" | "durationSec">
+): Rect {
   const column =
     (o.label ? LABEL_FONT_PX * LINE_HEIGHT + LABEL_GAP_PX : 0) +
-    timeFontPx(o.h) * LINE_HEIGHT +
+    timeFontPx(o) * TIME_LINE_HEIGHT +
     ROW_GAP_PX +
     BUTTON_PX;
   const w = BUTTON_PX * 2 + BUTTON_GAP_PX;
@@ -165,8 +175,8 @@ function TimerObjectImpl({
         transform: `translate3d(${o.x}px, ${o.y}px, 0)${o.rotation ? ` rotate(${o.rotation}deg)` : ""}`,
         width: o.w,
         height: o.h,
-        background: timesUp ? "rgba(239, 68, 68, 0.15)" : "#0b0f17",
-        border: `2px solid ${selected ? "var(--accent)" : timesUp ? "#f87171" : "#475569"}`,
+        background: timesUp ? "rgba(239, 68, 68, 0.15)" : "var(--wb-ground, #0b0f17)",
+        border: `2px solid ${selected ? "var(--accent)" : timesUp ? "#f87171" : "var(--wb-line, #475569)"}`,
         borderRadius: 10,
         boxShadow: selected
           ? "0 0 12px color-mix(in srgb, var(--accent) 40%, transparent)"
@@ -188,7 +198,7 @@ function TimerObjectImpl({
         <div
           style={{
             fontSize: LABEL_FONT_PX,
-            color: "#94a3b8",
+            color: "var(--wb-soft, #94a3b8)",
             fontFamily: "ui-sans-serif, system-ui, sans-serif",
             marginBottom: LABEL_GAP_PX,
             ...(editing
@@ -207,7 +217,7 @@ function TimerObjectImpl({
               label="Timer label"
               maxLength={MAX_TITLE_LEN}
               background="transparent"
-              color="#e5e7eb"
+              color="var(--wb-ink, #e5e7eb)"
               fontSize={LABEL_FONT_PX}
               align="center"
               padding={0}
@@ -219,9 +229,10 @@ function TimerObjectImpl({
       )}
       <div
         style={{
-          fontSize: timeFontPx(o.h),
+          fontSize: timeFontPx(o),
+          lineHeight: TIME_LINE_HEIGHT,
           fontFamily: "ui-monospace, SFMono-Regular, monospace",
-          color: timesUp ? "#fecaca" : "#e5e7eb",
+          color: timesUp ? "var(--wb-red, #fecaca)" : "var(--wb-ink, #e5e7eb)",
           fontVariantNumeric: "tabular-nums",
           fontWeight: 700,
           whiteSpace: "nowrap",
@@ -255,9 +266,9 @@ function TimerObjectImpl({
             className={WORLD_TOUCH_HIT_PAIR_FIRST_CLASS}
             aria-label="Add a minute"
             title="+1m"
-            style={{ ...btn, background: "rgba(239,68,68,0.2)", color: "#fecaca" }}
+            style={{ ...btn, background: "rgba(239,68,68,0.2)", color: "var(--wb-red, #fecaca)" }}
           >
-            <AlarmClockPlus style={{ width: 12, height: 12 }} />
+            <AlarmClockPlus style={{ width: 14, height: 14 }} />
           </button>
         ) : o.running ? (
           <button
@@ -266,9 +277,13 @@ function TimerObjectImpl({
             data-board-control
             className={WORLD_TOUCH_HIT_PAIR_FIRST_CLASS}
             aria-label="Pause timer"
-            style={{ ...btn, background: "rgba(245,158,11,0.15)", color: "#fcd34d" }}
+            style={{
+              ...btn,
+              background: "rgba(245,158,11,0.15)",
+              color: "var(--wb-amber, #fcd34d)",
+            }}
           >
-            <Pause style={{ width: 12, height: 12 }} />
+            <Pause style={{ width: 14, height: 14 }} />
           </button>
         ) : (
           <button
@@ -277,9 +292,13 @@ function TimerObjectImpl({
             data-board-control
             className={WORLD_TOUCH_HIT_PAIR_FIRST_CLASS}
             aria-label="Start timer"
-            style={{ ...btn, background: "rgba(52,211,153,0.15)", color: "#6ee7b7" }}
+            style={{
+              ...btn,
+              background: "rgba(52,211,153,0.15)",
+              color: "var(--wb-green, #6ee7b7)",
+            }}
           >
-            <Play style={{ width: 12, height: 12 }} />
+            <Play style={{ width: 14, height: 14 }} />
           </button>
         )}
         <button
@@ -288,12 +307,12 @@ function TimerObjectImpl({
           data-board-control
           className={WORLD_TOUCH_HIT_PAIR_SECOND_CLASS}
           aria-label="Reset timer"
-          style={{ ...btn, background: "rgba(148,163,184,0.15)", color: "#cbd5e1" }}
+          style={{ ...btn, background: "rgba(148,163,184,0.15)", color: "var(--wb-soft, #cbd5e1)" }}
         >
-          <RotateCcw style={{ width: 12, height: 12 }} />
+          <RotateCcw style={{ width: 14, height: 14 }} />
         </button>
       </div>
-      <div style={{ position: "absolute", top: 4, left: 6, color: "#475569" }}>
+      <div style={{ position: "absolute", top: 4, left: 6, color: "var(--wb-line, #475569)" }}>
         <TimerIcon style={{ width: 10, height: 10 }} />
       </div>
     </div>

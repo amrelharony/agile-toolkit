@@ -37,8 +37,8 @@ interface Props {
   /** Where this card's edits go, when not only to the card (a Sprint board card's story). */
   linkNote?: string;
   /**
-   * The only statuses the card can take (a Sprint board card: its board's
-   * columns), in place of the open list with "none" and custom statuses.
+   * The statuses a card in a kanban can take (its columns), in place of
+   * the open list with "none" and custom statuses.
    */
   statusChoices?: readonly { value: string; label: string }[];
 }
@@ -429,11 +429,19 @@ export function CardDetailModal({ card, onPatch, onClose, linkNote, statusChoice
                 className="bg-surface-deep border border-border rounded px-2 py-1.5 text-sm text-text focus:outline-none focus:border-accent"
               >
                 {statusChoices ? (
-                  statusChoices.map((c) => (
-                    <option key={c.value} value={c.value}>
-                      {c.label}
-                    </option>
-                  ))
+                  <>
+                    {/* One it has from elsewhere (an import's) shows as it is. */}
+                    {!statusChoices.some((c) => c.value === (card.status ?? "")) && (
+                      <option value={card.status ?? ""}>
+                        {card.status ? card.status.replace(/_/g, " ") : "— none —"}
+                      </option>
+                    )}
+                    {statusChoices.map((c) => (
+                      <option key={c.value} value={c.value}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </>
                 ) : (
                   <>
                     <option value="">— none —</option>

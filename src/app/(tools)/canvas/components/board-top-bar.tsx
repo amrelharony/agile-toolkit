@@ -1,14 +1,14 @@
 "use client";
 
-import { ChevronDown, MoreHorizontal, Sparkles } from "lucide-react";
+import { ChevronDown, Menu, MoreHorizontal } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { keepBoardFocus } from "@/lib/whiteboard/keyboard";
-import { useAiPanel } from "../hooks/use-ai-panel";
+import { openSiteMenu } from "@/lib/layout/site-menu";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { useBoardManagement } from "../hooks/use-board-management";
 import { useOpenBoardPresence, type BoardPeer } from "../hooks/use-board-presence";
 import type { VoiceInput } from "../hooks/use-voice-input";
 import { BOARD_Z } from "../lib/layers";
+import { UndoRedo } from "./undo-redo";
 import { VoiceTrigger } from "./voice-input-button";
 
 /** The most avatars the stack shows before "+N". */
@@ -18,8 +18,14 @@ export const TOP_BAR_AVATARS = 3;
 const CONTROL =
   "inline-flex h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-sub hover:text-text hover:bg-surface-deep";
 
-/** Who else is here: 32 px avatars and "+N", a count below 22rem. */
-function PresenceStack({ peers, onOpen }: { peers: readonly BoardPeer[]; onOpen: () => void }) {
+/** Who else is here: 32 px avatars and "+N", a count in a bar row below 26rem. */
+export function PresenceStack({
+  peers,
+  onOpen,
+}: {
+  peers: readonly BoardPeer[];
+  onOpen: () => void;
+}) {
   const shown = peers.slice(0, TOP_BAR_AVATARS);
   const more = peers.length - shown.length;
   return (
@@ -31,7 +37,7 @@ function PresenceStack({ peers, onOpen }: { peers: readonly BoardPeer[]; onOpen:
       className={cn(CONTROL, "gap-0 px-1.5")}
     >
       {/* The avatars where the bar has room; a count where it hasn't. */}
-      <span className="hidden items-center @[22rem]:flex" aria-hidden="true">
+      <span className="hidden items-center @[26rem]:flex" aria-hidden="true">
         {shown.map((p, i) => (
           <span
             key={p.id}
@@ -51,7 +57,7 @@ function PresenceStack({ peers, onOpen }: { peers: readonly BoardPeer[]; onOpen:
         )}
       </span>
       <span
-        className="flex h-8 min-w-8 items-center justify-center rounded-full bg-surface-deep px-2 text-xs font-mono text-text @[22rem]:hidden"
+        className="flex h-8 min-w-8 items-center justify-center rounded-full bg-surface-deep px-2 text-xs font-mono text-text @[26rem]:hidden"
         aria-hidden="true"
       >
         {peers.length}
@@ -62,17 +68,19 @@ function PresenceStack({ peers, onOpen }: { peers: readonly BoardPeer[]; onOpen:
 
 /**
  * A compact board's top bar: 44 px across the top of the stage, 8 px in.
+ * On a phone it's the page's only one: the site's header leaves (globals.css,
+ * [data-board-page]) and its menu button is here.
  *
- *   [Board name v] (o)(o)+2        [Mic] [AI] [...]
+ *   [Site menu] [Board name v] (o)(o)+2     [Undo] [Redo] [Mic] [...]
  *
  * The board switcher opens the Boards sheet (a viewer or commenter sees
  * their role there instead); the presence stack opens the People sheet;
  * the mic is the board's one dictation on this layout (shown only where
- * the browser can dictate); AI opens the insights sheet (editors only,
- * like the mic); "..." the Board menu. Shown only on a compact board, where it replaces the board
+ * the browser can dictate, to editors); "..." the Board menu, which has AI
+ * insights first. Shown only on a compact board, where it replaces the board
  * toolbar, the tag row, the presence chips and the role badge, and it
  * steps aside while Find has its place. The stack collapses to a count
- * in a bar narrower than 22rem (a container query: the bar's own width).
+ * in a bar narrower than 26rem (a container query: the bar's own width).
  */
 export function BoardTopBar({
   voice,
@@ -85,7 +93,6 @@ export function BoardTopBar({
   const findOpen = useBoardChromeStore((s) => s.findOpen);
   const openSheet = useBoardChromeStore((s) => s.openSheet);
   const presence = useOpenBoardPresence();
-  const { open: aiOpen, toggle: toggleAi } = useAiPanel();
   const peers = presence?.snapshot.peers ?? [];
   const readOnly = mode !== "editor";
 
@@ -106,6 +113,15 @@ export function BoardTopBar({
         !findOpen && "compact-board:flex"
       )}
     >
+      <button
+        type="button"
+        onClick={openSiteMenu}
+        aria-label="Open navigation"
+        title="All tools"
+        className={cn(CONTROL, "-mr-1")}
+      >
+        <Menu className="h-5 w-5" aria-hidden="true" />
+      </button>
       {readOnly ? (
         <span
           className={cn(
@@ -120,30 +136,21 @@ export function BoardTopBar({
           type="button"
           onClick={() => openSheet("boards")}
           aria-label={`Board: ${board?.name ?? "none"}. Switch board`}
-          className={cn(CONTROL, "min-w-0 max-w-[45%] justify-start gap-1 px-2 text-text")}
+          className={cn(CONTROL, "min-w-0 shrink justify-start gap-1 px-2 text-text")}
         >
           <span className="min-w-0 truncate text-sm font-medium">{board?.name ?? "Boards"}</span>
           <ChevronDown className="h-4 w-4 shrink-0 text-sub" aria-hidden="true" />
         </button>
       )}
       {peers.length > 0 && <PresenceStack peers={peers} onOpen={() => openSheet("people")} />}
-      <div className="ml-auto flex shrink-0 items-center gap-0.5">
+      <div className="ml-auto flex shrink-0 items-center">
+        <UndoRedo boardId={board?.id ?? null} />
+        {/* On a narrow phone it gives the board's name the room; the Board
+          menu has Dictate there. */}
         {voice && voice.supported && !readOnly && (
-          <VoiceTrigger voice={voice} className="h-11 w-11 rounded-lg" />
-        )}
-        {/* Editors only, as the board toolbar's AI is: what it makes
-          can't be added to a read-only board. */}
-        {!readOnly && (
-          <button
-            type="button"
-            onClick={toggleAi}
-            onMouseDown={keepBoardFocus}
-            aria-pressed={aiOpen}
-            aria-label="AI insights"
-            className={cn(CONTROL, aiOpen && "bg-accent/20 text-accent")}
-          >
-            <Sparkles className="h-4 w-4" aria-hidden="true" />
-          </button>
+          <span className="hidden @[21rem]:block">
+            <VoiceTrigger voice={voice} className="h-11 w-11 rounded-lg" />
+          </span>
         )}
         <button
           type="button"

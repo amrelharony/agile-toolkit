@@ -4,7 +4,8 @@
  * strokes don't each need the Pen picked again, and what they draw isn't
  * selected: no handles or bars come up between strokes, and the next one
  * starts on bare board. "Keep tool selected" keeps any tool armed. A mouse
- * with the switch off goes back to Select, as it always did.
+ * with the switch off keeps the Pen and the Highlighter, and goes back to
+ * Select after anything else.
  *
  * The tool is persisted and synced, so a compact board opens on Select,
  * and a tool synced in from another device doesn't arm a phone's board.
@@ -157,16 +158,15 @@ describe("an armed Pen on a compact board", () => {
     expect(useCanvasStore.getState().selection).toEqual([]);
   });
 
-  it("still selects what a mouse presses with a one-shot Pen, as before", () => {
+  it("draws a mouse's next stroke over the first too, from a press on it", () => {
     render(<WhiteboardCanvas boardId={BOARD} />);
     act(() => useCanvasStore.getState().setTool("freehand"));
-    stroke("touch", 100, 100);
+    stroke("mouse", 100, 100);
     const [first] = strokes();
     const firstEl = document.querySelector(`[data-canvas-object-id="${first.id}"]`)!;
-    fireEvent(firstEl, pointerAt("pointerdown", "mouse", 120, 110));
-    fireEvent(board(), pointerAt("pointerup", "mouse", 120, 110));
-    expect(strokes()).toHaveLength(1);
-    expect(useCanvasStore.getState().selection).toEqual([first.id]);
+    stroke("mouse", 120, 110, firstEl);
+    expect(strokes()).toHaveLength(2);
+    expect(useCanvasStore.getState().selection).toEqual([]);
   });
 
   it("draws in the Pen's own colour and width", () => {
@@ -177,13 +177,27 @@ describe("an armed Pen on a compact board", () => {
     expect(strokes()[0]).toMatchObject({ stroke: "#f87171", strokeWidth: 5 });
   });
 
-  it("goes back to Select after a mouse stroke, which it selects, as before", () => {
+  it("stays on for a mouse, its strokes unselected, until Esc or V", () => {
     render(<WhiteboardCanvas boardId={BOARD} />);
-    act(() => useCanvasStore.getState().setTool("freehand"));
+    for (const key of ["Escape", "v"]) {
+      useWorkspaceStore.setState({ whiteboardObjects: [] });
+      act(() => useCanvasStore.getState().setTool("freehand"));
+      stroke("mouse", 100, 100);
+      stroke("mouse", 100, 300);
+      expect(strokes()).toHaveLength(2);
+      expect(useCanvasStore.getState()).toMatchObject({ tool: "freehand", selection: [] });
+      act(() => board().focus());
+      fireEvent.keyDown(board(), { key });
+      expect(useCanvasStore.getState().tool).toBe("select");
+    }
+  });
+
+  it("goes back to Select after a mouse's line, which it selects, as before", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.getState().setTool("line"));
     stroke("mouse", 100, 100);
-    expect(strokes()).toHaveLength(1);
-    expect(useCanvasStore.getState().tool).toBe("select");
-    expect(useCanvasStore.getState().selection).toEqual([strokes()[0].id]);
+    const [line] = useWorkspaceStore.getState().whiteboardObjects ?? [];
+    expect(useCanvasStore.getState()).toMatchObject({ tool: "select", selection: [line.id] });
   });
 
   it("keeps any tool with Keep tool selected, leaving what it made unselected", () => {
@@ -282,12 +296,12 @@ describe("the Eraser and the Laser, saved and synced", () => {
 });
 
 describe("toolStaysArmed", () => {
-  it("keeps the drawing tools on touch and pen, and nothing for a mouse", () => {
+  it("keeps the drawing tools on touch and pen, and a mouse's Pen and Highlighter", () => {
     for (const tool of ["freehand", "line", "arrow", "connector"] as const) {
       expect(toolStaysArmed({ tool, pointerType: "touch" }, false)).toBe(true);
       expect(toolStaysArmed({ tool, pointerType: "pen" }, false)).toBe(true);
-      expect(toolStaysArmed({ tool, pointerType: "mouse" }, false)).toBe(false);
-      expect(toolStaysArmed({ tool }, false)).toBe(false);
+      expect(toolStaysArmed({ tool, pointerType: "mouse" }, false)).toBe(tool === "freehand");
+      expect(toolStaysArmed({ tool }, false)).toBe(tool === "freehand");
     }
     for (const tool of ["sticky", "rect", "text", "comment"] as const) {
       expect(toolStaysArmed({ tool, pointerType: "touch" }, false)).toBe(false);

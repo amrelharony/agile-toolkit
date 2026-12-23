@@ -16,6 +16,7 @@ import {
   Vote,
   type LucideIcon,
 } from "lucide-react";
+import { STAMPS } from "@/lib/whiteboard/stamps";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -25,7 +26,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { REACTION_EMOJI } from "../hooks/use-cursor-chat-and-reactions";
 import { useBoardPortal } from "./board-portal-host";
 import { BOARD_Z } from "../lib/layers";
 
@@ -71,9 +71,6 @@ export function boardMenuItems(role: BoardRole): BoardMenuItemId[][] {
     ["fit"],
   ];
 }
-
-/** What a screen reader calls each quick reaction (REACTION_EMOJI order). */
-export const REACTION_NAMES = ["thumbs up", "heart", "laughing", "party", "thinking", "eyes"];
 
 /**
  * Where the menu may not go: the board's chrome along its edges (the
@@ -239,7 +236,7 @@ interface BoardContextMenuProps {
   /**
    * Opens the board's session timer (session-timer-sheet): a row for it,
    * before the keyboard shortcuts, for the board's facilitators. A guest
-   * co-facilitator has no board toolbar or Board menu: this is their way
+   * co-facilitator has no board card or Board menu: this is their way
    * to start one.
    */
   onSessionTimer?: () => void;
@@ -351,10 +348,10 @@ export function BoardContextMenu({
               if (id === "react") {
                 return (
                   <div key={id} role="group" aria-label="React" className="flex">
-                    {REACTION_EMOJI.map((emoji, n) => (
+                    {STAMPS.map(({ emoji, name }) => (
                       <DropdownMenuItem
                         key={emoji}
-                        aria-label={`React ${REACTION_NAMES[n]}`}
+                        aria-label={`React ${name}`}
                         className="flex-1 justify-center px-1 text-base pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                         onSelect={() => actions.react(emoji)}
                       >

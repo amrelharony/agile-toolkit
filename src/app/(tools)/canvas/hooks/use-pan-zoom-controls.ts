@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useRef, type RefObject, type MutableRefObject } from "react";
-import { fitToRects, resetCamera, zoomAt } from "@/lib/whiteboard/canvas-transform";
+import { fitToRects, panBy, resetCamera, zoomAt } from "@/lib/whiteboard/canvas-transform";
 import { controlOwnsKey, isInsideScope } from "@/lib/whiteboard/keyboard";
 import type { Camera, Rect } from "@/lib/geometry/bbox";
 import { fitRectsInto } from "../lib/board-safe-rect";
+import { contentRects } from "../lib/selection-box";
+import { createWheelReader, useWheelMode } from "../lib/wheel-input";
 
 /** Zoom factor of one zoom-in / zoom-out step (buttons and shortcuts). */
 export const ZOOM_STEP = 1.2;
@@ -42,7 +44,7 @@ export function useKeyboardZoomActions(params: {
   camera: Camera;
   setCamera: (cam: Camera) => void;
   size: { w: number; h: number };
-  objectsRef: RefObject<readonly { x: number; y: number; w: number; h: number }[]>;
+  objectsRef: RefObject<readonly (Rect & { type?: string })[]>;
   getSafeRect?: () => Rect;
 }): KeyboardZoomActions {
   const { camera, setCamera, size, objectsRef } = params;
@@ -61,7 +63,7 @@ export function useKeyboardZoomActions(params: {
       resetZoom: () => setCamera(resetCamera()),
       // Same fit as the "Fit to content" buttons (10% margin).
       fitToContent: () => {
-        const rects = (objectsRef.current ?? []).map((o) => ({ x: o.x, y: o.y, w: o.w, h: o.h }));
+        const rects = contentRects(objectsRef.current ?? []);
         const { w, h } = sizeRef.current;
         const safe = safeRef.current?.();
         const cam = safe ? fitRectsInto(rects, safe, 0.1) : fitToRects(rects, w, h, 0.1);
@@ -122,8 +124,27 @@ export function useSpaceHoldPan(
   }, []);
 }
 
+/** A mouse's wheel, per px: about 16% a notch. */
+const WHEEL_ZOOM = 1.0015;
+/** A pinch, per px: its events are a few px each. */
+const PINCH_ZOOM = 1.01;
+/** A pinch's event is never this big; a Ctrl+wheel notch always is. */
+const PINCH_MAX_PX = 50;
+
+/** `delta` in px whatever unit the browser counts in: a line is about 16 px. */
+function wheelPx(delta: number, deltaMode: number): number {
+  if (deltaMode === 1) return delta * 16;
+  if (deltaMode === 2) return delta * window.innerHeight;
+  return delta;
+}
+
 /**
- * Zoom-to-cursor on wheel.
+ * The wheel on the board: a mouse's zooms about the pointer, a trackpad's
+ * two fingers move the board (lib/wheel-input tells them apart, or the
+ * Board menu's Scrolling says which). A pinch, which the browser sends as
+ * a wheel with Ctrl held, zooms with either, as Ctrl or Cmd with the
+ * wheel does. Shift turns the wheel sideways, and so does a wheel that
+ * tilts.
  *
  * R8: React's synthetic wheel listener is PASSIVE in React 17+ so
  * calling `e.preventDefault()` is a no-op and the browser still
@@ -146,10 +167,21 @@ export function useWheelZoom(params: {
 }) {
   const { viewportRef, viewportRectRef, camera, throttledSetCamera, presentationFrameIndex } =
     params;
+  // Where the camera is going: several wheel events come in a frame, and
+  // each moves on from the last, not from the camera last drawn.
+  const nextRef = useRef(camera);
+  useEffect(() => {
+    nextRef.current = camera;
+  }, [camera]);
 
   useEffect(() => {
     const el = viewportRef.current;
     if (!el) return;
+    const deviceOf = createWheelReader();
+    const go = (cam: Camera) => {
+      nextRef.current = cam;
+      throttledSetCamera(cam);
+    };
     const handler = (e: WheelEvent) => {
       if (presentationFrameIndex !== null) return;
       // The property bar scrolls sideways under the wheel (its own
@@ -159,23 +191,35 @@ export function useWheelZoom(params: {
       e.preventDefault();
       const rect = viewportRectRef.current;
       if (!rect) return;
+      // Read first: Firefox gives lines, a mouse's, only to a page that asks.
+      const { deltaMode } = e;
+      const dx = wheelPx(e.deltaX, deltaMode);
+      const dy = wheelPx(e.deltaY, deltaMode);
+      const { mode } = useWheelMode.getState();
+      const seen = deviceOf(e, e.timeStamp);
+      const zooms = e.ctrlKey || e.metaKey;
+      if (!zooms) {
+        if (e.shiftKey) {
+          go(panBy(nextRef.current, -(dx || dy), 0));
+          return;
+        }
+        const across = Math.abs(dx) > Math.abs(dy);
+        if (across || (mode === "auto" ? seen : mode) === "trackpad") {
+          go(panBy(nextRef.current, -dx, -dy));
+          return;
+        }
+      }
       const focal = { x: e.clientX - rect.left, y: e.clientY - rect.top };
-      // Normalise deltaMode: 0=pixel, 1=line (~16px each), 2=page.
-      const pxDelta =
-        e.deltaMode === 1
-          ? e.deltaY * 16
-          : e.deltaMode === 2
-            ? e.deltaY * window.innerHeight
-            : e.deltaY;
+      const base = zooms && Math.abs(dy) < PINCH_MAX_PX ? PINCH_ZOOM : WHEEL_ZOOM;
       // Clamp the per-event zoom factor so a runaway driver (some Linux
       // trackpads emit deltaY > 2000) can't multiply zoom by 20× in one
       // event. Final clamp still happens inside zoomAt via clampZoom.
-      const factor = Math.max(0.2, Math.min(5, Math.pow(1.0015, -pxDelta)));
-      throttledSetCamera(zoomAt(camera, focal, camera.zoom * factor));
+      const factor = Math.max(0.2, Math.min(5, Math.pow(base, -dy)));
+      go(zoomAt(nextRef.current, focal, nextRef.current.zoom * factor));
     };
     el.addEventListener("wheel", handler, { passive: false });
     return () => el.removeEventListener("wheel", handler);
     // viewportRef / viewportRectRef are stable refs; omit from deps.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [camera, throttledSetCamera, presentationFrameIndex]);
+  }, [throttledSetCamera, presentationFrameIndex]);
 }

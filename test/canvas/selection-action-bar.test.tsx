@@ -20,6 +20,7 @@ import {
 } from "@testing-library/react";
 import {
   cardFixture,
+  embedFixture,
   frameFixture,
   imageFixture,
   mindMapNodeFixture,
@@ -46,7 +47,7 @@ import {
   canEditSelection,
   selectionBarSlots,
 } from "@/app/(tools)/canvas/components/selection-action-bar";
-import { dockPlacement } from "@/app/(tools)/canvas/lib/thumb-dock-layout";
+import { DOCK_EDGE_REM } from "@/app/(tools)/canvas/lib/thumb-dock-layout";
 import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-host";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import { useOpenCanvasActions } from "@/app/(tools)/canvas/hooks/use-canvas-shortcuts";
@@ -55,7 +56,6 @@ import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { ROVING_TOOLBAR_ATTR } from "@/lib/whiteboard/keyboard";
 import { FORCE_COMPACT_ATTR, FORCE_COMPACT_STORAGE_KEY } from "@/lib/layout/breakpoints";
-import type { AmrSide } from "@/components/agent/mascot/amr-geometry";
 
 const BOARD = "board-bar";
 const s1 = stickyFixture({ id: "s1", boardId: BOARD, x: 100, y: 100 });
@@ -105,16 +105,16 @@ afterEach(() => {
 });
 
 /** The page's compact bottom row, as canvas-client lays it out. */
-function Row({ role, side }: { role: "editor" | "commenter" | "viewer"; side: AmrSide | null }) {
+function Row({ role }: { role: "editor" | "commenter" | "viewer" }) {
   const styleOpen = useBoardChromeStore((s) => s.sheet === "style");
   return (
-    <BoardBottomRow side={side} hidden={styleOpen}>
+    <BoardBottomRow hidden={styleOpen}>
       <BottomRowBar role={role} />
     </BoardBottomRow>
   );
 }
 
-function renderBoard(role: "editor" | "commenter" | "viewer" = "editor", side: AmrSide = "right") {
+function renderBoard(role: "editor" | "commenter" | "viewer" = "editor") {
   return render(
     <BoardPortalHost>
       <div data-testid="stage">
@@ -123,7 +123,7 @@ function renderBoard(role: "editor" | "commenter" | "viewer" = "editor", side: A
           readOnly={role !== "editor"}
           canComment={role === "commenter"}
         />
-        <Row role={role} side={side} />
+        <Row role={role} />
       </div>
     </BoardPortalHost>
   );
@@ -132,6 +132,7 @@ function renderBoard(role: "editor" | "commenter" | "viewer" = "editor", side: A
 const select = (...ids: string[]) => act(() => useCanvasStore.getState().setSelection(ids));
 const bar = () => screen.getByRole("toolbar", { name: "Selection" });
 const queryBar = () => screen.queryByRole("toolbar", { name: "Selection" });
+const barRow = () => bar().closest<HTMLElement>("[data-board-dock-row]")!;
 const dock = () => screen.queryByRole("toolbar", { name: "Board tools" });
 const slotNames = () =>
   within(bar())
@@ -158,22 +159,13 @@ describe("selectionBarSlots", () => {
 });
 
 describe("which of the bar's slots fit", () => {
-  const phone = (width: number, height: number) => ({
-    width,
-    height,
-    compact: true,
-    corner: "bottomRight" as const,
-    mounted: true,
-  });
-  /** The row's width at `w` x `h` and a `remPx` root, rem. */
-  const rowRem = (w: number, h: number, remPx = 16) =>
-    dockPlacement(w, remPx, phone(w, h)).containerPx / remPx;
-  /** The slots that can go, showing in the row at `w` x `h` and a `remPx` root. */
-  const shown = (w: number, h: number, remPx = 16) => {
-    const rem = rowRem(w, h, remPx);
+  /** The slots that can go, showing in the row of a board `w` px wide at a `remPx` root. */
+  const shown = (w: number, remPx = 16) => {
+    const rem = w / remPx - 2 * DOCK_EDGE_REM;
     return {
       edit: rem >= SELECTION_SHOW_FROM.edit,
       middle: rem >= SELECTION_SHOW_FROM.middle,
+      middleNoEdit: rem >= SELECTION_SHOW_FROM.middleNoEdit,
     };
   };
 
@@ -189,30 +181,12 @@ describe("which of the bar's slots fit", () => {
     );
   });
 
-  it("keeps several objects' Duplicate beside Amr at 360 and 375 px, with no Edit to make room for", () => {
-    for (const [w, h] of [
-      [360, 640],
-      [375, 667],
-      [390, 844],
-    ]) {
-      expect(rowRem(w, h)).toBeGreaterThanOrEqual(SELECTION_SHOW_FROM.middleNoEdit);
-    }
-    // At 200% text, the row over Amr's spot: Style, More and Delete.
-    expect(rowRem(390, 800, 32)).toBeLessThan(SELECTION_SHOW_FROM.middleNoEdit);
-  });
-
-  it("keeps Edit beside Amr at 360 and 375 px, and all five from 390", () => {
-    // 360: 232 px; 375: 247 px; 390: 262 px of row.
-    expect(shown(360, 640)).toEqual({ edit: true, middle: false });
-    expect(shown(375, 667)).toEqual({ edit: true, middle: false });
-    expect(shown(390, 844)).toEqual({ edit: true, middle: true });
-  });
-
-  it("keeps Style, More and Delete at 200% text, the row over Amr's spot", () => {
-    // The full width less the edges: 358 px at 390 is 11.2rem, short of
-    // Edit's 12.25 (the three left take 9.375).
-    for (const w of [360, 375, 390]) {
-      expect(shown(w, 800, 32)).toEqual({ edit: false, middle: false });
+  it("keeps all five on any phone, and Style, More and Delete at 200% text", () => {
+    for (const w of [320, 360, 375, 390]) {
+      expect(shown(w)).toEqual({ edit: true, middle: true, middleNoEdit: true });
+      // 358 px at 390 is 11.2rem, short of Edit's 12.25 (the three left
+      // take 9.375).
+      expect(shown(w, 32)).toEqual({ edit: false, middle: false, middleNoEdit: false });
     }
   });
 
@@ -220,7 +194,7 @@ describe("which of the bar's slots fit", () => {
     render(
       <BoardPortalHost>
         <WhiteboardCanvas boardId={BOARD} />
-        <Row role="editor" side="right" />
+        <Row role="editor" />
       </BoardPortalHost>
     );
     select("s1");
@@ -243,7 +217,7 @@ describe("the selection bar on a compact board", () => {
     expect(dock()).toBeNull();
     const b = bar();
     // The dock's place in the row, as a roving toolbar, its room counted.
-    expect(b.parentElement).toHaveAttribute("data-board-dock-row");
+    expect(barRow()).toContainElement(b);
     expect(b).toHaveAttribute(ROVING_TOOLBAR_ATTR);
     expect(b).toHaveAttribute("data-board-chrome", "bottom");
     expect(slotNames()).toEqual(["Style", "Edit", "Duplicate", "More", "Delete"]);
@@ -256,21 +230,24 @@ describe("the selection bar on a compact board", () => {
     }
     // Delete is set apart, in the danger colour.
     expect(within(b).getByRole("button", { name: "Delete" })).toHaveClass("ml-1", "text-danger");
-    // The status slot says what's selected, with the way out.
-    expect(screen.getByTestId("board-status-slot")).toHaveTextContent("1 selected");
+    // It stands for the one selected: no line over it says so again.
+    expect(screen.queryByTestId("board-status-slot")).toBeNull();
     select();
     expect(queryBar()).toBeNull();
     expect(dock()).not.toBeNull();
   });
 
-  it("stays clear of Amr as the dock does, mirrored when he's bottom-left", () => {
-    renderBoard("editor", "left");
+  it("has a note's colours over it, a tap each, and none over a shape", () => {
+    renderBoard();
     select("s1");
-    const row = bar().parentElement!;
-    expect(row).toHaveAttribute("data-amr-side", "left");
-    expect(row).toHaveClass("flex-row-reverse");
-    expect(row.style.left).toBe("var(--board-row-left, 0.5rem)");
-    expect(row.style.right).toBe("var(--board-row-right, 0.5rem)");
+    const strip = within(barRow()).getByTestId("selection-strip");
+    fireEvent.click(within(strip).getByRole("button", { name: "Sticky colour Pink" }));
+    const now = useWorkspaceStore.getState().whiteboardObjects!.find((o) => o.id === "s1");
+    expect(now).toMatchObject({ color: "#fbcfe8" });
+    // It stays selected, to try another.
+    expect(useCanvasStore.getState().selection).toEqual(["s1"]);
+    select("r1");
+    expect(screen.queryByTestId("selection-strip")).toBeNull();
   });
 
   it("drops Edit, then Duplicate, as the row narrows, as the dock drops its slots", () => {
@@ -328,9 +305,18 @@ describe("the selection bar on a compact board", () => {
     expect(ids().length).toBe(before + 2);
   });
 
-  it("disables Edit for an object with no text, and opens the editor for one with text", () => {
+  it("crops a picture where Edit goes, disables Edit for an object with no text, and opens the editor for one with text", () => {
+    const video = embedFixture({ id: "e1", boardId: BOARD, x: 100, y: 700 });
+    useWorkspaceStore.setState((s) => ({
+      whiteboardObjects: [...(s.whiteboardObjects ?? []), video],
+    }));
     renderBoard();
     select("img");
+    expect(within(bar()).queryByRole("button", { name: "Edit" })).toBeNull();
+    fireEvent.click(within(bar()).getByRole("button", { name: "Crop" }));
+    expect(screen.getByRole("group", { name: /^Crop the picture/ })).toBeInTheDocument();
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    select("e1");
     expect(within(bar()).getByRole("button", { name: "Edit" })).toBeDisabled();
     select("s1");
     fireEvent.click(within(bar()).getByRole("button", { name: "Edit" }));
@@ -347,11 +333,11 @@ describe("the selection bar on a compact board", () => {
     expect(useBoardChromeStore.getState().sheet).toBe("style");
     // The peek takes the row's place, marked so its room is measured
     // again as it comes back.
-    expect(bar().parentElement).toHaveClass("hidden");
-    expect(bar().parentElement).not.toHaveClass("flex");
-    expect(bar().parentElement).toHaveAttribute(DOCK_ROW_HIDDEN_ATTR);
+    expect(barRow()).toHaveClass("hidden");
+    expect(barRow()).not.toHaveClass("flex");
+    expect(barRow()).toHaveAttribute(DOCK_ROW_HIDDEN_ATTR);
     act(() => useBoardChromeStore.getState().closeSheet());
-    expect(bar().parentElement).not.toHaveAttribute(DOCK_ROW_HIDDEN_ATTR);
+    expect(barRow()).not.toHaveAttribute(DOCK_ROW_HIDDEN_ATTR);
     fireEvent.click(within(bar()).getByRole("button", { name: "More" }));
     expect(useBoardChromeStore.getState().sheet).toBe("more");
     expect(screen.getByRole("dialog", { name: "More actions" })).toBeInTheDocument();
@@ -548,12 +534,12 @@ describe("the More sheet", () => {
   const find = (id: string) =>
     (useWorkspaceStore.getState().whiteboardObjects ?? []).find((o) => o.id === id);
 
-  it("groups one object's actions, Duplicate among them, with the two switches", () => {
+  it("groups one object's actions, Duplicate among them, with Keep proportions", () => {
     renderBoard();
     select("s1");
     openMore();
     expect(screen.getByRole("dialog", { name: "More actions" })).toBeInTheDocument();
-    expect(groups()).toEqual(["Arrange", "Clipboard", "View", "Send", "AI"]);
+    expect(groups()).toEqual(["Stamp", "Select", "Arrange", "Clipboard", "View", "Send", "AI"]);
     expect(tile("Duplicate")).toBeInTheDocument();
     expect(tile("Cut")).toBeInTheDocument();
     // One step forward or back, as well as all the way.
@@ -571,7 +557,19 @@ describe("the More sheet", () => {
       "aria-checked",
       "false"
     );
-    expect(within(sheet()).getByRole("switch", { name: /Select more/ })).toBeInTheDocument();
+    // Near the top: what's selected is what the rest of it acts on.
+    expect(tile("Select more")).toHaveAttribute("aria-pressed", "false");
+    expect(tile("Select all")).toBeInTheDocument();
+  });
+
+  it("puts a stamp on the object, and shows it on the next time", () => {
+    renderBoard();
+    select("s1");
+    openMore();
+    fireEvent.click(tile("Stamp heart"));
+    expect(Object.values(find("s1")!.stamps ?? {}).map((s) => s.e)).toEqual([["❤️"]]);
+    openMore();
+    expect(tile("Stamp heart")).toHaveAttribute("aria-pressed", "true");
   });
 
   it("aligns two objects or more, and spaces three, closing as it runs", () => {
@@ -579,7 +577,17 @@ describe("the More sheet", () => {
     select("s1", "img");
     openMore();
     expect(screen.getByRole("dialog", { name: "More actions, 2 selected" })).toBeInTheDocument();
-    expect(groups()).toEqual(["Arrange", "Clipboard", "View", "Group", "Align", "Send", "AI"]);
+    expect(groups()).toEqual([
+      "Stamp",
+      "Select",
+      "Arrange",
+      "Clipboard",
+      "View",
+      "Group",
+      "Align",
+      "Send",
+      "AI",
+    ]);
     fireEvent.click(tile("Align top"));
     expect(find("img")).toMatchObject({ y: 100 });
     expect(useBoardChromeStore.getState().sheet).toBeNull();
@@ -696,17 +704,26 @@ describe("the More sheet", () => {
     expect(tile("Delete with contents")).toBeDisabled();
   });
 
-  it("switches Keep proportions and Select more, staying open", () => {
+  it("switches Keep proportions, staying open", () => {
     renderBoard();
     select("s1");
     openMore();
     fireEvent.click(within(sheet()).getByRole("switch", { name: /Keep proportions/ }));
-    fireEvent.click(within(sheet()).getByRole("switch", { name: /Select more/ }));
-    expect(useBoardChromeStore.getState()).toMatchObject({
-      keepProportions: true,
-      selectMore: true,
-      sheet: "more",
-    });
+    expect(useBoardChromeStore.getState()).toMatchObject({ keepProportions: true, sheet: "more" });
+  });
+
+  it("goes back to the board to select more, or all of it", () => {
+    renderBoard();
+    select("s1");
+    openMore();
+    fireEvent.click(tile("Select more"));
+    expect(useBoardChromeStore.getState()).toMatchObject({ selectMore: true, sheet: null });
+    expect(useCanvasStore.getState().selection).toEqual(["s1"]);
+    openMore();
+    expect(tile("Select more")).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(tile("Select all"));
+    expect(useCanvasStore.getState().selection).toHaveLength(ids().length);
+    expect(useBoardChromeStore.getState().sheet).toBeNull();
   });
 
   it("shows Keep proportions on for a photo on a touch screen, until it's switched off", () => {
@@ -767,7 +784,7 @@ describe("the More sheet", () => {
     render(
       <BoardPortalHost>
         <WhiteboardCanvas boardId={BOARD} isGuest />
-        <Row role="editor" side="right" />
+        <Row role="editor" />
       </BoardPortalHost>
     );
     select("s1");

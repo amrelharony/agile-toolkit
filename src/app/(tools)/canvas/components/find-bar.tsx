@@ -19,7 +19,7 @@
  *
  * It stays open beside the board's sheets, and keeps clear of one that
  * stands beside the board (findBarPlace). On wider screens it sits on the
- * right under the board toolbar and the tag row (the presence chips have
+ * right under the top bars and the tag row (the presence chips have
  * the top-right corner); on a compact board it takes the top bar's place
  * across the stage, the top bar stepping aside while it's open.
  */
@@ -31,7 +31,6 @@ import { searchObjects, type SearchHit } from "@/lib/whiteboard/search";
 import { fitToRects } from "@/lib/whiteboard/canvas-transform";
 import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
 import type { Camera } from "@/lib/geometry/bbox";
-import { useMascotStore } from "@/lib/agent/mascot/store";
 import { useCompactBoard } from "@/hooks/use-compact-board";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { useBoardViewApi } from "../hooks/use-canvas-shortcuts";
@@ -93,7 +92,7 @@ export function findBarPlace(stage: Box, sheets: readonly Box[]): FindBarPlace {
 }
 
 /**
- * How far the stage's top chrome (the board toolbar, the tag row, the
+ * How far the stage's top chrome (the top bars, the tag row, the
  * role badge: BOARD_CHROME_ATTR "top") reaches down into `stage`, px, not
  * counting `self`. 0 with none.
  */
@@ -113,8 +112,7 @@ export function topChromeBottom(stage: HTMLElement, self: Element | null): numbe
 
 /**
  * findBarPlace for the bar in `barRef`, kept current as a sheet opens or
- * closes (the board's one sheet), moves (a landscape phone's side sheet
- * goes to the side away from Amr) or changes size, and as the stage does.
+ * closes (the board's one sheet) or changes size, and as the stage does.
  * With it, the bar's top: under the stage's top chrome (null until that
  * is measured, when its classes place it under the toolbar).
  */
@@ -123,7 +121,6 @@ function useFindBarPlace(barRef: RefObject<HTMLElement | null>): {
   top: number | null;
 } {
   const sheet = useBoardChromeStore((s) => s.sheet);
-  const amrCorner = useMascotStore((s) => s.corner);
   const [place, setPlace] = useState<FindBarPlace>(FIND_BAR_HOME);
   const [top, setTop] = useState<number | null>(null);
   // Before paint, so the bar doesn't show under a sheet for a frame.
@@ -173,7 +170,7 @@ function useFindBarPlace(barRef: RefObject<HTMLElement | null>): {
         el.removeEventListener("transitionend", settle);
       }
     };
-  }, [barRef, sheet, amrCorner]);
+  }, [barRef, sheet]);
   return { place, top };
 }
 
@@ -327,10 +324,10 @@ function FindBarImpl({ objects, viewportSize, onPanToRect, onSelect, onClose }: 
       role="search"
       aria-label="Find on board"
       data-find-bar=""
-      // Under the board toolbar (66 px tall on touch) until the chrome is
+      // Under the top bars (66 px down on touch) until the chrome is
       // measured; across the top, where the top bar was, on a compact
       // board (`!`: over the measured inline place).
-      className={`absolute top-14 pointer-coarse:top-[4.5rem] right-3 ${BOARD_Z.findBar} flex flex-col bg-surface/95 border border-border rounded-lg shadow-xl backdrop-blur-sm w-[min(20rem,calc(100vw-1.5rem))] compact-board:!top-2 compact-board:!left-2 compact-board:!right-2 compact-board:!w-auto compact-board:!max-w-none`}
+      className={`absolute top-[4.125rem] pointer-coarse:top-[4.625rem] right-3 ${BOARD_Z.findBar} flex flex-col bg-surface/95 border border-border rounded-lg shadow-xl backdrop-blur-sm w-[min(20rem,calc(100vw-1.5rem))] compact-board:!top-2 compact-board:!left-2 compact-board:!right-2 compact-board:!w-auto compact-board:!max-w-none`}
       // Under the top chrome, and beside a sheet that stands beside the
       // board (findBarPlace).
       style={{
