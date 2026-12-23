@@ -558,7 +558,7 @@ function BurnupSprint({
         />
       </ChartCard>
 
-      <BurnAdvanced burn={burn} pick="done" trend />
+      <BurnAdvanced burn={burn} pick="done" />
 
       {burn.source === "stories" ? (
         <SectionCard title="Daily data" icon={TrendingUp} titleSize="lg" headerClassName="pb-4">

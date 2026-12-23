@@ -1,0 +1,105 @@
+/**
+ * The Accessibility Audit Tracker's numbers, shared by the page and
+ * tool.a11y_tracker.list_state: which WCAG levels the open issues miss, how
+ * long a fix takes counting the ones still open, and which way the pile goes
+ * (lib/analytics/backlog).
+ */
+
+import * as backlog from "@/lib/analytics/backlog";
+import { recentFlowText, type FixTime, type RecentFlow } from "@/lib/analytics/backlog";
+import { MIN_SAMPLE, enoughData } from "@/lib/analytics/min-sample";
+import { plural } from "@/lib/charts/chart-text";
+import type { A11yIssue, A11ySeverity } from "@/lib/stores/workspace-types";
+import { findCriterion, type WcagLevel } from "./wcag";
+
+export const A11Y_SEVERITIES = ["critical", "serious", "moderate", "minor"] as const;
+
+const RANK: Record<A11ySeverity, number> = { critical: 4, serious: 3, moderate: 2, minor: 1 };
+const LEVEL_RANK: Record<WcagLevel, number> = { A: 3, AA: 2, AAA: 1 };
+
+export const isOpen = (i: Pick<A11yIssue, "status">): boolean => i.status !== "resolved";
+
+export interface A11ySummary {
+  open: number;
+  /** Distinct criteria with an open issue, by level. */
+  failing: Record<WcagLevel, string[]>;
+  /** Open issues whose criterion isn't one of WCAG 2.2's. */
+  noLevel: number;
+  fixTime: FixTime;
+  recent: RecentFlow;
+}
+
+const byNumber = (a: string, b: string) => a.localeCompare(b, "en", { numeric: true });
+
+export function a11ySummary(issues: readonly A11yIssue[], today: string): A11ySummary {
+  const open = issues.filter(isOpen);
+  const failing: Record<WcagLevel, Set<string>> = { A: new Set(), AA: new Set(), AAA: new Set() };
+  let noLevel = 0;
+  for (const i of open) {
+    const c = findCriterion(i.wcagCriterion);
+    if (c) failing[c.level].add(c.id);
+    else noLevel++;
+  }
+  return {
+    open: open.length,
+    failing: {
+      A: Array.from(failing.A).sort(byNumber),
+      AA: Array.from(failing.AA).sort(byNumber),
+      AAA: Array.from(failing.AAA).sort(byNumber),
+    },
+    noLevel,
+    fixTime: backlog.fixTime(issues, today),
+    recent: backlog.recentFlow(issues, today),
+  };
+}
+
+export const openByDay = (issues: readonly A11yIssue[], today: string) =>
+  backlog.openOverTime(issues, today, A11Y_SEVERITIES);
+
+/** Fix first: open, then severity, then level (A before AA), then the longest open. */
+export function byUrgency(today: string): (a: A11yIssue, b: A11yIssue) => number {
+  const key = (i: A11yIssue) => {
+    const level = findCriterion(i.wcagCriterion)?.level;
+    return [
+      isOpen(i) ? 1 : 0,
+      RANK[i.severity] ?? 0,
+      level ? LEVEL_RANK[level] : 0,
+      backlog.ageDays(i, today),
+    ];
+  };
+  return (a, b) => {
+    const x = key(a);
+    const y = key(b);
+    for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return y[i] - x[i];
+    return 0;
+  };
+}
+
+/** Where the log stands against Level AA, then which way the pile is going. */
+export function a11yVerdict(s: A11ySummary): string {
+  const a = s.failing.A.length;
+  const aa = s.failing.AA.length;
+  const level =
+    a + aa > 0
+      ? `Not at WCAG 2.2 Level AA: ${plural(a + aa, "criterion has", "criteria have")} an open issue (${a} at A, ${aa} at AA). AA needs every one of them met, whatever the severity.`
+      : "No open issue at Level A or AA. That covers what was checked, so it isn't a pass on its own.";
+  return `${level} ${recentFlowText(s.recent)}`.trimEnd();
+}
+
+export function a11yFixTimeText({ read, medianDays }: FixTime): string {
+  if (medianDays !== null) {
+    return medianDays === 0
+      ? "Half are fixed on the day they're found, counting the ones still open."
+      : `Half are fixed within ${plural(medianDays, "day")}, counting the ones still open.`;
+  }
+  return enoughData(read, "distribution")
+    ? "Fewer than half are fixed so far, so there is no typical fix time yet."
+    : `Log ${plural(MIN_SAMPLE.distribution - read, "more issue")} to see a typical fix time.`;
+}
+
+/** What an issue is called in a toast and in its row's Edit button. */
+export function issueLabel(i: Pick<A11yIssue, "component" | "wcagCriterion">): string {
+  const name = Array.from(i.component);
+  const short = name.length > 40 ? `${name.slice(0, 39).join("").trimEnd()}…` : i.component;
+  return `${short}, WCAG ${i.wcagCriterion}`;
+}

@@ -32,8 +32,7 @@ export function MannKendallChip({
   if (!result.significant || result.trend === "none") {
     return (
       <span className="inline-flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-xs text-sub">
-        {label}: no confirmed trend (p = {result.pValue.toFixed(2)}
-        {series.length < 10 ? "; the test confirms one from 10 points" : ""})
+        {label}: no confirmed trend (p = {result.pValue.toFixed(2)})
       </span>
     );
   }

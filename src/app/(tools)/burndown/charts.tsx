@@ -500,27 +500,17 @@ interface ForecastChartProps {
   data: ForecastChartRow[];
   /** "Points left" or "Points done". */
   name: string;
-  /** Where CUSUM saw the pace shift. */
-  shifts: Array<{ day: number; direction: "up" | "down" }>;
   offDays?: OffDaySpan[];
   todayDay: number | null;
   height?: number;
 }
 
 /**
- * Holt's forecast from the working-day samples, with its 80% range as a
- * band, and the days CUSUM saw the pace shift. Shown only in the advanced
- * section, once there are enough working days for it. It sizes itself
+ * Where the pace of the working-day samples leads, with its 80% range as a
+ * band. Shown only in the advanced section, once there are enough working days for it. It sizes itself
  * (ChartFigure has no container of its own).
  */
-export function ForecastChart({
-  data,
-  name,
-  shifts,
-  offDays,
-  todayDay,
-  height = 240,
-}: ForecastChartProps) {
+export function ForecastChart({ data, name, offDays, todayDay, height = 240 }: ForecastChartProps) {
   return (
     <ResponsiveContainer width="100%" height={height}>
       {/* ChartFigure hides the plot behind its summary and table, so the SVG
@@ -537,20 +527,6 @@ export function ForecastChart({
         <Tooltip content={<PointsTooltip />} />
         <Legend wrapperStyle={chartTheme.legendStyle} iconType="line" />
         {todayLine(todayDay, colors.magenta)}
-        {shifts.map((s) => (
-          <ReferenceLine
-            key={`shift-${s.day}-${s.direction}`}
-            x={s.day}
-            stroke={colors.purple}
-            strokeDasharray="3 3"
-            label={{
-              value: s.direction === "up" ? "Shift up" : "Shift down",
-              position: "top",
-              fill: colors.purple,
-              fontSize: 12,
-            }}
-          />
-        ))}
         <Area
           dataKey="band"
           name="80% range"
