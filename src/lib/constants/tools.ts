@@ -2136,7 +2136,8 @@ export const tools: ToolDefinition[] = [
     shelf: "more",
     code: "AI10",
     name: "AI Red-Team Session Log",
-    description: "Adversarial-prompt session log: attack vector, success rate and resolution",
+    description:
+      "Adversarial-prompt session log: attack vectors, which still work, are fixed or were stopped",
     category: "AI / LLM Product Management",
     path: "/ai-red-team",
     icon: ScanSearch,

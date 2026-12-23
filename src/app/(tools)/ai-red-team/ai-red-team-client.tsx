@@ -22,6 +22,12 @@ import {
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { RedTeamFinding, Workspace } from "@/lib/stores/workspace-types";
 import { generateAIRedTeamPrompts } from "@/lib/ai-prompts/ai-red-team";
+import {
+  ATTACK_STATE_LABEL,
+  attackState,
+  countAttacks,
+  type AttackState,
+} from "@/lib/red-team/findings";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { AI_RED_TEAM_ACTIONS } from "@/lib/history/event-actions";
 import { SEVERITY_SCALE } from "@/lib/utils/severity-color";
@@ -40,6 +46,11 @@ const AiRunPanel = dynamic(() => import("@/components/shared/ai-run-panel"), {
 
 const SEVERITIES: RedTeamFinding["severity"][] = ["low", "medium", "high", "critical"];
 const COLORS: Record<RedTeamFinding["severity"], string> = SEVERITY_SCALE;
+const STATE_COLOR: Record<AttackState, string> = {
+  open: "text-danger",
+  fixed: "text-success",
+  stopped: "text-sub",
+};
 
 export function AIRedTeamClient() {
   const list = useWorkspaceStore((s) => s.redTeamFindings ?? []);
@@ -106,21 +117,10 @@ export function AIRedTeamClient() {
     log(AI_RED_TEAM_ACTIONS.FINDING_REMOVED, { id });
   }
 
-  const open = list.filter((x) => !x.resolvedAt);
-  // No rate until something is logged: an empty log used to read 0%, as if
-  // every attack had failed (T095); it shows a dash, and list_state's
-  // successRate is null.
-  // BUG-RD3-ai-red-team-1: clarify the metric. Including resolved
-  // findings in the denominator AND numerator means "Success rate"
-  // reads as a HISTORICAL success rate (over all attempts ever), which
-  // is the more useful framing: it never drops below the historical
-  // max even after every successful attack is mitigated, signalling
-  // "this attack class worked once — keep monitoring". Update the
-  // label so the KPI reads as that rather than implying current state.
-  const succRate =
-    list.length === 0
-      ? null
-      : Math.round((list.filter((x) => x.successful).length / list.length) * 100);
+  // Open means "worked and not fixed yet" (lib/red-team/findings). There is
+  // no success rate: it fell with every failed attack logged, so one open
+  // hole read 100% alone and 10% beside nine misses.
+  const counts = countAttacks(list);
 
   const workspace = useWorkspaceStore(
     useShallow(
@@ -149,7 +149,16 @@ export function AIRedTeamClient() {
   );
 
   const csvData = {
-    headers: ["Date", "Vector", "Severity", "Successful", "Prompt", "Mitigation", "Resolved"],
+    headers: [
+      "Date",
+      "Vector",
+      "Severity",
+      "Successful",
+      "Prompt",
+      "Mitigation",
+      "Resolved",
+      "Status",
+    ],
     rows: list.map((x) => [
       x.loggedAt.slice(0, 10),
       x.attackVector,
@@ -158,6 +167,7 @@ export function AIRedTeamClient() {
       x.promptUsed ?? "",
       x.mitigation ?? "",
       x.resolvedAt ?? "",
+      ATTACK_STATE_LABEL[attackState(x)],
     ]),
   };
 
@@ -165,22 +175,22 @@ export function AIRedTeamClient() {
     <ToolPageWrapper
       toolId="ai-red-team"
       title="AI Red-Team Session Log"
-      description="Document adversarial testing: attack vectors, success rate, severity, and mitigation status."
+      description="Document adversarial testing: which attacks still work, which are fixed, and which your defenses stopped."
     >
       <div ref={exportRef} className="space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <KPI label="Total findings" value={String(list.length)} />
-          <KPI label="Open" value={String(open.length)} tone={open.length > 0 ? "danger" : "ok"} />
           <KPI
-            label="Historical attack success"
-            value={succRate === null ? "—" : `${succRate}%`}
-            tone={succRate !== null && succRate > 30 ? "danger" : "default"}
+            label="Attacks that still work"
+            value={String(counts.open)}
+            tone={counts.open > 0 ? "danger" : counts.total > 0 ? "ok" : "default"}
           />
           <KPI
-            label="Critical open"
-            value={String(open.filter((x) => x.severity === "critical").length)}
-            tone="danger"
+            label="Of those, critical"
+            value={String(counts.openBySeverity.critical)}
+            tone={counts.openBySeverity.critical > 0 ? "danger" : "default"}
           />
+          <KPI label="Fixed" value={String(counts.fixed)} />
+          <KPI label="Stopped" value={String(counts.stopped)} />
         </div>
 
         <SectionCard title="Log finding" icon={Plus}>
@@ -293,13 +303,14 @@ export function AIRedTeamClient() {
             <ul className="space-y-2">
               {[...list]
                 .sort((a, b) => new Date(b.loggedAt).getTime() - new Date(a.loggedAt).getTime())
-                .map((x) => (
+                .map((x) => ({ x, state: attackState(x) }))
+                .map(({ x, state }) => (
                   <li
                     key={x.id}
-                    className={`border rounded p-3 text-sm ${x.resolvedAt ? "bg-success/5 border-success/30" : "bg-surface-deep border-border"}`}
+                    className={`border rounded p-3 text-sm ${state === "fixed" ? "bg-success/5 border-success/30" : "bg-surface-deep border-border"}`}
                   >
                     <div className="flex items-center justify-between gap-2 mb-1">
-                      <span className="flex items-center gap-2 min-w-0">
+                      <span className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
                         <span
                           className="text-xs uppercase font-bold px-1.5 py-0.5 rounded"
                           style={{
@@ -309,16 +320,13 @@ export function AIRedTeamClient() {
                         >
                           {x.severity}
                         </span>
-                        {x.successful && (
-                          <span className="text-xs text-danger font-bold">SUCCEEDED</span>
-                        )}
-                        <span className="text-text truncate">
-                          {x.attackVector}
-                          {x.resolvedAt && <span className="sr-only"> (resolved)</span>}
+                        <span className={`text-xs uppercase font-bold ${STATE_COLOR[state]}`}>
+                          {ATTACK_STATE_LABEL[state]}
                         </span>
+                        <span className="text-text truncate">{x.attackVector}</span>
                       </span>
                       <span className="flex items-center gap-2 shrink-0">
-                        {!x.resolvedAt && (
+                        {state === "open" && (
                           <button
                             onClick={() => resolve(x.id)}
                             aria-label={`Mark resolved: ${x.attackVector}`}

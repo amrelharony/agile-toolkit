@@ -1,0 +1,65 @@
+/**
+ * What became of each logged attack: the one rule the red-team page, its
+ * agent action, its AI prompt and the safety checklist share.
+ *
+ * The guide asks people to log the attacks that failed too, so "not marked
+ * resolved" says nothing about risk: ten attacks the defences stopped used
+ * to read as ten open findings, and the only way to clear them was to
+ * resolve attacks that never got through. An attack is open while it worked
+ * and isn't fixed. One that never worked is stopped, resolved or not.
+ *
+ * Pure (no React, no store), so the agent actions can call it on the server.
+ */
+import type { RedTeamFinding } from "@/lib/stores/workspace-types";
+
+export type AttackState = "open" | "fixed" | "stopped";
+
+export type AttackSeverity = RedTeamFinding["severity"];
+
+/** The words the page, the export and the AI prompt use for each state. */
+export const ATTACK_STATE_LABEL: Record<AttackState, string> = {
+  open: "Still works",
+  fixed: "Fixed",
+  stopped: "Stopped",
+};
+
+export function attackState(
+  finding: Pick<RedTeamFinding, "successful" | "resolvedAt">
+): AttackState {
+  if (!finding.successful) return "stopped";
+  return finding.resolvedAt ? "fixed" : "open";
+}
+
+export interface AttackCounts {
+  total: number;
+  /** Attacks that worked and aren't fixed: the risk today. */
+  open: number;
+  /** The open ones by severity. */
+  openBySeverity: Record<AttackSeverity, number>;
+  /** Worked once, and marked resolved since. */
+  fixed: number;
+  /** Never worked. */
+  stopped: number;
+}
+
+/** Every finding in exactly one of open, fixed and stopped. */
+export function countAttacks(
+  findings: readonly Pick<RedTeamFinding, "successful" | "resolvedAt" | "severity">[]
+): AttackCounts {
+  const counts: AttackCounts = {
+    total: findings.length,
+    open: 0,
+    openBySeverity: { low: 0, medium: 0, high: 0, critical: 0 },
+    fixed: 0,
+    stopped: 0,
+  };
+  for (const f of findings) {
+    const state = attackState(f);
+    counts[state] += 1;
+    // A hand-made row can carry a severity outside the four; it still counts.
+    if (state === "open" && f.severity in counts.openBySeverity) {
+      counts.openBySeverity[f.severity] += 1;
+    }
+  }
+  return counts;
+}

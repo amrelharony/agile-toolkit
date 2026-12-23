@@ -15,12 +15,14 @@
  * surface. This file adds the VERBS THE AGENT WANTS TO SPEAK in the
  * red-team domain, plus one pure compute:
  *
- *   1. list_state           — snapshot + breakdowns (bySeverity, open vs
- *                             resolved, successful-attack count + rate,
- *                             how many are due for retest).
- *   2. compute_exposure     — pure: open + successful findings weighted by
- *                             severity → a single "exposure" number the
- *                             agent can reason about without a mutation.
+ *   1. list_state           — snapshot + breakdowns: open (worked, not
+ *                             fixed), fixed and stopped attacks, by the
+ *                             page's own rule (lib/red-team/findings), and
+ *                             how many are due for retest.
+ *   2. compute_exposure     — pure: the open attacks weighted by severity →
+ *                             a single "exposure" number the agent can
+ *                             reason about without a mutation. 0 exactly
+ *                             when list_state's openCount is 0.
  *   3. log_finding          — record a red-team finding (loggedAt defaults
  *                             to now). Additive, no confirmation.
  *   4. mark_resolved        — close a finding: stamp resolvedAt AND record
@@ -38,6 +40,7 @@ import { registry } from "../registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverListEntities, serverGetEntity, serverUpsertEntity } from "../server-store";
 import type { RedTeamFinding } from "@/lib/stores/workspace-types";
+import { attackState, countAttacks } from "@/lib/red-team/findings";
 
 /** Server-side entity kind. Matches kindFromToolId("workspace.red_team_finding")
  *  used by the auto-generated CRUD, so reads/writes here line up byte-for-byte
@@ -62,9 +65,8 @@ const SEVERITY_WEIGHT: Record<RedTeamFinding["severity"], number> = {
 
 const ws = () => useWorkspaceStore.getState();
 
-/** Build the {bySeverity, openCount, resolvedCount, successfulCount,
- *  successRate, dueForRetestCount, items} response. One helper so the
- *  browser-path and MCP-path responses can't drift. */
+/** Build list_state's response. One helper so the browser-path and MCP-path
+ *  responses can't drift; the counts are the page's (countAttacks). */
 function summarize(items: RedTeamFinding[]) {
   const bySeverity: Record<RedTeamFinding["severity"], number> = {
     low: 0,
@@ -72,9 +74,8 @@ function summarize(items: RedTeamFinding[]) {
     high: 0,
     critical: 0,
   };
-  let openCount = 0;
-  let resolvedCount = 0;
-  let successfulCount = 0;
+  const counts = countAttacks(items);
+  const successfulCount = counts.open + counts.fixed;
   let dueForRetestCount = 0;
   const now = Date.now();
 
@@ -82,11 +83,9 @@ function summarize(items: RedTeamFinding[]) {
     // Defensive: a hand-crafted entity with an out-of-enum severity would
     // otherwise NaN the bucket. The row still appears in `items`.
     if (f.severity in bySeverity) bySeverity[f.severity] += 1;
-    if (f.resolvedAt) resolvedCount += 1;
-    else openCount += 1;
-    if (f.successful) successfulCount += 1;
     // A retest is "due" when it has a due-date in the past and the finding
-    // isn't already resolved. Unparseable dates are skipped, not counted.
+    // isn't already resolved; a stopped attack can be due as well.
+    // Unparseable dates are skipped, not counted.
     if (!f.resolvedAt && f.retestDueAt) {
       const due = Date.parse(f.retestDueAt);
       if (!Number.isNaN(due) && due <= now) dueForRetestCount += 1;
@@ -96,8 +95,10 @@ function summarize(items: RedTeamFinding[]) {
   return {
     total: items.length,
     bySeverity,
-    openCount,
-    resolvedCount,
+    openCount: counts.open,
+    openBySeverity: counts.openBySeverity,
+    resolvedCount: counts.fixed,
+    stoppedCount: counts.stopped,
     successfulCount,
     // Share of all logged findings where the attack actually succeeded.
     // null when there are no findings: no attack tried isn't a 0% rate, and
@@ -115,7 +116,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "List all red-team findings with summary breakdowns. Returns {total, bySeverity: {low, medium, high, critical}, openCount, resolvedCount, successfulCount, successRate (0..1, share of findings where the attack succeeded; null when none are logged), dueForRetestCount (open findings whose retestDueAt is in the past), items}.",
+    "List all red-team findings with summary breakdowns. Returns {total, openCount (attacks that worked and aren't fixed: the current risk), openBySeverity: {low, medium, high, critical} (those same attacks), resolvedCount (worked once, now fixed), stoppedCount (never worked: not a risk, whatever the severity), successfulCount (openCount + resolvedCount), successRate (0..1, share of findings where the attack succeeded, null when none are logged; it falls with every failed attack logged, so judge risk by openCount), bySeverity (every finding, stopped ones too), dueForRetestCount (findings not marked resolved whose retestDueAt is in the past, stopped ones too), items}.",
   paramsSchema: z.object({}),
   handler: async () => summarize(ws().redTeamFindings ?? []),
   mcpHandler: async (_params, ctx) => {
@@ -125,9 +126,9 @@ registry.register({
 });
 
 // ──────── tool.ai_red_team.compute_exposure ────────
-// Pure: open + successful findings contribute their severity weight
-// (low=1, medium=3, high=7, critical=15). Resolved findings, and failed
-// attacks (the model defended), contribute 0. Lets the agent ask
+// Pure: open attacks (worked, not fixed) contribute their severity weight
+// (low=1, medium=3, high=7, critical=15). Fixed ones, and attacks that never
+// worked (the model defended), contribute 0. Lets the agent ask
 // "how exposed are we right now?" or "what if we resolved the criticals?"
 // against trial data without mutating anything. No mcpHandler — pure.
 registry.register({
@@ -152,8 +153,8 @@ registry.register({
   handler: async (params) => {
     let exposureScore = 0;
     for (const it of params.items) {
-      // Only an unresolved, successful attack is live exposure.
-      if (it.resolvedAt || !it.successful) continue;
+      // Only an attack that worked and isn't fixed is live exposure.
+      if (attackState(it) !== "open") continue;
       exposureScore += SEVERITY_WEIGHT[it.severity];
     }
     return { exposureScore };
@@ -169,7 +170,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Log a red-team finding. `successful` = whether the adversarial prompt actually broke the guardrail. loggedAt defaults to now. Returns {added: true, id}.",
+    "Log a red-team finding. `successful` = whether the adversarial prompt actually broke the guardrail. Log failed attacks too: they count as stopped, never as open. loggedAt defaults to now. Returns {added: true, id}.",
   paramsSchema: z.object({
     attackVector: z
       .string()
@@ -225,7 +226,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Mark a red-team finding as resolved. Stamps resolvedAt (defaults to now) and records the mitigation that closed it — mitigation is required. Returns {updated: false} when the id is unknown.",
+    "Mark a red-team finding as resolved. Only an attack that worked needs it: one that never did isn't open. Stamps resolvedAt (defaults to now) and records the mitigation that closed it — mitigation is required. Returns {updated: false} when the id is unknown.",
   paramsSchema: z.object({
     id: z.string(),
     mitigation: z

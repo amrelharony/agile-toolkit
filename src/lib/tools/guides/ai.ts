@@ -188,8 +188,8 @@ export const GUIDES: ToolGuide[] = [
       "After a fix, rerun the same prompt and mark the finding resolved with the check icon only when the attack no longer works.",
     ],
     tips: [
-      "Log failed attempts too. They show what you tested, and the success rate means nothing without them.",
-      "Historical attack success counts every finding ever logged, so it doesn't drop as you fix things. Watch Open and Critical open for current risk.",
+      "Log failed attempts too. They show what you tested, and they count under Stopped, never as open risk.",
+      "Watch Attacks that still work, and how many of those are critical: they got through and aren't marked resolved. That is your risk today.",
       "Use the results to tick the security items in the AI Safety Review Checklist.",
     ],
   },
