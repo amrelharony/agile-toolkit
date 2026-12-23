@@ -120,27 +120,47 @@ export function stageBands(s: VoteScale, notLike: Move, like: Move): AssessmentB
 
 /** A fluent zone's band label (the verdict reads it). */
 export const FLUENT_LABEL = "Fluent";
+/** The label of a zone whose skills are habits, but not yet under pressure (the verdict reads it). */
+export const USUAL_LABEL = "Usual, not yet under pressure";
 /** The fluent band's move. */
 export const FLUENT_NEXT =
   "Write down what keeps this zone strong, so it lasts through a busy patch.";
+/** The usual band's move. */
+export const USUAL_NEXT =
+  "Ask which of these skills slips first in a busy week, and practise that one on purpose.";
 
-/** A zone's two bands on FLUENCY_4: not yet fluent below "Usually", fluent from it. */
+/** From here up ("Usually"), a zone's band needs each of its skills. */
+export const FLUENCY_EVERY_ITEM = 3;
+
+/**
+ * A zone's three bands on FLUENCY_4: not yet fluent below "Usually"; usual
+ * from it; fluent from halfway to "Even under pressure". The model calls a
+ * team fluent only in what it still does under pressure, and the scale
+ * asks just that.
+ */
 export function fluencyBands(s: VoteScale, notYet: Move): AssessmentBand[] {
   const { value: min } = s.points[0];
   const { value: max } = s.points[s.points.length - 1];
   return [
     {
       min,
-      max: 3,
+      max: FLUENCY_EVERY_ITEM,
       label: "Not yet fluent",
-      meaning: "These skills show some of the time, not yet reliably.",
+      meaning: "Not every one of these skills shows reliably yet.",
       ...moveOf(notYet),
     },
     {
-      min: 3,
+      min: FLUENCY_EVERY_ITEM,
+      max: 3.5,
+      label: USUAL_LABEL,
+      meaning: "These skills usually show, but not yet when the pressure is on.",
+      next: USUAL_NEXT,
+    },
+    {
+      min: 3.5,
       max,
       label: FLUENT_LABEL,
-      meaning: "These skills show usually, even when it's busy.",
+      meaning: "These skills show even under pressure.",
       next: FLUENT_NEXT,
     },
   ];

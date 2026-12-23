@@ -14,7 +14,7 @@
 
 import { useId } from "react";
 import { RadarFigure, radarFits } from "@/components/charts/radar-figure";
-import { NO_VALUE, type ChartTable } from "@/lib/charts/chart-text";
+import { NO_VALUE, listAnd, type ChartTable } from "@/lib/charts/chart-text";
 import { answeredText, changeText, labelInSentence, scoreText } from "@/lib/assessments/format";
 import { compareScores, type RoundScore } from "@/lib/assessments/score";
 import type { AssessmentInstrument } from "@/lib/assessments/types";
@@ -174,7 +174,12 @@ export function AssessmentResults({
                     </span>
                   </p>
                   {d.score !== null && d.band?.meaning && (
-                    <p className="mt-0.5 break-words text-xs text-sub">{d.band.meaning}</p>
+                    <p className="mt-0.5 break-words text-xs text-sub">
+                      {d.band.meaning}
+                      {d.heldBy
+                        ? ` Lowest: ${listAnd(d.heldBy.map((id) => `“${instrument.items.find((i) => i.id === id)?.text}”`))}`
+                        : ""}
+                    </p>
                   )}
                 </li>
               ))}

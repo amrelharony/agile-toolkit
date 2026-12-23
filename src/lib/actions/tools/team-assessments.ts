@@ -275,7 +275,11 @@ function scoringText(inst: AssessmentInstrument): string {
   if (s.kind === "ladder") {
     return `Dimensions build on each other in order: the first one under ${s.at} is where to start.`;
   }
-  return "Each dimension's score is the mean of its statements (reverse-scored ones turned round); the lowest is where to start.";
+  const mean =
+    "Each dimension's score is the mean of its statements (reverse-scored ones turned round)";
+  return inst.everyItem === undefined
+    ? `${mean}; the lowest is where to start.`
+    : `${mean}, but its band needs every statement: one more than a single person's step short keeps it a band lower, and is where to start. Else start with the lowest band.`;
 }
 
 async function getInstrument(params: z.infer<typeof GetParams>) {

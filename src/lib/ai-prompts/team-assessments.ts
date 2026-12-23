@@ -1,9 +1,10 @@
 /**
  * Copyable prompts for Team Assessments (the tools plan's P3.1), from one
  * saved team round's totals: the check's name and what it looks at, each
- * dimension's label, score and band, and how many answered. Never the
- * round's name, note, date, sprint or summary, and nothing per person: a
- * round holds only totals, and only those reach the prompt.
+ * dimension's label, score and band (and the statements that keep it out of
+ * a band its score reaches), and how many answered. Never the round's name,
+ * note, date, sprint or summary, and nothing per person: a round holds only
+ * totals, and only those reach the prompt.
  */
 
 import type { RoundScore } from "../assessments/score";
@@ -13,7 +14,7 @@ import type { PromptDefinition } from "./types";
 
 /** What the prompts read: the check and the round's score on it. */
 export interface TeamAssessmentPromptInput {
-  instrument: Pick<AssessmentInstrument, "name" | "about">;
+  instrument: Pick<AssessmentInstrument, "name" | "about" | "items">;
   score: RoundScore;
 }
 
@@ -28,7 +29,15 @@ export function generateTeamAssessmentPrompts(
   if (!score.shown || scored.length === 0) return [];
   const max = two(score.range.max);
   const name = sanitizePromptCell(instrument.name, 80);
-  const table = formatTable(
+  const textOf = (id: string) => instrument.items.find((i) => i.id === id)?.text ?? id;
+  const held = scored.flatMap((d) =>
+    d.heldBy ? [`- ${d.label}: ${d.heldBy.map((id) => `"${textOf(id)}"`).join(" and ")}`] : []
+  );
+  const heldList =
+    held.length > 0
+      ? `\n\nA band here needs every statement of a dimension, not only a high average. Held back by its weakest:\n\n${held.join("\n")}`
+      : "";
+  const scores = formatTable(
     ["Dimension", `Score (of ${max})`, "Band"],
     score.dimensions.map((d) => [
       sanitizePromptCell(d.label, 60),
@@ -36,6 +45,7 @@ export function generateTeamAssessmentPrompts(
       d.band && d.score !== null ? sanitizePromptCell(d.band.label, 40) : "—",
     ])
   );
+  const table = `${scores}${heldList}`;
   const overall = score.overall ? ` Overall: ${two(score.overall.score)} of ${max}.` : "";
   const context = `Check: "${name}" (${sanitizePromptCell(instrument.about, 300)}). ${score.responses} people answered; only the totals per statement are kept, never anyone's own answers. Scores run from ${two(score.range.min)} to ${max}.${overall} These are conversation starters, not validated test scores: never rank teams or people with them.`;
 

@@ -196,6 +196,45 @@ describe("team-assessments.summary on the tool's ten checks", () => {
     }
   });
 
+  it("goes by the band where one skill holds a zone back, with and without AI", async () => {
+    const inst = await check("fluency-zones");
+    const round = teamRound(inst, every(inst, 3), {}, 5);
+    Object.assign(round.counts, {
+      "delivering-1": [0, 0, 0, 5],
+      "delivering-2": [0, 0, 0, 5],
+      "delivering-3": [0, 2, 3, 0],
+      "strengthening-1": [0, 0, 4, 1],
+    });
+    const { input } = summaryInputFor(inst, round, [round]);
+    expect(input.dimensions.find((d) => d.id === "delivering")).toMatchObject({
+      score: 3.53,
+      level: 0,
+      heldBy: ["delivering-3"],
+    });
+    expect(task.input.safeParse(input).success).toBe(true);
+    // It called Delivering the strongest area, and all three steps were about other zones.
+    const out = task.fallback(input);
+    expect(out.summary).toBe(
+      "The strongest area is Strengthening at 3.07 of 4 (Usual, not yet under pressure); the lowest is Delivering at 3.53 of 4 (Not yet fluent), held back by its weakest statement."
+    );
+    expect(out.focus[0].dimensionId).toBe("delivering");
+    const user = buildTaskUser(teamAssessmentsSummaryPrompt, input);
+    expect(user).toContain("Held back by: “Our code stays easy to change as it grows.”.");
+    expect(user.match(/Held back by/g)).toHaveLength(1);
+    // Two, and what the schema refuses.
+    const two = { ...input, dimensions: input.dimensions.map((d) => ({ ...d })) };
+    two.dimensions[1].heldBy = ["delivering-3", "delivering-2"];
+    expect(task.fallback(two).summary).toMatch(/, held back by its 2 weakest statements\.$/);
+    for (const bad of [{ level: -1 }, { level: 0.5 }, { heldBy: ["a", "b", "c", "d", "e"] }]) {
+      const worse = {
+        ...input,
+        dimensions: input.dimensions.map((d, i) => (i === 1 ? { ...d, ...bad } : d)),
+      };
+      expect(task.input.safeParse(worse).success).toBe(false);
+      expect(() => task.fallback(worse)).toThrow();
+    }
+  });
+
   it("answers without AI when every dimension but one is held back", async () => {
     for (const inst of await allChecks()) {
       const targets = { ...every(inst, null), [inst.dimensions[0].id]: 2.5 };
