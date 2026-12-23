@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { ToolHistoryDrawer } from "@/components/history/tool-history-drawer";
 import { UndoRedoControls } from "@/components/history/undo-redo-controls";
+import { KeepWorkNote } from "@/components/data/keep-work-note";
 import { SavedChip } from "@/components/data/saved-chip";
 import { HowItWorks } from "@/components/tool-frame/how-it-works";
 import { RelatedTools } from "@/components/tool-frame/related-tools";
@@ -260,6 +261,7 @@ export function ToolPageWrapper({
         </div>
       )}
       {children}
+      {toolId && <KeepWorkNote />}
       {toolId && <NextStepCard toolId={toolId} page={nextStep} />}
       {toolId && <RelatedTools toolId={toolId} />}
     </div>
