@@ -2,7 +2,7 @@ import { fmt } from "@/lib/charts/chart-text";
 import { formatDay, ITERATIONS } from "@/lib/sprints/release-forecast";
 import { signedPct, type ReleasePlan } from "./plan";
 import { headlineText, lengthText, sampleText, scopeText } from "./describe";
-import { releaseVerdict } from "./verdict";
+import { cappedSprintsNote, releaseVerdict } from "./verdict";
 
 /** "18 Oct 2026" */
 function mdDate(d: Date): string {
@@ -74,6 +74,9 @@ export function toMarkdown(plan: ReleasePlan, now: Date = new Date()): string {
       lines.push(
         `- Scope the team can deliver: about ${fmt(Math.floor(t.deliverable.p50), 0)} points on a coin flip (P50), ${fmt(Math.floor(t.deliverable.p85), 0)} points to commit to (P85)`
       );
+      if (t.deliverable.cappedAt !== undefined) {
+        lines.push(`- ${cappedSprintsNote(t.deliverable.cappedAt, t.sprints)}`);
+      }
     }
     lines.push("");
   }

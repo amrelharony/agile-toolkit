@@ -281,7 +281,12 @@ export function SmGrowthClient() {
     contentStatus === "failed" ? "failed" : contentStatus === "ready" ? "ready" : "loading";
 
   return (
-    <ToolPageWrapper toolId="sm-growth" title={TITLE} description={DESCRIPTION}>
+    <ToolPageWrapper
+      toolId="sm-growth"
+      title={TITLE}
+      description={DESCRIPTION}
+      nextStep={{ preview: example }}
+    >
       <OnSearchParams onChange={onQuery} />
 
       {(prompts.length > 0 || markdown) && (

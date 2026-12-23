@@ -3,7 +3,8 @@
  * `exampleMappingSteps`). Newest map first, the example's maps left out, at
  * most one step of each kind:
  *   1. a map with open questions: answer them;
- *   2. a ready map whose examples aren't on its story yet: send them;
+ *   2. a ready map with rules whose examples aren't on its story yet: send
+ *      them (a map with no rules has nothing to send: its Send is off);
  *   3. a sent map whose story has no size: size it in Refinement.
  * Pure: no store, no React, no "use client" module.
  */
@@ -42,7 +43,8 @@ export function exampleMappingSteps(s: ExampleMappingStepsInput): NextStep[] {
   }
 
   const unsent = maps.find((m) => {
-    if (m.verdict !== "ready" || !m.storyId) return false;
+    // No rules, nothing to send: the page's Send to the story is off then.
+    if (m.verdict !== "ready" || !m.storyId || m.rules.length === 0) return false;
     const story = stories.get(m.storyId);
     if (!story || story.status === "done") return false;
     const structured = m.examples.some((e) => e.given && e.when && e.then);

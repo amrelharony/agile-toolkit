@@ -84,7 +84,7 @@ describe("Job Story Mapper first run", () => {
     expect(jobs()).toHaveLength(5);
     expect(screen.getByText(/Example data\./)).toBeInTheDocument();
     expect(
-      screen.getByText("5 job stories, 2 at the top level; none has a story yet.")
+      screen.getByText("5 job stories, 2 at the top level; none has a backlog story yet.")
     ).toBeInTheDocument();
     // No KPI cards any more.
     expect(screen.queryByText("Max depth")).not.toBeInTheDocument();
@@ -271,7 +271,7 @@ describe("Job Story Mapper → backlog story", () => {
 
   it("creates a backlog story titled from the job that links back, with Undo", () => {
     renderJtbd();
-    expect(screen.getByText(/1 job story; none has a story yet\./)).toBeInTheDocument();
+    expect(screen.getByText(/1 job story; none has a backlog story yet\./)).toBeInTheDocument();
     fireEvent.click(
       screen.getByRole("button", {
         name: "Create story: when a customer asks where their order is",
@@ -291,7 +291,7 @@ describe("Job Story Mapper → backlog story", () => {
       "/sprint-planning"
     );
     expect(screen.queryByRole("button", { name: /^Create story/ })).not.toBeInTheDocument();
-    expect(screen.getByText("1 job story; it has a story.")).toBeInTheDocument();
+    expect(screen.getByText("1 job story; it has a backlog story.")).toBeInTheDocument();
 
     undoLast();
     expect(stories()).toEqual([]);
@@ -448,28 +448,30 @@ describe("Job Story Mapper logic", () => {
     expect(jtbdSummary([], [])).toBe("No job stories yet.");
     const all = [job("a", "a"), job("b", "b", "a"), job("c", "c")];
     // The total includes the top-level jobs, and says so.
-    expect(jtbdSummary(all, [])).toBe("3 job stories, 2 at the top level; none has a story yet.");
+    expect(jtbdSummary(all, [])).toBe(
+      "3 job stories, 2 at the top level; none has a backlog story yet."
+    );
     expect(jtbdSummary(all, [story("s", "b")])).toBe(
-      "3 job stories, 2 at the top level; 1 has a story."
+      "3 job stories, 2 at the top level; 1 has a backlog story."
     );
     expect(jtbdSummary([job("a", "a"), job("c", "c")], [story("s", "a"), story("t", "c")])).toBe(
-      "2 job stories; all have stories."
+      "2 job stories; all have backlog stories."
     );
   });
 
   it("counts a job's story wherever it now is, not as “on the backlog”", () => {
     const two = [job("a", "a"), job("c", "c")];
     expect(jtbdSummary(two, [story("s", "a", "done"), story("t", "c", "in_progress")])).toBe(
-      "2 job stories; all have stories (1 done)."
+      "2 job stories; all have backlog stories (1 done)."
     );
     expect(jtbdSummary(two, [story("s", "a", "done"), story("t", "c", "done")])).toBe(
-      "2 job stories; all have stories (all done)."
+      "2 job stories; all have backlog stories (all done)."
     );
     expect(jtbdSummary(two, [story("s", "a", "done")])).toBe(
-      "2 job stories; 1 has a story (done)."
+      "2 job stories; 1 has a backlog story (done)."
     );
     expect(jtbdSummary([job("a", "a")], [story("s", "a", "review")])).toBe(
-      "1 job story; it has a story."
+      "1 job story; it has a backlog story."
     );
     // A story from another tool, or for a job that's gone, counts for nothing.
     expect(
@@ -477,7 +479,7 @@ describe("Job Story Mapper logic", () => {
         { id: "x", title: "x", status: "done", sourceRef: { tool: "retro", id: "a" } },
         story("y", "gone", "done"),
       ])
-    ).toBe("2 job stories; none has a story yet.");
+    ).toBe("2 job stories; none has a backlog story yet.");
   });
 
   it("exports a nested Markdown list with each job's story and notes", () => {
@@ -495,10 +497,10 @@ describe("Job Story Mapper logic", () => {
       "  - When I pay for something on the road, I want to capture the receipt in a few seconds, so I can stop losing paper receipts before I claim. _(story done)_"
     );
     expect(md).toContain("  line one line two");
-    expect(md).toContain("**6 job stories, 3 at the top level; 1 has a story (done).**");
+    expect(md).toContain("**6 job stories, 3 at the top level; 1 has a backlog story (done).**");
     expect(
       jtbdSummary([job("a", "a"), job("b", "b"), job("c", "c")], [story("s", "a"), story("t", "b")])
-    ).toBe("3 job stories; 2 have stories.");
+    ).toBe("3 job stories; 2 have backlog stories.");
     expect(toMarkdown([], [])).toContain("No job stories yet.");
   });
 });

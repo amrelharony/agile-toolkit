@@ -27,6 +27,7 @@ import {
 } from "../lib/pick-status";
 import { useSecondTicks } from "../hooks/use-session-timer";
 import { formatTimerLeft } from "@/lib/whiteboard/session-timer";
+import { hasToolStrip } from "./tool-strip";
 import { CONNECTOR_BANNER_PLACE } from "./canvas-overlays";
 
 /** The slot's width: its text's, kept inside the board (see below). */
@@ -119,8 +120,10 @@ export function useBoardStatus(params: {
   const reconnectEnd = useCanvasStore((s) => s.reconnecting?.end ?? null);
   const voicePhase = useVoicePhase(voice);
   // Pan too ("Pan on · Done"): on a compact board it's picked from Tools,
-  // and with it on a tap pans rather than selects.
-  const armedTool = tool === "select" ? null : toolDef(tool).label;
+  // and with it on a tap pans rather than selects. Not the ones whose
+  // colours stand over the dock there: that strip says what's on.
+  const armedTool =
+    tool === "select" || (compact && hasToolStrip(tool)) ? null : toolDef(tool).label;
   return useMemo(
     () =>
       pickStatus(
@@ -244,7 +247,7 @@ function Countdown({ endsAt }: { endsAt: number }) {
  * A board note ("Already tidy · OK", lib/board-note) wraps to two lines
  * rather than truncate, so its meaning isn't cut, up to 28rem wide (so do
  * private writing's and a dot vote's lines, whose counts are their point,
- * short enough to share a row with their button beside Amr on a 375 px
+ * short enough to share a row with their button on a 375 px
  * phone, wrapping only past that); where its
  * words don't fit one line beside its button (a phone, a long action like
  * "Tidy up instead"), the button goes under them, at the end, and the
@@ -252,7 +255,7 @@ function Countdown({ endsAt }: { endsAt: number }) {
  *
  * It sits where the connector banner does (CONNECTOR_BANNER_PLACE): above
  * the zoom controls on touch, bottom-centre with a mouse; on a compact
- * board, over its dock and utility pill (STATUS_SLOT_COMPACT). Each status is
+ * board, over its dock (STATUS_SLOT_COMPACT). Each status is
  * said once by the board's live region as it appears. A press on its
  * button leaves focus on the board, so the board's keys still work once
  * the slot is gone; so does a button that goes with focus on it (a note

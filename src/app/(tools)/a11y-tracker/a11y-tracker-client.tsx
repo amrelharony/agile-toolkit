@@ -11,6 +11,7 @@ import { StatCard } from "@/components/shared/stat-card";
 import { SectionCard } from "@/components/shared/section-card";
 import { ChartCard } from "@/components/shared/chart-card";
 import { EmptyState } from "@/components/shared/empty-state";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -36,7 +37,7 @@ import {
 } from "@/lib/a11y/issues";
 import { criterionText, findCriterion } from "@/lib/a11y/wcag";
 import { plural } from "@/lib/charts/chart-text";
-import { undoable } from "@/lib/utils/undoable";
+import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { generateA11yPrompts } from "@/lib/ai-prompts/a11y-tracker";
 import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -207,13 +208,18 @@ export function A11yTrackerClient() {
     }
   };
 
-  const remove = (id: string) => {
-    const i = state.issues.find((x) => x.id === id);
-    setState((s) => ({ issues: s.issues.filter((x) => x.id !== id) }));
+  // Deleted at once, with Undo: the issue goes back exactly as it was, at
+  // its old place in the list.
+  const remove = (i: A11yIssue) => {
+    removeWithUndo<A11yIssue>({
+      label: `Deleted “${issueLabel(i)}”`,
+      update: (fn) => setState((s) => ({ issues: fn(s.issues) })),
+      match: (x) => x.id === i.id,
+    });
     log(A11Y_ACTIONS.ISSUE_REMOVED, {
-      issueId: id,
-      component: i?.component,
-      wcagCriterion: i?.wcagCriterion,
+      issueId: i.id,
+      component: i.component,
+      wcagCriterion: i.wcagCriterion,
     });
   };
 
@@ -377,67 +383,70 @@ export function A11yTrackerClient() {
       </KpiGrid>
 
       <SectionCard title="Log a11y issue" icon={Eye} className="mb-6 bg-surface border-border">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="space-y-1">
-            <Label htmlFor="a11y-component" className="text-xs text-sub">
-              Component
-            </Label>
-            <Input
-              id="a11y-component"
-              value={component}
-              onChange={(e) => setComponent(e.target.value)}
-              placeholder="Header, ProductCard, Modal..."
-              className="bg-bg border-border"
-            />
+        {/* Disabled until hydration: text typed earlier would be lost. */}
+        <ReadyFieldset>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="space-y-1">
+              <Label htmlFor="a11y-component" className="text-xs text-sub">
+                Component
+              </Label>
+              <Input
+                id="a11y-component"
+                value={component}
+                onChange={(e) => setComponent(e.target.value)}
+                placeholder="Header, ProductCard, Modal..."
+                className="bg-bg border-border"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="a11y-wcag" className="text-xs text-sub">
+                WCAG criterion
+              </Label>
+              <CriterionInput id="a11y-wcag" value={wcagCriterion} onChange={setWcagCriterion} />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="a11y-severity" className="text-xs text-sub">
+                Severity
+              </Label>
+              <Select value={severity} onValueChange={(v) => setSeverity(v as Severity)}>
+                <SelectTrigger id="a11y-severity" className="bg-bg border-border capitalize">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {SEVERITY_OPTIONS.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <FoundOnField today={today} value={foundOn || today} onChange={setFoundOn} />
+            <div className="sm:col-span-2 lg:col-span-3 space-y-1">
+              <Label htmlFor="a11y-description" className="text-xs text-sub">
+                Description (optional)
+              </Label>
+              <Textarea
+                id="a11y-description"
+                rows={2}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="What fails, who's affected, repro steps..."
+                className="bg-bg border-border text-sm"
+              />
+            </div>
+            <div className="flex items-end sm:col-span-2 lg:col-span-1">
+              <Button
+                onClick={addIssue}
+                disabled={!component.trim() || !wcagCriterion.trim()}
+                className="gap-2 w-full bg-accent text-bg hover:bg-accent/90 disabled:opacity-40"
+              >
+                <Plus className="w-4 h-4" aria-hidden="true" />
+                Add issue
+              </Button>
+            </div>
           </div>
-          <div className="space-y-1">
-            <Label htmlFor="a11y-wcag" className="text-xs text-sub">
-              WCAG criterion
-            </Label>
-            <CriterionInput id="a11y-wcag" value={wcagCriterion} onChange={setWcagCriterion} />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="a11y-severity" className="text-xs text-sub">
-              Severity
-            </Label>
-            <Select value={severity} onValueChange={(v) => setSeverity(v as Severity)}>
-              <SelectTrigger id="a11y-severity" className="bg-bg border-border capitalize">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {SEVERITY_OPTIONS.map((o) => (
-                  <SelectItem key={o.value} value={o.value}>
-                    {o.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <FoundOnField today={today} value={foundOn || today} onChange={setFoundOn} />
-          <div className="sm:col-span-2 lg:col-span-3 space-y-1">
-            <Label htmlFor="a11y-description" className="text-xs text-sub">
-              Description (optional)
-            </Label>
-            <Textarea
-              id="a11y-description"
-              rows={2}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="What fails, who's affected, repro steps..."
-              className="bg-bg border-border text-sm"
-            />
-          </div>
-          <div className="flex items-end sm:col-span-2 lg:col-span-1">
-            <Button
-              onClick={addIssue}
-              disabled={!component.trim() || !wcagCriterion.trim()}
-              className="gap-2 w-full bg-accent text-bg hover:bg-accent/90 disabled:opacity-40"
-            >
-              <Plus className="w-4 h-4" aria-hidden="true" />
-              Add issue
-            </Button>
-          </div>
-        </div>
+        </ReadyFieldset>
       </SectionCard>
 
       {chartData.length > 0 && (
@@ -531,7 +540,7 @@ export function A11yTrackerClient() {
                   <Select value={i.status} onValueChange={(v) => setStatus(i.id, v as Status)}>
                     <SelectTrigger
                       className="h-8 w-32 bg-bg border-border text-xs capitalize"
-                      aria-label={`Status for ${i.component}`}
+                      aria-label={`Status for ${issueLabel(i)}`}
                     >
                       <SelectValue />
                     </SelectTrigger>
@@ -557,9 +566,9 @@ export function A11yTrackerClient() {
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => remove(i.id)}
+                    onClick={() => remove(i)}
                     className="text-sub hover:text-danger min-touch-coarse"
-                    aria-label="Remove issue"
+                    aria-label={`Remove issue ${issueLabel(i)}`}
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </Button>

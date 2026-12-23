@@ -274,7 +274,7 @@ const setDimensionParams = z.object({
   votes: votesSchema
     .optional()
     .describe(
-      `Anonymous vote counts. From ${MIN_SAMPLE.anonymous} votes they set the light (mean of green 1, yellow 1/2, red 0: >= 0.75 green, < 0.25 red, else yellow) unless light is given.`
+      `Anonymous vote counts, as the page's count entry takes them: from paper slips, never a show of hands, so nobody's vote is seen. From ${MIN_SAMPLE.anonymous} votes they set the light (mean of green 1, yellow 1/2, red 0: >= 0.75 green, < 0.25 red, else yellow) unless light is given.`
     ),
   trend: z
     .enum(["up", "same", "down"])
@@ -316,7 +316,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Rate a dimension of the check in progress: its light (green/yellow/red), a note (≤500; '' clears) and/or anonymous vote counts {green, yellow, red} (totals only, from 3 votes; they set the light unless light is given). A passed trend is ignored: trends are derived from the previous saved check. Returns {set: true, key, light, lightFromVotes?, trendIgnored?} or {set: false, reason} (unknown or archived dimension, nothing to set, under 3 votes).",
+    "Rate a dimension of the check in progress: its light (green/yellow/red), a note (≤500; '' clears) and/or anonymous vote counts {green, yellow, red} from paper slips, never a show of hands (totals only, from 3 votes; they set the light unless light is given). To rate a dimension the team talked through in the open, pass light alone. A passed trend is ignored: trends are derived from the previous saved check. Returns {set: true, key, light, lightFromVotes?, trendIgnored?} or {set: false, reason} (unknown or archived dimension, nothing to set, under 3 votes).",
   paramsSchema: setDimensionParams,
   handler: (params) => setDimension(browserStore, params),
   mcpHandler: (params, ctx) => setDimension(serverStore(ctx.userId), params),

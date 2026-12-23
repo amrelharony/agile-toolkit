@@ -9,7 +9,7 @@
  */
 
 import { beforeEach, describe, expect, it } from "vitest";
-import { registry } from "@/lib/actions/registry";
+import { registry, zodToJsonSchema } from "@/lib/actions/registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
   CapacityPlan,
@@ -196,6 +196,42 @@ describe("hand-off and backlog link fields survive agent updates", () => {
     expect(card.sentTo?.[0].route).toBe("poker-queue");
   });
 
+  it("story_map card's backlog link keeps what was sent, and what was kept separate", async () => {
+    const sentLink = {
+      route: "backlog-story" as const,
+      targetId: "story_1",
+      at: "2026-10-18T10:00:00.000Z",
+      sent: { title: "Search", points: 5 },
+      seen: { title: "Search", points: 8 },
+    };
+    const map: StoryMap = {
+      id: "story-mapper:current",
+      steps: [{ id: "st-1", name: "Browse" }],
+      slices: [
+        {
+          id: "sl-1",
+          name: "MVP",
+          cards: {
+            "st-1": [
+              {
+                id: "card-1",
+                title: "Search",
+                description: "",
+                color: "blue",
+                estimate: "5",
+                sentTo: [sentLink],
+              },
+            ],
+          },
+        },
+      ],
+    };
+    useWorkspaceStore.setState({ storyMaps: [map] });
+    await update("story_map", "story-mapper:current", { steps: map.steps });
+    const card = useWorkspaceStore.getState().storyMaps![0].slices[0].cards["st-1"][0];
+    expect(card.sentTo).toEqual([sentLink]);
+  });
+
   it("capacity_plan member teamMemberId", async () => {
     const plan: CapacityPlan = {
       id: "capacity-planner:current",
@@ -253,6 +289,28 @@ describe("hand-off and backlog link fields survive agent updates", () => {
     const after = useWorkspaceStore.getState().pokerEstimationLogs![0];
     expect(after.queue?.[0].sourceRef.id).toBe("card-2");
     expect(after.estimates[0].sourceRef?.tool).toBe("story-mapper");
+  });
+});
+
+describe("a hand-off link's sent and seen notes", () => {
+  // Only story-map cards' backlog links carry them (story-mapper/backlog.ts).
+  // Listed on every link field, they grew some 30 workspace.*.create schemas,
+  // which a visitor's browser sends whole, past the visitor route's body cap
+  // (test/api/agent-visitor-route.test.ts). An update's patch is a plain
+  // record, so only create lists them.
+  it("are listed on story-map cards' links and nowhere else", () => {
+    const noted = registry
+      .list()
+      .filter((action) => {
+        const json = JSON.stringify(zodToJsonSchema(action.paramsSchema));
+        return (
+          json.includes("What the target took from the item") ||
+          json.includes("What the item held when")
+        );
+      })
+      .map((action) => action.id)
+      .sort();
+    expect(noted).toEqual(["workspace.story_map.create"]);
   });
 });
 

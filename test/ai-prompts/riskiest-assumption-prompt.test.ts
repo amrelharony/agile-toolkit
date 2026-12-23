@@ -77,6 +77,16 @@ describe("generateRiskiestAssumptionPrompts", () => {
     );
   });
 
+  it("counts one with a drafted hypothesis as not tested yet, awaiting a test plan", () => {
+    const [p] = generateRiskiestAssumptionPrompts({
+      assumptions: [A("d", "Drafted", { riskLevel: 5, evidenceLevel: 1, sentTo: link("h3") })],
+      hypotheses: [{ id: "h3", status: "drafted" }],
+    });
+    expect(p.prompt).toContain(
+      "1 ranked with risk 4 or 5 and no test yet (1 of them with a drafted hypothesis awaiting a test plan)."
+    );
+  });
+
   it("says when nothing can be ranked yet", () => {
     const [p] = generateRiskiestAssumptionPrompts({ assumptions: [A("x", "Only idea")] });
     expect(p.prompt).toContain("Nothing is ranked yet.");

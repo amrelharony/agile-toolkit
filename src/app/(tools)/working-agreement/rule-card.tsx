@@ -170,7 +170,11 @@ export function RuleCard({
 }: RuleCardProps) {
   const edit = useInlineEdit();
   const consent = consentOf(rule, roster);
-  const line = consentLine(consent);
+  // Reworded and not yet answered again: the summary says why nobody has.
+  const line =
+    rule.earlierConsent && consent.answered === 0
+      ? `${consentLine(consent)} · reworded since the last answers`
+      : consentLine(consent);
   const slip = slipping.length > 0 ? slippingWords(slipping) : null;
 
   return (

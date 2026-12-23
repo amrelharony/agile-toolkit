@@ -25,7 +25,11 @@ export interface DebriefActions {
   accept: (texts: string[], via: AiSource) => readonly number[] | false;
   /** Remove a line, with Undo. */
   remove: (line: DebriefLine) => void;
-  links: (lineId: string, update: (l: readonly HandoffLink[] | undefined) => HandoffLink[]) => void;
+  /** False when the link couldn't be written (lib/handoffs/send takes the send back). */
+  links: (
+    lineId: string,
+    update: (l: readonly HandoffLink[] | undefined) => HandoffLink[]
+  ) => false | void;
   getLinks: (lineId: string) => readonly HandoffLink[] | undefined;
   canLink: (lineId: string) => boolean;
 }

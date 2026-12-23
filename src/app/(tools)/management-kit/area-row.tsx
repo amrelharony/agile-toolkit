@@ -134,6 +134,8 @@ export function AreaRow({
   const a = area;
   const round = a.lastRound;
   const spread = round ? spreadOf(round.counts) : null;
+  const earlier = round ? a.previousRound : undefined;
+  const earlierSpread = earlier ? spreadOf(earlier.counts) : null;
   const overdue = isOverdue(a, today);
   const sent = liveSentTo(a.sentTo).length > 0;
   const meta = [
@@ -167,6 +169,14 @@ export function AreaRow({
           {stillToTalk(a) && (
             <span className="ml-1 font-semibold text-text">Talk about this first.</span>
           )}
+        </p>
+      )}
+      {earlier && (
+        <p className="text-xs text-sub">
+          Round before, {dayLabel(earlier.at)}: {earlier.responses} answered
+          {earlierSpread
+            ? `, picks from ${earlierSpread.low} to ${earlierSpread.high} (${roundPicksText(earlier)})`
+            : ""}
         </p>
       )}
       {meta.length > 0 && (

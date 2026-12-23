@@ -81,11 +81,24 @@ function toPoints(values: readonly number[] | readonly Point[]): Point[] {
 }
 
 /**
+ * `n` rounded up to a tenth. The nudge keeps float noise (3.3000000000000003)
+ * from tipping a value already on a tenth up to the next one.
+ */
+const ceil1 = (n: number) => Math.ceil(n * 10 - 1e-9) / 10;
+
+/**
  * The x at which the least-squares trend of `values` reaches `target`
- * (default 0: points left running out), to one decimal. A plain array is
- * read as one value per day from x = 0. Already there (the latest value has
- * reached the target): the latest x. Null with fewer than two points, a flat
- * trend, or a trend heading away from the target.
+ * (default 0: points left running out), rounded up to a tenth. A plain
+ * array is read as one value per day from x = 0. Already there (the latest
+ * value has reached the target): the latest x. Null with fewer than two
+ * points, a flat trend, or a trend heading away from the target.
+ *
+ * Up, never to the nearest: a crossing at 10.03 of 10 working days is past
+ * the last day, and rounded to 10.0 it read as finishing on it (audit V3
+ * T014, J06). Rounded up, `finish <= lastDay` (every caller's "on time")
+ * compares the same as the unrounded crossing would, and the day a
+ * projection names (Math.ceil, a working day counted up) is never before
+ * the trend gets there.
  */
 export function projectFinish(
   values: readonly number[] | readonly Point[],
@@ -102,7 +115,7 @@ export function projectFinish(
   const { slope, intercept } = fitPoints(points);
   if (slope === 0 || !Number.isFinite(slope)) return null;
   if (first === target || (down ? slope > 0 : slope < 0)) return null;
-  return round1((target - intercept) / slope);
+  return ceil1((target - intercept) / slope);
 }
 
 /* ── Single numbers ──────────────────────────────────────────────────── */

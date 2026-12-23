@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/field";
 import { SectionCard } from "@/components/shared/section-card";
 import { useItemForm } from "@/components/shared/item-form";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { LoadExampleButton } from "@/components/tool-frame/example-data";
 import { RunModeChoice } from "@/components/collab/run-modes";
 import { cn } from "@/lib/utils";
@@ -68,7 +69,7 @@ export function LobbyScreen({
    *  session to the restore. */
   onLoadExample?: () => void;
   isOwner: boolean;
-  /** Stories other tools queued for estimation (Story Mapper). */
+  /** Stories other tools queued for estimation (Story Mapper, Sprint Planning, Refinement, …). */
   queuedCount?: number;
   /** Queued stories an estimate-without-a-meeting round holds. */
   heldCount?: number;
@@ -117,128 +118,135 @@ export function LobbyScreen({
         headerClassName="pb-4"
         contentClassName="flex flex-col gap-5"
       >
-        <form
-          ref={form.formRef}
-          onSubmit={(e) => {
-            mode.current = "plain";
-            form.submit(e);
-          }}
-          noValidate
-          className="flex flex-col gap-5"
-        >
-          <Field label="Session name" error={errors.sessionName}>
-            {(props) => (
-              <Input
-                {...props}
-                value={draft.sessionName}
-                maxLength={SESSION_NAME_MAX}
-                onChange={(e) => update({ sessionName: e.target.value })}
-                placeholder="e.g. Sprint 42 Planning"
-                className="border-border text-text"
-              />
-            )}
-          </Field>
+        {/* Disabled until hydration: text typed earlier would be lost. */}
+        <ReadyFieldset>
+          <form
+            ref={form.formRef}
+            onSubmit={(e) => {
+              mode.current = "plain";
+              form.submit(e);
+            }}
+            noValidate
+            className="flex flex-col gap-5"
+          >
+            <Field label="Session name" error={errors.sessionName}>
+              {(props) => (
+                <Input
+                  {...props}
+                  value={draft.sessionName}
+                  maxLength={SESSION_NAME_MAX}
+                  onChange={(e) => update({ sessionName: e.target.value })}
+                  placeholder="e.g. Sprint 42 Planning"
+                  className="border-border text-text"
+                />
+              )}
+            </Field>
 
-          <div className="flex flex-col gap-2">
-            <span id="estimation-scale-label" className="text-sm font-medium leading-none text-sub">
-              Estimation scale
-            </span>
-            <div role="group" aria-labelledby="estimation-scale-label" className="flex gap-2">
-              {(["fibonacci", "tshirt", "custom"] as ScaleType[]).map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  onClick={() => update({ scaleType: s })}
-                  aria-pressed={draft.scaleType === s}
-                  className={cn(
-                    "flex-1 rounded-lg border py-2 px-3 text-sm font-medium transition-colors pointer-coarse:min-h-11",
-                    draft.scaleType === s
-                      ? "border-accent/60 bg-accent/10 text-accent"
-                      : "border-border bg-surface-deep text-sub hover:text-text"
-                  )}
-                >
-                  {SCALE_LABELS[s]}
-                </button>
-              ))}
-            </div>
-            {draft.scaleType === "custom" && (
-              <Field
-                label="Card values"
-                hint="Comma-separated, lowest first. Add ? for “can't estimate”."
-                error={errors.customInput}
+            <div className="flex flex-col gap-2">
+              <span
+                id="estimation-scale-label"
+                className="text-sm font-medium leading-none text-sub"
               >
-                {(props) => (
-                  <Input
-                    {...props}
-                    value={draft.customInput}
-                    onChange={(e) => update({ customInput: e.target.value })}
-                    placeholder="e.g. 1, 2, 4, 8"
-                    className="border-border text-text"
-                  />
-                )}
-              </Field>
-            )}
-            <div className="flex flex-wrap gap-1.5 pt-1">
-              {preview.map((v, i) => (
-                <span
-                  key={`${v}-${i}`}
-                  className="rounded-md border border-border bg-surface-deep px-2 py-0.5 text-xs text-sub"
-                >
-                  {v}
-                </span>
-              ))}
-            </div>
-          </div>
-
-          <Field label="Your display name" error={errors.displayName}>
-            {(props) => (
-              <Input
-                {...props}
-                value={draft.displayName}
-                maxLength={DISPLAY_NAME_MAX}
-                onChange={(e) => update({ displayName: e.target.value })}
-                placeholder="e.g. Alice"
-                className="border-border text-text"
-              />
-            )}
-          </Field>
-
-          {onStartLive ? (
-            <RunModeChoice
-              oneScreen={{
-                description: "You run it here and share your screen. Add your team once it starts.",
-                action: startButton,
-              }}
-              ownDevice={{
-                description:
-                  "Everyone votes from their own phone or laptop, through a link or a QR code.",
-                action: liveRoomPending ? (
-                  <div className="flex flex-wrap items-center gap-2" role="status">
-                    <Loader2 className="h-4 w-4 animate-spin text-accent" aria-hidden="true" />
-                    <span className="text-sm text-text">Opening the live room…</span>
-                    {onCancelLive && (
-                      <Button type="button" variant="ghost" size="sm" onClick={onCancelLive}>
-                        Cancel
-                      </Button>
-                    )}
-                  </div>
-                ) : (
-                  <Button
+                Estimation scale
+              </span>
+              <div role="group" aria-labelledby="estimation-scale-label" className="flex gap-2">
+                {(["fibonacci", "tshirt", "custom"] as ScaleType[]).map((s) => (
+                  <button
+                    key={s}
                     type="button"
-                    variant="toolkit"
-                    onClick={() => startAs("live")}
-                    className="gap-2"
+                    onClick={() => update({ scaleType: s })}
+                    aria-pressed={draft.scaleType === s}
+                    className={cn(
+                      "flex-1 rounded-lg border py-2 px-3 text-sm font-medium transition-colors pointer-coarse:min-h-11",
+                      draft.scaleType === s
+                        ? "border-accent/60 bg-accent/10 text-accent"
+                        : "border-border bg-surface-deep text-sub hover:text-text"
+                    )}
                   >
-                    <Radio className="h-4 w-4" aria-hidden="true" />
-                    Start a live room
-                  </Button>
-                ),
-              }}
-            />
-          ) : (
-            startButton
-          )}
-        </form>
+                    {SCALE_LABELS[s]}
+                  </button>
+                ))}
+              </div>
+              {draft.scaleType === "custom" && (
+                <Field
+                  label="Card values"
+                  hint="Comma-separated, lowest first. Add ? for “can't estimate”."
+                  error={errors.customInput}
+                >
+                  {(props) => (
+                    <Input
+                      {...props}
+                      value={draft.customInput}
+                      onChange={(e) => update({ customInput: e.target.value })}
+                      placeholder="e.g. 1, 2, 4, 8"
+                      className="border-border text-text"
+                    />
+                  )}
+                </Field>
+              )}
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {preview.map((v, i) => (
+                  <span
+                    key={`${v}-${i}`}
+                    className="rounded-md border border-border bg-surface-deep px-2 py-0.5 text-xs text-sub"
+                  >
+                    {v}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            <Field label="Your display name" error={errors.displayName}>
+              {(props) => (
+                <Input
+                  {...props}
+                  value={draft.displayName}
+                  maxLength={DISPLAY_NAME_MAX}
+                  onChange={(e) => update({ displayName: e.target.value })}
+                  placeholder="e.g. Alice"
+                  className="border-border text-text"
+                />
+              )}
+            </Field>
+
+            {onStartLive ? (
+              <RunModeChoice
+                oneScreen={{
+                  description:
+                    "You run it here and share your screen. Add your team once it starts.",
+                  action: startButton,
+                }}
+                ownDevice={{
+                  description:
+                    "Everyone votes from their own phone or laptop, through a link or a QR code.",
+                  action: liveRoomPending ? (
+                    <div className="flex flex-wrap items-center gap-2" role="status">
+                      <Loader2 className="h-4 w-4 animate-spin text-accent" aria-hidden="true" />
+                      <span className="text-sm text-text">Opening the live room…</span>
+                      {onCancelLive && (
+                        <Button type="button" variant="ghost" size="sm" onClick={onCancelLive}>
+                          Cancel
+                        </Button>
+                      )}
+                    </div>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="toolkit"
+                      onClick={() => startAs("live")}
+                      className="gap-2"
+                    >
+                      <Radio className="h-4 w-4" aria-hidden="true" />
+                      Start a live room
+                    </Button>
+                  ),
+                }}
+              />
+            ) : (
+              startButton
+            )}
+          </form>
+        </ReadyFieldset>
         {queuedCount > 0 && (
           <div className="flex flex-col gap-2 rounded-lg border border-accent/30 bg-accent/10 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
             <p className="flex items-center gap-2 text-sm text-text">

@@ -152,7 +152,8 @@ export function interruptBufferSteps({
   const sprint = focusSprint(sprints);
   if (sprint) {
     const status = interruptBufferStatus(sprint, all);
-    if (status.over && sprint.status === "active") {
+    // Spent at its last point (Used up), not only past it.
+    if (status.spent && sprint.status === "active") {
       steps.push({
         id: "interrupt-buffer-over",
         label: "Re-plan with the Product Owner in the cockpit",

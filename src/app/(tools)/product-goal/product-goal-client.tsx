@@ -147,6 +147,7 @@ export function ProductGoalClient() {
       title="Product Goal"
       description="The Product Goal your sprints work towards, and how you'll know."
       category="Strategic Planning"
+      nextStep={{ preview: example !== null }}
     >
       {content}
     </ToolPageWrapper>

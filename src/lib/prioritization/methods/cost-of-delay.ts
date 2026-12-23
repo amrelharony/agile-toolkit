@@ -243,5 +243,5 @@ export const COST_OF_DELAY: PrioritizationMethod = {
     }
     return (b.sortKey ?? 0) - (a.sortKey ?? 0);
   },
-  format: (score) => formatNumber(score, 2),
+  format: (score, extra = 0) => formatNumber(score, 2 + extra),
 };

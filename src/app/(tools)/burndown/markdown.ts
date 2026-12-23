@@ -1,6 +1,6 @@
 import type { Sprint } from "@/lib/stores/workspace-types";
 import type { BurnSeries, BurnStatus } from "@/lib/sprints/burn";
-import { churnLine } from "@/lib/sprints/burn";
+import { churnLine, forecastNote } from "@/lib/sprints/burn";
 import { fmt } from "@/lib/sprints/hub-view";
 import { dayDate, hasSyntheticDates } from "@/lib/sprints/series";
 
@@ -103,6 +103,9 @@ export function burndownMarkdown(
               }`
       }`
     );
+    // Which forecast that is, and what it assumes about the scope (Burnup's differs).
+    const how = forecastNote(burn, status, "finish");
+    if (how) lines.push(`**How the finish is projected:** ${how}`);
   }
   const churn = churnLine(burn);
   lines.push(

@@ -36,6 +36,13 @@ export function adherencePoints(rows: readonly SprintAdherenceRow[]): AdherenceP
     .slice(-SERIES_CAP);
 }
 
+/**
+ * The basis every sprint is scored on (lib/dod/model adherenceBySprint):
+ * the criteria required today, not the ones in force when it closed, so a
+ * change to Required rescores the past and can turn "rose" into "fell".
+ */
+export const ADHERENCE_BASIS = "scored against today's required criteria";
+
 export function adherenceChartText(points: readonly AdherencePoint[]): ChartText {
   const first = points[0];
   const last = points[points.length - 1];
@@ -43,12 +50,12 @@ export function adherenceChartText(points: readonly AdherencePoint[]): ChartText
     !first || !last
       ? "No sprint has done stories yet."
       : points.length === 1
-        ? `${last.name}: ${last.meeting} of ${plural(last.done, "done story", "done stories")} met the DoD.`
+        ? `${last.name}: ${last.meeting} of ${plural(last.done, "done story", "done stories")} met the DoD (${ADHERENCE_BASIS}).`
         : `Done stories meeting the DoD ${
             first.pct === last.pct
               ? `stayed at ${last.pct}%`
               : `${last.pct > first.pct ? "rose" : "fell"} from ${first.pct}% in ${first.name} to ${last.pct}% in ${last.name}`
-          } (${plural(points.length, "sprint")}).`;
+          } (${plural(points.length, "sprint")}, each ${ADHERENCE_BASIS}).`;
   return {
     summary,
     table: {

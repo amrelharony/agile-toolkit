@@ -8,18 +8,27 @@
  * or a second menu can't make a duplicate; so is an item the route says it
  * can't take yet (HandoffRoute.problem: an unrated risk), and one whose own
  * store says it can't hold another link (HandoffLinkStore.canLink: a row at
- * its size limit), before anything is made.
+ * its size limit), before anything is made. Should the store still refuse
+ * the link when it is written (setLinks returns false), what was made is
+ * taken back and the send says it couldn't, rather than report a success
+ * with no link back (audit V3 FLOW-02).
  */
 
 import { undoable } from "@/lib/utils/undoable";
+import { toast } from "@/lib/utils/toast";
 import { findLink, getHandoffRoute, liveLink, withLink, withoutLink } from "./registry";
 import type { HandoffLink, HandoffRoute, HandoffRouteId, HandoffSource } from "./types";
 
 export interface HandoffLinkStore {
   /** The source item's current links (read fresh). */
   getLinks: () => readonly HandoffLink[] | undefined;
-  /** Replace the source item's links. */
-  setLinks: (update: (links: readonly HandoffLink[] | undefined) => HandoffLink[]) => void;
+  /**
+   * Replace the source item's links. Return false when the write was
+   * refused (the item is gone, or its row is at its size limit): a send then
+   * takes back what it made. Any other result, or none, counts as saved, so
+   * a store whose write helper returns something else needs no change.
+   */
+  setLinks: (update: (links: readonly HandoffLink[] | undefined) => HandoffLink[]) => unknown;
   /**
    * Whether the source item can hold one more link now. Asked before the
    * target is made: false sends nothing, so no target is left without its
@@ -43,6 +52,15 @@ function shortName(name: string, max = 40): string {
 let handoffToastSeq = 0;
 const nextHandoffToastId = (routeId: HandoffRouteId) => `handoff:${routeId}:${++handoffToastSeq}`;
 
+/**
+ * Thrown inside `apply` when the source refused its link, after what was
+ * made is taken back: undoable() then shows no success toast or Undo.
+ */
+class LinkRefused extends Error {}
+
+const LINK_REFUSED =
+  "It couldn't keep a link to the new item (it may be at its size limit, or gone), so nothing was made.";
+
 /** Whether `route` can take `src` now: a title, and nothing the route's own check refuses. */
 const sendable = (route: HandoffRoute, src: HandoffSource): boolean =>
   Boolean(src.title.trim()) && !route.problem?.(src);
@@ -50,7 +68,7 @@ const sendable = (route: HandoffRoute, src: HandoffSource): boolean =>
 /**
  * Returns the new link, or null when nothing was sent (a blank title, a
  * source the route can't take yet, a live link on this route already, or a
- * source that can't hold the link).
+ * source that can't hold the link, or refused it when it was written).
  */
 export function sendHandoff(
   routeId: HandoffRouteId,
@@ -64,31 +82,42 @@ export function sendHandoff(
   // A dead link (its target is gone) is replaced, and comes back on Undo.
   const previous = findLink(links.getLinks(), routeId);
   let sent: HandoffLink | null = null;
-  undoable({
-    label: route.doneLabel,
-    description: `“${shortName(src.title)}”`,
-    // Sending makes something new and destroys nothing: a success, with Undo.
-    kind: "success",
-    id: nextHandoffToastId(routeId),
-    apply: () => {
-      const link: HandoffLink = {
-        route: routeId,
-        targetId: route.send(src),
-        at: new Date().toISOString(),
-      };
-      sent = link;
-      links.setLinks((cur) => withLink(cur, link));
-    },
-    revert: () => {
-      const link = sent;
-      if (!link) return;
-      route.remove(link.targetId);
-      links.setLinks((cur) => {
-        const rest = withoutLink(cur, link);
-        return previous && !findLink(rest, routeId) ? [...rest, previous] : rest;
-      });
-    },
-  });
+  try {
+    undoable({
+      label: route.doneLabel,
+      description: `“${shortName(src.title)}”`,
+      // Sending makes something new and destroys nothing: a success, with Undo.
+      kind: "success",
+      id: nextHandoffToastId(routeId),
+      apply: () => {
+        const link: HandoffLink = {
+          route: routeId,
+          targetId: route.send(src),
+          at: new Date().toISOString(),
+        };
+        if (links.setLinks((cur) => withLink(cur, link)) === false) {
+          // Left in place, it would have no link back, and a second send
+          // would make it again.
+          route.remove(link.targetId);
+          throw new LinkRefused();
+        }
+        sent = link;
+      },
+      revert: () => {
+        const link = sent;
+        if (!link) return;
+        route.remove(link.targetId);
+        links.setLinks((cur) => {
+          const rest = withoutLink(cur, link);
+          return previous && !findLink(rest, routeId) ? [...rest, previous] : rest;
+        });
+      },
+    });
+  } catch (err) {
+    if (!(err instanceof LinkRefused)) throw err;
+    toast.error(`Couldn't send “${shortName(src.title)}”`, { description: LINK_REFUSED });
+    return null;
+  }
   return sent;
 }
 
@@ -103,7 +132,8 @@ export interface HandoffBatchItem {
  * can't take yet, a live link on the route or no room for the link are
  * skipped, as `sendHandoff` would skip them. Undo removes every target and link this send made, and
  * puts back any dead link a send replaced. Should a send still throw, the
- * ones made before it are taken back first, so none is left with no Undo.
+ * ones made before it are taken back first, so none is left with no Undo;
+ * so are they when an item's store refuses its link, and nothing is sent.
  * Returns the new links, in the items' order.
  */
 export function sendHandoffBatch(
@@ -137,30 +167,48 @@ export function sendHandoffBatch(
       sent[i] = null;
     }
   };
-  undoable({
-    label: label ?? route.doneLabel,
-    description: todo.length === 1 ? `“${shortName(todo[0].src.title)}”` : `${todo.length} items`,
-    kind: "success",
-    id: nextHandoffToastId(routeId),
-    apply: () => {
-      try {
-        todo.forEach((item, i) => {
-          const link: HandoffLink = {
-            route: routeId,
-            targetId: route.send(item.src),
-            at: new Date().toISOString(),
-          };
-          sent[i] = link;
-          item.links.setLinks((cur) => withLink(cur, link));
-        });
-      } catch (err) {
-        // undoable() makes its toast only after apply: without this, the
-        // targets sent so far would stay with no toast and no Undo.
-        takeBack();
-        throw err;
+  try {
+    undoable({
+      label: label ?? route.doneLabel,
+      description: todo.length === 1 ? `“${shortName(todo[0].src.title)}”` : `${todo.length} items`,
+      kind: "success",
+      id: nextHandoffToastId(routeId),
+      apply: () => {
+        try {
+          todo.forEach((item, i) => {
+            const link: HandoffLink = {
+              route: routeId,
+              targetId: route.send(item.src),
+              at: new Date().toISOString(),
+            };
+            sent[i] = link;
+            if (item.links.setLinks((cur) => withLink(cur, link)) === false) {
+              throw new LinkRefused();
+            }
+          });
+        } catch (err) {
+          // undoable() makes its toast only after apply: without this, the
+          // targets sent so far would stay with no toast and no Undo.
+          takeBack();
+          throw err;
+        }
+      },
+      revert: takeBack,
+    });
+  } catch (err) {
+    if (!(err instanceof LinkRefused)) throw err;
+    toast.error(
+      todo.length === 1
+        ? `Couldn't send “${shortName(todo[0].src.title)}”`
+        : `Couldn't send ${todo.length} items`,
+      {
+        description:
+          todo.length === 1
+            ? LINK_REFUSED
+            : "One of them couldn't keep a link to its new item (it may be at its size limit, or gone), so nothing was made.",
       }
-    },
-    revert: takeBack,
-  });
+    );
+    return [];
+  }
   return sent.filter((l): l is HandoffLink => l !== null);
 }

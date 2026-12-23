@@ -9,6 +9,7 @@ import {
   rampCurve,
   type MarkStat,
   type Onboardee,
+  type OnboardingStats,
   type RampPoint,
 } from "./model";
 
@@ -29,6 +30,19 @@ export function markStatText(s: MarkStat): string {
   if (s.avg !== null) return `${s.avg.toFixed(1)} days (${s.n} people)`;
   return s.n === 0 ? "no one yet" : `not enough data (${s.n} of ${MIN_SAMPLE.average} people)`;
 }
+
+/** Who the active count leaves out: "1 finished, 2 not started yet", or "". */
+export function activeAside(s: Pick<OnboardingStats, "finished" | "upcoming">): string {
+  return [
+    s.finished > 0 ? `${s.finished} finished` : "",
+    s.upcoming > 0 ? `${s.upcoming} not started yet` : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+/** "starts in 1 day", "starts in 3 days". */
+const startsIn = (days: number) => `starts in ${days} ${days === 1 ? "day" : "days"}`;
 
 /**
  * The ramp's text: the furthest day enough people have reached, and the
@@ -61,7 +75,7 @@ export function onboardingToMarkdown(people: readonly Onboardee[], today: string
   const stats = onboardingStats(people, today);
   const lines = ["# Onboarding", "", `> ${oneLine(onboardingVerdict(people, today))}`, ""];
   lines.push(
-    `- Active: ${stats.active}${stats.finished > 0 ? ` (${stats.finished} finished)` : ""}`,
+    `- Active: ${stats.active}${activeAside(stats) ? ` (${activeAside(stats)})` : ""}`,
     `- Overdue / at risk: ${stats.overdue} / ${stats.atRisk}`,
     `- Time to first PR: ${markStatText(stats.firstPr)}`,
     `- Time to productivity: ${markStatText(stats.productive)}`,
@@ -76,8 +90,10 @@ export function onboardingToMarkdown(people: readonly Onboardee[], today: string
     const day = dayOf(p, today);
     const meta = [
       p.role ? oneLine(p.role) : null,
-      p.startDate ? `started ${p.startDate}` : "no start date",
-      day !== null ? (day >= 0 ? `day ${day}` : `starts in ${-day} days`) : null,
+      p.startDate
+        ? `${day !== null && day < 0 ? "starts" : "started"} ${p.startDate}`
+        : "no start date",
+      day !== null ? (day >= 0 ? `day ${day}` : startsIn(-day)) : null,
       p.buddy ? `buddy ${oneLine(p.buddy)}` : null,
     ].filter(Boolean);
     lines.push(`### ${oneLine(p.name)}`, "", meta.join(" · "), "");

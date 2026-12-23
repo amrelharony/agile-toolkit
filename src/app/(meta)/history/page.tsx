@@ -29,6 +29,7 @@ import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import type { HistoryEvent } from "@/lib/history/types";
 import { hourglassArt } from "@/lib/ink/drawings/pages/hourglass";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 
 const RANGE_PRESETS = [
   { id: "7d", label: "7 days", days: 7 },
@@ -109,7 +110,12 @@ export default function HistoryPage() {
       {/* Header */}
       <div className="panel ink-host mb-4 sm:mb-6 flex items-start justify-between gap-3 flex-wrap px-4 py-4 sm:px-6 sm:py-5">
         <div className="flex items-start gap-3 sm:gap-4">
-          <InkArt drawing={hourglassArt} boil className="h-11 w-11 shrink-0 sm:h-16 sm:w-16" />
+          <InkArt
+            drawing={hourglassArt}
+            boil
+            rich
+            className="h-14 w-14 shrink-0 sm:h-[5.5rem] sm:w-[5.5rem]"
+          />
           <div>
             <h1 className="text-fluid-h2 font-display font-bold text-text leading-tight">
               History
@@ -151,22 +157,25 @@ export default function HistoryPage() {
 
       {/* Filters bar */}
       <div className="bg-[var(--card)] border border-border rounded-lg p-3 sm:p-4 mb-4 grid gap-3 sm:grid-cols-[1fr_auto_auto] items-center">
-        <div className="relative">
-          <Search
-            className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-sub pointer-events-none"
-            aria-hidden="true"
-          />
-          <Input
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(0);
-            }}
-            placeholder="Search action, payload, tool…"
-            className="pl-9 bg-surface-deep"
-            aria-label="Search history"
-          />
-        </div>
+        {/* Disabled until hydration: text typed earlier would be lost. */}
+        <ReadyFieldset>
+          <div className="relative">
+            <Search
+              className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-sub pointer-events-none"
+              aria-hidden="true"
+            />
+            <Input
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(0);
+              }}
+              placeholder="Search action, payload, tool…"
+              className="pl-9 bg-surface-deep"
+              aria-label="Search history"
+            />
+          </div>
+        </ReadyFieldset>
 
         <Select
           value={toolFilter}

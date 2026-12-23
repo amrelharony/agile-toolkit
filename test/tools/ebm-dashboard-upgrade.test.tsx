@@ -373,6 +373,9 @@ describe("measures", () => {
     expect(metrics()[0].readings).toEqual([]);
     fireEvent.click(within(ai).getByRole("button", { name: "Add this reading to “Open debt”" }));
     expect(metrics()[0].readings.map((r) => [r.date, r.value])).toEqual([[todayIso(), 1]]);
+    // T145: the reading keeps where it came from, and the page says so.
+    expect(metrics()[0].readings[0].origin).toBe("open-tech-debt");
+    expect(within(ai).getByText(`on ${todayIso()}, from Tech Debt`)).toBeInTheDocument();
     expect(logs.at(-1)).toMatchObject({
       action: EBM_DASHBOARD_ACTIONS.READING_ADDED,
       payload: { metricId: "metric_debt", source: "open-tech-debt" },
@@ -622,7 +625,55 @@ describe("more of the contract", () => {
     fireEvent.change(within(panel).getByLabelText(/^Value/), { target: { value: "7" } });
     fireEvent.click(within(panel).getByRole("button", { name: "Add the reading" }));
     expect(metrics()[0].readings.map((r) => r.value)).toEqual([5, 7]);
+    // T145: a typed reading says so; the one saved before origins were kept has none.
+    expect(metrics()[0].readings.map((r) => r.origin)).toEqual([undefined, "typed"]);
     expect(logs.at(-1)).toMatchObject({ action: EBM_DASHBOARD_ACTIONS.READING_ADDED });
+  });
+
+  it("tells a typed reading from a toolkit one beside a measure that reads a source", async () => {
+    // T145: the example's NPS readings are typed while the NPS tool has no data.
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Load an example/ }));
+    const cv = screen.getByRole("region", { name: "Current Value" });
+    expect(within(cv).getByText(`on ${todayIso()}, typed`)).toBeInTheDocument();
+    expect(within(cv).getByText(/From NPS & CSAT: not enough data there yet/)).toBeInTheDocument();
+    const md = screen.getByTestId("export-markdown").textContent ?? "";
+    expect(md).toContain(`| Net Promoter Score | 31 on ${todayIso()} | 40 | 59% | — | typed |`);
+  });
+
+  it("says a reading saved before origins were kept is not recorded, in the export too", async () => {
+    useWorkspaceStore.setState({
+      productMetrics: [
+        metric({
+          id: "metric_nps",
+          name: "NPS",
+          kva: "current-value",
+          source: "nps-90d",
+          target: 40,
+          readings: [{ id: "r", date: "2026-10-01", value: 31 }],
+        }),
+        metric({
+          id: "metric_debt",
+          name: "Open debt",
+          direction: "decrease",
+          kva: "ability-to-innovate",
+          source: "open-tech-debt",
+          readings: [
+            { id: "r1", date: "2026-09-01", value: 4, origin: "typed" },
+            { id: "r2", date: "2026-10-01", value: 3, origin: "open-tech-debt" },
+          ],
+        }),
+        metric({ id: "metric_none", name: "No reading", kva: "current-value", source: "nps-90d" }),
+      ],
+    });
+    renderPage();
+    const cv = await screen.findByRole("region", { name: "Current Value" });
+    expect(within(cv).getByText("on 2026-10-01, origin not recorded")).toBeInTheDocument();
+    const md = screen.getByTestId("export-markdown").textContent ?? "";
+    expect(md).toContain("| NPS | 31 on 2026-10-01 | 40 | ");
+    expect(md).toMatch(/\| NPS \| .* \| not recorded \|/);
+    expect(md).toMatch(/\| Open debt \| 3 on 2026-10-01 \| .* \| Tech Debt \|/);
+    expect(md).toMatch(/\| No reading \| no reading yet \| .* \| NPS & CSAT \|/);
   });
 
   it("deletes a reading with Undo, in Improve's words, and keeps focus in the panel", async () => {
@@ -665,8 +716,25 @@ describe("more of the contract", () => {
         /Current Value 50%, Unrealized Value not measured, Time to Market not measured/
       )
     ).toBeInTheDocument();
-    expect(screen.getByText(/Area progress is a guide, not a grade/)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Area progress is a guide, not a grade: each is an equal-weight mean of measures\./
+      )
+    ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Wall mode: EBM Dashboard" })).toBeInTheDocument();
+  });
+
+  it("says beside Area progress that it is an equal-weight mean of measures (T145)", async () => {
+    useWorkspaceStore.setState({ productMetrics: [measured()] });
+    renderPage();
+    const cv = await screen.findByRole("region", { name: "Current Value" });
+    expect(within(cv).getByText("equal-weight mean of measures")).toBeInTheDocument();
+    // An area not measured has no mean to explain.
+    const uv = screen.getByRole("region", { name: "Unrealized Value" });
+    expect(within(uv).queryByText("equal-weight mean of measures")).toBeNull();
+    const md = screen.getByTestId("export-markdown").textContent ?? "";
+    expect(md).toContain("Area progress: 50% (equal-weight mean of measures)");
+    expect(md).toContain("Area progress: not measured\n");
   });
 
   it("needs a goal for its why", async () => {
@@ -729,7 +797,9 @@ describe("the export", () => {
     expect(md).toContain(`- Strategic goal: ${EXAMPLE_STRATEGIC_GOAL}`);
     expect(md).toContain("## Time to Market");
     expect(md).toContain("| Measure | Latest | Target | Progress | Trend | Source |");
-    expect(md).toContain("| Cycle Time |");
+    // The example's readings are typed, even where a measure reads Cycle Time (T145).
+    expect(md).toContain(`| Median cycle time | 4.9 days on ${todayIso()} | 3 days |`);
+    expect(md).not.toContain("| Cycle Time |");
     expect(md).toContain("## Reviews");
     expect(md).toContain("not endorsed by Scrum.org");
   });

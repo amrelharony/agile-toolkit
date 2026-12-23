@@ -879,12 +879,12 @@ describe("the agent's dates, as the page judges them", () => {
 });
 
 describe("the page's words", () => {
-  it("says 'them' when several live flags have no owner", () => {
+  it("says 'them' when several flags not retired have no owner", () => {
     seed(flag({ id: "a", name: "a" }), flag({ id: "b", name: "b" }));
     renderPage();
     expect(
       screen.getByText(
-        "2 live flags have no owner. Somebody has to remove them: pick an owner with Edit."
+        "2 flags not retired have no owner. Somebody has to remove them: pick an owner with Edit."
       )
     ).toBeInTheDocument();
   });

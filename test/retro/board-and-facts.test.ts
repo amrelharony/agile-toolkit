@@ -317,9 +317,12 @@ describe("retro facts", () => {
       dated: true,
       goal: "Pay by card",
       goalOutcome: { met: "partly" },
-      committed: 8,
+      // The 10 recorded on the sprint, not the 8 its stories hold.
+      committed: 10,
+      scope: 8,
       completed: 3,
       fromStories: true,
+      ended: true,
       impediments: { raised: 2, resolvedInSprint: 1, stillOpen: 1, escalated: 1 },
       mood: { average: 3, checkIns: 3, people: 2 },
       followThrough: { boardId: "retro:prev", agreed: 2, done: 1, open: 1 },

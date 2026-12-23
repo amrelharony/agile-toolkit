@@ -21,6 +21,7 @@ const art: InkDrawing = {
     {
       d: "M35.4 25Q35.8 19 42 18.8Q48.2 19 48.6 25",
       fill: "paper",
+      cut: true,
       fillD: "M35.4 25Q35.8 19 42 18.8Q48.2 19 48.6 25Z",
       w: 2,
     },

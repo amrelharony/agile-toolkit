@@ -48,6 +48,7 @@ import {
   type WallSessionPost,
 } from "@/lib/audience-wall/model";
 import { readWalls, updateWall, updateWalls } from "@/lib/audience-wall/store";
+import { cloudTexts } from "@/lib/audience-wall/words";
 import { sendHandoff } from "@/lib/handoffs/send";
 import { getHandoffRoute, liveLink } from "@/lib/handoffs/registry";
 import { AUDIENCE_WALL_ACTIONS } from "@/lib/history/event-actions";
@@ -201,7 +202,7 @@ function WallCard({
           {shownView === "posts" && <PostList session={session} />}
           {shownView === "cloud" && (
             <WordCloud
-              texts={session.posts.map((p) => p.text)}
+              texts={cloudTexts(session.posts)}
               label={`Word cloud of “${short(session.prompt)}”`}
             />
           )}

@@ -142,7 +142,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Every feature flag, the most overdue first, with the page's numbers. Returns {total, today, summary:{total,live,on,off,retired,stale,pastRemoval,overLifetime,exempt,noOwner,retiredThisQuarter,byPurpose}, flags:{id,name,owner?,status ('on'|'off'|'retired'),purpose ('rollout'|'experiment'|'kill_switch'|'permission'),environment?,createdAt,removeBy?,retiredAt?,releaseId?,releaseName?,description?,staleness:{stale,exempt,reason ('past-removal-date'|'over-typical-lifetime'|null),dueOn,daysOver,ageDays}}[]}. Stale: past removeBy, or without one older than its purpose's lifetime (rollout 30 days, experiment 60); kill switches are always exempt, permission flags unless they have a removeBy.",
+    "Every feature flag, the most overdue first, with the page's numbers. Returns {total, today, summary:{total,live (not retired: on + off),on,off,retired,stale,pastRemoval,overLifetime,exempt,noOwner,retiredThisQuarter,byPurpose}, flags:{id,name,owner?,status ('on'|'off'|'retired'),purpose ('rollout'|'experiment'|'kill_switch'|'permission'),environment?,createdAt,removeBy?,retiredAt?,releaseId?,releaseName?,description?,staleness:{stale,exempt,reason ('past-removal-date'|'over-typical-lifetime'|null),dueOn,daysOver,ageDays}}[]}. Stale: past removeBy, or without one older than its purpose's lifetime (rollout 30 days, experiment 60); kill switches are always exempt, permission flags unless they have a removeBy.",
   paramsSchema: z.object({}),
   handler: async () => listState(browserStore),
   mcpHandler: async (_params, ctx) => listState(serverStore(ctx.userId)),

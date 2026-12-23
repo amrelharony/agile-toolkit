@@ -38,7 +38,8 @@ vi.mock("@/components/auth/visitor-data-merge-dialog", () => ({
 vi.mock("@/lib/kudos/beacon/header-beacon", () => ({ KudosHeaderBeacon: () => null }));
 
 import { Header } from "@/components/layout/header";
-import { AMR_PANEL_ID } from "@/components/agent/mascot/panel-ids";
+import { AMR_PANEL_ID, AMR_VISITOR_PURPOSE } from "@/components/agent/mascot/panel-ids";
+import { LAUNCHER_LABEL } from "@/components/agent/mascot/panel-parts";
 import { useAgentStore } from "@/lib/agent/store";
 import { getSectionForTool } from "@/lib/constants/sections";
 import { getToolById } from "@/lib/constants/tools";
@@ -96,8 +97,22 @@ describe("--header-h", () => {
   const css = readFileSync(path.join(ROOT, "src/app/globals.css"), "utf8");
 
   it("is the 56 px row plus the top safe area, so Amr's top corner clears the taller bar", () => {
-    const decls = Array.from(css.matchAll(/--header-h:\s*([^;]+);/g), (m) => m[1].trim());
-    expect(decls).toEqual(["calc(3.5rem + env(safe-area-inset-top, 0px))"]);
+    const decls = Array.from(css.matchAll(/([^{}]*)\{[^{}]*--header-h:\s*([^;]+);/g), (m) => ({
+      where: m[1],
+      height: m[2].trim(),
+    }));
+    // None at all while the canvas presents (its slides fill the window),
+    // and no header over a phone's board, by its media before it has
+    // mounted and by its mark from then: the top safe area alone.
+    const [page, before, compact, presenting, ...others] = decls;
+    expect(page.height).toBe("calc(3.5rem + env(safe-area-inset-top, 0px))");
+    for (const board of [before, compact]) {
+      expect(board.height).toBe("env(safe-area-inset-top, 0px)");
+      expect(board.where).toMatch(/data-board-(page|compact)/);
+    }
+    expect(presenting.height).toBe("0px");
+    expect(presenting.where).toContain("html[data-board-presenting]");
+    expect(others).toEqual([]);
   });
 });
 
@@ -121,7 +136,7 @@ describe("the header's icon buttons on touch", () => {
 
   it.each([
     ["Open search", false],
-    ["Open help", false],
+    ["Ask Amr: find a tool or get help", false],
     ["Open agent chat", true],
     [/^Switch to .* theme/, false],
   ] as const)("%s is 44 px on touch and keeps its 36 px mouse size", (name, owner) => {
@@ -150,8 +165,18 @@ describe("the header's icon buttons on touch", () => {
  * press can move focus in where a pointer leaves it be.
  */
 describe("the header's Amr opener", () => {
+  // Audit V3 S05: a visitor's "?" was "Open help" and Amr's own button "Ask
+  // Amr", for the same panel. Now both name Amr and say what it is for.
+  it("tells a visitor it is Amr's panel and what it does, in Amr's button's words", () => {
+    render(<Header onOpenSearch={() => {}} />);
+    const opener = screen.getByRole("button", { name: /^Ask Amr/ });
+    expect(opener).toHaveAccessibleName(`${LAUNCHER_LABEL}: ${AMR_VISITOR_PURPOSE}`);
+    expect(opener).toHaveAccessibleName("Ask Amr: find a tool or get help");
+    expect(screen.queryByRole("button", { name: "Open help" })).toBeNull();
+  });
+
   it.each([
-    ["Open help", false],
+    ["Ask Amr: find a tool or get help", false],
     ["Open agent chat", true],
   ] as const)(
     "%s says whether Amr's panel is open, and names it only while it is",
@@ -180,7 +205,9 @@ describe("the header's Amr opener", () => {
     ["a mouse or finger", 1, "pointer"],
   ] as const)("opens the panel with %s and says so", (_label, detail, via) => {
     render(<Header onOpenSearch={() => {}} />);
-    fireEvent.click(screen.getByRole("button", { name: "Open help" }), { detail });
+    fireEvent.click(screen.getByRole("button", { name: "Ask Amr: find a tool or get help" }), {
+      detail,
+    });
     expect(useAgentStore.getState()).toMatchObject({ open: true, openedVia: via });
   });
 
@@ -198,7 +225,7 @@ describe("the header's Amr opener", () => {
   });
 
   it.each([
-    ["Open help", false, "Find a tool or get help"],
+    ["Ask Amr: find a tool or get help", false, "Ask Amr: find a tool or get help"],
     ["Open agent chat", true, "Open agent"],
   ] as const)(
     "%s spells Amr's shortcut the way the search keycap spells its own",

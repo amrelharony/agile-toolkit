@@ -23,11 +23,11 @@ export const KNOW_KEPT_TEXT_OWNER =
 
 /** Remove's Undo description, for a visitor. */
 export const KNOW_REMOVE_TEXT_VISITOR =
-  "Removed everything saved here about {name}: their manual, map, game facts and Johari words, from this browser. Rules already proposed to the Working Agreement stay there, and backup files you downloaded keep their copy.";
+  "Removed everything saved here about {name}: their manual, map, game facts and Johari words, from this browser. Rules already proposed to the Working Agreement stay there, and backup files you downloaded keep their copy. Share links you already sent can't be called back.";
 
 /** The same, for the signed-in owner. */
 export const KNOW_REMOVE_TEXT_OWNER =
-  "Removed everything saved here about {name}: their manual, map, game facts and Johari words, from this browser and, when it next syncs, from your account. Rules already proposed to the Working Agreement stay there, and backup files you downloaded keep their copy.";
+  "Removed everything saved here about {name}: their manual, map, game facts and Johari words, from this browser and, when it next syncs, from your account. Rules already proposed to the Working Agreement stay there, and backup files you downloaded keep their copy. Share links you already sent can't be called back.";
 
 /** The header of the fill-in page, /know-each-other/fill. */
 export const KNOW_FILL_NOTICE =
@@ -71,11 +71,11 @@ export const KNOW_PROMPTS_AI_SENDS =
 
 /** Remove everyone's Undo description, for a visitor (W3 for everyone, C08). `{people}` is "3 people". */
 export const KNOW_REMOVE_ALL_TEXT_VISITOR =
-  "Removed everything saved here about {people}: their manuals, maps, game facts and Johari words, from this browser. Rules already proposed to the Working Agreement stay there, and backup files you downloaded keep their copy.";
+  "Removed everything saved here about {people}: their manuals, maps, game facts and Johari words, from this browser. Rules already proposed to the Working Agreement stay there, and backup files you downloaded keep their copy. Share links you already sent can't be called back.";
 
 /** The same, for the signed-in owner. */
 export const KNOW_REMOVE_ALL_TEXT_OWNER =
-  "Removed everything saved here about {people}: their manuals, maps, game facts and Johari words, from this browser and, when it next syncs, from your account. Rules already proposed to the Working Agreement stay there, and backup files you downloaded keep their copy.";
+  "Removed everything saved here about {people}: their manuals, maps, game facts and Johari words, from this browser and, when it next syncs, from your account. Rules already proposed to the Working Agreement stay there, and backup files you downloaded keep their copy. Share links you already sent can't be called back.";
 
 /**
  * Beside "Show {name}'s window" (W7, C10; worded to open on a capital, as

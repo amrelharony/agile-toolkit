@@ -30,9 +30,11 @@ import {
   type MetricDirection,
   type MetricReading,
   type MetricRole,
+  type MetricSourceId,
   type ProductMetric,
 } from "@/lib/stores/workspace-types";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
+import { SOURCE_INFO } from "@/lib/ebm/source-info";
 import { mannKendall } from "@/lib/analytics/trend-test";
 import { krProgress } from "@/lib/okrs/progress";
 import { HYPOTHESIS_UNIT_MAX, formatMetric, isDay } from "@/lib/hypotheses/model";
@@ -156,7 +158,23 @@ export function readingOn(m: Pick<ProductMetric, "readings">, date: string): Met
   return sortedReadings(m).find((r) => r.date === date) ?? null;
 }
 
-const tidy = (n: number) => Math.round(n * 100) / 100;
+/** The decimal places a number is written with: 12345.67 is 2, 0.004 is 3, 1e-9 is 9. */
+function decimals(n: number): number {
+  if (!Number.isFinite(n)) return 0;
+  const [digits, exponent = "0"] = String(Math.abs(n)).split("e");
+  return Math.max(0, (digits.split(".")[1] ?? "").length - Number(exponent));
+}
+
+/**
+ * `latest − before` to the readings' own decimal places, which drops
+ * floating-point noise (0.3 − 0.1 reads 0.2, 12345.68 − 12345.67 reads
+ * 0.01) and never rounds a real change away: a rate kept as a fraction
+ * moves by thousandths.
+ */
+function difference(latest: number, before: number): number {
+  const places = Math.min(100, Math.max(decimals(latest), decimals(before)));
+  return Number((latest - before).toFixed(places)) || 0;
+}
 
 export interface MetricChange {
   /** latest − the reading before. */
@@ -172,7 +190,7 @@ export function metricChange(
   const latest = latestReading(m);
   const before = previousReading(m);
   if (!latest || !before) return null;
-  const delta = tidy(latest.value - before.value);
+  const delta = difference(latest.value, before.value);
   const better = delta === 0 ? null : m.direction === "decrease" ? delta < 0 : delta > 0;
   return { delta, better };
 }
@@ -209,9 +227,33 @@ export function metricProgress(
   return krProgress({ current: latest.value, target, baseline, direction: m.direction });
 }
 
-/** "42%", or "not measured". */
+/**
+ * Where progress is measured from, as metricProgress reads it: the
+ * metric's baseline, else its first reading; null with no reading.
+ */
+export function metricBaseline(
+  m: Pick<ProductMetric, "readings" | "baseline">
+): { value: number; from: "baseline" | "first-reading" } | null {
+  if (finite(m.baseline)) return { value: m.baseline, from: "baseline" };
+  const first = sortedReadings(m)[0];
+  return first ? { value: first.value, from: "first-reading" } : null;
+}
+
+/**
+ * Where progress starts, in words: "from 42 teams (the first reading)", or
+ * "from 30 teams (the baseline)"; "" with no reading.
+ */
+export function progressFromText(m: Pick<ProductMetric, "readings" | "baseline" | "unit">): string {
+  const base = metricBaseline(m);
+  if (!base) return "";
+  const which = base.from === "baseline" ? "the baseline" : "the first reading";
+  return `from ${formatMetric(base.value, m.unit)} (${which})`;
+}
+
+/** "42%", or "not measured". Progress short of the target reads 99% at most, never 100%. */
 export function progressText(p: number | null): string {
-  return p === null ? "not measured" : `${Math.round(p * 100)}%`;
+  if (p === null) return "not measured";
+  return `${p < 1 ? Math.min(99, Math.round(p * 100)) : Math.round(p * 100)}%`;
 }
 
 export type TrendWord = "rising" | "falling" | "flat";
@@ -260,6 +302,32 @@ export function trendText(t: MetricTrend): string {
 export function latestText(m: Pick<ProductMetric, "readings" | "unit">): string {
   const r = latestReading(m);
   return r ? formatMetric(r.value, m.unit) : "no reading yet";
+}
+
+/** The toolkit source a reading was read from, or null (typed, or its origin not recorded). */
+export function readingSource(r: Pick<MetricReading, "origin">): MetricSourceId | null {
+  const o = r.origin;
+  return typeof o === "string" && o !== "typed" && Object.hasOwn(SOURCE_INFO, o)
+    ? (o as MetricSourceId)
+    : null;
+}
+
+/**
+ * Where a reading came from, in words, wherever a typed reading could be
+ * taken for a toolkit one: "from NPS & CSAT" for one read from a source;
+ * on a metric that reads a source, "typed", or "origin not recorded" for
+ * one saved before readings kept their origin. null on a metric with no
+ * source for a reading not read from one: its readings are typed, and
+ * there is nothing to tell apart.
+ */
+export function readingOriginText(
+  m: Pick<ProductMetric, "source">,
+  r: Pick<MetricReading, "origin">
+): string | null {
+  const source = readingSource(r);
+  if (source) return `from ${SOURCE_INFO[source].tool}`;
+  if (!m.source) return null;
+  return r.origin === "typed" ? "typed" : "origin not recorded";
 }
 
 /** Whole days from `from` to `to` (YYYY-MM-DD), or null. */
@@ -861,6 +929,34 @@ export function funnelView(metrics: readonly ProductMetric[] | undefined): Funne
     leakiest = candidates[0]?.stage ?? null;
   }
   return { date, previousDate, stages, nested, leakiest };
+}
+
+/** The funnel's leak in words, naming the steps it is weighed on. */
+export interface LeakWords {
+  stage: FunnelStage;
+  /** "35% of Acquisition": its share of the stage it comes from. */
+  share: string;
+  /** "Retention is at 50% of Activation": the step it was weighed against; null without a share. */
+  against: string | null;
+}
+
+/** The leakiest stage in words (LeakWords); null when the funnel names none. */
+export function leakWords(funnel: FunnelView): LeakWords | null {
+  const leak = funnel.leakiest ? funnel.stages.find((s) => s.stage === funnel.leakiest) : undefined;
+  if (!leak) return null;
+  const shareOf = (s: FunnelStage) =>
+    `${pctText(s.ofBefore)} of ${AARRR_LABEL[FUNNEL_BASE[s.stage] ?? s.stage]}`;
+  const other = funnel.stages.find(
+    (s) =>
+      (s.stage === "activation" || s.stage === "retention") &&
+      s.stage !== leak.stage &&
+      s.ofBefore !== null
+  );
+  return {
+    stage: leak,
+    share: shareOf(leak),
+    against: other ? `${AARRR_LABEL[other.stage]} is at ${shareOf(other)}` : null,
+  };
 }
 
 /** A share as a whole percentage: "35%", or "—". */

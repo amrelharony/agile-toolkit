@@ -327,6 +327,7 @@ export function QuizClient() {
       toolId="quiz"
       title="Quiz"
       description="Practise Scrum with ready-made questions or your own, run a live quiz on the team's phones or play on one screen, and see what to practise again."
+      nextStep={{ preview: example }}
     >
       <OnSearchParams onChange={onParams} />
       {!hydrated ? (

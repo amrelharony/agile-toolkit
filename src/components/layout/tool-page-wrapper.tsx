@@ -9,10 +9,10 @@ import { HowItWorks } from "@/components/tool-frame/how-it-works";
 import { RelatedTools } from "@/components/tool-frame/related-tools";
 import { PresentButton } from "@/components/presentation/presentation-mode";
 import { FavoriteButton } from "@/components/tool-frame/favorite-button";
-import { InkArt } from "@/components/ink/ink-art";
+import { InkPlay } from "@/components/ink/ink-play";
 import { useToolArt } from "@/components/ink/tool-art-context";
 import type { InkDrawing } from "@/lib/ink/types";
-import { useCompactBoard } from "@/hooks/use-compact-board";
+import type { NextStepPage } from "@/components/tool-frame/next-step-page";
 import { growFrom } from "@/lib/motion/grow-from";
 import { isFrameLanding, takeGrowSpot } from "@/lib/motion/page-transition";
 import { cn } from "@/lib/utils";
@@ -40,23 +40,18 @@ const NextStepCard = dynamic(
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 /**
- * The board layout on a compact board (`layout="board"`): no padding or
- * width cap (the board runs edge to edge under the app header), and no
- * rise. `!`: the container's own padding is a component class, and the
- * rise is a motion-safe animation.
+ * The board layout (`layout="board"`): no padding or width cap (the board
+ * runs edge to edge under the app header), and no rise. `!`: the
+ * container's own padding is a component class, and the rise is a
+ * motion-safe animation.
  */
-export const BOARD_LAYOUT_ROOT =
-  "compact-board:!p-0 compact-board:!max-w-none compact-board:!animate-none";
-/** What a compact board hides from the first paint (display: none). */
-export const BOARD_LAYOUT_HIDDEN = "compact-board:!hidden";
-/** The page's one heading on a compact board, for screen readers only. */
-export const BOARD_LAYOUT_TITLE = "sr-only hidden compact-board:block";
-
-/** The page layout's own markup; in the board layout, wrapped so a compact board can hide it. */
-function BoardHidden({ board, children }: { board: boolean; children: React.ReactNode }) {
-  if (!board) return <>{children}</>;
-  return <div className={BOARD_LAYOUT_HIDDEN}>{children}</div>;
-}
+export const BOARD_LAYOUT_ROOT = "!p-0 !max-w-none !animate-none";
+/**
+ * Marks a page that is a board, for what's around it (globals.css): the
+ * sites row goes, the page keeps no room under the board, and Amr stands
+ * aside for the board's own button to him.
+ */
+export const BOARD_PAGE_ATTR = "data-board-page";
 
 interface ToolPageWrapperProps {
   title: string;
@@ -74,16 +69,22 @@ interface ToolPageWrapperProps {
    */
   art?: InkDrawing | null;
   /**
-   * "board": the tool is a board that becomes the whole page on a phone
-   * (the `compact-board:` variant: the canvas). There the page loses its
-   * padding, its header panel (one sr-only h1 stays) and the cards around
-   * the tool (How this works, insights, the next step, related tools),
-   * which the board's own menu offers instead. Hidden by CSS for the
-   * first paint, then not mounted at all once hydration knows. Wider
-   * screens get the page layout as ever. "page" (the default) leaves
-   * every other tool exactly as it was.
+   * "board": the tool is a board that is the whole page (the canvas). The
+   * page has no padding, no header panel (one sr-only h1 stays) and none of
+   * the cards around the tool (How this works, insights, the next step,
+   * related tools): the board's own menus offer them. The guide's text is
+   * in the server's HTML all the same, for whoever reads the page without
+   * running it, and goes once the page has loaded. "page" (the default)
+   * leaves every other tool exactly as it was.
    */
   layout?: "page" | "board";
+  /**
+   * What the page shows that its next-step rule can't read from the
+   * workspace (components/tool-frame/next-step-page): an example held in
+   * the page's own state (`preview`), or the tool's own data for the rule
+   * (`data`). Left out, the card shows the workspace's step as ever.
+   */
+  nextStep?: NextStepPage;
   children: React.ReactNode;
 }
 
@@ -121,9 +122,10 @@ interface ToolPageWrapperProps {
  *     Don't add a transform, filter or `will-change` to this div for the
  *     same reason.
  *   - Art: a hand-inked spot drawing (components/ink) beside the title, in a
- *     fixed box (44 → 64 → 80 px) that's in the server HTML, so nothing moves
+ *     fixed box (56 → 88 → 112 px) that's in the server HTML, so nothing moves
  *     when it inks itself in. The header is its `.ink-host`: hovering it with
- *     a mouse makes the line boil.
+ *     a mouse makes the line boil and the drawing lean, and a click or tap on
+ *     the drawing inks it in again (components/ink/ink-play.tsx).
  *   - Large text: stacked (below 64em), a title left less than 8rem beside
  *     the drawing moves under it, and a word wider than its line breaks.
  *     At 200% text on a phone the drawing took 40% of the row and nearly
@@ -143,9 +145,9 @@ interface ToolPageWrapperProps {
  *     carried the frame, the header grows from the card's spot instead
  *     (lib/motion/grow-from.ts), alongside the rise. The server render is
  *     unchanged.
- *   - Board layout (`layout="board"`, see the prop): on a compact board the
- *     root also drops the rise, so no transform runs while the board, the
- *     whole page there, lays out its fixed sheets and measures itself.
+ *   - Board layout (`layout="board"`, see the prop): the root also drops the
+ *     rise, so no transform runs while the board, the whole page there, lays
+ *     out its fixed sheets and measures itself.
  */
 export function ToolPageWrapper({
   title,
@@ -155,13 +157,14 @@ export function ToolPageWrapper({
   showHistory = true,
   art,
   layout = "page",
+  nextStep,
   children,
 }: ToolPageWrapperProps) {
   const board = layout === "board";
-  // After hydration only (false on the server and the first render): the
-  // cards around a compact board are unmounted then; CSS hid them till now.
-  const compact = useCompactBoard();
-  const pageCards = !(board && compact);
+  // True once the page runs: a board's guide text, there for a reader of
+  // the server's HTML, isn't kept.
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => setLoaded(true), []);
   const showToolbar = showHistory && Boolean(toolId);
   const toolArt = useToolArt();
   const drawing = art === undefined ? toolArt : (art ?? undefined);
@@ -185,32 +188,40 @@ export function ToolPageWrapper({
     };
   }, []);
 
+  if (board) {
+    return (
+      <div
+        className={cn("container-tool isolate", BOARD_LAYOUT_ROOT)}
+        {...{ [BOARD_PAGE_ATTR]: "" }}
+      >
+        <h1 className="sr-only">{title}</h1>
+        {!loaded && toolId && (
+          <div hidden>
+            <p>{description}</p>
+            <HowItWorks toolId={toolId} />
+          </div>
+        )}
+        {children}
+      </div>
+    );
+  }
+
   return (
-    <div
-      className={cn(
-        "container-tool isolate",
-        !frameLanded && "motion-safe:animate-rise",
-        board && BOARD_LAYOUT_ROOT
-      )}
-    >
-      {/* A compact board's only heading: its header panel is hidden. */}
-      {board && <h1 className={BOARD_LAYOUT_TITLE}>{title}</h1>}
+    <div className={cn("container-tool isolate", !frameLanded && "motion-safe:animate-rise")}>
       {/* Header row — title + toolbar */}
       <header
         ref={headerRef}
         data-vt-target=""
         className={cn(
-          "panel ink-host mb-4 sm:mb-6 flex flex-col [@media(min-width:64em)]:flex-row [@media(min-width:64em)]:items-start gap-3 sm:gap-4 px-4 py-4 sm:px-6 sm:py-5",
-          board && BOARD_LAYOUT_HIDDEN
+          "panel ink-host mb-4 sm:mb-6 flex flex-col [@media(min-width:64em)]:flex-row [@media(min-width:64em)]:items-start gap-3 sm:gap-4 px-4 py-4 sm:px-6 sm:py-5"
         )}
       >
         {/* Large text: see the doc comment. */}
         <div className="flex flex-1 min-w-0 items-start gap-3 sm:gap-4 [@media_not_all_and_(min-width:64em)]:flex-wrap">
           {drawing && (
-            <InkArt
+            <InkPlay
               drawing={drawing}
-              boil
-              className="h-11 w-11 shrink-0 sm:h-16 sm:w-16 lg:h-20 lg:w-20"
+              className="h-14 w-14 shrink-0 sm:h-[5.5rem] sm:w-[5.5rem] lg:-my-1 lg:h-28 lg:w-28"
             />
           )}
           <div className="flex-1 min-w-0 [@media_not_all_and_(min-width:64em)]:min-w-[min(8rem,100%)] [@media_not_all_and_(min-width:64em)]:break-words">
@@ -242,27 +253,15 @@ export function ToolPageWrapper({
         )}
       </header>
 
-      {pageCards && toolId && (
-        <BoardHidden board={board}>
-          <HowItWorks toolId={toolId} />
-        </BoardHidden>
-      )}
-      {pageCards && showInsights && toolId && (
-        <div data-chrome="insights" className={board ? BOARD_LAYOUT_HIDDEN : undefined}>
+      {toolId && <HowItWorks toolId={toolId} />}
+      {showInsights && toolId && (
+        <div data-chrome="insights">
           <InsightsEngine toolId={toolId} limit={2} />
         </div>
       )}
       {children}
-      {pageCards && toolId && (
-        <BoardHidden board={board}>
-          <NextStepCard toolId={toolId} />
-        </BoardHidden>
-      )}
-      {pageCards && toolId && (
-        <BoardHidden board={board}>
-          <RelatedTools toolId={toolId} />
-        </BoardHidden>
-      )}
+      {toolId && <NextStepCard toolId={toolId} page={nextStep} />}
+      {toolId && <RelatedTools toolId={toolId} />}
     </div>
   );
 }

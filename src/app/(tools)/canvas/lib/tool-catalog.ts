@@ -47,9 +47,15 @@ export interface ToolDef {
   /**
    * On touch and pen the tool stays armed after a stroke, so a second
    * line or a few pen strokes don't each need the tool picked again
-   * (the drawing tools). With a mouse every tool goes back to Select.
+   * (the drawing tools).
    */
   touchArmed: boolean;
+  /**
+   * With a mouse too: the inks. A word or a sketch is many strokes, and
+   * going back to Select after each one turned the next into a marquee.
+   * Every other tool goes back to Select after a mouse's use.
+   */
+  mouseArmed: boolean;
 }
 
 /** A run of related tools; the rail puts a hairline between groups. */
@@ -64,8 +70,9 @@ const tool = (
   label: string,
   icon: LucideIcon,
   shortcut = "",
-  touchArmed = false
-): ToolDef => ({ id, label, icon, shortcut, touchArmed });
+  touchArmed = false,
+  mouseArmed = false
+): ToolDef => ({ id, label, icon, shortcut, touchArmed, mouseArmed });
 
 /**
  * Tool groups, chunked by purpose so a known tool is quick to find:
@@ -121,8 +128,8 @@ export const TOOL_GROUPS: readonly ToolGroup[] = [
     id: "pen",
     label: "Pen",
     tools: [
-      tool("freehand", "Pen", PenTool, "P", true),
-      tool("highlighter", "Highlighter", Highlighter, "I", true),
+      tool("freehand", "Pen", PenTool, "P", true, true),
+      tool("highlighter", "Highlighter", Highlighter, "I", true, true),
       tool("eraser", "Eraser", Eraser, "E", true),
       tool("laser", "Laser", WandSparkles, "X", true),
     ],
@@ -149,10 +156,11 @@ export const TOOL_GROUPS: readonly ToolGroup[] = [
 ];
 
 /**
- * The diagram shapes. Picking it opens the shape picker, which arms the
- * tool with the chosen kind, so it sits apart from the groups.
+ * More shapes: the plain ones with no tool of their own and the diagram
+ * shapes (lib/more-shapes). Picking it opens the shape picker, which arms
+ * the tool with the chosen one, so it sits apart from the groups.
  */
-export const DIAGRAM_TOOL: ToolDef = tool("diagramShape", "Diagram shapes", Boxes);
+export const DIAGRAM_TOOL: ToolDef = tool("diagramShape", "More shapes", Boxes);
 
 /**
  * The Pen's kit: the Pen, the Highlighter, the Eraser and the Laser. A
@@ -166,7 +174,7 @@ export function isPenKitTool(id: CanvasTool): boolean {
   return PEN_KIT.includes(id);
 }
 
-/** Every tool: the grouped ones in order, then the diagram shapes. */
+/** Every tool: the grouped ones in order, then More shapes. */
 export const TOOL_CATALOG: readonly ToolDef[] = [
   ...TOOL_GROUPS.flatMap((g) => g.tools),
   DIAGRAM_TOOL,
@@ -198,8 +206,9 @@ export { isSweepTool };
  * compact board, a double-click on the rail or Q on the desktop layout.
  * Either layout shows it (the switch, or a lock on the rail's and the
  * dock's tool), so a window resized with it on still says so. With a
- * mouse and nothing kept, every tool goes back to Select, as it always did,
- * but the Eraser and the Laser (isSweepTool), which are modes.
+ * mouse and nothing kept, every tool goes back to Select but the Pen and
+ * the Highlighter (`mouseArmed`), and the Eraser and the Laser
+ * (isSweepTool), which are modes. Esc or V puts any of them away.
  *
  * While a tool stays armed, what it made isn't selected: the selection's
  * handles and bars show only on Select, and a pen's next stroke would
@@ -210,8 +219,9 @@ export function toolStaysArmed(
   keepLocked: boolean = useBoardChromeStore.getState().keepToolLocked
 ): boolean {
   if (keepLocked || isSweepTool(use.tool)) return true;
+  const def = toolDef(use.tool);
   const touchOrPen = use.pointerType === "touch" || use.pointerType === "pen";
-  return touchOrPen && toolDef(use.tool).touchArmed;
+  return touchOrPen ? def.touchArmed : def.mouseArmed;
 }
 
 /** Tools whose press on an object is about that object: picking, panning, a thread on it. */
@@ -227,16 +237,20 @@ const PRESSES_OBJECTS: ReadonlySet<CanvasTool> = new Set<CanvasTool>([
  * place there: while a tool that puts something on the board stays armed
  * (toolStaysArmed), its next stroke or shape goes over whatever is under
  * it (an eye inside a drawn circle, a note over a sticky) rather than
- * selecting that. A one-shot tool's press on an object, a mouse's
- * included, still selects the object, as it always did. The Eraser's and
+ * selecting that. A mouse's one-shot tool still selects the object it
+ * presses, as it always did. A finger's or a pen's never does: a phone's
+ * screen is mostly objects, and a tool picked there that then only
+ * selected what it was tapped on looked broken. The Eraser's and
  * the Laser's always go over (they stay armed): they never select, move or
- * open what they cross. So does the Highlighter's, a mouse's one-shot
- * included: it's for marking the text on a sticky, a card or a table row,
- * which its press would otherwise pick up.
+ * open what they cross. So do the Pen's and the Highlighter's, which stay
+ * armed with every pointer: a stroke starts on a sticky's text or on the
+ * stroke before it as well as on bare board. And a line or an arrow goes
+ * from one object to another, sticking to both (lib/stuck-ends).
  */
 export function drawsOverObjects(use: ToolUse): boolean {
-  if (use.tool === "highlighter") return true;
-  return placesOnBoard(use.tool) && toolStaysArmed(use);
+  if (use.tool === "line" || use.tool === "arrow") return true;
+  if (!placesOnBoard(use.tool)) return false;
+  return use.pointerType === "touch" || use.pointerType === "pen" || toolStaysArmed(use);
 }
 
 /** Whether `tool`'s press puts something on the board, rather than picking what's there. */

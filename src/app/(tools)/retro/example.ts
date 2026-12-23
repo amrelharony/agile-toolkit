@@ -154,8 +154,10 @@ export const EXAMPLE_FACTS: RetroFacts = {
     decidedAt: "2026-10-23T15:00:00.000Z",
   },
   committed: 34,
+  scope: 34,
   completed: 26,
   fromStories: true,
+  ended: true,
   sayDo: sayDoRatio(34, 26),
   burndown: {
     shape: "late",

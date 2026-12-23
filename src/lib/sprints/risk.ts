@@ -104,7 +104,11 @@ export interface SprintRiskFacts {
   blockedStories: number;
   impediments: ImpedimentCounts;
   /** The sprint's interrupt buffer, when it has one or logged interrupts. */
-  interrupts?: Pick<InterruptBufferStatus, "state" | "summary"> | null;
+  interrupts?:
+    | (Pick<InterruptBufferStatus, "state" | "summary"> &
+        /** Used to its last point or past it; absent: only "over" counts as spent. */
+        Partial<Pick<InterruptBufferStatus, "spent">>)
+    | null;
 }
 
 /** Behind the ideal line by this share of the scope: worth watching. */
@@ -256,15 +260,16 @@ function reasonsFor(f: SprintRiskFacts): RiskReason[] {
   }
 
   const interrupts = f.interrupts;
-  if (interrupts && (interrupts.state === "over" || interrupts.state === "watch")) {
+  // Spent at its last point, as the Interrupt Buffer page says: the Emergency Procedure applies.
+  const spent = interrupts ? (interrupts.spent ?? interrupts.state === "over") : false;
+  if (interrupts && (spent || interrupts.state === "watch")) {
     out.push({
       id: "interrupts",
-      level: interrupts.state === "over" ? "at_risk" : "watch",
+      level: spent ? "at_risk" : "watch",
       text: `Interrupt buffer: ${interrupts.summary}`,
-      tryThis:
-        interrupts.state === "over"
-          ? "Run the Emergency Procedure: stop, tell the Product Owner and re-plan the sprint."
-          : "Hold new requests for the backlog until the sprint's own work is safe.",
+      tryThis: spent
+        ? "Run the Emergency Procedure: stop, tell the Product Owner and re-plan the sprint."
+        : "Hold new requests for the backlog until the sprint's own work is safe.",
     });
   }
 

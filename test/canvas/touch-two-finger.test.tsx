@@ -202,6 +202,24 @@ describe("two fingers on the board belong to the pinch", () => {
     expect(flush).toHaveBeenCalled();
   });
 
+  it("ends the first finger's gesture before the board's own listeners hear of the second", () => {
+    // The cancel renders, and @use-gesture binds its listeners again on
+    // every render: run beside them, the cancel cost it the second
+    // finger's press, and a pinch begun on a selected note never zoomed.
+    let multiTouch: { readonly current: boolean | null } = { current: null };
+    render(<MachineHarness tool="select" multiTouch={(ref) => (multiTouch = ref)} />);
+    const heard: (boolean | null)[] = [];
+    viewport().addEventListener("pointerdown", () => heard.push(multiTouch.current));
+    const onIt = viewport().firstElementChild!;
+    fireEvent.pointerDown(onIt, touch(F1, 50, 50));
+    fireEvent.pointerDown(onIt, touch(F2, 150, 50));
+    expect(heard).toEqual([false, true]);
+    const early: (boolean | null)[] = [];
+    onIt.addEventListener("pointerdown", () => early.push(multiTouch.current));
+    fireEvent.pointerDown(onIt, touch(F2, 150, 50));
+    expect(early).toEqual([true]);
+  });
+
   it("hand tool: the fingers don't pan over the pinch's camera", () => {
     const throttledSetCamera = vi.fn();
     render(<MachineHarness tool="hand" throttledSetCamera={throttledSetCamera} />);

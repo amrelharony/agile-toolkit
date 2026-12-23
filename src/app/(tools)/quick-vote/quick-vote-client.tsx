@@ -578,10 +578,11 @@ export function QuickVoteClient() {
       toolId="quick-vote"
       title="Quick Vote"
       description="Quick polls for any meeting, live in a room or on hold-up phone cards."
+      nextStep={{ preview }}
     >
       {preview && (
         <div>
-          <ExampleNotice onClear={() => setExample(null)} />
+          <ExampleNotice onClear={() => setExample(null)} readOnly />
           <p className="-mt-2 mb-4 text-xs text-sub">
             Example: a week of meetings&apos; votes, totals only. It&apos;s a read-only preview:
             nothing is saved.

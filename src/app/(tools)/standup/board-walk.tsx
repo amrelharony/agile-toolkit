@@ -85,7 +85,8 @@ const CHIP: Record<TurnState, { label: string; className: string }> = {
   speaking: { label: "Speaking", className: "border-accent/40 bg-accent/10 text-accent" },
   spoke: { label: "Spoke", className: "border-success/30 bg-success/10 text-success" },
   skipped: { label: "Skipped, not yet", className: "border-warning/30 bg-warning/10 text-warning" },
-  waiting: { label: "Not yet", className: "border-border bg-card text-sub" },
+  // Beside "Update posted", a bare "Not yet" read as not posted yet.
+  waiting: { label: "Yet to speak", className: "border-border bg-card text-sub" },
 };
 
 function PersonBoardView({ name, board }: { name: string; board: PersonBoard | null }) {
@@ -210,6 +211,8 @@ export function BoardWalk({
   const autoSeconds = autoTurnSeconds(order.length);
   const turnSeconds = turnChoice === "auto" ? autoSeconds : turnChoice;
   const overTimebox = turnSeconds * order.length > DAILY_MINUTES * 60;
+  // Whole minutes the turns leave of the Daily Scrum, for blockers.
+  const spareMinutes = Math.floor((DAILY_MINUTES * 60 - turnSeconds * order.length) / 60);
 
   const [now, setNow] = useState(() => Date.now());
   const running = Boolean(walk?.current && walk.endsAt !== null);
@@ -382,7 +385,17 @@ export function BoardWalk({
               <>
                 {order.length} {order.length === 1 ? "person" : "people"}, about{" "}
                 <span className="font-data text-text">{turnClock(turnSeconds)}</span> each in a{" "}
-                {DAILY_MINUTES}-minute Daily Scrum.
+                {DAILY_MINUTES}-minute Daily Scrum
+                {spareMinutes >= 1 && (
+                  <>
+                    , about{" "}
+                    <span className="font-data text-text">
+                      {spareMinutes} {spareMinutes === 1 ? "minute" : "minutes"}
+                    </span>{" "}
+                    left over for blockers
+                  </>
+                )}
+                .
               </>
             )}{" "}
             Each person talks to their own cards on the board.
@@ -540,7 +553,7 @@ export function BoardWalk({
                 {posted && (
                   <span className="inline-flex shrink-0 items-center gap-1 text-xs text-success">
                     <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span className="max-sm:sr-only">Posted</span>
+                    <span className="max-sm:sr-only">Update posted</span>
                   </span>
                 )}
                 {walk && (

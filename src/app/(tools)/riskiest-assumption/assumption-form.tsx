@@ -10,6 +10,7 @@
 import { useEffect } from "react";
 import { Plus, ShieldAlert } from "lucide-react";
 import { ItemForm, useItemForm, type ItemFormState } from "@/components/shared/item-form";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { ScalePicker } from "@/components/shared/scale-picker";
 import { SectionCard } from "@/components/shared/section-card";
 import { Field } from "@/components/ui/field";
@@ -94,45 +95,48 @@ export function AddAssumptionForm({ onAdd }: { onAdd: (values: AssumptionValues)
   const { draft, update } = form;
   return (
     <SectionCard title="Add an assumption" icon={ShieldAlert}>
-      <ItemForm
-        form={form}
-        submitLabel="Add assumption"
-        submitIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
-      >
-        <WordFields form={form} />
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <ScalePicker
-            label="Risk"
-            size="sm"
-            steps={RISK_STEPS}
-            value={draft.riskLevel}
-            onValueChange={(v) => update({ riskLevel: v })}
-            onClear={() => update({ riskLevel: null })}
-            hint={
-              draft.riskLevel === null
-                ? "Optional. How badly the plan suffers if it's wrong: 1 little harm, 5 the plan fails."
-                : RISK_STEPS.find((s) => s.value === draft.riskLevel)?.meaning
-            }
-          />
-          <ScalePicker
-            label="Evidence"
-            size="sm"
-            steps={EVIDENCE_STEPS}
-            value={draft.evidenceLevel}
-            onValueChange={(v) => update({ evidenceLevel: v })}
-            onClear={() => update({ evidenceLevel: null })}
-            hint={
-              draft.evidenceLevel === null
-                ? "Optional. How much backs it today: 1 a guess, 5 strong data."
-                : EVIDENCE_STEPS.find((s) => s.value === draft.evidenceLevel)?.meaning
-            }
-          />
-        </div>
-        <p className="text-xs text-sub">
-          Leave the ratings blank if you haven&rsquo;t agreed them yet: it waits under &ldquo;Not
-          rated&rdquo; and isn&rsquo;t ranked until both are set.
-        </p>
-      </ItemForm>
+      {/* Disabled until hydration: text typed earlier would be lost. */}
+      <ReadyFieldset>
+        <ItemForm
+          form={form}
+          submitLabel="Add assumption"
+          submitIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+        >
+          <WordFields form={form} />
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <ScalePicker
+              label="Risk"
+              size="sm"
+              steps={RISK_STEPS}
+              value={draft.riskLevel}
+              onValueChange={(v) => update({ riskLevel: v })}
+              onClear={() => update({ riskLevel: null })}
+              hint={
+                draft.riskLevel === null
+                  ? "Optional. How badly the plan suffers if it's wrong: 1 little harm, 5 the plan fails."
+                  : RISK_STEPS.find((s) => s.value === draft.riskLevel)?.meaning
+              }
+            />
+            <ScalePicker
+              label="Evidence"
+              size="sm"
+              steps={EVIDENCE_STEPS}
+              value={draft.evidenceLevel}
+              onValueChange={(v) => update({ evidenceLevel: v })}
+              onClear={() => update({ evidenceLevel: null })}
+              hint={
+                draft.evidenceLevel === null
+                  ? "Optional. How much backs it today: 1 a guess, 5 strong data."
+                  : EVIDENCE_STEPS.find((s) => s.value === draft.evidenceLevel)?.meaning
+              }
+            />
+          </div>
+          <p className="text-xs text-sub">
+            Leave the ratings blank if you haven&rsquo;t agreed them yet: it waits under &ldquo;Not
+            rated&rdquo; and isn&rsquo;t ranked until both are set.
+          </p>
+        </ItemForm>
+      </ReadyFieldset>
     </SectionCard>
   );
 }

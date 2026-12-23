@@ -13,6 +13,7 @@ import {
   ReferenceLine,
 } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 
 export interface StaceyPoint {
   title: string;
@@ -22,6 +23,7 @@ export interface StaceyPoint {
 }
 
 export function StaceyScatterChart({ data }: { data: StaceyPoint[] }) {
+  const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height="100%">
       <ScatterChart>
@@ -61,7 +63,7 @@ export function StaceyScatterChart({ data }: { data: StaceyPoint[] }) {
         <ReferenceLine y={0.33} stroke={chartTheme.gridColor} />
         <ReferenceLine y={0.66} stroke={chartTheme.gridColor} />
         <Tooltip cursor={{ strokeDasharray: "3 3" }} contentStyle={chartTheme.tooltipStyle} />
-        <Scatter data={data} fill={chartTheme.colors.cyan} />
+        <Scatter {...chartMotion} data={data} fill={chartTheme.colors.cyan} />
       </ScatterChart>
     </ResponsiveContainer>
   );

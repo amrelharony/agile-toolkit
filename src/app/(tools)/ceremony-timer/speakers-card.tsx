@@ -7,6 +7,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { SectionCard } from "@/components/shared/section-card";
 import { PersonPicker } from "@/components/team/person-picker";
 import { nameKey, useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
@@ -126,35 +127,38 @@ export function SpeakersCard({
           </div>
         )}
 
-        <ItemForm
-          form={form}
-          submitLabel="Add speaker"
-          submitIcon={<Plus aria-hidden="true" />}
-          footer={
-            // With nobody on the team yet, the picker's own note points to
-            // the Team page instead.
-            !(workspaceReady && roster.length === 0) && (
-              <Button
-                type="button"
-                variant="toolkit"
-                onClick={onLoadTeam}
-                disabled={roster.length === 0}
-                className="gap-1.5"
-              >
-                <Users className="h-4 w-4" aria-hidden="true" />
-                Load team
-              </Button>
-            )
-          }
-        >
-          <PersonPicker
-            label="Speaker"
-            value={form.draft.name}
-            onChange={(name) => form.update({ name })}
-            error={form.errors.name}
-            placeholder="Name"
-          />
-        </ItemForm>
+        {/* Disabled until hydration: text typed earlier would be lost. */}
+        <ReadyFieldset>
+          <ItemForm
+            form={form}
+            submitLabel="Add speaker"
+            submitIcon={<Plus aria-hidden="true" />}
+            footer={
+              // With nobody on the team yet, the picker's own note points to
+              // the Team page instead.
+              !(workspaceReady && roster.length === 0) && (
+                <Button
+                  type="button"
+                  variant="toolkit"
+                  onClick={onLoadTeam}
+                  disabled={roster.length === 0}
+                  className="gap-1.5"
+                >
+                  <Users className="h-4 w-4" aria-hidden="true" />
+                  Load team
+                </Button>
+              )
+            }
+          >
+            <PersonPicker
+              label="Speaker"
+              value={form.draft.name}
+              onChange={(name) => form.update({ name })}
+              error={form.errors.name}
+              placeholder="Name"
+            />
+          </ItemForm>
+        </ReadyFieldset>
 
         {speakers.length > 0 ? (
           <ol className="flex flex-col gap-1" aria-label="Speaking order">

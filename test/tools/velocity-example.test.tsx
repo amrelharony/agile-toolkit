@@ -100,10 +100,10 @@ describe("Velocity Markdown", () => {
     expect(md).toMatch(/^# Velocity — 18 Oct 2026\n/);
     // The shared velocity (the last 3 finished sprints) and the graded say/do.
     expect(md).toContain(
-      "**Velocity:** 31.7 points, the average of the last 3 finished sprints by end date"
+      "**Velocity:** 31.7 points, the average of the last 3 finished sprints by end date (Sprint 1 to Sprint 3)"
     );
     expect(md).toContain(
-      "**Say/do:** 2 of the last 3 sprints with a commitment met it (90–110%); 1 close, 0 missed, 0 over. Mean 95%."
+      "**Say/do:** 2 of the last 3 sprints with a commitment (Sprint 1 to Sprint 3) met it (90–110%); 1 close, 0 missed, 0 over. Mean 95%."
     );
     expect(md).toContain(
       "| Sprint | Committed | Completed | Say/do | Points per person-day | Goal |"
@@ -177,6 +177,8 @@ describe("Velocity example", () => {
     fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
 
     expect(screen.getByText("Example data.")).toBeInTheDocument();
+    // A read-only preview's notice doesn't invite editing.
+    expect(screen.getByText("Example data.").parentElement).not.toHaveTextContent(/\bedit\b/i);
     expect(screen.getByText(/A preview only: nothing in it is saved/)).toBeInTheDocument();
     const example = exampleSprints();
     for (const s of example.sprints) expect(screen.getByText(s.name)).toBeInTheDocument();

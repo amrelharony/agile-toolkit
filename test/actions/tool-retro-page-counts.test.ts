@@ -14,7 +14,9 @@
  *   5. the first 1024 characters of the description (all a visitor's chat
  *      keeps) say how to read the counts and the phase, and that a badge
  *      is byColumn's count only while an overall retro's team filter picks
- *      no team; after them, what that filter shows;
+ *      no team; after them, what that filter shows, where facts' commitment
+ *      comes from and what stays null until the sprint ends, all within a
+ *      byte budget (it is one of the biggest tools a visitor's browser sends);
  *   6. the generic workspace.retro_board writes fill the card fields the
  *      page reads, so a card Amr writes there is drawn and counted;
  *   7. add_card and start: their results and confirm cards in the page's
@@ -347,6 +349,23 @@ describe("tool.retro.list_state: its description", () => {
     expect(description).toContain(
       "exampleClearsBoard?: true (the overall example, still with its made-up teams: the page's Clear example removes the whole board, cards added to it included; Undo brings it back)"
     );
+  });
+
+  it("says where facts' commitment comes from and what waits for the sprint to end, within its byte budget", () => {
+    const description = registry.get("tool.retro.list_state")!.description;
+    for (const words of [
+      "committed (the sprint's recorded commitment, else its stories' points)",
+      "scope (its stories' points now)",
+      "ended (closed, or on or past its last day)",
+      "sayDo (null until ended)",
+      "burndown: {shape: none|steady|late, lateShare (both null until ended), sentence} | null (no pointed stories)",
+    ]) {
+      expect(description, words).toContain(words);
+    }
+    // One of the 24 biggest tools a visitor's browser sends: they share the
+    // 256 KiB body cap with the chat (test/api/agent-visitor-route.test.ts),
+    // so a longer description has to find its room there first.
+    expect(new TextEncoder().encode(description).length).toBeLessThanOrEqual(4_650);
   });
 
   it("says the overall retro's team filter narrows the badges to whole groups, never list_state's counts", async () => {

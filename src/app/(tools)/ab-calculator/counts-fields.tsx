@@ -46,6 +46,8 @@ export function CountsFields({
     showAll && countsTyped(draft)
   );
   const reading = checked.ok ? readResult(plan, checked.values) : null;
+  // Every count typed, and one doesn't check out: its field says why.
+  const allTyped = FIELDS.every((f) => draft[f.key].trim() !== "");
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3">
@@ -67,7 +69,9 @@ export function CountsFields({
         <ResultView reading={reading} live />
       ) : (
         <p className="text-sm text-sub" role="status">
-          Type both versions&apos; visitors and conversions to read the result.
+          {allTyped
+            ? "Fix the counts marked above to read the result."
+            : "Type both versions' visitors and conversions to read the result."}
         </p>
       )}
     </div>

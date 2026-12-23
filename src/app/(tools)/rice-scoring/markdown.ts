@@ -50,7 +50,7 @@ export function toMarkdown(rows: readonly RankedRow[], now: Date = new Date()): 
         r.values.confidence,
         "%"
       )} | ${field(r.values.effort)} | ${
-        r.result.score === null ? "Not scored" : RICE.format(r.result.score)
+        r.result.score === null ? "Not scored" : RICE.format(r.result.score, r.extraPlaces)
       } |`;
     }),
     "",

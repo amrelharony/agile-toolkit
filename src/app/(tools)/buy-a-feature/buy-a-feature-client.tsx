@@ -22,6 +22,7 @@ import { ExportButton } from "@/components/shared/export-button";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ResortChip } from "@/components/shared/resort-chip";
 import { OnSearchParams, dropSearchParams } from "@/components/shared/on-search-params";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { VoteRoundPanel } from "@/components/collab/vote-room";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { Button } from "@/components/ui/button";
@@ -211,6 +212,8 @@ export function BuyAFeatureClient({
   // The product games' panel stays mounted (hidden) once opened, on the last game tab shown.
   const [gamesKind, setGamesKind] = useState<ProductGameKind | null>(null);
   const [shownGames, setShownGames] = useState<Partial<Record<ProductGameKind, string | null>>>({});
+  // Whether the open game tab shows its saved example, for the next-step card.
+  const [gamesExample, setGamesExample] = useState(false);
   const shownRef = useRef(shownGames);
   shownRef.current = shownGames;
   // Buy a feature's own vote room, and the games' collect room: one at a time.
@@ -658,6 +661,7 @@ export function BuyAFeatureClient({
       toolId="buy-a-feature"
       title="Buy-a-Feature Game"
       description="Players spend a limited budget of play money on priced features. The pool can't buy everything, so the trade-offs show what they value."
+      nextStep={{ preview: tab === "buy" ? preview : gamesExample }}
     >
       <OnSearchParams onChange={openFromUrl} />
       <div ref={switcherRef} className="mb-4 space-y-2">
@@ -704,6 +708,7 @@ export function BuyAFeatureClient({
             ask={ask}
             voteLive={voteLive}
             crypto={roomCrypto}
+            onPreviewChange={setGamesExample}
           />
         </div>
       )}
@@ -712,7 +717,7 @@ export function BuyAFeatureClient({
       <div hidden={tab !== "buy"}>
         {preview && (
           <div>
-            <ExampleNotice onClear={() => setExample(null)} />
+            <ExampleNotice onClear={() => setExample(null)} readOnly />
             <p className="-mt-2 mb-4 text-xs text-sub">
               Example: five customer advisers, $100 each, after one anonymous round. It&apos;s a
               read-only preview: nothing is saved or sent.
@@ -888,15 +893,18 @@ export function BuyAFeatureClient({
               are kept, never anyone&apos;s split. A feature can&apos;t take more than it needs: the
               rest goes back to the pool.
             </p>
-            <DayField
-              label="Round held on"
-              value={roundDay}
-              max={today}
-              problem={(d) => roundDayProblem(d, today, lastRoundDay)}
-              onChange={setRoundDay}
-              hint={roundDay !== today ? "Backdated" : "Paper rounds can be backdated."}
-              disabled={preview}
-            />
+            {/* Disabled until hydration: text typed earlier would be lost. */}
+            <ReadyFieldset>
+              <DayField
+                label="Round held on"
+                value={roundDay}
+                max={today}
+                problem={(d) => roundDayProblem(d, today, lastRoundDay)}
+                onChange={setRoundDay}
+                hint={roundDay !== today ? "Backdated" : "Paper rounds can be backdated."}
+                disabled={preview}
+              />
+            </ReadyFieldset>
             {held.stale && (
               <div
                 role="status"
@@ -927,6 +935,8 @@ export function BuyAFeatureClient({
                 blockedReason={blockedReason}
                 renderResults={renderResults}
                 onLiveChange={(r) => setVoteLive(r !== null)}
+                // Split anonymously: every way to count it asks for paper, never hands.
+                paperOnly
               />
             </div>
             <ConfirmDialog

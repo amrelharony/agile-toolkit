@@ -6,11 +6,13 @@ import type { PiState } from "./store";
 type Graph = Pick<DependencyMap, "nodes" | "edges">;
 
 /**
- * The one-sentence answer above the board: planned against capacity, which
- * cells are over, and how many dependencies are still open.
+ * The one-sentence answer above the board: planned against capacity, the
+ * features not sized yet (their points aren't in the total), which cells
+ * are over, and how many dependencies are still open.
  *
- *   "3 teams plan 120 feature points against a capacity of 375 (32%); over
- *    capacity: Checkout in iteration 2; 2 open dependencies (1 overdue)."
+ *   "3 teams plan 120 feature points against a capacity of 375 (32%), not
+ *    counting 1 feature that isn't sized yet; over capacity: Checkout in
+ *    iteration 2; 2 open dependencies (1 overdue)."
  */
 export function piVerdict(state: PiState, map: Graph, today: ISODateString): string {
   const teams = state.teams;
@@ -28,6 +30,10 @@ export function piVerdict(state: PiState, map: Graph, today: ISODateString): str
   } else {
     const missing = teams.length - withCapacity.length;
     text += ` (${plural(missing, "team")} without a velocity yet)`;
+  }
+  const unsized = loads.reduce((a, l) => a + l.unsized, 0);
+  if (unsized > 0) {
+    text += `, not counting ${plural(unsized, "feature")} that ${unsized === 1 ? "isn't" : "aren't"} sized yet`;
   }
 
   const over = overloads(state);

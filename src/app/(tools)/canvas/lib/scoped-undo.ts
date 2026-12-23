@@ -28,9 +28,9 @@ export interface Touch {
   /** The object's version just before it (-1: it wasn't on the board). */
   beforeVersion: number;
   /**
-   * A timer's clock alone (a teammate's Start, Pause, or its end): the
-   * undo's clock rules carry the clock as it is now, so this keeps
-   * nothing back (use-undo-stack's restoredClock).
+   * A timer's clock alone (a teammate's Start, Pause, or its end), or a
+   * stamp alone (lib/whiteboard/stamps): the undo carries both as they
+   * are now, so this keeps nothing back (use-undo-stack's applyBoardStep).
    */
   live: boolean;
 }
@@ -61,11 +61,19 @@ function sameFields(a: object, b: object, skip?: ReadonlySet<string>): boolean {
   return same;
 }
 
-/** Whether a teammate's change to `before` (now `after`) is a timer's clock and nothing else. */
-export function isClockOnlyChange(
+const STAMPS_TOO = new Set([...Array.from(META_FIELDS), "stamps"]);
+
+/**
+ * Whether a teammate's change to `before` (now `after`) is one an undo
+ * carries as it is now: a timer's clock and nothing else, or a stamp.
+ */
+export function isLiveChange(
   before: WhiteboardObject | undefined,
   after: WhiteboardObject | undefined
 ): boolean {
+  if (before && after && before.stamps !== after.stamps && sameFields(before, after, STAMPS_TOO)) {
+    return true;
+  }
   if (before?.type !== "timer" || after?.type !== "timer") return false;
   return sameFields(before, after, new Set([...Array.from(META_FIELDS), ...TIMER_CLOCK_FIELDS]));
 }
@@ -244,7 +252,7 @@ function changeKinds(a: WhiteboardObject, b: WhiteboardObject): Set<ChangeKind> 
   const out = new Set<ChangeKind>();
   const keys = new Set(Object.keys(ra).concat(Object.keys(rb)));
   keys.forEach((k) => {
-    if (META_FIELDS.has(k) || k === "createdAt" || k === "createdBy" || k === "createdByName") {
+    if (STAMPS_TOO.has(k) || k === "createdAt" || k === "createdBy" || k === "createdByName") {
       return;
     }
     if (sameFields({ v: ra[k] }, { v: rb[k] })) return;

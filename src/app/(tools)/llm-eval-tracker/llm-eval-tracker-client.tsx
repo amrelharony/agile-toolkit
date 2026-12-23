@@ -4,10 +4,12 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useShallow } from "zustand/react/shallow";
 import { Brain, Plus, Trash2, AlertTriangle, TrendingDown, Beaker, Sparkles } from "lucide-react";
+import { ChartSketch } from "@/components/charts/chart-sketch";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -43,9 +45,7 @@ const AiRunPanel = dynamic(() => import("@/components/shared/ai-run-panel"), {
 // Recharts loads with the score chart, not the page.
 const ScoreOverTimeChart = dynamic(() => import("./charts").then((m) => m.ScoreOverTimeChart), {
   ssr: false,
-  loading: () => (
-    <div className="h-full w-full animate-pulse rounded-lg bg-muted/30" aria-hidden="true" />
-  ),
+  loading: () => <ChartSketch />,
 });
 
 export function LLMEvalTrackerClient() {
@@ -450,53 +450,56 @@ export function LLMEvalTrackerClient() {
 
         {/* Add new eval */}
         <SectionCard title="Log eval run" icon={Plus}>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <Input
-              placeholder="Model (e.g. gpt-5)"
-              aria-label="Model"
-              value={model}
-              onChange={(e) => setModel(e.target.value)}
-            />
-            <Input
-              placeholder="Dataset (e.g. faithfulness-v2)"
-              aria-label="Dataset"
-              value={dataset}
-              onChange={(e) => setDataset(e.target.value)}
-            />
-            <Input
-              placeholder="Prompt version (optional)"
-              aria-label="Prompt version (optional)"
-              value={promptVersion}
-              onChange={(e) => setPromptVersion(e.target.value)}
-            />
-            <Input
-              type="number"
-              step="0.001"
-              min="0"
-              max="1"
-              placeholder="Score 0–1"
-              aria-label="Score 0–1"
-              value={score}
-              onChange={(e) => setScore(e.target.value)}
-            />
-            <Input
-              type="number"
-              step="1"
-              min="1"
-              max={EVAL_CASES_MAX}
-              placeholder="Test cases (optional)"
-              aria-label="Test cases (optional)"
-              value={cases}
-              onChange={(e) => setCases(e.target.value)}
-            />
-            <Button
-              onClick={addEval}
-              className="gap-1"
-              aria-describedby={formError ? formErrorId : undefined}
-            >
-              <Plus className="w-4 h-4" /> Log
-            </Button>
-          </div>
+          {/* Disabled until hydration: text typed earlier would be lost. */}
+          <ReadyFieldset>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <Input
+                placeholder="Model (e.g. gpt-5)"
+                aria-label="Model"
+                value={model}
+                onChange={(e) => setModel(e.target.value)}
+              />
+              <Input
+                placeholder="Dataset (e.g. faithfulness-v2)"
+                aria-label="Dataset"
+                value={dataset}
+                onChange={(e) => setDataset(e.target.value)}
+              />
+              <Input
+                placeholder="Prompt version (optional)"
+                aria-label="Prompt version (optional)"
+                value={promptVersion}
+                onChange={(e) => setPromptVersion(e.target.value)}
+              />
+              <Input
+                type="number"
+                step="0.001"
+                min="0"
+                max="1"
+                placeholder="Score 0–1"
+                aria-label="Score 0–1"
+                value={score}
+                onChange={(e) => setScore(e.target.value)}
+              />
+              <Input
+                type="number"
+                step="1"
+                min="1"
+                max={EVAL_CASES_MAX}
+                placeholder="Test cases (optional)"
+                aria-label="Test cases (optional)"
+                value={cases}
+                onChange={(e) => setCases(e.target.value)}
+              />
+              <Button
+                onClick={addEval}
+                className="gap-1"
+                aria-describedby={formError ? formErrorId : undefined}
+              >
+                <Plus className="w-4 h-4" /> Log
+              </Button>
+            </div>
+          </ReadyFieldset>
           {/* Always there, so a screen reader hears the reason when it appears. */}
           <p id={formErrorId} role="alert" className="mt-2 text-sm text-danger empty:hidden">
             {formError}

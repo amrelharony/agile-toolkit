@@ -79,6 +79,23 @@ describe("the Estimation Guide's Three-point check", () => {
     expect(status()).toHaveTextContent(/talk about the risks/);
   });
 
+  it("shows how the result is worked out, and that the card rounds up", () => {
+    // Audit V3 T011: the expected size, range and card were shown unexplained.
+    render(<EstimationGuideClient />);
+    fireEvent.click(toggle());
+    type("Best case", "2");
+    type("Likely", "5");
+    type("Worst case", "13");
+    const how = within(section()).getByTestId("three-point-how");
+    expect(how).toHaveTextContent(
+      "Expected = (best + 4 × likely + worst) ÷ 6 = (2 + 4 × 5 + 13) ÷ 6. The range is a sixth of the gap between best and worst, either side: (13 − 2) ÷ 6 = 1.8. The card is the smallest on the scale at or above the expected size, so it rounds up."
+    );
+    // Past the largest card there's no card to round up to.
+    type("Likely", "40");
+    type("Worst case", "100");
+    expect(within(section()).getByTestId("three-point-how")).not.toHaveTextContent(/rounds up/);
+  });
+
   it("says when the size is past the largest card, rather than calling it the top card", () => {
     render(<EstimationGuideClient />);
     fireEvent.click(toggle());

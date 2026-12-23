@@ -7,7 +7,7 @@ import type { DelegationBoard } from "../stores/workspace-types";
 /**
  * What the copyable prompts may say about a delegation board: what it is
  * for and its decision areas, with each one's agreed level and the spread
- * of its last round. Never the board's title or its leader and team labels
+ * of its last round and the round before. Never the board's title or its leader and team labels
  * (they may hold names), and never anyone's single answer.
  */
 export type DelegationPromptBoard = Pick<DelegationBoard, "note" | "areas">;
@@ -15,9 +15,15 @@ export type DelegationPromptBoard = Pick<DelegationBoard, "note" | "areas">;
 const areaLine = (a: DelegationPromptBoard["areas"][number]) => {
   const level = a.level ? `agreed at level ${a.level} (${levelDef(a.level).meaning})` : "no level";
   const s = a.lastRound ? spreadOf(a.lastRound.counts) : null;
+  // The round it replaced, as the Markdown and list_state give it.
+  const p = a.lastRound && a.previousRound ? spreadOf(a.previousRound.counts) : null;
   const round =
     a.lastRound && s
-      ? `; last round: ${a.lastRound.responses} answered, picks from ${s.low} to ${s.high}`
+      ? `; last round: ${a.lastRound.responses} answered, picks from ${s.low} to ${s.high}${
+          a.previousRound && p
+            ? `; round before: ${a.previousRound.responses} answered, picks from ${p.low} to ${p.high}`
+            : ""
+        }`
       : "";
   return `- ${sanitizePromptBlock(a.text.replace(/\s+/g, " ").trim())}: ${level}${round}`;
 };

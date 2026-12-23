@@ -635,6 +635,14 @@ describe("the lobby's checks", () => {
     }
   });
 
+  it("names every repeated card in a custom deck, so one edit fixes them all", () => {
+    // Audit V3 T006: only the first repeat was named.
+    expect(customDeckError(["1", "2", "1", "3", "3", "5", "3"])).toBe(
+      "“1” and “3” are each on the deck more than once."
+    );
+    expect(customDeckError(["1", "1", "1", "2"])).toBe("“1” is on the deck 3 times.");
+  });
+
   it("shows the errors in the lobby and starts nothing", () => {
     render(<PlanningPokerClient />);
     fireEvent.change(screen.getByLabelText("Session name"), { target: { value: "" } });

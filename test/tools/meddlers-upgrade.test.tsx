@@ -668,6 +668,35 @@ describe("choosing and going on", () => {
     expect(cheers).toEqual([["meddlers", "agreed"]]);
   });
 
+  // T165: a mean from one of two challenges read like a full comparison.
+  it("marks the comparison incomplete until every structure is rated on every challenge", () => {
+    seed(rated());
+    renderPage();
+    expect(screen.getAllByText(/\(1 of 2 challenges rated\)/)).toHaveLength(2);
+    // Both are rated on the same one challenge: the means leave one out, not differ (review).
+    const note =
+      "The comparison isn't complete: Today and By journey aren't rated on every challenge yet, so the means leave some challenges out.";
+    expect(screen.getByText(note)).toBeInTheDocument();
+    // The export says it under the Mean row too.
+    expect(gameToMarkdown(byId())).toContain(`| Lowest | 2 | 4 |\n\n${note}\n`);
+  });
+
+  it("says nothing is missing once every challenge is rated", () => {
+    const g = rated();
+    seed({
+      ...g,
+      ratings: [
+        ...g.ratings,
+        { structureId: "structure-1", challengeId: "challenge-2", score: 3, source: "typed" },
+        { structureId: "structure-2", challengeId: "challenge-2", score: 5, source: "typed" },
+      ],
+    });
+    renderPage();
+    expect(screen.getAllByText(/\(2 challenges rated\)/)).toHaveLength(2);
+    expect(screen.queryByText(/The comparison isn't complete/)).toBeNull();
+    expect(gameToMarkdown(byId())).not.toContain("The comparison isn't complete");
+  });
+
   it("plans the move from today's structure, with its labels line and one Undo", () => {
     seed({ ...rated(), chosenId: "structure-2" });
     renderPage();

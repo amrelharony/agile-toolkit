@@ -5,6 +5,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { PersonPicker } from "@/components/team/person-picker";
 import { nameKey } from "@/lib/team/use-team-roster";
 import type { Validation } from "@/lib/utils/form";
@@ -74,54 +75,57 @@ export function StartForm({
     onSave: onStart,
   });
   const { draft, update, errors } = form;
+  // Disabled until hydration: text typed earlier would be lost.
   return (
-    <ItemForm
-      form={form}
-      submitLabel="Start meeting"
-      submitIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
-    >
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <PersonPicker
-          label="Manager"
-          required
-          value={draft.manager}
-          onChange={(manager) => update({ manager })}
-          error={errors.manager}
-          placeholder="Who runs it"
-          offerAddToRoster={offerAddToRoster}
-        />
-        <PersonPicker
-          label="Report"
-          required
-          value={draft.report}
-          onChange={(report) => update({ report })}
-          error={errors.report}
-          placeholder="Who it's with"
-          offerAddToRoster={offerAddToRoster}
-        />
-        <Field label="Date" required error={errors.date}>
+    <ReadyFieldset>
+      <ItemForm
+        form={form}
+        submitLabel="Start meeting"
+        submitIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+      >
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <PersonPicker
+            label="Manager"
+            required
+            value={draft.manager}
+            onChange={(manager) => update({ manager })}
+            error={errors.manager}
+            placeholder="Who runs it"
+            offerAddToRoster={offerAddToRoster}
+          />
+          <PersonPicker
+            label="Report"
+            required
+            value={draft.report}
+            onChange={(report) => update({ report })}
+            error={errors.report}
+            placeholder="Who it's with"
+            offerAddToRoster={offerAddToRoster}
+          />
+          <Field label="Date" required error={errors.date}>
+            {(props) => (
+              <Input
+                {...props}
+                type="date"
+                value={draft.date}
+                onChange={(e) => update({ date: e.target.value })}
+              />
+            )}
+          </Field>
+        </div>
+        <Field label="Description (optional)">
           {(props) => (
-            <Input
+            <Textarea
               {...props}
-              type="date"
-              value={draft.date}
-              onChange={(e) => update({ date: e.target.value })}
+              value={draft.description}
+              onChange={(e) => update({ description: e.target.value })}
+              placeholder="What's this 1:1 about?"
+              rows={2}
+              className="resize-none text-sm"
             />
           )}
         </Field>
-      </div>
-      <Field label="Description (optional)">
-        {(props) => (
-          <Textarea
-            {...props}
-            value={draft.description}
-            onChange={(e) => update({ description: e.target.value })}
-            placeholder="What's this 1:1 about?"
-            rows={2}
-            className="resize-none text-sm"
-          />
-        )}
-      </Field>
-    </ItemForm>
+      </ItemForm>
+    </ReadyFieldset>
   );
 }

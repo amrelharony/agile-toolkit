@@ -54,6 +54,7 @@ import {
   churnPoints,
   followThroughText,
   normalizeWindow,
+  pointsASprint,
   retroFollowThrough,
   sayDoChartText,
   sayDoPoints,
@@ -285,6 +286,7 @@ export function SprintMetricsClient() {
       title="Sprint Metrics"
       description="How your sprints went over time: say/do, carry-over and scope churn across the last finished sprints."
       category="Metrics & Dashboards"
+      nextStep={{ preview }}
     >
       {children}
       {newSprintDialog}
@@ -332,7 +334,7 @@ export function SprintMetricsClient() {
     <div className="space-y-6">
       {example && (
         <div>
-          <ExampleNotice onClear={() => setExample(null)} />
+          <ExampleNotice onClear={() => setExample(null)} readOnly />
           <div className="-mt-2 flex flex-wrap items-center gap-2 text-xs text-sub">
             <span>
               Example: six closed sprints and their stories. A preview only: nothing in it is saved.
@@ -480,7 +482,7 @@ export function SprintMetricsClient() {
                 <dd className="text-text">
                   {summary.carryOver.meanPoints === null
                     ? "Not enough sprints say yet"
-                    : `${summary.carryOver.meanPoints} points a sprint`}
+                    : pointsASprint(summary.carryOver.meanPoints)}
                 </dd>
               </div>
               <div>

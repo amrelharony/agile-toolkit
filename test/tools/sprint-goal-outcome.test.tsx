@@ -260,17 +260,17 @@ describe("the answer in the verdict and the export", () => {
 
   it("leads the verdict with the answer", () => {
     expect(goalVerdict({ ...goal, outcome: answer() }, sprint("s2"))).toBe(
-      "Sprint 2 partly met its goal. The goal meets all five SMART checks, but it has no acceptance criteria yet."
+      "Sprint 2 partly met its goal. The goal passes all five checks, but it has no acceptance criteria yet."
     );
     expect(goalVerdict({ ...goal, outcome: answer({ met: "not-met" }) })).toMatch(
-      /^The sprint didn't meet its goal\. The goal meets/
+      /^The sprint didn't meet its goal\. The goal passes/
     );
     expect(goalVerdict(goalDoc(S2_DOC, { outcome: answer({ met: "met" }) }), sprint("s2"))).toBe(
       "Sprint 2 met its goal; no goal statement is written here."
     );
     // Without an answer the verdict is as before.
     expect(goalVerdict(goal, sprint("s2"))).toBe(
-      "The goal meets all five SMART checks, but it has no acceptance criteria yet."
+      "The goal passes all five checks, but it has no acceptance criteria yet."
     );
   });
 
@@ -290,7 +290,7 @@ describe("the answer in the verdict and the export", () => {
       "Note: Colour filters moved to Sprint 3",
     ]);
     expect(lines.at(-2)).toBe(
-      "**Sprint 2 partly met its goal. The goal meets all five SMART checks, but it has no acceptance criteria yet.**"
+      "**Sprint 2 partly met its goal. The goal passes all five checks, but it has no acceptance criteria yet.**"
     );
   });
 
@@ -402,7 +402,7 @@ describe("Goal met? on the page", () => {
     expect(within(card).getByText("Recorded 26 Oct 2026")).toBeInTheDocument();
     expect(within(card).getByRole("button", { name: "Change" })).toBeInTheDocument();
     expect(within(card).queryByRole("radiogroup")).toBeNull();
-    expect(screen.getByText(/^Sprint 2 partly met its goal\. The goal meets/)).toBeInTheDocument();
+    expect(screen.getByText(/^Sprint 2 partly met its goal\. The goal passes/)).toBeInTheDocument();
     expect(exported.markdown).toContain("**Partly met** · recorded 26 Oct 2026");
     await waitFor(() => expect(within(card).getByText("Partly met").parentElement).toHaveFocus());
   });
@@ -499,7 +499,7 @@ describe("Goal met? on the page", () => {
     expect(answerGroup()).toBeInTheDocument();
     expect(screen.queryByText(/partly met its goal/)).toBeNull();
     expect(exported.markdown).not.toContain("Goal met?");
-    await waitFor(() => expect(screen.getByText(/^The goal meets/)).toHaveFocus());
+    await waitFor(() => expect(screen.getByText(/^The goal passes/)).toHaveFocus());
 
     undoLast();
     expect(docById(S2_DOC)?.outcome).toEqual(answer());

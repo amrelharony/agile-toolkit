@@ -6,6 +6,10 @@ import { ArrowRight, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ExportButton } from "@/components/shared/export-button";
 import { ExampleNotice } from "@/components/tool-frame/example-data";
+import {
+  useNextStepPreview,
+  type NextStepPreviewProps,
+} from "@/components/tool-frame/next-step-preview";
 import { SprintPicker, nextSprintName } from "@/components/sprints/sprint-picker";
 import { NewSprintDialog } from "@/components/sprints/new-sprint-dialog";
 import { SprintHeader } from "@/components/sprints/sprint-header";
@@ -95,7 +99,7 @@ const slug = (s: string) =>
     .replace(/^-|-$/g, "")
     .slice(0, 40) || "sprint";
 
-export interface SprintCockpitProps {
+export interface SprintCockpitProps extends NextStepPreviewProps {
   /** The home-page card: no chart, no editing, fewer tiles, a link to the page. */
   compact?: boolean;
 }
@@ -110,7 +114,7 @@ export interface SprintCockpitProps {
  * sprint. Everything comes from the other tools' data; nothing is typed
  * twice.
  */
-export function SprintCockpit({ compact = false }: SprintCockpitProps) {
+export function SprintCockpit({ compact = false, onPreviewChange }: SprintCockpitProps) {
   const hydrated = useWorkspaceHydrated();
   const { sprints, selected, select } = useSelectedSprint();
   const allSeries = useWorkspaceStore((s) => s.sprintSeries) ?? NO_SERIES;
@@ -139,6 +143,7 @@ export function SprintCockpit({ compact = false }: SprintCockpitProps) {
   }, []);
   const [creating, setCreating] = useState(false);
   const [example, setExample] = useState<CockpitExample | null>(null);
+  useNextStepPreview(example !== null, onPreviewChange);
   const calendar = useMemo(() => cadenceCalendar(cadence), [cadence]);
   // The close just made, so the dialog's finished step can add the goal
   // answer to it (and to its Undo).
@@ -630,9 +635,8 @@ function ExampleCockpit({
   return (
     <div className="space-y-4 sm:space-y-6">
       <div>
-        <ExampleNotice onClear={onExit} />
+        <ExampleNotice onClear={onExit} readOnly />
         <div className="-mt-2 flex flex-wrap items-center gap-3">
-          {/* ExampleNotice invites editing; this example is read-only, so say so here. */}
           <p className="min-w-0 flex-1 text-xs text-sub">
             This example is a read-only preview: nothing in it can be changed or saved, and your
             sprints, stories and impediments stay as they are.

@@ -1,5 +1,5 @@
 import { sourceLabel } from "@/lib/sprints/compare";
-import { DIMENSIONS, pointsDone, type CompareRow } from "./view";
+import { DIMENSIONS, coverage, pointsDone, type CompareRow } from "./view";
 
 /** "19 Oct 2026" */
 function mdDate(d: Date): string {
@@ -35,14 +35,17 @@ export function toMarkdown(
   const body = DIMENSIONS.map(
     (dim) => `| ${dim} | ${rows.map((r) => r.scores[dim].value ?? NOT_SCORED).join(" | ")} |`
   );
+  // Each average with how many dimensions it covers: "**9.6** (5/6)".
   const avg = `| **Average** | ${rows
-    .map((r) => (r.average === null ? NOT_SCORED : `**${r.average.toFixed(1)}**`))
+    .map((r) =>
+      r.average === null ? NOT_SCORED : `**${r.average.toFixed(1)}** (${coverage(r.scores)})`
+    )
     .join(" | ")} |`;
   const points = `| Points done | ${rows.map((r) => pointsDone(r.sprint) ?? NOT_SCORED).join(" | ")} |`;
 
   const anyScored = rows.some((r) => r.average !== null);
   const note = anyScored
-    ? "Scores are 1 to 10. Velocity, Scope Stability, Goal Achievement and Predictability are computed from each sprint's data; Team Happiness and Quality are prefilled from Mood Tracker and the Squad Health Check unless the team rated them. A dash means not scored."
+    ? "Scores are 1 to 10. Velocity, Scope Stability, Goal Achievement and Predictability are computed from each sprint's data; Team Happiness and Quality are prefilled from Mood Tracker and the Squad Health Check unless the team rated them. A dash means not scored. Each average covers only its sprint's scored dimensions (5/6 = five of six)."
     : "Nothing scored yet. A dash means not scored.";
 
   const sources = rows.flatMap((r) => [

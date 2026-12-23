@@ -490,6 +490,26 @@ describe("after review", () => {
     expect(canvasView(list, []).untestedRisky).toBe(2);
   });
 
+  it("still counts one whose hypothesis is only drafted, as awaiting a test plan", () => {
+    const list = [
+      as("a", "Drafted", { riskLevel: 5, evidenceLevel: 1, sentTo: link("h1") }),
+      as("b", "Not tested", { riskLevel: 4, evidenceLevel: 2 }),
+    ];
+    expect(canvasView(list, [hyp("h1", "drafted")])).toMatchObject({
+      untestedRisky: 2,
+      awaitingPlan: 1,
+    });
+    expect(canvasView(list, [hyp("h1", "running")])).toMatchObject({
+      untestedRisky: 1,
+      awaitingPlan: 0,
+    });
+    seed(list, [hyp("h1", "drafted")]);
+    renderPage();
+    expect(
+      screen.getByText("risk 4 or 5, no test yet; 1 awaiting a test plan")
+    ).toBeInTheDocument();
+  });
+
   it("follows a card into Ranked with focus when its second rating is picked", () => {
     seed([as("u", "Admins want SSO", { riskLevel: 4 })]);
     renderPage();

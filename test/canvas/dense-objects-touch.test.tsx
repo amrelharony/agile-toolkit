@@ -172,7 +172,7 @@ afterEach(() => {
 function Row() {
   const editing = useCanvasStore((s) => s.editingObjectId !== null);
   return (
-    <BoardBottomRow side="right" hidden={editing}>
+    <BoardBottomRow hidden={editing}>
       <BottomRowBar role="editor" />
     </BoardBottomRow>
   );
@@ -361,10 +361,13 @@ describe("a table under a finger", () => {
     expect(within(objectEl("t")).queryByRole("button", { name: "Add row" })).toBeNull();
   });
 
-  it("in a group, a finger's drag moves the group, not the board", () => {
+  it("in a selected group, a finger's drag moves the group, not the board", () => {
     const sticky = stickyFixture({ id: "s", boardId: BOARD, x: 400, y: 100, groupId: "g" });
     reset([{ ...table, groupId: "g" }, sticky]);
     renderBoard();
+    // A tap takes the group whole.
+    tap(cellEl(1, 1), 250, 220);
+    expect(state().selection).toEqual(["t", "s"]);
     press(cellEl(1, 1), 250, 220);
     move(260, 220);
     move(280, 230);
@@ -374,14 +377,19 @@ describe("a table under a finger", () => {
     expect(find("s")).toMatchObject({ x: 430, y: 110 });
   });
 
-  it("leaves a mouse as it was: its press on a cell is the cell's", () => {
+  it("a mouse's press on a cell selects the table, and moves it, as on any object", () => {
     renderBoard();
     press(cellEl(1, 1), 250, 220, "mouse");
     lift(board(), 250, 220, "mouse");
-    expect(state().selection).toEqual([]);
-    expect(objectEl("t").style.touchAction).toBe("none");
-    // The column-width stepper's column, all the same.
+    expect(state().selection).toEqual(["t"]);
+    expect(state().editingObjectId).toBeNull();
+    // The bar's Row, Column and Cell colour, and the width stepper, work on it.
     expect(state().tableCell).toEqual({ id: "t", row: 1, col: 1 });
+    press(cellEl(1, 1), 250, 220, "mouse");
+    move(280, 230, "mouse");
+    lift(board(), 280, 230, "mouse");
+    expect(findTable()).toMatchObject({ x: 130, y: 110 });
+    expect(state().editingObjectId).toBeNull();
   });
 });
 
@@ -809,45 +817,35 @@ describe("the More sheet's Table group", () => {
     expect(within(group()).getByRole("button", { name: "Make column 1 wider" })).toBeDisabled();
   });
 
-  it("leaves a mouse the table's own buttons, their patches as they were", () => {
+  it("leaves a mouse the + strips at the table's edges, which a finger doesn't get", () => {
     reset([{ ...table, columnFractions: [0.6, 0.6] }]);
     const { edit } = renderBoard();
     select("t");
-    const own = (name: string) => within(objectEl("t")).getByRole("button", { name });
-    // A header and one row: no button to take that row away.
-    expect(within(objectEl("t")).queryByRole("button", { name: "Remove last row" })).toBeNull();
-    fireEvent.click(own("Add column"));
+    fireEvent.click(screen.getByRole("button", { name: "Add column" }));
     expect(findTable().rows).toEqual([
       ["A", "B", ""],
       ["1", "2", ""],
     ]);
-    // Stored widths that drifted from 1 shared out from their sum.
+    // Stored widths that drifted from 1 shared out from their sum, and the
+    // table as much wider, so the columns there keep theirs.
     expect(findTable().columnFractions).toEqual([
       expect.closeTo(1 / 3),
       expect.closeTo(1 / 3),
       expect.closeTo(1 / 3),
     ]);
-    fireEvent.click(own("Add row"));
+    expect(findTable().w).toBeCloseTo(table.w * 1.5);
+    fireEvent.click(screen.getByRole("button", { name: "Add row" }));
     expect(findTable().rows).toHaveLength(3);
+    expect(findTable().h).toBeCloseTo(table.h * 1.5);
     act(() => edit().undo());
     act(() => edit().undo());
-    expect(findTable()).toMatchObject({ rows: table.rows, columnFractions: [0.6, 0.6] });
-  });
+    expect(findTable()).toMatchObject({ rows: table.rows, w: table.w, h: table.h });
+    cleanup();
 
-  it("stands in for the table's edge buttons, which a coarse pointer doesn't draw", () => {
+    stubCoarse();
     renderBoard();
     select("t");
-    const own = (name: string) => within(objectEl("t")).getByRole("button", { name });
-    // The bottom edge's row buttons and the right edge's column ones: a
-    // finger's s and e handle targets sit over them.
-    const rows = own("Add row").parentElement!;
-    const cols = own("Add column").parentElement!;
-    expect(rows).not.toBe(cols);
-    for (const edge of [rows, cols]) {
-      expect(edge).toHaveClass("flex", "pointer-coarse:hidden");
-      // Laid out by the class, so a coarse pointer's display: none wins.
-      expect(edge.style.display).toBe("");
-    }
+    expect(document.querySelector("[data-table-add]")).toBeNull();
   });
 
   it("isn't there for anything but one table", () => {
@@ -917,9 +915,7 @@ describe("a table's rows, columns and widths in a tablet's hold menu", () => {
     expect(state().selection).toEqual(["t"]);
     expect(item("Make column 1 wider")).toBeInTheDocument();
     // On the side that has room for the table's rows, though the hold
-    // selected it as the menu opened: here, beside the finger, as six rows
-    // alone wouldn't be.
-    expect(objectMenuSide(220, window.innerHeight)).toBe("top");
+    // selected it as the menu opened: here, beside the finger.
     expect(objectMenuSide(220, window.innerHeight, TABLE_MENU_HEIGHT)).toBe("right");
     expect(menu()).toHaveAttribute("data-side", "right");
   });
@@ -943,8 +939,10 @@ describe("a table's rows, columns and widths in a tablet's hold menu", () => {
 describe("lib/table-edit", () => {
   const t = (extra: Partial<WhiteboardTable> = {}) => tableFixture(extra);
 
-  it("builds the patches the table's own buttons always did", () => {
+  it("builds a row's and a column's patches, the table's box with them", () => {
+    const { w, h } = t();
     expect(addTableRow(t())).toEqual({
+      h: h * 1.5,
       rows: [
         ["A", "B"],
         ["1", "2"],
@@ -952,7 +950,7 @@ describe("lib/table-edit", () => {
       ],
     });
     expect(removeTableRow(t())).toBeNull();
-    expect(removeTableRow(t({ headerRow: false }))).toEqual({ rows: [["A", "B"]] });
+    expect(removeTableRow(t({ headerRow: false }))).toEqual({ rows: [["A", "B"]], h: h / 2 });
     // Stored widths that drifted from 1 are shared out from their sum.
     const added = addTableColumn(t({ columnFractions: [0.6, 0.6] })) as WhiteboardTable;
     expect(added.columnFractions).toEqual([
@@ -961,7 +959,7 @@ describe("lib/table-edit", () => {
       expect.closeTo(1 / 3),
     ]);
     const removed = removeTableColumn(t({ columnFractions: [0.25, 0.75] })) as WhiteboardTable;
-    expect(removed).toEqual({ rows: [["A"], ["1"]], columnFractions: [1] });
+    expect(removed).toEqual({ rows: [["A"], ["1"]], columnFractions: [1], w: w * 0.25 });
   });
 
   it("steps a column by its step, the others giving or taking in proportion, never under the narrowest", () => {
@@ -1029,12 +1027,12 @@ describe("votes and timers", () => {
     expect(state().selection).toEqual([]);
   });
 
-  it("has 44 px buttons to a finger, its 32 px minimum in a class a coarse pointer's can win over", () => {
+  it("has 44 px buttons to a finger, its 36 px minimum in a class a coarse pointer's can win over", () => {
     renderBoard();
     const option = screen.getByRole("button", { name: "Vote 3" });
-    expect(option).toHaveClass("min-touch-coarse", "min-w-8");
+    expect(option).toHaveClass("min-touch-coarse", "min-w-9");
     expect(option.style.minWidth).toBe("");
-    expect(option.style.height).toBe("32px");
+    expect(option.style.height).toBe("36px");
     // A round runs Reveal, then New round (PR 11): no Hide or Reset now.
     for (const name of ["Vote 3", "Reveal votes", "Start timer", "Reset timer"]) {
       const button = screen.getByRole("button", { name });
@@ -1047,7 +1045,7 @@ describe("votes and timers", () => {
     }
   });
 
-  it("keeps a timer's buttons 22 px in its box, 44 on screen to a finger from a hit area each", () => {
+  it("keeps a timer's buttons 26 px in its box, 44 on screen to a finger from a hit area each", () => {
     const classesOf = (el: HTMLElement) => el.className.split(/\s+/).filter(Boolean);
     const hasAll = (el: HTMLElement, cls: string) =>
       cls.split(" ").every((c) => classesOf(el).includes(c));
@@ -1059,7 +1057,7 @@ describe("votes and timers", () => {
       // and buttons out of its 100 px box.
       expect(button).not.toHaveClass("min-touch-coarse");
       expect(classesOf(button).some((c) => /^(pointer-coarse:)?min-[hw]-/.test(c))).toBe(false);
-      expect(button.style).toMatchObject({ position: "relative", width: "22px", height: "22px" });
+      expect(button.style).toMatchObject({ position: "relative", width: "26px", height: "26px" });
       // A coarse pointer's only, 44 px on screen at the board's zoom.
       for (const c of classesOf(button)) expect(c.startsWith("pointer-coarse:before:")).toBe(true);
     }
@@ -1087,12 +1085,13 @@ describe("votes and timers", () => {
   });
 
   it("finds a timer's buttons where it draws them, and their hit area 44 px on screen", () => {
-    // The default timer's column (label, time, row) is 103.2 px tall,
-    // centred in its 100; without the label, 83.6.
-    const box = timerButtonsBox({ x: 10, y: 20, w: 140, h: 100, label: "Timer" });
-    expect(box).toMatchObject({ x: 56, w: 48, h: 22 });
-    expect(box.y).toBeCloseTo(20 + 79.6);
-    expect(timerButtonsBox({ x: 10, y: 20, w: 140, h: 100 }).y).toBeCloseTo(20 + 69.8);
+    // An older, smaller timer's column (label, time, row) is 92.4 px tall,
+    // centred in its 100; without the label, 69.6.
+    const old = { x: 10, y: 20, w: 140, h: 100, durationSec: 300 };
+    const box = timerButtonsBox({ ...old, label: "Timer" });
+    expect(box).toMatchObject({ x: 52, w: 56, h: 26 });
+    expect(box.y).toBeCloseTo(20 + 70.2);
+    expect(timerButtonsBox(old).y).toBeCloseTo(20 + 58.8);
     // The row at half size on screen: each hit area 44 px from the gap's
     // middle, and as tall. Big enough on screen, the row itself.
     expect(pairTouchHitBox({ x: 100, y: 100, w: 24, h: 11 })).toEqual({
@@ -1110,26 +1109,28 @@ describe("votes and timers", () => {
     (zoom) => {
       stubCoarse();
       // The default timer, its label and all.
-      const made = { ...timer, w: 140, h: 100, label: "Timer" };
+      const made = { ...timer, w: 180, h: 130, label: "Timer" };
       reset([made]);
       renderBoard();
       act(() => state().setCamera({ x: 0, y: 0, zoom }));
       select("tm");
-      // Every handle but the bottom edge's, whose target would cover them.
-      expect(handleIds()).toEqual(["nw", "n", "ne", "e", "se", "sw", "w"]);
-      // The buttons end the timer's centred column: its label (11 px) and
-      // time (36 px), both at line height 1.6, then the row 4 px under
-      // them, 22 px tall. Their middles, and their hit areas' outer ends.
-      const rowMid = made.y + made.h / 2 + (11 * 1.6 + 2 + 36 * 1.6 + 4 + 22) / 2 - 11;
-      for (const x of [made.x + 57, made.x + 83]) {
+      // Every handle, but the bottom edge's where its target would cover them.
+      const bottom = zoom === 1 ? [] : ["s"];
+      expect(handleIds()).toEqual(["nw", "n", "ne", "e", "se", ...bottom, "sw", "w"]);
+      // The buttons end the timer's centred column: its label (13 px at line
+      // height 1.6) and its time (36% of its height, at 1.1), then the row
+      // 4 px under them, 26 px tall. Their middles, and their hit areas'
+      // outer ends.
+      const rowMid = made.y + made.h / 2 + (13 * 1.6 + 2 + 46.8 * 1.1 + 4 + 26) / 2 - 13;
+      for (const x of [made.x + 75, made.x + 105]) {
         expect(handleTargetAt(x * zoom, rowMid * zoom)).toBeNull();
       }
       for (const dx of [-43, 43]) {
-        expect(handleTargetAt((made.x + 70) * zoom + dx, rowMid * zoom + 21)).toBeNull();
+        expect(handleTargetAt((made.x + 90) * zoom + dx, rowMid * zoom + 21)).toBeNull();
       }
       const start = screen.getByRole("button", { name: "Start timer" });
-      press(start, (made.x + 57) * zoom, rowMid * zoom);
-      lift(start, (made.x + 57) * zoom, rowMid * zoom);
+      press(start, (made.x + 75) * zoom, rowMid * zoom);
+      lift(start, (made.x + 75) * zoom, rowMid * zoom);
       fireEvent.click(start);
       expect(find("tm")).toMatchObject({ running: true });
       expect(state().selection).toEqual(["tm"]);
@@ -1148,8 +1149,13 @@ describe("votes and timers", () => {
       lift(row, 470, 150);
       expect(menus).not.toHaveBeenCalled();
 
-      press(screen.getByText("Estimate?"), 420, 75);
+      // Held, the vote is picked up; put down where it was, its menu opens.
+      const question = screen.getByText("Estimate?");
+      press(question, 420, 75);
       act(() => vi.advanceTimersByTime(LONG_PRESS_MS + 50));
+      expect(state().selection).toEqual(["v"]);
+      expect(menus).not.toHaveBeenCalled();
+      lift(question, 420, 75);
       expect(menus).toHaveBeenCalled();
     } finally {
       document.removeEventListener("contextmenu", menus);
@@ -1216,12 +1222,13 @@ describe("a mind map's collapse toggle", () => {
     }
   );
 
-  it("leaves a mouse its corner handle, and a finger's is back once the toggle goes", () => {
+  it("has the corner to itself, and the handle there is back once the toggle goes", () => {
     reset([root, child]);
     renderBoard();
     select("m1");
-    // A mouse's 8 px squares: all eight on a node 120 px long.
-    expect(handleIds()).toContain("ne");
+    // A mouse's 8 px square there would take the click on the toggle's middle.
+    expect(handleIds()).toHaveLength(7);
+    expect(handleIds()).not.toContain("ne");
     cleanup();
 
     stubCoarse();
@@ -1288,15 +1295,19 @@ describe("a kanban's column headers", () => {
     expect(KANBAN_HEADER_HIT_CLASS).toContain("44px/var(--board-zoom,1)");
   });
 
-  it("pick the unselected kanban up, where its body pans the board", () => {
+  it("take the kanban with a tap or a hold, where its body is board", () => {
     const frames = stubFrames();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
       renderBoard();
       press(strip(), 300, 370);
+      act(() => void vi.advanceTimersByTime(LONG_PRESS_MS + 50));
+      expect(state().selection).toEqual(["k"]);
+      move(310, 370);
       move(320, 370);
       lift(board(), 320, 370);
-      expect(state().selection).toEqual(["k"]);
       expect(find("k")).toMatchObject({ x: 120, y: 360 });
+      expect(state().camera).toEqual({ x: 0, y: 0, zoom: 1 });
 
       act(() => state().setSelection([]));
       press(objectEl("k"), 300, 500);

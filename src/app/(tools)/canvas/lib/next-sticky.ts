@@ -30,8 +30,11 @@ const NEVER_TAKES_A_SPOT: ReadonlySet<WhiteboardObject["type"]> = new Set<Whiteb
   ["frame", "kanban", "connector", "line", "arrow", "freehand"]
 );
 
+/** Whether `o` takes a spot a new note or shape could go in. */
+export const takesASpot = (o: WhiteboardObject): boolean => !NEVER_TAKES_A_SPOT.has(o.type);
+
 /** Overlapping by more than a pixel: notes edge to edge don't count. */
-function overlaps(a: Rect, b: Rect): boolean {
+export function overlaps(a: Rect, b: Rect): boolean {
   return a.x < b.x + b.w - 1 && b.x < a.x + a.w - 1 && a.y < b.y + b.h - 1 && b.y < a.y + a.h - 1;
 }
 
@@ -40,9 +43,7 @@ export function nextStickyRect(
   dir: NextStickyDir,
   objects: readonly WhiteboardObject[]
 ): Rect {
-  const blockers = objects.filter(
-    (o) => o.id !== src.id && !NEVER_TAKES_A_SPOT.has(o.type) && !overlaps(o, src)
-  );
+  const blockers = objects.filter((o) => o.id !== src.id && takesASpot(o) && !overlaps(o, src));
   const notes = blockers.filter((o) => o.type === "sticky");
   const taken = (r: Rect, by: readonly WhiteboardObject[] = blockers) =>
     by.some((o) => overlaps(r, o));

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { Button } from "@/components/ui/button";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { EmptyState } from "@/components/shared/empty-state";
 import { useOwnerState } from "@/lib/auth/use-is-owner";
 import { KeyRound, Lock, Trash2, Copy, Check, Eye, EyeOff } from "lucide-react";
@@ -163,47 +164,50 @@ export function AccessTokensClient() {
           <KeyRound className="w-4 h-4" aria-hidden="true" />
           Generate a new token
         </h2>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void onCreate();
-          }}
-          className="flex flex-col sm:flex-row gap-2"
-        >
-          <input
-            type="text"
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            aria-label="Token name"
-            placeholder="e.g. Claude Desktop on Laptop"
-            className="flex-1 min-w-0 rounded-md border border-border bg-bg px-3 py-2 text-sm text-text"
-            maxLength={80}
-            disabled={creating}
-          />
-          <select
-            value={newAccessLevel}
-            onChange={(e) => setNewAccessLevel(e.target.value as AccessLevel)}
-            disabled={creating}
-            aria-label="Token access level"
-            title="What this token is allowed to do. Enforced server-side on every MCP call."
-            className="rounded-md border border-border bg-bg px-3 py-2 text-sm text-text shrink-0"
+        {/* Disabled until hydration: text typed earlier would be lost. */}
+        <ReadyFieldset>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void onCreate();
+            }}
+            className="flex flex-col sm:flex-row gap-2"
           >
-            <option value="full">Full access</option>
-            <option value="write">Read + write (no intents)</option>
-            <option value="read">Read-only</option>
-          </select>
-          <Button
-            type="submit"
-            // BUG-X3: block Create while an un-dismissed reveal panel
-            // is open. Without this, a second create silently
-            // overwrites `revealed` and the first raw token is lost
-            // forever (the server doesn't store it).
-            disabled={creating || !newName.trim() || revealed !== null}
-            title={revealed !== null ? "Dismiss the current reveal panel first" : undefined}
-          >
-            {creating ? "Creating…" : "Create"}
-          </Button>
-        </form>
+            <input
+              type="text"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              aria-label="Token name"
+              placeholder="e.g. Claude Desktop on Laptop"
+              className="flex-1 min-w-0 rounded-md border border-border bg-bg px-3 py-2 text-sm text-text"
+              maxLength={80}
+              disabled={creating}
+            />
+            <select
+              value={newAccessLevel}
+              onChange={(e) => setNewAccessLevel(e.target.value as AccessLevel)}
+              disabled={creating}
+              aria-label="Token access level"
+              title="What this token is allowed to do. Enforced server-side on every MCP call."
+              className="rounded-md border border-border bg-bg px-3 py-2 text-sm text-text shrink-0"
+            >
+              <option value="full">Full access</option>
+              <option value="write">Read + write (no intents)</option>
+              <option value="read">Read-only</option>
+            </select>
+            <Button
+              type="submit"
+              // BUG-X3: block Create while an un-dismissed reveal panel
+              // is open. Without this, a second create silently
+              // overwrites `revealed` and the first raw token is lost
+              // forever (the server doesn't store it).
+              disabled={creating || !newName.trim() || revealed !== null}
+              title={revealed !== null ? "Dismiss the current reveal panel first" : undefined}
+            >
+              {creating ? "Creating…" : "Create"}
+            </Button>
+          </form>
+        </ReadyFieldset>
       </section>
 
       {/* Reveal modal (inline card) */}

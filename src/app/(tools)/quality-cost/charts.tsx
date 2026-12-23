@@ -17,6 +17,7 @@ import {
   YAxis,
 } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 import type { CostCategory } from "@/lib/quality/cost";
 
 /** Theme tokens per category: conformance in calm colours, failures in warm ones. */
@@ -42,9 +43,11 @@ export function CostDistributionChart({
   width,
   height,
 }: CostDistributionChartProps) {
+  const chartMotion = useChartMotion();
   return (
     <PieChart width={width} height={height}>
       <Pie
+        {...chartMotion}
         data={data}
         dataKey="value"
         nameKey="name"
@@ -81,6 +84,7 @@ export function FailureShareChart({
   data: { period: string; share: number | null }[];
   highPct: number;
 }) {
+  const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height="100%">
       <LineChart data={data} margin={{ top: 8, right: 16, left: -12, bottom: 0 }}>
@@ -112,6 +116,7 @@ export function FailureShareChart({
           }}
         />
         <Line
+          {...chartMotion}
           type="monotone"
           dataKey="share"
           name="Failure share"

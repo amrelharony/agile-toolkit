@@ -660,10 +660,11 @@ describe("a tiny selection's one corner on the board", () => {
     act(() => useCanvasStore.getState().setCamera({ x: 0, y: 0, zoom }));
     select("tm");
     expect(handleIds()).toEqual(["ne"]);
-    // Start's and Reset's middles: the label (11 px) and time (36 px) at
-    // line height 1.6 over the 22 px row, 4 px under them, all centred.
-    const rowMid = 500 + 50 + (11 * 1.6 + 2 + 36 * 1.6 + 4 + 22) / 2 - 11;
-    for (const x of [1000 + 57, 1000 + 83]) {
+    // Start's and Reset's middles: the label (13 px at line height 1.6) and
+    // the time (36 px at 1.1) over the 26 px row, 4 px under them, all
+    // centred.
+    const rowMid = 500 + 50 + (13 * 1.6 + 2 + 36 * 1.1 + 4 + 26) / 2 - 13;
+    for (const x of [1000 + 55, 1000 + 85]) {
       const [sx, sy] = [x * zoom, rowMid * zoom];
       for (const el of handleEls()) {
         const [left, top] = [px(el.style.left), px(el.style.top)];
@@ -1072,7 +1073,7 @@ describe("the targets and the board's chrome", () => {
   function Row() {
     const styleOpen = useBoardChromeStore((s) => s.sheet === "style");
     return (
-      <BoardBottomRow side="right" hidden={styleOpen}>
+      <BoardBottomRow hidden={styleOpen}>
         <BottomRowBar role="editor" />
       </BoardBottomRow>
     );
@@ -1091,6 +1092,8 @@ describe("the targets and the board's chrome", () => {
       </BoardPortalHost>
     );
     select("s");
+    // Something for the status slot to say.
+    act(() => useCanvasStore.setState({ tagFilter: ["risk"] }));
     const viewport = board();
     expect(viewport).toHaveClass("isolate");
     const targets = [...handleEls(), knob()];
@@ -1137,17 +1140,43 @@ describe("a resize by a finger, with the touch targets", () => {
   });
 });
 
+describe("a turned object's handles", () => {
+  it("turn with it, and pull along its own sides, the far side staying put", () => {
+    stubPointer(true);
+    // 200 x 100 about (200, 150), turned a quarter: 100 across, 200 down.
+    const turned = stickyFixture({ id: "s1", boardId: BOARD, x: 100, y: 100, w: 200, h: 100 });
+    renderBoard([{ ...turned, rotation: 90 } as WhiteboardObject]);
+    select("s1");
+    expect(document.querySelector("[data-selection-turned]")).not.toBeNull();
+    // Its right side is at the bottom, (200, 250): 60 px down is 60 wider.
+    press(document.querySelector('[data-resize-handle="e"]')!, "touch", 200, 250);
+    move("touch", 200, 280);
+    move("touch", 200, 310);
+    lift("touch", 200, 310);
+    const o = find("s1");
+    expect(o).toMatchObject({ w: 260, h: 100, rotation: 90 });
+    // The left side, at the top: where it was, (200, 50).
+    expect(o.x + o.w / 2).toBeCloseTo(200);
+    expect(o.y + o.h / 2 - o.w / 2).toBeCloseTo(50);
+  });
+});
+
 describe("a thin line's corner", () => {
-  it("lengthens a 90 x 8 arrow without tilting it, with a mouse", () => {
-    // Under 120 px on screen: its four corners, no edges to pull.
-    renderBoard([lineFixture("arrow", { id: "a", boardId: BOARD, x: 100, y: 100, w: 90, h: 8 })]);
-    select("a");
+  it("lengthens two arrows, 90 x 8 together, without tilting them, with a mouse", () => {
+    // Under 120 px on screen: its four corners, no edges to pull. (One
+    // arrow alone has its two ends instead: reliable-basics.test.)
+    renderBoard([
+      lineFixture("arrow", { id: "a", boardId: BOARD, x: 100, y: 100, w: 45, h: 8 }),
+      lineFixture("arrow", { id: "b", boardId: BOARD, x: 145, y: 100, w: 45, h: 8 }),
+    ]);
+    act(() => useCanvasStore.getState().setSelection(["a", "b"]));
     expect(handleIds()).toEqual(CORNER_HANDLES);
     press(document.querySelector('[data-resize-handle="se"]')!, "mouse", 190, 108);
     move("mouse", 215, 108);
     move("mouse", 240, 108);
     lift("mouse", 240, 108);
-    expect(find("a")).toMatchObject({ x: 100, y: 100, w: 140, h: 8 });
+    expect(find("a")).toMatchObject({ x: 100, y: 100, w: 70, h: 8 });
+    expect(find("b")).toMatchObject({ x: 170, y: 100, w: 70, h: 8 });
   });
 
   it("still keeps a sticky's side from shrinking under 20", () => {

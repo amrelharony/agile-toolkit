@@ -47,10 +47,11 @@ const sounds = vi.hoisted(() => [] as string[]);
 vi.mock("@/lib/sonification/emit", () => ({
   emit: (tool: string, event: string) => sounds.push(`${tool}:${event}`),
 }));
-const exported = vi.hoisted(() => ({ markdown: "" }));
+const exported = vi.hoisted(() => ({ markdown: "", shareState: undefined as unknown }));
 vi.mock("@/components/shared/export-button", () => ({
-  ExportButton: ({ markdown }: { markdown?: string }) => {
+  ExportButton: ({ markdown, shareState }: { markdown?: string; shareState?: unknown }) => {
     exported.markdown = markdown ?? "";
+    exported.shareState = shareState;
     return null;
   },
 }));
@@ -142,6 +143,7 @@ beforeEach(() => {
   toastSpy.mockClear();
   toastSpy.error.mockClear();
   exported.markdown = "";
+  exported.shareState = undefined;
   useWorkspaceStore.setState({ okrs: [], sprintGoals: [], sprints: [] });
 });
 
@@ -890,6 +892,9 @@ describe("the quarter filter", () => {
     expect(screen.queryByRole("heading", { name: "This quarter" })).toBeNull();
     expect(exported.markdown).toContain("## Last quarter (2026 Q3)");
     expect(exported.markdown).not.toContain("This quarter");
+    // The share link's copy holds the quarter its page shows, not every quarter.
+    expect(JSON.stringify(exported.shareState)).toContain("Last quarter");
+    expect(JSON.stringify(exported.shareState)).not.toContain("This quarter");
   });
 
   it("shows every quarter when today's has none", () => {

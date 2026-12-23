@@ -4,15 +4,18 @@
 // radar mounts. Import this module through next/dynamic.
 import { RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar, Tooltip } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 
 interface PlatformMaturityRadarProps {
-  data: { subject: string; value: number; fullMark: number }[];
+  /** value is null for a dimension not assessed yet (drawn at the centre). */
+  data: { subject: string; value: number | null; fullMark: number }[];
   /** Injected by ChartCard's ResponsiveContainer. */
   width?: number;
   height?: number;
 }
 
 export function PlatformMaturityRadar({ data, width, height }: PlatformMaturityRadarProps) {
+  const chartMotion = useChartMotion();
   return (
     <RadarChart
       width={width}
@@ -28,6 +31,7 @@ export function PlatformMaturityRadar({ data, width, height }: PlatformMaturityR
         tick={{ fill: chartTheme.axisColor, fontSize: 10 }}
       />
       <Radar
+        {...chartMotion}
         name="Maturity"
         dataKey="value"
         stroke={chartTheme.colors.cyan}

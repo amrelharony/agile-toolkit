@@ -16,6 +16,7 @@ import {
   YAxis,
 } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 import type { ControlLimits } from "@/lib/analytics/control-chart";
 
 /** ChartCard's ResponsiveContainer injects these. */
@@ -34,6 +35,7 @@ export function FlakiestTestsChart({
 }: SizeProps & {
   data: Array<{ name: string; failureRatePct: number; flagged: boolean }>;
 }) {
+  const chartMotion = useChartMotion();
   return (
     <BarChart
       width={width}
@@ -60,7 +62,7 @@ export function FlakiestTestsChart({
         tickLine={false}
       />
       <Tooltip contentStyle={chartTheme.tooltipStyle} formatter={(v) => `${v}%`} />
-      <Bar dataKey="failureRatePct" name="Failure rate" radius={[0, 4, 4, 0]}>
+      <Bar {...chartMotion} dataKey="failureRatePct" name="Failure rate" radius={[0, 4, 4, 0]}>
         {data.map((d, i) => (
           <Cell
             key={`cell-${i}`}
@@ -78,6 +80,7 @@ export function WeeklyNewChart({
   width,
   height,
 }: SizeProps & { data: Array<{ week: string; count: number }> }) {
+  const chartMotion = useChartMotion();
   return (
     <BarChart
       width={width}
@@ -100,6 +103,7 @@ export function WeeklyNewChart({
       />
       <Tooltip contentStyle={chartTheme.tooltipStyle} />
       <Bar
+        {...chartMotion}
         dataKey="count"
         name="New flaky tests"
         fill={chartTheme.colors.cyan}
@@ -117,6 +121,7 @@ export function WeeklyControlChart({
   data: Array<{ week: string; count: number }>;
   control: ControlLimits;
 }) {
+  const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height="100%">
       <LineChart data={data} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
@@ -159,6 +164,7 @@ export function WeeklyControlChart({
           ifOverflow="extendDomain"
         />
         <Line
+          {...chartMotion}
           type="monotone"
           dataKey="count"
           name="New flaky tests"

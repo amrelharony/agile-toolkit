@@ -4,6 +4,7 @@ import { fmt } from "@/lib/sprints/hub-view";
 import {
   finishedRows,
   perDayText,
+  sprintSpan,
   velocitySummary,
   type VelocityRow,
   type VelocitySummary,
@@ -86,14 +87,17 @@ export function toMarkdown(
     lines.push(
       `**Velocity:** ${fmt(v.average ?? 0)} points, the average of the last ${
         v.count === 1 ? "finished sprint" : plural(v.count, "finished sprint")
-      } by end date`
+      } by end date (${sprintSpan(v.sprintIds, rows)})`
     );
     const sd = s.sayDo;
     lines.push(
       "",
       sd.count === 0
         ? "**Say/do:** no finished sprint had a commitment."
-        : `**Say/do:** ${sd.byGrade.met} of the last ${plural(sd.count, "sprint")} with a commitment met it (90–110%); ${sd.byGrade.close} close, ${sd.byGrade.missed} missed, ${sd.byGrade.over} over. Mean ${sd.meanSayDoPct}%.`
+        : `**Say/do:** ${sd.byGrade.met} of the last ${plural(sd.count, "sprint")} with a commitment (${sprintSpan(
+            sd.sprints.map((x) => x.sprintId),
+            rows
+          )}) met it (90–110%); ${sd.byGrade.close} close, ${sd.byGrade.missed} missed, ${sd.byGrade.over} over. Mean ${sd.meanSayDoPct}%.`
     );
     // From the same minimum sample as the page's tile.
     const pd = s.perPersonDay;
@@ -103,7 +107,10 @@ export function toMarkdown(
         ? "**Per person-day:** no capacity plan for the last sprints."
         : pd.count < MIN_SAMPLE.average
           ? `**Per person-day:** not enough capacity plans yet (${pd.count} of the last ${plural(v.count, "finished sprint")}; needs ${MIN_SAMPLE.average}).`
-          : `**Per person-day:** ${perDayText(pd.average)} points (${plural(pd.count, "sprint")} with a capacity plan)`
+          : `**Per person-day:** ${perDayText(pd.average)} points (${plural(pd.count, "sprint")} with a capacity plan: ${sprintSpan(
+              pd.perSprint.map((x) => x.sprintId),
+              rows
+            )})`
     );
   }
 

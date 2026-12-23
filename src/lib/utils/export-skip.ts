@@ -15,3 +15,7 @@ export const EXPORT_SKIP = { "data-export-skip": "" } as const;
 export function keepInExport(node: Node): boolean {
   return !(node instanceof Element && node.hasAttribute("data-export-skip"));
 }
+
+/** A 1×1 transparent GIF, drawn in place of a picture html-to-image couldn't fetch. */
+export const BLANK_IMAGE =
+  "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";

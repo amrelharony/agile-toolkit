@@ -6,12 +6,13 @@ import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { cn } from "@/lib/utils";
 import { KANO_CATEGORY_LABEL } from "@/lib/prioritization/methods/kano";
-import { answersText, coefText, coefficientsWait, type FeatureView } from "./model";
+import { answersText, coefText, coefficientsWait, tieText, type FeatureView } from "./model";
 import { CATEGORY_TONE } from "./results";
 
 /**
  * One feature in its list: the title and backlog link, its category chip
- * ("Picked by hand" for an old pick, with "Add answers"), how it was
+ * ("Picked by hand" for an old pick, with "Add answers"), the categories
+ * it tied with for the most answers when the tie rule picked it, how it was
  * answered (one person's pair says so), Better and Worse once 3 answers
  * count toward them (until then, how many there are), and Edit and Delete.
  * `editRef` takes the Edit button, where focus comes back after the row's
@@ -30,6 +31,7 @@ export function FeatureRow({
 }) {
   const { row } = feature.ranked;
   const counted = feature.reading.counts !== null;
+  const tie = tieText(feature);
   return (
     <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
       <div className="min-w-0 flex-1 basis-48 space-y-1">
@@ -45,6 +47,7 @@ export function FeatureRow({
               {KANO_CATEGORY_LABEL[feature.category]}
             </span>
           )}
+          {tie && <span className="text-sub">{tie}</span>}
           {feature.picked ? (
             <span className="rounded-full border border-dashed border-border px-2 py-0.5 text-sub">
               Picked by hand

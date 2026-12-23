@@ -4,9 +4,11 @@
 // chart mounts. cost-of-delay-client.tsx imports this via next/dynamic.
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 
 /** The initiatives with the highest CD3, one bar each, highest first (theme colours only). */
 export function CostOfDelayChart({ data }: { data: { title: string; cd3: number }[] }) {
+  const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height="100%">
       {/* ChartFigure gives the chart its summary and table, so the SVG
@@ -33,7 +35,13 @@ export function CostOfDelayChart({ data }: { data: { title: string; cd3: number 
           width={130}
         />
         <Tooltip contentStyle={chartTheme.tooltipStyle} />
-        <Bar dataKey="cd3" name="CD3" fill={chartTheme.colors.amber} maxBarSize={28} />
+        <Bar
+          {...chartMotion}
+          dataKey="cd3"
+          name="CD3"
+          fill={chartTheme.colors.amber}
+          maxBarSize={28}
+        />
       </BarChart>
     </ResponsiveContainer>
   );

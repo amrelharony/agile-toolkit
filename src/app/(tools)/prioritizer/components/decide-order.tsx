@@ -324,7 +324,10 @@ export function DecideOrder({
             <p className="mb-3 text-xs text-sub">
               Each method&apos;s place for the items it scored (tied items share the places they
               span), and the consensus: the average place across the methods that scored the item,
-              100 when every one puts it first.
+              100 when every one puts it first. Agreement is how far apart its best and worst places
+              are, as a share of the list: over {Math.round(DISAGREE_SPREAD * 100)}% apart, the
+              methods disagree. One method means only one scored it, so there is nothing to compare
+              yet.
               {skippedText.length > 0 && ` Left out: ${listText(skippedText)}.`}
             </p>
             {analysis.used.length === 0 ? (

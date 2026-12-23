@@ -186,10 +186,12 @@ describe("home section rows", () => {
     ]) {
       const src = readFileSync(path.join(process.cwd(), file), "utf8");
       expect(src, file).not.toMatch(/from "@\/lib\/ink\/drawings\/sections"/);
+      expect(src, file).not.toMatch(/from "@\/lib\/ink\/drawings\/scenes\/home-hero"/);
     }
     const page = readFileSync(path.join(process.cwd(), "src/app/page.tsx"), "utf8");
     expect(page).not.toMatch(/^"use client"/);
     expect(page).toContain("sectionArt={SECTION_ART}");
+    expect(page).toContain("hero={HOME_HERO}");
   });
 });
 

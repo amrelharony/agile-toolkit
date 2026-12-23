@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import type * as Recharts from "recharts";
+import { ChartSketch } from "./chart-sketch";
 
 /**
  * Lazy boundary for Recharts.
@@ -47,23 +48,6 @@ interface ChartProps {
   children: (recharts: RechartsNamespace) => React.ReactNode;
 }
 
-function ChartSkeleton(): React.ReactElement {
-  return (
-    <div
-      aria-hidden="true"
-      style={{
-        width: "100%",
-        height: "100%",
-        borderRadius: 8,
-        background:
-          "linear-gradient(90deg, color-mix(in srgb, currentColor 4%, transparent), color-mix(in srgb, currentColor 8%, transparent), color-mix(in srgb, currentColor 4%, transparent))",
-        backgroundSize: "200% 100%",
-        animation: "lazyChartPulse 1.6s linear infinite",
-      }}
-    />
-  );
-}
-
 // The implementation lives in chart-impl so the dynamic import resolves
 // to a module that itself static-imports recharts. That module loads
 // only when <Chart> mounts on the client. `loading` is shown ONLY while
@@ -71,14 +55,13 @@ function ChartSkeleton(): React.ReactElement {
 // — no layered fallback hiding the chart after load.
 const ChartImpl = dynamic(() => import("./chart-impl").then((m) => ({ default: m.ChartImpl })), {
   ssr: false,
-  loading: () => <ChartSkeleton />,
+  loading: () => <ChartSketch />,
 });
 
 export function Chart({ height = 280, className, children }: ChartProps): React.ReactElement {
   const heightStyle = typeof height === "number" ? `${height}px` : height;
   return (
     <div className={className} style={{ width: "100%", height: heightStyle, position: "relative" }}>
-      <style>{`@keyframes lazyChartPulse { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }`}</style>
       <ChartImpl>{children}</ChartImpl>
     </div>
   );

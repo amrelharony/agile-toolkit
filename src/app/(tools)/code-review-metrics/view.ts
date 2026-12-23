@@ -11,10 +11,40 @@ import { needMore, type SampleKind } from "@/lib/analytics/min-sample";
 import { periodLabel } from "@/lib/analytics/periods";
 import {
   formatReviewHours,
+  reviewTimes,
+  windowMinutes,
+  workingBasisLabel,
   type ReviewBand,
   type ReviewSummary,
   type ReviewTimes,
 } from "@/lib/quality/review";
+import type { WorkingCalendar } from "@/lib/sprints/calendar";
+import type { CodeReviewWorkingWindow, PrSample } from "@/lib/stores/workspace-types";
+
+/**
+ * What a CSV check's ready rows will count, before they are imported: the
+ * working-hours basis, and the first merged row's cycle time worked out on
+ * it ("Working hours count Mon–Fri, 09:00–17:00: PR 7 comes to 1.5 working
+ * hours from open to merge (65.5 elapsed)."). Null with no ready rows.
+ */
+export function importBasisText(
+  ready: readonly PrSample[],
+  calendar: WorkingCalendar,
+  window: CodeReviewWorkingWindow | null | undefined
+): string | null {
+  if (ready.length === 0) return null;
+  const basis = `Working hours count ${workingBasisLabel(calendar, window)}`;
+  const win = windowMinutes(window);
+  for (const s of ready) {
+    const t = reviewTimes(s, calendar, win);
+    if (t.cycleWorkingH === null || t.cycleH === null) continue;
+    const who = s.prNumber?.trim() ? `PR ${s.prNumber.trim()}` : `${s.author}'s PR`;
+    const working = formatReviewHours(t.cycleWorkingH);
+    const unit = working === "1" ? "working hour" : "working hours";
+    return `${basis}: ${who} comes to ${working} ${unit} from open to merge (${formatReviewHours(t.cycleH)} elapsed).`;
+  }
+  return `${basis}.`;
+}
 
 /** "3.5 h", or "—" for a number not worth quoting. */
 export const hoursText = (h: number | null) =>

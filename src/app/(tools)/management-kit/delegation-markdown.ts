@@ -38,8 +38,13 @@ export function delegationMarkdown(b: DelegationBoard, { today }: { today: strin
       lines.push("## Last round", "");
       for (const a of rounds) {
         const r = a.lastRound!;
+        const p = a.previousRound;
         lines.push(
-          `- ${oneLine(a.text)}: ${roundCounts(r)} (${r.responses} answered, ${dayLabel(r.at)})`
+          `- ${oneLine(a.text)}: ${roundCounts(r)} (${r.responses} answered, ${dayLabel(r.at)})${
+            p
+              ? `; round before: ${roundCounts(p)} (${p.responses} answered, ${dayLabel(p.at)})`
+              : ""
+          }`
         );
       }
       lines.push("");

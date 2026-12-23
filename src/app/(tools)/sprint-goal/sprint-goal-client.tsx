@@ -23,6 +23,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { BlurTextarea } from "@/components/shared/blur-fields";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import {
   ChevronRight,
   ChevronLeft,
@@ -34,7 +35,7 @@ import {
 import { listAnd } from "@/lib/charts/chart-text";
 import { EXAMPLE_OKR_ID, buildExample, buildExampleOkr, withoutExample } from "./example";
 import { toMarkdown } from "./markdown";
-import { goalSmart, smartMissing, validateSmart } from "./smart";
+import { GOAL_LABELS, goalSmart, smartMissing, validateSmart } from "./smart";
 import { GOAL_TIPS, SmartBadges } from "./smart-badges";
 import {
   DRAFT_GOAL_ID,
@@ -630,7 +631,7 @@ export function SprintGoalClient() {
   );
 
   const goalCheck = goalSmart(cur, sprint);
-  const goalMissing = smartMissing(goalCheck);
+  const goalMissing = smartMissing(goalCheck, GOAL_LABELS);
   const plannedStories = sprint ? stories.filter((s) => s.sprintId === sprint.id).length : 0;
 
   // ── Transition wrapper ──────────────────────────────────────────────────
@@ -651,6 +652,7 @@ export function SprintGoalClient() {
       title="Sprint Goal Builder"
       description="Craft focused, SMART sprint goals with acceptance criteria and measurable key results."
       category="Sprint Planning & Estimation"
+      nextStep={{ preview: showsExample }}
     >
       {showsExample && <ExampleNotice onClear={clearExample} />}
       {recentSprintAdds.length >= 1 && (
@@ -769,14 +771,17 @@ export function SprintGoalClient() {
                         </Button>
                       )}
                     </ProductGoalLine>
-                    <BlurTextarea
-                      id={objectiveId}
-                      aria-label="Business objective"
-                      placeholder="e.g., Increase user retention by streamlining the onboarding experience..."
-                      value={businessObjective}
-                      onCommit={setBusinessObjective}
-                      className="min-h-[120px] bg-card border-border text-text placeholder:text-sub focus:border-accent-cyan/50 focus:ring-accent-cyan/20"
-                    />
+                    {/* Disabled until hydration: text typed earlier would be lost. */}
+                    <ReadyFieldset>
+                      <BlurTextarea
+                        id={objectiveId}
+                        aria-label="Business objective"
+                        placeholder="e.g., Increase user retention by streamlining the onboarding experience..."
+                        value={businessObjective}
+                        onCommit={setBusinessObjective}
+                        className="min-h-[120px] bg-card border-border text-text placeholder:text-sub focus:border-accent-cyan/50 focus:ring-accent-cyan/20"
+                      />
+                    </ReadyFieldset>
                   </motion.div>
                 </AnimatePresence>
               </TabsContent>
@@ -810,7 +815,11 @@ export function SprintGoalClient() {
                     </div>
                     {sprintGoal.trim() && (
                       <div className="mt-3">
-                        <SmartBadges result={goalCheck} tips={GOAL_TIPS} />
+                        <SmartBadges result={goalCheck} tips={GOAL_TIPS} labels={GOAL_LABELS} />
+                        <p className="mt-2 text-xs text-sub">
+                          The checks read the wording and the links. Whether the goal is achievable
+                          and serves the objective is the team&apos;s call.
+                        </p>
                       </div>
                     )}
 
@@ -952,7 +961,7 @@ export function SprintGoalClient() {
                   </p>
                   {sprintGoal.trim() && (
                     <p className="mt-1 text-xs text-sub">
-                      SMART {5 - goalMissing.length}/5
+                      Checks {5 - goalMissing.length}/5
                       {goalMissing.length > 0 && `, missing ${goalMissing.join(", ")}`}
                     </p>
                   )}

@@ -110,6 +110,19 @@ describe("make_groups", () => {
     expect(s.rounds).toHaveLength(1);
   });
 
+  it("labels a group of 3 in pairs as a group, never a pair", async () => {
+    useWorkspaceStore.setState({ teamMembers: [...ROSTER, { id: "m6", name: "Eve" }] });
+    const r = await run<RoundResult>("make_groups", { mode: "pairs", odd: "trio", seed: 1 });
+    // Labelled by place, and by size: "Group" for the three, "Pair" for the two.
+    const want = r.round!.groups.map(
+      (g, i) => `${g.people.length === 3 ? "Group" : "Pair"} ${i + 1}`
+    );
+    expect(r.round!.groups.map((g) => g.people.length).sort()).toEqual([2, 3]);
+    expect(r.round!.groups.map((g) => g.label)).toEqual(want);
+    const state = await run<{ rounds: { groups: { label: string }[] }[] }>("list_state", {});
+    expect(state.rounds[0].groups.map((g) => g.label)).toEqual(want);
+  });
+
   it("balances by role from the roster", async () => {
     const r = await run<RoundResult>("make_groups", { mode: "pairs", balance: "role", seed: 3 });
     for (const g of r.round!.groups) {

@@ -30,7 +30,6 @@ import { DEFAULT_TOOL_STYLES, type ToolStyles } from "@/app/(tools)/canvas/lib/t
 import {
   STICKY_DEFAULT,
   SHAPE_DEFAULT,
-  TEXT_DEFAULT,
   TEXT_DEFAULT_FONT_SIZE,
 } from "@/app/(tools)/canvas/constants";
 import { TOOL_CATALOG } from "@/app/(tools)/canvas/lib/tool-catalog";
@@ -273,10 +272,10 @@ describe("the builders", () => {
     const writing = makeTimer(ctx(), at, { durationSec: 600, label: "Writing time" });
     expect(writing).toMatchObject({
       type: "timer",
-      x: 30,
-      y: 50,
-      w: 140,
-      h: 100,
+      x: 10,
+      y: 35,
+      w: 180,
+      h: 130,
       durationSec: 600,
       remainingSec: 600,
       running: false,
@@ -330,10 +329,12 @@ describe("makeForTool: a click with a tool", () => {
       w: SHAPE_DEFAULT.w,
       h: SHAPE_DEFAULT.h,
     });
-    // Text sits on the click's line, empty and ready to type in.
+    // Text starts at the click, on its line, empty and ready to type in.
     expect(makeForTool(ctx(), "text", at)).toMatchObject({
-      x: 400 - TEXT_DEFAULT.w / 2,
-      y: 300,
+      x: 400,
+      y: 285,
+      h: 30,
+      autoWidth: true,
       content: "",
     });
   });

@@ -422,7 +422,7 @@ export function SloBuilderClient() {
           csvData={{
             headers: [
               "SLO",
-              "Target",
+              "Target (%)",
               "Window (days)",
               "SLI",
               "Budget (min)",
@@ -434,7 +434,9 @@ export function SloBuilderClient() {
             ],
             rows: sloRows.map(({ slo, budget, consumed, remainingPct, state: b }) => [
               slo.name,
-              slo.target,
+              // E08: the percentage, as the header says, not the stored ratio
+              // (99.99 % is 0.9998999999999999). Four decimals keep 99.999.
+              Number((slo.target * 100).toFixed(4)),
               slo.windowDays,
               slo.sliDescription,
               budget.toFixed(2),
@@ -465,7 +467,7 @@ export function SloBuilderClient() {
       )}
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <SectionCard title="Define an SLO" icon={Plus} titleSize="lg">
+        <SectionCard title="Define an SLO" icon={Plus} titleSize="lg" gateUntilHydrated>
           <div className="space-y-3">
             <div>
               <Label htmlFor="slo-name" className="text-xs text-sub">

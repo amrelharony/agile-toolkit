@@ -13,7 +13,8 @@
  *   Prioritizer's Decide order: 1-based, unique among ranked items; an item
  *   without one is "Not ordered yet" and follows, in stored order.
  * - `rankMethodRows`: a method tool's rows, scored (read through to their
- *   items), in the method's order with a dense rank, unscored last.
+ *   items), in the method's order with a dense rank, unscored last, and
+ *   the places their scores read with (`extraPlaces`).
  */
 
 import type { BacklogItem, PrioritizationItem } from "@/lib/stores/workspace-types";
@@ -27,6 +28,7 @@ import {
   type EvalContext,
   type MethodId,
   type MethodScore,
+  type PrioritizationMethod,
   type Values,
 } from "./methods";
 
@@ -210,6 +212,39 @@ export interface RankedRow {
   rank: number | null;
   /** Read through to a backlog item that still exists. */
   live: boolean;
+  /**
+   * Decimal places beyond the method's own that its scores are shown with
+   * in this ranking (`m.format(score, extraPlaces)`): the same for every
+   * row, so different scores never read the same.
+   */
+  extraPlaces: number;
+}
+
+/** The most places a score gets beyond its method's own. */
+export const MAX_EXTRA_PLACES = 3;
+
+/**
+ * How many places beyond the method's own its scores need so that no two
+ * different scores read the same: "0.6" and "0.6" become "0.627" and
+ * "0.628". Usually 0. Scores that still read the same with
+ * MAX_EXTRA_PLACES more (float noise) count as one.
+ */
+export function extraPlaces(
+  m: Pick<PrioritizationMethod, "format">,
+  scores: readonly number[]
+): number {
+  // One score per reading at the most places, low to high; rounding keeps
+  // the order, so only neighbours can collapse into one reading.
+  const byText = new Map<string, number>();
+  for (const s of scores) if (Number.isFinite(s)) byText.set(m.format(s, MAX_EXTRA_PLACES), s);
+  const distinct = Array.from(byText.values()).sort((a, b) => a - b);
+  for (let extra = 0; extra < MAX_EXTRA_PLACES; extra++) {
+    const apart = distinct.every(
+      (s, i) => i === 0 || m.format(s, extra) !== m.format(distinct[i - 1], extra)
+    );
+    if (apart) return extra;
+  }
+  return MAX_EXTRA_PLACES;
 }
 
 /**
@@ -234,6 +269,7 @@ export function rankMethodRows(
         result: m.evaluate(values, ctx),
         rank: null as number | null,
         live: !!item,
+        extraPlaces: 0,
       };
     });
   scoredRows.sort((a, b) => compareResults(m, a.result, b.result));
@@ -245,5 +281,10 @@ export function rankMethodRows(
     r.rank = rank;
     prev = r.result;
   }
+  const extra = extraPlaces(
+    m,
+    scoredRows.flatMap((r) => (r.result.score === null ? [] : [r.result.score]))
+  );
+  for (const r of scoredRows) r.extraPlaces = extra;
   return scoredRows;
 }

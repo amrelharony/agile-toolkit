@@ -5,11 +5,13 @@
  * (Edit), deleted with Undo, and raised as an opportunity on the
  * Opportunity Tree under an outcome or opportunity the user picks (the
  * top of the tree when there is none). The opportunity gets the quote's
- * redacted text and never the participant's name (lib/interviews'
- * quoteOpportunitySource); once it is on the tree the quote links to it.
+ * redacted text with the participant's name, in full or by first name,
+ * read as "the participant"; a surname alone or anyone else's name stays
+ * as typed (lib/interviews' quoteOpportunitySource). Once it is on the
+ * tree the quote links to it.
  */
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import Link from "@/components/motion/transition-link";
 import { GitBranchPlus, Pencil, Plus, Trash2, Workflow } from "lucide-react";
 import { ItemForm, useItemForm, type ItemFormState } from "@/components/shared/item-form";
@@ -20,13 +22,16 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { getHandoffRoute, liveLink } from "@/lib/handoffs/registry";
 import { QUOTE_TEXT_MAX } from "@/lib/interviews/model";
-import type { InterviewQuote, TreeNode } from "@/lib/stores/workspace-types";
+import type { Interview, InterviewQuote, TreeNode } from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";
 import {
   emptyQuoteDraft,
+  followStoredQuote,
   quoteDraftFrom,
+  quoteEditorBase,
   validateQuote,
   type QuoteDraft,
+  type QuoteEditorBase,
   type QuoteField,
   type QuoteValues,
 } from "./form";
@@ -112,6 +117,9 @@ export function AddQuoteForm({
 
 export interface QuoteCardProps {
   quote: InterviewQuote;
+  /** Its interview's id, and the whole log: an open editor follows a rename made meanwhile. */
+  interviewId: string;
+  interviews: readonly Interview[];
   /** 1-based, for names: "Quote 2". */
   index: number;
   /** The tree's nodes, read live: where it can go and whether its opportunity is still there. */
@@ -125,6 +133,8 @@ export interface QuoteCardProps {
 
 export function QuoteCard({
   quote: q,
+  interviewId,
+  interviews,
   index,
   nodes,
   example,
@@ -159,6 +169,8 @@ export function QuoteCard({
     return (
       <QuoteEditor
         quote={q}
+        interviewId={interviewId}
+        interviews={interviews}
         label={`Quote ${index}`}
         onSave={(values) => {
           onSave(q, values);
@@ -318,21 +330,35 @@ function SendForm({
       <Button type="button" size="sm" variant="ghost" onClick={onCancel}>
         Cancel
       </Button>
+      {/* As quoteOpportunitySource does it (withoutName): no more, so no one trusts it with more. */}
       <p className="w-full text-xs text-sub">
-        The opportunity gets the quote&rsquo;s words with emails, phone numbers and the
-        participant&rsquo;s name taken out.
+        The opportunity gets the quote&rsquo;s words with emails and phone numbers taken out, and
+        the name in the Participant field, in full or by first name, read as &ldquo;the
+        participant&rdquo;. A surname alone or anyone else&rsquo;s name stays as typed.
       </p>
     </form>
   );
 }
 
+/**
+ * A quote edited in place. The stored quote can change while it is open:
+ * the participant renamed (on the page, by Undo or by an agent), or
+ * another participant's name renamed in its tags. A field not typed in
+ * follows it; a typed field keeps what was typed, with the rename carried
+ * into it where the rename reached the stored quote, and says so
+ * (followStoredQuote), so Save never writes the old name back.
+ */
 function QuoteEditor({
   quote,
+  interviewId,
+  interviews,
   label,
   onSave,
   onCancel,
 }: {
   quote: InterviewQuote;
+  interviewId: string;
+  interviews: readonly Interview[];
   label: string;
   onSave: (values: QuoteValues) => void;
   onCancel: () => void;
@@ -343,14 +369,37 @@ function QuoteEditor({
     onSave,
     resetOnSave: false,
   });
-  const { formRef } = form;
+  const { formRef, draft, update } = form;
+  const [opened] = useState(() => quoteEditorBase(quote, interviews));
+  const base = useRef<QuoteEditorBase>(opened);
+  const [renamed, setRenamed] = useState(false);
   useEffect(() => {
     formRef.current?.querySelector<HTMLElement>("textarea")?.focus();
   }, [formRef]);
+  // Before the browser handles another event: a tap on Save quote moves
+  // focus off the Participant field (which saves the rename) and clicks in
+  // one go, and in a plain effect the draft followed only after the click.
+  // A layout effect's update is rendered at once, so the click submits the
+  // followed draft. (Only an open editor renders this: never on the server.)
+  useLayoutEffect(() => {
+    const was = base.current;
+    const now = quoteEditorBase(quote, interviews);
+    const next = followStoredQuote(draft, was, now, interviews, interviewId, quote.id);
+    if (!next) return;
+    base.current = now;
+    if (next.draft.text !== draft.text || next.draft.tags !== draft.tags) update(next.draft);
+    if (next.renamed) setRenamed(true);
+  }, [quote, interviews, interviewId, draft, update]);
   return (
     <li className="rounded-md border border-accent/40 bg-card p-3">
       <ItemForm form={form} submitLabel="Save quote" onCancel={onCancel}>
         <QuoteFields form={form} textLabel={label} />
+        {renamed && (
+          <p className="text-xs text-sub" role="status">
+            A participant was renamed while you edited: what you typed now has the new name in place
+            of the old one.
+          </p>
+        )}
       </ItemForm>
     </li>
   );

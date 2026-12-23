@@ -91,6 +91,12 @@ describe("generateOnboardingTrackerPrompts", () => {
     });
     expect(bottleneck.prompt).toContain("| Eve | — | — | 2026-10-29 | Starts in 3 days |");
     expect(bottleneck.prompt).toContain("| Fay | — | — | — | No start date |");
+    // Eve hasn't started: she's no active onboardee, and not on track yet.
+    expect(bottleneck.prompt).toContain(
+      "1 active onboardee, and 1 joiner who hasn't started yet. Time to first PR"
+    );
+    expect(bottleneck.prompt).toContain("Eve starts later.");
+    expect(bottleneck.prompt).not.toContain("Eve is on track");
   });
 
   it("has no prompts without a joiner", () => {

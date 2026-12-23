@@ -14,6 +14,7 @@ import {
   YAxis,
 } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 
 export interface WeeklyPoint {
   /** "12 Oct" */
@@ -25,11 +26,12 @@ export interface WeeklyPoint {
 const { colors } = chartTheme;
 
 /**
- * Impediments raised each week (bars) against how many were still open at
- * the week's end (line): the bars say how much new trouble arrives, the
- * line whether the team is keeping up with it.
+ * Impediments raised each week (bars) against how many were still
+ * unresolved (open or escalated) at the week's end (line): the bars say how
+ * much new trouble arrives, the line whether the team is keeping up with it.
  */
 export function WeeklyImpedimentsChart({ data }: { data: WeeklyPoint[] }) {
+  const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height={220}>
       {/* ChartFigure hides the plot behind its summary and table, so the SVG
@@ -55,11 +57,18 @@ export function WeeklyImpedimentsChart({ data }: { data: WeeklyPoint[] }) {
         />
         <Tooltip contentStyle={chartTheme.tooltipStyle} />
         <Legend wrapperStyle={chartTheme.legendStyle} />
-        <Bar dataKey="raised" name="Raised" fill={colors.amber} radius={[3, 3, 0, 0]} />
+        <Bar
+          {...chartMotion}
+          dataKey="raised"
+          name="Raised"
+          fill={colors.amber}
+          radius={[3, 3, 0, 0]}
+        />
         <Line
+          {...chartMotion}
           type="monotone"
           dataKey="open"
-          name="Open at week end"
+          name="Unresolved at week end"
           stroke={colors.cyan}
           strokeWidth={2}
           dot={{ r: 3, fill: colors.cyan }}

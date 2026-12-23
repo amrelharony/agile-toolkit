@@ -433,6 +433,16 @@ describe("verdict and Markdown", () => {
     );
   });
 
+  it("says an unusable People value is ignored rather than dropping it silently (T027)", () => {
+    const bad = { people: null, peopleInvalid: true, hiddenRecent: 0 };
+    expect(icebreakerVerdict({ ...bad, matches: 12, maxMinutes: 5 })).toBe(
+      "People isn't a number the filter can use, so group size is ignored: 12 activities fit in up to 5 minutes. Fix People to use Random Pick."
+    );
+    expect(icebreakerVerdict({ ...bad, matches: 0, maxMinutes: null })).toBe(
+      "People isn't a number the filter can use, so group size is ignored: nothing matches your other filters. Clear the filters to see every activity."
+    );
+  });
+
   it("exports a facilitation card, favourites and the history", () => {
     const md = toMarkdown(
       {
@@ -491,6 +501,31 @@ describe("the page", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Use team size (3)" }));
     expect(screen.getByText(/3 people, from your team/)).toBeInTheDocument();
+  });
+
+  // T027: 201, 1 or 2.5 showed the field's error, but the list and Random
+  // Pick silently went back to every group size.
+  it("says a People value it can't use is ignored, and holds Random Pick until it's fixed", async () => {
+    await mount();
+    const pickButton = () => screen.getByRole("button", { name: /Random Pick/ });
+    for (const bad of ["201", "1", "2.5"]) {
+      const field = screen.getByLabelText(/People/);
+      fireEvent.change(field, { target: { value: bad } });
+      fireEvent.blur(field);
+      expect(field).toHaveAttribute("aria-invalid", "true");
+      expect(
+        screen.getByText(
+          `People isn't a number the filter can use, so group size is ignored: ${icebreakers.length} activities match your other filters. Fix People to use Random Pick.`
+        )
+      ).toBeInTheDocument();
+      expect(pickButton()).toBeDisabled();
+    }
+    // Blank is any size on purpose: picking at random is fine again.
+    fireEvent.change(screen.getByLabelText(/People/), { target: { value: "" } });
+    expect(
+      screen.getByText(`${icebreakers.length} activities match your filters.`)
+    ).toBeInTheDocument();
+    expect(pickButton()).toBeEnabled();
   });
 
   it("leaves People unset with an empty roster", async () => {

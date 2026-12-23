@@ -18,6 +18,7 @@ import {
   METRIC_STALE_DAYS,
   funnelView,
   isStale,
+  leakWords,
   northStarView,
   usableMetrics,
 } from "./model";
@@ -56,8 +57,9 @@ export function productMetricsSteps(s: ProductMetricsStepsInput, today: string):
     });
   }
   const funnel = funnelView(metrics);
-  const leak = funnel.leakiest ? funnel.stages.find((x) => x.stage === funnel.leakiest) : undefined;
-  if (leak?.metric) {
+  const words = leakWords(funnel);
+  const leak = words?.stage;
+  if (words && leak?.metric) {
     const metricId = leak.metric.id;
     const running = (s.trackers ?? [])
       .flatMap((t) => (Array.isArray(t?.hypotheses) ? t.hypotheses : []))
@@ -69,7 +71,9 @@ export function productMetricsSteps(s: ProductMetricsStepsInput, today: string):
       steps.push({
         id: "product-metrics-leak",
         label: `Test a fix for ${AARRR_LABEL[leak.stage]}`,
-        detail: `${AARRR_LABEL[leak.stage]} loses the most people of the stage before, and no running hypothesis is measured by it.`,
+        detail: `${AARRR_LABEL[leak.stage]} is the leakiest stage, at ${words.share}${
+          words.against ? ` (${words.against})` : ""
+        }, and no running hypothesis is measured by it.`,
         href: testFixHref(metricId),
       });
     }

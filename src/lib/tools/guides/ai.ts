@@ -80,7 +80,7 @@ export const GUIDES: ToolGuide[] = [
       "Set a status: production, evaluation, experimental or deprecated, then click Add model.",
       "The Models table sorts by eval score. Read it against cost and p95 latency, not on score alone.",
       "To compare real outputs, use Live Compare (BYOK): type a prompt, tick the providers you've set up in AI settings and click Run all.",
-      "To update a model, add it again with the same Model name. The form warns that its row will be replaced, and you can undo it.",
+      "To update a model, add it again with the same Model name and Vendor. The form warns that its row will be replaced, and you can undo it.",
     ],
     tips: [
       "Use the same dataset and grading for every model's eval score, or the column isn't comparable. The LLM Eval Tracker keeps the history.",
@@ -101,7 +101,7 @@ export const GUIDES: ToolGuide[] = [
       "Paste the Input sent to the model and the Actual response, and add Expected if you know the right answer. Remove personal data first.",
       "If you've added your own provider key in AI settings, Reproduce with BYOK reruns the input and fills in Actual, so you can check it still happens.",
       "Click Log incident. The Open by severity and By root cause charts show where problems cluster.",
-      "Review open incidents weekly, fix the most common root cause and mark incidents resolved with the check icon once the fix is live.",
+      "Review open incidents weekly and fix the most common root cause. Once the fix is live, press the check icon and say what fixed it (with a retest reference if you have one), or mark it an Accepted limitation and say why. Reopen brings an incident back and keeps that note.",
     ],
     scales: [
       {
@@ -276,7 +276,7 @@ export const GUIDES: ToolGuide[] = [
     ],
     steps: [
       "Optionally, paste the prompt into Generate first pass (BYOK) to see the model's output. The output isn't saved.",
-      "Under Log review, enter the Feature and Reviewer and pick a Rating. Untick “Reviewer agreed with the model output” if they overruled it.",
+      "Under Log review, enter the Feature and Reviewer, choose a Rating, and choose whether the reviewer Agreed or Disagreed with the model. Nothing is pre-selected, so Log asks for both.",
       "Add a reason, especially for low ratings and disagreements, then click Log.",
       "Each week, check Mean rating, Reviewer–model agreement (how often reviewers agreed with the model) and the Mean rating over time chart.",
       "Export the log to read the reasons behind disagreements, and turn repeated ones into prompt fixes or eval cases.",
@@ -326,8 +326,8 @@ export const GUIDES: ToolGuide[] = [
       "Before changing an embedding model, which means re-embedding every collection that uses it.",
     ],
     steps: [
-      "Under Add collection, enter the Collection name and Embedding model; both are required.",
-      "Add the Dimension (the vector size the model produces), Doc count, Refresh cadence (e.g. nightly) and Owner, then click Add.",
+      "Under Add collection, enter the Collection name, Embedding model and Dimension (the vector size the model produces, a whole number above 0, e.g. 1536); all three are required.",
+      "Add the Doc count, Refresh cadence (e.g. nightly) and Owner if you know them, then click Add.",
       "Review the Collections table monthly. To update a row, remove it and add it again.",
       "Remove collections nobody uses anymore, after checking with the owner.",
     ],

@@ -18,7 +18,8 @@ import {
 } from "@/components/collab/vote-room/round-views";
 import { roundMarkdown } from "@/components/collab/vote-room/round-markdown";
 import type { VoteSubmitResult } from "@/lib/realtime/vote-room/use-vote-room";
-import type { ChoiceRoundResult } from "@/lib/realtime/vote-room/choice";
+import type { ChoiceRoundResult, ChoiceSheet } from "@/lib/realtime/vote-room/choice";
+import { presetById } from "@/lib/quick-vote/presets";
 import type { NumberRoundResult } from "@/lib/realtime/vote-room/number";
 import {
   DOTS_SHEET,
@@ -202,6 +203,33 @@ describe("results", () => {
     expect(screen.getByRole("heading", { name: "Results" })).toBeInTheDocument();
     expect(screen.getByText("3 people answered.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /table/i })).toBeInTheDocument();
+  });
+
+  it("choice: gradients of agreement leads with its blocks and votes below “I can live with it” (T121)", () => {
+    const sheet: ChoiceSheet = {
+      id: "qv:consent",
+      title: "Where do you stand on this proposal?",
+      mode: "single",
+      limit: 1,
+      options: presetById("consent")!.options!.map((o, i) => ({ id: `step-${i}`, text: o.text })),
+    };
+    const at = (totals: number[]) => totals.map((total) => ({ total, backers: null }));
+    const blocked = at([2, 0, 0, 0, 0, 0, 0, 1]);
+    const line = "1 block. Most picked Fully in favour (2 of 3, 67%).";
+    expect(choiceSummary(sheet, blocked, 3)).toBe(line);
+    wrap(<ChoiceResults sheet={sheet} revealed={blocked} minN={3} ballots={3} />);
+    expect(screen.getByRole("figure", { name: sheet.title })).toHaveAccessibleDescription(line);
+    expect(choiceSummary(sheet, at([1, 2, 0, 0, 1, 1, 0, 0]), 5)).toBe(
+      "2 votes below “I can live with it”. Most picked In favour (2 of 5, 40%)."
+    );
+    // Nobody below it: as any poll.
+    expect(choiceSummary(sheet, at([2, 1, 0, 0, 0, 0, 0, 0]), 3)).toBe(
+      "Most picked Fully in favour (2 of 3, 67%)."
+    );
+    // The same totals on another sheet: its last option is no block.
+    expect(choiceSummary({ ...sheet, id: "quick:poll" }, blocked, 3)).toBe(
+      "Most picked Fully in favour (2 of 3, 67%)."
+    );
   });
 
   it("choice: a dot round says when who-put-dots-where is missing", () => {

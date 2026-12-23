@@ -16,6 +16,7 @@ import {
   RACI_MIGRATION_LOCK,
   hasLegacyRaci,
   planRaciMove,
+  raciMoveKept,
 } from "@/lib/raci/model";
 
 /**
@@ -34,6 +35,20 @@ import {
 export interface RaciMoveReport {
   /** Whether the old matrix was written into the workspace. */
   moved: boolean;
+  /** Why the team's old matrix stayed in the backup instead (raciMoveKept). */
+  kept?: "workspace-has-one" | "unreadable";
+}
+
+/** The toast for the move, or null when there's nothing to say. */
+export function raciMigrationSummary(report: RaciMoveReport | null): string | null {
+  if (report?.moved) return "Moved the RACI matrix saved in this browser into your workspace.";
+  if (report?.kept === "workspace-has-one") {
+    return "The RACI matrix saved in this browser wasn't moved: your workspace already has one. A copy is kept in this browser.";
+  }
+  if (report?.kept === "unreadable") {
+    return "The RACI matrix saved in this browser couldn't be read, so it wasn't moved. A copy is kept in this browser.";
+  }
+  return null;
 }
 
 function options(storage?: Storage): MigrateLegacyKeysOptions<RaciMoveReport> {
@@ -45,7 +60,8 @@ function options(storage?: Storage): MigrateLegacyKeysOptions<RaciMoveReport> {
       const existing = (raciMatrices ?? []).find((d) => d.id === RACI_ID);
       const doc = planRaciMove(raw[RACI_LEGACY_KEY], existing);
       if (doc) upsertRaciMatrix(doc);
-      return { wrote: doc !== null, report: { moved: doc !== null } };
+      const kept = doc ? null : raciMoveKept(raw[RACI_LEGACY_KEY], existing);
+      return { wrote: doc !== null, report: { moved: doc !== null, ...(kept ? { kept } : {}) } };
     },
   };
 }

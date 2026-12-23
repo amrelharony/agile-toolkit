@@ -48,6 +48,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { ResortChip } from "@/components/shared/resort-chip";
 import { ItemForm, useItemForm, type ItemFormState } from "@/components/shared/item-form";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { ScaleValue } from "@/components/shared/scale-picker";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -350,9 +351,9 @@ export interface MethodActions {
   /**
    * Save a row's edit: the row and its linked item, in one undoable. An
    * input left out keeps what the row shows; one present as undefined
-   * (withClears) is cleared.
+   * (withClears) is cleared. `label` names the linked item's Undo toast.
    */
-  save: (rowId: string, draft: MethodDraft) => void;
+  save: (rowId: string, draft: MethodDraft, opts?: { label?: string }) => void;
   /** Delete with Undo. */
   remove: (row: PrioritizationItem) => void;
   loadExample: () => void;
@@ -386,8 +387,8 @@ export function useMethodActions(config: MethodToolConfig): MethodActions {
       signal(row);
       return row;
     },
-    save(rowId, draft) {
-      const saved = saveMethodRow(rowId, inputsOf(draft), { title: draft.title });
+    save(rowId, draft, opts) {
+      const saved = saveMethodRow(rowId, inputsOf(draft), { title: draft.title, ...opts });
       if (!saved) return;
       log(config.history.ITEM_UPDATED, { id: rowId, score: saved.score ?? null });
       signal(saved);
@@ -727,7 +728,7 @@ function MethodRow({
           ) : (
             <>
               <span className="sr-only">{m.label} </span>
-              {m.format(result.score)}
+              {m.format(result.score, ranked.extraPlaces)}
             </>
           )}
         </span>
@@ -764,7 +765,7 @@ export function defaultVerdict(m: PrioritizationMethod, rows: readonly RankedRow
     return rows.length === 0 ? "Nothing to rank yet." : `None of the ${rows.length} is scored yet.`;
   }
   const top = scored.filter((r) => r.rank === 1);
-  const score = m.format(top[0].result.score as number);
+  const score = m.format(top[0].result.score as number, top[0].extraPlaces);
   const names = top.map((r) => `“${shortName(r.row.title)}”`);
   const unscored = rows.length - scored.length;
   const rest = unscored > 0 ? ` ${unscored} not scored yet.` : "";
@@ -781,7 +782,7 @@ function defaultCsv(m: PrioritizationMethod, rows: readonly RankedRow[]) {
       r.rank ?? "",
       r.row.title,
       ...m.inputs.map((i) => r.values[i.key] ?? ""),
-      r.result.score === null ? "" : formatNumber(r.result.score, 2),
+      r.result.score === null ? "" : formatNumber(r.result.score, 2 + r.extraPlaces),
     ]),
   };
 }
@@ -974,26 +975,34 @@ export function MethodTool({ config }: { config: MethodToolConfig }) {
   const Panels = config.Panels;
 
   return (
-    <ToolPageWrapper toolId={config.toolId} title={config.title} description={config.description}>
+    <ToolPageWrapper
+      toolId={config.toolId}
+      title={config.title}
+      description={config.description}
+      nextStep={{ preview: hasExampleItems(rows) }}
+    >
       <div ref={exportRef} className="space-y-4">
         {hasExampleItems(rows) && <ExampleNotice onClear={actions.clearExample} />}
 
         <SectionCard title={config.addTitle ?? `Add ${config.noun.one}`} icon={Plus}>
-          <ItemForm
-            form={form}
-            submitLabel={config.submitLabel ?? "Add & score"}
-            submitIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
-            footer={<ImportFromBacklog link={backlog} onRoutedToEdit={focusEditor} />}
-          >
-            <DraftFields
-              config={config}
+          {/* Disabled until hydration: text typed earlier would be lost. */}
+          <ReadyFieldset>
+            <ItemForm
               form={form}
-              custom={held ? customOf(m, held) : undefined}
-              size="md"
-              item={pending ?? undefined}
-              titleRef={refFor(ADD_TITLE)}
-            />
-          </ItemForm>
+              submitLabel={config.submitLabel ?? "Add & score"}
+              submitIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+              footer={<ImportFromBacklog link={backlog} onRoutedToEdit={focusEditor} />}
+            >
+              <DraftFields
+                config={config}
+                form={form}
+                custom={held ? customOf(m, held) : undefined}
+                size="md"
+                item={pending ?? undefined}
+                titleRef={refFor(ADD_TITLE)}
+              />
+            </ItemForm>
+          </ReadyFieldset>
         </SectionCard>
 
         {BeforeList && ranked.length > 0 && <BeforeList rows={ranked} />}

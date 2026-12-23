@@ -35,6 +35,19 @@ function pick(
   return { selected: selected.map((s) => stored.get(s.id) ?? s), totalPoints };
 }
 
+/**
+ * The picked stories that aren't refined, as the page's Fill to capacity
+ * toast names them: none unless the team checks readiness (any story has
+ * been through Refinement, Sprint Planning's usesReadiness), else each
+ * picked story not ready by its last check (isReady).
+ */
+function notRefined(stories: readonly Story[], selected: readonly Story[]) {
+  if (!stories.some((s) => s.readiness)) return [];
+  return selected
+    .filter((s) => s.readiness?.ready !== true)
+    .map((s) => ({ id: s.id, title: s.title }));
+}
+
 registry.register({
   id: "intent.plan_sprint",
   toolId: "intent",
@@ -42,7 +55,7 @@ registry.register({
   category: "intent",
   confirmLabel: "Plan the sprint",
   description:
-    "Propose a sprint plan: select backlog stories that fit within the sprint's capacity, in the Sprint Planning page's order (the decided rank each story's backlog item holds now, then the priority score). Returns the proposed selection. Pass commit=true to assign them to the sprint.",
+    "Propose a sprint plan: select backlog stories that fit within the sprint's capacity, in the Sprint Planning page's order (the decided rank each story's backlog item holds now, then the priority score), refined or not. Returns the proposed selection, plus notRefined {id, title}[]: the selected stories that aren't ready by their last Refinement check, as the page's toast names them (empty when no story has been through Refinement). Pass commit=true to assign them to the sprint.",
   paramsSchema: z.object({
     sprintId: z.string(),
     capacityPoints: z.number(),
@@ -75,6 +88,7 @@ registry.register({
       sprintName: sprint.name,
       capacityPoints: params.capacityPoints,
       selected: selected.map((s) => ({ id: s.id, title: s.title, points: s.points })),
+      notRefined: notRefined(state.stories, selected),
       totalPointsSelected: totalPoints,
       committed: Boolean(params.commit),
     };
@@ -102,6 +116,7 @@ registry.register({
       sprintName: sprint.name,
       capacityPoints: params.capacityPoints,
       selected: selected.map((s) => ({ id: s.id, title: s.title, points: s.points })),
+      notRefined: notRefined(stories, selected),
       totalPointsSelected: totalPoints,
       committed: Boolean(params.commit),
     };

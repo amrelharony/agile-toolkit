@@ -21,11 +21,20 @@
  * loop, seeded (lib/utils/random), so the same inputs give the same dates
  * on every render.
  *
- * Every feature in the cut line is read from the same runs: run i's week
- * for feature 2 is never before its week for feature 1, so the dates go up
- * the list. Every feature passed in gets a row, in order: one with no items
- * left (an epic whose stories are all done) is done when the ones before it
- * are, so the rows stay in step with the list a page shows.
+ * Every answer is read from the same runs. Run i draws its weeks from its
+ * own seed (`<seed>:<i>`), so its path is the same whichever question reads
+ * it and however far: the week it reaches N items ("when"), the items it
+ * has by the target ("how many") and its week for each feature (the cut
+ * line) are one path. So "at least 16 items by the target in 85% of runs",
+ * a P85 date for 16 items on or before the target and a cut-line row at 16
+ * above the line always go together, and a feature added at the end of the
+ * list leaves the rows above it as they were.
+ *
+ * In the cut line, run i's week for feature 2 is never before its week for
+ * feature 1, so the dates go up the list. Every feature passed in gets a
+ * row, in order: one with no items left (an epic whose stories are all
+ * done) is done when the ones before it are, so the rows stay in step with
+ * the list a page shows.
  *
  * Shared by the Release Planner and tool.release_planner.throughput_forecast.
  */
@@ -116,11 +125,27 @@ export function validItems(n: unknown): number | null {
   return typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= 100_000 ? n : null;
 }
 
+/** How many of `n` runs make p% of them (nearest rank). */
+const runsFor = (p: number, n: number) => Math.ceil((Math.min(100, Math.max(0, p)) / 100) * n);
+
 /** Nearest rank on an ascending list: the smallest value with at least p% at or below it. */
 function rankAt(sorted: ArrayLike<number>, p: number): number {
-  const rank = Math.ceil((Math.min(100, Math.max(0, p)) / 100) * sorted.length);
+  const rank = runsFor(p, sorted.length);
   return sorted[Math.min(sorted.length - 1, Math.max(0, rank - 1))];
 }
+
+/**
+ * Its mirror for "at least": the largest value that at least p% of the
+ * runs reach. With the same runs, "at least N by week T in 85% of runs"
+ * holds exactly when rankAt's P85 week for N is T or sooner.
+ */
+function atLeastIn(sorted: ArrayLike<number>, p: number): number {
+  const rank = runsFor(p, sorted.length);
+  return sorted[Math.min(sorted.length - 1, Math.max(0, sorted.length - rank))];
+}
+
+/** Run i's draws: its own seed, so its path never depends on another run's. */
+const runRng = (seed: number | string, i: number) => createRng(`${seed}:${i}`);
 
 const usable = (samples: readonly number[]) =>
   samples.filter((v) => Number.isFinite(v) && v >= 0).map((v) => Math.floor(v));
@@ -146,7 +171,8 @@ interface Runs {
 
 /**
  * The weeks each run needs to reach each of `thresholds` (cumulative item
- * counts, any order), all from the same draws.
+ * counts, any order), all from the same draws: run i's own (runRng), so
+ * adding a threshold never moves another's weeks.
  */
 function runThresholds(
   thresholds: readonly number[],
@@ -157,9 +183,9 @@ function runThresholds(
   const n = Math.max(1, Math.floor(iterations));
   const weeks = thresholds.map(() => new Float64Array(n));
   const top = Math.max(0, ...thresholds);
-  const rng = createRng(seed);
   const neverDone = draws.length === 0 || draws.every((d) => d === 0);
   for (let i = 0; i < n; i++) {
+    const rng = runRng(seed, i);
     let done = 0;
     let week = 0;
     // The thresholds already reached in this run.
@@ -187,12 +213,17 @@ function weeksAt(sorted: Float64Array): WeeksAt {
   return { p50: at(50), p85: at(85), p95: at(95) };
 }
 
-/** Share of runs (0–1) done within `weeks` weeks. */
+/**
+ * Share of runs (0–1) done within `weeks` weeks, to three decimals, rounded
+ * down from the whole count of runs: it reaches 0.5, 0.85 or 0.95 exactly
+ * when the P50, P85 or P95 week is `weeks` or sooner. Rounded to nearest,
+ * 8,496 runs in 10,000 read 0.85 next to a P85 week after the target.
+ */
 function chanceWithin(sorted: Float64Array, weeks: number): number {
   if (sorted.length === 0 || !(weeks >= 1)) return 0;
   let done = 0;
   while (done < sorted.length && sorted[done] <= weeks) done++;
-  return done / sorted.length;
+  return Math.floor((done * 1000) / sorted.length) / 1000;
 }
 
 /** Whole weeks from `start` that end on or before `target`; 0 when none fits. */
@@ -217,7 +248,11 @@ export interface WhenAnswer {
   histogram: { weeks: number; count: number }[];
   /** Runs still short after `MAX_WEEKS`. */
   unfinished: number;
-  /** The chance (0–1) of finishing by the target date, when one is given. */
+  /**
+   * The chance (0–1) of finishing by the target date, when one is given: to
+   * three decimals, rounded down, so 0.85 or more exactly when the P85 date
+   * is on or before the target (and likewise at 50% and 95%).
+   */
   chance: number | null;
 }
 
@@ -225,12 +260,17 @@ export interface HowManyAnswer {
   target: string;
   /** Whole weeks between the start and the target. */
   weeks: number;
-  /** Items finished in at least half / 85% / 95% of the runs. */
+  /** The most items that half / 85% / 95% of the runs finish, at least. */
   p50: number;
   p85: number;
   p95: number;
   /** Runs per item count, ascending. */
   histogram: { items: number; count: number }[];
+  /**
+   * Set when the target is more than MAX_WEEKS weeks away: the runs stop
+   * there, so the counts are for that many weeks, not `weeks`.
+   */
+  cappedAt?: number;
 }
 
 export interface CutLineRow {
@@ -306,7 +346,11 @@ function countsHistogram(values: ArrayLike<number>): { value: number; count: num
     .map(([value, count]) => ({ value, count }));
 }
 
-/** Items finished per run over `weeks` weeks, ascending. */
+/**
+ * Items finished per run over `weeks` weeks, ascending: the first weeks of
+ * the very runs runThresholds draws (runRng), so "how many by then" and
+ * "when" read one set of paths.
+ */
 function itemsIn(
   samples: readonly number[],
   weeks: number,
@@ -317,8 +361,8 @@ function itemsIn(
   const sums = new Float64Array(n);
   const w = Math.min(Math.floor(weeks), MAX_WEEKS);
   if (draws.length === 0 || w < 1) return sums;
-  const rng = createRng(`${seed}:by-date`);
   for (let i = 0; i < n; i++) {
+    const rng = runRng(seed, i);
     let sum = 0;
     for (let k = 0; k < w; k++) sum += draws[Math.floor(rng() * draws.length)];
     sums[i] = sum;
@@ -421,8 +465,7 @@ export function throughputForecast(
       },
       histogram: countsHistogram(sorted).map(({ value, count }) => ({ weeks: value, count })),
       unfinished,
-      chance:
-        targetWeeks === null ? null : Math.round(chanceWithin(sorted, targetWeeks) * 1000) / 1000,
+      chance: targetWeeks === null ? null : chanceWithin(sorted, targetWeeks),
     };
   }
 
@@ -433,11 +476,13 @@ export function throughputForecast(
     base.howMany = {
       target,
       weeks: targetWeeks,
-      p50: rankAt(sums, 50),
-      // "At least X in 85% of runs" is the 15th percentile of what runs finish.
-      p85: rankAt(sums, 15),
-      p95: rankAt(sums, 5),
+      // "At least X in 85% of runs": the most that 85% of the runs reach,
+      // the mirror of the P85 week, so the two answers never disagree.
+      p50: atLeastIn(sums, 50),
+      p85: atLeastIn(sums, 85),
+      p95: atLeastIn(sums, 95),
       histogram: countsHistogram(sums).map(({ value, count }) => ({ items: value, count })),
+      ...(targetWeeks > MAX_WEEKS ? { cappedAt: MAX_WEEKS } : {}),
     };
   }
 
@@ -457,7 +502,7 @@ export function throughputForecast(
     const runs = remembered(
       cache,
       `cut|${drawn}|${cumulative.join(",")}`,
-      () => runThresholds(cumulative, samples, { ...opts, seed: `${opts.seed ?? SEED}:cut` }).weeks
+      () => runThresholds(cumulative, samples, opts).weeks
     );
     const rows: CutLineRow[] = features.map((f, k) => {
       const weeks = weeksAt(runs[k]);
@@ -484,4 +529,12 @@ export function throughputForecast(
 /** "3 items a week", "1 item a week". */
 export function perWeekText(n: number): string {
   return `${round1(n)} ${round1(n) === 1 ? "item" : "items"} a week`;
+}
+
+/**
+ * Under a "how many by the target" answer whose runs stop short of the
+ * target (HowManyAnswer.cappedAt), on the page and in its export.
+ */
+export function cappedWeeksNote(cappedAt: number): string {
+  return `The forecast stops at ${cappedAt} weeks: these counts are for the first ${cappedAt}.`;
 }

@@ -753,6 +753,23 @@ describe("live mode: walking the board", () => {
     expect(screen.queryByText(/Speaking now/)).toBeNull();
     expect(stored()).toEqual([]);
   });
+
+  // T023: the walk fills in the example's speaker, and "Add to the team"
+  // wrote that sample person into the real roster.
+  it("never offers to add the example's speaker to the team", () => {
+    useWorkspaceStore.setState({ teamMembers: [], standupEntries: [], stories: [] });
+    renderStandup();
+    fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start the standup" }));
+    expect(memberInput()).toHaveValue("Priya (PM)");
+    expect(screen.getByText("“Priya (PM)” isn’t on the team.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add to the team" })).toBeNull();
+
+    // Someone of the user's own still gets the offer while the example shows.
+    fireEvent.change(memberInput(), { target: { value: "Alice" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add to the team" }));
+    expect(ws().teamMembers.map((m) => m.name)).toEqual(["Alice"]);
+  });
 });
 
 describe("live mode: not in today's standup", () => {
@@ -872,6 +889,27 @@ describe("async mode", () => {
       screen.getByText("1 of 3 has posted; 1 open blocker, raised today.")
     ).toBeInTheDocument();
     expect(within(card("Bo")).getByText("Async")).toBeInTheDocument();
+  });
+
+  // T077: with no roster the Not yet tile read 0, as if everyone had posted.
+  it("shows no Not yet count without a team, and counts once there is one", () => {
+    useWorkspaceStore.setState({ teamMembers: [] });
+    const view = renderStandup("async");
+    const notYetTile = () => screen.getByText(/^Not yet/).parentElement!;
+    expect(notYetTile()).toHaveTextContent(/^—Not yet: add your team$/);
+    expect(
+      screen.getByText("1 update posted today; 1 open blocker, raised today.")
+    ).toBeInTheDocument();
+    view.unmount();
+
+    useWorkspaceStore.setState({
+      teamMembers: [
+        { id: "m2", name: "Bo" },
+        { id: "m4", name: "Jade" },
+      ],
+    });
+    renderStandup("async");
+    expect(notYetTile()).toHaveTextContent(/^1Not yet$/);
   });
 
   it("posts an async entry for someone from the list", () => {
@@ -1145,7 +1183,7 @@ describe("live mode: the walk across leaving the page", () => {
   it("says when the turns add up to more than the Daily Scrum", () => {
     renderStandup();
     expect(screen.getByText(/3 people, about/).textContent).toBe(
-      "3 people, about 3:00 each in a 15-minute Daily Scrum. Each person talks to their own cards on the board."
+      "3 people, about 3:00 each in a 15-minute Daily Scrum, about 6 minutes left over for blockers. Each person talks to their own cards on the board."
     );
     useWorkspaceStore.setState({
       teamMembers: ["A", "B", "C", "D", "E", "F"].map((name, i) => ({ id: `m${i}`, name })),
@@ -1154,6 +1192,38 @@ describe("live mode: the walk across leaving the page", () => {
     expect(screen.getByText(/6 people at/).textContent).toBe(
       "6 people at 3:00 each: about 18 minutes, over the 15-minute Daily Scrum. Each person talks to their own cards on the board."
     );
+  });
+
+  // T023: four 3:00 turns in a 15-minute Daily Scrum left 3 minutes no one mentioned.
+  it("says what the turns leave of the Daily Scrum, and nothing when they fill it", () => {
+    useWorkspaceStore.setState({
+      teamMembers: ["A", "B", "C", "D"].map((name, i) => ({ id: `m${i}`, name })),
+    });
+    renderStandup();
+    expect(screen.getByText(/4 people, about/).textContent).toBe(
+      "4 people, about 3:00 each in a 15-minute Daily Scrum, about 3 minutes left over for blockers. Each person talks to their own cards on the board."
+    );
+    useWorkspaceStore.setState({
+      teamMembers: ["A", "B", "C", "D", "E"].map((name, i) => ({ id: `m${i}`, name })),
+    });
+    fireEvent.change(screen.getByLabelText("Each turn"), { target: { value: "180" } });
+    expect(screen.getByText(/5 people, about/).textContent).toBe(
+      "5 people, about 3:00 each in a 15-minute Daily Scrum. Each person talks to their own cards on the board."
+    );
+  });
+
+  // T023: a teammate who had posted read "Posted" beside the turn chip "Not yet".
+  it("labels a posted update apart from the turn still to come", () => {
+    useWorkspaceStore.setState({
+      standupEntries: [entry("bo-today", "Bo", { today: "Audit log" })],
+    });
+    renderStandup();
+    fireEvent.click(screen.getByRole("button", { name: "Start the standup" }));
+    const bo = within(speakingOrderList()).getByText("Bo").closest("li")!;
+    expect(within(bo).getByText("Update posted")).toBeInTheDocument();
+    expect(within(bo).getByText("Yet to speak")).toBeInTheDocument();
+    expect(within(bo).queryByText("Not yet")).toBeNull();
+    expect(within(bo).queryByText("Posted")).toBeNull();
   });
 
   it("keeps focus on the walk's controls as they change", async () => {

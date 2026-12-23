@@ -3,8 +3,8 @@
 A free, public toolkit for Scrum masters and agile teams — sprint planning,
 daily scrum, retrospectives, estimation, delivery metrics, team health,
 prioritization and decision frameworks, whiteboarding — plus the free
-"Agile at Work" comic book. About 80 tools are in the main navigation; some
-30 more for neighbouring work (AI/LLM product management, security, SRE and
+"Agile at Work" comic book. About 110 tools are in the main navigation; some
+50 more for neighbouring work (AI/LLM product management, security, SRE and
 incident response, strategy frameworks) sit on a "More tools" shelf
 (`/more-tools`) that any visitor can switch on.
 

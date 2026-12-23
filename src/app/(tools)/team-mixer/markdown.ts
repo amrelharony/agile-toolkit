@@ -1,5 +1,5 @@
 import { cafeMoves } from "@/lib/team-mixer/cafe";
-import { groupLabel, plural } from "@/lib/team-mixer/model";
+import { groupLabel, roundGroupsText } from "@/lib/team-mixer/model";
 import { ruleText } from "@/lib/team-mixer/weights";
 import type { MixerCafe, MixerRound, MixerState } from "@/lib/team-mixer/state";
 
@@ -16,11 +16,14 @@ const line = (s: string) => s.replace(/\s+/g, " ").replace(/\|/g, "/").trim();
 
 function roundMarkdown(r: MixerRound, number: number): string[] {
   const out: string[] = [];
-  const unit = plural(r.groups.length, r.mode === "pairs" ? "pair" : "group");
+  const unit = roundGroupsText(
+    r.mode,
+    r.groups.map((g) => g.people.length)
+  );
   out.push(`## Round ${number}: ${unit}${r.at ? ` (${day(r.at)})` : ""}`, "");
   if (r.title) out.push(line(r.title), "");
   r.groups.forEach((g, i) => {
-    const label = groupLabel(r.mode, i);
+    const label = groupLabel(r.mode, i, g.people.length);
     out.push(
       `- **${g.name ? `${line(g.name)} (${label})` : label}:** ${g.people.map(line).join(", ")}`
     );

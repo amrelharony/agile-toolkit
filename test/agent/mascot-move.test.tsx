@@ -23,7 +23,12 @@ vi.mock("@/components/agent/mascot/mascot-sprite", () => ({
   default: () => <div data-testid="mascot-sprite" />,
 }));
 
-import { GLIDE, MOVE_HINT, MascotAssistant } from "@/components/agent/mascot/mascot-assistant";
+import {
+  GLIDE,
+  MOVE_HINT,
+  MascotAssistant,
+  VISITOR_PURPOSE_HINT,
+} from "@/components/agent/mascot/mascot-assistant";
 import {
   AMR_CORNERS,
   cornerAfterKey,
@@ -231,9 +236,11 @@ describe("the arrow keys on his button", () => {
   it("are described on his button, which keeps its name", () => {
     stubScreen();
     renderAmr();
-    expect(amrButton()).toHaveAccessibleDescription(MOVE_HINT);
+    // A visitor hears what his panel is for first (the header's "?" says the same).
+    expect(amrButton()).toHaveAccessibleDescription(`${VISITOR_PURPOSE_HINT} ${MOVE_HINT}`);
+    expect(VISITOR_PURPOSE_HINT).toBe("Find a tool or get help.");
     expect(MOVE_HINT).toBe("Arrow keys move him");
-    expect(amrButton().title).toMatch(/^Ask Amr · .*arrow keys/);
+    expect(amrButton().title).toMatch(/^Ask Amr: find a tool or get help · .*arrow keys/);
   });
 
   it("move him between corners, each move announced, without opening the panel", async () => {

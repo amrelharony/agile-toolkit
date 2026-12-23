@@ -502,7 +502,8 @@ describe("mixing and saving", () => {
     ]);
     expect(moved.sitOut).toEqual([]);
     expect(moved.issues).toEqual([
-      { kind: "apart", text: "Ana and Bo are both in Pair 2, though they should be kept apart." },
+      // Three people after the move: a group, not a pair.
+      { kind: "apart", text: "Ana and Bo are both in Group 2, though they should be kept apart." },
     ]);
   });
 

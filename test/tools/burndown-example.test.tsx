@@ -155,6 +155,8 @@ describe("Burndown example", () => {
     fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
 
     expect(screen.getByText(/Example data\./)).toBeInTheDocument();
+    // T014: the notice above the read-only line doesn't invite editing.
+    expect(screen.getByText("Example data.").parentElement).not.toHaveTextContent(/\bedit\b/i);
     expect(screen.getByText(/Example sprint: a read-only preview/)).toBeInTheDocument();
     expect(screen.getByText("Example sprint: these can't be changed.")).toBeInTheDocument();
     // The board is the source; the typed log is the fallback, still there to read.

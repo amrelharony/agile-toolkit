@@ -113,8 +113,12 @@ export function AISafetyChecklistClient() {
     )
   );
 
-  const total = SECTIONS.reduce((s, sec) => s + sec.items.length, 0);
-  const done = Object.values(checks).filter(Boolean).length;
+  const items = SECTIONS.flatMap((sec) => sec.items);
+  const total = items.length;
+  // The ticks shown: only the checklist's own items count, as on Amr's
+  // list_state, so a key written through workspace.ai_safety_checklist.*
+  // that names no item can't take the count past the total.
+  const done = items.filter((it) => Boolean(checks[it.id])).length;
   const pct = total === 0 ? 0 : Math.round((done / total) * 100);
 
   const promptConfig = useMemo(
@@ -132,6 +136,24 @@ export function AISafetyChecklistClient() {
     ),
   };
 
+  // E15: the JSON download is the checklist itself, in list_state's shape
+  // (every item with its text and state, the count and the total), not the
+  // stored map of ticked ids. Only the checklist's own items count.
+  const jsonData = useMemo(() => {
+    const sections = SECTIONS.map((sec) => ({
+      title: sec.title,
+      items: sec.items.map((it) => ({ id: it.id, text: it.text, checked: checks[it.id] === true })),
+    }));
+    const checkedCount = sections.flatMap((sec) => sec.items).filter((it) => it.checked).length;
+    const totalItems = sections.reduce((n, sec) => n + sec.items.length, 0);
+    return {
+      checkedCount,
+      totalItems,
+      completeness: totalItems ? Math.round((checkedCount / totalItems) * 100) / 100 : 0,
+      sections,
+    };
+  }, [checks]);
+
   return (
     <ToolPageWrapper
       toolId="ai-safety-checklist"
@@ -148,7 +170,7 @@ export function AISafetyChecklistClient() {
               <ExportButton
                 filename="ai-safety-checklist"
                 csvData={csvData}
-                jsonData={checks}
+                jsonData={jsonData}
                 targetRef={exportRef}
               />
             </>

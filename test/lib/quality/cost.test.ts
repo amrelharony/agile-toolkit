@@ -300,7 +300,7 @@ describe("costPeriodErrors", () => {
 
   it("reads only a whole quarter, never one found inside other text", () => {
     const bad = { period: "Pick a quarter, such as 2026-Q3." };
-    // "2026-Q10" would read as 2026-Q1 through quarterIndex: refused, not saved as Q1.
+    // quarterIndex finds a quarter inside other text ("FY2026-Q3"); a typed one is the whole value.
     for (const typed of ["2026-Q10", "2026-Q3 budget", "FY2026-Q3", "1800-Q1", "2026-Q5"]) {
       expect(costPeriodErrors({ period: typed, costs: { prevention: 1 } }, []), typed).toEqual(bad);
     }

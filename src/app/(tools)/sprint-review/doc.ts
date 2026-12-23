@@ -14,7 +14,7 @@ import {
   reviewDocId,
   reviewHasContent,
 } from "@/lib/sprints/review-doc";
-import { listAnd } from "@/lib/charts/chart-text";
+import { fmt, listAnd } from "@/lib/charts/chart-text";
 import { FEEDBACK_CATEGORIES } from "./constants";
 import type { FeedbackCategory } from "./types";
 
@@ -224,6 +224,23 @@ export function demoLength(features: readonly DemoFeature[]): {
     else minutes += m;
   }
   return { minutes, untimed };
+}
+
+/**
+ * The demo's length as a heading shows it: "8 min", or "at least 8 min · 1
+ * not timed" while an item has no time (the total is then only a lower
+ * bound), "2 not timed" with none timed. `sep` joins the two parts.
+ */
+export function demoLengthText(
+  { minutes, untimed }: { minutes: number; untimed: number },
+  sep: string
+): string {
+  return [
+    minutes > 0 ? `${untimed > 0 ? "at least " : ""}${fmt(minutes)} min` : "",
+    untimed > 0 ? `${untimed} not timed` : "",
+  ]
+    .filter(Boolean)
+    .join(sep);
 }
 
 /* ── Lists ───────────────────────────────────────────────────────────── */

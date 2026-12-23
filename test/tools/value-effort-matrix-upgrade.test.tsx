@@ -312,7 +312,11 @@ describe("Value vs Effort: moving on the matrix", () => {
     const saved = state().backlogItems?.find((b) => b.id === "b1");
     expect(saved).toMatchObject({ businessValue: 13, matrixEffort: 4 });
     expect(saved?.updatedAt).toBeTruthy();
-    expect(toastSpy).toHaveBeenCalledWith("Updated “Passkeys” in the backlog", expect.anything());
+    // Value 13 at effort 4 crosses from Fill-Ins into Quick Wins: the toast says so.
+    expect(toastSpy).toHaveBeenCalledWith(
+      "Moved “Passkeys” to Quick Wins and updated it in the backlog",
+      expect.anything()
+    );
     act(() => lastUndo()());
     expect(state().backlogItems?.find((b) => b.id === "b1")).toMatchObject({
       businessValue: 3,

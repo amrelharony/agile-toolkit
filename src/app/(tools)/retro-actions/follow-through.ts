@@ -119,7 +119,10 @@ export function followThroughText(
     ? `Share of each retro's actions done, oldest first: from ${rates[0]} to ${rates[rates.length - 1]} across ${rated.length} retros.`
     : `Share of each retro's actions done, oldest first: ${listAnd(rates)}.`;
   return {
-    summary: `${shape} ${done} of ${agreed} ${agreed === 1 ? "action" : "actions"} done overall.`,
+    // Over these retros only (the window above), not every action ever agreed.
+    summary: `${shape} ${done} of ${agreed} ${agreed === 1 ? "action" : "actions"} done in ${
+      rated.length === 1 ? "that retro" : `these ${rated.length} retros`
+    }.`,
     table,
   };
 }

@@ -9,10 +9,11 @@ import { BackupReminder } from "@/components/data/backup-reminder";
 import { DockedTimer } from "@/components/timer/docked-timer";
 import { PresentationController } from "@/components/presentation/presentation-mode";
 import { StorageHealthBanner } from "@/components/data/storage-health-banner";
+import { NewerCopyBanner } from "@/components/data/newer-copy-banner";
 import { Sidebar } from "./sidebar";
 import { Header } from "./header";
 import { ShellDialogs } from "./shell-dialogs";
-import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { hydrateWorkspace } from "@/lib/stores/workspace-store";
 import { useLlmStore } from "@/lib/stores/llm-store";
 import { dismissUndoToasts } from "@/lib/utils/undoable";
 import { installSignalBridge } from "@/lib/signals/signal-bridge";
@@ -51,6 +52,8 @@ import { OwnerPresenceProvider } from "./owner-presence-provider";
 import { CloudSyncProvider } from "@/lib/sync/sync-provider";
 import { HistorySyncProvider } from "@/lib/history/sync-provider";
 import { TimeTravelShortcuts } from "@/components/history/time-travel-shortcuts";
+import { closeAmrSheet } from "@/lib/layout/amr-sheet";
+import { OPEN_SITE_MENU_EVENT, OPEN_SITE_SEARCH_EVENT } from "@/lib/layout/site-menu";
 import { ErrorBoundary } from "./error-boundary";
 import { AmrBoundary } from "./amr-boundary";
 import { Suspense } from "react";
@@ -134,16 +137,34 @@ function FullAppShell({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const pathname = usePathname();
 
+  // A page with the header's place to itself opens these from its own bar.
+  useEffect(() => {
+    const menu = () => {
+      closeAmrSheet();
+      setSidebarOpen(true);
+    };
+    const search = () => setSearchOpen(true);
+    document.addEventListener(OPEN_SITE_MENU_EVENT, menu);
+    document.addEventListener(OPEN_SITE_SEARCH_EVENT, search);
+    return () => {
+      document.removeEventListener(OPEN_SITE_MENU_EVENT, menu);
+      document.removeEventListener(OPEN_SITE_SEARCH_EVENT, search);
+    };
+  }, []);
+
   // An Undo toast belongs to the page that raised it (lib/utils/undoable).
   useEffect(() => {
     dismissUndoToasts();
   }, [pathname]);
 
-  // Workspace store uses skipHydration; rehydrate ONCE at the app shell level
-  // rather than per-tool. Multiple tools mounting all at once previously each
-  // re-read localStorage and triggered re-renders.
+  // Workspace store uses skipHydration and loads when its module does. The
+  // shell mounts again when a page change crosses from a bare route (sign-in,
+  // join, guest), so it only loads a workspace that hasn't loaded yet: a
+  // second read would put the saved copy over work the browser couldn't save.
   useEffect(() => {
-    useWorkspaceStore.persist.rehydrate();
+    void hydrateWorkspace().catch(() => {
+      /* corrupt persisted blob — keep defaults */
+    });
     // BYOK LLM store also uses skipHydration — its custom storage adapter
     // (sessionStorage vs localStorage) only works post-mount on the client.
     void Promise.resolve(useLlmStore.persist.rehydrate()).catch(() => {
@@ -206,6 +227,7 @@ function FullAppShell({ children }: { children: React.ReactNode }) {
                               />
                               <div className="flex-1 flex flex-col min-w-0">
                                 <StorageHealthBanner />
+                                <NewerCopyBanner />
                                 <BackupReminder />
                                 <PresentationController />
                                 <DockedTimer />

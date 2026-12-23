@@ -11,13 +11,17 @@
  *   - Consent is one answer per person per rule (consent, a concern they
  *     can live with, or an objection), matched by name. `agreedBy` stays on
  *     each rule, derived from it (the names voting consent), so the charter
- *     and older readers keep working.
+ *     and older readers keep working. Rewording a rule asks again: its
+ *     answers are kept for the earlier wording (`earlierConsent`), never
+ *     carried onto words nobody answered.
  *   - A check-in is the round the team runs every few sprints: each rule
  *     working, partly working or not, dated (backdatable) and kept, so
  *     adherence has a history. The round in progress is the rules'
  *     `stillWorking` draft.
  *   - Publish keeps a snapshot of the rules as a numbered version, so any
- *     two versions (or a version and the draft) can be compared.
+ *     two versions (or a version and the draft) can be compared. It keeps
+ *     each rule's consent counts and the roster's size too: a version
+ *     without everyone's consent to every rule reads as a proposal.
  */
 
 import type {
@@ -25,10 +29,12 @@ import type {
   CharterCheckInResult,
   CharterConsent,
   CharterConsentVote,
+  CharterEarlierConsent,
   CharterMeta,
   CharterRule,
   CharterRuleCategory,
   CharterVersion,
+  CharterVersionConsent,
   CharterVersionRule,
   WorkingAgreement,
 } from "@/lib/stores/workspace-types";
@@ -141,6 +147,14 @@ export function agreedByOf(consent: readonly CharterConsent[]): string[] {
   return consent.filter((c) => c.vote === "consent").map((c) => c.name);
 }
 
+/** Answers kept for an earlier wording, or undefined when there are none (or no wording). */
+function normalizeEarlierConsent(raw: unknown): CharterEarlierConsent | undefined {
+  if (!isRecord(raw)) return undefined;
+  const wording = text(raw.text);
+  const consent = normalizeConsent(raw.consent);
+  return wording && consent.length > 0 ? { text: wording, consent } : undefined;
+}
+
 function normalizeRule(raw: unknown): CharterRule | null {
   if (!isRecord(raw)) return null;
   const id = text(raw.id);
@@ -171,6 +185,9 @@ function normalizeRule(raw: unknown): CharterRule | null {
   else delete rule.description;
   if (isCheckInMark(raw.stillWorking)) rule.stillWorking = raw.stillWorking;
   else delete rule.stillWorking;
+  const earlier = normalizeEarlierConsent(raw.earlierConsent);
+  if (earlier) rule.earlierConsent = earlier;
+  else delete rule.earlierConsent;
   // A charter template's line keeps its mark; anything else in its place goes.
   const template = readTemplateRef(raw.template);
   if (template) rule.template = template;
@@ -179,11 +196,33 @@ function normalizeRule(raw: unknown): CharterRule | null {
 }
 
 /**
+ * The answers once `rule` reads `wording`. Answers given to the old wording
+ * stop counting: they are kept as `earlierConsent`, with the wording they
+ * were given to, so nobody's consent is carried onto words they didn't see.
+ * Back to the wording answers were kept for, those answers count again.
+ */
+function answersForWording(
+  rule: CharterRule,
+  wording: string
+): Pick<CharterRule, "consent" | "agreedBy" | "earlierConsent"> {
+  const live = consentEntries(rule);
+  const kept = normalizeEarlierConsent(rule.earlierConsent);
+  const given = live.length > 0 ? { text: rule.text, consent: live } : undefined;
+  if (kept && ruleKey(kept.text) === ruleKey(wording)) {
+    return { consent: kept.consent, agreedBy: agreedByOf(kept.consent), earlierConsent: given };
+  }
+  return { consent: [], agreedBy: [], earlierConsent: given ?? kept };
+}
+
+/**
  * `rule` as edited by hand: its text, its description (undefined leaves it;
  * an emptied one goes) and, when given, its category. A change makes the
  * rule the team's own: it loses its charter template's mark, so applying
  * the template again won't overwrite it. Where it came from (`sourceRef`, a
- * kickoff's rule) stays. Nothing changed gives `rule` back as it is.
+ * kickoff's rule) stays. A new wording (more than case, spacing or a
+ * closing full stop) is asked again: the answers move to `earlierConsent`
+ * (answersForWording). A new category or description keeps them. Nothing
+ * changed gives `rule` back as it is.
  */
 export function withRuleText(
   rule: CharterRule,
@@ -203,6 +242,13 @@ export function withRuleText(
     next.category !== rule.category;
   if (!changed) return rule;
   delete next.template;
+  if (ruleKey(next.text) !== ruleKey(rule.text)) {
+    const answers = answersForWording(rule, next.text);
+    next.consent = answers.consent;
+    next.agreedBy = answers.agreedBy;
+    if (answers.earlierConsent) next.earlierConsent = answers.earlierConsent;
+    else delete next.earlierConsent;
+  }
   return next;
 }
 
@@ -252,17 +298,32 @@ function normalizeCheckIn(raw: unknown): CharterCheckIn | null {
   };
 }
 
+/** A count: a whole number, zero or more. */
+const isCount = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0;
+
+/** A version rule's consent counts, or undefined unless every count is one. */
+function normalizeVersionConsent(raw: unknown): CharterVersionConsent | undefined {
+  if (!isRecord(raw)) return undefined;
+  const { consented, concerns, objections, of } = raw;
+  if (!isCount(consented) || !isCount(concerns) || !isCount(objections) || !isCount(of)) {
+    return undefined;
+  }
+  return { consented, concerns, objections, of };
+}
+
 function normalizeVersionRule(raw: unknown): CharterVersionRule | null {
   if (!isRecord(raw)) return null;
   const id = text(raw.id);
   const ruleText = str(raw.text);
   if (!id || ruleText === undefined) return null;
   const description = text(raw.description);
+  const consent = normalizeVersionConsent(raw.consent);
   return {
     id,
     category: isCategory(raw.category) ? raw.category : "other",
     text: ruleText,
     ...(description ? { description } : {}),
+    ...(consent ? { consent } : {}),
   };
 }
 
@@ -283,6 +344,7 @@ function normalizeVersion(raw: unknown): CharterVersion | null {
     rules: (Array.isArray(raw.rules) ? raw.rules : [])
       .map(normalizeVersionRule)
       .filter((r): r is CharterVersionRule => r !== null),
+    ...(isCount(raw.rosterSize) ? { rosterSize: raw.rosterSize } : {}),
   };
 }
 
@@ -652,18 +714,82 @@ export function latestVersion(doc: Pick<WorkingAgreement, "versions">): CharterV
   return versions[versions.length - 1];
 }
 
-/** The draft as the next version would publish it. */
+/** A rule's answers as a version keeps them: the counts, never the names. */
+function versionConsentOf(
+  rule: CharterRule,
+  roster: readonly { name: string }[]
+): CharterVersionConsent {
+  const c = consentOf(rule, roster);
+  return {
+    consented: c.consented.length,
+    concerns: c.concerns.length,
+    objections: c.objections.length,
+    of: c.of,
+  };
+}
+
+/**
+ * The draft as the next version would publish it, with each rule's
+ * answers as they stand with `roster` (counts only) and the roster's size,
+ * so the version says whether it was agreed or only proposed.
+ */
 export function snapshotOf(
   doc: Pick<WorkingAgreement, "rules" | "meta">,
-  publishedAt: string
+  publishedAt: string,
+  roster: readonly { name: string }[]
 ): CharterVersion {
   return {
     version: doc.meta.version + 1,
     publishedAt,
     ...(doc.meta.teamName ? { teamName: doc.meta.teamName } : {}),
     ...(doc.meta.description ? { description: doc.meta.description } : {}),
-    rules: doc.rules.map(versionRule),
+    rules: doc.rules.map((r) => ({ ...versionRule(r), consent: versionConsentOf(r, roster) })),
+    rosterSize: roster.length,
   };
+}
+
+/** A version rule had everyone's consent when published, as consentOf().full reads it. */
+const versionRuleFull = (c: CharterVersionConsent): boolean => {
+  const answered = c.consented + c.concerns + c.objections;
+  return c.objections === 0 && answered > 0 && answered >= c.of;
+};
+
+export interface VersionConsent {
+  rules: number;
+  /** Rules that had everyone's consent when it was published. */
+  fullyConsented: number;
+  /** The roster's size then. */
+  rosterSize: number;
+  /** Some rule lacked everyone's consent: the version was published as a proposal. */
+  proposal: boolean;
+}
+
+/**
+ * How a version stood with the team when it was published, or null for a
+ * version published before consent was kept with versions (nothing is
+ * guessed for those).
+ */
+export function versionConsent(v: CharterVersion): VersionConsent | null {
+  if (v.rosterSize === undefined || v.rules.some((r) => !r.consent)) return null;
+  const fullyConsented = v.rules.filter((r) => r.consent && versionRuleFull(r.consent)).length;
+  return {
+    rules: v.rules.length,
+    fullyConsented,
+    rosterSize: v.rosterSize,
+    proposal: fullyConsented < v.rules.length,
+  };
+}
+
+/**
+ * "Proposal: 3 of 5 rules had everyone's consent" or "Agreed: every rule
+ * had everyone's consent", for a version's line; null when not kept.
+ */
+export function versionConsentWords(v: CharterVersion): string | null {
+  const c = versionConsent(v);
+  if (!c) return null;
+  return c.proposal
+    ? `Proposal: ${c.fullyConsented} of ${rulesWord(c.rules)} had everyone's consent`
+    : `Agreed: ${c.rules === 1 ? "the rule" : "every rule"} had everyone's consent`;
 }
 
 export interface VersionDiff {
@@ -753,9 +879,18 @@ export function hasUnpublishedChanges(doc: WorkingAgreement): boolean {
 export const canPublish = (doc: WorkingAgreement): boolean =>
   hasUnpublishedChanges(doc) || needsSnapshot(doc);
 
-/** `doc` published at `publishedAt`: the snapshot kept (the latest VERSION_CAP), the version bumped. */
-export function published(doc: WorkingAgreement, publishedAt: string): WorkingAgreement {
-  const snapshot = snapshotOf(doc, publishedAt);
+/**
+ * `doc` published at `publishedAt`: the snapshot kept (the latest
+ * VERSION_CAP), with consent as it stands with `roster`, the version bumped.
+ * Publishing doesn't wait for consent: a version without everyone's
+ * consent to every rule is kept as a proposal (versionConsent).
+ */
+export function published(
+  doc: WorkingAgreement,
+  publishedAt: string,
+  roster: readonly { name: string }[]
+): WorkingAgreement {
+  const snapshot = snapshotOf(doc, publishedAt, roster);
   return {
     ...doc,
     meta: { ...doc.meta, version: snapshot.version, publishedAt },

@@ -698,7 +698,8 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 /**
  * What the cards say, in plain words: too many open questions to build,
  * too many rules for one story, a rule with no example or with so many it
- * may be two, or every rule with an example and nothing left open. Pure
+ * may be two, or every rule with an example and nothing left open; and a
+ * Ready verdict on a map with no rules, or a rule with no example. Pure
  * signals for the team to weigh: the verdict stays theirs.
  */
 export function mapSignals(map: ExampleMap): MapSignal[] {
@@ -749,6 +750,19 @@ export function mapSignals(map: ExampleMap): MapSignal[] {
       tone: "ready",
       text: "Every rule has an example and no question is open: it looks ready.",
     });
+  }
+  // The team's verdict stays theirs, but Ready with nothing behind it gets a second look.
+  if (map.verdict === "ready") {
+    const bare = c.rules === 0;
+    if (bare || map.rules.some((r) => examplesOf(map, r.id).length === 0)) {
+      out.push({
+        id: "ready-unbacked",
+        tone: "warn",
+        text: bare
+          ? "Marked ready to build, but the map has no rules yet: check the verdict."
+          : "Marked ready to build, but a rule has no example yet: check the verdict.",
+      });
+    }
   }
   return out;
 }

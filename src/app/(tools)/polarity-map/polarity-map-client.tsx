@@ -7,15 +7,24 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import type { Polarity, PolarityPole, Workspace } from "@/lib/stores/workspace-types";
+import type { PolarityPole, Workspace } from "@/lib/stores/workspace-types";
 import { generatePolarityPrompts } from "@/lib/ai-prompts/polarity-map";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { POLARITY_ACTIONS } from "@/lib/history/event-actions";
 import { themed } from "@/lib/utils/theme-color";
+import {
+  missingPoleSides,
+  missingPolarityFields,
+  newPolarityWithPoles,
+  newPole,
+  samePoleLabels,
+  type PoleSide,
+} from "@/lib/polarity/model";
 
 /**
  * Per-pole textarea that holds a local draft of newline-separated bullet
@@ -67,6 +76,56 @@ function PoleListTextarea({
   );
 }
 
+/** The labels a pole-less polarity still needs before the map can be drawn. */
+function NamePolesForm({
+  title,
+  sides,
+  onSave,
+}: {
+  title: string;
+  sides: PoleSide[];
+  onSave: (labels: Partial<Record<PoleSide, string>>) => void;
+}) {
+  const [labels, setLabels] = useState<Partial<Record<PoleSide, string>>>({});
+  const [attempted, setAttempted] = useState(false);
+  const blank = sides.filter((side) => !labels[side]?.trim());
+  const uid = useId();
+  const errorId = `${uid}-poles-error`;
+  return (
+    <div>
+      <p className="text-sm text-sub">
+        This polarity has no {sides.length === 2 ? "poles" : `${sides[0]} pole`} yet. Name{" "}
+        {sides.length === 2 ? "them" : "it"} to map its upsides and downsides.
+      </p>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
+        {sides.map((side) => (
+          <Input
+            key={side}
+            placeholder={side === "left" ? "Left pole label" : "Right pole label"}
+            aria-label={`${side === "left" ? "Left" : "Right"} pole label for ${title}`}
+            value={labels[side] ?? ""}
+            onChange={(e) => setLabels((l) => ({ ...l, [side]: e.target.value }))}
+            {...(attempted && blank.includes(side)
+              ? { "aria-invalid": true as const, "aria-describedby": errorId }
+              : {})}
+          />
+        ))}
+      </div>
+      {attempted && blank.length > 0 && (
+        <p id={errorId} role="alert" className="mt-2 text-xs text-danger">
+          Enter {blank.map((side) => `a ${side} pole label`).join(" and ")} to map this polarity.
+        </p>
+      )}
+      <Button
+        onClick={() => (blank.length > 0 ? setAttempted(true) : onSave(labels))}
+        className="mt-3"
+      >
+        Add poles
+      </Button>
+    </div>
+  );
+}
+
 export function PolarityMapClient() {
   const polarities = useWorkspaceStore((s) => s.polarities ?? []);
   const poles = useWorkspaceStore((s) => s.polarityPoles ?? []);
@@ -87,11 +146,8 @@ export function PolarityMapClient() {
   // label was empty. After a failed attempt the empty fields are flagged and
   // a message names them; it updates as they're filled in.
   const [attempted, setAttempted] = useState(false);
-  const missing = [
-    ...(title.trim() ? [] : ["a polarity title"]),
-    ...(leftLabel.trim() ? [] : ["a left pole label"]),
-    ...(rightLabel.trim() ? [] : ["a right pole label"]),
-  ];
+  // Same rule, and same rows, as the agent's create_polarity (lib/polarity/model).
+  const missing = missingPolarityFields({ title, leftPole: leftLabel, rightPole: rightLabel });
   const showError = attempted && missing.length > 0;
   const errorId = `${uid}-create-error`;
   const flag = (empty: boolean) =>
@@ -102,29 +158,18 @@ export function PolarityMapClient() {
       setAttempted(true);
       return;
     }
-    const pol: Polarity = {
-      id: crypto.randomUUID(),
-      title: title.trim(),
-      greaterPurpose: greater.trim() || undefined,
-      deeperFear: deeper.trim() || undefined,
-    };
+    const { polarity: pol, poles: newPoles } = newPolarityWithPoles(
+      {
+        title,
+        leftPole: leftLabel,
+        rightPole: rightLabel,
+        greaterPurpose: greater,
+        deeperFear: deeper,
+      },
+      () => crypto.randomUUID()
+    );
     upsertPol(pol);
-    upsertPole({
-      id: crypto.randomUUID(),
-      polarityId: pol.id,
-      side: "left",
-      label: leftLabel.trim(),
-      upsides: [],
-      downsides: [],
-    });
-    upsertPole({
-      id: crypto.randomUUID(),
-      polarityId: pol.id,
-      side: "right",
-      label: rightLabel.trim(),
-      upsides: [],
-      downsides: [],
-    });
+    for (const pole of newPoles) upsertPole(pole);
     log(POLARITY_ACTIONS.POLARITY_ADDED, { title: pol.title });
     // BUG-T6-polarity-map-1: do NOT emitSignal here — signal-bridge.ts
     // watches the workspace store and fires `decision.polarityMapped`
@@ -137,6 +182,14 @@ export function PolarityMapClient() {
     setGreater("");
     setDeeper("");
     setAttempted(false);
+  }
+
+  // A polarity stored without its poles (an agent's, before create_polarity
+  // wrote them) is shown with a form for the missing labels, not hidden.
+  function namePoles(polarityId: string, labels: Partial<Record<PoleSide, string>>) {
+    for (const side of missingPoleSides(polarityId, poles)) {
+      upsertPole(newPole(polarityId, side, labels[side] ?? "", () => crypto.randomUUID()));
+    }
   }
 
   function updatePoleLines(p: PolarityPole, kind: "upsides" | "downsides", lines: string[]) {
@@ -198,62 +251,92 @@ export function PolarityMapClient() {
     >
       <div ref={exportRef} className="space-y-4">
         <SectionCard title="New polarity" icon={Plus}>
-          <Input
-            placeholder="Polarity title (e.g. Autonomy ↔ Standardisation)"
-            aria-label="Polarity title"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            {...flag(!title.trim())}
-          />
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
+          {/* Disabled until hydration: text typed earlier would be lost. */}
+          <ReadyFieldset>
             <Input
-              placeholder="Left pole label"
-              aria-label="Left pole label"
-              value={leftLabel}
-              onChange={(e) => setLeftLabel(e.target.value)}
-              {...flag(!leftLabel.trim())}
+              placeholder="Polarity title (e.g. Autonomy ↔ Standardisation)"
+              aria-label="Polarity title"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              {...flag(!title.trim())}
+            />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
+              <Input
+                placeholder="Left pole label"
+                aria-label="Left pole label"
+                value={leftLabel}
+                onChange={(e) => setLeftLabel(e.target.value)}
+                {...flag(!leftLabel.trim())}
+              />
+              <Input
+                placeholder="Right pole label"
+                aria-label="Right pole label"
+                value={rightLabel}
+                onChange={(e) => setRightLabel(e.target.value)}
+                {...flag(
+                  !rightLabel.trim() ||
+                    samePoleLabels({ leftPole: leftLabel, rightPole: rightLabel })
+                )}
+              />
+            </div>
+            <Input
+              placeholder="Greater purpose (above both poles)"
+              aria-label="Greater purpose (above both poles)"
+              value={greater}
+              onChange={(e) => setGreater(e.target.value)}
+              className="mt-2"
             />
             <Input
-              placeholder="Right pole label"
-              aria-label="Right pole label"
-              value={rightLabel}
-              onChange={(e) => setRightLabel(e.target.value)}
-              {...flag(!rightLabel.trim())}
+              placeholder="Deeper fear (below both poles)"
+              aria-label="Deeper fear (below both poles)"
+              value={deeper}
+              onChange={(e) => setDeeper(e.target.value)}
+              className="mt-2"
             />
-          </div>
-          <Input
-            placeholder="Greater purpose (above both poles)"
-            aria-label="Greater purpose (above both poles)"
-            value={greater}
-            onChange={(e) => setGreater(e.target.value)}
-            className="mt-2"
-          />
-          <Input
-            placeholder="Deeper fear (below both poles)"
-            aria-label="Deeper fear (below both poles)"
-            value={deeper}
-            onChange={(e) => setDeeper(e.target.value)}
-            className="mt-2"
-          />
-          {showError && (
-            <p id={errorId} role="alert" className="mt-2 text-xs text-danger">
-              Enter{" "}
-              {missing.length === 1
-                ? missing[0]
-                : `${missing.slice(0, -1).join(", ")} and ${missing[missing.length - 1]}`}{" "}
-              to create the polarity.
-            </p>
-          )}
-          <Button onClick={add} className="mt-3 gap-1">
-            <Plus className="w-4 h-4" />
-            Create polarity
-          </Button>
+            {showError && (
+              <p id={errorId} role="alert" className="mt-2 text-xs text-danger">
+                Enter{" "}
+                {missing.length === 1
+                  ? missing[0]
+                  : `${missing.slice(0, -1).join(", ")} and ${missing[missing.length - 1]}`}{" "}
+                to create the polarity.
+              </p>
+            )}
+            <Button onClick={add} className="mt-3 gap-1">
+              <Plus className="w-4 h-4" />
+              Create polarity
+            </Button>
+          </ReadyFieldset>
         </SectionCard>
 
         {polarities.map((pol) => {
           const left = poles.find((p) => p.polarityId === pol.id && p.side === "left");
           const right = poles.find((p) => p.polarityId === pol.id && p.side === "right");
-          if (!left || !right) return null;
+          if (!left || !right) {
+            return (
+              <SectionCard
+                key={pol.id}
+                title={pol.title}
+                icon={CircuitBoard}
+                actions={
+                  <button
+                    type="button"
+                    onClick={() => remove(pol.id)}
+                    aria-label={`Remove polarity: ${pol.title}`}
+                    className="min-touch-coarse inline-flex items-center justify-center text-sub hover:text-danger"
+                  >
+                    <Trash2 className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                }
+              >
+                <NamePolesForm
+                  title={pol.title}
+                  sides={missingPoleSides(pol.id, poles)}
+                  onSave={(labels) => namePoles(pol.id, labels)}
+                />
+              </SectionCard>
+            );
+          }
           return (
             <SectionCard
               key={pol.id}

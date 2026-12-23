@@ -121,7 +121,7 @@ describe("downloadBackup", () => {
     localStorage.setItem("agile-toolkit:llm", "secret");
     expect(readLastBackupAt()).toBeNull();
 
-    expect(downloadBackup()).toBe(2);
+    expect(downloadBackup()).toEqual({ items: 2, partial: false });
     expect(saveAs).toHaveBeenCalledTimes(1);
     const [blob, name] = vi.mocked(saveAs).mock.calls[0] as [Blob, string];
     expect(blob.type).toBe("application/json");

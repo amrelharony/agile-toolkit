@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Clock, TrendingUp, UserPlus } from "lucide-react";
+import { ChartSketch } from "@/components/charts/chart-sketch";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -29,7 +30,7 @@ import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace } from "@/lib/stores/workspace-types";
 import { buildExample } from "./example";
-import { markStatText, onboardingToMarkdown, rampText } from "./markdown";
+import { activeAside, markStatText, onboardingToMarkdown, rampText } from "./markdown";
 import {
   STORAGE_KEY,
   TEMPLATES_KEY,
@@ -55,9 +56,7 @@ import { TemplateSection } from "./template-section";
 // Recharts loads with the ramp curve, not the page.
 const RampCurveChart = dynamic(() => import("./charts").then((m) => m.RampCurveChart), {
   ssr: false,
-  loading: () => (
-    <div className="h-full w-full animate-pulse rounded-lg bg-muted/30" aria-hidden="true" />
-  ),
+  loading: () => <ChartSketch />,
 });
 
 type ListUpdate<T> = (list: readonly T[]) => T[];
@@ -283,6 +282,7 @@ export function OnboardingTrackerClient() {
       title="Onboarding Speed Tracker"
       description="Track milestones, time-to-first-PR, and time-to-productivity for each new hire's ramp."
       category="Team Health & Maturity"
+      nextStep={{ preview }}
     >
       <ActionRow>
         <AiPromptGenerator config={promptConfig} />
@@ -347,7 +347,7 @@ export function OnboardingTrackerClient() {
           icon={UserPlus}
           label="Active onboardees"
           value={stats.active}
-          hint={stats.finished > 0 ? `${stats.finished} finished` : undefined}
+          hint={activeAside(stats) || undefined}
           valueClassName="text-accent"
         />
         <StatCard

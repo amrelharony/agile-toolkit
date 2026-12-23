@@ -223,7 +223,7 @@ export function cockpitMarkdown({
 
   if (data.interrupts) {
     lines.push("", "## Interrupt buffer", "", cell(data.interrupts.summary));
-    if (data.interrupts.over) {
+    if (data.interrupts.spent) {
       lines.push("", "The buffer is spent: the Emergency Procedure applies.");
     }
   }

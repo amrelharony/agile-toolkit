@@ -65,11 +65,12 @@ export interface HandoffSource {
   };
   /**
    * What a hypothesis starts from beyond the title (the "hypothesis" route):
-   * a riskiest assumption's test idea, an experiment's text and notes.
-   * Absent fields stay blank for the tracker to ask, as for Cynefin and
-   * Design Sprint sends before Phase 8.
+   * a riskiest assumption's test idea, an experiment's text and notes, and
+   * `context` for its Context line (the outcome an experiment serves, with
+   * how it is measured). Absent fields stay blank for the tracker to ask, as
+   * for Cynefin and Design Sprint sends before Phase 8.
    */
-  hypothesis?: { willDo?: string; experiment?: string; successMetric?: string };
+  hypothesis?: { willDo?: string; experiment?: string; successMetric?: string; context?: string };
   /**
    * The tree node an opportunity goes under (the "opportunity" route): an
    * outcome or an opportunity. Absent, gone or unable to hold one: the root.

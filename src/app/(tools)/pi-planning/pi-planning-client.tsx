@@ -634,6 +634,7 @@ export function PiPlanningClient() {
       title="PI Planning Board"
       description="SAFe Program Increment board: teams × iterations, PI objectives, ROAM risks, a confidence vote and predictability."
       category="Portfolio & Scaling"
+      nextStep={{ preview: hasExampleItems(state.teams) }}
     >
       <div ref={exportRef} className="space-y-4">
         {hasExampleItems(state.teams) && <ExampleNotice onClear={clearExample} />}

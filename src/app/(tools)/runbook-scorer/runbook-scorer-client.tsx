@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -9,12 +9,13 @@ import { KpiGrid } from "@/components/shared/kpi-grid";
 import { StatCard } from "@/components/shared/stat-card";
 import { SectionCard } from "@/components/shared/section-card";
 import { EmptyState } from "@/components/shared/empty-state";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Switch } from "@/components/ui/switch";
-import { Slider } from "@/components/ui/slider";
+import { ToggleGroup, focusFirstOption, type ToggleOption } from "@/components/ui/toggle-group";
+import { ScalePicker } from "@/components/shared/scale-picker";
 import { Badge } from "@/components/ui/badge";
 import {
   Plus,
@@ -86,7 +87,7 @@ function daysSinceReview(iso: string | undefined, now: Date = new Date()): numbe
 /**
  * Freshness suggested by review age: ≤30 days 5, ≤90 4, ≤180 3, ≤365 2,
  * older 1. Freshness used to be a manual slider with no link to Last
- * reviewed; setting the date now applies this, and the slider overrides it.
+ * reviewed; setting the date now applies this, and picking a level overrides it.
  */
 function freshnessFromReviewAge(days: number): ScoreValue {
   if (days <= 30) return 5;
@@ -96,9 +97,46 @@ function freshnessFromReviewAge(days: number): ScoreValue {
   return 1;
 }
 
-function hygieneScore(r: Runbook): number {
+/**
+ * Hygiene once Freshness, Completeness and Tested are all answered; null
+ * (shown "Not scored") until then. A new runbook used to be stored as
+ * 3 / 3 / untested and score 2.33, indistinguishable from a real rating
+ * (audit E20/T062).
+ */
+function hygieneScore(r: Runbook): number | null {
+  if (r.freshness === undefined || r.completeness === undefined) return null;
+  if (r.testedRecently === undefined) return null;
   return (r.freshness + r.completeness + (r.testedRecently ? 5 : 1)) / 3;
 }
+
+/**
+ * The runbook with a patch applied. A field patched to undefined is
+ * dropped, so a cleared answer is stored the same as one never given.
+ */
+function withPatch(r: Runbook, patch: Partial<Runbook>): Runbook {
+  const next: Partial<Runbook> = { ...r, ...patch };
+  for (const key of Object.keys(patch) as (keyof Runbook)[]) {
+    if (patch[key] === undefined) delete next[key];
+  }
+  return next as Runbook;
+}
+
+/**
+ * Same look as ScalePicker's Clear, for the Tested recently choice. Like
+ * it, the button hides once the answer is gone and hands focus to Yes.
+ */
+const CLEAR_BUTTON_CLASS =
+  "min-touch-coarse rounded text-xs text-sub underline-offset-2 hover:text-text hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
+
+const SCORE_STEPS = [1, 2, 3, 4, 5].map((value) => ({ value }));
+
+type TestedAnswer = "yes" | "no";
+const TESTED_OPTIONS: ToggleOption<TestedAnswer>[] = [
+  { value: "yes", label: "Yes" },
+  { value: "no", label: "No" },
+];
+const testedValue = (r: Runbook): TestedAnswer | null =>
+  r.testedRecently === undefined ? null : r.testedRecently ? "yes" : "no";
 
 function hygieneTone(value: number): "default" | "warning" | "danger" | "success" {
   if (value >= 4) return "success";
@@ -128,13 +166,12 @@ export function RunbookScorerClient() {
     const name = draft.name.trim();
     if (!name) return;
     const description = draft.description.trim() || undefined;
+    // Not scored yet: Freshness, Completeness and Tested stay absent until
+    // someone answers them in Per-runbook detail.
     const runbook: Runbook = {
       id: crypto.randomUUID(),
       name,
       owner: draft.owner.trim() || undefined,
-      freshness: 3,
-      completeness: 3,
-      testedRecently: false,
       description,
     };
     setState((s) => ({ runbooks: [runbook, ...s.runbooks] }));
@@ -158,7 +195,7 @@ export function RunbookScorerClient() {
 
   const updateRunbook = (id: string, patch: Partial<Runbook>) => {
     setState((s) => ({
-      runbooks: s.runbooks.map((r) => (r.id === id ? { ...r, ...patch } : r)),
+      runbooks: s.runbooks.map((r) => (r.id === id ? withPatch(r, patch) : r)),
     }));
     log(RUNBOOK_SCORER_ACTIONS.RUNBOOK_SCORED, {
       runbookId: id,
@@ -168,20 +205,34 @@ export function RunbookScorerClient() {
 
   const totalRunbooks = state.runbooks.length;
 
-  const avgHygiene = useMemo(() => {
-    if (totalRunbooks === 0) return 0;
-    return state.runbooks.reduce((acc, r) => acc + hygieneScore(r), 0) / totalRunbooks;
-  }, [state.runbooks, totalRunbooks]);
+  // Each KPI counts the runbooks that answered it and names the rest: the
+  // average covers fully scored runbooks, Stale those with a freshness
+  // score, Untested those whose Tested is answered.
+  const scoredHygiene = useMemo(
+    () =>
+      state.runbooks.flatMap((r) => {
+        const h = hygieneScore(r);
+        return h === null ? [] : [h];
+      }),
+    [state.runbooks]
+  );
+  const scoredCount = scoredHygiene.length;
+  const avgHygiene =
+    scoredCount === 0 ? null : scoredHygiene.reduce((acc, h) => acc + h, 0) / scoredCount;
 
   const staleCount = useMemo(
-    () => state.runbooks.filter((r) => r.freshness < 3).length,
+    () => state.runbooks.filter((r) => r.freshness !== undefined && r.freshness < 3).length,
     [state.runbooks]
   );
+  const freshnessUnscored = state.runbooks.filter((r) => r.freshness === undefined).length;
   const untestedCount = useMemo(
-    () => state.runbooks.filter((r) => !r.testedRecently).length,
+    () => state.runbooks.filter((r) => r.testedRecently === false).length,
     [state.runbooks]
   );
+  const testedUnanswered = state.runbooks.filter((r) => r.testedRecently === undefined).length;
 
+  // Not scored sorts below every score (first when ascending, the order
+  // that puts the runbooks needing attention on top).
   const sorted = useMemo(() => {
     const list = state.runbooks.map((r) => ({
       runbook: r,
@@ -190,8 +241,9 @@ export function RunbookScorerClient() {
     list.sort((a, b) => {
       let diff = 0;
       if (sortKey === "name") diff = a.runbook.name.localeCompare(b.runbook.name);
-      else if (sortKey === "freshness") diff = a.runbook.freshness - b.runbook.freshness;
-      else diff = a.hygiene - b.hygiene;
+      else if (sortKey === "freshness")
+        diff = (a.runbook.freshness ?? 0) - (b.runbook.freshness ?? 0);
+      else diff = (a.hygiene ?? 0) - (b.hygiene ?? 0);
       return sortDir === "asc" ? diff : -diff;
     });
     return list;
@@ -212,11 +264,22 @@ export function RunbookScorerClient() {
           description: r.description,
         })),
         avgHygiene,
+        scoredCount,
         staleCount,
+        freshnessUnscored,
         untestedCount,
+        testedUnanswered,
       }),
     }),
-    [state.runbooks, avgHygiene, staleCount, untestedCount]
+    [
+      state.runbooks,
+      avgHygiene,
+      scoredCount,
+      staleCount,
+      freshnessUnscored,
+      untestedCount,
+      testedUnanswered,
+    ]
   );
 
   const toggleSort = (key: SortKey) => {
@@ -256,11 +319,11 @@ export function RunbookScorerClient() {
             rows: state.runbooks.map((r) => [
               r.name,
               r.owner ?? "",
-              r.freshness,
-              r.completeness,
-              r.testedRecently ? "yes" : "no",
+              r.freshness ?? "not scored",
+              r.completeness ?? "not scored",
+              r.testedRecently === undefined ? "not answered" : r.testedRecently ? "yes" : "no",
               r.lastReviewedAt ?? "",
-              hygieneScore(r).toFixed(2),
+              hygieneScore(r)?.toFixed(2) ?? "not scored",
               r.description ?? "",
             ]),
           }}
@@ -269,20 +332,33 @@ export function RunbookScorerClient() {
       </ActionRow>
 
       <KpiGrid cols={4} gap="lg">
-        <StatCard variant="compact" icon={BookOpen} label="Runbooks" value={totalRunbooks} />
+        <StatCard
+          variant="compact"
+          icon={BookOpen}
+          label="Runbooks"
+          value={totalRunbooks}
+          hint={
+            totalRunbooks > scoredCount
+              ? `${totalRunbooks - scoredCount} not scored yet`
+              : undefined
+          }
+        />
         <StatCard
           variant="compact"
           icon={ShieldCheck}
           label="Avg hygiene"
-          value={totalRunbooks === 0 ? "—" : avgHygiene.toFixed(2)}
-          hint="of 5"
-          tone={totalRunbooks === 0 ? "default" : hygieneTone(avgHygiene)}
+          value={avgHygiene === null ? "—" : avgHygiene.toFixed(2)}
+          hint={totalRunbooks === 0 ? "of 5" : `of 5 · ${scoredCount} of ${totalRunbooks} scored`}
+          tone={avgHygiene === null ? "default" : hygieneTone(avgHygiene)}
         />
         <StatCard
           variant="compact"
           icon={AlertTriangle}
           label="Stale (freshness <3)"
           value={staleCount}
+          hint={
+            freshnessUnscored > 0 ? `${freshnessUnscored} without a freshness score` : undefined
+          }
           tone={staleCount > 0 ? "warning" : "default"}
         />
         <StatCard
@@ -290,61 +366,65 @@ export function RunbookScorerClient() {
           icon={AlertTriangle}
           label="Untested"
           value={untestedCount}
+          hint={testedUnanswered > 0 ? `${testedUnanswered} not answered` : undefined}
           tone={untestedCount > 0 ? "danger" : "default"}
         />
       </KpiGrid>
 
       <SectionCard title="Add a runbook" icon={Plus} titleSize="lg" className="mb-6">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="sm:col-span-2">
-            <Label htmlFor="rb-name" className="text-xs text-sub">
-              Name
-            </Label>
-            <Input
-              id="rb-name"
-              value={draft.name}
-              onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") addRunbook();
-              }}
-              placeholder="e.g. Checkout 5xx triage"
-              className="bg-surface border-border"
-            />
+        {/* Disabled until hydration: text typed earlier would be lost. */}
+        <ReadyFieldset>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="sm:col-span-2">
+              <Label htmlFor="rb-name" className="text-xs text-sub">
+                Name
+              </Label>
+              <Input
+                id="rb-name"
+                value={draft.name}
+                onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") addRunbook();
+                }}
+                placeholder="e.g. Checkout 5xx triage"
+                className="bg-surface border-border"
+              />
+            </div>
+            <div>
+              <Label htmlFor="rb-owner" className="text-xs text-sub">
+                Owner
+              </Label>
+              <Input
+                id="rb-owner"
+                value={draft.owner}
+                onChange={(e) => setDraft((d) => ({ ...d, owner: e.target.value }))}
+                placeholder="optional"
+                className="bg-surface border-border"
+              />
+            </div>
+            <div className="sm:col-span-3">
+              <Label htmlFor="rb-desc" className="text-xs text-sub">
+                Description (optional)
+              </Label>
+              <Textarea
+                id="rb-desc"
+                value={draft.description}
+                onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value }))}
+                placeholder="Notes about scope, owners, last drill…"
+                rows={2}
+                className="bg-surface border-border resize-none text-xs"
+              />
+            </div>
+            <div className="sm:col-span-3">
+              <Button
+                onClick={addRunbook}
+                className="gap-2 bg-accent text-bg hover:bg-accent/90 w-full sm:w-auto"
+              >
+                <Plus className="w-4 h-4" aria-hidden="true" /> Add runbook
+              </Button>
+            </div>
           </div>
-          <div>
-            <Label htmlFor="rb-owner" className="text-xs text-sub">
-              Owner
-            </Label>
-            <Input
-              id="rb-owner"
-              value={draft.owner}
-              onChange={(e) => setDraft((d) => ({ ...d, owner: e.target.value }))}
-              placeholder="optional"
-              className="bg-surface border-border"
-            />
-          </div>
-          <div className="sm:col-span-3">
-            <Label htmlFor="rb-desc" className="text-xs text-sub">
-              Description (optional)
-            </Label>
-            <Textarea
-              id="rb-desc"
-              value={draft.description}
-              onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value }))}
-              placeholder="Notes about scope, owners, last drill…"
-              rows={2}
-              className="bg-surface border-border resize-none text-xs"
-            />
-          </div>
-          <div className="sm:col-span-3">
-            <Button
-              onClick={addRunbook}
-              className="gap-2 bg-accent text-bg hover:bg-accent/90 w-full sm:w-auto"
-            >
-              <Plus className="w-4 h-4" aria-hidden="true" /> Add runbook
-            </Button>
-          </div>
-        </div>
+        </ReadyFieldset>
       </SectionCard>
 
       {state.runbooks.length === 0 ? (
@@ -450,37 +530,42 @@ function RunbookRow({
   onRemove,
 }: {
   runbook: Runbook;
-  hygiene: number;
+  hygiene: number | null;
   onUpdate: (patch: Partial<Runbook>) => void;
   onRemove: () => void;
 }) {
-  const tone = hygieneTone(hygiene);
+  const tone = hygiene === null ? "default" : hygieneTone(hygiene);
   const badgeClass =
-    tone === "danger"
-      ? "bg-danger/15 text-danger border-danger/40"
-      : tone === "warning"
-        ? "bg-warning/10 text-warning border-warning/30"
-        : tone === "success"
-          ? "bg-success/10 text-success border-success/30"
-          : "bg-accent/10 text-accent border-accent/30";
+    hygiene === null
+      ? "text-sub border-border"
+      : tone === "danger"
+        ? "bg-danger/15 text-danger border-danger/40"
+        : tone === "warning"
+          ? "bg-warning/10 text-warning border-warning/30"
+          : tone === "success"
+            ? "bg-success/10 text-success border-success/30"
+            : "bg-accent/10 text-accent border-accent/30";
 
   return (
     <tr className="border-b border-border">
       <td className="py-2 pr-3 text-text">{runbook.name}</td>
       <td className="py-2 pr-3 text-sub">{runbook.owner ?? "—"}</td>
-      <td className="py-2 pr-3 font-data">{runbook.freshness}</td>
-      <td className="py-2 pr-3 font-data">{runbook.completeness}</td>
+      <td className="py-2 pr-3 font-data">{runbook.freshness ?? "—"}</td>
+      <td className="py-2 pr-3 font-data">{runbook.completeness ?? "—"}</td>
       <td className="py-2 pr-3">
-        <Switch
-          checked={runbook.testedRecently}
-          onCheckedChange={(v) => onUpdate({ testedRecently: v })}
-          aria-label={`Tested recently for ${runbook.name}`}
+        {/* Yes / No, with neither picked until it's answered. */}
+        <ToggleGroup
+          label={`Tested recently for ${runbook.name}`}
+          size="sm"
+          options={TESTED_OPTIONS}
+          value={testedValue(runbook)}
+          onValueChange={(v) => onUpdate({ testedRecently: v === "yes" })}
         />
       </td>
       <td className="py-2 pr-3 font-data text-sub">{runbook.lastReviewedAt ?? "—"}</td>
       <td className="py-2 pr-3">
         <Badge variant="outline" className={`${badgeClass} font-data`}>
-          {hygiene.toFixed(2)}
+          {hygiene === null ? "Not scored" : hygiene.toFixed(2)}
         </Badge>
       </td>
       <td className="py-2 pr-3 text-right">
@@ -504,10 +589,16 @@ function RunbookEditor({
   onUpdate,
 }: {
   runbook: Runbook;
-  hygiene: number;
+  hygiene: number | null;
   onUpdate: (patch: Partial<Runbook>) => void;
 }) {
   const uid = useId();
+  const testedRef = useRef<HTMLDivElement>(null);
+  const answered = [
+    runbook.freshness !== undefined,
+    runbook.completeness !== undefined,
+    runbook.testedRecently !== undefined,
+  ].filter(Boolean).length;
   const [descriptionDraft, setDescriptionDraft] = useState(runbook.description ?? "");
   const [reviewedDraft, setReviewedDraft] = useState(runbook.lastReviewedAt ?? "");
   useEffect(() => setDescriptionDraft(runbook.description ?? ""), [runbook.description]);
@@ -525,64 +616,78 @@ function RunbookEditor({
         <Badge
           variant="outline"
           className={`font-data ${
-            hygiene >= 4
-              ? "bg-success/10 text-success border-success/30"
-              : hygiene >= 3
-                ? "bg-accent/10 text-accent border-accent/30"
-                : hygiene >= 2
-                  ? "bg-warning/10 text-warning border-warning/30"
-                  : "bg-danger/15 text-danger border-danger/40"
+            hygiene === null
+              ? "text-sub border-border"
+              : hygiene >= 4
+                ? "bg-success/10 text-success border-success/30"
+                : hygiene >= 3
+                  ? "bg-accent/10 text-accent border-accent/30"
+                  : hygiene >= 2
+                    ? "bg-warning/10 text-warning border-warning/30"
+                    : "bg-danger/15 text-danger border-danger/40"
           }`}
         >
-          Hygiene {hygiene.toFixed(2)}
+          {hygiene === null
+            ? `Hygiene not scored (${answered} of 3 answered)`
+            : `Hygiene ${hygiene.toFixed(2)}`}
         </Badge>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="space-y-3">
-          <div>
-            <Label className="text-xs text-sub mb-1 block">
-              Freshness ({runbook.freshness} / 5)
-            </Label>
-            <Slider
-              min={1}
-              max={5}
-              step={1}
-              value={[runbook.freshness]}
-              onValueChange={(vals) => onUpdate({ freshness: clampScore(vals[0] ?? 3) })}
-              aria-label={`Freshness for ${runbook.name}`}
-              thumbProps={{ "aria-describedby": `${uid}-freshness-hint` }}
-            />
-            <p id={`${uid}-freshness-hint`} className="text-xs text-sub mt-1">
-              {suggestedFreshness === null
+          {/* Each answer is unpicked until given; nothing is pre-scored, and
+              Clear takes an answer back to not scored. */}
+          <ScalePicker
+            label="Freshness"
+            groupLabel={`Freshness for ${runbook.name}`}
+            steps={SCORE_STEPS}
+            value={runbook.freshness ?? null}
+            onValueChange={(v) => onUpdate({ freshness: clampScore(v) })}
+            onClear={() => onUpdate({ freshness: undefined })}
+            clearLabel={`Clear Freshness for ${runbook.name}`}
+            size="sm"
+            hint={
+              suggestedFreshness === null
                 ? "Set Last reviewed to get a suggested freshness."
                 : `Suggested ${suggestedFreshness} from Last reviewed ${reviewAgeDays} day${
                     reviewAgeDays === 1 ? "" : "s"
-                  } ago. Move the slider to override.`}
-            </p>
-          </div>
-          <div>
-            <Label className="text-xs text-sub mb-1 block">
-              Completeness ({runbook.completeness} / 5)
-            </Label>
-            <Slider
-              min={1}
-              max={5}
-              step={1}
-              value={[runbook.completeness]}
-              onValueChange={(vals) => onUpdate({ completeness: clampScore(vals[0] ?? 3) })}
-              aria-label={`Completeness for ${runbook.name}`}
-            />
-          </div>
-          <div className="flex items-center gap-2">
-            <Switch
-              id={`${uid}-tested`}
-              checked={runbook.testedRecently}
-              onCheckedChange={(v) => onUpdate({ testedRecently: v })}
-              aria-label={`Tested recently for ${runbook.name}`}
-            />
-            <Label htmlFor={`${uid}-tested`} className="text-xs text-sub">
+                  } ago. Pick another level to override.`
+            }
+          />
+          <ScalePicker
+            label="Completeness"
+            groupLabel={`Completeness for ${runbook.name}`}
+            steps={SCORE_STEPS}
+            value={runbook.completeness ?? null}
+            onValueChange={(v) => onUpdate({ completeness: clampScore(v) })}
+            onClear={() => onUpdate({ completeness: undefined })}
+            clearLabel={`Clear Completeness for ${runbook.name}`}
+            size="sm"
+          />
+          <div ref={testedRef} className="flex flex-wrap items-center gap-2">
+            {/* The radio group carries the same name; this is the visible label. */}
+            <span className="text-xs text-sub" aria-hidden="true">
               Tested recently
-            </Label>
+            </span>
+            <ToggleGroup
+              label={`Tested recently for ${runbook.name}`}
+              size="sm"
+              options={TESTED_OPTIONS}
+              value={testedValue(runbook)}
+              onValueChange={(v) => onUpdate({ testedRecently: v === "yes" })}
+            />
+            {runbook.testedRecently !== undefined && (
+              <button
+                type="button"
+                onClick={() => {
+                  onUpdate({ testedRecently: undefined });
+                  focusFirstOption(testedRef.current);
+                }}
+                aria-label={`Clear Tested recently for ${runbook.name}`}
+                className={CLEAR_BUTTON_CLASS}
+              >
+                Clear
+              </button>
+            )}
           </div>
         </div>
         <div className="space-y-3">
@@ -598,7 +703,7 @@ function RunbookEditor({
               onBlur={() => {
                 if (reviewedDraft !== (runbook.lastReviewedAt ?? "")) {
                   // A new review date re-derives freshness from its age;
-                  // the slider still overrides afterwards.
+                  // picking a level still overrides afterwards.
                   const days = daysSinceReview(reviewedDraft);
                   onUpdate({
                     lastReviewedAt: reviewedDraft || undefined,

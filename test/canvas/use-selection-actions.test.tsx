@@ -21,7 +21,7 @@ import type { CanvasObjectActions } from "@/app/(tools)/canvas/hooks/use-canvas-
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import {
   availableGroups,
-  frameMenuOptions,
+  selectionMenuOptions,
   objectMenuFacts,
   objectMenuGroups,
   useSelectionActions,
@@ -81,6 +81,7 @@ const facts = (over: Partial<ObjectMenuFacts> = {}): ObjectMenuFacts => ({
 });
 
 /** The groups as their rows' ids, a submenu's marked with its label. */
+const EXPORT = { Export: ["exportPng", "exportPdf", "exportSvg"] };
 const view = (f: ObjectMenuFacts) =>
   objectMenuGroups(f).map((g) => (g.submenu ? { [g.submenu.label]: g.ids } : g.ids));
 
@@ -91,6 +92,7 @@ describe("objectMenuGroups", () => {
       ["copyStyle", "pasteStyle"],
       { Arrange: ["forwardOne", "backOne", "bringToFront", "sendToBack"] },
       ["toggleLock", "zoomToSelection"],
+      EXPORT,
       ["delete"],
     ]);
   });
@@ -133,6 +135,7 @@ describe("objectMenuGroups", () => {
           "stickyColorLavender",
         ],
       },
+      EXPORT,
       ["delete", "deleteWithContents"],
     ]);
     expect(view(facts({ frames: true, readOnly: true })).flat()).not.toContain("tidyContents");
@@ -143,13 +146,13 @@ describe("objectMenuGroups", () => {
     const frame = frameFixture({ stickyColor: "#bef264" });
     expect(objectMenuFacts([frame], false).frames).toBe(true);
     expect(objectMenuFacts([frame, stickyFixture()], false).frames).toBe(false);
-    expect(frameMenuOptions([frame])).toEqual({
+    expect(selectionMenuOptions([frame])).toEqual({
       frames: 1,
       stickyColor: "#bef264",
       frameId: frame.id,
     });
-    expect(frameMenuOptions([frame, frameFixture()])).toEqual({ frames: 2 });
-    expect(frameMenuOptions([stickyFixture()])).toEqual({ frames: 0 });
+    expect(selectionMenuOptions([frame, frameFixture()])).toEqual({ frames: 2 });
+    expect(selectionMenuOptions([stickyFixture()])).toEqual({ frames: 0 });
   });
 
   it("names a frame's Delete, and ticks its sticky colour", () => {
@@ -206,21 +209,23 @@ describe("objectMenuGroups", () => {
   });
 
   it("gives a viewer or a commenter only what changes nothing", () => {
-    expect(view(facts({ readOnly: true }))).toEqual([["copy"], ["zoomToSelection"]]);
+    expect(view(facts({ readOnly: true }))).toEqual([["copy"], ["zoomToSelection"], EXPORT]);
     expect(view(facts({ readOnly: true, hasLink: true }))[0]).toEqual(["openLink"]);
   });
 
   it("gives one timer Pin to header, after Lock (before Delete), an editor's and a viewer's (PR 14: the board decides who)", () => {
     expect(objectMenuFacts([timerFixture()], false).timer).toBe(true);
     expect(objectMenuFacts([timerFixture(), timerFixture({ id: "t2" })], false).timer).toBe(false);
-    expect(view(facts({ timer: true })).slice(-3)).toEqual([
+    expect(view(facts({ timer: true })).slice(-4)).toEqual([
       ["toggleLock", "zoomToSelection"],
       ["pinTimer"],
+      EXPORT,
       ["delete"],
     ]);
     expect(view(facts({ readOnly: true, timer: true }))).toEqual([
       ["copy"],
       ["zoomToSelection"],
+      EXPORT,
       ["pinTimer"],
     ]);
   });
@@ -237,10 +242,16 @@ describe("objectMenuGroups", () => {
       // A sticky: Send to… takes it.
       canSend: true,
       frames: false,
+      // Two things: a comment is on one.
+      comment: false,
       // Not one timer: no Pin to header (PR 14).
       timer: false,
       // One sticky and a shape: no Dot vote… (PR 15), which takes two.
       dotVote: false,
+      // Each has a box a stamp goes on.
+      stamps: true,
+      // Not one picture: no Crop.
+      crop: false,
     });
     expect(objectMenuFacts([a, { ...a, id: "a2" }], false).dotVote).toBe(true);
     expect(objectMenuFacts([b], false).canSend).toBe(false);

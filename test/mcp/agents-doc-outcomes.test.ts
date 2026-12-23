@@ -168,6 +168,19 @@ describe("MCP-AGENTS.md: the Outcomes, quality & library verbs", () => {
     }
     expect(rule).toContain('`"already_raised"` for `raise_impediment`');
   });
+
+  it("the quote hand-off says which forms of the name it reads as 'the participant'", () => {
+    // As update_interview lists them, so no agent takes a surname alone for safe.
+    const forms =
+      "(the whole label, its name and the name's first word, in any case; a surname alone or any other name stays as typed)";
+    expect(registry.get("tool.user_interviews.send_quote_to_opportunity")?.description).toContain(
+      forms
+    );
+    expect(INTERVIEWS).toContain(forms);
+    expect(registry.get("tool.user_interviews.update_interview")?.description).toContain(
+      "(the whole label, its name and the name's first word, in any case)"
+    );
+  });
 });
 
 describe("MCP-AGENTS.md: example rows in the Interview Log and the Opportunity Tree", () => {

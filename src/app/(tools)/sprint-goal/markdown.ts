@@ -1,5 +1,12 @@
 import type { Okr, Sprint, SprintGoal, SprintGoalOutcome } from "@/lib/stores/workspace-types";
-import { goalSmart, smartMissing, validateSmart, type SmartResult } from "./smart";
+import {
+  GOAL_LABELS,
+  SMART_LABELS,
+  goalSmart,
+  smartMissing,
+  validateSmart,
+  type SmartResult,
+} from "./smart";
 import { normalizeQuarter } from "@/lib/roadmap/quarters";
 import { krProgressText, okrProgressLabel, resolveLinkedOkrs } from "./okr-links";
 import { GOAL_OUTCOME_LABEL, outcomeDate } from "./outcome";
@@ -22,8 +29,8 @@ function cell(v: unknown): string {
   return oneLine(v).replace(/\|/g, "\\|");
 }
 
-function smartNote(smart: SmartResult): string {
-  const missing = smartMissing(smart);
+function smartNote(smart: SmartResult, labels = SMART_LABELS): string {
+  const missing = smartMissing(smart, labels);
   const met = 5 - missing.length;
   return missing.length === 0 ? `${met}/5` : `${met}/5, missing ${missing.join(", ")}`;
 }
@@ -54,7 +61,7 @@ function outcomeLines(outcome: SprintGoalOutcome): string[] {
   ];
 }
 
-/** The sprint goal with its SMART checks, criteria and linked OKRs, for a sprint page or a planning thread. */
+/** The sprint goal with its checks, criteria and linked OKRs, for a sprint page or a planning thread. */
 export function toMarkdown(
   goal: GoalFields,
   now: Date = new Date(),
@@ -88,7 +95,8 @@ export function toMarkdown(
       "",
       `> ${text}`,
       "",
-      `SMART: ${smartNote(goalSmart(goal, sprint))}`
+      // Wording and links only: whether it's achievable and relevant is the team's call.
+      `Checks: ${smartNote(goalSmart(goal, sprint), GOAL_LABELS)}`
     );
   }
   // Right under the goal it answers: after the sprint, the result comes first.
@@ -101,7 +109,7 @@ export function toMarkdown(
       "",
       "## Acceptance criteria",
       "",
-      "| # | Criterion | SMART |",
+      "| # | Criterion | Checks |",
       "|---:|---|---|",
       ...criteria.map((c, i) => `| ${i + 1} | ${cell(c.text)} | ${smartNote(validateSmart(c))} |`)
     );

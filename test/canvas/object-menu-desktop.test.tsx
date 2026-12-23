@@ -29,6 +29,12 @@ vi.mock("@/lib/utils/toast", () => ({
   toast: Object.assign(vi.fn(), { info: vi.fn(), error: vi.fn(), dismiss: vi.fn() }),
 }));
 vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
+// Opening Export ▸ starts fetching the image library (lib/whiteboard/export).
+const h = vi.hoisted(() => ({ preload: vi.fn() }));
+vi.mock("@/lib/whiteboard/export", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/whiteboard/export")>()),
+  preloadImageExport: h.preload,
+}));
 
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
@@ -124,18 +130,20 @@ describe("a right-click on an object", () => {
       "Copy",
       "Paste here",
       "Duplicate",
+      "Comment",
       "Copy style",
       "Paste style",
       "Arrange",
       "Lock",
       "Zoom to selection",
+      // Export ▸ comes with the page's exporter, which this board is given none of.
       // A sticky's or a card's, on its owner's board (send-to-canvas.test).
       "Send to…",
       "Delete",
     ]);
     expect(within(rows[3]).getByText("Ctrl+D")).toBeInTheDocument();
     expect(rows[3]).toHaveAttribute("aria-keyshortcuts", "Control+D");
-    expect(within(rows[8]).getByText("Shift+2")).toBeInTheDocument();
+    expect(within(rows[9]).getByText("Shift+2")).toBeInTheDocument();
   });
 
   it("runs the board's own handlers, Arrange's a level down", () => {
@@ -165,6 +173,19 @@ describe("a right-click on an object", () => {
     rightClick(objectEl("s1"), 120, 120);
     fireEvent.click(screen.getByRole("menuitem", { name: "Duplicate" }));
     expect(useWorkspaceStore.getState().whiteboardObjects).toHaveLength(4);
+  });
+
+  it("starts fetching the image library as Export opens, not before", () => {
+    h.preload.mockClear();
+    const onExport = vi.fn();
+    render(<WhiteboardCanvas boardId={BOARD} onExport={onExport} />);
+    rightClick(objectEl("s2"), 450, 350);
+    const menu = screen.getByRole("menu", { name: "Object actions" });
+    expect(h.preload).not.toHaveBeenCalled();
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Export" }));
+    expect(h.preload).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("menuitem", { name: "PDF document" }));
+    expect(onExport).toHaveBeenCalledWith("pdf", { kind: "objects", ids: ["s2"] });
   });
 
   it("keeps the browser's menu with Shift, and on the property bar", () => {
