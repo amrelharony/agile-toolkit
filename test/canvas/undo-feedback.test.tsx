@@ -280,7 +280,7 @@ describe("the undo note's words", () => {
     ).toBe("Nothing redone: teammates changed them");
   });
 
-  it("cuts a long name short, and says teammates where two names would take a third line (PR 17)", () => {
+  it("cuts a long name short, so two of them still fit a note's two lines (PR 17)", () => {
     const long = (id: string) =>
       ({ alex: "Alexandra Montgomery-Smith", kit: "Christopher", sam: "Sam", ana: "Ana" })[id] ??
       null;
@@ -308,8 +308,7 @@ describe("the undo note's words", () => {
         "undo",
         long
       )
-    ).toBe("Undone · 2 kept: teammates changed them");
-    // Two short names still fit: both said.
+    ).toBe("Undone · 2 kept: Alexandra… and Sam changed them");
     expect(
       undoStepText(
         step(

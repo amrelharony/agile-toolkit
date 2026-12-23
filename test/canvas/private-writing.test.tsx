@@ -1573,7 +1573,7 @@ describe("on the board", () => {
       fireEvent.click(start);
       expect(privateWritingOn(useBoardSessionStore.getState().session)).toBe(true);
       expect(slot()).toHaveTextContent("Writing · 1 hidden");
-      // Over the dock, clear of Amr's corner, its count never cut: its words
+      // Over the dock, its count never cut: its words
       // wrap as a note's do, its 44 px Reveal beside or under them.
       expect(slot()).toHaveClass(...STATUS_SLOT_COMPACT.split(" "));
       const [words, reveal] = Array.from(slot().children) as HTMLElement[];

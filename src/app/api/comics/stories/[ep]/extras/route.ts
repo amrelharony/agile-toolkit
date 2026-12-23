@@ -17,7 +17,7 @@
 
 import { checkExtras, pickableTool } from "@/lib/comics/extras";
 import { parseEp } from "@/lib/comics/entry";
-import { revalidateComics } from "@/lib/comics/revalidate";
+import { revalidateComicPage } from "@/lib/comics/revalidate";
 import { answer, ownerRoute, readJson, refuse } from "../../../_owner";
 
 export const dynamic = "force-dynamic";
@@ -65,6 +65,7 @@ export const PUT = ownerRoute<Params>(async ({ req, admin, params }) => {
   if (error) return refuse(503, "extras_unavailable");
   if (!data) return refuse(404, "not_found");
 
-  revalidateComics([ep]);
+  // Only the episode reads try_tool. Neither its listing nor updated_at changed.
+  revalidateComicPage(ep);
   return answer({ extras: toExtras(data) });
 });

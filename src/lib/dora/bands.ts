@@ -172,9 +172,12 @@ export function formatHours(hours: number): string {
   return `${round(hours / HOURS_PER_WEEK, 1)} weeks`;
 }
 
-/** A metric's value in words: "2.5 a week", "36 h", "12%", "4 h". */
+/** How a metric that wasn't measured reads, where its value would be. */
+export const NOT_MEASURED = "not measured";
+
+/** A metric's value in words: "2.5 a week", "36 h", "12%", "4 h", "not measured". */
 export function formatMetric(metric: DoraMetric, value: number | null | undefined): string {
-  if (typeof value !== "number" || !Number.isFinite(value)) return "—";
+  if (typeof value !== "number" || !Number.isFinite(value)) return NOT_MEASURED;
   if (metric === "deployFreqPerWeek") return `${round(value, 2)} a week`;
   if (metric === "changeFailRate") return `${round(value * 100, 1)}%`;
   return formatHours(value);

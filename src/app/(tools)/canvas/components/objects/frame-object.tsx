@@ -2,7 +2,7 @@
 
 /**
  * Frame object view. Extracted verbatim from object-renderer's `case "frame"` —
- * a dashed container with an editable label tab and, when selected, the
+ * an outlined container with an editable label tab and, when selected, the
  * speaker-notes affordance (wired via onMutate). The tab counts what the
  * frame holds ("Glad · 7", lib/frame-membership), and the frame lights up
  * while a drag is taking objects into it.
@@ -71,9 +71,10 @@ export function FrameObject({
         transform: `translate3d(${o.x}px, ${o.y}px, 0)${o.rotation ? ` rotate(${o.rotation}deg)` : ""}`,
         width: o.w,
         height: o.h,
-        border: "1px dashed #475569",
+        border: "1.5px solid var(--wb-frame, #7289a0)",
         borderRadius: 8,
-        background: o.fill ?? "transparent",
+        // A faint wash, so an empty frame reads as an area and not a box.
+        background: o.fill ?? "var(--wb-frame-wash, rgba(148, 163, 184, 0.05))",
         zIndex: o.z,
         pointerEvents: "auto",
         cursor: editing ? "text" : grabs && selected ? "move" : "default",
@@ -99,9 +100,9 @@ export function FrameObject({
           left: 6,
           fontSize: 14,
           fontWeight: 600,
-          color: "#cbd5e1",
+          color: "var(--wb-soft, #cbd5e1)",
           fontFamily: "ui-sans-serif, system-ui, sans-serif",
-          background: "#0b0f17",
+          background: "var(--wb-ground, #0b0f17)",
           padding: "2px 8px",
           borderRadius: 4,
           minWidth: 60,
@@ -120,7 +121,7 @@ export function FrameObject({
             onCommit={commitEdit}
             label="Frame name"
             background="transparent"
-            color="#e5e7eb"
+            color="var(--wb-ink, #e5e7eb)"
             fontSize={14}
             fontWeight={600}
             padding={0}

@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 
 // The page is a client component, so its metadata lives here.
 export const metadata: Metadata = {
-  title: "More tools",
+  title: "AI, product and engineering tools",
   description:
-    "Tools for neighbouring work — AI product management, security, reliability and strategy — kept off the main navigation. Open them here or show them everywhere.",
+    "Explore free tools for AI product design, software reliability, security and strategy. Pick a tool for your team or add it to the main Agile Toolkit menu.",
 };
 
 export default function MoreToolsLayout({ children }: { children: React.ReactNode }) {

@@ -64,6 +64,7 @@ import { BOOK_DIALOGUE } from "@/lib/comics/book-dialogue";
 import { BOOK_EPISODES } from "@/lib/comics/book-episodes";
 import { COVER_HEIGHT, COVER_WIDTH } from "@/lib/comics/images";
 import { INTRO_ATTR, INTRO_RUN_ATTR } from "@/lib/comics/intro";
+import { THEME_LABELS } from "@/lib/comics/themes";
 import { POSTER_ART } from "@/lib/comics/poster-panels.generated";
 import { EVENT_SCENES } from "@/components/agent/mascot/engine/scenes";
 import { useMascotStore } from "@/lib/agent/mascot/store";
@@ -914,6 +915,58 @@ describe("the story reader", () => {
     expect(screen.queryByText(/one anonymous count when you arrive/)).toBeNull();
   });
 
+  it("turns the weekly comic into a 3/7/5-minute discussion followed by an optional decision", async () => {
+    render(await ComicStoryPage(params(30)));
+    const exercise = within(screen.getByRole("region", { name: "15-minute team exercise" }));
+    expect(exercise.getByRole("heading")).toHaveAttribute("id", "team-exercise");
+    expect(exercise.getByText(STORY.title)).toBeTruthy();
+    expect(exercise.getAllByRole("term").map((node) => node.textContent)).toEqual([
+      "3 min",
+      "7 min",
+      "5 min",
+    ]);
+    expect(exercise.getByText(/new teammate/)).toBeTruthy();
+    expect(exercise.getByText("New ADR")).toBeTruthy();
+    expect(exercise.getByRole("link", { name: /comic licence/ })).toHaveAttribute(
+      "href",
+      "/comics/license"
+    );
+    expect(exercise.getByRole("link", { name: /Volume 2/ })).toHaveAttribute(
+      "href",
+      "https://amrelharony.com/books#team-exercise"
+    );
+    expect(exercise.getByRole("link", { name: /Decision Log/ })).toHaveAttribute(
+      "href",
+      "/decision-log"
+    );
+    expect(exercise.queryByRole("button")).toBeNull();
+  });
+
+  it("matches each theme with a separate question and example and never repeats the Decision Log link", async () => {
+    const questions = new Set();
+    const examples = new Set();
+    for (const code of Object.keys(THEME_LABELS)) {
+      h.story = { ...STORY, themes: ["unknown", code] };
+      const { container, unmount } = render(await ComicStoryPage(params(30)));
+      const exercise = within(screen.getByRole("region", { name: "15-minute team exercise" }));
+      questions.add(exercise.getAllByRole("definition")[1].textContent);
+      examples.add(exercise.getByText("Example decision").nextElementSibling?.textContent);
+      expect(container.querySelectorAll('a[href="/decision-log"]')).toHaveLength(1);
+      unmount();
+    }
+    expect(questions.size).toBe(Object.keys(THEME_LABELS).length);
+    expect(examples.size).toBe(questions.size);
+  });
+
+  it("keeps the weekly exercise off printed posters and unreleased stories", async () => {
+    h.story = null;
+    for (const ep of [12, 31]) {
+      const { unmount } = render(await ComicStoryPage(params(ep)));
+      expect(document.getElementById("team-exercise")).toBeNull();
+      unmount();
+    }
+  });
+
   it("puts a heart with the readers' count under the panels", async () => {
     h.totals = { ...h.totals, loves: 24 };
     render(await ComicStoryPage(params(30)));
@@ -994,6 +1047,13 @@ describe("the story reader", () => {
     const script = document.querySelector('script[type="application/ld+json"]');
     const data = JSON.parse(script!.innerHTML);
     expect(data["@type"]).toBe("ComicStory");
+    expect(data["@id"]).toBe("https://agile.amrelharony.com/comics?ep=30#story");
+    expect(data.isPartOf["@id"]).toBe("https://agile.amrelharony.com/comics#collection");
+    expect(screen.getByRole("link", { name: "Agile at Work, Volume 1" })).toHaveAttribute(
+      "href",
+      "/book"
+    );
+    expect(data.author["@id"]).toBe("https://amrelharony.com/#person");
     expect(data.url).toBe("https://agile.amrelharony.com/comics?ep=30");
     expect(data.image).toHaveLength(2);
     expect(data.image[0]).toMatchObject({
@@ -1004,6 +1064,17 @@ describe("the story reader", () => {
       copyrightNotice: "© Amr Elharony",
     });
     expect(script!.innerHTML).not.toContain("1536.webp");
+  });
+
+  it("keeps draft edit dates out of the public ComicStory metadata", async () => {
+    const releaseAt = "2026-12-20T07:00:00+00:00";
+    h.story = { ...STORY, releaseAt, updatedAt: "2026-11-10T20:02:19.512958+00:00" };
+    render(await ComicStoryPage(params(30)));
+    const script = document.querySelector('script[type="application/ld+json"]');
+    expect(JSON.parse(script!.innerHTML)).toMatchObject({
+      datePublished: releaseAt,
+      dateModified: releaseAt,
+    });
   });
 
   it("describes the story in structured data by its field note's first sentence", async () => {
@@ -1336,6 +1407,7 @@ describe("Seen this at work and Try this week", () => {
     h.story = { ...STORY, tryAction: null, squadQuestion: "", themes: [] };
     render(await ComicStoryPage(params(30)));
     expect(screen.queryByRole("region", { name: "Take it to your team" })).toBeNull();
+    expect(screen.getByText(/What would you have done differently/)).toBeTruthy();
   });
 
   describe("and Amr", () => {
@@ -1451,11 +1523,37 @@ describe("the gallery", () => {
     ];
   });
 
+  it("credits Amr and links only released weekly stories at their public addresses", async () => {
+    render(await ComicsPage());
+    const script = document.querySelector('script[type="application/ld+json"]');
+    const collection = JSON.parse(script!.textContent!);
+    const url = "https://agile.amrelharony.com/comics";
+    expect(collection).toMatchObject({
+      "@type": "CollectionPage",
+      "@id": `${url}#collection`,
+      url,
+      author: { "@id": "https://amrelharony.com/#person", name: "Amr Elharony" },
+      isPartOf: { "@id": "https://agile.amrelharony.com/#website" },
+    });
+    expect(collection.hasPart).toEqual(
+      h.summaries.map(({ ep, title }) => ({
+        "@type": "ComicStory",
+        "@id": `${url}?ep=${ep}#story`,
+        name: title,
+        url: `${url}?ep=${ep}`,
+      }))
+    );
+  });
+
   it("leads with this week's story and lists the rest newest first", async () => {
     render(await ComicsPage());
     expect(screen.getByRole("heading", { level: 2, name: "Newest story" })).toBeTruthy();
     expect(screen.getByRole("link", { name: /Read this story/ }).getAttribute("href")).toBe(
       "/comics?ep=30"
+    );
+    expect(screen.getByRole("link", { name: /15-minute team exercise/ })).toHaveAttribute(
+      "href",
+      "/comics?ep=30#team-exercise"
     );
     const weekly = screen.getByRole("region", { name: "Weekly stories" });
     const cards = within(weekly)
@@ -1637,6 +1735,10 @@ describe("the gallery", () => {
       expect(cardTitles()).toEqual(Array.from({ length: 24 }, (_, i) => `Story ${55 - i}`));
       const more = screen.getByRole("button", { name: "Show more stories" });
       expect(more).toHaveAccessibleDescription("5 more");
+      const links = document.querySelectorAll("details a[href^='/comics?ep=']");
+      expect(Array.from(links, (link) => link.getAttribute("href"))).toEqual(
+        [31, 30, 29, 28, 27].map((ep) => "/comics?ep=" + ep)
+      );
 
       fireEvent.click(more);
       const titles = cardTitles();

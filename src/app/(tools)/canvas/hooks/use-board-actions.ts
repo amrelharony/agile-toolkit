@@ -42,7 +42,7 @@ export interface BoardActions {
 
 /**
  * The board's own actions (Templates, Import, Share, Activity, Fit, Find)
- * and the panels they open. The action bar above the board and a compact
+ * and the panels they open. The bars over the board and a compact
  * board's Board menu (board-menu-sheet) both render this list, so a label,
  * a disabled rule or what a pick opens can't differ between the two.
  *

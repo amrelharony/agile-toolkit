@@ -36,7 +36,7 @@ import {
   hasExampleItems,
   isExampleId,
 } from "@/components/tool-frame/example-data";
-import { forecastBayesianHolt } from "@/lib/analytics/forecasting-bayesian";
+import { nextValue } from "@/lib/analytics/next-value";
 import { xmrLimits } from "@/lib/analytics/control-chart";
 import { cusum } from "@/lib/analytics/changepoint";
 import { mannKendall } from "@/lib/analytics/trend-test";
@@ -89,6 +89,7 @@ import {
   throughputChartText,
   throughputLastWeek,
   validateCard,
+  fullWeeks,
   weeklyThroughput,
   type CardDraft,
   type CardValues,
@@ -428,7 +429,9 @@ export function FlowBoard({
   const stats = useMemo(() => cycleStats(state.cards), [state.cards]);
   const throughput7 = useMemo(() => throughputLastWeek(state.cards, now), [state.cards, now]);
   const series = useMemo(() => weeklyThroughput(state.cards), [state.cards]);
-  const weekly = useMemo(() => series.map((p) => p.value), [series]);
+  // The full weeks before this one: what the forecast and the tests read.
+  const statWeeks = useMemo(() => fullWeeks(state.cards, now), [state.cards, now]);
+  const statCounts = useMemo(() => statWeeks.map((p) => p.value), [statWeeks]);
   const chartText = useMemo(() => throughputChartText(series), [series]);
   const verdict = flowVerdict(state.cards, state.wipLimits, stats);
   const violations = flowBreaches(state.cards, state.wipLimits);
@@ -512,7 +515,7 @@ export function FlowBoard({
         </SectionCard>
       )}
 
-      {series.length >= 2 && <FlowAdvanced series={series} weekly={weekly} />}
+      {series.length >= 2 && <FlowAdvanced series={statWeeks} weekly={statCounts} />}
 
       {violations.length > 0 && (
         <CalloutAlert tone="danger" className="mb-4">
@@ -900,10 +903,7 @@ function FlowAdvanced({
 }) {
   const weeks = weekly.length;
   const forecast = useMemo(
-    // The Bayesian variant widens its bands on short histories rather than
-    // drawing the over-confident ones plain Holt gives.
-    () =>
-      enoughData(weeks, "forecast") ? forecastBayesianHolt(weekly, 1, { priorWeight: 2 }) : [],
+    () => (enoughData(weeks, "forecast") ? nextValue(weekly) : null),
     [weekly, weeks]
   );
   const trend = useMemo(
@@ -939,7 +939,7 @@ function FlowAdvanced({
       }.`,
     };
   }, [series, weekly, weeks]);
-  const next = forecast[0];
+  const next = forecast;
 
   return (
     <AdvancedAnalysis className="mb-4">
@@ -947,8 +947,9 @@ function FlowAdvanced({
         <h4 className="mb-1 text-sm font-medium text-text">Next week</h4>
         {next ? (
           <p className="text-sm text-sub">
-            About {Math.max(0, Math.round(next.yHat))} cards (80% range{" "}
-            {Math.max(0, Math.round(next.lower80))}–{Math.max(0, Math.round(next.upper80))}).
+            About {Math.max(0, Math.round(next.value))} cards (80% range{" "}
+            {Math.max(0, Math.round(next.low80 ?? next.value))}–
+            {Math.max(0, Math.round(next.high80 ?? next.value))}).
           </p>
         ) : (
           <NotEnoughData have={weeks} need="forecast" unit={["week", "weeks"]} what="a forecast" />

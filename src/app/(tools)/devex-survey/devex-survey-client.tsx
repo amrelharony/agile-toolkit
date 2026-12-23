@@ -17,9 +17,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { Slider } from "@/components/ui/slider";
 import { Plus, Trash2, Activity, MessageSquare, Brain } from "lucide-react";
 import { generateDevexPrompts } from "@/lib/ai-prompts/devex-survey";
+import { devexChangeText, readDevexSurvey, type DevexDimension } from "@/lib/devex/rounds";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { DEVEX_ACTIONS } from "@/lib/history/event-actions";
-import { todayLocalISO } from "@/lib/utils/formatters";
+import { formatDate, todayLocalISO } from "@/lib/utils/formatters";
 import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace, DevexResponse } from "@/lib/stores/workspace-types";
@@ -130,35 +131,34 @@ export function DevexSurveyClient() {
     [state.responses]
   );
 
-  // Averages — guard against /0 when no responses exist.
-  const { avgFlow, avgFeedback, avgCognitive } = useMemo(() => {
-    if (sorted.length === 0) {
-      return { avgFlow: 0, avgFeedback: 0, avgCognitive: 0 };
-    }
-    const sumFlow = sorted.reduce((a, r) => a + r.flowState, 0);
-    const sumFeed = sorted.reduce((a, r) => a + r.feedbackLoops, 0);
-    const sumCog = sorted.reduce((a, r) => a + r.cognitiveLoad, 0);
-    return {
-      avgFlow: sumFlow / sorted.length,
-      avgFeedback: sumFeed / sorted.length,
-      avgCognitive: sumCog / sorted.length,
-    };
-  }, [sorted]);
+  // The latest round, not every answer ever given: see lib/devex/rounds.
+  const reading = useMemo(() => readDevexSurvey(state.responses), [state.responses]);
+  const latest = reading?.latest;
+  const avgFlow = latest?.averages.flowState ?? 0;
+  const avgFeedback = latest?.averages.feedbackLoops ?? 0;
+  const avgCognitive = latest?.averages.cognitiveLoad ?? 0;
+  const roundResponses = useMemo(
+    () => (latest ? sorted.filter((r) => r.date >= latest.from && r.date <= latest.to) : []),
+    [sorted, latest]
+  );
 
   // Distribution: per-dimension count at each score 1-5.
   // Out-of-range values are dropped (not clamped into the 1 / 5 buckets) so
   // a stray `flowState: 7` doesn't show up as an extra response with a 5.
   const distribution = useMemo(() => {
     const inRange = (n: number) => Number.isInteger(n) && n >= 1 && n <= 5;
-    const count = (pred: (r: (typeof sorted)[number]) => boolean): number =>
-      sorted.filter(pred).length;
+    const count = (pred: (r: DevexResponse) => boolean): number =>
+      roundResponses.filter(pred).length;
     return [1, 2, 3, 4, 5].map((score) => ({
       score: `${score}`,
       flow: count((r) => inRange(r.flowState) && r.flowState === score),
       feedback: count((r) => inRange(r.feedbackLoops) && r.feedbackLoops === score),
       cognitive: count((r) => inRange(r.cognitiveLoad) && r.cognitiveLoad === score),
     }));
-  }, [sorted]);
+  }, [roundResponses]);
+
+  const hint = (d: DevexDimension, sense: string) =>
+    reading?.previous ? devexChangeText(reading, d) : sense;
 
   const workspace = useWorkspaceStore(
     useShallow(
@@ -186,11 +186,12 @@ export function DevexSurveyClient() {
           avgFlow,
           avgFeedback,
           avgCognitive,
+          reading,
         },
         workspace
       ),
     }),
-    [sorted, avgFlow, avgFeedback, avgCognitive, workspace]
+    [sorted, avgFlow, avgFeedback, avgCognitive, reading, workspace]
   );
 
   return (
@@ -219,21 +220,30 @@ export function DevexSurveyClient() {
         />
       </ActionRow>
 
+      {latest && (
+        <p className="mb-3 text-sm text-sub" data-field="devex-round">
+          {latest.from === latest.to
+            ? `Latest round: ${formatDate(latest.to)}`
+            : `Latest round: ${formatDate(latest.from)} to ${formatDate(latest.to)}`}
+          , {latest.answers} {latest.answers === 1 ? "answer" : "answers"}.
+          {reading.rounds.length > 1 && ` ${reading.rounds.length} rounds so far.`}
+        </p>
+      )}
       <KpiGrid cols={3} gap="lg">
         <StatCard
           variant="compact"
           icon={Activity}
           label="Flow state (avg)"
-          value={sorted.length === 0 ? "—" : avgFlow.toFixed(2)}
-          hint={`${sorted.length} response(s) — higher is better`}
+          value={!latest ? "—" : avgFlow.toFixed(2)}
+          hint={hint("flowState", "Higher is better")}
           tone={avgFlow >= 4 ? "success" : avgFlow > 0 && avgFlow <= 2 ? "danger" : "default"}
         />
         <StatCard
           variant="compact"
           icon={MessageSquare}
           label="Feedback loops (avg)"
-          value={sorted.length === 0 ? "—" : avgFeedback.toFixed(2)}
-          hint="Higher is better"
+          value={!latest ? "—" : avgFeedback.toFixed(2)}
+          hint={hint("feedbackLoops", "Higher is better")}
           tone={
             avgFeedback >= 4
               ? "success"
@@ -246,8 +256,8 @@ export function DevexSurveyClient() {
           variant="compact"
           icon={Brain}
           label="Cognitive load (avg)"
-          value={sorted.length === 0 ? "—" : avgCognitive.toFixed(2)}
-          hint="Lower is better"
+          value={!latest ? "—" : avgCognitive.toFixed(2)}
+          hint={hint("cognitiveLoad", "Lower is better")}
           tone={
             avgCognitive > 0 && avgCognitive <= 2
               ? "success"
@@ -328,7 +338,7 @@ export function DevexSurveyClient() {
           </div>
         </SectionCard>
 
-        <ChartCard title="Score distribution" height={320}>
+        <ChartCard title="Score distribution, latest round" height={320}>
           <DevexScoreDistributionChart data={distribution} />
         </ChartCard>
       </div>

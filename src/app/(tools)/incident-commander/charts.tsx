@@ -1,7 +1,7 @@
 "use client";
 
 // Recharts lives here so the Incident Commander page loads it only when the
-// MTTR survival chart mounts. Import this module through next/dynamic.
+// recovery chart mounts. Import this module through next/dynamic.
 import {
   ResponsiveContainer,
   LineChart,
@@ -13,18 +13,25 @@ import {
 } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
 
-export interface MttrSurvivalPoint {
+export interface RecoveryPoint {
   t: number;
   survival: number;
 }
 
-export function MttrSurvivalChart({ data }: { data: MttrSurvivalPoint[] }) {
+export function RecoveryChart({ data }: { data: RecoveryPoint[] }) {
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <LineChart data={data} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+      <LineChart
+        data={data}
+        accessibilityLayer={false}
+        margin={{ top: 8, right: 16, left: 0, bottom: 14 }}
+      >
         <CartesianGrid stroke={chartTheme.gridColor} strokeDasharray="3 3" />
         <XAxis
           dataKey="t"
+          // To scale: as categories, 5 and 500 minutes took the same width.
+          type="number"
+          domain={[0, "dataMax"]}
           tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
           axisLine={{ stroke: chartTheme.gridColor }}
           label={{
@@ -32,7 +39,7 @@ export function MttrSurvivalChart({ data }: { data: MttrSurvivalPoint[] }) {
             fill: chartTheme.axisColor,
             fontSize: 10,
             position: "insideBottom",
-            offset: -2,
+            offset: -10,
           }}
         />
         <YAxis
@@ -43,7 +50,7 @@ export function MttrSurvivalChart({ data }: { data: MttrSurvivalPoint[] }) {
         />
         <Tooltip
           contentStyle={chartTheme.tooltipStyle}
-          formatter={(v) => [`${(Number(v) * 100).toFixed(1)}%`, "still open"]}
+          formatter={(v) => [`${(Number(v) * 100).toFixed(1)}%`, "not recovered yet"]}
           labelFormatter={(v) => `${v}m`}
         />
         <Line

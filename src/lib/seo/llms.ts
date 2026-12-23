@@ -7,7 +7,7 @@ import {
   type VisitorRoomKind,
 } from "@/lib/realtime/visitor-rooms";
 import { CORE_SCRUM_TOOLS } from "@/lib/seo/core-tools";
-import { PRIVACY_PATH, PRIVACY_TITLE } from "@/lib/site/owner";
+import { PRIVACY_PATH, PRIVACY_TITLE, SITE_OWNER } from "@/lib/site/owner";
 import { defaultToolCount, getShelfTools } from "@/lib/tools/catalog";
 
 /** Mirrors `metadataBase` in src/app/layout.tsx. */
@@ -87,9 +87,10 @@ export function llmsTxt(): string {
   return [
     "# Agile Toolkit",
     "",
-    "> Free tools for Scrum Masters and agile teams, by Amr El Harony: sprint planning, the Daily Scrum, retrospectives, estimation, delivery charts and team health. Each tool opens in the browser and works straight away.",
+    `> Free tools for Scrum Masters and agile teams, by ${SITE_OWNER.name}. Plan sprints, run the Daily Scrum and retrospectives, estimate work and review delivery charts and team health in your browser.`,
     "",
     `Site: ${SITE_URL}`,
+    `Creator: ${SITE_OWNER.name} (${SITE_OWNER.url}/)`,
     "",
     "## Limits",
     "",

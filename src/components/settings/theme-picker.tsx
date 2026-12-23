@@ -10,8 +10,8 @@ import {
 } from "@/lib/theme/theme";
 
 const OPTIONS: { value: ThemePreference; label: string; icon: typeof Sun }[] = [
-  { value: "light", label: "Comic", icon: Sun },
-  { value: "dark", label: "Night", icon: Moon },
+  { value: "light", label: "Light", icon: Sun },
+  { value: "dark", label: "Dark", icon: Moon },
   { value: "hc", label: "High contrast", icon: Contrast },
   { value: "system", label: "System", icon: Monitor },
 ];
@@ -26,9 +26,9 @@ export function ThemePicker() {
         Theme
       </h2>
       <p className="mt-1 max-w-xl text-sm text-sub">
-        Comic is warm paper and ink. Night is the same comic on dark paper. High contrast uses
-        black, white and yellow with solid borders, strong focus rings and plain lettering. System
-        picks Comic or Night from your device&apos;s light or dark setting.
+        Light and Dark carry across Amr’s sites. System follows your device and clears the shared
+        preference. High contrast uses black, white and yellow with strong focus rings and stays on
+        this toolkit.
       </p>
       <ToggleGroup
         className="mt-4"
@@ -48,7 +48,7 @@ export function ThemePicker() {
       />
       {preference === "system" && (
         <p className="mt-3 text-xs text-sub" aria-live="polite">
-          Currently {applied === "light" ? "Comic" : "Night"}, from your device.
+          Currently {applied === "light" ? "Light" : "Dark"}, from your device.
         </p>
       )}
     </section>

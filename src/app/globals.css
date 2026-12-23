@@ -1,7 +1,6 @@
 /**
  * Agile Toolkit — globals.css
- * The comic look: warm paper, fine ink outlines, restrained watercolour accents
- * sampled from the Agile at Work art. See design-system/DNA-SPEC.md.
+ * Amr Elharony editorial palette, with separate illustration and status colours.
  */
 
 @tailwind base;
@@ -11,7 +10,7 @@
 /* ═══════════════════════════════════════════════════════════════════════════════
    CSS CUSTOM PROPERTIES — Night comic (.dark, and the base every theme overrides)
    Ink-blue paper, chalk outlines, the same watercolours lifted so they read on
-   it. A visitor with nothing stored gets comic (.light, below); see lib/theme.
+   it. A first visit follows the device colour scheme.
    ═══════════════════════════════════════════════════════════════════════════════ */
 
 @layer base {
@@ -25,56 +24,50 @@
     /* Native controls (date pickers, scrollbars, select menus) match the paper. */
     color-scheme: dark;
     /* Design system tokens */
-    --bg: #13161e;
-    --bg2: #1b1f2a;
-    --bg2-rgb: 27, 31, 42;
-    --text: #f5efe4;
-    --sub: #bdb4a6;
-    --accent: #eda86a;
-    --accent2: #94b8e6;
-    --accent3: #d3a6cd;
-    --card: #1b1f2a;
-    --cardH: #232835;
+    --bg: #102329;
+    --bg2: #193037;
+    --bg2-rgb: 25, 48, 55;
+    --text: #f7f4eb;
+    --sub: #bbcdcc;
+    --accent: #80d7c6;
+    --accent2: #9dc3ef;
+    --accent3: #d9b0e0;
+    --card: #193037;
+    --cardH: #21393f;
     /* The outline: solid, like a pen line. `--rule` is the quieter line for
        table rows and chart grids, which would turn to bars in full ink. */
-    --border: #a39b8e;
-    --rule: #3a4050;
+    --border: #8ca9a9;
+    --rule: #344d50;
     /* Kept for the few things still reading them: a quiet wash, no longer a glow. */
-    --glow: rgba(237, 168, 106, 0.1);
-    --glowS: rgba(237, 168, 106, 0.2);
-    --surface: #1e2330;
-    --surface-deep: #0e1117;
-    --surface-hover: #272d3b;
+    --glow: rgba(128, 215, 198, 0.1);
+    --glowS: rgba(128, 215, 198, 0.2);
+    --surface: #162c34;
+    --surface-deep: #0a1b20;
+    --surface-hover: #233d45;
     --sidebar-w: 260px;
-    /* The header (components/layout/header): a 56 px row (3.5rem, so it follows
-       the reader's font size like the row's h-14 did) under the top safe area,
-       which is non-zero only when the page draws under the status bar. Amr's top
-       corner on phones hangs from it. */
-    --header-h: calc(3.5rem + env(safe-area-inset-top, 0px));
-
     /* Line weights. Tailwind's plain `border` reads --line-w (colour tokens can't
        set a width); panels, the framed things with a shadow, read --panel-w.
        1.5px is 1 device pixel on a 1× screen and 3 on a 2× phone. */
-    --line-w: 1.5px;
-    --panel-w: 2px;
-    /* A pen-drawn box is never quite square: four slightly different corners. */
-    --panel-radius: 9px 7px 10px 6px / 7px 10px 6px 9px;
+    --line-w: 1px;
+    --panel-w: 1px;
+    /* Soft corners for panels and cards. */
+    --panel-radius: 12px;
     /* A balloon on a page (EmptyState, the VIP intro) is rounder than a panel. A
        chat balloon (`.balloon[data-tail]`) keeps every corner at 12px or less,
        so a one-line reply is never a pill. A caption box is all but square. */
     --balloon-radius-page: 1.25rem 1.5rem 1.35rem 1.1rem / 1.35rem 1.1rem 1.5rem 1.25rem;
     --balloon-radius: 12px 10px 12px 9px / 10px 12px 9px 12px;
     --caption-radius: 4px 3px 4px 2px / 3px 4px 2px 4px;
-    /* Hard offset shadows: ink laid down, not light falling. Tailwind's shadow-*
+    /* Subtle elevation in the toolkit. Tailwind's shadow-*
        keys read these (tailwind.config.ts). */
-    --shadow-color: #05060a;
-    --shadow-1: 1px 1px 0 0 var(--shadow-color);
-    --shadow-2: 2px 2px 0 0 var(--shadow-color);
-    --shadow-3: 3px 3px 0 0 var(--shadow-color);
-    --shadow-4: 4px 4px 0 0 var(--shadow-color);
-    --shadow-6: 6px 6px 0 0 var(--shadow-color);
-    /* Hand lettering for headings; high contrast swaps it for the plain face. */
-    --font-display-face: var(--font-hand);
+    --shadow-color: 0 9 15;
+    --shadow-1: 0 1px 2px rgb(var(--shadow-color) / 0.025);
+    --shadow-2: 0 2px 6px rgb(var(--shadow-color) / 0.035);
+    --shadow-3: 0 3px 12px rgb(var(--shadow-color) / 0.045);
+    --shadow-4: 0 6px 19px rgb(var(--shadow-color) / 0.08);
+    --shadow-6: 0 14px 48px rgb(var(--shadow-color) / 0.14);
+    /* Small headings use the same typeface as controls. Page headings use Georgia. */
+    --font-display-face: var(--font-inter);
 
     /* shadcn/ui bridge — keeps all 24 shadcn components working */
     --background: var(--bg);
@@ -88,19 +81,19 @@
     --secondary-foreground: var(--text);
     --muted: var(--bg2);
     --muted-foreground: var(--sub);
-    --accent-bg: rgba(237, 168, 106, 0.1);
+    --accent-bg: rgba(128, 215, 198, 0.1);
     --accent-foreground: var(--text);
     /* Used both as a fill and as text on its own tint, so it's light enough for
        the text and takes dark words as a fill. */
-    --destructive: #f2939b;
-    --destructive-foreground: #13161e;
+    --destructive: #f6a3ac;
+    --destructive-foreground: #102329;
     /* Field and outline-button edges: ≥ 3:1 on bg, card and surface (WCAG 1.4.11). */
-    --input: #a39b8e;
+    --input: #8ca9a9;
     --ring: var(--accent);
-    --radius: 0.375rem;
+    --radius: 0.5625rem;
     /* Each keeps the hue its name promises (lib/roadmap/palette.ts). */
-    --chart-1: #8fb9ee;
-    --chart-2: #ec94d0;
+    --chart-1: #99bff4;
+    --chart-2: #ff8cdf;
     --chart-3: #a9c96a;
     --chart-4: #ecb45f;
     --chart-5: #c4a0f0;
@@ -111,12 +104,21 @@
        shades like amber-300, which drop to ~1.4:1 on paper. */
     --success: #86cf74;
     --warning: #e3c16e;
-    --danger: #f2939b;
-    --info: #8fb9ee;
+    --danger: #f6a3ac;
+    --info: #99bff4;
     /* The old neon accents, now watercolours (accent-green / -amber / -magenta). */
     --neon-green: #b4c96a;
     --neon-amber: #ecb45f;
-    --neon-magenta: #ec94b8;
+    --neon-magenta: #f6a5c4;
+  }
+
+  :root {
+    /* Not in the block above: a board's stage sets that again, and this follows
+       the page. The header (components/layout/header): a 56 px row (3.5rem, so it follows
+       the reader's font size like the row's h-14 did) under the top safe area,
+       which is non-zero only when the page draws under the status bar. Amr's top
+       corner on phones hangs from it. */
+    --header-h: calc(3.5rem + env(safe-area-inset-top, 0px));
   }
 
   * {
@@ -163,36 +165,38 @@
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════════
-   COMIC — the default. Warm off-white paper, dark ink, restrained washes sampled
+   LIGHT. Warm off-white paper, dark ink, restrained washes sampled
    from the Agile at Work panels: fox rust, lanyard blue, plum tie, moss, ochre.
    ═══════════════════════════════════════════════════════════════════════════════ */
 
 @layer base {
+  html[data-board-paper="light"]:not(.hc) .board-stage,
   .light,
   [data-theme="light"] {
     color-scheme: light;
-    --bg: #f7f1e6;
-    --bg2: #fffcf5;
-    --bg2-rgb: 255, 252, 245;
-    --text: #1d1a18;
-    --sub: #574e44;
-    --accent: #873a16;
+    --bg: #faf9f5;
+    --bg2: #ffffff;
+    --bg2-rgb: 255, 255, 255;
+    --text: #102f35;
+    --sub: #43575b;
+    --accent: #00594f;
+    --primary: #006b61;
     --accent2: #1c4f94;
     --accent3: #6a3560;
-    --card: #fffcf5;
-    --cardH: #fbf5e9;
-    --border: #2b2622;
-    --rule: #d8cfbf;
-    --input: #574e44;
-    --glow: rgba(135, 58, 22, 0.08);
-    --glowS: rgba(135, 58, 22, 0.16);
-    --surface: #fdf9f0;
-    --surface-deep: #f1eadd;
-    --surface-hover: #f3ecdf;
-    --shadow-color: #1d1a18;
+    --card: #ffffff;
+    --cardH: #f2f7f5;
+    --border: #657976;
+    --rule: #d8e0da;
+    --input: #6a8180;
+    --glow: rgba(0, 107, 97, 0.08);
+    --glowS: rgba(0, 107, 97, 0.16);
+    --surface: #f8fbfa;
+    --surface-deep: #ecf1ed;
+    --surface-hover: #edf5f1;
+    --shadow-color: 16 47 53;
     --destructive: #9c1c2e;
-    --destructive-foreground: #fffcf5;
-    --primary-foreground: #fffcf5;
+    --destructive-foreground: #ffffff;
+    --primary-foreground: #ffffff;
     --success: #1c5f3d;
     --warning: #6f510c;
     --danger: #9c1c2e;
@@ -200,7 +204,7 @@
     --neon-green: #4c5b20;
     --neon-amber: #784a10;
     --neon-magenta: #8a2a54;
-    --accent-bg: rgba(135, 58, 22, 0.08);
+    --accent-bg: rgba(0, 107, 97, 0.08);
     --chart-1: #1958b3;
     --chart-2: #b0306f;
     --chart-3: #2e7a3a;
@@ -645,13 +649,13 @@ html.dark body {
 @layer components {
   /**
    * .panel
-   * One comic panel: paper fill, ink outline, hand-drawn corners and a hard
-   * offset shadow. Card, ToolCard and the page headers use it. In the components
+   * An editorial card with a quiet divider. Controls and chat keep their
+   * stronger outline for contrast. Card, ToolCard and the page headers use it. In the components
    * layer, so a call site's `border-*`, `bg-*`, `rounded-*` or `shadow-*` wins.
    */
   .panel {
     background-color: var(--card);
-    border: var(--panel-w) solid var(--border);
+    border: var(--panel-w) solid var(--rule);
     border-radius: var(--panel-radius);
     box-shadow: var(--shadow-3);
   }
@@ -1807,7 +1811,7 @@ body:has(dialog[open]) [data-sonner-toaster] {
        the header's come in between 15% and 60%, laid over, not blended. */
     html[data-vt-frame="pair"]::view-transition-group(tool-frame) {
       box-sizing: border-box;
-      border: var(--panel-w) solid var(--border);
+      border: var(--panel-w) solid var(--rule);
       border-radius: var(--panel-radius);
       background-color: var(--card);
       box-shadow: var(--shadow-3);
@@ -1907,6 +1911,44 @@ body:has(dialog[open]) [data-sonner-toaster] {
 
   body {
     overscroll-behavior-y: none;
+  }
+
+  /* Rich text on the whiteboard (a sticky's, a text box's), typed in or
+     drawn. The reset takes every mark of a list, a heading or a quote away. */
+  .wb-rich :is(ul, ol) {
+    padding-left: 1.4em;
+    text-align: left;
+  }
+  .wb-rich ul {
+    list-style: disc;
+  }
+  .wb-rich ul ul {
+    list-style: circle;
+  }
+  .wb-rich ol {
+    list-style: decimal;
+  }
+  .wb-rich ol ol {
+    list-style: lower-alpha;
+  }
+  .wb-rich :is(h1, h2, h3) {
+    font-weight: 700;
+    line-height: 1.25;
+  }
+  .wb-rich h1 {
+    font-size: 1.6em;
+  }
+  .wb-rich h2 {
+    font-size: 1.3em;
+  }
+  .wb-rich blockquote {
+    border-left: 3px solid currentColor;
+    padding-left: 0.6em;
+    opacity: 0.85;
+  }
+  .wb-rich a {
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
   }
 }
 
@@ -2291,25 +2333,129 @@ html[data-presenting="true"] [data-chrome] {
   display: none !important;
 }
 
+/* A board that is the whole page (tool-page-wrapper's BOARD_PAGE_ATTR; the
+   canvas), from the first paint: the row of sites above it goes, and the
+   page keeps no room under it. Where :has() isn't known the board still
+   scrolls up under the header (use-board-fill-screen). */
+html:has([data-board-page]) [data-chrome="network"] {
+  display: none !important;
+}
+html:has([data-board-page]) #main-content {
+  padding-bottom: 0;
+}
+/* Its bottom-right bar, or a phone's dock, has a button to Amr
+   (canvas/components/ask-amr), so his figure doesn't stand over the board:
+   he comes with his chat. */
+html:has([data-board-page]) [data-amr-button]:not([aria-expanded="true"]),
+html:has([data-board-page]):not(:has([data-agent-sheet-root])) [data-amr-bubble-region] {
+  display: none;
+}
+/* On a phone, upright or on its side (COMPACT_BOARD_MEDIA, or forced), the
+   board has the whole screen: the site's header goes too, its menu button in
+   the board's own bar, and nothing keeps room for Amr (he sets his bands on
+   <html> itself, hence !important). */
+@media (max-width: 639px), (pointer: coarse) and (max-height: 540px) {
+  html:has([data-board-page]) {
+    --header-h: env(safe-area-inset-top, 0px);
+    --amr-band-top: 0px !important;
+    --amr-band-bottom: env(safe-area-inset-bottom, 0px) !important;
+  }
+  html:has([data-board-page]) [data-chrome="header"] {
+    display: none !important;
+  }
+}
+html[data-board-compact] {
+  --header-h: env(safe-area-inset-top, 0px);
+  --amr-band-top: 0px !important;
+  --amr-band-bottom: env(safe-area-inset-bottom, 0px) !important;
+}
+html[data-board-compact] [data-chrome="header"] {
+  display: none !important;
+}
+
+/* A light board (canvas/hooks/use-board-paper): the light theme's colours, set
+   with the theme above, and what the objects drawn on it take in place of
+   the dark ones written in them as `var(--wb-…, dark)`. On a dark page the
+   tokens made of other tokens hold the page's colours, so they're made again. */
+html[data-board-paper="light"]:not(.hc) .board-stage {
+  --background: var(--bg);
+  --foreground: var(--text);
+  --card-foreground: var(--text);
+  --popover: var(--bg2);
+  --popover-foreground: var(--text);
+  --secondary: var(--bg2);
+  --secondary-foreground: var(--text);
+  --muted: var(--bg2);
+  --muted-foreground: var(--sub);
+  --accent-foreground: var(--text);
+  --ring: var(--accent);
+  --shadow-1: 0 1px 2px rgb(var(--shadow-color) / 0.025);
+  --shadow-2: 0 2px 6px rgb(var(--shadow-color) / 0.035);
+  --shadow-3: 0 3px 12px rgb(var(--shadow-color) / 0.045);
+  --shadow-4: 0 6px 19px rgb(var(--shadow-color) / 0.08);
+  --shadow-6: 0 14px 48px rgb(var(--shadow-color) / 0.14);
+  --wb-ground: #ffffff;
+  --wb-card: #ffffff;
+  --wb-panel: #ffffff;
+  --wb-head: #e9eeed;
+  --wb-line: #7b8a90;
+  --wb-frame: #8d9ba0;
+  --wb-frame-wash: rgba(255, 255, 255, 0.55);
+  --wb-ink: #17242a;
+  --wb-soft: #52626a;
+  --wb-green: #166534;
+  --wb-red: #b91c1c;
+  --wb-amber: #854d0e;
+  --wb-violet: #6d28d9;
+  --wb-blue: #1d4ed8;
+}
+
+/* A board's frames presented (canvas/hooks/use-present-full-screen): the
+   board has the whole window, and Amr is out of the slides until they end.
+   With the mouse at rest its pointer goes, as the bar does. */
+html[data-board-presenting] {
+  font-size: 100%;
+}
+/* The stage's own dark theme says the header's height again. */
+html[data-board-presenting],
+html[data-board-presenting] .board-stage {
+  --header-h: 0px;
+}
+html[data-board-presenting]
+  :is([data-amr-button], [data-amr-bubble-region], [data-agent-sheet-root]) {
+  display: none !important;
+}
+html[data-board-presenting="idle"] [data-canvas-board],
+html[data-board-presenting="idle"] [data-canvas-board] * {
+  cursor: none !important;
+}
+
 /* A compact board is the whole page (canvas-client's BOARD_COMPACT_ATTR):
    on a landscape phone at md and wider the sidebar's rail would sit beside
    it, so it goes, and the page keeps the left safe area the rail held.
    Below md the sidebar is the header's drawer, left as it is. */
 @media (min-width: 768px) {
-  html[data-board-compact] [data-chrome="sidebar"] {
+  html[data-board-compact] [data-chrome="sidebar"]:not([data-drawer-open]) {
     display: none !important;
+  }
+  /* The board's own menu button opens it as the drawer it is below md. */
+  html[data-board-compact] [data-chrome="sidebar"][data-drawer-open] {
+    position: fixed;
+    top: 0;
+    left: 0;
+    height: 100%;
+  }
+  html[data-board-compact] [data-sidebar-scrim] {
+    display: block;
   }
   html[data-board-compact] #main-content {
     padding-left: env(safe-area-inset-left);
   }
 }
 
-/* It holds the page still (use-board-fill-screen), and its dock and pill
-   stand in Amr's bottom band, clear of him only sideways (amr-reserve). The
-   page's room for him above (Amr's space on phones) would make the browser
-   scroll the locked page to bring a focused dock slot or the pill out of
-   that band, as focus comes back from a popover or a sheet: the board
-   would slide under the header. Nothing on it needs that room. */
+/* It holds the page still (use-board-fill-screen): room kept for a focused
+   control elsewhere would make the browser scroll the locked page to bring a
+   dock slot out of it, sliding the board up. Nothing on it needs that room. */
 html[data-board-compact] {
   scroll-padding: 0;
 }

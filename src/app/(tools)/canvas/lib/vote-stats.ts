@@ -42,13 +42,14 @@ export function newRoundPatch(
 }
 
 /**
- * Options typed as a comma list ("0, ½, 1, 2, 3, 5, 8"): trimmed, blanks
- * and repeats dropped, each cut to the validator's length, at most
- * VOTE_OPTIONS_MAX. Empty when nothing's left.
+ * Options typed as a comma list ("0, ½, 1, 2, 3, 5, 8"), or one a line
+ * (`by` "line": a pick-one's, whose options can have commas in them):
+ * trimmed, blanks and repeats dropped, each cut to the validator's length,
+ * at most VOTE_OPTIONS_MAX. Empty when nothing's left.
  */
-export function parseVoteOptions(text: string): string[] {
+export function parseVoteOptions(text: string, by: "comma" | "line" = "comma"): string[] {
   const out: string[] = [];
-  for (const raw of text.split(",")) {
+  for (const raw of text.split(by === "line" ? /\r\n|\n|\r/ : ",")) {
     const opt = raw.trim().slice(0, VOTE_OPTION_MAX_LEN);
     if (!opt || out.includes(opt)) continue;
     out.push(opt);

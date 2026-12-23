@@ -161,6 +161,11 @@ describe("Accessibility Audit Tracker remove", () => {
       "Status for Header, WCAG 1.4.3: Grey nav links on white",
       "Status for Header, WCAG 1.4.3: Search placeholder is too faint to see…",
     ]);
+    expect(labels(screen.getAllByRole("button", { name: /^Edit / }))).toEqual([
+      "Edit Footer, WCAG 1.1.1",
+      "Edit Header, WCAG 1.4.3: Grey nav links on white",
+      "Edit Header, WCAG 1.4.3: Search placeholder is too faint to see…",
+    ]);
 
     // Each Remove deletes its own issue, and its Undo toast names that one.
     fireEvent.click(

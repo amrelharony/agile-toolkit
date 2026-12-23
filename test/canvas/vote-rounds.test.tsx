@@ -350,7 +350,9 @@ describe("the desktop bar (1440 x 900)", () => {
   });
 
   it("a preset or a comma list starts the next round with no votes", async () => {
-    const v = votingFixture({ id: "v", options: FIB, round: 1, votes: { a: "3" } });
+    // Its default size, which holds either scale: only the options change.
+    const box = { w: 280, h: 180 };
+    const v = votingFixture({ id: "v", options: FIB, round: 1, votes: { a: "3" }, ...box });
     const onPatch = renderBar([v]);
     fireEvent.click(within(bar()).getByRole("button", { name: "Voting scale: Fib" }));
     const pop = await screen.findByTestId("voting-scale-popover");
@@ -456,7 +458,7 @@ describe("on the board", () => {
       <BoardPortalHost>
         <WhiteboardCanvas boardId={BOARD} />
         {/* A compact board's bottom row, as the canvas page mounts it. */}
-        <BoardBottomRow side="right">
+        <BoardBottomRow>
           <BottomRowBar role="editor" />
         </BoardBottomRow>
       </BoardPortalHost>
@@ -576,7 +578,7 @@ describe("on the board", () => {
       }
     });
 
-    it("the Style sheet has the round and the scale as titled rows, 44 px, beside Amr", () => {
+    it("the Style sheet has the round and the scale as titled rows, 44 px", () => {
       setBoard([vote], ["v"]);
       renderBoard();
       act(() => useBoardChromeStore.getState().openSheet("style"));

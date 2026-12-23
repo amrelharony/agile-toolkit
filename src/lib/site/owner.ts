@@ -11,9 +11,26 @@ const SITE_URL = "https://agile.amrelharony.com";
 
 /** The site's owner, as the sidebar and the site's metadata name the owner. */
 export const SITE_OWNER = {
-  name: "Amr El Harony",
+  name: "Amr Elharony",
   url: "https://amrelharony.com",
 } as const;
+
+/** Use the portfolio's public identity for the toolkit, book and comic credits. */
+export const SITE_PERSON = {
+  "@type": "Person",
+  "@id": `${SITE_OWNER.url}/#person`,
+  name: SITE_OWNER.name,
+  url: `${SITE_OWNER.url}/`,
+} as const;
+
+export const AGILE_SERIES_URL = `${SITE_OWNER.url}/books#agile-at-work`;
+export const AGILE_VOLUME_TWO_URL = `${SITE_OWNER.url}/books#agile-volume-2`;
+export const TEAM_EXERCISE_URL = `${SITE_OWNER.url}/books#team-exercise`;
+export const ARABIC_PROFILE_URL = `${SITE_OWNER.url}/ar`;
+export const COMMUNITY_URL = "https://fintechbilinguals.amrelharony.com/";
+export const PODCAST_URL = `${COMMUNITY_URL}#podcast`;
+export const SPEAKING_URL = `${SITE_OWNER.url}/speaking#sessions`;
+export const BANKING_BOOKS_URL = "https://bilingualexecutive.amrelharony.com/";
 
 /**
  * The one public contact address: privacy questions, removal requests,

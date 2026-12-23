@@ -4,7 +4,7 @@ import { AlertDialog } from "@/components/ui/alert-dialog";
 import { useBoardPortal } from "./board-portal-host";
 
 /**
- * "Delete this board?", on every screen size. The board toolbar's old
+ * "Delete this board?", on every screen size. The old board toolbar's
  * press-twice trash armed on the first press and deleted on a second
  * within 3 s, with only a tint and a hidden status to say so: a phone's
  * double tap deleted a board outright. Now the delete waits for an

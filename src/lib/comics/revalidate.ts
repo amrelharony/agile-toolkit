@@ -12,5 +12,10 @@ export function revalidateComics(eps: readonly number[]): void {
   revalidatePath(FLASHCARDS_ROUTE);
   revalidatePath("/comics/feed.xml");
   revalidatePath("/comics/sitemap.xml");
-  for (const ep of eps) revalidatePath(`/comics/ep/${ep}`);
+  for (const ep of Array.from(new Set(eps))) revalidateComicPage(ep);
+}
+
+/** A change confined to the episode, such as its recommended tool. */
+export function revalidateComicPage(ep: number): void {
+  revalidatePath(`/comics/ep/${ep}`);
 }
