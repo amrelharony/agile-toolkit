@@ -59,3 +59,22 @@ export function washEdgePath(shape: WashShape): string {
     0.14
   );
 }
+
+/**
+ * The second, smaller pass of the brush: a glaze over part of the wash, off its
+ * centre, where the pigment lies twice as thick.
+ */
+export function glazePath(shape: WashShape): string {
+  const rand = mulberry32(shape.seed + 7);
+  const angle = rand() * Math.PI * 2;
+  return washPath(
+    {
+      cx: shape.cx + Math.cos(angle) * shape.rx * 0.2,
+      cy: shape.cy + Math.sin(angle) * shape.ry * 0.16,
+      rx: shape.rx * 0.7,
+      ry: shape.ry * 0.66,
+      seed: shape.seed + 2,
+    },
+    0.22
+  );
+}

@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import dynamic from "next/dynamic";
 import { Atom, Plus, Trash2 } from "lucide-react";
+import { ChartSketch } from "@/components/charts/chart-sketch";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -25,9 +26,7 @@ import { isMetric, metricProblem } from "@/lib/metrics/validate";
 // chart's fixed-height box while it does.
 const StaceyScatterChart = dynamic(() => import("./charts").then((m) => m.StaceyScatterChart), {
   ssr: false,
-  loading: () => (
-    <div className="h-full w-full animate-pulse rounded-lg bg-muted/30" aria-hidden="true" />
-  ),
+  loading: () => <ChartSketch />,
 });
 
 /**

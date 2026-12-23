@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { ChartSketch } from "@/components/charts/chart-sketch";
 import Link from "@/components/motion/transition-link";
 import { AlertTriangle, BookCheck, Scale } from "lucide-react";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
@@ -25,9 +26,7 @@ import { totalsChartText } from "./markdown";
 // Recharts loads with the chart, not the page; the box keeps the space meanwhile.
 const WeightedScoreChart = dynamic(() => import("./charts").then((m) => m.WeightedScoreChart), {
   ssr: false,
-  loading: () => (
-    <div className="h-full w-full animate-pulse rounded-lg bg-muted/30" aria-hidden="true" />
-  ),
+  loading: () => <ChartSketch />,
 });
 
 const ROUTES = ["decision"] as const;

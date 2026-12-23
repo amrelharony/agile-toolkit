@@ -10,6 +10,7 @@ const art: InkDrawing = {
     {
       d: "M14.4 86.4Q14.8 60.4 34 60Q53.2 60.4 53.6 86.4",
       fill: "paper",
+      cut: true,
       fillD: "M14.4 86.4Q14.8 60.4 34 60Q53.2 60.4 53.6 86.4Z",
     },
     { d: ring(34, 40, 9.4), fill: "paper", fillD: disc(34, 40, 9.4) },

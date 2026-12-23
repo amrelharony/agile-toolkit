@@ -4,6 +4,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useShallow } from "zustand/react/shallow";
 import { AlertOctagon, Plus, Trash2, CheckCircle2, Beaker, RotateCcw } from "lucide-react";
+import { ChartSketch } from "@/components/charts/chart-sketch";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -44,9 +45,7 @@ const AiRunPanel = dynamic(() => import("@/components/shared/ai-run-panel"), {
 
 // Recharts loads with each chart, not the page. The fixed-height boxes
 // around them reserve the space while the chunk loads.
-const chartPlaceholder = () => (
-  <div className="h-full w-full animate-pulse rounded-lg bg-muted/30" aria-hidden="true" />
-);
+const chartPlaceholder = () => <ChartSketch />;
 const SeverityCountsChart = dynamic(() => import("./charts").then((m) => m.SeverityCountsChart), {
   ssr: false,
   loading: chartPlaceholder,

@@ -13,6 +13,7 @@ import {
   Tooltip,
 } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 
 /** A point of a sprint's shape as Recharts hands it over: where, and the score (null = not scored). */
 interface RadarVertex {
@@ -66,6 +67,7 @@ interface SprintRadarChartProps {
 }
 
 export function SprintRadarChart({ data, series, width, height }: SprintRadarChartProps) {
+  const chartMotion = useChartMotion();
   return (
     <RadarChart
       width={width}
@@ -90,6 +92,7 @@ export function SprintRadarChart({ data, series, width, height }: SprintRadarCha
       />
       {series.map((sp) => (
         <Radar
+          {...chartMotion}
           key={sp.id}
           name={sp.name}
           dataKey={sp.id}

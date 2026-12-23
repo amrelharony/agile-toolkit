@@ -348,7 +348,8 @@ describe("where the grain may be", () => {
       }
     }
     expect(Array.from(holders).sort()).toEqual(["src/app/globals.css", ...ALLOWED].sort());
-  });
+    // Reads every source file (34 MB), which takes most of the default 5 s even alone.
+  }, 15_000);
 });
 
 describe("contrast on the worst pixel", () => {

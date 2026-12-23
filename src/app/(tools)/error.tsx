@@ -36,7 +36,12 @@ export default function ToolError({
     <div className="container-tool py-12 sm:py-16" role="alert">
       <div className="max-w-xl">
         {/* A knocked-over ink bottle: something spilled, nothing's lost. */}
-        <InkArt drawing={ERROR_SCENE} pace={1300} className="mb-6 aspect-[16/10] w-full max-w-xs" />
+        <InkArt
+          drawing={ERROR_SCENE}
+          rich
+          pace={1300}
+          className="mb-6 aspect-[16/10] w-full max-w-xs"
+        />
         <h1 className="font-display text-fluid-h3 font-bold text-text">This tool hit a problem</h1>
         <p className="mt-3 text-fluid-body text-sub">
           Your work is still saved in this browser. Try loading the tool again; if it keeps

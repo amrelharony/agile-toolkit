@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { Activity, AlertTriangle, Archive, Clock, Plus, ToggleLeft } from "lucide-react";
+import { ChartSketch } from "@/components/charts/chart-sketch";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ActionRow } from "@/components/shared/action-row";
@@ -71,9 +72,7 @@ import { flagVerdict } from "./verdict";
 
 // Recharts loads with each chart, not the page. The fixed-height boxes
 // around them reserve the space while the chunk loads.
-const chartPlaceholder = () => (
-  <div className="h-full w-full animate-pulse rounded-lg bg-muted/30" aria-hidden="true" />
-);
+const chartPlaceholder = () => <ChartSketch />;
 const FlagSurvivalChart = dynamic(() => import("./charts").then((m) => m.FlagSurvivalChart), {
   ssr: false,
   loading: chartPlaceholder,

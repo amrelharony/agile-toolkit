@@ -15,12 +15,14 @@ import {
   YAxis,
 } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 import type { AdherenceControl, AdherencePoint } from "./adherence";
 
 const axis = { fill: chartTheme.axisColor, fontSize: 12 };
 
 /** Each sprint's done stories meeting the DoD, as a %, oldest first. */
 export function DodAdherenceChart({ data }: { data: AdherencePoint[] }) {
+  const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height={200}>
       {/* ChartFigure hides the plot behind its summary and table, so the SVG
@@ -46,7 +48,13 @@ export function DodAdherenceChart({ data }: { data: AdherencePoint[] }) {
             return [p ? `${v}% (${p.meeting} of ${p.done})` : `${v}%`, "Meeting the DoD"];
           }}
         />
-        <Bar dataKey="pct" name="Meeting the DoD" fill={chartTheme.colors.cyan} maxBarSize={48} />
+        <Bar
+          {...chartMotion}
+          dataKey="pct"
+          name="Meeting the DoD"
+          fill={chartTheme.colors.cyan}
+          maxBarSize={48}
+        />
       </BarChart>
     </ResponsiveContainer>
   );

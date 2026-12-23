@@ -5,6 +5,7 @@ import { jsonLdScript, SITE_URL } from "@/lib/comics/rights";
 import { CORE_SCRUM_TOOLS } from "@/lib/seo/core-tools";
 import { getToolById } from "@/lib/constants/tools";
 import { SITE_PERSON } from "@/lib/site/owner";
+import { HOME_HERO } from "@/lib/ink/drawings/scenes/home-hero";
 import { SECTION_ART } from "@/lib/ink/drawings/sections";
 import type { StorySummary } from "@/lib/comics/types";
 
@@ -25,7 +26,7 @@ async function latestStory(): Promise<StorySummary | null> {
 }
 
 /**
- * The section drawings go down as props, so they reach the browser in the page's
+ * The drawings go down as props, so they reach the browser in the page's
  * data and its HTML rather than in home's JavaScript.
  */
 export default async function Home() {
@@ -81,6 +82,7 @@ export default async function Home() {
       />
       <HomePage
         comicBanner={<ComicBanner latest={await latestStory()} />}
+        hero={HOME_HERO}
         sectionArt={SECTION_ART}
       />
     </>

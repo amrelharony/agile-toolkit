@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
 import { render } from "@testing-library/react";
 import { PickerWheel } from "@/components/picker/picker-wheel";
 
@@ -29,5 +30,32 @@ describe("the Picker wheel's names", () => {
       expect(angles).toHaveLength(7);
       for (const a of angles) expect(Math.abs(a), `rotation ${rotation}`).toBeLessThanOrEqual(90);
     }
+  });
+});
+
+describe("the Picker wheel's slices", () => {
+  it("make the winner the strongest, in the text tones names stay readable on", () => {
+    // From the markup: jsdom's style object doesn't know SVG's `fill`.
+    const html = renderToStaticMarkup(
+      <PickerWheel
+        names={["Ana", "Ben", "Cleo"]}
+        weights={[1, 1, 1]}
+        rotation={0}
+        spinning={false}
+        winner={1}
+        out={[2]}
+        label="Wheel with 3 names"
+      />
+    );
+    const slices = Array.from(
+      html.matchAll(/class="ink-fill [^"]*" style="fill:var\(--([\w-]+)\);opacity:([\d.]+)"/g)
+    );
+    expect(slices).toHaveLength(3);
+    const [plain, won, out] = slices.map((m) => Number(m[2]));
+    expect(won).toBeGreaterThan(plain);
+    expect(plain).toBeGreaterThan(out);
+    // Names are written over them, so no slice may get near a solid colour.
+    expect(won).toBeLessThan(0.5);
+    for (const [, token] of slices) expect(token).not.toMatch(/^pigment/);
   });
 });

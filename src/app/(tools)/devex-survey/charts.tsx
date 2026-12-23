@@ -4,6 +4,7 @@
 // mounts. Import this module through next/dynamic, never statically.
 import { BarChart, Bar, CartesianGrid, XAxis, YAxis, Tooltip, Legend } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 
 export interface DevexDistributionRow {
   score: string;
@@ -22,6 +23,7 @@ export function DevexScoreDistributionChart({
   width?: number;
   height?: number;
 }) {
+  const chartMotion = useChartMotion();
   return (
     <BarChart
       width={width}
@@ -34,9 +36,9 @@ export function DevexScoreDistributionChart({
       <YAxis allowDecimals={false} tick={{ fill: chartTheme.axisColor, fontSize: 11 }} />
       <Tooltip contentStyle={chartTheme.tooltipStyle} />
       <Legend wrapperStyle={chartTheme.legendStyle} />
-      <Bar dataKey="flow" name="Flow" fill={chartTheme.colors.cyan} />
-      <Bar dataKey="feedback" name="Feedback" fill={chartTheme.colors.green} />
-      <Bar dataKey="cognitive" name="Cog. load" fill={chartTheme.colors.amber} />
+      <Bar {...chartMotion} dataKey="flow" name="Flow" fill={chartTheme.colors.cyan} />
+      <Bar {...chartMotion} dataKey="feedback" name="Feedback" fill={chartTheme.colors.green} />
+      <Bar {...chartMotion} dataKey="cognitive" name="Cog. load" fill={chartTheme.colors.amber} />
     </BarChart>
   );
 }

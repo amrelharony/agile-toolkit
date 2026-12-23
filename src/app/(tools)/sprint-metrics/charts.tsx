@@ -16,6 +16,7 @@ import {
   YAxis,
 } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 import type { SayDoGrade } from "@/lib/sprints/metrics";
 import type { ChurnPoint, SayDoPoint } from "./view";
 
@@ -40,6 +41,7 @@ const axis = {
 
 /** Say/do % by sprint, with the 90–110% "met" band behind the bars. */
 export function SayDoChart({ data }: { data: SayDoPoint[] }) {
+  const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height={240}>
       {/* ChartFigure hides the plot behind its summary and table. */}
@@ -63,7 +65,7 @@ export function SayDoChart({ data }: { data: SayDoPoint[] }) {
           cursor={{ fill: chartTheme.gridColor }}
           formatter={(value) => (value == null ? "No commitment" : `${value}%`)}
         />
-        <Bar dataKey="pct" name="Say/do" radius={[4, 4, 0, 0]} maxBarSize={48}>
+        <Bar {...chartMotion} dataKey="pct" name="Say/do" radius={[4, 4, 0, 0]} maxBarSize={48}>
           {data.map((p, i) => (
             <Cell key={i} fill={p.grade ? GRADE_FILL[p.grade] : colors.cyan} />
           ))}
@@ -75,6 +77,7 @@ export function SayDoChart({ data }: { data: SayDoPoint[] }) {
 
 /** Carried-over points, and the scope that joined (up) or left (down) after day 0. */
 export function ChurnChart({ data }: { data: ChurnPoint[] }) {
+  const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height={240}>
       <BarChart
@@ -98,8 +101,15 @@ export function ChurnChart({ data }: { data: ChurnPoint[] }) {
           formatter={(value) => (typeof value === "number" ? Math.abs(value) : value)}
         />
         <Legend wrapperStyle={{ paddingTop: "8px", ...chartTheme.legendStyle }} />
-        <Bar dataKey="carried" name="Carried over" fill={colors.amber} maxBarSize={32} />
         <Bar
+          {...chartMotion}
+          dataKey="carried"
+          name="Carried over"
+          fill={colors.amber}
+          maxBarSize={32}
+        />
+        <Bar
+          {...chartMotion}
           dataKey="added"
           name="Scope added"
           stackId="scope"
@@ -107,6 +117,7 @@ export function ChurnChart({ data }: { data: ChurnPoint[] }) {
           maxBarSize={32}
         />
         <Bar
+          {...chartMotion}
           dataKey="removed"
           name="Scope removed"
           stackId="scope"

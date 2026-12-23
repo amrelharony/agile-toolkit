@@ -110,6 +110,24 @@
     --neon-green: #b4c96a;
     --neon-amber: #ecb45f;
     --neon-magenta: #f6a5c4;
+
+    /* Pigments: what a rich drawing is painted with (components/ink, InkArt
+       `rich`). The tokens above are chosen to be read as words, so as paint they
+       turn to mud. These carry no words and never colour data or controls. */
+    --pigment-accent: #35a894;
+    --pigment-accent2: #5f97dc;
+    --pigment-accent3: #b985c4;
+    --pigment-success: #74b96b;
+    --pigment-warning: #f0b43c;
+    --pigment-danger: #e56f70;
+    --pigment-info: #6fb4dd;
+    --pigment-moss: #a9bd55;
+    --pigment-wood: #cf9150;
+    --pigment-plum: #e08bab;
+    /* The flat shadow under a rich drawing's paper. Here, not by page theme:
+       a board keeps its own colours whatever the page wears. */
+    --ink-shade: var(--surface-deep);
+    --ink-shade-opacity: 0.6;
   }
 
   :root {
@@ -192,6 +210,8 @@
     --glowS: rgba(0, 107, 97, 0.16);
     --surface: #f8fbfa;
     --surface-deep: #ecf1ed;
+    --ink-shade: var(--text);
+    --ink-shade-opacity: 0.09;
     --surface-hover: #edf5f1;
     --shadow-color: 16 47 53;
     --destructive: #9c1c2e;
@@ -1133,6 +1153,111 @@ html[data-presenting="true"] {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════════
+   CHARTS: one skin for every Recharts chart, whichever tool draws it. Each has its
+   own props, so only what frames the data is styled here: rules, axes, the value
+   box and what answers the pointer. A mark's place, size and colour stay the
+   chart's own, and so does any dash: planned, forecast, a threshold, last time.
+   ═══════════════════════════════════════════════════════════════════════════════ */
+
+.recharts-cartesian-grid line {
+  stroke: var(--rule);
+  stroke-dasharray: 0.5 5;
+  stroke-linecap: round;
+  stroke-width: 1.4;
+}
+.recharts-cartesian-axis-line {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+.recharts-cartesian-axis-tick-line {
+  stroke: var(--rule);
+}
+.recharts-cartesian-axis-tick-value,
+.recharts-polar-angle-axis-tick-value {
+  font-variant-numeric: tabular-nums;
+}
+.recharts-polar-grid :is(path, circle, line) {
+  stroke: var(--rule);
+}
+.recharts-line-curve,
+.recharts-area-curve,
+.recharts-radar-polygon path {
+  stroke-linejoin: round;
+}
+
+/* What the pointer is on: under a mouse a mark takes an ink outline (a finger
+   would leave it lit after the tap), and a point grows in. The band behind them
+   is a wash with an edge, not Recharts' grey slab: the arrow keys move it too,
+   and the edge is all that shows it in high contrast. */
+.recharts-bar-rectangle path,
+.recharts-pie-sector path,
+.recharts-scatter-symbol path {
+  transition:
+    stroke-width var(--dur-press) var(--ease-calm),
+    fill-opacity var(--dur-press) var(--ease-calm);
+}
+@media (hover: hover) and (pointer: fine) {
+  .recharts-bar-rectangle:hover path,
+  .recharts-pie-sector:hover path,
+  .recharts-scatter-symbol:hover path {
+    stroke: var(--text);
+    stroke-width: 1.75;
+  }
+}
+.recharts-rectangle.recharts-tooltip-cursor {
+  fill: var(--accent-bg);
+  stroke: var(--border);
+}
+.recharts-curve.recharts-tooltip-cursor {
+  stroke: var(--sub);
+  stroke-dasharray: 2 4;
+  stroke-linecap: round;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .recharts-active-dot circle {
+    transform-box: fill-box;
+    transform-origin: 50% 50%;
+    animation: chart-dot-in var(--dur-settle) var(--ease-pop);
+  }
+  /* Recharts keeps its own box mounted and only shows it: start on showing. */
+  .recharts-tooltip-wrapper[style*="visibility: visible"] > * {
+    animation: chart-tip-in var(--dur-surface-in) var(--ease-settle);
+  }
+}
+@keyframes chart-dot-in {
+  from {
+    scale: 0.3;
+  }
+}
+@keyframes chart-tip-in {
+  from {
+    translate: 0 6px;
+  }
+}
+
+/* The value box is paper lifted off the chart, in the page's own type, whether
+   it is Recharts' own or a tool's (both set their look inline). */
+.recharts-tooltip-wrapper > * {
+  border-radius: 10px !important;
+  box-shadow: var(--shadow-4);
+}
+.recharts-default-tooltip {
+  padding: 0.6rem 0.8rem !important;
+}
+.recharts-tooltip-label {
+  font-weight: 600;
+}
+.recharts-tooltip-item {
+  font-variant-numeric: tabular-nums;
+}
+/* Bars coloured one by one give their series no colour, and Recharts then
+   writes the figure in black: unreadable on the dark and black themes. */
+.recharts-tooltip-item[style*="color: rgb(0, 0, 0)"] {
+  color: var(--text) !important;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════════
    PAGE SETTLE — page content that enters on its own: translate only, 12px at most
    ═══════════════════════════════════════════════════════════════════════════════ */
 
@@ -1186,11 +1311,11 @@ html[data-presenting="true"] {
   }
   .ink-fill {
     stroke: none;
-    opacity: 0.22;
+    opacity: 0.6;
   }
   .ink-wash {
     stroke: none;
-    opacity: 0.15;
+    opacity: 0.2;
   }
   .ink-wash-edge {
     fill: none;
@@ -1198,10 +1323,26 @@ html[data-presenting="true"] {
     opacity: 0.28;
   }
   .dark .ink-fill {
-    opacity: 0.26;
+    opacity: 0.55;
   }
   .dark .ink-wash {
-    opacity: 0.18;
+    opacity: 0.15;
+  }
+  /* A rich drawing (InkArt `rich`): a second glaze set a little off the first
+     coat, and a flat shadow under each sheet of paper not marked `cut`. */
+  .ink-glaze {
+    stroke: none;
+    opacity: 0.3;
+  }
+  .ink-shade {
+    fill: var(--ink-shade);
+    stroke: none;
+    opacity: var(--ink-shade-opacity);
+  }
+  .ink-glaze,
+  .ink-shade {
+    animation: ink-fade 480ms ease-out both;
+    animation-delay: calc(var(--ink-delay, 0ms) * var(--mood-duration-scalar, 1));
   }
   .ink-bleed {
     filter: url(#ink-bleed);
@@ -1211,6 +1352,8 @@ html[data-presenting="true"] {
   }
   .ink-still .ink-line,
   .ink-still .ink-fill,
+  .ink-still .ink-glaze,
+  .ink-still .ink-shade,
   .ink-still .ink-wash,
   .ink-still .ink-wash-edge {
     animation: none;
@@ -1295,15 +1438,121 @@ html[data-presenting="true"] {
   .ink-fill-plum {
     fill: var(--neon-magenta);
   }
+  /* Paint is pigment, not the text colour of the same name; ink, sub and paper
+     are the same as in a line. A mark on words (InkHighlight) keeps the token. */
+  :is(.ink-fill, .ink-wash, .ink-glaze).ink-fill-accent {
+    fill: var(--pigment-accent);
+  }
+  :is(.ink-fill, .ink-wash, .ink-glaze).ink-fill-accent2 {
+    fill: var(--pigment-accent2);
+  }
+  :is(.ink-fill, .ink-wash, .ink-glaze).ink-fill-accent3 {
+    fill: var(--pigment-accent3);
+  }
+  :is(.ink-fill, .ink-wash, .ink-glaze).ink-fill-success {
+    fill: var(--pigment-success);
+  }
+  :is(.ink-fill, .ink-wash, .ink-glaze).ink-fill-warning {
+    fill: var(--pigment-warning);
+  }
+  :is(.ink-fill, .ink-wash, .ink-glaze).ink-fill-danger {
+    fill: var(--pigment-danger);
+  }
+  :is(.ink-fill, .ink-wash, .ink-glaze).ink-fill-info {
+    fill: var(--pigment-info);
+  }
+  :is(.ink-fill, .ink-wash, .ink-glaze).ink-fill-moss {
+    fill: var(--pigment-moss);
+  }
+  :is(.ink-fill, .ink-wash, .ink-glaze).ink-fill-wood {
+    fill: var(--pigment-wood);
+  }
+  :is(.ink-fill, .ink-wash, .ink-glaze).ink-fill-plum {
+    fill: var(--pigment-plum);
+  }
   /* A paper fill is opaque: it covers the lines behind it (a balloon, a mug). */
   .ink-fill.ink-fill-paper {
     opacity: 1;
   }
 
-  /* Line boil, mouse only: hover the host, not the (click-through) art. */
+  /* Parts of a picture that move under the hand (InkStroke `part`): each goes a
+     few units and stays there while its host is hovered, then comes back. */
+  .ink-part {
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+    transition:
+      translate var(--dur-settle) var(--ease-settle),
+      rotate var(--dur-settle) var(--ease-settle),
+      scale var(--dur-settle) var(--ease-settle);
+  }
+  .ink-part-swing {
+    transform-origin: 50% 0%;
+  }
+  .ink-part-pulse {
+    transform-origin: 50% 50%;
+  }
+  /* The one move that needs no hand: the hero's last note goes from Doing to
+     Done, once, when the board around it is drawn. */
+  .ink-part-travel {
+    animation: ink-travel 620ms var(--ease-glide) backwards;
+    animation-delay: calc(1450ms * var(--mood-duration-scalar, 1));
+  }
+
+  /* A header's drawing (InkPlay) leans toward the reader under a mouse. */
+  .ink-lean {
+    transition:
+      rotate var(--dur-settle) var(--ease-settle),
+      scale var(--dur-settle) var(--ease-settle);
+  }
+
+  /* A picture in layers (InkScene). The pointer's place over the host, from -1
+     to 1, arrives as --ink-x and --ink-y; each layer goes its own depth's share
+     of six pixels, so near things pass in front of far ones. */
+  .ink-scene {
+    position: relative;
+  }
+  .ink-layer {
+    position: absolute;
+    inset: 0;
+    translate: calc(var(--ink-x, 0) * var(--ink-depth, 0) * 6px)
+      calc(var(--ink-y, 0) * var(--ink-depth, 0) * 4px);
+    transition: translate var(--dur-travel) var(--ease-calm);
+  }
+  .ink-layer > .ink-art {
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Line boil and moving parts, mouse only: hover the host, not the
+     (click-through) art. */
   @media (hover: hover) and (pointer: fine) {
     .ink-host:hover .ink-boil {
       animation: ink-boil 380ms steps(1, end) infinite;
+    }
+    .ink-host:hover .ink-lean {
+      rotate: -3deg;
+      scale: 1.06;
+    }
+    .ink-host:hover .ink-part-lift {
+      translate: 0 -5px;
+    }
+    .ink-host:hover .ink-part-drop {
+      translate: 0 4px;
+    }
+    .ink-host:hover .ink-part-slide {
+      translate: 6px 0;
+    }
+    .ink-host:hover .ink-part-slide-back {
+      translate: -6px 0;
+    }
+    .ink-host:hover .ink-part-tilt {
+      rotate: -7deg;
+    }
+    .ink-host:hover .ink-part-pulse {
+      scale: 1.07;
+    }
+    .ink-host:hover :is(.ink-part-sway, .ink-part-swing) {
+      animation: ink-sway 1100ms ease-in-out;
     }
   }
 
@@ -1342,12 +1591,24 @@ html[data-presenting="true"] {
   .hc .ink-fill:not(.ink-fill-paper) {
     display: none;
   }
+  .hc .ink-glaze,
+  .hc .ink-shade {
+    display: none;
+  }
   .hc .ink-art .ink-line:not(.ink-hl-pen) {
     stroke: var(--text);
   }
   .hc .ink-boil {
     animation: none !important;
     filter: none !important;
+  }
+  .hc .ink-part,
+  .hc .ink-lean,
+  .hc .ink-layer {
+    animation: none !important;
+    translate: none !important;
+    rotate: none !important;
+    scale: none !important;
   }
 }
 
@@ -1367,6 +1628,22 @@ html[data-presenting="true"] {
 @keyframes ink-fade {
   from {
     opacity: 0;
+  }
+}
+@keyframes ink-travel {
+  from {
+    translate: -100px 2px;
+  }
+}
+@keyframes ink-sway {
+  25% {
+    rotate: 3deg;
+  }
+  60% {
+    rotate: -2deg;
+  }
+  85% {
+    rotate: 0.8deg;
   }
 }
 @keyframes ink-boil {
@@ -1407,6 +1684,8 @@ html[data-presenting="true"] {
 @media (prefers-reduced-motion: reduce) {
   .ink-line,
   .ink-fill,
+  .ink-glaze,
+  .ink-shade,
   .ink-wash,
   .ink-wash-edge,
   .ink-boil,
@@ -1416,10 +1695,29 @@ html[data-presenting="true"] {
   .ink-boil {
     filter: none !important;
   }
+  .ink-part,
+  .ink-lean,
+  .ink-layer {
+    animation: none !important;
+    transition: none !important;
+    translate: none !important;
+    rotate: none !important;
+    scale: none !important;
+  }
 }
 
 @media print {
   .ink-art {
+    display: none !important;
+  }
+  /* The boxes made for it too, or the page prints with holes in it. */
+  .ink-lean,
+  .ink-scene,
+  .ink-slot {
+    display: none !important;
+  }
+  /* On its own: a browser without :has() drops the whole rule it is in. */
+  .job-plate:has(.ink-slot) {
     display: none !important;
   }
 }

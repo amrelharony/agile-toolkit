@@ -9,7 +9,7 @@ const ToolArtContext = createContext<InkDrawing | undefined>(undefined);
  * Hands a tool's own drawing to ToolPageWrapper. Each tool's route layout (a
  * server component, see components/ink/tool-art.tsx) looks the drawing up and
  * passes it in as plain data, so it travels in the page's HTML and RSC payload
- * and no tool page downloads the other 118 drawings.
+ * and the map of all tool drawings never reaches the page's own JavaScript.
  */
 export function ToolArtProvider({
   art,

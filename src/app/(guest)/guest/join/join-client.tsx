@@ -72,7 +72,7 @@ export function JoinClient({ initialCode, nextUrl }: Props) {
       <div className="w-full max-w-lg space-y-6">
         {/* A bare page, with no Amr: the squad, inked, says who's inviting. */}
         <header className="ink-host text-center space-y-2">
-          <InkArt drawing={squadArt} boil className="mx-auto h-16 w-16" />
+          <InkArt drawing={squadArt} boil rich className="mx-auto h-24 w-24" />
           <h1 className="text-2xl font-semibold text-text">Join as a guest</h1>
           <p className="text-sub text-sm">
             Enter the squad code you were given, then pick a display name.
