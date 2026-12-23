@@ -1,15 +1,21 @@
 import type { PromptDefinition } from "./types";
 import { buildPreamble, sanitizePromptCell, wrapUserContent } from "./prompt-utils";
+import { buildAiRecordsContext } from "./ai-records-context";
 import type { Workspace } from "../stores/workspace-types";
 import { buildWorkspaceContext } from "./cross-tool-context";
 
 interface Data {
-  fromModel: string; toModel: string;
-  evalDeltaPct: string; costDeltaPct: string;
+  fromModel: string;
+  toModel: string;
+  evalDeltaPct: string;
+  costDeltaPct: string;
   steps: { text: string; done: boolean }[];
 }
 
-export function generateModelMigrationPrompts(data: Data, workspace?: Workspace | null): PromptDefinition[] {
+export function generateModelMigrationPrompts(
+  data: Data,
+  workspace?: Workspace | null
+): PromptDefinition[] {
   if (!data.fromModel.trim() && !data.toModel.trim()) return [];
   const context = workspace ? buildWorkspaceContext(workspace) : "";
   // From/to model names, eval/cost deltas, and step texts are all user-typed
@@ -21,7 +27,7 @@ export function generateModelMigrationPrompts(data: Data, workspace?: Workspace 
   const evalDelta = sanitizePromptCell(data.evalDeltaPct, 40);
   const costDelta = sanitizePromptCell(data.costDeltaPct, 40);
   const stepLines = wrapUserContent(
-    data.steps.map((s) => `- [${s.done ? "x" : " "}] ${sanitizePromptCell(s.text, 200)}`).join("\n"),
+    data.steps.map((s) => `- [${s.done ? "x" : " "}] ${sanitizePromptCell(s.text, 200)}`).join("\n")
   );
   return [
     {
@@ -29,9 +35,14 @@ export function generateModelMigrationPrompts(data: Data, workspace?: Workspace 
       title: "Migration Go/No-Go",
       description: "Decide whether to ship the migration based on current evidence.",
       prompt:
-        buildPreamble("Model Upgrade Migration Tracker", "It tracks an LLM migration with eval/cost deltas and a step checklist.") +
+        buildPreamble(
+          "Model Upgrade Migration Tracker",
+          "It tracks an LLM migration with eval/cost deltas and a step checklist."
+        ) +
         `## Migration: ${fromModel} → ${toModel}\n` +
-        `Eval delta: ${evalDelta}%  ·  Cost delta: ${costDelta}%\n\n## Steps\n${stepLines}\n` + context +
+        `Eval delta: ${evalDelta}%  ·  Cost delta: ${costDelta}%\n\n## Steps\n${stepLines}\n` +
+        context +
+        buildAiRecordsContext(workspace) +
         `\n## Questions\n\n` +
         `1. Given the eval and cost delta, recommend Go / Hold / No-Go and justify in 2 sentences.\n` +
         `2. What incomplete steps are blockers vs nice-to-haves?\n` +

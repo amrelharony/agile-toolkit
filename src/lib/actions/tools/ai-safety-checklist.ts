@@ -122,7 +122,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Read the AI safety checklist. Returns {checkedCount, totalItems, completeness (0..1), sections: {title, items: {id, text, checked}[]}[]}.",
+    "Read the AI safety checklist. Returns {checkedCount, totalItems, completeness (0..1), sections: {title, items: {id, text, checked}[]}[]}. A full list only says what people ticked: before calling a feature ready, read tool.ai_red_team.list_state too. While its openCount is above 0, name those attacks and ask if they are about this feature.",
   paramsSchema: z.object({}),
   handler: async () => summarize(browserChecklist()),
   mcpHandler: async (_params, ctx) => {

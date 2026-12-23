@@ -111,6 +111,22 @@ export function formatTable(headers: string[], rows: (string | number)[][]): str
 }
 
 /**
+ * A copy sorted by date, newest first. Logs grow at the end, so a prompt that
+ * cuts one has to sort before it cuts. Two rows with the same date keep the
+ * later one first, and a row without a readable date goes last.
+ */
+export function newestFirst<T>(items: readonly T[], dateOf: (item: T) => string | undefined): T[] {
+  const time = (item: T) => {
+    const t = Date.parse(dateOf(item) ?? "");
+    return Number.isNaN(t) ? -Infinity : t;
+  };
+  return items
+    .map((item, i) => ({ item, i, t: time(item) }))
+    .sort((a, b) => (a.t === b.t ? b.i - a.i : b.t - a.t))
+    .map((x) => x.item);
+}
+
+/**
  * Limit data size for prompt embedding. Returns a slice and metadata.
  */
 export function truncateData<T>(

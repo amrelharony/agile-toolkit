@@ -1,5 +1,6 @@
 import type { PromptDefinition } from "./types";
 import { buildPreamble, formatTable, sanitizePromptCell } from "./prompt-utils";
+import { buildAiRecordsContext } from "./ai-records-context";
 import type { LLMEval, Workspace } from "../stores/workspace-types";
 import {
   SERIES_BOUNDARY_NOTE,
@@ -27,6 +28,8 @@ export function generateLLMEvalPrompts(
   const leftOutNote = leftOutText(comparableRuns(data.evals).leftOut, (name) =>
     sanitizePromptCell(name, 80)
   );
+  // The runs are in the table below, so only what the other tools hold.
+  const records = buildAiRecordsContext(workspace && { ...workspace, llmEvals: undefined });
 
   const recent = [...data.evals]
     .sort((a, b) => new Date(b.recordedAt).getTime() - new Date(a.recordedAt).getTime())
@@ -94,6 +97,7 @@ export function generateLLMEvalPrompts(
           : `## Detected Regressions\n\n_No statistically significant regressions in the current window._\n\n`) +
         (leftOutNote ? `${leftOutNote}\n` : "") +
         context +
+        records +
         `\n## Questions\n\n` +
         `1. For each regression, what is the most likely root cause (model upgrade, prompt change, dataset shift, infra change)?\n` +
         `2. Which (model, dataset) pair shows the strongest healthy trend? What's working there that we should replicate?\n` +
@@ -112,6 +116,7 @@ export function generateLLMEvalPrompts(
         ) +
         `## Recent Eval Runs\n\n${evalTable}\n` +
         context +
+        records +
         `\n## Questions\n\n` +
         `1. Looking at the diversity of datasets, where are the gaps in eval coverage?\n` +
         `2. Is the cadence of runs consistent enough to catch regressions within 24h of a deploy?\n` +

@@ -63,3 +63,18 @@ export function countAttacks(
   }
   return counts;
 }
+
+/**
+ * The note the safety checklist shows beside the items these attacks test;
+ * null when none still works. It asks, because a finding doesn't say which
+ * feature it is about and the checklist is for one feature at a time.
+ */
+export function openAttacksNote(counts: AttackCounts): string | null {
+  const { open, openBySeverity } = counts;
+  if (open === 0) return null;
+  const { critical } = openBySeverity;
+  if (open === 1) {
+    return `The red-team log has 1 ${critical > 0 ? "critical " : ""}attack that still works. Is it about this feature?`;
+  }
+  return `The red-team log has ${open} attacks that still work${critical > 0 ? `, ${critical} of them critical` : ""}. Are any about this feature?`;
+}

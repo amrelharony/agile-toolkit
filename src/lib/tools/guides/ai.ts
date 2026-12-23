@@ -168,7 +168,7 @@ export const GUIDES: ToolGuide[] = [
       "Export the checklist and keep it with the launch decision.",
     ],
     tips: [
-      "Back up the prompt-injection and jailbreak items with real attempts logged in the AI Red-Team Session Log.",
+      "Back up the prompt-injection and jailbreak items with real attempts logged in the AI Red-Team Session Log. While one there still works, a note beside both items says so and asks if it's about this feature.",
       "Record any risk you accept in the Risk Register, with an owner.",
       "The page keeps a single checklist, so export it before reusing it for another feature.",
     ],

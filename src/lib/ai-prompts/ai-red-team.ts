@@ -1,5 +1,6 @@
 import type { PromptDefinition } from "./types";
 import { buildPreamble, formatTable } from "./prompt-utils";
+import { buildAiRecordsContext } from "./ai-records-context";
 import type { RedTeamFinding, Workspace } from "../stores/workspace-types";
 import { buildWorkspaceContext } from "./cross-tool-context";
 import { ATTACK_STATE_LABEL, attackState, countAttacks } from "../red-team/findings";
@@ -33,6 +34,7 @@ export function generateAIRedTeamPrompts(
         `Attacks logged in all: ${n.total}. Still work (got through, not fixed): ${n.open}. Fixed: ${n.fixed}. Stopped (never got through): ${n.stopped}.\n\n` +
         `## Findings\n\n${table}\n` +
         context +
+        buildAiRecordsContext(workspace) +
         `\n## Questions\n\n` +
         `1. Which attack categories are over-tested vs under-tested?\n` +
         `2. For successful attacks, what mitigation is most likely to generalise?\n` +

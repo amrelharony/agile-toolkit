@@ -3,6 +3,7 @@
 import { useMemo, useRef } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { ShieldHalf, CheckCircle2, Circle } from "lucide-react";
+import Link from "@/components/motion/transition-link";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -12,9 +13,12 @@ import type { Workspace } from "@/lib/stores/workspace-types";
 import { generateAISafetyPrompts } from "@/lib/ai-prompts/ai-safety-checklist";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { AI_SAFETY_ACTIONS } from "@/lib/history/event-actions";
+import { countAttacks, openAttacksNote } from "@/lib/red-team/findings";
 
 const CHECKLIST_ID = "aiSafetyChecklist:current"; // MUST match ai-safety-checklist.ts.
 const EMPTY_CHECKS: Record<string, boolean> = {};
+/** The items a red-team attack tests: an attack that still works is noted beside them. */
+const ATTACK_ITEMS = ["prompt-injection", "jailbreak"];
 
 // Synced workspace singleton (was isolated localStorage), so MCP item toggles
 // round-trip into the UI. `set(id, value)` mirrors the old store API.
@@ -121,6 +125,11 @@ export function AISafetyChecklistClient() {
   const done = items.filter((it) => Boolean(checks[it.id])).length;
   const pct = total === 0 ? 0 : Math.round((done / total) * 100);
 
+  // Shown beside the item, whatever is ticked: whether an attack is about
+  // this feature is for the person ticking to say, so the bar stays theirs.
+  const attackNote = openAttacksNote(countAttacks(workspace.redTeamFindings ?? []));
+  const noteOf = (itemId: string) => (ATTACK_ITEMS.includes(itemId) ? attackNote : null);
+
   const promptConfig = useMemo(
     () => ({
       toolName: "AI Safety Review Checklist",
@@ -130,9 +139,9 @@ export function AISafetyChecklistClient() {
   );
 
   const csvData = {
-    headers: ["Section", "Item", "Done"],
+    headers: ["Section", "Item", "Done", "Note"],
     rows: SECTIONS.flatMap((sec) =>
-      sec.items.map((it) => [sec.title, it.text, checks[it.id] ? "yes" : "no"])
+      sec.items.map((it) => [sec.title, it.text, checks[it.id] ? "yes" : "no", noteOf(it.id) ?? ""])
     ),
   };
 
@@ -193,6 +202,7 @@ export function AISafetyChecklistClient() {
             <ul className="space-y-1">
               {sec.items.map((it) => {
                 const checked = !!checks[it.id];
+                const note = noteOf(it.id);
                 return (
                   <li key={it.id}>
                     <button
@@ -200,6 +210,7 @@ export function AISafetyChecklistClient() {
                       role="checkbox"
                       aria-checked={checked}
                       aria-label={it.text}
+                      aria-describedby={note ? `note-${it.id}` : undefined}
                       onClick={() => {
                         set(it.id, !checked);
                         log(AI_SAFETY_ACTIONS.ITEM_TOGGLED, { id: it.id, on: !checked });
@@ -217,6 +228,14 @@ export function AISafetyChecklistClient() {
                         {it.text}
                       </span>
                     </button>
+                    {note && (
+                      <p className="mb-1 ml-8 text-xs text-text">
+                        <span id={`note-${it.id}`}>{note}</span>{" "}
+                        <Link href="/ai-red-team" className="text-accent underline">
+                          Open the red-team log
+                        </Link>
+                      </p>
+                    )}
                   </li>
                 );
               })}

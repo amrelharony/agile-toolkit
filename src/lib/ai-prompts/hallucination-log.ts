@@ -1,13 +1,21 @@
 import type { PromptDefinition } from "./types";
 import { buildPreamble, formatTable } from "./prompt-utils";
+import { buildAiRecordsContext } from "./ai-records-context";
 import type { Hallucination, Workspace } from "../stores/workspace-types";
 import { buildWorkspaceContext } from "./cross-tool-context";
 
-interface Data { items: Hallucination[]; }
+interface Data {
+  items: Hallucination[];
+}
 
-export function generateHallucinationLogPrompts(data: Data, workspace?: Workspace | null): PromptDefinition[] {
+export function generateHallucinationLogPrompts(
+  data: Data,
+  workspace?: Workspace | null
+): PromptDefinition[] {
   if (data.items.length === 0) return [];
   const context = workspace ? buildWorkspaceContext(workspace) : "";
+  // The open incidents are counted below, so only what the other tools hold.
+  const records = buildAiRecordsContext(workspace && { ...workspace, hallucinations: undefined });
   const open = data.items.filter((x) => !x.resolvedAt);
 
   // formatTable now sanitizes user-text cells centrally — input,
@@ -33,9 +41,13 @@ export function generateHallucinationLogPrompts(data: Data, workspace?: Workspac
       title: "Pattern Analysis & Triage",
       description: "Find systemic causes across hallucinations and recommend prevention.",
       prompt:
-        buildPreamble("Hallucination Log", "It tracks AI quality incidents with severity and root cause.") +
+        buildPreamble(
+          "Hallucination Log",
+          "It tracks AI quality incidents with severity and root cause."
+        ) +
         `## Open Incidents: ${open.length}\n\n## Recent Log\n\n${table}\n` +
         context +
+        records +
         `\n## Questions\n\n` +
         `1. What patterns emerge across root causes? Which one to attack first for max ROI?\n` +
         `2. Are certain features over-represented? Why?\n` +
@@ -51,6 +63,7 @@ export function generateHallucinationLogPrompts(data: Data, workspace?: Workspac
         buildPreamble("Hallucination Log", "Help build a 30-day prevention plan.") +
         `## Recent Log\n\n${table}\n` +
         context +
+        records +
         `\n## Questions\n\n` +
         `1. Draft a 30-day plan: week-by-week actions to reduce hallucination rate by 50%.\n` +
         `2. What input validation, output post-processing, or RAG-quality gates would have prevented these?\n` +
