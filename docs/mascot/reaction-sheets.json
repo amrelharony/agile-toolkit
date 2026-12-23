@@ -1,0 +1,1081 @@
+{
+  "about": "Amr's reaction sheets R01-R20: 160 new frames that turn his everyday reactions into drawn actions with a wind-up, a peak and a way back, where today many are one still picture or borrow another gesture's frames. One source for the ChatGPT brief (scripts/build-mascot-reaction-brief.py), the pack builder (scripts/build-mascot-reactions.py) and the tests. Every slot is a real beat, slot 1 included; each row of four is one action, read left to right. `reactions` names what the sheet is for (engine/reaction-clips.ts plays it). `face` points at a numbered face on the private reference sheet his-face.png, made from the owner's own stickers and never committed. `place: sheet` keeps a slot where slot 1 stands (a hop) and `place: slot` keeps its x as drawn (one foot off the floor); every other slot goes on his own feet. `sha256` is filled in by `build-mascot-reactions.py --record` when a sheet comes back; until then the sheet has no pack and today's reaction plays.",
+  "stance": 400,
+  "faces": [
+    {
+      "n": 1,
+      "sticker": "R004",
+      "shows": "happy, a warm toothy grin"
+    },
+    {
+      "n": 2,
+      "sticker": "R001",
+      "shows": "a big laugh with his head back"
+    },
+    {
+      "n": 3,
+      "sticker": "R006",
+      "shows": "yes! wide eyes, wide open smile"
+    },
+    {
+      "n": 4,
+      "sticker": "R009",
+      "shows": "the wink"
+    },
+    {
+      "n": 5,
+      "sticker": "R013",
+      "shows": "content, eyes closed"
+    },
+    {
+      "n": 6,
+      "sticker": "R043",
+      "shows": "flattered and shy"
+    },
+    {
+      "n": 7,
+      "sticker": "S016",
+      "shows": "sorry, and kind about it"
+    },
+    {
+      "n": 8,
+      "sticker": "R199",
+      "shows": "gladly, hand on his head"
+    },
+    {
+      "n": 9,
+      "sticker": "S058",
+      "shows": "no idea"
+    },
+    {
+      "n": 10,
+      "sticker": "R014",
+      "shows": "thumbs-up"
+    },
+    {
+      "n": 11,
+      "sticker": "R061",
+      "shows": "amazed"
+    },
+    {
+      "n": 12,
+      "sticker": "R056",
+      "shows": "startled"
+    },
+    {
+      "n": 13,
+      "sticker": "R069",
+      "shows": "oops"
+    },
+    {
+      "n": 14,
+      "sticker": "R192",
+      "shows": "rueful"
+    },
+    {
+      "n": 15,
+      "sticker": "R025",
+      "shows": "relief"
+    },
+    {
+      "n": 16,
+      "sticker": "R152",
+      "shows": "puzzled"
+    },
+    {
+      "n": 17,
+      "sticker": "R154",
+      "shows": "thinking"
+    },
+    {
+      "n": 18,
+      "sticker": "R174",
+      "shows": "got it!"
+    },
+    {
+      "n": 19,
+      "sticker": "R163",
+      "shows": "makes sense"
+    },
+    {
+      "n": 20,
+      "sticker": "R106",
+      "shows": "a yawn"
+    }
+  ],
+  "batches": [
+    {
+      "id": "A",
+      "title": "Seen most: everyday answers",
+      "sheets": ["R01", "R02", "R03", "R04", "R05"]
+    },
+    {
+      "id": "B",
+      "title": "Touch, typing and waiting",
+      "sheets": ["R06", "R07", "R08", "R09", "R10"]
+    },
+    {
+      "id": "C",
+      "title": "Feelings",
+      "sheets": ["R11", "R12", "R13", "R14", "R15"]
+    },
+    {
+      "id": "D",
+      "title": "Rest, pointing and thanks",
+      "sheets": ["R16", "R17", "R18", "R19", "R20"]
+    }
+  ],
+  "sheets": [
+    {
+      "id": "R01",
+      "pack": "r01",
+      "title": "A real nod, and a kind no",
+      "file": "R01-nod-no.png",
+      "reactions": ["nod", "headShake"],
+      "rows": ["a clear nod of approval", "“that didn't work”, said kindly and at his own expense"],
+      "sha256": null,
+      "slots": [
+        {
+          "id": "r01.1",
+          "face": 1,
+          "beat": "About to nod: standing straight, hands in his pockets, chin lifted, both eyebrows up, bright toothy smile."
+        },
+        {
+          "id": "r01.2",
+          "beat": "The nod: chin dropped right down to his collar so we see the top of his hair, shoulders dipping, knees a little soft, eyes closed, closed smile. Hands in his pockets."
+        },
+        {
+          "id": "r01.3",
+          "face": 1,
+          "beat": "The rebound: chin up a little past level, chest up, eyebrows high, toothy grin, the badge swung a little to one side. Hands in his pockets."
+        },
+        {
+          "id": "r01.4",
+          "face": 19,
+          "beat": "“Makes sense”: chin half lowered, head tilted a little, eyebrows up, lips pushed out and pressed in approval, eyes on us. Hands in his pockets."
+        },
+        {
+          "id": "r01.5",
+          "face": 14,
+          "beat": "The smile goes: both hands coming out of his pockets, lips pressed together, inner ends of the eyebrows raised, chin a little down."
+        },
+        {
+          "id": "r01.6",
+          "beat": "Head turned about 45 degrees to the viewer's left, eyes closed, both hands crossed at the wrists in front of his belt, palms down."
+        },
+        {
+          "id": "r01.7",
+          "beat": "Head turned about 45 degrees to the viewer's right, eyes closed, both hands swept apart to his sides at belt height, palms down, as if wiping a table clear."
+        },
+        {
+          "id": "r01.8",
+          "face": 13,
+          "beat": "Face to us again, a sheepish clenched-teeth grin, eyes to the side, his right hand (black band) rubbing the back of his neck, the other hand hanging loose."
+        }
+      ]
+    },
+    {
+      "id": "R02",
+      "pack": "r02",
+      "title": "The fist pump and the thumbs-up",
+      "file": "R02-yes-thumbs.png",
+      "reactions": ["yes", "thumbsUp"],
+      "rows": ["one strong fist pump", "one big thumbs-up"],
+      "sha256": null,
+      "slots": [
+        {
+          "id": "r02.1",
+          "beat": "Wind-up: his right fist raised beside his cheek, elbow out to the viewer's left, up on his toes, breathing in, eyebrows up. The other hand is out of its pocket."
+        },
+        {
+          "id": "r02.2",
+          "beat": "The pull: his right elbow yanked down and back, the fist tight beside his belt, both knees bent, body leaning to that side, eyes squeezed shut, big open smile."
+        },
+        {
+          "id": "r02.3",
+          "face": 3,
+          "beat": "Both fists held at collar height, elbows in, shoulders up, eyes wide, mouth wide open in delight."
+        },
+        {
+          "id": "r02.4",
+          "face": 1,
+          "beat": "Coming down: both hands opening and lowering at his sides, weight on one hip, toothy grin."
+        },
+        {
+          "id": "r02.5",
+          "beat": "Wind-up: his right fist beside his hip, elbow drawn back, chin down, a knowing closed smile, looking at us."
+        },
+        {
+          "id": "r02.6",
+          "face": 10,
+          "beat": "The thumbs-up: his right arm out to the viewer's left at shoulder height, well clear of his body, a large clear thumb pointing up, toothy grin, head tilted toward it."
+        },
+        {
+          "id": "r02.7",
+          "beat": "The same thumbs-up a little higher (the second frame of a bounce), chin dipped, eyes closed in a smile."
+        },
+        {
+          "id": "r02.8",
+          "face": 1,
+          "beat": "Letting go: the same arm half lowered, the hand open and relaxed at waist height, grin."
+        }
+      ]
+    },
+    {
+      "id": "R03",
+      "pack": "r03",
+      "title": "Thinking it over, then the idea",
+      "file": "R03-thinking.png",
+      "reactions": ["thinking", "consider", "rethink", "hangOn", "aha"],
+      "rows": ["how he thinks", "still at it, asks for a moment, then gets it"],
+      "sha256": null,
+      "slots": [
+        {
+          "id": "r03.1",
+          "beat": "Starting to think: his right hand on its way up from the pocket at chest height, eyes already looking up to the viewer's right, closed lips."
+        },
+        {
+          "id": "r03.2",
+          "face": 17,
+          "beat": "Chin in hand: his left arm across his waist holding up the right elbow, thumb and finger of the right hand on his chin, eyes up to the viewer's right, eyebrows up."
+        },
+        {
+          "id": "r03.3",
+          "face": 17,
+          "beat": "The same pose, the index finger lifted off his chin in mid-tap, eyes up to the viewer's left, head tipped a little that way."
+        },
+        {
+          "id": "r03.4",
+          "face": 19,
+          "beat": "The same arms, weight shifted onto the other leg with the hip out, head tipped the other way, lips pushed out, one eye a little narrowed."
+        },
+        {
+          "id": "r03.5",
+          "face": 16,
+          "beat": "Scratching the side of his head with one finger, looking up, one eyebrow raised, mouth pulled to one side, the other hand on his hip."
+        },
+        {
+          "id": "r03.6",
+          "beat": "“One moment, please”, the warm Egyptian gesture: his right hand at chest height, a little out to the viewer's left, all five fingertips gathered to a point and pointing up, palm toward himself. Head tilted, eyebrows raised, soft eyes, friendly smile. Never stern."
+        },
+        {
+          "id": "r03.7",
+          "face": 18,
+          "beat": "The idea: sprung up on his toes, his right index finger up beside his cheek, tilted outward and no higher than his hair, the other hand open at his side, eyes wide, mouth open in a delighted smile."
+        },
+        {
+          "id": "r03.8",
+          "face": 1,
+          "beat": "Here it is: both open palms held out at waist height, palms up, leaning in a little, warm toothy smile."
+        }
+      ]
+    },
+    {
+      "id": "R04",
+      "pack": "r04",
+      "title": "The wink, and four small looks",
+      "file": "R04-wink-looks.png",
+      "reactions": [
+        "wink",
+        "goodbye",
+        "eyeContact",
+        "eyebrowFlash",
+        "smirk",
+        "squintThink",
+        "deepBreath"
+      ],
+      "rows": ["a wink, then a goodbye salute", "four small looks for quiet moments"],
+      "sha256": null,
+      "slots": [
+        {
+          "id": "r04.1",
+          "beat": "A knowing look: hands in his pockets, chin a little down, the eyebrow on the viewer's left raised, a closed smile with the corner on the viewer's right higher."
+        },
+        {
+          "id": "r04.2",
+          "face": 4,
+          "beat": "The wink: head tilted clearly toward the viewer's left, the eye on the VIEWER'S RIGHT shut, that cheek and shoulder raised, the other eye open on us, the same lopsided closed smile. Hands in his pockets."
+        },
+        {
+          "id": "r04.3",
+          "face": 1,
+          "beat": "The wink over: both eyes open, eyebrows bounced up, head coming upright, toothy grin. Hands in his pockets."
+        },
+        {
+          "id": "r04.4",
+          "face": 4,
+          "beat": "A friendly goodbye: two fingers of his right hand touching his temple in a relaxed salute, elbow out to the viewer's left, the eye on the viewer's right winking, toothy grin."
+        },
+        {
+          "id": "r04.5",
+          "beat": "A flash of the eyebrows: up on his toes, chin lifted, both eyebrows as high as they go, eyes wide and bright, closed smile. Hands in his pockets."
+        },
+        {
+          "id": "r04.6",
+          "beat": "A sly smile: weight on one leg with the hip out, head tilted toward the viewer's right, eyes glancing to the viewer's left, a lopsided closed smile. Hands in his pockets."
+        },
+        {
+          "id": "r04.7",
+          "beat": "Puzzling something out: leaning forward from the waist, head pushed forward and turned a little to the viewer's right, eyes narrowed, lips pushed out. Hands in his pockets."
+        },
+        {
+          "id": "r04.8",
+          "face": 5,
+          "beat": "A deep, happy breath: chest full, shoulders raised high, chin lifted, eyes gently closed, content closed smile. Hands in his pockets."
+        }
+      ]
+    },
+    {
+      "id": "R05",
+      "pack": "r05",
+      "title": "Poked, and startled",
+      "file": "R05-poke-startle.png",
+      "reactions": ["poke", "startle"],
+      "rows": ["poked in the tummy, and he finds it funny", "startled, then laughing at himself"],
+      "sha256": null,
+      "slots": [
+        {
+          "id": "r05.1",
+          "beat": "The poke lands: body folding sideways at the waist toward the viewer's right, elbows clamped in, both hands over his tummy, eyes wide, mouth a small round “o”. Both feet flat."
+        },
+        {
+          "id": "r05.2",
+          "place": "slot",
+          "beat": "Hopping back from it: one foot off the floor, knee bent, both open hands up beside his shoulders, laughing."
+        },
+        {
+          "id": "r05.3",
+          "beat": "The giggle, up: shoulders by his ears, right hand flat over his mouth, eyes squeezed shut, knees together."
+        },
+        {
+          "id": "r05.4",
+          "face": 2,
+          "beat": "The giggle, down: shoulders dropped, both hands on his tummy, head tilted back a little, laughing with his eyes shut."
+        },
+        {
+          "id": "r05.5",
+          "face": 12,
+          "beat": "The jolt: up on his toes, both arms flung out low to the sides with fingers spread, the badge flying up, eyes wide, mouth open."
+        },
+        {
+          "id": "r05.6",
+          "face": 12,
+          "beat": "Leaning back on one leg, both forearms up in front of his chest, hands loose, chin pulled back, eyes wide, mouth open."
+        },
+        {
+          "id": "r05.7",
+          "face": 15,
+          "beat": "The relief: right palm flat on his chest, shoulders dropping, eyes closed, a small open smile as he breathes out."
+        },
+        {
+          "id": "r05.8",
+          "face": 1,
+          "beat": "Laughing at himself: the hand still on his chest, head tilted, a sheepish toothy grin, eyes on us."
+        }
+      ]
+    },
+    {
+      "id": "R06",
+      "pack": "r06",
+      "title": "Hello, and welcome back",
+      "file": "R06-wave-welcome.png",
+      "reactions": ["wave", "fingersWave", "welcome"],
+      "rows": ["a real wave", "open arms for someone he hasn't seen in days"],
+      "sha256": null,
+      "slots": [
+        {
+          "id": "r06.1",
+          "beat": "The hand on its way up: his right hand swinging out of the pocket at waist height to the viewer's left, body leaning a little to the viewer's right, eyebrows up, smile starting."
+        },
+        {
+          "id": "r06.2",
+          "beat": "The wave, out: his right hand up beside his head, elbow away from his body, palm toward us, hand tilted away from his head, all five fingers open, toothy smile."
+        },
+        {
+          "id": "r06.3",
+          "face": 1,
+          "beat": "The wave, in: the same arm, hand tilted in toward his head, his head tilting to meet it, weight on the other foot, toothy smile."
+        },
+        {
+          "id": "r06.4",
+          "beat": "The last little “bye”: the same hand lower, beside his shoulder, fingers folding down over the palm, warm eyes, closed smile."
+        },
+        {
+          "id": "r06.5",
+          "face": 11,
+          "beat": "He sees who it is: both hands opening at waist height, palms up, eyebrows high, mouth open in delight."
+        },
+        {
+          "id": "r06.6",
+          "face": 1,
+          "beat": "Open arms: both arms spread wide at chest height, palms up and toward us, leaning in a little, the biggest warm smile."
+        },
+        {
+          "id": "r06.7",
+          "face": 5,
+          "beat": "Both hands laid on his heart, one over the other, head tilted, eyes closed, smiling."
+        },
+        {
+          "id": "r06.8",
+          "face": 1,
+          "beat": "Come in: his left arm (silver watch) sweeping out to the viewer's right at waist height, palm up, showing the way, the right hand on his heart, a small bow, eyes on us."
+        }
+      ]
+    },
+    {
+      "id": "R07",
+      "pack": "r07",
+      "title": "Tapping his feet, seen from the front",
+      "file": "R07-heel-taps.png",
+      "reactions": ["heelTapLeft", "heelTapRight", "stepLeft", "stepRight"],
+      "rows": ["his right foot, on the viewer's left", "his left foot, on the viewer's right"],
+      "sha256": null,
+      "slots": [
+        {
+          "id": "r07.1",
+          "beat": "Facing us: weight on the leg on the viewer's right with that hip out, glancing down at the shoe on the viewer's left. Hands in his pockets."
+        },
+        {
+          "id": "r07.2",
+          "beat": "The foot on the viewer's left set forward on its heel, toe pointing up high, shoulders tipped a little, a playful smile. Hands in his pockets."
+        },
+        {
+          "id": "r07.3",
+          "beat": "The toe slapped down flat, that knee bent, head bobbing the other way, the badge bouncing to one side, grin. Hands in his pockets."
+        },
+        {
+          "id": "r07.4",
+          "beat": "Feet together, up on both toes with the heels touching, chin up, pleased. Hands in his pockets."
+        },
+        {
+          "id": "r07.5",
+          "beat": "Facing us: weight on the leg on the viewer's left with that hip out, glancing down at the shoe on the viewer's right. Hands in his pockets."
+        },
+        {
+          "id": "r07.6",
+          "beat": "The foot on the viewer's right set forward on its heel, toe pointing up high, shoulders tipped the other way, a playful smile. Hands in his pockets."
+        },
+        {
+          "id": "r07.7",
+          "beat": "That toe slapped down flat, that knee bent, head bobbing the other way, the badge bouncing to one side, grin. Hands in his pockets."
+        },
+        {
+          "id": "r07.8",
+          "face": 1,
+          "beat": "Feet back under him, bouncing with both knees a little bent, shoulders loose, toothy grin. Hands in his pockets."
+        }
+      ]
+    },
+    {
+      "id": "R08",
+      "pack": "r08",
+      "title": "Lending an ear, and an open palm",
+      "file": "R08-listen-palm.png",
+      "reactions": [
+        "listenLeft",
+        "listenRight",
+        "listenCloserLeft",
+        "listenCloserRight",
+        "palmHello"
+      ],
+      "rows": [
+        "listening on the viewer's left, then a palm hello",
+        "listening on the viewer's right, then the palm again"
+      ],
+      "sha256": null,
+      "slots": [
+        {
+          "id": "r08.1",
+          "beat": "Leaning from the waist to the viewer's left, his right hand (black band) on its way up to his ear, eyes to that side, eyebrows up."
+        },
+        {
+          "id": "r08.2",
+          "beat": "Leaning further to the viewer's left, his right hand cupped behind his right ear, head turned a little away so that ear comes toward us, eyebrows up, lips just parted in interest."
+        },
+        {
+          "id": "r08.3",
+          "beat": "The same cupped hand and lean, eyes closed, nodding along with a closed “mm-hm” smile."
+        },
+        {
+          "id": "r08.4",
+          "beat": "A palm hello: his right hand up beside his shoulder on the viewer's left, palm toward us, five fingers together, elbow in, warm smile. The other hand is in its pocket."
+        },
+        {
+          "id": "r08.5",
+          "beat": "Leaning from the waist to the viewer's right, his left hand (silver watch) on its way up to his ear, eyes to that side, eyebrows up."
+        },
+        {
+          "id": "r08.6",
+          "beat": "Leaning further to the viewer's right, his left hand cupped behind his left ear, head turned a little away so that ear comes toward us, eyebrows up, lips just parted in interest."
+        },
+        {
+          "id": "r08.7",
+          "beat": "The same cupped hand and lean, eyes closed, nodding along with a closed “mm-hm” smile."
+        },
+        {
+          "id": "r08.8",
+          "face": 1,
+          "beat": "The same palm hello as slot 4, five fingers now spread wide, eyebrows up, head tilted, toothy smile."
+        }
+      ]
+    },
+    {
+      "id": "R09",
+      "pack": "r09",
+      "title": "Head pats, and tidying up",
+      "file": "R09-pats-hair.png",
+      "reactions": ["patLeft", "patRight", "hairTidy"],
+      "rows": ["someone pats his head", "he tidies himself up"],
+      "sha256": null,
+      "slots": [
+        {
+          "id": "r09.1",
+          "beat": "Under the pat: head sunk between raised shoulders, knees soft, eyes squeezed shut, a big closed smile. Hands in his pockets."
+        },
+        {
+          "id": "r09.2",
+          "face": 5,
+          "beat": "Leaning into it on one side: head tilted far toward the viewer's left, shoulder raised to meet it, eyes gently closed, blissful closed smile. Hands in his pockets."
+        },
+        {
+          "id": "r09.3",
+          "face": 5,
+          "beat": "Leaning into it on the other side: head tilted far toward the viewer's right, shoulder raised to meet it, eyes gently closed, blissful closed smile. Hands in his pockets."
+        },
+        {
+          "id": "r09.4",
+          "face": 1,
+          "beat": "Popping back up tall: chin lifted, eyebrows high, eyes bright, delighted toothy smile. Hands in his pockets."
+        },
+        {
+          "id": "r09.5",
+          "beat": "Eyes rolled up toward his own hair, his right hand rising beside his face, lips pressed."
+        },
+        {
+          "id": "r09.6",
+          "face": 5,
+          "beat": "Smoothing his hair: right palm flat on top of his hair, elbow out to the viewer's left, chin tucked, eyes closed, closed smile. The haircut itself doesn't change."
+        },
+        {
+          "id": "r09.7",
+          "beat": "Both hands neatening the sides above his ears, elbows out, looking at us, satisfied closed smile."
+        },
+        {
+          "id": "r09.8",
+          "face": 1,
+          "beat": "Both hands straightening his shirt collar, chin up, chest out, a proud toothy smile."
+        }
+      ]
+    },
+    {
+      "id": "R10",
+      "pack": "r10",
+      "title": "Watching you work, and waiting",
+      "file": "R10-watch-wait.png",
+      "reactions": ["watching", "passTime"],
+      "rows": ["leaning in to watch", "waiting patiently, in a good mood"],
+      "sha256": null,
+      "slots": [
+        {
+          "id": "r10.1",
+          "beat": "Bending down to look: body half bent, one hand reaching his knee, eyes on something low at the viewer's left, interested."
+        },
+        {
+          "id": "r10.2",
+          "beat": "Hands on both knees, leaning in closer, head tilted toward the viewer's right, eyes on the same spot low at the viewer's left, lips parted, fascinated."
+        },
+        {
+          "id": "r10.3",
+          "beat": "The same bend, face turned to us, eyebrows up, a friendly closed smile, as if asking “all good?”."
+        },
+        {
+          "id": "r10.4",
+          "face": 19,
+          "beat": "The same bend, hands on both knees, a small impressed nod at the same spot: chin down, eyebrows up, lips pushed out in approval."
+        },
+        {
+          "id": "r10.5",
+          "beat": "A glance at the silver watch: his left forearm raised across his chest, eyes on the watch, eyebrows up, a relaxed closed smile. The other hand is in its pocket."
+        },
+        {
+          "id": "r10.6",
+          "beat": "Rocking back on his heels, toes off the floor, both hands clasped behind his back, looking up to the viewer's right, lips pursed as if whistling."
+        },
+        {
+          "id": "r10.7",
+          "beat": "Rocking forward on his toes, hands still behind his back, looking up to the viewer's left, lips pursed as if whistling."
+        },
+        {
+          "id": "r10.8",
+          "face": 1,
+          "beat": "Any moment now: hands clasped in front of his belt, leaning in, eyebrows up, a hopeful toothy smile."
+        }
+      ]
+    },
+    {
+      "id": "R11",
+      "pack": "r11",
+      "title": "A real cheer, and real applause",
+      "file": "R11-cheer-clap.png",
+      "reactions": ["cheer", "excited", "clap"],
+      "rows": ["a cheer that jumps", "applause with his whole body"],
+      "sha256": null,
+      "slots": [
+        {
+          "id": "r11.1",
+          "beat": "The crouch before the jump: knees bent, both fists drawn in to his chest, eyes up, a big closed smile. Both feet flat."
+        },
+        {
+          "id": "r11.2",
+          "face": 3,
+          "beat": "Up: on his toes, both arms thrown up and out in a wide V, elbows a little bent, open hands level with the top of his hair, mouth wide open in joy."
+        },
+        {
+          "id": "r11.3",
+          "face": 3,
+          "place": "sheet",
+          "beat": "The top of the hop: both feet clear of the floor line by about 40 pixels, soles down and knees bent, both fists level with his hair, the badge flying up, laughing."
+        },
+        {
+          "id": "r11.4",
+          "face": 1,
+          "beat": "Landing: both feet flat, knees bent, arms out wide to the sides at waist height, toothy grin."
+        },
+        {
+          "id": "r11.5",
+          "beat": "Hands wide apart at chest height, out past his shoulders, palms facing each other, elbows out, toothy smile."
+        },
+        {
+          "id": "r11.6",
+          "beat": "The clap: one palm brought flat across the other, fingers pointing sideways, at chest height on the viewer's left of his chest, body leaning that way, head bobbed down, eyes closed in a smile."
+        },
+        {
+          "id": "r11.7",
+          "face": 1,
+          "beat": "The next clap: the same hands, one flat across the other, at chest height on the viewer's right of his chest, body leaning that way, toothy smile."
+        },
+        {
+          "id": "r11.8",
+          "face": 1,
+          "beat": "Both hands clasped together and held up beside his cheek on the viewer's right, elbows out, delighted, eyes on us."
+        }
+      ]
+    },
+    {
+      "id": "R12",
+      "pack": "r12",
+      "title": "His dance",
+      "file": "R12-dance.png",
+      "reactions": ["dance"],
+      "rows": ["hips and shoulders", "arms and a finish"],
+      "sha256": null,
+      "slots": [
+        {
+          "id": "r12.1",
+          "beat": "Hips swung to the viewer's left, knees soft, both arms swung to the viewer's right at waist height, toothy smile. Both feet flat."
+        },
+        {
+          "id": "r12.2",
+          "beat": "Hips swung to the viewer's right, knees soft, both arms swung to the viewer's left at waist height, toothy smile."
+        },
+        {
+          "id": "r12.3",
+          "beat": "A shoulder shimmy: fists loose at chest height, elbows out, the shoulder on the viewer's left forward and low, eyes closed in a smile."
+        },
+        {
+          "id": "r12.4",
+          "beat": "The same shimmy with the shoulder on the viewer's right forward and low, chin up, toothy smile."
+        },
+        {
+          "id": "r12.5",
+          "beat": "His right hand turning in the air beside his head on the viewer's left, no higher than his hair, the other hand on his hip, hips to the viewer's left, one heel up."
+        },
+        {
+          "id": "r12.6",
+          "beat": "His left hand turning in the air beside his head on the viewer's right, no higher than his hair, the other hand on his hip, hips to the viewer's right, the other heel up."
+        },
+        {
+          "id": "r12.7",
+          "face": 3,
+          "beat": "Low and loose: knees well bent, both arms out at shoulder height with elbows bent and palms up, mouth open, laughing."
+        },
+        {
+          "id": "r12.8",
+          "face": 3,
+          "beat": "The finish: one arm up and out on the viewer's left with an open hand level with his hair, the other hand on his hip, one foot forward on its heel, a big open smile."
+        }
+      ]
+    },
+    {
+      "id": "R13",
+      "pack": "r13",
+      "title": "A setback, and the relief after",
+      "file": "R13-sigh-phew.png",
+      "reactions": ["downcast", "offline", "online", "steady"],
+      "rows": ["something went wrong, and he takes it well", "it's back: relief"],
+      "sha256": null,
+      "slots": [
+        {
+          "id": "r13.1",
+          "beat": "The smile fades: both hands sliding out of his pockets, eyes dropping, shoulders starting to sag. Both feet flat."
+        },
+        {
+          "id": "r13.2",
+          "beat": "The sigh: shoulders at their lowest, arms hanging straight down, head hung, knees soft, lips closed, eyes down."
+        },
+        {
+          "id": "r13.3",
+          "beat": "Hands behind his back, looking down at one shoe as its toe scuffs the floor, lips pressed to one side."
+        },
+        {
+          "id": "r13.4",
+          "face": 14,
+          "beat": "Looking up at us from under raised inner eyebrows, a rueful half-smile, right hand on the back of his neck. Never crying."
+        },
+        {
+          "id": "r13.5",
+          "face": 11,
+          "beat": "He notices: head up, eyes wide and looking up, eyebrows high, mouth open in surprise, shoulders lifting, hands half open at his sides."
+        },
+        {
+          "id": "r13.6",
+          "face": 15,
+          "beat": "Phew: right palm flat on his chest, eyes closed, a small open smile as he breathes out."
+        },
+        {
+          "id": "r13.7",
+          "beat": "Wiping his forehead with the back of his right hand, elbow out to the viewer's left, one eye shut, grinning."
+        },
+        {
+          "id": "r13.8",
+          "face": 1,
+          "beat": "Ready again: standing tall, both fists at waist height, elbows back, chest out, a determined toothy smile."
+        }
+      ]
+    },
+    {
+      "id": "R14",
+      "pack": "r14",
+      "title": "A shrug, and a helping hand",
+      "file": "R14-shrug-help.png",
+      "reactions": ["shrug", "concerned"],
+      "rows": ["he has no idea either", "he is sorry, and offers help"],
+      "sha256": null,
+      "slots": [
+        {
+          "id": "r14.1",
+          "beat": "The shrug begins: elbows tucked in, both palms starting to turn up at waist height, eyebrows rising."
+        },
+        {
+          "id": "r14.2",
+          "face": 9,
+          "beat": "The peak: shoulders right up to his ears, head sunk and tilted, both palms up and wide at chest height, a closed crooked smile, eyebrows high."
+        },
+        {
+          "id": "r14.3",
+          "beat": "The drop: shoulders down, palms still open but low, a sheepish toothy grin."
+        },
+        {
+          "id": "r14.4",
+          "beat": "Hands patting the sides of his thighs, head upright, a light closed smile."
+        },
+        {
+          "id": "r14.5",
+          "face": 7,
+          "beat": "He cares: leaning toward us, head tilted, inner ends of the eyebrows raised, hands clasped at his chest, lips closed."
+        },
+        {
+          "id": "r14.6",
+          "beat": "A sympathetic wince: his right palm resting on his cheek, one eye half shut, teeth just showing."
+        },
+        {
+          "id": "r14.7",
+          "face": 7,
+          "beat": "Can I help? His right hand held out toward the viewer's left at waist height, palm up, five fingers open, the other hand on his heart, a kind half-smile."
+        },
+        {
+          "id": "r14.8",
+          "face": 1,
+          "beat": "Don't worry: his right hand flat, palm down, at chest height out to the viewer's left, as if gently patting the air, a calm toothy smile, head tilted."
+        }
+      ]
+    },
+    {
+      "id": "R15",
+      "pack": "r15",
+      "title": "Happy, shy, and peekaboo",
+      "file": "R15-happy-shy-peek.png",
+      "reactions": ["happy", "bashful", "peekHide", "peekFound"],
+      "rows": ["two happy beats, then two shy ones", "peekaboo"],
+      "sha256": null,
+      "slots": [
+        {
+          "id": "r15.1",
+          "beat": "So happy: both hands clasped under his chin, shoulders up, eyes squeezed shut, big toothy smile. Both feet flat."
+        },
+        {
+          "id": "r15.2",
+          "beat": "The same clasped hands, up on his toes and swaying to the viewer's left, head tilted, eyes closed, laughing."
+        },
+        {
+          "id": "r15.3",
+          "face": 6,
+          "beat": "Shy: knees turned in, shoulders curled, both palms framing his cheeks, eyes to the viewer's right, a wide toothy grin."
+        },
+        {
+          "id": "r15.4",
+          "beat": "A shy look back at us: head lowered and tilted, eyes up at us, right hand on the back of his neck, the toe of one shoe twisting on the floor, closed smile."
+        },
+        {
+          "id": "r15.5",
+          "beat": "Both hands on their way up in front of his face, eyes squeezed shut, grinning."
+        },
+        {
+          "id": "r15.6",
+          "beat": "Both hands over his eyes, two fingers of one hand parted and one eye peeking through, a cheeky smile below."
+        },
+        {
+          "id": "r15.7",
+          "face": 11,
+          "beat": "Found you! Both hands burst open beside his cheeks, palms turned a little outward, five fingers spread on each, leaning in, eyes wide, mouth wide open in a smile."
+        },
+        {
+          "id": "r15.8",
+          "face": 2,
+          "beat": "Laughing it off: both hands open at waist height, head tilted back a little, eyes shut, laughing."
+        }
+      ]
+    },
+    {
+      "id": "R16",
+      "pack": "r16",
+      "title": "A full yawn, and a full stretch",
+      "file": "R16-yawn-stretch.png",
+      "reactions": ["yawn", "stretch"],
+      "rows": ["the yawn", "the stretch"],
+      "sha256": null,
+      "slots": [
+        {
+          "id": "r16.1",
+          "beat": "Getting sleepy: heavy half-closed eyelids, head sagging forward, shoulders low. Hands in his pockets."
+        },
+        {
+          "id": "r16.2",
+          "beat": "Breathing in: chest up, head tipping back, mouth starting to open, his right hand on its way up."
+        },
+        {
+          "id": "r16.3",
+          "face": 20,
+          "beat": "The yawn: head back, mouth wide open behind his half-raised right hand, eyes squeezed shut, the other arm stretching out low to the side with a loose fist."
+        },
+        {
+          "id": "r16.4",
+          "beat": "Afterwards: shoulders dropped, rubbing one eye with the knuckles of his right hand, a small sleepy closed smile."
+        },
+        {
+          "id": "r16.5",
+          "beat": "Fingers laced in front of his face, palms turned outward and up, elbows wide, the stretch on its way up, eyes shut."
+        },
+        {
+          "id": "r16.6",
+          "beat": "The full stretch to one side: laced hands just above his hair, elbows bent and wide, body bent toward the viewer's left, eyes shut, a tight happy grin. He may bend his knees so his hands stay inside the slot."
+        },
+        {
+          "id": "r16.7",
+          "beat": "The same stretch bent toward the viewer's right."
+        },
+        {
+          "id": "r16.8",
+          "face": 15,
+          "beat": "Letting go: both arms dropping loose at his sides, shoulders rolled back, chest open, eyes closed, a big contented smile."
+        }
+      ]
+    },
+    {
+      "id": "R17",
+      "pack": "r17",
+      "title": "Sitting about, and getting up",
+      "file": "R17-sit-rise.png",
+      "reactions": ["sitting", "wake", "standUp"],
+      "rows": ["sitting on the floor", "waking up and standing"],
+      "sha256": null,
+      "slots": [
+        {
+          "id": "r17.1",
+          "face": 5,
+          "beat": "Sitting cross-legged facing us, hands resting on his knees, shoulders lifted as he breathes in, eyes gently closed, closed smile."
+        },
+        {
+          "id": "r17.2",
+          "beat": "Still cross-legged, leaning back on both hands behind him, face tipped up to the viewer's right, content closed smile."
+        },
+        {
+          "id": "r17.3",
+          "beat": "Still cross-legged, one elbow on his knee and his cheek on that fist, eyes to the viewer's left, an easy closed smile."
+        },
+        {
+          "id": "r17.4",
+          "beat": "Still cross-legged, waking: head just lifting, one eye open and one still shut, mouth crooked."
+        },
+        {
+          "id": "r17.5",
+          "face": 13,
+          "beat": "Still cross-legged, caught napping: right hand behind his head, a wide sheepish toothy grin, eyes to the side."
+        },
+        {
+          "id": "r17.6",
+          "beat": "Pushing himself up: one foot flat on the floor with that knee up, the other knee down, one hand on the floor, looking up at us, smiling."
+        },
+        {
+          "id": "r17.7",
+          "beat": "Half risen: both feet flat, knees bent, both hands pushing on his thighs, back still bent, a small grimace that is half a smile."
+        },
+        {
+          "id": "r17.8",
+          "beat": "Upright: both hands brushing off his trousers at the thighs, looking down at them, closed smile."
+        }
+      ]
+    },
+    {
+      "id": "R18",
+      "pack": "r18",
+      "title": "Pointing with his whole body",
+      "file": "R18-pointing.png",
+      "reactions": ["pointLeft", "pointUpLeft", "pointUp", "pointRight"],
+      "rows": [
+        "to the viewer's left with his right hand, then up",
+        "to the viewer's right with his left hand, then up"
+      ],
+      "sha256": null,
+      "slots": [
+        {
+          "id": "r18.1",
+          "beat": "Eyes first: head already turned to the viewer's left, his right hand (black band) out of its pocket with the elbow bent, the index finger just starting to point that way. The other hand is in its pocket."
+        },
+        {
+          "id": "r18.2",
+          "beat": "The reach: his right arm straight out to the viewer's left at shoulder height, index finger pointing, body leaning after it, weight on that foot, face turned that way, open smile."
+        },
+        {
+          "id": "r18.3",
+          "face": 1,
+          "beat": "“See it?”: the arm still pointing to the viewer's left with a relaxed elbow, but his face back to us, eyebrows up, toothy smile."
+        },
+        {
+          "id": "r18.4",
+          "beat": "Pointing up, on the way: his right hand beside his face, index finger up and tilted outward to the viewer's left, eyes looking up that way, lips parted."
+        },
+        {
+          "id": "r18.5",
+          "beat": "Eyes first: head already turned to the viewer's right, his left hand (silver watch) out of its pocket with the elbow bent, the index finger just starting to point that way. The other hand is in its pocket."
+        },
+        {
+          "id": "r18.6",
+          "beat": "The reach: his left arm straight out to the viewer's right at shoulder height, index finger pointing, body leaning after it, weight on that foot, face turned that way, open smile."
+        },
+        {
+          "id": "r18.7",
+          "face": 1,
+          "beat": "“See it?”: the arm still pointing to the viewer's right with a relaxed elbow, but his face back to us, eyebrows up, toothy smile."
+        },
+        {
+          "id": "r18.8",
+          "face": 1,
+          "beat": "“Up there!”: his right arm up and out to the viewer's left at about 45 degrees, index finger pointing up along it, his hand no higher than 30 pixels above his hair, his face to us, eyebrows up, toothy smile."
+        }
+      ]
+    },
+    {
+      "id": "R19",
+      "pack": "r19",
+      "title": "Thank you, and gladly",
+      "file": "R19-thanks-gladly.png",
+      "reactions": ["bow", "gladly", "praise"],
+      "rows": ["thank you, from the heart", "“gladly”, and praise for good work"],
+      "sha256": null,
+      "slots": [
+        {
+          "id": "r19.1",
+          "beat": "His right hand travelling to his heart, feet together and flat, soft eyes, closed smile."
+        },
+        {
+          "id": "r19.2",
+          "beat": "A deep bow from the waist: right palm on his heart, the other arm at his side, the top of his hair toward us, the badge hanging free."
+        },
+        {
+          "id": "r19.3",
+          "beat": "Halfway up: the hand still on his heart, eyes looking up at us, warm closed smile."
+        },
+        {
+          "id": "r19.4",
+          "face": 5,
+          "beat": "Upright: the hand still on his heart, head tilted, eyes closed, a grateful smile."
+        },
+        {
+          "id": "r19.5",
+          "face": 8,
+          "beat": "“Gladly”, the warm Egyptian gesture: his right palm resting on top of his hair, elbow out to the viewer's left, a small dip of the head, eyes on us, toothy smile."
+        },
+        {
+          "id": "r19.6",
+          "face": 1,
+          "beat": "And the same hand brought down and held out toward the viewer's left at chest height, palm up, five fingers open: “it's yours”, toothy smile."
+        },
+        {
+          "id": "r19.7",
+          "beat": "A chef's kiss for good work: the five fingertips of his right hand gathered at his lips, eyes closed, eyebrows up."
+        },
+        {
+          "id": "r19.8",
+          "face": 3,
+          "beat": "The kiss opened outward: the same hand flung open to the viewer's left at cheek height, five fingers spread, eyes bright, delighted smile."
+        }
+      ]
+    },
+    {
+      "id": "R20",
+      "pack": "r20",
+      "title": "Small gestures while you work",
+      "file": "R20-at-work.png",
+      "reactions": ["attentive", "weigh", "unfold", "scan", "reread"],
+      "rows": ["all ears, then weighing two things", "looking for something, and finding it"],
+      "sha256": null,
+      "slots": [
+        {
+          "id": "r20.1",
+          "beat": "All ears: hands clasped in front of his belt, leaning in from the waist, eyebrows up, friendly closed smile. Both feet flat."
+        },
+        {
+          "id": "r20.2",
+          "beat": "The same, with an encouraging nod: chin down, eyes closed, closed smile."
+        },
+        {
+          "id": "r20.3",
+          "beat": "Weighing two things: both palms up, the hand on the viewer's left high at shoulder height, the other low at his belt, head tilted, eyes on the high hand."
+        },
+        {
+          "id": "r20.4",
+          "face": 19,
+          "beat": "The other way: the hand on the viewer's right high at shoulder height, the one on the viewer's left low at his belt, head tilted the other way, eyes on the high hand, lips pushed out."
+        },
+        {
+          "id": "r20.5",
+          "beat": "Searching: his right hand flat above his eyes like a visor, leaning and looking to the viewer's left, eyes narrowed, lips parted."
+        },
+        {
+          "id": "r20.6",
+          "beat": "The same visor hand, body turned and leaning to the viewer's right, up on his toes, eyebrows up."
+        },
+        {
+          "id": "r20.7",
+          "beat": "Following a line: his left index finger tracing along at chest height toward the viewer's right, chin forward, eyes following the finger."
+        },
+        {
+          "id": "r20.8",
+          "face": 18,
+          "beat": "Found it: both open palms presenting something at waist height on the viewer's right, eyebrows high, a delighted toothy smile, face to us."
+        }
+      ]
+    }
+  ]
+}
