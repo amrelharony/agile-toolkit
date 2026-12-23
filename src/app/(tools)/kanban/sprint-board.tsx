@@ -32,6 +32,11 @@ import type {
   WorkflowDefinition,
 } from "@/lib/stores/workspace-types";
 import { describedBoard, sleText, stagePolicy } from "@/lib/kanban/workflow-view";
+import { lateClause, lateMark, lateNote, lateWork } from "@/lib/kanban/late";
+import { storyItems } from "@/lib/flow/items";
+import { boardWindowDays } from "@/lib/kanban/flow";
+import { cycleWindowDaysOf } from "@/lib/health-dashboard/settings";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { checkedOf, openCriteria } from "@/lib/dod/model";
 import { cn } from "@/lib/utils";
 import { emit as sonify } from "@/lib/sonification/emit";
@@ -144,13 +149,47 @@ export function SprintBoard({
     () => doneMissingDod(byColumn.done, { items: dod }).length,
     [byColumn, dod]
   );
-  const verdict = sprintBoardVerdict(sprint, progress, breaches, dodMissing);
   const pct = completionPct(progress.done, progress.scope);
 
   const titleOf = (id: string) => writer.story(id)?.title ?? "story";
   // Policies and the SLE belong to the board the definition describes.
   const workflow = describedBoard(definition) === "sprint" ? definition : null;
   const sle = sleText(workflow?.sle);
+  // Stories in work for longer than the SLE, or than 85% of the team's lately finished ones took.
+  const teamDays = useWorkspaceStore((s) => cycleWindowDaysOf(s.healthDashboards));
+  const windowDays = boardWindowDays(stories, teamDays);
+  const mark = useMemo(
+    () =>
+      lateMark(
+        workflow?.sle,
+        storyItems(stories, { includeExamples: example }),
+        todayIso(now),
+        windowDays
+      ),
+    [workflow, stories, example, now, windowDays]
+  );
+  const late = useMemo(
+    () =>
+      closed
+        ? []
+        : lateWork(
+            storyItems(
+              stories.filter((s) => s.sprintId === sprint.id),
+              { includeExamples: example }
+            ),
+            todayIso(now),
+            mark
+          ),
+    [closed, stories, sprint.id, example, now, mark]
+  );
+  const lateDays = new Map(late.map((i) => [i.id, i.ageDays]));
+  const verdict = sprintBoardVerdict(
+    sprint,
+    progress,
+    breaches,
+    dodMissing,
+    lateClause(late, mark, "stories")
+  );
 
   /**
    * Move a story with Undo. The message says where it went and, when the
@@ -393,6 +432,11 @@ export function SprintBoard({
                       readOnly={closed}
                       example={example}
                       days={daysInColumn(story, now)}
+                      late={
+                        mark && lateDays.has(story.id)
+                          ? lateNote(lateDays.get(story.id) as number, mark, "stories")
+                          : undefined
+                      }
                       moveRef={refFor(`move:${story.id}`)}
                       onMove={(to) => move(story.id, to)}
                       onToggleBlocked={() => toggleBlocked(story)}
@@ -433,6 +477,7 @@ function StoryCard({
   readOnly,
   example,
   days,
+  late,
   moveRef,
   onMove,
   onToggleBlocked,
@@ -446,6 +491,8 @@ function StoryCard({
   /** An example story: its owner's name is never offered for the team roster. */
   example: boolean;
   days: number | null;
+  /** Why it is late, in words, when it is. */
+  late?: string;
   moveRef: (el: HTMLElement | null) => void;
   onMove: (to: SprintColumnId) => void;
   onToggleBlocked: () => void;
@@ -484,7 +531,13 @@ function StoryCard({
           <div className="mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
             {blocked && <BlockedBadge />}
             {blocked && blockWhy}
-            <AgeBadge days={days} column={SPRINT_COLUMN_LABEL[column]} />
+            <AgeBadge
+              days={days}
+              column={SPRINT_COLUMN_LABEL[column]}
+              warn={late !== undefined}
+              note={late}
+              showNote
+            />
             <SourceLink sourceRef={story.sourceRef} />
           </div>
           <div className="mb-1.5">
