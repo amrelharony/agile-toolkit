@@ -18,7 +18,11 @@ export const RUN_PREFIX = "BYOK: ";
 
 const PROVIDERS = Object.keys(MODELS_BY_PROVIDER) as ProviderId[];
 
-/** The cost fields of the row a run leaves. Token counts below 0 weren't reported. */
+/**
+ * The cost fields of the row a run leaves. `model` is the one that answered,
+ * because that one is billed: without a price of its own the cost is unknown,
+ * whatever the model asked for costs. Token counts below 0 weren't reported.
+ */
 export function runCost(
   provider: ProviderId,
   model: string,

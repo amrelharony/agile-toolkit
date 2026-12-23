@@ -7,9 +7,11 @@
  *
  * They are kept here, out of the picker, because a key saved with one of them
  * stays as it is: the app says what happened to the model instead of showing
- * the vendor's bare 404. No imports, so the price table can read it.
+ * the vendor's bare 404. It imports nothing that reads the price table, so the
+ * table can read it.
  */
 
+import { undatedModel } from "./model-name";
 import type { ProviderId } from "./types";
 
 export interface RetiredModel {
@@ -22,13 +24,17 @@ export interface RetiredModel {
   answeredBy?: string;
 }
 
+/**
+ * Under a name without a date, which its snapshots share. A snapshot that ended
+ * on another day than its model has an entry of its own.
+ */
 const RETIRED: Record<ProviderId, Readonly<Record<string, RetiredModel>>> = {
   anthropic: {
     "claude-sonnet-4-7": {},
     "claude-haiku-4-7": {},
     "claude-haiku-4-6": {},
     "claude-sonnet-4-5": { on: "2026-11-30" },
-    "claude-3-7-sonnet-latest": { on: "2026-02-19" },
+    "claude-3-7-sonnet": { on: "2026-02-19" },
   },
   openai: {
     "gpt-5": { on: "2026-12-11" },
@@ -38,6 +44,7 @@ const RETIRED: Record<ProviderId, Readonly<Record<string, RetiredModel>>> = {
     "o4-mini": { on: "2026-10-23" },
     o3: { on: "2026-12-11" },
     "o3-mini": { on: "2026-10-23" },
+    "gpt-4o-2024-05-13": { on: "2026-10-23" },
   },
   gemini: {
     "gemini-3-pro": {},
@@ -52,10 +59,13 @@ const RETIRED: Record<ProviderId, Readonly<Record<string, RetiredModel>>> = {
   glm: {},
 };
 
+/** Also for a snapshot of a retired model, such as "gpt-5-mini-2025-08-07". */
 export function retiredModel(provider: ProviderId, modelId: string): RetiredModel | undefined {
-  return Object.prototype.hasOwnProperty.call(RETIRED[provider], modelId)
-    ? RETIRED[provider][modelId]
-    : undefined;
+  const known = RETIRED[provider];
+  const id = [modelId, undatedModel(modelId)].find((name) =>
+    Object.prototype.hasOwnProperty.call(known, name)
+  );
+  return id === undefined ? undefined : known[id];
 }
 
 /** Every retired id of a provider, for the tests that keep them out of the picker. */

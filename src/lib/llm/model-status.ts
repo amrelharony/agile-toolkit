@@ -6,7 +6,7 @@
  */
 
 import { todayLocalISO } from "@/lib/utils/formatters";
-import { findModel, PROVIDER_META } from "./pricing";
+import { PROVIDER_META, rowFor } from "./pricing";
 import { retiredModel } from "./retired-models";
 import type { ProviderId } from "./types";
 
@@ -50,7 +50,7 @@ export function modelStatus(
     }
     return { kind: "gone", text: `${company} shut ${modelId} down on ${longDate(gone.on)}.` };
   }
-  const endsOn = findModel(provider, modelId)?.endsOn;
+  const endsOn = rowFor(provider, modelId)?.endsOn;
   if (!endsOn) return null;
   return today < endsOn
     ? { kind: "ending", text: `${company} shuts ${modelId} down on ${longDate(endsOn)}.` }

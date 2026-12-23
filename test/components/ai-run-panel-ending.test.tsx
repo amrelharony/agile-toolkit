@@ -132,6 +132,7 @@ describe("AiRunPanel: other endings", () => {
       text: "30 days.",
       usage: { inputTokens: 1_000, outputTokens: 1_024 },
       ending: "finished",
+      model: "gpt-4.1",
     });
   });
 

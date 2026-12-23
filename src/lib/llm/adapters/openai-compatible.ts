@@ -212,6 +212,7 @@ function createOpenAiCompatible(
       let outputTokens = -1;
       let reason: string | null = null;
       let sawDone = false;
+      let model: string | undefined;
       // OpenAI/GLM stream emit a final `[DONE]` sentinel — once seen we tell
       // the abort signal to terminate the reader cleanly. Throwing inside
       // the callback would leak the reader, so use an explicit AbortController.
@@ -232,6 +233,7 @@ function createOpenAiCompatible(
         }
         if (!payload || typeof payload !== "object") return;
         const obj = payload as {
+          model?: string;
           choices?: Array<{ delta?: { content?: string }; finish_reason?: string | null }>;
           usage?: { prompt_tokens?: number; completion_tokens?: number };
         };
@@ -240,6 +242,7 @@ function createOpenAiCompatible(
           if (typeof obj.usage.completion_tokens === "number")
             outputTokens = obj.usage.completion_tokens;
         }
+        model = obj.model || model;
         reason = obj.choices?.[0]?.finish_reason || reason;
         const text = obj.choices?.[0]?.delta?.content;
         if (typeof text === "string" && text.length > 0) {
@@ -253,7 +256,7 @@ function createOpenAiCompatible(
 
       // With neither a reason nor [DONE], the stream closed half way.
       const ending = reason ? ENDINGS[reason] : sawDone ? undefined : "stopped";
-      return { inputTokens, outputTokens, ending };
+      return { inputTokens, outputTokens, ending, model };
     },
 
     async testKey(cfg: ProviderConfig): Promise<void> {

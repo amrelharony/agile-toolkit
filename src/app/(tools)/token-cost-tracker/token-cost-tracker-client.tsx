@@ -636,6 +636,9 @@ export function TokenCostTrackerClient() {
                         <td className="p-2">{x.feature}</td>
                         <td className="p-2 text-sub">
                           {x.model}
+                          {x.requestedModel && (
+                            <span className="block text-xs">asked for {x.requestedModel}</span>
+                          )}
                           {!Number.isFinite(x.costUsd) && (
                             <span className="block text-xs">cost unknown</span>
                           )}

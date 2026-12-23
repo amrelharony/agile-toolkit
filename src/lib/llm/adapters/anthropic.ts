@@ -141,6 +141,7 @@ export const anthropicAdapter: LlmAdapter = {
     let outputTokens = -1;
     // Until a reason comes, the stream may have closed half way.
     let ending: AnswerEnding | undefined = "stopped";
+    let model: string | undefined;
 
     await pumpSseStream(response, params.signal, (ev) => {
       // Anthropic sends a final `event: message_stop` whose data line is
@@ -161,7 +162,10 @@ export const anthropicAdapter: LlmAdapter = {
           params.onChunk(delta.text);
         }
       } else if (type === "message_start") {
-        const message = obj.message as { usage?: { input_tokens?: number } } | undefined;
+        const message = obj.message as
+          | { model?: string; usage?: { input_tokens?: number } }
+          | undefined;
+        model = message?.model;
         if (message?.usage?.input_tokens != null) inputTokens = message.usage.input_tokens;
       } else if (type === "message_delta") {
         const delta = obj.delta as { stop_reason?: string | null } | undefined;
@@ -171,7 +175,7 @@ export const anthropicAdapter: LlmAdapter = {
       }
     });
 
-    return { inputTokens, outputTokens, ending };
+    return { inputTokens, outputTokens, ending, model };
   },
 
   async testKey(cfg: ProviderConfig): Promise<void> {

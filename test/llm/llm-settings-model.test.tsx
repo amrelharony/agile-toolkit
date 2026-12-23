@@ -76,6 +76,13 @@ describe("AI settings: the model", () => {
     );
   });
 
+  it("gives a snapshot typed by hand the last day of its model", () => {
+    open("openai", "gpt-4o-2024-08-06");
+    expect(picker()).toHaveAccessibleDescription(
+      "OpenAI shuts gpt-4o-2024-08-06 down on 14 January 2027. Pick another model before then."
+    );
+  });
+
   it("shows the price with its date and the vendor's page, GLM's in yuan", () => {
     open("glm", "glm-5.1");
     expect(picker()).toHaveTextContent("¥6 in, ¥24 out per 1M tokens");

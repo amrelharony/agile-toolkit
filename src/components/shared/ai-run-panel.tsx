@@ -20,6 +20,7 @@ import { RUN_PREFIX, runCost } from "@/lib/token-cost/spend";
 import type { AnswerEnding, ProviderId } from "@/lib/llm/types";
 import { isLlmError } from "@/lib/llm/types";
 import { endingNote, type EndingNote } from "@/lib/llm/ending";
+import { answeringModel, type AnsweringModel } from "@/lib/llm/model-name";
 import { withRetry } from "@/lib/llm/retry";
 import { copyToClipboard } from "@/lib/utils/export";
 import { toast } from "@/lib/utils/toast";
@@ -43,8 +44,11 @@ export interface ProviderOverride {
   apiKey: string;
 }
 
-/** What a completed run hands to the tool around the panel. */
-export interface AiRunResult {
+/**
+ * What a completed run hands to the tool around the panel. The model fields say
+ * which model answered; the owner's gateway doesn't name one.
+ */
+export interface AiRunResult extends Partial<AnsweringModel> {
   /** The full streamed text; "" when the model wrote none. */
   text: string;
   /** The provider's own counts; -1 means it didn't report one. */
@@ -74,6 +78,11 @@ interface AiRunPanelProps {
   runTrigger?: number;
   /** Compact mode for the A/B grid — drops the header bar, smaller padding. */
   compact?: boolean;
+  /**
+   * Fires when a run starts. A tool that holds on to the last result lets go
+   * of it here: a run that is stopped or fails never gets to `onResult`.
+   */
+  onStart?: () => void;
   /**
    * Fires once when a run completes successfully (NOT on abort, NOT on
    * error). Receives the full streamed text plus the provider's exact
@@ -113,6 +122,7 @@ export default function AiRunPanel({
   providerOverride,
   runTrigger,
   compact = false,
+  onStart,
   onResult,
 }: AiRunPanelProps) {
   const active = useActiveLlm();
@@ -129,6 +139,8 @@ export default function AiRunPanel({
   const [copied, setCopied] = useState(false);
   /** Set when the last answer isn't whole: cut off, declined, empty. */
   const [endNote, setEndNote] = useState<EndingNote | null>(null);
+  /** Which model gave the last answer, and what that cost. */
+  const [answer, setAnswer] = useState<(AnsweringModel & ReturnType<typeof runCost>) | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Latest-onResult ref. The callback isn't in `run`'s dep list because we
@@ -136,6 +148,8 @@ export default function AiRunPanel({
   // ref lets `run` always invoke the *current* callback at completion.
   const onResultRef = useRef(onResult);
   onResultRef.current = onResult;
+  const onStartRef = useRef(onStart);
+  onStartRef.current = onStart;
 
   // The owner with no personal key ready runs on the owner's gateway.
   const serverRun = !providerOverride && !active.isReady && isOwner;
@@ -170,14 +184,11 @@ export default function AiRunPanel({
     providerId && modelId
       ? estimateCostUsd(providerId, modelId, 0, outputLimit, { promptTokens: inputTokens })
       : 0;
-  const usedCost =
-    usage && providerId && modelId
-      ? estimateCostUsd(providerId, modelId, usage.inputTokens, usage.outputTokens)
-      : null;
 
   /** The owner's run on the gateway: the same panel states, the text streamed from the route. */
   const runOnServer = useCallback(async () => {
     abortRef.current?.abort();
+    onStartRef.current?.();
     setRunning(true);
     setError(null);
     setText("");
@@ -185,6 +196,7 @@ export default function AiRunPanel({
     setTtftMs(null);
     setTotalMs(null);
     setEndNote(null);
+    setAnswer(null);
     const controller = new AbortController();
     abortRef.current = controller;
     const startedAt = performance.now();
@@ -287,6 +299,7 @@ export default function AiRunPanel({
     // newest could be stopped. Aborting first cancels the prior
     // adapter/SSE pump cleanly.
     abortRef.current?.abort();
+    onStartRef.current?.();
     setRunning(true);
     setError(null);
     setText("");
@@ -294,6 +307,7 @@ export default function AiRunPanel({
     setTtftMs(null);
     setTotalMs(null);
     setEndNote(null);
+    setAnswer(null);
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -380,6 +394,9 @@ export default function AiRunPanel({
         userLimit: maxOutputTokens,
       });
       setEndNote(note);
+      const answeredBy = answeringModel(modelId, result.model);
+      const cost = runCost(providerId, answeredBy.model, result);
+      setAnswer({ ...answeredBy, ...cost });
       // Fire the onResult hook on successful completion only. Wrapped in a
       // try so a buggy parent callback can't break the panel's state.
       try {
@@ -388,6 +405,7 @@ export default function AiRunPanel({
           usage: { inputTokens: usedIn, outputTokens: usedOut },
           ending,
           ...(note ? { note: note.fact } : {}),
+          ...answeredBy,
         });
       } catch {
         /* swallow — the run itself succeeded */
@@ -414,13 +432,14 @@ export default function AiRunPanel({
         useWorkspaceStore.getState().upsertTokenSpend({
           id: crypto.randomUUID(),
           feature,
-          // Use the actual provider model id (gpt-6-luna, claude-haiku-5-5,
+          // The id of the model that answered (gpt-6-luna, claude-haiku-5-5,
           // etc.) so future analytics line up against MODELS_BY_PROVIDER.
-          model: modelId,
+          model: answeredBy.model,
+          ...(answeredBy.requestedModel ? { requestedModel: answeredBy.requestedModel } : {}),
           date: todayLocalISO(),
           inputTokens,
           outputTokens,
-          ...runCost(providerId, modelId, result),
+          ...cost,
         });
       } catch {
         /* spend recording is best-effort */
@@ -587,7 +606,9 @@ export default function AiRunPanel({
               : endNote
                 ? endNote.announce
                 : text
-                  ? "Response ready"
+                  ? answer?.requestedModel
+                    ? `Response ready, answered by ${answer.model}`
+                    : "Response ready"
                   : ""}
         </span>
       </div>
@@ -639,11 +660,17 @@ export default function AiRunPanel({
         </div>
       )}
 
-      {usage && usage.inputTokens >= 0 && usage.outputTokens >= 0 && providerId && modelId && (
+      {answer?.requestedModel && !running && !error && (
+        <p className="text-xs text-text [overflow-wrap:anywhere]">
+          Answered by {answer.model}. You asked for {answer.requestedModel}.
+        </p>
+      )}
+
+      {usage && answer && usage.inputTokens >= 0 && usage.outputTokens >= 0 && providerId && (
         <div className="text-xs text-sub font-mono text-right">
           Used {usage.inputTokens.toLocaleString()} in / {usage.outputTokens.toLocaleString()} out ·{" "}
-          {usedCost === null ? "cost unknown" : formatCostUsd(usedCost)}
-          {usedCost !== null && pricesAreOld(providerId) && (
+          {answer.costUnknown ? "cost unknown" : formatCostUsd(answer.costUsd)}
+          {!answer.costUnknown && pricesAreOld(providerId) && (
             <> · prices checked on {longDate(PRICE_LISTS[providerId].checkedOn)}</>
           )}
           {ttftMs !== null && totalMs !== null && (
@@ -652,6 +679,7 @@ export default function AiRunPanel({
               · TTFT {ttftMs}ms · total {totalMs}ms
             </>
           )}
+          {answer.modelVersion && <> · {answer.modelVersion}</>}
         </div>
       )}
     </div>

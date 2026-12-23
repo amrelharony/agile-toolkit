@@ -158,6 +158,7 @@ export const geminiAdapter: LlmAdapter = {
     let outputTokens = -1;
     // Until a reason comes, the stream may have closed half way.
     let ending: AnswerEnding = "stopped";
+    let model: string | undefined;
 
     await pumpSseStream(response, params.signal, (ev) => {
       let payload: unknown;
@@ -168,6 +169,7 @@ export const geminiAdapter: LlmAdapter = {
       }
       if (!payload || typeof payload !== "object") return;
       const obj = payload as {
+        modelVersion?: string;
         candidates?: Array<{
           content?: { parts?: Array<{ text?: string; thought?: boolean }> };
           finishReason?: string;
@@ -179,6 +181,7 @@ export const geminiAdapter: LlmAdapter = {
           thoughtsTokenCount?: number;
         };
       };
+      model = obj.modelVersion || model;
       const reason = obj.candidates?.[0]?.finishReason;
       if (reason) ending = ENDINGS[reason] ?? "stopped";
       // A refused prompt has no candidate at all, only this.
@@ -200,7 +203,7 @@ export const geminiAdapter: LlmAdapter = {
       }
     });
 
-    return { inputTokens, outputTokens, ending };
+    return { inputTokens, outputTokens, ending, model };
   },
 
   async testKey(cfg: ProviderConfig): Promise<void> {

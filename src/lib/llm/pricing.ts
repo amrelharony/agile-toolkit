@@ -18,7 +18,8 @@
  */
 
 import { todayLocalISO } from "@/lib/utils/formatters";
-import { answeredInstead } from "./retired-models";
+import { undatedModel } from "./model-name";
+import { answeredInstead, retiredModel } from "./retired-models";
 import type { ModelInfo, ProviderId, TokenPrice } from "./types";
 
 export interface PriceList {
@@ -256,9 +257,20 @@ export function offeredModels(
   return MODELS_BY_PROVIDER[provider].filter((m) => !m.endsOn || today < m.endsOn);
 }
 
+/**
+ * The row of a model, which also covers its snapshots, such as
+ * "gpt-4o-2024-08-06": they share its price, its output cap and its last day.
+ * One that was shut down before its model has no row.
+ */
+export function rowFor(provider: ProviderId, modelId: string): ModelInfo | undefined {
+  const exact = findModel(provider, modelId);
+  if (exact || retiredModel(provider, modelId)) return exact;
+  return findModel(provider, undatedModel(modelId));
+}
+
 /** The output limit to send: the user's own, or the model's when it takes less. */
 export function outputLimitFor(provider: ProviderId, modelId: string, limit: number): number {
-  return Math.min(limit, findModel(provider, modelId)?.maxOutputTokens ?? limit);
+  return Math.min(limit, rowFor(provider, modelId)?.maxOutputTokens ?? limit);
 }
 
 export interface CostOptions {
@@ -281,7 +293,7 @@ export function pricedModel(
   modelId: string,
   on: string = todayLocalISO()
 ): ModelInfo | undefined {
-  return findModel(provider, answeredInstead(provider, modelId, on) ?? modelId);
+  return rowFor(provider, answeredInstead(provider, modelId, on) ?? modelId);
 }
 
 /** The price of a request whose prompt has that many tokens; 0 for the ordinary price. */

@@ -62,6 +62,8 @@ export interface LlmCallResult {
   outputTokens: number;
   /** Absent when the provider gave a reason we don't know. */
   ending?: AnswerEnding;
+  /** The model the reply names, when it names one (./model-name). */
+  model?: string;
 }
 
 export interface LlmAdapter {

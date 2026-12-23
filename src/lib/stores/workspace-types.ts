@@ -600,7 +600,12 @@ export type MaturityLevel = 1 | 2 | 3 | 4 | 5;
 export interface LLMEval {
   id: string;
   promptVersion?: string;
+  /** The model that answered. */
   model: string;
+  /** The model asked for, when the provider let another one answer. */
+  requestedModel?: string;
+  /** The dated snapshot of `model` that the reply named, e.g. "gpt-4.1-2025-04-14". */
+  modelVersion?: string;
   dataset: string;
   /** 0..1 metric (accuracy / faithfulness / etc.) */
   score: number;
@@ -651,6 +656,8 @@ export interface TokenSpend {
    * set it, so that a 0 of theirs counts. See isCostUnknown.
    */
   costUnknown?: boolean;
+  /** The model asked for, when the provider let another one (`model`) answer. */
+  requestedModel?: string;
 }
 
 export interface ModelEntry {

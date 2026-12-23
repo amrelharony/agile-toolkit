@@ -1347,6 +1347,8 @@ const LLMEvalSchema = z.object({
   id: z.string(),
   promptVersion: z.string().optional(),
   model: z.string(),
+  requestedModel: z.string().optional(),
+  modelVersion: z.string().optional(),
   dataset: z.string(),
   score: z.number(),
   cases: z.number().optional(),
@@ -1389,6 +1391,7 @@ const TokenSpendSchema = z.object({
   outputTokens: z.number(),
   costUsd: z.number(),
   costUnknown: z.boolean().optional(),
+  requestedModel: z.string().optional(),
 }) as unknown as z.ZodType<TokenSpend>;
 
 const ModelEntrySchema = z.object({

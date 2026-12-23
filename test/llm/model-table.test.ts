@@ -42,8 +42,8 @@ describe("the suggested models", () => {
 });
 
 describe("ids that no longer work as named", () => {
-  it("are out of the table: 5 Claude, 7 OpenAI and 7 Gemini ones, and no GLM one", () => {
-    expect(PROVIDER_IDS.map((p) => retiredModelIds(p).length)).toEqual([5, 7, 7, 0]);
+  it("are out of the table: 5 Claude, 8 OpenAI and 7 Gemini ones, and no GLM one", () => {
+    expect(PROVIDER_IDS.map((p) => retiredModelIds(p).length)).toEqual([5, 8, 7, 0]);
     for (const p of PROVIDER_IDS) {
       for (const id of retiredModelIds(p)) expect(findModel(p, id), id).toBeUndefined();
     }
