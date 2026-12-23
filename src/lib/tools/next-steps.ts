@@ -97,6 +97,7 @@ import {
 import { NOW_CROWDED, horizonColumns } from "@/lib/roadmap/horizons";
 import { epicRollup, linkedStories } from "@/lib/roadmap/rollup";
 import { RELEASE_DOC_ID } from "@/lib/releases/gates";
+import { linkedStoriesOf } from "@/lib/releases/notes";
 import { releaseNotesSteps } from "@/lib/releases/notes-steps";
 import { isValueCheck, valueCheckSteps } from "@/lib/hypotheses/value-steps";
 import { UNSIZED_BATCH_MIN, unsizedBacklog } from "@/lib/relative-sizing/unsized";
@@ -1395,11 +1396,16 @@ const RULES: Record<string, NextStepRule<object>> = {
           doc,
           releaseChecks(r, real(flags), dod, today, linkable)
         ).filter((g) => !g.passed).length;
-        if (open === 0) continue;
+        const undone = linkedStoriesOf(r, linkable).notDone.length;
+        if (open === 0 && undone === 0) continue;
+        const left = [
+          ...(open > 0 ? [`${plural(open, "gate")} still open`] : []),
+          ...(undone > 0 ? [`${plural(undone, "story", "stories")} not done`] : []),
+        ];
         steps.push({
           id: "release-premortem",
           label: `Run a premortem on ${r.name}`,
-          detail: `It's planned for ${r.plannedDate} with ${plural(open, "gate")} still open.`,
+          detail: `It's planned for ${r.plannedDate} with ${left.join(" and ")}.`,
           href: "/premortem",
         });
         break;

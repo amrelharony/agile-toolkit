@@ -48,6 +48,8 @@ export interface ReleaseCardProps {
   release: Release;
   results: readonly GateResult[];
   verdict: string;
+  /** "2 of its 10 stories aren't done: …", or null (unfinishedText). */
+  unfinished: string | null;
   /** Flags in the Feature Flag Tracker that ship behind this release. */
   linkedFlags: readonly FeatureFlag[];
   today: string;
@@ -72,6 +74,7 @@ export function ReleaseCard({
   release: r,
   results,
   verdict,
+  unfinished,
   linkedFlags,
   today,
   preview,
@@ -334,6 +337,7 @@ export function ReleaseCard({
         onOpenChange={(o) => setDialog(o ? "ship" : null)}
         today={today}
         openGates={open}
+        unfinished={unfinished}
         onShip={(day) => {
           returnTo.current = "action";
           onShip(r, day);

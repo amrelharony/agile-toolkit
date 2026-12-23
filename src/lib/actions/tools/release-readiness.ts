@@ -203,7 +203,7 @@ const gateDefRow = (def: ReleaseGateDef) => {
 async function listState(store: ReleaseStore) {
   const doc = await store.getDoc();
   const today = todayIso();
-  const checksOf = await checker(store, today);
+  const [checksOf, stories] = await Promise.all([checker(store, today), store.stories()]);
   const releases = doc?.releases ?? [];
   const byStatus = { planning: 0, shipped: 0, rolled_back: 0 };
   for (const r of releases) byStatus[r.status]++;
@@ -222,6 +222,7 @@ async function listState(store: ReleaseStore) {
     releases: releases.map((r) => {
       const results = gateResults(r, doc ?? undefined, checksOf(r));
       const passed = results.filter((g) => g.passed).length;
+      const { notDone } = linkedStoriesOf(r, stories);
       return {
         id: r.id,
         name: r.name,
@@ -233,6 +234,7 @@ async function listState(store: ReleaseStore) {
         gatesPassed: passed,
         gatesTotal: results.length,
         allGatesPassed: passed === results.length,
+        storiesNotDone: notDone.map((s) => ({ id: s.id, title: s.title })),
         gatesOpenAtShip: r.gatesOpenAtShip,
         openGates: results.filter((g) => !g.passed).map((g) => g.label),
         gates: results.map((g) => ({
@@ -272,7 +274,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise release readiness, with the same numbers as the page. Returns {exists, total, byStatus:{planning,shipped,rolled_back}, today, gates:{id,label,description?,auto?}[] (the team's list in order; auto 'flags' is checked from the Feature Flag Tracker, 'dod' from the DoD Builder: every done story the release links (storyIds) meets the Definition of Done, or with no linked stories the DoD's old team-level ticks while it still has them, else null: the gate takes a manual tick), archivedGates, releases:{id,name,status,plannedDate,shippedDate,rolledBackAt,description,gatesPassed,gatesTotal,allGatesPassed,gatesOpenAtShip,openGates:string[],gates:{id,label,passed,locked,auto?,check?:{passed:boolean|null,detail}}[],storyIds (the stories it ships, see link_stories),hasNotes (it has release notes, see draft_notes and set_notes),previousShips:{shippedDate,plannedDate (the plan it went out against),rolledBackAt,gatesOpenAtShip}[]}[], stats:{shipped (every ship, rolled-back and earlier ships of reopened releases included),onTime (each ship against the plan it went out against),pct (null with no ships),rolledBack,avgGatesOpen,skippedByGate:{gateId,label,skipped,of}[],minShipsForRates,ratesQuotable}}. A planning release reads the team's gates (an auto gate whose check can tell is decided by it: locked); a shipped one reads the gates frozen when it shipped.",
+    "Summarise release readiness, with the same numbers as the page. Returns {exists, total, byStatus:{planning,shipped,rolled_back}, today, gates:{id,label,description?,auto?}[] (the team's list in order; auto 'flags' is checked from the Feature Flag Tracker, 'dod' from the DoD Builder: every done story the release links (storyIds) meets the Definition of Done, or with no linked stories the DoD's old team-level ticks while it still has them, else null: the gate takes a manual tick), archivedGates, releases:{id,name,status,plannedDate,shippedDate,rolledBackAt,description,gatesPassed,gatesTotal,allGatesPassed,gatesOpenAtShip,openGates:string[],gates:{id,label,passed,locked,auto?,check?:{passed:boolean|null,detail}}[],storyIds (the stories it ships, see link_stories),storiesNotDone:{id,title}[] (of them: with any, the release isn't ready, whatever its gates say),hasNotes (it has release notes, see draft_notes and set_notes),previousShips:{shippedDate,plannedDate (the plan it went out against),rolledBackAt,gatesOpenAtShip}[]}[], stats:{shipped (every ship, rolled-back and earlier ships of reopened releases included),onTime (each ship against the plan it went out against),pct (null with no ships),rolledBack,avgGatesOpen,skippedByGate:{gateId,label,skipped,of}[],minShipsForRates,ratesQuotable}}. A planning release reads the team's gates (an auto gate whose check can tell is decided by it: locked); a shipped one reads the gates frozen when it shipped.",
   paramsSchema: z.object({}),
   handler: async () => listState(browserStore),
   mcpHandler: async (_params, ctx) => listState(serverStore(ctx.userId)),

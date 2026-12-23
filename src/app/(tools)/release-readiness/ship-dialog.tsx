@@ -125,13 +125,14 @@ function DayForm({
   );
 }
 
-/** Ship `release`: on a day up to today, listing the gates still open and why. */
+/** Ship `release`: on a day up to today, listing what is still open: gates and why, stories not done. */
 export function ShipDialog({
   release,
   open,
   onOpenChange,
   today,
   openGates,
+  unfinished,
   onShip,
 }: {
   release: Release;
@@ -139,6 +140,8 @@ export function ShipDialog({
   onOpenChange: (open: boolean) => void;
   today: string;
   openGates: readonly GateResult[];
+  /** "2 of its 10 stories aren't done: …", or null. */
+  unfinished: string | null;
   onShip: (day: string) => void;
 }) {
   const name = nameOf(release);
@@ -149,8 +152,8 @@ export function ShipDialog({
       title={`Ship ${name}?`}
       description={
         openGates.length === 0
-          ? "Every gate passes. Pick the day it went out; it can be an earlier day."
-          : `${plural(openGates.length, "gate")} ${openGates.length === 1 ? "is" : "are"} still open. It ships anyway, and the open ${openGates.length === 1 ? "gate is" : "gates are"} kept with it. Pick the day it went out.`
+          ? `Every gate passes${unfinished ? `, but ${unfinished}` : ""}. Pick the day it went out; it can be an earlier day.`
+          : `${plural(openGates.length, "gate")} ${openGates.length === 1 ? "is" : "are"} still open. It ships anyway, and the open ${openGates.length === 1 ? "gate is" : "gates are"} kept with it.${unfinished ? ` Also, ${unfinished}.` : ""} Pick the day it went out.`
       }
       fieldLabel="Shipped on"
       initial={today}
@@ -158,7 +161,7 @@ export function ShipDialog({
       validate={(day) => shipDateError(day, today)}
       confirmLabel={
         openGates.length === 0
-          ? `Ship ${name}`
+          ? `Ship ${name}${unfinished ? " anyway" : ""}`
           : `Ship with ${plural(openGates.length, "gate")} open`
       }
       onConfirm={onShip}

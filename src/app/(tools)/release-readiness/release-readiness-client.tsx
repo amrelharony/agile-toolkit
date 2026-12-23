@@ -90,7 +90,7 @@ import { ReleaseCard } from "./release-card";
 import { ReleaseNotesPanel } from "./release-notes";
 import { ReleaseFields } from "./release-fields";
 import { STATUS_LABEL, dayLabel, nameOf } from "./text";
-import { nextRelease, overallVerdict, releaseVerdict } from "./verdict";
+import { nextRelease, overallVerdict, releaseVerdict, unfinishedText } from "./verdict";
 
 // Recharts loads with the charts, not the page. Each chart sits in a
 // fixed-height box, so the placeholder fills it and the layout holds still.
@@ -249,8 +249,13 @@ export function ReleaseReadinessClient() {
   const trend = passTrend(series);
   const quotable = enoughData(stats.shipped, "average");
 
+  // With the stories its card lists (the example's are the notes panel's).
+  const withStories = (r: Release) => notesDoc.releases.find((x) => x.id === r.id) ?? r;
   const verdicts = new Map(
-    rows.map(({ release, results }) => [release.id, releaseVerdict(release, results, today)])
+    rows.map(({ release, results }) => [
+      release.id,
+      releaseVerdict(withStories(release), results, today, notesStories),
+    ])
   );
   const next = nextRelease(doc.releases);
   const verdict = overallVerdict({
@@ -654,6 +659,7 @@ export function ReleaseReadinessClient() {
                   release={release}
                   results={results}
                   verdict={verdicts.get(release.id) ?? ""}
+                  unfinished={unfinishedText(withStories(release), notesStories)}
                   linkedFlags={flags.filter((f) => f.releaseId === release.id)}
                   today={today}
                   preview={preview}

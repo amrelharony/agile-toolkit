@@ -448,6 +448,41 @@ describe("the verdicts", () => {
     );
   });
 
+  it("isn't ready while stories it ships aren't done, whatever the gates say", () => {
+    const stories = Array.from({ length: 10 }, (_, i) => ({
+      id: `s${i + 1}`,
+      title: `Story ${i + 1}`,
+      status: i < 8 ? ("done" as const) : ("in_progress" as const),
+    }));
+    const r = release({ name: "v3.4", plannedDate: on(1), storyIds: stories.map((s) => s.id) });
+    const ready = gateResults({ ...r, gates: allPassed }, undefined, {});
+    // It said "v3.4 is ready: all 9 gates pass.", word for word as with all ten done.
+    expect(releaseVerdict(r, ready, TODAY, stories)).toBe(
+      "v3.4 isn't ready: 2 of its 10 stories aren't done: “Story 9” and “Story 10”. Every gate passes."
+    );
+    const done = stories.map((s) => ({ ...s, status: "done" as const }));
+    expect(releaseVerdict(r, ready, TODAY, done)).toBe("v3.4 is ready: all 9 gates pass.");
+    // A linked story deleted since doesn't hold it up; one with no links reads as before.
+    expect(releaseVerdict(r, ready, TODAY, done.slice(0, 8))).toBe(
+      "v3.4 is ready: all 9 gates pass."
+    );
+    expect(releaseVerdict({ ...r, storyIds: undefined }, ready, TODAY, stories)).toBe(
+      "v3.4 is ready: all 9 gates pass."
+    );
+  });
+
+  it("names the unfinished stories after the open gates, and says when none is done", () => {
+    const stories = [
+      { id: "a", title: "Login", status: "todo" as const },
+      { id: "b", title: "Search", status: "in_progress" as const },
+    ];
+    const r = release({ name: "v3.4", plannedDate: on(3), storyIds: ["a", "b"] });
+    const one = gateResults({ ...r, gates: { ...allPassed, sre_review: false } }, undefined, {});
+    expect(releaseVerdict(r, one, TODAY, stories)).toBe(
+      "1 gate still open on v3.4, planned in 3 days: SRE review. None of its 2 stories is done yet."
+    );
+  });
+
   it("says how a release went out", () => {
     const r = release({
       status: "rolled_back",
@@ -613,6 +648,28 @@ describe("the page", () => {
       }),
     ]);
     expect(card("v4.0 Search")).toBeInTheDocument();
+  });
+
+  it("names the stories that aren't done on the card and in the Ship dialog, and still ships", () => {
+    useWorkspaceStore.setState({
+      stories: [
+        { id: "a", title: "Login", status: "done" },
+        { id: "b", title: "Search", status: "in_progress" },
+      ],
+    });
+    seed({ releases: [release({ gates: allPassed, storyIds: ["a", "b"] })] });
+    renderPage();
+    expect(card("v1")).toHaveTextContent(
+      "v1 isn't ready: 1 of its 2 stories isn't done: “Search”. Every gate passes."
+    );
+    fireEvent.click(within(card("v1")).getByRole("button", { name: "Ship v1" }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent(
+      "Every gate passes, but 1 of its 2 stories isn't done: “Search”."
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Ship v1 anyway" }));
+    expect(releases()[0].status).toBe("shipped");
+    useWorkspaceStore.setState({ stories: [] });
   });
 
   it("ships through a dated dialog listing the open gates, rejects a future day, and freezes the gates", () => {

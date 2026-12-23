@@ -52,6 +52,7 @@ type Listed = {
     gatesTotal: number;
     allGatesPassed: boolean;
     gatesOpenAtShip?: number;
+    storiesNotDone: { id: string; title: string }[];
     gates: { id: string; passed: boolean; locked: boolean }[];
     previousShips: { shippedDate: string; rolledBackAt?: string }[];
   }[];
@@ -61,6 +62,34 @@ const doc = () =>
   (useWorkspaceStore.getState().releaseReadinesses ?? []).find(
     (d) => d.id === RELEASE_DOC_ID
   ) as ReleaseReadiness;
+
+describe("tool.release_readiness.list_state — stories not done", () => {
+  it("names the linked stories that aren't done, whatever the gates say", async () => {
+    const story = (id: string, status: "done" | "todo") => ({ id, title: `Story ${id}`, status });
+    useWorkspaceStore.setState({
+      stories: [story("a", "done"), story("b", "todo")],
+      releaseReadinesses: [
+        {
+          id: RELEASE_DOC_ID,
+          releases: [
+            {
+              id: "r1",
+              name: "v3.4",
+              plannedDate: on(1),
+              status: "planning",
+              gates: Object.fromEntries(RELEASE_GATE_IDS.map((id) => [id, true])),
+              storyIds: ["a", "b", "deleted"],
+            },
+          ],
+        },
+      ],
+    });
+    const [r] = (await list()).releases;
+    expect(r.allGatesPassed).toBe(true);
+    expect(r.storiesNotDone).toEqual([{ id: "b", title: "Story b" }]);
+    useWorkspaceStore.setState({ stories: [], releaseReadinesses: [] });
+  });
+});
 
 describe("tool.release_readiness — registration", () => {
   it("read/write categories + write hardening", () => {

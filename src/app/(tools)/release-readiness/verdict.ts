@@ -5,30 +5,68 @@
  * Pure.
  */
 
-import type { Release } from "@/lib/stores/workspace-types";
+import type { Release, Story } from "@/lib/stores/workspace-types";
 import type { GateResult } from "@/lib/releases/auto-gates";
 import type { ReleaseStats } from "@/lib/releases/model";
+import { linkedStoriesOf } from "@/lib/releases/notes";
 import { MIN_SAMPLE, enoughData, needMore } from "@/lib/analytics/min-sample";
 import { listAnd, plural } from "@/lib/charts/chart-text";
 import { dayLabel, nameOf, plannedWhen, shipTiming } from "./text";
 
 /**
- * "v3.4 is ready: all 9 gates pass." / "2 gates still open on v3.4,
- * planned in 3 days: Rollback tested and SRE review." For a release that
- * went out, how it went.
+ * "2 of its 10 stories aren't done: “Login” and “Search”", or null when the
+ * stories it links are all done (or it links none). Stories deleted since
+ * don't count. The Definition of Done gate reads the done ones only, so it
+ * passed while others had gone back to In progress.
  */
-export function releaseVerdict(r: Release, results: readonly GateResult[], today: string): string {
+export function unfinishedText(
+  r: Pick<Release, "storyIds">,
+  stories: readonly Story[]
+): string | null {
+  const { done, notDone } = linkedStoriesOf(r, stories);
+  if (notDone.length === 0) return null;
+  const all = done.length + notDone.length;
+  const names = notDone.slice(0, 3).map((s) => `“${s.title.trim() || "an untitled story"}”`);
+  const more = notDone.length - names.length;
+  const which = listAnd(more > 0 ? [...names, `${more} more`] : names);
+  if (done.length === 0) {
+    return all === 1 ? `its story isn't done: ${which}` : `none of its ${all} stories is done yet`;
+  }
+  return `${notDone.length} of its ${all} stories ${notDone.length === 1 ? "isn't" : "aren't"} done: ${which}`;
+}
+
+const sentence = (s: string) => `${s.charAt(0).toUpperCase()}${s.slice(1)}.`;
+
+/**
+ * "v3.4 is ready: all 9 gates pass." / "2 gates still open on v3.4,
+ * planned in 3 days: Rollback tested and SRE review." / "v3.4 isn't ready: 2
+ * of its 10 stories aren't done…" For a release that went out, how it went.
+ */
+export function releaseVerdict(
+  r: Release,
+  results: readonly GateResult[],
+  today: string,
+  stories: readonly Story[] = []
+): string {
   const name = nameOf(r);
   const open = results.filter((g) => !g.passed);
   if (r.status === "planning") {
-    if (results.length === 0) return `${name} has no gates to check: add some under Gates.`;
+    const unfinished = unfinishedText(r, stories);
+    if (results.length === 0) {
+      const gates = `${name} has no gates to check: add some under Gates.`;
+      return unfinished ? `${gates} ${sentence(unfinished)}` : gates;
+    }
+    if (open.length === 0 && unfinished) {
+      return `${name} isn't ready: ${unfinished}. ${results.length === 1 ? "Its one gate passes" : "Every gate passes"}.`;
+    }
     if (open.length === 0) {
       return results.length === 1
         ? `${name} is ready: its one gate passes.`
         : `${name} is ready: all ${results.length} gates pass.`;
     }
     const what = open.length === 1 ? "1 gate still open" : `${open.length} gates still open`;
-    return `${what} on ${name}, ${plannedWhen(r.plannedDate, today)}: ${listAnd(open.map((g) => g.label))}.`;
+    const gates = `${what} on ${name}, ${plannedWhen(r.plannedDate, today)}: ${listAnd(open.map((g) => g.label))}.`;
+    return unfinished ? `${gates} ${sentence(unfinished)}` : gates;
   }
   const timing = shipTiming(r.shippedDate, r.plannedDate);
   const gates =
