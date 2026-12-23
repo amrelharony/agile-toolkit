@@ -218,6 +218,7 @@ export function InterruptBufferClient() {
       title="Interrupt Buffer"
       description="Keep a buffer for unplanned work, log interrupts as they land, and know when to call the emergency procedure."
       category="Flow & Delivery"
+      nextStep={{ preview: example !== null }}
     >
       {content}
     </ToolPageWrapper>
@@ -542,7 +543,7 @@ export function BufferBoard({
         </div>
       </SectionCard>
 
-      {status.over && <EmergencyPanel run={run} onStart={startEmergency} onToggle={toggleStep} />}
+      {status.spent && <EmergencyPanel run={run} onStart={startEmergency} onToggle={toggleStep} />}
 
       <SectionCard title="Log an interrupt" icon={ListPlus}>
         <InterruptForm initial={EMPTY_INTERRUPT_DRAFT} submitLabel="Log it" onSave={logInterrupt} />

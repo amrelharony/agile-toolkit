@@ -1,6 +1,7 @@
 "use client";
 
 import { create } from "zustand";
+import { keepNewerCopy } from "./newer-copy";
 import {
   stampRefinedWrite,
   stampStoryMembership,
@@ -9,7 +10,7 @@ import {
 import { cleanStoryFields } from "@/lib/stories/fields";
 import { stampBoardBlocks, stampStoryBlocks } from "@/lib/flow/block-stamps";
 import { persist, createJSONStorage } from "zustand/middleware";
-import { reportStorageWriteFailure } from "./storage-health";
+import { reportStorageWriteFailure, reportStorageWriteSuccess } from "./storage-health";
 import type {
   Workspace,
   TeamMember,
@@ -667,6 +668,22 @@ function withoutStories(
       return o;
     }),
   };
+}
+
+/** The workspace's persisted version; a change of shape bumps it, with a `migrate` step. */
+const WORKSPACE_VERSION = 1;
+
+/**
+ * createJSONStorage for the workspace, made safe for a copy saved by a newer
+ * build (audit V3 DATA-09, lib/stores/newer-copy): that copy is kept aside as
+ * it was saved, and the shell offers it as a download. Saving goes on, so
+ * the copy in use and the sync baseline stay in step.
+ */
+function workspaceJSONStorage(getStorage: Parameters<typeof createJSONStorage>[0]) {
+  return keepNewerCopy(createJSONStorage<Workspace & WorkspaceActions>(getStorage), {
+    key: "agile-toolkit:workspace", // the persist `name` below
+    version: WORKSPACE_VERSION,
+  });
 }
 
 export const useWorkspaceStore = create<Workspace & WorkspaceActions>()(
@@ -2375,7 +2392,7 @@ export const useWorkspaceStore = create<Workspace & WorkspaceActions>()(
       // shape a given persisted blob represents. `merge` is left at the
       // default; the migration runs only when the persisted version
       // is older than `version`.
-      version: 1,
+      version: WORKSPACE_VERSION,
       migrate: (persistedState, fromVersion) => {
         // R9: previously MUTATED `persistedState` in place via
         // `p.whiteboardSavedTemplates = []`. Zustand persist's contract
@@ -2397,9 +2414,11 @@ export const useWorkspaceStore = create<Workspace & WorkspaceActions>()(
               : [],
           } as Workspace & WorkspaceActions;
         }
+        // A copy saved by a newer build (fromVersion above ours) loads as it
+        // is; workspaceJSONStorage has kept it aside first.
         return persistedState as Workspace & WorkspaceActions;
       },
-      storage: createJSONStorage(() => {
+      storage: workspaceJSONStorage(() => {
         if (typeof window === "undefined") {
           return { getItem: () => null, setItem: () => {}, removeItem: () => {} };
         }
@@ -2427,23 +2446,28 @@ export const useWorkspaceStore = create<Workspace & WorkspaceActions>()(
             }
           },
           setItem: (k: string, v: string) => {
+            workspaceSaveFailed(false);
             try {
               localStorage.setItem(k, v);
+              reportStorageWriteSuccess(k);
             } catch (err) {
+              workspaceSaveFailed(true);
               // eslint-disable-next-line no-console
               console.warn(
                 "[workspace-store] localStorage quota exceeded — workspace held in memory only. Export to JSON to back it up.",
                 err
               );
-              reportStorageWriteFailure();
+              reportStorageWriteFailure(k, v);
             }
           },
           removeItem: (k: string) => {
             try {
               localStorage.removeItem(k);
+              reportStorageWriteSuccess(k);
             } catch (err) {
               // eslint-disable-next-line no-console
               console.warn("[workspace-store] localStorage.removeItem blocked.", err);
+              reportStorageWriteFailure(k, null);
             }
           },
         };
@@ -2453,10 +2477,41 @@ export const useWorkspaceStore = create<Workspace & WorkspaceActions>()(
   )
 );
 
+/**
+ * Whether the workspace's last save failed (storage full or blocked), set
+ * by its storage adapter on every save; with `failed`, sets it first. Only
+ * the workspace's own saves count: another store's failed write (which also
+ * shows the storage banner) leaves the workspace's saved copy whole, so this
+ * tab keeps following other tabs. Kept on window, as the storage listener's
+ * flag is, so the listener registered before a hot reload reads the same one.
+ */
+function workspaceSaveFailed(failed?: boolean): boolean {
+  if (typeof window === "undefined") return false;
+  const w = window as Window & { __agileToolkitWorkspaceSaveFailed?: boolean };
+  if (failed !== undefined) w.__agileToolkitWorkspaceSaveFailed = failed;
+  return w.__agileToolkitWorkspaceSaveFailed === true;
+}
+
+/**
+ * Load the saved workspace into the store, for a page that needs it before
+ * its first paint — once. A store that has already loaded it is left as it
+ * is: when the browser has stopped saving (storage full, see
+ * storage-health.ts), the store holds work its saved copy doesn't, and
+ * reading that copy again would put it over the work (persist merges the
+ * stored state over the current one). Other tabs' saves arrive through the
+ * `storage` listener below.
+ */
+export function hydrateWorkspace(): Promise<void> {
+  const { persist } = useWorkspaceStore;
+  return Promise.resolve(persist.hasHydrated() ? undefined : persist.rehydrate());
+}
+
 // Kick off rehydration as soon as the module is loaded on the client. Without
 // this, tools that read the workspace but don't mount InsightsEngine (e.g.
 // burndown / velocity / capacity-planner) would render against an empty
-// default workspace until something else triggers rehydrate.
+// default workspace until something else triggers rehydrate. Pages that
+// need it loaded first wait on `hydrateWorkspace()`, which never reads the
+// saved copy a second time.
 //
 // Consumers that need to render against the hydrated state on first paint
 // should gate on `useWorkspaceStore.persist.hasHydrated()` to avoid a
@@ -2498,6 +2553,13 @@ if (typeof window !== "undefined") {
   // module re-execution. After N dev reloads a single cross-tab write
   // fired N rehydrates. Guard with a module-scoped global flag (using
   // window so it survives module replacement, unlike a top-level let).
+  //
+  // A tab whose last workspace save failed stops following the others:
+  // its work since then exists only in its memory, which the banner
+  // promises to keep until the page closes, and another tab's save would
+  // replace it. The banner asks for a backup and a reload. Once a save
+  // goes through again, the saved copy holds that work and it follows
+  // again. Another store's failed write doesn't stop it (workspaceSaveFailed).
   type WindowWithFlag = Window & { __agileToolkitStorageListener?: boolean };
   const w = window as WindowWithFlag;
   if (!w.__agileToolkitStorageListener) {
@@ -2509,6 +2571,7 @@ if (typeof window !== "undefined") {
       if (rehydrateTimer !== null) clearTimeout(rehydrateTimer);
       rehydrateTimer = setTimeout(() => {
         rehydrateTimer = null;
+        if (workspaceSaveFailed()) return;
         void Promise.resolve(useWorkspaceStore.persist.rehydrate()).catch(() => {});
       }, 250);
     });
@@ -2533,6 +2596,21 @@ if (typeof window !== "undefined") {
   // server-side / test contexts where the sync engine isn't desired.
   void import("@/lib/sync/register").then(({ registerEntityCollection, registerBlobStore }) => {
     const registry = useWorkspaceStore;
+
+    // Where the workspace is in a backup file (a restore that replaces the
+    // owner's account reads it, lib/sync/restore-account.ts): the persisted
+    // copy's state. A file without the workspace leaves it empty once
+    // restored, so that reads as an empty one; one that can't be read stops
+    // the restore.
+    const WORKSPACE_STORAGE_KEY = "agile-toolkit:workspace";
+    const backedUpWorkspace = (stored: unknown): Record<string, unknown> => {
+      if (stored === undefined) return {};
+      const state = (stored as { state?: unknown } | null)?.state;
+      if (!state || typeof state !== "object" || Array.isArray(state)) {
+        throw new Error("The backup's workspace can't be read");
+      }
+      return state as Record<string, unknown>;
+    };
 
     // ── Per-entity collections ────────────────────────────────────
     // Runtime-validated: each `slice` is a key on Workspace whose value
@@ -2569,6 +2647,13 @@ if (typeof window !== "undefined") {
             if (c !== p) onChange();
           }),
         pushIntervalMs,
+        fromBackup: {
+          key: WORKSPACE_STORAGE_KEY,
+          read: (stored) => {
+            const v = backedUpWorkspace(stored)[slice as string];
+            return (Array.isArray(v) ? v : []) as ReadonlyArray<{ id: string }>;
+          },
+        },
       });
     };
 
@@ -2803,6 +2888,15 @@ if (typeof window !== "undefined") {
             onChange();
           }
         }),
+      // In a backup they are part of the workspace: what getSnapshot sends
+      // once the restored copy has loaded.
+      fromBackup: {
+        key: WORKSPACE_STORAGE_KEY,
+        read: (stored): WorkspaceScalars => {
+          const s = backedUpWorkspace(stored) as Partial<Workspace>;
+          return { teamName: s.teamName, maturityLevel: s.maturityLevel ?? null };
+        },
+      },
     });
   });
 }

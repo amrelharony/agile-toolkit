@@ -5,6 +5,7 @@ import { Plus } from "lucide-react";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useHydrated } from "@/hooks/use-hydrated";
 import { parseNumber, type Validation } from "@/lib/utils/form";
 import { FEATURE_TITLE_MAX, PRICE_MAX, isPrice } from "@/lib/buy-a-feature/game";
 
@@ -93,8 +94,10 @@ export function AddFeatureForm({
     validate: validateFeature,
     onSave: onAdd,
   });
+  // Disabled until hydration too, as ReadyFieldset is: text typed earlier would be lost.
+  const hydrated = useHydrated();
   return (
-    <fieldset disabled={disabled} className="min-w-0">
+    <fieldset disabled={disabled || !hydrated} className="min-w-0">
       <legend className="sr-only">Add a feature</legend>
       <ItemForm form={form} submitLabel="Add feature" submitIcon={<Plus aria-hidden="true" />}>
         <FeatureFields draft={form.draft} errors={form.errors} update={form.update} />

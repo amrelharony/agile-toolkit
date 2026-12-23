@@ -9,8 +9,10 @@
  * (lib/sprints/release-forecast): sprints that delivered 0 are drawn like
  * any other, percentiles use the nearest-rank rule, and a run that never
  * finishes ranks last instead of being dropped — so an agent and the page
- * give the same numbers. No mcpHandler: it runs identically server- and
- * client-side.
+ * give the same numbers. It takes what the page takes, too: the same
+ * scope after the change (effectiveScope), at least MIN_SAMPLE.forecast
+ * velocities, and the page's sprint lengths and scope changes. No
+ * mcpHandler: it runs identically server- and client-side.
  *
  * throughput_forecast is the page's "count items" mode
  * (lib/sprints/throughput-forecast): items finished per week, typed or read
@@ -22,12 +24,16 @@ import { z } from "zod";
 import { registry } from "../registry";
 import { serverGetEntity, serverListEntities } from "../server-store";
 import {
+  SCOPE_CHANGE_PCT,
+  SPRINT_LENGTH_DAYS,
   chanceWithin,
   deliverableIn,
+  effectiveScope,
   finishDate,
   simulateRelease,
   sprintsUntil,
 } from "@/lib/sprints/release-forecast";
+import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import {
   RECORD_HISTORY_WEEKS,
   defaultWeeksAhead,
@@ -57,19 +63,25 @@ const ForecastParams = z.object({
   backlogPoints: z.number().min(0).describe("Remaining scope in story points."),
   velocities: z
     .array(z.number().min(0))
-    .min(1)
+    .min(
+      MIN_SAMPLE.forecast,
+      `Pass at least ${MIN_SAMPLE.forecast} past sprints: the page doesn't forecast from fewer.`
+    )
     .describe(
-      "Completed points of past sprints, e.g. the last 6–8. Sprints that delivered 0 count: they are real history."
+      `Completed points of past sprints, at least ${MIN_SAMPLE.forecast} (as on the page), e.g. the last 6–8. Sprints that delivered 0 count: they are real history.`
     ),
   scopeChangePct: z
     .number()
-    .min(-90)
-    .max(500)
+    .min(SCOPE_CHANGE_PCT.min)
+    .max(SCOPE_CHANGE_PCT.max)
     .optional()
-    .describe("Expected scope change, as a percent of the backlog (default 0; negative to cut)."),
+    .describe(
+      `Expected scope change, as a percent of the backlog, ${SCOPE_CHANGE_PCT.min} to ${SCOPE_CHANGE_PCT.max} as on the page (default 0; negative to cut).`
+    ),
   scopeBufferPct: z
     .number()
     .min(0)
+    .max(SCOPE_CHANGE_PCT.max)
     .optional()
     .describe("Older name for scopeChangePct; used when scopeChangePct is absent."),
   iterations: z
@@ -83,12 +95,14 @@ const ForecastParams = z.object({
   sprintLengthDays: z
     .number()
     .int()
-    .min(1)
-    .max(60)
+    .min(SPRINT_LENGTH_DAYS.min)
+    .max(SPRINT_LENGTH_DAYS.max)
     .optional()
-    .describe("Calendar days per sprint."),
+    .describe(
+      `Calendar days per sprint, ${SPRINT_LENGTH_DAYS.min} to ${SPRINT_LENGTH_DAYS.max} as on the page.`
+    ),
   targetDate: IsoDay.optional().describe(
-    "Answer 'by this date?': the chance of finishing and the scope deliverable by then."
+    "Answer 'by this date?': the chance of finishing and the scope deliverable by then (deliverable.cappedAt is set past 500 sprints: the answers cover only that many)."
   ),
 });
 
@@ -96,7 +110,8 @@ type ForecastInput = z.infer<typeof ForecastParams>;
 
 export function releaseForecast(params: ForecastInput) {
   const change = params.scopeChangePct ?? params.scopeBufferPct ?? 0;
-  const effectiveBacklog = Math.round(params.backlogPoints * (1 + change / 100) * 10) / 10;
+  // The page's scope after the change, to the tenth it forecasts; 0 when nothing is left.
+  const effectiveBacklog = effectiveScope(params.backlogPoints, change) ?? 0;
   const velocities = params.velocities.filter((v) => Number.isFinite(v) && v >= 0);
   const avgVelocity =
     velocities.length > 0
@@ -125,14 +140,17 @@ export function releaseForecast(params: ForecastInput) {
     date: string;
     sprints: number;
     chance: number;
-    deliverable: { p50: number; p85: number } | null;
+    deliverable: { p50: number; p85: number; cappedAt?: number } | null;
   } | null = null;
   if (datesKnown && targetDate) {
     const n = sprintsUntil(startDate as string, targetDate, length as number);
     target = {
       date: targetDate,
       sprints: n,
-      chance: forecast ? Math.round(chanceWithin(forecast, n) * 1000) / 1000 : 0,
+      // Nothing left is done by any date, as the 0 sprints and the start-day finish say.
+      // Else the page's share of runs, unrounded: rounded to 0.001 first, a
+      // 0.9148 the page shows as 91% read 92%.
+      chance: done ? 1 : forecast ? chanceWithin(forecast, n) : 0,
       deliverable: deliverableIn(velocities, n, options),
     };
   }
@@ -159,7 +177,7 @@ registry.register({
   name: "forecast",
   category: "read",
   description:
-    "Monte-Carlo release forecast, the same as the Release Planner page: how many sprints a backlog needs at the team's past velocities (0-point sprints count). Returns {effectiveBacklog, avgVelocity, sampleSize, sprints: {p50, p75, p85, p95} (null when that many runs never finish), unfinishedRuns, minSprints, maxSprints, finishDates: {p50, p85, p95} (with startDate + sprintLengthDays), target: {date, sprints, chance (0–1), deliverable: {p50, p85} points} (with targetDate)}. Pure — no persistence.",
+    "Monte-Carlo release forecast, the same as the Release Planner page: how many sprints a backlog needs at the team's past velocities (at least 4, as on the page; 0-point sprints count). Returns {effectiveBacklog (after the scope change, to a tenth of a point), avgVelocity, sampleSize, sprints: {p50, p75, p85, p95} (null when that many runs never finish), unfinishedRuns, minSprints, maxSprints, finishDates: {p50, p85, p95} (with startDate + sprintLengthDays), target: {date, sprints, chance (0–1), deliverable: {p50, p85} points} (with targetDate)}. Pure — no persistence.",
   paramsSchema: ForecastParams,
   handler: async (params) => releaseForecast(params),
 });
@@ -212,7 +230,7 @@ const ThroughputParams = z.object({
     .describe("Items left to finish: answers 'when will they be done?'."),
   startDate: IsoDay.optional().describe("The forecast's first day (default today)."),
   targetDate: IsoDay.optional().describe(
-    "Answers 'how many items by this date?' and draws the features' cut line."
+    "Answers 'how many items by this date?' and draws the features' cut line (howMany.cappedAt is set past 520 weeks: the counts cover only that many)."
   ),
   features: z
     .array(
@@ -274,7 +292,7 @@ registry.register({
   name: "throughput_forecast",
   category: "read",
   description:
-    "The Release Planner's item-count forecast: a seeded Monte Carlo over items finished per week (complete ISO weeks; quiet weeks count as 0 and are drawn like any other), the same numbers as the page. Throughput is typed (weeklyThroughput) or read off the Sprint board's finished stories or the Flow board's cards. Answers 'when will N items be done?' (items), 'how many by a date?' (targetDate) and the cut line through features in build order (features). Returns {source, start, weeks: {label, value}[], weeksUsed, enough (4+ weeks, one with a finish), notEnough ('few-weeks' | 'nothing-finished' | null), average (items a week), when: {items, weeks {p50, p85, p95} (null when that share doesn't finish within 520 weeks), dates {p50, p85, p95}, histogram {weeks, count}[], unfinished, chance (0–1 by targetDate) | null} | null, howMany: {target, weeks, p50, p85, p95 (at least this many items in 50/85/95% of runs), histogram {items, count}[]} | null, cutLine: {target, rows {name, items, cumulative, weeks, p50Date, p85Date, inByTarget}[], above (features done by the target in 85% of runs) | null} | null, trackRecord: {ahead (weeks), checks {from, to, weeksUsed, p50, p85, finished}[], met50, met85, expected50, expected85, verdict ('too-few' | 'holds' | 'too-hopeful' | 'too-careful')}: the same forecast made at past dates from the weeks before each, against what was finished; quote its verdict when someone asks how far to trust the forecast}. Read only.",
+    "The Release Planner's item-count forecast: a seeded Monte Carlo over items finished per week (complete ISO weeks; quiet weeks count as 0 and are drawn like any other), the same numbers as the page. Throughput is typed (weeklyThroughput) or read off the Sprint board's finished stories or the Flow board's cards. Answers 'when will N items be done?' (items), 'how many by a date?' (targetDate) and the cut line through features in build order (features), all from the same runs: for the same items, a P85 date on or before the target, howMany.p85 reaching them and their cut-line row above the line go together, and a feature added at the end leaves the rows above it unchanged. Returns {source, start, weeks: {label, value}[], weeksUsed, enough (4+ weeks, one with a finish), notEnough ('few-weeks' | 'nothing-finished' | null), average (items a week), when: {items, weeks {p50, p85, p95} (null when that share doesn't finish within 520 weeks), dates {p50, p85, p95}, histogram {weeks, count}[], unfinished, chance (0–1 by targetDate, rounded down to 3 decimals: 0.85 or more exactly when dates.p85 is on or before targetDate) | null} | null, howMany: {target, weeks, p50, p85, p95 (at least this many items in 50/85/95% of runs), histogram {items, count}[]} | null, cutLine: {target, rows {name, items, cumulative, weeks, p50Date, p85Date, inByTarget}[], above (features done by the target in 85% of runs) | null} | null, trackRecord: {ahead (weeks), checks {from, to, weeksUsed, p50, p85, finished}[], met50, met85, expected50, expected85, verdict ('too-few' | 'holds' | 'too-hopeful' | 'too-careful')}: the same forecast made at past dates from the weeks before each, against what was finished; quote its verdict when someone asks how far to trust the forecast}. Read only.",
   paramsSchema: ThroughputParams,
   handler: async (params) => throughputForecastAction(browserBoards, params),
   mcpHandler: async (params, ctx) => throughputForecastAction(serverBoards(ctx.userId), params),

@@ -27,7 +27,7 @@ import { KudosCard } from "./kudos-card";
 
 interface Props {
   kudos: Kudos;
-  /** Whether a copy was kept on this device. */
+  /** Whether a copy was kept in this browser. */
   kept: boolean;
   /** Close the panel, to write another. */
   onDone: () => void;
@@ -115,7 +115,7 @@ export function KudosSent({ kudos, kept, onDone }: Props) {
       </div>
       <p role="status" className="text-sm text-text">
         {kept
-          ? "A copy is kept on this device. Send the link or the image to pass it on."
+          ? "A copy is kept in this browser. Send the link or the image to pass it on."
           : "Nothing was saved. Send the link or the image to pass it on."}
       </p>
       {/* On a touch screen the link and Copy link / Share come first, right

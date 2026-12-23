@@ -235,6 +235,18 @@ describe("before the game", () => {
     expect(announce).toHaveBeenCalledWith("The quiz has started.");
   });
 
+  it("says added time gives more time to answer, not more speed points", () => {
+    draw(room());
+    const speed = screen.getByRole("switch", { name: "Faster answers score more" });
+    const rule =
+      "Speed points count down over each question's own time limit: seconds added during it give more time to answer, not more speed points.";
+    // Off by default: the rule shows with the switch on.
+    expect(screen.queryByText(rule)).toBeNull();
+    fireEvent.click(speed);
+    expect(speed).toHaveAccessibleDescription(rule);
+    expect(screen.getByText(rule)).toBeInTheDocument();
+  });
+
   it("turns speed off when no question has a time limit", () => {
     const g = gameWithSettings(game(), { board: "end", speed: true, seconds: 0 });
     expect(g.speed).toBe(false);

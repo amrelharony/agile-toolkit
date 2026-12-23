@@ -557,7 +557,7 @@ export function FlowGamesClient() {
           const a = apply((s) => planDebriefLinks(s, r.id, lineId, update, nowIso()));
           if (!a.ok) {
             setStatus(a.reason);
-            return;
+            return false; // the send takes its retro action back
           }
           // A new link (not its Undo) is a takeaway sent.
           const fresh = (a.after ?? []).find(
@@ -592,6 +592,7 @@ export function FlowGamesClient() {
       title="Flow Games"
       description="Quick team games about how work flows, with round timers and charts of what changed."
       category="Flow & Delivery"
+      nextStep={{ preview: hasExample }}
     >
       {children}
     </ToolPageWrapper>

@@ -14,6 +14,7 @@ import {
   isValidScore,
   latestEnough,
   normalizeTags,
+  npsAnswerSwing,
   npsCategory,
   periodSeries,
   realResponses,
@@ -108,6 +109,14 @@ describe("summaries", () => {
     expect(answerSwing(6)).toBe(17);
     expect(answerSwing(1)).toBe(100);
     expect(answerSwing(0)).toBeNull();
+  });
+
+  // T050: a detractor turned promoter moves NPS by twice what one category step does.
+  it("quotes the most one changed answer can move NPS: detractor to promoter", () => {
+    expect(npsAnswerSwing(3)).toBe(67);
+    expect(npsAnswerSwing(4)).toBe(50);
+    expect(npsAnswerSwing(1)).toBe(200);
+    expect(npsAnswerSwing(0)).toBeNull();
   });
 });
 

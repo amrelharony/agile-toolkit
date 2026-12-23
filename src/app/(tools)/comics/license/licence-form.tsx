@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -66,120 +67,123 @@ export function LicenceForm() {
   });
   const { draft, update, errors } = form;
 
+  // Disabled until hydration: text typed earlier would be lost.
   return (
-    <ItemForm form={form} submitLabel={status === "sending" ? "Sending..." : "Send request"}>
-      <Field label="Your name" required error={errors.name}>
-        {(props) => (
-          <Input
-            {...props}
-            autoComplete="name"
-            maxLength={LICENCE_LIMITS.name}
-            value={draft.name}
-            onChange={(e) => update({ name: e.target.value })}
-          />
-        )}
-      </Field>
-      <Field label="Company" required error={errors.company}>
-        {(props) => (
-          <Input
-            {...props}
-            autoComplete="organization"
-            maxLength={LICENCE_LIMITS.company}
-            value={draft.company}
-            onChange={(e) => update({ company: e.target.value })}
-          />
-        )}
-      </Field>
-      <Field label="Work email" required error={errors.email}>
-        {(props) => (
-          <Input
-            {...props}
-            type="email"
-            inputMode="email"
-            autoComplete="email"
-            maxLength={LICENCE_LIMITS.email}
-            value={draft.email}
-            onChange={(e) => update({ email: e.target.value })}
-          />
-        )}
-      </Field>
-      <Field
-        label="How would you like to use the comic?"
-        hint="For example: slides for a training course, or our company newsletter."
-        required
-        error={errors.intendedUse}
-      >
-        {(props) => (
-          <Textarea
-            {...props}
-            rows={3}
-            maxLength={LICENCE_LIMITS.intendedUse}
-            value={draft.intendedUse}
-            onChange={(e) => update({ intendedUse: e.target.value })}
-          />
-        )}
-      </Field>
-      <Field
-        label="Team size"
-        hint="How many people would see it?"
-        required
-        error={errors.teamSize}
-      >
-        {(props) => (
-          <Input
-            {...props}
-            maxLength={LICENCE_LIMITS.teamSize}
-            value={draft.teamSize}
-            onChange={(e) => update({ teamSize: e.target.value })}
-          />
-        )}
-      </Field>
-      <Field label="Message (optional)" error={errors.message}>
-        {(props) => (
-          <Textarea
-            {...props}
-            rows={4}
-            maxLength={LICENCE_LIMITS.message}
-            value={draft.message}
-            onChange={(e) => update({ message: e.target.value })}
-          />
-        )}
-      </Field>
+    <ReadyFieldset>
+      <ItemForm form={form} submitLabel={status === "sending" ? "Sending..." : "Send request"}>
+        <Field label="Your name" required error={errors.name}>
+          {(props) => (
+            <Input
+              {...props}
+              autoComplete="name"
+              maxLength={LICENCE_LIMITS.name}
+              value={draft.name}
+              onChange={(e) => update({ name: e.target.value })}
+            />
+          )}
+        </Field>
+        <Field label="Company" required error={errors.company}>
+          {(props) => (
+            <Input
+              {...props}
+              autoComplete="organization"
+              maxLength={LICENCE_LIMITS.company}
+              value={draft.company}
+              onChange={(e) => update({ company: e.target.value })}
+            />
+          )}
+        </Field>
+        <Field label="Work email" required error={errors.email}>
+          {(props) => (
+            <Input
+              {...props}
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              maxLength={LICENCE_LIMITS.email}
+              value={draft.email}
+              onChange={(e) => update({ email: e.target.value })}
+            />
+          )}
+        </Field>
+        <Field
+          label="How would you like to use the comic?"
+          hint="For example: slides for a training course, or our company newsletter."
+          required
+          error={errors.intendedUse}
+        >
+          {(props) => (
+            <Textarea
+              {...props}
+              rows={3}
+              maxLength={LICENCE_LIMITS.intendedUse}
+              value={draft.intendedUse}
+              onChange={(e) => update({ intendedUse: e.target.value })}
+            />
+          )}
+        </Field>
+        <Field
+          label="Team size"
+          hint="How many people would see it?"
+          required
+          error={errors.teamSize}
+        >
+          {(props) => (
+            <Input
+              {...props}
+              maxLength={LICENCE_LIMITS.teamSize}
+              value={draft.teamSize}
+              onChange={(e) => update({ teamSize: e.target.value })}
+            />
+          )}
+        </Field>
+        <Field label="Message (optional)" error={errors.message}>
+          {(props) => (
+            <Textarea
+              {...props}
+              rows={4}
+              maxLength={LICENCE_LIMITS.message}
+              value={draft.message}
+              onChange={(e) => update({ message: e.target.value })}
+            />
+          )}
+        </Field>
 
-      {/* A trap for bots: hidden from people and from screen readers. */}
-      <div aria-hidden="true" className="sr-only">
-        <label>
-          Leave this field empty
-          <input ref={honeypot} type="text" name="website" tabIndex={-1} autoComplete="off" />
-        </label>
-      </div>
+        {/* A trap for bots: hidden from people and from screen readers. */}
+        <div aria-hidden="true" className="sr-only">
+          <label>
+            Leave this field empty
+            <input ref={honeypot} type="text" name="website" tabIndex={-1} autoComplete="off" />
+          </label>
+        </div>
 
-      {status === "sent" ? (
-        <p role="status" className="text-sm font-medium text-text">
-          Thanks, your request is in. We&apos;ll reply to your work email.
-        </p>
-      ) : null}
-      {FAILURE[status] ? (
-        <p role="alert" className="text-sm text-danger">
-          {FAILURE[status]}
-        </p>
-      ) : null}
-      {/* Spam can fill the inbox, so a real request needs another way through. */}
-      {status === "full" ? (
-        <p role="alert" className="text-sm text-danger">
-          Our request inbox is full right now. What you typed is still here. Please reach Amr
-          through{" "}
-          <a
-            href="https://amrelharony.com"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="font-medium underline"
-          >
-            amrelharony.com
-          </a>{" "}
-          instead.
-        </p>
-      ) : null}
-    </ItemForm>
+        {status === "sent" ? (
+          <p role="status" className="text-sm font-medium text-text">
+            Thanks, your request is in. We&apos;ll reply to your work email.
+          </p>
+        ) : null}
+        {FAILURE[status] ? (
+          <p role="alert" className="text-sm text-danger">
+            {FAILURE[status]}
+          </p>
+        ) : null}
+        {/* Spam can fill the inbox, so a real request needs another way through. */}
+        {status === "full" ? (
+          <p role="alert" className="text-sm text-danger">
+            Our request inbox is full right now. What you typed is still here. Please reach Amr
+            through{" "}
+            <a
+              href="https://amrelharony.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium underline"
+            >
+              amrelharony.com
+            </a>{" "}
+            instead.
+          </p>
+        ) : null}
+      </ItemForm>
+    </ReadyFieldset>
   );
 }

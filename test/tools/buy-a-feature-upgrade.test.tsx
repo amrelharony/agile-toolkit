@@ -702,6 +702,8 @@ describe("Buy-a-Feature page: first run and the example", () => {
     expect(screen.getByText(/No features yet\. Add each one with a price/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
     expect(screen.getByText("Example data.")).toBeInTheDocument();
+    // T107: a read-only preview's notice doesn't invite editing.
+    expect(screen.getByText("Example data.").parentElement).not.toHaveTextContent(/\bedit\b/i);
     expect(kpi("Pool")).toBe("$500");
     expect(kpi("Left")).toBe("$200");
     expect(kpi("Funded")).toBe("1 of 6");

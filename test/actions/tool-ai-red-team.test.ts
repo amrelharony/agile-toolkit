@@ -46,14 +46,14 @@ describe("tool.ai_red_team — registration", () => {
 describe("tool.ai_red_team.list_state", () => {
   beforeEach(() => useWorkspaceStore.setState({ redTeamFindings: [] }));
 
-  it("is zeroed when empty", async () => {
+  it("is zeroed when empty, with no success rate (T095)", async () => {
     const r = (await registry.get("tool.ai_red_team.list_state")!.handler({}, ctx())) as {
       total: number;
-      successRate: number;
+      successRate: number | null;
       openCount: number;
     };
     expect(r.total).toBe(0);
-    expect(r.successRate).toBe(0);
+    expect(r.successRate).toBeNull();
     expect(r.openCount).toBe(0);
   });
 

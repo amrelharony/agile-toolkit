@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useRef } from "react";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { ToolCard } from "@/components/shared/tool-card";
@@ -10,6 +10,12 @@ import { getSectionForTool } from "@/lib/constants/sections";
 import { getShelfToolsByCategory } from "@/lib/tools/catalog";
 import { useToolVisibility } from "@/lib/tools/use-visible-tools";
 import { toolboxArt } from "@/lib/ink/drawings/pages/toolbox";
+import {
+  COARSE_SCROLL_FADE,
+  scrollFadeMask,
+  scrollFadeStyle,
+  useScrollEdges,
+} from "@/app/(tools)/canvas/hooks/use-scroll-edges";
 
 /** The id of a category's heading: the anchor the jump chips link to. */
 function shelfHeadingId(category: string): string {
@@ -28,6 +34,10 @@ export function MoreToolsClient() {
   const { showAll, setShowAll, shelfCount } = useToolVisibility();
   const switchId = useId();
   const groups = getShelfToolsByCategory();
+  // A phone hides the chips' scrollbar: the end that still hides chips fades
+  // (audit V3 S08), as the canvas strips do. A mouse keeps its scrollbar.
+  const chipsRef = useRef<HTMLUListElement>(null);
+  const chipEdges = useScrollEdges(chipsRef, "x");
 
   return (
     <div className="container-tool space-y-8 py-8">
@@ -64,7 +74,11 @@ export function MoreToolsClient() {
           {/* relative: the chips' sr-only counts are absolutely positioned, and
               without a containing block they escape this scroller and widen
               the page (the .scroll-x-snap lesson). */}
-          <ul className="relative -mx-1 flex gap-2 overflow-x-auto overscroll-x-contain px-1 py-1">
+          <ul
+            ref={chipsRef}
+            className={`relative -mx-1 flex gap-2 overflow-x-auto overscroll-x-contain px-1 py-1 ${COARSE_SCROLL_FADE}`}
+            style={scrollFadeStyle(scrollFadeMask("x", chipEdges))}
+          >
             {groups.map((group) => (
               <li key={group.category} className="shrink-0">
                 <a

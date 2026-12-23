@@ -352,6 +352,17 @@ describe("moscow", () => {
     ]);
     const within = [moscow("A", "must", 2), moscow("C", "should", 5), moscow("D", "could", 5)];
     expect(steps("moscow", { prioritizations: within })).toEqual([]);
+    // An unsized Should or Could could still bring it under: no move to make yet.
+    const ceiling = [...prioritizations.slice(0, 4), moscow("F", "could")];
+    expect(steps("moscow", { prioritizations: ceiling })).toEqual([]);
+    // An unsized Must can only raise it: over for sure, at least 81%.
+    const floor = [...prioritizations, moscow("G", "must")];
+    expect(steps("moscow", { prioritizations: floor })).toEqual([
+      expect.objectContaining({
+        id: "moscow-over-budget",
+        detail: expect.stringContaining("Musts take at least 81% of the planned effort"),
+      }),
+    ]);
     // Too few sized items to say.
     expect(steps("moscow", { prioritizations: prioritizations.slice(0, 2) })).toEqual([]);
   });

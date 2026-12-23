@@ -245,7 +245,7 @@ export const VALUE_EFFORT: PrioritizationMethod = {
       extra: { value: value as number, effort: effort as number },
     };
   },
-  format: (score) => formatNumber(score, 2),
+  format: (score, extra = 0) => formatNumber(score, 2 + extra),
   owns: ["businessValue", "matrixEffort"],
   fromBacklog(item) {
     const r = readBacklogItem(item);

@@ -25,6 +25,9 @@ export function AgendaPicker({
   const row = (a: Agenda) => {
     const total = agendaSeconds(a);
     const active = a.id === selected;
+    // The length and the segment count take the row's own colour, undimmed:
+    // at 70% opacity text-sub on the card was 3.7:1 and a picked row 3.5:1,
+    // under the 4.5:1 small text needs. The smaller size sets them apart.
     return (
       <li key={a.id}>
         <Button
@@ -41,10 +44,10 @@ export function AgendaPicker({
           <span className="min-w-0 whitespace-normal break-words">
             {a.label}
             {a.segments.length > 1 && (
-              <span className="block text-xs opacity-70">{a.segments.length} segments</span>
+              <span className="block text-xs">{a.segments.length} segments</span>
             )}
           </span>
-          <span className="shrink-0 font-data text-xs tabular-nums opacity-70">
+          <span className="shrink-0 font-data text-xs tabular-nums">
             {total > 0 ? durationText(total) : "set a length"}
           </span>
         </Button>

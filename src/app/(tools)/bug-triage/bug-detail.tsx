@@ -31,6 +31,7 @@ import {
   oldestFirst,
   onGrid,
   overTarget,
+  placedWhy,
   routeFor,
   workDone,
   type BugLinkSlices,
@@ -254,6 +255,7 @@ export function BugDetail({
   const links = bugLinks(bug, slices).filter(({ link }) => isBugRoute(link.route));
   const done = workDone(bug, slices);
   const dupOf = bug.duplicateOf ? bugs.find((b) => b.id === bug.duplicateOf) : undefined;
+  const why = placedWhy(bug);
 
   return (
     <section
@@ -311,6 +313,8 @@ export function BugDetail({
           </>
         )}
       </p>
+      {/* Why it sits in its cell, so a placed bug never hides its reason. */}
+      {why && <p className="text-sm text-sub">Why here: {why}</p>}
       <SourceLink sourceRef={bug.sourceRef} />
 
       {(bug.steps ||

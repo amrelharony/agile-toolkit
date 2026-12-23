@@ -5,7 +5,13 @@
  */
 
 import { practiceCredit } from "@/lib/management-kit/credit";
-import { TYPE_LABELS, compareStructures, ratingOf, structureOf } from "@/lib/meddlers/model";
+import {
+  TYPE_LABELS,
+  compareStructures,
+  incompleteComparison,
+  ratingOf,
+  structureOf,
+} from "@/lib/meddlers/model";
 import type { MeddlersGame } from "@/lib/stores/workspace-types";
 
 /** A table cell: one line, its pipes escaped. */
@@ -54,6 +60,8 @@ export function gameToMarkdown(game: MeddlersGame | null): string {
     const compare = compareStructures(game);
     lines.push(`| Mean | ${compare.map((x) => score(x.mean)).join(" | ")} |`);
     lines.push(`| Lowest | ${compare.map((x) => score(x.lowest)).join(" | ")} |`, "");
+    const incomplete = incompleteComparison(game);
+    if (incomplete) lines.push(incomplete, "");
   }
 
   const chosen = structureOf(game, game.chosenId);

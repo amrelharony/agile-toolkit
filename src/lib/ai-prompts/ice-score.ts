@@ -56,7 +56,7 @@ export function generateIcePrompts(
               r.rank ?? "—",
               r.row.title,
               ...ICE_KEYS.map((k) => partText(k, r.values[k])),
-              ICE.format(r.result.score as number),
+              ICE.format(r.result.score as number, r.extraPlaces),
             ])
         );
   const more =

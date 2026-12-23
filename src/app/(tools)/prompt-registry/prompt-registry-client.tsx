@@ -34,6 +34,11 @@ import { PROMPT_REGISTRY_ACTIONS } from "@/lib/history/event-actions";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
 import { toast } from "@/lib/utils/toast";
 import { themed, tint } from "@/lib/utils/theme-color";
+import {
+  nameVersionClash,
+  nameVersionClashMessage,
+  nameVersionCopies,
+} from "@/lib/prompt-registry/versions";
 
 // Lazy-load the run panel so prompt-registry stays out of the BYOK adapter
 // chunk for users who never use the Test feature.
@@ -82,6 +87,14 @@ export function PromptRegistryClient() {
   const [body, setBody] = useState("");
   const [author, setAuthor] = useState("");
   const [changeNote, setChangeNote] = useState("");
+  // Save draft refuses a name@version that is already saved (the same rule
+  // the agent's workspace.prompt.create keeps). After a refused save the
+  // message stays live: bumping the version clears it.
+  const [saveAttempted, setSaveAttempted] = useState(false);
+  const draftVersion = version.trim() || "1.0.0";
+  const clash = saveAttempted
+    ? nameVersionClash(list, { name: name.trim(), version: draftVersion })
+    : undefined;
   // Which prompt version (by id) currently has its inline test panel expanded.
   // null = none expanded. Only one panel open at a time keeps the list scannable
   // and avoids the surprise of three streaming panels firing in parallel from
@@ -92,10 +105,14 @@ export function PromptRegistryClient() {
 
   function add() {
     if (!name.trim() || !body.trim()) return;
+    if (nameVersionClash(list, { name: name.trim(), version: draftVersion })) {
+      setSaveAttempted(true);
+      return;
+    }
     const item: PromptVersion = {
       id: crypto.randomUUID(),
       name: name.trim(),
-      version: version.trim() || "1.0.0",
+      version: draftVersion,
       body: body.trim(),
       status: "draft",
       author: author.trim() || undefined,
@@ -113,6 +130,7 @@ export function PromptRegistryClient() {
     setBody("");
     setChangeNote("");
     setAuthor("");
+    setSaveAttempted(false);
   }
 
   /**
@@ -163,6 +181,11 @@ export function PromptRegistryClient() {
     log(PROMPT_REGISTRY_ACTIONS.PROMPT_REMOVED, { id });
   }
 
+  // Versions sharing a name@version (audit E18/T087): saved before Save
+  // draft refused that, or saved offline on two devices and then synced.
+  // Kept, flagged, and their controls named apart.
+  const copies = useMemo(() => nameVersionCopies(list), [list]);
+
   const inProd = list.filter((p) => p.status === "production");
   const drafts = list.filter((p) => p.status === "draft" || p.status === "review");
 
@@ -193,15 +216,30 @@ export function PromptRegistryClient() {
     [list, workspace]
   );
 
+  // Id joins a row to the JSON export and tells two copies of one
+  // name@version apart; the change note says why the version exists (audit
+  // E18/T087: neither was in the CSV).
   const csvData = {
-    headers: ["Name", "Version", "Status", "Eval", "Author", "Published", "Body"],
+    headers: [
+      "Id",
+      "Name",
+      "Version",
+      "Status",
+      "Eval",
+      "Author",
+      "Published",
+      "Change note",
+      "Body",
+    ],
     rows: list.map((p) => [
+      p.id,
       p.name,
       p.version,
       p.status,
       p.evalScore ?? "",
       p.author ?? "",
       p.publishedAt ?? "",
+      p.changeNote ?? "",
       p.body.slice(0, 200),
     ]),
   };
@@ -223,7 +261,7 @@ export function PromptRegistryClient() {
           />
         </div>
 
-        <SectionCard title="Draft new prompt version" icon={Plus}>
+        <SectionCard title="Draft new prompt version" icon={Plus} gateUntilHydrated>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <Input
               placeholder="Prompt name"
@@ -236,6 +274,8 @@ export function PromptRegistryClient() {
               aria-label="Version"
               value={version}
               onChange={(e) => setVersion(e.target.value)}
+              aria-invalid={clash ? true : undefined}
+              aria-describedby={clash ? "prompt-version-clash" : undefined}
             />
             <Input
               placeholder="Author (optional)"
@@ -259,6 +299,11 @@ export function PromptRegistryClient() {
             onChange={(e) => setChangeNote(e.target.value)}
             className="mt-2"
           />
+          {clash && (
+            <p id="prompt-version-clash" role="alert" className="mt-2 text-xs text-danger">
+              {nameVersionClashMessage(clash)}
+            </p>
+          )}
           <Button onClick={add} className="mt-3 gap-1">
             <Plus className="w-4 h-4" />
             Save draft
@@ -285,6 +330,13 @@ export function PromptRegistryClient() {
               A prompt has one version in production. Publishing a version moves the one it replaces
               to deprecated.
             </p>
+            {copies.size > 0 && (
+              <p className="mb-2 text-xs text-warning">
+                {copies.size} versions share their name@version with another. They are marked as
+                copies below and nothing was removed: keep one of each and remove the rest, or save
+                a body again under a new version.
+              </p>
+            )}
             <ul className="space-y-2">
               {[...list]
                 .sort(
@@ -297,13 +349,24 @@ export function PromptRegistryClient() {
                   // readable rather than rendering broken CSS like `#undefined20`.
                   const statusColor = STATUS_COLORS[p.status] ?? STATUS_COLORS.draft;
                   const isTesting = testingId === p.id;
+                  // A copy's controls say which copy they act on, so two
+                  // cards' Status/Publish/Remove aren't named alike.
+                  const copy = copies.get(p.id);
+                  const label = copy
+                    ? `${p.name}@${p.version}, copy ${copy.copy} of ${copy.of}`
+                    : `${p.name}@${p.version}`;
                   return (
                     <li key={p.id} className="border border-border bg-surface-deep rounded p-3">
                       <div className="flex items-center justify-between gap-2 mb-1 flex-wrap">
-                        <span className="flex items-center gap-2 min-w-0">
+                        <span className="flex items-center gap-2 min-w-0 flex-wrap">
                           <span className="font-mono text-sm text-text">
                             {p.name}@{p.version}
                           </span>
+                          {copy && (
+                            <span className="text-xs px-1.5 py-0.5 rounded border border-warning/40 bg-warning/10 text-warning">
+                              copy {copy.copy} of {copy.of}
+                            </span>
+                          )}
                           <span
                             className="text-xs uppercase px-1.5 py-0.5 rounded font-bold"
                             style={{
@@ -354,7 +417,7 @@ export function PromptRegistryClient() {
                           >
                             <SelectTrigger
                               className="h-7 text-xs w-32"
-                              aria-label={`Status for ${p.name}@${p.version}`}
+                              aria-label={`Status for ${label}`}
                             >
                               <SelectValue />
                             </SelectTrigger>
@@ -370,7 +433,7 @@ export function PromptRegistryClient() {
                             <button
                               onClick={() => publish(p)}
                               className="text-success hover:text-success min-touch-coarse inline-flex items-center justify-center"
-                              aria-label={`Publish ${p.name}@${p.version}`}
+                              aria-label={`Publish ${label}`}
                             >
                               <CheckCircle2 className="w-4 h-4" />
                             </button>
@@ -378,7 +441,7 @@ export function PromptRegistryClient() {
                           <button
                             onClick={() => remove(p.id)}
                             className="text-sub hover:text-danger min-touch-coarse inline-flex items-center justify-center"
-                            aria-label={`Remove ${p.name}@${p.version}`}
+                            aria-label={`Remove ${label}`}
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>

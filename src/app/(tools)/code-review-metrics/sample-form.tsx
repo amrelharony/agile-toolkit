@@ -2,6 +2,7 @@
 
 import { Plus, Save } from "lucide-react";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { PersonPicker } from "@/components/team/person-picker";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -113,65 +114,68 @@ export function SampleForm({
       )}
     </Field>
   );
+  // Disabled until hydration: text typed earlier would be lost.
   return (
-    <ItemForm
-      form={form}
-      submitLabel={editing ? "Save" : "Add PR"}
-      submitIcon={editing ? <Save aria-hidden="true" /> : <Plus aria-hidden="true" />}
-      onCancel={onCancel}
-    >
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Field label="PR number (optional)" error={errors.prNumber}>
-          {(props) => (
-            <Input
-              {...props}
-              value={draft.prNumber}
-              onChange={(e) => update({ prNumber: e.target.value })}
-              placeholder="#1234"
-              className="font-data"
-            />
-          )}
-        </Field>
-        <PersonPicker
-          label="Author"
-          value={draft.author}
-          onChange={(author) => update({ author })}
-          error={errors.author}
-          required
-        />
-        {time("openedAt", "Opened", "When the PR was opened for review", true)}
-        {time("firstReviewAt", "First review (optional)", "The first review or comment")}
-        {time("mergedAt", "Merged (optional)", "Blank while it is open")}
-        {COUNT_FIELDS.map(([field, label]) => (
-          <Field key={field} label={label} error={errors[field]} required>
+    <ReadyFieldset>
+      <ItemForm
+        form={form}
+        submitLabel={editing ? "Save" : "Add PR"}
+        submitIcon={editing ? <Save aria-hidden="true" /> : <Plus aria-hidden="true" />}
+        onCancel={onCancel}
+      >
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <Field label="PR number (optional)" error={errors.prNumber}>
             {(props) => (
               <Input
                 {...props}
-                inputMode="numeric"
-                value={draft[field]}
-                onChange={(e) => update({ [field]: e.target.value } as Partial<SampleDraftText>)}
+                value={draft.prNumber}
+                onChange={(e) => update({ prNumber: e.target.value })}
+                placeholder="#1234"
                 className="font-data"
               />
             )}
           </Field>
-        ))}
-        <Field
-          label="Description (optional)"
-          error={errors.description}
-          className="sm:col-span-2 lg:col-span-4"
-        >
-          {(props) => (
-            <Textarea
-              {...props}
-              rows={2}
-              value={draft.description}
-              onChange={(e) => update({ description: e.target.value })}
-              placeholder="Notes, a link to the PR"
-              className="text-sm"
-            />
-          )}
-        </Field>
-      </div>
-    </ItemForm>
+          <PersonPicker
+            label="Author"
+            value={draft.author}
+            onChange={(author) => update({ author })}
+            error={errors.author}
+            required
+          />
+          {time("openedAt", "Opened", "When the PR was opened for review", true)}
+          {time("firstReviewAt", "First review (optional)", "The first review or comment")}
+          {time("mergedAt", "Merged (optional)", "Blank while it is open")}
+          {COUNT_FIELDS.map(([field, label]) => (
+            <Field key={field} label={label} error={errors[field]} required>
+              {(props) => (
+                <Input
+                  {...props}
+                  inputMode="numeric"
+                  value={draft[field]}
+                  onChange={(e) => update({ [field]: e.target.value } as Partial<SampleDraftText>)}
+                  className="font-data"
+                />
+              )}
+            </Field>
+          ))}
+          <Field
+            label="Description (optional)"
+            error={errors.description}
+            className="sm:col-span-2 lg:col-span-4"
+          >
+            {(props) => (
+              <Textarea
+                {...props}
+                rows={2}
+                value={draft.description}
+                onChange={(e) => update({ description: e.target.value })}
+                placeholder="Notes, a link to the PR"
+                className="text-sm"
+              />
+            )}
+          </Field>
+        </div>
+      </ItemForm>
+    </ReadyFieldset>
   );
 }

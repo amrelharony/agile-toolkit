@@ -6,6 +6,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ItemForm, useItemForm, type ItemFormState } from "@/components/shared/item-form";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import type { SosEntry } from "@/lib/stores/workspace-types";
 import type { Validation } from "@/lib/utils/form";
 import { ChoiceField, TeamField } from "../dependency-map/fields";
@@ -186,14 +187,17 @@ export function EntryAddForm({
   });
   const { update } = form;
   useEffect(() => update({ meetingDate }), [meetingDate, update]);
+  // Disabled until hydration: text typed earlier would be lost.
   return (
-    <ItemForm
-      form={form}
-      submitLabel="Log entry"
-      submitIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
-    >
-      <EntryFields form={form} teams={teams} />
-    </ItemForm>
+    <ReadyFieldset>
+      <ItemForm
+        form={form}
+        submitLabel="Log entry"
+        submitIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+      >
+        <EntryFields form={form} teams={teams} />
+      </ItemForm>
+    </ReadyFieldset>
   );
 }
 

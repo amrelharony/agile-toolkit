@@ -20,7 +20,7 @@ import { todayLocalISO } from "@/lib/utils/formatters";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { safeJSONStorage } from "@/lib/stores/safe-storage";
-import { MODELS_BY_PROVIDER, estimateCostUsd } from "@/lib/llm/pricing";
+import { MODELS_BY_PROVIDER, estimateCostUsd, formatSignedCostUsd } from "@/lib/llm/pricing";
 import type { ProviderId } from "@/lib/llm/types";
 
 // Recharts loads with the chart, not the page; the placeholder fills the
@@ -261,9 +261,14 @@ export function TokenCostTrackerClient() {
   // = $250 — comfortably under a $1000 monthly budget — even though
   // the actual annualised burn would be ~$1500. Compute days-observed
   // from the earliest entry in the window (capped at 30), and
-  // extrapolate per-day-rate × 30.
-  const projected = useMemo(() => {
-    if (last30Spend === 0) return 0;
+  // extrapolate per-day-rate × 30. `daysObserved` goes out with it so the
+  // KPI can say what the projection rests on (audit E07 / T090: one day of
+  // spend times 30 looked like a month's evidence).
+  const { projected, daysObserved } = useMemo((): {
+    projected: number;
+    daysObserved: number | null;
+  } => {
+    if (last30Spend === 0) return { projected: 0, daysObserved: null };
     // BUG-RD3-token-cost-tracker-3a: use the SAME local-day string
     // filter as `last30Spend` above. The prior code switched to
     // `Date.parse(x.date)` UTC milliseconds vs `cutoffDate.getTime()`
@@ -282,7 +287,7 @@ export function TokenCostTrackerClient() {
     const dateStrings = list
       .filter((x) => Number.isFinite(x.costUsd) && x.date >= cutoff && x.date <= today)
       .map((x) => x.date);
-    if (dateStrings.length === 0) return last30Spend;
+    if (dateStrings.length === 0) return { projected: last30Spend, daysObserved: null };
     const earliestStr = dateStrings.reduce((min, d) => (d < min ? d : min), dateStrings[0]);
     // Parse the earliest local date string as a local Date (not UTC), then
     // compare against local "today" so the day-count is in the user's wall
@@ -300,7 +305,7 @@ export function TokenCostTrackerClient() {
       30,
       Math.max(1, Math.floor((Date.now() - earliestMs) / (1000 * 60 * 60 * 24)) + 1)
     );
-    return (last30Spend / daysObserved) * 30;
+    return { projected: (last30Spend / daysObserved) * 30, daysObserved };
   }, [last30Spend, list]);
   const overBudget = projected > cfg.monthlyBudgetUsd;
 
@@ -338,6 +343,10 @@ export function TokenCostTrackerClient() {
     headers: ["Date", "Feature", "Model", "Input tokens", "Output tokens", "Cost USD"],
     rows: list.map((x) => [x.date, x.feature, x.model, x.inputTokens, x.outputTokens, x.costUsd]),
   };
+  // The budget lives in its own settings store, so the bare spend array
+  // left it out (audit E07). The JSON carries it beside the entries, the
+  // same shape the AI prompt reads.
+  const jsonData = { monthlyBudgetUsd: cfg.monthlyBudgetUsd, items: list };
 
   return (
     <ToolPageWrapper
@@ -346,22 +355,30 @@ export function TokenCostTrackerClient() {
       description="Per-feature token spend with daily rollup, projection, and budget alerts."
     >
       <div ref={exportRef} className="space-y-6">
+        {/* Every amount on the page goes through formatSignedCostUsd:
+            sub-cent spend keeps its digits (audit E07 / T090), and a
+            negative row (a refund or credit) keeps its sign. */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <KPI label="Total spend" value={`$${totalSpend.toFixed(2)}`} />
-          <KPI label="Last 30d" value={`$${last30Spend.toFixed(2)}`} />
+          <KPI label="Total spend" value={formatSignedCostUsd(totalSpend)} />
+          <KPI label="Last 30d" value={formatSignedCostUsd(last30Spend)} />
           <KPI
             label="Projected next 30d"
-            value={`$${projected.toFixed(2)}`}
+            value={formatSignedCostUsd(projected)}
+            note={
+              daysObserved !== null
+                ? `based on ${daysObserved} ${daysObserved === 1 ? "day" : "days"}`
+                : undefined
+            }
             tone={overBudget ? "danger" : "default"}
           />
-          <KPI label="Monthly budget" value={`$${cfg.monthlyBudgetUsd.toFixed(0)}`} tone="ok" />
+          <KPI label="Monthly budget" value={formatSignedCostUsd(cfg.monthlyBudgetUsd)} tone="ok" />
         </div>
 
         {overBudget && (
           <div className="rounded border border-danger/30 bg-danger/5 p-3 text-sm text-danger flex items-center gap-2">
             <AlertTriangle className="w-4 h-4" />
-            Projected spend ${projected.toFixed(2)} exceeds monthly budget $
-            {cfg.monthlyBudgetUsd.toFixed(0)}.
+            Projected spend {formatSignedCostUsd(projected)} exceeds monthly budget{" "}
+            {formatSignedCostUsd(cfg.monthlyBudgetUsd)}.
           </div>
         )}
 
@@ -379,7 +396,7 @@ export function TokenCostTrackerClient() {
           </span>
         </div>
 
-        <SectionCard title="Log spend" icon={Plus}>
+        <SectionCard title="Log spend" icon={Plus} gateUntilHydrated>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             <Input
               placeholder="Feature"
@@ -417,7 +434,9 @@ export function TokenCostTrackerClient() {
               type="number"
               step="0.01"
               placeholder={
-                previewCost !== null ? `Cost USD (auto ≈ $${previewCost.toFixed(4)})` : "Cost USD"
+                previewCost !== null
+                  ? `Cost USD (auto ≈ ${formatSignedCostUsd(previewCost)})`
+                  : "Cost USD"
               }
               aria-label="Cost USD"
               value={costUsd}
@@ -427,8 +446,9 @@ export function TokenCostTrackerClient() {
           </div>
           {previewCost !== null && (
             <p className="mt-2 text-xs text-sub">
-              Price-table match: leave Cost blank to auto-fill with ${previewCost.toFixed(4)}. Type
-              a value to override (e.g. for custom-priced model variants).
+              Price-table match: leave Cost blank to auto-fill with{" "}
+              {formatSignedCostUsd(previewCost)}. Type a value to override (e.g. for custom-priced
+              model variants).
             </p>
           )}
           {logError && (
@@ -442,7 +462,7 @@ export function TokenCostTrackerClient() {
           </Button>
         </SectionCard>
 
-        <SectionCard title="Monthly budget">
+        <SectionCard title="Monthly budget" gateUntilHydrated>
           <div className="flex items-center gap-3">
             <span className="text-sm text-sub">USD/month</span>
             <BudgetInput value={cfg.monthlyBudgetUsd} onCommit={cfg.setBudget} />
@@ -459,7 +479,7 @@ export function TokenCostTrackerClient() {
                 <ExportButton
                   filename="token-cost"
                   csvData={csvData}
-                  jsonData={list}
+                  jsonData={jsonData}
                   targetRef={exportRef}
                 />
               </>
@@ -477,7 +497,7 @@ export function TokenCostTrackerClient() {
               {featureBreakdown.map((f) => (
                 <li key={f.feature} className="flex justify-between">
                   <span>{f.feature}</span>
-                  <span className="font-mono">${f.cost.toFixed(2)}</span>
+                  <span className="font-mono">{formatSignedCostUsd(f.cost)}</span>
                 </li>
               ))}
             </ul>
@@ -530,7 +550,7 @@ export function TokenCostTrackerClient() {
                             : "—"}
                         </td>
                         <td className="p-2 text-right font-mono">
-                          {Number.isFinite(x.costUsd) ? `$${x.costUsd.toFixed(2)}` : "—"}
+                          {Number.isFinite(x.costUsd) ? formatSignedCostUsd(x.costUsd) : "—"}
                         </td>
                         <td className="p-2">
                           <button
@@ -557,10 +577,13 @@ export function TokenCostTrackerClient() {
 function KPI({
   label,
   value,
+  note,
   tone = "default",
 }: {
   label: string;
   value: string;
+  /** A line under the value, e.g. what a projection is based on. */
+  note?: string;
   tone?: "default" | "ok" | "danger";
 }) {
   const colorClass =
@@ -569,6 +592,7 @@ function KPI({
     <div className="rounded-md border border-border bg-surface-deep p-3">
       <div className="text-xs text-sub uppercase tracking-wider">{label}</div>
       <div className={`text-xl font-semibold mt-1 font-data ${colorClass}`}>{value}</div>
+      {note && <div className="mt-0.5 text-xs text-sub">{note}</div>}
     </div>
   );
 }

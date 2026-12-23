@@ -146,6 +146,23 @@ export function velocitySummary(
 }
 
 /**
+ * The sprints behind a figure, by name: "Sprint 5", "Sprint 4 and Sprint
+ * 5", "Sprint 1 to Sprint 5" (ids oldest first, as each figure keeps them).
+ * Velocity, say/do and per person-day each read their own window, so each
+ * names its own. "" with none.
+ */
+export function sprintSpan(
+  ids: readonly string[],
+  rows: readonly Pick<VelocityRow, "id" | "name">[]
+): string {
+  const names = new Map(rows.map((r) => [r.id, r.name.trim() || "Untitled sprint"]));
+  const named = ids.map((id) => names.get(id) ?? "Untitled sprint");
+  if (named.length <= 1) return named.join("");
+  if (named.length === 2) return `${named[0]} and ${named[1]}`;
+  return `${named[0]} to ${named[named.length - 1]}`;
+}
+
+/**
  * What typing `value` into a sprint's completed points writes: the points
  * and nothing else. Closing a sprint is its own step (the close dialog,
  * which asks where the unfinished stories go), never a side effect of

@@ -7,16 +7,18 @@ import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { getNextStepRule, type NextStep, type NextStepRule } from "@/lib/tools/next-steps";
+import type { NextStepPage } from "./next-step-page";
 
 const NO_SLICES = {};
 const noSlices = () => NO_SLICES;
 
 /**
- * The steps a tool's rule gives for the current workspace; [] without a
+ * The steps a tool's rule gives for the current workspace, with the page's
+ * own data (`NextStepPage.data`) when the page hands it over; [] without a
  * rule, and while a rule's own model is still loading (`lazyRule`), which
  * this starts.
  */
-export function useNextSteps(toolId: string): NextStep[] {
+export function useNextSteps(toolId: string, page?: unknown): NextStep[] {
   const rule: NextStepRule<object> | undefined = getNextStepRule(toolId);
   const waiting = Boolean(rule?.load) && !rule?.ready?.();
   const [, setLoaded] = useState(0);
@@ -35,7 +37,10 @@ export function useNextSteps(toolId: string): NextStep[] {
     };
   }, [rule, waiting]);
   const slices = useWorkspaceStore(useShallow(rule?.select ?? noSlices));
-  return useMemo(() => (rule && !waiting ? rule.steps(slices) : []), [rule, slices, waiting]);
+  return useMemo(
+    () => (rule && !waiting ? rule.steps(slices, page) : []),
+    [rule, slices, page, waiting]
+  );
 }
 
 /**
@@ -43,11 +48,17 @@ export function useNextSteps(toolId: string): NextStep[] {
  * with a link. Renders nothing for tools without a rule or when no step
  * applies, and nothing until the workspace has loaded from storage (the
  * server render has an empty workspace, so a step would flash in and out).
+ *
+ * `page` is what the tool's page shows beyond the workspace (`NextStepPage`).
+ * Its own data goes to the rule. While it shows an example held in its own
+ * state, which no rule reads, the card says its step is for the person's
+ * own data, so the step never reads as a claim about the example beside it.
  */
-export function NextStepCard({ toolId }: { toolId: string }) {
+export function NextStepCard({ toolId, page }: { toolId: string; page?: NextStepPage }) {
   const hydrated = useWorkspaceHydrated();
-  const [step] = useNextSteps(toolId);
+  const [step] = useNextSteps(toolId, page?.data);
   if (!hydrated || !step) return null;
+  const preview = page?.preview === true;
 
   return (
     <aside
@@ -56,11 +67,18 @@ export function NextStepCard({ toolId }: { toolId: string }) {
       className="mt-8 flex flex-col gap-3 rounded-lg border border-accent/30 bg-accent/5 p-4 sm:flex-row sm:items-center"
     >
       <div className="min-w-0 flex-1">
-        <p className="text-xs font-semibold uppercase tracking-wide text-accent">Next step</p>
+        <p className="text-xs font-semibold uppercase tracking-wide text-accent">
+          {preview ? "Next step for your own data" : "Next step"}
+        </p>
         <h2 id={`next-step-${step.id}`} className="mt-0.5 text-sm font-semibold text-text">
           {step.label}
         </h2>
         {step.detail && <p className="mt-0.5 text-sm text-sub">{step.detail}</p>}
+        {preview && (
+          <p className="mt-0.5 text-sm text-sub">
+            This step reads what you&apos;ve saved, not the example.
+          </p>
+        )}
       </div>
       <Link
         href={step.href}

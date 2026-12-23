@@ -32,6 +32,7 @@ import { z } from "zod";
 import { registry } from "../registry";
 import type { Decision, TeamMember } from "@/lib/stores/workspace-types";
 import {
+  decisionAdvice,
   decisionIssues,
   decisionLabel,
   legacyStatusOf,
@@ -84,6 +85,8 @@ export function daciView(d: Decision, today: string) {
     ...(d.implementedAt ? { implementedAt: d.implementedAt } : {}),
     ...(d.reopenedAt ? { reopenedAt: d.reopenedAt } : {}),
     issues: decisionIssues(d, today),
+    // Not a fault: the Driver is also the Approver, as the card says under People.
+    advice: decisionAdvice(d),
   };
 }
 
@@ -94,7 +97,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "List the DACI decision records (the Decision Log's records raised in the DACI form) with a breakdown by DACI status. Returns {total, byStatus: {open, decided, implemented, revisit}, items: {id, title, context?, driver?, approver?, contributors, informed, options: string[], recommendation?, status (DACI's words), date, number, label ('DACI-0004'), lifecycle (proposed|accepted|deprecated|superseded), decision (the outcome), decidedAt?, implementedAt?, reopenedAt?, issues}[]}.",
+    "List the DACI decision records (the Decision Log's records raised in the DACI form) with a breakdown by DACI status. Returns {total, byStatus: {open, decided, implemented, revisit}, items: {id, title, context?, driver?, approver?, contributors, informed, options: string[], recommendation?, status (DACI's words), date, number, label ('DACI-0004'), lifecycle (proposed|accepted|deprecated|superseded), decision (the outcome), decidedAt?, implementedAt?, reopenedAt?, issues, advice: {kind: 'driver_is_approver', message}[] (advice, not a thing to fix: a proposed record whose Driver is also its Approver)}[]}.",
   paramsSchema: z.object({}),
   handler: async () => listState(browserDecisionStore),
   mcpHandler: async (_params, ctx) => listState(serverDecisionStore(ctx.userId)),

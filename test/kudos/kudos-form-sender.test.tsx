@@ -110,12 +110,34 @@ describe("KudosForm for a visitor", () => {
         onDownload={() => {}}
       />
     );
-    const checkbox = screen.getByRole("checkbox", { name: "Keep a copy on this device" });
+    const checkbox = screen.getByRole("checkbox", { name: "Keep a copy in this browser" });
     const label = checkbox.closest("label");
     expect(label).not.toBeNull();
     expect(label!.className.split(/\s+/)).toContain("pointer-coarse:min-h-11");
     fireEvent.click(label!);
     expect(checkbox).toBeChecked();
+  });
+
+  // T052: "on this device" said nothing of where the copy lives, and nothing
+  // said the person who gets the link can keep the card whatever you keep.
+  it("names where a kept copy lives, and that whoever gets the link can keep the card", () => {
+    render(
+      <KudosForm
+        defaultFromName="Ada"
+        recipients={recipients}
+        plainRecipient
+        delivery="link"
+        onSubmit={() => {}}
+        onDownload={() => {}}
+      />
+    );
+    expect(screen.getByRole("checkbox", { name: "Keep a copy in this browser" })).not.toBeChecked();
+    expect(screen.queryByRole("checkbox", { name: "Keep a copy on this device" })).toBeNull();
+    expect(
+      screen.getByText(
+        "Send gives you a link and a card image to pass on. The card travels in the link itself, so nothing is saved anywhere unless you keep a copy here. Whoever gets the link can keep the card, whether or not you do."
+      )
+    ).toBeInTheDocument();
   });
 });
 

@@ -10,7 +10,8 @@
  * Every write patches the stored row (so a field another chain adds later
  * survives), checks the row still fits, and offers Undo under its own toast
  * id. Nothing here touches a live room: the run panel holds its own check.
- * While presenting, the summary stays closed behind "Show the summary".
+ * While presenting, the summary stays closed behind "Show the summary", and
+ * the round's details form and Delete round are not shown.
  */
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
@@ -419,7 +420,16 @@ export function ResultsSection({
         </section>
       )}
 
-      <RoundEditor key={shown.id} round={shown} today={today} log={log} onDelete={remove} />
+      {/* Editing and Delete round stay off the shared screen; hidden, not
+          unmounted, so an edit not yet saved is still there afterwards. */}
+      <RoundEditor
+        key={shown.id}
+        round={shown}
+        today={today}
+        log={log}
+        onDelete={remove}
+        hidden={presenting}
+      />
 
       <section aria-label="Over time" className="min-w-0 space-y-2">
         <h3 className="text-sm font-semibold text-text">Over time</h3>
@@ -439,11 +449,14 @@ function RoundEditor({
   today,
   log,
   onDelete,
+  hidden,
 }: {
   round: AssessmentRound;
   today: string;
   log: Log;
   onDelete: () => void;
+  /** Off the shared screen while presenting, keeping what was typed. */
+  hidden?: boolean;
 }) {
   const [name, setName] = useState(round.name);
   const [date, setDate] = useState(round.date);
@@ -509,7 +522,7 @@ function RoundEditor({
   };
 
   return (
-    <section aria-label="This round" className="min-w-0 space-y-3">
+    <section aria-label="This round" hidden={hidden} className="min-w-0 space-y-3">
       <h3 className="text-sm font-semibold text-text">This round</h3>
       <div className="flex min-w-0 flex-wrap items-end gap-4">
         <Field

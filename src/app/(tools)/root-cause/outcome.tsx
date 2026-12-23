@@ -37,7 +37,7 @@ import {
   type Improvement,
   type RootCauseAnalysis,
 } from "@/lib/stores/workspace-types";
-import { whyLines } from "@/lib/root-cause/model";
+import { hasCountermeasureCheck, whyLines } from "@/lib/root-cause/model";
 import { isExampleId } from "@/lib/utils/example-id";
 
 export interface PostMortemOption {
@@ -229,7 +229,9 @@ export function Outcome({
             : sent
               ? "Someone owns it there until it's done."
               : counter
-                ? "It becomes an action on the current retro, for someone to own."
+                ? hasCountermeasureCheck(counter)
+                  ? "It becomes an action on the current retro, for someone to own."
+                  : "It becomes an action on the current retro, for someone to own. It has no check yet: add how the team will know it worked, on a line starting “Check:”."
                 : "Write the countermeasure first."}
         </p>
       </div>

@@ -10,6 +10,7 @@
  */
 
 import { scales } from "@/lib/constants/scales";
+import { listAnd } from "@/lib/charts/chart-text";
 
 /** Part of the session payload: guests on any build validate it against these three. */
 export type ScaleType = "fibonacci" | "tshirt" | "custom";
@@ -39,3 +40,19 @@ export const SCALE_LABELS: Record<ScaleType, string> = {
 
 /** The lobby's starting custom deck: the guide's Powers of 2. */
 export const DEFAULT_CUSTOM_DECK = cardsOf("Powers of 2").join(", ");
+
+/**
+ * The deck's repeated cards, every one of them, or null when each card is
+ * there once. Naming only the first repeat cost an edit per repeat.
+ */
+export function deckRepeatsProblem(cards: readonly string[]): string | null {
+  const counts = new Map<string, number>();
+  for (const c of cards) counts.set(c, (counts.get(c) ?? 0) + 1);
+  const repeats = Array.from(counts).filter(([, n]) => n > 1);
+  if (repeats.length === 0) return null;
+  if (repeats.length > 1) {
+    return `${listAnd(repeats.map(([c]) => `“${c}”`))} are each on the deck more than once.`;
+  }
+  const [card, n] = repeats[0];
+  return `“${card}” is on the deck ${n === 2 ? "twice" : `${n} times`}.`;
+}

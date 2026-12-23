@@ -56,7 +56,7 @@ export function buildExample(): TreeNode[] {
       kind: "experiment",
       text: "Email a hand-made digest to five leads for two weeks",
       parentId: id("digest"),
-      description: "Ask after each send whether they acted on it.",
+      description: "Compare how long their teams' cards stay blocked with the two weeks before.",
     },
     {
       id: id("badge-test"),

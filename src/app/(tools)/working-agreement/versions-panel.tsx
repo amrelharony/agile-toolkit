@@ -6,12 +6,15 @@ import { Button } from "@/components/ui/button";
 import { BlurInput, BlurTextarea } from "@/components/shared/blur-fields";
 import type { CharterVersionRule, WorkingAgreement } from "@/lib/stores/workspace-types";
 import {
+  agreementConsent,
   canPublish,
   dayLabel,
   diffIsEmpty,
   diffVersions,
   draftRules,
   latestVersion,
+  versionConsent,
+  versionConsentWords,
   type VersionDiff,
 } from "@/lib/working-agreement/model";
 import { CATEGORY_LABEL } from "./catalog";
@@ -60,15 +63,20 @@ export function DiffList({ diff, label }: { diff: VersionDiff; label: string }) 
 /**
  * The charter's name and purpose, Publish, what changed since the latest
  * version, and any two versions (or a version and the draft) compared.
- * Publish is offered only when there is something new to publish.
+ * Publish is offered only when there is something new to publish; it
+ * doesn't wait for consent, but says when the version will be a proposal,
+ * and each version kept with its consent says whether it was one.
  */
 export function VersionsPanel({
   doc,
+  roster,
   onTeamName,
   onDescription,
   onPublish,
 }: {
   doc: WorkingAgreement;
+  /** Who consent is asked of: a version keeps how many had consented. */
+  roster: readonly { name: string }[];
   onTeamName: (name: string) => void;
   onDescription: (description: string) => void;
   onPublish: () => void;
@@ -84,6 +92,11 @@ export function VersionsPanel({
         ? null
         : `Nothing changed since v${doc.meta.version}.`;
   const sinceLatest = latest ? diffVersions(latest.rules, draftRules(doc)) : null;
+  const { fullyConsented } = agreementConsent(doc, roster);
+  const proposal =
+    reason === null && fullyConsented < doc.rules.length
+      ? ` Not every rule has everyone's consent yet, so v${next} will be kept as a proposal.`
+      : "";
 
   // The pair being compared; null until picked: the version before the
   // latest against the latest, or the one version against the draft.
@@ -135,7 +148,8 @@ export function VersionsPanel({
                 ? `Snapshots the rules as v${next}; v${latest.version} stays to compare with.`
                 : doc.meta.version > 0
                   ? `v${doc.meta.version} was published before versions were kept, so there's nothing to compare it with; publishing keeps a snapshot as v${next}.`
-                  : "Snapshots the rules as v1, so later versions can be compared with it.")}
+                  : "Snapshots the rules as v1, so later versions can be compared with it.") +
+                proposal}
           </p>
         </div>
       </div>
@@ -151,16 +165,26 @@ export function VersionsPanel({
         <div className="space-y-3 rounded-md border border-border bg-card p-3">
           <h3 className="text-sm font-semibold text-text">Published versions</h3>
           <ul className="space-y-1 text-sm text-text" aria-label="Published versions">
-            {[...versions].reverse().map((v) => (
-              <li key={v.version}>
-                v{v.version}
-                <span className="text-sub">
-                  {" "}
-                  · {dayLabel(v.publishedAt, true)} · {v.rules.length}{" "}
-                  {v.rules.length === 1 ? "rule" : "rules"}
-                </span>
-              </li>
-            ))}
+            {[...versions].reverse().map((v) => {
+              // A version published before consent was kept with it says nothing about it.
+              const words = versionConsentWords(v);
+              return (
+                <li key={v.version}>
+                  v{v.version}
+                  <span className="text-sub">
+                    {" "}
+                    · {dayLabel(v.publishedAt, true)} · {v.rules.length}{" "}
+                    {v.rules.length === 1 ? "rule" : "rules"}
+                  </span>
+                  {words && (
+                    <span className={versionConsent(v)?.proposal ? "text-warning" : "text-success"}>
+                      {" "}
+                      · {words}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
           </ul>
           <div className="flex flex-wrap items-end gap-3">
             <div className="flex flex-col gap-1">

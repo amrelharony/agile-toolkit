@@ -374,6 +374,7 @@ export function WeightedDecisionClient() {
       toolId="weighted-decision"
       title="Weighted Decision Matrix (Pugh / MCDA)"
       description="Score each option against weighted criteria. Total = sum of score × weight, once every weighted cell is scored. Best for choosing between similar options."
+      nextStep={{ preview: matrices.some((m) => isExampleId(m.id)) }}
     >
       <OnSearchParams onChange={chooseFromUrl} />
       {!hydrated ? (

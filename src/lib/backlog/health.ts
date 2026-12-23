@@ -24,7 +24,7 @@
  * leave out (`backlogForHealth` does in the workspace).
  */
 
-import type { BacklogItem, Story } from "@/lib/stores/workspace-types";
+import type { BacklogItem, Story, StoryGwt } from "@/lib/stores/workspace-types";
 import { compareBacklogOrder, storyPoints, withLiveBacklogRank } from "@/lib/sprints/plan";
 import { SPLIT_PATTERNS, type SplitPattern } from "@/app/(tools)/refinement/invest";
 import { isExampleId } from "@/lib/utils/example-id";
@@ -167,9 +167,71 @@ export function isVagueTitle(title: string): boolean {
   return words.length <= 4 && GENERIC.test(title.trim());
 }
 
-/** Whether the story says how to tell it's done: free-text criteria or a scenario. */
+/**
+ * The outcomes draftScenarios writes when the story names none. They are
+ * placeholders that say nothing about what done looks like.
+ */
+export const TEMPLATE_OUTCOMES = {
+  works: "it works, and they can see that it did",
+  fails: "they are told what happened and what to do next",
+  story: "I can see it worked",
+} as const;
+
+const outcomeKey = (text: string) =>
+  text
+    .trim()
+    .replace(/[.!\s]+$/, "")
+    .toLowerCase();
+const TEMPLATE_OUTCOME_KEYS = new Set(Object.values(TEMPLATE_OUTCOMES).map(outcomeKey));
+
+/**
+ * A scenario whose outcome is still one of draftScenarios' placeholders:
+ * a draft to finish, never a criterion. Writing its own outcome makes it one.
+ */
+export function isTemplateScenario(g: Pick<StoryGwt, "then">): boolean {
+  return typeof g?.then === "string" && TEMPLATE_OUTCOME_KEYS.has(outcomeKey(g.then));
+}
+
+/**
+ * Whether the story says how to tell it's done: free-text criteria or a
+ * scenario with an outcome of its own (a template draft doesn't count).
+ */
 export function hasCriteria(story: Pick<Story, "acceptanceCriteria" | "gwt">): boolean {
-  return Boolean(story.acceptanceCriteria?.trim()) || (story.gwt?.length ?? 0) > 0;
+  return (
+    Boolean(story.acceptanceCriteria?.trim()) ||
+    (story.gwt ?? []).some((g) => !isTemplateScenario(g))
+  );
+}
+
+/**
+ * The story's criteria as one line, as a review reads them: the free text,
+ * then each scenario with an outcome of its own ("Given …, when …, then
+ * …"). Template drafts are left out, so it is empty exactly when
+ * hasCriteria is false.
+ */
+export function criteriaLine(story: Pick<Story, "acceptanceCriteria" | "gwt">): string {
+  return [
+    story.acceptanceCriteria?.trim(),
+    ...(story.gwt ?? [])
+      .filter((g) => !isTemplateScenario(g))
+      .map((g) => `Given ${g.given}, when ${g.when}, then ${g.then}`),
+  ]
+    .filter(Boolean)
+    .join(" / ");
+}
+
+type ScenarioText = Pick<StoryGwt, "given" | "when" | "then">;
+
+/** A scenario's words, spacing, case and a closing period aside. */
+const scenarioKey = (g: ScenarioText) =>
+  [g.given, g.when, g.then]
+    .map((part) => outcomeKey(String(part ?? "").replace(/\s+/g, " ")))
+    .join("\u0000");
+
+/** Whether `rows` already hold scenario `g`: the same given, when and then. */
+export function holdsScenario(rows: readonly ScenarioText[] | undefined, g: ScenarioText): boolean {
+  const key = scenarioKey(g);
+  return (rows ?? []).some((row) => scenarioKey(row) === key);
 }
 
 /** The flags on one story, at `place` in the backlog. */
@@ -194,7 +256,10 @@ export function storyFlags(
   if (top && !hasCriteria(story)) {
     flags.push({
       id: "no-criteria",
-      reason: "Near the top, with no acceptance criteria to say when it is done.",
+      reason:
+        (story.gwt?.length ?? 0) > 0
+          ? "Near the top, and its scenarios still end in the template's outcome: say what done looks like."
+          : "Near the top, with no acceptance criteria to say when it is done.",
     });
   }
   const pts = storyPoints(story);
@@ -437,7 +502,8 @@ const USER_STORY =
 /**
  * Starting scenarios for a story with no criteria: from a user story's
  * "As a…, I want…, so that…" when it has one, else from the title. They
- * are drafts to correct, never criteria on their own.
+ * are drafts to correct, never criteria on their own: one that keeps a
+ * TEMPLATE_OUTCOMES outcome doesn't count in hasCriteria.
  */
 export function draftScenarios(title: string): { given: string; when: string; then: string }[] {
   const t = title.replace(/\s+/g, " ").trim();
@@ -448,7 +514,7 @@ export function draftScenarios(title: string): { given: string; when: string; th
       {
         given: cap(`I am ${/^(a|an|the)\b/i.test(role) ? role : `a ${role}`}`, 200),
         when: cap(`I ${want}`, 200),
-        then: cap(why ? `${why}` : "I can see it worked", 200),
+        then: cap(why ? `${why}` : TEMPLATE_OUTCOMES.story, 200),
       },
     ];
   }
@@ -457,12 +523,12 @@ export function draftScenarios(title: string): { given: string; when: string; th
     {
       given: "the starting situation for this story",
       when: `someone uses “${what}”`,
-      then: "it works, and they can see that it did",
+      then: TEMPLATE_OUTCOMES.works,
     },
     {
       given: "something goes wrong on the way",
       when: `someone uses “${what}”`,
-      then: "they are told what happened and what to do next",
+      then: TEMPLATE_OUTCOMES.fails,
     },
   ];
 }

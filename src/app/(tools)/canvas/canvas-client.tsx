@@ -12,7 +12,7 @@ import {
 import dynamic from "next/dynamic";
 import { useShallow } from "zustand/react/shallow";
 import { LayoutTemplate, FileInput, Sparkles } from "lucide-react";
-import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { hydrateWorkspace, useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace } from "@/lib/stores/workspace-types";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { Button } from "@/components/ui/button";
@@ -312,7 +312,7 @@ export function CanvasClient() {
     });
     // Kick rehydration in case nobody else has yet (the app-shell does it,
     // but the canvas page may load before that mounts in some flows).
-    void Promise.resolve(useWorkspaceStore.persist.rehydrate())
+    void hydrateWorkspace()
       .then(() => {
         if (!cancelled) setHydrated(true);
       })

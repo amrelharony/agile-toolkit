@@ -123,14 +123,26 @@ export function useBoardExport(params: {
     }
   };
 
-  /** Says so when a picture can't be made: a remote image that won't load, or one too large. */
+  /**
+   * Says so when a picture can't be made: a remote image that won't load, one
+   * too large, or the image library itself out of reach.
+   */
   const attempt = async (work: () => Promise<void>) => {
+    let ready = false;
     try {
+      // The image library loads on the first picture export (lib/whiteboard/
+      // export): fetch it before the camera moves, so the board doesn't sit
+      // fitted while it downloads. One that can't load fails the export here,
+      // the board as it was.
+      await import("html-to-image");
+      ready = true;
       await work();
     } catch (err) {
       console.warn("[canvas] export failed:", err);
       toast.error("The export didn’t work", {
-        description: "An image on the board may not allow it. SVG and JSON still work.",
+        description: ready
+          ? "An image on the board may not allow it. SVG and JSON still work."
+          : "Part of the app didn’t load. Check your connection or reload the page, then try again. SVG and JSON still work.",
       });
     }
   };

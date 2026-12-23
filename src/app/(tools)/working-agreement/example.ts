@@ -59,6 +59,10 @@ function rule(
 export function buildExample(today: string = todayIso()): WorkingAgreementExample {
   const day = (n: number) => addDays(today, -n) as string;
   const at = (n: number) => new Date(`${day(n)}T10:00:00`).toISOString();
+  const roster: TeamMember[] = PEOPLE.map((name) => ({
+    id: exampleId(`wa-member-${name.toLowerCase()}`),
+    name,
+  }));
 
   const async = rule(
     "async",
@@ -104,6 +108,7 @@ export function buildExample(today: string = todayIso()): WorkingAgreementExampl
   );
 
   // v1: the review rule read "two days", and there was no deep-work rule.
+  // Sam's objection to cameras makes both versions proposals.
   const v1 = snapshotOf(
     {
       rules: [
@@ -114,14 +119,16 @@ export function buildExample(today: string = todayIso()): WorkingAgreementExampl
       ],
       meta: { version: 0, teamName: "Checkout squad" },
     },
-    at(63)
+    at(63),
+    roster
   );
   const v2 = snapshotOf(
     {
       rules: [async, reviews, cameras, agenda, deepWork],
       meta: { version: 1, teamName: "Checkout squad" },
     },
-    at(35)
+    at(35),
+    roster
   );
 
   const sprint = (n: number) => exampleId(`wa-sprint-${n}`);
@@ -207,7 +214,7 @@ export function buildExample(today: string = todayIso()): WorkingAgreementExampl
       checkIns,
       versions: [v1, v2],
     },
-    roster: PEOPLE.map((name) => ({ id: exampleId(`wa-member-${name.toLowerCase()}`), name })),
+    roster,
     sprintNames: {
       [sprint(11)]: "Sprint 11",
       [sprint(12)]: "Sprint 12",

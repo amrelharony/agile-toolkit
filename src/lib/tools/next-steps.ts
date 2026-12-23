@@ -43,8 +43,17 @@ import { selectCadenceDoc } from "@/lib/sprints/use-ceremony-cadence";
 import { goalDocId } from "@/lib/sprints/goal-doc";
 import { unansweredGoal } from "@/app/(tools)/sprint-goal/doc";
 import { cycleStats } from "@/lib/kanban/flow";
+import { typedDays } from "@/app/(tools)/cycle-time/helpers";
+import { TYPE_ITEM_ID } from "@/app/(tools)/cycle-time/form";
+import type { WorkItem } from "@/app/(tools)/cycle-time/types";
 import { impedimentStatus } from "@/lib/impediments/model";
-import { RETRO_CURRENT_ID, collectRetroActions, followThroughByRetro } from "@/lib/retro/actions";
+import {
+  RETRO_CURRENT_ID,
+  collectRetroActions,
+  followThroughByRetro,
+  isActionDone,
+  targetDoneIn,
+} from "@/lib/retro/actions";
 import { hasOwnCards } from "@/lib/retro/board";
 import { isOverallRetro } from "@/lib/retro/overall-format";
 import { LS_DOC_ID } from "@/lib/liberating-structures/doc";
@@ -155,6 +164,7 @@ import {
   MUST_BUDGET_SHARE,
   moscowEffort,
   mustBudget,
+  settledOver,
 } from "@/lib/prioritization/methods/moscow";
 import { consensusMethods, rankMethodRows } from "@/lib/prioritization/rank";
 import { eisRows, taskView } from "@/app/(tools)/eisenhower/model";
@@ -209,6 +219,7 @@ import {
 } from "@/lib/opportunity-tree/model";
 import {
   UI_ID,
+  anonymiseLog,
   participantCount,
   quotesTagged,
   sentOpportunity,
@@ -277,17 +288,24 @@ export interface NextStep {
   href: string;
 }
 
-export interface NextStepRule<S extends object> {
+export interface NextStepRule<S extends object, P = unknown> {
   select: (ws: Workspace) => S;
-  /** No steps (`[]`) while the rule's model is still loading (`ready`). */
-  steps: (slices: S) => NextStep[];
+  /**
+   * No steps (`[]`) while the rule's model is still loading (`ready`).
+   * `page`: the page's own data, in the shape this rule declares, when its
+   * page hands it over (`<ToolPageWrapper nextStep={{ data }}>`): what the
+   * page counts that the workspace doesn't hold, such as a tool's own
+   * store. Absent anywhere else, where the rule reads the workspace alone.
+   */
+  steps: (slices: S, page?: P) => NextStep[];
   /** A rule whose model loads on demand (`lazyRule`): whether it has. */
   ready?: () => boolean;
   /** Loads the rule's model, once (`loadNextStepRule` calls it). */
   load?: () => Promise<void>;
 }
 
-const rule = <S extends object>(r: NextStepRule<S>) => r as unknown as NextStepRule<object>;
+const rule = <S extends object, P = unknown>(r: NextStepRule<S, P>) =>
+  r as unknown as NextStepRule<object>;
 
 /**
  * A rule whose steps need a tool's own model (the tools plan's phase 1
@@ -295,15 +313,15 @@ const rule = <S extends object>(r: NextStepRule<S>) => r as unknown as NextStepR
  * (`loadNextStepRule`, which `<NextStepCard>` calls), not with this table,
  * which every tool page fetches. Until it has, the rule gives no steps.
  */
-function lazyRule<S extends object, M>(
+function lazyRule<S extends object, M, P = unknown>(
   loadModel: () => Promise<M>,
-  r: { select: (ws: Workspace) => S; steps: (slices: S, model: M) => NextStep[] }
+  r: { select: (ws: Workspace) => S; steps: (slices: S, model: M, page?: P) => NextStep[] }
 ): NextStepRule<object> {
   let model: M | null = null;
   let loading: Promise<void> | null = null;
-  return rule<S>({
+  return rule<S, P>({
     select: r.select,
-    steps: (slices) => (model ? r.steps(slices, model) : []),
+    steps: (slices, page) => (model ? r.steps(slices, model, page) : []),
     ready: () => model !== null,
     load: () =>
       (loading ??= loadModel().then(
@@ -320,6 +338,31 @@ function lazyRule<S extends object, M>(
 }
 
 const nextStepsPhase42 = () => import("@/lib/tools/next-steps-phase42");
+
+/**
+ * What the Cycle Time page hands its next step (`<ToolPageWrapper
+ * nextStep={{ data }}>`): the items typed by hand, from the tool's own
+ * store, which the page counts with the boards' finished work.
+ */
+export interface CycleTimeNextStepPage {
+  typed: readonly Pick<WorkItem, "startDate" | "endDate">[];
+  /**
+   * The page shows its "Type an item" form (it doesn't beside its example),
+   * so a step asking for more typed items can go straight to it.
+   */
+  form?: boolean;
+}
+
+/**
+ * What the Release Planner page hands its next step (`<ToolPageWrapper
+ * nextStep={{ data }}>`): the step its own rule (release-planner/next-step)
+ * gives for the forecast on screen, or null when that forecast needs none.
+ * That rule reads what the workspace doesn't hold (the scope source, typed
+ * velocities, the target date), so its answer wins, none included.
+ */
+export interface ReleasePlannerNextStepPage {
+  step: NextStep | null;
+}
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -1126,11 +1169,29 @@ const RULES: Record<string, NextStepRule<object>> = {
 
   "cycle-time": rule({
     select: (ws) => ({ stories: ws.stories, boards: ws.kanbanBoards }),
-    steps: ({ stories, boards }) => {
+    // `page`: the items typed on the page (its own store), which count with
+    // the boards' as the page counts them.
+    steps: ({ stories, boards }, page?: CycleTimeNextStepPage) => {
       const board = (boards ?? []).find((b) => b.id === FLOW_BOARD_ID);
       const items = [...storyItems(stories ?? []), ...cardItems(board?.cards ?? [])];
       const finished = finishedItems(items);
-      if (finished.length < MIN_SAMPLE.distribution) {
+      // Both dates, the right way round: the page's own count (helpers typedDays).
+      const typed = (page?.typed ?? []).map(typedDays).filter((d): d is number => d !== null);
+      const count = finished.length + typed.length;
+      if (count < MIN_SAMPLE.distribution && typed.length > 0) {
+        const more = MIN_SAMPLE.distribution - count;
+        return [
+          {
+            id: "cycle-time-finish-more",
+            label: `Finish ${plural(more, "more item")} to see the spread`,
+            detail: `You typed ${plural(typed.length, "finished item")} here and ${plural(finished.length, "item")} finished on your boards; a spread needs ${MIN_SAMPLE.distribution}. Type more here, or move work to Done on the board.`,
+            // Go opens the page's own form to type the next one; beside the
+            // example, which hides the form, the board.
+            href: page?.form ? `/cycle-time#${TYPE_ITEM_ID}` : "/kanban",
+          },
+        ];
+      }
+      if (count < MIN_SAMPLE.distribution) {
         return [
           {
             id: "cycle-time-move-work",
@@ -1141,7 +1202,8 @@ const RULES: Record<string, NextStepRule<object>> = {
           },
         ];
       }
-      const { p85 } = cycleSummary(finished.map((f) => f.days));
+      // The page's P85: finished work from every source. Only the boards have work in progress.
+      const { p85 } = cycleSummary([...finished.map((f) => f.days), ...typed]);
       const old = ageingWip(items, todayIso(), p85).filter((a) => a.overP85);
       return old.length > 0
         ? [
@@ -1568,7 +1630,13 @@ const RULES: Record<string, NextStepRule<object>> = {
 
   "release-planner": rule({
     select: (ws) => ({ sprints: ws.sprints, stories: ws.stories }),
-    steps: ({ sprints, stories }) => {
+    // `page`: the page's own step for the forecast it shows. It wins, none
+    // included: the workspace alone can't tell typed velocities, a slice or
+    // a typed scope from the backlog and closed sprints read below, so this
+    // asked for "4 completed sprints, it has 0" beside a forecast from
+    // four typed ones.
+    steps: ({ sprints, stories }, page?: ReleasePlannerNextStepPage) => {
+      if (page) return page.step ? [page.step] : [];
       const steps: NextStep[] = [];
       const closed = new Set(
         (sprints ?? [])
@@ -2171,12 +2239,23 @@ const RULES: Record<string, NextStepRule<object>> = {
 
   // Retrospect & improve.
   retro: rule({
-    select: (ws) => ({ boards: ws.retroBoards, sprints: ws.sprints }),
-    steps: ({ boards, sprints }) => {
+    select: (ws) => ({
+      boards: ws.retroBoards,
+      sprints: ws.sprints,
+      impediments: ws.impediments,
+      kanbanBoards: ws.kanbanBoards,
+      stories: ws.stories,
+    }),
+    steps: ({ boards, sprints, impediments, kanbanBoards, stories }) => {
       const steps: NextStep[] = [];
       const current = (boards ?? []).find((b) => b.id === RETRO_CURRENT_ID && !b.archivedAt);
+      // The actions still open, as Retro Actions counts them: ticked off, or
+      // sent on and finished there (impediment resolved, card or story done).
+      const targetDone = targetDoneIn({ impediments, kanbanBoards, stories });
       const actions = current
-        ? current.cards.filter((c) => c.isActionItem && !isExampleId(c.id))
+        ? current.cards.filter(
+            (c) => c.isActionItem && !isExampleId(c.id) && !isActionDone(c, targetDone)
+          )
         : [];
       if (current && actions.length > 0) {
         const unowned = actions.filter((c) => !c.assignee?.trim()).length;
@@ -2675,11 +2754,13 @@ const RULES: Record<string, NextStepRule<object>> = {
       });
       const budget = mustBudget(entries);
       const steps: NextStep[] = [];
-      if (budget.over && budget.share !== null) {
+      // Only when sizing the rest can't bring it under: an unsized Should or
+      // Could would add to the planned effort, never to the Musts'.
+      if (settledOver(budget) && budget.share !== null) {
         steps.push({
           id: "moscow-over-budget",
           label: "Order the Musts with WSJF",
-          detail: `Musts take ${Math.round(budget.share * 100)}% of the planned effort, over the limit of about ${Math.round(MUST_BUDGET_SHARE * 100)}%. Score them with WSJF to see which can drop to Should.`,
+          detail: `Musts take ${budget.bound === "lower" ? "at least " : ""}${Math.round(budget.share * 100)}% of the planned effort, over the limit of about ${Math.round(MUST_BUDGET_SHARE * 100)}%. Score them with WSJF to see which can drop to Should.`,
           href: "/wsjf",
         });
       }
@@ -3911,9 +3992,35 @@ const RULES: Record<string, NextStepRule<object>> = {
       const hypotheses = hypothesesOf(trackers);
       const { ranked, unrated } = rankAssumptions(assumptions, hypotheses);
       const steps: NextStep[] = [];
-      // The riskiest one with no hypothesis on it (a riskier one may be under test).
-      const next = ranked.find((r) => linkedTest(r.assumption.sentTo, hypotheses).state === "none");
-      if (next) {
+      // The riskiest one with no test running (a riskier one may be under
+      // test): no hypothesis on it, or one only drafted, as the page counts it.
+      const next = ranked
+        .map((r) => ({ ...r, test: linkedTest(r.assumption.sentTo, hypotheses) }))
+        .find(
+          (r) =>
+            r.test.state === "none" || (r.test.state === "testing" && r.test.status === "drafted")
+        );
+      const test = next?.test;
+      const draft =
+        test?.state === "testing" ? hypotheses.find((h) => h.id === test.hypothesisId) : undefined;
+      if (next && draft) {
+        const a = next.assumption;
+        const missing = missingFields(draft);
+        steps.push({
+          id: "riskiest-assumption-plan",
+          label: `Plan the test of ${quote(clip(a.statement), "the untitled assumption")}`,
+          detail: `It scores ${next.score} (risk ${ratingOf(a.riskLevel)}, evidence ${ratingOf(a.evidenceLevel)}), ${
+            next.rank === 1
+              ? "the riskiest on the canvas"
+              : "the riskiest whose test hasn't started"
+          }, and its hypothesis is only drafted: ${
+            missing.length > 0
+              ? `give it ${missingText(missing)}, then set it running`
+              : "set it running"
+          } in the Hypothesis Tracker.`,
+          href: "/hypothesis-tracker",
+        });
+      } else if (next) {
         const a = next.assumption;
         steps.push({
           id: "riskiest-assumption-test",
@@ -4035,7 +4142,8 @@ const RULES: Record<string, NextStepRule<object>> = {
   "user-interviews": rule({
     select: (ws) => ({ logs: ws.userInterviewLogs, trees: ws.opportunityTrees }),
     steps: ({ logs, trees }) => {
-      const interviews = real((logs ?? []).find((l) => l.id === UI_ID)?.interviews);
+      const log = (logs ?? []).find((l) => l.id === UI_ID)?.interviews ?? [];
+      const interviews = real(log);
       if (interviews.length === 0) return [];
       const nodes = treeNodes(trees);
       // A theme enough people raised (counted per participant), with no
@@ -4046,10 +4154,14 @@ const RULES: Record<string, NextStepRule<object>> = {
           !quotesTagged(interviews, t.tag).some(({ quote: q }) => sentOpportunity(q, nodes))
       );
       if (!theme) return [];
+      // Named as the page's anonymised theme view names it (Anonymise is on
+      // by default, and this card can't see the switch): a tag that holds a
+      // participant's name, an email or a phone number reads redacted.
+      const shown = anonymiseLog(log).tag(theme.tag);
       return [
         {
           id: "user-interviews-opportunity",
-          label: `Turn the “${theme.tag}” theme into an opportunity`,
+          label: `Turn the “${shown}” theme into an opportunity`,
           detail: `${theme.participants} of ${plural(participantCount(interviews), "participant")} raised it. “Raise as an opportunity” on one of its quotes puts it on the Opportunity Tree.`,
           href: "/user-interviews",
         },

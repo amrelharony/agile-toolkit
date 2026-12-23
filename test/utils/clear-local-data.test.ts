@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HistoryEvent } from "@/lib/history/types";
+import { entityBaselineKey } from "@/lib/sync/entity-baseline";
 
 /**
  * "Clear data on this browser" (visitor menu, owner sign-out, discarding
@@ -84,6 +85,8 @@ describe("clearLocalWorkspaceData", () => {
     localStorage.setItem("agile-toolkit:retro-board", "{}");
     localStorage.setItem("agile-toolkit:owner-seen", "1");
     localStorage.setItem("agile-toolkit:visitor-used", "1");
+    // Sync bookkeeping: what the cloud acknowledged for this browser's cache.
+    localStorage.setItem(entityBaselineKey("workspace:story"), "{}");
     localStorage.setItem("mascot_appearance", "{}");
     localStorage.setItem("agile-toolkit:mascot:motion-asked", "1");
     // What Amr notes about the visitor: his memory, the last day, today's greetings.
@@ -286,6 +289,37 @@ describe("clearLocalWorkspaceData", () => {
     expect(localStorage.getItem("agile-toolkit:retro-board")).toBe('{"cards":[1]}');
     // The newer memory stays, and the frozen tab's old one is not written over it.
     expect(localStorage.getItem(MEMORY_KEY)).toBe(newer);
+    uninstall();
+  });
+
+  it("a late message keeps the history other tabs logged after the clear", async () => {
+    const { installLocalDataChannelListener, LOCAL_DATA_CHANNEL, useHistoryStore } = await load();
+    const clearedAt = Date.now() - 5 * 60_000;
+    // This tab, frozen since before the clear, still holds the owner's event.
+    useHistoryStore.getState().addEvents([{ ...event("owner-old"), userId: "owner-1" }]);
+    // Since the clear, a visitor logged an event in another tab. The stored
+    // log holds it (next to the owner's event, written back by this tab);
+    // this tab missed the storage event while it was frozen.
+    const since = {
+      ...event("visitor-new"),
+      occurredAt: new Date(clearedAt + 60_000).toISOString(),
+    };
+    const stored = JSON.parse(localStorage.getItem("agile-toolkit:history")!) as {
+      state: { events: HistoryEvent[] };
+    };
+    stored.state.events.push(since);
+    localStorage.setItem("agile-toolkit:history", JSON.stringify(stored));
+
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const uninstall = installLocalDataChannelListener();
+    new FakeBroadcastChannel(LOCAL_DATA_CHANNEL).postMessage({ type: "cleared", at: clearedAt });
+
+    // The owner's event goes; the visitor's stays, for the other tabs too.
+    const after = JSON.parse(localStorage.getItem("agile-toolkit:history")!) as {
+      state: { events: HistoryEvent[] };
+    };
+    expect(after.state.events.map((e) => e.clientEventId)).toEqual(["visitor-new"]);
+    expect(useHistoryStore.getState().events.map((e) => e.clientEventId)).toEqual(["visitor-new"]);
     uninstall();
   });
 

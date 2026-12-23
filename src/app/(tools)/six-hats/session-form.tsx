@@ -189,7 +189,9 @@ function HatOrderEditor({
     );
   };
   return (
-    <fieldset ref={groupRef} className="space-y-2">
+    // min-w-0: a fieldset is as wide as its widest content by default, so the
+    // hat rows set the card's width instead of the card setting theirs.
+    <fieldset ref={groupRef} className="min-w-0 space-y-2">
       <legend className="text-sm text-text">Order of the hats</legend>
       <p className="text-xs text-sub">
         Blue opens and closes. Keep Black after Yellow and Green, so new ideas don’t die early.
@@ -204,51 +206,59 @@ function HatOrderEditor({
         {order.map((hat, i) => {
           const info = hatInfo(hat);
           const place = `${hatName(hat)}, round ${i + 1}`;
+          // On a phone (below sm) the hat takes the first line and its three
+          // 44 px buttons wrap under it, right-aligned: on one line they left a
+          // 320 px screen about 20 px for the name and pushed the row past the
+          // card. From sm they share one line. The name wraps, never cut.
           return (
             <li
               key={i}
-              className="flex items-center gap-2 rounded border border-border bg-surface-deep px-2 py-1"
+              className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded border border-border bg-surface-deep px-2 py-1"
             >
-              <span className="w-5 shrink-0 text-right font-mono text-xs text-sub">{i + 1}</span>
-              <span
-                className={cn("h-3 w-3 shrink-0 rounded-full", info.swatch)}
-                aria-hidden="true"
-              />
-              <span className="min-w-0 flex-1 truncate text-sm">
-                <span className={cn("font-medium", info.text)}>{info.name}</span>
-                <span className="text-sub"> · {info.focus}</span>
-              </span>
-              {worn?.at === i && (
-                <span className="shrink-0 text-xs font-medium text-accent">being worn</span>
-              )}
-              <IconButton
-                label={`Move ${place} earlier`}
-                icon={<ArrowUp className="h-4 w-4" />}
-                className="text-sub hover:text-text"
-                data-move="earlier"
-                disabled={i === 0}
-                onClick={() => move(i, -1)}
-              />
-              <IconButton
-                label={`Move ${place} later`}
-                icon={<ArrowDown className="h-4 w-4" />}
-                className="text-sub hover:text-text"
-                data-move="later"
-                disabled={i === order.length - 1}
-                onClick={() => move(i, 1)}
-              />
-              <IconButton
-                label={
-                  order.length === 1
-                    ? `Remove ${place} (a session needs at least one hat)`
-                    : `Remove ${place}`
-                }
-                icon={<X className="h-4 w-4" />}
-                className="text-sub hover:text-danger"
-                data-remove
-                disabled={order.length === 1}
-                onClick={() => remove(i)}
-              />
+              <div className="flex min-w-0 flex-1 basis-full items-center gap-2 sm:basis-0">
+                <span className="w-5 shrink-0 text-right font-mono text-xs text-sub">{i + 1}</span>
+                <span
+                  className={cn("h-3 w-3 shrink-0 rounded-full", info.swatch)}
+                  aria-hidden="true"
+                />
+                <span className="min-w-0 flex-1 break-words text-sm">
+                  <span className={cn("font-medium", info.text)}>{info.name}</span>
+                  <span className="text-sub"> · {info.focus}</span>
+                </span>
+                {worn?.at === i && (
+                  <span className="shrink-0 text-xs font-medium text-accent">being worn</span>
+                )}
+              </div>
+              <div className="ml-auto flex shrink-0 items-center gap-2">
+                <IconButton
+                  label={`Move ${place} earlier`}
+                  icon={<ArrowUp className="h-4 w-4" />}
+                  className="text-sub hover:text-text"
+                  data-move="earlier"
+                  disabled={i === 0}
+                  onClick={() => move(i, -1)}
+                />
+                <IconButton
+                  label={`Move ${place} later`}
+                  icon={<ArrowDown className="h-4 w-4" />}
+                  className="text-sub hover:text-text"
+                  data-move="later"
+                  disabled={i === order.length - 1}
+                  onClick={() => move(i, 1)}
+                />
+                <IconButton
+                  label={
+                    order.length === 1
+                      ? `Remove ${place} (a session needs at least one hat)`
+                      : `Remove ${place}`
+                  }
+                  icon={<X className="h-4 w-4" />}
+                  className="text-sub hover:text-danger"
+                  data-remove
+                  disabled={order.length === 1}
+                  onClick={() => remove(i)}
+                />
+              </div>
             </li>
           );
         })}

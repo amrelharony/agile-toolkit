@@ -11,12 +11,20 @@ import Link from "@/components/motion/transition-link";
 import { RotateCcw } from "lucide-react";
 import { SectionCard } from "@/components/shared/section-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
-import { FAILURE_WHY_LABEL, FLOW_TREND_MIN, type FlowInsights } from "@/lib/flow/distribution";
+import {
+  FAILURE_WHY_LABEL,
+  FLOW_TREND_MIN,
+  trendPeriods,
+  type FlowInsights,
+} from "@/lib/flow/distribution";
 
 export function FailureSection({ x }: { x: FlowInsights }) {
+  // This week, still under way, never counts towards the trend.
   const unit =
-    x.board === "sprint" ? (["sprint", "sprints"] as const) : (["week", "weeks"] as const);
-  const withWork = x.all.filter((p) => p.failurePct !== null).length;
+    x.board === "sprint"
+      ? (["sprint", "sprints"] as const)
+      : (["full week", "full weeks"] as const);
+  const withWork = trendPeriods(x.all).length;
   const latest = [...x.periods].reverse().find((p) => p.finished > 0);
   const repeat = latest ? latest.items.filter((it) => it.failure) : [];
 

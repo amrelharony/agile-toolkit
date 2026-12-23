@@ -16,7 +16,7 @@ import {
   WSJF_LABEL,
   type WsjfKey,
 } from "@/lib/prioritization/methods/wsjf";
-import type { RankedRow } from "@/lib/prioritization/rank";
+import { rankMethodRows, type RankedRow } from "@/lib/prioritization/rank";
 import { relativeHint } from "./verdict";
 import { WSJF_SHORT, keptAfterClear, keptText } from "./wsjf-inputs";
 
@@ -35,7 +35,7 @@ export type SaveCell = (row: PrioritizationItem, key: WsjfKey, value: number | u
 
 /** How a feature stands after a pick, for the announcement and the line under its picker. */
 function standing(r: RankedRow): string {
-  if (r.result.score !== null) return `WSJF ${WSJF.format(r.result.score)}`;
+  if (r.result.score !== null) return `WSJF ${WSJF.format(r.result.score, r.extraPlaces)}`;
   const set = WSJF_KEYS.filter((k) => r.values[k] !== undefined).length;
   return `${set} of 4 parts set`;
 }
@@ -127,6 +127,12 @@ export const ColumnScoring = forwardRef<
     const s = useWorkspaceStore.getState();
     const after = s.prioritizations?.find((x) => x.id === row.id);
     const done = after?.score !== undefined;
+    // The places the list now reads its scores with (standing), this score included.
+    const places = done
+      ? (rankMethodRows("wsjf", s.prioritizations ?? [], s.backlogItems ?? []).find(
+          (x) => x.row.id === row.id
+        )?.extraPlaces ?? 0)
+      : 0;
     // A business value the matrix places stays on the item (and the row
     // reads it through): say so, by the cell too, never "cleared".
     const kept =
@@ -138,7 +144,7 @@ export const ColumnScoring = forwardRef<
         : value === undefined
           ? `${row.title}: ${WSJF_LABEL[key]} cleared.`
           : `${row.title}: ${WSJF_LABEL[key]} ${value}.${
-              done ? ` WSJF ${WSJF.format(after!.score as number)}.` : ""
+              done ? ` WSJF ${WSJF.format(after!.score as number, places)}.` : ""
             }`
     );
   };

@@ -333,6 +333,7 @@ export function OpportunityTreeClient() {
       title="Opportunity Solution Tree"
       description="Map outcomes to opportunities, solutions, and experiments (Teresa Torres framework)."
       category="Product Discovery"
+      nextStep={{ preview: hasExampleItems(nodes) }}
     >
       <div ref={exportRef} className="space-y-4">
         {hasExampleItems(nodes) && <ExampleNotice onClear={clearExample} />}

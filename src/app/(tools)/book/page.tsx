@@ -39,9 +39,10 @@ export const metadata: Metadata = comicMetadata({
 
 /**
  * /book: the printed book, in the words of its cover, with the 26 episodes and
- * the page each starts on. The episodes aren't links: the book's stories stay
- * out of the gallery, and a poster is the way to one. Static, with nothing to
- * read but this file, so it's the same for every visitor.
+ * the page each starts on. The episodes aren't links here: the gallery
+ * (/comics, behind "Read the comics") lists all 26, each linked to its
+ * episode's page. Static, with nothing to read but this file, so it's the
+ * same for every visitor.
  */
 export default function BookPage() {
   return (

@@ -38,6 +38,7 @@ import {
   withStatus,
 } from "@/lib/strategy-map/model";
 import { mapChecks, readsLikeFeature } from "@/lib/strategy-map/checks";
+import { buildExample as buildImpactExample } from "@/app/(tools)/impact-map/example";
 import { asClause, deliverableIdeas } from "@/lib/strategy-map/ideas";
 import {
   STRATEGY_FORMATS,
@@ -465,6 +466,49 @@ describe("checks", () => {
     );
     expect(mapChecks(dibb, [{ id: "h1", status: "running" }])).toEqual([]);
     expect(mapChecks(dibb, []).map((c) => c.text)).toEqual(["“bet” isn't tested yet."]);
+  });
+
+  it("asks for a lone impact to be tested, with no focus to pick (T140)", () => {
+    const m = map([
+      node("g", null, 0, { text: "Grow orders", measure: "Orders a week" }),
+      node("a1", "g", 1, { text: "Busy parents" }),
+      node("i1", "a1", 2, { text: "Skip a week" }),
+      node("d1", "i1", 3, { text: "Pause" }),
+    ]);
+    expect(mapChecks(m, [])).toEqual([
+      { id: "untested:i1", nodeId: "i1", text: "“Skip a week” isn't tested yet." },
+    ]);
+  });
+
+  it("asks for an impact map's focus impact to be tested, as a bet is (T140)", () => {
+    const m = withFocus(
+      map([
+        node("g", null, 0, { text: "Grow orders", measure: "Orders a week" }),
+        node("a1", "g", 1, { text: "Busy parents" }),
+        node("i1", "a1", 2, { text: "Skip a week" }),
+        node("i2", "a1", 2, { text: "Reorder in two taps" }),
+        node("d1", "i1", 3, { text: "Pause" }),
+        node("d2", "i2", 3, { text: "Reorder" }),
+      ]),
+      "i1"
+    );
+    // Only the impact picked to work on first: the others wait their turn.
+    expect(mapChecks(m, [])).toEqual([
+      { id: "untested:i1", nodeId: "i1", text: "“Skip a week” isn't tested yet." },
+    ]);
+    const sent = {
+      ...m,
+      nodes: m.nodes.map((n) =>
+        n.id === "i1"
+          ? { ...n, sentTo: [{ route: "hypothesis" as const, targetId: "h1", at: AT }] }
+          : n
+      ),
+    };
+    expect(mapChecks(sent, [{ id: "h1", status: "running" }])).toEqual([]);
+    // The example's map is complete, and its focus impact isn't tested yet.
+    expect(mapChecks(buildImpactExample(new Date(AT)), []).map((c) => c.text)).toEqual([
+      "“Skip a week instead of cancelling” isn't tested yet.",
+    ]);
   });
 });
 

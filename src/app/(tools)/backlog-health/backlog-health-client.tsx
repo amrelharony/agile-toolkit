@@ -59,7 +59,13 @@ import {
   fitReviewInput,
   type ReviewOutput,
 } from "@/lib/ai/tasks/backlog-health.lite";
-import { backlogForHealth, backlogHealth, type HealthVerdict } from "@/lib/backlog/health";
+import {
+  backlogForHealth,
+  backlogHealth,
+  criteriaLine,
+  holdsScenario,
+  type HealthVerdict,
+} from "@/lib/backlog/health";
 import { buildExample } from "./example";
 import { healthCsv, toMarkdown } from "./markdown";
 import { CheckCard, SettingsForm, StoryRow } from "./parts";
@@ -190,6 +196,7 @@ export function BacklogHealthClient() {
       title="Backlog Health"
       description="Check the backlog is DEEP: detailed near the top, estimated, emergent and prioritized."
       category="Sprint Planning & Estimation"
+      nextStep={{ preview: example !== null }}
     >
       {content}
     </ToolPageWrapper>
@@ -408,32 +415,41 @@ export function HealthBoard({
 
   /* ── Review the stories (Amr, or the rules) ──────────────────────── */
 
-  // The page's own settings go with it, so the rules (or Amr) flag what the
-  // page flags; trimmed to fit what a visitor's request may weigh.
+  // The page's own settings go with it, and its criteria without template
+  // drafts, so the rules (or Amr) flag what the page flags; trimmed to fit
+  // what a visitor's request may weigh.
   const reviewInput = () =>
     fitReviewInput({
       topN: Math.min(settings.topN, REVIEW_STORIES_MAX),
       tooBigPoints: settings.tooBigPoints,
-      stories: backlog.slice(0, REVIEW_STORIES_MAX).map((s) => ({
-        id: s.id.slice(0, 60),
-        title: s.title.slice(0, 200),
-        ...(s.notes?.trim() ? { description: s.notes.trim().slice(0, 500) } : {}),
-        ...(typeof s.points === "number" && s.points >= 0 && s.points <= 1000
-          ? { points: s.points }
-          : {}),
-        ...(s.acceptanceCriteria?.trim() || s.gwt?.length
-          ? {
-              criteria: [
-                s.acceptanceCriteria?.trim(),
-                ...(s.gwt ?? []).map((g) => `Given ${g.given}, when ${g.when}, then ${g.then}`),
-              ]
-                .filter(Boolean)
-                .join(" / ")
-                .slice(0, 500),
-            }
-          : {}),
-      })),
+      stories: backlog.slice(0, REVIEW_STORIES_MAX).map((s) => {
+        const criteria = criteriaLine(s).slice(0, 500);
+        return {
+          id: s.id.slice(0, 60),
+          title: s.title.slice(0, 200),
+          ...(s.notes?.trim() ? { description: s.notes.trim().slice(0, 500) } : {}),
+          ...(typeof s.points === "number" && s.points >= 0 && s.points <= 1000
+            ? { points: s.points }
+            : {}),
+          ...(criteria ? { criteria } : {}),
+        };
+      }),
     });
+
+  /** The review, less the scenarios each story already holds (a draft added before, say). */
+  const withoutHeld = (data: ReviewOutput): ReviewOutput => ({
+    ...data,
+    stories: data.stories.map((r) => {
+      const rows = fresh(r.id)?.gwt;
+      return { ...r, gwt: r.gwt.filter((g) => !holdsScenario(rows, g)) };
+    }),
+  });
+
+  /** No note, split or scenario left to show on a story still in the backlog. */
+  const showsNothing = (data: ReviewOutput) =>
+    !data.stories.some(
+      (r) => byId.has(r.id) && r.flags.length + r.splits.length + r.gwt.length > 0
+    );
 
   // Only answers about stories still in the backlog count; their text is plain.
   const reviewed = (review?.data.stories ?? []).filter((r) => byId.has(r.id));
@@ -657,9 +673,10 @@ export function HealthBoard({
               fallbackLabel="Review by the rules"
               input={reviewInput}
               onResult={(data, meta) => {
-                setReview({ data, source: meta.source });
-                if (data.stories.length === 0)
-                  setAnnounce("Nothing to suggest: every story looks fine.");
+                // Said from what the page shows: a scenario the story holds is gone.
+                const left = withoutHeld(data);
+                setReview({ data: left, source: meta.source });
+                if (showsNothing(left)) setAnnounce("Nothing to suggest: every story looks fine.");
               }}
             />
           </div>

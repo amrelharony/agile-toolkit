@@ -171,12 +171,18 @@ export interface ReviewFacts {
   done: Story[];
   /** Planned stories that aren't done. */
   notDone: Story[];
-  /** Points planned into the sprint (its stories', else `Sprint.pointsPlanned`). */
+  /**
+   * Points committed: the commitment recorded on the sprint
+   * (`Sprint.pointsPlanned`, saved by Sprint Planning and shown as the
+   * Cockpit's Committed), else, for a sprint still open, its stories' points.
+   */
   committed: number;
+  /** Points of the sprint's stories now (0 without pointed stories). */
+  scope: number;
   /** Points done (its stories', else `Sprint.pointsCompleted`). */
   completed: number;
-  /** Whether the numbers come from the sprint's stories (false: recorded on the
-   *  sprint — typed, or confirmed when it was closed). */
+  /** Whether the points done come from the sprint's stories (false: recorded
+   *  on the sprint — typed, or confirmed when it was closed). */
   fromStories: boolean;
   /** Done stories with no points. */
   unestimatedDone: number;
@@ -187,6 +193,11 @@ export interface ReviewFacts {
  * What the review can show for `sprint` from the shared data: the goal and
  * whether it was met, the done stories and the points. A team without
  * pointed stories falls back to the numbers typed on the sprint.
+ *
+ * The commitment is the one recorded on the sprint, as the Cockpit shows
+ * it: stories added or dropped after the plan change the scope, not what
+ * was committed. Only a sprint with no recorded commitment reads its
+ * stories' points as one.
  */
 export function reviewFacts(
   sprint: Sprint,
@@ -207,7 +218,8 @@ export function reviewFacts(
   // ones recorded on it: the commitment and the points confirmed at close.
   const closed = sprint.status === "completed" && typeof sprint.pointsCompleted === "number";
   const fromStories = !closed && progress.scope > 0;
-  const committed = fromStories ? progress.scope : Math.max(0, sprint.pointsPlanned || 0);
+  const recorded = Math.max(0, sprint.pointsPlanned || 0);
+  const committed = fromStories && recorded <= 0 ? progress.scope : recorded;
   const completed = fromStories ? progress.done : Math.max(0, sprint.pointsCompleted ?? 0);
   return {
     goal,
@@ -215,6 +227,7 @@ export function reviewFacts(
     done,
     notDone,
     committed,
+    scope: progress.scope,
     completed,
     fromStories,
     unestimatedDone: done.filter((s) => typeof s.points !== "number" || !Number.isFinite(s.points))
@@ -274,6 +287,11 @@ export interface ReviewNumbers {
   notDonePoints: number;
   /** Typed numbers only: the field left blank that shows the sprint's own number. */
   fromSprint?: "committed" | "completed";
+  /**
+   * The stories' numbers only: the points of the sprint's stories now, when
+   * they differ from the commitment recorded on the sprint.
+   */
+  scope?: number;
 }
 
 /**
@@ -307,6 +325,7 @@ export function reviewNumbers(
       committed: facts.committed,
       completed: facts.completed,
       sayDo: facts.sayDo,
+      ...(facts.scope !== facts.committed ? { scope: facts.scope } : {}),
     };
   }
   const own = sprintOwnNumbers(facts, sprint);

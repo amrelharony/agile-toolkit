@@ -394,6 +394,26 @@ describe("deciding, superseding, carrying out, reopening", () => {
     expect(find("old")?.supersededBy).toBeUndefined();
   });
 
+  it("follows a supersession link without dropping the form filter the record is in", () => {
+    seed([
+      rec({ id: "old", number: 1, status: "superseded", supersededBy: "new" }),
+      rec({ id: "new", number: 2, status: "accepted", title: "Move to ECS" }),
+      rec({ id: "d", number: 3, template: "daci", title: "Vendor" }),
+    ]);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: /^ADR\s*2$/ }));
+    expect(screen.queryByRole("button", { name: /DACI-0003/ })).not.toBeInTheDocument();
+    open("ADR-0001");
+    fireEvent.click(within(card("old")).getByRole("button", { name: /Superseded by ADR-0002/ }));
+    // Both are ADRs: the ADR chip stays pressed and the DACI record stays hidden.
+    expect(screen.getByRole("button", { name: /^ADR\s*2$/ })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    expect(screen.queryByRole("button", { name: /DACI-0003/ })).not.toBeInTheDocument();
+    expect(header("ADR-0002")).toHaveAttribute("aria-expanded", "true");
+  });
+
   it("only offers a replacement of the same kind (the example's for the example)", () => {
     const list = [rec({ id: "a" }), rec({ id: "b" }), rec({ id: "example-c" })];
     expect(replacementsFor(list, list[0]).map((d) => d.id)).toEqual(["b"]);
@@ -817,6 +837,11 @@ describe("the example", () => {
     act(() => useWorkspaceStore.setState({ decisions: [] }));
     fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
     expect(ws().decisions.map((d) => d.template)).toEqual(["adr", "daci", "rapid", "adr"]);
+    // Four records in three forms: the note no longer says one per form.
+    expect(screen.queryByText(/one record per form/)).toBeNull();
+    expect(
+      screen.getByText(/a record in each form, and an ADR replaced by a later one\./)
+    ).toBeInTheDocument();
     act(() => ws().upsertDecision(rec({ id: "mine", number: 9 })));
     fireEvent.click(screen.getByRole("button", { name: "Clear example" }));
     expect(ws().decisions.map((d) => d.id)).toEqual(["mine"]);

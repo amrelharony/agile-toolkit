@@ -228,15 +228,13 @@ const SearchParams = z.object({
 });
 
 async function searchGuideVerb(p: z.infer<typeof SearchParams>) {
-  const [{ GUIDE_2020 }, { guideSearchSections, searchGuide }] = await Promise.all([
+  const [{ GUIDE_2020 }, { guideSearchSections, findInGuide }] = await Promise.all([
     import("@/lib/scrum-guide/guide-2020"),
     import("@/lib/scrum-guide/search"),
   ]);
+  const { matches, total } = findInGuide(guideSearchSections(GUIDE_2020), p.query);
   // The snippets are the Guide's own words: the credit goes first, as in read_section.
-  return {
-    credit: GUIDE_CREDIT_FOR_AMR,
-    matches: searchGuide(guideSearchSections(GUIDE_2020), p.query),
-  };
+  return { credit: GUIDE_CREDIT_FOR_AMR, matches, total };
 }
 
 registry.register({
@@ -245,7 +243,7 @@ registry.register({
   name: "search_guide",
   category: "read",
   description:
-    "Find the parts of the 2020 Scrum Guide that use some words, as the page's Find in the Guide does. Returns {credit: {line, licence, licenceUrl, sourceUrl}, matches: {sectionId, title, snippet (up to 200 characters of the part's text around the first hit)}[]} (at most 8, best first; none for words it can't match). Snippets are cut. Before quoting, read the part with read_section and credit it as credit gives (the 2020 Scrum Guide by Ken Schwaber and Jeff Sutherland, CC BY-SA 4.0).",
+    "Find the parts of the 2020 Scrum Guide that use some words, as the page's Find in the Guide does. Returns {credit: {line, licence, licenceUrl, sourceUrl}, matches: {sectionId, title, snippet (up to 200 characters of the part's text around the first hit)}[] (at most 8, best first; none for words it can't match), total (how many parts match in all, which can be more than the 8 listed)}. Snippets are cut. Before quoting, read the part with read_section and credit it as credit gives (the 2020 Scrum Guide by Ken Schwaber and Jeff Sutherland, CC BY-SA 4.0).",
   paramsSchema: SearchParams,
   handler: async (params) => searchGuideVerb(params),
 });

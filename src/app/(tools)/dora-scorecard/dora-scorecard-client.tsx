@@ -369,6 +369,7 @@ export function DoraScorecardClient() {
       title="DORA Scorecard"
       description="The DORA metrics quarter by quarter, typed or filled from your releases, boards and incidents, with the four classic ones banded by the 2023 State of DevOps Report."
       category="Engineering Excellence"
+      nextStep={{ preview: preview || storedExamples }}
     >
       {(preview || storedExamples) && (
         <div>

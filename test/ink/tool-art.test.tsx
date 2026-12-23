@@ -75,6 +75,8 @@ describe("tool drawings", () => {
     }
   );
 
+  // Reads every source file under src, about 4.5 s on its own on Windows, so the
+  // 5 s default runs out on a loaded runner; 15 s leaves room for one.
   it("never lets a client file import the whole map", () => {
     const offenders: string[] = [];
     const walk = (dir: string) => {

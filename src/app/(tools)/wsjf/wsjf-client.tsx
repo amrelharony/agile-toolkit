@@ -24,6 +24,7 @@ import { WSJF_ACTIONS } from "@/lib/history/event-actions";
 import { WSJF, type Values } from "@/lib/prioritization/methods";
 import { WSJF_KEYS, WSJF_LABEL, type WsjfKey } from "@/lib/prioritization/methods/wsjf";
 import type { RankedRow } from "@/lib/prioritization/rank";
+import { leadSentence, leaders, sameRank } from "@/lib/prioritization/ties";
 import { ColumnScoring, type SaveCell } from "./column-mode";
 import { buildExample } from "./example";
 import { toMarkdown } from "./markdown";
@@ -42,15 +43,23 @@ const CHART_TOP = 10;
 
 const scoredRows = (rows: readonly RankedRow[]) => rows.filter((r) => r.result.score !== null);
 
-/** The chart's summary sentence and its rows as a table. */
-function chartText(top: readonly RankedRow[]): ChartText {
-  const [first, second] = top;
+/**
+ * The chart's summary sentence and its rows as a table. Every feature that
+ * ties for first (the same rank) is named, never just the first one
+ * stored; the runner-up only when the chart shows it.
+ */
+function chartText(scored: readonly RankedRow[], top: readonly RankedRow[]): ChartText {
   const name = (r: RankedRow) => `“${shortName(r.row.title)}”`;
-  const at = (r: RankedRow) => WSJF.format(r.result.score as number);
+  const at = (r: RankedRow) => WSJF.format(r.result.score as number, r.extraPlaces);
+  const { lead, next } = leaders(scored, sameRank);
+  const shown = next && lead.length < top.length ? { name: name(next), at: at(next) } : null;
   return {
-    summary: second
-      ? `${name(first)} leads at WSJF ${at(first)}; ${name(second)} follows at ${at(second)}.`
-      : `${name(first)} scores WSJF ${at(first)}.`,
+    summary: leadSentence(
+      lead.map(name),
+      at(lead[0]),
+      { one: "leads at WSJF", tie: "tie at WSJF" },
+      shown
+    ),
     table: {
       columns: ["Rank", "Feature", "WSJF"],
       rows: top.map((r) => [r.rank ?? "—", r.row.title, at(r)]),
@@ -204,7 +213,7 @@ function WsjfColumnScoring({ rows }: { rows: readonly RankedRow[] }) {
 function WsjfPanels({ rows }: { rows: readonly RankedRow[] }) {
   const scored = scoredRows(rows);
   const top = scored.slice(0, CHART_TOP);
-  const text = top.length >= 2 ? chartText(top) : null;
+  const text = top.length >= 2 ? chartText(scored, top) : null;
   return (
     <SectionCard title={`Top ${CHART_TOP} by WSJF`} icon={PiSquare}>
       {text ? (
@@ -222,7 +231,7 @@ function WsjfPanels({ rows }: { rows: readonly RankedRow[] }) {
               const t = r.row.title.length > 16 ? `${r.row.title.slice(0, 16)}…` : r.row.title;
               return {
                 title: `#${r.rank} ${t}`,
-                score: Number((r.result.score as number).toFixed(2)),
+                score: Number((r.result.score as number).toFixed(2 + r.extraPlaces)),
               };
             })}
           />
@@ -282,7 +291,7 @@ export const WSJF_TOOL: MethodToolConfig = {
       r.values.timeCriticality ?? "",
       r.values.rrOe ?? "",
       r.values.jobSize ?? "",
-      r.result.score === null ? "" : WSJF.format(r.result.score),
+      r.result.score === null ? "" : WSJF.format(r.result.score, r.extraPlaces),
     ]),
   }),
   // The rows as they read: Fibonacci parts (custom marked), the job size floor's warning.

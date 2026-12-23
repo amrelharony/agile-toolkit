@@ -12,6 +12,7 @@ import { SELECTED_SPRINT_KEY, resetSelectedSprint } from "@/lib/sprints/use-sele
 import { storyProgress } from "@/lib/sprints/progress";
 import { percentile } from "@/lib/sprints/metrics";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
+import { nextValue } from "@/lib/analytics/next-value";
 import { ageingWip, cardItems } from "@/lib/flow";
 import { todayIso } from "@/lib/sprints/series";
 import { exampleId } from "@/components/tool-frame/example-data";
@@ -87,8 +88,8 @@ import {
   movedCard,
   throughputChartText,
   throughputLastWeek,
+  throughputWeeks,
   validateCard,
-  weeklyThroughput,
 } from "@/app/(tools)/kanban/flow-view";
 import {
   closedBoardNote,
@@ -1352,11 +1353,17 @@ describe("flow board cards", () => {
     expect(throughputLastWeek(cards, NOW)).toBe(2);
     expect(throughputLastWeek([], NOW)).toBe(0);
 
-    const series = weeklyThroughput(cards);
-    expect(series.length).toBeGreaterThanOrEqual(5);
-    expect(series.reduce((a, p) => a + p.value, 0)).toBe(4);
-    expect(series.some((p) => p.value === 0)).toBe(true);
-    expect(weeklyThroughput([])).toEqual([]);
+    // Tuesday 20 October is in W43: the weeks before it are complete.
+    const weeks = throughputWeeks(cards, NOW);
+    expect(weeks.complete).toEqual([
+      { label: "2026-W38", value: 1 },
+      { label: "2026-W39", value: 0 },
+      { label: "2026-W40", value: 0 },
+      { label: "2026-W41", value: 0 },
+      { label: "2026-W42", value: 2 },
+    ]);
+    expect(weeks.open).toEqual({ label: "2026-W43", value: 1 });
+    expect(throughputWeeks([], NOW)).toEqual({ complete: [], open: null });
 
     const text = throughputChartText([
       { label: "2026-W40", value: 2 },
@@ -1372,6 +1379,53 @@ describe("flow board cards", () => {
       ["2026-W41", 0],
       ["2026-W42", 5],
     ]);
+  });
+
+  it("leaves this week, still under way, out of the trend and lists it as so far", () => {
+    // T044: on Tuesday 15 December the example's last finish (Monday) is in
+    // W51, two days old. It read "fell from 2 to 1 over 3 weeks".
+    const tuesday = new Date(2026, 11, 15, 12);
+    const weeks = throughputWeeks(buildExample(tuesday), tuesday);
+    expect(weeks.complete).toEqual([
+      { label: "2026-W49", value: 2 },
+      { label: "2026-W50", value: 2 },
+    ]);
+    expect(weeks.open).toEqual({ label: "2026-W51", value: 1 });
+    const text = throughputChartText(weeks.complete, weeks.open);
+    expect(text.summary).toBe(
+      "Cards finished per week stayed at 2 over 2 weeks; 5 cards finished in all, 1 this week so far."
+    );
+    expect(text.table.rows).toEqual([
+      ["2026-W49", 2],
+      ["2026-W50", 2],
+      ["2026-W51 (so far)", 1],
+    ]);
+
+    // Quiet weeks up to last week count as 0, and a week with nothing yet says so.
+    // Saturdays 26 September (W39) and 3 October (W40).
+    const old = [24, 17, 17].map((d, i) =>
+      card(`o${i}`, "O", { column: "done", startedAt: ago(d + 1), completedAt: ago(d) })
+    );
+    const quiet = throughputWeeks(old, NOW);
+    expect(quiet.complete).toEqual([
+      { label: "2026-W39", value: 1 },
+      { label: "2026-W40", value: 2 },
+      { label: "2026-W41", value: 0 },
+      { label: "2026-W42", value: 0 },
+    ]);
+    expect(quiet.open).toEqual({ label: "2026-W43", value: 0 });
+    expect(throughputChartText(quiet.complete, quiet.open).summary).toBe(
+      "Cards finished per week fell from 1 to 0 over 4 weeks; 3 cards finished in all, none this week yet."
+    );
+    // Everything finished this week: no complete week yet.
+    const fresh = throughputWeeks(
+      [old[0]].map((c) => ({ ...c, completedAt: ago(1) })),
+      NOW
+    );
+    expect(fresh).toEqual({ complete: [], open: { label: "2026-W43", value: 1 } });
+    expect(throughputChartText(fresh.complete, fresh.open).summary).toBe(
+      "1 card finished, 1 this week so far."
+    );
   });
 
   it("says what most needs attention", () => {
@@ -1670,6 +1724,40 @@ describe("flow board", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove Exports" }));
     expect(screen.getByRole("heading", { name: "Backlog" })).toHaveFocus();
     expect(flowBoard()!.cards.map((c) => c.id)).toEqual(["z"]);
+  });
+
+  it("reads the trend, the forecast and the trend test from complete weeks only", () => {
+    // T044: ten complete weeks (W33 to W42) drifting up from 2 to 4, and one
+    // card so far on Monday of W43. Counted as a week, that one card read as
+    // a fall ("fell from 2 to 1 over 11 weeks") and hid the rise from
+    // Mann-Kendall, which calls it over the ten complete ones.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+    const perWeek = [2, 2, 3, 2, 3, 3, 4, 3, 4, 4];
+    const done = (daysAgo: number, id: string) =>
+      card(id, `Card ${id}`, {
+        column: "done",
+        startedAt: ago(daysAgo + 1),
+        completedAt: ago(daysAgo),
+      });
+    const cards = perWeek.flatMap((count, i) =>
+      Array.from({ length: count }, (_, j) => done(7 * (perWeek.length - i), `w${i}-${j}`))
+    );
+    cards.push(done(1, "now"));
+    seed({ sprints: [], cards });
+    renderBoard();
+    expect(
+      screen.getByText(
+        "Cards finished per week rose from 2 to 4 over 10 weeks; 31 cards finished in all, 1 this week so far."
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByText(/^Weekly throughput is trending up/)).toBeInTheDocument();
+    // Next week is read from the complete weeks: about 4. With the one card so far it read 3.
+    const next = nextValue(perWeek)!;
+    expect(Math.round(next.value)).not.toBe(Math.round(nextValue([...perWeek, 1])!.value));
+    expect(
+      screen.getByText(new RegExp(`^About ${Math.round(next.value)} cards \\(80% range`))
+    ).toBeInTheDocument();
   });
 
   it("the example shows cycle time and P85, and never offers its names for the team", () => {

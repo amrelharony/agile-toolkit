@@ -541,7 +541,12 @@ export function TeamAssessmentsClient() {
   const exampleGate = example && !busy && !conflict;
 
   return (
-    <ToolPageWrapper toolId="team-assessments" title={TITLE} description={DESCRIPTION}>
+    <ToolPageWrapper
+      toolId="team-assessments"
+      title={TITLE}
+      description={DESCRIPTION}
+      nextStep={{ preview: example }}
+    >
       <OnSearchParams onChange={onQuery} />
       <p className="mb-4 text-sm text-sub">{TEAM_ASSESSMENT_HONESTY_LINE}</p>
 

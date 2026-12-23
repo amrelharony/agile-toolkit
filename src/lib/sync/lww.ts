@@ -55,3 +55,41 @@ export function getClientId(): string {
 export function resetClientId(): void {
   cachedClientId = null;
 }
+
+/**
+ * This browser's sync id, shared by all its tabs through localStorage.
+ * Stores that follow their other tabs (createPersistedStore) push their
+ * rows under it, so every tab knows such a row is already in localStorage,
+ * or something newer is (blob-adapter.ts, `thisBrowser`). Under
+ * `agile-toolkit:sync:`, so a backup leaves it out and "Clear data"
+ * removes it along with the data.
+ */
+export const BROWSER_CLIENT_ID_KEY = "agile-toolkit:sync:browser-id";
+
+/** user_state.client_id holds 1 to 32 characters. */
+const BROWSER_CLIENT_ID = /^b_[A-Za-z0-9_-]{8,30}$/;
+
+/** This browser's id if it has one; null otherwise or when storage is blocked. */
+export function peekBrowserClientId(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const id = window.localStorage.getItem(BROWSER_CLIENT_ID_KEY);
+    return id !== null && BROWSER_CLIENT_ID.test(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+/** This browser's id, made on first use; null when storage is blocked. */
+export function getBrowserClientId(): string | null {
+  const existing = peekBrowserClientId();
+  if (existing) return existing;
+  if (typeof window === "undefined") return null;
+  const fresh = `b_${nanoid(12)}`;
+  try {
+    window.localStorage.setItem(BROWSER_CLIENT_ID_KEY, fresh);
+  } catch {
+    return null;
+  }
+  return fresh;
+}

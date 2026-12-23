@@ -2,6 +2,7 @@ import { z } from "zod";
 import { registry } from "@/lib/actions/registry";
 import { makeContext } from "@/lib/actions/context";
 import type { AnyToolAction } from "@/lib/actions/types";
+import { isDestructiveAction } from "@/lib/actions/destructive";
 import {
   DETAIL_FIELDS,
   dateWords,
@@ -41,28 +42,8 @@ interface ExecuteOptions {
   isAllowed?: (name: string) => boolean;
 }
 
-/** An action name's first word that makes the action destructive. */
-const DESTRUCTIVE_VERBS: ReadonlySet<string> = new Set([
-  "archive",
-  "clear",
-  "delete",
-  "remove",
-  "reset",
-]);
-
-/**
- * A change the owner is always asked about: a write or intent whose name
- * starts with delete, remove, reset, clear or archive (`delete`,
- * `remove_check_in`, `archive_dimension`; not `unarchive`). It asks even when
- * the action declares `requiresConfirmation: false` and even under Approve
- * all, which is what lets the owner's chat say "Amr asks before deleting or
- * resetting anything". A read never is.
- */
-export function isDestructiveAction(action: Pick<AnyToolAction, "name" | "category">): boolean {
-  if (action.category === "read") return false;
-  const [first = ""] = action.name.toLowerCase().split(/[^a-z0-9]+/);
-  return DESTRUCTIVE_VERBS.has(first);
-}
+// The rule lives with the actions, where MCP's tools/list reads it too.
+export { isDestructiveAction };
 
 /**
  * A promise that rejects when `signal` aborts OR after `timeoutMs`, plus a

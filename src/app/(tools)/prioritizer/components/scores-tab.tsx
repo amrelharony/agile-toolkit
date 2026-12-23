@@ -28,8 +28,8 @@ import {
   type MethodId,
   type MethodScore,
 } from "@/lib/prioritization/methods";
-import { rankByMethod, decidedOrder } from "@/lib/prioritization/rank";
-import { itemName, methodText } from "../method-text";
+import { decidedOrder, rankByMethod } from "@/lib/prioritization/rank";
+import { itemName, methodPlaces, methodText } from "../method-text";
 import { useTableName } from "../use-table-name";
 import { methodsVerdict } from "../verdict";
 
@@ -59,6 +59,9 @@ export function ScoresTab({
   const rankings = new Map(
     FRAMEWORKS.map((f) => [f.framework, rankByMethod(items, rows, f.framework as MethodId)])
   );
+  // The places each column's scores read with, over the items that method
+  // ranks, so different scores in one column never read the same.
+  const places = methodPlaces(tableRows.map((r) => r.results));
 
   const cell = (f: PrioritizationFramework, r: Row) => {
     const id = f.framework as MethodId;
@@ -75,7 +78,11 @@ export function ScoresTab({
         </Link>
       );
     }
-    return <span className={NUMERIC.has(id) ? "font-data" : undefined}>{methodText(id, s)}</span>;
+    return (
+      <span className={NUMERIC.has(id) ? "font-data" : undefined}>
+        {methodText(id, s, places.get(id))}
+      </span>
+    );
   };
 
   const columns: DataTableColumn<Row>[] = [

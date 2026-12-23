@@ -130,8 +130,8 @@ const QUARTER_SPELLING = /^(?:\d{4}[\s-]*Q[1-4]|Q[1-4][\s-]*\d{4})$/i;
 /**
  * A quarter a person or an agent typed, as the dash form; null unless the
  * whole value is one. Stricter than costPeriodQuarter, whose quarterIndex
- * finds a quarter inside other text ("2026-Q10" reads as 2026-Q1), so a
- * slip is refused rather than saved as a different quarter.
+ * finds a quarter inside other text ("FY2026-Q3", "2026-Q3 budget"), so a
+ * slip is refused rather than saved as a quarter it only mentions.
  */
 export function typedCostQuarter(input: unknown): string | null {
   if (typeof input !== "string") return null;

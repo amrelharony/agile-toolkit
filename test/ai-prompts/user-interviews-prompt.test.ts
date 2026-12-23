@@ -1,14 +1,14 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { generateUserInterviewsPrompts } from "@/lib/ai-prompts/user-interviews";
-import { forExport } from "@/app/(tools)/user-interviews/view";
 import type { Interview } from "@/lib/stores/workspace-types";
 
 /**
  * The interview prompt reads the log as the page does (lib/interviews):
  * themes per participant, not per quote ("2 of 3 participants"), the
  * page's verdict, each interview's context and the quotes; with the
- * toggle on it is the anonymised copy the exports take.
+ * toggle on it reads the log as stored through the anonymised view the
+ * exports take, tags and themes included, with the same counts.
  */
 
 const INTERVIEWS: Interview[] = [
@@ -70,16 +70,58 @@ describe("generateUserInterviewsPrompts", () => {
   });
 
   it("follows the anonymise toggle: pseudonyms, redacted context and quotes, same counts", () => {
-    const prompts = generateUserInterviewsPrompts({
-      interviews: forExport(INTERVIEWS, true),
-      anonymised: true,
-    });
+    const prompts = generateUserInterviewsPrompts({ interviews: INTERVIEWS, anonymised: true });
     const text = prompts.map((p) => p.prompt).join("\n");
     expect(text).not.toMatch(/Dana|Sam Ortiz|dana@acme\.com/);
     expect(text).toContain("Participants are anonymised as “Participant N”");
     expect(text).toContain("4 interviews with 3 participants.");
     expect(text).toContain("- pricing: 2 of 3 participants (4 quotes)");
     expect(generateUserInterviewsPrompts({ interviews: [], anonymised: true })).toEqual([]);
+  });
+
+  it("names no participant, email or phone in the tags, themes or verdict when anonymised", () => {
+    // Participants typed as tags, and contact details too.
+    const tagged: Interview[] = [
+      {
+        id: "a",
+        date: "2026-10-01",
+        participant: "Dana Lee",
+        quotes: [{ id: "q1", text: "Slow", tags: ["kai", "ops@acme.com"] }],
+      },
+      {
+        id: "b",
+        date: "2026-10-05",
+        participant: "Kai",
+        quotes: [{ id: "q2", text: "Slower", tags: ["dana lee", "+1 202-555-0142"] }],
+      },
+      {
+        id: "c",
+        date: "2026-10-08",
+        participant: "Nora Orbit",
+        quotes: [
+          { id: "q3", text: "Slowest", tags: ["Dana Lee", "kai"] },
+          { id: "q4", text: "Still slow", tags: ["dana lee"] },
+        ],
+      },
+    ];
+    const read = (anonymised: boolean) =>
+      generateUserInterviewsPrompts({ interviews: tagged, anonymised })
+        .map((p) => p.prompt)
+        .join("\n");
+    const on = read(true);
+    expect(on).not.toMatch(/dana|\bkai\b|nora|orbit|acme\.com|555-0142/i);
+    // "dana lee" is the strongest theme, read as Dana's pseudonym.
+    expect(on).toContain("Verdict: “participant 1” is the strongest theme: 2 of 3 participants");
+    expect(on).toContain("- participant 1: 2 of 3 participants (3 quotes)");
+    expect(on).toContain("- participant 2: 2 of 3 participants (2 quotes)");
+    expect(on).toContain('[participant 2, [redacted:email]] "Slow"');
+    expect(on).toContain('[participant 1, participant 2] "Slowest"');
+    // The counts are the stored tags', with the toggle on or off.
+    const counts = (text: string) =>
+      Array.from(text.matchAll(/^- .+: (\d+ of 3 participants \(\d+ quotes?\))$/gm), (m) => m[1]);
+    expect(counts(on)).toHaveLength(8);
+    expect(counts(on)).toEqual(counts(read(false)));
+    expect(read(false)).toContain("- dana lee: 2 of 3 participants (3 quotes)");
   });
 
   it("says when the interviews and themes are cut", () => {

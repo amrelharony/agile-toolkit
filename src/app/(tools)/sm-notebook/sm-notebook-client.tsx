@@ -8,6 +8,7 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
+import { usePresentation } from "@/components/presentation/presentation-mode";
 import {
   ExampleNotice,
   LoadExampleButton,
@@ -44,7 +45,7 @@ import { undoable } from "@/lib/utils/undoable";
 import { buildExample } from "./example";
 import { applyNoteValues, emptyNoteDraft, noteChanged, type NoteValues } from "./form";
 import { notebookToMarkdown } from "./markdown";
-import type { NoteCardProps } from "./note-card";
+import { FORM_HIDDEN_WHILE_PRESENTING, type NoteCardProps } from "./note-card";
 import { NewNoteCard, NoteForm } from "./note-form";
 import { NotesView } from "./notes-view";
 import { WeekView, type KeptSummary } from "./week-view";
@@ -61,7 +62,9 @@ const NONE: NotebookEntry[] = [];
  * at a time with its counts and Amr's read of it (lib/notebook/summary, with
  * AI or without). A note can go on as an impediment or a retro action.
  * Notes are personal: they stay in this browser and the owner's own sync,
- * and nothing here reaches a live room.
+ * and nothing here reaches a live room. While presenting, the new-note form,
+ * the exports and the AI prompts are out of sight, and each note shows only
+ * its day, event and tags until it is shown (note-card).
  */
 export function SmNotebookClient() {
   const hydrated = useWorkspaceHydrated();
@@ -73,6 +76,7 @@ export function SmNotebookClient() {
   // Only the owner's data leaves the browser (cloud sync is owner-only).
   const isOwner = useIsOwner();
   const captureRef = useRef<HTMLDivElement>(null);
+  const presenting = usePresentation((s) => s.presenting);
   const knownTags = useMemo(
     () =>
       tagCounts(notes)
@@ -274,6 +278,7 @@ export function SmNotebookClient() {
       title="Scrum Master Notebook"
       description="Your own notes on the team, with patterns over the weeks."
       category="Coaching & 1:1 Frameworks"
+      nextStep={{ preview: hasExampleItems(notes) }}
     >
       <div className="space-y-6">
         {hasExampleItems(notes) && <ExampleNotice onClear={clearExample} />}
@@ -290,13 +295,17 @@ export function SmNotebookClient() {
 
         <div ref={captureRef}>
           <NewNoteCard>
-            <NoteForm
-              initial={() => emptyNoteDraft(today)}
-              today={today}
-              knownTags={knownTags}
-              submitLabel="Save note"
-              onSave={add}
-            />
+            {presenting && <p className="text-sm text-sub">{FORM_HIDDEN_WHILE_PRESENTING}</p>}
+            {/* Kept mounted, out of sight, so a draft survives presenting. */}
+            <div hidden={presenting}>
+              <NoteForm
+                initial={() => emptyNoteDraft(today)}
+                today={today}
+                knownTags={knownTags}
+                submitLabel="Save note"
+                onSave={add}
+              />
+            </div>
           </NewNoteCard>
         </div>
 
@@ -309,15 +318,18 @@ export function SmNotebookClient() {
           )
         ) : (
           <>
-            <div className="flex flex-wrap items-center justify-end gap-3">
-              <AiPromptGenerator config={promptConfig} />
-              <ExportButton
-                filename="sm-notebook"
-                csvData={csvData}
-                jsonData={sorted}
-                markdown={markdown}
-              />
-            </div>
+            {/* The AI prompts (shown in a dialog) and the exports carry every note's text. */}
+            {!presenting && (
+              <div className="flex flex-wrap items-center justify-end gap-3">
+                <AiPromptGenerator config={promptConfig} />
+                <ExportButton
+                  filename="sm-notebook"
+                  csvData={csvData}
+                  jsonData={sorted}
+                  markdown={markdown}
+                />
+              </div>
+            )}
             <Tabs defaultValue="notes">
               <TabsList className="mb-4 h-auto border border-border bg-surface-deep">
                 <TabsTrigger value="notes" className="gap-2 pointer-coarse:min-h-11">

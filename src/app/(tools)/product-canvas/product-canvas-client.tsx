@@ -465,6 +465,7 @@ export function ProductCanvasClient() {
       toolId="product-canvas"
       title="Product Canvas"
       description="A product idea on one page, in the format that fits it."
+      nextStep={{ preview: example }}
     >
       <OnSearchParams onChange={openFromUrl} />
       {!hydrated ? (

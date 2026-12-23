@@ -45,6 +45,7 @@ import {
 import { SonifiedDndContext } from "@/lib/sonification/sonified-dnd-context";
 import type { WhiteboardFrame, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
+import { preloadImageExport } from "@/lib/whiteboard/export";
 import { moveFrame, orderedFrames } from "@/lib/whiteboard/frame-order";
 import type { ExportBoard } from "../hooks/use-board-export";
 import { useBoardViewApi, useOpenCanvasActions } from "../hooks/use-canvas-shortcuts";
@@ -96,6 +97,12 @@ export default function FramesPanel({
   const setPresentationFrameIndex = useCanvasStore((s) => s.setPresentationFrameIndex);
   const frames = useMemo(() => orderedFrames(objects), [objects]);
   const members = useMemo(() => frameMembers(objects), [objects]);
+  // Its PDF button and each frame's menu export pictures: the image library
+  // starts loading as the panel opens, so their click doesn't wait for it.
+  const exportable = frames.length > 0;
+  useEffect(() => {
+    if (exportable) preloadImageExport();
+  }, [exportable]);
   const [open, setOpen] = useState<{ id: string; part: "name" | "notes" } | null>(null);
   const [status, setStatus] = useState("");
 

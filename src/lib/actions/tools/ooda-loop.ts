@@ -223,7 +223,8 @@ registry.register({
 // Manually stamp completedAt. Used when a cycle is abandoned without
 // running through "act" — e.g. "situation resolved itself" or "no longer
 // relevant". The on-screen UI exposes this as a separate button (the
-// CheckCircle2 icon next to each cycle); this is the agent equivalent.
+// CheckCircle2 icon next to each cycle), with a Reopen button on a
+// completed cycle; this is the agent equivalent.
 //
 // requiresConfirmation:true — once a cycle has completedAt set, the
 // on-screen client styles it as the "done" state and the file header

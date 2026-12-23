@@ -81,7 +81,9 @@ import { EXAMPLE_PATTERN_NOT_SENT } from "@/app/(tools)/scrum-guide/pattern-card
 import { loadSendToMenuItems } from "@/components/handoff/send-to-menu";
 import { SCRUM_GUIDE_ACTIONS } from "@/lib/history/event-actions";
 import { GUIDE_ATTRIBUTION } from "@/lib/scrum-guide/credit";
+import { GUIDE_2020 } from "@/lib/scrum-guide/guide-2020";
 import type { GuideText } from "@/lib/scrum-guide/ids";
+import { GUIDE_SEARCH_MAX, guideSearchSections, searchGuide } from "@/lib/scrum-guide/search";
 import { findPatternLog } from "@/lib/scrum-patterns/model";
 import { PATTERN_MATCH_AI_SENDS, SCRUM_GUIDE_SAVED_LINE } from "@/lib/site/learning-disclosure";
 import { SCRUM_PATTERN_LOG_ID } from "@/lib/stores/workspace-types";
@@ -381,6 +383,29 @@ describe("the Reader", () => {
     fireEvent.change(field, { target: { value: "zzz" } });
     fireEvent.click(screen.getByRole("button", { name: "Find" }));
     expect(screen.getByText(NO_GUIDE_MATCH)).toBeInTheDocument();
+  });
+
+  it("says how many parts match in all when more match than the list holds", () => {
+    // Each part searched on its own: how many match "Sprint Goal" in all.
+    const sections = guideSearchSections(GUIDE_2020);
+    const all = sections.filter((s) => searchGuide([s], "Sprint Goal").length > 0).length;
+    expect(all).toBeGreaterThan(GUIDE_SEARCH_MAX);
+    // The whole Guide this time, not the small fixture.
+    render(
+      <TooltipProvider>
+        <LiveAnnouncerProvider>
+          <ScrumGuideClient reader={<GuideReader guide={GUIDE_2020} />} />
+        </LiveAnnouncerProvider>
+      </TooltipProvider>
+    );
+    const field = screen.getByRole("searchbox", { name: "Find in the Guide" });
+    fireEvent.change(field, { target: { value: "Sprint Goal" } });
+    fireEvent.click(screen.getByRole("button", { name: "Find" }));
+    const results = screen.getByRole("list", { name: "Parts that match" });
+    expect(within(results).getAllByRole("listitem")).toHaveLength(GUIDE_SEARCH_MAX);
+    expect(
+      screen.getByText(`${all} parts match “Sprint Goal”; the best ${GUIDE_SEARCH_MAX} are listed.`)
+    ).toBeInTheDocument();
   });
 });
 

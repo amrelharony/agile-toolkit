@@ -52,7 +52,7 @@ import {
   type Consensus,
   type ConsensusLevel,
 } from "./consensus";
-import { SCALES, type ScaleType } from "./decks";
+import { SCALES, deckRepeatsProblem, type ScaleType } from "./decks";
 import {
   ASYNC_ROUND_PREFIX,
   DUE_MAX_DAYS,
@@ -176,13 +176,12 @@ export function asyncDeckProblem(cards: readonly string[]): string | null {
   if (cards.length > POKER_ASYNC_MAX.deck) {
     return `A round without a meeting takes up to ${POKER_ASYNC_MAX.deck} cards.`;
   }
-  const seen = new Set<string>();
   for (const c of cards) {
     if (c.length > CARD_MAX) return `Keep each card to ${CARD_MAX} characters.`;
     if (cleanLine(c, CARD_MAX) !== c) return `“${c.slice(0, 12)}” can't be a card.`;
-    if (seen.has(c)) return `“${c}” is on the deck twice.`;
-    seen.add(c);
   }
+  const repeats = deckRepeatsProblem(cards);
+  if (repeats) return repeats;
   if (estimateCards(cards).length === 0) return "Add at least one size, not only ? or ∞.";
   return null;
 }

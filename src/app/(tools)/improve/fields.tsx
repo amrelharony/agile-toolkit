@@ -86,12 +86,15 @@ export function PersonField({
   label,
   value,
   onCommit,
+  offerAddToRoster,
   hideLabel,
   className,
 }: {
   label: string;
   value: string;
   onCommit: (name: string) => void;
+  /** Offer "Add to the team" for a name not on it: never on the example's people. */
+  offerAddToRoster: boolean;
   hideLabel?: boolean;
   className?: string;
 }) {
@@ -119,6 +122,7 @@ export function PersonField({
         value={draft}
         onChange={(name) => setDraft(name.slice(0, TOOL_TEXT_MAX.short))}
         placeholder="Nobody yet"
+        offerAddToRoster={offerAddToRoster}
       />
     </div>
   );

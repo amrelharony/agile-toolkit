@@ -15,6 +15,12 @@ const h = vi.hoisted(() => ({
   history: { undo: vi.fn(), redo: vi.fn() },
   undo: { canUndo: false, canRedo: false },
   presence: null as null | { snapshot: { peers: unknown[] } },
+  preload: vi.fn(),
+}));
+// Opening Export starts fetching the image library (lib/whiteboard/export).
+vi.mock("@/lib/whiteboard/export", async (real) => ({
+  ...(await real<typeof import("@/lib/whiteboard/export")>()),
+  preloadImageExport: h.preload,
 }));
 vi.mock("@/lib/history/use-history-logger", () => ({
   useHistoryLogger: () => ({ log: vi.fn() }),
@@ -64,6 +70,7 @@ beforeEach(() => {
   h.presence = null;
   h.history.undo.mockClear();
   h.history.redo.mockClear();
+  h.preload.mockClear();
   const now = new Date().toISOString();
   const ws = useWorkspaceStore.getState();
   ws.upsertWhiteboard({ id: A, name: "Retro", createdAt: now, updatedAt: now });
@@ -193,6 +200,16 @@ describe("the board's card", () => {
     });
     expect(onExport).toHaveBeenCalledWith("svg");
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  });
+
+  it("starts fetching the image library as Export opens, not before", async () => {
+    boardBar();
+    openMenu(/Board menu$/);
+    expect(h.preload).not.toHaveBeenCalled();
+    act(() => screen.getByRole("menuitem", { name: "Export" }).focus());
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
+    expect(await screen.findByRole("menuitem", { name: "PDF document" })).toBeInTheDocument();
+    expect(h.preload).toHaveBeenCalledTimes(1);
   });
 
   it("undoes and redoes, greyed out with nothing to undo", () => {

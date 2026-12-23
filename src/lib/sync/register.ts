@@ -13,6 +13,26 @@ import { makeEntityAdapter, type EntitySyncAdapter } from "./entity-adapter";
 const blobAdapters = new Map<string, BlobSyncAdapter>();
 const entityAdapters = new Map<string, EntitySyncAdapter<{ id: string }>>();
 
+/**
+ * Where a registered store's value is in a backup file, for a restore that
+ * replaces the account (restore-account.ts): the stored key it comes from,
+ * and how to read it out of that key's value (`stored` is the value parsed
+ * as JSON, undefined when the file doesn't have the key). `read` may throw:
+ * a value it can't read stops the restore before anything is sent.
+ */
+export interface BackupSource<T> {
+  key: string;
+  read: (stored: unknown) => T;
+}
+
+/** An entity kind's BackupSource, and the collection as this page holds it now. */
+export interface EntityBackupSource extends BackupSource<readonly { id: string }[]> {
+  current: () => readonly { id: string }[];
+}
+
+const blobBackupSources = new Map<string, BackupSource<unknown>>();
+const entityBackupSources = new Map<string, EntityBackupSource>();
+
 interface RegisterBlobOptions {
   storeKey: string;
   /** Read the current state as a JSON-serialisable value. */
@@ -23,8 +43,13 @@ interface RegisterBlobOptions {
    *  the sync provider. The subscribe callback should fire whenever
    *  the snapshot might have changed — the adapter handles diffing. */
   subscribe: (onChange: () => void) => () => void;
+  /** The store follows this browser's other tabs (blob-adapter.ts). */
+  thisBrowser?: { inStep: () => boolean; readStored: () => boolean; stored: () => boolean };
   /** Optional debounce. */
   pushIntervalMs?: number;
+  /** Where the value is in a backup file when that isn't `storeKey`'s own
+   *  stored value (restore-account.ts reads that one itself). */
+  fromBackup?: BackupSource<unknown>;
 }
 
 export function registerBlobStore(opts: RegisterBlobOptions): void {
@@ -45,9 +70,11 @@ export function registerBlobStore(opts: RegisterBlobOptions): void {
     storeKey: opts.storeKey,
     getSnapshot: opts.getSnapshot,
     setSnapshot: opts.setSnapshot,
+    thisBrowser: opts.thisBrowser,
     pushIntervalMs: opts.pushIntervalMs,
   });
   blobAdapters.set(opts.storeKey, adapter);
+  if (opts.fromBackup) blobBackupSources.set(opts.storeKey, opts.fromBackup);
   syncEngine.register(adapter);
   // Wire the local change subscription so mutations schedule a push.
   // The unsubscribe is intentionally not tracked — registrations live
@@ -61,6 +88,9 @@ interface RegisterEntityOptions<T extends { id: string }> {
   setEntities: (next: T[]) => void;
   subscribe: (onChange: () => void) => () => void;
   pushIntervalMs?: number;
+  /** Where the collection is in a backup file. Without it, a restore leaves
+   *  the account's rows of this kind alone. */
+  fromBackup?: BackupSource<readonly T[]>;
 }
 
 export function registerEntityCollection<T extends { id: string }>(
@@ -74,8 +104,25 @@ export function registerEntityCollection<T extends { id: string }>(
     pushIntervalMs: opts.pushIntervalMs,
   });
   entityAdapters.set(opts.kind, adapter as unknown as EntitySyncAdapter<{ id: string }>);
+  if (opts.fromBackup) {
+    entityBackupSources.set(opts.kind, { ...opts.fromBackup, current: opts.getEntities });
+  }
   syncEngine.register(adapter);
   opts.subscribe(() => adapter.markDirty());
+}
+
+/**
+ * What a restore replacing the account needs from the registry: every
+ * registered blob key (with its backup source when it isn't the key's own
+ * stored value) and every entity kind that knows where it is in a backup.
+ */
+export function registeredBackupSources(): {
+  blobs: ReadonlyMap<string, BackupSource<unknown> | null>;
+  entities: ReadonlyMap<string, EntityBackupSource>;
+} {
+  const blobs = new Map<string, BackupSource<unknown> | null>();
+  blobAdapters.forEach((_, key) => blobs.set(key, blobBackupSources.get(key) ?? null));
+  return { blobs, entities: new Map(entityBackupSources) };
 }
 
 /** For tests / debugging only — never use in product code. */

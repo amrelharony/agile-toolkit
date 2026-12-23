@@ -7,6 +7,7 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -15,6 +16,7 @@ import { generateVectorInventoryPrompts } from "@/lib/ai-prompts/vector-store-in
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { VECTOR_INVENTORY_ACTIONS } from "@/lib/history/event-actions";
 import { toast } from "@/lib/utils/toast";
+import { parseVectorDim } from "@/lib/vector-store/dim";
 
 export function VectorStoreInventoryClient() {
   const list = useWorkspaceStore((s) => s.vectorCollections ?? []);
@@ -39,8 +41,9 @@ export function VectorStoreInventoryClient() {
     // silently clamping. The prior `parseNonNeg` mapped "abc" / blank
     // / negative inputs to 0; the user only noticed when the table
     // reported "0 docs" / "0 dim" later. Now: reject non-numeric and
-    // negative values up-front with a toast; blank is still allowed
-    // (defaults to 0).
+    // negative values up-front with a toast; a blank doc count is still
+    // allowed (defaults to 0). The dimension follows the agent's rule
+    // (lib/vector-store/dim): a whole number above 0, never blank or 0.
     const parseNonNeg = (raw: string, label: string): number | null => {
       const trimmed = raw.trim();
       if (trimmed === "") return 0;
@@ -51,15 +54,18 @@ export function VectorStoreInventoryClient() {
       }
       return n;
     };
-    const parsedDim = parseNonNeg(dim, "Dimension");
-    if (parsedDim === null) return;
+    const parsedDim = parseVectorDim(dim);
+    if (!parsedDim.ok) {
+      toast.error(parsedDim.error);
+      return;
+    }
     const parsedDocs = parseNonNeg(docs, "Document count");
     if (parsedDocs === null) return;
     const item: VectorCollection = {
       id: crypto.randomUUID(),
       name: name.trim(),
       embeddingModel: model.trim(),
-      dim: parsedDim,
+      dim: parsedDim.dim,
       docCount: parsedDocs,
       refreshCadence: refresh.trim() || undefined,
       owner: owner.trim() || undefined,
@@ -125,50 +131,53 @@ export function VectorStoreInventoryClient() {
     >
       <div ref={exportRef} className="space-y-4">
         <SectionCard title="Add collection" icon={Plus}>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <Input
-              placeholder="Collection name"
-              aria-label="Collection name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-            <Input
-              placeholder="Embedding model"
-              aria-label="Embedding model"
-              value={model}
-              onChange={(e) => setModel(e.target.value)}
-            />
-            <Input
-              type="number"
-              placeholder="Dimension"
-              aria-label="Dimension"
-              value={dim}
-              onChange={(e) => setDim(e.target.value)}
-            />
-            <Input
-              type="number"
-              placeholder="Doc count"
-              aria-label="Doc count"
-              value={docs}
-              onChange={(e) => setDocs(e.target.value)}
-            />
-            <Input
-              placeholder="Refresh cadence"
-              aria-label="Refresh cadence"
-              value={refresh}
-              onChange={(e) => setRefresh(e.target.value)}
-            />
-            <Input
-              placeholder="Owner"
-              aria-label="Owner"
-              value={owner}
-              onChange={(e) => setOwner(e.target.value)}
-            />
-          </div>
-          <Button onClick={add} aria-label="Add collection" className="mt-3 gap-1">
-            <Plus className="w-4 h-4" />
-            Add
-          </Button>
+          {/* Disabled until hydration: text typed earlier would be lost. */}
+          <ReadyFieldset>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <Input
+                placeholder="Collection name"
+                aria-label="Collection name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+              <Input
+                placeholder="Embedding model"
+                aria-label="Embedding model"
+                value={model}
+                onChange={(e) => setModel(e.target.value)}
+              />
+              <Input
+                type="number"
+                placeholder="Dimension"
+                aria-label="Dimension"
+                value={dim}
+                onChange={(e) => setDim(e.target.value)}
+              />
+              <Input
+                type="number"
+                placeholder="Doc count"
+                aria-label="Doc count"
+                value={docs}
+                onChange={(e) => setDocs(e.target.value)}
+              />
+              <Input
+                placeholder="Refresh cadence"
+                aria-label="Refresh cadence"
+                value={refresh}
+                onChange={(e) => setRefresh(e.target.value)}
+              />
+              <Input
+                placeholder="Owner"
+                aria-label="Owner"
+                value={owner}
+                onChange={(e) => setOwner(e.target.value)}
+              />
+            </div>
+            <Button onClick={add} aria-label="Add collection" className="mt-3 gap-1">
+              <Plus className="w-4 h-4" />
+              Add
+            </Button>
+          </ReadyFieldset>
         </SectionCard>
 
         {list.length > 0 && (

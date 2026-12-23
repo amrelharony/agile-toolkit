@@ -491,6 +491,7 @@ export function HypothesisTrackerClient() {
       title="Hypothesis Tracker"
       description="Frame product bets as testable hypotheses, set a numeric target, and see which held up."
       category="Product Discovery"
+      nextStep={{ preview: hasExampleItems(list) }}
     >
       <OnSearchParams onChange={(search) => setPendingMetric(readMetricParam(search))} />
       <div ref={exportRef} className="space-y-6">
@@ -569,6 +570,13 @@ export function HypothesisTrackerClient() {
               <p className="text-sm font-medium text-text">
                 {verdict}
                 {counted.example && <span className="text-sub"> (the example)</span>}
+                {/* The headline and the figures above count every hypothesis, not the filtered list. */}
+                {filtered && (
+                  <span className="font-normal text-sub">
+                    {" "}
+                    The filter doesn&apos;t change these figures.
+                  </span>
+                )}
               </p>
               {value.total > 0 && <p className="text-sm text-text">{valueSummaryText(value)}</p>}
 

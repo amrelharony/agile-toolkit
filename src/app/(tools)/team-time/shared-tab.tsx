@@ -14,6 +14,7 @@ import { ceremonyTimes, meetingBurdens, savedCadence } from "@/lib/team-time/mod
 import { clockChangeLine, scheduleNoteInput } from "@/lib/team-time/note";
 import {
   DAY_MS,
+  bestSharedWindow,
   clockChanges,
   coreHoursIntervals,
   sharedWindows,
@@ -113,6 +114,11 @@ export function SharedTab({ ctx }: { ctx: TeamTimeCtx }) {
   const shared = useMemo(() => sharedWindows(ctx.people, week.from, week.to), [ctx.people, week]);
   const everyoneLines = windowLines(shared.everyone, zone);
   const allButOneLines = windowLines(shared.allButOne, zone);
+  // Who the hours the Working Agreement fills in leave out (all but one), if anyone.
+  const coreLeftOut = useMemo(
+    () => bestSharedWindow(ctx.people, zone, ctx.now)?.leftOut ?? null,
+    [ctx.people, zone, ctx.now]
+  );
   const changes = useMemo(
     () => clockChanges(ctx.people, ctx.now, 8, zone),
     [ctx.people, ctx.now, zone]
@@ -257,7 +263,8 @@ export function SharedTab({ ctx }: { ctx: TeamTimeCtx }) {
             <li className="text-sub">No hour this week has everyone, or all but one, working.</li>
           )}
         </ul>
-        {everyoneLines.length + allButOneLines.length > 0 && (
+        {/* Not for the example: the Working Agreement fills from your own people. */}
+        {!ctx.preview && everyoneLines.length + allButOneLines.length > 0 && (
           <p className="text-sm">
             <Link
               href="/working-agreement?template=core-hours"
@@ -266,6 +273,12 @@ export function SharedTab({ ctx }: { ctx: TeamTimeCtx }) {
               Make these your core hours
             </Link>{" "}
             <span className="text-sub">in the Working Agreement.</span>
+            {coreLeftOut && (
+              <span className="text-warning">
+                {" "}
+                They fall outside {ctx.name(coreLeftOut)}&apos;s working hours.
+              </span>
+            )}
           </p>
         )}
       </section>

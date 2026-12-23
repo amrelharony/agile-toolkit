@@ -158,7 +158,7 @@ export const GUIDES: ToolGuide[] = [
     steps: [
       "Under Add shift, enter the Person, Start date and End date for each rotation slot, with handover notes if useful.",
       "Set Expected pages per week as the team's agreed baseline load.",
-      "Each time someone is paged, use Log a page: pick the Severity and note what fired. The page goes to the shift covering today.",
+      "Each time someone is paged, use Log a page: pick the Severity and note what fired. The page goes to the shift covering today; when shifts overlap, pick who took it (the newest shift is preselected).",
       "Read the Rotation calendar (burnout heatmap): each shift is colored by its pages per 7 days on call, so a short shift and a long one compare fairly.",
       "Each month, review Per-person paging stats and the Paging frequency by week chart, then rebalance shifts or fix noisy alerts.",
     ],
@@ -188,10 +188,10 @@ export const GUIDES: ToolGuide[] = [
       "As a quarterly check on operational readiness.",
     ],
     steps: [
-      "Under Add a runbook, enter its Name and Owner, then click Add runbook.",
+      "Under Add a runbook, enter its Name and Owner, then click Add runbook. It starts Not scored.",
       "In Per-runbook detail, set Freshness (does it match the system today?) and Completeness (does it cover diagnosis, fix and escalation?) from 1 to 5.",
-      "Turn on Tested recently only if someone has followed it in a drill or a real incident.",
-      "Set Last reviewed to the date of the check. This also sets Freshness from the review's age (up to 30 days = 5, 90 = 4, 180 = 3, a year = 2, older = 1); move the slider if the runbook is fresher or staler than that. Hygiene averages Freshness, Completeness and Tested (5 if yes, 1 if not).",
+      "Answer Tested recently Yes only if someone has followed it in a drill or a real incident. Clear takes any of the three answers back to Not scored.",
+      "Set Last reviewed to the date of the check. This also sets Freshness from the review's age (up to 30 days = 5, 90 = 4, 180 = 3, a year = 2, older = 1); pick another level if the runbook is fresher or staler than that. Hygiene averages Freshness, Completeness and Tested (5 if yes, 1 if not) once all three are set.",
       "Sort the Runbooks table by Hygiene, fix the lowest first, and re-score after each review.",
     ],
     tips: [
@@ -222,8 +222,8 @@ export const GUIDES: ToolGuide[] = [
     steps: [
       "Get platform engineers and a few product engineers together, so both views shape the scores.",
       "Score each dimension from 1 to 5: Golden paths, Internal Developer Platform, Runbook hygiene, On-call maturity, Self-service provisioning, Observability defaults, Deployment automation and Cognitive load reduction.",
-      "Add a short note with the evidence for each score.",
-      "Check the Maturity radar for the overall shape, then read the Improvement roadmap. It lists every dimension below 3 with what the next level looks like.",
+      "Add a short note with the evidence for each score. A dimension you haven't scored stays Not assessed and is left out of the average.",
+      "Check the Maturity radar for the overall shape, then read the Improvement roadmap. It lists every assessed dimension below 3 with what the next level looks like.",
       "Pick one or two dimensions to lift, click Save snapshot to log the assessment, and reassess each quarter.",
     ],
     tips: [
@@ -338,7 +338,7 @@ export const GUIDES: ToolGuide[] = [
       "Figures saved before quarters appear under Figures from before quarters: pick the quarter they cover and press Save as a period, or Discard them.",
     ],
     tips: [
-      "A failure share above 30% is flagged. Mature teams often run about 70/30 conformance to non-conformance.",
+      "A failure share above 30% is flagged. That line is a common rule of thumb, not a measured benchmark: your own quarters are the evidence.",
       "An External / internal ratio above 1 means more defects reach customers than you catch. Look at detection first.",
     ],
   },
@@ -420,7 +420,7 @@ export const GUIDES: ToolGuide[] = [
       "Under New control, enter the Control ID (e.g. CC6.1 or A.9.4.2), Framework, Title, Owner and Initial status, then click Add control.",
       "Add evidence links to each control: policies, tickets, screenshots, logs or runbooks that show it working.",
       "Move the status from Not Started through In Progress to Implemented, then to Verified once someone has checked the evidence.",
-      "Use the Compliance dashboard for progress per framework, and Open gaps for what's left.",
+      "Use the Compliance dashboard for progress per framework, and Open gaps for what's left. Verified with evidence counts the Verified controls that have evidence attached.",
       "Review monthly: refresh stale evidence and follow up with owners of open gaps.",
     ],
     tips: [

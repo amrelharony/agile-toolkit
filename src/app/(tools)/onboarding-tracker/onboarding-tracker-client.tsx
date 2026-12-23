@@ -30,7 +30,7 @@ import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace } from "@/lib/stores/workspace-types";
 import { buildExample } from "./example";
-import { markStatText, onboardingToMarkdown, rampText } from "./markdown";
+import { activeAside, markStatText, onboardingToMarkdown, rampText } from "./markdown";
 import {
   STORAGE_KEY,
   TEMPLATES_KEY,
@@ -282,6 +282,7 @@ export function OnboardingTrackerClient() {
       title="Onboarding Speed Tracker"
       description="Track milestones, time-to-first-PR, and time-to-productivity for each new hire's ramp."
       category="Team Health & Maturity"
+      nextStep={{ preview }}
     >
       <ActionRow>
         <AiPromptGenerator config={promptConfig} />
@@ -346,7 +347,7 @@ export function OnboardingTrackerClient() {
           icon={UserPlus}
           label="Active onboardees"
           value={stats.active}
-          hint={stats.finished > 0 ? `${stats.finished} finished` : undefined}
+          hint={activeAside(stats) || undefined}
           valueClassName="text-accent"
         />
         <StatCard

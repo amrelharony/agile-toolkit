@@ -208,6 +208,7 @@ function ItemView({
           label="Who leads it"
           value={item.owner ?? ""}
           onCommit={(name) => actions.setPerson("owner", name)}
+          offerAddToRoster={!actions.example}
           className="max-w-sm"
         />
         {actions.rowError && (
@@ -398,6 +399,7 @@ export function ImproveClient() {
       toolId="improve"
       title="Improve"
       description="An A3 or an Improvement Kata: a target, its obstacles and small experiments."
+      nextStep={{ preview: example }}
     >
       <OnSearchParams
         onChange={(search) => {

@@ -2,7 +2,8 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { syncEngine, type SyncAdapter } from "./engine";
-import { compareIso } from "./lww";
+import { compareIso, getBrowserClientId, peekBrowserClientId } from "./lww";
+import { clearRestoredBlob, isRestoredBlob } from "./restored-blobs";
 import {
   clearUnsyncedBlob,
   markBlobReconciled,
@@ -10,6 +11,7 @@ import {
   needsBlobReconcile,
   recordUnsyncedBlob,
 } from "./unsynced-blobs";
+import { clearBlobPending, isBlobPendingInAnotherTab, markBlobPending } from "./pending-blobs";
 
 /**
  * Per-blob sync adapter. One adapter instance per registered store key.
@@ -32,7 +34,10 @@ import {
  * load. A recorded key is reconciled on its first pull/push of the page
  * session — the cloud row is fetched and `mergeBlobPayloads(local, cloud)`
  * pushed — instead of "remote wins" (a fresh load) or "local wins" (a
- * still-dirty tab), either of which loses one side's rows.
+ * still-dirty tab), either of which loses one side's rows. A store that
+ * follows this browser's tabs, in step, with nothing stored under its key
+ * has no edits of its own left to merge: it takes the account's row as it
+ * is (if any) and the record is cleared without a push.
  */
 
 interface BlobAdapterOptions {
@@ -46,6 +51,36 @@ interface BlobAdapterOptions {
   setSnapshot: (next: unknown) => void;
   /** Push debounce (ms). Default 1000. */
   pushIntervalMs?: number;
+  /**
+   * For a store that follows this browser's other tabs through localStorage
+   * (createPersistedStore, follow-other-tabs.ts). Its rows go out under this
+   * browser's id, not the tab's (lww.ts getBrowserClientId). A row pushed
+   * from this browser was saved to localStorage first, so when it comes back
+   * (to any tab, by realtime or a pull), localStorage holds it or something
+   * newer: the tab reads that copy (`readStored`) instead of applying the
+   * row. Applying it put the older copy back into localStorage, and the tab
+   * with a newer, unpushed edit took it from there and lost the edit.
+   *
+   * `inStep()` is false when the store's last save didn't reach
+   * localStorage (quota): its rows then go out under the tab's id, and rows
+   * are applied as before. `readStored()` is false when nothing is stored
+   * under the key (removed since): the row is applied as any other.
+   *
+   * `stored()` is false when nothing is stored under the key: it was removed
+   * (Clear data or a restore; another tab's store also went back to its
+   * starting state) or never written in this page. In step, either way this
+   * browser has nothing of its own to send: a push would put the starting
+   * state over the account's row on every device, so none goes out, and a
+   * record of edits made while sync was off (unsynced-blobs.ts) describes
+   * edits that are gone, so it is cleared; its first sync takes the
+   * account's row as it is instead of merging the starting state into it.
+   *
+   * Another device's row is left alone while another tab of this browser
+   * has an edit to the key not pushed yet (pending-blobs.ts), as it is in
+   * the tab itself (BUG-S14): applied here, it was saved over that edit in
+   * localStorage, the tab took the copy, and its push found nothing to send.
+   */
+  thisBrowser?: { inStep: () => boolean; readStored: () => boolean; stored: () => boolean };
 }
 
 class BlobSyncAdapter implements SyncAdapter {
@@ -55,8 +90,10 @@ class BlobSyncAdapter implements SyncAdapter {
 
   private getSnapshot: BlobAdapterOptions["getSnapshot"];
   private setSnapshot: BlobAdapterOptions["setSnapshot"];
+  private thisBrowser: BlobAdapterOptions["thisBrowser"];
 
-  private dirty = false;
+  /** Backs `dirty`. */
+  private unsent = false;
   private lastPushedUpdatedAt: string | null = null;
   private lastPushedPayloadJson: string | null = null;
   private suppressLocalChange = false;
@@ -64,11 +101,15 @@ class BlobSyncAdapter implements SyncAdapter {
    *  failure-mode write-up. (BUG-S1) */
   private pushInFlight = false;
   private pendingFlushAfter = false;
+  /** DATA-06: bumped by every local change, so a request can tell whether
+   *  the store changed while it was in flight. */
+  private rev = 0;
 
   constructor(opts: BlobAdapterOptions) {
     this.id = `blob:${opts.storeKey}`;
     this.getSnapshot = opts.getSnapshot;
     this.setSnapshot = opts.setSnapshot;
+    this.thisBrowser = opts.thisBrowser;
     this.pushIntervalMs = opts.pushIntervalMs ?? 1000;
   }
 
@@ -76,9 +117,36 @@ class BlobSyncAdapter implements SyncAdapter {
     return this.id.slice("blob:".length);
   }
 
+  /**
+   * Local edits not pushed yet. For a store that follows this browser's
+   * tabs, also kept in the browser-wide record (pending-blobs.ts) for the
+   * other tabs, whichever way it changes: an edit, a push that landed or
+   * was dropped, a row applied, a reset.
+   */
+  private get dirty(): boolean {
+    return this.unsent;
+  }
+
+  private set dirty(next: boolean) {
+    this.unsent = next;
+    if (!this.thisBrowser) return;
+    if (next) markBlobPending(this.storeKey, this.sending);
+    else clearBlobPending(this.storeKey);
+  }
+
+  /**
+   * This tab's push of the key is under way: on the wire, or waiting on the
+   * engine's timer (its debounce or a retry). The browser-wide record is
+   * stamped again while it is. Never while sync is stopped or paused: the
+   * engine clears its timers then, and starts no push.
+   */
+  private readonly sending = (): boolean =>
+    this.pushInFlight || syncEngine.isPushScheduled(this.id);
+
   markDirty(): void {
     if (this.suppressLocalChange) return;
     this.dirty = true;
+    this.rev++;
     // Nothing will push this edit now, and `dirty` dies with the page:
     // record it so the next sync session merges it instead of losing it.
     if (!syncEngine.isRunning()) recordUnsyncedBlob(this.storeKey);
@@ -96,6 +164,8 @@ class BlobSyncAdapter implements SyncAdapter {
       await this.reconcile(supabase, userId);
       return;
     }
+    // Whether another tab holds an edit as the request goes out (see below).
+    const heldBefore = this.unsentInAnotherTab();
     // BUG-S14: never apply a pull over unpushed local edits. The timestamp
     // guard below only protects edits that were already PUSHED — a dirty
     // in-debounce edit has no timestamp yet, so any remote row newer than
@@ -104,6 +174,7 @@ class BlobSyncAdapter implements SyncAdapter {
     // local; the pending flush pushes it and the server resolves by
     // timestamp (same policy as the entity adapter's unpushed-edit guard).
     if (this.dirty) return;
+    const startRev = this.rev;
     const { data, error } = await supabase
       .from("user_state")
       .select("payload, updated_at, client_id")
@@ -111,7 +182,24 @@ class BlobSyncAdapter implements SyncAdapter {
       .eq("store_key", this.storeKey)
       .maybeSingle();
     if (error) throw error;
-    if (!data) return; // nothing remote yet — keep local default
+    if (!data) {
+      // Nothing remote yet: keep local. A value an owner's restore wrote
+      // here without sending (restored-blobs.ts) is the account's now, so
+      // it goes up; anything else is a local default and stays put.
+      if (isRestoredBlob(this.storeKey)) {
+        this.lastPushedPayloadJson = null;
+        this.dirty = true;
+      }
+      return;
+    }
+    // The account has its own row for a restored key now: it wins as usual.
+    clearRestoredBlob(this.storeKey);
+    // DATA-06: the dirty check above ran BEFORE the request. An edit made
+    // while it was in flight (the first pull on page load or on a tool's
+    // mount, a focus pull) was overwritten by the response, and
+    // applyRemote's `dirty = false` meant it was never pushed either. Keep
+    // local; the pending flush pushes it.
+    if (this.dirty || this.pushInFlight || this.rev !== startRev) return;
     // Skip apply if our locally-tracked update timestamp is newer than the
     // remote one (the local edit hasn't been pushed yet and would be
     // overwritten by a stale pull).
@@ -121,11 +209,26 @@ class BlobSyncAdapter implements SyncAdapter {
     ) {
       return;
     }
+    if (this.tookBrowserCopy(data)) return;
+    // Another tab held an edit when the request went out, or holds one now.
+    // Its push may have landed in between and lifted the hold: the row read
+    // before that is older all the same (as an edit in this tab made while
+    // the request is out, DATA-06).
+    if (heldBefore || this.unsentInAnotherTab()) return;
     this.applyRemote(data.payload, data.updated_at as string);
   }
 
   async push(supabase: SupabaseClient, userId: string): Promise<void> {
     if (!this.dirty) return;
+    // Still to go out (a retry, say): stamp the browser-wide record again.
+    if (this.thisBrowser) markBlobPending(this.storeKey, this.sending);
+    // Nothing stored under the key (see `thisBrowser`): nothing of this
+    // browser's is left to send, or to merge at a later load.
+    if (this.thisBrowser?.inStep() && !this.thisBrowser.stored()) {
+      this.dirty = false;
+      clearUnsyncedBlob(this.storeKey);
+      return;
+    }
     // BUG-S1: serialise pushes.
     if (this.pushInFlight) {
       this.pendingFlushAfter = true;
@@ -141,15 +244,17 @@ class BlobSyncAdapter implements SyncAdapter {
         if (!this.dirty) return;
       }
       const payload = this.getSnapshot();
+      const sentRev = this.rev;
       const payloadJson = JSON.stringify(payload);
       // Skip the network round-trip if nothing actually changed since the
       // last push (the dirty flag is a hint, not a guarantee).
       if (this.lastPushedPayloadJson === payloadJson) {
         this.dirty = false;
         clearUnsyncedBlob(this.storeKey);
+        clearRestoredBlob(this.storeKey);
         return;
       }
-      const clientId = syncEngine.getClientId();
+      const clientId = this.pushClientId();
       const { data, error } = await supabase
         .from("user_state")
         .upsert(
@@ -169,8 +274,16 @@ class BlobSyncAdapter implements SyncAdapter {
       // Record the JSON we ACTUALLY sent (captured before await), not
       // whatever the snapshot looks like at response time.
       this.lastPushedPayloadJson = payloadJson;
-      this.dirty = false;
-      clearUnsyncedBlob(this.storeKey);
+      // DATA-06: an edit made while the upsert was in flight isn't in what
+      // we sent. Clearing `dirty` here anyway marked it saved: its own
+      // debounce (or the pendingFlushAfter follow-up) then found nothing to
+      // push, and the next reload pulled the older cloud row over it. Stay
+      // dirty so that flush sends it; the unsynced record stays too.
+      if (this.rev === sentRev) {
+        this.dirty = false;
+        clearUnsyncedBlob(this.storeKey);
+      }
+      clearRestoredBlob(this.storeKey);
     } finally {
       this.pushInFlight = false;
       if (this.pendingFlushAfter) {
@@ -207,6 +320,8 @@ class BlobSyncAdapter implements SyncAdapter {
       this.dirty = false;
       return;
     }
+    // A row this browser pushed: localStorage already holds it, or newer.
+    if (this.tookBrowserCopy(row)) return;
     // Echo suppression: ignore rows we wrote ourselves.
     if (row.client_id === syncEngine.getClientId()) {
       // Still update our local LWW tracker so subsequent pulls don't
@@ -222,7 +337,8 @@ class BlobSyncAdapter implements SyncAdapter {
     }
     // BUG-S14 (cont.): same unpushed-edit guard as pull() — a realtime row
     // arriving mid-debounce must not clobber the user's in-flight edit.
-    if (this.dirty) return;
+    // Nor another tab's, held for this browser's tabs (see `thisBrowser`).
+    if (this.dirty || this.unsentInAnotherTab()) return;
     this.applyRemote(row.payload, updatedAt);
   }
 
@@ -241,7 +357,9 @@ class BlobSyncAdapter implements SyncAdapter {
    * First sync of a key edited while sync was off: fetch the cloud row and
    * leave the store holding `mergeBlobPayloads(local, cloud)`, dirty so the
    * next flush pushes it (the push then clears the record). When the cloud
-   * already has everything local has, just take the cloud row.
+   * already has everything local has, just take the cloud row. When nothing
+   * is stored under the key (see `thisBrowser`), there is nothing local to
+   * merge: take the cloud row as it is, if any, and clear the record.
    */
   private async reconcile(supabase: SupabaseClient, userId: string): Promise<void> {
     const { data, error } = await supabase
@@ -252,6 +370,15 @@ class BlobSyncAdapter implements SyncAdapter {
       .maybeSingle();
     if (error) throw error;
     markBlobReconciled(this.storeKey);
+    // The edits the record describes are gone with the key. Merging the
+    // store's starting state instead would put its settings (local scalars
+    // win) over the account's row on every device.
+    if (this.thisBrowser?.inStep() && !this.thisBrowser.stored()) {
+      if (data) this.applyRemote(data.payload, data.updated_at as string);
+      this.dirty = false;
+      clearUnsyncedBlob(this.storeKey);
+      return;
+    }
     if (!data) {
       // Nothing in the cloud yet: the local value is the whole story.
       this.lastPushedPayloadJson = null;
@@ -279,6 +406,49 @@ class BlobSyncAdapter implements SyncAdapter {
     this.lastPushedUpdatedAt = data.updated_at as string;
     this.lastPushedPayloadJson = null;
     this.dirty = true;
+  }
+
+  /** The id a push goes out under: this browser's, see `thisBrowser`. */
+  private pushClientId(): string {
+    if (this.thisBrowser?.inStep()) {
+      const id = getBrowserClientId();
+      if (id) return id;
+    }
+    return syncEngine.getClientId();
+  }
+
+  /**
+   * A row this browser pushed (see `thisBrowser`): read this browser's copy,
+   * which is that row or newer, and note the row as the cloud's latest.
+   * False when it isn't such a row, or nothing is stored to read: then it is
+   * applied as any other.
+   */
+  private tookBrowserCopy(row: Record<string, unknown>): boolean {
+    if (!this.thisBrowser?.inStep()) return false;
+    const browserId = peekBrowserClientId();
+    if (browserId === null || row.client_id !== browserId) return false;
+    if (!this.thisBrowser.readStored()) return false;
+    const updatedAt = typeof row.updated_at === "string" ? row.updated_at : null;
+    if (
+      updatedAt &&
+      (!this.lastPushedUpdatedAt || compareIso(updatedAt, this.lastPushedUpdatedAt) > 0)
+    ) {
+      this.lastPushedUpdatedAt = updatedAt;
+      // What the cloud holds now, perhaps from another tab: a push of the
+      // same is skipped, a push of anything else is not.
+      this.lastPushedPayloadJson = JSON.stringify(row.payload);
+    }
+    return true;
+  }
+
+  /**
+   * Another tab of this browser holds an edit to the key not pushed yet
+   * (see `thisBrowser`). A row is left alone then, as in that tab, and the
+   * trackers stay as they are: that tab's push reaches this one as a row
+   * from this browser, and a row after it is applied as usual.
+   */
+  private unsentInAnotherTab(): boolean {
+    return this.thisBrowser !== undefined && isBlobPendingInAnotherTab(this.storeKey);
   }
 
   private applyRemote(payload: unknown, updatedAt: string): void {

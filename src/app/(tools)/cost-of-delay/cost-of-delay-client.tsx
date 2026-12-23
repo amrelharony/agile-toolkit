@@ -19,6 +19,7 @@ import { COST_OF_DELAY } from "@/lib/prioritization/methods";
 import { formatNumber } from "@/lib/prioritization/methods/fields";
 import { COD_URGENCY_LABEL, type CodUrgency } from "@/lib/prioritization/methods/cost-of-delay";
 import type { RankedRow } from "@/lib/prioritization/rank";
+import { leadSentence, leaders } from "@/lib/prioritization/ties";
 import { todayIso } from "@/lib/sprints/series";
 import { CodInputs, CodRowValues } from "./cod-inputs";
 import { buildExample } from "./example";
@@ -46,15 +47,25 @@ function laneName(r: RankedRow): string {
       : COD_URGENCY_LABEL[id as CodUrgency];
 }
 
-/** The chart's summary sentence and its rows as a table. */
-function chartText(top: readonly RankedRow[]): ChartText {
-  const [first, second] = top;
+/**
+ * The chart's summary sentence and its rows as a table. `byCd3` is every
+ * scored initiative, highest CD3 first: all that share the highest CD3 are
+ * named (the chart has no lanes, so a tie is an equal CD3, not a rank),
+ * never just the first one stored; the runner-up only when the chart shows it.
+ */
+function chartText(byCd3: readonly RankedRow[], top: readonly RankedRow[]): ChartText {
   const name = (r: RankedRow) => `“${shortName(r.row.title)}”`;
-  const at = (r: RankedRow) => COST_OF_DELAY.format(r.result.score as number);
+  const at = (r: RankedRow) => COST_OF_DELAY.format(r.result.score as number, r.extraPlaces);
+  const { lead, next } = leaders(byCd3, (a, b) => a.result.score === b.result.score);
+  const shown = next && lead.length < top.length ? { name: name(next), at: at(next) } : null;
+  const head = leadSentence(
+    lead.map(name),
+    at(lead[0]),
+    { one: "has the highest CD3 at", tie: "tie for the highest CD3 at" },
+    shown
+  );
   return {
-    summary: second
-      ? `${name(first)} has the highest CD3 at ${at(first)}; ${name(second)} follows at ${at(second)}. The list orders by lane first, so an expedite or a fixed date can come before a higher CD3.`
-      : `${name(first)} has a CD3 of ${at(first)}.`,
+    summary: `${head} The list orders by lane first, so an expedite or a fixed date can come before a higher CD3.`,
     table: {
       columns: ["Initiative", "CD3", "Lane"],
       rows: top.map((r) => [r.row.title, at(r), laneName(r)]),
@@ -71,10 +82,9 @@ function chartText(top: readonly RankedRow[]): ChartText {
 function CodPanels({ rows }: { rows: readonly RankedRow[] }) {
   const scored = rows.filter((r) => r.result.score !== null);
   // The chart compares CD3 alone, highest first (the list's lanes say what goes first).
-  const top = [...scored]
-    .sort((a, b) => (b.result.score as number) - (a.result.score as number))
-    .slice(0, CHART_TOP);
-  const text = top.length >= 2 ? chartText(top) : null;
+  const byCd3 = [...scored].sort((a, b) => (b.result.score as number) - (a.result.score as number));
+  const top = byCd3.slice(0, CHART_TOP);
+  const text = top.length >= 2 ? chartText(byCd3, top) : null;
   const { perWeek, count } = waitingPerWeek(rows);
   return (
     <SectionCard title={`Top ${CHART_TOP} by CD3`} icon={BarChart3}>
@@ -96,7 +106,8 @@ function CodPanels({ rows }: { rows: readonly RankedRow[] }) {
             <CostOfDelayChart
               data={top.map((r) => {
                 const t = r.row.title.length > 18 ? `${r.row.title.slice(0, 18)}…` : r.row.title;
-                return { title: t, cd3: Number((r.result.score as number).toFixed(2)) };
+                const cd3 = Number((r.result.score as number).toFixed(2 + r.extraPlaces));
+                return { title: t, cd3 };
               })}
             />
           </ChartFigure>
@@ -153,13 +164,14 @@ export const COD_TOOL: MethodToolConfig = {
       ],
       rows: rows.map((r) => {
         const start = fixedDateStart(r, today);
+        const places = 2 + r.extraPlaces;
         return [
           laneName(r),
           r.row.title,
           r.values.perWeekUsd ?? "",
           r.values.durationWeeks ?? "",
           // A number, rounded as on screen: "4,000" would import as text.
-          r.result.score === null ? "" : Math.round(r.result.score * 100) / 100,
+          r.result.score === null ? "" : Math.round(r.result.score * 10 ** places) / 10 ** places,
           start?.fixedDate ?? "",
           start?.latestStart ?? "",
         ];

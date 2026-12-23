@@ -32,6 +32,7 @@ import { useCommandPaletteShortcut } from "@/components/layout/use-command-palet
 import { DeferredDialog } from "@/components/layout/deferred-dialog";
 import { ShellDialogs } from "@/components/layout/shell-dialogs";
 import { useLlmUiStore } from "@/lib/stores/llm-ui-store";
+import { notifyRouteCommitted } from "@/lib/motion/page-transition";
 
 beforeAll(() => {
   // cmdk measures and scrolls items; jsdom implements neither.
@@ -301,6 +302,72 @@ describe("ShellDialogs", () => {
       fireEvent.keyDown(document, { key: "k", ctrlKey: true });
       expect(screen.getByRole("dialog", { name: "Search tools" })).toBeInTheDocument();
     });
+  });
+});
+
+/**
+ * The tool finder has no Dialog.Trigger (the header's button sets the shell's
+ * state), so Radix had nowhere to send focus back: closed, it fell to <body>
+ * and the next Tab started again at "Skip to content" (audit V3 S05).
+ */
+describe("focus after the tool finder closes", () => {
+  /** Radix moves focus on close in a setTimeout(0) after the box leaves the page. */
+  const settle = () => act(() => new Promise((r) => setTimeout(r, 20)));
+
+  async function openFromSearchButton() {
+    const opener = screen.getByRole("button", { name: "Search" });
+    opener.focus();
+    // A key press on a button clicks it with detail 0.
+    fireEvent.click(opener, { detail: 0 });
+    await screen.findByRole("dialog", { name: "Search tools" }, { timeout: 5000 });
+    await waitFor(() => expect(screen.getByRole("combobox")).toHaveFocus());
+    return opener;
+  }
+
+  async function closed() {
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await settle();
+  }
+
+  it("goes back to the header's search button after Escape", async () => {
+    render(<Shell />);
+    const opener = await openFromSearchButton();
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    await closed();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it("goes back to the header's search button after the Close button", async () => {
+    render(<Shell />);
+    const opener = await openFromSearchButton();
+    fireEvent.click(screen.getByRole("button", { name: "Close dialog" }));
+    await closed();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it("goes back to wherever Ctrl+K was pressed", async () => {
+    render(<Shell />);
+    const xp = screen.getByRole("button", { name: "XP" });
+    xp.focus();
+    fireEvent.keyDown(document, { key: "k", ctrlKey: true });
+    await screen.findByRole("dialog", { name: "Search tools" });
+    await waitFor(() => expect(screen.getByRole("combobox")).toHaveFocus());
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    await closed();
+    expect(document.activeElement).toBe(xp);
+  });
+
+  it("stays off the old page's search button once a tool is picked", async () => {
+    render(<Shell />);
+    const opener = await openFromSearchButton();
+    try {
+      fireEvent.change(screen.getByRole("combobox"), { target: { value: "daily scrum" } });
+      fireEvent.click(screen.getAllByRole("option")[0]);
+      await closed();
+      expect(document.activeElement).not.toBe(opener);
+    } finally {
+      notifyRouteCommitted("/__test-end");
+    }
   });
 });
 

@@ -8,10 +8,15 @@
  *   3. valid input → p50 ≤ p75 ≤ p85 ≤ p95, all finite, and the P50 is in
  *      the right ballpark (backlog / avg velocity)
  *   4. scopeBufferPct inflates the effective backlog
+ *   5. it takes what the page takes: the minimum sample, the sprint
+ *      lengths and the scope changes
  */
 
 import { describe, it, expect } from "vitest";
 import { registry } from "@/lib/actions/registry";
+import { planRelease } from "@/app/(tools)/release-planner/plan";
+import { validateScopeChange, validateSprintLength } from "@/app/(tools)/release-planner/validate";
+import { velocity } from "@/lib/sprints/metrics";
 
 import "@/lib/actions/tools/release-planner";
 
@@ -50,7 +55,7 @@ describe("tool.release_planner.forecast", () => {
   it("returns an all-zero forecast for a zero backlog", async () => {
     const action = registry.get("tool.release_planner.forecast");
     const r = (await action!.handler(
-      { backlogPoints: 0, velocities: [20, 22, 18] },
+      { backlogPoints: 0, velocities: [20, 22, 18, 21] },
       ctx()
     )) as Forecast;
     expect(r.sprints.p95).toBe(0);
@@ -76,7 +81,7 @@ describe("tool.release_planner.forecast", () => {
   it("inflates the effective backlog by scopeBufferPct", async () => {
     const action = registry.get("tool.release_planner.forecast");
     const r = (await action!.handler(
-      { backlogPoints: 100, velocities: [20], scopeBufferPct: 25 },
+      { backlogPoints: 100, velocities: [20, 20, 20, 20], scopeBufferPct: 25 },
       ctx()
     )) as Forecast;
     expect(r.effectiveBacklog).toBe(125);
@@ -88,29 +93,129 @@ describe("tool.release_planner.forecast matches the page", () => {
     (await registry.get("tool.release_planner.forecast")!.handler(params, ctx())) as Forecast;
 
   it("counts 0-point sprints instead of dropping them", async () => {
-    const withZero = await run({ backlogPoints: 100, velocities: [20, 0], iterations: 2000 });
-    const without = await run({ backlogPoints: 100, velocities: [20], iterations: 2000 });
+    const withZero = await run({
+      backlogPoints: 100,
+      velocities: [20, 0, 20, 0],
+      iterations: 2000,
+    });
+    const without = await run({
+      backlogPoints: 100,
+      velocities: [20, 20, 20, 20],
+      iterations: 2000,
+    });
     expect(without.sprints.p50).toBe(5);
     expect(withZero.sprints.p50).toBeGreaterThan(5);
   });
 
   it("never finishes when every sprint delivered 0", async () => {
-    const r = await run({ backlogPoints: 50, velocities: [0, 0], iterations: 200 });
+    const r = await run({ backlogPoints: 50, velocities: [0, 0, 0, 0], iterations: 200 });
     expect(r.sprints.p50).toBeNull();
     expect(r.unfinishedRuns).toBe(200);
   });
 
   it("prefers scopeChangePct, and accepts a cut", async () => {
     expect(
-      (await run({ backlogPoints: 100, velocities: [20], scopeChangePct: -20, scopeBufferPct: 50 }))
-        .effectiveBacklog
+      (
+        await run({
+          backlogPoints: 100,
+          velocities: [20, 20, 20, 20],
+          scopeChangePct: -20,
+          scopeBufferPct: 50,
+        })
+      ).effectiveBacklog
     ).toBe(80);
+  });
+
+  it("forecasts the page's scope after a change, to the same tenth (CALC-03)", async () => {
+    const page = (points: number, scopeChangePct: number | null) =>
+      planRelease({
+        scope: { source: "typed", points, items: 0, unestimated: 0 },
+        scopeChangePct,
+        velocitySource: "manual",
+        sample: { points: [10, 10, 10, 10], labels: [] },
+        headline: velocity([]),
+        lengthDays: 14,
+        lengthFrom: "user",
+        start: { date: "2026-01-05", from: "user" },
+        targetDate: "2026-03-02",
+        targetFrom: "user",
+      });
+    // 40 at +1% is 40.4 points: the page rounded it to 40, a sprint short of the action's.
+    for (const [points, change] of [
+      [40, 1],
+      [40.4, null],
+      [48, 4.2],
+    ] as const) {
+      const p = page(points, change);
+      const a = await run({
+        backlogPoints: points,
+        ...(change === null ? {} : { scopeChangePct: change }),
+        velocities: [10, 10, 10, 10],
+        startDate: "2026-01-05",
+        sprintLengthDays: 14,
+        targetDate: "2026-03-02",
+      });
+      expect(a.effectiveBacklog, `${points} ${change}`).toBe(p.effective);
+      expect(a.finishDates?.p85).toBe(p.rows.find((r) => r.pct === 85)?.date);
+      expect(a.target?.chance).toBe(p.target?.chance);
+    }
+    expect(page(40, 1).effective).toBe(40.4);
+  });
+
+  it("gives the page's chance by the target date, not one rounded again", async () => {
+    const velocities = [18, 22, 19, 25, 21, 17, 23, 20];
+    const start = { date: "2026-01-05", from: "user" as const };
+    // Where the page shows 91%, 52% and 97%: the action's chance, rounded to
+    // a tenth of a percent first, read 92%, 53% and 98%.
+    for (const [points, change] of [
+      [130, 20],
+      [137, 20],
+      [144, 5],
+    ]) {
+      const plan = (targetDate: string) =>
+        planRelease({
+          scope: { source: "typed", points, items: 0, unestimated: 0 },
+          scopeChangePct: change,
+          velocitySource: "manual",
+          sample: { points: velocities, labels: [] },
+          headline: velocity([]),
+          lengthDays: 14,
+          lengthFrom: "user",
+          start,
+          targetDate,
+          targetFrom: "user",
+        });
+      const p50 = plan("").rows.find((r) => r.pct === 50)!.date;
+      const p = plan(p50);
+      const a = await run({
+        backlogPoints: points,
+        scopeChangePct: change,
+        velocities,
+        startDate: start.date,
+        sprintLengthDays: 14,
+        targetDate: p50,
+      });
+      expect(a.target?.chance, `${points} ${change}`).toBe(p.target?.chance);
+    }
+  });
+
+  it("says a release with nothing left is done by the target date", async () => {
+    const r = await run({
+      backlogPoints: 0,
+      velocities: [10, 10, 10, 10],
+      startDate: "2026-01-05",
+      sprintLengthDays: 14,
+      targetDate: "2026-03-02",
+    });
+    expect(r.sprints.p85).toBe(0);
+    expect(r.finishDates?.p85).toBe("2026-01-05");
+    expect(r.target?.chance).toBe(1);
   });
 
   it("answers 'by this date?' with dates and the deliverable scope", async () => {
     const r = await run({
       backlogPoints: 100,
-      velocities: [20],
+      velocities: [20, 20, 20, 20],
       startDate: "2026-11-02",
       sprintLengthDays: 14,
       targetDate: "2026-12-28",
@@ -122,5 +227,57 @@ describe("tool.release_planner.forecast matches the page", () => {
       chance: 0,
       deliverable: { p50: 80, p85: 80 },
     });
+  });
+});
+
+describe("tool.release_planner.forecast takes what the page takes", () => {
+  const schema = () => registry.get("tool.release_planner.forecast")!.paramsSchema;
+  const accepts = (params: Record<string, unknown>) =>
+    schema().safeParse({ backlogPoints: 100, velocities: [20, 20, 20, 20], ...params }).success;
+  const pageBlocked = (velocities: number[]) =>
+    planRelease({
+      scope: { source: "typed", points: 100, items: 0, unestimated: 0 },
+      scopeChangePct: null,
+      velocitySource: "manual",
+      sample: { points: velocities, labels: [] },
+      headline: velocity([]),
+      lengthDays: 14,
+      lengthFrom: "user",
+      start: { date: "2026-01-05", from: "user" },
+      targetDate: "",
+      targetFrom: null,
+    }).blocked;
+
+  it("forecasts from as many past sprints as the page, no fewer", () => {
+    expect(pageBlocked([20, 20, 20])).toBe("small-sample");
+    const three = schema().safeParse({ backlogPoints: 100, velocities: [20, 20, 20] });
+    expect(three.success).toBe(false);
+    expect(JSON.stringify(three.error?.issues)).toContain("at least 4 past sprints");
+    expect(pageBlocked([20, 20, 20, 20])).toBeNull();
+    expect(accepts({ velocities: [20, 20, 20, 20] })).toBe(true);
+  });
+
+  it("takes the page's sprint lengths", () => {
+    for (const days of [1, 61, 90]) {
+      expect(validateSprintLength(String(days)).ok, `page ${days}`).toBe(true);
+      expect(accepts({ sprintLengthDays: days }), `action ${days}`).toBe(true);
+    }
+    for (const days of [0, 91]) {
+      expect(validateSprintLength(String(days)).ok, `page ${days}`).toBe(false);
+      expect(accepts({ sprintLengthDays: days }), `action ${days}`).toBe(false);
+    }
+  });
+
+  it("takes the page's scope changes, under either name", () => {
+    for (const pct of [-90, 0, 300]) {
+      expect(validateScopeChange(String(pct)).ok, `page ${pct}`).toBe(true);
+      expect(accepts({ scopeChangePct: pct }), `action ${pct}`).toBe(true);
+    }
+    for (const pct of [-91, 301, 500]) {
+      expect(validateScopeChange(String(pct)).ok, `page ${pct}`).toBe(false);
+      expect(accepts({ scopeChangePct: pct }), `action ${pct}`).toBe(false);
+    }
+    expect(accepts({ scopeBufferPct: 300 })).toBe(true);
+    expect(accepts({ scopeBufferPct: 301 })).toBe(false);
   });
 });

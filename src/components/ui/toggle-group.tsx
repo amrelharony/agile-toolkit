@@ -26,6 +26,16 @@ export interface ToggleGroupProps<T extends string | number> {
 }
 
 /**
+ * Focus the first enabled option of the ToggleGroup inside `scope`. For a
+ * Clear that hides itself once its value is gone: focus would otherwise
+ * fall to the page's body. With nothing checked that option is the group's
+ * tab stop, and focusing it doesn't pick it.
+ */
+export function focusFirstOption(scope: ParentNode | null | undefined): void {
+  scope?.querySelector<HTMLElement>('[role="radiogroup"] [role="radio"]:not([disabled])')?.focus();
+}
+
+/**
  * Single-choice segmented control with radio semantics.
  *
  * For scales and pickers that used to be rows of plain buttons whose state

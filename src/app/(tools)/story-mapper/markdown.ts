@@ -125,3 +125,37 @@ export function toMarkdown(
 
   return `${lines.join("\n")}\n`;
 }
+
+/**
+ * What the share link carries beside the Markdown, for "Copy into my
+ * browser" (lib/share/snapshot-import's readStoryMap): the steps and slices,
+ * and each card the Markdown shows with its title, estimate and description,
+ * and the id and colour the copy keeps. Where a card was sent stays in this
+ * browser, as do cards filed under a step the map no longer has (never
+ * drawn). Links made before carry whole cards, and readStoryMap still takes
+ * them.
+ */
+export function toShareState(map: { steps: StoryMapStep[]; slices: StoryMapSlice[] }): {
+  steps: StoryMapStep[];
+  slices: StoryMapSlice[];
+} {
+  const { steps, slices } = map;
+  return {
+    steps: steps.map((st) => ({ id: st.id, name: st.name })),
+    slices: slices.map((sl) => {
+      const cards: Record<string, StoryMapCard[]> = {};
+      for (const st of steps) {
+        const list = sl.cards[st.id];
+        if (!list) continue;
+        cards[st.id] = list.map((c) => ({
+          id: c.id,
+          title: c.title,
+          description: c.description,
+          color: c.color,
+          ...(c.estimate !== undefined ? { estimate: c.estimate } : {}),
+        }));
+      }
+      return { id: sl.id, name: sl.name, cards };
+    }),
+  };
+}

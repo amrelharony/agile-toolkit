@@ -216,6 +216,7 @@ export function KataView({
                 label="Coach"
                 value={item.coach ?? ""}
                 onCommit={(name) => actions.setPerson("coach", name)}
+                offerAddToRoster={!actions.example}
               />
               <ItemStatusSelect value={item.status} onChange={actions.setStatus} />
             </div>

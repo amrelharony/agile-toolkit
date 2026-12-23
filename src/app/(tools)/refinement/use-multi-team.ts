@@ -137,10 +137,11 @@ export interface MultiTeam {
     source: "ai" | "fallback"
   ) => AcceptedSuggestions;
   getLinks: (storyId: string) => readonly HandoffLink[] | undefined;
+  /** False when the link couldn't be written (the send then takes its row back). */
   setLinks: (
     storyId: string,
     update: (links: readonly HandoffLink[] | undefined) => HandoffLink[]
-  ) => void;
+  ) => false | void;
   canLink: (storyId: string) => boolean;
   end: () => void;
   remove: (session: MultiTeamRefinement) => void;
@@ -284,12 +285,12 @@ export function useMultiTeam({
     storyId: string,
     update: (links: readonly HandoffLink[] | undefined) => HandoffLink[]
   ) => {
-    if (isExampleId(storyId)) return;
+    if (isExampleId(storyId)) return false;
     const session = linkSession();
-    if (!session) return;
+    if (!session) return false;
     const before = pickFor(session, storyId)?.sentTo ?? [];
     const next = withPickLinks(session, storyId, update, nowIso());
-    if (!putSession(next)) return;
+    if (!putSession(next)) return false;
     // Only a link a send just made counts, and its node is on the map now:
     // the Undo of a re-send puts back the dead link it replaced, whose node is gone.
     const nodes = dependencyNodeIds(currentDependencyMap());

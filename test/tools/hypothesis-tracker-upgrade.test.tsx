@@ -447,6 +447,29 @@ describe("a card", () => {
     expect(card("complete one")).toBeInTheDocument();
   });
 
+  it("says the headline counts every hypothesis while a filter narrows the list", () => {
+    seed(
+      hyp("v", { believe: "an experiment", status: "validated", resolvedAt: ago(1) }),
+      hyp("check", {
+        believe: "a value check",
+        status: "invalidated",
+        resolvedAt: ago(1),
+        shipped: { kind: "story", id: "s1", title: "Bulk invite", doneAt: ago(20) },
+        checkOn: ago(2),
+      })
+    );
+    renderPage();
+    const note = /The filter doesn.t change these figures/;
+    expect(screen.queryByText(note)).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "Value checks (1)" }));
+    expect(screen.queryByRole("article", { name: "an experiment" })).toBeNull();
+    // Still 1 of 2: the experiment counts while it is hidden.
+    expect(screen.getByText(/^1 of 2 decisive tests held up \(50%\)\./)).toBeInTheDocument();
+    expect(screen.getByText(note)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+    expect(screen.queryByText(note)).toBeNull();
+  });
+
   it("backdates the raised day but not into the future, and not past its result", () => {
     seed(
       hyp("r", {

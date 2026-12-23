@@ -534,7 +534,7 @@ export function ReleaseReadinessClient() {
   }
 
   return (
-    <ToolPageWrapper {...PAGE}>
+    <ToolPageWrapper {...PAGE} nextStep={{ preview }}>
       <div ref={exportRef} className="space-y-6">
         {preview && (
           <div>

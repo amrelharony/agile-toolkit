@@ -80,7 +80,7 @@ export function generateWsjfPrompts(
               r.row.title,
               ...WSJF_KEYS.map((k) => partText(r.values[k])),
               formatNumber(toNumber(r.result.extra?.costOfDelay) ?? 0, 2),
-              WSJF.format(r.result.score as number),
+              WSJF.format(r.result.score as number, r.extraPlaces),
               r.result.warnings.join(" ") || "—",
             ])
         );

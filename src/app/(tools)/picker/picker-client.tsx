@@ -579,15 +579,21 @@ export function PickerClient() {
 
   const loadExample = () => {
     const ex = buildExample(new Date());
-    updatePicker((s) => ({
-      ...s,
-      lists: [...s.lists.filter((l) => l.id !== EXAMPLE_LIST_ID), ex.list],
-      // The example is a squad: it spins on the wheel and takes the roles.
-      source: ex.list.id,
-      roleSource: ex.list.id,
-      roleTurns: [...s.roleTurns.filter((t) => !isExampleId(t.id)), ...ex.roleTurns],
-      recent: [...ex.recent, ...s.recent.filter((r) => !isExampleId(r.id))],
-    }));
+    updatePicker((s) =>
+      // The example is a squad: it spins on the wheel, with Ben's spin from
+      // Recent picks counted in its round, and takes the roles.
+      withProgress(
+        {
+          ...s,
+          lists: [...s.lists.filter((l) => l.id !== EXAMPLE_LIST_ID), ex.list],
+          source: ex.list.id,
+          roleSource: ex.list.id,
+          roleTurns: [...s.roleTurns.filter((t) => !isExampleId(t.id)), ...ex.roleTurns],
+          recent: [...ex.recent, ...s.recent.filter((r) => !isExampleId(r.id))],
+        },
+        ex.progress
+      )
+    );
     announce("Loaded the example: the Aurora squad.");
   };
 
@@ -639,6 +645,7 @@ export function PickerClient() {
       toolId="picker"
       title="Picker"
       description="Spin a wheel or pick names fairly, with dice, a coin and rotating roles."
+      nextStep={{ preview: hasExample }}
     >
       <div className="space-y-6">
         {hasExample && <ExampleNotice onClear={clearExample} />}

@@ -28,7 +28,7 @@ export function validateCriterion(
 
 /**
  * Step 3: the goal's acceptance criteria, each edited in place with its
- * SMART badges, plus a draft-then-save form for the next one (Add used to
+ * check badges, plus a draft-then-save form for the next one (Add used to
  * append a blank criterion).
  */
 export function CriteriaStep({
@@ -65,7 +65,8 @@ export function CriteriaStep({
       <h2 className="text-lg font-semibold text-text mb-2">Acceptance Criteria</h2>
       <p className="text-sm text-sub mb-4">
         Define measurable criteria that determine when the sprint goal is met. Each criterion is
-        validated against SMART principles.
+        checked for vague words, a number, its length and a deadline; you tick the ones that serve
+        the goal.
       </p>
 
       {criteria.length > 0 && (
@@ -119,7 +120,7 @@ export function CriteriaStep({
           label={
             criteria.length === 0 ? "First acceptance criterion" : "Another acceptance criterion"
           }
-          hint="Something you can check at the review. A number and a deadline make it SMART."
+          hint="Something you can check at the review. A number and a deadline make it measurable and time-bound."
           error={form.errors.text}
         >
           {(control) => (

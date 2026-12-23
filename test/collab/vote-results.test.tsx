@@ -5,6 +5,8 @@ import {
   questionSummary,
   resultsVerdict,
 } from "@/components/collab/vote-room/vote-results";
+import { presetById } from "@/lib/quick-vote/presets";
+import type { Questionnaire } from "@/lib/realtime/vote-room/protocol";
 import { QUESTIONNAIRE } from "../realtime/vote-room-fixtures";
 
 /**
@@ -107,5 +109,38 @@ describe("VoteResults", () => {
       "3 people answered, but no question has the 3 answers it needs to show."
     );
     expect(questionSummary([0, 0, 0], QUESTIONNAIRE, 0)).toBe("No answers.");
+  });
+
+  it("leads Quick Vote's fist of five with its blocks and votes under 3 (T121)", () => {
+    const text = "How much do you support this plan?";
+    const fist: Questionnaire = {
+      id: "qv:fist-of-five",
+      title: text,
+      scale: { id: "qv:scale", points: presetById("fist-of-five")!.points!.map((p) => ({ ...p })) },
+      questions: [{ id: "q1", text }],
+    };
+    const blocked = [1, 0, 0, 0, 0, 2];
+    const line = "1 block · 2 full support. Most chose 5: Full support (2 of 3, 67%).";
+    expect(questionSummary(blocked, fist, 3)).toBe(line);
+    render(
+      <VoteResults
+        questionnaire={fist}
+        revealed={[{ responses: 3, distribution: blocked }]}
+        minN={3}
+        ballots={3}
+      />
+    );
+    expect(screen.getByRole("figure", { name: `1. ${text}` })).toHaveAccessibleDescription(line);
+    expect(questionSummary([0, 1, 1, 0, 2, 0], fist, 4)).toBe(
+      "2 votes under 3. Most chose 4: I like it (2 of 4, 50%)."
+    );
+    // Nobody under 3: as any scale.
+    expect(questionSummary([0, 0, 0, 1, 0, 2], fist, 3)).toBe(
+      "Most chose 5: Full support (2 of 3, 67%)."
+    );
+    // The same counts on another tool's scale: its lowest answer is no block.
+    expect(questionSummary(blocked, { ...fist, id: "health-check:default" }, 3)).toBe(
+      "Most chose 5: Full support (2 of 3, 67%)."
+    );
   });
 });

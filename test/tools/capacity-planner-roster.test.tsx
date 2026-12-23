@@ -138,6 +138,26 @@ describe("syncFromRoster", () => {
     expect(members).toEqual([]);
   });
 
+  // S13: after the Team page moved Delta from 50% to 80%, Sync from team kept
+  // her planned 50% and said nothing about it.
+  it("names a linked row planned at another capacity than the Team page gives, and keeps it", () => {
+    const planned = [row("r1", "Delta", { availability: 50, teamMemberId: "t1" })];
+    const result = syncFromRoster(planned, [{ id: "t1", name: "Delta", capacityPct: 80 }], newId);
+    expect(result.members).toBe(planned);
+    expect(result.differs).toEqual([{ id: "r1", name: "Delta", planned: 50, roster: 80 }]);
+    // A row linked by name this run is compared too; one with no allocation on the Team page isn't.
+    const byName = syncFromRoster(
+      [row("r2", "eli", { availability: 70 })],
+      [
+        { id: "t2", name: "Eli", capacityPct: 100 },
+        { id: "t3", name: "Fay" },
+      ],
+      newId
+    );
+    expect(byName.differs).toEqual([{ id: "r2", name: "Eli", planned: 70, roster: 100 }]);
+    expect(syncFromRoster(planned, [{ id: "t1", name: "Delta" }], newId).differs).toEqual([]);
+  });
+
   it("revertRosterSync drops added rows and restores changed fields, keeping later edits", () => {
     const before = [row("default:member-1", ""), row("r2", "ben")];
     const sync = syncFromRoster(before, ROSTER, newId);
@@ -184,6 +204,19 @@ describe("Capacity Planner — Sync from team", () => {
     expect(plan()).toBe(planAfterFirst);
     expect(undo.calls).toHaveLength(1);
     expect(toastMock.calls).toEqual(["Everyone on the team already has a row."]);
+  });
+
+  it("says which planned capacities the Team page differs on, without changing them", () => {
+    seed(
+      [row("r1", "Delta", { availability: 50, teamMemberId: "t1" })],
+      [{ id: "t1", name: "Delta", capacityPct: 80 }]
+    );
+    render(<CapacityPlannerClient />);
+    fireEvent.click(screen.getByRole("button", { name: /Sync from team/ }));
+    expect(plan()!.members[0].availability).toBe(50);
+    expect(toastMock.calls).toEqual([
+      "Everyone on the team already has a row. Kept as planned, though the Team page differs: Delta 50% (Team page 80%).",
+    ]);
   });
 
   it("one Undo takes back the whole sync", () => {

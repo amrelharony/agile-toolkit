@@ -21,6 +21,10 @@ import { levelAllowsCategory, type AccessLevel } from "@/lib/mcp/capability";
 // when an MCP request lands here without ever rendering the client.
 import "@/lib/actions/register-all";
 
+// Node, as it always was by default: each tools/call runs in a write unit
+// held in node:async_hooks' AsyncLocalStorage (src/lib/mcp/write-unit-runner.ts).
+export const runtime = "nodejs";
+
 /**
  * Map one JSON-RPC request to the rate-limit category it consumes. Only
  * `tools/call` is categorised by the resolved action (read / write /
