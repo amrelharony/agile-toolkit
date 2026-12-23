@@ -685,7 +685,9 @@ export function OncallRosterClient() {
             <PagingFrequencyChart data={pagingChartData} changepoints={pageChangepoints} />
           </div>
           <p className="text-xs text-sub mt-2">
-            Pages aggregated by week. Dashed vertical lines mark lasting changes in paging volume.
+            Pages aggregated by week.
+            {pageChangepoints.length > 0 &&
+              ` Dashed lines mark lasting changes. ${pageChangepoints.map((c) => c.detail).join(" ")}`}
           </p>
         </SectionCard>
       )}

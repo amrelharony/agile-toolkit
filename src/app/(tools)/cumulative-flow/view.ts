@@ -86,6 +86,19 @@ export function flowRange(
   return { from: isoFromDayNumber(Math.min(now, Math.max(back, first))), to: today };
 }
 
+/** How many days a range covers, its first and last counted; 0 without one. */
+export function rangeDays(range: { from: string; to: string } | null): number {
+  const from = range && isoDayNumber(range.from);
+  const to = range && isoDayNumber(range.to);
+  return from === null || to === null || to < from ? 0 : to - from + 1;
+}
+
+/** Days since the first card came onto the Flow board, today counted; 0 without a card. */
+export function boardDays(board: Pick<KanbanBoard, "cards"> | undefined, today: string): number {
+  const items = cardItems((board?.cards ?? []) as KanbanCard[]);
+  return rangeDays(flowRange(items, today, Number.MAX_SAFE_INTEGER));
+}
+
 function boardView(
   source: "sprint" | "flow",
   items: FlowItem[],

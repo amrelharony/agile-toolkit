@@ -50,6 +50,13 @@ describe("Velocity changepoint markers", () => {
     }
   });
 
+  it("says it goes by the working day when the sprints differ in length", () => {
+    const [marker] = changepointMarkers(finished, { perDay: true });
+    expect(marker.annotation.detail).toBe(
+      "Completed points a working day rose from about 10 to 30 at S11."
+    );
+  });
+
   it("has no markers below MIN_SAMPLE.changePoint (8) finished sprints", () => {
     expect(changepointMarkers(finished.slice(0, 3))).toEqual([]);
     // A jump in the last of seven is still noise, not a new pace.

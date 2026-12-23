@@ -40,8 +40,8 @@ export function WipControlChart({
 }) {
   const titleId = useId();
   const text = useMemo(
-    () => wipChartText(wipSeries, signals, wipLimit, unit),
-    [wipSeries, signals, wipLimit, unit]
+    () => wipChartText(wipSeries, signals, wipLimit, unit, cusumAnnotations),
+    [wipSeries, signals, wipLimit, unit, cusumAnnotations]
   );
   return (
     <section className="space-y-2">

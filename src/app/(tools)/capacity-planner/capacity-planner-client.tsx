@@ -71,7 +71,12 @@ import {
 } from "@/lib/sprints/capacity";
 import { sprintLength, type SprintLength } from "@/lib/sprints/cadence";
 import { averageVelocity, completedSprints } from "@/lib/sprints/hub-view";
-import { DEFAULT_VELOCITY_WINDOW, velocity as velocityOf } from "@/lib/sprints/metrics";
+import {
+  DEFAULT_VELOCITY_WINDOW,
+  countsForVelocity,
+  sprintsByEndDate,
+} from "@/lib/sprints/metrics";
+import { comparablePoints } from "@/lib/sprints/next-sprint";
 import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { sprintHref, useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
@@ -403,7 +408,7 @@ function StartPlan({
       </h2>
       <p className="mx-auto mt-1 max-w-prose text-sm">
         {source
-          ? `“Start from your last plan” copies ${source.label}: ${source.plan.members.filter((m) => !isBlankMember(m) && !isExampleId(m.id)).length} people, their availability and the settings. Days off start at 0, and the length comes from ${sprint.name} (${days}).`
+          ? `“Start from your last plan” copies ${source.label}: ${plural(source.plan.members.filter((m) => !isBlankMember(m) && !isExampleId(m.id)).length, "person", "people")}, their availability and the settings. Days off start at 0, and the length comes from ${sprint.name} (${days}).`
           : `Add who's on the team, their availability and days off. The length comes from ${sprint.name} (${days}).`}
         {asIs &&
           ` “Use your general plan as is” keeps everything in it, days off and sprint length included.`}
@@ -1098,6 +1103,9 @@ function HoursBreakdownCard({
   );
 }
 
+/** A change this many sprints ago is history: the forecast card doesn't bring it up any more. */
+const RECENT_CHANGE = 10;
+
 /** The points this capacity suggests, the way to Sprint Planning, and the velocity checks. */
 function ForecastCard({
   plan,
@@ -1112,10 +1120,13 @@ function ForecastCard({
   velocity: number | null;
   forecast: ForecastContext;
 }) {
-  // Every finished sprint, oldest first by end date, for the checks below.
-  const history = useMemo(
-    () => velocityOf(sprints, { window: Number.POSITIVE_INFINITY }).points,
-    [sprints]
+  const [cadence] = useCeremonyCadence();
+  // Every finished sprint, oldest first by end date, for the checks below:
+  // points a working day when they differ in length, or a move to shorter
+  // sprints reads as a team that slowed down.
+  const { values: history, perDay } = useMemo(
+    () => comparablePoints(sprintsByEndDate(sprints.filter(countsForVelocity)), sprints, cadence),
+    [sprints, cadence]
   );
   // A lasting change in pace, and the sprints since: what says how steady it is now.
   const change = useMemo(() => lastChange(history), [history]);
@@ -1123,8 +1134,9 @@ function ForecastCard({
   const steady = history.slice(since);
   const confident = enoughData(steady.length, "forecast");
   const confidence = confident ? bayesianForecastConfidence(steady) : null;
+  const ago = change ? history.length - change.index : 0;
   const changed = change
-    ? `Velocity ${changeText(change)} points a sprint ${plural(history.length - change.index, "sprint")} ago`
+    ? `Velocity ${changeText(change)} points a ${perDay ? "working day" : "sprint"} ${plural(ago, "sprint")} ago`
     : null;
   const hint = forecastHint(plan, velocity, forecast);
 
@@ -1138,7 +1150,7 @@ function ForecastCard({
           {hint}
         </p>
       )}
-      {changed && (
+      {changed && ago <= RECENT_CHANGE && (
         <p className="mt-2 text-xs text-sub">
           {changed}. The forecast averages the last {DEFAULT_VELOCITY_WINDOW}, all of them since.
         </p>

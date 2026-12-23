@@ -113,6 +113,43 @@ describe("changePoints", () => {
   });
 });
 
+/**
+ * From 20 readings each side needed five, so a team's last three or four
+ * sprints could not be a change: at 19 sprints a pace that halved three
+ * sprints ago was found and dated right in 77% of teams, at 20 in 4%.
+ */
+describe("a change in the last few readings of a long history", () => {
+  const steady = (n: number) => run(n, (i) => [30, 28, 31, 29, 32][i % 5]);
+
+  it("finds a pace that halved three sprints ago after 26 sprints", () => {
+    const found = lastChange([...steady(23), 15, 14, 16]);
+    expect(found).toMatchObject({ index: 23, direction: "down", after: 15 });
+    expect(found?.before).toBeCloseTo(29.96, 2);
+  });
+
+  it("dates it to the sprint it began, not to two before it", () => {
+    expect(lastChange([...steady(16), 15, 14, 16, 15])).toMatchObject({ index: 16, after: 15 });
+  });
+
+  it.each([19, 20, 26, 40])("finds most of them, dated right, at %i sprints", (n) => {
+    const right = share(
+      200,
+      (r) => run(n, (i) => sprint(r, i < n - 3 ? 30 : 15)),
+      (s) => lastChange(s)?.index === n - 3 && lastChange(s)?.direction === "down"
+    );
+    expect(right).toBeGreaterThan(0.55);
+  });
+
+  it.each([20, 26, 40])("still rarely marks a steady series of %i", (n) => {
+    const alarms = share(
+      300,
+      (r) => run(n, () => sprint(r, 30)),
+      (s) => changePoints(s).length > 0
+    );
+    expect(alarms).toBeLessThan(0.1);
+  });
+});
+
 describe("changeText", () => {
   it("leaves the amounts out when they'd say the opposite, or the same", () => {
     // One huge item can hold up an average while the rest fell.

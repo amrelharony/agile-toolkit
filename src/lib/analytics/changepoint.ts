@@ -70,8 +70,8 @@ const LONG = 1000;
 /** Below this, the values themselves are compared, not their ranks. */
 const SHORT = 20;
 
-/** Readings each side has to have: fewer, and one odd reading is a "change". */
-const sideOf = (n: number) => (n < SHORT ? 3 : 5);
+/** Readings each side has to have, at any length: fewer, and one odd reading is a "change". */
+const SIDE = 3;
 
 /** The values, or their normal scores from SHORT readings, around 0. */
 function centred(values: readonly number[]): Float64Array {
@@ -157,7 +157,7 @@ function rareStep(
   seed: string
 ): (Step & { pValue: number }) | null {
   const n = readings.length;
-  const side = sideOf(n);
+  const side = SIDE;
   const x = Float64Array.from(readings);
   const step = largest(x, side);
   if (!(step.size > 1e-9)) return null;

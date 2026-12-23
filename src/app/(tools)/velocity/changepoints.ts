@@ -12,13 +12,16 @@ export interface ChangepointMarker {
  * so they line up with bar centers.
  *
  * Pass the FINISHED sprints only, in chart order. The test runs on their
- * completed points and each change's index is looked up in the same list. It used to be looked up in the full sprint list, so a planned
- * (unfinished) sprint before the finished ones moved the marker onto the
- * wrong sprint. Returns [] below MIN_SAMPLE.changePoint (8) finished
- * sprints: on fewer, one odd sprint reads as a change.
+ * completed points, or their points a working day when they differ in length
+ * (`perDay`), and each change's index is looked up in the same list. It used
+ * to be looked up in the full sprint list, so a planned (unfinished) sprint
+ * before the finished ones moved the marker onto the wrong sprint. Returns []
+ * below MIN_SAMPLE.changePoint (8) finished sprints: on fewer, one odd sprint
+ * reads as a change.
  */
 export function changepointMarkers(
-  finishedSprints: { name: string; completed: number }[]
+  finishedSprints: { name: string; completed: number }[],
+  { perDay = false }: { perDay?: boolean } = {}
 ): ChangepointMarker[] {
   if (!enoughData(finishedSprints.length, "changePoint")) return [];
   return changePoints(finishedSprints.map((s) => s.completed)).flatMap((cp) => {
@@ -30,7 +33,7 @@ export function changepointMarkers(
         annotation: {
           x: sprint.name,
           label: `Velocity ${cp.direction}`,
-          detail: `Completed points a sprint ${changeText(cp)} at ${sprint.name}.`,
+          detail: `Completed points a ${perDay ? "working day" : "sprint"} ${changeText(cp)} at ${sprint.name}.`,
           confidence: changeConfidence(cp),
         },
       },
