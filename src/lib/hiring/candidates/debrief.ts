@@ -12,8 +12,10 @@
  *   first) and the evidence notes; and the weighted evidence over the
  *   competencies scored.
  * - `compareRows`: the candidates of a plan whose debrief has opened or who
- *   have a decision, with the panel mean per competency and the weighted
- *   evidence. Never a rank: the page sorts only when a column is clicked.
+ *   have a decision, with the panel mean per competency, the weighted
+ *   evidence, whether it rests on much less of the plan than another row's,
+ *   and the low scores on what matters most that it averages away. Never a
+ *   rank: the page sorts only when a column is clicked.
  *
  * Only submitted scorecards count, on a stage the plan still has, and only
  * scores of questions the plan still has; "Not asked" is no score. Pure and
@@ -266,11 +268,26 @@ export function apartText(row: CompetencyDebrief): string {
     : `${apart}: some see gaps, others clear evidence`;
 }
 
+/** Compare names a competency with the top weight when its panel mean shows as less than this. */
+export const LOW_ON_TOP_WEIGHT = 2;
+const TOP_WEIGHT = 3;
+
 export interface CompareRow {
   candidate: HiringCandidate;
   /** The panel mean by competency id; null where nobody scored it. */
   panel: Record<string, number | null>;
   weighted: WeightedEvidence;
+  /**
+   * Scored on much less of the plan than another row, under two thirds of it
+   * by weight: a phone screen's 4.0 over two competencies isn't comparable
+   * with a panel's 3.0 over all five, so Compare sorts it last. One minor
+   * competency not asked about is no such gap. Against the other rows and
+   * not the plan: a competency nobody has scored yet would then stop the
+   * column sorting at all.
+   */
+  thin: boolean;
+  /** The weight-3 competencies the panel scored low, in the plan's order: an average hides them. */
+  low: { id: string; name: string; weight: number; mean: number }[];
 }
 
 /** The candidates Compare shows: debrief opened or a decision recorded, in the order they were added. */
@@ -278,12 +295,35 @@ export function compareRows(
   candidates: readonly HiringCandidate[],
   plan: HiringPlan
 ): CompareRow[] {
-  return candidates
+  const rows = candidates
     .filter((c) => c.planId === plan.id && (c.debriefOpenedAt || c.decision))
     .map((candidate) => {
       const d = debriefOf(candidate, plan);
       const panel: Record<string, number | null> = {};
       for (const row of d.competencies) panel[row.competency.id] = row.panel;
-      return { candidate, panel, weighted: d.weighted };
+      const weight = plan.competencies.reduce(
+        (a, c) => a + (panel[c.id] === null ? 0 : c.weight),
+        0
+      );
+      const low = plan.competencies.flatMap(({ id, name, weight }) => {
+        const mean = panel[id] ?? null;
+        // Judged on the number the page shows, so a "2.0" is never called low.
+        return weight === TOP_WEIGHT && mean !== null && Number(meanText(mean)) < LOW_ON_TOP_WEIGHT
+          ? [{ id, name, weight, mean }]
+          : [];
+      });
+      return { weight, row: { candidate, panel, weighted: d.weighted, low } };
     });
+  const most = Math.max(0, ...rows.map((r) => r.weight));
+  return rows.map(({ weight, row }) => ({ ...row, thin: weight * 3 < most * 2 }));
+}
+
+/**
+ * The weighted evidence as Compare shows it: "3.0 of 4", with how much of the
+ * plan it rests on when that isn't all of it ("4.0 of 4, 2 of 5 scored").
+ * "" when nothing is scored.
+ */
+export function weightedText({ value, scored, of }: WeightedEvidence): string {
+  if (value === null) return "";
+  return `${meanText(value)} of 4${scored < of ? `, ${scored} of ${of} scored` : ""}`;
 }

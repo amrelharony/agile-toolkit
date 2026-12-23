@@ -7,6 +7,7 @@ import {
   debriefGate,
   debriefOf,
   meanText,
+  weightedText,
 } from "@/lib/hiring/candidates/debrief";
 import type { HiringCandidate, HiringScorecard } from "@/lib/hiring/candidates/model";
 import type { HiringPlan } from "@/lib/stores/workspace-types";
@@ -386,6 +387,85 @@ describe("compareRows", () => {
     expect(rows.map((r) => r.candidate.id)).toEqual(["one", "three"]);
     expect(rows[0].panel).toEqual({ c1: 2.75, c2: 2, c3: null });
     expect(rows[1].weighted.value).toBe((4 * 3 + 2 * 1) / 4);
+  });
+
+  /** One interviewer's score per competency of the plan (weights 3, 1 and 2); null where there is none. */
+  const scored = (id: string, scores: (1 | 2 | 3 | 4 | null)[]) =>
+    candidate(
+      [
+        card({
+          id,
+          interviewer: "Ana",
+          submittedAt: AT,
+          scores: Object.fromEntries(
+            scores.flatMap((v, i) => (v === null ? [] : [[["q1", "q3", "q4"][i], v]]))
+          ),
+        }),
+      ],
+      { id, label: id, debriefOpenedAt: AT }
+    );
+  const view = (...candidates: HiringCandidate[]) =>
+    compareRows(candidates, plan).map((r) => [r.candidate.id, weightedText(r.weighted), r.thin]);
+
+  it("says how much of the plan an average rests on, and which rest on much less than another", () => {
+    expect(view(scored("all", [3, 3, 3]), scored("screen", [null, 4, null]))).toEqual([
+      ["all", "3.0 of 4", false],
+      ["screen", "4.0 of 4, 1 of 3 scored", true],
+    ]);
+    // Everybody on the same part of the plan: their averages can be sorted.
+    expect(view(scored("a", [3, 3, null]), scored("b", [2, 4, null]))).toEqual([
+      ["a", "3.0 of 4, 2 of 3 scored", false],
+      ["b", "2.5 of 4, 2 of 3 scored", false],
+    ]);
+    // Nothing scored at all: no number to qualify.
+    expect(view(scored("all", [3, 3, 3]), scored("none", [null, null, null]))).toEqual([
+      ["all", "3.0 of 4", false],
+      ["none", "", true],
+    ]);
+    expect(view(scored("none", [null, null, null]))).toEqual([["none", "", false]]);
+    // By weight, 3 + 1 of 6 is two thirds of the plan and 1 + 2 is half of it.
+    expect(
+      view(
+        scored("all", [3, 3, 3]),
+        scored("most", [4, 4, null]),
+        scored("half", [null, 4, 4]),
+        scored("top", [4, null, null])
+      )
+    ).toEqual([
+      ["all", "3.0 of 4", false],
+      ["most", "4.0 of 4, 2 of 3 scored", false],
+      ["half", "4.0 of 4, 2 of 3 scored", true],
+      ["top", "4.0 of 4, 1 of 3 scored", true],
+    ]);
+  });
+
+  it("names a low score on a weight-3 competency, by the number the page shows", () => {
+    const low = (c: HiringCandidate) =>
+      compareRows([c], plan)[0].low.map(
+        (l) => `${l.name} (weight ${l.weight}): ${meanText(l.mean)}`
+      );
+    expect(low(scored("a", [1, 4, 4]))).toEqual(["Ordering the backlog (weight 3): 1.0"]);
+    // A 2 is some evidence; a 1 on a lower weight isn't what matters most; and
+    // a competency nobody scored isn't low.
+    expect(low(scored("b", [2, 1, 1]))).toEqual([]);
+    expect(low(scored("c", [null, 1, 1]))).toEqual([]);
+    // Everybody gives 2 and 2 but the last, who gives 2 and 1. The panel's mean
+    // is 1.9 with five of them; with twelve it's 1.96, which the page shows as 2.0.
+    const panel = (size: number) =>
+      candidate(
+        Array.from({ length: size }, (_, i) =>
+          card({
+            id: `card-${i}`,
+            interviewer: `Interviewer ${i}`,
+            submittedAt: AT,
+            scores: { q1: 2, q2: i === size - 1 ? 1 : 2 },
+          })
+        ),
+        { debriefOpenedAt: AT }
+      );
+    expect(low(panel(5))).toEqual(["Ordering the backlog (weight 3): 1.9"]);
+    expect(meanText(compareRows([panel(12)], plan)[0].panel.c1!)).toBe("2.0");
+    expect(low(panel(12))).toEqual([]);
   });
 });
 

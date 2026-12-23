@@ -62,7 +62,7 @@ vi.mock("@/components/shared/ai-prompt-generator", () => ({ AiPromptGenerator: (
 vi.mock("@/components/shared/export-button", () => ({ ExportButton: () => null }));
 
 import { HiringKitClient } from "@/app/(tools)/hiring-kit/hiring-kit-client";
-import { COMPARE_HINT } from "@/app/(tools)/hiring-kit/candidates/compare-table";
+import { COMPARE_THIN_LINE, COMPARE_HINT } from "@/app/(tools)/hiring-kit/candidates/compare-table";
 
 const ws = () => useWorkspaceStore.getState();
 const DAY = 24 * 60 * 60 * 1000;
@@ -803,6 +803,140 @@ describe("compare", () => {
     fireEvent.click(within(header).getByRole("button"));
     expect(header).toHaveAttribute("aria-sort", "ascending");
     expect(rows()).toEqual(["C-03", "C-01"]);
+  });
+});
+
+describe("compare, when the averages rest on different things", () => {
+  const five: HiringPlan["competencies"] = [
+    { id: "c1", name: "Facilitation", weight: 3 },
+    { id: "c2", name: "Coaching", weight: 2 },
+    { id: "c3", name: "Delivery", weight: 2 },
+    { id: "c4", name: "Writing", weight: 1 },
+    { id: "c5", name: "Tools", weight: 1 },
+  ];
+  const fivePlan = () =>
+    plan({
+      competencies: five,
+      questions: five.map((c, i) => ({
+        id: `q${i + 1}`,
+        competencyId: c.id,
+        text: `Tell me about ${c.name.toLowerCase()} in your last job.`,
+        kind: "past",
+        lookFor: ["An example"],
+      })),
+    });
+  /** A candidate one interviewer scored on q1 to q5; null where a question wasn't scored. */
+  const scoredOn = (label: string, scores: (1 | 2 | 3 | 4 | null)[]) =>
+    candidate({
+      id: label,
+      label,
+      debriefOpenedAt: AT,
+      scorecards: [
+        card({
+          id: `card-${label}`,
+          evidence: {},
+          scores: Object.fromEntries(
+            scores.flatMap((v, i) => (v === null ? [] : [[`q${i + 1}`, v]]))
+          ),
+        }),
+      ],
+    });
+  /** The table's rows as [candidate, weighted evidence], sorted by the latter when asked. */
+  const compared = async (candidates: HiringCandidate[]) => {
+    seed([fivePlan()], candidates);
+    await openCandidatesTab();
+    const table = screen.getByRole("table", { name: "Compare candidates for Product Owner" });
+    const rows = () =>
+      within(table)
+        .getAllByRole("row")
+        .slice(1)
+        .map((r) => {
+          const cells = within(r).getAllByRole("cell");
+          return [cells[0].textContent, cells[cells.length - 1].textContent];
+        });
+    const sort = () =>
+      fireEvent.click(
+        within(within(table).getByRole("columnheader", { name: /Weighted evidence/ })).getByRole(
+          "button"
+        )
+      );
+    return { table, rows, sort };
+  };
+
+  it("sorts a phone screen after full interviews, both ways, and names a low score on what matters most", async () => {
+    const { table, rows, sort } = await compared([
+      scoredOn("C-01", [3, 3, 3, 2, 3]),
+      scoredOn("C-02", [null, null, null, 4, 4]),
+      scoredOn("C-03", [1, 4, 4, 4, 4]),
+    ]);
+    const c01 = ["C-01", "2.9 of 4"];
+    const c02 = ["C-02", "4.0 of 4, 2 of 5 scored"];
+    const c03 = ["C-03", "3.0 of 4Low on Facilitation (weight 3): 1.0"];
+    expect(rows()).toEqual([c01, c02, c03]);
+    sort();
+    expect(rows()).toEqual([c03, c01, c02]);
+    sort();
+    expect(rows()).toEqual([c01, c03, c02]);
+    expect(
+      within(table).getByRole("columnheader", { name: /Facilitation \(weight 3\)/ })
+    ).toBeInTheDocument();
+    expect(screen.getByText(COMPARE_THIN_LINE)).toBeInTheDocument();
+    expect(within(table).queryByText(/rank|best|top/i)).toBeNull();
+  });
+
+  it("shows only the numbers when everybody was scored on everything", async () => {
+    const { rows, sort } = await compared([
+      scoredOn("C-01", [3, 3, 3, 2, 3]),
+      scoredOn("C-04", [2, 4, 4, 4, 4]),
+    ]);
+    sort();
+    expect(rows()).toEqual([
+      ["C-04", "3.3 of 4"],
+      ["C-01", "2.9 of 4"],
+    ]);
+    expect(screen.queryByText(COMPARE_THIN_LINE)).toBeNull();
+  });
+
+  // One question on a weight-1 competency left out put a 3.9 last, under a 2.1.
+  it("keeps candidates in order when only a small part of the plan wasn't asked about", async () => {
+    const { rows, sort } = await compared([
+      scoredOn("C-01", [2, 2, 3, 2, 1]),
+      scoredOn("C-02", [4, 4, 4, 3, null]),
+      scoredOn("C-03", [3, 2, 2, 3, 2]),
+    ]);
+    sort();
+    expect(rows()).toEqual([
+      ["C-02", "3.9 of 4, 4 of 5 scored"],
+      ["C-03", "2.4 of 4"],
+      ["C-01", "2.1 of 4"],
+    ]);
+    expect(screen.queryByText(COMPARE_THIN_LINE)).toBeNull();
+  });
+
+  it("goes by weight, not by how many: three heavy competencies are more of the plan than four light ones", async () => {
+    const { rows, sort } = await compared([
+      scoredOn("Eve", [null, 2, 3, 2, 2]),
+      scoredOn("Dana", [4, 4, 3, null, null]),
+    ]);
+    sort();
+    expect(rows()).toEqual([
+      ["Dana", "3.7 of 4, 3 of 5 scored"],
+      ["Eve", "2.3 of 4, 4 of 5 scored"],
+    ]);
+  });
+
+  it("still sorts when nobody was scored on the whole plan", async () => {
+    const { rows, sort } = await compared([
+      scoredOn("C-01", [2, 3, 3, 2, null]),
+      scoredOn("C-02", [3, 4, 4, 4, null]),
+      scoredOn("C-03", [null, null, null, 4, null]),
+    ]);
+    sort();
+    expect(rows()).toEqual([
+      ["C-02", "3.6 of 4, 4 of 5 scored"],
+      ["C-01", "2.5 of 4, 4 of 5 scored"],
+      ["C-03", "4.0 of 4, 1 of 5 scored"],
+    ]);
   });
 });
 
