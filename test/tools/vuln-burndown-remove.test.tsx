@@ -103,7 +103,7 @@ describe("Vulnerability Burn-Down remove", () => {
     expect(screen.getByText("Outdated TLS library")).toBeInTheDocument();
   });
 
-  it("names each row's Status and Remove by its vuln, CVE or not", () => {
+  it("names each row's Status, Edit and Remove by its vuln, CVE or not", () => {
     const noCve = (id: string, over: Partial<Vulnerability>): Vulnerability => ({
       id,
       severity: "high",
@@ -133,13 +133,19 @@ describe("Vulnerability Burn-Down remove", () => {
       "Remove CVE-2024-0001",
       "Remove SQL injection in the login form",
       "Remove Stored XSS in the profile bio field, re…",
-      "Remove high vuln opened 2026-12-05",
+      "Remove high vulnerability found 2026-12-05",
     ]);
     expect(labels(screen.getAllByRole("combobox", { name: /^Status for / }))).toEqual([
       "Status for CVE-2024-0001",
       "Status for SQL injection in the login form",
       "Status for Stored XSS in the profile bio field, re…",
-      "Status for high vuln opened 2026-12-05",
+      "Status for high vulnerability found 2026-12-05",
+    ]);
+    expect(labels(screen.getAllByRole("button", { name: /^Edit / }))).toEqual([
+      "Edit CVE-2024-0001",
+      "Edit SQL injection in the login form",
+      "Edit Stored XSS in the profile bio field, re…",
+      "Edit high vulnerability found 2026-12-05",
     ]);
   });
 
