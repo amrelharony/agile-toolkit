@@ -14,6 +14,7 @@
 
 import type { Rect } from "@/lib/geometry/bbox";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { isShapeObject, shapeKindDef, shapeKindOf } from "./shape-kinds";
 
 /**
  * Strip HTML tags + decode entities for plain-text consumers (AI
@@ -124,7 +125,7 @@ export function objectText(o: WhiteboardObject): string | null {
         : `[Connector: ${o.fromId} → ${o.toId}]`;
     case "line":
     case "arrow":
-      return o.type === "arrow" ? "[Arrow]" : "[Line]";
+      return `[${o.type === "arrow" ? "Arrow" : "Line"}${o.label ? `: ${o.label}` : ""}]`;
     case "freehand":
       return `[Sketch · ${Math.round(o.points.length / 2)} points]`;
     case "image":
@@ -262,6 +263,12 @@ const OBJECT_KIND_LABEL: Record<WhiteboardObject["type"], string> = {
   voting: "Vote",
 };
 
+/** What kind of thing `o` is, in the user's words: a shape by the shape it's drawn as. */
+function kindLabel(o: WhiteboardObject): string {
+  if (isShapeObject(o)) return shapeKindDef(shapeKindOf(o)).label;
+  return OBJECT_KIND_LABEL[o.type] ?? "Object";
+}
+
 /** The user-visible name of an object (its text, label or title). */
 function objectName(o: WhiteboardObject): string {
   switch (o.type) {
@@ -306,7 +313,7 @@ function objectName(o: WhiteboardObject): string {
  * here to say (lib/whiteboard/private-writing's guardInbound).
  */
 export function describeObject(o: WhiteboardObject, votes?: number): string {
-  const kind = OBJECT_KIND_LABEL[o.type] ?? "Object";
+  const kind = kindLabel(o);
   const name = objectName(o).replace(/\s+/g, " ").trim();
   const clipped = name.length > 80 ? `${name.slice(0, 79)}…` : name;
   const count = votes ?? (o.type === "sticky" ? (o.dotVotes ?? 0) : 0);

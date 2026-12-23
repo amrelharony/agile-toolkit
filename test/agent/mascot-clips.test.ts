@@ -44,6 +44,17 @@ const CALM: ShotInput = {
 const LOADED: ShotInput = { ...CALM, ready: () => true };
 
 describe("the clips", () => {
+  it("keeps the anchor fixed through every action, hold and scene except an intentional walk", () => {
+    for (const c of [...ALL, ...Object.values(SCENES)]) {
+      if (c === STROLL_FROM_LEFT || c === STROLL_FROM_RIGHT) continue;
+      let elapsed = 0;
+      for (const step of [...c.steps, ...(c.loop ?? [])]) {
+        expect(clipFrameAt(c, elapsed + step.ms / 2).x, c.name).toBe(0);
+        elapsed += step.ms;
+      }
+    }
+  });
+
   it.each(ALL.map((c) => [c.name, c] as const))("%s shows only frames that exist", (_n, c) => {
     for (const f of clipFrames(c)) {
       if (f.startsWith("base:")) {
@@ -74,6 +85,37 @@ describe("the clips", () => {
     expect(clipFrameAt(ACT_CLIPS.poke, 339).f).toBe("touch.poke");
     expect(clipFrameAt(ACT_CLIPS.poke, 340).f).toBe("touch.giggle");
     expect(clipFrameAt(ACT_CLIPS.poke, 99_999).f).toBe("touch.giggle");
+  });
+
+  it.each([
+    "gyro-turn-left",
+    "gyro-turn-right",
+    "gyro-sweep-left",
+    "gyro-sweep-right",
+    "gyro-pitch-forward",
+    "gyro-pitch-back",
+    "gyro-twist",
+    "wink",
+    "hairTidy",
+    "fingersWave",
+    "listenCloserLeft",
+    "listenCloserRight",
+    "heelTapLeft",
+    "heelTapRight",
+    "scan",
+    "reread",
+    "rethink",
+    "weigh",
+    "unfold",
+  ] as const)("%s stays in place and has a reduced-motion still", (reaction) => {
+    const c = ACT_CLIPS[reaction];
+    expect(c.steps.every((pose) => !pose.vx)).toBe(true);
+    expect(c.steps.length).toBeGreaterThanOrEqual(5);
+    expect(clipMs(c)).toBeLessThan(1600);
+    expect(chooseShot({ ...LOADED, reaction, reducedMotion: true })).toMatchObject({
+      still: true,
+      clip: c,
+    });
   });
 
   it("loops a hold for as long as it lasts", () => {

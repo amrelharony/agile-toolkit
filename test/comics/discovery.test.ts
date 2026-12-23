@@ -147,6 +147,17 @@ describe("/comics/feed.xml", () => {
 });
 
 describe("/comics/sitemap.xml", () => {
+  it("uses the public release until an edit actually changes the published story", async () => {
+    const releaseAt = "2026-12-20T07:00:00+00:00";
+    h.stories = [
+      story(36, { releaseAt, updatedAt: "2026-12-20T08:59:00+02:00" }),
+      story(35, { releaseAt, updatedAt: "2026-12-20T05:30:00-02:00" }),
+    ];
+    const [scheduled, edited] = await comicsSitemap();
+    expect(scheduled.lastModified).toBe(releaseAt);
+    expect(edited.lastModified).toBe(h.stories[1].updatedAt);
+  });
+
   it("lists released weekly stories at their public address, with lastModified", async () => {
     expect(await comicsSitemap()).toEqual([
       {

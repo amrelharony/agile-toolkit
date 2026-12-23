@@ -1,7 +1,7 @@
 import { toPng } from "html-to-image";
 import { saveAs } from "file-saver";
 import { THEME_COLORS } from "@/lib/theme/boot-script";
-import { keepInExport } from "./export-skip";
+import { BLANK_IMAGE, keepInExport } from "./export-skip";
 
 /**
  * Strip path separators, control characters, and leading dots so a download
@@ -103,10 +103,6 @@ export function exportToJSON(data: unknown, filename: string) {
   saveAs(blob, `${sanitizeFilename(filename)}.json`);
   trackExport("json");
 }
-
-/** A 1×1 transparent GIF, drawn in place of a picture html-to-image couldn't fetch. */
-const BLANK_IMAGE =
-  "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
 /** The paper of the active theme (the class set by the toggle / boot script). */
 function exportBackground(): string {

@@ -7,10 +7,10 @@ import type { InkTone } from "./types";
  * block (test/ink/palette.test.ts reads them from there).
  */
 export const COMIC_PALETTE: Record<InkTone, string> = {
-  ink: "#1d1a18", // --text
-  sub: "#574e44", // --sub
-  paper: "#fffcf5", // --card
-  accent: "#873a16", // --accent
+  ink: "#102f35", // --text
+  sub: "#43575b", // --sub
+  paper: "#ffffff", // --card
+  accent: "#00594f", // --accent
   accent2: "#1c4f94", // --accent2
   accent3: "#6a3560", // --accent3
   success: "#1c5f3d", // --success
@@ -24,8 +24,8 @@ export const COMIC_PALETTE: Record<InkTone, string> = {
 
 /** The page itself: paper, and the ink a panel is outlined in. */
 export const COMIC_PAGE = {
-  bg: "#f7f1e6", // --bg
-  border: "#2b2622", // --border
+  bg: "#faf9f5", // --bg
+  border: "#657976", // --border
 } as const;
 
 /** Which custom property each tone stands for (the palette test checks these). */

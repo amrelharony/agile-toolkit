@@ -26,6 +26,8 @@ export interface AlignmentGuide {
   /** Min/max along the orthogonal axis — used to draw the guide segment. */
   rangeMin: number;
   rangeMax: number;
+  /** An equal gap, this wide, along the range (lib/whiteboard/spacing): drawn as a measure. */
+  gap?: number;
 }
 
 export function snapToGrid(p: Vec2, size = DEFAULT_GRID_SIZE): Vec2 {

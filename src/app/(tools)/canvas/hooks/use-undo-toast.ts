@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { toast } from "@/lib/utils/toast";
-import { undoable } from "@/lib/utils/undoable";
+import { boardUndoable } from "../lib/board-undoable";
 import type { UndoToken } from "../use-undo-stack";
 
 /** Offers an Undo for the step `token` names, in a toast saying `label`. */
@@ -11,8 +11,7 @@ export type OfferUndo = (label: string, token: UndoToken | null) => void;
 /**
  * "Deleted 3 objects · Undo": a toast after an edit that's easy to make by
  * mistake and hard to spot (Delete, Cut, a finger's move of several
- * objects), above a compact board's bottom row (the toaster keeps over
- * --board-chrome-bottom).
+ * objects); on a compact board in the board's own note (lib/board-undoable).
  *
  * Its Undo takes the edit back only while it is still the board's newest
  * step (`isTopSnapshot`): after a newer edit, an undo would take back that
@@ -47,7 +46,7 @@ export function useUndoToast(params: {
     // could never work, so none is offered.
     if (token == null || !latest.current.isTopSnapshot(token)) return;
     const board = latest.current.boardId;
-    const id: string | number | undefined = undoable({
+    const id: string | number | undefined = boardUndoable({
       label,
       // Already made: the toast only offers to take it back.
       apply: () => {},

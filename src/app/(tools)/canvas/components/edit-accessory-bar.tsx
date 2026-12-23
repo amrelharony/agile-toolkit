@@ -11,6 +11,7 @@ import {
   CornerLeftUp,
   GitBranchPlus,
   Italic,
+  List,
   ListPlus,
   Palette,
   SquarePlus,
@@ -23,7 +24,6 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { useEditSessionStore } from "../hooks/use-edit-session";
 import { mindMapActionChangesTree, type MindMapAction } from "../hooks/use-mind-map-structural";
 import { BOARD_Z } from "../lib/layers";
-import { SAFE_RECT_AMR } from "../lib/board-safe-rect";
 import { measureChromeInsets } from "../hooks/use-stage-chrome-insets";
 import { BOTTOM_BAR, DOCK_SLOT_CLASSES as S } from "./thumb-dock";
 
@@ -51,15 +51,15 @@ export function editBarMaxLift(boardHeight: number, topInset: number, barHeight:
 /**
  * The bar's keys for what's being edited, in order: Done first, then the
  * keys a touch keyboard lacks for it (a mind-map node's, a table cell's,
- * rich text's bold and italic, a sticky's Next before them), then Style.
+ * rich text's bold, italic and bullets, a sticky's Next before them), then Style.
  * Text with no bold or italic (a shape's, a title) has neither key: two
  * that could never be used took room the others need.
  */
 export type EditBarKeySet = "plain" | "rich" | "sticky" | "mindMap" | "table";
 export const EDIT_BAR_KEYS: Readonly<Record<EditBarKeySet, readonly string[]>> = {
   plain: ["Done", "Style"],
-  rich: ["Done", "Bold", "Italic", "Style"],
-  sticky: ["Done", "Next", "Bold", "Italic", "Style"],
+  rich: ["Done", "Bold", "Italic", "List", "Style"],
+  sticky: ["Done", "Next", "Bold", "Italic", "List", "Style"],
   mindMap: ["Done", "Child", "Sibling", "Promote", "Style"],
   table: ["Done", "Prev cell", "Next cell", "Add row", "Style"],
 };
@@ -106,36 +106,20 @@ export function editBarWidthRem(keys: readonly string[], named: boolean): number
 export const EDIT_BAR_NAMES_FROM: Readonly<Record<EditBarKeySet, { name: string; wide: string }>> =
   {
     plain: { name: "hidden @[6.25rem]:block", wide: "" },
-    rich: { name: "hidden @[12rem]:block", wide: "" },
-    sticky: { name: "hidden @[14.875rem]:block", wide: "" },
+    rich: { name: "hidden @[14.875rem]:block", wide: "" },
+    sticky: { name: "hidden @[17.75rem]:block", wide: "" },
     mindMap: { name: "hidden @[15.875rem]:block", wide: "@[15.875rem]:w-[3.75rem]" },
     table: { name: "hidden @[17.875rem]:block", wide: "@[17.875rem]:w-[3.75rem]" },
   };
 
 /**
- * Amr stands wholly under the on-screen keyboard: he's fixed to the
- * bottom of the layout viewport, which the keyboard covers (iOS, and
- * Chrome on Android by default), so the room kept for him beside the
- * bottom row is free above it. Not while he's in a top corner, or the
- * keyboard is a short one that leaves part of him in view.
- */
-export function amrUnderKeyboard(
-  amr: { top: number; height: number } | null | undefined,
-  keyboardTop: number,
-  keyboardUp: boolean
-): boolean {
-  return keyboardUp && !!amr && amr.height > 0 && amr.top >= keyboardTop - 1;
-}
-
-/**
  * A compact board's bar while an object's text is being edited: in the
- * bottom row's place (the dock or the selection bar, the utility pill and
- * the status slot step aside), standing just above the on-screen
+ * bottom row's place (the dock or the selection bar and the status slot
+ * step aside), standing just above the on-screen
  * keyboard and moving with it (the visual viewport's resize and scroll),
- * never out past the board's top bar (editBarMaxLift), clear of Amr as the row is (or the full width while he's under the
- * keyboard). A touch keyboard has no Shift+Return, no Tab and no Esc:
+ * never out past the board's top bar (editBarMaxLift). A touch keyboard has no Shift+Return, no Tab and no Esc:
  * [Done] finishes the edit and [Style] opens the selection's style peek;
- * between them, rich text has [B] [I] (bold and italic), a sticky [Next]
+ * between them, rich text has [B] [I] [List] (bold, italic, bullets), a sticky [Next]
  * before them (its Tab: a new sticky below, typed into at once), a mind-map node
  * [Child] [Sibling] [Promote] (Sibling and Promote off where its tree
  * can't take them, as in More: a root has no siblings, and neither it
@@ -176,7 +160,6 @@ export function EditAccessoryBar({
   const probeRef = useRef<HTMLSpanElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const [lift, setLift] = useState<number | null>(null);
-  const [overAmr, setOverAmr] = useState(false);
 
   // Placed before it paints, and again a frame after the keyboard moves:
   // then in the page at once (flushSync), not a render later, so what reads
@@ -201,12 +184,7 @@ export function EditAccessoryBar({
               editBarMaxLift(viewport.clientHeight, measureChromeInsets(viewport).top, bar)
             )
           : lifted;
-      const amr = document.querySelector(SAFE_RECT_AMR)?.getBoundingClientRect();
-      const wide = amrUnderKeyboard(amr, clientHeight - area.kb, area.keyboardUp);
-      const place = () => {
-        setLift((prev) => (prev === next ? prev : next));
-        setOverAmr(wide);
-      };
+      const place = () => setLift((prev) => (prev === next ? prev : next));
       if (now) flushSync(place);
       else place();
     };
@@ -234,8 +212,8 @@ export function EditAccessoryBar({
   }, [lift]);
 
   const box: CSSProperties = {
-    left: overAmr ? "0.5rem" : "var(--board-row-left, 0.5rem)",
-    right: overAmr ? "0.5rem" : "var(--board-row-right, 0.5rem)",
+    left: "var(--board-row-left, 0.5rem)",
+    right: "var(--board-row-right, 0.5rem)",
     bottom:
       lift === null
         ? "var(--board-row-bottom, 0.5rem)"
@@ -295,7 +273,7 @@ export function EditAccessoryBar({
         data-testid="edit-accessory-bar"
         // Fits and the edit's own reveal keep above it (board-safe-rect).
         data-board-chrome="bottom"
-        className={cn(BOTTOM_BAR, "max-w-full flex-wrap")}
+        className={cn(BOTTOM_BAR, "mx-auto max-w-full flex-wrap")}
       >
         <BarButton label="Done" icon={Check} fit={fit} onPress={onDone} />
         {mindMap ? (
@@ -372,6 +350,15 @@ export function EditAccessoryBar({
                 pressed={!!rich && marks.italic}
                 disabled={!rich}
                 onPress={() => rich?.toggle("italic")}
+              />
+              <BarButton
+                label="List"
+                icon={List}
+                fit={fit}
+                title="Bulleted list"
+                pressed={!!rich && marks.list === "bullet"}
+                disabled={!rich}
+                onPress={() => rich?.list("bullet")}
               />
             </>
           )

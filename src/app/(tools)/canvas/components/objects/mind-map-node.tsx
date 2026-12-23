@@ -1,18 +1,20 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, type CSSProperties } from "react";
 import { ChevronRight, ChevronDown } from "lucide-react";
 import type { Rect } from "@/lib/geometry/bbox";
 import type { WhiteboardMindMapNode, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useEditSession, type EditSession } from "../../hooks/use-edit-session";
+import { TOPIC_FONT, TOPIC_LINE_HEIGHT, TOPIC_PADDING, topicFont } from "../../lib/mind-map-edit";
 import { editorFontFit } from "../../lib/touch-text";
 import { WORLD_CORNER_TOUCH_HIT_CLASS } from "../../lib/touch-hit";
 
 /**
- * Rendered as a rounded "bubble" with the node's text centered.
- * Root nodes (no parentNodeId) render with a slightly heavier border
- * + filled background tint so they read as the anchor of the map.
+ * Rendered as a rounded "bubble" with the node's text centered, in its
+ * branch's colour. Root nodes (no parentNodeId) render with a slightly
+ * heavier border + filled background tint so they read as the anchor of
+ * the map.
  *
  * Inline edit reuses the same textarea + IME pattern as the original
  * sticky InlineEditor — no Tiptap here yet because mind-map nodes are
@@ -26,6 +28,25 @@ const TOGGLE_PX = 22;
 const TOGGLE_OUT_PX = 10;
 /** A selected node's border, px: the toggle is placed from inside it. */
 const SELECTED_BORDER_PX = 2;
+
+const TOGGLE_STYLE: CSSProperties = {
+  position: "absolute",
+  top: -TOGGLE_OUT_PX,
+  right: -TOGGLE_OUT_PX,
+  width: TOGGLE_PX,
+  height: TOGGLE_PX,
+  borderRadius: "50%",
+  background: "var(--wb-panel, rgba(11,15,23,0.95))",
+  border: "1px solid var(--accent)",
+  color: "var(--accent)",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  fontSize: 12,
+  fontWeight: 600,
+  zIndex: 2,
+  boxShadow: "0 1px 4px rgba(0,0,0,0.4)",
+};
 
 /**
  * Where a selected node's collapse toggle is drawn, world px (the node
@@ -46,6 +67,8 @@ export function MindMapNode({
   selected,
   editing,
   hasChildren,
+  branchColor,
+  foldedCount,
   onPointerDown,
   onDoubleClick,
   onCommitEdit,
@@ -59,6 +82,10 @@ export function MindMapNode({
    * collapse toggle only renders when true (a childless leaf has
    * nothing to collapse). */
   hasChildren: boolean;
+  /** Its colour, or its branch's (lib/whiteboard/mind-map-layout branchColors). */
+  branchColor?: string;
+  /** How many topics it hides, while collapsed: its toggle says so, selected or not. */
+  foldedCount?: number;
   onPointerDown?: (e: React.PointerEvent) => void;
   onDoubleClick?: () => void;
   onCommitEdit?: (text: string) => void;
@@ -72,12 +99,19 @@ export function MindMapNode({
   onMutate?: (patch: Partial<WhiteboardObject>) => void;
 }) {
   const isRoot = !object.parentNodeId;
-  const fontSize = isRoot ? 14 : 12;
+  const { fontSize, fontWeight } = topicFont(isRoot);
   const accent = object.color ?? "#00f0ff";
-  const border = selected ? "var(--accent)" : isRoot ? accent : "rgba(148, 163, 184, 0.6)";
+  const border = selected
+    ? "var(--accent)"
+    : isRoot
+      ? accent
+      : (branchColor ?? "rgba(148, 163, 184, 0.6)");
   const bg = isRoot
-    ? "color-mix(in srgb, var(--accent) 12%, transparent)"
-    : "rgba(15, 23, 42, 0.95)";
+    ? `color-mix(in srgb, ${object.color ?? "var(--accent)"} 12%, transparent)`
+    : branchColor
+      ? `color-mix(in srgb, ${branchColor} 16%, var(--wb-panel, #0f172a))`
+      : "var(--wb-panel, rgba(15, 23, 42, 0.95))";
+  const folded = !!object.collapsed && hasChildren;
 
   return (
     // Pointer surface only: keyboard users select objects with Tab and
@@ -107,11 +141,13 @@ export function MindMapNode({
           : isRoot
             ? "0 2px 8px rgba(0,0,0,0.4)"
             : "0 1px 3px rgba(0,0,0,0.3)",
-        color: "#e5e7eb",
-        fontFamily: "ui-sans-serif, system-ui, sans-serif",
+        color: "var(--wb-ink, #e5e7eb)",
+        // What lib/mind-map-edit measures a topic's height with.
+        fontFamily: TOPIC_FONT,
         fontSize,
-        fontWeight: isRoot ? 600 : 400,
-        padding: 8,
+        fontWeight,
+        lineHeight: TOPIC_LINE_HEIGHT,
+        padding: TOPIC_PADDING,
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
@@ -134,42 +170,36 @@ export function MindMapNode({
       ) : (
         object.text || <span style={{ opacity: 0.4 }}>{isRoot ? "Topic" : "Idea"}</span>
       )}
-      {/* Collapse/expand toggle — only visible when selected + has
-          children. Sits on the right edge so a left-radiating tree
-          eventually still uses the same convention (caller renders
-          edges from this node rightward today). */}
-      {!editing && hasChildren && selected && onMutate && (
+      {/* Collapse/expand toggle — for a selected topic with children, and
+          for a collapsed one always, with how many it hides: they are
+          nowhere else to be seen. */}
+      {!editing && folded && !onMutate && (
+        <span
+          role="img"
+          aria-label={`${foldedCount ?? ""} topics hidden`.trim()}
+          style={TOGGLE_STYLE}
+        >
+          {foldedCount}
+        </span>
+      )}
+      {!editing && hasChildren && (selected || folded) && onMutate && (
         <button
           type="button"
           // 44 px on screen to a finger, drawn as it is, grown out over the
           // board rather than into the node (lib/touch-hit).
           className={WORLD_CORNER_TOUCH_HIT_CLASS}
           aria-label={object.collapsed ? "Expand children" : "Collapse children"}
-          title={object.collapsed ? "Expand" : "Collapse"}
+          title={folded ? `Show ${foldedCount} topic${foldedCount === 1 ? "" : "s"}` : "Collapse"}
           onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation();
             onMutate({ collapsed: !object.collapsed } as Partial<WhiteboardObject>);
           }}
-          style={{
-            position: "absolute",
-            top: -TOGGLE_OUT_PX,
-            right: -TOGGLE_OUT_PX,
-            width: TOGGLE_PX,
-            height: TOGGLE_PX,
-            borderRadius: "50%",
-            background: "rgba(11,15,23,0.95)",
-            border: "1px solid var(--accent)",
-            color: "var(--accent)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            cursor: "pointer",
-            zIndex: 2,
-            boxShadow: "0 1px 4px rgba(0,0,0,0.4)",
-          }}
+          style={{ ...TOGGLE_STYLE, cursor: "pointer" }}
         >
-          {object.collapsed ? (
+          {folded && foldedCount ? (
+            foldedCount
+          ) : object.collapsed ? (
             <ChevronRight width={12} height={12} aria-hidden="true" />
           ) : (
             <ChevronDown width={12} height={12} aria-hidden="true" />

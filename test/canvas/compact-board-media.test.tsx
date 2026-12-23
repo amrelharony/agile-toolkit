@@ -86,10 +86,10 @@ describe("the compact-board variant", () => {
 
   // Mobile-first Canvas PR 14: a short board drops the dock column's and
   // the edit bar's names. In rem, so it follows the text size, as the
-  // column's slots do; held upright, 20.625rem is 660 px at 200% text,
-  // taller than a phone's board, so only a landscape board counts.
+  // column's slots do; held upright, 23.5rem is 752 px at 200% text,
+  // as tall as many a phone's board, so only a landscape board counts.
   it("has board-short: for a landscape board BOARD_SHORT_REM tall or less", () => {
-    expect(BOARD_SHORT_REM).toBe(20.625);
+    expect(BOARD_SHORT_REM).toBe(23.5);
     expect(css).toContain(
       `@container board (max-height: ${BOARD_SHORT_REM}rem) and (orientation: landscape)`
     );

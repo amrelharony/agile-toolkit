@@ -540,12 +540,13 @@ describe("the gallery's cards", () => {
     expect(desc?.textContent).toBe(getTemplate("retro-sailboat")!.description);
   });
 
-  it("shows three lines of a description beside a wide thumbnail, two in a phone's row, and all of it on hover", () => {
+  it("shows three lines of a description under a wide thumbnail, all of it on hover, and leaves a phone's picture and name to say it", () => {
     render(<TemplateGallery boardId={BOARD} onClose={() => {}} />);
     const card = screen.getByRole("button", { name: "Celebration Grid" });
     const desc = document.getElementById(card.getAttribute("aria-describedby")!)!;
     expect(desc.className).toContain("line-clamp-3");
-    expect(desc.className).toContain("compact-board:line-clamp-2");
+    // Still the card's description to a screen reader.
+    expect(desc.className).toContain("compact-board:sr-only");
     expect(card.getAttribute("title")).toBe(getTemplate("retro-celebration-grid")!.description);
   });
 
@@ -562,25 +563,32 @@ describe("the gallery's cards", () => {
     );
   });
 
-  it("is one column of 44 px targets on a phone", () => {
+  it("is two across by picture on a phone, its categories a line of chips", () => {
     window.localStorage.setItem(FORCE_COMPACT_STORAGE_KEY, "1");
     render(<TemplateGallery boardId={BOARD} onClose={() => {}} />);
     // A full sheet on a compact board, not the centred dialog.
     expect(screen.getByRole("dialog", { name: "Template gallery" })).toBeTruthy();
     const grids = document.querySelectorAll("[data-template-grid]");
     expect(grids.length).toBe(TEMPLATE_CATEGORIES.length);
-    // compact-board: sorts before sm:/md:, so it needs ! to beat their columns.
-    grids.forEach((g) => expect(g.className).toContain("compact-board:!grid-cols-1"));
+    // compact-board: sorts before sm:/md:, so it needs ! to beat their
+    // columns. As many as fit at 8.25rem: two from 320 px, one at 200% text.
+    grids.forEach((g) =>
+      expect(g.className).toContain(
+        "compact-board:!grid-cols-[repeat(auto-fill,minmax(8.25rem,1fr))]"
+      )
+    );
     expect(screen.getByLabelText("Search templates").className).toContain(
       "pointer-coarse:min-h-11"
     );
-    expect(screen.getByLabelText("Filter by category").className).toContain(
-      "pointer-coarse:min-h-11"
-    );
+    // Every category is in view, or a swipe away, and one tap.
+    const chips = within(screen.getByRole("group", { name: "Category" }));
+    for (const chip of chips.getAllByRole("button")) expect(chip.className).toContain("min-h-11");
+    fireEvent.click(chips.getByRole("button", { name: /^Retro/ }));
+    expect(chips.getByRole("button", { name: /^Retro/ })).toHaveAttribute("aria-pressed", "true");
+    expect(document.querySelectorAll("[data-template-grid]").length).toBe(1);
     const card = screen.getByRole("button", { name: "Starfish" });
     expect(card.className).toContain("min-h-11");
-    // A row on a phone: the thumbnail beside the name.
-    expect(card.className).toContain("compact-board:flex-row");
+    fireEvent.click(chips.getByRole("button", { name: /^All/ }));
     const live = screen.getByRole("region", { name: "Live boards" });
     expect(live.querySelector(".grid")?.className).toContain("compact-board:!grid-cols-1");
   });

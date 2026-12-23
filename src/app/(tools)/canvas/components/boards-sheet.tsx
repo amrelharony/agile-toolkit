@@ -1,16 +1,43 @@
 "use client";
 
+import { useMemo } from "react";
 import { Check, Plus } from "lucide-react";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { useBoardManagement } from "../hooks/use-board-management";
 import { CanvasSheet } from "./canvas-sheet";
+import { TemplateThumbnail } from "./template-thumbnail";
+
+const NOTHING: readonly WhiteboardObject[] = [];
+
+function howMuch(n: number): string {
+  if (n === 0) return "Empty";
+  return n === 1 ? "1 object" : `${n} objects`;
+}
+
+/** Each board's objects, for its picture. */
+function useObjectsByBoard(): ReadonlyMap<string, readonly WhiteboardObject[]> {
+  const all = useWorkspaceStore((s) => s.whiteboardObjects);
+  return useMemo(() => {
+    const byBoard = new Map<string, WhiteboardObject[]>();
+    for (const o of all ?? []) {
+      const on = byBoard.get(o.boardId);
+      if (on) on.push(o);
+      else byBoard.set(o.boardId, [o]);
+    }
+    return byBoard;
+  }, [all]);
+}
 
 /**
- * A compact board's Boards sheet, from the top bar's board switcher: the
- * boards as 44 px rows (the open one marked) and New board. A pick opens
- * that board and closes the sheet.
+ * The boards, each with a small picture of what's on it: a compact board's
+ * sheet from the top bar's board switcher, and a wider one's panel from the
+ * board menu's See all boards. The open one is marked. A pick opens that
+ * board and closes the sheet; New board is at the foot.
  */
 export function BoardsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { boards, board, switchBoard, createBoard } = useBoardManagement();
+  const objects = useObjectsByBoard();
   return (
     <CanvasSheet
       open={open}
@@ -41,6 +68,7 @@ export function BoardsSheet({ open, onClose }: { open: boolean; onClose: () => v
       <ul className="space-y-1" aria-label="Your boards">
         {boards.map((b) => {
           const current = b.id === board?.id;
+          const on = objects.get(b.id) ?? NOTHING;
           return (
             <li key={b.id}>
               <button
@@ -50,14 +78,18 @@ export function BoardsSheet({ open, onClose }: { open: boolean; onClose: () => v
                   if (!current) switchBoard(b.id);
                   onClose();
                 }}
-                className={`flex w-full min-h-11 items-center gap-2 rounded-lg px-3 text-left text-sm ${
+                className={`flex w-full items-center gap-3 rounded-lg p-2 text-left text-sm ${
                   current
                     ? "bg-accent/10 text-text"
                     : "text-sub hover:bg-surface-deep hover:text-text"
                 }`}
               >
-                <span className="min-w-0 flex-1 truncate">{b.name}</span>
-                {current && <Check className="w-4 h-4 text-accent" aria-hidden="true" />}
+                <TemplateThumbnail objects={on} className="h-[3.75rem] w-24 shrink-0" />
+                <span className="min-w-0 flex-1">
+                  <span className="line-clamp-2 break-words font-medium">{b.name}</span>
+                  <span className="mt-0.5 block text-xs text-sub">{howMuch(on.length)}</span>
+                </span>
+                {current && <Check className="w-4 h-4 shrink-0 text-accent" aria-hidden="true" />}
               </button>
             </li>
           );

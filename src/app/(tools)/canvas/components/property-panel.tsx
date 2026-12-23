@@ -47,8 +47,10 @@ import {
   planHasContent,
   planSections,
   type BarGroup,
+  type CardEdit,
   type PropertyBarMode,
 } from "./property-sections";
+import { AlignMenu, type AlignActions } from "./align-menu";
 import { useCanvasStore } from "../use-canvas-store";
 import { useStylePatch } from "../hooks/use-style-patch";
 
@@ -70,6 +72,8 @@ interface PropertyPanelProps {
   onOpenCardDetail?: (cardId: string) => void;
   /** A plain kanban column's "+ Add card" (its Edit columns has one per column, for the keyboard). */
   onAddKanbanCard?: (kanbanId: string, col: number) => void;
+  /** Cards' assignee, due date, points and column (lib/card-edit). */
+  cardEdit?: CardEdit;
   /** The board's own handlers for the selection (Cmd+D, Delete, Cmd+L …):
    * a sticky's ⋯ menu and Unlock use them, and coarse pointers get Delete
    * as a 44 px button (a phone has no keyboard). In a read-only view, ⋯
@@ -89,13 +93,18 @@ interface PropertyPanelProps {
    * then. The touch menus have it too; this is the mouse's and the
    * keyboard's way, and a tablet's with a pen. */
   onReconnect?: (end: "from" | "to") => void;
+  /** Align, space out and tidy up, for two objects or more (align-menu);
+   * an editor's. */
+  align?: AlignActions;
   /** Primary pointer is touch: the bar's touch-size buttons make it
    * taller, so it sits higher above the selection (see anchorScreenY). */
   isCoarse?: boolean;
-  /** How far the stage's chrome (board toolbar, tag row, tool rail) reaches
+  /** How far the stage's chrome (top bars, tag row, tool rail) reaches
    * into the board: the bar keeps out of it, as the chrome paints over the
    * board (useStageChromeInsets). */
   chromeInsets?: ChromeInsets;
+  /** What the bar goes higher to clear, board rects: the topics over a selected one. */
+  avoid?: readonly Rect[];
   /** Shown on a compact board too: a viewer's or a commenter's, who get no
    * selection bar or Style peek there, and whose ways to a card's details
    * and the random sticky pick are on this bar. An editor's is hidden
@@ -185,21 +194,27 @@ export function useElementWidth(): [(el: HTMLElement | null) => void, number] {
 
 /**
  * Project a world rect to the screen-anchor point for the panel. It keeps
- * 8 px under the stage's top chrome (`topInset`: the board toolbar and the
- * tag row reach that far into the board, and paint over it).
+ * 8 px under the stage's top chrome (`topInset`: the top bars and the
+ * tag row reach that far into the board, and paint over it). Over the
+ * selection, it goes up past any of `avoid` in its way, when there's room.
  */
 export function anchorScreenY(
   bbox: Rect,
   camera: Camera,
   viewportHeight: number,
   coarse = false,
-  topInset = 0
+  topInset = 0,
+  avoid: readonly Rect[] = []
 ): { top: number; below: boolean } {
   const floor = topInset + BAR_EDGE_MARGIN;
   const top = (bbox.y - camera.y) * camera.zoom;
   // Panel height + margin. If above-the-bbox doesn't fit, render below
   // instead.
   const above = top - (coarse ? BAR_SPACE_COARSE : BAR_SPACE_FINE);
+  if (avoid.length > 0) {
+    const clear = clearOf(above, avoid, camera, coarse);
+    if (clear !== null && clear >= floor) return { top: clear, below: false };
+  }
   if (above >= floor) return { top: above, below: false };
   const below = top + bbox.h * camera.zoom + (coarse ? BAR_BELOW_GAP_COARSE : BAR_BELOW_GAP_FINE);
   const belowSpace = coarse ? BAR_BELOW_COARSE : BAR_BELOW_FINE;
@@ -208,18 +223,48 @@ export function anchorScreenY(
   return { top: floor, below: false };
 }
 
+/** How far the bar goes up from its place to clear what it would cover, px. */
+const CLEAR_REACH = 260;
+
+/**
+ * The bar's top, from `above` up to the first place where it covers none
+ * of `avoid` (board rects, those it could cover across), or null when
+ * that's further than CLEAR_REACH.
+ */
+function clearOf(
+  above: number,
+  avoid: readonly Rect[],
+  camera: Camera,
+  coarse: boolean
+): number | null {
+  const height = coarse ? BAR_H_COARSE : BAR_H_FINE;
+  const spans = avoid
+    .map((r) => {
+      const top = (r.y - camera.y) * camera.zoom;
+      return { top, bottom: top + r.h * camera.zoom };
+    })
+    .sort((a, b) => b.bottom - a.bottom);
+  let at = above;
+  for (const s of spans) {
+    if (s.bottom <= at || s.top >= at + height) continue;
+    at = s.top - HANDLE_GAP - height;
+  }
+  return above - at <= CLEAR_REACH ? at : null;
+}
+
 /**
  * The band the bar takes, px from the board's top (where anchorScreenY
- * puts it, and its height): the align bar keeps out of it.
+ * puts it, and its height): the board's edge dots keep out of it.
  */
 export function propertyBarSpan(
   bbox: Rect,
   camera: Camera,
   viewportHeight: number,
   coarse = false,
-  topInset = 0
+  topInset = 0,
+  avoid: readonly Rect[] = []
 ): { top: number; bottom: number } {
-  const { top } = anchorScreenY(bbox, camera, viewportHeight, coarse, topInset);
+  const { top } = anchorScreenY(bbox, camera, viewportHeight, coarse, topInset, avoid);
   return { top, bottom: top + (coarse ? BAR_H_COARSE : BAR_H_FINE) };
 }
 
@@ -232,14 +277,17 @@ function PropertyPanelImpl({
   onPatch,
   onOpenCardDetail,
   onAddKanbanCard,
+  cardEdit,
   objectActions,
   mode = "edit",
   lockedIds,
   liveIds,
   onPickRandomSticky,
   onReconnect,
+  align,
   isCoarse = false,
   chromeInsets = NO_CHROME_INSETS,
+  avoid,
   keepOnCompact = false,
 }: PropertyPanelProps) {
   const [barRef, barWidth] = useElementWidth();
@@ -252,6 +300,7 @@ function PropertyPanelImpl({
     liveIds,
     onOpenCardDetail,
     onAddKanbanCard,
+    cardEdit,
   });
   // A sticky's ⋯ is in its strip; any other bar ends with one (not for a
   // selection that's all locked: its Unlock stands in), and with Delete as
@@ -265,7 +314,17 @@ function PropertyPanelImpl({
   // nothing, which a finger (with no right-click) reaches only here.
   const viewActions = mode === "readOnly" ? objectActions : undefined;
   const sectionsShown = planHasContent(plan);
-  if (!sectionsShown && !onReconnect && !onPickRandomSticky && !touchActions && !viewActions) {
+  // A connector follows its ends, so it is nothing to line up.
+  const alignable = align ? selection.filter((o) => o.type !== "connector").length : 0;
+  const aligns = alignable >= 2 && !plan.allLocked;
+  if (
+    !sectionsShown &&
+    !aligns &&
+    !onReconnect &&
+    !onPickRandomSticky &&
+    !touchActions &&
+    !viewActions
+  ) {
     return null;
   }
 
@@ -285,9 +344,14 @@ function PropertyPanelImpl({
     camera,
     viewportHeight,
     isCoarse,
-    chromeInsets.top
+    chromeInsets.top,
+    avoid
   );
 
+  const leadGroups: BarGroup[] = [];
+  if (align && aligns) {
+    leadGroups.push({ id: "align", node: <AlignMenu {...align} canDistribute={alignable >= 3} /> });
+  }
   // The bar's own groups, before a sticky's ⋯.
   const extraGroups: BarGroup[] = [];
   if (onReconnect) {
@@ -375,10 +439,12 @@ function PropertyPanelImpl({
         onPatch={patchAndRemember}
         onOpenCardDetail={onOpenCardDetail}
         onAddKanbanCard={onAddKanbanCard}
+        cardEdit={cardEdit}
         mode={mode}
         lockedIds={lockedIds}
         liveIds={liveIds}
         actions={mode === "edit" ? objectActions : undefined}
+        leadGroups={leadGroups}
         extraGroups={extraGroups}
       />
     </BarFrame>

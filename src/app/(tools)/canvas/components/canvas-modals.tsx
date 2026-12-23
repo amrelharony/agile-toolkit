@@ -12,6 +12,7 @@ import type { ActionItem } from "./ai-selection-actions";
 import type { MindMapTreeNode } from "./ai-mind-map-section";
 import type { BoardInsight } from "@/lib/analytics/board-insights";
 import { MiniMap } from "./mini-map";
+import type { ToolPromptConfig } from "@/lib/ai-prompts/types";
 import { AIInsightsPanel } from "./ai-insights-panel";
 import { CommentDrawer } from "./comment-drawer";
 import { CardDetailModal } from "./card-detail-modal";
@@ -19,12 +20,8 @@ import { BoardSurface } from "./board-portal-host";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { sayBoardNote } from "../lib/board-note";
 import { isSprintBoard, liveContainerOf, liveLockNote } from "../lib/live-boards";
-import { writeLiveCardEdit } from "../lib/live-card-writer";
+import { columnChoices, patchCards } from "../lib/card-edit";
 import type { CanvasUndoEffect } from "../use-undo-stack";
-import { SPRINT_COLUMNS } from "../../kanban/sprint-view";
-
-/** A Sprint board card's statuses: its board's columns, each written as its story status. */
-const SPRINT_STATUS_CHOICES = SPRINT_COLUMNS.map((c) => ({ value: c.status, label: c.label }));
 
 /**
  * Side-panel + modal cluster: MiniMap, AI Insights drawer, Comment
@@ -60,6 +57,8 @@ export function CanvasModals(props: {
   showAIPanel: boolean;
   /** Move focus into the AI panel as it opens (false when it opens by itself). */
   aiAutoFocus?: boolean;
+  /** The board's AI prompts, for the panel's foot. */
+  aiPrompts?: ToolPromptConfig;
   clusters: readonly ClusterResult[];
   insights: readonly BoardInsight[];
   setSelection: (ids: string[]) => void;
@@ -93,6 +92,7 @@ export function CanvasModals(props: {
     selection,
     showAIPanel,
     aiAutoFocus,
+    aiPrompts,
     clusters,
     insights,
     setSelection,
@@ -142,6 +142,7 @@ export function CanvasModals(props: {
 
       {showAIPanel && (
         <AIInsightsPanel
+          prompts={aiPrompts}
           boardId={boardId}
           selection={selection}
           clusters={clusters}
@@ -160,6 +161,8 @@ export function CanvasModals(props: {
 
       {activeCommentThread && (
         <CommentDrawer
+          // A thread's own drawer: its draft, and a new one's focus.
+          key={activeCommentThread.id}
           thread={activeCommentThread}
           onClose={() => setActiveCommentThreadId(null)}
         />
@@ -185,27 +188,23 @@ export function CanvasModals(props: {
                 card={card}
                 // A Sprint board card's title, points, assignee and status
                 // are its story's: they're saved there, the rest on the card,
-                // and Cmd+Z takes both back in one step.
-                onPatch={(id, patch) => {
-                  if (!sprintCard) {
-                    onPatchStyles([{ id, patch }]);
-                    return;
-                  }
-                  const edit = writeLiveCardEdit(card, patch as Partial<WhiteboardCard>);
-                  const own = edit.patch as Partial<WhiteboardObject>;
-                  if (Object.keys(own).length === 0) return;
-                  if (edit.effect) onPatchStyles([{ id, patch: own }], edit.effect);
-                  else onPatchStyles([{ id, patch: own }]);
-                }}
+                // and Cmd+Z takes both back in one step (lib/card-edit).
+                onPatch={(_id, patch) =>
+                  patchCards([card], patch as Partial<WhiteboardCard>, {
+                    objects,
+                    objectsById,
+                    onPatch: onPatchStyles,
+                  })
+                }
                 onClose={() => setCardDetailId(null)}
                 linkNote={
                   sprintCard
                     ? "This card shows a story in the sprint: its title, points, assignee and status are saved to the story."
                     : undefined
                 }
-                // Only the board's columns: a status outside them (backlog, a
+                // Only its kanban's columns: a status outside them (backlog, a
                 // custom one, none) has no column to show the card in.
-                statusChoices={sprintCard ? SPRINT_STATUS_CHOICES : undefined}
+                statusChoices={columnChoices(card, objects, objectsById) ?? undefined}
               />
             </BoardSurface>
           );

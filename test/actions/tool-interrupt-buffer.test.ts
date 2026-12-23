@@ -101,11 +101,14 @@ describe("the buffer and the interrupts", () => {
       emergencyProcedure: { id: string }[] | null;
       interrupts: InterruptItem[];
       history: { sprintId: string }[];
+      record: unknown;
     }>("tool.interrupt_buffer.list_state");
     expect(state.status).toMatchObject({ usedPoints: 8, state: "over" });
     expect(state.emergencyProcedure?.[0].id).toBe("stop");
     expect(state.interrupts).toHaveLength(2);
     expect(state.history.map((h) => h.sprintId)).toEqual(["s1"]);
+    // A running sprint is not a record yet.
+    expect(state.record).toBeNull();
   });
 
   it("resolves and reopens an interrupt, which still counts", async () => {

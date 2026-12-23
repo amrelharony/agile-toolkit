@@ -11,6 +11,9 @@ export const TOUCH_TIPS_SEEN_KEY = "agile-toolkit:canvas-touch-tips-seen";
 /** How long the tips stay up, once on screen, unless dismissed first. */
 export const TOUCH_TIPS_MS = 15_000;
 
+/** They go at the next press on the board, once up this long: read, and in the way. */
+export const TOUCH_TIPS_READ_MS = 2_500;
+
 /** Share of the card that must be on screen before it counts as seen. */
 const SEEN_RATIO = 0.5;
 
@@ -24,30 +27,27 @@ export type TouchTipsDock = "tools" | "comment" | null;
  * The gestures the board really answers to on a touch screen (the touch
  * model: use-canvas-touch-gestures and the pointer machine). Everyone
  * gets the board's long-press menu; viewers edit nothing, so their copy
- * leaves the double-tap out. On a compact board the tips stand over the
- * thumb dock, and say first what's in it.
+ * leaves the double-tap out. A phone's editor gets the three that aren't
+ * plain to see there; a commenter's say first what's in their dock.
  */
 export function touchTipsCopy(readOnly: boolean, dock: TouchTipsDock = null): string {
+  // A phone's editor: what a finger does there that isn't plain to see.
+  if (dock === "tools") {
+    return "Drag to move around. Tap a note to select it, hold it to pick it up. A two-finger tap undoes.";
+  }
   const tips = ["Drag to pan", "Pinch to zoom", "Long-press for more"];
-  if (!readOnly) tips.push("Double-tap an item to edit");
-  if (dock === "tools") tips.unshift("Tools are in the dock below");
+  if (!readOnly) tips.push("Double-tap an item to edit", "Two-finger tap to undo");
   if (dock === "comment") tips.unshift("Comment is in the dock below");
   return tips.join(" · ");
 }
 
 /**
- * On a compact board: right over its bottom row (the dock, the utility
- * pill and the status slot, whose room the stage publishes as
- * --board-chrome-bottom), pointing to the dock. There is no tool rail
- * there, and the top bar has the top. As wide as the row (its box,
- * --board-row-left / -right), not the board: a one-line row (a commenter's
- * or a viewer's) is lower than Amr's figure, and a card across the board
- * would reach into his corner, its Dismiss button under him. Above a
- * page's note at the bottom too (the guest board's local-only alert,
- * --board-bottom-note).
+ * On a compact board: right under its top bar, across the board. Its
+ * bottom has the dock, and over that the colours, the board's notes, the
+ * frame pager and the zoom, each as it's needed; nothing else comes up
+ * there at the top.
  */
-export const TOUCH_TIPS_COMPACT =
-  "compact-board:!top-auto compact-board:!bottom-[calc(var(--board-chrome-bottom,0px)+var(--board-bottom-note,0px)+0.5rem)] compact-board:!left-[var(--board-row-left,0.5rem)] compact-board:!right-[var(--board-row-right,0.5rem)]";
+export const TOUCH_TIPS_COMPACT = "compact-board:!top-[4.25rem] compact-board:!inset-x-2";
 
 function rememberSeen() {
   try {
@@ -135,17 +135,32 @@ export function CanvasTouchTips({
     return () => window.clearTimeout(timer);
   }, [open, onScreen, paused]);
 
+  // The next press on the board, once they've been up a moment, puts them
+  // away: they never stand over what a finger is working on.
+  useEffect(() => {
+    const board = cardRef.current?.closest("[data-canvas-board]");
+    if (!open || !onScreen || paused || !board) return;
+    const since = performance.now();
+    const onPress = (e: Event) => {
+      if (performance.now() - since < TOUCH_TIPS_READ_MS) return;
+      if (e.target instanceof Node && cardRef.current?.contains(e.target)) return;
+      setOpen(false);
+    };
+    board.addEventListener("pointerdown", onPress, true);
+    return () => board.removeEventListener("pointerdown", onPress, true);
+  }, [open, onScreen, paused]);
+
   if (!open || paused) return null;
   return (
     <div
       role="note"
       aria-label="Touch tips"
       data-canvas-export-ignore="true"
-      // 7.5rem starts below the board toolbar and the tag filter row
+      // 7.5rem starts below the top bars and the tag filter row
       // (shown on tagged boards), so neither covers the card or its
       // dismiss button. On touch that row starts at 68-72 px and is up
       // to 46 px tall (its 44 px clear-filter button), so it ends by
-      // 118 px. A compact board has them over its dock (TOUCH_TIPS_COMPACT).
+      // 118 px. A compact board has them right under its bar (TOUCH_TIPS_COMPACT).
       className={`pointer-events-none absolute top-[7.5rem] left-3 right-3 ${BOARD_Z.touchTips} flex justify-center ${TOUCH_TIPS_COMPACT}`}
     >
       <div

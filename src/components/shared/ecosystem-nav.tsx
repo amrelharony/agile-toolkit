@@ -2,8 +2,9 @@
 
 import { useState, useEffect, useRef } from "react";
 import { ChevronDown } from "lucide-react";
+import { COMMUNITY_URL, SITE_OWNER } from "@/lib/site/owner";
 
-type AppId = "main" | "agile" | "books";
+type AppId = "main" | "agile" | "books" | "community";
 
 interface EcosystemNavProps {
   currentApp: AppId;
@@ -14,7 +15,7 @@ const apps: { id: AppId; label: string; shortLabel: string; href: string }[] = [
     id: "main",
     label: "amrelharony.com",
     shortLabel: "Main",
-    href: "https://amrelharony.com",
+    href: SITE_OWNER.url,
   },
   {
     id: "agile",
@@ -27,6 +28,12 @@ const apps: { id: AppId; label: string; shortLabel: string; href: string }[] = [
     label: "books.",
     shortLabel: "Books",
     href: "https://bilingualexecutive.amrelharony.com",
+  },
+  {
+    id: "community",
+    label: "Fintech Bilinguals",
+    shortLabel: "Community",
+    href: COMMUNITY_URL,
   },
 ];
 
@@ -70,12 +77,12 @@ export function EcosystemNav({ currentApp }: EcosystemNavProps) {
       <div className="flex items-center gap-4 px-4 w-full max-w-[1200px]">
         {/* AE Logo */}
         <a
-          href="https://amrelharony.com"
+          href={SITE_OWNER.url}
           className="
             hover:opacity-80 transition-opacity duration-fast
             flex-shrink-0
           "
-          aria-label="Amr El Harony — Main site"
+          aria-label={`${SITE_OWNER.name} — Main site`}
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/ae.svg" alt="AE" width={22} height={22} className="rounded" />
@@ -145,7 +152,7 @@ export function EcosystemNav({ currentApp }: EcosystemNavProps) {
               id="ecosystem-nav-mobile"
               className="
                 absolute top-full right-0 mt-1
-                py-1 rounded-lg min-w-[140px]
+                py-1 rounded-lg min-w-[190px]
                 bg-bg2
                 border border-border
                 shadow-lg

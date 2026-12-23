@@ -503,6 +503,11 @@ export function shortcutLabel(combo: string, mac: boolean = isMac): string {
     .join("+");
 }
 
+/** The Mod key's name where the board runs, for a gesture ("Ctrl+click"): ⌘ on a Mac. */
+export function modKeyName(mac: boolean = isMac): string {
+  return mac ? "⌘" : "Ctrl";
+}
+
 /** The Alt key's name where the board runs: ⌥ on a Mac. */
 export function altKeyName(mac: boolean = isMac): string {
   return mac ? "⌥" : "Alt";

@@ -29,11 +29,12 @@ describe("incident-commander mttrHours", () => {
     id: "i1",
     title: "DB outage",
     severity: "sev1",
+    status: "resolved",
     openedAt: "2026-01-01T00:00:00.000Z",
   } as unknown as Incident;
 
   it("returns null when unresolved", () => {
-    expect(mttrHours({ ...base, resolvedAt: undefined } as Incident)).toBeNull();
+    expect(mttrHours({ ...base, status: "mitigated" } as Incident)).toBeNull();
   });
 
   it("computes elapsed hours for a resolved incident", () => {

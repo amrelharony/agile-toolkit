@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef } from "react";
-import { Ellipsis, GitBranchPlus, Palette, Pencil, type LucideIcon } from "lucide-react";
+import { Crop, Ellipsis, GitBranchPlus, Palette, Pencil, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { useDotVoting } from "@/lib/whiteboard/dot-vote-store";
@@ -11,12 +11,13 @@ import {
   keepBoardFocus,
   rovingToolbarKeyDown,
 } from "@/lib/whiteboard/keyboard";
+import { takesCrop } from "@/lib/whiteboard/image-crop";
 import { useCanvasStore } from "../use-canvas-store";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { useOpenCanvasActions } from "../hooks/use-canvas-shortcuts";
 import {
   NO_SELECTION_ACTIONS,
-  frameMenuOptions,
+  selectionMenuOptions,
   useSelectionActions,
 } from "../hooks/use-selection-actions";
 import { useBottomBarFocus } from "../hooks/use-bottom-bar-focus";
@@ -24,7 +25,14 @@ import { useIsFacilitator } from "../hooks/use-board-session";
 import { isInlineEditable } from "../hooks/use-contextual-shortcuts";
 import { DOCK_SLOT_REM, dockWidthRem } from "../lib/thumb-dock-layout";
 import { isUserLocked } from "../lib/locked-background";
-import { BOTTOM_BAR, DOCK_SLOT_CLASSES as S, ThumbDock } from "./thumb-dock";
+import { SelectionStrip } from "./tool-strip";
+import {
+  BOTTOM_BAR,
+  BOTTOM_BAR_WIDE,
+  BarStack,
+  DOCK_SLOT_CLASSES as S,
+  ThumbDock,
+} from "./thumb-dock";
 
 /** One of the bar's slots. */
 export type SelectionBarSlot = "style" | "edit" | "duplicate" | "addChild" | "more" | "delete";
@@ -43,6 +51,16 @@ export function selectionBarSlots(objects: readonly WhiteboardObject[]): Selecti
 /** Whether Edit can open `objects`' inline editor: one unlocked object with text. */
 export function canEditSelection(objects: readonly WhiteboardObject[]): boolean {
   return objects.length === 1 && isInlineEditable(objects[0]) && !objects[0].locked;
+}
+
+/** What the Edit slot does to `objects`: opens the text, or a picture's crop, which it's named for. */
+function editSlot(objects: readonly WhiteboardObject[]) {
+  if (objects.length === 1 && objects[0].type === "image") {
+    const on = takesCrop(objects[0]);
+    return { label: "Crop", icon: Crop, on, title: on ? "Crop the picture" : "Unlock to crop" };
+  }
+  const on = canEditSelection(objects);
+  return { label: "Edit", icon: Pencil, on, title: on ? "Edit text" : "Nothing to edit here" };
 }
 
 /**
@@ -69,8 +87,8 @@ export const SELECTION_SHOW_FROM = {
 /**
  * When each slot that can go shows: from the row's width (it is the
  * container, as for the dock), SELECTION_SHOW_FROM written out so the
- * content scan sees the classes. Duplicate or Add child goes first (a
- * 375 px phone beside Amr keeps four slots), then Edit; both are a tap
+ * content scan sees the classes. Duplicate or Add child goes first (at a
+ * large text size), then Edit; both are a tap
  * away still (a double tap edits; More has Duplicate and Add child).
  * Style, More and Delete always show.
  */
@@ -129,17 +147,24 @@ export function useSelectionBarShown(): boolean {
  * now: the selection bar while an editor has something selected, else the
  * thumb dock (a commenter's Pan and Comment); a viewer has neither.
  */
-export function BottomRowBar({ role }: { role: "editor" | "commenter" | "viewer" }) {
+export function BottomRowBar({
+  role,
+  amr = false,
+}: {
+  role: "editor" | "commenter" | "viewer";
+  /** Amr is on the page: his head ends the dock. */
+  amr?: boolean;
+}) {
   const selecting = useSelectionBarShown();
   if (role === "viewer") return null;
   if (role === "editor" && selecting) return <SelectionActionBar />;
-  return <ThumbDock commenter={role === "commenter"} />;
+  return <ThumbDock commenter={role === "commenter"} amr={amr} />;
 }
 
 /**
  * A compact board's selection bar: in the thumb dock's place on the
- * bottom row (BoardBottomRow) while something is selected, clear of Amr
- * as the dock is, and a roving toolbar of 44 px named slots as the dock
+ * bottom row (BoardBottomRow) while something is selected, as wide as the
+ * dock is, and a roving toolbar of 44 px named slots as the dock
  * is. Style opens the selection's style peek (StyleSheet), More the rest
  * of what can be done to it (MoreSheet); Edit, Duplicate, Add child and
  * Delete run the board's own handlers, the ones their keys run. The status
@@ -154,7 +179,7 @@ export function SelectionActionBar() {
   const ref = useRef<HTMLDivElement>(null);
   useBottomBarFocus(ref);
   const allLocked = objects.length > 0 && objects.every((o) => o.locked);
-  const frameOptions = frameMenuOptions(objects);
+  const frameOptions = selectionMenuOptions(objects);
   const actions = useSelectionActions(edit ?? NO_SELECTION_ACTIONS, { allLocked, ...frameOptions });
   // Delete passes by what its user locked (lib/locked-background): with
   // only that selected it would do nothing, so it's off, and says why. A
@@ -175,7 +200,7 @@ export function SelectionActionBar() {
     : SELECTION_SLOT_SHOW.middleNoEdit;
   const toggle = (id: "style" | "more") => (sheet === id ? closeSheet(id) : openSheet(id));
 
-  return (
+  const bar = (
     <div
       ref={ref}
       role="toolbar"
@@ -188,7 +213,7 @@ export function SelectionActionBar() {
       // Fits keep above it (board-safe-rect); the toasts go over it.
       data-board-chrome="bottom"
       data-canvas-export-ignore="true"
-      className={BOTTOM_BAR}
+      className={cn(BOTTOM_BAR, BOTTOM_BAR_WIDE)}
     >
       {slots.map((slot) => {
         switch (slot) {
@@ -202,20 +227,22 @@ export function SelectionActionBar() {
                 onClick={() => toggle("style")}
               />
             );
-          case "edit":
+          case "edit": {
+            const editing = editSlot(objects);
             return (
               <Slot
                 key={slot}
-                label="Edit"
-                icon={Pencil}
+                label={editing.label}
+                icon={editing.icon}
                 className={SELECTION_SLOT_SHOW.edit}
-                disabled={!canEditSelection(objects)}
-                title={canEditSelection(objects) ? "Edit text" : "Nothing to edit here"}
+                disabled={!editing.on}
+                title={editing.title}
                 onClick={() => {
                   if (one) edit.editObject(one.id);
                 }}
               />
             );
+          }
           case "duplicate":
             return (
               <Slot
@@ -275,6 +302,12 @@ export function SelectionActionBar() {
         }
       })}
     </div>
+  );
+  return (
+    <BarStack>
+      <SelectionStrip objects={objects} />
+      {bar}
+    </BarStack>
   );
 }
 

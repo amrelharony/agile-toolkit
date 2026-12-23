@@ -106,5 +106,11 @@ describe("the home page's comic card", () => {
     };
     render(await Home());
     expect(card()).toHaveAccessibleName("Agile at Work");
+    const site = document.querySelector('script[type="application/ld+json"]')!;
+    expect(JSON.parse(site.textContent!)).toMatchObject({
+      "@type": "WebSite",
+      url: "https://agile.amrelharony.com/",
+      author: { "@id": "https://amrelharony.com/#person", name: "Amr Elharony" },
+    });
   });
 });

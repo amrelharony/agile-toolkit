@@ -19,6 +19,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { openMenu } from "./board-bars-harness";
 import { pointerAt, stubBoardLayout } from "./touch-harness";
 import { stickyFixture } from "./object-fixtures";
 
@@ -39,7 +40,7 @@ vi.mock("@/lib/history/use-history-logger", () => ({
 }));
 
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
-import { ToolbarTop } from "@/app/(tools)/canvas/components/toolbar-top";
+import { ViewMenu } from "@/app/(tools)/canvas/components/view-menu";
 import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-host";
 import { AUTHOR_HOVER_MS } from "@/app/(tools)/canvas/components/author-tag";
 import {
@@ -308,13 +309,10 @@ describe("with a mouse (1440 x 900)", () => {
     expect(said()).toHaveTextContent(/, by Sam, selected$/);
   });
 
-  it("the owner's Board menu has Show who wrote stickies; a guest's board none", () => {
+  it("the owner's View menu has Show who wrote stickies; a guest's none", () => {
     openBoardSession({ boardId: BOARD, selfId: "me", anchorOwnerId: "me" });
-    render(<ToolbarTop />);
-    fireEvent.pointerDown(screen.getByRole("button", { name: "Board" }), {
-      button: 0,
-      pointerType: "mouse",
-    });
+    render(<ViewMenu editor />);
+    openMenu("View");
     const item = screen.getByRole("menuitemcheckbox", { name: "Show who wrote stickies" });
     expect(item).toHaveAttribute("aria-checked", "true");
     act(() => {
@@ -326,11 +324,8 @@ describe("with a mouse (1440 x 900)", () => {
 
     openBoardSession({ boardId: BOARD, selfId: "gus", anchorOwnerId: "me" });
     receiveBoardSession(defaultSession(BOARD, "me"), "me");
-    render(<ToolbarTop />);
-    fireEvent.pointerDown(screen.getByRole("button", { name: "Board" }), {
-      button: 0,
-      pointerType: "mouse",
-    });
+    render(<ViewMenu editor />);
+    openMenu("View");
     expect(screen.queryByRole("menuitemcheckbox", { name: "Show who wrote stickies" })).toBeNull();
   });
 });
@@ -361,11 +356,12 @@ describe("on a phone (375 x 812)", () => {
     expect(slot().firstElementChild).toHaveTextContent(/^1 selected · by you$/);
   });
 
-  it("says only the count where the board hides authors", () => {
+  it("says nothing of one note where the board hides authors", () => {
     renderBoard();
     act(() => void setShowAuthors(false));
     act(() => useCanvasStore.getState().setSelection(["sam-note"]));
-    expect(slot().firstElementChild).toHaveTextContent(/^1 selected$/);
+    // Its selection bar says it's selected.
+    expect(screen.queryByTestId("board-status-slot")).toBeNull();
   });
 });
 

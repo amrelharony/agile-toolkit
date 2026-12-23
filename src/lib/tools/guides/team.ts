@@ -48,7 +48,7 @@ export const GUIDES: ToolGuide[] = [
       "Under How the team checks in, pick By name or Anonymous. Anonymous records only team pulses: how many picked each face on a day, never who.",
       "By name: under Check-ins by name, each person (or you, for them) picks a face; a note typed first is saved with it. To fill in a missed day, change Check-ins for or click the day in the heatmap.",
       "For a pulse, in either mode: under Anonymous pulse, set Pulse for and press Run a live round, give your name, tick the consent, then share the link with Copy link or Show QR code. Everyone picks a face on their phone; press Reveal results once 3 have answered, then Save round. Or collect paper slips (never a show of hands, so nobody's face is seen), press Enter counts (where live rounds aren't available, the count boxes show on their own), type how many picked each face, then Show totals and Save round.",
-      "Read the 14-day average (from 3 check-ins, pulse answers included) and the Trend (from 6 days with check-ins). Daily team average charts it; its Advanced analysis adds shifts and the weekly trend.",
+      "Read the 14-day average (from 3 check-ins, pulse answers included) and the Trend (from 6 days with check-ins). Daily team average charts it; its Advanced analysis adds shifts and a trend test.",
       "When the team averages 2.5 or less on 3 check-in days in a row, each with 3 or more check-ins, the Low mood callout offers Send to… → Retro topic (no names).",
     ],
     tips: [
@@ -247,7 +247,7 @@ export const GUIDES: ToolGuide[] = [
       "Log each answer: set the Date, leave Respondent blank to keep it anonymous, move the sliders, add Comments and click Submit response.",
       "Read the averages. Higher is better for flow and feedback; lower is better for cognitive load.",
       "Use the Score distribution chart to see whether a low average comes from a few people or the whole team.",
-      "Read the comments, pick the weakest area and agree one fix before the next round. Averages cover every response logged, so export after each round to compare.",
+      "Read the comments, pick the weakest area and agree one fix before the next round. The averages show the latest round and what changed since the one before; ten days without an answer end a round.",
     ],
     scales: [
       {

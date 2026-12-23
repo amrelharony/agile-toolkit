@@ -14,10 +14,9 @@ import { TOUCH_HIT_PX } from "./touch-hit";
  * A plain kanban's columns: which one a point or a card is in, where its
  * "+ Add card" puts the next card, and its columns renamed, added and
  * taken away. A card is in a column by its `status` (the column's key)
- * and its `frameId` (the kanban's id); cards sit where people put them,
- * since a plain kanban lays nothing out. A Sprint board's columns are its
- * sprint's (lib/live-boards): it keeps its own flow, and none of this
- * changes it.
+ * and its `frameId` (the kanban's id), and stacked there when someone
+ * moves it (lib/kanban-layout). A Sprint board's columns are its sprint's
+ * (lib/live-boards): it keeps its own flow, and none of this changes it.
  */
 
 /** The band of column names along a kanban's top, world px: a double-click there renames that column. */
@@ -243,7 +242,7 @@ export function columnItems(
 }
 
 /** Whether `o` is in kanban `k`: in its box by its centre, or a card it holds by frameId. */
-function inKanban(k: WhiteboardKanbanFrame, o: WhiteboardObject): boolean {
+export function inKanban(k: WhiteboardKanbanFrame, o: WhiteboardObject): boolean {
   if (o.id === k.id || !sitsInColumns(o)) return false;
   if (o.type === "card" && o.frameId === k.id) return true;
   const c = centreOf(o);
@@ -293,12 +292,14 @@ export function removeColumnEntries(
   if (moved.some((o) => o.locked)) return null;
   const colW = columnWidth(k);
   const labels = labelsOf(k);
+  const limits = Object.entries(k.limits ?? {}).filter(([key]) => key !== k.columns[i]);
   const entries: { id: string; patch: Partial<WhiteboardObject> }[] = [
     {
       id: k.id,
       patch: {
         columns: k.columns.filter((_, j) => j !== i),
         columnLabels: labels.filter((_, j) => j !== i),
+        ...(k.limits ? { limits: Object.fromEntries(limits) } : {}),
         w: k.w - colW,
       } as Partial<WhiteboardObject>,
     },

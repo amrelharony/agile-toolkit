@@ -58,39 +58,39 @@ export interface GestureStep {
 const liveObjects = () => useWorkspaceStore.getState().whiteboardObjects ?? [];
 
 /**
- * What a drag, resize or rotate changes: place, size, rotation, and a
- * freehand stroke's points, and the z a dragged frame takes under what it
- * carries. Connectors have none of their own to put back; they follow the
- * objects they join.
+ * What a drag, resize or rotate changes: place, size, rotation, and the z
+ * a dragged frame takes under what it carries; and, by type, a freehand
+ * stroke's points, what a line's ends are stuck to and a connector's bend
+ * (the rest of a connector follows the objects it joins).
  */
+const GEOMETRY = ["x", "y", "w", "h", "z", "rotation"] as const;
+const STUCK_FIELDS = ["fromId", "fromAt", "toId", "toAt"] as const;
+const OWN_GEOMETRY: Partial<Record<WhiteboardObject["type"], readonly string[]>> = {
+  freehand: ["points"],
+  connector: ["bend"],
+  line: STUCK_FIELDS,
+  arrow: STUCK_FIELDS,
+};
+const geometryKeys = (o: WhiteboardObject): readonly string[] => [
+  ...GEOMETRY,
+  ...(OWN_GEOMETRY[o.type] ?? []),
+];
+
+type Fields = Record<string, unknown>;
+
 function sameGeometry(a: WhiteboardObject, b: WhiteboardObject): boolean {
-  return (
-    a.x === b.x &&
-    a.y === b.y &&
-    a.w === b.w &&
-    a.h === b.h &&
-    a.z === b.z &&
-    a.rotation === b.rotation &&
-    (a.type !== "freehand" || b.type !== "freehand" || a.points === b.points)
-  );
+  return geometryKeys(b).every((k) => (a as unknown as Fields)[k] === (b as unknown as Fields)[k]);
 }
 
 /** `now` with `was`'s geometry, as a new version so peers take it too. */
 function withGeometryOf(now: WhiteboardObject, was: WhiteboardObject, at: string) {
-  const next = {
-    ...now,
-    x: was.x,
-    y: was.y,
-    w: was.w,
-    h: was.h,
-    z: was.z,
-    rotation: was.rotation,
-    version: now.version + 1,
-    updatedAt: at,
-  } as WhiteboardObject;
-  if (was.rotation === undefined) delete next.rotation;
-  if (next.type === "freehand" && was.type === "freehand") next.points = was.points;
-  return next;
+  const next: Fields = { ...now, version: now.version + 1, updatedAt: at };
+  for (const k of geometryKeys(was)) {
+    const v = (was as unknown as Fields)[k];
+    if (v === undefined) delete next[k];
+    else next[k] = v;
+  }
+  return next as unknown as WhiteboardObject;
 }
 
 export function createGestureStep(options: {

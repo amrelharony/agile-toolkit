@@ -4,9 +4,8 @@
  * him: startled if he was dozing, standing up if he was sitting. Late at night
  * (23:00–05:00) he tires sooner, and sooner still when the phone has been laid flat
  * and left alone (`hurry`); on the first visit of a morning he stretches.
- * On desktop, idle for half a minute or so, he may take a short stroll along the
- * bottom of the screen; anywhere, he may pass the time with a scene of the day
- * or a game first (`play`, engine/interactions/context.ts).
+ * After half a minute at a desktop he can tap his heel in place. Anywhere,
+ * he may pass the time with a scene of the day or a game first.
  *
  * The ladder pauses while the panel is open, a chat turn runs or he's carried,
  * and while the tab is hidden. Pure apart from the clock, which is injected.
@@ -118,7 +117,7 @@ export function createIdleLadder(hooks: IdleHooks): IdleLadder {
     }
     if (rest === "awake" && !strolled && idle > strollAt && idle < YAWN_MS * f) {
       strolled = true;
-      if (hooks.canStroll() && hooks.allow("stroll", 3 * 60_000)) hooks.act("stroll");
+      if (hooks.canStroll() && hooks.allow("stroll", 3 * 60_000)) hooks.act("heelTapLeft");
     }
     if (rest === "awake" && !yawned && idle > YAWN_MS * f) {
       yawned = true;
