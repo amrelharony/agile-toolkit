@@ -111,9 +111,13 @@ export function ObjectMenuGroupRows({
   }
   const rows = group.ids.map((id) => <ObjectMenuRow key={id} action={items[id]} />);
   if (!group.submenu) return <>{rows}</>;
-  const Icon = group.submenu.icon;
+  const { icon: Icon, onOpen } = group.submenu;
   return (
-    <DropdownMenuSub>
+    <DropdownMenuSub
+      onOpenChange={(open) => {
+        if (open) onOpen?.();
+      }}
+    >
       <DropdownMenuSubTrigger className={OBJECT_MENU_ITEM}>
         <Icon aria-hidden="true" />
         {group.submenu.label}

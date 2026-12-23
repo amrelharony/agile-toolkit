@@ -41,6 +41,7 @@ import { ariaKeyShortcuts, shortcutLabel } from "@/lib/whiteboard/keyboard";
 import type { Vec2 } from "@/lib/geometry/bbox";
 import { takesPin } from "@/lib/whiteboard/comment-pin";
 import { takesCrop } from "@/lib/whiteboard/image-crop";
+import { preloadImageExport } from "@/lib/whiteboard/export";
 import { STAMPS, hasStamp, takesStamps, type StampEmoji } from "@/lib/whiteboard/stamps";
 import { canvasAuthorInPublic } from "../lib/canvas-author";
 import { objectLink } from "../lib/object-link";
@@ -145,7 +146,8 @@ export interface SelectionAction {
 export interface ObjectMenuGroup {
   id: string;
   ids: readonly SelectionActionId[];
-  submenu?: { label: string; icon: LucideIcon };
+  /** `onOpen` runs each time the submenu opens. */
+  submenu?: { label: string; icon: LucideIcon; onOpen?: () => void };
   inline?: string;
 }
 
@@ -205,7 +207,9 @@ export function objectMenuFacts(
 }
 
 const ARRANGE = { label: "Arrange", icon: Layers };
-const EXPORT = { label: "Export", icon: Download };
+// Export ▸ starts fetching the image library as it opens, so a picture
+// format's click doesn't wait for the download.
+const EXPORT = { label: "Export", icon: Download, onOpen: () => preloadImageExport() };
 const STICKY_COLOUR = { label: "New sticky colour", icon: StickyNote };
 
 /**

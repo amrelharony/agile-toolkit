@@ -36,6 +36,12 @@ vi.mock("@/lib/utils/toast", () => ({
   toast: Object.assign(vi.fn(), { info: vi.fn(), error: vi.fn(), dismiss: vi.fn() }),
 }));
 vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
+// The More sheet with Export as PNG starts fetching the image library (lib/whiteboard/export).
+const h = vi.hoisted(() => ({ preload: vi.fn() }));
+vi.mock("@/lib/whiteboard/export", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/whiteboard/export")>()),
+  preloadImageExport: h.preload,
+}));
 
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
 import { BoardBottomRow } from "@/app/(tools)/canvas/components/thumb-dock";
@@ -50,6 +56,7 @@ import {
 import { DOCK_EDGE_REM } from "@/app/(tools)/canvas/lib/thumb-dock-layout";
 import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-host";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
+import type { ExportBoard } from "@/app/(tools)/canvas/hooks/use-board-export";
 import { useOpenCanvasActions } from "@/app/(tools)/canvas/hooks/use-canvas-shortcuts";
 import { DOCK_ROW_HIDDEN_ATTR } from "@/app/(tools)/canvas/hooks/use-board-bottom-row";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
@@ -114,7 +121,7 @@ function Row({ role }: { role: "editor" | "commenter" | "viewer" }) {
   );
 }
 
-function renderBoard(role: "editor" | "commenter" | "viewer" = "editor") {
+function renderBoard(role: "editor" | "commenter" | "viewer" = "editor", onExport?: ExportBoard) {
   return render(
     <BoardPortalHost>
       <div data-testid="stage">
@@ -122,6 +129,7 @@ function renderBoard(role: "editor" | "commenter" | "viewer" = "editor") {
           boardId={BOARD}
           readOnly={role !== "editor"}
           canComment={role === "commenter"}
+          onExport={onExport}
         />
         <Row role={role} />
       </div>
@@ -560,6 +568,25 @@ describe("the More sheet", () => {
     // Near the top: what's selected is what the rest of it acts on.
     expect(tile("Select more")).toHaveAttribute("aria-pressed", "false");
     expect(tile("Select all")).toBeInTheDocument();
+  });
+
+  it("starts fetching the image library as it opens with Export as PNG, not without", () => {
+    h.preload.mockClear();
+    renderBoard();
+    select("s1");
+    openMore();
+    expect(within(sheet()).queryByRole("button", { name: "Export as PNG" })).toBeNull();
+    expect(h.preload).not.toHaveBeenCalled();
+    cleanup();
+    act(() => useBoardChromeStore.getState().closeSheet());
+    const onExport = vi.fn();
+    renderBoard("editor", onExport);
+    select("s1");
+    expect(h.preload).not.toHaveBeenCalled();
+    openMore();
+    expect(h.preload).toHaveBeenCalledTimes(1);
+    fireEvent.click(tile("Export as PNG"));
+    expect(onExport).toHaveBeenCalledWith("png", { kind: "objects", ids: ["s1"] });
   });
 
   it("puts a stamp on the object, and shows it on the next time", () => {
