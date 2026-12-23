@@ -6,6 +6,9 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardCommentThread } from "@/lib/stores/workspace-types";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { wbId } from "@/lib/whiteboard/clipboard";
+import { setThreadResolved } from "../lib/comment-list";
+import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
+import { readCommentDraft, writeCommentDraft } from "../lib/comment-drafts";
 import { useCanvasAuthor } from "../lib/canvas-author";
 import { CanvasSheet } from "./canvas-sheet";
 
@@ -71,15 +74,10 @@ export function commentTime(iso: string, now: Date = new Date()): string {
     : at.toLocaleString([], { month: "short", day: "numeric", ...time });
 }
 
-/** Per-thread draft cache so closing the drawer mid-type doesn't drop
- * the user's text. sessionStorage (not localStorage) so it clears with
- * the tab — drafts don't survive a full reload but DO survive switching
- * boards or closing the drawer. */
-const DRAFT_KEY = (threadId: string) => `agile-toolkit:canvas-draft:${threadId}`;
-
 export function CommentDrawer({ thread, onClose }: Props) {
   const upsert = useWorkspaceStore((s) => s.upsertWhiteboardCommentThread);
   const remove = useWorkspaceStore((s) => s.removeWhiteboardCommentThread);
+  const openSheet = useBoardChromeStore((s) => s.openSheet);
   const teamMembers = useWorkspaceStore((s) => s.teamMembers);
   // Cache member id+name for the @mention resolver — the component
   // doesn't need the full TeamMember object.
@@ -87,17 +85,8 @@ export function CommentDrawer({ thread, onClose }: Props) {
     () => teamMembers.map((m) => ({ id: m.id, name: m.name })),
     [teamMembers]
   );
-  // Initialise from sessionStorage so reopening the drawer restores any
-  // in-progress text. The initialiser runs once on mount; we save on
-  // every keystroke via the change handler below.
-  const [draft, setDraft] = useState<string>(() => {
-    if (typeof window === "undefined") return "";
-    try {
-      return window.sessionStorage.getItem(DRAFT_KEY(thread.id)) ?? "";
-    } catch {
-      return "";
-    }
-  });
+  // Restores what was typed and not sent (lib/comment-drafts).
+  const [draft, setDraft] = useState<string>(() => readCommentDraft(thread.id));
   // R11-fix: keyboard navigation for the mention autocomplete (A3 M5).
   // The previous picker was click-only — arrow keys did nothing.
   // Hoisted activeIndex here so the textarea's onKeyDown can step
@@ -140,6 +129,18 @@ export function CommentDrawer({ thread, onClose }: Props) {
   // to say "You", for everyone who read it.
   const me = useCanvasAuthor();
   const author = me?.name ?? NO_NAME;
+  // A new pin's thread: nothing said in it yet, so this is its comment,
+  // typed at once. Its field takes focus once the press that dropped the
+  // pin is over: that press gives the board focus as it ends, and what was
+  // typed went to the board's single-key shortcuts.
+  const isNew = thread.comments.length === 0;
+  const fieldRef = useRef<HTMLTextAreaElement>(null);
+  const openedNewRef = useRef(isNew);
+  useEffect(() => {
+    if (!openedNewRef.current) return;
+    const t = window.setTimeout(() => fieldRef.current?.focus({ preventScroll: true }), 0);
+    return () => window.clearTimeout(t);
+  }, []);
 
   const sendReply = () => {
     const text = draft.trim();
@@ -206,23 +207,10 @@ export function CommentDrawer({ thread, onClose }: Props) {
     }
     setDraft("");
     // Clear the persisted draft now that the message is in the thread.
-    if (typeof window !== "undefined") {
-      try {
-        window.sessionStorage.removeItem(DRAFT_KEY(thread.id));
-      } catch {
-        /* quota / private mode */
-      }
-    }
+    writeCommentDraft(thread.id, "");
   };
 
-  const toggleResolved = () => {
-    // R5: same LWW read-live pattern as sendReply — avoid clobbering
-    // peer-added comments that landed between mount and now.
-    const live =
-      useWorkspaceStore.getState().whiteboardCommentThreads?.find((t) => t.id === thread.id) ??
-      thread;
-    upsert({ ...live, resolved: !live.resolved });
-  };
+  const toggleResolved = () => setThreadResolved(thread, !thread.resolved);
 
   const deleteThread = () => {
     // Two-step delete: first click arms the confirm state and changes
@@ -265,6 +253,17 @@ export function CommentDrawer({ thread, onClose }: Props) {
       }
       label={`Comment thread${thread.resolved ? " (resolved)" : ""}`}
       closeLabel="Close thread"
+      headerExtra={
+        !isNew && (
+          <button
+            type="button"
+            onClick={() => openSheet("commentList")}
+            className="min-touch-coarse rounded px-2 py-1 text-xs text-sub hover:bg-surface-deep hover:text-text"
+          >
+            All comments
+          </button>
+        )
+      }
       // Escape closes it from anywhere but a text field, as it always did
       // (the reply field keeps its own: the drawer stays open), and the
       // board keeps its selection (CanvasSheet).
@@ -287,17 +286,12 @@ export function CommentDrawer({ thread, onClose }: Props) {
               const before = m[1];
               const next = `${before}@${name.split(/\s+/)[0]} `;
               setDraft(next);
-              if (typeof window !== "undefined") {
-                try {
-                  window.sessionStorage.setItem(DRAFT_KEY(thread.id), next);
-                } catch {
-                  /* noop */
-                }
-              }
+              writeCommentDraft(thread.id, next);
             }}
           />
           <textarea
-            aria-label="Reply"
+            ref={fieldRef}
+            aria-label={isNew ? "Comment" : "Reply"}
             aria-autocomplete="list"
             aria-controls={mentionFiltered.length > 0 ? mentionListId : undefined}
             aria-activedescendant={
@@ -316,24 +310,12 @@ export function CommentDrawer({ thread, onClose }: Props) {
               }
               const v = e.target.value;
               setDraft(v);
-              if (typeof window !== "undefined") {
-                try {
-                  window.sessionStorage.setItem(DRAFT_KEY(thread.id), v);
-                } catch {
-                  /* noop */
-                }
-              }
+              writeCommentDraft(thread.id, v);
             }}
             onCompositionEnd={(e) => {
               const v = (e.target as HTMLTextAreaElement).value;
               setDraft(v);
-              if (typeof window !== "undefined") {
-                try {
-                  window.sessionStorage.setItem(DRAFT_KEY(thread.id), v);
-                } catch {
-                  /* noop */
-                }
-              }
+              writeCommentDraft(thread.id, v);
             }}
             onKeyDown={(e) => {
               // R8: skip Cmd-Enter send during IME composition (Enter is
@@ -364,24 +346,25 @@ export function CommentDrawer({ thread, onClose }: Props) {
                       const before = m[1];
                       const next = `${before}@${picked.name.split(/\s+/)[0]} `;
                       setDraft(next);
-                      if (typeof window !== "undefined") {
-                        try {
-                          window.sessionStorage.setItem(DRAFT_KEY(thread.id), next);
-                        } catch {
-                          /* noop */
-                        }
-                      }
+                      writeCommentDraft(thread.id, next);
                     }
                   }
                   return;
                 }
+              }
+              // Esc in a new comment with nothing typed: never mind it. The
+              // pin goes with it (hooks/use-drop-empty-threads).
+              if (e.key === "Escape" && isNew && !draft.trim()) {
+                e.preventDefault();
+                onClose();
+                return;
               }
               if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
                 e.preventDefault();
                 sendReply();
               }
             }}
-            placeholder="Reply… (use @name to mention. Cmd+Enter to send)"
+            placeholder={`${isNew ? "Comment" : "Reply"}… (use @name to mention. Cmd+Enter to send)`}
             className="w-full h-16 bg-surface-deep border border-border rounded p-2 text-xs text-text resize-none focus:outline-none focus:border-accent"
           />
           <div className="flex items-center gap-2">
@@ -392,7 +375,7 @@ export function CommentDrawer({ thread, onClose }: Props) {
               className="flex items-center gap-1 px-2 py-1 rounded bg-accent/15 text-accent border border-accent/30 hover:bg-accent/20 text-xs disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <Send className="w-3 h-3" />
-              Reply
+              {isNew ? "Comment" : "Reply"}
             </button>
             <button
               type="button"
@@ -419,7 +402,9 @@ export function CommentDrawer({ thread, onClose }: Props) {
       }
     >
       {thread.comments.length === 0 && (
-        <p className="text-xs text-sub italic">No replies yet. Be the first.</p>
+        <p className="text-xs text-sub italic">
+          Nothing said here yet. Write the first comment below.
+        </p>
       )}
       {thread.comments.map((c) => (
         <div key={c.id} className="text-sm">

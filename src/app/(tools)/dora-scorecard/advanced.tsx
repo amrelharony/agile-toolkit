@@ -11,7 +11,7 @@ const QUARTERS = ["quarter", "quarters"] as const;
  * the verdict, the tiles and the charts above are the headline.
  */
 export function DoraAdvanced({ analysis }: { analysis: DoraAnalysis }) {
-  const { quarters, trends, control, shifts } = analysis;
+  const { quarters, deployQuarters, trends, control, shifts } = analysis;
   return (
     <AdvancedAnalysis summary="Advanced analysis: trends, control limits and shifts">
       <section className="space-y-2">
@@ -41,7 +41,8 @@ export function DoraAdvanced({ analysis }: { analysis: DoraAnalysis }) {
           </>
         ) : (
           <NotEnoughData
-            have={quarters}
+            // Quarters that measured deploy frequency: one not measured is no point.
+            have={deployQuarters}
             need="changePoint"
             unit={QUARTERS}
             action="Log"

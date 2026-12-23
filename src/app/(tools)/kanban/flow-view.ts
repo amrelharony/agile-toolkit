@@ -14,6 +14,7 @@ import {
   type ThroughputPoint,
 } from "@/lib/flow/throughput";
 import { localDay, todayIso } from "@/lib/sprints/series";
+import { weeklyThroughput as completeWeeks } from "@/lib/sprints/throughput-forecast";
 import { enoughData, needMore } from "@/lib/analytics/min-sample";
 import { fmt, move, plural, type ChartText } from "@/lib/charts/chart-text";
 import type { Validation } from "@/lib/utils/form";
@@ -152,6 +153,19 @@ export type WeekPoint = ThroughputPoint;
  */
 export function weeklyThroughput(cards: readonly KanbanCard[]): WeekPoint[] {
   return throughputByWeek(doneDays(cards));
+}
+
+/** The weeks the statistics read: the latest half year. */
+const STAT_WEEKS = 26;
+
+/**
+ * The full weeks before this one, quiet ones since the last finish as 0, for
+ * the forecast, trend test and control limits. The week still running read as
+ * a bad week every Monday, and weeks with nothing finished since weren't read
+ * at all.
+ */
+export function fullWeeks(cards: readonly KanbanCard[], now: Date): WeekPoint[] {
+  return completeWeeks(doneDays(cards), todayIso(now), STAT_WEEKS);
 }
 
 /** The throughput chart's summary sentence and its data as a table. */

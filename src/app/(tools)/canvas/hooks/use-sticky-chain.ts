@@ -39,7 +39,6 @@ export function useStickyChain(params: {
   topZRef: MutableRefObject<number>;
   viewportRef: RefObject<HTMLElement | null>;
   size: { w: number; h: number };
-  compactBoard: boolean;
   fresh: BoardFreshEdits;
   commitEdit: (id: string, text: string) => void;
   upsert: (obj: WhiteboardObject) => void;
@@ -56,7 +55,6 @@ export function useStickyChain(params: {
     topZRef,
     viewportRef,
     size,
-    compactBoard,
     fresh,
     commitEdit,
     upsert,
@@ -102,11 +100,7 @@ export function useStickyChain(params: {
       setSelection([note.id]);
       setEditingObjectId(note.id);
       const camera = useCanvasStore.getState().camera;
-      const next = panRectIntoView(
-        camera,
-        rect,
-        readBoardSafeRect(viewportRef.current, size, compactBoard)
-      );
+      const next = panRectIntoView(camera, rect, readBoardSafeRect(viewportRef.current, size));
       if (next !== camera) setCamera(next);
       return true;
     },
@@ -124,7 +118,6 @@ export function useStickyChain(params: {
       setEditingObjectId,
       viewportRef,
       size,
-      compactBoard,
       setCamera,
     ]
   );

@@ -31,7 +31,6 @@ import type { Runbook, ScoreValue, RunbookScorer } from "@/lib/stores/workspace-
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { RUNBOOK_SCORER_ACTIONS } from "@/lib/history/event-actions";
 import { generateRunbookScorerPrompts } from "@/lib/ai-prompts/runbook-scorer";
-import { mannKendall } from "@/lib/analytics/trend-test";
 
 interface RunbookState {
   runbooks: Runbook[];
@@ -231,24 +230,6 @@ export function RunbookScorerClient() {
   );
   const testedUnanswered = state.runbooks.filter((r) => r.testedRecently === undefined).length;
 
-  // Hygiene-over-time series — derived from runbooks ordered by their
-  // `lastReviewedAt` timestamp. Treats each review as a sample and reports
-  // a Mann-Kendall trend chip so the team can see whether reviews have been
-  // raising or eroding hygiene. Returns null until 5 reviewed, fully scored
-  // runbooks exist.
-  const hygieneTrend = useMemo(() => {
-    const reviewed = state.runbooks.flatMap((r) => {
-      const h = hygieneScore(r);
-      return r.lastReviewedAt && h !== null ? [{ at: r.lastReviewedAt, h }] : [];
-    });
-    if (reviewed.length < 5) return null;
-    const ordered = [...reviewed].sort((a, b) => a.at.localeCompare(b.at));
-    return {
-      mk: mannKendall(ordered.map((r) => r.h)),
-      sampleSize: ordered.length,
-    };
-  }, [state.runbooks]);
-
   // Not scored sorts below every score (first when ascending, the order
   // that puts the runbooks needing attention on top).
   const sorted = useMemo(() => {
@@ -388,25 +369,6 @@ export function RunbookScorerClient() {
           tone={untestedCount > 0 ? "danger" : "default"}
         />
       </KpiGrid>
-
-      {/* Mann-Kendall trend chip on hygiene-by-review-date. Surfaces only
-          when statistically significant — otherwise we suppress the chip to
-          avoid implying a trend from noisy data. */}
-      {hygieneTrend?.mk.significant && (
-        <div className="flex items-center justify-end mb-4 -mt-2">
-          <Badge
-            variant="outline"
-            className={`font-mono text-xs tracking-wider uppercase ${
-              hygieneTrend.mk.trend === "up"
-                ? "border-success/40 text-success bg-success/10"
-                : "border-warning/40 text-warning bg-warning/10"
-            }`}
-            title={`Mann-Kendall p=${hygieneTrend.mk.pValue.toFixed(3)} across ${hygieneTrend.sampleSize} reviewed runbooks`}
-          >
-            {hygieneTrend.mk.trend === "up" ? "↗" : "↘"} hygiene index trending
-          </Badge>
-        </div>
-      )}
 
       <SectionCard title="Add a runbook" icon={Plus} titleSize="lg" className="mb-6">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

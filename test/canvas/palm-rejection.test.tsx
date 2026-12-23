@@ -712,11 +712,11 @@ describe("a palm still resting once the pen's 500 ms are up pinches nothing", ()
       gesture.handlers!.onPinch({
         origin: [110, 120],
         offset: [1.2, 0],
-        event: { type: "wheel" },
+        event: { type: "gesturechange" },
         first,
         memo,
       });
-    // One continuous pinch (or Ctrl+wheel zoom), begun in the window:
+    // One continuous pinch (Safari's own events), begun in the window:
     // each frame gets the memo the last one returned.
     let memo = wheel(undefined, true);
     expect(throttledSetCamera).not.toHaveBeenCalled();

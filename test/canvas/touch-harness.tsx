@@ -102,17 +102,24 @@ export function stubBoardLayout(): () => void {
   const g = globalThis as { ResizeObserver?: unknown };
   const previousObserver = g.ResizeObserver;
   g.ResizeObserver = NoResize;
-  const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
-    x: 0,
-    y: 0,
-    left: 0,
-    top: 0,
-    right: 800,
-    bottom: 600,
-    width: 800,
-    height: 600,
-    toJSON: () => ({}),
-  } as DOMRect);
+  const rect = vi
+    .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+    .mockImplementation(function (this: HTMLElement) {
+      // The board's bars have no box: at 800 x 600 each would cover it all
+      // (lib/board-safe-rect). A test about them gives them one.
+      const [w, h] = this.hasAttribute("data-board-chrome") ? [0, 0] : [800, 600];
+      return {
+        x: 0,
+        y: 0,
+        left: 0,
+        top: 0,
+        right: w,
+        bottom: h,
+        width: w,
+        height: h,
+        toJSON: () => ({}),
+      } as DOMRect;
+    });
   const previousCapture = captureMethods.map((name) =>
     Object.getOwnPropertyDescriptor(Element.prototype, name)
   );

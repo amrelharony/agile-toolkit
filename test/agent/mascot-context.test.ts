@@ -331,6 +331,18 @@ describe("installContextSenses", () => {
     });
   }
 
+  it("can read a battery snapshot without browser support for change events", async () => {
+    vi.stubGlobal("navigator", { getBattery: async () => ({ charging: false, level: 0.1 }) });
+    try {
+      const c = install();
+      await vi.advanceTimersByTimeAsync(4500);
+      expect(acted).toContain("scene:phone.low");
+      c.dispose();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("greets once he's settled, and only once a day", async () => {
     const c = install();
     await vi.advanceTimersByTimeAsync(5000);

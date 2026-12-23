@@ -34,7 +34,7 @@ import { STICKY_COLORS, colorName } from "@/app/(tools)/canvas/components/proper
 import { NO_SELECTION_ACTIONS } from "@/app/(tools)/canvas/hooks/use-selection-actions";
 import type { CanvasObjectActions } from "@/app/(tools)/canvas/hooks/use-canvas-shortcuts";
 import { stickyAutoFontSize } from "@/app/(tools)/canvas/lib/sticky-font";
-import { contrastRatio } from "@/app/(tools)/canvas/lib/color-contrast";
+import { contrastRatio } from "@/lib/whiteboard/color-contrast";
 import { BOARD_Z } from "@/app/(tools)/canvas/lib/layers";
 
 afterEach(() => cleanup());
@@ -119,16 +119,18 @@ describe("separators", () => {
   const cases: [string, WhiteboardObject[], number][] = [
     // colour | size | A | ⋯
     ["a sticky", [stickyFixture()], 3],
-    // fill | stroke | width + dashed | A | tags
-    ["a shape", [shapeFixture()], 4],
-    // colour | size | font | bold + align | tags
-    ["a text", [textFixture()], 4],
+    // shape | fill | stroke | width + dashed + opacity | A | tags
+    ["a shape", [shapeFixture()], 5],
+    // look | colour | size | font | bold + align | tags
+    ["a text", [textFixture()], 5],
     // stroke | width + dashed | routing + arrows | tags
     ["a connector", [connectorFixture()], 3],
-    // sticky colour | fill | stroke | width + dashed | size | A | ⋯
-    ["a sticky and a shape", [stickyFixture(), shapeFixture()], 6],
+    // sticky colour | shape | fill | stroke | width + dashed + opacity | size | A | ⋯
+    ["a sticky and a shape", [stickyFixture(), shapeFixture()], 7],
     // timer | tags
     ["a timer", [timerFixture()], 1],
+    // opacity | ⋯ (its Tags… in there)
+    ["an image", [imageFixture()], 1],
     // the note only
     ["an embed", [embedFixture()], 0],
   ];
@@ -373,10 +375,10 @@ describe("the text colour (A)", () => {
     expect(onPatch).toHaveBeenCalledWith([{ id: note.id, patch: { textColor: undefined } }]);
   });
 
-  it("wraps its swatches in the popover, where the bar's rows stay one line", () => {
+  it("wraps its swatches in the popover", () => {
     // On a touch screen with the bar (a tablet) each swatch is 44 px:
     // Auto and six inks are 320 px, wider than the popover's 302 px inside.
-    renderBar([stickyFixture({ color: "#fde68a" }), shapeFixture()]);
+    renderBar([stickyFixture({ color: "#fde68a" })]);
     fireEvent.click(screen.getByRole("button", { name: "Text colour: Auto" }));
     const inks = within(screen.getByRole("dialog", { name: "Text colour" })).getByRole("group", {
       name: "Text colour",
@@ -385,10 +387,21 @@ describe("the text colour (A)", () => {
     expect(inks).not.toHaveClass("shrink-0");
     fireEvent.click(screen.getByRole("button", { name: "Sticky colour: Yellow" }));
     expect(screen.getByRole("group", { name: "Sticky colour" })).toHaveClass("flex-wrap");
-    // A shape's fill sits in the bar's strip, which scrolls instead.
-    const fill = within(strip()).getByRole("group", { name: "Fill" });
-    expect(fill).toHaveClass("shrink-0");
-    expect(fill).not.toHaveClass("flex-wrap");
+    cleanup();
+    // A frame's background opens the same way.
+    renderBar([frameFixture()]);
+    fireEvent.click(screen.getByRole("button", { name: /^Background: / }));
+    expect(screen.getByRole("group", { name: "Background" })).toHaveClass("flex-wrap");
+    cleanup();
+    // A text's colour too, named apart from a sticky's when both are selected.
+    renderBar([textFixture({ color: "#e5e7eb" })]);
+    expect(within(strip()).queryByRole("group", { name: "Color" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Text colour: / }));
+    expect(screen.getByRole("group", { name: "Color" })).toHaveClass("flex-wrap");
+    cleanup();
+    renderBar([textFixture(), stickyFixture()]);
+    expect(screen.getAllByRole("button", { name: /^Text colour: / })).toHaveLength(1);
+    expect(screen.getByRole("button", { name: /^Text box colour: / })).toBeInTheDocument();
   });
 
   it("shows an ink that no longer reads as a pressed Custom", () => {
@@ -578,14 +591,8 @@ describe("pressed states", () => {
 
   it("shows the stroke width and dashed", () => {
     renderBar([lineFixture("line", { strokeWidth: 4, dashed: true })]);
-    expect(screen.getByRole("button", { name: "Stroke width 4" })).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
-    expect(screen.getByRole("button", { name: "Stroke width 2" })).toHaveAttribute(
-      "aria-pressed",
-      "false"
-    );
+    expect(screen.getByRole("radio", { name: "Stroke width 4" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Stroke width 2" })).not.toBeChecked();
     expect(screen.getByRole("button", { name: "Toggle dashed stroke" })).toHaveAttribute(
       "aria-pressed",
       "true"
@@ -756,7 +763,7 @@ describe("locked objects", () => {
     const actions = actionsMock();
     renderBar([shapeFixture("rect", { locked: true })], { actions });
     const group = screen.getByRole("group", { name: "Locked" });
-    expect(screen.queryByRole("group", { name: "Fill" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Fill/ })).toBeNull();
     // Its key as every board tooltip writes one.
     expect(within(group).getByRole("button", { name: "Unlock" })).toHaveAttribute(
       "title",
@@ -771,6 +778,7 @@ describe("locked objects", () => {
     const b = shapeFixture("rect");
     const onPatch = renderBar([a, b], { lockedIds: new Set([a.id]), actions: actionsMock() });
     expect(bar()).toHaveTextContent("1 locked skipped");
+    fireEvent.click(screen.getByRole("button", { name: /^Fill: / }));
     fireEvent.click(screen.getByRole("button", { name: "Fill Red" }));
     expect(onPatch).toHaveBeenCalledWith([{ id: b.id, patch: { fill: "#f87171" } }]);
   });

@@ -13,7 +13,7 @@ export const GUIDES: ToolGuide[] = [
     steps: [
       "Under Add a response, pick the Survey (NPS 0–10 or CSAT 1–5) and the Score the customer gave, check the Day, and add the Respondent, Tags and Verbatim if you have them. Press Add response.",
       "Or press Import CSV: choose a file or paste rows, header row first (date and score; kind, respondent, verbatim and tags are optional). With no kind column, pick NPS or CSAT for the whole file, check the preview, then press Import.",
-      "Read the cards: NPS and CSAT satisfied for the latest month (or week) with at least 10 answers, all-time in the small print.",
+      "Read the cards: NPS and CSAT satisfied for the latest month (or week) with at least 10 answers. The sentence above says how far each could be off, and whether a move could be chance.",
       "In Score trend, switch Group by between Month and Week. A hollow dot or a warning means fewer than 10 answers, where one answer moves the score a lot.",
       "Press a tag under Themes to filter everything to it; the table shows which themes collect the unhappy answers.",
       "Edit or delete a response in the list (Undo in the toast); Clear all asks first and can be undone.",

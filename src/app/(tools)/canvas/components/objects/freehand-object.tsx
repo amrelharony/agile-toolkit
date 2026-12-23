@@ -16,7 +16,12 @@
 import React from "react";
 import type { WhiteboardFreehand } from "@/lib/stores/workspace-types";
 import { flatPointsToPath } from "@/lib/whiteboard/freehand";
-import { THIN_BOX_CLASS, THIN_HIT_CLASS, thinHitStyle } from "../../lib/thin-stroke-hit";
+import {
+  THIN_BOX_CLASS,
+  THIN_HIT_CLASS,
+  thinHitOwnWidth,
+  thinHitStyle,
+} from "../../lib/thin-stroke-hit";
 import { LockBadge } from "./object-render-primitives";
 import type { ObjectViewBaseProps } from "./object-view-shared";
 
@@ -92,7 +97,7 @@ export function FreehandObject({
       data-canvas-object-kind="freehand"
       data-canvas-object-id={o.id}
       data-erasing={erasing ? "true" : undefined}
-      // A finger presses the stroke, not its box (lib/thin-stroke-hit).
+      // A press is on the stroke, not on its box (lib/thin-stroke-hit).
       className={THIN_BOX_CLASS}
       style={{
         position: "absolute",
@@ -114,11 +119,11 @@ export function FreehandObject({
           d={centreline}
           fill="none"
           stroke="transparent"
-          strokeWidth={o.strokeWidth}
+          strokeWidth={thinHitOwnWidth(o.strokeWidth)}
           strokeLinecap="round"
           strokeLinejoin="round"
           className={THIN_HIT_CLASS}
-          style={thinHitStyle(o.strokeWidth)}
+          style={thinHitStyle(thinHitOwnWidth(o.strokeWidth))}
         />
       </svg>
       {o.locked && <LockBadge z={o.z} />}

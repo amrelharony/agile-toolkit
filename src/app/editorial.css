@@ -1,0 +1,334 @@
+/* The application uses a solid reading surface, including behind the tools.
+   Ink washes stay within the illustrations. */
+.toolkit-shell {
+  background-color: var(--bg);
+  --display: Georgia, "Times New Roman", serif;
+}
+.hc .toolkit-shell {
+  --display: var(--font-inter), sans-serif;
+}
+.toolkit-shell :is(header[data-chrome], aside[data-chrome]) {
+  border-color: var(--rule);
+}
+[data-chrome="header"] :is([data-header-search], kbd) {
+  border-color: var(--rule);
+}
+/* The home page already has a full search field. Keep the command
+   shortcut available when the reader scrolls past it. */
+@media (min-width: 1024px) {
+  [data-header-search][data-compact] {
+    width: auto;
+    min-width: 5rem;
+    padding-inline: 0.5rem;
+    background: transparent;
+    border-color: transparent;
+  }
+  [data-header-search][data-compact]:hover {
+    background: var(--accent-bg);
+  }
+}
+[data-chrome="network"] {
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+}
+html[data-board-compact] [data-chrome="network"] {
+  display: none;
+}
+html.hc[data-theme="hc"] [data-amr-network] {
+  --ae-panel: var(--card);
+  --ae-paper: var(--bg);
+  --ae-ink: var(--text);
+  --ae-muted: var(--sub);
+  --ae-rule: var(--text);
+  --ae-accent: var(--accent);
+  --ae-tint: var(--card);
+}
+.toolkit-shell h1.font-display,
+.toolkit-book h2.font-display,
+.toolkit-gallery h2.font-display,
+.toolkit-home > section > h2,
+.toolkit-home [id="comic-banner-heading"] {
+  font-family: var(--display);
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+.toolkit-book h2.font-display,
+.toolkit-gallery h2.font-display,
+.toolkit-home > section > h2,
+.toolkit-home [id="comic-banner-heading"] {
+  font-size: clamp(1.625rem, 2.7vw, 2.125rem);
+  line-height: 1.15;
+}
+.toolkit-shell header[data-vt-target] h1 {
+  font-size: clamp(1.85rem, 3.6vw, 2.8rem);
+}
+.toolkit-shell header[data-vt-target] {
+  box-shadow: none;
+}
+.toolkit-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  align-items: center;
+  column-gap: clamp(1.25rem, 5vw, 5rem);
+  row-gap: 1rem;
+  border-bottom: 1px solid var(--rule);
+  padding-block: clamp(0.5rem, 1.5vw, 1.25rem) 1.45rem;
+}
+.toolkit-kicker {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  font:
+    700 0.72rem/1.4 var(--font-inter),
+    system-ui,
+    sans-serif;
+  color: var(--primary);
+}
+.toolkit-kicker::before {
+  content: "";
+  height: 2px;
+  width: 1.8rem;
+  background: var(--neon-amber);
+}
+.toolkit-intro h1 {
+  font: 400 clamp(2.95rem, 6.35vw, 5.4rem)/1.07 var(--display);
+  color: var(--text);
+  letter-spacing: -0.058em;
+  margin-block: 0.55rem 1rem;
+}
+.toolkit-intro em {
+  color: var(--primary);
+}
+.toolkit-lead {
+  color: var(--sub);
+  font-size: clamp(1rem, 1.25vw, 1.125rem);
+  line-height: 1.65;
+  max-width: 55ch;
+  text-wrap: pretty;
+}
+.toolkit-scene {
+  grid-column: 2;
+  grid-row: 1/4;
+  align-self: start;
+  justify-self: center;
+  max-width: 28rem;
+  margin-top: 1rem;
+}
+.toolkit-discovery {
+  grid-column: 1;
+  min-width: 0;
+}
+.toolkit-search input[type="search"] {
+  height: 3.25rem;
+  min-height: 3.25rem;
+  border: 1px solid var(--input);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--text);
+  font-size: 1rem;
+  box-shadow: var(--shadow-2);
+}
+.toolkit-search input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+}
+.toolkit-search input::placeholder {
+  color: var(--sub);
+}
+.toolkit-shortcuts {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem clamp(0.5rem, 1.6vw, 1.45rem);
+  flex-wrap: wrap;
+  margin-top: 1rem;
+}
+.toolkit-shortcuts a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  justify-content: center;
+  min-height: 44px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--accent);
+  text-decoration: none;
+}
+.toolkit-shortcuts a:not(.toolkit-browse):hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.toolkit-shortcuts a.toolkit-browse {
+  padding: 0.5rem 1.1rem;
+  border-radius: 9px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.toolkit-shortcuts a.toolkit-browse:hover {
+  background: var(--accent);
+  text-decoration: underline;
+}
+.toolkit-trust {
+  grid-column: 1;
+}
+.toolkit-home > section[aria-labelledby="your-sprint-heading"] > [role="status"] {
+  justify-content: flex-start;
+  border-color: var(--rule);
+  padding-top: 3rem;
+}
+/* Give touch readers the same large targets on the book and gallery. */
+.toolkit-shell :is(button, a).active-press.rounded-md {
+  border-radius: 9px;
+}
+.toolkit-book a,
+.toolkit-gallery a {
+  min-height: 44px;
+}
+.toolkit-book ol > li {
+  border-bottom: 1px solid var(--rule);
+  padding-block: 0.5rem;
+}
+@media (max-width: 960px) {
+  .toolkit-hero {
+    grid-template-columns: minmax(0, 1fr) 32%;
+    column-gap: 1rem;
+    row-gap: 1rem;
+  }
+  .toolkit-scene {
+    grid-row: 1;
+    align-self: center;
+    margin-top: 0;
+  }
+  .toolkit-discovery,
+  .toolkit-trust {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 640px) {
+  /* The chat control occupies a bottom corner on phones. Retire the static
+     duplicate here and keep the primary action on the opposite side. */
+  .toolkit-shell .toolkit-empty > span:first-child,
+  .toolkit-shell .toolkit-empty > .balloon::before,
+  .toolkit-shell .toolkit-empty > .balloon::after {
+    display: none;
+  }
+  .toolkit-shell .toolkit-empty > .balloon {
+    text-align: start;
+    border-color: var(--rule);
+    border-radius: 14px;
+    padding: 1rem;
+  }
+  .toolkit-shell .toolkit-empty > .balloon > svg {
+    margin-inline: 0;
+    color: var(--accent);
+  }
+  .toolkit-shell .toolkit-empty-action {
+    justify-content: flex-start;
+  }
+  .toolkit-shell .toolkit-empty-action button {
+    min-height: 44px;
+    max-width: 100%;
+    white-space: normal;
+  }
+  [data-amr-side="left"] .toolkit-shell .toolkit-empty-action {
+    justify-content: flex-end;
+  }
+  .toolkit-hero {
+    grid-template-columns: minmax(0, 1fr) 27%;
+    column-gap: 0.35rem;
+    row-gap: 0.85rem;
+    padding-block: 0.4rem 1rem;
+  }
+  .toolkit-intro {
+    grid-column: 1/-1;
+    grid-row: 1;
+  }
+  .toolkit-scene {
+    grid-row: 1;
+    align-self: start;
+    margin-top: 0.4rem;
+  }
+  .toolkit-intro h1 {
+    font-size: clamp(2rem, 9.1vw, 3.3rem);
+    margin-bottom: 0.85rem;
+    max-width: 72%;
+  }
+  .toolkit-lead {
+    font-size: 0.97rem;
+  }
+  .toolkit-shortcuts {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.15rem 0.5rem;
+    margin-top: 0.7rem;
+  }
+  .toolkit-shortcuts a {
+    font-size: 0.85rem;
+    gap: 0.35rem;
+  }
+  .toolkit-shortcuts a.toolkit-browse {
+    grid-column: 1/-1;
+  }
+  .toolkit-trust {
+    margin-block: -0.65rem -0.45rem;
+  }
+  .toolkit-search input::placeholder {
+    font-size: 0.92rem;
+  }
+}
+@media (max-width: 355px) {
+  .toolkit-shortcuts a {
+    font-size: 0.8rem;
+    text-align: center;
+  }
+  .toolkit-search input::placeholder {
+    font-size: 0.84rem;
+  }
+}
+@media print {
+  [data-chrome="network"] {
+    display: none;
+  }
+}
+
+/* Keep all six mobile targets at full width. Trim the gaps before the label. */
+@media (max-width: 440px) {
+  [data-chrome="header"],
+  [data-header-actions] {
+    gap: 0;
+  }
+  [data-chrome="header"] [aria-current="page"] {
+    font-size: 0.8rem;
+  }
+  [data-chrome="header"] [data-phone-title] {
+    font-size: 0;
+  }
+  [data-chrome="header"] [data-phone-title]::before {
+    content: attr(data-phone-title);
+    font-size: 0.8rem;
+  }
+}
+@media (max-width: 353px) {
+  [data-chrome="header"] nav[aria-label="breadcrumb"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+}
+/* The keyboard can leave just 300 px of the page in view. */
+.toolkit-search[data-compact] [role="region"] {
+  max-height: 10rem;
+  overflow-y: auto;
+  scroll-padding-block: 4px;
+}
+.toolkit-search[data-compact] [data-tool-result] {
+  min-height: 44px;
+}
+.toolkit-search[data-compact] [data-tool-result] .line-clamp-2 {
+  display: none;
+}
+.toolkit-search[data-compact] [role="region"] > p:first-child {
+  padding-block: 0.125rem;
+}

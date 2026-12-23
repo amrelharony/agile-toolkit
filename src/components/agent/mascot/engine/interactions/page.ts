@@ -141,7 +141,8 @@ export function installPageSenses(hooks: PageHooks): () => void {
     }
   };
 
-  // Typing in a field on the page (not in his panel), desktop only → watching.
+  // Watch the action, never read what was typed. A typing glance on a phone
+  // stays short so it does not compete with the keyboard or the answer.
   let watching = false;
   let watchTimer: ReturnType<typeof setTimeout> | undefined;
   const watchOff = () => {
@@ -150,7 +151,48 @@ export function installPageSenses(hooks: PageHooks): () => void {
     hooks.hold("watching", false);
   };
   const onInput = (e: Event) => {
-    if (hooks.isPhone() || !isField(e.target) || inPanel(e.target)) return;
+    const el = e.target;
+    if (
+      !(el instanceof HTMLElement) ||
+      hooks.reducedMotion ||
+      el.matches('input[type="password"], [autocomplete="one-time-code"]')
+    )
+      return;
+    if (inPanel(el)) {
+      if (isField(el) && hooks.allow("listening", 20_000)) hooks.act("attentive");
+      return;
+    }
+    if (el.matches('input[type="checkbox"], input[type="radio"], select')) {
+      if (hooks.allow("weigh", 25_000)) hooks.act("weigh");
+      return;
+    }
+    if (el.matches('input[type="range"]')) {
+      if (hooks.allow("consider", 25_000)) hooks.act("consider");
+      return;
+    }
+    if (!isField(el)) return;
+    // Only the kind of edit matters. Never inspect text or clipboard data.
+    const edit = (e as InputEvent).inputType;
+    const response =
+      edit === "historyUndo"
+        ? "rethink"
+        : edit === "insertFromPaste" || edit === "historyRedo"
+          ? "reread"
+          : el.matches('input[type="search"], [role="searchbox"]')
+            ? "scan"
+            : null;
+    if (response) {
+      if (hooks.allow(response, 30_000)) {
+        cancel(watchTimer);
+        watchOff();
+        hooks.act(response);
+      }
+      return;
+    }
+    if (hooks.isPhone()) {
+      if (hooks.allow("attentive", 25_000)) hooks.act("attentive");
+      return;
+    }
     if (!watching && hooks.allow("watching", 45_000)) {
       watching = true;
       hooks.hold("watching", true);
@@ -167,8 +209,24 @@ export function installPageSenses(hooks: PageHooks): () => void {
     }
   };
 
+  const onToggle = (e: Event) => {
+    const el = e.target;
+    if (hooks.reducedMotion || !(el instanceof HTMLDetailsElement) || !el.open || inPanel(el))
+      return;
+    // A deliberate expansion of a tool category or explanation.
+    if (
+      el.querySelector(":scope > summary") === document.activeElement &&
+      hooks.allow("unfold", 30_000)
+    )
+      hooks.act("unfold");
+  };
   const onCopy = () => {
     if (hooks.allow("thumbsUp", 30_000)) hooks.act("thumbsUp");
+  };
+  const onInvalid = (e: Event) => {
+    if (hooks.reducedMotion || !isField(e.target) || inPanel(e.target) || answersItself(e.target))
+      return;
+    if (hooks.allow("fieldNeedsAttention", 30_000, true)) hooks.act("concerned");
   };
   const onSubmit = (e: Event) => {
     if (inPanel(e.target) || answersItself(e.target)) return;
@@ -219,6 +277,8 @@ export function installPageSenses(hooks: PageHooks): () => void {
   const root = document.documentElement;
   window.addEventListener("scroll", onScroll, { passive: true });
   document.addEventListener("input", onInput, true);
+  document.addEventListener("toggle", onToggle, true);
+  document.addEventListener("invalid", onInvalid, true);
   document.addEventListener("focusout", onFocusOut);
   document.addEventListener("copy", onCopy);
   document.addEventListener("submit", onSubmit, true);
@@ -231,6 +291,8 @@ export function installPageSenses(hooks: PageHooks): () => void {
   return () => {
     window.removeEventListener("scroll", onScroll);
     document.removeEventListener("input", onInput, true);
+    document.removeEventListener("toggle", onToggle, true);
+    document.removeEventListener("invalid", onInvalid, true);
     document.removeEventListener("focusout", onFocusOut);
     document.removeEventListener("copy", onCopy);
     document.removeEventListener("submit", onSubmit, true);

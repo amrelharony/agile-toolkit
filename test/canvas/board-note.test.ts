@@ -71,11 +71,14 @@ describe("a board note", () => {
     // Delete with locked and live cards among the selection: on one line
     // it took three on a 320 px phone, and the slot cut its end.
     sayBoardNote(keptLockedNote(12));
+    sayBoardNote("Kept 3 being edited by a teammate");
     sayBoardNote(keptLiveNote("sprint"));
-    expect(noteFits(`${keptLockedNote(12)} · ${keptLiveNote("sprint")}`)).toBe(false);
+    const kept = "Kept 12 locked · Kept 3 being edited by a teammate";
+    expect(noteFits(kept)).toBe(true);
+    expect(noteFits(`${kept} · ${keptLiveNote("sprint")}`)).toBe(false);
     await taskEnds();
     const first = getBoardNote()!;
-    expect(first.text).toBe("Kept 12 locked");
+    expect(first.text).toBe(kept);
     vi.advanceTimersByTime(NOTE_MS);
     // A note of its own: the board's live region says it as it shows.
     const next = getBoardNote()!;
@@ -254,16 +257,15 @@ describe("a board note", () => {
 });
 
 describe("a note's fit on a 320 px phone", () => {
-  it("counts the lines a note wraps to, 23 characters a line, broken at spaces", () => {
-    expect(NOTE_LINE_CHARS).toBe(23);
-    expect(noteLines("Already tidy")).toBe(1);
-    expect(noteLines("Nothing to tidy: a group")).toBe(2);
-    expect(noteLines("Nothing to tidy: a group moves as one")).toBe(2);
-    expect(noteLines("Someone wrote in it first: yours is a new note")).toBe(3);
+  it("counts the lines a note wraps to, 39 characters a line, broken at spaces", () => {
+    expect(NOTE_LINE_CHARS).toBe(39);
+    expect(noteLines("Nothing to tidy: a group moves as one")).toBe(1);
+    expect(noteLines("Someone wrote in it first: yours is a new note")).toBe(2);
     // A word longer than a line breaks inside it (break-words).
-    expect(noteLines("x".repeat(30))).toBe(2);
-    expect(noteLines("Undone · 1 kept: " + "y".repeat(30))).toBe(3);
+    expect(noteLines("x".repeat(50))).toBe(2);
+    expect(noteLines("Undone · 1 kept: " + "y".repeat(50))).toBe(3);
     expect(noteFits("Kept 2 locked · Already tidy")).toBe(true);
+    expect(noteFits("z ".repeat(60))).toBe(false);
   });
 
   it("cuts a teammate's long name short with an ellipsis", () => {

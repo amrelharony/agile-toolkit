@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { boardActions } from "./board-bars-harness";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -23,7 +24,7 @@ import {
 import { useFocusBoardOnMount } from "@/app/(tools)/canvas/hooks/use-contextual-shortcuts";
 import { ToolbarLeft } from "@/app/(tools)/canvas/components/toolbar-left";
 import { ActivityStream } from "@/app/(tools)/canvas/components/activity-stream";
-import { ExportMenu } from "@/app/(tools)/canvas/components/export-menu";
+import { BoardBar } from "@/app/(tools)/canvas/components/board-bar";
 import { FindBar } from "@/app/(tools)/canvas/components/find-bar";
 import { PropertyPanel } from "@/app/(tools)/canvas/components/property-panel";
 import { useCanvasStore, type CanvasTool } from "@/app/(tools)/canvas/use-canvas-store";
@@ -379,7 +380,7 @@ describe("one Escape, one layer", () => {
   };
 
   it.each(Object.keys(panels) as (keyof typeof panels)[])(
-    "closing the Export menu with Escape leaves %s open",
+    "closing the board's menu with Escape leaves %s open",
     async (name) => {
       const { cancel, cleanup } = boardEscape();
       const onClose = vi.fn();
@@ -387,12 +388,12 @@ describe("one Escape, one layer", () => {
         render(
           <>
             {panels[name](onClose)}
-            <ExportMenu onExport={() => {}} />
+            <BoardBar mode="editor" actions={boardActions()} onExport={() => {}} />
           </>
         );
-        const exportButton = screen.getByRole("button", { name: "Export the board" });
-        exportButton.focus();
-        fireEvent.keyDown(exportButton, { key: "ArrowDown" });
+        const menuButton = screen.getByRole("button", { name: /Board menu$/ });
+        menuButton.focus();
+        fireEvent.keyDown(menuButton, { key: "ArrowDown" });
         await waitFor(() => expect(screen.queryByRole("menu")).not.toBeNull());
         fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
         await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
@@ -400,7 +401,7 @@ describe("one Escape, one layer", () => {
         expect(cancel).not.toHaveBeenCalled();
 
         // The next Escape is the panel's, and the selection still stays.
-        fireEvent.keyDown(exportButton, { key: "Escape" });
+        fireEvent.keyDown(menuButton, { key: "Escape" });
         expect(onClose).toHaveBeenCalledTimes(1);
         expect(cancel).not.toHaveBeenCalled();
       } finally {
@@ -647,7 +648,7 @@ describe("board focus for mouse users", () => {
   function mouseClick(el: HTMLElement) {
     if (fireEvent.mouseDown(el)) el.focus();
     fireEvent.mouseUp(el);
-    fireEvent.click(el);
+    fireEvent.click(el, { detail: 1 });
   }
 
   afterEach(() => {
@@ -676,11 +677,14 @@ describe("board focus for mouse users", () => {
     const sticky = screen.getByRole("button", { name: "Sticky" });
     // fireEvent returns false when the handler called preventDefault().
     expect(fireEvent.mouseDown(sticky)).toBe(false);
-    // The popover trigger still takes focus normally.
-    expect(fireEvent.mouseDown(screen.getByRole("button", { name: "Diagram shapes" }))).toBe(true);
+    // Nor does a group's button, or a tool in the flyout it opens.
+    const shapes = screen.getByRole("button", { name: "Shapes: Rectangle" });
+    expect(fireEvent.mouseDown(shapes)).toBe(false);
+    fireEvent.click(shapes, { detail: 1 });
+    expect(fireEvent.mouseDown(screen.getByRole("button", { name: "Ellipse" }))).toBe(false);
   });
 
-  it("keeps letter shortcuts working after a tool is picked with the mouse", () => {
+  it("keeps letter shortcuts working after a tool is picked with the mouse", async () => {
     const el = board();
     el.focus();
     const handler = makeShortcutHandler(
@@ -692,12 +696,15 @@ describe("board focus for mouse users", () => {
     window.addEventListener("keydown", handler);
     render(<ToolbarLeft />);
 
-    mouseClick(screen.getByRole("button", { name: "Rectangle" }));
+    mouseClick(screen.getByRole("button", { name: "Shapes: Rectangle" }));
     expect(useCanvasStore.getState().tool).toBe("rect");
     expect(document.activeElement).toBe(el);
+    expect(screen.getByRole("button", { name: "Diamond" })).toBeInTheDocument();
 
+    // With the flyout open too, which closes as the tool changes.
     press(document.activeElement as Element, "n");
     expect(useCanvasStore.getState().tool).toBe("sticky");
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Diamond" })).toBeNull());
     window.removeEventListener("keydown", handler);
   });
 
@@ -707,7 +714,7 @@ describe("board focus for mouse users", () => {
     document.body.append(input);
     input.focus();
     render(<ToolbarLeft />);
-    mouseClick(screen.getByRole("button", { name: "Pen" }));
+    mouseClick(screen.getByRole("button", { name: "Pen: Pen" }));
     expect(document.activeElement).toBe(el);
   });
 });

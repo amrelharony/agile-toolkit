@@ -2,9 +2,9 @@
  * Every Fit aims at the board's safe rect (mobile-first Canvas PR 7): the
  * zoom bar's Fit, the action bar's and the Board menu's (useBoardActions'
  * `fit`), Cmd/Ctrl+1 and a fitted rect (Find, the frames and comments
- * lists) all fit clear of a compact board's top bar and bottom row. On wider screens they fit the whole viewport,
- * as they always did. board-safe-rect.test covers the maths; this covers
- * the wiring.
+ * lists) all fit clear of the bars over the board, on a compact board and
+ * on a wider one. board-safe-rect.test covers the maths; this covers the
+ * wiring.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
@@ -36,8 +36,8 @@ const seed: WhiteboardObject[] = [
 const SIZE = { w: 800, h: 600 };
 
 type Box = { left: number; top: number; right: number; bottom: number };
-/** The board's viewport fills the stage; a compact board's top bar ends 100 px
- *  down it, its bottom row starts 80 px up from the bottom. */
+/** The board's viewport fills the stage; its top bar ends 100 px down it, its
+ *  bottom one starts 80 px up from the bottom. */
 const VIEWPORT: Box = { left: 0, top: 0, right: 800, bottom: 600 };
 const TOP_BAR: Box = { left: 8, top: 8, right: 792, bottom: 100 };
 const BOTTOM_ROW: Box = { left: 72, top: 520, right: 400, bottom: 592 };
@@ -122,9 +122,11 @@ function expectClearOfTheBars() {
   }
 }
 
-describe("Fit on a compact board", () => {
+describe.each(["a compact board", "a wider screen"])("Fit on %s", (where) => {
   beforeEach(() => {
-    document.documentElement.setAttribute(FORCE_COMPACT_ATTR, "");
+    if (where === "a compact board") {
+      document.documentElement.setAttribute(FORCE_COMPACT_ATTR, "");
+    }
   });
 
   it("from the zoom bar keeps the content clear of the top bar and the bottom row", () => {
@@ -170,27 +172,6 @@ describe("Fit on a compact board", () => {
       fireEvent.keyDown(screen.getByRole("application"), { key: "1", ctrlKey: true });
     });
     expectClearOfTheBars();
-  });
-});
-
-describe("Fit on a wider screen", () => {
-  it("fits the whole viewport, as it always did", () => {
-    render(<Stage />);
-    fireEvent.click(screen.getByRole("button", { name: "Fit to content" }));
-    expect(useCanvasStore.getState().camera).toEqual(fitToRects(seed, SIZE.w, SIZE.h, 0.1));
-  });
-
-  it("stops a fit at its most zoom, centred in the viewport", () => {
-    render(<Stage />);
-    const view = renderHook(() => useBoardViewApi()).result.current!;
-    const r = { x: 320, y: 0, w: 200, h: 160 };
-    expect(fitToRects([r], SIZE.w, SIZE.h, 0.1)!.zoom).toBeGreaterThan(2);
-    act(() => view.fitRect(r, 0.1, 1));
-    const { x, y, zoom } = useCanvasStore.getState().camera;
-    expect(zoom).toBe(1);
-    // The note's middle at the viewport's.
-    expect((r.x + r.w / 2 - x) * zoom).toBeCloseTo(SIZE.w / 2);
-    expect((r.y + r.h / 2 - y) * zoom).toBeCloseTo(SIZE.h / 2);
   });
 });
 
