@@ -6,7 +6,7 @@
  */
 
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
-import { pointsASprint } from "./view";
+import { carryOverMeanText } from "./view";
 import type { SprintTrendSummary } from "@/lib/sprints/trends";
 
 const times = (n: number) => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`);
@@ -30,9 +30,8 @@ export function trendVerdict(summary: SprintTrendSummary): string | null {
       sayDo.considered < n ? ` (of ${sayDo.considered} with one)` : "";
     parts.push(...outcomes);
   }
-  if (carryOver.meanPoints !== null) {
-    parts.push(`carried over ${pointsASprint(carryOver.meanPoints)}`);
-  }
+  const carried = carryOverMeanText(carryOver);
+  if (carried !== null) parts.push(`carried over ${carried}`);
   if (churn.meanPct !== null) {
     parts.push(`changed ${churn.meanPct}% of its scope mid-sprint`);
   }

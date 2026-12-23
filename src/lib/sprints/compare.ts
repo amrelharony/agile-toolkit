@@ -275,7 +275,7 @@ export const isFinishedSprint = countsForVelocity;
 /** Why a sprint has no points to score. */
 const noPoints = (s: Pick<Sprint, "status" | "pointsCompleted">) =>
   s.status === "completed" && s.pointsCompleted === 0
-    ? "Nothing was planned or done in this sprint."
+    ? "Closed with no points planned or done."
     : "Close the sprint with its completed points.";
 
 function predictabilityScore(sprint: Sprint) {

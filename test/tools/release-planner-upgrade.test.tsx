@@ -328,6 +328,13 @@ describe("velocities", () => {
       count: 3,
     });
     expect(headlineVelocity("manual", [], []).average).toBeNull();
+    // A typed 0 is a sprint that finished nothing. Left out, two of them
+    // read "21 points over the last 2 sprints" beside a simulation with both.
+    expect(headlineVelocity("manual", [], [20, 22, 0, 0])).toMatchObject({
+      average: 7.3,
+      count: 3,
+    });
+    expect(headlineVelocity("manual", [], [18, 22, 0])).toMatchObject({ average: 13.3, count: 3 });
   });
 
   it("validates a typed list instead of dropping what doesn't parse", () => {

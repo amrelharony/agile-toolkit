@@ -68,20 +68,20 @@ function seriesFrom(sprints: Sprint[], cadence: CeremonyCadence) {
   };
 }
 
-/** Commitment reliability — % of (non-empty) sprints that met or beat their
- *  commitment (pass/fail; the graded say/do is `sayDo`). Null when there is
- *  no commitment data to compare against (an explicit `velocities` array). */
+/** Commitment reliability — % of the sprints with a commitment that met or
+ *  beat it (pass/fail; the graded say/do is `sayDo`). Null when none has one
+ *  (an explicit `velocities` array, sprints brought in from a tracker): a
+ *  sprint that promised nothing didn't keep a promise. */
 function reliabilityOf(velocities: number[], committed: number[] | null): number | null {
   if (!committed || committed.length !== velocities.length) return null;
   let considered = 0;
   let met = 0;
   for (let i = 0; i < velocities.length; i++) {
-    // Skip empty rows (no commitment AND no delivery).
-    if (committed[i] <= 0 && velocities[i] <= 0) continue;
+    if (committed[i] <= 0) continue;
     considered++;
     if (velocities[i] >= committed[i]) met++;
   }
-  return considered > 0 ? Math.round((met / considered) * 100) : 0;
+  return considered > 0 ? Math.round((met / considered) * 100) : null;
 }
 
 /** An explicit `velocities` array as finished sprints, oldest first, without dates. */
@@ -91,7 +91,8 @@ const sprintsFromArray = (velocities: number[]): Sprint[] =>
     name: `Sprint ${i + 1}`,
     startDate: "",
     endDate: "",
-    pointsPlanned: 0,
+    // A 0 in the list is a sprint that finished nothing, not one without points.
+    pointsPlanned: p === 0 ? 1 : 0,
     pointsCompleted: p,
     status: "completed",
   }));
@@ -223,6 +224,7 @@ function sharedNumbers(sprints: Sprint[], plans: CapacityPlan[]) {
       count: v.count,
       window: DEFAULT_VELOCITY_WINDOW,
       sprintIds: v.sprintIds,
+      ...(v.unpointed ? { unpointed: v.unpointed } : {}),
     },
     sayDo: sayDo as SayDoOut | null,
     perPersonDay: pd as { average: number | null; count: number; perSprint: PerPersonDay[] } | null,
@@ -275,7 +277,7 @@ registry.register({
   name: "compute",
   category: "read",
   description:
-    "Velocity as the Velocity page shows it, from the workspace's finished sprints (status completed with pointsCompleted), oldest first by END date — or from an explicit `velocities` array. Params: {velocities?: number[]}. Returns the page's numbers: velocity {average (mean completed points of the last 3 finished sprints by end date; null with none), count, window: 3, sprintIds}; sayDo {perSprint: {sprintId, name, committed, completed, pct, grade: met (90–110%) | close (70–90%) | missed (<70%) | over (>110%)}[], met, close, missed, over, considered, metPct, meanPct, window: 6} over the latest 6 pointed sprints (null for an explicit array); perPersonDay {average (Σ points ÷ Σ available person-days over the last 3 finished sprints that have their own capacity plan, 2 dp; null with none), count, perSprint: {sprintId, points, personDays, perDay}[]} (null for an explicit array). Also the older fields: count, average (every finished sprint), rollingAverage (last 3), trend (up/down/none, Mann-Kendall; by points per working day when sprint lengths differ), trendSignificant, predictability (0-100 velocity CONSISTENCY, coefficient-of-variation based — not the page's say/do), commitmentReliability (0-100, % that met or beat the commitment, pass/fail; null for an explicit array), forecastNext {yHat (the page's forecast: the velocity, or, when sprint lengths differ by more than a tenth, points per working day × the next sprint's working days), lower80, upper80 (80% prediction interval, from the spread of the last 6 at most), pointsPerWorkingDay, workingDays (both null when lengths are alike)} | null under 4 sprints, velocities. Quote averages from 3 sprints, spread from 5, a forecast from 4 and a trend from 6 (MIN_SAMPLE). Read only.",
+    "Velocity as the Velocity page shows it, from the workspace's finished sprints (status completed with pointsCompleted), oldest first by END date — or from an explicit `velocities` array. Params: {velocities?: number[]}. Returns the page's numbers: velocity {average (mean completed points of the last 3 finished sprints by end date; null with none), count, window: 3, sprintIds, unpointed? (with no average: how many sprints were closed with no points planned or done, as a team that doesn't estimate does)}; sayDo {perSprint: {sprintId, name, committed, completed, pct, grade: met (90–110%) | close (70–90%) | missed (<70%) | over (>110%)}[], met, close, missed, over, considered, metPct, meanPct, window: 6} over the latest 6 pointed sprints (null for an explicit array); perPersonDay {average (Σ points ÷ Σ available person-days over the last 3 finished sprints that have their own capacity plan, 2 dp; null with none), count, perSprint: {sprintId, points, personDays, perDay}[]} (null for an explicit array). Also the older fields: count, average (every finished sprint), rollingAverage (last 3), trend (up/down/none, Mann-Kendall; by points per working day when sprint lengths differ), trendSignificant, predictability (0-100 velocity CONSISTENCY, coefficient-of-variation based — not the page's say/do; when sprint lengths differ, each sprint's points are first put at the next one's length), predictabilityWorkingDays (that length; null when lengths are alike), commitmentReliability (0-100, % of the sprints with a commitment that met or beat it, pass/fail; null when none has one and for an explicit array), forecastNext {yHat (the page's forecast: the velocity, or, when sprint lengths differ by more than a tenth, points per working day × the next sprint's working days), lower80, upper80 (80% prediction interval, from the spread of the last 6 at most), pointsPerWorkingDay, workingDays (both null when lengths are alike)} | null under 4 sprints, velocities. Quote averages from 3 sprints, spread from 5, a forecast from 4 and a trend from 6 (MIN_SAMPLE). Read only.",
   paramsSchema,
   handler: async (params) => {
     if (params.velocities) {

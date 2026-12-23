@@ -38,7 +38,7 @@ export function velocityChartText(
     summary =
       sprints.length === 0
         ? "No sprints yet."
-        : `No finished sprints yet; ${plural(sprints.length, "sprint")} planned.`;
+        : `${plural(sprints.length, "sprint")}, none finished with points yet.`;
   } else {
     const last = finished[finished.length - 1];
     const forecast = next ? `, and the next sprint is forecast at ${fmt(next.forecast)}` : "";

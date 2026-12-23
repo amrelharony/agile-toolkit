@@ -174,7 +174,7 @@ function Outcome({ row, linkPlans }: { row: VelocityRow; linkPlans: boolean }) {
   if (row.status === "completed" && !row.finished && row.completed === 0) {
     return (
       <p className="col-span-2 text-xs text-sub sm:order-last sm:col-span-4">
-        Nothing planned or done, so it doesn&apos;t count in the velocity.
+        Closed with no points planned or done, so it doesn&apos;t count in the velocity.
       </p>
     );
   }

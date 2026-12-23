@@ -149,6 +149,55 @@ describe("averages", () => {
     expect(tile("2026-12-21", "2026-12-25", 15, [])).toMatchObject({ value: "No history yet" });
   });
 
+  it("say that sprints finished without points, not that none has finished", () => {
+    // A team that doesn't estimate closes each at 0 of 0. The cockpit said
+    // "No history yet: close a sprint to compare", and the card "No finished sprints yet".
+    const closed = [0, 1, 2].map((i) =>
+      sprint({
+        id: `c${i}`,
+        startDate: `2026-11-0${i + 1}`,
+        endDate: `2026-11-1${i}`,
+        status: "completed",
+        pointsPlanned: 0,
+        pointsCompleted: 0,
+      })
+    );
+    const now = sprint({ id: "now", pointsPlanned: 0 });
+    const read = (history: Sprint[]) => {
+      const all = [...history, now];
+      const status = sprintStatus(now, undefined);
+      const tile = (average: ReturnType<typeof averageVelocity>) => {
+        const t = hubTiles(now, status, average).find((x) => x.id === "average")!;
+        return `${t.value}: ${t.hint}`;
+      };
+      // The cockpit's own average, and its export's.
+      const tiles = [velocityFor(now, all), averageVelocity(completedSprints(all), "now")];
+      return [
+        ...tiles.map(tile),
+        toolStatusLines(status, averageVelocity(completedSprints(all)), all).velocity,
+      ];
+    };
+    const three = "The 3 finished sprints were closed with no points planned or done";
+    expect(read(closed)).toEqual([`No velocity: ${three}`, `No velocity: ${three}`, three]);
+    const one = "The finished sprint was closed with no points planned or done";
+    expect(read(closed.slice(0, 1))).toEqual([`No velocity: ${one}`, `No velocity: ${one}`, one]);
+    // None finished, and one closed without its points: as before.
+    const none = [
+      "No history yet: Close a sprint to compare",
+      "No history yet: Close a sprint to compare",
+      "No finished sprints yet",
+    ];
+    expect(read([])).toEqual(none);
+    expect(read([sprint({ id: "np", status: "completed", pointsPlanned: 0 })])).toEqual(none);
+    // One with points beside them: there is a velocity, and nothing to explain.
+    const pointed = { ...closed[0], id: "p", pointsPlanned: 10, pointsCompleted: 12 };
+    expect(averageVelocity([...closed, pointed])).toEqual({
+      average: 12,
+      count: 1,
+      sprintIds: ["p"],
+    });
+  });
+
   it("feed the Velocity card", () => {
     const lines = toolStatusLines(sprintStatus(sprint(), undefined), { average: 24, count: 3 }, []);
     expect(lines.velocity).toBe("Average 24 points over 3 sprints");

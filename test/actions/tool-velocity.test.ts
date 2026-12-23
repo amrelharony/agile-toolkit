@@ -53,7 +53,13 @@ type Metrics = {
   predictability: number;
   forecastNext: null | { yHat: number; lower80: number; upper80: number };
   velocities: number[];
-  velocity: { average: number | null; count: number; window: number; sprintIds: string[] };
+  velocity: {
+    average: number | null;
+    count: number;
+    window: number;
+    sprintIds: string[];
+    unpointed?: number;
+  };
   sayDo: null | {
     perSprint: { sprintId: string; pct: number; grade: string }[];
     met: number;
@@ -118,6 +124,26 @@ describe("tool.velocity.compute", () => {
     expect(r.perPersonDay).toBeNull();
   });
 
+  it("says how many sprints a team that doesn't estimate has finished", async () => {
+    const compute = async () =>
+      ((await registry.get("tool.velocity.compute")!.handler({}, ctx())) as Metrics).velocity;
+    const closed = (id: string, over: Partial<Sprint> = {}) =>
+      sprint({ id, pointsPlanned: 0, pointsCompleted: 0, ...over });
+    useWorkspaceStore.setState({ sprints: [closed("a"), closed("b"), closed("c")] });
+    expect(await compute()).toEqual({
+      average: null,
+      count: 0,
+      window: 3,
+      sprintIds: [],
+      unpointed: 3,
+    });
+    // Nothing to explain with an average, or with no sprint finished.
+    useWorkspaceStore.setState({ sprints: [closed("a"), closed("b", { pointsCompleted: 8 })] });
+    expect(await compute()).toEqual({ average: 8, count: 1, window: 3, sprintIds: ["b"] });
+    useWorkspaceStore.setState({ sprints: [closed("a", { status: "active" })] });
+    expect(await compute()).toEqual({ average: null, count: 0, window: 3, sprintIds: [] });
+  });
+
   it("computes average and rolling average (last 3) from an explicit series", async () => {
     const action = registry.get("tool.velocity.compute");
     const r = (await action!.handler({ velocities: [10, 20, 30, 40] }, ctx())) as Metrics;
@@ -149,6 +175,18 @@ describe("tool.velocity.compute", () => {
     expect(r.trendSignificant).toBe(true);
     expect(r.forecastNext).not.toBeNull();
     expect(r.forecastNext!.yHat).toBeGreaterThan(0);
+  });
+
+  it("counts a 0 that was sent as a sprint that finished nothing", async () => {
+    const action = registry.get("tool.velocity.compute")!;
+    const r = (await action.handler({ velocities: [30, 0, 30, 28] }, ctx())) as Metrics;
+    // It said 29.3 beside a rolling average of 19.3, and gave no forecast.
+    expect(r).toMatchObject({
+      count: 4,
+      rollingAverage: 19.3,
+      velocity: { average: 19.3, count: 3 },
+      forecastNext: { yHat: 19.3 },
+    });
   });
 
   it("reads the trend by the working day when the sprints differ in length", async () => {

@@ -1001,6 +1001,34 @@ describe("Sprint Planning page", () => {
   });
 });
 
+describe("a team that doesn't estimate", () => {
+  it("is told its finished sprints had no points, not that it finished none", () => {
+    // Three sprints closed at 0 of 0: "No finished sprint yet".
+    const closed = ["s7", "s8", "s9"].map((id, i) =>
+      sprint(id, {
+        startDate: `2026-0${6 + i}-01`,
+        endDate: `2026-0${6 + i}-12`,
+        pointsCompleted: 0,
+        status: "completed",
+      })
+    );
+    const noVelocity = (sprints: Sprint[]) => {
+      useWorkspaceStore.setState({ sprints: [...sprints, S2], stories: [] });
+      const { container, unmount } = renderPlanning();
+      const tile = container.querySelector('[data-field="velocity"]')!.parentElement!.textContent;
+      unmount();
+      return tile;
+    };
+    expect(noVelocity(closed)).toBe(
+      "Recent velocity—The 3 finished sprints were closed with no points planned or done · Velocity"
+    );
+    expect(noVelocity([])).toBe("Recent velocity—No finished sprints yet · Velocity");
+    expect(noVelocity([...closed, S1])).toMatch(
+      /^Recent velocity30 ptsAverage of the last 1 sprint/
+    );
+  }, 15_000);
+});
+
 describe("the example plan", () => {
   beforeEach(() => {
     useWorkspaceStore.setState({ sprints: [], stories: [], capacityPlans: [] });

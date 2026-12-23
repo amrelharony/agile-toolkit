@@ -39,7 +39,7 @@ import {
   type NextSprint,
 } from "@/lib/sprints/next-sprint";
 import { mannKendall } from "@/lib/analytics/trend-test";
-import { DEFAULT_VELOCITY_WINDOW, fitLine } from "@/lib/sprints/metrics";
+import { DEFAULT_VELOCITY_WINDOW, fitLine, noVelocityReason } from "@/lib/sprints/metrics";
 import { fmt, points } from "@/lib/sprints/hub-view";
 import { useSprintMigrationStatus } from "@/lib/sprints/migration-status";
 import { endDateFor, seriesFor, todayIso } from "@/lib/sprints/series";
@@ -520,6 +520,10 @@ export function VelocityClient() {
   }
 
   const v = summary.velocity;
+  // More sprints closed without points wouldn't fill the tiles below.
+  const finishedUnit = v.unpointed
+    ? (["finished sprint with points", "finished sprints with points"] as const)
+    : (["finished sprint", "finished sprints"] as const);
   const sd = summary.sayDo;
   const pd = summary.perPersonDay;
   // Each figure reads its own window: name the sprints behind each one.
@@ -566,7 +570,9 @@ export function VelocityClient() {
           unit={v.average === null ? undefined : "pts"}
           hint={
             v.average === null
-              ? "Close a sprint with its completed points"
+              ? v.unpointed
+                ? noVelocityReason(v)
+                : "Close a sprint with its completed points"
               : v.count === 1
                 ? `The last finished sprint (${vSpan})`
                 : `Last ${v.count} finished sprints, by end date (${vSpan})`
@@ -599,7 +605,7 @@ export function VelocityClient() {
           <NotEnoughData
             have={v.count}
             need="average"
-            unit={["finished sprint", "finished sprints"]}
+            unit={finishedUnit}
             action="Close"
             what="points per person-day"
             className="h-full"
@@ -640,7 +646,7 @@ export function VelocityClient() {
           <NotEnoughData
             have={n}
             need="distribution"
-            unit={["finished sprint", "finished sprints"]}
+            unit={finishedUnit}
             action="Close"
             what="the spread"
             className="h-full"
@@ -673,7 +679,7 @@ export function VelocityClient() {
         <NotEnoughData
           have={n}
           need="trend"
-          unit={["finished sprint", "finished sprints"]}
+          unit={finishedUnit}
           action="Close"
           what="a trend line"
         />
@@ -695,7 +701,7 @@ export function VelocityClient() {
           <NotEnoughData
             have={n}
             need="forecast"
-            unit={["finished sprint", "finished sprints"]}
+            unit={finishedUnit}
             action="Close"
             what="a forecast of the next sprint"
           />
@@ -704,7 +710,7 @@ export function VelocityClient() {
           <NotEnoughData
             have={n}
             need="changePoint"
-            unit={["finished sprint", "finished sprints"]}
+            unit={finishedUnit}
             action="Close"
             what="change points (CUSUM)"
           />
@@ -721,7 +727,7 @@ export function VelocityClient() {
           <NotEnoughData
             have={n}
             need="trend"
-            unit={["finished sprint", "finished sprints"]}
+            unit={finishedUnit}
             action="Close"
             what="a trend test"
           />

@@ -73,7 +73,7 @@ import { toMarkdown } from "@/app/(tools)/velocity/markdown";
 import { velocityChartText } from "@/app/(tools)/velocity/chart-text";
 import { changepointMarkers } from "@/app/(tools)/velocity/changepoints";
 import { buildExample } from "@/app/(tools)/velocity/example";
-import { velocityPrompts } from "@/app/(tools)/velocity/prompts";
+import { velocityPrompts, velocityStatsLines } from "@/app/(tools)/velocity/prompts";
 
 /* ── Fixtures ───────────────────────────────────────────────────────── */
 
@@ -618,6 +618,61 @@ describe("verdict, tiles and minimum samples", () => {
     expect(screen.queryByText(/to see change points/)).toBeNull();
   });
 
+  it("says a team that doesn't estimate has no velocity, not that it finished no sprint", () => {
+    const closed = finishedRun([0, 0, 0, 0], 0);
+    const planned = sprint({ id: "p", name: "Sprint 5", status: "planned" });
+    const verdict = (sprints: Sprint[]) =>
+      velocityVerdict(toVelocityRows(sprints), velocitySummary(sprints));
+    // "No finished sprints yet: close the sprint with its completed points…"
+    expect(verdict([...closed, planned])).toBe(
+      "The 4 finished sprints were closed with no points planned or done, so there is no velocity. Without estimates, the Release Planner can forecast from finished stories."
+    );
+    expect(verdict([...closed.slice(0, 1), planned])).toMatch(/^The finished sprint was closed/);
+    expect(verdict([planned])).toMatch(/^No finished sprints yet: close the sprint/);
+    useWorkspaceStore.setState({ sprints: [...closed, planned] });
+    renderVelocity();
+    // "No finished sprints yet; 5 sprints planned."
+    expect(screen.getByText("5 sprints, none finished with points yet.")).toBeInTheDocument();
+    expect(
+      screen.getAllByText(/^Closed with no points planned or done, so it doesn't count/)
+    ).toHaveLength(4);
+    // The tile asked for a closed sprint.
+    expect(
+      screen.getByText("The 4 finished sprints were closed with no points planned or done")
+    ).toBeInTheDocument();
+    // Five more sprints like these four wouldn't show it.
+    expect(
+      screen.getByText("Close 5 more finished sprints with points to see the spread.")
+    ).toBeInTheDocument();
+    // The export went on with "No finished sprints yet.", above a table of four.
+    expect(screen.getByTestId("export-markdown").textContent).toMatch(
+      /^# Velocity — .*\n\nThe 4 finished sprints were closed .* finished stories\.\n\n## Sprints\n/
+    );
+  });
+
+  it("says why there is no velocity in an export without the headline, and in the prompt", () => {
+    const closed = finishedRun([0, 0, 0], 0);
+    const planned = sprint({ id: "p", name: "Sprint 4", status: "planned" });
+    const md = (sprints: Sprint[]) => toMarkdown(toVelocityRows(sprints), new Date(2026, 9, 22));
+    const line = (sprints: Sprint[]) =>
+      velocityStatsLines({
+        velocity: velocitySummary(sprints).velocity,
+        sayDo: { count: 0, met: 0, pct: null },
+        spread: null,
+        trend: "not enough sprints to say",
+      })[0];
+    const why = "The 3 finished sprints were closed with no points planned or done.";
+    expect(md([...closed, planned])).toContain(`# Velocity — 22 Oct 2026\n\n${why}\n\n## Sprints`);
+    // "Velocity: not known yet (no finished sprint)"
+    expect(line([...closed, planned])).toBe(`Velocity: not known. ${why}`);
+    expect(md([planned])).toContain("\n\nNo finished sprints yet.\n\n## Sprints");
+    expect(line([planned])).toBe("Velocity: not known. No finished sprints yet.");
+    // 20 planned and 0 done is a sprint that finished nothing: a real 0.
+    const zero = finishedRun([0], 20);
+    expect(md(zero)).toContain("**Velocity:** 0 points, the average of the last finished sprint");
+    expect(line([...closed, ...zero])).toMatch(/^Velocity: 0 pts\/sprint/);
+  });
+
   it("doesn't call a move to shorter sprints a falling velocity", () => {
     // 3 points a working day throughout: four sprints of two weeks, then
     // four of one. Home said to hold a retro on what was slowing the team.
@@ -767,7 +822,7 @@ describe("AI prompts", () => {
       spread: 2.345,
       trend: "up",
     });
-    expect(p.prompt).toContain("Velocity: not known yet (no finished sprint)");
+    expect(p.prompt).toContain("Velocity: not known. No finished sprints yet.");
     expect(p.prompt).toContain(
       "Met the commitment (90–110% of it): no finished sprint had a commitment"
     );

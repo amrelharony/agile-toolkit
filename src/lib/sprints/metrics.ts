@@ -220,6 +220,19 @@ export interface Velocity {
   points: number[];
   /** Their ids, oldest first. */
   sprintIds: string[];
+  /** With no average: how many sprints were closed with no points planned or done, if any. */
+  unpointed?: number;
+}
+
+/**
+ * Why there is no velocity, for wherever one would stand: a team that doesn't
+ * estimate has finished sprints, only none with points.
+ */
+export function noVelocityReason({ unpointed = 0 }: Pick<Velocity, "unpointed">): string {
+  if (unpointed === 0) return "No finished sprints yet";
+  return `${
+    unpointed === 1 ? "The finished sprint was" : `The ${unpointed} finished sprints were`
+  } closed with no points planned or done`;
 }
 
 function sortDay(s: Sprint, by: "endDate" | "startDate"): number {
@@ -244,6 +257,19 @@ export function sprintsByEndDate<T extends Sprint>(
 }
 
 /**
+ * A finished sprint: closed, with a completed number, 0 included. What the
+ * team carried over or changed mid-sprint is read from every one of them,
+ * also from those of a team that doesn't estimate and closes each at 0 of 0.
+ */
+export function isClosedSprint(s: Pick<Sprint, "status" | "pointsCompleted">): boolean {
+  return (
+    s.status === "completed" &&
+    typeof s.pointsCompleted === "number" &&
+    Number.isFinite(s.pointsCompleted)
+  );
+}
+
+/**
  * A finished sprint velocity counts: one with a completed number. One closed
  * with nothing planned and nothing done (a shutdown week, a placeholder, a
  * team that doesn't estimate) says nothing about pace, so it isn't a 0:
@@ -254,9 +280,7 @@ export function countsForVelocity(
   s: Pick<Sprint, "status" | "pointsPlanned" | "pointsCompleted">
 ): boolean {
   return (
-    s.status === "completed" &&
-    typeof s.pointsCompleted === "number" &&
-    Number.isFinite(s.pointsCompleted) &&
+    isClosedSprint(s) &&
     (s.pointsCompleted !== 0 || (Number.isFinite(s.pointsPlanned) && s.pointsPlanned > 0))
   );
 }
@@ -305,11 +329,13 @@ export function velocity(sprints: readonly Sprint[], options: VelocityOptions = 
   const finished = sprintsByEndDate(sprints.filter(countsForVelocity), by);
   const used = window === Number.POSITIVE_INFINITY ? finished : finished.slice(-window);
   const points = used.map((s) => s.pointsCompleted as number);
+  const unpointed = finished.length === 0 ? sprints.filter(isClosedSprint).length : 0;
   return {
     average: points.length === 0 ? null : round1(points.reduce((a, b) => a + b, 0) / points.length),
     count: points.length,
     points,
     sprintIds: used.map((s) => s.id),
+    ...(unpointed > 0 ? { unpointed } : {}),
   };
 }
 

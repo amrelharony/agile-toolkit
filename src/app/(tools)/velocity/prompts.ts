@@ -10,12 +10,13 @@
 import { generateVelocityPrompts } from "@/lib/ai-prompts/velocity";
 import type { PromptDefinition } from "@/lib/ai-prompts/types";
 import { fmt } from "@/lib/sprints/hub-view";
+import { noVelocityReason, type Velocity } from "@/lib/sprints/metrics";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export interface VelocityPromptStats {
   /** The shared velocity (the Velocity tile). */
-  velocity: { average: number | null; count: number };
+  velocity: Pick<Velocity, "average" | "count" | "unpointed">;
   /** The graded say/do (the "Met the commitment" tile): pct is the share that met it. */
   sayDo: { count: number; met: number; pct: number | null };
   /** Standard deviation of the finished sprints; null below MIN_SAMPLE.distribution. */
@@ -31,7 +32,7 @@ export function velocityStatsLines(stats: VelocityPromptStats): string[] {
   const { velocity, sayDo, spread, spreadAt, trend } = stats;
   return [
     velocity.average === null
-      ? "Velocity: not known yet (no finished sprint)"
+      ? `Velocity: not known. ${noVelocityReason(velocity)}.`
       : `Velocity: ${fmt(velocity.average)} pts/sprint (the last ${plural(velocity.count, "finished sprint")})`,
     sayDo.count === 0 || sayDo.pct === null
       ? "Met the commitment (90–110% of it): no finished sprint had a commitment"

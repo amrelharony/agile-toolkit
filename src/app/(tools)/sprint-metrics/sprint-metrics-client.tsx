@@ -48,12 +48,12 @@ import {
   DEFAULT_WINDOW,
   WINDOW_KEY,
   WINDOW_OPTIONS,
+  carryOverMeanText,
   carryOverText,
   churnChartText,
   churnPoints,
   followThroughText,
   normalizeWindow,
-  pointsASprint,
   retroFollowThrough,
   sayDoChartText,
   sayDoPoints,
@@ -477,9 +477,7 @@ export function SprintMetricsClient() {
               <div>
                 <dt className="text-xs text-sub">Carry-over</dt>
                 <dd className="text-text">
-                  {summary.carryOver.meanPoints === null
-                    ? "Not enough sprints say yet"
-                    : pointsASprint(summary.carryOver.meanPoints)}
+                  {carryOverMeanText(summary.carryOver) ?? "Not enough sprints say yet"}
                 </dd>
               </div>
               <div>

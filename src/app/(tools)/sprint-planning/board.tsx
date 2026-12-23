@@ -43,7 +43,7 @@ import type { CeremonyCadence } from "@/lib/sprints/cadence";
 import { forecastContext } from "@/lib/sprints/capacity";
 import { averageVelocity, completedSprints } from "@/lib/sprints/hub-view";
 import { loggedPerSprint, pointsText, storyRoom } from "@/lib/sprints/interrupts";
-import { velocity as sharedVelocity } from "@/lib/sprints/metrics";
+import { noVelocityReason, velocity as sharedVelocity } from "@/lib/sprints/metrics";
 import { nextSprint } from "@/lib/sprints/next-sprint";
 import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { sprintHref } from "@/lib/sprints/use-selected-sprint";
@@ -901,7 +901,7 @@ export function PlanningBoard({
             </p>
             <p className="text-xs text-sub">
               {velocity.average === null
-                ? "No finished sprint yet"
+                ? noVelocityReason(velocity)
                 : `Average of the last ${velocity.count} ${velocity.count === 1 ? "sprint" : "sprints"}`}
               {" · "}
               <Link href="/velocity" className="text-accent hover:underline">

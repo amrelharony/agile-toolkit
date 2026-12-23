@@ -181,7 +181,7 @@ describe("a sprint with nothing planned and nothing done", () => {
     const scores = sprintScores({ sprint: team[3], sprints: team, stories: [] });
     expect(scores.Velocity).toMatchObject({
       value: null,
-      basis: "Nothing was planned or done in this sprint.",
+      basis: "Closed with no points planned or done.",
     });
   });
 

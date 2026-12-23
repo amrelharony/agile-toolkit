@@ -379,10 +379,10 @@ Both pages chart one shared sprint with the same model, `lib/sprints/burn`.
 #### Velocity — `tool.velocity.*`
 
 - **`tool.velocity.compute`** (read) `{velocities?: number[]}` — the Velocity page's numbers from the workspace's finished sprints (status completed with `pointsCompleted`), oldest first by **end date**.
-  - `velocity {average, count, window: 3, sprintIds}` is the mean of the last 3 finished sprints. `average` is null with none.
+  - `velocity {average, count, window: 3, sprintIds, unpointed?}` is the mean of the last 3 finished sprints. `average` is null with none; `unpointed` then says how many sprints were closed with no points planned or done, as a team that doesn't estimate does.
   - `sayDo {perSprint[{sprintId, name, committed, completed, pct, grade}], met, close, missed, over, considered, metPct, meanPct, window: 6}` is the graded say/do of the latest 6 pointed sprints: met 90–110%, close 70–90%, missed under 70%, over above 110%.
   - `perPersonDay {average, count, perSprint[{sprintId, points, personDays, perDay}]}` is the completed points per available person-day over the last 3 sprints. Only a sprint's own capacity plan (`capacity-planner:sprint:<id>`) counts. Person-days = Σ max(sprintDays − daysOff, 0) × availability.
-  - Older fields kept: `count`, `average` (every finished sprint), `rollingAverage`, `trend`/`trendSignificant` (Mann-Kendall), `predictability` (a CV consistency score, not say/do), `commitmentReliability` (pass/fail), `forecastNext`, `velocities`.
+  - Older fields kept: `count`, `average` (every finished sprint), `rollingAverage`, `trend`/`trendSignificant` (Mann-Kendall), `predictability` (a CV consistency score, not say/do), `commitmentReliability` (pass/fail, over the sprints with a commitment; null when none has one), `forecastNext`, `velocities`.
   - With an explicit `velocities` array, `sayDo`, `perPersonDay` and `commitmentReliability` are null.
   - Quote averages from 3 sprints, spread from 5, a forecast from 4 and a trend from 6.
   - When sprint lengths differ, `predictability` is read from each sprint's points put at the next one's length, as the page's Spread is; `predictabilityWorkingDays` is that length, null otherwise.
@@ -401,7 +401,7 @@ Both pages chart one shared sprint with the same model, `lib/sprints/burn`.
 
 - **`tool.sprint_metrics.trend`** (read) `{window?: 1–1000 | "all"}`, default 6 — the cross-sprint trend.
   - `rows[]` covers finished sprints, oldest first by end date, with examples left out. Each row has `{sprint{id, name, startDate, endDate}, committed, completed, sayDo{ratio, pct, grade, score}|null, carryOver{count, points, pct, source: history|stories|numbers|none}, scope{added, removed, net, churnPct, source: history|log|none}}`.
-  - Summary fields: `window` (null = all), `finishedCount`, `sayDo{considered, met, close, missed, over, meanPct}`, `carryOver{meanPoints, count}` and `churn{meanPct, count}`. Means are null below 3 sprints.
+  - Summary fields: `window` (null = all), `finishedCount`, `sayDo{considered, met, close, missed, over, meanPct}`, `carryOver{meanPoints, meanStories?, count}` and `churn{meanPct, count}`. Means are null below 3 sprints. `meanStories` is the carry-over in stories, only when what was carried over has no points: `meanPoints` is null then.
   - `trends{sayDo, churn}` holds Mann-Kendall `{trend, significant, pValue}`, from 6 sprints.
   - Carry-over is read from the stories' sprint moves (the close dialog's carry-overs, moves out after the last day, stories still open). Scope churn counts the points that joined or left after day 0, carry-overs aside. It falls back to the daily log's scope readings.
 

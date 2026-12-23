@@ -17,7 +17,9 @@ import {
   DEFAULT_VELOCITY_WINDOW,
   gapLabel,
   velocity,
+  noVelocityReason,
   type SprintStatus,
+  type Velocity,
 } from "@/lib/sprints/metrics";
 import { nextSprint } from "@/lib/sprints/next-sprint";
 import {
@@ -58,7 +60,7 @@ export function completedSprints(sprints: readonly Sprint[]): Sprint[] {
   return selectCompletedSprints({ sprints });
 }
 
-export interface AverageVelocity {
+export interface AverageVelocity extends Pick<Velocity, "unpointed"> {
   average: number | null;
   /** How many sprints went into it. */
   count: number;
@@ -74,8 +76,8 @@ export interface AverageVelocity {
  */
 export function averageVelocity(completed: readonly Sprint[], excludeId?: string): AverageVelocity {
   const pool = excludeId ? completed.filter((s) => s.id !== excludeId) : completed;
-  const { average, count, sprintIds } = velocity(pool, { window: AVERAGE_WINDOW });
-  return { average, count, sprintIds };
+  const { average, count, sprintIds, unpointed } = velocity(pool, { window: AVERAGE_WINDOW });
+  return { average, count, sprintIds, ...(unpointed ? { unpointed } : {}) };
 }
 
 /**
@@ -92,7 +94,7 @@ export function velocityFor(
   const others = sprints.filter((s) => s.id !== sprint.id);
   const recent = averageVelocity(others);
   const n = nextSprint(others, { next: sprint, cadence });
-  if (!n) return { average: null, count: 0, sprintIds: [] };
+  if (!n) return recent;
   return {
     average: n.points,
     count: n.count,
@@ -317,8 +319,8 @@ export function hubTiles(
     tiles.push({
       id: "average",
       label: "Plan vs average",
-      value: "No history yet",
-      hint: "Close a sprint to compare",
+      value: average.unpointed ? "No velocity" : "No history yet",
+      hint: average.unpointed ? noVelocityReason(average) : "Close a sprint to compare",
       tone: "default",
       empty: true,
     });
@@ -412,7 +414,7 @@ export function toolStatusLines(
       : `${fmt(status.done as number)} of ${points(status.scopeNow)} done`,
     velocity:
       teamAverage.average === null
-        ? "No finished sprints yet"
+        ? noVelocityReason(teamAverage)
         : `Average ${points(teamAverage.average)} over ${
             teamAverage.count === 1 ? "1 sprint" : `${teamAverage.count} sprints`
           }`,
