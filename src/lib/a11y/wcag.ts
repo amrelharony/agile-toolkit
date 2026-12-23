@@ -112,16 +112,38 @@ export const WCAG_CRITERIA: readonly WcagCriterion[] = ROWS.map(([id, level, nam
 
 const BY_ID = new Map(WCAG_CRITERIA.map((c) => [c.id, c]));
 
+/** A name's words alone: "SC Contrast (Minimum), Level AA" and "contrast minimum" are one key. */
+const nameKey = (text: string): string =>
+  text
+    .toLowerCase()
+    .replace(/\blevel a{1,3}\b|\bsc\b|\bwcag\b(?: ?2\.[0-2]\b)?/g, " ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+const BY_NAME = new Map(WCAG_CRITERIA.map((c) => [nameKey(c.name), c]));
+
 /**
- * The criterion a text names: "1.4.3", "SC 1.4.3 Contrast", or a scanner's
- * tag such as axe-core's "wcag143". Null when it names none of the 86.
+ * The criterion a text names: "1.4.3", "SC 1.4.3 Contrast", a scanner's tag
+ * such as axe-core's "wcag143", or its official name. Null when it names
+ * none of the 86.
  */
 export function findCriterion(text: string): WcagCriterion | null {
   const m =
     /(?<![\d.])(\d)\.(\d)\.(\d{1,2})(?![\d.]*\d)/.exec(text) ??
     /\bwcag(\d)(\d)(\d{1,2})\b/i.exec(text);
-  return m ? (BY_ID.get(`${m[1]}.${m[2]}.${m[3]}`) ?? null) : null;
+  return m ? (BY_ID.get(`${m[1]}.${m[2]}.${m[3]}`) ?? null) : (BY_NAME.get(nameKey(text)) ?? null);
 }
+
+const isParsing = (text: string): boolean => /(?<![\d.])4\.1\.1(?![\d.])|\bwcag411\b/i.test(text);
+const isBestPractice = (text: string): boolean => /\bbest[\s-]?practices?\b/i.test(text);
+
+/**
+ * Whether an issue can't miss a level: its text names a criterion WCAG 2.2
+ * removed, or says it is a best practice. Any other text that names no
+ * criterion hides a level nobody has looked up yet.
+ */
+export const countsForNoLevel = (text: string): boolean =>
+  findCriterion(text) === null && (isParsing(text) || isBestPractice(text));
 
 /** What to keep for a typed criterion: its number when it is one, else the text as typed. */
 export const criterionText = (text: string): string => findCriterion(text)?.id ?? text.trim();
@@ -131,7 +153,8 @@ export function criterionHint(text: string): string {
   if (!text.trim()) return "";
   const c = findCriterion(text);
   if (c) return `${c.name}, Level ${c.level}`;
-  return /(?<![\d.])4\.1\.1(?![\d.])|\bwcag411\b/i.test(text)
-    ? "4.1.1 Parsing was removed in WCAG 2.2, so it counts toward no level."
-    : "Not a WCAG 2.2 criterion. It is kept as typed and counts toward no level.";
+  if (isParsing(text))
+    return "4.1.1 Parsing was removed in WCAG 2.2, so it counts toward no level.";
+  if (isBestPractice(text)) return "A best practice, so it counts toward no level.";
+  return "Not a WCAG 2.2 criterion, so its level isn't known. Pick one from the list, or type best practice if none applies.";
 }
