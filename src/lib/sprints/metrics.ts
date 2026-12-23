@@ -327,9 +327,21 @@ export interface SprintSayDo extends SayDo {
   endDate: string;
 }
 
+/**
+ * How far from its commitment a sprint can land while the plan still told
+ * the team what to expect: 70–130% of it. A steady team's velocity varies by
+ * 15–20% from sprint to sprint, and its plan with it, so about half its
+ * sprints land outside 90–110%.
+ */
+export const NEAR_PLAN = 0.3;
+
 export interface Predictability {
   /** % of the window's pointed sprints that met their commitment (90–110%); null with none. */
   pct: number | null;
+  /** % of them that landed within NEAR_PLAN of it (70–130%); null with none. */
+  nearPct: number | null;
+  /** Everything they completed ÷ everything they committed, as a %; null with none. */
+  totalPct: number | null;
   /** Mean say/do % across them; null with none. */
   meanSayDoPct: number | null;
   /** Pointed sprints it looked at. */
@@ -341,7 +353,8 @@ export interface Predictability {
 
 /**
  * How predictable the team is: of the latest `window` pointed sprints
- * (default 6), how many met their commitment, with the graded say/do of
+ * (default 6), how many met their commitment, how many landed near it, and
+ * how much of it all they delivered together, with the graded say/do of
  * each. Unpointed sprints are left out (see `isPointedSprint`). Quote a
  * trend in it only from MIN_SAMPLE.trend sprints.
  */
@@ -354,15 +367,24 @@ export function predictability(
   const used = w === Number.POSITIVE_INFINITY ? pointed : pointed.slice(-w);
   const byGrade: Record<SayDoGrade, number> = { met: 0, close: 0, missed: 0, over: 0 };
   const rows: SprintSayDo[] = [];
+  let near = 0;
+  let committed = 0;
+  let completed = 0;
   for (const s of used) {
     const sd = sayDoRatio(s.pointsPlanned, s.pointsCompleted);
     if (!sd) continue;
     byGrade[sd.grade]++;
+    // 7 of 10 is 70% exactly, which 1 - 0.7 isn't in binary.
+    if (Math.abs(sd.ratio - 1) <= NEAR_PLAN + 1e-9) near++;
+    committed += s.pointsPlanned;
+    completed += sd.ratio * s.pointsPlanned;
     rows.push({ ...sd, sprintId: s.id, name: s.name, endDate: s.endDate });
   }
   const count = rows.length;
   return {
     pct: count === 0 ? null : Math.round((byGrade.met / count) * 100),
+    nearPct: count === 0 ? null : Math.round((near / count) * 100),
+    totalPct: count === 0 ? null : Math.round((completed / committed) * 100),
     meanSayDoPct: count === 0 ? null : Math.round(rows.reduce((a, r) => a + r.pct, 0) / count),
     count,
     byGrade,

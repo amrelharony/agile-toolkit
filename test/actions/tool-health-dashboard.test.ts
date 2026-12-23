@@ -177,7 +177,7 @@ describe("tool.health_dashboard.get_summary", () => {
   it("aggregates the roll-ups, the KPIs and the flags from the synced entities", async () => {
     const r = (await run("tool.health_dashboard.get_summary")) as Summary;
 
-    // 22/20 met; 10/20 and 12/20 missed: 1 of 3 pointed sprints met their commitment.
+    // 22 of 20 landed near its commitment; 10 and 12 of 20 didn't: 1 of 3 pointed sprints.
     expect(r.sprints).toMatchObject({ total: 4, active: 1, completed: 3, predictability: 33 });
     expect(r.stories).toMatchObject({ total: 4, done: 2, completionPct: 50 });
     expect(r.impediments).toMatchObject({ total: 2, open: 1, critical: 1 });

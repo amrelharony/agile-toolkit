@@ -310,7 +310,7 @@ describe("predictability", () => {
       },
       "predictability"
     );
-    expect(three.value).toBe(67); // a and c met (90–110%), b missed
+    expect(three.value).toBe(67); // a and c landed near their plan, b at half of it
     expect(three.status).toBe("amber");
     expect(three.series).toEqual([100, 50, 90]);
     // Named for what it is: not unpointed, closed without a number.
@@ -331,6 +331,74 @@ describe("predictability", () => {
     );
     expect(windowed.value).toBe(100);
     expect(windowed.n).toBe(3);
+  });
+
+  /** Sprints of 100 points, so each done is its say/do in %. */
+  const plans = (...done: number[]) =>
+    kpiOf(
+      { sprints: done.map((d, i) => sprint(`p${i}`, 100, d, 14 * (done.length - i))) },
+      "predictability"
+    );
+
+  it("gives a steady team a green light: its sprints vary around the plan", () => {
+    // It read 33%, red: "the share that delivered 90–110% of what they committed".
+    const k = plans(82, 117, 95, 121, 78, 104);
+    expect(k).toMatchObject({ value: 100, status: "green" });
+    expect(k.heldBack).toBeUndefined();
+    expect(k.basis).toBe(
+      "From the latest 6 pointed sprints: the share that landed within 30% of what they committed."
+    );
+    expect(k.detail).toMatch(/^Together they delivered 100% of what they committed\. Velocity 101/);
+  });
+
+  it("counts a sprint at 70% and at 130% of its plan as near it, and none beyond", () => {
+    expect(plans(70, 130, 100).value).toBe(100);
+    expect(plans(69, 131, 100).value).toBe(33);
+    // 7 of 10 points: 1 - 0.7 is 0.30000000000000004.
+    const seven = [30, 16, 2].map((d) => sprint(`s${d}`, 10, 7, d));
+    expect(kpiOf({ sprints: seven }, "predictability").value).toBe(100);
+  });
+
+  it("stays red for a team that swings around its plan, or finishes little of it", () => {
+    // Together they deliver all of it, and no plan told anyone what to expect.
+    expect(plans(50, 150, 50, 150, 50, 150)).toMatchObject({ value: 0, status: "red" });
+    expect(plans(60, 58, 63, 60, 61, 59)).toMatchObject({ value: 0, status: "red" });
+    expect(plans(95, 40, 100, 30, 160, 105)).toMatchObject({ value: 50, status: "red" });
+  });
+
+  it("stops at amber when the plan is off the same way every time, and says so", () => {
+    const over = plans(75, 78, 72, 80, 74, 76);
+    expect(over).toMatchObject({ value: 100, status: "amber" });
+    expect(over.detail).toMatch(
+      /^Together they delivered 76% of what they committed, and green needs 80–110%\./
+    );
+    expect(healthVerdict([over])).toBe(
+      "The one KPI with data needs attention: sprints land near their plan, but together they delivered 76% of what they committed, and green needs 80–110%."
+    );
+    expect(plans(118, 125, 121)).toMatchObject({ value: 100, status: "amber" });
+    // The ends of the range are inside it.
+    expect(plans(80, 80, 80).status).toBe("green");
+    expect(plans(110, 110, 110).status).toBe("green");
+    // A light that is red or amber by its share gives the share.
+    expect(healthVerdict([plans(60, 60, 60)])).toContain("predictability is 0% (green from 80%)");
+  });
+
+  it("keeps the team's own limits", () => {
+    const sprints = [95, 40, 100, 30, 160, 105].map((d, i) => sprint(`o${i}`, 100, d, 90 - 14 * i));
+    const config = {
+      id: HEALTH_DASHBOARD_ID,
+      thresholds: { predictability: { green: 50, amber: 30 } },
+    };
+    expect(kpiOf({ sprints, config }, "predictability")).toMatchObject({
+      value: 50,
+      status: "green",
+    });
+    // Two of four near a plan they delivered 70% of: green by the team's own
+    // limits, and nothing says its sprints land near their plan.
+    const half = [95, 40, 100, 45].map((d, i) => sprint(`h${i}`, 100, d, 60 - 14 * i));
+    const k = kpiOf({ sprints: half, config }, "predictability");
+    expect(k).toMatchObject({ value: 50, status: "green" });
+    expect(k.heldBack).toBeUndefined();
   });
 });
 

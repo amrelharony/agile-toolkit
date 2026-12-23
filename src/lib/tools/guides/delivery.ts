@@ -169,7 +169,7 @@ export const GUIDES: ToolGuide[] = [
       "Click Export to copy or download the Markdown report for a review or a status update.",
     ],
     tips: [
-      "Predictability is the share of the latest pointed sprints (6 by default) that delivered 90–110% of their commitment. It needs 3. Unpointed sprints are left out, and the card says how many.",
+      "Predictability is the share of the latest pointed sprints (6 by default, at least 3) within 30% of their commitment. It stops at amber when together they delivered under 80% or over 110% of it.",
       "Team health uses the latest saved health check, never the unsaved draft.",
       "A standup blocker already raised as an impediment counts under impediments, not twice.",
       "Cycle time P85 needs 5 stories or cards with a start date finished in its window. Cycle Time and Kanban start from it too, so new days change them as well.",

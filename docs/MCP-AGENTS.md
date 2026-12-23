@@ -445,7 +445,7 @@ Two maps, `current` and `future`. Each stage's `order` is its position in its ma
 The dashboard's numbers come from the synced workspace through `lib/health-dashboard`, the code the page runs. Example rows (`example-` ids) never count. Its only state is the team's settings, kept in the `healthDashboard:current` singleton (`workspace.health_dashboard.*`).
 
 - `get_summary` (read, `{}`) returns `kpis[]`, one per KPI:
-  - `predictability`: % of the latest pointed sprints that delivered 90–110% of their commitment.
+  - `predictability`: % of the latest pointed sprints that landed within 30% of their commitment. The light stops at amber, and `detail` says why, when together they delivered under 80% or over 110% of it.
   - `team-health`: the latest saved squad health check, scored green 1, yellow ½, red 0. The draft never counts.
   - `open-impediments`: open plus escalated.
   - `critical-impediments`: unresolved critical ones.

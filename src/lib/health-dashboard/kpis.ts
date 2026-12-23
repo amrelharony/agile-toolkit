@@ -50,6 +50,7 @@ import {
 import { enoughData, type SampleKind } from "@/lib/analytics/min-sample";
 import { mannKendall } from "@/lib/analytics/trend-test";
 import {
+  DEFAULT_THRESHOLDS,
   HEALTH_KPI_IDS,
   KPI_DEFINITIONS,
   daysText,
@@ -121,6 +122,11 @@ export interface HealthKpi {
    * test from MIN_SAMPLE.trend sprints ("same" until it confirms one).
    */
   trend?: KpiTrend;
+  /**
+   * Why the light is one step below what the value gives: every sprint near
+   * its plan, say, but the plan a quarter too big each time.
+   */
+  heldBack?: string;
   /** Below the minimum sample: what to add, for NotEnoughData. */
   need?: {
     have: number;
@@ -147,13 +153,14 @@ function kpi(
 ): HealthKpi {
   const def = KPI_DEFINITIONS[id];
   const threshold = settings.thresholds[id];
+  const status = kpiStatus(id, fields.value, threshold);
   return {
     id,
     name: def.name,
     unit: def.unit,
     higherIsBetter: def.higherIsBetter,
     ...fields,
-    status: kpiStatus(id, fields.value, threshold),
+    status: status === "green" && fields.heldBack ? "amber" : status,
     threshold,
     source: def.source,
   };
@@ -171,9 +178,21 @@ function seriesTrend(series: readonly number[]): KpiTrend | undefined {
   return r.significant && r.trend !== "none" ? r.trend : "same";
 }
 
+/** What a green light needs the sprints to have delivered of their plans together, in %. */
+const TOTAL_RANGE = { low: 80, high: 110 };
+/** From this share on, "sprints land near their plan" is true, whatever limits the team set. */
+const MOSTLY_NEAR = DEFAULT_THRESHOLDS.predictability.green;
+
 const noCompletedNumber = (s: Sprint) =>
   typeof s.pointsCompleted !== "number" || !Number.isFinite(s.pointsCompleted);
 
+/**
+ * The share of the latest pointed sprints that landed near their plan. It
+ * was the share within 90–110% of it: at a sprint-to-sprint spread of 15%
+ * that is a coin toss, so 3 in 4 perfectly steady teams had a red light.
+ * Sprints that land near the plan each time, but always on one side of it,
+ * show the plan is off: that light stops at amber, and says why.
+ */
 function predictabilityKpi(sprints: readonly Sprint[], settings: HealthSettings): HealthKpi {
   const p = predictability(sprints, { window: settings.windows.sprintWindow });
   // The trend reads every pointed sprint, not only the window: more sprints
@@ -200,19 +219,35 @@ function predictabilityKpi(sprints: readonly Sprint[], settings: HealthSettings)
   const leftOut = reasons.length > 0 ? ` (${reasons.join(" and ")} left out)` : "";
   const basis =
     p.count > 0
-      ? `From the latest ${plural(p.count, "pointed sprint")}${leftOut}: the share that delivered 90–110% of what they committed.`
+      ? `From the latest ${plural(p.count, "pointed sprint")}${leftOut}: the share that landed within 30% of what they committed.`
       : finished.length > 0
         ? `None of the ${plural(finished.length, "finished sprint")} is pointed: ${reasons.join(" and ")}.`
         : "No finished sprints yet.";
   const trend = seriesTrend(history);
-  const detail =
-    v.average !== null
-      ? `Velocity ${v.average} points (latest ${plural(v.count, "sprint")})${
-          p.meanSayDoPct !== null ? `; mean say/do ${p.meanSayDoPct}%` : ""
-        }.`
+  const total = p.totalPct;
+  const off =
+    enough &&
+    p.nearPct !== null &&
+    p.nearPct >= MOSTLY_NEAR &&
+    total !== null &&
+    (total < TOTAL_RANGE.low || total > TOTAL_RANGE.high)
+      ? `together they delivered ${total}% of what they committed, and green needs ${TOTAL_RANGE.low}–${TOTAL_RANGE.high}%`
       : undefined;
+  const detail = [
+    off
+      ? `${off.charAt(0).toUpperCase()}${off.slice(1)}.`
+      : total !== null
+        ? `Together they delivered ${total}% of what they committed.`
+        : null,
+    v.average !== null
+      ? `Velocity ${v.average} points (latest ${plural(v.count, "sprint")}).`
+      : null,
+  ]
+    .filter((d): d is string => d !== null)
+    .join(" ");
   return kpi("predictability", settings, {
-    value: enough ? p.pct : null,
+    value: enough ? p.nearPct : null,
+    ...(off ? { heldBack: off } : {}),
     n: p.count,
     hasData: finished.length > 0,
     enough,

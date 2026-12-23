@@ -16,7 +16,9 @@ export function kpiReading(k: HealthKpi): string {
   const v = k.value as number;
   switch (k.id) {
     case "predictability":
-      return `predictability is ${v}% (${limit})`;
+      return k.heldBack && v >= k.threshold.green
+        ? `sprints land near their plan, but ${k.heldBack}`
+        : `predictability is ${v}% (${limit})`;
     case "team-health":
       return `team health is ${v}% (${limit})`;
     case "open-impediments":
