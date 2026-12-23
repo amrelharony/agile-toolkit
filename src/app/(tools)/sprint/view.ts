@@ -23,7 +23,12 @@ import type {
   Story,
   TeamMember,
 } from "@/lib/stores/workspace-types";
-import { completionPct, sprintStatus, type SprintStatus } from "@/lib/sprints/metrics";
+import {
+  completionPct,
+  noProjectionWords,
+  sprintStatus,
+  type SprintStatus,
+} from "@/lib/sprints/metrics";
 import {
   boardBurn,
   burnSeries,
@@ -854,18 +859,21 @@ function boardTiles(
     };
   } else {
     const finish = status.projectedFinishDay;
+    const why = trend.length >= 2 ? status.noProjection : null;
+    const words = why && noProjectionWords(why);
     tiles.finish =
       finish === null
         ? {
             id: "finish",
             label: "Projected finish",
-            value: "No trend yet",
+            value: words?.value ?? "No trend yet",
             hint:
-              trend.length < 2
+              words?.hint ??
+              (trend.length < 2
                 ? "Move a story to Done tomorrow to see a trend"
-                : "The points left aren't going down",
-            tone: "default",
-            empty: true,
+                : "The points left aren't going down"),
+            tone: why?.why === "stalled" ? "warning" : "default",
+            empty: why?.why !== "stalled",
           }
         : {
             id: "finish",

@@ -1,7 +1,7 @@
 import type { Sprint } from "@/lib/stores/workspace-types";
 import { churnLine, forecastNote, type BurnSeries, type BurnStatus } from "@/lib/sprints/burn";
 import { fmt } from "@/lib/sprints/hub-view";
-import { dayAndDate, mdCell, mdDate, mdIsoDate, sourceLine } from "../burndown/markdown";
+import { dayAndDate, mdCell, mdDate, mdIsoDate, noDay, sourceLine } from "../burndown/markdown";
 
 const OFF = { weekend: "Weekend", holiday: "Holiday" } as const;
 
@@ -47,7 +47,7 @@ export function burnupMarkdown(
       status.cantTell
         ? "Can't tell yet (open stories have no points)"
         : status.projectedMeetDay === null
-          ? "No trend yet"
+          ? noDay(burn, status)
           : `${dayAndDate(sprint, status.projectedMeetDay)}${
               status.willMeetOnTime === false ? ", after the last day" : ""
             }`

@@ -6,7 +6,7 @@
  *   - `predictability` how often the latest pointed sprints met their
  *                     commitment, from the graded say/do;
  *   - `sayDoRatio`    completed vs committed, graded rather than pass/fail;
- *   - `projectFinish` where a least-squares trend reaches a target;
+ *   - `projectFinish` where the pace so far, from today, reaches a target;
  *   - `percentile`    one method (nearest rank);
  *   - `completionPct` done as a share of the current scope;
  *   - `gap`           remaining minus ideal: positive means behind.
@@ -22,20 +22,21 @@
  * carries forward), so a missed day doesn't read as a sudden drop.
  */
 
+import { needMore } from "@/lib/analytics/min-sample";
 import type { Sprint, SprintSeries } from "@/lib/stores/workspace-types";
 import { isoDayNumber, type WorkingCalendar } from "./calendar";
 import {
   averageRating,
   completedAt,
-  dayForWorkingDay,
   elapsedWorkingDays,
+  finishDayFor,
   idealRemainingAt,
   lastLoggedDay,
   loggedDayCount,
   remainingAt,
   scopeAt,
   sprintLengthDays,
-  sprintWorkingDays,
+  usesWorkingDays,
 } from "./series";
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
@@ -73,6 +74,86 @@ export function fitLine(ys: readonly number[]): { slope: number; intercept: numb
   return fitPoints(ys.map((y, x) => ({ x, y })));
 }
 
+/** A pace is stalled once nothing has moved for this many days, and for half the days so far. */
+const STALL_DAYS = 3;
+
+/**
+ * How long nothing has moved toward `target`, when that is long enough to
+ * call the pace stalled: at least three days, and at least half of the days
+ * read. Null when it hasn't stalled, is already there, or never moved.
+ *
+ * A straight line through 40, 4, 3, 3, 3, 3, 3, 3, 3 still slopes down, so
+ * a projection from it named a finish for work nobody had finished any of
+ * in six days.
+ */
+export function stalledFor(
+  values: readonly number[] | readonly Point[],
+  { target = 0 }: { target?: number } = {}
+): number | null {
+  const points = toPoints(values);
+  if (points.length < 2) return null;
+  const last = points[points.length - 1];
+  const away = (p: Point) => Math.abs(p.y - target);
+  if (away(last) === 0) return null;
+  let moved = -1;
+  for (let i = 1; i < points.length; i++) {
+    if (away(points[i]) < away(points[i - 1])) moved = i;
+  }
+  if (moved < 0) return null;
+  const still = last.x - points[moved].x;
+  return still >= STALL_DAYS && still >= (last.x - points[0].x) / 2 ? round1(still) : null;
+}
+
+/** Why a burn with work left names no finish day: too few days read, or nothing finished lately. */
+export interface NoProjection {
+  why: "early" | "stalled";
+  /** Early: days still to read. Stalled: days since anything was finished. */
+  days: number;
+  /** The days are the team's working days. */
+  workingDays: boolean;
+}
+
+/**
+ * Whether it is too soon to name a finish day, or the pace has stalled.
+ *
+ * Too soon: fewer days behind us than a forecast takes anywhere else in the
+ * app (MIN_SAMPLE.forecast). A line through one day's burn named day 5, or day
+ * 64; over simulated sprints one through the first two days was right about
+ * "inside or late" no more often than always giving the commoner answer.
+ */
+export function noProjectionYet(
+  points: readonly Point[],
+  { target = 0, workingDays = false }: { target?: number; workingDays?: boolean } = {}
+): NoProjection | null {
+  // Four readings a day apart are three days behind us, however many of
+  // them were logged.
+  const span = points.length < 2 ? 0 : points[points.length - 1].x - points[0].x;
+  const early = Math.ceil(needMore(span + 1, "forecast"));
+  if (early > 0) return { why: "early", days: early, workingDays };
+  const still = stalledFor(points, { target });
+  return still === null ? null : { why: "stalled", days: Math.floor(still), workingDays };
+}
+
+/** A missing finish day in words: a tile's value and hint, and how a sentence ends. */
+export function noProjectionWords(n: NoProjection): {
+  value: string;
+  hint: string;
+  clause: string;
+} {
+  const unit = `${n.workingDays ? "working " : ""}${n.days === 1 ? "day" : "days"}`;
+  return n.why === "early"
+    ? {
+        value: "Too early to say",
+        hint: `Needs ${n.days} more ${unit}`,
+        clause: `it's too early to project a finish (${n.days} more ${unit} to go)`,
+      }
+    : {
+        value: "Stalled",
+        hint: `Nothing finished for ${n.days} ${unit}`,
+        clause: `nothing has been finished for ${n.days} ${unit}, so there's no pace to project from`,
+      };
+}
+
 function toPoints(values: readonly number[] | readonly Point[]): Point[] {
   const points = (values as readonly (number | Point)[]).map((v, i) =>
     typeof v === "number" ? { x: i, y: v } : v
@@ -102,17 +183,27 @@ const ceil1 = (n: number) => Math.ceil(n * 10 - 1e-9) / 10;
  */
 export function projectFinish(
   values: readonly number[] | readonly Point[],
-  { target = 0 }: { target?: number } = {}
+  { target = 0, from }: { target?: number; from?: Point } = {}
 ): number | null {
   const points = toPoints(values);
   if (points.length < 2) return null;
   const first = points[0].y;
-  const last = points[points.length - 1];
+  const last = from ?? points[points.length - 1];
   const down = first > target;
   if (down ? last.y <= target : first < target ? last.y >= target : last.y === target) {
     return last.x;
   }
-  const { slope, intercept } = fitPoints(points);
+  if (stalledFor(from ? [...points, from] : points, { target }) !== null) return null;
+  const { slope } = fitPoints(points);
+  // The pace carried on from the latest reading (`from`, when it is not one
+  // of the days the pace is read off), not along the fitted line: that line
+  // can meet the target before today while points are still left.
+  // Today is used up as far as a day's work was done in it, so an ordinary
+  // day leaves the finish where it was instead of bringing it a day closer.
+  const closed = points[points.length - 1];
+  const today = from && from.x === closed.x ? (down ? closed.y - from.y : from.y - closed.y) : 0;
+  const used = slope === 0 ? 0 : Math.min(1, Math.max(0, today) / Math.abs(slope));
+  const intercept = last.y - slope * (last.x + used);
   if (slope === 0 || !Number.isFinite(slope)) return null;
   if (first === target || (down ? slope > 0 : slope < 0)) return null;
   return ceil1((target - intercept) / slope);
@@ -408,6 +499,8 @@ export interface SprintStatus {
   onTrack: boolean | null;
   /** Day the remaining trend reaches 0, or null if it isn't going down. */
   projectedFinishDay: number | null;
+  /** Why there is no finish day while points are left, when there is a reason to give. */
+  noProjection: NoProjection | null;
   willFinishOnTime: boolean | null;
   averageRating: number | null;
 }
@@ -432,6 +525,7 @@ export function sprintStatus(
   let idealRemaining: number | null = null;
   let behind: number | null = null;
   let projectedFinishDay: number | null = null;
+  let noProjection: NoProjection | null = null;
   let willFinishOnTime: boolean | null = null;
   let remaining: number | null = null;
   let done: number | null = null;
@@ -442,12 +536,23 @@ export function sprintStatus(
     // runs from the plan on day 0 to 0 on day lengthDays.
     idealRemaining = idealRemainingAt(sprint, committed, lastDay, calendar);
     behind = gap(remaining, idealRemaining);
-    const finish = projectFinish(
-      dense.remaining.map((y, d) => ({ x: elapsedWorkingDays(sprint, d, calendar), y }))
-    );
+    // One reading a working day, and only real ones: neither a weekend nor a
+    // day nobody logged is a day without progress.
+    const byDay = new Map([[0, committed]]);
+    for (let d = 0; d <= lastDay; d++) {
+      const y = remainingAt(sprint, series, d);
+      if (y !== null) byDay.set(elapsedWorkingDays(sprint, d, calendar), y);
+    }
+    const left = Array.from(byDay, ([x, y]) => ({ x, y }));
+    if (remaining > 0) {
+      noProjection = noProjectionYet(left, { workingDays: usesWorkingDays(sprint, calendar) });
+    }
+    const finish = noProjection ? null : projectFinish(left);
     if (finish !== null) {
-      projectedFinishDay = calendar ? dayForWorkingDay(sprint, finish, calendar) : finish;
-      willFinishOnTime = finish <= sprintWorkingDays(sprint, calendar);
+      projectedFinishDay = usesWorkingDays(sprint, calendar)
+        ? finishDayFor(sprint, finish, calendar)
+        : finish;
+      willFinishOnTime = projectedFinishDay <= lengthDays;
     }
   }
 
@@ -465,6 +570,7 @@ export function sprintStatus(
     gap: behind,
     onTrack: behind === null ? null : behind <= 0,
     projectedFinishDay,
+    noProjection,
     willFinishOnTime,
     averageRating: averageRating(series),
   };

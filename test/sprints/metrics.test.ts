@@ -124,7 +124,8 @@ describe("sayDoRatio", () => {
 describe("projectFinish", () => {
   it("finds where a falling trend reaches 0", () => {
     expect(projectFinish([40, 30, 20])).toBe(4);
-    expect(projectFinish([40, 37, 37, 35, 31])).toBe(20);
+    // 2 a day, from the 31 left on day 4.
+    expect(projectFinish([40, 37, 37, 35, 31])).toBe(19.5);
   });
 
   it("finds where a rising trend reaches a target (burnup)", () => {
@@ -282,9 +283,10 @@ describe("sprintStatus with a working calendar", () => {
 
   it("projects the finish on working days and maps it back to a calendar day", () => {
     const status = sprintStatus(sprint, series, { calendar: DEFAULT_CALENDAR });
-    // The trend reaches 0 after 12.1 working days: the morning after the
-    // 13th, Thursday 22 Oct, which is calendar day 17 (past the end, day 11).
-    expect(status.projectedFinishDay).toBe(17);
+    // 20 points in the 5 working days behind us is 4 a day; the 25 left on
+    // Monday morning take 6.25 more, so Tuesday 20 Oct, calendar day 15
+    // (past the end, day 11). The days nobody logged don't slow the pace.
+    expect(status.projectedFinishDay).toBe(15);
     expect(status.willFinishOnTime).toBe(false);
   });
 

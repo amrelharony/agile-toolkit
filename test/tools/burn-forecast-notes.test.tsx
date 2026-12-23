@@ -15,10 +15,9 @@ import { burnupMarkdown } from "@/app/(tools)/burnup/markdown";
 
 /**
  * Burndown and Burnup project different days for the same sprint once its
- * scope has moved (day 15 against day 12 on the example), by design: Burndown
- * carries on the trend of the points left, scope changes included; Burnup
- * carries on the trend of the points done until it meets today's scope,
- * held fixed. Neither said so (audit V3 T014, T015, J06). Each chart now
+ * scope has moved, by design: Burndown carries on the pace of the points
+ * left, scope changes included; Burnup carries on the pace of the points done
+ * until it meets today's scope, held fixed. Neither said so (audit V3 T014, T015, J06). Each chart now
  * names its forecast and its scope assumption under its tiles and in its
  * Markdown, and says the other's day can differ when the scope moved.
  */
@@ -79,6 +78,7 @@ const STEADY_LOG: SprintSeries = {
     { day: 0, remaining: 40 },
     { day: 1, remaining: 36 },
     { day: 2, remaining: 33 },
+    { day: 3, remaining: 29 },
   ],
 };
 function steadyRead() {
@@ -87,28 +87,29 @@ function steadyRead() {
     series: STEADY_LOG,
     stories: [],
     calendar: DEFAULT_CALENDAR,
-    today: "2026-10-07",
+    today: "2026-10-08",
   });
   return { sprint: STEADY, burn, status: burnStatus(burn, STEADY) };
 }
 
 describe("forecastNote", () => {
-  it("Burndown: the trend of the points left to 0, with the scope's moves so far in it", () => {
+  it("Burndown: the pace of the points left to 0, with the scope's moves so far in it", () => {
     const { burn, status } = exampleRead();
     expect(forecastNote(burn, status, "finish")).toBe(
-      "a straight line fitted to the points left on each working day so far, carried on to 0. " +
-        "Any scope added or removed is part of that line, so it assumes the scope keeps moving " +
-        "as it has so far. Burnup holds the current scope of 38 points fixed instead, so its day " +
-        "can differ."
+      "the pace of the points left on each working day so far (a straight line fitted to them), " +
+        "carried on from what is left now down to 0. Any scope added or removed is part of that " +
+        "pace, so it assumes the scope keeps moving as it has so far. Burnup holds the current " +
+        "scope of 38 points fixed instead, so its day can differ."
     );
   });
 
-  it("Burnup: the trend of the points done until it meets today's scope, held as it is", () => {
+  it("Burnup: the pace of the points done until it meets today's scope, held as it is", () => {
     const { burn, status } = exampleRead();
     expect(forecastNote(burn, status, "meet")).toBe(
-      "a straight line fitted to the points done on each working day so far, carried on until " +
-        "it meets the current scope of 38 points. It assumes no more scope is added or removed. " +
-        "Burndown counts the scope's moves so far in its line instead, so its day can differ."
+      "the pace of the points done on each working day so far (a straight line fitted to them), " +
+        "carried on from what is done now until it meets the current scope of 38 points. It " +
+        "assumes no more scope is added or removed. Burndown counts the scope's moves so far in " +
+        "its pace instead, so its day can differ."
     );
   });
 
@@ -121,7 +122,7 @@ describe("forecastNote", () => {
   });
 
   it("names the day of the typed log's last reading when it isn't today", () => {
-    // The log stops at day 2 (Wednesday); today is Friday, day 4.
+    // The log stops at day 3 (Thursday); today is Friday, day 4.
     const burn = burnSeries({
       sprint: STEADY,
       series: STEADY_LOG,
@@ -130,9 +131,9 @@ describe("forecastNote", () => {
       today: "2026-10-09",
     });
     const status = burnStatus(burn, STEADY);
-    expect(burn.lastDay).toBe(2);
+    expect(burn.lastDay).toBe(3);
     expect(forecastNote(burn, status, "meet")).toMatch(
-      /carried on until it meets the scope of 40 points logged on day 2\. /
+      /carried on from what is done now until it meets the scope of 40 points logged on day 3\. /
     );
   });
 
@@ -155,14 +156,14 @@ describe("the Markdown exports", () => {
   it("Burndown names its forecast under the projected finish", () => {
     const md = burndownMarkdown(exampleRead(), new Date(2026, 11, 15));
     expect(md).toMatch(
-      /\*\*Projected finish:\*\* .*\n\*\*How the finish is projected:\*\* a straight line fitted to the points left/
+      /\*\*Projected finish:\*\* .*\n\*\*How the finish is projected:\*\* the pace of the points left/
     );
   });
 
   it("Burnup names its forecast under the projected done day", () => {
     const md = burnupMarkdown(exampleRead(), new Date(2026, 11, 15));
     expect(md).toMatch(
-      /\*\*Projected done:\*\* .*\n\*\*How the done day is projected:\*\* a straight line fitted to the points done/
+      /\*\*Projected done:\*\* .*\n\*\*How the done day is projected:\*\* the pace of the points done/
     );
   });
 });
@@ -187,7 +188,7 @@ describe("the pages", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
     expect(screen.getByText(/^How the finish is projected:/)).toHaveTextContent(
-      /points left on each working day so far, carried on to 0/
+      /points left on each working day so far .*carried on from what is left now down to 0/
     );
   });
 

@@ -585,8 +585,9 @@ describe("done and remaining come from the board", () => {
       hint: "Ideal: 9 left on day 7 · 1 story without points",
       tone: "warning",
     });
+    // 17 left on day 7 at about 2 a day (this read has no working calendar).
     expect(tiles.finish).toMatchObject({
-      value: "Day 15",
+      value: "Day 14",
       hint: "Trend of the pointed stories · last day is day 10",
       tone: "warning",
     });

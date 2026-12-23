@@ -9,6 +9,7 @@
 
 import type { BurnSeries, BurnStatus } from "@/lib/sprints/burn";
 import { fmt } from "@/lib/sprints/hub-view";
+import { noProjectionWords } from "@/lib/sprints/metrics";
 import { dayDate } from "@/lib/sprints/series";
 import type { Sprint } from "@/lib/stores/workspace-types";
 
@@ -65,9 +66,14 @@ export function projectionTile(
   burn: BurnSeries,
   day: number | null,
   onTime: boolean | null,
-  cantTell: boolean,
+  { cantTell, noProjection }: Pick<BurnStatus, "cantTell" | "noProjection">,
   noTrend: string
 ): BurnTile {
+  if (noProjection && burn.lastDay !== null && burn.lastDay >= 1) {
+    const { value, hint } = noProjectionWords(noProjection);
+    const stalled = noProjection.why === "stalled";
+    return { id, label, value, hint, tone: stalled ? "warning" : "default", empty: !stalled };
+  }
   if (cantTell) {
     return { id, label, value: "Can't tell yet", hint: CANT_TELL, tone: "default", empty: true };
   }
@@ -159,7 +165,7 @@ export function burndownTiles(sprint: Sprint, burn: BurnSeries, status: BurnStat
       burn,
       status.projectedFinishDay,
       status.willFinishOnTime,
-      status.cantTell,
+      status,
       "The points left aren't going down"
     ),
   ];

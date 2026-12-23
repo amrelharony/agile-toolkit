@@ -99,7 +99,8 @@ export interface SprintRiskFacts {
     | "scopeRemoved"
     | "unpointedOpen"
   >;
-  status: Pick<BurnStatus, "gap" | "projectedFinishDay" | "willFinishOnTime" | "cantTell">;
+  status: Pick<BurnStatus, "gap" | "projectedFinishDay" | "willFinishOnTime" | "cantTell"> &
+    Partial<Pick<BurnStatus, "noProjection" | "closeCall">>;
   /** Open stories in the sprint flagged as blocked. */
   blockedStories: number;
   impediments: ImpedimentCounts;
@@ -193,7 +194,8 @@ function reasonsFor(f: SprintRiskFacts): RiskReason[] {
     if (status.willFinishOnTime === false && status.projectedFinishDay !== null) {
       out.push({
         id: "finish-late",
-        level: "at_risk",
+        // One working day over is as likely to be made as missed.
+        level: status.closeCall ? "watch" : "at_risk",
         text: `At this pace the work left finishes around day ${Math.ceil(
           status.projectedFinishDay
         )}, after the last day (day ${length}).`,
@@ -206,6 +208,13 @@ function reasonsFor(f: SprintRiskFacts): RiskReason[] {
         level: into >= STALL_RISK_SHARE ? "at_risk" : "watch",
         text: `Nothing is done yet on day ${day} of ${length}.`,
         tryThis: "Swarm on the top story together to get one thing to Done.",
+      });
+    } else if (status.noProjection?.why === "stalled") {
+      out.push({
+        id: "no-progress",
+        level: into >= STALL_RISK_SHARE ? "at_risk" : "watch",
+        text: `Nothing has been finished for ${plural(status.noProjection.days, "working day")}, with ${pointsText(left)} still to do.`,
+        tryThis: "Ask what the open stories are waiting for, and swarm on the one closest to Done.",
       });
     } else {
       const scope = burn.scopeNow > 0 ? burn.scopeNow : 0;

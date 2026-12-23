@@ -8,11 +8,12 @@ import { projectFinish, sprintStatus } from "@/lib/sprints/metrics";
 import { seriesFor, sprintWorkingDays } from "@/lib/sprints/series";
 
 /**
- * A projection is judged late or on time on where the trend really crosses,
+ * A projection is judged late or on time on where the pace really crosses,
  * not on that crossing rounded to a tenth (audit V3 T014's remaining note,
- * J06). On the built-in example (15 Dec 2026) the points left reach 0 at
- * 10.03 of 10 working days: rounded to 10.0 it read "finishes on the last
- * day", though the trend runs past the end.
+ * J06): a crossing at 10.03 of 10 working days, rounded to 10.0, read
+ * "finishes on the last day", though the work runs past the end. The pace is
+ * carried on from the points left now, so on the built-in example (15 Dec
+ * 2026) it is late by more than that; the hub's case below is the narrow one.
  */
 
 const TODAY = "2026-12-15";
@@ -46,9 +47,8 @@ describe("the built-in example's projected finish", () => {
   const raw = rawCrossing(trendPoints(burn, sprint, "remaining"), 0);
   const total = sprintWorkingDays(sprint, DEFAULT_CALENDAR);
 
-  it("is late when the trend crosses after the last working day, however little", () => {
+  it("is late when the pace crosses after the last working day", () => {
     expect(raw).toBeGreaterThan(total);
-    expect(raw).toBeLessThan(total + 0.05); // the window rounding to a tenth hid
     expect(status.willFinishOnTime).toBe(false);
   });
 
@@ -81,7 +81,8 @@ describe("projectFinish", () => {
 
   it("keeps a crossing that falls on a tenth (or a whole day) where it is", () => {
     expect(projectFinish([40, 30, 20])).toBe(4);
-    expect(projectFinish([40, 37, 37, 35, 31])).toBe(20);
+    // 2 a day, carried on from the 31 left now.
+    expect(projectFinish([40, 37, 37, 35, 31])).toBe(19.5);
     // 0.1 steps carry float noise (0.30000000000000004): still 3.3, not 3.4.
     expect(projectFinish([3.3, 2.2, 1.1])).toBe(3);
     expect(projectFinish([0, 1.1], { target: 3.63 })).toBe(3.3);

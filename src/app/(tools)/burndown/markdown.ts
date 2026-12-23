@@ -2,6 +2,7 @@ import type { Sprint } from "@/lib/stores/workspace-types";
 import type { BurnSeries, BurnStatus } from "@/lib/sprints/burn";
 import { churnLine, forecastNote } from "@/lib/sprints/burn";
 import { fmt } from "@/lib/sprints/hub-view";
+import { noProjectionWords } from "@/lib/sprints/metrics";
 import { dayDate, hasSyntheticDates } from "@/lib/sprints/series";
 
 /** The burndown's shapes from before the burn model, kept for the AI prompts and the daily log. */
@@ -57,6 +58,13 @@ export function dayAndDate(sprint: Pick<Sprint, "startDate" | "endDate">, day: n
   return date ? `Day ${d} (${mdIsoDate(date)})` : `Day ${d}`;
 }
 
+/** What the export says in place of a projected day, with the page's reason. */
+export function noDay(burn: BurnSeries, status: BurnStatus): string {
+  if (!status.noProjection) return "No trend yet";
+  const { value, hint } = noProjectionWords(status.noProjection);
+  return `${value} (${hint.charAt(0).toLowerCase()}${hint.slice(1)})`;
+}
+
 /**
  * The burndown as Markdown, for a sprint review page or a Daily Scrum
  * thread: the verdict, where the sprint stands against the ideal line (on
@@ -97,7 +105,7 @@ export function burndownMarkdown(
         status.cantTell
           ? "Can't tell yet (open stories have no points)"
           : status.projectedFinishDay === null
-            ? "No trend yet"
+            ? noDay(burn, status)
             : `${dayAndDate(sprint, status.projectedFinishDay)}${
                 status.willFinishOnTime === false ? ", after the last day" : ""
               }`
