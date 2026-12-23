@@ -18,6 +18,7 @@ import {
 } from "recharts";
 import { CausalLine, type CausalAnnotationData } from "@/components/charts/causal-annotation";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 import { isoDayNumber } from "@/lib/sprints/calendar";
 import type { FlowDay, FlowStage } from "@/lib/flow";
 import type { WipLimits, WipSeriesPoint, WipSignal } from "./types";
@@ -46,6 +47,7 @@ export function CumulativeFlowAreaChart({
   days: readonly FlowDay[];
   stages: readonly FlowStage[];
 }) {
+  const chartMotion = useChartMotion();
   const data = days.map((d) => ({ x: isoDayNumber(d.date), date: d.date, ...d.counts }));
   const fills = stageColors(stages);
   const order = stages.map((s, i) => ({ stage: s, fill: fills[i] })).reverse();
@@ -83,6 +85,7 @@ export function CumulativeFlowAreaChart({
         />
         {order.map(({ stage, fill }) => (
           <Area
+            {...chartMotion}
             key={stage.id}
             type="monotone"
             dataKey={stage.id}
@@ -116,6 +119,7 @@ export function WipControlLineChart({
   cusumAnnotations: CausalAnnotationData[];
   signals: WipSignal[];
 }) {
+  const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height="100%">
       {/* ChartFigure hides the plot from assistive tech (see above). */}
@@ -215,6 +219,7 @@ export function WipControlLineChart({
           );
         })}
         <Line
+          {...chartMotion}
           type="monotone"
           dataKey="value"
           stroke={colors.cyan}

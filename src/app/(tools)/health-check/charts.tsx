@@ -13,6 +13,7 @@ import {
   ReferenceLine,
 } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 import type { HealthTrendRow } from "./chart-text";
 
 /**
@@ -21,6 +22,7 @@ import type { HealthTrendRow } from "./chart-text";
  * table, where eight overlapping lines on three levels never were.
  */
 export function HealthTrendChart({ data }: { data: HealthTrendRow[] }) {
+  const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height={260}>
       {/* ChartFigure hides the plot from assistive tech behind its summary and
@@ -49,6 +51,7 @@ export function HealthTrendChart({ data }: { data: HealthTrendRow[] }) {
         <ReferenceLine y={75} stroke={chartTheme.gridColor} strokeDasharray="4 4" />
         <Tooltip contentStyle={chartTheme.tooltipStyle} formatter={(v) => [`${v}%`, "Health"]} />
         <Line
+          {...chartMotion}
           type="monotone"
           dataKey="health"
           name="Health"

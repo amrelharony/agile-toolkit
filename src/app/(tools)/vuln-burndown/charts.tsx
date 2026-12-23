@@ -4,6 +4,7 @@
 // mounts. vuln-burndown-client.tsx imports this via next/dynamic.
 import { AreaChart, Area, CartesianGrid, XAxis, YAxis, Tooltip, Legend } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 
 type SeverityKey = "critical" | "high" | "medium" | "low";
 
@@ -17,6 +18,7 @@ interface OpenVulnsChartProps {
 }
 
 export function OpenVulnsChart({ data, colors, width, height }: OpenVulnsChartProps) {
+  const chartMotion = useChartMotion();
   return (
     <AreaChart
       width={width}
@@ -42,6 +44,7 @@ export function OpenVulnsChart({ data, colors, width, height }: OpenVulnsChartPr
       <Tooltip contentStyle={chartTheme.tooltipStyle} />
       <Legend wrapperStyle={chartTheme.legendStyle} />
       <Area
+        {...chartMotion}
         type="stepAfter"
         dataKey="critical"
         stackId="1"
@@ -51,6 +54,7 @@ export function OpenVulnsChart({ data, colors, width, height }: OpenVulnsChartPr
         name="Critical"
       />
       <Area
+        {...chartMotion}
         type="stepAfter"
         dataKey="high"
         stackId="1"
@@ -60,6 +64,7 @@ export function OpenVulnsChart({ data, colors, width, height }: OpenVulnsChartPr
         name="High"
       />
       <Area
+        {...chartMotion}
         type="stepAfter"
         dataKey="medium"
         stackId="1"
@@ -69,6 +74,7 @@ export function OpenVulnsChart({ data, colors, width, height }: OpenVulnsChartPr
         name="Medium"
       />
       <Area
+        {...chartMotion}
         type="stepAfter"
         dataKey="low"
         stackId="1"

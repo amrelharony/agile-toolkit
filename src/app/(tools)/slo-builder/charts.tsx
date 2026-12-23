@@ -13,6 +13,7 @@ import {
   YAxis,
 } from "recharts";
 import { chartTheme, CHART_COLORS } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 import type { BudgetDay } from "@/lib/slo/budget";
 
 interface BudgetUsedChartProps {
@@ -30,6 +31,7 @@ interface BudgetUsedChartProps {
  * different sizes on one scale.
  */
 export function BudgetUsedChart({ data, series, width, height }: BudgetUsedChartProps) {
+  const chartMotion = useChartMotion();
   return (
     <LineChart
       width={width}
@@ -50,6 +52,7 @@ export function BudgetUsedChart({ data, series, width, height }: BudgetUsedChart
       <ReferenceLine y={100} stroke={chartTheme.axisColor} strokeDasharray="6 4" />
       {series.map((slo, i) => (
         <Line
+          {...chartMotion}
           key={slo.id}
           type="stepAfter"
           // Read by id, so two SLOs with one name keep their own lines.

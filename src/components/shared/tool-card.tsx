@@ -6,6 +6,7 @@ import { ArrowRight, Star } from "lucide-react";
 import { useToolPrefs } from "@/lib/tools/tool-prefs";
 import { cn } from "@/lib/utils";
 import { ToneIcon } from "@/components/ink/tone-icon";
+import { ToolDrawing } from "@/components/ink/tool-drawing";
 import type { InkTone } from "@/lib/ink/types";
 
 interface ToolCardProps {
@@ -17,7 +18,8 @@ interface ToolCardProps {
   accentColor?: string;
   /**
    * The section's watercolour (lib/ink/drawings/sections SECTION_TONE): the
-   * icon sits on a wash of it, in its colour, instead of the plain tile.
+   * icon sits on a wash of it, in its colour, instead of the plain tile. With a
+   * `toolId` as well, the tool's own drawing takes the icon's place once loaded.
    */
   tone?: InkTone;
   /** When provided, a star toggle renders in the top-right corner. */
@@ -62,7 +64,7 @@ export function ToolCard({
       // The frame a page change grows into the tool's header (lib/motion/page-transition.ts).
       data-vt-card=""
       className="
-        panel group relative flex flex-col gap-3
+        panel ink-host group relative flex flex-col gap-3
         p-4 sm:p-5
         overflow-hidden
         transition-[transform,box-shadow,background-color] duration-fast
@@ -75,8 +77,14 @@ export function ToolCard({
       {/* Content — above the stretched link so the star stays clickable;
           everything else in the row lets clicks fall through to the link. */}
       <div className="pointer-events-none relative z-[2] flex items-start justify-between">
-        {tone ? (
-          <ToneIcon tone={tone} seedKey={toolId ?? href}>
+        {tone && toolId ? (
+          <ToolDrawing toolId={toolId} className="-mb-1 -ml-1.5 -mt-2 h-[4.5rem] w-[4.5rem]">
+            <ToneIcon tone={tone} seedKey={toolId}>
+              {icon}
+            </ToneIcon>
+          </ToolDrawing>
+        ) : tone ? (
+          <ToneIcon tone={tone} seedKey={href}>
             {icon}
           </ToneIcon>
         ) : (

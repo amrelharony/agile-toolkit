@@ -15,6 +15,7 @@ import {
   ReferenceLine,
 } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 import type { PassControl, PassPoint, SkippedRow } from "./analysis";
 
 const { colors } = chartTheme;
@@ -92,6 +93,7 @@ export function GatePassControlChart({
  * read across, so nine of them fit a phone without angled labels.
  */
 export function SkippedGatesChart({ data }: { data: readonly SkippedRow[] }) {
+  const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height="100%">
       <BarChart
@@ -119,7 +121,13 @@ export function SkippedGatesChart({ data }: { data: readonly SkippedRow[] }) {
           contentStyle={chartTheme.tooltipStyle}
           formatter={(v) => [String(v), "Open at ship"]}
         />
-        <Bar dataKey="skipped" name="Open at ship" fill={colors.amber} radius={[0, 4, 4, 0]} />
+        <Bar
+          {...chartMotion}
+          dataKey="skipped"
+          name="Open at ship"
+          fill={colors.amber}
+          radius={[0, 4, 4, 0]}
+        />
       </BarChart>
     </ResponsiveContainer>
   );

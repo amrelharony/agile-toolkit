@@ -14,6 +14,7 @@ import {
   ReferenceLine,
 } from "recharts";
 import { CHART_COLORS, chartTheme } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 
 const COLORS = CHART_COLORS;
 
@@ -23,6 +24,7 @@ interface ScoreOverTimeChartProps {
 }
 
 export function ScoreOverTimeChart({ data, series }: ScoreOverTimeChartProps) {
+  const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height="100%">
       <LineChart data={data} margin={{ top: 10, right: 16, left: 0, bottom: 0 }}>
@@ -34,6 +36,7 @@ export function ScoreOverTimeChart({ data, series }: ScoreOverTimeChartProps) {
         <ReferenceLine y={0.8} stroke={chartTheme.colors.green} strokeDasharray="4 4" />
         {series.map((d, i) => (
           <Line
+            {...chartMotion}
             key={d.key}
             dataKey={d.key}
             name={d.label}

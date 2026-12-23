@@ -110,7 +110,12 @@ export default function HistoryPage() {
       {/* Header */}
       <div className="panel ink-host mb-4 sm:mb-6 flex items-start justify-between gap-3 flex-wrap px-4 py-4 sm:px-6 sm:py-5">
         <div className="flex items-start gap-3 sm:gap-4">
-          <InkArt drawing={hourglassArt} boil className="h-11 w-11 shrink-0 sm:h-16 sm:w-16" />
+          <InkArt
+            drawing={hourglassArt}
+            boil
+            rich
+            className="h-14 w-14 shrink-0 sm:h-[5.5rem] sm:w-[5.5rem]"
+          />
           <div>
             <h1 className="text-fluid-h2 font-display font-bold text-text leading-tight">
               History

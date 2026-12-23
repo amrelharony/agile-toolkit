@@ -30,6 +30,51 @@ export const SCRIBBLE: InkDrawing = {
   ],
 };
 
+/** The frame a chart will fill: two axes and three rules, still. */
+export const CHART_AXES: InkDrawing = {
+  name: "chart-axes",
+  viewBox: "0 0 240 120",
+  pen: 2,
+  strokes: [
+    { d: "M16.4 8.4L16 106.6L230.4 105.8", tone: "sub" },
+    { d: "M22 81.4L228 81M22 56.4L228 56M22 31.4L228 31", tone: "sub", w: 0.7 },
+  ],
+};
+
+/** The line a pen tries out over those axes while the chart loads. */
+export const CHART_LINE: InkDrawing = {
+  name: "chart-line",
+  viewBox: "0 0 240 120",
+  pen: 2.8,
+  strokes: [
+    {
+      d: "M24 92.4Q40 86.4 54 71.4T84 66.4Q98 68.4 110 51.4T142 48.4Q158 53.4 170 33.4T224 18.4",
+      tone: "accent",
+    },
+  ],
+};
+
+/** The sprint a tall tool is about to show: a goal, a chart, a board of notes. */
+export const LOADING_BOARD: InkDrawing = {
+  name: "loading-board",
+  viewBox: "0 0 320 150",
+  pen: 1.8,
+  strokes: [
+    { d: "M10 12.4L128 11.8M10 24L84 23.6", tone: "sub", w: 2.6 },
+    { d: "M262.4 9.4L309.6 9L310 26.4L262.8 26.8Z", fill: "accent" },
+    { d: "M10.4 40.4L132 39.8L132.6 138.4L10.8 139Z", fill: "paper" },
+    { d: "M24 54.4L24.4 124.4L120 124", tone: "sub" },
+    { d: "M29 60.4L46.4 66.4L62 82.4L82 86.4L98 104.4L114 112.4", tone: "accent", w: 2.8 },
+    { d: "M146.4 40.4L310 39.8L310.6 138.4L146.8 139Z", fill: "paper" },
+    { d: "M200.4 46L200.8 132M255.4 46L255 132", tone: "sub", w: 1.2 },
+    { d: "M155.4 54.4L190 54L190.4 76L155.8 76.4Z", fill: "warning" },
+    { d: "M155.4 84.4L190 84L190.4 106L155.8 106.4Z", fill: "accent2" },
+    { d: "M210 54.4L245.4 54L245.8 76L210.4 76.4Z", fill: "accent3" },
+    { d: "M265 54.4L300.4 54L300.8 76L265.4 76.4Z", fill: "success" },
+    { d: "M276 65L281 70L291 59.4", tone: "success", w: 2.6 },
+  ],
+};
+
 export const PUDDLE: InkDrawing = {
   name: "puddle",
   viewBox: "0 0 96 24",

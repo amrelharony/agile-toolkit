@@ -50,7 +50,22 @@ const INK_TONE_NAMES = [
   "wood",
   "plum",
 ];
-const INK_SAFELIST = INK_TONE_NAMES.flatMap((t) => [`ink-tone-${t}`, `ink-fill-${t}`]);
+// The parts of a drawing that move on their own; equal to INK_PARTS there.
+const INK_PART_NAMES = [
+  "lift",
+  "drop",
+  "slide",
+  "slide-back",
+  "tilt",
+  "sway",
+  "swing",
+  "pulse",
+  "travel",
+];
+const INK_SAFELIST = [
+  ...INK_TONE_NAMES.flatMap((t) => [`ink-tone-${t}`, `ink-fill-${t}`]),
+  ...INK_PART_NAMES.map((p) => `ink-part-${p}`),
+];
 
 const config: Config = {
   darkMode: ["class"],
@@ -69,10 +84,10 @@ const config: Config = {
     "./src/lib/**/*.{js,ts,jsx,tsx,mdx}",
   ],
   // Ink graphics (components/ink) build their tone classes from a drawing's
-  // data (`ink-tone-${tone}`, `ink-fill-${tone}`), which the content scan
+  // data (`ink-tone-${tone}`, `ink-fill-${tone}`, `ink-part-${part}`), which the content scan
   // can't see, so without this their rules in globals.css were purged and
-  // every fill rendered black. Keep the list equal to INK_TONES in
-  // lib/ink/types.ts (test/design/ink-css.test.ts checks it).
+  // every fill rendered black. Keep the lists equal to INK_TONES
+  // and INK_PARTS in lib/ink/types.ts (test/design/ink-css.test.ts checks it).
   safelist: INK_SAFELIST,
   theme: {
     // ── Breakpoint system ──

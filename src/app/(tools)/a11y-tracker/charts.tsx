@@ -4,6 +4,7 @@
 // mounts. Import this module through next/dynamic, never statically.
 import { LineChart, Line, CartesianGrid, XAxis, YAxis, Tooltip, Legend } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 import type { A11ySeverity } from "@/lib/stores/workspace-types";
 
 export interface A11yOpenIssuesRow {
@@ -29,6 +30,7 @@ export function A11yOpenIssuesChart({
   width,
   height,
 }: A11yOpenIssuesChartProps) {
+  const chartMotion = useChartMotion();
   return (
     <LineChart
       width={width}
@@ -54,6 +56,7 @@ export function A11yOpenIssuesChart({
       <Tooltip contentStyle={chartTheme.tooltipStyle} />
       <Legend wrapperStyle={chartTheme.legendStyle} />
       <Line
+        {...chartMotion}
         type="stepAfter"
         dataKey="critical"
         stroke={severityColor.critical}
@@ -62,6 +65,7 @@ export function A11yOpenIssuesChart({
         name="Critical"
       />
       <Line
+        {...chartMotion}
         type="stepAfter"
         dataKey="serious"
         stroke={severityColor.serious}
@@ -70,6 +74,7 @@ export function A11yOpenIssuesChart({
         name="Serious"
       />
       <Line
+        {...chartMotion}
         type="stepAfter"
         dataKey="moderate"
         stroke={severityColor.moderate}
@@ -78,6 +83,7 @@ export function A11yOpenIssuesChart({
         name="Moderate"
       />
       <Line
+        {...chartMotion}
         type="stepAfter"
         dataKey="minor"
         stroke={severityColor.minor}
@@ -86,6 +92,7 @@ export function A11yOpenIssuesChart({
         name="Minor"
       />
       <Line
+        {...chartMotion}
         type="stepAfter"
         dataKey="total"
         stroke={chartTheme.colors.cyan}

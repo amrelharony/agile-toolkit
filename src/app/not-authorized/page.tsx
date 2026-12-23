@@ -31,7 +31,7 @@ export default function NotAuthorizedPage({
     <main className="min-h-screen-dvh flex items-center justify-center px-6 py-16">
       <div className="ink-host max-w-md w-full text-center space-y-6">
         {/* The owner's key: the one thing this account doesn't hold. */}
-        <InkArt drawing={keyArt} boil className="mx-auto h-16 w-16" />
+        <InkArt drawing={keyArt} boil rich className="mx-auto h-24 w-24" />
         {config ? (
           <>
             <h1 className="text-2xl font-semibold text-text">Owner sign-in unavailable</h1>

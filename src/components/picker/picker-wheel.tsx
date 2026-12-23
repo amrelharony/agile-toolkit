@@ -14,6 +14,7 @@
  */
 
 import { memo } from "react";
+import { TONE_VAR } from "@/lib/ink/types";
 import { cn } from "@/lib/utils";
 import { SPIN_MS, labelChars, polar, sliceLabel, slicePath, wheelSlices } from "@/lib/picker/wheel";
 
@@ -87,7 +88,10 @@ function PickerWheelImpl({
                 key={`fill-${i}`}
                 d={slicePath(C, C, R, s)}
                 className={cn("ink-fill", `ink-fill-${tone}`)}
-                style={won ? { opacity: 0.5 } : isOut ? { opacity: 0.12 } : undefined}
+                // The text tones, thin: names are written over the slices, and
+                // the winner must be the strongest one. As a drawing's paint
+                // (a pigment, much stronger) neither would hold.
+                style={{ fill: TONE_VAR[tone], opacity: won ? 0.42 : isOut ? 0.12 : 0.24 }}
               />
             );
           })}

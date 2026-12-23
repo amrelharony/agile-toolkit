@@ -17,6 +17,7 @@ import {
 } from "recharts";
 import { CausalLine, type CausalAnnotationData } from "@/components/charts/causal-annotation";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 import { isoFromDayNumber } from "@/lib/sprints/calendar";
 import type { HistogramDatum, ScatterDatum } from "./types";
 import {
@@ -84,6 +85,7 @@ export function CycleTimeHistogramChart({
   histogramData: HistogramDatum[];
   stats: QuotedPercentiles;
 }) {
+  const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height={380}>
       {/* ChartFigure hides the plot from assistive tech behind its summary and
@@ -114,7 +116,13 @@ export function CycleTimeHistogramChart({
           }}
         />
         <Tooltip content={<HistogramTooltip />} />
-        <Bar dataKey="count" fill={colors.cyan} fillOpacity={0.8} radius={[4, 4, 0, 0]} />
+        <Bar
+          {...chartMotion}
+          dataKey="count"
+          fill={colors.cyan}
+          fillOpacity={0.8}
+          radius={[4, 4, 0, 0]}
+        />
         {/* A marker only where its percentile lands in a bucket (and once it may be quoted);
             the line takes the highest percentile's colour when two share a bucket. */}
         {markersByBucket(stats).map((g) => (
@@ -141,6 +149,7 @@ export function CycleTimeScatterChart({
   stats: QuotedPercentiles;
   cusumAnnotations: CausalAnnotationData[];
 }) {
+  const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height={380}>
       {/* ChartFigure hides the plot from assistive tech (see above). */}
@@ -201,7 +210,7 @@ export function CycleTimeScatterChart({
         {cusumAnnotations.map((a, i) => (
           <CausalLine key={i} annotation={a} />
         ))}
-        <Scatter data={scatterData} fill={colors.cyan} fillOpacity={0.8} />
+        <Scatter {...chartMotion} data={scatterData} fill={colors.cyan} fillOpacity={0.8} />
       </ScatterChart>
     </ResponsiveContainer>
   );

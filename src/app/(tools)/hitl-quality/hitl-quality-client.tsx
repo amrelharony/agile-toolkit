@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useShallow } from "zustand/react/shallow";
 import { Users, Plus, Trash2, Beaker, Sparkles } from "lucide-react";
+import { ChartSketch } from "@/components/charts/chart-sketch";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -34,9 +35,7 @@ const AiRunPanel = dynamic(() => import("@/components/shared/ai-run-panel"), {
 // Recharts loads with the trend chart, not the page.
 const HitlMeanRatingChart = dynamic(() => import("./charts").then((m) => m.HitlMeanRatingChart), {
   ssr: false,
-  loading: () => (
-    <div className="h-full w-full animate-pulse rounded-lg bg-muted/30" aria-hidden="true" />
-  ),
+  loading: () => <ChartSketch />,
 });
 
 type Agreement = "agreed" | "disagreed";

@@ -19,7 +19,7 @@ export function SettingsHeader({
 }) {
   return (
     <header className="panel ink-host mb-6 flex items-start gap-3 px-4 py-4 sm:gap-4 sm:px-6 sm:py-5">
-      <InkArt drawing={art} boil className="h-11 w-11 shrink-0 sm:h-16 sm:w-16" />
+      <InkArt drawing={art} boil rich className="h-14 w-14 shrink-0 sm:h-[5.5rem] sm:w-[5.5rem]" />
       <div className="min-w-0 space-y-2">
         <h1 className="font-display text-fluid-h2 font-bold leading-tight text-text">{title}</h1>
         <p className="max-w-2xl text-sub">{children}</p>

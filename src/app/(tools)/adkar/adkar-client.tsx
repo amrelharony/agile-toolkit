@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { CheckCircle2, Clock, Flag, Plus, RotateCcw, Sparkles, TrendingUp } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
+import { ChartSketch } from "@/components/charts/chart-sketch";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import {
   useNextStepPreview,
@@ -138,9 +139,7 @@ const AdkarStageFunnelChart = dynamic(
   () => import("./charts").then((m) => m.AdkarStageFunnelChart),
   {
     ssr: false,
-    loading: () => (
-      <div className="h-full w-full animate-pulse rounded-lg bg-muted/30" aria-hidden="true" />
-    ),
+    loading: () => <ChartSketch />,
   }
 );
 

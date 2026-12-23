@@ -77,7 +77,7 @@ function SectionGroup({
   const Icon = section.icon;
   return (
     <details
-      className="group overflow-hidden rounded-lg border border-border bg-surface"
+      className="group overflow-hidden rounded-xl border border-rule bg-card"
       onToggle={(e) => {
         if (e.currentTarget.open) setOpened(true);
       }}
@@ -85,7 +85,7 @@ function SectionGroup({
       <summary
         className={cn(
           "flex cursor-pointer select-none list-none items-center justify-between gap-3",
-          "px-4 py-3 transition-colors hover:bg-surface sm:px-5 sm:py-4",
+          "px-4 py-4 transition-colors hover:bg-[var(--cardH)] sm:px-5",
           "[&::-webkit-details-marker]:hidden"
         )}
       >
@@ -94,11 +94,15 @@ function SectionGroup({
             className="h-4 w-4 shrink-0 text-sub transition-transform duration-200 group-open:rotate-180"
             aria-hidden="true"
           />
-          {/* 32 px of art in a 20 px line: the negative margin keeps the row
-              the height it had with the 16 px icon. Still, since eleven of
-              them stack down the page. */}
+          {/* The negative margin lets the drawing use the row's padding instead
+              of making the row taller. Still, since eleven of them stack down
+              the page. */}
           {art ? (
-            <InkArt drawing={art} still className="-my-1.5 h-8 w-8 shrink-0" />
+            <InkArt
+              drawing={art}
+              still
+              className="-my-2.5 h-11 w-11 shrink-0 sm:-my-3 sm:h-12 sm:w-12"
+            />
           ) : (
             <Icon className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
           )}

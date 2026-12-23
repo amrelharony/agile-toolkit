@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { nanoid } from "nanoid";
 import { HeartPulse, History, Layers, Radio, RotateCcw, X } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
+import { ChartSketch } from "@/components/charts/chart-sketch";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -92,9 +93,7 @@ import { healthVerdict } from "./verdict";
 // the chart's height while the chunk loads.
 const HealthTrendChart = dynamic(() => import("./charts").then((m) => m.HealthTrendChart), {
   ssr: false,
-  loading: () => (
-    <div className="h-[260px] w-full animate-pulse rounded-lg bg-muted/30" aria-hidden="true" />
-  ),
+  loading: () => <ChartSketch className="h-[260px]" />,
 });
 
 /** Saved checks the trend chart needs before it draws a line. */

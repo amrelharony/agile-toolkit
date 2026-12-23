@@ -43,7 +43,12 @@ export function MoreToolsClient() {
     <div className="container-tool space-y-8 py-8">
       <header className="space-y-4">
         <div className="panel ink-host flex items-start gap-3 px-4 py-4 sm:gap-4 sm:px-6 sm:py-5">
-          <InkArt drawing={toolboxArt} boil className="h-11 w-11 shrink-0 sm:h-16 sm:w-16" />
+          <InkArt
+            drawing={toolboxArt}
+            boil
+            rich
+            className="h-14 w-14 shrink-0 sm:h-[5.5rem] sm:w-[5.5rem]"
+          />
           <div className="min-w-0 space-y-2">
             <h1 className="text-fluid-h2 font-display font-bold leading-tight text-text">
               More tools

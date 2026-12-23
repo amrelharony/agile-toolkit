@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { renderToString } from "react-dom/server";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import type { ReactElement } from "react";
 
@@ -340,9 +341,13 @@ describe("/comics/early", () => {
   });
 
   it("answers the same for a draft and for a story further ahead", async () => {
-    const draft = render(await open("35")).container.innerHTML;
-    cleanup();
-    expect(render(await open("34")).container.innerHTML).toBe(draft);
+    // Compared as the server sends them, to the letter. In one test process the
+    // browser render counts its generated ids on from page to page; the server
+    // takes them from an element's place, so a difference here is a real one.
+    const draft = renderToString(await open("35"));
+    expect(draft).toContain("This comic isn&#x27;t ready to read ahead");
+    expect(renderToString(await open("34"))).toBe(draft);
+    expect(renderToString(await open("99"))).toBe(draft);
   });
 
   it("treats a junk number as the list", async () => {

@@ -13,6 +13,7 @@ import {
   YAxis,
 } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 import type { StageBar } from "./chart-text";
 
 const { colors } = chartTheme;
@@ -26,6 +27,7 @@ const ROW_HEIGHT = 36;
  * stage names read on a phone.
  */
 export function StageTimesChart({ data }: { data: StageBar[] }) {
+  const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height={Math.max(160, data.length * ROW_HEIGHT + 60)}>
       {/* ChartFigure hides the plot behind its summary and table, so the SVG
@@ -55,6 +57,7 @@ export function StageTimesChart({ data }: { data: StageBar[] }) {
         <Tooltip contentStyle={chartTheme.tooltipStyle} />
         <Legend wrapperStyle={chartTheme.legendStyle} />
         <Bar
+          {...chartMotion}
           dataKey="process"
           name="Work (process)"
           stackId="lead"
@@ -64,6 +67,7 @@ export function StageTimesChart({ data }: { data: StageBar[] }) {
           maxBarSize={24}
         />
         <Bar
+          {...chartMotion}
           dataKey="wait"
           name="Waiting"
           stackId="lead"

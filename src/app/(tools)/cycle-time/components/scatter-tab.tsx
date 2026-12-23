@@ -8,6 +8,7 @@
 
 import { useMemo } from "react";
 import dynamic from "next/dynamic";
+import { ChartSketch } from "@/components/charts/chart-sketch";
 import type { CausalAnnotationData } from "@/components/charts/causal-annotation";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { scatterText, type QuotedPercentiles } from "../chart-text";
@@ -19,9 +20,7 @@ const CycleTimeScatterChart = dynamic(
   () => import("../charts").then((m) => m.CycleTimeScatterChart),
   {
     ssr: false,
-    loading: () => (
-      <div className="h-[380px] w-full animate-pulse rounded-lg bg-muted/30" aria-hidden="true" />
-    ),
+    loading: () => <ChartSketch className="h-[380px]" />,
   }
 );
 
