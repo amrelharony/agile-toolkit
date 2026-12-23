@@ -1,4 +1,4 @@
-import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -175,9 +175,14 @@ function Providers({ children }: { children: ReactNode }) {
     </TooltipProvider>
   );
 }
+// The card loads on demand: load it once here, so the first test doesn't wait on it.
+beforeAll(() => import("@/app/(tools)/kanban/workflow/workflow-section"));
+
 const renderBoard = () => render(<KanbanClient />, { wrapper: Providers });
 /** The card loads with next/dynamic: wait for it. */
 const section = () => screen.findByRole("tab", { name: "Definition" });
+/** The card on its own: a search of it skips the buttons of a full board. */
+const howWeWork = () => within(screen.getByText("How we work").closest<HTMLElement>(".panel")!);
 const openTab = async (name: string) => {
   const tab = await screen.findByRole("tab", { name });
   fireEvent.mouseDown(tab, { button: 0 });
@@ -741,16 +746,18 @@ describe("the example workflow", () => {
     try {
       renderBoard();
       await section();
-      fireEvent.click(screen.getByRole("button", { name: "See an example workflow" }));
-      fireEvent.click(screen.getByRole("button", { name: "Suggest from history" }));
-      expect(screen.getByText(/items finished in the last 90 days took/)).toBeInTheDocument();
+      const workflow = howWeWork();
+      fireEvent.click(workflow.getByRole("button", { name: "See an example workflow" }));
+      fireEvent.click(workflow.getByRole("button", { name: "Suggest from history" }));
+      expect(workflow.getByText(/items finished in the last 90 days took/)).toBeInTheDocument();
       await openTab("Design it (STATIK)");
-      fireEvent.click(await screen.findByRole("button", { name: /^3: What we deliver today/ }));
-      expect(screen.getByText(/^\d+ days \(the last 90 days\)$/)).toBeInTheDocument();
+      fireEvent.click(await workflow.findByRole("button", { name: /^3: What we deliver today/ }));
+      expect(workflow.getByText(/^\d+ days \(the last 90 days\)$/)).toBeInTheDocument();
     } finally {
       useWorkspaceStore.setState({ healthDashboards: [] });
     }
-  });
+    // The whole example board, which is what the test is about, takes a while to draw.
+  }, 15_000);
 
   it("has STATIK notes, cadences and two versions, the second expecting a shorter cycle", () => {
     const ex = buildWorkflowExample(new Date("2026-11-20T10:00:00.000Z"));
