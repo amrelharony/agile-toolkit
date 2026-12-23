@@ -1,5 +1,6 @@
 import { fmt } from "@/lib/charts/chart-text";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
+import type { MannKendallResult } from "@/lib/analytics/trend-test";
 import type { LowMoodStreak, MoodSummary } from "@/lib/team/mood";
 
 /** "24 Oct" for a YYYY-MM-DD day. */
@@ -22,6 +23,25 @@ export function streakSpan(s: Pick<LowMoodStreak, "start" | "end">): string {
   return `${shortDay(s.start)}–${shortDay(s.end)}`;
 }
 
+/** Which way the daily averages went over the window; "none": no clear way. */
+export type MoodTrend = "rising" | "falling" | "none";
+
+/**
+ * The trend for the tile and the sentence: the Mann-Kendall test the
+ * Advanced panel quotes, so the three can't disagree. Null while there are
+ * too few days to test.
+ *
+ * It used to count the days that went up. That says "rising" or "falling"
+ * for every order of six different days: 64% of six-day and 24% of seven-day
+ * windows of a simulated team whose mood is steady, against 3% for the test.
+ * Three steps up, each followed by two small dips, read as falling.
+ */
+export function moodTrend(test: MannKendallResult | null): MoodTrend | null {
+  if (!test) return null;
+  if (!test.significant) return "none";
+  return test.trend === "up" ? "rising" : "falling";
+}
+
 /**
  * The team's mood in one sentence, over the window shown:
  *
@@ -33,7 +53,7 @@ export function streakSpan(s: Pick<LowMoodStreak, "start" | "end">): string {
 export function moodVerdict(
   summary: MoodSummary,
   streak: LowMoodStreak | null,
-  { days, trend }: { days: number; trend?: "rising" | "falling" | "flat" | null }
+  { days, trend }: { days: number; trend?: MoodTrend | null }
 ): string {
   if (summary.checkIns === 0) {
     return `No check-ins in the last ${days} days: pick a face for each person, or run an anonymous pulse.`;
@@ -45,6 +65,6 @@ export function moodVerdict(
     return `Only ${summary.checkIns} ${summary.checkIns === 1 ? "check-in" : "check-ins"} in the last ${days} days: an average needs ${MIN_SAMPLE.average}.`;
   }
   const anon = summary.anonymous ? ` (${summary.anonymous} anonymous)` : "";
-  const moving = trend === "rising" ? ", and rising" : trend === "falling" ? ", and falling" : "";
+  const moving = !trend ? "" : trend === "none" ? ", with no clear trend" : `, and ${trend}`;
   return `Team mood averaged ${fmt(summary.average)} out of 5 over the last ${days} days, from ${summary.checkIns} check-ins${anon}${moving}.`;
 }

@@ -29,7 +29,6 @@ import {
   type MoodTrackerDoc,
   type TeamMember,
 } from "@/lib/stores/workspace-types";
-import { trendDirection } from "@/lib/analytics/anomaly";
 import { changePoints, changeText } from "@/lib/analytics/changepoint";
 import { mannKendall } from "@/lib/analytics/trend-test";
 import { MIN_SAMPLE, enoughData } from "@/lib/analytics/min-sample";
@@ -76,7 +75,7 @@ import { MoodHeatmap } from "./heatmap";
 import { toMarkdown } from "./markdown";
 import { moodPromptData } from "./prompt-data";
 import { PulseList, pulseOrder } from "./pulses";
-import { moodVerdict, shortDay, streakSpan } from "./verdict";
+import { moodTrend, moodVerdict, shortDay, streakSpan } from "./verdict";
 
 // Recharts loads with the daily-average chart, not the page. The placeholder
 // matches the chart's fixed 220px height so the card doesn't jump.
@@ -187,7 +186,6 @@ export function MoodTrackerClient() {
     [shownDaily]
   );
   const values = series.map((p) => p.avg);
-  const trend = enoughData(values.length, "trend") ? trendDirection(values) : null;
   const shifts = useMemo(
     () => (enoughData(values.length, "changePoint") ? changePoints(values) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- values follows series
@@ -196,6 +194,7 @@ export function MoodTrackerClient() {
   // On the daily averages themselves. A 7-day average shares six days with the
   // next one, so testing it finds a trend in 4 of 10 steady months instead of 1 in 20.
   const mk = enoughData(values.length, "trend") ? mannKendall(values) : null;
+  const trend = moodTrend(mk);
   const dailyText = useMemo(() => dailyMoodText(series), [series]);
   const verdict = moodVerdict(summary, streak, { days: MOOD_WINDOW_DAYS, trend });
 
@@ -424,8 +423,14 @@ export function MoodTrackerClient() {
           label="Trend"
           icon={TrendingUp}
           valueClassName="capitalize"
-          value={trend ?? "—"}
-          hint={trend ? "Day by day" : `Needs ${MIN_SAMPLE.trend} days with check-ins`}
+          value={trend === "none" ? "Not clear" : (trend ?? "—")}
+          hint={
+            trend === null
+              ? `Needs ${MIN_SAMPLE.trend} days with check-ins`
+              : trend === "none"
+                ? "No steady rise or fall"
+                : `Over the last ${MOOD_WINDOW_DAYS} days`
+          }
         />
         <StatCard
           variant="compact"
