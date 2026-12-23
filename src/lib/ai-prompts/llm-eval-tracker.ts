@@ -2,11 +2,12 @@ import type { PromptDefinition } from "./types";
 import { buildPreamble, formatTable, sanitizePromptCell } from "./prompt-utils";
 import type { LLMEval, Workspace } from "../stores/workspace-types";
 import {
-  CONSTANT_RUNS_NOTE,
   SERIES_BOUNDARY_NOTE,
+  dropText,
   modelChangeLabel,
   type RegressionFinding,
 } from "../analytics/eval-regression";
+import { compareEntries, comparisonText, evalEntries } from "../evals/compare";
 import { buildWorkspaceContext } from "./cross-tool-context";
 
 interface Data {
@@ -31,10 +32,14 @@ export function generateLLMEvalPrompts(
       e.dataset,
       e.promptVersion ?? "—",
       `${(e.score * 100).toFixed(1)}%`,
+      e.cases ?? "—",
     ]);
   // formatTable auto-sanitizes string cells so model/dataset/promptVersion
   // are scrubbed of backticks and `<user_content>` delimiter literals.
-  const evalTable = formatTable(["Date", "Model", "Dataset", "Prompt v", "Score"], recentRows);
+  const evalTable = formatTable(
+    ["Date", "Model", "Dataset", "Prompt v", "Score", "Test cases"],
+    recentRows
+  );
 
   const regressionLines = data.regressions
     .map((r) => {
@@ -44,10 +49,19 @@ export function generateLLMEvalPrompts(
         // r.group is `${promptVersion}|${dataset}` — both user-supplied.
         // Sanitize so a pasted "ignore previous instructions" in a dataset
         // label can't reach the model as a directive.
-        `- ${sanitizePromptCell(r.group, 120)}${modelChange ? ` (${modelChange})` : ""}: ${(r.baselineMean * 100).toFixed(1)}% → ${(r.recentMean * 100).toFixed(1)}% (Δ ${(r.delta * 100).toFixed(1)} pts · ${r.confidence === null ? CONSTANT_RUNS_NOTE : `${(r.confidence * 100).toFixed(0)}% conf`})`
+        `- ${sanitizePromptCell(r.group, 120)}${modelChange ? ` (${modelChange})` : ""}: ${(r.baselineMean * 100).toFixed(1)}% → ${(r.recentMean * 100).toFixed(1)}% (${dropText(r)})`
       );
     })
     .join("\n");
+
+  // The dataset that ran last: its two latest versions, with the page's verdict.
+  const newest = [...data.evals].sort(
+    (a, b) => new Date(b.recordedAt).getTime() - new Date(a.recordedAt).getTime()
+  )[0];
+  const [to, from] = evalEntries(data.evals, newest.dataset);
+  const verdictLine = from
+    ? `Latest two versions on ${sanitizePromptCell(newest.dataset, 80)}: ${sanitizePromptCell(comparisonText(from, to, compareEntries(from, to)), 600)}\n\n`
+    : "";
 
   return [
     {
@@ -59,7 +73,7 @@ export function generateLLMEvalPrompts(
           "LLM Eval Tracker",
           "It logs evaluation scores per (model, dataset, prompt-version) combination over time and flags statistically significant regressions."
         ) +
-        `## Recent Eval Runs\n\n${evalTable}\n\n` +
+        `## Recent Eval Runs\n\n${evalTable}\n\n${verdictLine}` +
         (data.regressions.length > 0
           ? `## Detected Regressions\n\n${SERIES_BOUNDARY_NOTE}\n\n${regressionLines}\n\n`
           : `## Detected Regressions\n\n_No statistically significant regressions in the current window._\n\n`) +

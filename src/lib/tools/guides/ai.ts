@@ -33,14 +33,16 @@ export const GUIDES: ToolGuide[] = [
     ],
     steps: [
       "Choose a dataset: a fixed set of test cases with a grading rule, named with a version (e.g. faithfulness-v2).",
-      "After each run, use Log eval run to record the Model, Dataset, Prompt version and a Score from 0 to 1.",
+      "After each run, use Log eval run to record the Model, Dataset, Prompt version, a Score from 0 to 1 and the number of Test cases.",
       "If you've added your own provider key in AI settings, Live Eval Run (BYOK) runs a prompt for you; read the output, grade it and log the score.",
       "Read Score over time: one line per dataset, with a dashed reference line at 0.8.",
       "Check Detected regressions. Once a prompt version and dataset have six or more runs, the last three are compared with the earlier ones and a drop unlikely to be noise is flagged.",
+      "Before you ship a new version, read Compare versions: it says whether the gap is real or too close to call, and about how many cases would settle it.",
     ],
     tips: [
       "Keep each dataset fixed. If you change the test cases, give it a new name, or the trend means nothing.",
       "Regressions are grouped by prompt version and dataset, not by model, so log a new prompt version when you switch models.",
+      "Write down what counts as better before the run. Try enough versions and one looks better by luck.",
       "Look into a flagged drop with the Hallucination Log; compare candidate models in the Model Comparison Matrix.",
     ],
   },

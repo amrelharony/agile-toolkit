@@ -32,7 +32,7 @@
  *                      ("log this eval result") would be unbearable to
  *                      confirm individually.
  *   3. compute_trend — read, PURE: given an array of evals + a window,
- *                      returns {byModel: trend, changePct, sampleSize}.
+ *                      returns {byModel: trend, changePct, clear, sampleSize}.
  *                      No workspace mutation; no mcpHandler. The agent
  *                      typically already has eval data in scope (just
  *                      called list_state) and wants a quick "is this
@@ -42,6 +42,9 @@
  *                       sorted by avgScore desc. Surfaces the "which
  *                       model is winning on dataset X right now?" question
  *                       the agent would otherwise need 4 calls to answer.
+ *
+ *   5. compare_versions — read: the page's verdict on two prompt versions
+ *                       (or models) of a dataset, with its likely range.
  *
  * ─── ENTITY KIND ──────────────────────────────────────────────────────────
  * Server-side entity kind: "workspace:llmEval"  (camelCase)
@@ -76,6 +79,20 @@ import { z } from "zod";
 import { registry } from "../registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverListEntities, serverUpsertEntity } from "../server-store";
+import { studentTQuantile } from "@/lib/analytics/distributions";
+import {
+  detectRegressions,
+  evalSamples,
+  type RegressionFinding,
+} from "@/lib/analytics/eval-regression";
+import {
+  EVAL_CASES_MAX,
+  compareEntries,
+  comparisonText,
+  evalEntries,
+  type EvalComparison,
+  type EvalEntry,
+} from "@/lib/evals/compare";
 import type { LLMEval } from "@/lib/stores/workspace-types";
 
 /** Server-side entity kind. Matches kindFromToolId("workspace.llm_eval")
@@ -102,7 +119,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "List all LLM evals in the workspace with grouped summary stats. Returns {total, byModel: Record<model, {count, latestScore, avgScore}>, byDataset: Record<dataset, {count, avgScore}>, byPromptVersion: Record<version, {count, avgScore}>, items: LLMEval[] sorted by recordedAt desc}.",
+    "List all LLM evals in the workspace with grouped summary stats. Returns {total, byModel: Record<model, {count, latestScore, avgScore}>, byDataset: Record<dataset, {count, avgScore}>, byPromptVersion: Record<version, {count, avgScore}>, regressions: [{group: 'promptVersion|dataset', baselineMean, recentMean, delta, range: {low, high} | null, pValue}] (series whose last three runs dropped by more than their runs vary; checked from six runs), items: LLMEval[] sorted by recordedAt desc}. Averages here mix datasets and are not evidence that one version is better: use compare_versions.",
   paramsSchema: z.object({}),
   handler: async () => {
     const items = ws().llmEvals ?? [];
@@ -190,6 +207,7 @@ function summarize(items: LLMEval[]): ListStateResult {
     byModel,
     byDataset,
     byPromptVersion,
+    regressions: detectRegressions(evalSamples(items)),
     items: sorted,
   };
 }
@@ -199,6 +217,7 @@ interface ListStateResult {
   byModel: Record<string, { count: number; latestScore: number; avgScore: number }>;
   byDataset: Record<string, { count: number; avgScore: number }>;
   byPromptVersion: Record<string, { count: number; avgScore: number }>;
+  regressions: RegressionFinding[];
   items: LLMEval[];
 }
 
@@ -230,6 +249,15 @@ registry.register({
       .min(0)
       .max(1)
       .describe("Eval score in [0, 1] — accuracy, faithfulness, or similar normalized metric"),
+    cases: z
+      .number()
+      .int()
+      .min(1)
+      .max(EVAL_CASES_MAX)
+      .optional()
+      .describe(
+        "How many test cases the score is the average of. Ask for it: without it nobody can say how far the score can be trusted"
+      ),
     promptVersion: z
       .string()
       .max(200)
@@ -252,6 +280,7 @@ registry.register({
       model: params.model,
       dataset: params.dataset,
       score: params.score,
+      cases: params.cases,
       promptVersion: params.promptVersion,
       metricBreakdown: params.metricBreakdown,
       notes: params.notes,
@@ -266,6 +295,7 @@ registry.register({
       model: params.model,
       dataset: params.dataset,
       score: params.score,
+      cases: params.cases,
       promptVersion: params.promptVersion,
       metricBreakdown: params.metricBreakdown,
       notes: params.notes,
@@ -286,31 +316,25 @@ registry.register({
 // FORMULA:
 //   1. Filter to evals within the last `windowDays` (default 30) by
 //      recordedAt. Items outside the window are ignored entirely.
-//   2. For each model, sort the in-window evals by recordedAt ascending.
-//   3. Split the window in half by COUNT (not time) — first half =
-//      baseline, second half = recent. Splitting by count keeps the
-//      sample sizes balanced even when measurements are clustered at
-//      one end of the window.
-//   4. baselineMean = mean(first half), recentMean = mean(second half).
-//   5. changePct = (recentMean - baselineMean) / baselineMean * 100.
-//      When baselineMean = 0, changePct = 0 (avoid div-by-zero;
-//      flat-line at zero is unambiguously "flat" by definition).
-//   6. trend classification:
-//        - |changePct| < 2.0  → "flat"  (within noise floor)
-//        - changePct >= 2.0   → "up"    (improving)
-//        - changePct <= -2.0  → "down"  (regressing)
-//      The 2% threshold mirrors the noise floor an eval typically has
-//      across runs — within ~2pp is "didn't move".
-//   7. Models with < 2 in-window samples can't have a split → omitted
-//      from the result entirely (the agent can spot missing models in
-//      its input list if it cares).
+//   2. For each model AND dataset, sort by recordedAt and split in half by
+//      COUNT: older half = baseline, newer half = recent, an odd middle one
+//      left out. A model that ran an easy set first and a hard one later
+//      used to read as regressing, because the halves held different tests.
+//   3. The model's two means weight its datasets by their runs, the same
+//      weights on both sides, so only the scores can move them.
+//   4. changePct = (recentMean - baselineMean) / baselineMean * 100
+//      (0 when baselineMean is 0), and trend is "flat" under 2%.
+//   5. clear = the change is more than the runs differ within a half anyway
+//      (90% t range). Two or three runs never are: there is no spread to
+//      weigh them against.
+//   6. A model with no dataset of 2 or more in-window runs is left out.
 registry.register({
   id: "tool.llm_eval_tracker.compute_trend",
   toolId: "tool.llm_eval_tracker",
   name: "compute_trend",
   category: "read",
   description:
-    "Pure compute: classify per-model trend over a recent window from a provided eval array. Returns {byModel: Record<model, {trend: 'up' | 'down' | 'flat', changePct: number, sampleSize: number}>}. Split-by-count over the windowed half (baseline = older half, recent = newer half). Models with <2 in-window samples are omitted. windowDays defaults to 30.",
+    "Pure compute: classify per-model trend over a recent window from a provided eval array. Returns {byModel: Record<model, {trend: 'up' | 'down' | 'flat', changePct: number, clear: boolean, sampleSize: number}>}. clear false = a change this size can be run-to-run noise: don't call it a regression. Older half against newer half within each dataset. Models without 2 in-window runs on a dataset are omitted. windowDays defaults to 30.",
   paramsSchema: z.object({
     evals: z
       .array(
@@ -346,71 +370,77 @@ registry.register({
       return Number.isFinite(t) && t >= cutoffMs;
     });
 
-    // Group by model.
-    const byModelEvals = new Map<string, typeof inWindow>();
+    const byModelEvals = new Map<string, Map<string, typeof inWindow>>();
     for (const e of inWindow) {
-      const arr = byModelEvals.get(e.model);
-      if (arr) arr.push(e);
-      else byModelEvals.set(e.model, [e]);
+      const datasets = byModelEvals.get(e.model) ?? new Map<string, typeof inWindow>();
+      byModelEvals.set(e.model, datasets);
+      datasets.set(e.dataset ?? "", [...(datasets.get(e.dataset ?? "") ?? []), e]);
     }
 
-    const byModel: Record<
-      string,
-      { trend: "up" | "down" | "flat"; changePct: number; sampleSize: number }
-    > = {};
-
-    byModelEvals.forEach((evals, model) => {
-      // Can't compute a trend from a single point — need at least 2 so
-      // the split has one row per side.
-      if (evals.length < 2) return;
-
-      // Sort ascending by time so first half = baseline (older),
-      // second half = recent.
-      const sortedAsc = [...evals].sort(
-        (a, b) => new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime()
+    const byModel: Record<string, ModelTrend> = {};
+    byModelEvals.forEach((datasets, model) => {
+      const trend = modelTrend(
+        Array.from(datasets.values(), (runs) =>
+          [...runs]
+            .sort((a, b) => new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime())
+            .map((r) => r.score)
+        )
       );
-      const mid = Math.floor(sortedAsc.length / 2);
-      // Odd-length arrays: drop the middle item (treat it as "neither
-      // recent nor baseline") so baseline/recent stay balanced. This
-      // matches what people intuitively expect from a "first half vs
-      // second half" split.
-      const baseline = sortedAsc.slice(0, mid);
-      const recent = sortedAsc.length % 2 === 1 ? sortedAsc.slice(mid + 1) : sortedAsc.slice(mid);
-
-      // Edge case: when there are exactly 2 evals, mid = 1, baseline =
-      // [0], recent = [1] (length 1 each). When there are 3, mid = 1,
-      // baseline = [0], recent = [2] (we drop index 1). Both produce
-      // valid means.
-      if (baseline.length === 0 || recent.length === 0) return;
-
-      const baselineMean = baseline.reduce((s, x) => s + x.score, 0) / baseline.length;
-      const recentMean = recent.reduce((s, x) => s + x.score, 0) / recent.length;
-
-      // Div-by-zero guard: when baselineMean = 0, we can't compute a
-      // meaningful relative change — call it flat. (An eval that flat-lined
-      // at zero and then jumped to non-zero is a real signal, but the
-      // changePct semantics are undefined; the agent can spot it in the
-      // raw items if it cares.)
-      const changePct = baselineMean === 0 ? 0 : ((recentMean - baselineMean) / baselineMean) * 100;
-
-      // Noise floor: 2% absolute change is the rough threshold below
-      // which an eval shift is indistinguishable from measurement noise.
-      let trend: "up" | "down" | "flat";
-      if (Math.abs(changePct) < 2) trend = "flat";
-      else if (changePct > 0) trend = "up";
-      else trend = "down";
-
-      byModel[model] = {
-        trend,
-        changePct,
-        sampleSize: evals.length,
-      };
+      if (trend) byModel[model] = trend;
     });
 
     return { byModel };
   },
   // No mcpHandler — pure compute runs identically on server and client.
 });
+
+interface ModelTrend {
+  trend: "up" | "down" | "flat";
+  changePct: number;
+  clear: boolean;
+  sampleSize: number;
+}
+
+/** One model's trend from its scores per dataset, oldest first; see FORMULA above. */
+function modelTrend(datasets: number[][]): ModelTrend | null {
+  const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+  const halves = datasets
+    .filter((scores) => scores.length >= 2)
+    .map((scores) => {
+      const half = Math.floor(scores.length / 2);
+      return {
+        n: scores.length,
+        half,
+        before: scores.slice(0, half),
+        after: scores.slice(-half),
+      };
+    });
+  if (halves.length === 0) return null;
+  const sampleSize = halves.reduce((sum, d) => sum + d.n, 0);
+  const weighted = (of: (d: (typeof halves)[number]) => number) =>
+    halves.reduce((sum, d) => sum + (d.n / sampleSize) * of(d), 0);
+  const baselineMean = weighted((d) => mean(d.before));
+  const recentMean = weighted((d) => mean(d.after));
+  const change = recentMean - baselineMean;
+  const changePct = baselineMean === 0 ? 0 : (change / baselineMean) * 100;
+
+  const squares = (xs: number[]) => xs.reduce((sum, x) => sum + (x - mean(xs)) ** 2, 0);
+  const df = halves.reduce((sum, d) => sum + 2 * d.half - 2, 0);
+  let clear = false;
+  if (df > 0) {
+    const spread = halves.reduce((sum, d) => sum + squares(d.before) + squares(d.after), 0) / df;
+    const error = Math.sqrt(
+      spread * halves.reduce((sum, d) => sum + (d.n / sampleSize) ** 2 * (2 / d.half), 0)
+    );
+    clear = Math.abs(change) > Math.max(1e-9, studentTQuantile(0.95, df) * error);
+  }
+  return {
+    trend: Math.abs(changePct) < 2 ? "flat" : changePct > 0 ? "up" : "down",
+    changePct,
+    clear,
+    sampleSize,
+  };
+}
 
 // ──────── tool.llm_eval_tracker.compare_models ────────
 // {dataset, since?} → per-model leaderboard for that dataset, sorted
@@ -426,7 +456,7 @@ registry.register({
   name: "compare_models",
   category: "read",
   description:
-    "Leaderboard of models on a single dataset. Returns {models: [{model, avgScore, sampleSize, latestScore}]} sorted by avgScore desc. Optional ISO-8601 `since` filter (inclusive); omitted = all-time.",
+    "Leaderboard of models on a single dataset. Returns {models: [{model, avgScore, sampleSize, latestScore}]} sorted by avgScore desc. Optional ISO-8601 `since` filter (inclusive); omitted = all-time. The order alone doesn't show that a model is better: compare_versions says whether a gap is more than chance.",
   paramsSchema: z.object({
     dataset: z
       .string()
@@ -512,4 +542,70 @@ function compareModels(
   });
 
   return { models };
+}
+
+// ──────── tool.llm_eval_tracker.compare_versions ────────
+// The page's "Compare versions" card: is this prompt version (or model)
+// really better on the dataset, or is the gap within what chance gives?
+registry.register({
+  id: "tool.llm_eval_tracker.compare_versions",
+  toolId: "tool.llm_eval_tracker",
+  name: "compare_versions",
+  category: "read",
+  description:
+    "Whether one prompt version (or model) is really better than another on a dataset, as the page shows it. Params: {dataset, version?, against?} (each a prompt version, a model or a label from versions; default: the two that ran last). Returns {versions: [{label, promptVersion, model, runs, cases, score, range: {low, high} | null, lastRunAt}], comparison: {version, against, difference, range, clear, basis: 'cases' | 'runs', casesNeeded} | null, verdict: string | null}. Quote the verdict; when clear is false, don't call either better.",
+  paramsSchema: z.object({
+    dataset: z.string().min(1).max(200),
+    version: z
+      .string()
+      .max(420)
+      .optional()
+      .describe("What to judge: a prompt version, a model or a label"),
+    against: z
+      .string()
+      .max(420)
+      .optional()
+      .describe("What to judge it against, named the same way"),
+  }),
+  handler: async (params) => compareVersions(ws().llmEvals ?? [], params),
+  mcpHandler: async (params, ctx) =>
+    compareVersions(await serverListEntities<LLMEval>(ctx.userId, KIND_LLM_EVAL), params),
+});
+
+type VersionRow = Pick<
+  EvalEntry,
+  "label" | "promptVersion" | "model" | "runs" | "cases" | "score" | "range" | "lastRunAt"
+>;
+
+function compareVersions(
+  items: LLMEval[],
+  params: { dataset: string; version?: string; against?: string }
+): {
+  versions: VersionRow[];
+  comparison: ({ version: string; against: string } & Partial<EvalComparison>) | null;
+  verdict: string | null;
+} {
+  const entries = evalEntries(items, params.dataset);
+  const named = (e: EvalEntry, name: string) =>
+    e.label === name || e.promptVersion === name || e.model === name;
+  const { version, against } = params;
+  const to = entries.find((e) =>
+    version === undefined ? against === undefined || !named(e, against) : named(e, version)
+  );
+  const from = entries.find((e) => e !== to && (against === undefined || named(e, against)));
+  const comparison = to && from ? compareEntries(from, to) : null;
+  return {
+    versions: entries.map((e) => ({
+      label: e.label,
+      promptVersion: e.promptVersion,
+      model: e.model,
+      runs: e.runs,
+      cases: e.cases,
+      score: e.score,
+      range: e.range,
+      lastRunAt: e.lastRunAt,
+    })),
+    comparison: to && from ? { version: to.label, against: from.label, ...comparison } : null,
+    verdict: to && from ? comparisonText(from, to, comparison) : null,
+  };
 }

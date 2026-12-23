@@ -1349,6 +1349,7 @@ const LLMEvalSchema = z.object({
   model: z.string(),
   dataset: z.string(),
   score: z.number(),
+  cases: z.number().optional(),
   metricBreakdown: z.record(z.string(), z.number()).optional(),
   recordedAt: z.string(),
   notes: z.string().optional(),
