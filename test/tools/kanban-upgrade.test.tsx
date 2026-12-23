@@ -12,7 +12,7 @@ import { SELECTED_SPRINT_KEY, resetSelectedSprint } from "@/lib/sprints/use-sele
 import { storyProgress } from "@/lib/sprints/progress";
 import { percentile } from "@/lib/sprints/metrics";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
-import { forecastBayesianHolt } from "@/lib/analytics/forecasting-bayesian";
+import { nextValue } from "@/lib/analytics/next-value";
 import { ageingWip, cardItems } from "@/lib/flow";
 import { todayIso } from "@/lib/sprints/series";
 import { exampleId } from "@/components/tool-frame/example-data";
@@ -1730,7 +1730,7 @@ describe("flow board", () => {
     // T044: ten complete weeks (W33 to W42) drifting up from 2 to 4, and one
     // card so far on Monday of W43. Counted as a week, that one card read as
     // a fall ("fell from 2 to 1 over 11 weeks") and hid the rise from
-    // Mann-Kendall, which calls it from ten complete weeks.
+    // Mann-Kendall, which calls it over the ten complete ones.
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW);
     const perWeek = [2, 2, 3, 2, 3, 3, 4, 3, 4, 4];
@@ -1752,12 +1752,11 @@ describe("flow board", () => {
       )
     ).toBeInTheDocument();
     expect(screen.getByText(/^Weekly throughput is trending up/)).toBeInTheDocument();
-    // Next week is two steps on from last week.
-    const next = forecastBayesianHolt(perWeek, 2, { priorWeight: 2 })[1];
+    // Next week is read from the complete weeks: about 4. With the one card so far it read 3.
+    const next = nextValue(perWeek)!;
+    expect(Math.round(next.value)).not.toBe(Math.round(nextValue([...perWeek, 1])!.value));
     expect(
-      screen.getByText(
-        new RegExp(`^About ${Math.max(0, Math.round(next.yHat))} cards \\(80% range`)
-      )
+      screen.getByText(new RegExp(`^About ${Math.round(next.value)} cards \\(80% range`))
     ).toBeInTheDocument();
   });
 

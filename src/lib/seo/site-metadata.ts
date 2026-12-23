@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { SHARE_SIZE, SITE_SHARE_URL } from "@/lib/book/art";
+import { SITE_OWNER } from "@/lib/site/owner";
 
 /**
  * The root layout's metadata, what every page starts from. Here rather than in
@@ -7,11 +8,13 @@ import { SHARE_SIZE, SITE_SHARE_URL } from "@/lib/book/art";
  */
 export const SITE_METADATA: Metadata = {
   title: {
-    default: "Agile Toolkit | Amr El Harony",
+    default: `Agile Toolkit | Free Scrum tools by ${SITE_OWNER.name}`,
     template: "%s | Agile Toolkit",
   },
+  authors: [SITE_OWNER],
+  creator: SITE_OWNER.name,
   description:
-    "Free toolkit for Scrum masters and agile teams — sprint planning, daily scrum, retrospectives, estimation, delivery metrics and team health. Runs in your browser; no sign-up.",
+    "Plan a sprint, estimate stories with Planning Poker and run a retrospective with Amr Elharony’s free browser tools for Scrum teams. No sign-up required.",
   keywords: [
     "agile",
     "scrum",

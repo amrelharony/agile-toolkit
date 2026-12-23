@@ -111,8 +111,9 @@ describe("tool.sprint_metrics.trend", () => {
     expect(r.carryOver).toEqual(page.carryOver);
     expect(r.churn).toEqual(page.churn);
     expect(r.rows.map((x) => x.scope)).toEqual(page.rows.map((x) => x.scope));
-    // Mann-Kendall from six sprints, not significant below ten.
-    expect(r.trends.sayDo).toMatchObject({ significant: false });
+    // Six rises in a row happen by chance 2 times in 720: an exact Mann-Kendall
+    // test calls that a trend.
+    expect(r.trends.sayDo).toMatchObject({ significant: true, trend: "up" });
   });
 
   it("takes a window, or all", async () => {

@@ -1,17 +1,13 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono, Shantell_Sans, Source_Serif_4 } from "next/font/google";
+import Script from "next/script";
 import "./globals.css";
+import "./editorial.css";
 import { cn } from "@/lib/utils";
-import { TooltipProvider } from "@/components/ui/tooltip";
-import { AppShell } from "@/components/layout/app-shell";
-import { AppToaster } from "@/components/layout/app-toaster";
-import { NotifyProvider } from "@/lib/notify/provider";
-import { InkDefs } from "@/components/ink/ink-defs";
-import { ThemeRestore } from "@/components/layout/theme-restore";
-import { ServiceWorker } from "@/components/pwa/service-worker";
-import { INTRO_BOOT_SCRIPT } from "@/lib/comics/intro";
+import { DocumentBody } from "@/components/layout/document-body";
+import { DocumentBoot } from "@/components/layout/document-boot";
 import { SITE_METADATA } from "@/lib/seo/site-metadata";
-import { THEME_BOOT_SCRIPT, THEME_COLORS } from "@/lib/theme/boot-script";
+import { THEME_COLORS } from "@/lib/theme/boot-script";
 
 // Variable fonts (no `weight` list): the UI uses font-medium (500) and
 // font-bold (700) hundreds of times, and with only 300/400/600/800 loaded
@@ -22,11 +18,7 @@ const inter = Inter({
   display: "swap",
 });
 
-// Headings. Shantell Sans is drawn from a marker hand in real upper and lower
-// case, close to the comic's balloon lettering but steady enough to read at a
-// small heading size. It's variable (300–800), so font-semibold and font-bold are
-// real weights rather than the browser smearing a single one, as they would be
-// on Patrick Hand or Architects Daughter. Tables, numbers and code never use it.
+// Hand lettering remains available for the comics and illustrations.
 const shantell = Shantell_Sans({
   subsets: ["latin"],
   variable: "--font-hand",
@@ -54,9 +46,7 @@ export const metadata: Metadata = SITE_METADATA;
 // Next.js 13.2+ moved viewport out of `metadata`. Without an explicit
 // export, iOS Safari defaults to a 980px-wide viewport and the responsive
 // CSS sweep across all 110 tools doesn't actually apply on mobile.
-// One theme-color for the default (comic) theme; the theme boot script and
-// lib/theme switch it to match the applied theme. Per-media values would claim
-// "dark" on dark-OS devices even though the page renders on paper.
+// The boot script sets the browser chrome colour before the page paints.
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
@@ -82,21 +72,14 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <head>
-        {/* Blocking script: apply the saved (or system) theme before paint. */}
-        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
-        {/* Blocking too: a comic intro has to be decided before the first paint. */}
-        <script dangerouslySetInnerHTML={{ __html: INTRO_BOOT_SCRIPT }} />
+        <DocumentBoot />
+        {/* The network stylesheet is shared verbatim by four independent builds. */}
+        {/* eslint-disable-next-line @next/next/no-css-tags */}
+        <link rel="stylesheet" href="/amr-network.css" />
       </head>
       <body className="font-sans antialiased touch-manipulation">
-        {/* The filters ink graphics share (line boil, watercolour bleed). */}
-        <InkDefs />
-        <TooltipProvider>
-          <AppShell>{children}</AppShell>
-          <AppToaster />
-          <NotifyProvider />
-        </TooltipProvider>
-        <ServiceWorker />
-        <ThemeRestore />
+        <DocumentBody>{children}</DocumentBody>
+        <Script src="/amr-network.js" strategy="afterInteractive" />
       </body>
     </html>
   );

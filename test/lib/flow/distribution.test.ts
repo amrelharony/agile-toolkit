@@ -2,7 +2,7 @@
  * lib/flow/distribution: how a finished story or card is sorted (set, its
  * story kind, tags, where it came from; title words only in the keyword
  * fallback), what counts as repeat work, the mix per sprint and per week,
- * examples left out, the gaps to a target, the trend gate at 10 over
+ * examples left out, the gaps to a target, the trend gate at 6 over
  * every period, and the Flow board's week still under way said apart.
  */
 
@@ -291,10 +291,10 @@ describe("the repeat-work trend", () => {
     return { sprints, stories };
   };
 
-  it("waits for 10 periods with finished work, across every period, not the window", () => {
-    expect(FLOW_TREND_MIN).toBe(10);
-    const nine = manySprints(9, () => true);
-    expect(failureTrend(mixByPeriod({ board: "sprint", ...nine, cards: [] }), "sprint")).toBeNull();
+  it("waits for 6 periods with finished work, across every period, not the window", () => {
+    expect(FLOW_TREND_MIN).toBe(6);
+    const five = manySprints(5, () => true);
+    expect(failureTrend(mixByPeriod({ board: "sprint", ...five, cards: [] }), "sprint")).toBeNull();
     const twelve = manySprints(12, () => true);
     const all = mixByPeriod({ board: "sprint", ...twelve, cards: [] });
     const trend = failureTrend(all, "sprint");
@@ -335,47 +335,47 @@ describe("this week, still under way, on the Flow board", () => {
       now: Date.parse(`${today}T12:00:00Z`),
     });
 
-  it("marks it so far and leaves it out of the trend's 10 periods", () => {
-    const cards = [...fullWeeks(9), mondayDefect];
+  it("marks it so far and leaves it out of the trend's 6 periods", () => {
+    const cards = [...fullWeeks(5), mondayDefect];
     const all = mixByPeriod({ board: "flow", stories: [], sprints: [], cards, today });
-    expect(all).toHaveLength(10);
-    expect(all[9]).toMatchObject({
+    expect(all).toHaveLength(6);
+    expect(all[5]).toMatchObject({
       id: "2026-W43",
       label: "2026-W43 (so far)",
       open: true,
       finished: 1,
       failurePct: 100,
     });
-    expect(all.slice(0, 9).every((p) => !p.open && p.label === p.id)).toBe(true);
-    expect(fullPeriods(all)).toHaveLength(9);
-    expect(trendPeriods(all)).toHaveLength(9);
-    // A two-day-old week read as a whole one passed the gate: "over the last 10 weeks".
+    expect(all.slice(0, 5).every((p) => !p.open && p.label === p.id)).toBe(true);
+    expect(fullPeriods(all)).toHaveLength(5);
+    expect(trendPeriods(all)).toHaveLength(5);
+    // A two-day-old week read as a whole one passed the gate: "over the last 6 weeks".
     expect(failureTrend(all, "flow")).toBeNull();
     // Without today nothing is known to be under way.
     expect(
       mixByPeriod({ board: "flow", stories: [], sprints: [], cards }).some((p) => p.open)
     ).toBe(false);
 
-    const ten = mixByPeriod({
+    const six = mixByPeriod({
       board: "flow",
       stories: [],
       sprints: [],
-      cards: [...fullWeeks(10), mondayDefect],
+      cards: [...fullWeeks(6), mondayDefect],
       today,
     });
-    const trend = failureTrend(ten, "flow");
-    expect(trend?.n).toBe(10);
-    expect(trend?.sentence).toMatch(/over the last 10 weeks \(Mann-Kendall p = /);
+    const trend = failureTrend(six, "flow");
+    expect(trend?.n).toBe(6);
+    expect(trend?.sentence).toMatch(/over the last 6 weeks \(Mann-Kendall p = /);
   });
 
   it("says it apart in the verdict and the export, never as a whole week", () => {
-    const x = read([...fullWeeks(9), mondayDefect]);
-    expect(x.periods).toHaveLength(10);
-    // It read "37 items finished over the last 10 weeks".
-    expect(x.verdict).toMatch(/^37 items finished over the last 9 weeks and this week so far, /);
+    const x = read([...fullWeeks(5), mondayDefect]);
+    expect(x.periods).toHaveLength(6);
+    // It read "21 items finished over the last 6 weeks".
+    expect(x.verdict).toMatch(/^21 items finished over the last 5 weeks and this week so far, /);
     expect(x.trend).toBeNull();
     const md = toMarkdown(x, today);
-    expect(md).toContain("A trend needs 10 full weeks with finished work; there are 9.");
+    expect(md).toContain("A trend needs 6 full weeks with finished work; there are 5.");
     expect(md).toContain("| 2026-W43 (so far) | 1 |");
 
     expect(read([mondayDefect]).verdict).toBe(

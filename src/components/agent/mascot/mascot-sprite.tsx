@@ -8,7 +8,7 @@
  * a time as poses (engine/sprite-poses.ts), `talking` holds the talking clip, the
  * mood sets the playback speed and the drone. Between reactions Amr looks at the
  * cursor through the 16 look poses, then settles back to idle. The springs in
- * engine/procedural-anim.ts add small fidgets and a squash on each reaction, and
+ * engine/procedural-anim.ts add small fidgets and soften a landing, and
  * write to the DOM only when they move.
  *
  * The interactive pet's reactions and held poses (engine/clips.ts) play on a
@@ -23,9 +23,8 @@
  * senses (engine/senses.ts) start once he's on screen.
  *
  * On a phone that lets him feel it (engine/interactions/sensors.ts) the tilt is
- * read here every tick: he leans against it from his feet, skids a little toward
- * the low side (his button moves, so a tap still finds him), looks where the
- * phone tips, and the rain falls the way gravity points.
+ * read here every tick. It moves his head and shoulders, never the figure or
+ * the hit target. His gaze and the rain can follow the phone too.
  *
  * Reduced motion shows a still frame of the current pose: no frame steps, no
  * springs, no cursor tracking, no entrance, no sensors or stroll.
@@ -35,10 +34,13 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { cn } from "@/lib/utils";
+import { usePrefersReducedMotion } from "@/hooks/use-media-query";
 import { themed } from "@/lib/utils/theme-color";
 import { useAgentStore } from "@/lib/agent/store";
 import { useMascotStore, type MascotReaction } from "@/lib/agent/mascot/store";
 import { useSonificationStore } from "@/lib/stores/sonification-store";
+import { createBalance, paintBalance } from "./engine/balance";
+import { drawWeather, weatherPack, weatherPosture } from "./engine/weather-balance";
 import { MASCOT_SPRITE_URL } from "./mascot-asset";
 import { FRAMES, PACK_CELL, PACK_COLUMNS, type FrameId, type PackId } from "./mascot-packs";
 import { createMascotDrone } from "./engine/audio/mascot-drone";
@@ -52,7 +54,7 @@ import {
 } from "./engine/clips";
 import { createAttention, scrollLook } from "./engine/attention";
 import { createGestureTracker } from "./engine/interactions/gestures";
-import { leanFor, restingFrame, skidFor } from "./engine/interactions/sensors";
+import { restingFrame } from "./engine/interactions/sensors";
 import { MOOD_DRONE, MOOD_SPEED, moodFor, type MoodName } from "./engine/mood";
 import { createPackLoader, wantsSharp } from "./engine/packs";
 import { createProceduralAnim, springAdvance, type Spring } from "./engine/procedural-anim";
@@ -74,6 +76,7 @@ import { clipMs } from "./engine/clips";
 import { createTalker } from "./engine/talk";
 import { sceneFx, type SceneFx } from "./engine/scene-fx";
 import { FX_FADE_MS, MascotFx } from "./mascot-fx";
+import { MascotInk } from "./mascot-ink";
 import styles from "./mascot-assistant.module.css";
 
 interface MascotSpriteProps {
@@ -96,8 +99,6 @@ const LOOK_HOLD_MS = 1800;
 const LOOK_LINGER_MS = 400;
 /** Where his face sits in the box, for aiming the look poses. */
 const FACE_ROW = 0.25;
-/** The springs work in model units; the old model was this many units tall. */
-const SPRING_UNITS_TALL = 1.4;
 /** Loaded as soon as the page is idle: touch, faces and being picked up. */
 const CORE_PACKS: PackId[] = ["faces", "touch", "lifted"];
 /** Loaded a little later, unless the connection is slow. */
@@ -112,8 +113,6 @@ const FLAIL_V = 1400;
 const DRAG_STALE_MS = 150;
 /** A tilt reading older than this means the phone has stopped sending them. */
 const MOTION_STALE_MS = 700;
-/** The clear space each side of him in his box, as a share of its width: a skid may use it. */
-const SKID_SPARE = 0.28;
 /** The rain slants with the tilt up to this many degrees. */
 const SLANT_MAX_DEG = 35;
 
@@ -168,16 +167,17 @@ export default function MascotSprite({
   moveRef,
 }: MascotSpriteProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const leanRef = useRef<HTMLDivElement>(null);
   const swingRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const clipRef = useRef<HTMLDivElement>(null);
+  const rigRef = useRef<HTMLCanvasElement>(null);
   // The effect runs once, so it reads the latest props via a ref.
   const latestRef = useRef({ onLoadError, width, height, src, moveRef });
   latestRef.current = { onLoadError, width, height, src, moveRef };
 
   const [{ shot, take }, setPlaying] = useState({ shot: IDLE_SHOT, take: 0 });
   const [loaded, setLoaded] = useState(false);
+  const reducedMotion = usePrefersReducedMotion();
   const auraColor = useMascotStore((s) => s.auraColor);
   // The air around him for a weather or fireworks scene; it clears after the scene.
   const [fx, setFx] = useState<{ kind: SceneFx; leaving: boolean } | null>(null);
@@ -185,13 +185,27 @@ export default function MascotSprite({
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
-    const reducedMotion =
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+    // The OS motion setting can change while this tab is open.
+    for (const layer of [swingRef.current, bodyRef.current]) {
+      if (layer) layer.style.transform = "";
+    }
+    container.style.removeProperty("--amr-roll");
+    container.style.removeProperty("--amr-slant");
+    setPlaying({ shot: IDLE_SHOT, take: 0 });
 
     let disposed = false;
     let raf = 0;
     let reaction: MascotReaction | null = null;
+    const pose = createBalance();
+    const coat = weatherPosture();
+    const rig = rigRef.current;
+    let visible = false;
+    const setRig = (active: boolean) => {
+      if (visible === active || !rig) return;
+      visible = active;
+      rig.hidden = !active;
+      bodyRef.current?.toggleAttribute("data-amr-balance", active);
+    };
     let reactionTimer: ReturnType<typeof setTimeout> | undefined;
     // A reaction's clip waiting for its pack: once it shows, it gets its whole length.
     let reactionClipShown = false;
@@ -213,6 +227,7 @@ export default function MascotSprite({
     // The clip layer: when the clip started, what's painted, how far it walked him.
     let clipStart = 0;
     let painted = "";
+    let weather: readonly [PackId, number] | undefined;
     let movedX = 0;
     let swingVx = 0;
     // The pendulum's angle, in degrees.
@@ -229,12 +244,6 @@ export default function MascotSprite({
 
     // The phone's pose, written by his senses and read in the tick below.
     const motion = restingFrame();
-    // His lean against the tilt, in degrees, and his skid toward the low side, in px.
-    const lean: Spring = { value: 0, velocity: 0, target: 0, stiffness: 60, damping: 9 };
-    let shownLean = "";
-    const skid: Spring = { value: 0, velocity: 0, target: 0, stiffness: 40, damping: 10 };
-    let skidPx = 0;
-    let skidRoom: { left: number; right: number; at: number } | null = null;
     let shownSlant = 0;
 
     const nowS = () => performance.now() / 1000;
@@ -273,12 +282,15 @@ export default function MascotSprite({
       let index: number;
       let cellH = h;
       if (ref.startsWith("base:")) {
+        weather = undefined;
         const [, row, col] = ref.split(":").map(Number);
         url = baseSrc;
         rows = SHEET.rows;
         index = row * SHEET.columns + col;
       } else {
-        const [pack, i] = FRAMES[ref as FrameId];
+        const frame = FRAMES[ref as FrameId] as readonly [PackId, number];
+        const [pack, i] = frame;
+        weather = weatherPack(pack) ? frame : undefined;
         url = loader.url(pack);
         rows = loader.rows(pack);
         index = i;
@@ -287,17 +299,18 @@ export default function MascotSprite({
       const key = `${url}#${index}@${w}`;
       if (key === painted) return;
       painted = key;
+      el.dataset.amrFrame = ref;
       el.style.height = `${cellH}px`;
       el.style.backgroundImage = `url(${url})`;
       el.style.backgroundSize = `${w * PACK_COLUMNS}px ${cellH * rows}px`;
       el.style.backgroundPosition = `${-(index % PACK_COLUMNS) * w}px ${-Math.floor(index / PACK_COLUMNS) * cellH}px`;
     };
 
-    /** Put his button where the stroll and the skid have taken him. */
+    /** Only an explicitly requested walk can move the button. */
     const place = () => {
       const el = latestRef.current.moveRef?.current;
       if (!el) return;
-      const px = (movedX * latestRef.current.width) / SHEET.cellW + skidPx;
+      const px = (movedX * latestRef.current.width) / SHEET.cellW;
       el.style.translate = Math.abs(px) < 0.05 ? "" : `${px.toFixed(1)}px 0`;
     };
 
@@ -306,29 +319,6 @@ export default function MascotSprite({
       if (x === movedX) return;
       movedX = x;
       place();
-    };
-
-    /** Slide him (the tilt's skid) by `px` css px; 0 puts him back. */
-    const skidBy = (px: number) => {
-      if (px === skidPx) return;
-      skidPx = px;
-      place();
-    };
-
-    /** How far he can skid each way before his figure would leave the screen (css px). */
-    const roomToSkid = (now: number) => {
-      if (skidRoom && now - skidRoom.at < 1000) return skidRoom;
-      const el = latestRef.current.moveRef?.current;
-      const w = latestRef.current.width;
-      if (!el) return (skidRoom = { left: 0, right: 0, at: now });
-      const r = el.getBoundingClientRect();
-      const moved = (movedX * w) / SHEET.cellW + skidPx;
-      skidRoom = {
-        left: Math.max(0, r.left - moved + w * SKID_SPARE),
-        right: Math.max(0, window.innerWidth - (r.right - moved) + w * SKID_SPARE),
-        at: now,
-      };
-      return skidRoom;
     };
 
     /** The carried frame for the drag's current speed. */
@@ -344,6 +334,7 @@ export default function MascotSprite({
     const paintClip = (now: number) => {
       const c = shown.anim === "clip" ? shown.clip : undefined;
       if (!c) {
+        weather = undefined;
         moveBy(0);
         return;
       }
@@ -429,9 +420,7 @@ export default function MascotSprite({
       reaction = r;
       reactionClipShown = false;
       reactionWaited = false;
-      if (r !== "wiggle" && !reducedMotion) {
-        procedural.triggerSquashStretch(r === "land" ? "land" : "react");
-      }
+      if (r === "land" && !reducedMotion) procedural.triggerSquashStretch("land");
       playMascotSound(r); // reaction sound (no-op if not in the palette / muted)
       armReaction(reactionSeconds(r, speed) * 1000);
     };
@@ -442,7 +431,11 @@ export default function MascotSprite({
       pumping = true;
       const store = useMascotStore.getState();
       if (!reaction) {
-        const r = store.dequeueReaction();
+        let r = store.dequeueReaction();
+        // Do not play a stale thinking/listening gesture over an answer.
+        while (store.talking && (r === "thinking" || r === "attentive" || r === "consider")) {
+          r = store.dequeueReaction();
+        }
         if (r) startReaction(r);
       }
       const queuedMicro = store.dequeueMicroExpression();
@@ -461,7 +454,11 @@ export default function MascotSprite({
         playMascotSound("mood"); // soft swell on mood change (source plays 'mood')
       }
       // playNow: cut the current reaction short for the one it queued.
-      if (s.interrupt !== lastInterrupt) {
+      if (
+        s.interrupt !== lastInterrupt ||
+        (s.talking &&
+          (reaction === "thinking" || reaction === "attentive" || reaction === "consider"))
+      ) {
         lastInterrupt = s.interrupt;
         endReaction();
       }
@@ -511,6 +508,7 @@ export default function MascotSprite({
       attention.see("focus", r.left + r.width / 2, r.top + r.height / 2, performance.now());
     };
     const onScrollLook = () => {
+      if (reaction?.startsWith("gyro-")) endReaction();
       const t = performance.now();
       const y = window.scrollY;
       const dy = y - lastScrollY;
@@ -540,6 +538,19 @@ export default function MascotSprite({
       const store = useMascotStore.getState();
       const talking = store.talking;
       const isOpen = useAgentStore.getState().open;
+      if (
+        reaction?.startsWith("gyro-") &&
+        (isOpen ||
+          talking ||
+          store.drag ||
+          store.feelPhone !== true ||
+          document.hidden ||
+          store.holds.some((h) => h.startsWith("scene:")) ||
+          store.reactionQueue.length)
+      ) {
+        endReaction();
+        pump();
+      }
       const t = now / 1000;
       reactionFx.updateQuirks(t, {
         isOpen,
@@ -568,39 +579,84 @@ export default function MascotSprite({
         swingRef.current.style.transform = rot;
       }
 
-      // The phone's tilt. He leans against it from his feet to stay upright...
+      // Phone motion belongs to the articulated sprite or the gaze.
       const tilted = motion.live && Date.now() - motion.at < MOTION_STALE_MS;
+      const lead =
+        motion.gyro && Date.now() - motion.gyro.at < 165 && !reaction && !drag && !isOpen
+          ? motion.gyro
+          : null;
       const roll = tilted ? motion.roll : 0;
-      lean.target = drag ? 0 : leanFor(roll);
-      springAdvance(lean, dt);
-      const leaning = Math.abs(lean.value) < 0.05 ? "" : `rotate(${lean.value.toFixed(2)}deg)`;
-      if (leaning !== shownLean && leanRef.current) {
-        shownLean = leaning;
-        leanRef.current.style.transform = leaning;
-      }
-      // ...skids a little toward the low side, as far as the screen lets him...
-      let skidTo = 0;
-      const share = skidFor(roll);
-      if (
-        share !== 0 &&
-        !drag &&
+      // A scene owns its gesture and expression, but it can still balance.
+      // No whole-figure tilt or sliding under an articulated weather pose.
+      const weatherPose =
+        weather &&
+        tilted &&
+        !reducedMotion &&
         !isOpen &&
-        reaction !== "stroll" &&
-        !store.holds.includes("flying") &&
-        !store.holds.includes("falling")
-      ) {
-        const room = roomToSkid(now);
-        skidTo = Math.max(-room.left, Math.min(room.right, share * latestRef.current.width));
+        !talking &&
+        !drag &&
+        store.feelPhone === true &&
+        !document.hidden &&
+        !shown.still
+          ? weather
+          : undefined;
+      const weatherImage = weatherPose && loader.image(weatherPose[0]);
+      const available =
+        store.feelPhone === true &&
+        !reducedMotion &&
+        !document.hidden &&
+        !isOpen &&
+        !talking &&
+        !reaction &&
+        !drag &&
+        !store.holds.some((h) => h !== "tipLeft" && h !== "tipRight" && h !== "whoa");
+      // Preserve authored clips, active controls and explicit input. A held
+      // tilt still has a posture once its angular rate has returned to zero.
+      const handsFree =
+        available &&
+        now - lastMouseAt > LOOK_HOLD_MS &&
+        now - lastScrollLook > 450 &&
+        attention.target(now)?.source !== "touch" &&
+        !document.activeElement?.matches("input,textarea,select,[contenteditable=true]");
+      if (!handsFree || (!motion.gyro && !tilted)) pose.reset();
+      const strength = pose.tick(handsFree ? lead : null, dt, handsFree && tilted ? motion : null);
+      if (!weatherPose) coat.reset();
+      if (rig && !weatherImage && rig.dataset.amrWeather) {
+        delete rig.dataset.amrWeather;
+        rig.height = 416;
       }
-      skid.target = skidTo;
-      springAdvance(skid, dt);
-      skidBy(Math.abs(skid.value) < 0.3 ? 0 : Math.round(skid.value * 2) / 2);
-      // ...and looks where it tips. A cursor has his eye first, then a finger on
+      if (rig && weatherPose && weatherImage?.naturalWidth) {
+        const context = rig.getContext("2d");
+        if (context) {
+          const [pack, frame] = weatherPose;
+          if (rig.dataset.amrWeather !== pack) {
+            rig.dataset.amrWeather = pack;
+            rig.height = 448;
+          }
+          drawWeather(context, weatherImage, frame, pack, coat.advance(roll, motion.pitch, dt));
+          setRig(true);
+        } else setRig(false);
+      } else if (
+        available &&
+        rig &&
+        sheet.naturalWidth === 1536 &&
+        strength > (visible ? 0.045 : 0.105)
+      ) {
+        const context = rig.getContext("2d");
+        if (context) {
+          paintBalance(context, sheet, pose, now);
+          setRig(true);
+        }
+      } else setRig(false);
+      // A cursor has his eye first, then a finger on
       // the screen, then the tilt, then a field just entered or the page scrolling by.
       if (now - lastMouseAt > LOOK_HOLD_MS) {
         const seen = attention.target(now);
         let toward =
-          tilted && seen?.source !== "touch" ? tiltLook(motion.roll, motion.pitch) : null;
+          seen?.source === "touch"
+            ? null
+            : ((lead ? tiltLook((lead.x + lead.z * 0.55) * 18, -lead.y * 18) : null) ??
+              (tilted ? tiltLook(motion.roll, motion.pitch) : null));
         if (toward === null && seen) {
           const face = faceAt();
           toward = lookIndex(seen.x - face.x, seen.y - face.y);
@@ -634,10 +690,9 @@ export default function MascotSprite({
           },
         },
       });
-      const unit = latestRef.current.height / SPRING_UNITS_TALL;
-      const transform = `translate(${(pa.bodyLean * unit).toFixed(1)}px, ${(
-        -(pa.bobY + pa.breathScale) * unit
-      ).toFixed(1)}px) scale(${pa.scaleXZ.toFixed(3)}, ${pa.scaleY.toFixed(3)})`;
+      // Breathing and idle weight shifts must never translate the entire
+      // drawing. The authored landing is the only squash/stretch impulse.
+      const transform = `scale(${pa.scaleXZ.toFixed(3)}, ${pa.scaleY.toFixed(3)})`;
       if (transform !== shownTransform && bodyRef.current) {
         shownTransform = transform;
         bodyRef.current.style.transform = transform;
@@ -668,6 +723,7 @@ export default function MascotSprite({
         reducedMotion,
         figure: () => containerRef.current,
         want: (packs) => loader.ensure(packs),
+        gyroBusy: () => !!reaction,
         motion,
       });
       whenIdle(() => loader.ensure(CORE_PACKS));
@@ -698,17 +754,19 @@ export default function MascotSprite({
       gestureTracker.dispose();
       unsub();
       drone.dispose();
+      setRig(false);
+      if (rig?.dataset.amrWeather) {
+        delete rig.dataset.amrWeather;
+        rig.height = 416;
+      }
       loader.dispose();
-      skidPx = 0;
       movedX = 0;
       place();
       sheet.onload = null;
       sheet.onerror = null;
       useMascotStore.getState().setReady(false);
     };
-    // Mount-once: the state machine is imperative and self-contained.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [reducedMotion, src]);
 
   const isClip = shot.anim === "clip";
   const dozing = shot.clip?.name === "hold.dozing";
@@ -746,8 +804,6 @@ export default function MascotSprite({
     >
       {fx && <MascotFx kind={fx.kind} leaving={fx.leaving} width={width} height={height} />}
       <div
-        ref={leanRef}
-        className={styles.lean}
         data-amr-lean
         style={{ transformOrigin: `50% ${((FIGURE_BOTTOM / SHEET.cellH) * 100).toFixed(1)}%` }}
       >
@@ -765,12 +821,16 @@ export default function MascotSprite({
         >
           <div ref={bodyRef} className={styles.body}>
             <div className={cn(styles.sheet, animClass(shot, take))} style={sheetStyle} />
+            <canvas ref={rigRef} hidden width={384} height={416} className={styles.rig} />
             <div
               ref={clipRef}
               className={styles.clip}
               data-amr-clip
               style={{ width, visibility: isClip ? undefined : "hidden" }}
             />
+            {isClip && shot.clip && !shot.still && !reducedMotion && (
+              <MascotInk key={take} clip={shot.clip} src={src} />
+            )}
           </div>
         </div>
       </div>

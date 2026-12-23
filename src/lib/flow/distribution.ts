@@ -333,7 +333,7 @@ export function fullPeriods<T extends Pick<MixPeriod, "open">>(periods: readonly
 /**
  * The periods the repeat-work trend reads: every one that is over and
  * finished work. This week, still under way, would count as a whole week
- * and could pass the trend's 10-period gate on its own.
+ * and could reach the trend's minimum (FLOW_TREND_MIN) on its own.
  */
 export function trendPeriods(periods: readonly MixPeriod[]): MixPeriod[] {
   return fullPeriods(periods).filter((p) => p.failurePct !== null);
@@ -430,12 +430,8 @@ export function gapLabel(g: TargetGap): string {
   return `${kind} ${g.count} of ${g.sorted} sorted (${g.delivered}%${basis}) vs ${g.target}% target`;
 }
 
-/**
- * Mann-Kendall's own floor: it never calls a trend below 10 points
- * (lib/analytics/trend-test), so a "no trend" there would only mean "too
- * few periods". The Impediments page gates its trend the same way.
- */
-export const FLOW_TREND_MIN = Math.max(MIN_SAMPLE.trend, 10);
+/** Periods with finished work before the trend test runs. */
+export const FLOW_TREND_MIN = MIN_SAMPLE.trend;
 
 export interface FailureTrend {
   /** Periods with finished work that it read. */

@@ -153,8 +153,8 @@ export interface FlowWeeks {
    * Cards finished per complete ISO week, oldest first: from the week of
    * the first finish through last week, quiet weeks as 0, as the Release
    * Planner counts the same board (lib/sprints/throughput-forecast). The
-   * trend sentence, the forecast, the trend test and the control chart read
-   * only these.
+   * chart's line and its sentence read these; the forecast, the trend test
+   * and the control limits read the latest of them (`fullWeeks`).
    */
   complete: WeekPoint[];
   /**
@@ -180,6 +180,19 @@ export function throughputWeeks(cards: readonly KanbanCard[], now: Date): FlowWe
     complete: completeWeeks(finished, today, MAX_WEEKS),
     open: { label: current, value: soFar },
   };
+}
+
+/** The weeks the statistics read: the latest half year. */
+const STAT_WEEKS = 26;
+
+/**
+ * The full weeks before this one, quiet ones since the last finish as 0, for
+ * the forecast, trend test and control limits. The week still running read as
+ * a bad week every Monday, and weeks with nothing finished since weren't read
+ * at all.
+ */
+export function fullWeeks(cards: readonly KanbanCard[], now: Date): WeekPoint[] {
+  return completeWeeks(doneDays(cards), todayIso(now), STAT_WEEKS);
 }
 
 /** The week under way as the chart and its table name it: "2026-W51 (so far)". */

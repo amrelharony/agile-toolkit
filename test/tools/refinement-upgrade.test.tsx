@@ -402,8 +402,8 @@ describe("pass rate over time", () => {
       "Pass rate rose from 50% to 100% over the last 6 checks; the average is 75%."
     );
     expect(a6.chart?.table.rows[0]).toEqual(["S0", "2026-10-01", 50]);
-    // Mann-Kendall needs 10 points to call a trend; control limits need 8.
-    expect(a6.trend).toBeNull();
+    // Six checks that only rose are a trend; control limits need 8.
+    expect(a6.trend?.trend).toBe("up");
     expect(a6.control).toBeNull();
 
     const rising = passRateAnalysis(Array.from({ length: 10 }, (_, i) => rec(i, 10 + i * 9)));
@@ -1009,7 +1009,7 @@ describe("advanced analysis", () => {
     expect(
       screen.getByText("Pass rate stayed at 50% over the last 6 checks; the average is 50%.")
     ).toBeInTheDocument();
-    expect(screen.getByText("Check 4 more stories to see a trend test.")).toBeInTheDocument();
+    expect(screen.queryByText(/to see a trend test/)).not.toBeInTheDocument();
     expect(screen.getByText("Check 2 more stories to see control limits.")).toBeInTheDocument();
   });
 });
