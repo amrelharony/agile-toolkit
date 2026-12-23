@@ -323,7 +323,6 @@ export function SprintCockpit({ compact = false, onPreviewChange }: SprintCockpi
         onOpenChange={setCreating}
         onCreated={onCreated}
         defaultName={nextSprintName(sprints)}
-        defaultLengthDays={cadence.sprintLengthDays}
       />
     </>
   );
@@ -577,7 +576,6 @@ function CockpitBody({
           mode="close"
           stories={stories}
           sprints={sprints}
-          nextLengthDays={cadence.sprintLengthDays}
           // The dialog stays up for its finished step and closes itself.
           onConfirm={(pointsCompleted, carry) => commands.close(pointsCompleted, carry)}
           onGoalOutcome={commands.answerGoal}

@@ -12,8 +12,11 @@
  * The range holds the next sprint about 4 times in 5. It is centred on that
  * number and as wide as the last 6 sprints at most were spread, from 4 on
  * (MIN_SAMPLE.forecast): t · s · √(1 + 1/3), the prediction interval around
- * a mean of three. On 6,000 simulated histories each of a steady, a climbing,
- * a wandering and a lumpy team the next sprint fell inside 78 to 81% of the
+ * a mean of three. Those 6 are put on the next sprint's length whenever they
+ * differ, also when the last 3 don't: three sprints after a team moved from
+ * two weeks to one, 31, 28, 32, 15, 16 and 14 points gave "between 1 and
+ * 30". On 6,000 simulated histories each of a steady, a climbing, a
+ * wandering and a lumpy team the next sprint fell inside 78 to 81% of the
  * time. The page used to forecast the mean of the last 6 here and plan on
  * the mean of the last 3: two answers to one question.
  */
@@ -32,6 +35,7 @@ import {
   cadenceCalendar,
   comparableDays,
   DEFAULT_CADENCE,
+  pickedSprintLength,
   usualSprintDays,
   type CeremonyCadence,
 } from "./cadence";
@@ -47,7 +51,10 @@ import {
 /** Lengths this close count as one: a holiday in a two-week sprint changes nothing. */
 export const SAME_LENGTH = 0.1;
 
-type Cadence = Pick<CeremonyCadence, "sprintLengthDays" | "workingDays" | "holidays">;
+type Cadence = Pick<
+  CeremonyCadence,
+  "sprintLengthDays" | "sprintLengthSet" | "workingDays" | "holidays"
+>;
 
 export interface NextSprint {
   /** Points, to one decimal. */
@@ -115,18 +122,20 @@ export function nextSprint(
     cadence
   );
   const lengths = measured.past.map((d) => d?.full ?? null);
+  const dated = lengths.filter((d): d is number => d !== null);
   const used = lengths.slice(-count).filter((d): d is number => d !== null);
   // One without real dates can't be put on a pace: then they are averaged as they are.
   const known = used.length === count;
-  const days = known ? (measured.sprint?.full ?? usualOf(used, cadence)) : null;
+  const days = known ? (measured.sprint?.full ?? usualOf(used, dated, cadence)) : null;
   const longest = Math.max(...used);
   const shortest = Math.min(...used);
   const differ = days !== null && spreadOf([...used, days]) > SAME_LENGTH;
+  const rangeDiffers = days !== null && spreadOf([...dated, days]) > SAME_LENGTH;
 
   /** A sprint's points at the next one's length. */
   const scaled = recent.points.map((p, i) => {
     const length = lengths[i];
-    return differ && days !== null && length !== null ? (p * days) / length : p;
+    return rangeDiffers && days !== null && length !== null ? (p * days) / length : p;
   });
   const total = sum(recent.points.slice(-count));
   const value = differ && days !== null ? (total / sum(used)) * days : total / count;
@@ -154,9 +163,36 @@ function spreadOf(days: readonly number[]): number {
   return longest > 0 ? (longest - Math.min(...days)) / longest : 0;
 }
 
-/** Nothing planned yet: the length they share, else the cadence's sprint. */
-function usualOf(used: readonly number[], cadence: Cadence): number {
-  return spreadOf(used) > SAME_LENGTH ? usualSprintDays(cadence) : used[used.length - 1];
+/**
+ * No dates given: the length the team picked, else the one the sprints
+ * averaged share, else the middle one of all that were looked at.
+ */
+function usualOf(used: readonly number[], dated: readonly number[], cadence: Cadence): number {
+  if (pickedSprintLength(cadence) !== null) return usualSprintDays(cadence);
+  if (spreadOf(used) <= SAME_LENGTH) return used[used.length - 1];
+  return enoughData(dated.length, "average") ? lowerMedian(dated) : usualSprintDays(cadence);
+}
+
+function lowerMedian(values: readonly number[]): number {
+  return [...values].sort((a, b) => a - b)[Math.floor((values.length - 1) / 2)];
+}
+
+/**
+ * Finished sprints' points, fit to compare with each other: as they are when
+ * the sprints are about as long, else points per working day. In points
+ * alone a steady team that moves to shorter sprints reads as one slowing
+ * down. `sprints` is every sprint, for the ones that follow each other.
+ */
+export function comparablePoints(
+  finished: readonly Sprint[],
+  sprints: readonly Sprint[],
+  cadence: Cadence = DEFAULT_CADENCE
+): { values: number[]; perDay: boolean } {
+  const points = finished.map((s) => s.pointsCompleted ?? 0);
+  const days = comparableDays({ past: finished, sprints }, cadence).past.map((d) => d?.full ?? 0);
+  const known = days.length > 0 && days.every((d) => d > 0);
+  if (!known || spreadOf(days) <= SAME_LENGTH) return { values: points, perDay: false };
+  return { values: points.map((p, i) => Math.round((p / days[i]) * 100) / 100), perDay: true };
 }
 
 const n1 = (n: number) => `${round1(n)}`;
@@ -164,10 +200,10 @@ const workingDays = (n: number) => `${n1(n)} working ${n === 1 ? "day" : "days"}
 
 /**
  * Where the number comes from when lengths differ: "3 points a working day
- * over sprints of 5 to 10 working days, times this one's 5." Null when they
- * don't.
+ * over sprints of 5 to 10 working days, times the next one's 5." Null when
+ * they don't. `whose` is "this one's" on the page of the sprint itself.
  */
-export function byLengthText({ byLength }: NextSprint): string | null {
+export function byLengthText({ byLength }: NextSprint, whose = "the next one's"): string | null {
   if (!byLength) return null;
   const { perDay, days, shortest, longest } = byLength;
   const pace = Math.round(perDay * 100) / 100;
@@ -175,7 +211,7 @@ export function byLengthText({ byLength }: NextSprint): string | null {
     shortest === longest
       ? `sprints of ${workingDays(longest)}`
       : `sprints of ${n1(shortest)} to ${workingDays(longest)}`;
-  return `${pace} ${pace === 1 ? "point" : "points"} a working day over ${over}, times the next one's ${n1(days)}`;
+  return `${pace} ${pace === 1 ? "point" : "points"} a working day over ${over}, times ${whose} ${n1(days)}`;
 }
 
 /** "between 24 and 36 about 4 times in 5", or null without a range. Whole points. */
@@ -242,6 +278,26 @@ export function datesAfter(
   return { startDate, endDate: isoFromDayNumber(end) };
 }
 
+/** Days from each dated sprint's start to the next one's, oldest sprint first. */
+function cyclesOf(sprints: readonly SprintDates[], calendar: WorkingCalendar): number[] {
+  const run = sprints
+    .flatMap((s) => {
+      const span = spanOf(s);
+      return span ? [{ ...span, next: isoDayNumber(startAfter(s, calendar)) as number }] : [];
+    })
+    .sort((a, b) => a.first - b.first);
+  return run.map(({ first, last, next }) => {
+    const after = run.find((s) => s.first >= last && s.first <= last + MAX_BREAK);
+    return (after?.first ?? next) - first;
+  });
+}
+
+/** In whole weeks when it is a day off one: the app itself used to space two-week sprints 15 days apart. */
+function wholeWeeks(days: number): number {
+  const weeks = Math.round(days / 7) * 7;
+  return weeks > 0 && Math.abs(days - weeks) <= 1 ? weeks : days;
+}
+
 /** Sprints read for the team's rhythm: the last 8. */
 const CYCLE_SPRINTS = 8;
 /** The longest break between two sprints that still follow each other (Thursday to Monday). */
@@ -251,37 +307,83 @@ const MAX_BREAK = 4;
  * The days from one sprint's start to the next, as the team has run them:
  * the median over its last 8 sprints that have finished or are running. A
  * sprint counts to the start of the one that follows it, or to the next
- * weekday the team works when none does. In whole weeks when it is a day
- * off one, since the app itself used to space two-week sprints 15 days
- * apart. Null under 3 dated sprints.
+ * weekday the team works when none does. Null under 3 dated sprints.
  */
 export function sprintCycleDays(
   sprints: readonly Sprint[],
   calendar: WorkingCalendar = DEFAULT_CALENDAR
 ): number | null {
-  const run = sprints
-    .filter((s) => s.status === "completed" || s.status === "active")
-    .flatMap((s) => {
-      const span = spanOf(s);
-      return span ? [{ ...span, next: isoDayNumber(startAfter(s, calendar)) as number }] : [];
-    })
-    .sort((a, b) => a.first - b.first);
-  if (!enoughData(run.length, "average")) return null;
-  const cycles = run
-    .slice(-CYCLE_SPRINTS)
-    .map(({ first, last, next }) => {
-      const after = run.find((s) => s.first >= last && s.first <= last + MAX_BREAK);
-      return (after?.first ?? next) - first;
-    })
-    .sort((a, b) => a - b);
-  const median = cycles[Math.floor((cycles.length - 1) / 2)];
-  const weeks = Math.round(median / 7) * 7;
-  return weeks > 0 && Math.abs(median - weeks) <= 1 ? weeks : median;
+  const cycles = cyclesOf(
+    sprints.filter((s) => s.status === "completed" || s.status === "active"),
+    calendar
+  );
+  return enoughData(cycles.length, "average")
+    ? wholeWeeks(lowerMedian(cycles.slice(-CYCLE_SPRINTS)))
+    : null;
+}
+
+/** Planned, never started, and over: it isn't the next sprint, and says nothing about the rhythm. */
+const neverRan = (s: Sprint, today: string) =>
+  s.status === "planned" && s.endDate.slice(0, 10) < today;
+
+/**
+ * The days from one start to the next for a sprint nobody has dated yet: the
+ * length the team picked; else what its last two sprints took, when they are
+ * alike (a team that changes its length shows it in two); else its usual one.
+ *
+ * It was the last sprint's own, always. After a Christmas week the sprint
+ * that followed was dated for a week too, and a team that finishes 30 points
+ * in two weeks was told to expect 15.
+ */
+export function teamCycleDays(
+  sprints: readonly Sprint[],
+  cadence: Cadence = DEFAULT_CADENCE,
+  today: string = todayIso()
+): number {
+  const picked = pickedSprintLength(cadence);
+  if (picked !== null) return picked;
+  const calendar = cadenceCalendar(cadence);
+  const cycles = cyclesOf(
+    sprints.filter((s) => s.status !== "cancelled" && !neverRan(s, today)),
+    calendar
+  );
+  const [before, latest] = cycles.length > 1 ? cycles.slice(-2) : [undefined, cycles[0]];
+  if (latest === undefined) return cadence.sprintLengthDays;
+  if (before === undefined || Math.abs(latest - before) <= 1) return wholeWeeks(latest);
+  return sprintCycleDays(sprints, calendar) ?? cadence.sprintLengthDays;
 }
 
 /**
- * Suggested dates for the next sprint: after the latest dated one, on its
- * rhythm; today and the team's cadence length when no sprint has real dates.
+ * The dates the app gives the sprint after `sprint`, wherever it is created:
+ * the team's weekday (`startAfter`) and rhythm (`teamCycleDays`). Set up
+ * late, it starts on that weekday nearest today: after a sprint that ended
+ * on Friday, Tuesday still gives this Monday, and a month's break gives this
+ * week's or the next, not a sprint long over. Null without real dates.
+ */
+export function sprintAfter(
+  sprint: SprintDates,
+  sprints: readonly Sprint[],
+  cadence: Cadence = DEFAULT_CADENCE,
+  today: string = todayIso()
+): { startDate: string; endDate: string } | null {
+  const dates = datesAfter(sprint, {
+    cycleDays: teamCycleDays(sprints, cadence, today),
+    calendar: cadenceCalendar(cadence),
+  });
+  if (!dates) return null;
+  const start = isoDayNumber(dates.startDate) as number;
+  const late = (isoDayNumber(today) ?? start) - start;
+  const weeks = 7 * Math.max(0, Math.round(late / 7));
+  return {
+    startDate: isoFromDayNumber(start + weeks),
+    endDate: isoFromDayNumber((isoDayNumber(dates.endDate) as number) + weeks),
+  };
+}
+
+/**
+ * Suggested dates for the next sprint: after the latest dated one
+ * (`sprintAfter`); today and the team's cadence length when no sprint has
+ * real dates.
  */
 export function nextSprintDates(
   sprints: readonly Sprint[],
@@ -289,9 +391,9 @@ export function nextSprintDates(
   today: string = todayIso()
 ): { start: string; lengthDays: number } {
   const latest = sprintsNewestFirst(sprints).find(
-    (s) => s.status !== "cancelled" && !hasSyntheticDates(s)
+    (s) => s.status !== "cancelled" && !hasSyntheticDates(s) && !neverRan(s, today)
   );
-  const dates = latest && datesAfter(latest, { calendar: cadenceCalendar(cadence) });
+  const dates = latest && sprintAfter(latest, sprints, cadence, today);
   if (!dates) return { start: today, lengthDays: cadence.sprintLengthDays };
   return { start: dates.startDate, lengthDays: sprintLengthDays(dates) };
 }
@@ -304,16 +406,16 @@ export interface ComingSprint {
 }
 
 /**
- * The sprint that comes next: the first one planned that hasn't started,
+ * The sprint that comes next: the first one planned that isn't over already,
  * else the dates the app would give a new one (nextSprintDates).
  */
 export function comingSprint(
   sprints: readonly Sprint[],
   cadence: Cadence = DEFAULT_CADENCE,
-  today?: string
+  today: string = todayIso()
 ): ComingSprint {
   const [sprint] = sprints
-    .filter((s) => s.status === "planned" && !hasSyntheticDates(s))
+    .filter((s) => s.status === "planned" && !hasSyntheticDates(s) && !neverRan(s, today))
     .sort((a, b) => a.startDate.localeCompare(b.startDate));
   if (sprint) return { startDate: sprint.startDate, endDate: sprint.endDate, sprint };
   const { start, lengthDays } = nextSprintDates(sprints, cadence, today);

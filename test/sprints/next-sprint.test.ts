@@ -2,13 +2,18 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_CADENCE } from "@/lib/sprints/cadence";
 import {
   byLengthText,
+  comingSprint,
+  comparablePoints,
   datesAfter,
+  forecastNextSprint,
   nextSprint,
   nextSprintDates,
   pointsAtLength,
   rangeText,
+  sprintAfter,
   sprintCycleDays,
   startAfter,
+  teamCycleDays,
 } from "@/lib/sprints/next-sprint";
 import type { Sprint } from "@/lib/stores/workspace-types";
 
@@ -199,8 +204,8 @@ describe("the next sprint's dates", () => {
   });
 
   it("suggests them after the latest sprint", () => {
-    expect(nextSprintDates(finished([14, 30], [7, 15]), DEFAULT_CADENCE, "2026-10-01")).toEqual({
-      start: day(21),
+    expect(nextSprintDates(finished([7, 15], [7, 15]), DEFAULT_CADENCE, "2026-10-01")).toEqual({
+      start: day(14),
       lengthDays: 7,
     });
     expect(nextSprintDates([], DEFAULT_CADENCE, "2026-10-01")).toEqual({
@@ -313,5 +318,123 @@ describe("points at one length", () => {
     ];
     expect(pointsAtLength(noDates, 10)).toEqual({ points: [15, 30], at: null });
     expect(pointsAtLength([], 10)).toEqual({ points: [], at: null });
+  });
+});
+
+/** Finished Monday-to-Friday sprints from Monday 28 September 2026, `weeks` long each. */
+function team(...sprints: [weeks: number, points: number][]): Sprint[] {
+  let at = Date.UTC(2026, 8, 28);
+  const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+  return sprints.map(([weeks, points], i) => {
+    const start = at;
+    at += weeks * 7 * 86_400_000;
+    return {
+      id: `t${i + 1}`,
+      name: `Sprint ${i + 1}`,
+      startDate: iso(start),
+      endDate: iso(at - 3 * 86_400_000),
+      pointsPlanned: points,
+      pointsCompleted: points,
+      status: "completed",
+    } as Sprint;
+  });
+}
+
+describe("one sprint of another length", () => {
+  const CHRISTMAS = "2026-12-26";
+  // Six two-week sprints up to 18 December, then the week before Christmas.
+  const oneOff = team([2, 30], [2, 31], [2, 29], [2, 30], [2, 32], [2, 28], [1, 15]);
+
+  it("doesn't set the length of the one after it", () => {
+    // It was dated 28 December to 1 January and forecast at 15 (14 to 16).
+    expect(nextSprintDates(oneOff, DEFAULT_CADENCE, CHRISTMAS)).toEqual({
+      start: "2026-12-28",
+      lengthDays: 11,
+    });
+    expect(forecastNextSprint(oneOff, DEFAULT_CADENCE, CHRISTMAS)).toMatchObject({
+      points: 30,
+      low80: 27.6,
+      high80: 32.4,
+    });
+  });
+
+  it("nor when it was longer", () => {
+    const long = team([2, 30], [2, 29], [2, 30], [2, 31], [3, 45]);
+    expect(teamCycleDays(long, DEFAULT_CADENCE, "2026-12-14")).toBe(14);
+  });
+
+  it("two in a row do: the team has moved to that length", () => {
+    const moved = team([2, 30], [2, 31], [2, 29], [2, 30], [1, 15], [1, 14]);
+    expect(teamCycleDays(moved, DEFAULT_CADENCE, "2026-12-07")).toBe(7);
+    expect(forecastNextSprint(moved, DEFAULT_CADENCE, "2026-12-07")!.points).toBeCloseTo(14.8, 1);
+  });
+
+  it("gives way to a length the team picked, two weeks included", () => {
+    const week = { ...DEFAULT_CADENCE, sprintLengthDays: 7 };
+    expect(teamCycleDays(oneOff, week, CHRISTMAS)).toBe(7);
+    // Two weeks is also what an untouched cadence holds: it counts once picked.
+    const weekly = team([1, 15], [1, 15], [1, 15]);
+    expect(teamCycleDays(weekly, DEFAULT_CADENCE, "2026-10-19")).toBe(7);
+    expect(teamCycleDays(weekly, { ...DEFAULT_CADENCE, sprintLengthSet: true }, "2026-10-19")).toBe(
+      14
+    );
+  });
+
+  it("falls back to the cadence's sprint when two sprints are all there is, and they differ", () => {
+    expect(teamCycleDays(team([2, 30], [1, 15]), DEFAULT_CADENCE, "2026-10-19")).toBe(14);
+  });
+});
+
+describe("the range after a change of length", () => {
+  it("puts the older sprints on the new length too", () => {
+    // Three two-week sprints, then three of a week. "Between 1 and 30" before.
+    const n = nextSprint(team([2, 31], [2, 28], [2, 32], [1, 15], [1, 16], [1, 14]), {
+      next: { startDate: "2026-11-30", endDate: "2026-12-04" },
+    })!;
+    expect(n).toMatchObject({ points: 15, byLength: null, low80: 13.4, high80: 16.6 });
+  });
+});
+
+describe("a planned sprint that never ran", () => {
+  const steady = team([2, 30], [2, 31], [2, 29], [2, 30]); // to 20 November
+  const hardening = {
+    id: "h",
+    name: "Hardening sprint",
+    startDate: "2026-08-10",
+    endDate: "2026-08-14",
+    pointsPlanned: 0,
+    status: "planned",
+  } as Sprint;
+
+  it("isn't the next sprint for good", () => {
+    const coming = comingSprint([...steady, hardening], DEFAULT_CADENCE, "2026-11-22");
+    expect(coming).toEqual({ startDate: "2026-11-23", endDate: "2026-12-04" });
+    // One that has begun and waits for its Start button still is.
+    const late = { ...hardening, startDate: "2026-11-23", endDate: "2026-11-27" };
+    expect(comingSprint([...steady, late], DEFAULT_CADENCE, "2026-11-25").sprint?.id).toBe("h");
+  });
+});
+
+describe("a sprint set up late", () => {
+  const [last] = team([2, 30]); // Monday 28 September to Friday 9 October
+  const at = (today: string) => sprintAfter(last, [last], DEFAULT_CADENCE, today);
+
+  it("still starts on the team's weekday, the one nearest today", () => {
+    expect(at("2026-10-05")).toEqual({ startDate: "2026-10-12", endDate: "2026-10-23" });
+    expect(at("2026-10-13")).toEqual({ startDate: "2026-10-12", endDate: "2026-10-23" });
+    // Friday: next Monday is nearer. A month's break: this week's Monday.
+    expect(at("2026-10-16")).toEqual({ startDate: "2026-10-19", endDate: "2026-10-30" });
+    expect(at("2026-11-10")).toEqual({ startDate: "2026-11-09", endDate: "2026-11-20" });
+  });
+});
+
+describe("points to compare sprints by", () => {
+  it("are per working day once the lengths differ, so a steady team stays steady", () => {
+    const moved = team([2, 30], [2, 31], [1, 15], [1, 16]);
+    expect(comparablePoints(moved, moved)).toEqual({ values: [3, 3.1, 3, 3.2], perDay: true });
+    const alike = team([2, 30], [2, 31]);
+    expect(comparablePoints(alike, alike)).toEqual({ values: [30, 31], perDay: false });
+    expect(comparablePoints(undated(30, 15), [])).toEqual({ values: [30, 15], perDay: false });
+    expect(comparablePoints([], [])).toEqual({ values: [], perDay: false });
   });
 });

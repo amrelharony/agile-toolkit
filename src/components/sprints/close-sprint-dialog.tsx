@@ -43,10 +43,9 @@ import {
 import { carryOver, storyProgress } from "@/lib/sprints/progress";
 import { storyPoints } from "@/lib/sprints/plan";
 import { isExampleSprintId } from "@/lib/sprints/example";
-import { cadenceCalendar } from "@/lib/sprints/cadence";
-import type { WorkingCalendar } from "@/lib/sprints/calendar";
-import { datesAfter } from "@/lib/sprints/next-sprint";
-import { endDateFor, hasSyntheticDates, sprintLengthDays, todayIso } from "@/lib/sprints/series";
+import { DEFAULT_CADENCE, type CeremonyCadence } from "@/lib/sprints/cadence";
+import { sprintAfter, teamCycleDays } from "@/lib/sprints/next-sprint";
+import { endDateFor, hasSyntheticDates, todayIso } from "@/lib/sprints/series";
 import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { parseNumber, type FormErrors, type Validation } from "@/lib/utils/form";
 import { cn } from "@/lib/utils";
@@ -90,22 +89,21 @@ export function nextSprintAfter(sprint: Sprint, sprints: readonly Sprint[]): Spr
 
 /**
  * The sprint "Next sprint" creates when there is none yet: named after the
- * last "Sprint N", on this one's rhythm (`datesAfter`; today when it has no
- * dates), planned with nothing committed (Sprint Planning commits it).
+ * last "Sprint N", on the dates New sprint would suggest (`sprintAfter`;
+ * today when this one has none), planned with nothing committed (Sprint
+ * Planning commits it).
  */
 export function newSprintAfter(
   sprint: Sprint,
   sprints: readonly Sprint[],
-  /** Days from one start to the next: the cadence's sprint length; this sprint's own without it. */
-  cycleDays?: number,
-  today: string = todayIso(),
-  calendar?: WorkingCalendar
+  cadence: CeremonyCadence = DEFAULT_CADENCE,
+  today: string = todayIso()
 ): Omit<Sprint, "id"> {
-  const dates = datesAfter(sprint, { cycleDays, calendar });
+  const dates = sprintAfter(sprint, sprints, cadence, today);
   return {
     name: nextSprintName(sprints),
     startDate: dates?.startDate ?? today,
-    endDate: dates?.endDate ?? endDateFor(today, cycleDays ?? sprintLengthDays(sprint)),
+    endDate: dates?.endDate ?? endDateFor(today, teamCycleDays(sprints, cadence, today)),
     pointsPlanned: 0,
     status: "planned",
   };
@@ -148,8 +146,6 @@ export interface CloseSprintDialogProps {
   stories?: readonly Story[];
   /** Every sprint, to find (or name) the next one. */
   sprints?: readonly Sprint[];
-  /** Length in days of a next sprint created here; defaults to this sprint's. */
-  nextLengthDays?: number;
   /** `carryOver` is set when the close moves stories: unfinished ones, or done ones sent back. */
   onConfirm: (pointsCompleted: number, carryOver?: CarryOverPlan) => void;
   /**
@@ -347,7 +343,6 @@ export function CloseSprintDialog({
   mode,
   stories,
   sprints = [],
-  nextLengthDays,
   onConfirm,
   onGoalOutcome,
 }: CloseSprintDialogProps) {
@@ -391,11 +386,8 @@ export function CloseSprintDialog({
   const next = useMemo(() => nextSprintAfter(sprint, sprints), [sprint, sprints]);
   const [cadence] = useCeremonyCadence();
   const created = useMemo(
-    () =>
-      next
-        ? null
-        : newSprintAfter(sprint, sprints, nextLengthDays, undefined, cadenceCalendar(cadence)),
-    [next, sprint, sprints, nextLengthDays, cadence]
+    () => (next ? null : newSprintAfter(sprint, sprints, cadence)),
+    [next, sprint, sprints, cadence]
   );
 
   // The board's done points when it has pointed stories, else the log's.

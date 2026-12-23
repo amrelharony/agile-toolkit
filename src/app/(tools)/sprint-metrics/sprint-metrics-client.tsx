@@ -35,7 +35,6 @@ import {
   useSelectedSprint,
 } from "@/lib/sprints/use-selected-sprint";
 import { useSprintMigrationStatus } from "@/lib/sprints/migration-status";
-import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { seriesFor, todayIso } from "@/lib/sprints/series";
 import { updateSprint } from "@/lib/sprints/store";
 import { usePersistedLocal } from "@/lib/utils/use-persisted";
@@ -146,7 +145,6 @@ export function SprintMetricsClient() {
   const retroBoards = useWorkspaceStore((s) => s.retroBoards) ?? NO_BOARDS;
   const impediments = useWorkspaceStore((s) => s.impediments);
   const kanbanBoards = useWorkspaceStore((s) => s.kanbanBoards);
-  const [cadence] = useCeremonyCadence();
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
   const [today] = useState(() => todayIso());
@@ -276,7 +274,6 @@ export function SprintMetricsClient() {
       onOpenChange={setCreating}
       onCreated={onCreated}
       defaultName={nextSprintName(sprints)}
-      defaultLengthDays={cadence.sprintLengthDays}
     />
   );
 

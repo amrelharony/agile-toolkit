@@ -454,7 +454,8 @@ describe("new sprints come only from the New sprint dialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Commit" }));
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByRole("spinbutton", { name: /Planned points/ })).toHaveValue(30);
-    expect(within(dialog).getByLabelText(/First day/)).toHaveValue(TODAY);
+    // Those sprints are months old: their Monday nearest today, a Thursday.
+    expect(within(dialog).getByLabelText(/First day/)).toHaveValue("2026-10-19");
     expect(ws().sprints).toHaveLength(3);
     fireEvent.click(within(dialog).getByRole("button", { name: "Create sprint" }));
     expect(ws().sprints.find((s) => s.name === "Sprint 4")).toMatchObject({
@@ -480,7 +481,7 @@ describe("new sprints come only from the New sprint dialog", () => {
   it("falls back to the cadence's length when no sprint has real dates", () => {
     expect(nextSprintDates([], DEFAULT_CADENCE, TODAY)).toEqual({ start: TODAY, lengthDays: 14 });
     const [last] = finishedRun([20]);
-    expect(nextSprintDates([last], DEFAULT_CADENCE, TODAY)).toEqual({
+    expect(nextSprintDates([last], DEFAULT_CADENCE, "2026-01-17")).toEqual({
       start: "2026-01-19",
       lengthDays: 13,
     });

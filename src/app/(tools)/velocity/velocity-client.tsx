@@ -423,8 +423,6 @@ export function VelocityClient() {
         setPlanDraft("");
       }}
       defaultName={nextSprintName(ownSprints)}
-      defaultStart={nextDates.start > today ? nextDates.start : today}
-      defaultLengthDays={nextDates.lengthDays}
       defaultPoints={creating?.points}
     />
   );
@@ -440,7 +438,6 @@ export function VelocityClient() {
       mode="close"
       stories={stories}
       sprints={ownSprints}
-      nextLengthDays={cadence.sprintLengthDays}
       onConfirm={(done, carry) => confirmClose(closing.id, done, carry)}
       // The finished step's goal answer joins that close, under its Undo.
       onGoalOutcome={(values) => {

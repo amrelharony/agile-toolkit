@@ -27,6 +27,12 @@ export const CeremonyCadenceFields = {
     .min(1)
     .max(MAX_SPRINT_LENGTH_DAYS)
     .describe("Calendar days from the first day to the last day (a two-week sprint is 14)."),
+  sprintLengthSet: z
+    .boolean()
+    .optional()
+    .describe(
+      "True once the team picked its sprint length. Until then the next sprint's suggested dates go by the last sprints."
+    ),
   dailyTime: TimeSchema.describe("Daily Scrum time, local HH:MM."),
   dailyWeekdays: z
     .array(WeekdaySchema)

@@ -88,6 +88,8 @@ export function timeboxLabel(minutes: number): string {
 export interface CeremonyCadence {
   /** Calendar days from the first day to the last day (a two-week sprint is 14). */
   sprintLengthDays: number;
+  /** The team picked that length. Absent: it is the default (`pickedSprintLength`). */
+  sprintLengthSet?: boolean;
   /** Local "HH:MM". */
   dailyTime: string;
   /** Weekdays the Daily Scrum runs on: 0 = Sunday … 6 = Saturday. */
@@ -153,6 +155,7 @@ export function normalizeCadence(raw: unknown): CeremonyCadence {
       Number.isInteger(length) && length >= 1 && length <= MAX_SPRINT_LENGTH_DAYS
         ? length
         : DEFAULT_CADENCE.sprintLengthDays,
+    ...(r.sprintLengthSet === true ? { sprintLengthSet: true } : {}),
     dailyTime: isTime(r.dailyTime) ? r.dailyTime : DEFAULT_CADENCE.dailyTime,
     dailyWeekdays: weekdays.length > 0 ? weekdays : DEFAULT_CADENCE.dailyWeekdays,
     planningTime: isTime(r.planningTime) ? r.planningTime : DEFAULT_CADENCE.planningTime,
@@ -176,6 +179,19 @@ function optionalCalendarFields(
   const days = normalizeWorkingDays(workingDays);
   const off = normalizeHolidays(holidays);
   return { ...(days ? { workingDays: days } : {}), ...(off.length > 0 ? { holidays: off } : {}) };
+}
+
+/**
+ * The sprint length the team picked, or null while it never did. An untouched
+ * cadence holds two weeks as well, so those count only once they are picked:
+ * a team on one-week sprints that never opened the form isn't on two.
+ */
+export function pickedSprintLength(
+  cadence: Pick<CeremonyCadence, "sprintLengthDays" | "sprintLengthSet">
+): number | null {
+  return cadence.sprintLengthSet || cadence.sprintLengthDays !== DEFAULT_CADENCE.sprintLengthDays
+    ? cadence.sprintLengthDays
+    : null;
 }
 
 /** The team's working calendar from its cadence (the default week when unset). */

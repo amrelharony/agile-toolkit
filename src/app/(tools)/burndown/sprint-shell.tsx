@@ -496,7 +496,6 @@ export function SprintToolShell({
       open={creating}
       onOpenChange={setCreating}
       defaultName={nextSprintName(sprints)}
-      defaultLengthDays={cadence.sprintLengthDays}
       onCreated={(sprint) => {
         select(sprint.id);
         showPreview(false);

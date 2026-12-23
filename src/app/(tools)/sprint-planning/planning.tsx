@@ -95,7 +95,6 @@ export function SprintPlanning({ onPreviewChange }: NextStepPreviewProps = {}) {
         select(sprint.id);
       }}
       defaultName={nextSprintName(sprints)}
-      defaultLengthDays={cadence.sprintLengthDays}
     />
   );
 
