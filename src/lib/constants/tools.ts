@@ -2154,7 +2154,8 @@ export const tools: ToolDefinition[] = [
     shelf: "more",
     code: "AI11",
     name: "Human-in-the-Loop Quality Tracker",
-    description: "Reviewer ratings, reviewer-model agreement and acceptance rate over time",
+    description:
+      "Reviewer ratings over time, and reviewer-model agreement by feature against your team's bar",
     category: "AI / LLM Product Management",
     path: "/hitl-quality",
     icon: Users,

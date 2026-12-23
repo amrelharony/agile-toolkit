@@ -283,7 +283,7 @@ export const GUIDES: ToolGuide[] = [
       "Optionally, paste the prompt into Generate first pass (BYOK) to see the model's output. The output isn't saved.",
       "Under Log review, enter the Feature and Reviewer, choose a Rating, and choose whether the reviewer Agreed or Disagreed with the model. Nothing is pre-selected, so Log asks for both.",
       "Add a reason, especially for low ratings and disagreements, then click Log.",
-      "Each week, check Mean rating, Reviewer–model agreement (how often reviewers agreed with the model) and the Mean rating over time chart.",
+      "Each week, check Agreement by feature (how often reviewers agreed with the model on each one), Mean rating and the Mean rating over time chart. Set your own bar: 80% is only a starting point.",
       "Export the log to read the reasons behind disagreements, and turn repeated ones into prompt fixes or eval cases.",
     ],
     scales: [
@@ -297,6 +297,7 @@ export const GUIDES: ToolGuide[] = [
       },
     ],
     tips: [
+      "Cut human review only for a feature that Agreement by feature puts above your bar, never on the overall figure: 90 easy drafts beside 10 refund decisions, 8 of them rejected, still read 92%.",
       "Agree what each rating means with reviewers up front, with an example for each, or ratings will drift between people.",
       "Very high reviewer–model agreement can mean reviewers are rubber-stamping. Spot-check a sample yourself.",
     ],
