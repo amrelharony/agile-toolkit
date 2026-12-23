@@ -71,6 +71,7 @@ PUBLIC = ROOT / "public" / "mascot"
 CONTEXT_SPEC = ROOT / "docs" / "mascot" / "context-sheets.json"
 COMPANION_SPEC = ROOT / "docs" / "mascot" / "companion-scenes.json"
 EXPANSION_SPEC = ROOT / "docs" / "mascot" / "expansion-sheets.json"
+REACTION_SPEC = ROOT / "docs" / "mascot" / "reaction-sheets.json"
 PATCHES = ROOT / "docs" / "mascot" / "refined-patches.json"
 MANIFEST = ROOT / "src" / "components" / "agent" / "mascot" / "mascot-packs.ts"
 
@@ -292,12 +293,12 @@ def keep_missing(found: list[str]) -> dict:
 
 
 def baked_scenes() -> dict:
-    """The companion and expansion scene packs as they ship: {pack: (its manifest entry,
-    its frame ids)}. scripts/build-mascot-scenes.py and build-mascot-expansion.py build
-    them; here they are only kept, files and all, so no correction below ever reads a
+    """The companion and expansion scene packs and the drawn reactions as they ship:
+    {pack: (its manifest entry, its frame ids)}. scripts/build-mascot-scenes.py,
+    build-mascot-expansion.py and build-mascot-reactions.py build them; here they are only kept, files and all, so no correction below ever reads a
     colleague or a prop beside him as his skin or clothes."""
     names = []
-    for spec in (COMPANION_SPEC, EXPANSION_SPEC):
+    for spec in (COMPANION_SPEC, EXPANSION_SPEC, REACTION_SPEC):
         if spec.exists():
             names += [s["pack"] for s in json.loads(spec.read_text(encoding="utf-8"))["sheets"]]
     shipped, baked = shipped_packs(), {}
