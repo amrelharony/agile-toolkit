@@ -92,10 +92,18 @@ describe("AI settings: the model", () => {
     expect(screen.queryByRole("link", { name: "Zhipu's price page" })).toBeNull();
   });
 
-  it("says nothing about a custom id it doesn't know", () => {
+  it("only says it has no price for a custom id it doesn't know", () => {
     open("anthropic", "claude-in-house-9");
     expect(screen.getByLabelText("Custom model id")).toHaveValue("claude-in-house-9");
     expect(picker()).not.toHaveAttribute("aria-describedby");
+    expect(screen.getByText(/^We have no price for this model\./)).toHaveTextContent(
+      "We have no price for this model. The Token-Cost Tracker counts its tokens and shows its cost as unknown."
+    );
+  });
+
+  it("doesn't talk about the price of a model that's gone", () => {
+    open("openai", "gpt-5-mini");
+    expect(screen.queryByText(/We have no price/)).toBeNull();
   });
 });
 

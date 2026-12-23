@@ -16,6 +16,7 @@ import {
 } from "@/lib/llm/pricing";
 import { longDate, modelRefusedText } from "@/lib/llm/model-status";
 import { pricesAreOld } from "@/lib/llm/price-note";
+import { RUN_PREFIX, runCost } from "@/lib/token-cost/spend";
 import type { ProviderId } from "@/lib/llm/types";
 import { isLlmError } from "@/lib/llm/types";
 import { withRetry } from "@/lib/llm/retry";
@@ -148,12 +149,16 @@ export default function AiRunPanel({
   // The limit this run really gets: some models take less than the user's own.
   const outputLimit =
     providerId && modelId ? outputLimitFor(providerId, modelId, maxOutputTokens) : maxOutputTokens;
-  const estIn =
-    providerId && modelId ? (estimateCostUsd(providerId, modelId, inputTokens, 0) ?? 0) : 0;
+  // null: we have no price for this model.
+  const estIn = providerId && modelId ? estimateCostUsd(providerId, modelId, inputTokens, 0) : 0;
   const estMaxOut =
     providerId && modelId
-      ? (estimateCostUsd(providerId, modelId, 0, outputLimit, { promptTokens: inputTokens }) ?? 0)
+      ? estimateCostUsd(providerId, modelId, 0, outputLimit, { promptTokens: inputTokens })
       : 0;
+  const usedCost =
+    usage && providerId && modelId
+      ? estimateCostUsd(providerId, modelId, usage.inputTokens, usage.outputTokens)
+      : null;
 
   /** The owner's run on the gateway: the same panel states, the text streamed from the route. */
   const runOnServer = useCallback(async () => {
@@ -360,16 +365,12 @@ export default function AiRunPanel({
         // Some adapters return -1 for tokens when the final SSE event
         // lacks a usage payload (Gemini and OpenAI in certain stream
         // shapes). Persisting -1 would yield a NEGATIVE cost row and
-        // silently understate the 30-day rollup in token-cost-tracker.
-        // Clamp to 0 so the spend row reads honestly: "unknown tokens,
-        // $0 estimated" rather than "phantom credit applied".
+        // silently understate the 30-day rollup in token-cost-tracker, so
+        // the row gets 0. `runCost` marks a cost that isn't known, for want
+        // of the tokens or of a price, so it doesn't pass for a free run.
         const inputTokens = Math.max(0, result.inputTokens);
         const outputTokens = Math.max(0, result.outputTokens);
-        const actualCost = Math.max(
-          0,
-          estimateCostUsd(providerId, modelId, inputTokens, outputTokens) ?? 0
-        );
-        const feature = toolName?.trim() ? `BYOK: ${toolName.trim()}` : "BYOK: AI Run";
+        const feature = RUN_PREFIX + (toolName?.trim() || "AI Run");
         useWorkspaceStore.getState().upsertTokenSpend({
           id: crypto.randomUUID(),
           feature,
@@ -379,7 +380,7 @@ export default function AiRunPanel({
           date: todayLocalISO(),
           inputTokens,
           outputTokens,
-          costUsd: actualCost,
+          ...runCost(providerId, modelId, result),
         });
       } catch {
         /* spend recording is best-effort */
@@ -479,8 +480,10 @@ export default function AiRunPanel({
             <>~{inputTokens.toLocaleString()} in · your gateway</>
           ) : (
             <>
-              ~{inputTokens.toLocaleString()} in · {formatCostUsd(estIn)} +{" "}
-              {formatCostUsd(estMaxOut)} max out
+              ~{inputTokens.toLocaleString()} in ·{" "}
+              {estIn === null || estMaxOut === null
+                ? "price unknown"
+                : `${formatCostUsd(estIn)} + ${formatCostUsd(estMaxOut)} max out`}
             </>
           )}
         </div>
@@ -581,10 +584,8 @@ export default function AiRunPanel({
       {usage && usage.inputTokens >= 0 && usage.outputTokens >= 0 && providerId && modelId && (
         <div className="text-xs text-sub font-mono text-right">
           Used {usage.inputTokens.toLocaleString()} in / {usage.outputTokens.toLocaleString()} out ·{" "}
-          {formatCostUsd(
-            estimateCostUsd(providerId, modelId, usage.inputTokens, usage.outputTokens) ?? 0
-          )}
-          {pricesAreOld(providerId) && (
+          {usedCost === null ? "cost unknown" : formatCostUsd(usedCost)}
+          {usedCost !== null && pricesAreOld(providerId) && (
             <> · prices checked on {longDate(PRICE_LISTS[providerId].checkedOn)}</>
           )}
           {ttftMs !== null && totalMs !== null && (

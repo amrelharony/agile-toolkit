@@ -14,6 +14,8 @@ import { Input } from "@/components/ui/input";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { TokenSpend, Workspace } from "@/lib/stores/workspace-types";
 import { generateTokenCostPrompts } from "@/lib/ai-prompts/token-cost-tracker";
+import { addSpendNotes } from "@/lib/ai-prompts/token-cost-notes";
+import { isCostUnknown, runsText } from "@/lib/token-cost/spend";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { TOKEN_COST_ACTIONS } from "@/lib/history/event-actions";
 import { todayLocalISO } from "@/lib/utils/formatters";
@@ -27,6 +29,7 @@ import { pricesCheckedText } from "@/lib/llm/price-note";
 import { PriceNote } from "@/components/ai/price-note";
 import { PROVIDER_META } from "@/lib/llm/registry";
 import { answeredInstead, retiredModel } from "@/lib/llm/retired-models";
+import { UnknownCostNote } from "./unknown-cost-note";
 
 // Recharts loads with the chart, not the page; the placeholder fills the
 // chart's fixed-height box while it does.
@@ -122,6 +125,11 @@ function noPriceText(model: string, on: string): string {
 
 /** The spend log table shows this many of the most recent entries. */
 const SPEND_LOG_ROWS = 50;
+
+/** For the table: a cost that isn't known shows as the "—" of a missing one, never as $0. */
+function asShown(x: TokenSpend): TokenSpend {
+  return isCostUnknown(x) ? { ...x, costUsd: NaN } : x;
+}
 
 interface Cfg {
   monthlyBudgetUsd: number;
@@ -280,10 +288,21 @@ export function TokenCostTrackerClient() {
 
   const featureBreakdown = useMemo(() => {
     const m: Record<string, number> = {};
-    for (const x of list) m[x.feature] = (m[x.feature] ?? 0) + x.costUsd;
+    for (const x of list) {
+      if (!isCostUnknown(x)) m[x.feature] = (m[x.feature] ?? 0) + x.costUsd;
+    }
     return Object.entries(m)
       .map(([feature, cost]) => ({ feature, cost }))
       .sort((a, b) => b.cost - a.cost);
+  }, [list]);
+
+  // Runs whose cost isn't known: counted beside the amounts, not in them.
+  const unknownByFeature = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const x of list) {
+      if (isCostUnknown(x)) m.set(x.feature, (m.get(x.feature) ?? 0) + 1);
+    }
+    return Array.from(m, ([feature, runs]) => ({ feature, runs })).sort((a, b) => b.runs - a.runs);
   }, [list]);
 
   // Guard against NaN in totals: a corrupted persisted entry with non-finite
@@ -338,8 +357,11 @@ export function TokenCostTrackerClient() {
     const cutoffDate = new Date();
     cutoffDate.setDate(cutoffDate.getDate() - 29);
     const cutoff = todayLocalISO(cutoffDate);
+    // A run of unknown cost is left out of the days as well: one, three weeks
+    // back, would spread three days of real spend over 21.
     const dateStrings = list
       .filter((x) => Number.isFinite(x.costUsd) && x.date >= cutoff && x.date <= today)
+      .filter((x) => !isCostUnknown(x))
       .map((x) => x.date);
     if (dateStrings.length === 0) return { projected: last30Spend, daysObserved: null };
     const earliestStr = dateStrings.reduce((min, d) => (d < min ? d : min), dateStrings[0]);
@@ -385,9 +407,12 @@ export function TokenCostTrackerClient() {
   const promptConfig = useMemo(
     () => ({
       toolName: "Token-Cost Tracker",
-      prompts: generateTokenCostPrompts(
-        { items: list, monthlyBudgetUsd: cfg.monthlyBudgetUsd },
-        workspace
+      prompts: addSpendNotes(
+        generateTokenCostPrompts(
+          { items: list, monthlyBudgetUsd: cfg.monthlyBudgetUsd },
+          workspace
+        ),
+        list
       ),
     }),
     [list, cfg.monthlyBudgetUsd, workspace]
@@ -395,7 +420,14 @@ export function TokenCostTrackerClient() {
 
   const csvData = {
     headers: ["Date", "Feature", "Model", "Input tokens", "Output tokens", "Cost USD"],
-    rows: list.map((x) => [x.date, x.feature, x.model, x.inputTokens, x.outputTokens, x.costUsd]),
+    rows: list.map((x) => [
+      x.date,
+      x.feature,
+      x.model,
+      x.inputTokens,
+      x.outputTokens,
+      isCostUnknown(x) ? "unknown" : x.costUsd,
+    ]),
   };
   // The budget lives in its own settings store, so the bare spend array
   // left it out (audit E07). The JSON carries it beside the entries, the
@@ -435,6 +467,11 @@ export function TokenCostTrackerClient() {
             {formatSignedCostUsd(cfg.monthlyBudgetUsd)}.
           </div>
         )}
+
+        <UnknownCostNote
+          rows={list}
+          onSet={(runs, costUsd) => log(TOKEN_COST_ACTIONS.COST_SET, { runs, costUsd })}
+        />
 
         {/* Auto-tracking notice — explains where the "BYOK: ..." rows come
             from. Static, not gated on whether the user has configured a
@@ -549,13 +586,19 @@ export function TokenCostTrackerClient() {
           </SectionCard>
         )}
 
-        {featureBreakdown.length > 0 && (
+        {(featureBreakdown.length > 0 || unknownByFeature.length > 0) && (
           <SectionCard title="By feature" icon={CircleDollarSign}>
             <ul className="space-y-1 text-sm">
               {featureBreakdown.map((f) => (
                 <li key={f.feature} className="flex justify-between">
                   <span>{f.feature}</span>
                   <span className="font-mono">{formatSignedCostUsd(f.cost)}</span>
+                </li>
+              ))}
+              {unknownByFeature.map((f) => (
+                <li key={`unknown:${f.feature}`} className="flex justify-between gap-3 text-sub">
+                  <span>{f.feature}</span>
+                  <span className="text-right">{runsText(f.runs)}, cost unknown</span>
                 </li>
               ))}
             </ul>
@@ -588,11 +631,17 @@ export function TokenCostTrackerClient() {
                   {[...list]
                     .sort((a, b) => b.date.localeCompare(a.date))
                     .slice(0, SPEND_LOG_ROWS)
+                    .map(asShown)
                     .map((x) => (
                       <tr key={x.id} className="border-t border-border">
                         <td className="p-2 font-mono text-xs">{x.date}</td>
                         <td className="p-2">{x.feature}</td>
-                        <td className="p-2 text-sub">{x.model}</td>
+                        <td className="p-2 text-sub">
+                          {x.model}
+                          {!Number.isFinite(x.costUsd) && (
+                            <span className="block text-xs">cost unknown</span>
+                          )}
+                        </td>
                         {/* R11-fix: NaN-guard. The add() path validates
                           inputs, but a persisted entry from an older
                           schema or corrupted localStorage can carry

@@ -139,7 +139,7 @@ export const GUIDES: ToolGuide[] = [
     steps: [
       "Set your Monthly budget in USD.",
       "Under Log spend, enter the Feature, Model, Date, Input tokens and Output tokens. If the model is in the price table, leave Cost USD blank and it's filled in; otherwise type the cost.",
-      "Runs made with your own provider key anywhere in the toolkit are added automatically as “BYOK: …” rows. Delete any you don't want counted.",
+      "Runs made with your own provider key anywhere in the toolkit are added automatically as “BYOK: …” rows. Delete any you don't want counted. A run on a model without a price in the table is shown as cost unknown and left out of the totals until you type what those runs cost on the note and press Set their cost.",
       "Check Projected next 30d: your recent daily average times 30. It turns red, with a warning, when it's over budget.",
       "Each week, use Daily spend (with its daily budget line) and By feature to find the biggest spenders.",
     ],

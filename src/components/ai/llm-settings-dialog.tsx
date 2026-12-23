@@ -518,8 +518,9 @@ function ProviderPanel({
         </Select>
         {customMode && (
           // Escape hatch for models released after our pricing table was last
-          // updated. Cost preview falls back to "$0" for unknown ids — the
-          // provider's invoice is always the source of truth.
+          // updated. A run on an id we have no price for shows and logs its
+          // cost as unknown — the provider's invoice is always the source of
+          // truth.
           <Input
             type="text"
             aria-label="Custom model id"
@@ -540,8 +541,16 @@ function ProviderPanel({
             {modelHint.text}
           </p>
         )}
-        {pricedModel(providerId, model)?.price && (
+        {pricedModel(providerId, model)?.price ? (
           <PriceNote provider={providerId} modelId={model} />
+        ) : (
+          model &&
+          known?.kind !== "gone" && (
+            <p className="text-xs text-sub">
+              We have no price for this model. The Token-Cost Tracker counts its tokens and shows
+              its cost as unknown.
+            </p>
+          )
         )}
       </div>
 

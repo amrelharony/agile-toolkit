@@ -1388,6 +1388,7 @@ const TokenSpendSchema = z.object({
   inputTokens: z.number(),
   outputTokens: z.number(),
   costUsd: z.number(),
+  costUnknown: z.boolean().optional(),
 }) as unknown as z.ZodType<TokenSpend>;
 
 const ModelEntrySchema = z.object({

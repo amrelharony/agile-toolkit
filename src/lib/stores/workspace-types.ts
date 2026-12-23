@@ -645,6 +645,12 @@ export interface TokenSpend {
   inputTokens: number;
   outputTokens: number;
   costUsd: number;
+  /**
+   * The cost isn't known (no price for the model, or the provider didn't report
+   * the tokens), so `costUsd` is 0 without being free. False once somebody has
+   * set it, so that a 0 of theirs counts. See isCostUnknown.
+   */
+  costUnknown?: boolean;
 }
 
 export interface ModelEntry {

@@ -35,6 +35,7 @@ import { registry } from "../registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverListEntities, serverUpsertEntity } from "../server-store";
 import type { TokenSpend } from "@/lib/stores/workspace-types";
+import { isCostUnknown } from "@/lib/token-cost/spend";
 
 const KIND_TOKEN_SPEND = "workspace:tokenSpend";
 
@@ -49,15 +50,28 @@ const round4 = (n: number) => Math.round(n * 10000) / 10000;
 function rollup(items: TokenSpend[], key: "feature" | "model") {
   const acc = new Map<
     string,
-    { costUsd: number; inputTokens: number; outputTokens: number; entries: number }
+    {
+      costUsd: number;
+      inputTokens: number;
+      outputTokens: number;
+      entries: number;
+      unknownCostEntries: number;
+    }
   >();
   for (const it of items) {
     const k = it[key];
-    const cur = acc.get(k) ?? { costUsd: 0, inputTokens: 0, outputTokens: 0, entries: 0 };
+    const cur = acc.get(k) ?? {
+      costUsd: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      entries: 0,
+      unknownCostEntries: 0,
+    };
     cur.costUsd += it.costUsd;
     cur.inputTokens += it.inputTokens;
     cur.outputTokens += it.outputTokens;
     cur.entries += 1;
+    if (isCostUnknown(it)) cur.unknownCostEntries += 1;
     acc.set(k, cur);
   }
   return Array.from(acc.entries())
@@ -77,6 +91,7 @@ function summarize(items: TokenSpend[]) {
   return {
     totalEntries: items.length,
     totalCostUsd: round4(totalCostUsd),
+    unknownCostEntries: items.filter(isCostUnknown).length,
     totalInputTokens,
     totalOutputTokens,
     byFeature: rollup(items, "feature"),
@@ -91,7 +106,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise token spend. Returns {totalEntries, totalCostUsd, totalInputTokens, totalOutputTokens, byFeature: {name, costUsd, inputTokens, outputTokens, entries}[], byModel: same[]}. byFeature/byModel are sorted by cost descending.",
+    "Summarise token spend. Returns {totalEntries, totalCostUsd, unknownCostEntries, totalInputTokens, totalOutputTokens, byFeature: {name, costUsd, inputTokens, outputTokens, entries, unknownCostEntries}[], byModel: same[]}. byFeature/byModel are sorted by cost descending. unknownCostEntries counts runs whose cost isn't known; costUsd leaves them out, so say how many there are and never call them free.",
   paramsSchema: z.object({}),
   handler: async () => summarize(ws().tokenSpend ?? []),
   mcpHandler: async (_params, ctx) => {
