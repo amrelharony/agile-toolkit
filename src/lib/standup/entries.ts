@@ -19,6 +19,7 @@ import type {
 import { nameKey } from "@/lib/team/names";
 import { sunOrder, type StandupPlace } from "@/lib/team-time/sun";
 import { offsetMinutes } from "@/lib/team-time/zones";
+import { saysNoBlocker } from "./no-blocker";
 
 /** A blocker's DRI, as the page and the agent take it. */
 export const BLOCKER_DRI_MAX = 120;
@@ -144,7 +145,7 @@ export function formatFields(
   const handoff = (values.handoff ?? "").trim();
   return {
     ...(values.format === "ppp" ? { format: "ppp" as const } : {}),
-    ...(dri && blockers.trim() ? { blockerDri: dri } : {}),
+    ...(dri && hasBlocker({ blockers }) ? { blockerDri: dri } : {}),
     ...(handoff ? { handoff } : {}),
   };
 }
@@ -181,8 +182,9 @@ export function postedEntry(
   };
 }
 
+/** Whether an update names a blocker: "None", "n/a" and the like don't (`saysNoBlocker`). */
 export const hasBlocker = (e: Pick<StandupEntry, "blockers">) =>
-  (e.blockers ?? "").trim().length > 0;
+  (e.blockers ?? "").trim().length > 0 && !saysNoBlocker(e.blockers);
 
 /** The words each format gives an update's three parts. */
 export const FORMAT_LABELS: Record<

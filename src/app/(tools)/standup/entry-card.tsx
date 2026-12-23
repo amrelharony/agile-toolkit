@@ -244,6 +244,12 @@ export function EntryCard({
               </p>
             </div>
           )}
+          {!blocked && entry.blockers.trim() && (
+            <div>
+              <p className="mb-1 text-xs uppercase tracking-wider text-sub">{words.problems}</p>
+              <p className="whitespace-pre-wrap break-words text-sm text-sub">{entry.blockers}</p>
+            </div>
+          )}
           {blocked && (
             <div
               className={cn(
