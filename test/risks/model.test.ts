@@ -7,9 +7,8 @@
  */
 
 import { describe, expect, it } from "vitest";
-import type { Risk } from "@/lib/stores/workspace-types";
+import type { Risk, RiskScale } from "@/lib/stores/workspace-types";
 import {
-  RISK_LEVEL_SEVERITY,
   RISK_STATUSES,
   RISK_STATUS_RANK,
   closedOn,
@@ -96,13 +95,14 @@ describe("riskLevel and the one 'high'", () => {
     expect(isHighRisk({ probability: 3, impact: 3 })).toBe(false);
   });
 
-  it("maps each level to the same impediment severity", () => {
-    expect(RISK_LEVEL_SEVERITY).toEqual({
-      low: "low",
-      medium: "medium",
-      high: "high",
-      critical: "critical",
-    });
+  it("raises one that happened at its impact, whatever the odds were", () => {
+    const at = (probability: RiskScale, impact: RiskScale) =>
+      riskImpedimentSource(risk({ probability, impact })).severity;
+    // A rare one that sinks the project was raised as medium, and "we miss the goal" as low.
+    expect([at(1, 5), at(1, 4), at(5, 4)]).toEqual(["critical", "critical", "critical"]);
+    expect([at(1, 3), at(5, 3)]).toEqual(["high", "high"]);
+    // A likely setback the plan absorbs was raised as high.
+    expect([at(5, 2), at(5, 1)]).toEqual(["low", "low"]);
   });
 
   it("ranks the lifecycle in order", () => {

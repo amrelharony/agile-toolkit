@@ -453,7 +453,7 @@ export function RiskRow({
               ? "The impediment it was raised as is resolved."
               : impediment
                 ? "It happened: the Impediments log is working on it."
-                : "It happened? Raise it as an impediment; its level becomes the severity."}
+                : "It happened? Raise it as an impediment: its impact sets the severity, whatever the odds were."}
           </span>
         </div>
       )}
