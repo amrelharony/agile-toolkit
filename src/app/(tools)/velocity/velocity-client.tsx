@@ -29,12 +29,17 @@ import { VELOCITY_ACTIONS } from "@/lib/history/event-actions";
 import { undoable } from "@/lib/utils/undoable";
 import { enoughData, MIN_SAMPLE, needMore } from "@/lib/analytics/min-sample";
 import { stdDev } from "@/lib/analytics/anomaly";
-import { byLengthText, nextSprint, rangeText } from "@/lib/sprints/next-sprint";
+import {
+  byLengthText,
+  forecastNextSprint,
+  rangeText,
+  type NextSprint,
+} from "@/lib/sprints/next-sprint";
 import { mannKendall } from "@/lib/analytics/trend-test";
 import { DEFAULT_VELOCITY_WINDOW, fitLine } from "@/lib/sprints/metrics";
 import { fmt, points } from "@/lib/sprints/hub-view";
 import { useSprintMigrationStatus } from "@/lib/sprints/migration-status";
-import { endDateFor, seriesFor, todayIso } from "@/lib/sprints/series";
+import { seriesFor, todayIso } from "@/lib/sprints/series";
 import { removeSprintWithSeries, updateSprint } from "@/lib/sprints/store";
 import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
@@ -87,7 +92,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 type NewSprintSource = "add" | "plan";
 
 /** Where the suggested points come from, and how far off the sprint may land. */
-function suggestionHint(suggested: number, expected: ReturnType<typeof nextSprint>): string {
+function suggestionHint(suggested: number, expected: NextSprint | null): string {
   const byLength = expected && byLengthText(expected);
   const range = expected && rangeText(expected);
   return [
@@ -282,13 +287,7 @@ export function VelocityClient() {
 
   // One answer for the next sprint: the plan box, this chart and the export
   // quote the same number and range, at the length it would be created with.
-  const expected = useMemo(() => {
-    const { start, lengthDays } = nextSprintDates(sprints, cadence);
-    return nextSprint(sprints, {
-      next: { startDate: start, endDate: endDateFor(start, lengthDays) },
-      cadence,
-    });
-  }, [sprints, cadence]);
+  const expected = useMemo(() => forecastNextSprint(sprints, cadence), [sprints, cadence]);
   const forecast = enoughData(n, "forecast") ? expected : null;
   const markers = useMemo(() => buildChangepointMarkers(finished), [finished]);
   const trendTest = useMemo(

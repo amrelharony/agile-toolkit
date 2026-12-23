@@ -11,7 +11,7 @@
  * (`cadenceCalendar`, ./calendar.ts).
  */
 
-import type { Sprint } from "@/lib/stores/workspace-types";
+import { CEREMONY_CADENCE_ID, type Sprint } from "@/lib/stores/workspace-types";
 import { dayDate, hasSyntheticDates, sprintLengthDays } from "./series";
 import {
   countWorkingDays,
@@ -129,6 +129,13 @@ export function isTime(value: unknown): value is string {
 
 function isWeekday(value: unknown): value is number {
   return Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 6;
+}
+
+/** The cadence a workspace holds, or the default one. */
+export function cadenceOf(w: {
+  ceremonyCadences?: readonly { id: string }[] | null;
+}): CeremonyCadence {
+  return normalizeCadence((w.ceremonyCadences ?? []).find((c) => c.id === CEREMONY_CADENCE_ID));
 }
 
 /** A usable cadence from whatever was stored (older shapes, hand edits). */

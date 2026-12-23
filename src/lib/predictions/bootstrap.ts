@@ -2,7 +2,8 @@
 
 import { mean, quantile } from "../analytics/anomaly";
 import { bayesianForecastConfidence } from "../analytics/forecasting-bayesian";
-import { nextSprint } from "../sprints/next-sprint";
+import { cadenceOf } from "../sprints/cadence";
+import { byLengthText, forecastNextSprint, type NextSprint } from "../sprints/next-sprint";
 import { bootstrapQuantile } from "../analytics/bootstrap";
 import { registerPredictor } from "./registry";
 import { registerRecipientPredictor } from "@/lib/kudos/llm/suggest-recipient";
@@ -17,6 +18,10 @@ const finishedPoints = (sprints: readonly Sprint[]): number[] =>
     .filter((s) => s.status === "completed" && Number.isFinite(s.pointsCompleted))
     .sort((a, b) => a.endDate.localeCompare(b.endDate))
     .map((s) => s.pointsCompleted ?? 0);
+
+/** Where a suggested number of points comes from, as Velocity says it. */
+const sourceOf = (next: NextSprint): string =>
+  byLengthText(next) ?? `average of the last ${next.count} finished sprints`;
 
 /**
  * Register all built-in predictors. Call once from the root layout.
@@ -34,7 +39,7 @@ export function bootstrapPredictions(): void {
   // by end date, whatever order they were added in.
   registerPredictor<number>("velocity", "nextSprintPlan", (ctx) => {
     const series = finishedPoints(ctx.workspace.sprints);
-    const next = nextSprint(ctx.workspace.sprints);
+    const next = forecastNextSprint(ctx.workspace.sprints, cadenceOf(ctx.workspace));
     if (!next) return { value: 0, confidence: "none" };
     return {
       value: Math.round(next.points),
@@ -42,18 +47,18 @@ export function bootstrapPredictions(): void {
         ? { ciLow: Math.round(next.low80), ciHigh: Math.round(next.high80) }
         : {}),
       confidence: bayesianForecastConfidence(series),
-      source: `average of the last ${next.count} finished sprints`,
+      source: sourceOf(next),
     };
   });
 
   registerPredictor<number>("capacity-planner", "pointsCommitted", (ctx) => {
     const series = finishedPoints(ctx.workspace.sprints);
-    const next = nextSprint(ctx.workspace.sprints);
+    const next = forecastNextSprint(ctx.workspace.sprints, cadenceOf(ctx.workspace));
     if (!next) return { value: 0, confidence: "none" };
     return {
       value: Math.round(next.points),
       confidence: bayesianForecastConfidence(series),
-      source: `average of the last ${next.count} finished sprints`,
+      source: sourceOf(next),
     };
   });
 

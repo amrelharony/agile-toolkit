@@ -2,12 +2,11 @@ import type { DecisionTemplate, Workspace } from "../stores/workspace-types";
 import { allDecisions, templateOf } from "../decisions/model";
 import {
   selectActiveSprint,
-  selectCompletedSprints,
   selectActiveImpediments,
   selectOpenRisks,
 } from "../stores/workspace-store";
 import { runAntiPatternRules, sortBySeverity } from "../analytics/anti-patterns";
-import { mean } from "../analytics/anomaly";
+import { velocity } from "../sprints/metrics";
 import { sanitizePromptCell } from "./prompt-utils";
 import { isExampleId } from "../utils/example-id";
 
@@ -21,16 +20,14 @@ export function buildWorkspaceContext(w: Workspace | undefined | null): string {
   if (w.teamName) parts.push(`Team: ${sanitizePromptCell(w.teamName, 80)}`);
   if (w.teamMembers.length > 0) parts.push(`Team size: ${w.teamMembers.length}`);
 
-  const completed = selectCompletedSprints(w);
-  // Drop non-finite or negative pointsCompleted before averaging — corrupted
-  // persisted state or a paste of "—" into the points field shouldn't drag
-  // the AI's view of velocity into a NaN-laced or nonsensical number.
-  const validVelocities = completed
-    .map((s) => s.pointsCompleted ?? 0)
-    .filter((v) => Number.isFinite(v) && v >= 0);
-  if (validVelocities.length > 0) {
-    const avgVelocity = Math.round(mean(validVelocities));
-    parts.push(`Avg velocity: ${avgVelocity} pts (last ${validVelocities.length} sprints)`);
+  // The one velocity every page shows (lib/sprints/metrics), and how many
+  // sprints it averages: a mean over every sprint the team ever finished told
+  // the AI 20 about a team that has been doing 30.
+  const { average, count } = velocity(w.sprints);
+  if (average !== null) {
+    parts.push(
+      `Velocity: ${Math.round(average)} pts (average of the last ${count === 1 ? "finished sprint" : `${count} finished sprints`})`
+    );
   }
 
   const active = selectActiveSprint(w);

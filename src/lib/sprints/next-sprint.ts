@@ -36,7 +36,13 @@ import {
   type CeremonyCadence,
 } from "./cadence";
 import { DEFAULT_VELOCITY_WINDOW, velocity } from "./metrics";
-import { hasSyntheticDates, sprintLengthDays, sprintsNewestFirst, todayIso } from "./series";
+import {
+  endDateFor,
+  hasSyntheticDates,
+  sprintLengthDays,
+  sprintsNewestFirst,
+  todayIso,
+} from "./series";
 
 /** Lengths this close count as one: a holiday in a two-week sprint changes nothing. */
 export const SAME_LENGTH = 0.1;
@@ -288,4 +294,21 @@ export function nextSprintDates(
   const dates = latest && datesAfter(latest, { calendar: cadenceCalendar(cadence) });
   if (!dates) return { start: today, lengthDays: cadence.sprintLengthDays };
   return { start: dates.startDate, lengthDays: sprintLengthDays(dates) };
+}
+
+/**
+ * `nextSprint` at the dates the next one would be created with, the team's
+ * holidays taken out. Every page that forecasts "the next sprint" without
+ * one picked calls this: the Velocity page took out a Christmas week (9
+ * points) while the card on Home, and the one above Velocity's own chart,
+ * still said 31.
+ */
+export function forecastNextSprint(
+  sprints: readonly Sprint[],
+  cadence: Cadence = DEFAULT_CADENCE,
+  today?: string
+): NextSprint | null {
+  const { start, lengthDays } = nextSprintDates(sprints, cadence, today);
+  const next = { startDate: start, endDate: endDateFor(start, lengthDays) };
+  return nextSprint(sprints, { next, cadence });
 }

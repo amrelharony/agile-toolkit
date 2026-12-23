@@ -1,8 +1,8 @@
-import { CEREMONY_CADENCE_ID, type Workspace } from "../stores/workspace-types";
+import type { Workspace } from "../stores/workspace-types";
 import { selectCompletedSprints } from "../stores/workspace-store";
 import { runAntiPatternRules, sortBySeverity, type AntiPatternSignal } from "./anti-patterns";
-import { normalizeCadence } from "../sprints/cadence";
-import { byLengthText, nextSprint, rangeText } from "../sprints/next-sprint";
+import { cadenceOf } from "../sprints/cadence";
+import { byLengthText, forecastNextSprint, rangeText } from "../sprints/next-sprint";
 import { zScoreAnomalies } from "./anomaly";
 
 export interface Insight {
@@ -33,11 +33,7 @@ export function workspaceInsights(w: Workspace): Insight[] {
   if (completed.length >= 3) {
     const velocitySeries = completed.map((s) => s.pointsCompleted ?? 0);
     // The Velocity page's own forecast, so its banner and its chart agree.
-    const f = nextSprint(completed, {
-      cadence: normalizeCadence(
-        (w.ceremonyCadences ?? []).find((c) => c.id === CEREMONY_CADENCE_ID)
-      ),
-    });
+    const f = forecastNextSprint(w.sprints, cadenceOf(w));
     if (f) {
       const byLength = byLengthText(f);
       const range = rangeText(f);
