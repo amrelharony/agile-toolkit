@@ -24,11 +24,12 @@
 
 import { getActiveConfig, useLlmStore } from "@/lib/stores/llm-store";
 import { getAdapter } from "@/lib/llm/registry";
+import { THINKING_ROOM_TOKENS } from "@/lib/llm/limits";
 import type { Kudos } from "@/lib/stores/workspace-types";
 
 const MESSAGE_CHAR_CAP = 600;
 const RECENT_CAP = 20;
-const MAX_OUTPUT_TOKENS = 200;
+const MAX_OUTPUT_TOKENS = 200 + THINKING_ROOM_TOKENS;
 
 export interface DedupResult {
   isDup: boolean;

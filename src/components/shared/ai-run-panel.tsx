@@ -6,7 +6,14 @@ import { Button } from "@/components/ui/button";
 import { useLlmStore } from "@/lib/stores/llm-store";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
 import { getAdapter, PROVIDER_META } from "@/lib/llm/registry";
-import { estimateCostUsd, estimateInputTokens, findModel, formatCostUsd } from "@/lib/llm/pricing";
+import {
+  estimateCostUsd,
+  estimateInputTokens,
+  findModel,
+  formatCostUsd,
+  outputLimitFor,
+} from "@/lib/llm/pricing";
+import { modelRefusedText } from "@/lib/llm/model-status";
 import type { ProviderId } from "@/lib/llm/types";
 import { isLlmError } from "@/lib/llm/types";
 import { withRetry } from "@/lib/llm/retry";
@@ -96,6 +103,8 @@ export default function AiRunPanel({
   const [running, setRunning] = useState(false);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
+  /** The error is about the key or the model, so AI settings is where it's fixed. */
+  const [errorInSettings, setErrorInSettings] = useState(false);
   const [usage, setUsage] = useState<{ inputTokens: number; outputTokens: number } | null>(null);
   const [ttftMs, setTtftMs] = useState<number | null>(null);
   const [totalMs, setTotalMs] = useState<number | null>(null);
@@ -134,9 +143,14 @@ export default function AiRunPanel({
   // user switches model in settings without closing the drawer.
   const inputTokens = estimateInputTokens(prompt);
   const modelInfo = providerId && modelId ? findModel(providerId, modelId) : undefined;
+  // The limit this run really gets: some models take less than the user's own.
+  const outputLimit =
+    providerId && modelId ? outputLimitFor(providerId, modelId, maxOutputTokens) : maxOutputTokens;
   const estIn = providerId && modelId ? estimateCostUsd(providerId, modelId, inputTokens, 0) : 0;
   const estMaxOut =
-    providerId && modelId ? estimateCostUsd(providerId, modelId, 0, maxOutputTokens) : 0;
+    providerId && modelId
+      ? estimateCostUsd(providerId, modelId, 0, outputLimit, { promptTokens: inputTokens })
+      : 0;
 
   /** The owner's run on the gateway: the same panel states, the text streamed from the route. */
   const runOnServer = useCallback(async () => {
@@ -210,6 +224,7 @@ export default function AiRunPanel({
       } else {
         const message = describeError(err);
         setError(message);
+        setErrorInSettings(false);
         toast.error(`AI run failed: ${message}`);
       }
     } finally {
@@ -355,7 +370,7 @@ export default function AiRunPanel({
         useWorkspaceStore.getState().upsertTokenSpend({
           id: crypto.randomUUID(),
           feature,
-          // Use the actual provider model id (gpt-5-mini, claude-haiku-4-7,
+          // Use the actual provider model id (gpt-6-luna, claude-haiku-5-5,
           // etc.) so future analytics line up against MODELS_BY_PROVIDER.
           model: modelId,
           date: todayLocalISO(),
@@ -375,8 +390,12 @@ export default function AiRunPanel({
       if ((isLlmError(err) && err.code === "abort") || controller.signal.aborted) {
         // already torn down via the abort signal
       } else {
-        const message = describeError(err);
+        const aboutModel = isLlmError(err) && err.code === "model";
+        const message = aboutModel
+          ? `${modelRefusedText(providerId, modelId)} Pick another model in AI settings.`
+          : describeError(err);
         setError(message);
+        setErrorInSettings(aboutModel || (isLlmError(err) && err.code === "auth"));
         toast.error(`AI run failed: ${message}`);
       }
     } finally {
@@ -532,7 +551,19 @@ export default function AiRunPanel({
           {error ? (
             <div className="flex items-start gap-2">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{error}</span>
+              <div className="flex min-w-0 flex-col items-start gap-2 break-words">
+                <span>{error}</span>
+                {errorInSettings && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={active.openSettings}
+                    className="border-border text-text"
+                  >
+                    Open AI settings
+                  </Button>
+                )}
+              </div>
             </div>
           ) : (
             text

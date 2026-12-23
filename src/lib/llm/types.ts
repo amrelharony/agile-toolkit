@@ -9,15 +9,23 @@
 
 export type ProviderId = "anthropic" | "openai" | "gemini" | "glm";
 
-/** Per-model pricing + context budget for the cost-estimate UI. */
+/** The price of a million input tokens and of a million output tokens. */
+export type TokenPrice = readonly [input: number, output: number];
+
+/** One row of the price table. */
 export interface ModelInfo {
   id: string;
   label: string;
-  contextWindow: number;
-  /** USD per 1K input tokens. */
-  inputPer1k: number;
-  /** USD per 1K output tokens. */
-  outputPer1k: number;
+  /** Per million tokens, as printed on the vendor's price page. */
+  price: TokenPrice;
+  /** What a request costs instead when its prompt is longer than `over` tokens. */
+  longPrompt?: { over: number; price: TokenPrice };
+  /** A price change the vendor has announced, and the day it starts (YYYY-MM-DD). */
+  nextPrice?: { from: string; price: TokenPrice };
+  /** The most output tokens the model takes, when that is less than our own ceiling. */
+  maxOutputTokens?: number;
+  /** The day the vendor shuts it down (YYYY-MM-DD). From that day it isn't offered. */
+  endsOn?: string;
 }
 
 export interface ProviderConfig {
@@ -105,12 +113,28 @@ export class LlmNetworkError extends Error {
   }
 }
 
+/**
+ * The provider doesn't serve this model to this key: it was shut down, never
+ * existed, or the key's project can't use it. The key itself is fine, so the
+ * UI says to pick another model.
+ */
+export class LlmModelError extends Error {
+  readonly code = "model" as const;
+  readonly model: string;
+  constructor(model: string, message = "Model not found") {
+    super(message);
+    this.name = "LlmModelError";
+    this.model = model;
+  }
+}
+
 export type LlmError =
   | LlmAuthError
   | LlmRateLimitError
   | LlmCorsError
   | LlmAbortError
-  | LlmNetworkError;
+  | LlmNetworkError
+  | LlmModelError;
 
 /** Type-guard helper — adapters throw `Error` so the UI needs to test the
  *  `code` field instead of `instanceof` checks (which break across HMR
@@ -119,7 +143,7 @@ export function isLlmError(e: unknown): e is LlmError {
   return (
     e instanceof Error &&
     typeof (e as Error & { code?: unknown }).code === "string" &&
-    ["auth", "rate_limit", "cors", "abort", "network"].includes(
+    ["auth", "rate_limit", "cors", "abort", "network", "model"].includes(
       (e as Error & { code: string }).code
     )
   );

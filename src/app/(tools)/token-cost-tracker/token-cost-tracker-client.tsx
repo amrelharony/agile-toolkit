@@ -22,6 +22,8 @@ import { persist } from "zustand/middleware";
 import { safeJSONStorage } from "@/lib/stores/safe-storage";
 import { MODELS_BY_PROVIDER, estimateCostUsd, formatSignedCostUsd } from "@/lib/llm/pricing";
 import type { ProviderId } from "@/lib/llm/types";
+import { modelStatus } from "@/lib/llm/model-status";
+import { answeredInstead, retiredModel } from "@/lib/llm/retired-models";
 
 // Recharts loads with the chart, not the page; the placeholder fills the
 // chart's fixed-height box while it does.
@@ -43,8 +45,14 @@ const DailySpendChart = dynamic(() => import("./charts").then((m) => m.DailySpen
  * "gpt-4o" (or whichever id contained "gpt-4" first), applying that
  * model's pricing without warning. Require exactly one match —
  * otherwise return null and let the user pick the precise id.
+ *
+ * `on` is the day of use: from the day a vendor passes a retired model's
+ * requests on to another model, the old name costs what the new one does.
  */
-function findModelEverywhere(needle: string): { provider: ProviderId; modelId: string } | null {
+function findModelEverywhere(
+  needle: string,
+  on: string
+): { provider: ProviderId; modelId: string } | null {
   if (!needle.trim()) return null;
   const want = needle.trim().toLowerCase();
   for (const [provider, models] of Object.entries(MODELS_BY_PROVIDER) as Array<
@@ -54,6 +62,8 @@ function findModelEverywhere(needle: string): { provider: ProviderId; modelId: s
       if (m.id.toLowerCase() === want) return { provider, modelId: m.id };
     }
   }
+  const retired = findRetired(want);
+  if (retired) return answeredInstead(retired.provider, retired.modelId, on) ? retired : null;
   // Substring fallback — only accept when unambiguous.
   const matches: Array<{ provider: ProviderId; modelId: string }> = [];
   for (const [provider, models] of Object.entries(MODELS_BY_PROVIDER) as Array<
@@ -64,6 +74,40 @@ function findModelEverywhere(needle: string): { provider: ProviderId; modelId: s
     }
   }
   return matches.length === 1 ? matches[0] : null;
+}
+
+/** The provider that used to serve this exact id, when it no longer does. */
+function findRetired(want: string): { provider: ProviderId; modelId: string } | null {
+  for (const provider of Object.keys(MODELS_BY_PROVIDER) as ProviderId[]) {
+    if (retiredModel(provider, want)) return { provider, modelId: want };
+  }
+  return null;
+}
+
+/**
+ * The cost of tokens typed into the form. They usually add up many requests,
+ * so a price that depends on the length of one prompt can't be told from them:
+ * `promptTokens: 0` takes the ordinary one.
+ */
+function typedCost(
+  hit: { provider: ProviderId; modelId: string },
+  inputTokens: number,
+  outputTokens: number,
+  on: string
+): number {
+  return estimateCostUsd(hit.provider, hit.modelId, inputTokens, outputTokens, {
+    promptTokens: 0,
+    on,
+  });
+}
+
+/** Why the price table can't cost a model, for the line under the form. */
+function noPriceText(model: string): string {
+  const retired = findRetired(model.trim().toLowerCase());
+  const status = retired && modelStatus(retired.provider, retired.modelId);
+  return retired && status
+    ? `${status.text} The price table no longer has ${retired.modelId}, so type the Cost in USD.`
+    : `“${model.trim()}” isn't in the price table, so the cost can't be worked out. Type the Cost in USD.`;
 }
 
 /** The spend log table shows this many of the most recent entries. */
@@ -156,14 +200,14 @@ export function TokenCostTrackerClient() {
     // table instead of forcing them to type it. Keeps the user-typed
     // override when present (CSV-imported rows, custom-model pricing).
     if (!Number.isFinite(c) || c <= 0) {
-      const hit = findModelEverywhere(model);
+      const hit = findModelEverywhere(model, date);
       const tokensOk = Number.isFinite(it) && it >= 0 && Number.isFinite(ot) && ot >= 0;
-      if (hit && tokensOk) c = estimateCostUsd(hit.provider, hit.modelId, it, ot);
+      if (hit && tokensOk) c = typedCost(hit, it, ot, date);
       else if (!Number.isFinite(c)) {
         return {
           error: hit
             ? "Enter the input and output tokens so the cost can be worked out from the price table, or type the Cost in USD."
-            : `“${model.trim()}” isn't in the price table, so the cost can't be worked out. Type the Cost in USD.`,
+            : noPriceText(model),
         };
       }
     }
@@ -203,10 +247,10 @@ export function TokenCostTrackerClient() {
     const it = parseFloat(inputTokens);
     const ot = parseFloat(outputTokens);
     if (!Number.isFinite(it) || !Number.isFinite(ot) || it < 0 || ot < 0) return null;
-    const hit = findModelEverywhere(model);
+    const hit = findModelEverywhere(model, date);
     if (!hit) return null;
-    return estimateCostUsd(hit.provider, hit.modelId, it, ot);
-  }, [model, inputTokens, outputTokens]);
+    return typedCost(hit, it, ot, date);
+  }, [model, date, inputTokens, outputTokens]);
 
   function remove(id: string) {
     removeOne(id);

@@ -29,6 +29,7 @@ import { redactRlhfText, rlhfPiiFields } from "@/lib/rlhf/redact";
 import { PROVIDER_META, MODELS_BY_PROVIDER, findModel } from "@/lib/llm/pricing";
 import type { ProviderId } from "@/lib/llm/types";
 import { themed, tint } from "@/lib/utils/theme-color";
+import { offeredModels } from "@/lib/llm/registry";
 
 // Lazy-load — adapter chunks stay async for users who only log
 // pairs they generated elsewhere.
@@ -582,7 +583,7 @@ function PairPicker({
             // have a built-in group component in our wrapper, so we use a
             // disabled header row trick: a non-selectable label that just
             // labels the cluster.
-            MODELS_BY_PROVIDER[p.id].map((m) => (
+            pickable(p.id, p.model).map((m) => (
               <SelectItem key={`${p.id}:${m.id}`} value={`${p.id}:${m.id}`}>
                 <span className="font-mono text-xs text-accent uppercase tracking-wider mr-1">
                   {PROVIDER_META[p.id].name}
@@ -595,6 +596,17 @@ function PairPicker({
       </Select>
     </label>
   );
+}
+
+/**
+ * A provider's offered models, plus the saved one when it isn't among them
+ * (typed by hand, or shut down since): it's picked by default, and without a
+ * row of its own the picker would look empty.
+ */
+function pickable(provider: ProviderId, saved: string): { id: string; label: string }[] {
+  const offered = offeredModels(provider).map(({ id, label }) => ({ id, label }));
+  if (!saved || offered.some((m) => m.id === saved)) return offered;
+  return [...offered, { id: saved, label: findModel(provider, saved)?.label ?? saved }];
 }
 
 function KPI({ label, value }: { label: string; value: string }) {

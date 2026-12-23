@@ -454,7 +454,7 @@ export function LLMEvalTrackerClient() {
           <ReadyFieldset>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <Input
-                placeholder="Model (e.g. gpt-5)"
+                placeholder="Model (e.g. gpt-6-luna)"
                 aria-label="Model"
                 value={model}
                 onChange={(e) => setModel(e.target.value)}

@@ -23,11 +23,12 @@ import {
   LlmAuthError,
   LlmCallParams,
   LlmCallResult,
+  LlmModelError,
   LlmNetworkError,
   LlmRateLimitError,
   ProviderConfig,
 } from "../types";
-import { DEFAULT_MODEL_BY_PROVIDER, MODELS_BY_PROVIDER } from "../pricing";
+import { DEFAULT_MODEL_BY_PROVIDER, MODELS_BY_PROVIDER, outputLimitFor } from "../pricing";
 import { pumpSseStream, safeFetch } from "../stream-sse";
 
 const BASE = "https://generativelanguage.googleapis.com/v1beta/models";
@@ -77,9 +78,13 @@ export function geminiPartsText(
   return out;
 }
 
-async function raiseHttpError(response: Response): Promise<never> {
+async function raiseHttpError(response: Response, model: string): Promise<never> {
   if (response.status === 401 || response.status === 403) {
     throw new LlmAuthError("Gemini rejected the API key");
+  }
+  // The model is part of the URL and the only part that varies.
+  if (response.status === 404) {
+    throw new LlmModelError(model, `Gemini doesn't offer ${model} to this key`);
   }
   if (response.status === 429) {
     throw new LlmRateLimitError(parseRetryAfter(response.headers), "Gemini rate limited");
@@ -113,7 +118,9 @@ export const geminiAdapter: LlmAdapter = {
           parts: [{ text: params.prompt }],
         },
       ],
-      generationConfig: { maxOutputTokens },
+      generationConfig: {
+        maxOutputTokens: outputLimitFor("gemini", cfg.model, maxOutputTokens),
+      },
     };
     if (params.system) {
       // Gemini accepts a top-level system instruction object instead of a
@@ -129,7 +136,7 @@ export const geminiAdapter: LlmAdapter = {
       signal: params.signal,
     });
 
-    if (!response.ok) await raiseHttpError(response);
+    if (!response.ok) await raiseHttpError(response, cfg.model);
 
     let inputTokens = -1;
     let outputTokens = -1;
@@ -175,7 +182,7 @@ export const geminiAdapter: LlmAdapter = {
         generationConfig: { maxOutputTokens: 1 },
       }),
     });
-    if (!response.ok) await raiseHttpError(response);
+    if (!response.ok) await raiseHttpError(response, cfg.model);
     try {
       await response.text();
     } catch {

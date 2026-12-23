@@ -32,9 +32,11 @@ import {
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { useLlmStore } from "@/lib/stores/llm-store";
 import { useLlmUiStore } from "@/lib/stores/llm-ui-store";
-import { DEFAULT_MODEL_BY_PROVIDER, MODELS_BY_PROVIDER, PROVIDER_META } from "@/lib/llm/pricing";
+import { DEFAULT_MODEL_BY_PROVIDER, offeredModels, PROVIDER_META } from "@/lib/llm/pricing";
+import { MAX_OUTPUT_TOKENS, MIN_OUTPUT_TOKENS } from "@/lib/llm/limits";
+import { longDate, modelRefusedText, modelStatus } from "@/lib/llm/model-status";
 import { getAdapter, PROVIDER_IDS } from "@/lib/llm/registry";
-import type { ProviderId } from "@/lib/llm/types";
+import type { ProviderId, TokenPrice } from "@/lib/llm/types";
 import { isLlmError } from "@/lib/llm/types";
 import { OWN_KEY_DISCLOSURE } from "@/lib/site/disclosures";
 import { cn } from "@/lib/utils";
@@ -124,12 +126,14 @@ export function LlmSettingsDialog() {
                 providerId={id}
                 isActive={activeProvider === id}
                 existing={providers[id]}
-                onSave={(apiKey, model) => {
-                  setProvider(id, apiKey, model);
-                  setActiveProvider(id);
-                }}
+                onSave={(apiKey, model) =>
+                  limitNews(() => {
+                    setProvider(id, apiKey, model);
+                    setActiveProvider(id);
+                  })
+                }
                 onClear={() => removeProvider(id)}
-                onMakeActive={() => setActiveProvider(id)}
+                onMakeActive={() => limitNews(() => setActiveProvider(id))}
               />
             </TabsContent>
           ))}
@@ -188,7 +192,7 @@ export function LlmSettingsDialog() {
             </Label>
             {/* BUG-X2: hold a local string draft, commit on blur. The
                 prior per-keystroke `setMaxOutputTokens(Number(...))`
-                triggered the store's clamp(64, 8192) on every key, so
+                triggered the store's clamp on every key, so
                 typing "100" → store snapped to 64 → field re-renders
                 to "64" → the user can never reach a 3-digit value
                 below 640 without backspacing through the clamp. */}
@@ -197,7 +201,10 @@ export function LlmSettingsDialog() {
               value={maxOutputTokens}
               onCommit={setMaxOutputTokens}
             />
-            <span className="text-xs text-sub">caps cost per request</span>
+            <span id="llm-max-tokens-hint" className="text-xs text-sub">
+              Caps the cost of one run. Thinking counts toward it, so a low limit can cut an answer
+              off.
+            </span>
           </div>
 
           {/* The first two sentences are the privacy page's too (lib/site/disclosures.ts). */}
@@ -217,13 +224,24 @@ export function LlmSettingsDialog() {
   );
 }
 
+/** Runs a change of model. The sentence to add when the store raised the output limit with it. */
+function limitNews(change: () => void): string {
+  const limit = () => useLlmStore.getState().maxOutputTokens;
+  const before = limit();
+  change();
+  if (limit() === before) return "";
+  const [from, to] = [before, limit()].map((n) => n.toLocaleString("en-US"));
+  return ` The output limit went from ${from} tokens, the old default, to ${to}.`;
+}
+
 interface ProviderPanelProps {
   providerId: ProviderId;
   isActive: boolean;
   existing?: { apiKey: string; model: string };
-  onSave: (apiKey: string, model: string) => void;
+  /** This one and onMakeActive return what to add to the status line, if anything. */
+  onSave: (apiKey: string, model: string) => string;
   onClear: () => void;
-  onMakeActive: () => void;
+  onMakeActive: () => string;
 }
 
 const CUSTOM_MODEL_VALUE = "__custom__";
@@ -237,7 +255,7 @@ type PanelStatus = { tone: "ok" | "error"; text: string } | null;
 /**
  * BUG-X2: Max-output-tokens input that holds a local string draft and
  * only commits to the (clamping) store on blur / Enter. Without this,
- * the store's `setMaxOutputTokens` clamp(64, 8192) fires on every
+ * the store's `setMaxOutputTokens` clamp fires on every
  * keystroke and snaps a partial value like "1" → 64, so the user can
  * never type a 3-digit value below 640.
  */
@@ -257,20 +275,23 @@ function MaxTokensField({
   }, [value]);
   const commit = () => {
     const n = Number(draft);
-    if (!Number.isFinite(n)) {
+    // An emptied field reads as 0; keep the limit there was.
+    if (!draft.trim() || !Number.isFinite(n)) {
       setDraft(String(value));
       return;
     }
-    const clamped = Math.min(8192, Math.max(64, Math.round(n)));
-    onCommit(clamped);
+    const clamped = Math.min(MAX_OUTPUT_TOKENS, Math.max(MIN_OUTPUT_TOKENS, Math.round(n)));
+    // Leaving the field as it was isn't choosing that limit.
+    if (clamped !== value) onCommit(clamped);
     setDraft(String(clamped));
   };
   return (
     <Input
       id={id}
       type="number"
-      min={64}
-      max={8192}
+      min={MIN_OUTPUT_TOKENS}
+      max={MAX_OUTPUT_TOKENS}
+      aria-describedby={`${id}-hint`}
       value={draft}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
@@ -295,13 +316,13 @@ function ProviderPanel({
   onMakeActive,
 }: ProviderPanelProps) {
   const meta = PROVIDER_META[providerId];
-  const models = MODELS_BY_PROVIDER[providerId];
+  const models = offeredModels(providerId);
   const [apiKey, setApiKey] = useState(existing?.apiKey ?? "");
   const [model, setModel] = useState(existing?.model ?? DEFAULT_MODEL_BY_PROVIDER[providerId]);
   // Custom-model escape hatch — when a user has saved a model id not in
   // the dropdown (e.g., a brand-new GLM release that shipped after this
-  // table was last refreshed), the Select shows a "Custom…" entry and a
-  // free-text input appears.
+  // table was last refreshed, or a model shut down since), the Select shows
+  // a "Custom…" entry and a free-text input appears. The saved id stays.
   const isExistingModelInList = (mid: string) => models.some((m) => m.id === mid);
   const [customMode, setCustomMode] = useState(
     !!existing?.model && !isExistingModelInList(existing.model)
@@ -346,8 +367,13 @@ function ProviderPanel({
       setStatus({ tone: "ok", text: `${meta.name} key works.` });
     } catch (err) {
       setTestResult("fail");
-      const message = describeError(err);
-      setStatus({ tone: "error", text: `${meta.name} test failed: ${message}.` });
+      setStatus({
+        tone: "error",
+        text:
+          isLlmError(err) && err.code === "model"
+            ? `${modelRefusedText(providerId, model)} Pick another model.`
+            : `${meta.name} test failed: ${describeError(err)}.`,
+      });
     } finally {
       setTesting(false);
     }
@@ -359,13 +385,13 @@ function ProviderPanel({
       return;
     }
     wroteSig.current = storedSig({ apiKey: apiKey.trim(), model });
-    onSave(apiKey.trim(), model);
-    setStatus({ tone: "ok", text: `Saved. ${meta.name} is now your active AI.` });
+    const news = onSave(apiKey.trim(), model);
+    setStatus({ tone: "ok", text: `Saved. ${meta.name} is now your active AI.${news}` });
   };
 
   const handleMakeActive = () => {
-    onMakeActive();
-    setStatus({ tone: "ok", text: `${meta.name} is now your active AI.` });
+    const news = onMakeActive();
+    setStatus({ tone: "ok", text: `${meta.name} is now your active AI.${news}` });
   };
 
   const handleClear = () => {
@@ -380,6 +406,18 @@ function ProviderPanel({
     meta.keyPrefix && apiKey && !apiKey.startsWith(meta.keyPrefix)
       ? `Keys from ${meta.name} usually start with "${meta.keyPrefix}". Double-check you copied the right one.`
       : null;
+
+  const known = modelStatus(providerId, model);
+  const modelHint = known
+    ? {
+        text: {
+          gone: `${known.text} A run with it fails, so pick another model.`,
+          "passed-on": known.text,
+          ending: `${known.text} Pick another model before then.`,
+        }[known.kind],
+        warn: known.kind === "gone",
+      }
+    : null;
 
   return (
     <div className="space-y-3">
@@ -449,6 +487,7 @@ function ProviderPanel({
         >
           <SelectTrigger
             id={`llm-model-${providerId}`}
+            aria-describedby={modelHint ? `llm-model-hint-${providerId}` : undefined}
             className="bg-surface-deep border-border text-text"
           >
             <SelectValue placeholder="Pick a model" />
@@ -458,7 +497,8 @@ function ProviderPanel({
               <SelectItem key={m.id} value={m.id}>
                 <span className="font-mono">{m.label}</span>
                 <span className="ml-2 text-xs text-sub">
-                  ${m.inputPer1k.toFixed(4)}/${m.outputPer1k.toFixed(4)} per 1K
+                  {priceLabel(m.price)}
+                  {m.endsOn && `, until ${longDate(m.endsOn)}`}
                 </span>
               </SelectItem>
             ))}
@@ -477,11 +517,20 @@ function ProviderPanel({
             aria-label="Custom model id"
             value={model}
             onChange={(e) => setModel(e.target.value.trim())}
-            placeholder="e.g. glm-5.2 / claude-opus-4-6 / o4-mini"
+            aria-describedby={modelHint ? `llm-model-hint-${providerId}` : undefined}
+            placeholder="e.g. glm-5.2 / claude-opus-5-5 / gpt-6.1-sol"
             autoComplete="off"
             spellCheck={false}
             className="bg-surface-deep border-border text-text font-data text-xs"
           />
+        )}
+        {modelHint && (
+          <p
+            id={`llm-model-hint-${providerId}`}
+            className={cn("text-xs", modelHint.warn ? "text-warning" : "text-sub")}
+          >
+            {modelHint.text}
+          </p>
         )}
       </div>
 
@@ -538,6 +587,12 @@ function ProviderPanel({
       </p>
     </div>
   );
+}
+
+/** A price as the vendors print it: "$0.10 in, $0.50 out per 1M tokens". */
+function priceLabel([input, output]: TokenPrice): string {
+  if (input === 0 && output === 0) return "free";
+  return `$${input.toFixed(2)} in, $${output.toFixed(2)} out per 1M tokens`;
 }
 
 /** A stored provider entry as one comparable string ("" when there is none). */

@@ -19,12 +19,13 @@ import {
   LlmAuthError,
   LlmCallParams,
   LlmCallResult,
+  LlmModelError,
   LlmNetworkError,
   LlmRateLimitError,
   ProviderConfig,
   ProviderId,
 } from "../types";
-import { DEFAULT_MODEL_BY_PROVIDER, MODELS_BY_PROVIDER } from "../pricing";
+import { DEFAULT_MODEL_BY_PROVIDER, MODELS_BY_PROVIDER, outputLimitFor } from "../pricing";
 import { pumpSseStream, safeFetch } from "../stream-sse";
 
 function parseRetryAfter(h: Headers): number | null {
@@ -35,19 +36,24 @@ function parseRetryAfter(h: Headers): number | null {
 }
 
 /**
- * OpenAI reasoning-class models (o1, o3, o4, o3-mini, o4-mini, gpt-5-*)
+ * OpenAI reasoning-class models (the o-series, and every GPT from gpt-5 on)
  * REJECT `max_tokens` with HTTP 400 — the API expects
  * `max_completion_tokens` instead. Older chat models (gpt-3.5, gpt-4,
  * gpt-4o, gpt-4-turbo) still expect `max_tokens` and reject the
  * `max_completion_tokens` field on some endpoints, so we have to send
  * exactly one based on the model id.
  *
+ * OpenAI's reference marks `max_tokens` as deprecated and says some reasoning
+ * models refuse it, without naming the GPT-6 ones, so they get the current
+ * field too.
+ *
  * Matches at the START of the model id so suffixed variants like
- * `o1-2024-12-17`, `o3-mini`, `gpt-5-mini-2025` all resolve correctly.
- * Plain `gpt-4-...` and `gpt-3.5-...` deliberately do NOT match because
- * those are not reasoning models.
+ * `o1-2024-12-17`, `o3-mini`, `gpt-5-mini-2025`, `gpt-6-luna` and
+ * `gpt-6.1-terra` all resolve correctly. Plain `gpt-4-...`, `gpt-4.1` and
+ * `gpt-3.5-...` deliberately do NOT match because those are not reasoning
+ * models.
  */
-const OPENAI_REASONING_MODEL_RE = /^(?:o1|o3|o4|gpt-5)(?:[-.]|$)/i;
+const OPENAI_REASONING_MODEL_RE = /^(?:o\d+|gpt-(?:[5-9]|\d{2,}))(?:[-.]|$)/i;
 
 function isReasoningModel(modelId: string): boolean {
   return OPENAI_REASONING_MODEL_RE.test(modelId);
@@ -84,23 +90,60 @@ function combineSignals(a: AbortSignal, b: AbortSignal): AbortSignal {
   return controller.signal;
 }
 
-async function raiseHttpError(provider: string, response: Response): Promise<never> {
+/**
+ * The error codes that mean "no such model for this key". OpenAI sends
+ * "model_not_found", with a 404 or, for a project that may not use the model,
+ * a 403. Zhipu sends 1211 with a 400
+ * (https://docs.bigmodel.cn/cn/faq/api-code, read 2026-12-23).
+ */
+const MODEL_ERROR_CODES: ReadonlySet<string> = new Set(["model_not_found", "1211"]);
+
+/** The code in an error body shaped `{ "error": { "code": … } }`, or "". */
+function errorCode(body: string): string {
+  try {
+    const parsed = JSON.parse(body) as { error?: { code?: unknown } } | null;
+    return String(parsed?.error?.code ?? "");
+  } catch {
+    return "";
+  }
+}
+
+async function raiseHttpError(provider: string, response: Response, model: string): Promise<never> {
+  let body = "";
+  try {
+    body = await response.text();
+  } catch {
+    /* ignore */
+  }
+  // Before the 401/403 check: a project without the model gets a 403, and its
+  // key is fine.
+  if (response.status === 404 || MODEL_ERROR_CODES.has(errorCode(body))) {
+    throw new LlmModelError(model, `${provider} doesn't offer ${model} to this key`);
+  }
   if (response.status === 401 || response.status === 403) {
     throw new LlmAuthError(`${provider} rejected the API key`);
   }
   if (response.status === 429) {
     throw new LlmRateLimitError(parseRetryAfter(response.headers), `${provider} rate limited`);
   }
-  let body = "";
-  try {
-    body = (await response.text()).slice(0, 300);
-  } catch {
-    /* ignore */
-  }
   throw new LlmNetworkError(
-    `${provider} ${response.status}: ${body || response.statusText}`,
+    `${provider} ${response.status}: ${body.slice(0, 300) || response.statusText}`,
     response.status
   );
+}
+
+/**
+ * True for the 400 a reasoning model can give a 1-token probe: it ran out of
+ * room before its first word. The key and the model are fine then. (Reported
+ * for OpenAI models on Azure; OpenAI's own pages don't mention it.)
+ */
+async function ranOutOfRoom(response: Response): Promise<boolean> {
+  if (response.status !== 400) return false;
+  try {
+    return /max_tokens or model output limit was reached/i.test(await response.clone().text());
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -141,17 +184,17 @@ function createOpenAiCompatible(
           // OpenAI returns usage in the final SSE event only when this flag
           // is set; GLM tolerates the flag and returns usage similarly.
           stream_options: { include_usage: true },
-          // o-series / gpt-5 reasoning models require `max_completion_tokens`
+          // Reasoning models (o-series, gpt-5 on) require `max_completion_tokens`
           // (the OpenAI API returns HTTP 400 for `max_tokens` on these
           // models). Older chat models still expect `max_tokens`. Pick at
           // request time so the same adapter handles both families.
-          ...tokenLimitField(cfg.model, maxOutputTokens),
+          ...tokenLimitField(cfg.model, outputLimitFor(providerId, cfg.model, maxOutputTokens)),
           messages,
         }),
         signal: params.signal,
       });
 
-      if (!response.ok) await raiseHttpError(displayName, response);
+      if (!response.ok) await raiseHttpError(displayName, response, cfg.model);
 
       let inputTokens = -1;
       let outputTokens = -1;
@@ -179,7 +222,8 @@ function createOpenAiCompatible(
         };
         if (obj.usage) {
           if (typeof obj.usage.prompt_tokens === "number") inputTokens = obj.usage.prompt_tokens;
-          if (typeof obj.usage.completion_tokens === "number") outputTokens = obj.usage.completion_tokens;
+          if (typeof obj.usage.completion_tokens === "number")
+            outputTokens = obj.usage.completion_tokens;
         }
         const text = obj.choices?.[0]?.delta?.content;
         if (typeof text === "string" && text.length > 0) {
@@ -209,7 +253,8 @@ function createOpenAiCompatible(
           messages: [{ role: "user", content: "ping" }],
         }),
       });
-      if (!response.ok) await raiseHttpError(displayName, response);
+      if (await ranOutOfRoom(response)) return;
+      if (!response.ok) await raiseHttpError(displayName, response, cfg.model);
       try {
         await response.text();
       } catch {
