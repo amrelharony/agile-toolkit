@@ -124,18 +124,20 @@ describe("a right-click on an object", () => {
       "Copy",
       "Paste here",
       "Duplicate",
+      "Comment",
       "Copy style",
       "Paste style",
       "Arrange",
       "Lock",
       "Zoom to selection",
+      // Export ▸ comes with the page's exporter, which this board is given none of.
       // A sticky's or a card's, on its owner's board (send-to-canvas.test).
       "Send to…",
       "Delete",
     ]);
     expect(within(rows[3]).getByText("Ctrl+D")).toBeInTheDocument();
     expect(rows[3]).toHaveAttribute("aria-keyshortcuts", "Control+D");
-    expect(within(rows[8]).getByText("Shift+2")).toBeInTheDocument();
+    expect(within(rows[9]).getByText("Shift+2")).toBeInTheDocument();
   });
 
   it("runs the board's own handlers, Arrange's a level down", () => {

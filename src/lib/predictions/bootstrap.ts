@@ -1,16 +1,22 @@
 "use client";
 
 import { mean, quantile } from "../analytics/anomaly";
-import {
-  forecastBayesianHolt,
-  bayesianForecastConfidence,
-} from "../analytics/forecasting-bayesian";
+import { bayesianForecastConfidence } from "../analytics/forecasting-bayesian";
+import { nextValue } from "../analytics/next-value";
 import { bootstrapQuantile } from "../analytics/bootstrap";
 import { registerPredictor } from "./registry";
 import { registerRecipientPredictor } from "@/lib/kudos/llm/suggest-recipient";
+import type { Sprint } from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";
 
 let bootstrapped = false;
+
+/** Points completed in each finished sprint, oldest first by end date. */
+const finishedPoints = (sprints: readonly Sprint[]): number[] =>
+  sprints
+    .filter((s) => s.status === "completed" && Number.isFinite(s.pointsCompleted))
+    .sort((a, b) => a.endDate.localeCompare(b.endDate))
+    .map((s) => s.pointsCompleted ?? 0);
 
 /**
  * Register all built-in predictors. Call once from the root layout.
@@ -24,41 +30,30 @@ export function bootstrapPredictions(): void {
   bootstrapped = true;
 
   // ── velocity / capacity-planner ──────────────────────────────────────
+  // Both read finished sprints the way the Velocity page does: oldest first
+  // by end date, whatever order they were added in.
   registerPredictor<number>("velocity", "nextSprintPlan", (ctx) => {
-    const completed = ctx.workspace.sprints.filter(
-      (s) => s.status === "completed" && Number.isFinite(s.pointsCompleted)
-    );
-    const series = completed.map((s) => s.pointsCompleted ?? 0);
-    if (series.length === 0) return { value: 0, confidence: "none" };
-    const fc = forecastBayesianHolt(series, 1, { priorWeight: 2 });
-    if (fc.length === 0)
-      return {
-        value: Math.round(mean(series)),
-        confidence: "low",
-        source: "mean of completed sprints",
-      };
-    const point = Math.round(fc[0].yHat);
+    const series = finishedPoints(ctx.workspace.sprints);
+    const next = nextValue(series);
+    if (!next) return { value: 0, confidence: "none" };
     return {
-      value: point,
-      ciLow: Math.round(fc[0].lower80),
-      ciHigh: Math.round(fc[0].upper80),
+      value: Math.round(next.value),
+      ...(next.low80 !== null && next.high80 !== null
+        ? { ciLow: Math.round(next.low80), ciHigh: Math.round(next.high80) }
+        : {}),
       confidence: bayesianForecastConfidence(series),
-      source: `Bayesian Holt forecast over ${series.length} sprints`,
+      source: `average of the last ${next.n} finished sprints`,
     };
   });
 
   registerPredictor<number>("capacity-planner", "pointsCommitted", (ctx) => {
-    const completed = ctx.workspace.sprints.filter(
-      (s) => s.status === "completed" && Number.isFinite(s.pointsCompleted)
-    );
-    const series = completed.map((s) => s.pointsCompleted ?? 0);
-    if (series.length === 0) return { value: 0, confidence: "none" };
-    const fc = forecastBayesianHolt(series, 1, { priorWeight: 2 });
-    const point = fc.length > 0 ? Math.round(fc[0].yHat) : Math.round(mean(series));
+    const series = finishedPoints(ctx.workspace.sprints);
+    const next = nextValue(series);
+    if (!next) return { value: 0, confidence: "none" };
     return {
-      value: point,
+      value: Math.round(next.value),
       confidence: bayesianForecastConfidence(series),
-      source: `Bayesian forecast across ${series.length} completed sprints`,
+      source: `average of the last ${next.n} finished sprints`,
     };
   });
 

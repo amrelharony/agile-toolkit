@@ -194,16 +194,9 @@ export function MoodTrackerClient() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- values follows series
     [series]
   );
-  const rolling = useMemo(() => {
-    const out: number[] = [];
-    for (let i = 6; i < values.length; i++) {
-      const w = values.slice(i - 6, i + 1);
-      out.push(w.reduce((a, b) => a + b, 0) / w.length);
-    }
-    return out;
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- values follows series
-  }, [series]);
-  const mk = enoughData(rolling.length, "trend") ? mannKendall(rolling) : null;
+  // On the daily averages themselves. A 7-day average shares six days with the
+  // next one, so testing it finds a trend in 4 of 10 steady months instead of 1 in 20.
+  const mk = enoughData(values.length, "trend") ? mannKendall(values) : null;
   const dailyText = useMemo(() => dailyMoodText(series), [series]);
   const verdict = moodVerdict(summary, streak, { days: MOOD_WINDOW_DAYS, trend });
 
@@ -590,10 +583,7 @@ export function MoodTrackerClient() {
                 what="the team's average"
               />
             )}
-            <AdvancedAnalysis
-              className="mt-4"
-              summary="Advanced analysis: shifts and the weekly trend"
-            >
+            <AdvancedAnalysis className="mt-4" summary="Advanced analysis: shifts and the trend">
               {enoughData(values.length, "changePoint") ? (
                 shifts.length > 0 ? (
                   <ul className="space-y-1 text-sm text-text">
@@ -620,7 +610,7 @@ export function MoodTrackerClient() {
               )}
               {mk ? (
                 <p className="text-sm text-text">
-                  The 7-day average is{" "}
+                  The daily average is{" "}
                   {mk.significant
                     ? mk.trend === "up"
                       ? "rising"
@@ -630,11 +620,11 @@ export function MoodTrackerClient() {
                 </p>
               ) : (
                 <NotEnoughData
-                  have={rolling.length}
+                  have={values.length}
                   need="trend"
-                  unit={["week-long window", "week-long windows"]}
+                  unit={["day with check-ins", "days with check-ins"]}
                   action="Log"
-                  what="the weekly trend (Mann-Kendall)"
+                  what="the trend (Mann-Kendall)"
                 />
               )}
             </AdvancedAnalysis>

@@ -463,9 +463,7 @@ describe("statistics stay behind their minimum samples", () => {
     });
     const six = [...five, sprint(6, { pointsCompleted: 26 })];
     const t = trendTests(sprintTrends({ sprints: six, stories: [] }));
-    // It runs; Mann-Kendall only calls a trend from 10 points.
-    expect(t.sayDo).toMatchObject({ significant: false });
-    expect(t.sayDo?.s).toBeGreaterThan(0);
+    expect(t.sayDo).toMatchObject({ trend: "up", significant: true });
     // No sprint has a scope record: nothing to test.
     expect(t.churn).toBeNull();
   });

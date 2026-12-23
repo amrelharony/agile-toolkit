@@ -32,7 +32,8 @@ import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { fmt, plural } from "@/lib/charts/chart-text";
 import { todayIso } from "@/lib/sprints/series";
 import { formatDay } from "@/lib/sprints/release-forecast";
-import { createForecastCache } from "@/lib/sprints/throughput-forecast";
+import { RECORD_HISTORY_WEEKS } from "@/lib/sprints/forecast-record";
+import { createForecastCache, weeklyThroughput } from "@/lib/sprints/throughput-forecast";
 import { removeWithUndo } from "@/lib/utils/undoable";
 import type { ReleasePlannerNextStepPage } from "@/lib/tools/next-steps";
 import { cn } from "@/lib/utils";
@@ -86,6 +87,7 @@ import {
   type ReleaseFeature,
 } from "./throughput";
 import { CutLineCard, ItemsCard, ItemsResults, ModeSwitch, ThroughputCard } from "./items-mode";
+import { TrackRecordCard, recordMarkdown } from "./track-record";
 
 const NO_SPRINTS: Sprint[] = [];
 const NO_STORIES: Story[] = [];
@@ -408,9 +410,21 @@ export function ReleasePlannerClient() {
     log(RELEASE_PLANNER_ACTIONS.RELEASE_RESET, {});
   };
 
+  // Every complete week on file, to check past forecasts against: a board's
+  // whole history, not only the weeks this forecast reads.
+  const recordWindow = forecastSample.source === "typed" ? undefined : forecastSample.window;
+  const recordWeeks = useMemo(() => {
+    if (mode !== "items") return [];
+    if (forecastSample.source === "typed") return forecastSample.weeks;
+    return weeklyThroughput(finished[forecastSample.source], today, RECORD_HISTORY_WEEKS);
+  }, [mode, forecastSample, finished, today]);
+
   const markdown = useMemo(
-    () => (itemsPlan ? itemsMarkdown(itemsPlan) : toMarkdown(plan)),
-    [itemsPlan, plan]
+    () =>
+      itemsPlan
+        ? itemsMarkdown(itemsPlan) + recordMarkdown(recordWeeks, recordWindow)
+        : toMarkdown(plan),
+    [itemsPlan, plan, recordWeeks, recordWindow]
   );
   const csvData = useMemo(() => {
     if (itemsPlan) {
@@ -608,6 +622,9 @@ export function ReleasePlannerClient() {
         ) : itemsPlan ? (
           <>
             <ItemsResults plan={itemsPlan} plotRef={chartRef} />
+            {itemsPlan.forecast.enough && (
+              <TrackRecordCard history={recordWeeks} window={recordWindow} />
+            )}
             <CutLineCard
               plan={itemsPlan}
               features={config.features ?? []}

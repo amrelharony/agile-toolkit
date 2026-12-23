@@ -788,3 +788,44 @@ describe("the pure parts", () => {
     expect(isEmptyConfig({ ...EMPTY_CONFIG, features: [] })).toBe(true);
   });
 });
+
+describe("how past forecasts held up", () => {
+  const typeWeeks = (text: string) => {
+    renderPlanner();
+    itemsMode();
+    fireEvent.click(screen.getByRole("radio", { name: "Type them" }));
+    fireEvent.change(screen.getByLabelText("Items finished per week, oldest first"), {
+      target: { value: text },
+    });
+    fireEvent.blur(screen.getByLabelText("Items finished per week, oldest first"));
+  };
+
+  it("checks the forecast against the team's own weeks, and exports the check", async () => {
+    typeWeeks("9 8 10 7 9 8 6 7 5 6 4 5 4 3 4 3");
+    expect(await screen.findByTestId("record-verdict")).toHaveTextContent(
+      /at least the Commit \(P85\) count in 1 of 6 past forecasts.*too hopeful for this team/
+    );
+    const table = screen.getByRole("table", { name: "Items forecast and finished, oldest first" });
+    expect(within(table).getAllByRole("row")).toHaveLength(7);
+    expect(within(table).getByRole("rowheader", { name: "Week 15 to 16" })).toBeInTheDocument();
+    expect(screen.getByTestId("export-markdown").textContent).toMatch(
+      /## How past forecasts held up \(2 weeks ahead\)/
+    );
+    // Further ahead there are too few checks: it says how many weeks are missing.
+    fireEvent.click(
+      within(screen.getByRole("radiogroup", { name: "Weeks ahead" })).getByRole("radio", {
+        name: "4",
+      })
+    );
+    expect(
+      screen.getByText(
+        "Add 8 more weeks of throughput to see whether forecasts 4 weeks ahead hold up."
+      )
+    ).toBeInTheDocument();
+  });
+
+  it("stays away until there is a forecast to check", () => {
+    typeWeeks("5 4 6");
+    expect(screen.queryByText("How past forecasts held up")).not.toBeInTheDocument();
+  });
+});

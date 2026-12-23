@@ -291,10 +291,10 @@ describe("the repeat-work trend", () => {
     return { sprints, stories };
   };
 
-  it("waits for 10 periods with finished work, across every period, not the window", () => {
-    expect(FLOW_TREND_MIN).toBe(10);
-    const nine = manySprints(9, () => true);
-    expect(failureTrend(mixByPeriod({ board: "sprint", ...nine, cards: [] }), "sprint")).toBeNull();
+  it("waits for 6 periods with finished work, across every period, not the window", () => {
+    expect(FLOW_TREND_MIN).toBe(6);
+    const five = manySprints(5, () => true);
+    expect(failureTrend(mixByPeriod({ board: "sprint", ...five, cards: [] }), "sprint")).toBeNull();
     const twelve = manySprints(12, () => true);
     const all = mixByPeriod({ board: "sprint", ...twelve, cards: [] });
     const trend = failureTrend(all, "sprint");

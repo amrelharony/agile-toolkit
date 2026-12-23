@@ -1,7 +1,7 @@
 import type { PromptDefinition } from "./types";
 import { buildPreamble, formatTable } from "./prompt-utils";
 import { NOT_MEASURED, type DoraMetric } from "@/lib/dora/bands";
-import { measuredValue } from "@/lib/dora/samples";
+import { measuredValue, reworkRateOf, reworkText } from "@/lib/dora/samples";
 
 interface DoraSampleData {
   quarter: string;
@@ -10,6 +10,7 @@ interface DoraSampleData {
   leadTimeHours: number | null;
   changeFailRate: number | null;
   mttrHours: number | null;
+  reworkRate?: number | null;
   description?: string;
 }
 
@@ -30,7 +31,7 @@ export function generateDoraPrompts(data: { samples: DoraSampleData[] }): Prompt
   if (data.samples.length === 0) return [];
   const latest = data.samples[data.samples.length - 1];
   const sampleTable = formatTable(
-    ["Quarter", "Deploy/wk", "Lead (h)", "CFR", "MTTR (h)", "Description"],
+    ["Quarter", "Deploy/wk", "Lead (h)", "CFR", "MTTR (h)", "Rework", "Description"],
     data.samples
       .slice(-12)
       .map((s) => [
@@ -39,6 +40,7 @@ export function generateDoraPrompts(data: { samples: DoraSampleData[] }): Prompt
         metricText(s, "leadTimeHours", (v) => v.toFixed(1)),
         metricText(s, "changeFailRate", (v) => `${(v * 100).toFixed(1)}%`),
         metricText(s, "mttrHours", (v) => v.toFixed(1)),
+        reworkText(reworkRateOf(s)),
         (s.description ?? "—").slice(0, 80),
       ])
   );

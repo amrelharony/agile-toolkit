@@ -10,6 +10,7 @@
  * UI state on top of it.
  */
 
+import type { LineEnd } from "./lib/line-ends";
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { reportStorageWriteFailure, reportStorageWriteSuccess } from "@/lib/stores/storage-health";
@@ -107,20 +108,30 @@ export interface DragState {
   /** When the drag starts (past the press's slop) and its undo step. */
   step?: GestureStep;
   /** What the press does if it ends as a tap, without ever dragging (the
-   * touch model): edit the object tapped again, or drop objects from the
-   * selection in Select more. `at`: where a tap that edits a table landed
+   * touch model): edit the object tapped again, drop objects from the
+   * selection in Select more, or pick `only` one of several. `at`: where a tap that edits a table landed
    * (world coords), so the cell under it opens (editPoint). */
-  tap?: { edit?: string; at?: Vec2; remove?: string[] };
+  tap?: { edit?: string; at?: Vec2; remove?: string[]; only?: string[] };
   /**
    * The z a dragged object takes as the drag starts moving, when it
    * changes: a frame goes under what it carries (lib/frame-membership),
    * so all of it shows over the frame wherever it lands.
    */
   zAtStart?: Record<string, number>;
+  /**
+   * An Alt-drag, of copies (lib/drag-copies): "asked" until its first move
+   * makes them, then "made", when `initialRects` is the copies'.
+   */
+  copies?: "asked" | "made";
 }
 
 export interface ResizeState {
   handle: ResizeHandle;
+  /** The end of a line or an arrow pulled by itself, not its box (lib/line-ends). */
+  lineEnd?: LineEnd;
+  /** A connector's middle pulled aside, not a box: the way it goes, and its
+   * bend as pressed (lib/connector-bend). */
+  bend?: { axis: Vec2; from: number };
   startWorld: Vec2;
   /** Initial rect of the primary resizing object — kept for backwards
    * compatibility with single-object resize math. For multi-object
@@ -173,7 +184,14 @@ interface CanvasUiState {
   tool: CanvasTool;
   selection: string[];
   showGrid: boolean;
-  showMiniMap: boolean;
+  /**
+   * The mini-map, off until it's turned on (View menu). Not the old
+   * `showMiniMap`, which was on by default and so is saved as true in every
+   * browser and synced board view.
+   */
+  miniMapOn: boolean;
+  /** The board on light paper instead of dark, for this person alone (hooks/use-board-paper). */
+  lightBoard: boolean;
   showAIPanel: boolean;
   /**
    * The style each creating tool gives what it makes, the last picked
@@ -272,7 +290,8 @@ interface CanvasUiState {
   setPenColor: (color: string) => void;
   setPenWidth: (width: number) => void;
   setShowGrid: (v: boolean) => void;
-  setShowMiniMap: (v: boolean) => void;
+  setMiniMapOn: (v: boolean) => void;
+  setLightBoard: (v: boolean) => void;
   setShowAIPanel: (v: boolean) => void;
   // Interaction state mutators
   setDrag: (d: DragState | null) => void;
@@ -306,7 +325,8 @@ export const useCanvasStore = create<CanvasUiState>()(
       tool: "select",
       selection: [],
       showGrid: true,
-      showMiniMap: true,
+      miniMapOn: false,
+      lightBoard: false,
       showAIPanel: false,
       toolStyles: DEFAULT_TOOL_STYLES,
       stickyColor: DEFAULT_TOOL_STYLES.sticky.color,
@@ -357,7 +377,8 @@ export const useCanvasStore = create<CanvasUiState>()(
       setPenColor: (c) => get().rememberStyle("pen", { color: c }),
       setPenWidth: (w) => get().rememberStyle("pen", { width: w }),
       setShowGrid: (v) => set({ showGrid: v }),
-      setShowMiniMap: (v) => set({ showMiniMap: v }),
+      setMiniMapOn: (v) => set({ miniMapOn: v }),
+      setLightBoard: (v) => set({ lightBoard: v }),
       setShowAIPanel: (v) => set({ showAIPanel: v }),
       setDrag: (d) => set({ drag: d }),
       setResize: (r) => set({ resize: r }),
@@ -457,7 +478,8 @@ export const useCanvasStore = create<CanvasUiState>()(
         camera: s.camera,
         tool: lastingTool(s.tool),
         showGrid: s.showGrid,
-        showMiniMap: s.showMiniMap,
+        miniMapOn: s.miniMapOn,
+        lightBoard: s.lightBoard,
         showAIPanel: s.showAIPanel,
         toolStyles: selectToolStyles(s),
         stickyColor: s.stickyColor,
@@ -537,7 +559,8 @@ export function applyCanvasSnapshot(next: unknown): void {
     camera: v.camera ?? s.camera,
     tool: isCompactBoardViewport() || !v.tool || isSweepTool(v.tool) ? s.tool : v.tool,
     showGrid: v.showGrid ?? s.showGrid,
-    showMiniMap: v.showMiniMap ?? s.showMiniMap,
+    miniMapOn: v.miniMapOn ?? s.miniMapOn,
+    lightBoard: v.lightBoard ?? s.lightBoard,
     showAIPanel: v.showAIPanel ?? s.showAIPanel,
     snapToGrid: v.snapToGrid ?? s.snapToGrid,
     snapToObjects: v.snapToObjects ?? s.snapToObjects,
@@ -566,7 +589,8 @@ export function canvasSnapshot() {
     camera: s.camera,
     tool: isSweepTool(s.tool) ? syncedTool : s.tool,
     showGrid: s.showGrid,
-    showMiniMap: s.showMiniMap,
+    miniMapOn: s.miniMapOn,
+    lightBoard: s.lightBoard,
     showAIPanel: s.showAIPanel,
     // Both shapes: an older client on another device reads only the
     // single fields (and has no Pen settings, which it leaves alone).
@@ -592,7 +616,8 @@ export function canvasPrefsChanged(curr: CanvasUiState, prev: CanvasUiState): bo
     curr.camera !== prev.camera ||
     (curr.tool !== prev.tool && !isSweepTool(curr.tool)) ||
     curr.showGrid !== prev.showGrid ||
-    curr.showMiniMap !== prev.showMiniMap ||
+    curr.miniMapOn !== prev.miniMapOn ||
+    curr.lightBoard !== prev.lightBoard ||
     curr.showAIPanel !== prev.showAIPanel ||
     curr.toolStyles !== prev.toolStyles ||
     curr.stickyColor !== prev.stickyColor ||

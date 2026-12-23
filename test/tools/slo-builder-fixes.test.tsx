@@ -30,6 +30,17 @@ vi.stubGlobal(
   }
 );
 
+const toasts = vi.hoisted(() => ({ last: null as null | { action?: { onClick: () => void } } }));
+vi.mock("@/lib/utils/toast", () => {
+  const toast = (_: string, options: { action?: { onClick: () => void } }) => {
+    toasts.last = options;
+    return "t";
+  };
+  return { toast: Object.assign(toast, { dismiss: () => {} }) };
+});
+/** Press Undo on the latest toast. */
+const undo = () => toasts.last?.action?.onClick();
+
 import { SloBuilderClient } from "@/app/(tools)/slo-builder/slo-builder-client";
 import { bootstrapPredictions } from "@/lib/predictions/bootstrap";
 import { lookupPredictor } from "@/lib/predictions/registry";
@@ -264,5 +275,79 @@ describe("SLO builder snapshot of a zero error budget", () => {
     render(<SloBuilderClient />);
     expect(screen.getByText("Healthy")).toBeInTheDocument();
     expect(screen.queryByText(/Error budget alert:/)).toBeNull();
+  });
+});
+
+describe("SLO builder burn log and outlook", () => {
+  const seed = (burns: { id: string; date: string; errorMinutes: number }[]) =>
+    useWorkspaceStore.setState({
+      sloBuilders: [
+        {
+          id: "sloBuilder:current",
+          slos: [
+            { id: "a", name: "checkout", sliDescription: "2xx", target: 0.999, windowDays: 30 },
+            { id: "b", name: "search", sliDescription: "2xx", target: 0.99, windowDays: 30 },
+          ],
+          burns: burns.map((b) => ({ ...b, sloId: "a" })),
+        },
+      ],
+    });
+  const daysAgo = (n: number) => {
+    const d = new Date();
+    d.setDate(d.getDate() - n);
+    return todayLocalISO(d);
+  };
+
+  it("REGRESSION: logged incidents aren't projected as one every day", () => {
+    seed([20, 14, 8, 2].map((n) => ({ id: `b${n}`, date: daysAgo(n), errorMinutes: 4 })));
+    render(<SloBuilderClient />);
+    expect(screen.getByText("At the pace of the last 7 days, the budget lasts.")).toBeVisible();
+    expect(screen.queryByText(/Projected end-of-window/)).toBeNull();
+  });
+
+  it("logs only the failing share of a partial outage, and says so first", () => {
+    seed([]);
+    render(<SloBuilderClient />);
+    typeNumber("Error minutes", "30");
+    typeNumber("Share failing (%)", "20");
+    expect(screen.getByText("Counts as 6.0 min of the budget.")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Log burn" }));
+    expect(doc().burns.map((b) => b.errorMinutes)).toEqual([6]);
+    // Back to a full outage, so the next entry can't inherit the share.
+    expect(screen.getByLabelText("Share failing (%)")).toHaveValue("100");
+  });
+
+  it("refuses a share of nothing or more than everything", () => {
+    seed([]);
+    render(<SloBuilderClient />);
+    typeNumber("Error minutes", "30");
+    for (const share of ["0", "101", ""]) {
+      typeNumber("Share failing (%)", share);
+      fireEvent.click(screen.getByRole("button", { name: "Log burn" }));
+      expect(screen.getByRole("alert")).toHaveTextContent("Share failing must be a percentage");
+    }
+    expect(doc().burns).toEqual([]);
+  });
+
+  it("deletes a wrong burn, and Undo brings it back", () => {
+    seed([{ id: "x", date: daysAgo(1), errorMinutes: 40 }]);
+    render(<SloBuilderClient />);
+    fireEvent.click(screen.getByRole("button", { name: /^Delete 40\.0 min on .* from checkout$/ }));
+    expect(doc().burns).toEqual([]);
+    act(() => undo());
+    expect(doc().burns.map((b) => b.id)).toEqual(["x"]);
+  });
+
+  it("Undo of a deleted SLO restores its burns and place, and keeps what was added since", () => {
+    seed([{ id: "x", date: daysAgo(1), errorMinutes: 4 }]);
+    render(<SloBuilderClient />);
+    fireEvent.click(screen.getByRole("button", { name: "Remove checkout" }));
+    expect(doc().burns).toEqual([]);
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "login" } });
+    fireEvent.change(screen.getByLabelText("SLI description"), { target: { value: "2xx" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add SLO" }));
+    act(() => undo());
+    expect(doc().slos.map((s) => s.name)).toEqual(["checkout", "search", "login"]);
+    expect(doc().burns.map((b) => b.id)).toEqual(["x"]);
   });
 });

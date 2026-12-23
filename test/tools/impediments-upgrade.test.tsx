@@ -637,11 +637,15 @@ describe("advanced analysis", () => {
     const a = analyseImpediments(weeks(5), [1, 2, 3, 4]);
     expect(a).toEqual({ weeks: 5, trend: null, shifts: null, resolvedCount: 4, median: null });
     const b = analyseImpediments(weeks(8), [1, 2, 3, 4, 5]);
-    // Mann-Kendall never calls a trend below 10 points, so it waits for 10 weeks.
-    expect(b.trend).toBeNull();
+    expect(b.trend).toMatch(/^More impediments are being raised.*Mann-Kendall/);
     expect(b.shifts).toMatch(/\(CUSUM\)\.$/);
     expect(b.median).toMatch(/^Median time to resolve: 3 days/);
-    expect(analyseImpediments(weeks(10), []).trend).toMatch(/Mann-Kendall/);
+    expect(
+      analyseImpediments(
+        weeks(6, (w) => w % 2),
+        []
+      ).trend
+    ).toMatch(/^No clear trend/);
   });
 
   it("words the trend, the shifts and the median", () => {

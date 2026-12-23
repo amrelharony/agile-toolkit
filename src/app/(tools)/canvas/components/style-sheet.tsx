@@ -5,7 +5,7 @@ import type { CanvasObjectActions } from "../hooks/use-canvas-shortcuts";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { useStylePatch } from "../hooks/use-style-patch";
 import { CanvasSheet } from "./canvas-sheet";
-import { PropertySections, type PatchStyles } from "./property-sections";
+import { PropertySections, type CardEdit, type PatchStyles } from "./property-sections";
 
 /**
  * A compact board's Style peek, opened from the selection bar's Style: the
@@ -26,6 +26,7 @@ export function StyleSheet({
   onPatch,
   onOpenCardDetail,
   onAddKanbanCard,
+  cardEdit,
   lockedIds,
   liveIds,
   actions,
@@ -36,6 +37,8 @@ export function StyleSheet({
   onOpenCardDetail?: (cardId: string) => void;
   /** A plain kanban column's "+ Add card". */
   onAddKanbanCard?: (kanbanId: string, col: number) => void;
+  /** Cards' assignee, due date, points and column (lib/card-edit). */
+  cardEdit?: CardEdit;
   /** The selected objects that are locked (their style is left as it is). */
   lockedIds?: ReadonlySet<string>;
   /** The selected objects a live board lays out, whose lock is the board's. */
@@ -68,6 +71,7 @@ export function StyleSheet({
         onPatch={patchAndRemember}
         onOpenCardDetail={onOpenCardDetail}
         onAddKanbanCard={onAddKanbanCard}
+        cardEdit={cardEdit}
         layout="sheet"
         lockedIds={lockedIds}
         liveIds={liveIds}

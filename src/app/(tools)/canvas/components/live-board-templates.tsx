@@ -13,8 +13,8 @@ import { isExampleSprintId } from "@/lib/sprints/example";
 import { pickDefaultSprint, useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Sprint, WhiteboardObject } from "@/lib/stores/workspace-types";
-import { undoable } from "@/lib/utils/undoable";
 import { isClosedSprint } from "../../kanban/sprint-view";
+import { boardUndoable } from "../lib/board-undoable";
 import { pushBoardSnapshot, takeBackBoardStep } from "../use-undo-stack";
 import {
   liveChildrenOf,
@@ -126,7 +126,7 @@ export function LiveBoardTemplates({
     // The canvas's Cmd+Z takes the new board away too (and only it), and
     // the toast's Undo is that same step.
     const token = pushBoardSnapshot(boardId);
-    undoable({
+    boardUndoable({
       label:
         kind === "sprint-board" && sprint
           ? `Added the ${sprint.name} board`

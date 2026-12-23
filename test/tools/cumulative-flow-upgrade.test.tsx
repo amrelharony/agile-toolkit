@@ -437,13 +437,22 @@ describe("throughput and Little's Law", () => {
     expect(m.measured?.average).toBeCloseTo(8 / 3);
   });
 
-  it("gates the control chart at MIN_SAMPLE.changePoint and the trend at MIN_SAMPLE.trend", () => {
-    const series = (n: number) =>
-      Array.from({ length: n }, (_, i) => ({ date: day(n - i), value: 4 + (i % 2) }));
+  it("gates the control chart and the trend by weekly counts", () => {
+    const series = (weeks: number) =>
+      Array.from({ length: weeks }, (_, i) => ({ date: day(7 * (weeks - i)), value: 4 + (i % 2) }));
     expect(analyseWip(series(7)).limits).toBeNull();
     expect(analyseWip(series(5)).trend).toBeNull();
     expect(analyseWip(series(6)).trend).not.toBeNull();
     expect(analyseWip(series(8)).limits).not.toBeNull();
+  });
+
+  it("reads one count a week from a daily series, the last one included", () => {
+    const daily = Array.from({ length: 30 }, (_, i) => ({ date: day(30 - i), value: i }));
+    const a = analyseWip(daily);
+    expect(a.readings.map((r) => r.value)).toEqual([1, 8, 15, 22, 29]);
+    // Thirty daily counts are five weeks of evidence: too few for a trend.
+    expect(a.trend).toBeNull();
+    expect(a.signals).toEqual([]);
   });
 });
 
@@ -850,16 +859,20 @@ describe("Cumulative Flow page", () => {
     expect(autoSource({ sprint: false, flow: false, typed: false })).toBeNull();
   });
 
-  it("keeps the control chart and trend behind Advanced analysis until there are enough days", () => {
+  it("keeps the control chart and trend behind Advanced analysis until there are enough weeks", () => {
     useWorkspaceStore.setState({ sprints: [SPRINT], stories: [story("a", [["in_progress", 4]])] });
     renderPage();
     const advanced = screen
       .getByText(/Advanced analysis: WIP control chart and trend/)
       .closest("details")!;
     expect(advanced).not.toHaveAttribute("open");
-    // 6 days of the sprint: the trend test runs from 6, the control chart from 8.
-    expect(within(advanced).getByText(/2 more days to see WIP control limits/)).toBeInTheDocument();
-    expect(within(advanced).getByText(/No clear trend in WIP|WIP is trending/)).toBeInTheDocument();
+    // 6 days of the sprint are one weekly count: the trend runs from 6 of them, the chart from 8.
+    expect(
+      within(advanced).getByText(/7 more weekly counts to see WIP control limits/)
+    ).toBeInTheDocument();
+    expect(
+      within(advanced).getByText(/5 more weekly counts to see whether WIP is trending/)
+    ).toBeInTheDocument();
   });
 
   it("exports the source, the numbers and the days as Markdown", () => {

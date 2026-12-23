@@ -52,6 +52,8 @@ import { OwnerPresenceProvider } from "./owner-presence-provider";
 import { CloudSyncProvider } from "@/lib/sync/sync-provider";
 import { HistorySyncProvider } from "@/lib/history/sync-provider";
 import { TimeTravelShortcuts } from "@/components/history/time-travel-shortcuts";
+import { closeAmrSheet } from "@/lib/layout/amr-sheet";
+import { OPEN_SITE_MENU_EVENT, OPEN_SITE_SEARCH_EVENT } from "@/lib/layout/site-menu";
 import { ErrorBoundary } from "./error-boundary";
 import { AmrBoundary } from "./amr-boundary";
 import { Suspense } from "react";
@@ -134,6 +136,21 @@ function FullAppShell({ children }: { children: React.ReactNode }) {
   const setTrophyOpen = useActivityUiStore((s) => s.setTrophyOpen);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const pathname = usePathname();
+
+  // A page with the header's place to itself opens these from its own bar.
+  useEffect(() => {
+    const menu = () => {
+      closeAmrSheet();
+      setSidebarOpen(true);
+    };
+    const search = () => setSearchOpen(true);
+    document.addEventListener(OPEN_SITE_MENU_EVENT, menu);
+    document.addEventListener(OPEN_SITE_SEARCH_EVENT, search);
+    return () => {
+      document.removeEventListener(OPEN_SITE_MENU_EVENT, menu);
+      document.removeEventListener(OPEN_SITE_SEARCH_EVENT, search);
+    };
+  }, []);
 
   // An Undo toast belongs to the page that raised it (lib/utils/undoable).
   useEffect(() => {

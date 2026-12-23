@@ -99,6 +99,16 @@ export function inflate(r: Rect, dx: number, dy: number = dx): Rect {
   return { x: r.x - dx, y: r.y - dy, w: r.w + dx * 2, h: r.h + dy * 2 };
 }
 
+/** `p` turned `deg` degrees (clockwise on screen, as CSS turns) about `c`. */
+export function rotatePoint(p: Vec2, c: Vec2, deg: number): Vec2 {
+  const rad = (deg * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const dx = p.x - c.x;
+  const dy = p.y - c.y;
+  return { x: c.x + dx * cos - dy * sin, y: c.y + dx * sin + dy * cos };
+}
+
 /** Tight AABB of a rect rotated `deg` degrees around its center. */
 export function rotateRect(r: Rect, deg: number): Rect {
   if (deg % 360 === 0) return r;

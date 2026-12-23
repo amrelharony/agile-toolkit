@@ -350,7 +350,7 @@ export function DoraScorecardClient() {
       <ToolPageWrapper
         toolId={TOOL_ID}
         title="DORA Scorecard"
-        description="The four DORA metrics quarter by quarter, banded by the 2023 State of DevOps Report."
+        description="The DORA metrics quarter by quarter, with the four classic ones banded by the 2023 State of DevOps Report."
         category="Engineering Excellence"
       >
         <p
@@ -367,7 +367,7 @@ export function DoraScorecardClient() {
     <ToolPageWrapper
       toolId={TOOL_ID}
       title="DORA Scorecard"
-      description="The four DORA metrics quarter by quarter, typed or filled from your releases, boards and incidents, banded by the 2023 State of DevOps Report."
+      description="The DORA metrics quarter by quarter, typed or filled from your releases, boards and incidents, with the four classic ones banded by the 2023 State of DevOps Report."
       category="Engineering Excellence"
       nextStep={{ preview: preview || storedExamples }}
     >
@@ -396,12 +396,14 @@ export function DoraScorecardClient() {
               "Lead time (h)",
               "Change failure rate (%)",
               "Time to restore (h)",
+              "Deployment rework rate (%)",
               "Source",
               "Description",
             ],
             rows: sorted.map((s) => [
               s.quarter,
               ...DORA_METRICS.map((m) => csvCell(s, m)),
+              s.reworkRate == null ? "" : Math.round(s.reworkRate * 100 * 100) / 100,
               s.source ?? "manual",
               s.description ?? "",
             ]),

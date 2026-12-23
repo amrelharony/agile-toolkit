@@ -44,4 +44,21 @@ describe("tool.devex_survey.record_response + list_state", () => {
     expect(r.averages.feedbackLoops).toBe(3); // (2+4)/2
     expect(r.averages.cognitiveLoad).toBe(2); // (3+1)/2
   });
+
+  it("reports the latest round and what changed since the one before", async () => {
+    const add = (date: string, flowState: number) =>
+      registry
+        .get("tool.devex_survey.record_response")!
+        .handler({ date, flowState, feedbackLoops: 3, cognitiveLoad: 3 }, ctx());
+    for (const v of [1, 2, 2, 1, 2]) await add("2026-06-01", v);
+    for (const v of [4, 4, 5, 4, 3]) await add("2026-09-01", v);
+    const r = await registry.get("tool.devex_survey.list_state")!.handler({}, ctx());
+    expect(r).toMatchObject({
+      averages: { flowState: 2.8 },
+      rounds: 2,
+      latestRound: { from: "2026-09-01", answers: 5, averages: { flowState: 4 } },
+      previousRound: { averages: { flowState: 1.6 } },
+      changes: { flowState: { reading: "better" }, cognitiveLoad: { by: 0, reading: "unclear" } },
+    });
+  });
 });

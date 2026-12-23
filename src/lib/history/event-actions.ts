@@ -573,6 +573,7 @@ export const SLO_ACTIONS = {
   SLO_REMOVED: "slo_removed",
   SLO_UPDATED: "slo_updated",
   BURN_LOGGED: "burn_logged",
+  BURN_REMOVED: "burn_removed",
   SLO_RESET: "slo_reset", // milestone
 } as const;
 

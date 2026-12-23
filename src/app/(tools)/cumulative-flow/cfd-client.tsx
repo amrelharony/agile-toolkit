@@ -68,6 +68,8 @@ const SOURCES: { id: CfdSource; label: string }[] = [
 
 const DAYS = ["day", "days"] as const;
 const SNAPSHOTS = ["snapshot", "snapshots"] as const;
+/** The advanced statistics read one count a week (analyseWip). */
+const WEEKLY = ["weekly count", "weekly counts"] as const;
 
 /** The values of every `data-<name>` on the page, in page order, each once. */
 function dataValues(name: string): string[] {
@@ -605,18 +607,18 @@ export function CFDClient() {
                     <>
                       {analysis.limits ? (
                         <WipControlChart
-                          wipSeries={metrics.wipSeries}
+                          wipSeries={analysis.readings}
                           wipLimits={analysis.limits}
                           wipLimit={limit}
                           cusumAnnotations={analysis.shifts}
                           signals={analysis.signals}
-                          unit={unit}
+                          unit={WEEKLY}
                         />
                       ) : (
                         <NotEnoughData
-                          have={metrics.wipSeries.length}
+                          have={analysis.readings.length}
                           need="changePoint"
-                          unit={unit}
+                          unit={WEEKLY}
                           action={view.source === "typed" ? "Log" : "Wait"}
                           what="WIP control limits and change points"
                         />
@@ -625,9 +627,9 @@ export function CFDClient() {
                         <p className="text-sm text-text">{trendSentence(analysis.trend)}</p>
                       ) : (
                         <NotEnoughData
-                          have={metrics.wipSeries.length}
+                          have={analysis.readings.length}
                           need="trend"
-                          unit={unit}
+                          unit={WEEKLY}
                           action={view.source === "typed" ? "Log" : "Wait"}
                           what="whether WIP is trending"
                         />

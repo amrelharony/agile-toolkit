@@ -156,6 +156,24 @@ export function SampleFields({
           )}
           placeholder="e.g. 3"
         />
+        <Field
+          label="Deployment rework rate (%, optional)"
+          hint="Unplanned deployments made to fix an incident in production, as a share of all."
+          error={form.errors.reworkRatePct}
+        >
+          {(props) => (
+            <Input
+              {...props}
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              value={form.draft.reworkRatePct}
+              onChange={(e) => form.update({ reworkRatePct: e.target.value })}
+              placeholder="e.g. 8"
+              className="font-data"
+            />
+          )}
+        </Field>
       </div>
       <Field label="What changed this quarter (optional)" error={form.errors.description}>
         {(props) => (

@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { registry } from "@/lib/actions/registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { KANBAN_BOARD_ID, type Story } from "@/lib/stores/workspace-types";
+import type { ForecastRecord } from "@/lib/sprints/forecast-record";
 import { throughputForecast } from "@/lib/sprints/throughput-forecast";
 import "@/lib/actions/tools/release-planner";
 
@@ -135,6 +136,15 @@ describe("tool.release_planner.throughput_forecast", () => {
       false
     );
     expect(action.paramsSchema.safeParse({ weeks: 10 }).success).toBe(false);
+  });
+
+  it("returns how past forecasts held up, from the same weeks as the page", async () => {
+    const r = (await run({
+      weeklyThroughput: [9, 8, 10, 7, 9, 8, 6, 7, 5, 6, 4, 5, 4, 3, 4, 3],
+      items: 40,
+    })) as Result & { trackRecord: ForecastRecord };
+    expect(r.trackRecord).toMatchObject({ ahead: 2, met85: 1, verdict: "too-hopeful" });
+    expect(r.trackRecord.checks).toHaveLength(6);
   });
 });
 

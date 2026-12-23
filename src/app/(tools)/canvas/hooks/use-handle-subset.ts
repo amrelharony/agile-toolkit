@@ -63,8 +63,8 @@ export function useHandleSubset({
   /**
    * The knob may go under the selection when the chrome over the board
    * would cover it (lib/handle-subset knobGoesUnder). Only where no
-   * property or align bar stands by the selection, as on a compact
-   * board's editor: those bars keep clear of the knob over it alone.
+   * property bar stands by the selection, as on a compact board's
+   * editor: that bar keeps clear of the knob over it alone.
    */
   knobMayGoUnder: boolean;
   /**
@@ -90,7 +90,7 @@ export function useHandleSubset({
   const [safe, setSafe] = useState<Rect | null>(null);
   useIsomorphicLayoutEffect(() => {
     if (!reads) return;
-    const read = () => setSafe(readBoardSafeRect(viewportRef.current, { w, h }, true));
+    const read = () => setSafe(readBoardSafeRect(viewportRef.current, { w, h }));
     read();
     return afterBoardChromeSettles(read);
   }, [reads, w, h, sheet, selectionKey, viewportRef]);

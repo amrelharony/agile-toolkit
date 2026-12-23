@@ -25,16 +25,7 @@ vi.mock("@/lib/utils/toast", () => ({
 vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
 
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
-import {
-  anchorScreenY,
-  clampBarCenterX,
-  propertyBarSpan,
-} from "@/app/(tools)/canvas/components/property-panel";
-import {
-  ALIGN_BAR_H,
-  AlignToolbar,
-  alignBarTop,
-} from "@/app/(tools)/canvas/components/align-toolbar";
+import { anchorScreenY, clampBarCenterX } from "@/app/(tools)/canvas/components/property-panel";
 import { ChatComposer } from "@/app/(tools)/canvas/components/chat-composer";
 import {
   BOARD_CHROME_ATTR,
@@ -115,109 +106,7 @@ describe("anchorScreenY and clampBarCenterX with the chrome's reach", () => {
   });
 });
 
-/** The bands two bars at these tops take overlap. */
-function bandsMeet(a: { top: number; bottom: number }, b: { top: number; bottom: number }) {
-  return a.top < b.bottom && b.top < a.bottom;
-}
-
-describe("the align bar beside the property bar", () => {
-  const camera = { x: 0, y: 0, zoom: 1 };
-
-  it("goes under the property bar when that one has to go below the selection", () => {
-    // Two stickies 80-280 px down, under a toolbar ending at 52: no room
-    // above for the property bar (24 < 60), so it goes below, at 288.
-    const two = { x: 300, y: 80, w: 300, h: 200 };
-    const property = propertyBarSpan(two, camera, 600, false, 52);
-    expect(property).toEqual({ top: 288, bottom: 322 });
-    const top = alignBarTop(two, camera, 600, 52, property);
-    expect(top).toBe(330);
-    expect(bandsMeet(property, { top, bottom: top + ALIGN_BAR_H })).toBe(false);
-  });
-
-  it("takes the slot under the chrome when there's no room under the property bar", () => {
-    // 70-520 px down: the property bar fits below (528), the align bar under it doesn't.
-    const tall = { x: 300, y: 70, w: 300, h: 450 };
-    const property = propertyBarSpan(tall, camera, 600, false, 52);
-    expect(property.top).toBe(528);
-    const top = alignBarTop(tall, camera, 600, 52, property);
-    expect(top).toBe(60);
-    expect(bandsMeet(property, { top, bottom: top + ALIGN_BAR_H })).toBe(false);
-  });
-
-  it("goes under the property bar in its last-resort slot", () => {
-    // The selection's bottom is under the chrome: the property bar can go
-    // neither above nor below it, and sits just under the chrome.
-    const high = { x: 300, y: -200, w: 300, h: 220 };
-    const property = propertyBarSpan(high, camera, 600, false, 52);
-    expect(property.top).toBe(60);
-    const top = alignBarTop(high, camera, 600, 52, property);
-    expect(top).toBe(property.bottom + 8);
-  });
-
-  it("stays 12 px under the selection while the property bar is above it, or hidden", () => {
-    const two = { x: 300, y: 200, w: 300, h: 100 };
-    const property = propertyBarSpan(two, camera, 600, false, 52);
-    expect(property.top).toBe(130);
-    expect(alignBarTop(two, camera, 600, 52, property)).toBe(312);
-    // Touch: the bar is taller and sits higher; the align bar doesn't move.
-    expect(alignBarTop(two, camera, 600, 52, propertyBarSpan(two, camera, 600, true, 52))).toBe(
-      312
-    );
-    // Editing: no property bar.
-    expect(alignBarTop({ ...two, y: 80 }, camera, 600, 52, null)).toBe(192);
-  });
-});
-
-describe("the align bar and the cursor chat beside the tool rail and the toolbar", () => {
-  const camera = { x: 0, y: 0, zoom: 1 };
-  let width: ReturnType<typeof vi.spyOn>;
-  beforeEach(() => {
-    // The align bar is about 250 px wide.
-    width = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (
-      this: HTMLElement
-    ) {
-      return this.getAttribute("aria-label") === "Align and distribute" ? 250 : 0;
-    });
-  });
-  afterEach(() => width.mockRestore());
-
-  it("keeps the align bar right of the rail and inside the board", () => {
-    // Centred 130 px from the board's left: its first buttons would sit
-    // under a rail reaching 56 px in.
-    const near = { x: 30, y: 200, w: 200, h: 100 };
-    const props = {
-      selectionBbox: near,
-      camera,
-      canDistribute: true,
-      onAlign: () => {},
-      onDistribute: () => {},
-      viewportHeight: 600,
-      viewportWidth: 800,
-    };
-    const { rerender } = render(<AlignToolbar {...props} chromeInsets={{ top: 54, left: 56 }} />);
-    const bar = screen.getByRole("toolbar", { name: "Align and distribute" });
-    // 56 + 8 + 125.
-    expect(bar.style.left).toBe("189px");
-    rerender(
-      <AlignToolbar
-        {...props}
-        selectionBbox={{ ...near, x: 680 }}
-        chromeInsets={{ top: 54, left: 56 }}
-      />
-    );
-    // 800 - 8 - 125.
-    expect(bar.style.left).toBe("667px");
-    // Clear of the rail already: centred on the selection.
-    rerender(
-      <AlignToolbar
-        {...props}
-        selectionBbox={{ ...near, x: 300 }}
-        chromeInsets={{ top: 54, left: 56 }}
-      />
-    );
-    expect(bar.style.left).toBe("400px");
-  });
-
+describe("the cursor chat beside the tool rail and the toolbar", () => {
   it("opens the cursor-chat field below the toolbar and right of the rail", () => {
     const { rerender } = render(
       <ChatComposer
@@ -335,13 +224,12 @@ describe("measureChromeInsets", () => {
     expect(BOARD_CHROME_ATTR).toBe("data-board-chrome");
     const src = (file: string) =>
       readFileSync(join(process.cwd(), "src/app/(tools)/canvas", file), "utf8");
-    expect(src("components/toolbar-top.tsx")).toContain('data-board-chrome="top"');
+    expect(src("components/board-bar.tsx")).toContain('data-board-chrome="top"');
+    expect(src("components/session-bar.tsx")).toContain('data-board-chrome="top"');
     expect(src("components/tag-filter-row.tsx")).toContain('data-board-chrome="top"');
     expect(src("components/toolbar-left.tsx")).toContain('data-board-chrome="left"');
-    // The read-only badge on /canvas (the mic sits in the bars now).
-    expect(src("canvas-client.tsx").match(/data-board-chrome="top"/g)).toHaveLength(1);
-    // A compact board's top bar, and its bottom row (the zoom controls and
-    // the status slot), which only the safe rect counts.
+    // A compact board's top bar; and the bottom bars and the status slot,
+    // which only the safe rect counts.
     expect(src("components/board-top-bar.tsx")).toContain('data-board-chrome="top"');
     expect(src("components/zoom-controls.tsx")).toContain('data-board-chrome="bottom"');
     expect(src("components/board-status-slot.tsx")).toContain('data-board-chrome="bottom"');
@@ -393,44 +281,6 @@ describe("the property bar on the board, under the stage's toolbar", () => {
     const bar = screen.getByRole("toolbar", { name: "Object properties" });
     expect(parseFloat(bar.style.top)).toBeGreaterThanOrEqual(54);
     expect(bar.style.top).toBe("62px");
-  });
-
-  it("stacks the align bar under the property bar when both go below a selection", () => {
-    // Two stickies 80-280 px down; the toolbar ends at 54.
-    useWorkspaceStore.setState({
-      whiteboardObjects: [
-        stickyFixture({ id: "s1", boardId: BOARD, x: 100, y: 80, w: 100, h: 100, z: 1 }),
-        stickyFixture({ id: "s2", boardId: BOARD, x: 300, y: 180, w: 100, h: 100, z: 2 }),
-      ],
-    });
-    useCanvasStore.setState({
-      selection: ["s1", "s2"],
-      tool: "select",
-      editingObjectId: null,
-      drag: null,
-      resize: null,
-      marquee: null,
-      presentationFrameIndex: null,
-      camera: { x: 0, y: 0, zoom: 1 },
-    });
-    render(
-      <div>
-        <WhiteboardCanvas boardId={BOARD} />
-        <div data-testid="toolbar" data-board-chrome="top" />
-      </div>
-    );
-    const property = screen.getByRole("toolbar", { name: "Object properties" });
-    const align = screen.getByRole("toolbar", { name: "Align and distribute" });
-    const propertyTop = parseFloat(property.style.top);
-    const alignTop = parseFloat(align.style.top);
-    expect(propertyTop).toBe(288);
-    // Fine pointer: the property bar is 34 px tall.
-    expect(
-      bandsMeet(
-        { top: propertyTop, bottom: propertyTop + 34 },
-        { top: alignTop, bottom: alignTop + ALIGN_BAR_H }
-      )
-    ).toBe(false);
   });
 
   it("opens the cursor chat below the toolbar, with nothing selected", () => {

@@ -9,7 +9,7 @@ import { useSyncExternalStore } from "react";
  * lib/pick-status), not as toasts: /canvas is a quiet route, where an info
  * toast is held until the visitor leaves the page (lib/notify/policy), so
  * a toast would say it on another page, out of context. The slot shows on
- * every width and on the guest board, keeps clear of Amr, and is said by
+ * every width and on the guest board, and is said by
  * the board's live region.
  *
  * Notes said in the same task (before a microtask runs) are one line,
@@ -33,11 +33,11 @@ export const NOTE_ACTION_MS = 8000;
 
 /**
  * The characters one line of a note holds on a 320 px phone: the slot is
- * as wide as the bottom row beside Amr's corner there (192 px), 170 px
- * inside its border, pl-3 and pr-2, and its font-mono text-xs advances
- * 7.2 px a character (test/canvas/board-status-slot's fit table).
+ * as wide as the bottom row there (304 px), 282 px inside its border, pl-3
+ * and pr-2, and its font-mono text-xs advances 7.2 px a character
+ * (test/canvas/board-status-slot's fit table).
  */
-export const NOTE_LINE_CHARS = 23;
+export const NOTE_LINE_CHARS = 39;
 
 /**
  * The lines `text` wraps to at NOTE_LINE_CHARS a line, broken at spaces

@@ -36,9 +36,6 @@ const p = (v: number) => (v < 0.001 ? "p < 0.001" : `p = ${v.toFixed(3)}`);
 
 const stored = (metric: DoraMetric, v: number) => (metric === "changeFailRate" ? v / 100 : v);
 
-/** mannKendall confirms a trend only from this many points (its normal approximation). */
-const CONFIRMS_FROM = 10;
-
 function trendText(metric: DoraMetric, series: number[], quarters: number): string {
   const label = DORA_METRIC_LABEL[metric];
   // Quarters that didn't measure it are left out, never counted as 0.
@@ -47,13 +44,7 @@ function trendText(metric: DoraMetric, series: number[], quarters: number): stri
   }
   const r = mannKendall(series);
   if (!r.significant || r.trend === "none") {
-    // Below 10 points the test never confirms one, however steady: say which
-    // way it leans rather than a bare "no trend" next to a small p.
-    const lean =
-      series.length < CONFIRMS_FROM && r.z !== 0
-        ? `, leaning ${r.z > 0 ? "up" : "down"}; the test confirms a trend from ${CONFIRMS_FROM} quarters`
-        : "";
-    return `${label}: no confirmed trend (${p(r.pValue)})${lean}.`;
+    return `${label}: no confirmed trend (${p(r.pValue)}).`;
   }
   const better = DORA_BANDS.higherIsBetter[metric] ? r.trend === "up" : r.trend === "down";
   return `${label}: ${r.trend === "up" ? "rising" : "falling"} (${p(r.pValue)}), ${

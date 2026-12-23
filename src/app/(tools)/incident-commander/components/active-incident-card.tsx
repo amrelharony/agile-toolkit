@@ -10,19 +10,22 @@ import { useEffect, useRef, useState } from "react";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Field } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Plus, Trash2, Siren, Clock, CheckCircle2 } from "lucide-react";
 import { CopyButton } from "@/components/ui/copy-button";
 import type { Incident, IncidentStatus } from "../types";
 import { SEVERITY_BADGE_CLASS, SEVERITY_LABEL, STATUS_BADGE_CLASS } from "../constants";
-import { formatDuration, nextUpdateLine } from "../helpers";
+import { formatDuration, nextUpdateLine, toLocalInput } from "../helpers";
+import { recoveredAt, startError } from "@/lib/incidents/recovery";
 
 export function ActiveIncidentCard({
   incident,
   now,
   onMarkStatus,
   onAssignRole,
+  onSetStart,
   onRemove,
   onAddTimelineEntry,
 }: {
@@ -30,6 +33,7 @@ export function ActiveIncidentCard({
   now: number;
   onMarkStatus: (id: string, status: IncidentStatus) => void;
   onAssignRole: (id: string, role: "commander" | "scribe", value: string) => void;
+  onSetStart: (id: string, openedAt: string) => void;
   onRemove: (id: string) => void;
   onAddTimelineEntry: (id: string, author: string, text: string) => void;
 }) {
@@ -60,9 +64,21 @@ export function ActiveIncidentCard({
     lastScribeRef.current = next;
   }, [incident.scribe]);
 
-  const elapsedMs =
-    (incident.resolvedAt ? new Date(incident.resolvedAt).getTime() : now) -
-    new Date(incident.openedAt).getTime();
+  // The clock stops when users are well again.
+  const over = recoveredAt(incident);
+  const elapsedMs = (over ? Date.parse(over) : now) - Date.parse(incident.openedAt);
+
+  // Typed here, saved on leaving the field; null shows the saved start.
+  const [startDraft, setStartDraft] = useState<string | null>(null);
+  const start = startDraft ?? toLocalInput(incident.openedAt);
+  const badStart = startDraft === null ? null : startError(startDraft, now + 60_000, over);
+  const saveStart = () => {
+    if (startDraft === null || badStart) return;
+    if (startDraft !== toLocalInput(incident.openedAt)) {
+      onSetStart(incident.id, new Date(startDraft).toISOString());
+    }
+    setStartDraft(null);
+  };
 
   const slackTemplate =
     `:rotating_light: ${SEVERITY_LABEL[incident.severity]} INCIDENT — ${incident.title}\n` +
@@ -112,7 +128,7 @@ export function ActiveIncidentCard({
         <div className="flex items-center gap-2">
           <span className="font-data text-sm text-accent">
             <Clock className="w-3.5 h-3.5 inline mr-1" aria-hidden="true" />
-            <span className="sr-only">Elapsed time: </span>
+            <span className="sr-only">{over ? "Recovered after: " : "Elapsed time: "}</span>
             {formatDuration(elapsedMs)}
           </span>
         </div>
@@ -123,7 +139,7 @@ export function ActiveIncidentCard({
           <p className="text-xs text-sub whitespace-pre-wrap break-words">{incident.description}</p>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
             <Label htmlFor={`ic-${incident.id}-commander`} className="text-xs text-sub">
               Commander
@@ -162,6 +178,19 @@ export function ActiveIncidentCard({
               className="bg-surface border-border"
             />
           </div>
+          <Field label="Started" error={badStart ?? undefined}>
+            {(props) => (
+              <Input
+                {...props}
+                type="datetime-local"
+                max={toLocalInput(new Date(now).toISOString())}
+                value={start}
+                onChange={(e) => setStartDraft(e.target.value)}
+                onBlur={saveStart}
+                className="bg-surface border-border font-data"
+              />
+            )}
+          </Field>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -258,6 +287,16 @@ export function ActiveIncidentCard({
               className="border-border text-sub hover:border-warning/50 hover:text-warning"
             >
               Mark mitigated
+            </Button>
+          )}
+          {incident.status === "mitigated" && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => onMarkStatus(incident.id, "active")}
+              className="border-border text-sub hover:text-text"
+            >
+              Back to active
             </Button>
           )}
           {incident.status !== "resolved" && (

@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import {
   Database,
   Server,
@@ -19,6 +20,8 @@ import {
   Mail,
   type LucideIcon,
 } from "lucide-react";
+import { inkOnLight } from "@/lib/whiteboard/paper-ink";
+import { useBoardPaper } from "../../hooks/use-board-paper";
 import type { WhiteboardDiagramShape, WhiteboardObject } from "@/lib/stores/workspace-types";
 
 /**
@@ -71,6 +74,7 @@ export function DiagramShape({
   onPointerDown,
   onDoubleClick,
   onCommitEdit,
+  onShapeNext,
 }: {
   object: WhiteboardDiagramShape;
   selected: boolean;
@@ -78,11 +82,15 @@ export function DiagramShape({
   onPointerDown?: (e: React.PointerEvent) => void;
   onDoubleClick?: () => void;
   onCommitEdit?: (text: string) => void;
+  /** Tab in its label: commits it and opens a connected shape that way. */
+  onShapeNext?: (text: string, dir: "right" | "below") => boolean;
 }) {
   const def = DIAGRAM_SHAPE_KINDS[object.kind];
   const Icon = def?.icon;
-  const tint = object.stroke ?? def?.tint ?? "#94a3b8";
-  const fill = object.fill ?? "rgba(15, 23, 42, 0.85)";
+  const paper = useBoardPaper();
+  const own = object.stroke ?? def?.tint ?? "#94a3b8";
+  const tint = paper === "light" ? inkOnLight(own) : own;
+  const fill = object.fill ?? "var(--wb-panel, rgba(15, 23, 42, 0.85))";
   // Icon dimension scales with shape height; clamped so a very
   // small or very large shape still reads cleanly.
   const iconSize = Math.max(20, Math.min(48, Math.floor(object.h * 0.4)));
@@ -112,7 +120,7 @@ export function DiagramShape({
         boxShadow: selected
           ? "0 0 12px color-mix(in srgb, var(--accent) 40%, transparent)"
           : "0 1px 3px rgba(0,0,0,0.3)",
-        color: "#e5e7eb",
+        color: "var(--wb-ink, #e5e7eb)",
         fontFamily: "ui-sans-serif, system-ui, sans-serif",
         fontSize: 11,
         display: "flex",
@@ -141,7 +149,11 @@ export function DiagramShape({
         </span>
       )}
       {editing ? (
-        <ShapeLabelEditor initial={object.label} onCommit={(t) => onCommitEdit?.(t)} />
+        <ShapeLabelEditor
+          initial={object.label}
+          onCommit={(t) => onCommitEdit?.(t)}
+          onCommitAndNext={onShapeNext}
+        />
       ) : (
         <div
           style={{
@@ -167,10 +179,14 @@ export function DiagramShape({
 function ShapeLabelEditor({
   initial,
   onCommit,
+  onCommitAndNext,
 }: {
   initial: string;
   onCommit: (text: string) => void;
+  /** As InlineEditor's: Tab (Shift+Tab: below) goes on to a connected shape. */
+  onCommitAndNext?: (text: string, dir: "right" | "below") => boolean;
 }) {
+  const ended = useRef(false);
   return (
     <input
       type="text"
@@ -179,12 +195,18 @@ function ShapeLabelEditor({
       defaultValue={initial}
       maxLength={120}
       onFocus={(e) => e.target.select()}
-      onBlur={(e) => onCommit(e.currentTarget.value)}
+      onBlur={(e) => {
+        if (!ended.current) onCommit(e.currentTarget.value);
+      }}
       onKeyDown={(e) => {
         e.stopPropagation();
         if (e.key === "Enter" || e.key === "Escape") {
           e.preventDefault();
           onCommit((e.currentTarget as HTMLInputElement).value);
+        } else if (e.key === "Tab" && onCommitAndNext && !(e.metaKey || e.ctrlKey || e.altKey)) {
+          e.preventDefault();
+          ended.current = true;
+          ended.current = onCommitAndNext(e.currentTarget.value, e.shiftKey ? "below" : "right");
         }
       }}
       onPointerDown={(e) => e.stopPropagation()}

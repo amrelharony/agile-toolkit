@@ -8,7 +8,15 @@ import {
   bandsCitation,
   formatMetric,
 } from "@/lib/dora/bands";
-import { latestSample, measuredValue, sampleBands, sortSamples } from "@/lib/dora/samples";
+import {
+  REWORK_LABEL,
+  latestSample,
+  measuredValue,
+  reworkRateOf,
+  reworkText,
+  sampleBands,
+  sortSamples,
+} from "@/lib/dora/samples";
 import { sampleSourceText } from "@/lib/dora/derive";
 import { doraVerdict } from "@/lib/dora/verdict";
 
@@ -48,19 +56,22 @@ export function toMarkdown(samples: readonly DoraSample[]): string {
         (m) =>
           `| ${DORA_METRIC_LABEL[m]} | ${formatMetric(m, measuredValue(latest, m))} | ${bands[m] ?? "—"} |`
       ),
+      ...(reworkRateOf(latest) !== null
+        ? [`| ${REWORK_LABEL} | ${reworkText(reworkRateOf(latest))} | no band |`]
+        : []),
       ""
     );
   }
   lines.push(
     "## Quarters",
     "",
-    "| Quarter | Deploys a week | Lead time | Change failure | Time to restore | Source | Notes |",
-    "|---|---:|---:|---:|---:|---|---|",
+    "| Quarter | Deploys a week | Lead time | Change failure | Time to restore | Rework | Source | Notes |",
+    "|---|---:|---:|---:|---:|---:|---|---|",
     ...[...sortSamples(samples)]
       .reverse()
       .map(
         (s) =>
-          `| ${md(s.quarter)} | ${DORA_METRICS.map((m) => formatMetric(m, measuredValue(s, m))).join(" | ")} | ${md(
+          `| ${md(s.quarter)} | ${DORA_METRICS.map((m) => formatMetric(m, measuredValue(s, m))).join(" | ")} | ${reworkText(reworkRateOf(s))} | ${md(
             sourceOf(s)
           )} | ${md(s.description) || "—"} |`
       ),

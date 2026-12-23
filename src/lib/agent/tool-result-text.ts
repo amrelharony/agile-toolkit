@@ -74,6 +74,7 @@ export const FAILURE_FLAGS = [
   "logged",
   "mixed",
   "moved",
+  "opened",
   "persisted",
   "posted",
   "promoted",

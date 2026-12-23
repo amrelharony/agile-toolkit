@@ -28,7 +28,7 @@ const h = vi.hoisted(() => ({
   compact: false,
   listeners: new Map<string, Set<(e: { matches: boolean; media: string }) => void>>(),
   railProps: [] as unknown[],
-  boardBarProps: [] as Record<string, unknown>[],
+  sessionBarProps: [] as Record<string, unknown>[],
   topBarProps: [] as Record<string, unknown>[],
   statusMounts: 0,
   statusUnmounts: 0,
@@ -63,10 +63,11 @@ vi.mock("@/app/(tools)/canvas/components/toolbar-left", () => ({
     return null;
   },
 }));
-vi.mock("@/app/(tools)/canvas/components/toolbar-top", () => ({
-  ToolbarTop: (props: Record<string, unknown>) => {
-    h.boardBarProps.push(props);
-    return <div data-testid="board-toolbar" />;
+vi.mock("@/app/(tools)/canvas/components/session-bar", () => ({
+  PRESENT_BUTTON_ATTR: "data-board-present",
+  SessionBar: (props: Record<string, unknown>) => {
+    h.sessionBarProps.push(props);
+    return <div data-testid="session-bar" />;
   },
 }));
 vi.mock("@/app/(tools)/canvas/components/board-top-bar", () => ({
@@ -127,7 +128,7 @@ function setCompact(next: boolean) {
 
 beforeEach(() => {
   h.railProps.length = 0;
-  h.boardBarProps.length = 0;
+  h.sessionBarProps.length = 0;
   h.topBarProps.length = 0;
   h.listeners.clear();
   h.statusMounts = 0;
@@ -163,8 +164,8 @@ afterEach(() => {
 describe("CanvasClient voice button placement", () => {
   it("gives each layout's bar the board's one dictation", async () => {
     render(<CanvasClient />);
-    await screen.findByTestId("board-toolbar");
-    const toolbarVoice = h.boardBarProps.at(-1)!.voice as { start?: unknown };
+    await screen.findByTestId("session-bar");
+    const toolbarVoice = h.sessionBarProps.at(-1)!.voice as { start?: unknown };
     const topBarVoice = h.topBarProps.at(-1)!.voice;
     expect(typeof toolbarVoice.start).toBe("function");
     // The same dictation: one recognizer whichever mic starts it.
@@ -182,13 +183,13 @@ describe("CanvasClient voice button placement", () => {
   it("keeps the dictation and its status when a phone turns across the compact layout", async () => {
     render(<CanvasClient />);
     await screen.findByTestId("voice-status");
-    const voice = h.boardBarProps.at(-1)!.voice;
+    const voice = h.sessionBarProps.at(-1)!.voice;
 
     setCompact(true); // landscape 812 -> portrait 375
     expect(h.topBarProps.at(-1)!.voice).toBe(voice);
     setCompact(false); // and back
 
-    expect(h.boardBarProps.at(-1)!.voice).toBe(voice);
+    expect(h.sessionBarProps.at(-1)!.voice).toBe(voice);
     expect(h.statusMounts).toBe(1);
     expect(h.statusUnmounts).toBe(0);
   });
@@ -201,7 +202,7 @@ describe("CanvasClient voice button placement", () => {
     expect(stageRef.current).toHaveClass("board-stage");
   });
 
-  it("renders the tool rail with no placement props: it sits beside the board toolbar", async () => {
+  it("renders the tool rail with no placement props: it stands at the board's left edge", async () => {
     render(<CanvasClient />);
     await waitFor(() => expect(h.railProps.length).toBeGreaterThan(0));
     expect(h.railProps.at(-1)).toEqual({});

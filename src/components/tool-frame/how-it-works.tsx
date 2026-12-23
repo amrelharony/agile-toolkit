@@ -24,7 +24,14 @@ import { useToolGuide } from "./tool-guide-context";
  * the sticky app bar: Firefox scrolls a focused element to the nearest edge,
  * not the centre, so without it the header would land under the bar.
  */
-export function HowItWorks({ toolId }: { toolId: string }) {
+export function HowItWorks({
+  toolId,
+  plain = false,
+}: {
+  toolId: string;
+  /** Just the guide, in one column, for a panel that has its own title and close button. */
+  plain?: boolean;
+}) {
   const provided = useToolGuide();
   // A page that names another tool than its route's never shows that route's
   // guide under its own title.
@@ -38,6 +45,13 @@ export function HowItWorks({ toolId }: { toolId: string }) {
   };
 
   if (!guide) return null;
+  if (plain) {
+    return (
+      <div className="flex flex-col gap-5 text-sm">
+        <GuideText guide={guide} />
+      </div>
+    );
+  }
 
   return (
     <details
@@ -61,73 +75,7 @@ export function HowItWorks({ toolId }: { toolId: string }) {
         />
       </summary>
       <div className="grid gap-5 border-t border-border px-4 py-4 text-sm md:grid-cols-2">
-        <div className="space-y-4">
-          <p className="text-text">{guide.summary}</p>
-          <div>
-            <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-sub">
-              When to use it
-            </h3>
-            <ul className="list-disc space-y-1 pl-5 text-text">
-              {guide.whenToUse.map((w) => (
-                <li key={w}>{w}</li>
-              ))}
-            </ul>
-          </div>
-          {guide.timebox && (
-            <p className="text-sub">
-              <span className="font-medium text-text">Timebox:</span> {guide.timebox}
-            </p>
-          )}
-        </div>
-        <div className="space-y-4">
-          <div>
-            <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-sub">
-              How to run it
-            </h3>
-            <ol className="list-decimal space-y-1 pl-5 text-text">
-              {guide.steps.map((s) => (
-                <li key={s}>{s}</li>
-              ))}
-            </ol>
-          </div>
-          {guide.scales?.map((scale) => (
-            <div key={scale.name}>
-              <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-sub">
-                {scale.name}
-              </h3>
-              <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-                {scale.values.map((v) => (
-                  <div key={v.value} className="contents">
-                    <dt className="font-data font-semibold text-text">{v.value}</dt>
-                    <dd className="text-sub">{v.meaning}</dd>
-                  </div>
-                ))}
-              </dl>
-            </div>
-          ))}
-          {guide.tips && guide.tips.length > 0 && (
-            <div>
-              <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-sub">
-                Tips
-              </h3>
-              <ul className="list-disc space-y-1 pl-5 text-sub">
-                {guide.tips.map((t) => (
-                  <li key={t}>{t}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </div>
-        <p className="text-sm text-sub md:col-span-2">
-          Agile Toolkit by{" "}
-          <a
-            href={SITE_PERSON.url}
-            rel="author"
-            className="font-medium text-accent underline underline-offset-4"
-          >
-            {SITE_PERSON.name}
-          </a>
-        </p>
+        <GuideText guide={guide} />
         {/* Desktop (lg up) keeps its look: the guide is two short columns
             there and closes from the header as before. Button shrinks to
             36 px from md, but a landscape phone or a tablet is md and still
@@ -147,5 +95,78 @@ export function HowItWorks({ toolId }: { toolId: string }) {
         </div>
       </div>
     </details>
+  );
+}
+
+/** The guide itself, for a two-column grid from md (its two halves, then the credit across). */
+function GuideText({ guide }: { guide: NonNullable<ReturnType<typeof useToolGuide>> }) {
+  return (
+    <>
+      <div className="space-y-4">
+        <p className="text-text">{guide.summary}</p>
+        <div>
+          <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-sub">
+            When to use it
+          </h3>
+          <ul className="list-disc space-y-1 pl-5 text-text">
+            {guide.whenToUse.map((w) => (
+              <li key={w}>{w}</li>
+            ))}
+          </ul>
+        </div>
+        {guide.timebox && (
+          <p className="text-sub">
+            <span className="font-medium text-text">Timebox:</span> {guide.timebox}
+          </p>
+        )}
+      </div>
+      <div className="space-y-4">
+        <div>
+          <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-sub">
+            How to run it
+          </h3>
+          <ol className="list-decimal space-y-1 pl-5 text-text">
+            {guide.steps.map((s) => (
+              <li key={s}>{s}</li>
+            ))}
+          </ol>
+        </div>
+        {guide.scales?.map((scale) => (
+          <div key={scale.name}>
+            <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-sub">
+              {scale.name}
+            </h3>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+              {scale.values.map((v) => (
+                <div key={v.value} className="contents">
+                  <dt className="font-data font-semibold text-text">{v.value}</dt>
+                  <dd className="text-sub">{v.meaning}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        ))}
+        {guide.tips && guide.tips.length > 0 && (
+          <div>
+            <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-sub">Tips</h3>
+            <ul className="list-disc space-y-1 pl-5 text-sub">
+              {guide.tips.map((t) => (
+                <li key={t}>{t}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+      <p className="text-sm text-sub md:col-span-2">
+        Agile Toolkit by{" "}
+        <a
+          href={SITE_PERSON.url}
+          rel="author"
+          className="font-medium text-accent underline underline-offset-4"
+        >
+          {SITE_PERSON.name}
+        </a>
+      </p>
+    </>
   );
 }

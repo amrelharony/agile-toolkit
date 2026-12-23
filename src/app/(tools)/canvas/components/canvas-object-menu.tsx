@@ -28,7 +28,7 @@ import { useTableEdit } from "../hooks/use-table-edit";
 import { isCanvasLongPress } from "../hooks/use-canvas-touch-gestures";
 import {
   availableGroups,
-  frameMenuOptions,
+  selectionMenuOptions,
   objectMenuFacts,
   objectMenuGroups,
   useSelectionActions,
@@ -107,11 +107,12 @@ const MENU_PADDING = 17;
 
 /**
  * The menu's height with 44 px touch rows: one row per action, one for a
- * group under a row of its own (Arrange ▸), a separator between groups,
+ * group under a row of its own (Arrange ▸) or side by side in one (the
+ * stamps), a separator between groups,
  * and `extra` (a connector's or a table's rows).
  */
 export function objectMenuHeight(groups: readonly ObjectMenuGroup[], extra = 0): number {
-  const rows = groups.reduce((n, g) => n + (g.submenu ? 1 : g.ids.length), 0);
+  const rows = groups.reduce((n, g) => n + (g.submenu || g.inline ? 1 : g.ids.length), 0);
   return rows * ROW_H + Math.max(groups.length - 1, 0) * SEPARATOR_H + MENU_PADDING + extra;
 }
 
@@ -282,7 +283,7 @@ export function CanvasObjectMenu({
   const items = useSelectionActions(actions, {
     allLocked,
     pasteAt: at?.world ?? null,
-    ...frameMenuOptions(selected),
+    ...selectionMenuOptions(selected),
   });
   const groups = availableGroups(objectMenuGroups(objectMenuFacts(selected, readOnly)), items);
   const host = useBoardPortal();

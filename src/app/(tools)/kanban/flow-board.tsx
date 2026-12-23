@@ -36,7 +36,7 @@ import {
   hasExampleItems,
   isExampleId,
 } from "@/components/tool-frame/example-data";
-import { forecastBayesianHolt } from "@/lib/analytics/forecasting-bayesian";
+import { nextValue } from "@/lib/analytics/next-value";
 import { xmrLimits } from "@/lib/analytics/control-chart";
 import { cusum } from "@/lib/analytics/changepoint";
 import { mannKendall } from "@/lib/analytics/trend-test";
@@ -84,6 +84,7 @@ import {
   daysSince,
   flowBreaches,
   flowVerdict,
+  fullWeeks,
   isLimited,
   movedCard,
   throughputChartText,
@@ -427,13 +428,15 @@ export function FlowBoard({
 
   const stats = useMemo(() => cycleStats(state.cards), [state.cards]);
   const throughput7 = useMemo(() => throughputLastWeek(state.cards, now), [state.cards, now]);
-  // The trend sentence and the statistics read complete weeks only; this
-  // week, still under way, shows apart as "so far".
+  // The chart's line and sentence read complete weeks only; this week, still
+  // under way, shows apart as "so far".
   const weeks = useMemo(() => throughputWeeks(state.cards, now), [state.cards, now]);
   const series = weeks.complete;
-  const weekly = useMemo(() => series.map((p) => p.value), [series]);
   const chartText = useMemo(() => throughputChartText(series, weeks.open), [series, weeks.open]);
   const chartPoints = series.length + (weeks.open ? 1 : 0);
+  // The full weeks before this one: what the forecast and the tests read.
+  const statWeeks = useMemo(() => fullWeeks(state.cards, now), [state.cards, now]);
+  const statCounts = useMemo(() => statWeeks.map((p) => p.value), [statWeeks]);
   const verdict = flowVerdict(state.cards, state.wipLimits, stats);
   const violations = flowBreaches(state.cards, state.wipLimits);
   const inFlight = byColumn.in_progress.length + byColumn.review.length;
@@ -516,7 +519,7 @@ export function FlowBoard({
         </SectionCard>
       )}
 
-      {chartPoints >= 2 && <FlowAdvanced series={series} weekly={weekly} />}
+      {chartPoints >= 2 && <FlowAdvanced series={statWeeks} weekly={statCounts} />}
 
       {violations.length > 0 && (
         <CalloutAlert tone="danger" className="mb-4">
@@ -892,9 +895,10 @@ function FlowCard({
 /**
  * The statistics that need a longer history than a glance at the board:
  * next week's forecast, a trend test and the control chart with change
- * points, all over the complete weeks (through last week; this week, still
- * under way, would read as a drop). Each waits for its minimum sample
- * (lib/analytics/min-sample), and all of it stays folded away until opened.
+ * points, all over the latest complete weeks (`fullWeeks`: through last week,
+ * as this week, still under way, would read as a drop). Each waits for its
+ * minimum sample (lib/analytics/min-sample), and all of it stays folded away
+ * until opened.
  */
 function FlowAdvanced({
   series,
@@ -905,11 +909,7 @@ function FlowAdvanced({
 }) {
   const weeks = weekly.length;
   const forecast = useMemo(
-    // The Bayesian variant widens its bands on short histories rather than
-    // drawing the over-confident ones plain Holt gives. The weeks end last
-    // week, so the first step ahead is this week and the second next week.
-    () =>
-      enoughData(weeks, "forecast") ? forecastBayesianHolt(weekly, 2, { priorWeight: 2 }) : [],
+    () => (enoughData(weeks, "forecast") ? nextValue(weekly) : null),
     [weekly, weeks]
   );
   const trend = useMemo(
@@ -945,7 +945,7 @@ function FlowAdvanced({
       }.`,
     };
   }, [series, weekly, weeks]);
-  const next = forecast[1];
+  const next = forecast;
 
   return (
     <AdvancedAnalysis className="mb-4">
@@ -953,8 +953,9 @@ function FlowAdvanced({
         <h4 className="mb-1 text-sm font-medium text-text">Next week</h4>
         {next ? (
           <p className="text-sm text-sub">
-            About {Math.max(0, Math.round(next.yHat))} cards (80% range{" "}
-            {Math.max(0, Math.round(next.lower80))}–{Math.max(0, Math.round(next.upper80))}).
+            About {Math.max(0, Math.round(next.value))} cards (80% range{" "}
+            {Math.max(0, Math.round(next.low80 ?? next.value))}–
+            {Math.max(0, Math.round(next.high80 ?? next.value))}).
           </p>
         ) : (
           <NotEnoughData

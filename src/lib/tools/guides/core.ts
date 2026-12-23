@@ -287,7 +287,7 @@ export const CORE_GUIDES: ToolGuide[] = [
       "The ideal line counts working days only, so it stays flat on the shaded weekends and holidays.",
       "Can't tell yet means every pointed story is done but open stories have no points. Estimate them in Planning Poker.",
       "A closed sprint shows its typed log, as it was recorded; with no log it is rebuilt from the stories' sprint moves.",
-      "Advanced analysis needs 4 working days for a forecast and 8 for pace shifts. Day 0 counts.",
+      "Advanced analysis needs 4 working days for a forecast and 6 to compare the pace of each half. Day 0 counts.",
       "A flat line for several days usually means work is too big or blocked.",
     ],
   },
