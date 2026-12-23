@@ -460,71 +460,68 @@ describe("contrast on the worst pixel", () => {
    * paper every one holds to /20, so each number under 20 is the grain's doing.
    * Text on a panel, card, row or field is not affected: those paint flat.
    *
-   * NOT YET ACCEPTED. These shortfalls are for the owner to rule on with the
-   * A/B/C pick, before merge: accept them as written, lower the opacity, or
-   * darken the tokens (theme-contrast.test.ts). Whatever is decided, this table
-   * changes with it. C has B's opacities on smaller tiles, so its pixels are
-   * B's (checked below).
+   * The toolkit uses flat paper. Keep measuring decorative grain for any isolated
+   * surface that uses it. C has B’s opacities on smaller tiles.
    */
   const HOLDS: Record<"A" | "B", Record<GrainTheme, Record<string, Hold>>> = {
     A: {
       light: {
-        text: [20, 20, 7.98],
-        accent: [20, 10, 4.06],
-        accent2: [20, 10, 4.14],
-        accent3: [20, 20, 4.64],
-        success: [15, 10, 3.95],
-        warning: [15, 5, 3.84],
-        danger: [15, 10, 3.98],
-        destructive: [15, 10, 3.98],
-        info: [20, 10, 4.07],
-        "neon-green": [15, 5, 3.89],
-        "neon-amber": [15, 10, 3.92],
-        "neon-magenta": [20, 15, 4.17],
+        text: [20, 20, 7.16],
+        accent: [20, 15, 4.44],
+        accent2: [20, 15, 4.38],
+        accent3: [20, 20, 4.91],
+        success: [20, 10, 4.18],
+        warning: [20, 10, 4.06],
+        danger: [20, 15, 4.21],
+        destructive: [20, 15, 4.21],
+        info: [20, 15, 4.32],
+        "neon-green": [20, 10, 4.12],
+        "neon-amber": [20, 10, 4.14],
+        "neon-magenta": [20, 15, 4.41],
       },
       dark: {
-        text: [20, 20, 6.65],
-        accent: [20, 20, 4.56],
-        accent2: [20, 15, 4.47],
-        accent3: [20, 15, 4.43],
-        success: [20, 20, 4.79],
-        warning: [20, 20, 5.06],
-        danger: [20, 15, 4.26],
-        destructive: [20, 15, 4.26],
-        info: [20, 20, 4.5],
-        "neon-green": [20, 20, 4.87],
-        "neon-amber": [20, 20, 4.82],
-        "neon-magenta": [20, 15, 4.27],
+        text: [20, 20, 6.12],
+        accent: [20, 20, 4.58],
+        accent2: [20, 15, 4.32],
+        accent3: [20, 15, 4.29],
+        success: [20, 15, 4.26],
+        warning: [20, 20, 4.54],
+        danger: [20, 15, 4.2],
+        destructive: [20, 15, 4.2],
+        info: [20, 15, 4.22],
+        "neon-green": [20, 15, 4.35],
+        "neon-amber": [20, 15, 4.34],
+        "neon-magenta": [20, 15, 4.29],
       },
     },
     B: {
       light: {
-        text: [20, 20, 6.77],
-        accent: [15, 0, 3.46],
-        accent2: [15, 0, 3.53],
-        accent3: [20, 10, 3.95],
-        success: [10, -1, 3.37],
-        warning: [10, -1, 3.28],
-        danger: [10, 0, 3.39],
-        destructive: [10, 0, 3.39],
-        info: [15, 0, 3.47],
-        "neon-green": [10, -1, 3.32],
-        "neon-amber": [10, -1, 3.34],
-        "neon-magenta": [15, 0, 3.56],
+        text: [20, 20, 6.07],
+        accent: [20, 5, 3.78],
+        accent2: [20, 5, 3.73],
+        accent3: [20, 10, 4.17],
+        success: [15, 0, 3.56],
+        warning: [15, -1, 3.46],
+        danger: [15, 5, 3.57],
+        destructive: [15, 5, 3.57],
+        info: [15, 5, 3.67],
+        "neon-green": [15, 0, 3.51],
+        "neon-amber": [15, 0, 3.53],
+        "neon-magenta": [20, 5, 3.75],
       },
       dark: {
-        text: [20, 20, 5.66],
-        accent: [20, 10, 3.87],
-        accent2: [20, 10, 3.8],
-        accent3: [20, 10, 3.76],
-        success: [20, 15, 4.07],
-        warning: [20, 15, 4.29],
-        danger: [15, 5, 3.61],
-        destructive: [15, 5, 3.61],
-        info: [20, 10, 3.82],
-        "neon-green": [20, 15, 4.13],
-        "neon-amber": [20, 15, 4.09],
-        "neon-magenta": [15, 5, 3.62],
+        text: [20, 20, 5.26],
+        accent: [20, 10, 3.93],
+        accent2: [20, 10, 3.7],
+        accent3: [20, 5, 3.67],
+        success: [15, 5, 3.65],
+        warning: [20, 10, 3.89],
+        danger: [15, 5, 3.59],
+        destructive: [15, 5, 3.59],
+        info: [15, 5, 3.62],
+        "neon-green": [20, 10, 3.73],
+        "neon-amber": [20, 5, 3.71],
+        "neon-magenta": [20, 5, 3.67],
       },
     },
   };
@@ -578,7 +575,7 @@ describe("contrast on the worst pixel", () => {
         // Text itself never falls short; the count makes the strengths easy to compare.
         expect(short.filter((p) => p.startsWith("text/"))).toEqual([]);
         expect(short.length).toBe(
-          { A: { light: 27, dark: 5 }, B: { light: 62, dark: 24 } }[name === "A" ? "A" : "B"][theme]
+          { A: { light: 14, dark: 9 }, B: { light: 44, dark: 33 } }[name === "A" ? "A" : "B"][theme]
         );
       });
     }

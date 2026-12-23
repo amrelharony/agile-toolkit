@@ -35,7 +35,14 @@ import type { ResizeHandle } from "../use-canvas-store";
 export const TEXT_HEIGHT_STEP = 1;
 
 /** Object fields whose change can move a text box's foot. */
-const MOVES_THE_FOOT = ["content", "fontSize", "fontFamily", "fontWeight", "w"] as const;
+const MOVES_THE_FOOT = [
+  "content",
+  "fontSize",
+  "fontFamily",
+  "fontWeight",
+  "w",
+  "autoWidth",
+] as const;
 
 /** Whether `patch` changes something that sets a text box's height. */
 export function changesTextHeight(patch: Partial<WhiteboardObject>): boolean {

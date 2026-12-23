@@ -1,7 +1,8 @@
 "use client";
 
 /**
- * Colour, stroke and line controls: shape fill, the stroke colour of
+ * Shape, colour, stroke and line controls: which shape it is, shape fill,
+ * the opacity of shapes and images, the stroke colour of
  * shapes, lines, connectors and pen strokes (one ring chip for all of
  * them, with None for shapes), a shape's text colour ("A"), stroke width,
  * dashed, connector routing and arrowheads, and frame fill. Which of them
@@ -10,7 +11,24 @@
  */
 
 import { useState } from "react";
-import { CornerDownRight, Minus, MoveLeft, MoveRight, Slash, Spline } from "lucide-react";
+import {
+  Blend,
+  CornerDownRight,
+  Minus,
+  MoveLeft,
+  MoveRight,
+  Shapes,
+  Slash,
+  Spline,
+} from "lucide-react";
+import {
+  SHAPE_KINDS,
+  opacityOf,
+  shapeKindDef,
+  shapeKindFields,
+  shapeKindOf,
+  type ShapeKindId,
+} from "@/lib/whiteboard/shape-kinds";
 import type {
   WhiteboardObject,
   WhiteboardShape,
@@ -18,12 +36,15 @@ import type {
   WhiteboardConnector,
   ConnectorRouting,
 } from "@/lib/stores/workspace-types";
-import { SHAPE_STROKE_DEFAULT, SHAPE_TEXT_DEFAULT } from "../objects/shape-object";
+import { inkOnLight, SHAPE_STROKE_DEFAULT, SHAPE_TEXT_DEFAULT } from "@/lib/whiteboard/paper-ink";
+import { useBoardPaper } from "../../hooks/use-board-paper";
 import { isHighlighterStroke } from "../../lib/tool-styles";
+import { ShapeIcon } from "../shape-icon";
 import {
   HIGHLIGHTER_COLORS,
   HIGHLIGHTER_WIDTHS,
   PAINT_COLORS,
+  inksOn,
   STROKE_WIDTHS,
   PaletteRow,
   Swatch,
@@ -52,25 +73,163 @@ function onlyHighlights(targets: readonly WhiteboardObject[]): boolean {
   return targets.length > 0 && targets.every(isHighlighterStroke);
 }
 
-/** Shape fill. */
-export function ShapeFillSection({ sel, onPatch }: SectionProps) {
+/**
+ * Which shape it is: a chip with the shape's own outline that opens them
+ * all. Switching keeps the words, the colours, the place and every
+ * connector.
+ */
+export function ShapeKindSection({ sel, onPatch }: SectionProps) {
   const { shapes } = sel;
+  const [open, setOpen] = useState(false);
+  const sheet = useBarLayout() === "sheet";
+  const current = sharedValue(shapes, shapeKindOf) as ShapeKindId | null;
+  const pick = (kind: ShapeKindId) => {
+    patchAll(
+      onPatch,
+      shapes.filter((o) => shapeKindOf(o) !== kind),
+      shapeKindFields(kind) as Partial<WhiteboardObject>
+    );
+    setOpen(false);
+  };
+  const tiles = (
+    <div
+      role="group"
+      aria-label="Shape"
+      className={sheet ? "flex flex-wrap gap-1" : "grid grid-cols-4 gap-1"}
+    >
+      {SHAPE_KINDS.map(({ id, label }) => (
+        <ToggleButton
+          key={id}
+          label={label}
+          pressed={current === id}
+          onClick={() => pick(id)}
+          className={sheet ? undefined : "h-9 w-9"}
+        >
+          <ShapeIcon kind={id} className="h-5 w-5" />
+        </ToggleButton>
+      ))}
+    </div>
+  );
+  if (sheet) return tiles;
   return (
-    <PaletteRow
-      label="Fill"
-      colors={[...PAINT_COLORS, "transparent"]}
-      current={sharedValue(shapes, (o) => o.fill ?? "transparent")}
-      onPick={(c) =>
-        patchAll(onPatch, shapes, {
-          fill: c === "transparent" ? undefined : c,
-        } as Partial<WhiteboardShape>)
+    <BarPopover
+      label="Change shape"
+      open={open}
+      onOpenChange={setOpen}
+      data-testid="shape-kind-popover"
+      trigger={
+        <ChipButton
+          label={`Change shape: ${current === null ? "Mixed" : shapeKindDef(current).label}`}
+        >
+          {current === null ? (
+            <Shapes className="h-4 w-4" aria-hidden="true" />
+          ) : (
+            <ShapeIcon kind={current} className="h-4 w-4" />
+          )}
+        </ChipButton>
       }
-    />
+    >
+      {tiles}
+    </BarPopover>
   );
 }
 
 /** The checkerboard that stands for "no colour", as the swatches draw it. */
 const NO_COLOR_BG = "repeating-conic-gradient(#374151 0% 25%, transparent 0% 50%) 50% / 6px 6px";
+
+/** Shape fill: on the bar a dot in the fill's colour that opens the swatches. */
+export function ShapeFillSection({ sel, onPatch }: SectionProps) {
+  const { shapes } = sel;
+  const [open, setOpen] = useState(false);
+  const sheet = useBarLayout() === "sheet";
+  const current = sharedValue(shapes, (o) => o.fill ?? "transparent");
+  const row = (
+    <PaletteRow
+      label="Fill"
+      colors={[...PAINT_COLORS, "transparent"]}
+      current={current}
+      onPick={(c) => {
+        if (c !== current)
+          patchAll(onPatch, shapes, {
+            fill: c === "transparent" ? undefined : c,
+          } as Partial<WhiteboardShape>);
+        setOpen(false);
+      }}
+    />
+  );
+  if (sheet) return row;
+  const name =
+    current === null
+      ? "Mixed"
+      : current === "transparent" || PAINT_COLORS.includes(current.toLowerCase())
+        ? colorName(current)
+        : "Custom";
+  return (
+    <BarPopover
+      label="Fill"
+      open={open}
+      onOpenChange={setOpen}
+      data-testid="fill-popover"
+      trigger={
+        <ChipButton label={`Fill: ${name}`}>
+          <span
+            aria-hidden="true"
+            data-fill-dot=""
+            className="h-3.5 w-3.5 rounded-full border border-sub/60"
+            style={{ background: ringBackground(shapes.map((o) => o.fill ?? "transparent")) }}
+          />
+        </ChipButton>
+      }
+    >
+      {row}
+    </BarPopover>
+  );
+}
+
+const OPACITY_OPTIONS: readonly SegmentedOption<string>[] = [100, 75, 50, 25].map((p) => ({
+  value: String(p),
+  name: `${p}%`,
+  label: `${p}%`,
+}));
+
+/** How see-through shapes and images are, words and all: one of four steps. */
+export function OpacitySection({ sel, onPatch }: SectionProps) {
+  const targets = [...sel.shapes, ...sel.images];
+  const [open, setOpen] = useState(false);
+  const sheet = useBarLayout() === "sheet";
+  const current = sharedValue(targets, (o) => String(Math.round(opacityOf(o) * 100)));
+  const steps = (
+    <Segmented
+      label="Opacity"
+      options={OPACITY_OPTIONS}
+      value={current}
+      onChange={(p) =>
+        patchAll(onPatch, targets, {
+          opacity: p === "100" ? undefined : Number(p) / 100,
+        } as Partial<WhiteboardObject>)
+      }
+    />
+  );
+  if (sheet) return steps;
+  return (
+    <BarPopover
+      label="Opacity"
+      open={open}
+      onOpenChange={setOpen}
+      data-testid="opacity-popover"
+      trigger={
+        <ChipButton
+          label={`Opacity: ${current === null ? "Mixed" : `${current}%`}`}
+          pressed={current !== "100"}
+        >
+          <Blend className="h-4 w-4" aria-hidden="true" />
+        </ChipButton>
+      }
+    >
+      {steps}
+    </BarPopover>
+  );
+}
 
 /** A ring's colour: the one colour, None's checkerboard, or a split for a mix. */
 function ringBackground(colors: readonly string[]): string {
@@ -98,6 +257,7 @@ export function StrokeColorSection({ sel, onPatch }: SectionProps) {
   const targets = stroked(sel);
   const [open, setOpen] = useState(false);
   const sheet = useBarLayout() === "sheet";
+  const paper = useBoardPaper();
   const onlyShapes = targets.length === sel.shapes.length;
   const colors = onlyShapes
     ? [...PAINT_COLORS, "transparent"]
@@ -109,9 +269,14 @@ export function StrokeColorSection({ sel, onPatch }: SectionProps) {
     if (c !== current) patchAll(onPatch, targets, { stroke: c } as Partial<WhiteboardObject>);
     setOpen(false);
   };
-  const row = <PaletteRow label="Stroke" colors={colors} current={current} onPick={pick} />;
+  const highlights = colors === HIGHLIGHTER_COLORS;
+  const row = (
+    <PaletteRow label="Stroke" ink={!highlights} colors={colors} current={current} onPick={pick} />
+  );
   if (sheet) return row;
-  const name = current === null ? "Mixed" : colorName(current);
+  const shown = (c: string) => (paper === "light" && !highlights ? inkOnLight(c) : c);
+  const name =
+    current === null ? "Mixed" : (inksOn(paper, [current])[0]?.name ?? colorName(current));
   return (
     <BarPopover
       label="Stroke"
@@ -124,7 +289,7 @@ export function StrokeColorSection({ sel, onPatch }: SectionProps) {
             aria-hidden="true"
             data-stroke-ring=""
             className="flex h-3.5 w-3.5 items-center justify-center rounded-full"
-            style={{ background: ringBackground(targets.map(drawnStroke)) }}
+            style={{ background: ringBackground(targets.map((o) => shown(drawnStroke(o)))) }}
           >
             {/* The hole that makes it a ring, in the bar's own colour. */}
             <span className="h-2 w-2 rounded-full bg-surface" />
@@ -139,7 +304,7 @@ export function StrokeColorSection({ sel, onPatch }: SectionProps) {
 
 /**
  * The colours a shape's text can take: Auto (no colour of its own: the
- * light grey that reads on the dark board), then white, black and the
+ * light grey that reads on the dark board, drawn dark on a light one), then white, black and the
  * paint colours, for text on a light or bright fill.
  */
 export const SHAPE_INKS = [
@@ -166,7 +331,7 @@ function ShapeInkSwatches({
     <SwatchGroup label={label}>
       <ToggleButton
         label={`${label} Auto`}
-        title="Auto: light grey, for the dark board"
+        title="Auto: light on a dark board, dark on a light one"
         pressed={current === "auto"}
         onClick={() => onPick(undefined)}
         className="rounded-full"
@@ -265,20 +430,16 @@ export function StrokeWidthSection({ sel, onPatch }: SectionProps) {
     String(shapeIds.has(o.id) ? (o.strokeWidth ?? 1.5) : o.strokeWidth)
   );
   return (
-    <div className="flex shrink-0 items-center gap-0.5" role="group" aria-label="Stroke width">
-      {widths.map((w) => {
+    <Segmented
+      label="Stroke width"
+      options={widths.map((w) => {
         const line = highlights ? Math.round(w / 3) : w;
-        return (
-          <ToggleButton
-            key={w}
-            label={`Stroke width ${w}`}
-            title={`${w}px`}
-            pressed={current === String(w)}
-            onClick={() =>
-              patchAll(onPatch, targets, { strokeWidth: w } as Partial<WhiteboardObject>)
-            }
-          >
-            <div
+        return {
+          value: String(w),
+          name: `Stroke width ${w}`,
+          title: `${w}px`,
+          label: (
+            <span
               style={{
                 width: 14,
                 height: line,
@@ -286,10 +447,14 @@ export function StrokeWidthSection({ sel, onPatch }: SectionProps) {
                 borderRadius: line / 2,
               }}
             />
-          </ToggleButton>
-        );
+          ),
+        };
       })}
-    </div>
+      value={current}
+      onChange={(w) =>
+        patchAll(onPatch, targets, { strokeWidth: Number(w) } as Partial<WhiteboardObject>)
+      }
+    />
   );
 }
 
@@ -339,53 +504,60 @@ const ROUTING_OPTIONS: readonly SegmentedOption<ConnectorRouting>[] = [
   },
 ];
 
-/** Connector routing (one of three, as icons) and arrowheads. */
+/** A connector's routing: one of three, as icons. */
 export function ConnectorSection({ sel, onPatch }: SectionProps) {
   const { connectors } = sel;
+  return (
+    <Segmented
+      label="Routing"
+      options={ROUTING_OPTIONS}
+      value={sharedValue(connectors, (c) => c.routing) as ConnectorRouting | null}
+      onChange={(r) =>
+        // Another route starts unbent: a bend is a place on the one it had.
+        patchAll(onPatch, connectors, {
+          routing: r,
+          bend: undefined,
+        } as Partial<WhiteboardConnector>)
+      }
+    />
+  );
+}
+
+/**
+ * An arrowhead at either end of a line or a connector. A line with one at
+ * its end is an arrow: that is its type, so an older client draws it too.
+ */
+export function ArrowheadSection({ sel, onPatch }: SectionProps) {
+  const targets = [...sel.lines, ...sel.connectors];
   const sheet = useBarLayout() === "sheet";
-  const routing = sharedValue(connectors, (c) => c.routing) as ConnectorRouting | null;
+  const atEnd = (o: (typeof targets)[number]) =>
+    o.type === "connector" ? !!o.arrowEnd : o.type === "arrow";
+  // Each flips its own, so a mixed selection isn't all given the first's.
+  const flip = (patchOf: (o: (typeof targets)[number]) => object) =>
+    onPatch(targets.map((o) => ({ id: o.id, patch: patchOf(o) as Partial<WhiteboardObject> })));
   return (
     <div
       className={sheet ? "flex flex-wrap items-center gap-1" : "flex shrink-0 items-center gap-0.5"}
       role="group"
-      aria-label="Connector options"
+      aria-label="Arrowheads"
     >
-      <Segmented
-        label="Routing"
-        options={ROUTING_OPTIONS}
-        value={routing}
-        onChange={(r) =>
-          patchAll(onPatch, connectors, { routing: r } as Partial<WhiteboardConnector>)
-        }
-      />
       <ToggleButton
         label="Arrow at start"
         title="Arrow start"
-        pressed={connectors.every((c) => !!c.arrowStart)}
-        onClick={() =>
-          // Per-object toggle: each connector flips its OWN arrowStart so
-          // a mixed selection toggles each independently, rather than all
-          // taking the first one's inverse.
-          onPatch(
-            connectors.map((c) => ({
-              id: c.id,
-              patch: { arrowStart: !c.arrowStart } as Partial<WhiteboardObject>,
-            }))
-          )
-        }
+        pressed={targets.every((o) => !!o.arrowStart)}
+        onClick={() => flip((o) => ({ arrowStart: !o.arrowStart }))}
       >
         <MoveLeft className="w-3.5 h-3.5" aria-hidden="true" />
       </ToggleButton>
       <ToggleButton
         label="Arrow at end"
         title="Arrow end"
-        pressed={connectors.every((c) => !!c.arrowEnd)}
+        pressed={targets.every(atEnd)}
         onClick={() =>
-          onPatch(
-            connectors.map((c) => ({
-              id: c.id,
-              patch: { arrowEnd: !c.arrowEnd } as Partial<WhiteboardObject>,
-            }))
+          flip((o) =>
+            o.type === "connector"
+              ? { arrowEnd: !o.arrowEnd }
+              : { type: o.type === "arrow" ? "line" : "arrow" }
           )
         }
       >
@@ -395,20 +567,71 @@ export function ConnectorSection({ sel, onPatch }: SectionProps) {
   );
 }
 
+/** The shapes a frame can be put in: a slide's, an older projector's, a page's. */
+const FRAME_SHAPES = [
+  { id: "16:9", name: "16:9 slide", ratio: 9 / 16 },
+  { id: "4:3", name: "4:3 slide", ratio: 3 / 4 },
+  { id: "A4", name: "A4 page", ratio: 297 / 210 },
+] as const;
+
+const frameShapeOf = (o: WhiteboardFrame) =>
+  FRAME_SHAPES.find((s) => Math.abs(o.h - o.w * s.ratio) <= 1)?.id ?? "free";
+
+/** A frame's shape: 16:9, 4:3 or an A4 page, at the width it has. */
+export function FrameSizeSection({ sel, onPatch }: SectionProps) {
+  const { frames } = sel;
+  return (
+    <Segmented
+      label="Frame shape"
+      options={FRAME_SHAPES.map(({ id, name }) => ({ value: id as string, name, label: id }))}
+      value={sharedValue(frames, frameShapeOf)}
+      onChange={(id) => {
+        const shape = FRAME_SHAPES.find((s) => s.id === id);
+        if (shape) onPatch(frames.map((o) => ({ id: o.id, patch: { h: o.w * shape.ratio } })));
+      }}
+    />
+  );
+}
+
 /** Frame fill — only when every selected object is a frame. */
 export function FrameFillSection({ sel, onPatch }: SectionProps) {
   const { frames } = sel;
-  return (
+  const [open, setOpen] = useState(false);
+  const sheet = useBarLayout() === "sheet";
+  // Stored as the colour at 20% (`${c}33`).
+  const fillOf = (o: WhiteboardFrame) => (o.fill ? o.fill.slice(0, 7) : "transparent");
+  const current = sharedValue(frames, fillOf);
+  const row = (
     <PaletteRow
       label="Background"
       colors={[...PAINT_COLORS, "transparent"]}
-      // Stored as the colour at 20% (`${c}33`).
-      current={sharedValue(frames, (o) => (o.fill ? o.fill.slice(0, 7) : "transparent"))}
-      onPick={(c) =>
+      current={current}
+      onPick={(c) => {
         patchAll(onPatch, frames, {
           fill: c === "transparent" ? undefined : `${c}33`,
-        } as Partial<WhiteboardFrame>)
-      }
+        } as Partial<WhiteboardFrame>);
+        setOpen(false);
+      }}
     />
+  );
+  if (sheet) return row;
+  return (
+    <BarPopover
+      label="Background"
+      open={open}
+      onOpenChange={setOpen}
+      data-testid="frame-fill-popover"
+      trigger={
+        <ChipButton label={`Background: ${current === null ? "Mixed" : colorName(current)}`}>
+          <span
+            aria-hidden="true"
+            className="h-3.5 w-3.5 rounded-full border border-sub/60"
+            style={{ background: ringBackground(frames.map(fillOf)) }}
+          />
+        </ChipButton>
+      }
+    >
+      {row}
+    </BarPopover>
   );
 }

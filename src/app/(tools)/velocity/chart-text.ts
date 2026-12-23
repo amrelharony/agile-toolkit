@@ -105,7 +105,7 @@ export function forecastChartText(
   const next = rows.find((r) => r.forecastOnly && isNum(r.forecast));
   const forecast =
     next && isNum(next.forecast)
-      ? `The next sprint is forecast at ${fmt(next.forecast)} points${
+      ? `The next sprint is forecast at ${fmt(next.forecast)} points, the average of the last few${
           isNum(next.band80Lower) && isNum(next.band80Upper)
             ? ` (80% range ${fmt(next.band80Lower)}–${fmt(next.band80Upper)})`
             : ""

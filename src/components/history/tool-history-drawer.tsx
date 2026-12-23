@@ -10,6 +10,12 @@ import { useHistory } from "@/lib/history/use-history";
 
 interface ToolHistoryDrawerProps {
   toolId: string;
+  /**
+   * Open or not, for a drawer opened from somewhere else (a row of the
+   * canvas's board menu): it has no button of its own then.
+   */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 /**
@@ -25,7 +31,17 @@ const ToolHistoryDrawerContent = dynamic(() => import("./tool-history-drawer-con
   ssr: false,
 });
 
-export function ToolHistoryDrawer({ toolId }: ToolHistoryDrawerProps) {
+export function ToolHistoryDrawer({ toolId, open, onOpenChange }: ToolHistoryDrawerProps) {
+  if (open === undefined) return <HistoryButtonAndDrawer toolId={toolId} />;
+  const close = () => onOpenChange?.(false);
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      {open && <ToolHistoryDrawerContent toolId={toolId} onClose={close} />}
+    </Sheet>
+  );
+}
+
+function HistoryButtonAndDrawer({ toolId }: { toolId: string }) {
   const [open, setOpen] = useState(false);
   const { total } = useHistory({ toolId, limit: 1 });
 

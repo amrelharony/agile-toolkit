@@ -82,8 +82,6 @@ afterEach(() => {
 const input = (over: Partial<BottomRowInput> = {}): BottomRowInput => ({
   compact: true,
   active: true,
-  corner: "bottomRight",
-  mounted: true,
   ...over,
 });
 

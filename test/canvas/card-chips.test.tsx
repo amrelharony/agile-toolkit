@@ -1,0 +1,175 @@
+/**
+ * A card's quick fields on the property bar (property-sections/
+ * card-sections): a chip each for its column, assignee, due date and
+ * points, whose popover sets it on every selected card in one step. A due
+ * date is a day, the same in every time zone (lib/card-due).
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cardFixture, kanbanFixture } from "./object-fixtures";
+import { stubBoardLayout } from "./touch-harness";
+
+vi.mock("@/lib/auth/auth-provider", () => ({
+  useAuthOptional: () => ({ status: "anonymous", user: null }),
+}));
+vi.mock("@/lib/utils/toast", () => ({
+  toast: Object.assign(vi.fn(), { info: vi.fn(), error: vi.fn(), dismiss: vi.fn() }),
+}));
+vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
+
+import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
+import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-host";
+import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
+import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
+import {
+  dayFromNow,
+  dueDay,
+  dueFromDay,
+  dueLabel,
+  isOverdue,
+} from "@/app/(tools)/canvas/lib/card-due";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import type { WhiteboardCard, WhiteboardObject } from "@/lib/stores/workspace-types";
+
+const BOARD = "board-chips";
+const one = cardFixture({
+  id: "one",
+  boardId: BOARD,
+  x: 300,
+  y: 300,
+  w: 200,
+  h: 120,
+  title: "Login",
+  assignee: undefined,
+  due: undefined,
+  points: undefined,
+  status: undefined,
+  sourceRef: undefined,
+});
+const two = { ...one, id: "two", x: 560, assignee: "Sam", points: 5 };
+
+let restoreLayout: () => void;
+
+function renderBoard(objects: WhiteboardObject[], selection: string[], readOnly = false) {
+  useBoardChromeStore.setState({ selectMore: false, keepToolLocked: false, sheet: null });
+  useWorkspaceStore.setState({
+    whiteboardObjects: objects,
+    teamMembers: [{ id: "t1", name: "Priya" }] as never,
+  });
+  useCanvasStore.setState({
+    activeBoardId: BOARD,
+    selection,
+    tool: "select",
+    editingObjectId: null,
+    camera: { x: 0, y: 0, zoom: 1 },
+    drag: null,
+    marquee: null,
+    drawing: null,
+    tagFilter: [],
+    presentationFrameIndex: null,
+  });
+  return render(
+    <BoardPortalHost>
+      <WhiteboardCanvas boardId={BOARD} readOnly={readOnly} />
+    </BoardPortalHost>
+  );
+}
+
+const find = (id: string) =>
+  (useWorkspaceStore.getState().whiteboardObjects ?? []).find((o) => o.id === id) as WhiteboardCard;
+const chip = (name: string | RegExp) => screen.getByRole("button", { name });
+const popover = (field: string) => within(screen.getByTestId(`card-${field}-popover`));
+
+beforeEach(() => {
+  restoreLayout = stubBoardLayout();
+});
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  restoreLayout();
+});
+
+describe("lib/card-due", () => {
+  it("keeps a day as a day", () => {
+    expect(dueFromDay("2026-12-24")).toBe("2026-12-24T00:00:00.000Z");
+    expect(dueDay("2026-12-24T00:00:00.000Z")).toBe("2026-12-24");
+    expect(dueDay("soon")).toBeNull();
+    expect(dayFromNow(1, new Date(2026, 11, 31, 23, 30))).toBe("2027-01-01");
+    // Read as midnight here, it would be the 23rd west of Greenwich.
+    expect(dueLabel("2026-12-24T00:00:00.000Z", new Date(2026, 0, 1))).toMatch(/24/);
+  });
+
+  it("is late the day after, unless the card is done", () => {
+    const now = new Date(2026, 11, 24, 12);
+    expect(isOverdue({ due: "2026-12-23" }, now)).toBe(true);
+    expect(isOverdue({ due: "2026-12-24" }, now)).toBe(false);
+    expect(isOverdue({ due: "2026-12-23", status: "done" }, now)).toBe(false);
+  });
+});
+
+describe("the bar's card chips", () => {
+  it("assigns a teammate, or any name typed, and unassigns", () => {
+    renderBoard([one], ["one"]);
+    fireEvent.click(chip("Assignee: none"));
+    fireEvent.click(popover("assignee").getByRole("button", { name: "Priya" }));
+    expect(find("one").assignee).toBe("Priya");
+    fireEvent.click(chip("Assignee: Priya"));
+    const field = popover("assignee").getByRole("textbox", { name: "Assignee name" });
+    fireEvent.change(field, { target: { value: "  Omar " } });
+    fireEvent.submit(field);
+    expect(find("one").assignee).toBe("Omar");
+    fireEvent.click(chip("Assignee: Omar"));
+    fireEvent.click(popover("assignee").getByRole("button", { name: "Unassign" }));
+    expect(find("one").assignee).toBeUndefined();
+  });
+
+  it("sets a due date, and its points", () => {
+    renderBoard([one], ["one"]);
+    fireEvent.click(chip("Due date: none"));
+    fireEvent.click(popover("due-date").getByRole("button", { name: "Tomorrow" }));
+    expect(dueDay(find("one").due)).toBe(dayFromNow(1));
+    fireEvent.click(chip("Points: none"));
+    fireEvent.click(popover("points").getByRole("button", { name: "8 points" }));
+    expect(find("one").points).toBe(8);
+    fireEvent.click(chip("Points: 8"));
+    fireEvent.click(popover("points").getByRole("button", { name: "Clear" }));
+    expect(find("one").points).toBeUndefined();
+  });
+
+  it("sets every selected card, as one step", () => {
+    renderBoard([one, two], ["one", "two"]);
+    fireEvent.click(chip("Points: Mixed"));
+    fireEvent.click(popover("points").getByRole("button", { name: "3 points" }));
+    expect([find("one").points, find("two").points]).toEqual([3, 3]);
+    const board = screen.getByRole("application");
+    board.focus();
+    fireEvent.keyDown(board, { key: "z", ctrlKey: true });
+    expect([find("one").points, find("two").points]).toEqual([undefined, 5]);
+  });
+
+  it("moves a card to another column, and offers no Column outside a kanban", () => {
+    const k = kanbanFixture({
+      id: "k",
+      boardId: BOARD,
+      x: 200,
+      y: 200,
+      w: 720,
+      h: 400,
+      z: 0,
+      columns: ["todo", "done"],
+      columnLabels: ["To Do", "Done"],
+    });
+    renderBoard([k, { ...one, status: "todo", frameId: "k" }], ["one"]);
+    fireEvent.click(chip("Column: To Do"));
+    fireEvent.click(popover("column").getByRole("button", { name: "Done" }));
+    expect(find("one")).toMatchObject({ status: "done", x: 640, y: 232 });
+    cleanup();
+    renderBoard([one], ["one"]);
+    expect(screen.queryByRole("button", { name: /^Column/ })).toBeNull();
+  });
+
+  it("shows a viewer none of them", () => {
+    renderBoard([one], ["one"], true);
+    expect(screen.queryByRole("button", { name: /^Assignee/ })).toBeNull();
+  });
+});

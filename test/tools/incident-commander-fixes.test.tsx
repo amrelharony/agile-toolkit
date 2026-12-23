@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import type { Incident } from "@/lib/stores/workspace-types";
 
 /**
  * Incident commander: Delete on an incident card removed the incident and
@@ -83,5 +84,51 @@ describe("Incident commander delete", () => {
     // A second revert can't duplicate it.
     act(() => undo.last!.revert());
     expect(ids()).toEqual(["i1", "i2"]);
+  });
+});
+
+const first = () =>
+  (useWorkspaceStore.getState().incidentCommanders ?? [])[0]?.incidents[0] as Incident;
+
+describe("Incident commander times", () => {
+  it("stamps mitigated and resolved apart, and Undo takes a slip back", () => {
+    render(<IncidentCommanderClient />);
+    act(() => screen.getAllByRole("button", { name: "Mark mitigated" })[0].click());
+    expect(first()).toMatchObject({ status: "mitigated", mitigatedAt: expect.any(String) });
+    act(() => undo.last!.revert());
+    expect(first()).toEqual(incident("i1", "Checkout down"));
+  });
+
+  it("reopens a resolved one from the list, with its clock running again", () => {
+    render(<IncidentCommanderClient />);
+    act(() => screen.getAllByRole("button", { name: "Mark resolved" })[0].click());
+    act(() => screen.getByRole("button", { name: "Reopen Checkout down" }).click());
+    expect(first().status).toBe("active");
+    expect(first().resolvedAt).toBeUndefined();
+  });
+
+  it("takes a start before the declaration, and refuses one still to come", () => {
+    render(<IncidentCommanderClient />);
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Payments slow" } });
+    const start = screen.getByLabelText("Started (blank for now)");
+    fireEvent.change(start, { target: { value: "2099-01-01T10:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Declare incident" }));
+    expect(ids()).toHaveLength(2);
+    expect(screen.getByText("That time hasn't come yet.")).toBeInTheDocument();
+    fireEvent.change(start, { target: { value: "2026-10-18T09:15" } });
+    fireEvent.click(screen.getByRole("button", { name: "Declare incident" }));
+    expect(first()).toMatchObject({
+      title: "Payments slow",
+      openedAt: new Date("2026-10-18T09:15").toISOString(),
+    });
+  });
+
+  it("moves the start on the card when the field is left", () => {
+    render(<IncidentCommanderClient />);
+    const start = screen.getAllByLabelText("Started")[0];
+    fireEvent.change(start, { target: { value: "2026-10-18T08:00" } });
+    expect(first().openedAt).toBe("2026-10-18T10:00:00.000Z");
+    fireEvent.blur(start);
+    expect(first().openedAt).toBe(new Date("2026-10-18T08:00").toISOString());
   });
 });

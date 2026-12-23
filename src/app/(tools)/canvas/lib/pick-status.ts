@@ -222,7 +222,7 @@ export const DOT_VOTE_ANNOUNCEMENT = "Dot vote on. Add your dots to the stickies
  * facilitator's count of who voted and Reveal, then the reveal. Null when
  * it waits (a voter who said Done) or there is nothing to show.
  *
- * It lasts the vote beside Amr on a phone, so, as private writing's, each
+ * It lasts the vote on a phone, so, as private writing's, each
  * line shares one row with its button on a 375 px phone at two-digit
  * counts: a facilitator who votes too reads "12/15 voted · 10 left" (the
  * Find bar's "3/12" count). The slot wraps it as it does a note's
@@ -293,7 +293,7 @@ export const NOTES_REVEALED = "Notes revealed";
  * only they see theirs, until they put it away; and everyone's "Notes
  * revealed" as it ends. Null for nothing to say.
  *
- * It lasts minutes beside Amr on a phone, so each line is short enough
+ * It lasts minutes on a phone, so each line is short enough
  * to share one row with its button on a 375 px phone; the slot wraps it
  * as it does a note's (board-status-slot), never cutting its count.
  */
@@ -380,9 +380,7 @@ export function pickStatus(
   if (touch && input.connector && !input.readOnly && !input.presenting) {
     // With a source picked (and ringed), Cancel drops it, the tool staying
     // on; with none, Cancel puts the tool away.
-    const text = input.connector.from
-      ? "Tap a second object"
-      : "Tap the source object, then the target";
+    const text = input.connector.from ? "Tap a second object" : "Tap the first object";
     return {
       id: "connector",
       text,
@@ -486,7 +484,9 @@ export function pickStatus(
   // wrote a sticky, so the one selected says it here, as on a phone.
   const authorHere = touch && input.selectionCount === 1 && !!input.selectionAuthor;
   if (!compact && !authorHere) return waiting;
-  if (input.selectionCount > 0) {
+  // One object's frame and its bar say it's selected; the slot only when it
+  // has more to say: how many, or whose.
+  if (input.selectionCount > 1 || (input.selectionCount === 1 && input.selectionAuthor)) {
     return {
       id: "selection",
       text:

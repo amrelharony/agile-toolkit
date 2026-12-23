@@ -122,14 +122,16 @@ return null}`;
  * loads hidden (a background tab, a prerender) plays nothing and keeps its
  * intro for a visit someone sees. An intro that plays preloads its
  * INTRO_PRELOAD image.
+ * Handle Skip and keyboard controls in capture. During hydration a tap on
+ * the already visible overlay can be stopped before it bubbles to document.
  */
 export const INTRO_BOOT_SCRIPT = `(function(){var d=document.documentElement,A="${INTRO_ATTR}",R="${INTRO_RUN_ATTR}";
 function on(){return d.getAttribute(A)}
 function skip(){var k=on();return k?document.querySelector('[${OVERLAY_ATTR}="'+k+'"] [${SKIP_ATTR}]'):null}
 function stop(){if(!on())return;var f=document.activeElement;if(f&&f.closest&&f.closest("[${OVERLAY_ATTR}]"))f.blur();d.removeAttribute(A);
 var r=document.querySelector("[${RETURN_ATTR}]");if(r){r.removeAttribute("${RETURN_ATTR}");r.focus({preventScroll:true})}}
-document.addEventListener("click",function(e){var t=e.target;if(t&&t.closest&&t.closest("[${SKIP_ATTR}]"))stop()});
-document.addEventListener("keydown",function(e){if(!on())return;if(e.key==="Escape")stop();else if(e.key==="Tab"){var s=skip();if(s){e.preventDefault();s.focus()}}});
+document.addEventListener("click",function(e){var t=e.target;if(t&&t.closest&&t.closest("[${SKIP_ATTR}]"))stop()},true);
+document.addEventListener("keydown",function(e){if(!on())return;if(e.key==="Escape")stop();else if(e.key==="Tab"){var s=skip();if(s){e.preventDefault();s.focus()}}},true);
 document.addEventListener("animationend",function(e){var t=e.target,k=on();if(k&&t&&t.getAttribute&&t.getAttribute("${OVERLAY_ATTR}")===k)stop()});
 try{var k=(${KIND_FOR_ADDRESS})();if(!k||document.visibilityState==="hidden"||${REDUCED_MOTION}||${SAVES_DATA})return;
 var m="${INTRO_MARK_PREFIX}"+k;if(localStorage.getItem(m))return;localStorage.setItem(m,"1");

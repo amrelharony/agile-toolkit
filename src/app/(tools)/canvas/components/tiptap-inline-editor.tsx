@@ -12,7 +12,12 @@ import StarterKit from "@tiptap/starter-kit";
 import { sanitizeRichHtml } from "@/lib/utils/safe-html";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { TOUCH_EDITOR_MIN_FONT_PX, editorFontFit, returnAddsLine } from "../lib/touch-text";
-import { setEditMarks, useEditSession, type EditSession } from "../hooks/use-edit-session";
+import {
+  openLinkField,
+  setEditMarks,
+  useEditSession,
+  type EditSession,
+} from "../hooks/use-edit-session";
 import { isBlankText } from "../lib/fresh-edits";
 
 /**
@@ -37,6 +42,8 @@ import { isBlankText } from "../lib/fresh-edits";
  *   - Enter commits, Shift+Enter inserts a newline; on a touch screen,
  *     whose keyboard has no Shift+Enter, Enter inserts a newline and Done
  *     on the edit bar, or a tap outside, commits (returnAddsLine)
+ *   - In a list, Enter adds the next item, and on an empty one ends it
+ *   - Mod+K links what's selected (components/format-bar)
  *   - Esc commits (no "cancel" path — discarding the user's typing
  *     without an undo affordance feels hostile)
  *   - Blur commits
@@ -74,6 +81,7 @@ export function TiptapInlineEditor({
   onCommitAndNext,
   nextNeedsText = false,
   placeholder,
+  growsParent = false,
 }: {
   initialText: string;
   onCommit: (text: string) => void;
@@ -98,6 +106,12 @@ export function TiptapInlineEditor({
   nextNeedsText?: boolean;
   /** Shown, faint, while there's no text. */
   placeholder?: string;
+  /**
+   * A text box's: its box grows with the text as it's typed, instead of
+   * the text scrolling inside it until the edit ends. With a `maxWidth`,
+   * wider too, as far as that (lib/text-width).
+   */
+  growsParent?: boolean | { maxWidth: number };
 }) {
   // Track the most recent value so blur reads the latest text even
   // if a fresh keystroke arrives in the same tick as blur.
@@ -170,6 +184,8 @@ export function TiptapInlineEditor({
         // Drop horizontal rule + image — out of scope for sticky/text
         // edit and they add UX edges we don't want to support yet.
         horizontalRule: false,
+        // A list at the end would drag an empty line after it.
+        trailingNode: false,
         link: {
           openOnClick: false,
           autolink: true,
@@ -187,7 +203,7 @@ export function TiptapInlineEditor({
       attributes: {
         // Inline padding + sizing applied via wrapper style, but
         // give Tiptap a sensible class so its content sits flush.
-        class: "tiptap-canvas-editor focus:outline-none",
+        class: "tiptap-canvas-editor wb-rich focus:outline-none",
         // ProseMirror renders a bare contenteditable div; give it a
         // textbox role + name so screen readers announce what is being
         // edited.
@@ -199,6 +215,20 @@ export function TiptapInlineEditor({
         ...(ownFont ? { "data-own-font": "" } : {}),
         ...(shownPlaceholder ? { "aria-placeholder": shownPlaceholder } : {}),
         ...(keysHint ? { "aria-description": keysHint } : {}),
+      },
+      // A space typed at a link's end ends it: what follows isn't linked.
+      handleTextInput(view, from, to, text) {
+        const { link } = view.state.schema.marks;
+        const at = view.state.doc.resolve(from);
+        if (!link || !/^\s$/.test(text) || !link.isInSet(at.marks())) return false;
+        if (at.nodeAfter && link.isInSet(at.nodeAfter.marks)) return false;
+        view.dispatch(
+          view.state.tr
+            .insertText(text, from, to)
+            .removeMark(from, from + text.length, link)
+            .removeStoredMark(link)
+        );
+        return true;
       },
       handleKeyDown(view, event) {
         // A key that's part of an IME composition is the IME's.
@@ -218,6 +248,18 @@ export function TiptapInlineEditor({
             return true;
           }
         }
+        // Enter in a list adds its next item, and on an empty one ends the
+        // list (Esc, or a click outside, ends the edit).
+        if (event.key === "Enter" && !event.shiftKey && inListItem(view.state.selection.$from)) {
+          return false;
+        }
+        // The site's own Mod+K (Search tools) stays out of it.
+        if (event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey) && !coarse) {
+          event.preventDefault();
+          event.stopPropagation();
+          openLinkField();
+          return true;
+        }
         // Enter commits unless Shift is held (Tiptap default: Enter
         // adds a new paragraph). We pre-empt and commit so the
         // canvas convention ("Enter = done") wins, but for a touch
@@ -235,9 +277,16 @@ export function TiptapInlineEditor({
         return false;
       },
     },
-    // Bold and italic at the selection, for the edit bar's B and I.
+    // What's on at the selection, for the bars' pressed buttons.
     onTransaction({ editor: ed }) {
-      setEditMarks({ bold: ed.isActive("bold"), italic: ed.isActive("italic") });
+      const href: unknown = ed.getAttributes("link").href;
+      setEditMarks({
+        bold: ed.isActive("bold"),
+        italic: ed.isActive("italic"),
+        strike: ed.isActive("strike"),
+        list: ed.isActive("bulletList") ? "bullet" : ed.isActive("orderedList") ? "numbered" : null,
+        link: typeof href === "string" && ed.isActive("link") ? href : null,
+      });
     },
     onUpdate({ editor: ed }) {
       // 50k char cap. Tiptap doesn't expose maxLength; check on every
@@ -257,8 +306,9 @@ export function TiptapInlineEditor({
     immediatelyRender: false, // SSR-safe; the editor mounts in useEffect
   });
 
-  // The edit bar's B and I (components/edit-accessory-bar): the marks
-  // toggle at the selection, the editor keeping focus.
+  // The edit bar's and the format bar's buttons (components/
+  // edit-accessory-bar, format-bar): each works at the selection, the
+  // editor keeping focus.
   // A sticky's Next, below it (the phone's Tab), while it has a next.
   const session = useMemo<EditSession | null>(
     () =>
@@ -266,18 +316,75 @@ export function TiptapInlineEditor({
         ? {
             rich: {
               toggle: (mark) => {
-                const chain = editor.chain().focus();
-                (mark === "bold" ? chain.toggleBold() : chain.toggleItalic()).run();
+                editor.chain().focus().toggleMark(mark).run();
               },
+              list: (kind) => {
+                // The whole text selected, as it opens: from its first letter
+                // to its last, or there's no line for a list to take.
+                const chain = editor
+                  .chain()
+                  .focus()
+                  .command(({ tr, commands }) => {
+                    const { $from, from, to } = tr.selection;
+                    return $from.depth > 0 || commands.setTextSelection({ from, to });
+                  });
+                (kind === "bullet" ? chain.toggleBulletList() : chain.toggleOrderedList()).run();
+              },
+              link: (href) => {
+                const chain = editor.chain().focus();
+                if (href === null) chain.extendMarkRange("link").unsetLink().run();
+                else if (editor.state.selection.empty && !editor.isActive("link")) {
+                  // Nothing selected: the address itself, linked, then a space to type on from.
+                  chain
+                    .insertContent([
+                      {
+                        type: "text",
+                        text: href.replace(/^mailto:/, ""),
+                        marks: [{ type: "link", attrs: { href } }],
+                      },
+                      { type: "text", text: " " },
+                    ])
+                    .run();
+                } else {
+                  // The caret after it: the next letter would replace a selection.
+                  chain
+                    .extendMarkRange("link")
+                    .setLink({ href })
+                    .command(({ tr, commands }) => commands.setTextSelection(tr.selection.to))
+                    .run();
+                }
+              },
+              focus: () => {
+                editor.commands.focus();
+              },
+              finish: () => commit(latestRef.current),
             },
             ...(canNext ? { next: () => commitAndNext("below") } : {}),
           }
         : null,
-    // commitAndNext reads refs only.
+    // commit and commitAndNext read refs only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [editor, canNext]
   );
   useEditSession(session);
+
+  // The text's size as drawn, followed as it's typed (growsParent).
+  const contentRef = useRef<HTMLDivElement>(null);
+  const [content, setContent] = useState({ w: 0, h: 0 });
+  const maxWidth = typeof growsParent === "object" ? growsParent.maxWidth : undefined;
+  useEffect(() => {
+    const el = contentRef.current;
+    if (!growsParent || !editor || !el || typeof ResizeObserver === "undefined") return;
+    const pad = 2 * (padding ?? 10);
+    // offsetHeight is before the editor's own scale. The caret after the
+    // last letter needs its pixel of the width.
+    const read = () =>
+      setContent({ w: el.offsetWidth * s + pad + 2, h: el.offsetHeight * s + pad });
+    read();
+    const observer = new ResizeObserver(read);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [growsParent, editor, padding, s]);
 
   // Auto-select on mount. Tiptap's autofocus: "end" gives us focus
   // but doesn't select existing content. Mirror the textarea behaviour
@@ -319,14 +426,19 @@ export function TiptapInlineEditor({
   // Escape, blur, unmount, a chain's) goes through `commit` or
   // `commitAndNext` above, which sanitize.
 
-  return (
+  const box = (
     <div
       // Event isolation + blur-commit wrapper; the contenteditable inside
       // is the control.
       role="presentation"
       onPointerDown={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
-      onBlur={() => commit(latestRef.current)}
+      onBlur={(e) => {
+        // Into the format bar, for a link's address: the edit goes on.
+        const to = e.relatedTarget;
+        if (to instanceof Element && to.closest("[data-edit-companion]")) return;
+        commit(latestRef.current);
+      }}
       style={{
         position: "absolute",
         ...(s < 1
@@ -351,7 +463,9 @@ export function TiptapInlineEditor({
         fontSize: fit.fontSize,
         fontWeight: fontWeight ?? 400,
         textAlign: align ?? "left",
-        overflow: "auto",
+        // One that widens has nothing to scroll: a bar would flash up in the
+        // frame between a letter and the box's new width.
+        overflow: maxWidth === undefined ? "auto" : "visible",
         cursor: "text",
       }}
     >
@@ -373,8 +487,30 @@ export function TiptapInlineEditor({
           {shownPlaceholder}
         </span>
       )}
-      <EditorContent editor={editor} />
+      <EditorContent
+        editor={editor}
+        innerRef={contentRef}
+        style={
+          maxWidth === undefined ? undefined : { width: "max-content", maxWidth: maxWidth / s }
+        }
+      />
     </div>
+  );
+  if (!growsParent) return box;
+  return (
+    <>
+      {/* The editor lies over its parent; this takes the text's height (and
+          its width, where it widens) in it, so the parent grows to hold it. */}
+      <div
+        aria-hidden="true"
+        style={{
+          height: content.h,
+          ...(maxWidth === undefined ? {} : { width: content.w }),
+          pointerEvents: "none",
+        }}
+      />
+      {box}
+    </>
   );
 }
 

@@ -2,16 +2,23 @@
 
 import { memo, useMemo, type CSSProperties, type ReactNode } from "react";
 import type { Camera, Rect, Vec2 } from "@/lib/geometry/bbox";
-import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import type { WhiteboardMindMapNode, WhiteboardObject } from "@/lib/stores/workspace-types";
+import { branchColors, hiddenTopics } from "@/lib/whiteboard/mind-map-layout";
+import { onLightPaper } from "@/lib/whiteboard/paper-ink";
+import type { StampEmoji } from "@/lib/whiteboard/stamps";
+import { useBoardPaper } from "../hooks/use-board-paper";
 import type { ClockChange } from "../lib/widget-use";
 import { ConnectorLayer } from "./connector-layer";
 import { ObjectRenderer } from "./object-renderer";
 import { MindMapEdges } from "./mind-map-edges";
 import { BOARD_ZOOM_VAR } from "../lib/thin-stroke-hit";
 import { stickyDrawnTextTooSmall } from "../lib/fit-text";
-import { dropTargets, frameCounts } from "../lib/frame-membership";
+import { connectorTargetAt } from "../lib/connector-pick";
+import { dropTargets, frameCounts, isHoldingFrame } from "../lib/frame-membership";
+import type { Side } from "../lib/next-shape";
 import type { DotVoteView } from "../hooks/use-dot-vote";
 import { DotVoteContext, type DotVoteKeys } from "./objects/sticky-dot-vote";
+import { StampBadges } from "./stamp-badges";
 
 // Module-scope dimmed-wrapper style for tag-filter dimming. Hoisted
 // out of the render path so a 1000-object board doesn't allocate
@@ -99,12 +106,44 @@ const SentBadge = memo(function SentBadge({
  *      skip the wrapper entirely so 1000-object boards don't pay for
  *      1000 extra DOM nodes.
  *   3. The "→ Backlog" badge of each object sent on (Send to…), over
- *      its own object and under anything above it.
+ *      its own object and under anything above it, and the stamps
+ *      people left on each.
  *   4. `<ObjectRenderer object={drawing} />` — the in-progress
  *      drawing preview (drag-to-create shape, lasso polygon, etc.)
  *      rendered through the same renderer as committed objects so
  *      what-you-see-is-what-you-get during drag.
  */
+/** The ring round an object a connector being pulled leaves from, or would end on. */
+function ConnectorEndRing({
+  object: o,
+  zoom,
+  testId,
+}: {
+  object: WhiteboardObject;
+  zoom: number;
+  testId: string;
+}) {
+  return (
+    <div
+      data-testid={testId}
+      aria-hidden
+      className="pointer-events-none rounded-md"
+      style={{
+        position: "absolute",
+        left: 0,
+        top: 0,
+        width: Math.abs(o.w),
+        height: Math.abs(o.h),
+        transform: `translate3d(${o.x}px, ${o.y}px, 0)${o.rotation ? ` rotate(${o.rotation}deg)` : ""}`,
+        // As wide on screen at any zoom, just outside the object.
+        outline: `${3 / zoom}px solid var(--accent)`,
+        outlineOffset: 4 / zoom,
+        zIndex: o.z,
+      }}
+    />
+  );
+}
+
 export function CanvasWorldLayer(props: {
   camera: Camera;
   objects: readonly WhiteboardObject[];
@@ -112,7 +151,9 @@ export function CanvasWorldLayer(props: {
   selection: readonly string[];
   selectionSet: ReadonlySet<string>;
   pendingConnectorFromId: string | null;
-  previewCursor: { x: number; y: number } | null;
+  previewCursor: { x: number; y: number; side?: Side } | null;
+  /** What a line's end being drawn or pulled would stick to: ringed. */
+  stickingTo?: string | null;
   viewportWorld: Rect | null;
   drawing: WhiteboardObject | null;
   editingObjectId: string | null;
@@ -141,8 +182,10 @@ export function CanvasWorldLayer(props: {
   stickyNextNeedsText?: (id: string) => boolean;
   /** Where objects were sent ("→ Backlog"), by id (lib/canvas-handoffs). */
   sentBadges?: ReadonlyMap<string, string>;
+  /** This person's stamp on an object, on or off (stamp-badges); an editor's. */
+  onStamp?: (id: string, emoji: StampEmoji) => void;
   /** Saves a text box's measured height (ObjectRenderer's onTextMeasured). */
-  onTextMeasured?: (id: string, h: number) => void;
+  onTextMeasured?: (id: string, h: number, w?: number) => void;
   /**
    * Zoomed out past 25%: stickies whose text no longer reads on screen
    * draw their colour and first line (ObjectRenderer, lib/sticky-font).
@@ -168,6 +211,7 @@ export function CanvasWorldLayer(props: {
     selectionSet,
     pendingConnectorFromId,
     previewCursor,
+    stickingTo,
     viewportWorld,
     drawing,
     editingObjectId,
@@ -186,6 +230,7 @@ export function CanvasWorldLayer(props: {
     onStickyNext,
     stickyNextNeedsText,
     sentBadges,
+    onStamp,
     onTextMeasured,
     lowDetail,
     dragFrom = null,
@@ -193,6 +238,7 @@ export function CanvasWorldLayer(props: {
     dotVote = null,
     dotVoteKeys = null,
   } = props;
+  const paper = useBoardPaper();
 
   // Each sticky's low detail is its own boolean: a zoom draws a note again
   // only as its text, at the size it's drawn at (a long Auto note's fit
@@ -223,6 +269,21 @@ export function CanvasWorldLayer(props: {
     }
     return out;
   }, [objects]);
+  // Each topic's branch colour, and how many a collapsed one hides, handed
+  // out one by one in the same way.
+  const topicColors = useMemo(
+    () => branchColors(objects.filter((o): o is WhiteboardMindMapNode => o.type === "mindMapNode")),
+    [objects]
+  );
+  const folded = hiddenTopics(objects).counts;
+  const topicProps = (o: WhiteboardObject) =>
+    o.type === "mindMapNode"
+      ? {
+          hasChildren: mindMapParents.has(o.id),
+          branchColor: topicColors.get(o.id),
+          foldedCount: folded.get(o.id),
+        }
+      : undefined;
 
   // What each frame holds, for its tab's count, and the frames a drag is
   // taking objects into: each frame is handed its own number and boolean,
@@ -260,6 +321,14 @@ export function CanvasWorldLayer(props: {
   const connectorSource = pendingConnectorFromId
     ? objects.find((o) => o.id === pendingConnectorFromId)
     : undefined;
+  // What it would end on where the pointer is now, ringed too. Not a frame
+  // it's pulled across from a dot: let go there, it makes a box inside.
+  const stuckTo = stickingTo ? objects.find((o) => o.id === stickingTo) : undefined;
+  const under = connectorSource && previewCursor ? connectorTargetAt(objects, previewCursor) : null;
+  const connectorTarget =
+    under && under.id !== connectorSource?.id && !(previewCursor?.side && isHoldingFrame(under))
+      ? under
+      : null;
 
   return withKeys(
     <div
@@ -303,6 +372,7 @@ export function CanvasWorldLayer(props: {
           viewportWorld={viewportWorld}
         />
         {visibleObjects.map((o) => {
+          const drawn = paper === "light" ? onLightPaper(o, objects) : o;
           // Tag-filter dimming (Phase 26). When the user has at least
           // one tag in the filter set, any object that doesn't carry
           // one of those tags is rendered at 25% opacity. Pointer
@@ -314,7 +384,7 @@ export function CanvasWorldLayer(props: {
             return (
               <ObjectRenderer
                 key={o.id}
-                object={o}
+                object={drawn}
                 selected={selectionSet.has(o.id)}
                 editing={editingObjectId === o.id}
                 onPointerDown={onObjectPointerDown}
@@ -328,7 +398,7 @@ export function CanvasWorldLayer(props: {
                 stickyNextNeedsText={stickyNextNeedsText}
                 onTextMeasured={onTextMeasured}
                 lowDetail={brief(o)}
-                hasChildren={o.type === "mindMapNode" && mindMapParents.has(o.id)}
+                {...topicProps(o)}
                 {...frameProps(o)}
                 {...strokeProps(o)}
                 {...dotProps(o)}
@@ -341,7 +411,7 @@ export function CanvasWorldLayer(props: {
           return (
             <div key={o.id} style={dimmed ? DIMMED_WRAPPER_STYLE : undefined}>
               <ObjectRenderer
-                object={o}
+                object={drawn}
                 selected={selectionSet.has(o.id)}
                 editing={editingObjectId === o.id}
                 onPointerDown={onObjectPointerDown}
@@ -355,7 +425,7 @@ export function CanvasWorldLayer(props: {
                 stickyNextNeedsText={stickyNextNeedsText}
                 onTextMeasured={onTextMeasured}
                 lowDetail={brief(o)}
-                hasChildren={o.type === "mindMapNode" && mindMapParents.has(o.id)}
+                {...topicProps(o)}
                 {...frameProps(o)}
                 {...strokeProps(o)}
                 {...dotProps(o)}
@@ -371,23 +441,25 @@ export function CanvasWorldLayer(props: {
             const label = sentBadges.get(o.id);
             return label ? <SentBadge key={`sent:${o.id}`} object={o} label={label} /> : null;
           })}
+        {/* The stamps people left (lib/whiteboard/stamps), each on its object. */}
+        {visibleObjects.map((o) =>
+          o.stamps ? (
+            <StampBadges key={`stamps:${o.id}`} object={o} selfId={selfId} onStamp={onStamp} />
+          ) : null
+        )}
         {connectorSource && (
-          <div
-            data-testid="connector-source-ring"
-            aria-hidden
-            className="pointer-events-none rounded-md"
-            style={{
-              position: "absolute",
-              left: 0,
-              top: 0,
-              width: Math.abs(connectorSource.w),
-              height: Math.abs(connectorSource.h),
-              transform: `translate3d(${connectorSource.x}px, ${connectorSource.y}px, 0)${connectorSource.rotation ? ` rotate(${connectorSource.rotation}deg)` : ""}`,
-              // As wide on screen at any zoom, just outside the object.
-              outline: `${3 / camera.zoom}px solid var(--accent)`,
-              outlineOffset: 4 / camera.zoom,
-              zIndex: connectorSource.z,
-            }}
+          <ConnectorEndRing
+            testId="connector-source-ring"
+            object={connectorSource}
+            zoom={camera.zoom}
+          />
+        )}
+        {stuckTo && <ConnectorEndRing testId="line-end-ring" object={stuckTo} zoom={camera.zoom} />}
+        {connectorTarget && (
+          <ConnectorEndRing
+            testId="connector-target-ring"
+            object={connectorTarget}
+            zoom={camera.zoom}
           />
         )}
         {/* In-progress drawing preview — rendered through the same
@@ -395,7 +467,12 @@ export function CanvasWorldLayer(props: {
             get during drag. As this person's (`selfId`): a sticky drawn
             out in private writing is their own, not a teammate's. */}
         {drawing && (
-          <ObjectRenderer key="drawing-preview" object={drawing} selected={false} selfId={selfId} />
+          <ObjectRenderer
+            key="drawing-preview"
+            object={paper === "light" ? onLightPaper(drawing, objects) : drawing}
+            selected={false}
+            selfId={selfId}
+          />
         )}
       </div>
     </div>

@@ -10,6 +10,8 @@ import { AiCatchupSection } from "./ai-catchup-section";
 import { AiSelectionActions, type ActionItem } from "./ai-selection-actions";
 import { AiMindMapSection, type MindMapTreeNode } from "./ai-mind-map-section";
 import { CanvasSheet } from "./canvas-sheet";
+import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
+import type { ToolPromptConfig } from "@/lib/ai-prompts/types";
 
 interface Props {
   boardId: string;
@@ -42,6 +44,8 @@ interface Props {
   /** Move focus into the panel as it opens (it was asked for). False when
    * it opens by itself: restored on load, or turned on from another screen. */
   autoFocus?: boolean;
+  /** The board as prompts to copy into any assistant (AI Prompts, at the panel's foot). */
+  prompts?: ToolPromptConfig;
 }
 
 const CLUSTER_COLORS = ["#00f0ff", "#a78bfa", "#34d399", "#f59e0b", "#f87171", "#60a5fa"];
@@ -60,6 +64,7 @@ export function AIInsightsPanel({
   onApplyActionItems,
   onApplyMindMapTree,
   autoFocus = true,
+  prompts,
 }: Props) {
   // Pre-build a Map<id, object> so each cluster's summarize button
   // can resolve its members in O(1) without re-walking the full
@@ -67,9 +72,7 @@ export function AIInsightsPanel({
   const objectsById = new Map<string, WhiteboardObject>();
   for (const o of objects) objectsById.set(o.id, o);
   return (
-    // The board's panel on wider screens, kept clear of Amr's phone strip
-    // at either end (the strip is a layer above the board's sheets and
-    // would cover its ends). On a phone, a half sheet that isn't modal: the
+    // The board's panel on wider screens. On a phone, a half sheet that isn't modal: the
     // board stays in view and in use under it, so a cluster picked here can
     // be seen selected. It stays open beside the board, so Escape closes
     // it only from inside it (and never from its topic fields): one on the
@@ -89,7 +92,6 @@ export function AIInsightsPanel({
         </>
       }
       closeLabel="Close AI insights"
-      panelClassName="top-[calc(5rem+var(--amr-band-top,0px))] bottom-[calc(0.75rem+var(--amr-band-bottom,0px))]"
       bodyClassName="p-3 space-y-4"
       data-testid="ai-insights-panel"
     >
@@ -186,6 +188,16 @@ export function AIInsightsPanel({
           </ul>
         )}
       </section>
+
+      {prompts && (
+        <section>
+          <h4 className="text-xs uppercase tracking-wider text-sub mb-2">Use another assistant</h4>
+          <p className="text-xs text-sub mb-2">
+            Copy a prompt with this board in it, and paste it into the AI you use.
+          </p>
+          <AiPromptGenerator config={prompts} />
+        </section>
+      )}
     </CanvasSheet>
   );
 }

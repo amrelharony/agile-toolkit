@@ -4,7 +4,9 @@
  * Ageing work in progress: the stories and cards in progress or in review
  * on either board, oldest first, aged like a cycle time (the start day is
  * 1). One older than the finished items' P85 is tinted: it's likely to
- * miss the service-level expectation. A blocked one can be raised as an
+ * miss the service-level expectation. Two columns warn before that: how it
+ * compares with finished work in its stage, and how many finished items
+ * that got this old still made the expectation (lib/flow/pace). A blocked one can be raised as an
  * impediment in one step.
  */
 
@@ -14,7 +16,8 @@ import { DataTable, type DataTableColumn } from "@/components/shared/data-table"
 import { SendToMenu } from "@/components/handoff/send-to-menu";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Impediment } from "@/lib/stores/workspace-types";
-import type { AgeingItem } from "@/lib/flow";
+import { paceText, type AgeingItem, type ItemPace } from "@/lib/flow";
+import { chanceText } from "../pace-text";
 import type { HandoffLink } from "@/lib/handoffs/types";
 import { cn } from "@/lib/utils";
 
@@ -45,15 +48,24 @@ export function impedimentLinks(impediments: readonly Impediment[], itemId: stri
 export function AgeingTable({
   items,
   sleDays,
+  goalDays,
+  paces,
   preview,
 }: {
   items: AgeingItem[];
   /** The SLE the ages are checked against (the P85), once it may be quoted. */
   sleDays: number | null;
+  /** The days each item is hoped to finish within: the target set, else the SLE. */
+  goalDays: number | null;
+  /** Each item's pace, by `kind:id`. */
+  paces: ReadonlyMap<string, ItemPace>;
   /** Example items can't be sent anywhere. */
   preview: boolean;
 }) {
   const impediments = useWorkspaceStore((s) => s.impediments) ?? [];
+  const paceOf = (a: AgeingItem) => paces.get(`${a.kind}:${a.id}`);
+  const anyStage = items.some((a) => paceOf(a)?.stage);
+  const anyChance = items.some((a) => paceOf(a)?.chance);
   const columns: DataTableColumn<AgeingItem>[] = [
     {
       key: "title",
@@ -91,6 +103,35 @@ export function AgeingTable({
         </span>
       ),
     },
+    ...(anyStage
+      ? [
+          {
+            key: "pace",
+            header: "Pace in this stage",
+            cell: (a: AgeingItem) => {
+              const stage = paceOf(a)?.stage ?? null;
+              return (
+                <span
+                  className={cn("text-sm", stage?.band === "behind" ? "text-warning" : "text-sub")}
+                >
+                  {paceText(stage) ?? "—"}
+                </span>
+              );
+            },
+          },
+        ]
+      : []),
+    ...(anyChance && goalDays !== null
+      ? [
+          {
+            key: "chance",
+            header: `Finish within ${goalDays === 1 ? "1 day" : `${goalDays} days`}?`,
+            cell: (a: AgeingItem) => (
+              <span className="text-sm text-text">{chanceText(paceOf(a))}</span>
+            ),
+          },
+        ]
+      : []),
     {
       key: "send",
       header: <span className="sr-only">Send</span>,

@@ -32,6 +32,12 @@ import {
   type InterruptField,
   type InterruptValues,
 } from "@/lib/sprints/interrupts";
+import {
+  bufferPaceText,
+  bufferRecordText,
+  type BufferPace,
+  type BufferRecord,
+} from "@/lib/sprints/buffer-use";
 import type { SprintInterruptBuffer } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
 import type { EmergencyRun } from "./store";
@@ -46,6 +52,14 @@ const STATE_LABEL: Record<InterruptBufferStatus["state"], string> = {
   over: "Over the buffer",
 };
 
+/** "Tuesday 22 December" */
+const longDay = (iso: string) =>
+  new Date(`${iso}T00:00:00`).toLocaleDateString("en-GB", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  });
+
 /** The gauge's label: a buffer used to the last point says so, not "nearly". */
 export function bufferStateLabel(status: InterruptBufferStatus): string {
   return status.state === "watch" && status.leftPoints === 0
@@ -54,7 +68,14 @@ export function bufferStateLabel(status: InterruptBufferStatus): string {
 }
 
 /** Buffer used against what it holds, as a bar; the overflow said in words. */
-export function BufferGauge({ status }: { status: InterruptBufferStatus }) {
+export function BufferGauge({
+  status,
+  pace = null,
+}: {
+  status: InterruptBufferStatus;
+  /** Buffer used against sprint gone, while the sprint runs. */
+  pace?: BufferPace | null;
+}) {
   const share = status.usedShare;
   const width = share === null ? 0 : Math.min(100, Math.round(share * 100));
   const tone =
@@ -90,6 +111,14 @@ export function BufferGauge({ status }: { status: InterruptBufferStatus }) {
       <p className="text-sm text-text" data-field="buffer-summary">
         {status.summary}
       </p>
+      {pace && (
+        <p
+          className={cn("text-sm", pace.fast ? "font-medium text-warning" : "text-sub")}
+          data-field="buffer-pace"
+        >
+          {bufferPaceText(pace, longDay)}
+        </p>
+      )}
       {status.total > 0 && (
         <p className="text-xs text-sub">
           {INTERRUPT_KINDS.filter((k) => status.byKind[k] > 0)
@@ -106,12 +135,12 @@ export function BufferGauge({ status }: { status: InterruptBufferStatus }) {
 /** The sprint's buffer: a share of its planned points, or points. Blank clears it. */
 export function BufferForm({
   sprint,
-  suggested,
+  record,
   onSave,
 }: {
   sprint: Pick<Sprint, "id" | "name" | "interruptBuffer" | "pointsPlanned">;
-  /** The average earlier sprints used, as a starting point. */
-  suggested: number | null;
+  /** What earlier sprints needed, as a starting point. */
+  record: BufferRecord | null;
   onSave: (buffer: SprintInterruptBuffer | undefined) => void;
 }) {
   const form = useItemForm<BufferDraft, SprintInterruptBuffer | undefined, "value">({
@@ -173,8 +202,7 @@ export function BufferForm({
             ? `A share of the ${sprint.pointsPlanned} points planned for ${sprint.name}.`
             : `${sprint.name} has no planned points yet: the share turns into points once it is planned.`
           : BUFFER_FORM_TEXT.empty}
-        {suggested !== null &&
-          ` The last finished sprints used ${pointsText(suggested)} of interrupts on average.`}
+        {record && ` ${bufferRecordText(record)}`}
       </p>
     </ItemForm>
   );

@@ -260,8 +260,7 @@ describe("MascotAssistant — owner gating", () => {
 
   it("keeps the tilt switch, labelled, in the header's More menu on a phone that can send its tilt", async () => {
     h.auth = { status: "anonymous", user: null };
-    // A touch screen with orientation readings and no prompt before them, so
-    // Amr feels the phone from the start.
+    // Android still needs the visitor's permission before starting.
     vi.stubGlobal("matchMedia", (query: string) => ({
       matches: query === "(pointer: coarse)",
       media: query,
@@ -290,7 +289,9 @@ describe("MascotAssistant — owner gating", () => {
       const tilt = within(menu).getByRole("menuitemcheckbox", {
         name: "Let Amr feel your phone's tilt",
       });
-      expect(tilt).toHaveAttribute("aria-checked", "true");
+      expect(tilt).toHaveAttribute("aria-checked", "false");
+      fireEvent.click(tilt);
+      await waitFor(() => expect(tilt).toHaveAttribute("aria-checked", "true"));
       // Move Amr comes first, ruled off from the switch.
       const move = within(menu).getByRole("group", { name: "Move Amr" });
       expect(Boolean(move.compareDocumentPosition(tilt) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(

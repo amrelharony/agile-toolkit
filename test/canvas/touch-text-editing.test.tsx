@@ -47,7 +47,6 @@ import {
   EDIT_BAR_KEYS,
   EDIT_BAR_NAMES_FROM,
   EDIT_BAR_WIDE_KEYS,
-  amrUnderKeyboard,
   editBarLift,
   editBarWidthRem,
   type EditBarKeySet,
@@ -63,7 +62,6 @@ import { useEditSessionStore } from "@/app/(tools)/canvas/hooks/use-edit-session
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { FORCE_COMPACT_ATTR, FORCE_COMPACT_STORAGE_KEY } from "@/lib/layout/breakpoints";
-import { amrReservePx } from "@/app/(tools)/canvas/lib/amr-reserve";
 import { LONG_PRESS_MS } from "@/app/(tools)/canvas/lib/gesture-constants";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 
@@ -148,7 +146,7 @@ function Row() {
   const styleOpen = useBoardChromeStore((s) => s.sheet === "style");
   const editing = useCanvasStore((s) => s.editingObjectId !== null);
   return (
-    <BoardBottomRow side="right" hidden={styleOpen || editing}>
+    <BoardBottomRow hidden={styleOpen || editing}>
       <BottomRowBar role="editor" />
     </BoardBottomRow>
   );
@@ -423,6 +421,12 @@ describe("the keyboard proxy", () => {
       expect(find(editing)).toMatchObject({ parentNodeId: "m1" });
       expectProxyFirst(seen, editing);
 
+      // Each new topic says something: a blank one adds nothing.
+      const write = (value: string) =>
+        fireEvent.change(screen.getByRole("textbox", { name: "Mind-map node text" }), {
+          target: { value },
+        });
+      write("Second");
       seen = focusedDuring(() =>
         tapButton(within(editBar()).getByRole("button", { name: "Child" }))
       );
@@ -431,6 +435,7 @@ describe("the keyboard proxy", () => {
       expectProxyFirst(seen, child);
       const parent = editing;
 
+      write("Under it");
       seen = focusedDuring(() =>
         tapButton(within(editBar()).getByRole("button", { name: "Sibling" }))
       );
@@ -564,7 +569,7 @@ describe("the keyboard proxy", () => {
     expect(seen).not.toContain(proxy());
   });
 
-  it("leaves a mouse's new text box selected, not edited, as it always was", () => {
+  it("opens a mouse's new text box for its text at once too", () => {
     reset(false);
     renderBoard();
     act(() => state().setTool("text"));
@@ -575,8 +580,7 @@ describe("the keyboard proxy", () => {
     );
     expect(added?.type).toBe("text");
     expect(state().tool).toBe("select");
-    // N, Delete and the arrows act on it, not on its text.
-    expect(state().editingObjectId).toBeNull();
+    expect(state().editingObjectId).toBe(added!.id);
     expect(state().selection).toEqual([added!.id]);
   });
 
@@ -738,6 +742,8 @@ describe("the edit bar", () => {
     select("r1");
     expect(selectionBar()).toBeInTheDocument();
     expect(queryEditBar()).toBeNull();
+    // A tag filter's line, to see the status slot step aside.
+    act(() => useCanvasStore.setState({ tagFilter: ["risk"] }));
     expect(screen.getByTestId("board-status-slot")).toBeInTheDocument();
     tap(objectEl("r1"), 350, 150);
     expect(state().editingObjectId).toBe("r1");
@@ -785,9 +791,9 @@ describe("the edit bar", () => {
     act(() => (document.activeElement as HTMLElement).blur());
     select("s1");
     tap(objectEl("s1"), 150, 150);
-    // A sticky's: Next, B and I from the start, on once its rich editor is up.
+    // A sticky's: Next, B, I and List from the start, on once its rich editor is up.
     expect(names()).toEqual(EDIT_BAR_KEYS.sticky);
-    expect(names()).toEqual(["Done", "Next", "Bold", "Italic", "Style"]);
+    expect(names()).toEqual(["Done", "Next", "Bold", "Italic", "List", "Style"]);
     await waitFor(() =>
       expect(within(editBar()).getByRole("button", { name: "Bold" })).toBeEnabled()
     );
@@ -1202,7 +1208,7 @@ describe("the edit bar", () => {
         tap(objectEl("r1"), 350, 150);
         // 300 px of keyboard: 8 px above it, from the board's bottom (600).
         expect(barBox().style.bottom).toBe("max(var(--board-row-bottom, 0.5rem), 308px)");
-        // Clear of Amr as the row is.
+        // As wide as the row is.
         expect(barBox().style.left).toBe("var(--board-row-left, 0.5rem)");
         expect(barBox().style.right).toBe("var(--board-row-right, 0.5rem)");
         expect(barBox()).toHaveClass("absolute", "z-[15]");
@@ -1224,52 +1230,6 @@ describe("the edit bar", () => {
       expect(editBarLift(600, 600, 42)).toBe(42);
       expect(editBarLift(200, 600, 308)).toBe(0);
     });
-
-    it("takes the full width while Amr is under the keyboard, and keeps his room while he shows", () => {
-      const frames = stubFrames();
-      // Amr's figure, fixed at the page's bottom right: under a 300 px
-      // keyboard (from 300 down), or in view over a short one.
-      const amr = document.createElement("div");
-      amr.setAttribute("data-mascot-hit", "");
-      let amrTop = 470;
-      Object.defineProperty(amr, "getBoundingClientRect", {
-        value: () =>
-          ({
-            top: amrTop,
-            bottom: amrTop + 120,
-            left: 690,
-            right: 790,
-            height: 120,
-            width: 100,
-          }) as DOMRect,
-      });
-      document.body.appendChild(amr);
-      try {
-        keyboard(300);
-        renderBoard();
-        select("r1");
-        tap(objectEl("r1"), 350, 150);
-        expect(barBox().style.left).toBe("0.5rem");
-        expect(barBox().style.right).toBe("0.5rem");
-        // A keyboard that leaves him in view: his room again.
-        amrTop = 250;
-        act(() => {
-          fire("resize");
-          frames.run(1);
-        });
-        expect(barBox().style.right).toBe("var(--board-row-right, 0.5rem)");
-        expect(barBox().style.left).toBe("var(--board-row-left, 0.5rem)");
-      } finally {
-        amr.remove();
-        frames.restore();
-      }
-      expect(amrUnderKeyboard({ top: 470, height: 120 }, 300, true)).toBe(true);
-      expect(amrUnderKeyboard({ top: 300, height: 120 }, 300, true)).toBe(true);
-      expect(amrUnderKeyboard({ top: 250, height: 120 }, 300, true)).toBe(false);
-      // No keyboard (a toolbar's difference), or no Amr on the page.
-      expect(amrUnderKeyboard({ top: 470, height: 120 }, 540, false)).toBe(false);
-      expect(amrUnderKeyboard(null, 300, true)).toBe(false);
-    });
   });
 
   describe("fits a phone", () => {
@@ -1283,28 +1243,16 @@ describe("the edit bar", () => {
         const wide = EDIT_BAR_KEYS[set].some((k) => EDIT_BAR_WIDE_KEYS.has(k));
         expect(EDIT_BAR_NAMES_FROM[set].wide).toBe(wide ? `@[${remOf(named)}]:w-[3.75rem]` : "");
       }
-      // Five 44 px keys, as the dock's five slots.
+      // Five 44 px keys, as five of the dock's slots.
       expect(editBarWidthRem(EDIT_BAR_KEYS.table, false)).toBe(14.875);
     });
 
-    it("at 360, 375 and 390 px: named above the keyboard, Amr under it; icons beside him", () => {
+    it("at 360, 375 and 390 px: named, on one row, a keyboard up or not", () => {
       for (const width of [360, 375, 390]) {
-        // The keyboard up, Amr under it: the board's width less 0.5rem a side.
-        const open = (width - 16) / 16;
-        // No keyboard (a hardware one): beside Amr's reserve, bottom right.
-        const reserve = amrReservePx(
-          { width, height: 780, compact: true, corner: "bottomRight", mounted: true },
-          16
-        );
-        const beside = (width - 8 - reserve) / 16;
+        // The board's width less 0.5rem a side.
+        const room = (width - 16) / 16;
         for (const set of SETS) {
-          expect(editBarWidthRem(EDIT_BAR_KEYS[set], true)).toBeLessThanOrEqual(open);
-          // Icons only beside him, on one row from 375; at 360 a mind
-          // map's or a table's five wrap onto a second row (flex-wrap),
-          // never out of sight.
-          if (width >= 375 || EDIT_BAR_KEYS[set].length < 5) {
-            expect(editBarWidthRem(EDIT_BAR_KEYS[set], false)).toBeLessThanOrEqual(beside);
-          }
+          expect(editBarWidthRem(EDIT_BAR_KEYS[set], true)).toBeLessThanOrEqual(room);
         }
       }
     });

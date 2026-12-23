@@ -1,0 +1,172 @@
+/**
+ * Vulnerability Burn-Down: the day found can be set, an exploited one comes
+ * first with a shorter deadline, the numbers count what is still open, a
+ * reopened one is stamped anew, and edits and status changes can be undone.
+ */
+
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ReactNode } from "react";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import type { Vulnerability } from "@/lib/stores/workspace-types";
+import { addDays } from "@/lib/flow";
+import { todayIso } from "@/lib/sprints/series";
+
+const toastSpy = vi.hoisted(() => Object.assign(vi.fn(), { dismiss: vi.fn() }));
+vi.mock("@/lib/utils/toast", () => ({ toast: toastSpy }));
+vi.mock("@/components/layout/tool-page-wrapper", () => ({
+  ToolPageWrapper: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+}));
+vi.mock("@/components/shared/ai-prompt-generator", () => ({ AiPromptGenerator: () => null }));
+vi.mock("@/components/shared/export-button", () => ({ ExportButton: () => null }));
+vi.mock("@/lib/history/use-history-logger", () => ({
+  useHistoryLogger: () => ({ log: vi.fn() }),
+}));
+vi.stubGlobal(
+  "ResizeObserver",
+  class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+);
+
+import { VulnBurndownClient } from "@/app/(tools)/vuln-burndown/vuln-burndown-client";
+import { registry } from "@/lib/actions/registry";
+import "@/lib/actions/tools/vuln-burndown";
+
+const ID = "vulnBurndown:current";
+const today = todayIso();
+const ago = (n: number) => addDays(today, -n) as string;
+const vuln = (id: string, patch: Partial<Vulnerability> = {}): Vulnerability => ({
+  id,
+  cve: id,
+  severity: "high",
+  status: "open",
+  openedAt: ago(10),
+  slaTargetDays: 30,
+  ...patch,
+});
+const seed = (...vulns: Vulnerability[]) =>
+  useWorkspaceStore.setState({ vulnBurndowns: [{ id: ID, vulns }] });
+const stored = () => useWorkspaceStore.getState().vulnBurndowns?.[0]?.vulns ?? [];
+const undo = () => {
+  const last = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+  last.action.onClick();
+};
+
+beforeEach(() => {
+  toastSpy.mockClear();
+  useWorkspaceStore.setState({ vulnBurndowns: [] });
+});
+
+describe("logging one", () => {
+  it("keeps the day it was found, and an exploited one gets less time", () => {
+    render(<VulnBurndownClient />);
+    fireEvent.change(screen.getByLabelText("Found on"), { target: { value: ago(45) } });
+    expect(screen.getByLabelText("SLA target (days)")).toHaveValue("30");
+    fireEvent.click(screen.getByRole("switch", { name: "Known to be exploited" }));
+    expect(screen.getByLabelText("SLA target (days)")).toHaveValue("14");
+    fireEvent.click(screen.getByRole("switch", { name: "Internet-facing" }));
+    expect(screen.getByLabelText("SLA target (days)")).toHaveValue("3");
+    fireEvent.click(screen.getByRole("button", { name: "Add vuln" }));
+    expect(stored()[0]).toMatchObject({
+      openedAt: ago(45),
+      slaTargetDays: 3,
+      exploited: true,
+      exposed: true,
+    });
+    expect(screen.getByTestId("vuln-verdict")).toHaveTextContent(
+      "Start with the one being exploited: 1 vulnerability is waiting for a fix, 1 overdue."
+    );
+    // The form is ready for the next one.
+    expect(screen.getByLabelText("Found on")).toHaveValue(today);
+    expect(screen.getByLabelText("SLA target (days)")).toHaveValue("30");
+  });
+
+  it("refuses a day that hasn't happened", () => {
+    render(<VulnBurndownClient />);
+    fireEvent.change(screen.getByLabelText("Found on"), { target: { value: ago(-3) } });
+    expect(screen.getByText("That day hasn't happened yet.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add vuln" }));
+    expect(stored()).toEqual([]);
+  });
+});
+
+describe("the numbers", () => {
+  it("say nothing typical while over half are open, where the old average said 2 days", () => {
+    seed(
+      vuln("a", { status: "resolved", openedAt: ago(20), resolvedAt: ago(18) }),
+      vuln("b", { status: "resolved", openedAt: ago(20), resolvedAt: ago(18) }),
+      vuln("c", { openedAt: ago(200) }),
+      vuln("d", { openedAt: ago(150) }),
+      vuln("e", { openedAt: ago(120) })
+    );
+    render(<VulnBurndownClient />);
+    expect(screen.getByText(/^Fewer than half are fixed so far/)).toBeInTheDocument();
+    expect(screen.getByText("0 of 3")).toBeInTheDocument();
+  });
+});
+
+describe("a row", () => {
+  it("edits the dates and the deadline, checks them, and goes back with Undo", () => {
+    const before = vuln("CVE-1", { status: "resolved", openedAt: ago(5), resolvedAt: ago(5) });
+    seed(before);
+    render(<VulnBurndownClient />);
+    fireEvent.click(screen.getByRole("button", { name: "Edit CVE-1" }));
+    const form = within(screen.getByRole("form", { name: "Edit CVE-1" }));
+    fireEvent.change(form.getByLabelText("Found on"), { target: { value: ago(2) } });
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+    expect(form.getByText("The fix can't come before the day it was found.")).toBeInTheDocument();
+    expect(stored()).toEqual([before]);
+    fireEvent.change(form.getByLabelText("Found on"), { target: { value: ago(40) } });
+    fireEvent.change(form.getByLabelText("SLA target (days)"), { target: { value: "14" } });
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+    expect(stored()[0]).toMatchObject({
+      openedAt: ago(40),
+      resolvedAt: ago(5),
+      slaTargetDays: 14,
+    });
+    expect(screen.getByRole("button", { name: "Edit CVE-1" })).toHaveFocus();
+    undo();
+    expect(stored()).toEqual([before]);
+  });
+});
+
+describe("the agent agrees with the page", () => {
+  const act = (verb: string, params: object) =>
+    registry
+      .get(`tool.vuln_burndown.${verb}`)!
+      .handler(params, { userId: "u", source: "agent", squadProfileIds: [] });
+
+  it("reads the same numbers, and an item due today isn't overdue", async () => {
+    seed(vuln("due", { openedAt: ago(30) }), vuln("late", { openedAt: ago(31), exploited: true }));
+    expect(await act("list_state", {})).toMatchObject({
+      openCount: 2,
+      overdueCount: 1,
+      exploitedCount: 1,
+      medianDaysToFix: null,
+      deadlines: { due: 1, kept: 0 },
+      last28Days: { found: 0, fixed: 0 },
+    });
+  });
+
+  it("stamps a second fix with its own day, and leaves a fixed one alone", async () => {
+    seed(vuln("again", { resolvedAt: ago(8) }));
+    await act("set_status", { vulnId: "again", status: "resolved" });
+    expect(stored()[0].resolvedAt).toBe(today);
+    seed(vuln("fixed", { status: "resolved", resolvedAt: ago(8) }));
+    await act("set_status", { vulnId: "fixed", status: "resolved" });
+    expect(stored()[0].resolvedAt).toBe(ago(8));
+  });
+
+  it("refuses a day that isn't one, or hasn't happened", async () => {
+    for (const openedAt of ["soon", ago(-1)]) {
+      expect(await act("add_vuln", { severity: "low", slaTargetDays: 9, openedAt })).toEqual({
+        added: false,
+        reason: "invalid_date",
+      });
+    }
+    expect(stored()).toEqual([]);
+  });
+});
