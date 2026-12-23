@@ -116,6 +116,20 @@ beforeEach(resetWorld);
 afterEach(unmountAll);
 
 describe("early typing, played through", () => {
+  it("Incident Commander: a minute that ends between the server HTML and hydration changes nothing", async () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-12-23T10:14:59.900Z"));
+    try {
+      const ui = page(IncidentCommanderPage);
+      const container = serverPaint(ui);
+      clock.mockReturnValue(Date.parse("2026-12-23T10:15:00.100Z"));
+      expect(await hydrate(container, ui)).toEqual([]);
+      const started = container.querySelector('input[type="datetime-local"]')!;
+      expect(started.getAttribute("max")).toMatch(/:15$/);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it.each(IN_SERVER_HTML)(
     "%s: the form is disabled until hydration, and text typed once it isn't stays",
     async (_tool, Tool, label) => {

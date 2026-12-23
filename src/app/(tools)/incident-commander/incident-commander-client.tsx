@@ -37,6 +37,7 @@ import {
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { INCIDENT_ACTIONS } from "@/lib/history/event-actions";
 import { undoable } from "@/lib/utils/undoable";
+import { useHydrated } from "@/hooks/use-hydrated";
 import { generateIncidentCommanderPrompts } from "@/lib/ai-prompts/incident-commander";
 import { enoughData } from "@/lib/analytics/min-sample";
 import { mannKendall } from "@/lib/analytics/trend-test";
@@ -96,6 +97,7 @@ export function IncidentCommanderClient() {
   const { log } = useHistoryLogger("incident-commander");
   const [draft, setDraft] = useState<IncidentDraft>(emptyDraft);
   const [now, setNow] = useState<number>(() => Date.now());
+  const hydrated = useHydrated();
 
   // Live MTTR ticker for active incidents — updates every 10s.
   useEffect(() => {
@@ -561,7 +563,8 @@ export function IncidentCommanderClient() {
                   <Input
                     {...props}
                     type="datetime-local"
-                    max={toLocalInput(new Date(now).toISOString())}
+                    // Not in the server HTML: its minute can be over by hydration.
+                    max={hydrated ? toLocalInput(new Date(now).toISOString()) : undefined}
                     value={draft.startedAt}
                     onChange={(e) => setDraft((d) => ({ ...d, startedAt: e.target.value }))}
                     className="bg-surface border-border font-data"
