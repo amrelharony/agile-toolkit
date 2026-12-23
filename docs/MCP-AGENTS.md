@@ -385,12 +385,13 @@ Both pages chart one shared sprint with the same model, `lib/sprints/burn`.
   - Older fields kept: `count`, `average` (every finished sprint), `rollingAverage`, `trend`/`trendSignificant` (Mann-Kendall), `predictability` (a CV consistency score, not say/do), `commitmentReliability` (pass/fail), `forecastNext`, `velocities`.
   - With an explicit `velocities` array, `sayDo`, `perPersonDay` and `commitmentReliability` are null.
   - Quote averages from 3 sprints, spread from 5, a forecast from 4 and a trend from 6.
+  - When sprint lengths differ, `predictability` is read from each sprint's points put at the next one's length, as the page's Spread is; `predictabilityWorkingDays` is that length, null otherwise.
 
 #### Sprint Comparison — `tool.sprint_compare.*`
 
 - **`tool.sprint_compare.list_state`** (read) `{sprintIds?: string[]}` — the page's six scores (1–10) per sprint. The default is the five newest finished sprints.
   - Returns `{sprints[{id, name, startDate, endDate, status, scores{[dim]: {value, source, from?, basis, editable, typed?, missing?}}, average}], notFound?}`.
-  - Computed: Velocity (completed ÷ the team's best, from 3 finished sprints), Predictability (say/do score), Goal Achievement (Sprint Goal outcome: met 10, partly 5.5, not met 1) and Scope Stability (1 − scope churn after day 0).
+  - Computed: Velocity (completed ÷ the team's best, from 3 finished sprints; both in points per working day when the sprints differ in length), Predictability (say/do score), Goal Achievement (Sprint Goal outcome: met 10, partly 5.5, not met 1) and Scope Stability (1 − scope churn after day 0).
   - Prefilled: Team Happiness (Mood Tracker check-ins during the sprint, named check-ins and anonymous pulse answers alike, from 3) and Quality (the Squad Health Check saved for that sprint: by its `sprintId`, else an untagged check with the sprint's name, else one taken in its retro window; code and release lights, yellow = half). To override either, write `SprintSeries.ratings[dim]` with `workspace.sprint_series.update`.
   - A stored rating on a computed dimension is used only when the computation has no input (`source: "typed"`).
   - `value: null` means not scored.

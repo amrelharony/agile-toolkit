@@ -312,7 +312,7 @@ export const CORE_GUIDES: ToolGuide[] = [
     tips: [
       "Grades: met is 90–110% of the commitment, close 70–90%, missed under 70%. Over 110% is Did more than committed: the team said less than it could do.",
       "A sprint without a capacity plan has no points per person-day: use Plan its capacity for points per person-day on its row. The Per person-day tile needs a plan for each of the last 3 finished sprints.",
-      "The forecast needs 4 finished sprints, Spread 5, the trend line and trend test 6, and change points 8. Until then the page says how many more to close.",
+      "The forecast needs 4 finished sprints, Spread 5, the trend line and trend test 6, and change points 8. The page says how many more to close. Sprints of different lengths are compared by the working day.",
       "Next step under the tool may suggest closing an ended sprint or taking missed commitments to the retro.",
       "Velocity is a planning tool for the team, not a performance target. Don't compare it between teams.",
     ],

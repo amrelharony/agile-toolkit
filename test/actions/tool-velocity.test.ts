@@ -28,7 +28,13 @@ vi.mock("@/lib/actions/server-store", async (importOriginal) => {
 
 import { registry } from "@/lib/actions/registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import type { CapacityPlan, Sprint } from "@/lib/stores/workspace-types";
+import {
+  CEREMONY_CADENCE_ID,
+  type CapacityPlan,
+  type CeremonyCadenceDoc,
+  type Sprint,
+} from "@/lib/stores/workspace-types";
+import { DEFAULT_CADENCE } from "@/lib/sprints/cadence";
 import { capacityPlanIdFor, CAPACITY_PLAN_ID } from "@/lib/sprints/capacity";
 import { toVelocityRows, velocitySummary } from "@/app/(tools)/velocity/view";
 
@@ -143,6 +149,76 @@ describe("tool.velocity.compute", () => {
     expect(r.trendSignificant).toBe(true);
     expect(r.forecastNext).not.toBeNull();
     expect(r.forecastNext!.yHat).toBeGreaterThan(0);
+  });
+
+  it("reads the trend by the working day when the sprints differ in length", async () => {
+    // Ten steady sprints at 3 points a day, the last five a week long.
+    const sprints = [30, 31, 29, 30, 31, 15, 16, 14, 15, 14].map((points, i): Sprint => {
+      const start = i < 5 ? i * 14 : 70 + (i - 5) * 7;
+      const iso = (n: number) =>
+        new Date(Date.UTC(2026, 0, 5) + n * 86_400_000).toISOString().slice(0, 10);
+      return {
+        id: `s${i}`,
+        name: `Sprint ${i + 1}`,
+        startDate: iso(start),
+        endDate: iso(start + (i < 5 ? 11 : 4)),
+        pointsPlanned: points,
+        pointsCompleted: points,
+        status: "completed",
+      };
+    });
+    useWorkspaceStore.setState({ sprints });
+    const action = registry.get("tool.velocity.compute")!;
+    expect(await action.handler({}, ctx())).toMatchObject({
+      trend: "none",
+      trendSignificant: false,
+      forecastNext: { yHat: 14.3 },
+    });
+    // The same points without dates: all there is to go by is the points.
+    expect(
+      await action.handler({ velocities: sprints.map((s) => s.pointsCompleted!) }, ctx())
+    ).toMatchObject({ trend: "down" });
+  });
+
+  it("scores the consistency at one length when the sprints differ in length", async () => {
+    // Four sprints of two weeks, then four of one, at a steady 3 points a day.
+    const day = (n: number) =>
+      new Date(Date.UTC(2026, 0, 5) + n * 86_400_000).toISOString().slice(0, 10);
+    const sprints = [30, 31, 29, 30, 15, 16, 14, 15].map((points, i) => {
+      const start = i < 4 ? i * 14 : 56 + (i - 4) * 7;
+      return sprint({
+        id: `s${i}`,
+        startDate: day(start),
+        endDate: day(start + (i < 4 ? 11 : 4)),
+        pointsCompleted: points,
+      });
+    });
+    const compute = async (rows: Sprint[], ceremonyCadences: CeremonyCadenceDoc[] = []) => {
+      useWorkspaceStore.setState({ sprints: rows, ceremonyCadences });
+      const metrics = await registry.get("tool.velocity.compute")!.handler({}, ctx());
+      useWorkspaceStore.setState({ ceremonyCadences: [] });
+      return metrics as Metrics;
+    };
+    // It said 67 of a team whose forecast is 13.9 to 16.1.
+    expect(await compute(sprints)).toMatchObject({
+      average: 22.5,
+      predictability: 96,
+      predictabilityWorkingDays: 5,
+    });
+    // One length: the points as they are.
+    expect(await compute(sprints.slice(0, 4))).toMatchObject({
+      predictability: 98,
+      predictabilityWorkingDays: null,
+    });
+    // The team is off all through the one planned next: there is no length there to put them at.
+    const off = [84, 85, 86, 87, 88].map(day);
+    const next = sprint({ id: "next", status: "planned", startDate: off[0], endDate: off[4] });
+    const cadence = { ...DEFAULT_CADENCE, id: CEREMONY_CADENCE_ID, holidays: off };
+    expect((await compute([...sprints, next], [cadence])).predictability).toBe(96);
+    const explicit = await registry
+      .get("tool.velocity.compute")!
+      .handler({ velocities: [30, 31, 29, 30, 15, 16, 14, 15] }, ctx());
+    expect(explicit).toMatchObject({ predictability: 67, predictabilityWorkingDays: null });
   });
 });
 

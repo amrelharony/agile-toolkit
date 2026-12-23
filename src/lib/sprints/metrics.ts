@@ -271,6 +271,22 @@ export function isPointedSprint(s: Sprint): boolean {
   return countsForVelocity(s) && Number.isFinite(s.pointsPlanned) && s.pointsPlanned > 0;
 }
 
+/** Under this share of its commitment, a sprint fell well short of it. */
+export const SHORT_OF_PLAN = 0.85;
+
+/**
+ * The last three pointed sprints, when each of them finished under 85% of
+ * its commitment; null otherwise. One rule for the alert that says so and
+ * for the Team Dashboard's Predictability light, which was green beside it.
+ */
+export function threeShortSprints(sprints: readonly Sprint[]): Sprint[] | null {
+  const last3 = sprintsByEndDate(sprints.filter(isPointedSprint)).slice(-3);
+  return last3.length === 3 &&
+    last3.every((s) => (s.pointsCompleted as number) / s.pointsPlanned < SHORT_OF_PLAN)
+    ? last3
+    : null;
+}
+
 function windowOf(requested: number | undefined, fallback: number): number {
   if (requested === Number.POSITIVE_INFINITY) return requested;
   return typeof requested === "number" && Number.isFinite(requested) && requested >= 1

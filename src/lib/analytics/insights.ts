@@ -1,9 +1,15 @@
 import type { Sprint, Workspace } from "../stores/workspace-types";
 import { selectCompletedSprints } from "../stores/workspace-store";
 import { runAntiPatternRules, sortBySeverity, type AntiPatternSignal } from "./anti-patterns";
-import { cadenceOf } from "../sprints/cadence";
+import { cadenceOf, type CeremonyCadence } from "../sprints/cadence";
 import { countsForVelocity } from "../sprints/metrics";
-import { byLengthText, comingSprint, nextSprint, rangeText } from "../sprints/next-sprint";
+import {
+  byLengthText,
+  comingSprint,
+  comparablePoints,
+  nextSprint,
+  rangeText,
+} from "../sprints/next-sprint";
 import { fmt } from "../charts/chart-text";
 
 export interface Insight {
@@ -26,22 +32,30 @@ const USUAL_MIN = 3;
  * the middle of the up to 6 before it: a caution beside a forecast that
  * averages it in. It used to flag any sprint in the whole history two
  * standard deviations out, which 72% of steady teams have after 24 sprints,
- * kept showing it for good, and called Sprint 41 "Sprint 2".
+ * kept showing it for good, and called Sprint 41 "Sprint 2". Sprints of
+ * different lengths are compared by the working day: half the points in half
+ * the time is a usual sprint.
  */
 function unusualSprint(
-  finished: readonly Sprint[]
-): { id: string; name: string; points: number; usual: number; low: boolean } | null {
-  const last = finished[finished.length - 1];
-  const before = finished
-    .slice(-1 - USUAL_SPRINTS, -1)
-    .map((s) => s.pointsCompleted ?? 0)
-    .sort((a, b) => a - b);
-  if (!last || before.length < USUAL_MIN) return null;
+  finished: readonly Sprint[],
+  sprints: readonly Sprint[],
+  cadence: CeremonyCadence
+): { id: string; title: string } | null {
+  const recent = finished.slice(-1 - USUAL_SPRINTS);
+  if (recent.length <= USUAL_MIN) return null;
+  const { values, perDay } = comparablePoints(recent, sprints, cadence);
+  const done = values[values.length - 1];
+  const before = values.slice(0, -1).sort((a, b) => a - b);
   const mid = before.length / 2;
   const usual = (before[Math.ceil(mid) - 1] + before[Math.floor(mid)]) / 2;
-  const done = last.pointsCompleted ?? 0;
   if (!(usual > 0) || (done >= usual / 2 && done <= usual * 2)) return null;
-  return { id: last.id, name: last.name, points: done, usual, low: done < usual };
+  const last = recent[recent.length - 1];
+  return {
+    id: last.id,
+    title: `${last.name} finished ${points(done)}${perDay ? " a working day" : ""}, ${
+      done < usual ? "less than half" : "more than twice"
+    } the usual ${fmt(usual)}`,
+  };
 }
 
 export function workspaceInsights(w: Workspace): Insight[] {
@@ -82,12 +96,12 @@ export function workspaceInsights(w: Workspace): Insight[] {
       });
     }
 
-    const odd = unusualSprint(completed);
+    const odd = unusualSprint(completed, w.sprints, cadence);
     if (odd) {
       insights.push({
         id: `outlier-velocity-${odd.id}`,
         kind: "anomaly",
-        title: `${odd.name} finished ${points(odd.points)}, ${odd.low ? "less than half" : "more than twice"} the usual ${fmt(odd.usual)}`,
+        title: odd.title,
         body: "The forecast counts it like any other sprint. If something out of the ordinary happened, expect the next one nearer the usual.",
         severity: "info",
         relatedTools: ["velocity", "sprint-compare"],

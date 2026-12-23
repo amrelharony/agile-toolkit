@@ -15,7 +15,8 @@
  * The older fields stay for callers that read them, now over the finished
  * sprints in end-date order (they used to follow store order): `average`
  * (every finished sprint), `rollingAverage` (last 3), `trend` (Mann-Kendall),
- * `predictability` (a CV-based CONSISTENCY score, not the page's say/do),
+ * `predictability` (a CV-based CONSISTENCY score, not the page's say/do; from
+ * the sprints put at the next one's length, as the page's Spread is),
  * `commitmentReliability` (% that met or beat the commitment, pass/fail) and
  * `forecastNext`, the page's own forecast (lib/sprints/next-sprint). Callers may pass an explicit `velocities` array to
  * compute ad-hoc (a what-if) without reading the workspace; it carries no
@@ -36,9 +37,10 @@ import {
   velocity,
   type SayDoGrade,
 } from "@/lib/sprints/metrics";
+import { pointsAtNextLength, type PointsAtNextLength } from "@/lib/sprints/at-next-length";
 import { normalizeCadence, type CeremonyCadence } from "@/lib/sprints/cadence";
 import { velocityPerPersonDay, type PerPersonDay } from "@/lib/sprints/capacity";
-import { comingSprint, nextSprint } from "@/lib/sprints/next-sprint";
+import { comingSprint, comparablePoints, nextSprint } from "@/lib/sprints/next-sprint";
 import {
   CEREMONY_CADENCE_ID,
   type CapacityPlan,
@@ -54,11 +56,15 @@ const KIND_CADENCE = "workspace:ceremonyCadence";
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
 /** Finished sprints → parallel velocity + committed series, oldest first by end date. */
-function seriesFrom(sprints: Sprint[]): { velocities: number[]; committed: number[] } {
+function seriesFrom(sprints: Sprint[], cadence: CeremonyCadence) {
   const done = sprintsByEndDate(sprints.filter(countsForVelocity));
   return {
     velocities: done.map((s) => s.pointsCompleted ?? 0),
     committed: done.map((s) => (Number.isFinite(s.pointsPlanned) ? s.pointsPlanned : 0)),
+    // What the trend is read from: per working day when the lengths differ.
+    comparable: comparablePoints(done, sprints, cadence).values,
+    // What the consistency is read from, in points, as the page's Spread is.
+    atNext: pointsAtNextLength(done, sprints, cadence),
   };
 }
 
@@ -96,7 +102,17 @@ function computeMetrics(
   velocities: number[],
   committed: number[] | null,
   sprints: Sprint[],
-  { next, cadence }: { next?: NextSprintDates; cadence?: CeremonyCadence } = {}
+  {
+    next,
+    cadence,
+    comparable = velocities,
+    atNext = { points: velocities, days: null, at: null },
+  }: {
+    next?: NextSprintDates;
+    cadence?: CeremonyCadence;
+    comparable?: number[];
+    atNext?: PointsAtNextLength;
+  } = {}
 ) {
   const n = velocities.length;
   const commitmentReliability = reliabilityOf(velocities, committed);
@@ -108,6 +124,7 @@ function computeMetrics(
       trend: "none" as const,
       trendSignificant: false,
       predictability: 0,
+      predictabilityWorkingDays: null as number | null,
       commitmentReliability,
       forecastNext: null as null | ForecastOut,
       velocities,
@@ -117,12 +134,13 @@ function computeMetrics(
   const average = sum / n;
   const last3 = velocities.slice(-3);
   const rollingAverage = last3.reduce((a, b) => a + b, 0) / last3.length;
-  const variance = velocities.reduce((a, v) => a + (v - average) ** 2, 0) / n;
-  const cv = average > 0 ? Math.sqrt(variance) / average : 0;
+  const mean = atNext.points.reduce((a, b) => a + b, 0) / n;
+  const variance = atNext.points.reduce((a, v) => a + (v - mean) ** 2, 0) / n;
+  const cv = mean > 0 ? Math.sqrt(variance) / mean : 0;
   // Velocity consistency: 100 = perfectly steady; lower = noisier.
   // Coefficient-of-variation based, clamped to [0, 100].
   const consistency = Math.max(0, Math.min(100, Math.round((1 - cv) * 100)));
-  const mk = mannKendall(velocities); // needs ≥5 points, else trend "none"
+  const mk = mannKendall(comparable); // needs ≥5 points, else trend "none"
   // No range, no forecast: that takes four sprints, as on the page.
   const fc = nextSprint(sprints, { next, cadence });
   const forecastNext: ForecastOut | null =
@@ -142,6 +160,7 @@ function computeMetrics(
     trend: mk.trend,
     trendSignificant: mk.significant,
     predictability: consistency,
+    predictabilityWorkingDays: atNext.days,
     commitmentReliability,
     forecastNext,
     velocities,
@@ -226,11 +245,11 @@ function sharedFromArray(velocities: number[]) {
 }
 
 function compute(sprints: Sprint[], plans: CapacityPlan[], cadence: CeremonyCadence) {
-  const { velocities, committed } = seriesFrom(sprints);
+  const { velocities, committed, comparable, atNext } = seriesFrom(sprints, cadence);
   // The sprint the page's forecast is for.
   const next = comingSprint(sprints, cadence);
   return {
-    ...computeMetrics(velocities, committed, sprints, { next, cadence }),
+    ...computeMetrics(velocities, committed, sprints, { next, cadence, comparable, atNext }),
     ...sharedNumbers(sprints, plans),
   };
 }
@@ -256,7 +275,7 @@ registry.register({
   name: "compute",
   category: "read",
   description:
-    "Velocity as the Velocity page shows it, from the workspace's finished sprints (status completed with pointsCompleted), oldest first by END date — or from an explicit `velocities` array. Params: {velocities?: number[]}. Returns the page's numbers: velocity {average (mean completed points of the last 3 finished sprints by end date; null with none), count, window: 3, sprintIds}; sayDo {perSprint: {sprintId, name, committed, completed, pct, grade: met (90–110%) | close (70–90%) | missed (<70%) | over (>110%)}[], met, close, missed, over, considered, metPct, meanPct, window: 6} over the latest 6 pointed sprints (null for an explicit array); perPersonDay {average (Σ points ÷ Σ available person-days over the last 3 finished sprints that have their own capacity plan, 2 dp; null with none), count, perSprint: {sprintId, points, personDays, perDay}[]} (null for an explicit array). Also the older fields: count, average (every finished sprint), rollingAverage (last 3), trend (up/down/none, Mann-Kendall), trendSignificant, predictability (0-100 velocity CONSISTENCY, coefficient-of-variation based — not the page's say/do), commitmentReliability (0-100, % that met or beat the commitment, pass/fail; null for an explicit array), forecastNext {yHat (the page's forecast: the velocity, or, when sprint lengths differ by more than a tenth, points per working day × the next sprint's working days), lower80, upper80 (80% prediction interval, from the spread of the last 6 at most), pointsPerWorkingDay, workingDays (both null when lengths are alike)} | null under 4 sprints, velocities. Quote averages from 3 sprints, spread from 5, a forecast from 4 and a trend from 6 (MIN_SAMPLE). Read only.",
+    "Velocity as the Velocity page shows it, from the workspace's finished sprints (status completed with pointsCompleted), oldest first by END date — or from an explicit `velocities` array. Params: {velocities?: number[]}. Returns the page's numbers: velocity {average (mean completed points of the last 3 finished sprints by end date; null with none), count, window: 3, sprintIds}; sayDo {perSprint: {sprintId, name, committed, completed, pct, grade: met (90–110%) | close (70–90%) | missed (<70%) | over (>110%)}[], met, close, missed, over, considered, metPct, meanPct, window: 6} over the latest 6 pointed sprints (null for an explicit array); perPersonDay {average (Σ points ÷ Σ available person-days over the last 3 finished sprints that have their own capacity plan, 2 dp; null with none), count, perSprint: {sprintId, points, personDays, perDay}[]} (null for an explicit array). Also the older fields: count, average (every finished sprint), rollingAverage (last 3), trend (up/down/none, Mann-Kendall; by points per working day when sprint lengths differ), trendSignificant, predictability (0-100 velocity CONSISTENCY, coefficient-of-variation based — not the page's say/do), commitmentReliability (0-100, % that met or beat the commitment, pass/fail; null for an explicit array), forecastNext {yHat (the page's forecast: the velocity, or, when sprint lengths differ by more than a tenth, points per working day × the next sprint's working days), lower80, upper80 (80% prediction interval, from the spread of the last 6 at most), pointsPerWorkingDay, workingDays (both null when lengths are alike)} | null under 4 sprints, velocities. Quote averages from 3 sprints, spread from 5, a forecast from 4 and a trend from 6 (MIN_SAMPLE). Read only.",
   paramsSchema,
   handler: async (params) => {
     if (params.velocities) {

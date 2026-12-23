@@ -377,10 +377,25 @@ describe("predictability", () => {
     );
     expect(plans(118, 125, 121)).toMatchObject({ value: 100, status: "amber" });
     // The ends of the range are inside it.
-    expect(plans(80, 80, 80).status).toBe("green");
+    expect(plans(86, 74, 80).status).toBe("green");
     expect(plans(110, 110, 110).status).toBe("green");
     // A light that is red or amber by its share gives the share.
     expect(healthVerdict([plans(60, 60, 60)])).toContain("predictability is 0% (green from 80%)");
+  });
+
+  it("isn't green while the alert about three short sprints in a row shows", () => {
+    // 33 of 40 in every sprint: a green light at 100% above "Three sprints in
+    // a row under the commitment".
+    const short = plans(83, 83, 83, 83, 83, 83);
+    expect(short).toMatchObject({ value: 100, status: "amber" });
+    expect(short.detail).toMatch(
+      /^Each of the last 3 finished under 85% of what it committed\. Together they delivered 83% of what they committed\./
+    );
+    expect(healthVerdict([short])).toBe(
+      "The one KPI with data needs attention: sprints land near their plan, but each of the last 3 finished under 85% of what it committed."
+    );
+    // One of the three at 85%, and neither says it.
+    expect(plans(83, 83, 83, 84, 85, 84).status).toBe("green");
   });
 
   it("keeps the team's own limits", () => {

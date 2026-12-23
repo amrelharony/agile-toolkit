@@ -29,8 +29,10 @@ import { VELOCITY_ACTIONS } from "@/lib/history/event-actions";
 import { undoable } from "@/lib/utils/undoable";
 import { enoughData, MIN_SAMPLE, needMore } from "@/lib/analytics/min-sample";
 import { stdDev } from "@/lib/analytics/anomaly";
+import { pointsAtNextLength } from "@/lib/sprints/at-next-length";
 import {
   byLengthText,
+  comparablePoints,
   forecastNextSprint,
   nextSprint,
   rangeText,
@@ -255,7 +257,18 @@ export function VelocityClient() {
   const completedSeries = useMemo(() => finished.map((r) => r.completed), [finished]);
   const n = completedSeries.length;
 
-  const showTrend = enoughData(n, "trend");
+  const finishedSprints = useMemo(
+    () => finished.flatMap((r) => sprintById.get(r.id) ?? []),
+    [finished, sprintById]
+  );
+
+  // Sprints of different lengths are compared by the working day: in points
+  // alone, a steady team that moved to shorter sprints is trending down.
+  const comparable = useMemo(
+    () => comparablePoints(finishedSprints, sprints, cadence),
+    [finishedSprints, sprints, cadence]
+  );
+  const showTrend = enoughData(n, "trend") && !comparable.perDay;
   const chartData = useMemo<VelocityChartRow[]>(() => {
     // Cancelled sprints stay in the table (to be fixed or removed), not the chart.
     const plotted = rows.filter((r) => r.status !== "cancelled");
@@ -290,10 +303,16 @@ export function VelocityClient() {
   // card above and Home quote the same number and range.
   const expected = useMemo(() => forecastNextSprint(sprints, cadence), [sprints, cadence]);
   const forecast = enoughData(n, "forecast") ? expected : null;
-  const markers = useMemo(() => buildChangepointMarkers(finished), [finished]);
+  const markers = useMemo(
+    () =>
+      buildChangepointMarkers(
+        finished.map((r, i) => ({ name: r.name, completed: comparable.values[i] }))
+      ),
+    [finished, comparable]
+  );
   const trendTest = useMemo(
-    () => (enoughData(n, "trend") ? mannKendall(completedSeries) : null),
-    [n, completedSeries]
+    () => (enoughData(n, "trend") ? mannKendall(comparable.values) : null),
+    [n, comparable]
   );
   const forecastData = useMemo<VelocityChartRow[]>(() => {
     const data: VelocityChartRow[] = finished.map((r) => ({
@@ -327,7 +346,12 @@ export function VelocityClient() {
     () => forecastChartText(forecastData, markers, forecast),
     [forecastData, markers, forecast]
   );
-  const spread = enoughData(n, "distribution") ? stdDev(completedSeries) : null;
+  // In points, so at the next sprint's length, as the forecast's range is.
+  const atNext = useMemo(
+    () => pointsAtNextLength(finishedSprints, sprints, cadence),
+    [finishedSprints, sprints, cadence]
+  );
+  const spread = enoughData(n, "distribution") ? stdDev(atNext.points) : null;
 
   /* -- Export data --------------------------------------------------------- */
 
@@ -373,11 +397,12 @@ export function VelocityClient() {
             pct: summary.sayDo.pct,
           },
           spread,
+          spreadAt: atNext.at,
           trend: trendTest ? trendTest.trend : "not enough sprints to say",
         }
       ),
     }),
-    [finished, summary, spread, trendTest]
+    [finished, summary, spread, atNext.at, trendTest]
   );
 
   /* -- Plan next sprint -------------------------------------------------- */
@@ -607,7 +632,7 @@ export function VelocityClient() {
             label="Spread"
             value={`±${fmt(spread)}`}
             unit="pts"
-            hint={`Standard deviation over ${plural(n, "finished sprint")}`}
+            hint={`Standard deviation over ${plural(n, "finished sprint")}${atNext.at ? `, each ${atNext.at}` : ""}`}
             icon={Sigma}
             iconColor={chartTheme.colors.amber}
           />
@@ -644,7 +669,7 @@ export function VelocityClient() {
       >
         <VelocityChart data={chartData} />
       </ChartCard>
-      {!showTrend && n > 0 && (
+      {!enoughData(n, "trend") && n > 0 && (
         <NotEnoughData
           have={n}
           need="trend"
@@ -689,6 +714,8 @@ export function VelocityClient() {
             {trendTest.significant
               ? `Mann-Kendall: velocity is trending ${trendTest.trend} (p = ${trendTest.pValue.toFixed(2)}). The forecast is an average of recent sprints, so expect the next one nearer its ${trendTest.trend === "up" ? "upper" : "lower"} end.`
               : `Mann-Kendall: no significant trend over ${plural(n, "finished sprint")} (p = ${trendTest.pValue.toFixed(2)}).`}
+            {comparable.perDay &&
+              " The sprints differ in length, so this goes by points a working day."}
           </p>
         ) : (
           <NotEnoughData

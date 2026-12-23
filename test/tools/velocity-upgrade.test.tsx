@@ -40,7 +40,13 @@ vi.mock("@/lib/history/use-history-logger", () => ({
 vi.mock("@/components/layout/tool-page-wrapper", () => ({
   ToolPageWrapper: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
-vi.mock("@/components/shared/ai-prompt-generator", () => ({ AiPromptGenerator: () => null }));
+const prompts = vi.hoisted(() => ({ text: "" }));
+vi.mock("@/components/shared/ai-prompt-generator", () => ({
+  AiPromptGenerator: ({ config }: { config: { prompts: { prompt: string }[] } }) => {
+    prompts.text = config.prompts.map((p) => p.prompt).join("\n\n");
+    return null;
+  },
+}));
 vi.mock("@/components/shared/export-button", () => ({
   ExportButton: ({ markdown }: { markdown?: string }) => (
     <pre data-testid="export-markdown">{markdown}</pre>
@@ -610,6 +616,50 @@ describe("verdict, tiles and minimum samples", () => {
     expect(screen.queryByText(/to see the spread/)).toBeNull();
     expect(screen.queryByText(/to see a forecast/)).toBeNull();
     expect(screen.queryByText(/to see change points/)).toBeNull();
+  });
+
+  it("doesn't call a move to shorter sprints a falling velocity", () => {
+    // 3 points a working day throughout: four sprints of two weeks, then
+    // four of one. Home said to hold a retro on what was slowing the team.
+    const at = (n: number) => new Date(Date.UTC(2026, 0, 5) + n * 86_400_000);
+    const iso = (n: number) => at(n).toISOString().slice(0, 10);
+    const sprints = [30, 31, 29, 30, 15, 16, 14, 15].map((points, i) => {
+      const start = i < 4 ? i * 14 : 56 + (i - 4) * 7;
+      return sprint({
+        id: `m${i + 1}`,
+        name: `Sprint ${i + 1}`,
+        startDate: iso(start),
+        endDate: iso(start + (i < 4 ? 11 : 4)),
+        pointsCompleted: points,
+      });
+    });
+    useWorkspaceStore.setState({ sprints });
+    renderVelocity();
+    expect(
+      screen.getByText(/Mann-Kendall: no significant trend over 8 finished sprints/)
+    ).toHaveTextContent("The sprints differ in length, so this goes by points a working day.");
+    // Nor a sustained drop, once the forecast chart is described.
+    expect(screen.getByText(/The next sprint is forecast at 15 points/)).not.toHaveTextContent(
+      /sustained/
+    );
+    // No line drawn down through points of two lengths.
+    expect(screen.queryByRole("columnheader", { name: "Trend" })).toBeNull();
+    // Nor a team that is all over the place: ±8.1, beside a range of 14 to 16.
+    const spread = screen.getByText(
+      "Standard deviation over 8 finished sprints, each put at the next one's 5 working days"
+    );
+    expect(spread.parentElement).toHaveTextContent(/^Spread±0\.6pts/);
+    expect(prompts.text).toContain(
+      "Standard deviation: 0.6 pts (each sprint put at the next one's 5 working days)"
+    );
+  });
+
+  it("gives the spread in the points of the sprints while they are of one length", () => {
+    useWorkspaceStore.setState({ sprints: finishedRun([30, 31, 29, 30, 33]) });
+    renderVelocity();
+    const spread = screen.getByText("Standard deviation over 5 finished sprints");
+    expect(spread.parentElement).toHaveTextContent(/^Spread±1\.5pts/);
+    expect(prompts.text).toContain("Standard deviation: 1.5 pts\n");
   });
 
   it("gates the CUSUM markers at MIN_SAMPLE.changePoint", () => {

@@ -20,13 +20,15 @@ export interface VelocityPromptStats {
   sayDo: { count: number; met: number; pct: number | null };
   /** Standard deviation of the finished sprints; null below MIN_SAMPLE.distribution. */
   spread: number | null;
+  /** The length it was read at, when the sprints' lengths differ (pointsAtNextLength). */
+  spreadAt?: string | null;
   /** Mann-Kendall's direction, or why there's none. */
   trend: string;
 }
 
 /** The statistics in words: what isn't known yet says so, never 0. */
 export function velocityStatsLines(stats: VelocityPromptStats): string[] {
-  const { velocity, sayDo, spread, trend } = stats;
+  const { velocity, sayDo, spread, spreadAt, trend } = stats;
   return [
     velocity.average === null
       ? "Velocity: not known yet (no finished sprint)"
@@ -36,7 +38,7 @@ export function velocityStatsLines(stats: VelocityPromptStats): string[] {
       : `Met the commitment (90–110% of it): ${sayDo.met} of the last ${plural(sayDo.count, "sprint")} with a commitment (${sayDo.pct}%)`,
     spread === null
       ? "Standard deviation: not enough finished sprints yet"
-      : `Standard deviation: ${fmt(spread)} pts`,
+      : `Standard deviation: ${fmt(spread)} pts${spreadAt ? ` (each sprint ${spreadAt})` : ""}`,
     `Trend direction: ${trend}`,
   ];
 }

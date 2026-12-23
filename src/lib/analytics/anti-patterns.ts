@@ -1,7 +1,9 @@
 import type { Workspace } from "../stores/workspace-types";
 import { selectCompletedSprints, selectActiveImpediments } from "../stores/workspace-store";
 import { isoDayNumber } from "../sprints/calendar";
-import { isPointedSprint, velocity } from "../sprints/metrics";
+import { cadenceOf } from "../sprints/cadence";
+import { SHORT_OF_PLAN, countsForVelocity, threeShortSprints } from "../sprints/metrics";
+import { comparablePoints, forecastNextSprint } from "../sprints/next-sprint";
 import { todayIso } from "../sprints/series";
 import { enoughData } from "./min-sample";
 import { mannKendall } from "./trend-test";
@@ -55,19 +57,33 @@ const STALE_NAMED = 3;
  * High and critical blockers that have waited too long: past the day they
  * are due, or older than STALE_DAYS with no such day. It went by age alone,
  * so it missed a critical blocker 10 days overdue, counted one not due for
- * another 20 days, and named neither. Example rows aren't the team's.
+ * another 20 days, and named neither. The worst come first: critical ones,
+ * then the longest late, or the three it names could be the mildest.
+ * Example rows aren't the team's.
  */
 export function detectStaleImpediments(w: Workspace, now = new Date()): AntiPatternSignal | null {
   const today = todayIso(now);
-  const late = selectActiveImpediments(w).flatMap((i) => {
-    if (isExampleId(i.id) || (i.severity !== "high" && i.severity !== "critical")) return [];
-    const over = daysOverdue(i, today);
-    if (over > 0) return [{ i, why: `is ${plural(over, "day")} overdue` }];
-    const age = impedimentAgeDays(i, today);
-    return impedimentDueDate(i) === null && age !== null && age > STALE_DAYS
-      ? [{ i, why: `has been open for ${plural(age, "day")}` }]
-      : [];
-  });
+  const late = selectActiveImpediments(w)
+    .flatMap((i) => {
+      if (isExampleId(i.id) || (i.severity !== "high" && i.severity !== "critical")) return [];
+      const over = daysOverdue(i, today);
+      if (over > 0) return [{ i, over, dated: true, why: `is ${plural(over, "day")} overdue` }];
+      const age = impedimentAgeDays(i, today);
+      return impedimentDueDate(i) === null && age !== null && age > STALE_DAYS
+        ? [
+            {
+              i,
+              over: age - STALE_DAYS,
+              dated: false,
+              why: `has been open for ${plural(age, "day")}`,
+            },
+          ]
+        : [];
+    })
+    .sort(
+      (a, b) =>
+        Number(b.i.severity === "critical") - Number(a.i.severity === "critical") || b.over - a.over
+    );
   if (late.length === 0) return null;
   const named = late.slice(0, STALE_NAMED).map(({ i, why }) => `“${i.title}” ${why}`);
   const more = late.length - named.length;
@@ -82,7 +98,9 @@ export function detectStaleImpediments(w: Workspace, now = new Date()): AntiPatt
     description: `${listAnd(more > 0 ? [...named, `${more} more`] : named)}.`,
     recommendation:
       escalated === late.length
-        ? `${late.length === 1 ? "It is" : "They are"} escalated already: ask for a date.`
+        ? `${late.length === 1 ? "It is" : "They are"} escalated already: ask for a ${
+            late.every(({ dated }) => dated) ? "new date" : "date"
+          }.`
         : `Agree who clears each one and by when, and escalate what the team can't clear itself.${
             escalated > 0 ? ` ${escalated} of them already ${escalated === 1 ? "is" : "are"}.` : ""
           }`,
@@ -95,24 +113,25 @@ export function detectStaleImpediments(w: Workspace, now = new Date()): AntiPatt
  * Three sprints in a row with a commitment, each under 85% of it. Three that
  * merely came in descending order used to count too: 1 in 6 of any three
  * numbers do, and a team that planned 30 and finished 40, 36 and 33 was told
- * its commitment was eroding.
+ * its commitment was eroding. The number it says to plan on is the forecast
+ * beside it, for the next sprint's own length.
  */
 export function detectCommitmentErosion(w: Workspace): AntiPatternSignal | null {
-  const last3 = selectCompletedSprints(w).filter(isPointedSprint).slice(-3);
-  if (last3.length < 3) return null;
-  const ratios = last3.map((s) => (s.pointsCompleted ?? 0) / s.pointsPlanned);
-  if (!ratios.every((r) => r < 0.85)) return null;
-  const { average } = velocity(last3);
+  const last3 = threeShortSprints(w.sprints);
+  if (!last3) return null;
+  const share = last3.reduce((a, s) => a + (s.pointsCompleted ?? 0) / s.pointsPlanned, 0) / 3;
+  const next = forecastNextSprint(w.sprints, cadenceOf(w));
+  const about = next
+    ? `, about ${plural(Math.round(next.points), "point")}${next.byLength ? " at its length" : ""}`
+    : "";
   return {
     id: "COMMITMENT_EROSION",
     title: "Three sprints in a row under the commitment",
     severity: "warn",
-    description: `The last 3 sprints finished ${Math.round(
-      (ratios.reduce((a, b) => a + b, 0) / 3) * 100
-    )}% of their commitment on average, none of them 85%.`,
-    recommendation: `Plan the next sprint on what the last three finished, about ${Math.round(
-      average ?? 0
-    )} points, not on the last commitment. Look at what kept the rest from finishing in the retro.`,
+    description: `The last 3 sprints finished ${
+      Math.round(share * 1000) / 10
+    }% of their commitment on average, and none of them reached ${SHORT_OF_PLAN * 100}%.`,
+    recommendation: `Plan the next sprint on what the team has been finishing${about}, not on the last commitment. Look at what kept the rest from finishing in the retro.`,
     relatedTools: ["velocity", "burndown", "retro"],
     evidence: last3.map((s) => `${s.name}: ${s.pointsCompleted ?? 0}/${s.pointsPlanned} pts`),
   };
@@ -127,19 +146,23 @@ const DECLINE_WINDOW = 10;
  * falls in the last three steps used to be enough: 46% of the sprints of a
  * team whose velocity never changed (30 ± 6) had that warning. The test
  * gives it 2%, and still finds a team losing 2 points a sprint in 63% of
- * cases after 8 sprints and 94% after 10.
+ * cases after 8 sprints and 94% after 10. Sprints of different lengths are
+ * compared by the working day (`comparablePoints`): a steady team that moved
+ * to one-week sprints isn't slowing down.
  */
 export function detectVelocityDecline(w: Workspace): AntiPatternSignal | null {
-  const recent = selectCompletedSprints(w).slice(-DECLINE_WINDOW);
+  const recent = selectCompletedSprints(w).filter(countsForVelocity).slice(-DECLINE_WINDOW);
   if (!enoughData(recent.length, "trend")) return null;
-  const points = recent.map((s) => s.pointsCompleted ?? 0);
-  const test = mannKendall(points);
+  const { values, perDay } = comparablePoints(recent, w.sprints, cadenceOf(w));
+  const test = mannKendall(values);
   if (!test.significant || test.trend !== "down") return null;
   return {
     id: "VELOCITY_DECLINE_WITH_SCOPE_CREEP",
     title: "Velocity trending down",
     severity: "warn",
-    description: `Velocity has fallen steadily over the last ${recent.length} sprints (${points.join(" → ")}).`,
+    description: `Velocity has fallen steadily over the last ${recent.length} sprints (${values.join(" → ")}${
+      perDay ? " points a working day" : ""
+    }).`,
     recommendation:
       "Run a focused retro on what's slowing the team. Check refinement quality, WIP limits, and blocker resolution times.",
     relatedTools: ["velocity", "cycle-time", "refinement"],

@@ -34,7 +34,13 @@ import type {
   Story,
 } from "@/lib/stores/workspace-types";
 import { HEALTH_CHECK_ID, KANBAN_BOARD_ID } from "@/lib/stores/workspace-types";
-import { isPointedSprint, predictability, velocity } from "@/lib/sprints/metrics";
+import {
+  SHORT_OF_PLAN,
+  isPointedSprint,
+  predictability,
+  threeShortSprints,
+  velocity,
+} from "@/lib/sprints/metrics";
 import { checksByDate, entryShare } from "@/lib/health-check/score";
 import { isExampleId } from "@/lib/utils/example-id";
 import { impedimentSummary } from "@/lib/impediments/model";
@@ -191,7 +197,8 @@ const noCompletedNumber = (s: Sprint) =>
  * was the share within 90–110% of it: at a sprint-to-sprint spread of 15%
  * that is a coin toss, so 3 in 4 perfectly steady teams had a red light.
  * Sprints that land near the plan each time, but always on one side of it,
- * show the plan is off: that light stops at amber, and says why.
+ * show the plan is off: that light stops at amber, and says why. It does so
+ * too when the last three each fell short of 85%, which raises an alert.
  */
 function predictabilityKpi(sprints: readonly Sprint[], settings: HealthSettings): HealthKpi {
   const p = predictability(sprints, { window: settings.windows.sprintWindow });
@@ -225,20 +232,20 @@ function predictabilityKpi(sprints: readonly Sprint[], settings: HealthSettings)
         : "No finished sprints yet.";
   const trend = seriesTrend(history);
   const total = p.totalPct;
-  const off =
-    enough &&
-    p.nearPct !== null &&
-    p.nearPct >= MOSTLY_NEAR &&
-    total !== null &&
-    (total < TOTAL_RANGE.low || total > TOTAL_RANGE.high)
+  const mostlyNear = enough && p.nearPct !== null && p.nearPct >= MOSTLY_NEAR;
+  const totalOff =
+    total !== null && (total < TOTAL_RANGE.low || total > TOTAL_RANGE.high)
       ? `together they delivered ${total}% of what they committed, and green needs ${TOTAL_RANGE.low}–${TOTAL_RANGE.high}%`
       : undefined;
+  const shortRun = threeShortSprints(sprints)
+    ? `each of the last 3 finished under ${SHORT_OF_PLAN * 100}% of what it committed`
+    : undefined;
+  const off = mostlyNear ? (totalOff ?? shortRun) : undefined;
   const detail = [
-    off
-      ? `${off.charAt(0).toUpperCase()}${off.slice(1)}.`
-      : total !== null
-        ? `Together they delivered ${total}% of what they committed.`
-        : null,
+    off ? `${off.charAt(0).toUpperCase()}${off.slice(1)}.` : null,
+    total !== null && (!off || off !== totalOff)
+      ? `Together they delivered ${total}% of what they committed.`
+      : null,
     v.average !== null
       ? `Velocity ${v.average} points (latest ${plural(v.count, "sprint")}).`
       : null,

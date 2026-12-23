@@ -12,12 +12,14 @@ import type { Sprint, SprintSeries } from "@/lib/stores/workspace-types";
 // Not from workspace-store: loading the store starts the sync registry.
 import { selectCompletedSprints } from "@/lib/stores/sprint-selectors";
 import { MIN_SAMPLE, needMore } from "@/lib/analytics/min-sample";
+import { DEFAULT_CADENCE, type CeremonyCadence } from "@/lib/sprints/cadence";
 import {
   DEFAULT_VELOCITY_WINDOW,
   gapLabel,
   velocity,
   type SprintStatus,
 } from "@/lib/sprints/metrics";
+import { nextSprint } from "@/lib/sprints/next-sprint";
 import {
   completedAt,
   dayForDate,
@@ -62,6 +64,8 @@ export interface AverageVelocity {
   count: number;
   /** Their ids, oldest first: the sprints the capacity forecast measures against. */
   sprintIds: string[];
+  /** It is what those sprints finish in the length of the one it stands beside (`velocityFor`). */
+  atLength?: boolean;
 }
 
 /**
@@ -72,6 +76,29 @@ export function averageVelocity(completed: readonly Sprint[], excludeId?: string
   const pool = excludeId ? completed.filter((s) => s.id !== excludeId) : completed;
   const { average, count, sprintIds } = velocity(pool, { window: AVERAGE_WINDOW });
   return { average, count, sprintIds };
+}
+
+/**
+ * What `sprint`'s plan is held against: the velocity of the other sprints, at
+ * this one's own length, as Sprint Planning suggests and checks it. Against
+ * the plain average, a three-week sprint planned at the 45 points Planning
+ * suggests read as 15 too many.
+ */
+export function velocityFor(
+  sprint: Sprint,
+  sprints: readonly Sprint[],
+  cadence: CeremonyCadence = DEFAULT_CADENCE
+): AverageVelocity {
+  const others = sprints.filter((s) => s.id !== sprint.id);
+  const recent = averageVelocity(others);
+  const n = nextSprint(others, { next: sprint, cadence });
+  if (!n) return { average: null, count: 0, sprintIds: [] };
+  return {
+    average: n.points,
+    count: n.count,
+    sprintIds: recent.sprintIds,
+    ...(n.byLength ? { atLength: true } : {}),
+  };
 }
 
 /** "Day 3 of 10", "Starts in 2 days", "Ended 4 days ago", or "No dates set". */
@@ -159,7 +186,7 @@ function ratingOf(status: SprintStatus, opts: RatingOption): number | null {
 export function hubTiles(
   sprint: Sprint,
   status: SprintStatus,
-  average: Pick<AverageVelocity, "average" | "count">,
+  average: Omit<AverageVelocity, "sprintIds">,
   opts: RatingOption = {}
 ): Tile[] {
   const logged = status.lastDay !== null;
@@ -297,8 +324,11 @@ export function hubTiles(
     });
   } else {
     const diff = Math.round((status.committed - average.average) * 10) / 10;
-    const basis =
-      average.count === 1 ? "the last sprint" : `the last ${average.count} sprints' average`;
+    const basis = average.atLength
+      ? `the last ${average.count === 1 ? "sprint" : `${average.count} sprints`} at this length`
+      : average.count === 1
+        ? "the last sprint"
+        : `the last ${average.count} sprints' average`;
     tiles.push({
       id: "average",
       label: "Plan vs average",
@@ -366,7 +396,7 @@ function releasePlannerLine(sprints: readonly Sprint[]): string {
  */
 export function toolStatusLines(
   status: SprintStatus,
-  teamAverage: Pick<AverageVelocity, "average" | "count">,
+  teamAverage: Omit<AverageVelocity, "sprintIds">,
   sprints: readonly Sprint[],
   opts: RatingOption = {}
 ): Record<SprintToolId, string> {

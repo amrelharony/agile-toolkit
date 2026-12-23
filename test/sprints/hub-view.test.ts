@@ -10,6 +10,7 @@ import {
   sprintNudges,
   suggestedCompletedPoints,
   toolStatusLines,
+  velocityFor,
 } from "@/lib/sprints/hub-view";
 import { planRelease } from "@/app/(tools)/release-planner/plan";
 import { sprintSample } from "@/app/(tools)/release-planner/velocity-source";
@@ -102,6 +103,50 @@ describe("averages", () => {
       sprintIds: ["a", "b"],
     });
     expect(averageVelocity([])).toEqual({ average: null, count: 0, sprintIds: [] });
+  });
+
+  it("hold a sprint's plan against the velocity at its own length, as Planning does", () => {
+    // Four two-week sprints around 30, Monday to Friday.
+    const past = [30, 29, 30, 31].map((points, i) => {
+      const day = (n: number) =>
+        new Date(Date.UTC(2026, 9, 26) + n * 86_400_000).toISOString().slice(0, 10);
+      return sprint({
+        id: `p${i}`,
+        startDate: day(i * 14),
+        endDate: day(i * 14 + 11),
+        pointsPlanned: 30,
+        pointsCompleted: points,
+        status: "completed",
+      });
+    });
+    const tile = (startDate: string, endDate: string, pointsPlanned: number, history = past) => {
+      const s = sprint({ id: "now", startDate, endDate, pointsPlanned });
+      return hubTiles(s, sprintStatus(s, undefined), velocityFor(s, [...history, s])).find(
+        (t) => t.id === "average"
+      )!;
+    };
+    // Three weeks at the 45 Planning suggests: "15 over", in amber.
+    expect(tile("2026-12-21", "2027-01-08", 45)).toMatchObject({
+      value: "45 vs 45",
+      hint: "Same as the last 3 sprints at this length",
+      tone: "default",
+    });
+    // One week at 28: "2 under", and Planning says twice what fits.
+    expect(tile("2026-12-21", "2026-12-25", 28)).toMatchObject({
+      value: "28 vs 15",
+      hint: "13 over the last 3 sprints at this length",
+      tone: "warning",
+    });
+    // Two weeks, as before.
+    expect(tile("2026-12-21", "2027-01-01", 33)).toMatchObject({
+      value: "33 vs 30",
+      hint: "3 over the last 3 sprints' average",
+      tone: "default",
+    });
+    expect(tile("2026-12-21", "2026-12-25", 15, past.slice(0, 1)).hint).toBe(
+      "Same as the last sprint at this length"
+    );
+    expect(tile("2026-12-21", "2026-12-25", 15, [])).toMatchObject({ value: "No history yet" });
   });
 
   it("feed the Velocity card", () => {

@@ -82,8 +82,27 @@ describe("blockers that have waited too long", () => {
     expect(stale(blocker("Example", { ...old, id: "example-1" }))).toBeNull();
     const up = blocker("Licence", { ...old, escalatedAt: daysAgo(18) });
     expect(stale(up)?.recommendation).toBe("It is escalated already: ask for a date.");
+    // The date it had is what has passed.
+    const missed = blocker("Sandbox", { ...old, escalatedAt: daysAgo(18), dueDate: daysAgo(10) });
+    expect(stale(missed)?.recommendation).toBe("It is escalated already: ask for a new date.");
+    expect(stale(missed, up)?.recommendation).toBe("They are escalated already: ask for a date.");
     expect(stale(up, blocker("VPN", old))?.recommendation).toMatch(
       /escalate what the team can't clear itself\. 1 of them already is\.$/
+    );
+  });
+
+  it("names the worst first, however they were stored", () => {
+    const dayLate = ["Test data", "VPN", "Sign-off", "Laptops"].map((t) =>
+      blocker(t, { dueDate: daysAgo(1) })
+    );
+    const undated = blocker("Old test server", { raisedAt: daysAgo(30) });
+    const worst = blocker("Payment sandbox", { severity: "critical", dueDate: daysAgo(4) });
+    // It named three that were a day late, and the critical one was in "3 more".
+    expect(stale(...dayLate, undated, worst)?.description).toBe(
+      "“Payment sandbox” is 4 days overdue, “Old test server” has been open for 30 days, “Test data” is 1 day overdue and 3 more."
+    );
+    expect(stale(...dayLate, undated, worst)?.evidence[0]).toBe(
+      "Payment sandbox (critical) is 4 days overdue"
     );
   });
 
@@ -128,6 +147,29 @@ describe("an unusual sprint", () => {
     expect(card([30, 5, ...steady, ...steady])).toBeUndefined();
     expect(card([...steady, 70])?.title).toBe(
       "Sprint 7 finished 70 points, more than twice the usual 30"
+    );
+  });
+
+  it("isn't one half as long that finished half the points", () => {
+    // Two-week sprints to Friday, then a week: "less than half the usual 30".
+    let at = Date.UTC(2026, 0, 5);
+    const run = (...rows: [weeks: number, points: number][]) =>
+      rows.map(([weeks, points], i) => {
+        const start = at;
+        at += weeks * 7 * 86_400_000;
+        const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+        return {
+          ...sprints([points], i + 1)[0],
+          startDate: iso(start),
+          endDate: iso(at - 3 * 86_400_000),
+        };
+      });
+    const odd = (list: Sprint[]) =>
+      workspaceInsights(workspace({ sprints: list })).find((i) => i.kind === "anomaly");
+    expect(odd(run([2, 30], [2, 31], [2, 29], [1, 14]))).toBeUndefined();
+    expect(odd(run([2, 31], [2, 30], [2, 29], [1, 16], [1, 15], [1, 14]))).toBeUndefined();
+    expect(odd(run([2, 30], [2, 31], [2, 29], [1, 6]))?.title).toBe(
+      "Sprint 4 finished 1.2 points a working day, less than half the usual 3"
     );
   });
 

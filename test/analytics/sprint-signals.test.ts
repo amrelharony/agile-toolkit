@@ -5,9 +5,33 @@
 import { describe, expect, it } from "vitest";
 import { trendVerdict } from "@/app/(tools)/sprint-metrics/verdict";
 import { detectCommitmentErosion, detectVelocityDecline } from "@/lib/analytics/anti-patterns";
+import { workspaceInsights } from "@/lib/analytics/insights";
+import { DEFAULT_CADENCE } from "@/lib/sprints/cadence";
 import type { SprintTrendSummary } from "@/lib/sprints/trends";
 import { emptyWorkspace } from "@/lib/stores/workspace-types";
-import type { Sprint, Workspace } from "@/lib/stores/workspace-types";
+import { CEREMONY_CADENCE_ID, type Sprint, type Workspace } from "@/lib/stores/workspace-types";
+
+/** Finished Monday-to-Friday sprints, `weeks` long each, from Monday 5 January 2026. */
+function lengths(...sprints: [weeks: number, done: number, planned?: number][]): Workspace {
+  let at = Date.UTC(2026, 0, 5);
+  const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+  return {
+    ...emptyWorkspace,
+    sprints: sprints.map(([weeks, done, planned = done], i) => {
+      const start = at;
+      at += weeks * 7 * 86_400_000;
+      return {
+        id: `s${i + 1}`,
+        name: `Sprint ${i + 1}`,
+        startDate: iso(start),
+        endDate: iso(at - 3 * 86_400_000),
+        pointsPlanned: planned,
+        pointsCompleted: done,
+        status: "completed",
+      } as Sprint;
+    }),
+  };
+}
 
 function team(...sprints: ([done: number, planned: number] | number)[]): Workspace {
   return {
@@ -47,6 +71,31 @@ describe("Velocity trending down", () => {
     expect(signal.evidence.at(-1)).toBe("Sprint 6: 27 pts");
   });
 
+  it("compares sprints of different lengths by the working day", () => {
+    // 3 points a day throughout. "Velocity has fallen steadily (30 → 31 → 29
+    // → 30 → 15 → 16 → 14 → 15): run a retro on what's slowing the team."
+    const moved = [2, 2, 2, 2, 1, 1, 1, 1].map((weeks, i): [number, number] => [
+      weeks,
+      [30, 31, 29, 30, 15, 16, 14, 15][i],
+    ]);
+    expect(detectVelocityDecline(lengths(...moved))).toBeNull();
+    // A real fall still shows across the change of length.
+    const falling = detectVelocityDecline(
+      lengths([2, 40], [2, 38], [2, 36], [2, 34], [1, 16], [1, 15], [1, 14])
+    )!;
+    expect(falling.description).toBe(
+      "Velocity has fallen steadily over the last 7 sprints (4 → 3.8 → 3.6 → 3.4 → 3.2 → 3 → 2.8 points a working day)."
+    );
+  });
+
+  it("leaves out a sprint closed with nothing planned and nothing done, as the velocity does", () => {
+    // It said "fallen steadily (32 → 31 → 31 → 30 → 0 → 0)" above a forecast of 31.
+    expect(detectVelocityDecline(team(32, 31, 31, 30, 0, 0))).toBeNull();
+    expect(
+      detectVelocityDecline(team([32, 30], [31, 30], [29, 30], [27, 30], [0, 30], [0, 30]))
+    ).not.toBeNull();
+  });
+
   it("reads the last ten: an old fall is not today's", () => {
     const old = [80, 75, 70, 65, 60, 55];
     expect(detectVelocityDecline(team(...old, 30, 31, 29, 30, 32, 30, 31, 29, 30, 31))).toBeNull();
@@ -62,9 +111,46 @@ describe("Three sprints in a row under the commitment", () => {
   it("is said when none of the three reached 85%, with the number to plan on", () => {
     const signal = detectCommitmentErosion(team([30, 30], [22, 30], [20, 30], [24, 30]))!;
     expect(signal.description).toBe(
-      "The last 3 sprints finished 73% of their commitment on average, none of them 85%."
+      "The last 3 sprints finished 73.3% of their commitment on average, and none of them reached 85%."
     );
-    expect(signal.recommendation).toMatch(/^Plan the next sprint on .* about 22 points/);
+    expect(signal.recommendation).toMatch(/^Plan the next sprint on .* about 22 points, not/);
+  });
+
+  it("doesn't contradict itself just under the line", () => {
+    // "finished 85% of their commitment on average, none of them 85%".
+    expect(detectCommitmentErosion(team([11, 13], [11, 13], [11, 13]))!.description).toBe(
+      "The last 3 sprints finished 84.6% of their commitment on average, and none of them reached 85%."
+    );
+  });
+
+  it("quotes the forecast on the card under it, for the next sprint's own length", () => {
+    const short = lengths([2, 30, 40], [2, 30, 40], [2, 30, 40], [2, 30, 40]);
+    const christmas = {
+      id: "x",
+      name: "Christmas sprint",
+      startDate: "2099-12-21",
+      endDate: "2099-12-25",
+      pointsPlanned: 0,
+      status: "planned",
+    } as Sprint;
+    const both = (w: Workspace) => ({
+      alert: detectCommitmentErosion(w)!.recommendation,
+      card: workspaceInsights(w).find((i) => i.id === "forecast-velocity")!.title,
+    });
+    // It said "about 30 points" beside "15 pts. For Christmas sprint."
+    expect(both({ ...short, sprints: [...short.sprints, christmas] })).toEqual({
+      alert: expect.stringContaining("finishing, about 15 points at its length, not on"),
+      card: "Next-sprint velocity forecast: 15 pts",
+    });
+    // Holidays in it, from the team's calendar.
+    const off = ["21", "22", "23", "24"].map((d) => `2099-12-${d}`);
+    const cadence = { id: CEREMONY_CADENCE_ID, ...DEFAULT_CADENCE, holidays: off };
+    expect(
+      both({ ...short, sprints: [...short.sprints, christmas], ceremonyCadences: [cadence] })
+    ).toEqual({
+      alert: expect.stringContaining("about 3 points at its length"),
+      card: "Next-sprint velocity forecast: 3 pts",
+    });
   });
 
   it("reads the sprints that had a commitment: an imported one says nothing", () => {

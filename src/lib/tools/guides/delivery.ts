@@ -134,7 +134,7 @@ export const GUIDES: ToolGuide[] = [
       "Read the sentence at the top (what the newest sprint improved and slipped on most), the Sprint radar and the Dimension comparison table. Export gives the scores and where each came from as Markdown.",
     ],
     tips: [
-      "Velocity, Predictability and Scope Stability wait until the sprint is closed with its completed points. Velocity is scored against the team's best once 3 sprints are finished.",
+      "Velocity, Predictability and Scope Stability wait until the sprint is closed with its completed points. Velocity is scored against the team's best once 3 sprints are finished, by points a working day when they differ in length.",
       "Happiness needs 3 Mood Tracker check-ins during the sprint. Quality reads Health of Codebase and Easy to Release from a Squad Health Check named after the sprint, or taken during it or the week after.",
       "The Average is the same number as the Sprint Cockpit's Average rating tile.",
       "Talk about the biggest drop, not the average.",
