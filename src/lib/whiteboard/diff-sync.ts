@@ -38,6 +38,7 @@
 
 import type { WhiteboardObject, WhiteboardVoting } from "@/lib/stores/workspace-types";
 import { MAX_VERSION } from "./object-validator";
+import type { MovedPicture } from "./picture-wire";
 import { mergeStamps, withStamps } from "./stamps";
 
 export interface WhiteboardPatch {
@@ -54,6 +55,12 @@ export interface WhiteboardPatch {
    * runs): the other peers hold their own answer. Old clients ignore it.
    */
   for?: string;
+  /**
+   * Pictures that changed in everything but the picture, sent without it
+   * (picture-wire). An old client doesn't know them: it asks for the
+   * whole object at the next heartbeat.
+   */
+  moved?: MovedPicture[];
 }
 
 export interface WhiteboardHeartbeat {
@@ -269,7 +276,9 @@ export const REMOVAL_CHUNK = 2_000;
  * on every receiver, whose ownership check then takes the removal.
  */
 function tombstone(copy: WhiteboardObject, at: string): WhiteboardObject {
-  return { ...copy, version: Math.min(copy.version + 1, MAX_VERSION), updatedAt: at };
+  const last = { ...copy, version: Math.min(copy.version + 1, MAX_VERSION), updatedAt: at };
+  // It goes in the same breath as it comes: no need to send the picture.
+  return last.type === "image" ? { ...last, src: "" } : last;
 }
 
 /**

@@ -33,6 +33,10 @@
  *      after a reload, lib/whiteboard/private-stash), and a teammate's
  *      keeps none.
  *
+ *   8. Pictures (lib/whiteboard/picture-wire): a board goes out in
+ *      messages a live room carries, its pictures after its notes, and a
+ *      picture that only moved goes without itself (`moved`).
+ *
  * Uses `useRoom`'s primitive event channel — we don't use its built-in
  * `setState` / state-sync at all (that's the full-state pattern we're
  * replacing).
@@ -60,10 +64,10 @@ import { activityForWire, forWire, guardInbound } from "./private-writing";
 import { readPrivateStash } from "./private-stash";
 import { boardChanges, noteRemoteChange } from "./remote-changes";
 import { createRecentEdits } from "./recent-edits";
+import { partMoved, wireRuns, withPictures } from "./picture-wire";
 import {
   JOIN_CHUNK,
   answerDelayMs,
-  chunked,
   isFacilitator,
   readSessionMessage,
   type SessionMessage,
@@ -126,6 +130,8 @@ const ANSWER_EVERY_MS = 5_000;
 const REJOIN_EVERY_MS = 3_000;
 /** How long a joiner gathers the votes in its answer's runs before asking for their ballots, ms. */
 const BALLOT_ASK_MS = 250;
+/** Between one message of pictures and the next, in an answer: each is near the size limit. */
+const PICTURE_GAP_MS = 120;
 
 /**
  * A voter sends its ballot at most this often, ms: a burst of dots goes
@@ -175,6 +181,16 @@ function isValidPatch(raw: unknown): raw is WhiteboardPatch {
   }
   for (const o of r.upserted) {
     if (!isValidObject(o)) return false;
+  }
+  // Pictures that moved, without themselves (picture-wire).
+  if (r.moved !== undefined) {
+    if (!Array.isArray(r.moved) || r.moved.length > MAX_PATCH_ITEMS) return false;
+    for (const m of r.moved as unknown[]) {
+      if (!m || typeof m !== "object") return false;
+      const { srcKey, ...rest } = m as Record<string, unknown>;
+      if (typeof srcKey !== "string" || srcKey.length > 64) return false;
+      if (rest.type !== "image" || !isValidObject({ ...rest, src: "" })) return false;
+    }
   }
   return true;
 }
@@ -506,6 +522,31 @@ export function useCanvasRoom({
     const answerTimers = new Map<string, ReturnType<typeof setTimeout>>();
     const answeredAt = new Map<string, number>();
     const answerKey = (requester: string, part: AnswerPart) => `${part}\u0000${requester}`;
+    // Objects someone asked for, in messages a live room carries: the notes
+    // at once, then each run of pictures a moment after the one before it.
+    const pictureTimers = new Set<ReturnType<typeof setTimeout>>();
+    const sendRuns = (
+      objects: readonly WhiteboardObject[],
+      rest: Omit<WhiteboardPatch, "upserted">
+    ) => {
+      let later = 0;
+      for (const run of wireRuns(objects, JOIN_CHUNK)) {
+        const send = () => {
+          const patch: WhiteboardPatch = { ...rest, upserted: run.objects };
+          roomRef.current.broadcast("whiteboard:patch", patch);
+        };
+        if (!run.pictures) {
+          send();
+          continue;
+        }
+        const timer = setTimeout(() => {
+          pictureTimers.delete(timer);
+          send();
+        }, later);
+        pictureTimers.add(timer);
+        later += PICTURE_GAP_MS;
+      }
+    };
     const holdAnswer = (requester: string, part: AnswerPart) => {
       const key = answerKey(requester, part);
       const timer = answerTimers.get(key);
@@ -534,10 +575,7 @@ export function useCanvasRoom({
       if (joinRef.current && !syncedRef.current && list.length === 0) return;
       const at = new Date().toISOString();
       const wire = forWire(list, me);
-      for (const upserted of wire.length === 0 ? [[]] : chunked(wire, JOIN_CHUNK)) {
-        const patch: WhiteboardPatch = { upserted, removed: [], by: me, at, for: requester };
-        roomRef.current.broadcast("whiteboard:patch", patch);
-      }
+      sendRuns(wire, { removed: [], by: me, at, for: requester });
     };
     const scheduleAnswer = (requester: string, part: AnswerPart) => {
       const key = answerKey(requester, part);
@@ -668,6 +706,16 @@ export function useCanvasRoom({
       if (kept.length > 0) upsertMany(kept);
     };
 
+    /** The picture of an object here, or of one that came and is still to be merged. */
+    const pictureHere = (id: string): string | undefined => {
+      for (let i = inboundQueue.length - 1; i >= 0; i--) {
+        const o = inboundQueue[i].upserted.find((u) => u.id === id);
+        if (o?.type === "image") return o.src;
+      }
+      const o = (useWorkspaceStore.getState().whiteboardObjects ?? []).find((x) => x.id === id);
+      return o?.type === "image" ? o.src : undefined;
+    };
+
     const offPatch = roomRef.current.subscribeToEvent("whiteboard:patch", (raw) => {
       if (!isValidPatch(raw)) return;
       const patch = raw;
@@ -688,6 +736,14 @@ export function useCanvasRoom({
       if (!liveBoards.some((b) => b.id === boardId)) return;
       // Filter to objects belonging to *this* board.
       const upserted = patch.upserted.filter((o) => o.boardId === boardId);
+      if (patch.moved && patch.moved.length > 0) {
+        upserted.push(
+          ...withPictures(
+            patch.moved.filter((m) => m.boardId === boardId),
+            pictureHere
+          )
+        );
+      }
       const removed = patch.removed;
       if (upserted.length === 0 && removed.length === 0) return;
       if (upserted.length > 0) markSynced();
@@ -768,13 +824,7 @@ export function useCanvasRoom({
         (o) => o.boardId === boardId && requested.has(o.id)
       );
       if (have.length !== 0) {
-        const patch: WhiteboardPatch = {
-          upserted: forWire(have, me),
-          removed: [],
-          by: roomRef.current.userId,
-          at: new Date().toISOString(),
-        };
-        roomRef.current.broadcast("whiteboard:patch", patch);
+        sendRuns(forWire(have, me), { removed: [], by: me, at: new Date().toISOString() });
       }
       // A request for the session record alone wants nothing else.
       if (req.ids.length === 0 && req.all !== true) return;
@@ -872,6 +922,8 @@ export function useCanvasRoom({
       if (ballotTimer !== null) clearTimeout(ballotTimer);
       answerTimers.forEach((timer) => clearTimeout(timer));
       answerTimers.clear();
+      pictureTimers.forEach((timer) => clearTimeout(timer));
+      pictureTimers.clear();
       // R9: cancel the pending rAF too. Previously a queued patch could
       // fire AFTER teardown, mutating `lastBroadcastRef.current` and
       // calling `useWorkspaceStore.getState()` on the wrong board.
@@ -1019,8 +1071,17 @@ export function useCanvasRoom({
         const is = sent.get(was.id);
         if (is) recentEdits.note(was, is, lastSentAt);
       }
-      const change = { ...result.value, upserted: forWire(result.value.upserted, me) };
+      // A picture that only moved goes without itself, and several new ones
+      // in a message each (picture-wire).
+      const { whole, moved } = partMoved(result.value.upserted, result.replaced);
+      const [first, ...more] = wireRuns(forWire(whole, me), MAX_PATCH_ITEMS);
+      const change: WhiteboardPatch = { ...result.value, upserted: first?.objects ?? [] };
+      if (moved.length > 0) change.moved = moved;
       for (const patch of outgoingPatches(change, forWire(result.removedCopies, me))) {
+        roomRef.current.broadcast("whiteboard:patch", patch);
+      }
+      for (const { objects } of more) {
+        const patch: WhiteboardPatch = { ...result.value, upserted: objects, removed: [] };
         roomRef.current.broadcast("whiteboard:patch", patch);
       }
     };

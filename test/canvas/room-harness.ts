@@ -29,6 +29,7 @@ import {
   type WhiteboardPatch,
   type WhiteboardRequest,
 } from "@/lib/whiteboard/diff-sync";
+import { withPictures } from "@/lib/whiteboard/picture-wire";
 import {
   JOIN_CHUNK,
   answerDelayMs,
@@ -165,7 +166,12 @@ export class Peer {
   private receive(patch: WhiteboardPatch): void {
     if (patch.by === this.id) return;
     if (this.rules === "new") {
-      this.objects = mergeInbound(this.objects, [patch], this.prior).merged;
+      const pictureOf = (id: string) => {
+        const o = this.find(id);
+        return o?.type === "image" ? o.src : undefined;
+      };
+      const upserted = patch.upserted.concat(withPictures(patch.moved ?? [], pictureOf));
+      this.objects = mergeInbound(this.objects, [{ ...patch, upserted }], this.prior).merged;
     } else {
       this.objects = oldApplyPatch(this.objects, patch);
     }
