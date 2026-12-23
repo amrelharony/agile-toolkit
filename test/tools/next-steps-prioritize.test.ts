@@ -929,7 +929,7 @@ describe("decision-log, daci and rapid-decision", () => {
         id: "decision-stale",
         label: "Decide on “Monorepo”: proposed 25 days ago",
         detail:
-          "1 other proposal is waiting over two weeks too. An open proposal holds up the work that waits on it: accept it, or record why not.",
+          "1 other proposal is waiting over two weeks too. An open proposal holds up the work that waits on it: record the decision, or turn it down with the reason.",
         href: "/decision-log?id=Monorepo",
       },
     ]);

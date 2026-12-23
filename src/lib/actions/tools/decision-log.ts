@@ -71,6 +71,7 @@ import {
   DECISION_TEXT_MAX,
   DECISION_TITLE_MAX,
   allDecisions,
+  canReplace,
   decide,
   decideError,
   decisionAdvice,
@@ -84,6 +85,7 @@ import {
   supersede,
   templateOf,
   timeToDecide,
+  turnDown,
 } from "@/lib/decisions/model";
 import { SINGLE_ROLES, TEMPLATES } from "@/lib/decisions/templates";
 import {
@@ -291,7 +293,7 @@ export function recordView(
     template: templateOf(d),
     label: decisionLabel(d),
     options: optionsOf(d),
-    issues: decisionIssues(d, today),
+    issues: decisionIssues(d, today, all),
     advice: decisionAdvice(d),
     supersedes: all.filter((x) => x.supersededBy === d.id && x.id !== d.id).map((x) => x.id),
     onTeam: onTeam(d, roster),
@@ -384,6 +386,39 @@ export function deciderRefusal(d: Decision): { reason: "no_decider"; message: st
   return { reason: "no_decider", message: `Name the ${spec.deciderLabel} before deciding.` };
 }
 
+/** Why DACI's and RAPID's "implemented" is refused on a record that was turned down. */
+export const REJECTED_TEXT =
+  "It was turned down, so there is nothing to carry out. Open it again and record the decision first.";
+
+/**
+ * Why a status alone can't be set on a record that carries text, or null:
+ * the text would say something it doesn't. The reason for a no became what
+ * was decided ("Accepted: Not worth the migration."), and a decision the
+ * reason against itself. `decide` writes the outcome with the status. A
+ * first proposal's own text is what gets accepted, and a decision that is
+ * back in force from deprecated or superseded keeps its text.
+ */
+export function outcomeRefusal(
+  d: Decision,
+  to: "accepted" | "rejected"
+): { reason: "needs_outcome"; message: string } | null {
+  if (d.status === to || !d.decision.trim()) return null;
+  const lastTime = d.status === "proposed" && d.reopenedAt !== undefined;
+  if (to === "accepted" && d.status !== "rejected" && !lastTime) return null;
+  const says =
+    d.status === "rejected"
+      ? "says why it was turned down"
+      : lastTime
+        ? "is from last time"
+        : d.status === "proposed"
+          ? "says what was proposed"
+          : "says what was decided";
+  return {
+    reason: "needs_outcome",
+    message: `Its text ${says}, not ${to === "accepted" ? "what is decided now" : "why not"}: use tool.decision_log.decide, which writes the outcome with the status.`,
+  };
+}
+
 /** Whether following `from`'s "superseded by" links reaches `id`. */
 function leadsTo(all: readonly Decision[], from: Decision, id: string): boolean {
   const seen = new Set<string>();
@@ -419,7 +454,7 @@ function replacementRefusal(
   const by = all.find((x) => x.id === byId);
   if (!by || by.id === d.id) return "replacement_not_found";
   if (isExampleId(by.id) !== isExampleId(d.id)) return "example_mismatch";
-  if (by.status === "superseded" || by.status === "deprecated") return "replacement_not_in_force";
+  if (!canReplace(by.status)) return "replacement_not_in_force";
   if (leadsTo(all, by, d.id)) return "supersede_loop";
   return null;
 }
@@ -440,6 +475,7 @@ async function listState(
   const byStatus: Record<DecisionStatus, number> = {
     proposed: 0,
     accepted: 0,
+    rejected: 0,
     deprecated: 0,
     superseded: 0,
   };
@@ -464,7 +500,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "List the decision records (Decision Log, DACI and RAPID share them) as the Decision Log page shows them. Params: template? (adr|daci|rapid) and status? (proposed|accepted|deprecated|superseded) filter the items. Returns {total, byStatus, byTemplate, pending (old Decision Log rows not moved in yet), items: Decision & {template, label ('ADR-0003'), options [{id,text,note?}], issues [{kind,message}], advice [{kind,message}] (not a thing to fix: 'driver_is_approver', a proposed DACI record whose Driver is also its Approver), supersedes: ids, onTeam: {name: boolean}, example, pending}, verdict, timeToDecide: {medianDays, n} | null (null below 3 decided records)}.",
+    "List the decision records (Decision Log, DACI and RAPID share them) as the Decision Log page shows them. Params: template? (adr|daci|rapid) and status? (proposed|accepted|rejected|deprecated|superseded) filter the items. Returns {total, byStatus, byTemplate, pending (old Decision Log rows not moved in yet), items: Decision & {template, label ('ADR-0003'), options [{id,text,note?}], issues [{kind,message}], advice [{kind,message}] (not a thing to fix: 'driver_is_approver', a proposed DACI record whose Driver is also its Approver), supersedes: ids, onTeam: {name: boolean}, example, pending}, verdict, timeToDecide: {medianDays, n} | null (null below 3 decided records)}.",
   paramsSchema: z.object({
     template: TemplateSchema.optional(),
     status: StatusSchema.optional(),
@@ -566,7 +602,16 @@ registry.register({
 
 const DecideSchema = z.object({
   id: z.string(),
-  outcome: z.string().trim().min(1).max(DECISION_TEXT_MAX).describe("What was decided"),
+  outcome: z
+    .string()
+    .trim()
+    .min(1)
+    .max(DECISION_TEXT_MAX)
+    .describe("What was decided; with rejected, why not"),
+  rejected: z
+    .boolean()
+    .optional()
+    .describe("true: the answer was no. The record is marked rejected and picks no option"),
   chosenOption: z.string().optional().describe("The option picked: its id, or its exact text"),
   decider: PersonSchema.optional().describe(
     "Who made the call (required on DACI/RAPID if none is named)"
@@ -597,7 +642,7 @@ async function decideConfirmDetail(p: z.infer<typeof DecideSchema>): Promise<str
   const date = p.date ? dateWords(p.date) : null;
   const fields: DetailField[] = [
     ["Decision", d ? quotedWords(d.title) : ""],
-    ["Outcome", quotedWords(p.outcome)],
+    [p.rejected ? "Turned down" : "Outcome", quotedWords(p.outcome)],
     ["Option", option ? quotedWords(option.text) : ""],
     ["Decider", p.decider ? quotedWords(p.decider) : ""],
     ["Date", date ?? ""],
@@ -628,9 +673,18 @@ async function decideRecord(
       ...(p.decider ? { decider: rosterName(p.decider, roster) } : {}),
       date,
     };
-    const error = decideError(d, input);
+    if (p.rejected && chosen) {
+      return {
+        refuse: {
+          decided: false,
+          reason: "invalid",
+          message: "A proposal that is turned down picks no option.",
+        },
+      };
+    }
+    const error = decideError(d, input, p.rejected);
     if (error) return { refuse: { decided: false, reason: "invalid", message: error } };
-    const next = decide(d, input);
+    const next = p.rejected ? turnDown(d, input) : decide(d, input);
     return {
       next,
       result: { decided: true, label: decisionLabel(next), decidedAt: next.decidedAt },
@@ -645,7 +699,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Record a decision: accepts the record with its outcome. Params: id, outcome, chosenOption? (an option id or its exact text), decider? (DACI Approver / RAPID Decide must be named here or already), date? (YYYY-MM-DD, the user's local day; default today, or the record's own later day when the server's today is behind it; not in the future, not before it was raised). Clears a reopen and a replacement. Returns {decided: true, label, decidedAt} or {decided: false, reason: 'not_found' | 'future_day' | 'before_raised' | 'unknown_option' | 'invalid', message?}.",
+    "Record a decision: accepts the record with its outcome, or, with rejected: true, turns it down with why. Params: id, outcome, rejected?, chosenOption? (an option id or its exact text), decider? (DACI Approver / RAPID Decide must be named here or already), date? (YYYY-MM-DD, the user's local day; default today, or the record's own later day when the server's today is behind it; not in the future, not before it was raised). Clears a reopen and a replacement. Returns {decided: true, label, decidedAt} or {decided: false, reason: 'not_found' | 'future_day' | 'before_raised' | 'unknown_option' | 'invalid', message?}.",
   paramsSchema: DecideSchema,
   confirmDetail: decideConfirmDetail,
   handler: async (params) => decideRecord(browserDecisionStore, params, false),
@@ -767,6 +821,10 @@ function withStatus(d: Decision, status: DecisionStatus, today: string): Decisio
     delete next.reopenedAt;
     return d.status === "proposed" ? { ...next, decidedAt: today } : next;
   }
+  if (status === "rejected") {
+    const day = d.status === "proposed" ? today : (d.decidedAt ?? today);
+    return { ...turnDown(d, { outcome: d.decision, date: day }), template };
+  }
   return { ...d, status, template };
 }
 
@@ -780,8 +838,8 @@ async function setStatus(
   const latest = latestDay(today, onServer);
   return changeRecord(store, p.id, { updated: false }, async (d, all) => {
     // Refusals first, so nobody is asked to confirm a move that can't happen.
-    if (p.status === "accepted") {
-      const why = deciderRefusal(d);
+    if (p.status === "accepted" || p.status === "rejected") {
+      const why = deciderRefusal(d) ?? outcomeRefusal(d, p.status);
       if (why) return { refuse: { updated: false, ...why } };
     }
     const repeat =
@@ -812,7 +870,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Set a record's lifecycle status (proposed | accepted | deprecated | superseded) on any form's record. Proposed reopens it (reopenedAt); accepted from proposed dates decidedAt today (or the record's own later day, when the server's today is behind the user's; use decide to write the outcome and the day), and a DACI or RAPID proposal needs its Approver / Decide (D) named first, as on the page; superseded with supersededBy links the replacement (supersede's rules). Deprecated and superseded ask for confirmation when the caller can confirm. Returns {updated: boolean, confirmed?: false, reason?: 'no_decider' | 'replacement_not_found' | 'example_mismatch' | 'replacement_not_in_force' | 'supersede_loop', message?}.",
+    "Set a record's lifecycle status (proposed | accepted | rejected | deprecated | superseded) on any form's record. To turn a proposal down use decide with rejected: true, which writes why. A record's text never changes its meaning with the status: accepting one that was turned down or reopened, or rejecting one with an outcome written, is refused while it has text (needs_outcome; use decide). Proposed reopens it (reopenedAt); accepted from proposed dates decidedAt today (or the record's own later day, when the server's today is behind the user's; use decide to write the outcome and the day), and a DACI or RAPID proposal needs its Approver / Decide (D) named first, as on the page; superseded with supersededBy links the replacement (supersede's rules). Deprecated and superseded ask for confirmation when the caller can confirm. Returns {updated: boolean, confirmed?: false, reason?: 'no_decider' | 'needs_outcome' | 'replacement_not_found' | 'example_mismatch' | 'replacement_not_in_force' | 'supersede_loop', message?}.",
   paramsSchema: SetStatusSchema,
   handler: async (params, ctx) => setStatus(browserDecisionStore, params, ctx, false),
   mcpHandler: async (params, ctx) => setStatus(serverDecisionStore(ctx.userId), params, ctx, true),

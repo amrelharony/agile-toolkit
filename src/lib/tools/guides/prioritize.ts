@@ -267,7 +267,7 @@ export const GUIDES: ToolGuide[] = [
       "Press New ADR (or pick DACI or RAPID under Form), give it a Title, backdate Raised on if it started earlier, and add the Context and the Options considered.",
       "Pick the Decider from the team if you know them (optional for an ADR), then press Add ADR record.",
       "Open a record to edit any field in place. What it still needs (no decider, no outcome written, proposed for over 14 days) shows as a warning on it.",
-      "Press Record the decision: write What was decided, pick the Option chosen, who decided and the day.",
+      "Press Record the decision: write What was decided, pick the Option chosen, who decided and the day. If the answer is no, press Turn it down and write Why not.",
       "When a later record replaces it, pick that one under Superseded by… and press Supersede: both records link to each other. Reopen takes a decision back to proposed; Deprecate retires it.",
       "Filter with the All, ADR, DACI and RAPID chips under Show. Export gives Markdown: one record from its card, or the whole log.",
     ],
@@ -277,6 +277,7 @@ export const GUIDES: ToolGuide[] = [
         values: [
           { value: "proposed", meaning: "under discussion" },
           { value: "accepted", meaning: "agreed and in force" },
+          { value: "rejected", meaning: "turned down, with why" },
           { value: "deprecated", meaning: "no longer applies" },
           { value: "superseded", meaning: "replaced by a newer record" },
         ],

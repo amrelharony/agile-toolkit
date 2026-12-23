@@ -827,7 +827,7 @@ const decisionRule = rule({
     const records = real(allDecisions(decisions, daci, rapid));
     const titleOf = (d: Decision) => quote(d.title, decisionLabel(d));
     const has = (d: Decision, kind: DecisionIssueKind) =>
-      decisionIssues(d, today).some((i) => i.kind === kind);
+      decisionIssues(d, today, records).some((i) => i.kind === kind);
     const steps: NextStep[] = [];
     // Waiting longest first.
     const stale = records
@@ -842,7 +842,7 @@ const decisionRule = rule({
       steps.push({
         id: "decision-stale",
         label: `Decide on ${titleOf(oldest.d)}: proposed ${plural(oldest.days, "day")} ago`,
-        detail: `${more > 0 ? `${plural(more, "other proposal")} ${be(more)} waiting over two weeks too. ` : ""}An open proposal holds up the work that waits on it: accept it, or record why not.`,
+        detail: `${more > 0 ? `${plural(more, "other proposal")} ${be(more)} waiting over two weeks too. ` : ""}An open proposal holds up the work that waits on it: record the decision, or turn it down with the reason.`,
         href: decisionHref(oldest.d.id),
       });
     }
@@ -854,6 +854,15 @@ const decisionRule = rule({
         detail:
           "It's accepted, but the outcome isn't written down, so nobody can check what was agreed.",
         href: decisionHref(blank.id),
+      });
+    }
+    const orphan = records.find((d) => has(d, "replacement_rejected"));
+    if (orphan) {
+      steps.push({
+        id: "decision-replacement",
+        label: `Reopen ${titleOf(orphan)}, or name its replacement`,
+        detail: "The proposal that replaced it was turned down, so neither is in force.",
+        href: decisionHref(orphan.id),
       });
     }
     const noDecider = records.find((d) => has(d, "no_decider"));
@@ -2278,7 +2287,7 @@ const RULES: Record<string, NextStepRule<object>> = {
         steps.push({
           id: "quick-vote-decide",
           label: `Record the decision on “${proposed[0].title}”`,
-          detail: `${plural(proposed.length, "vote")} ${be(proposed.length)} in the Decision Log as proposed. Accept it, or say why not.`,
+          detail: `${plural(proposed.length, "vote")} ${be(proposed.length)} in the Decision Log as proposed. Record the decision, or turn it down with the reason.`,
           href: decisionHref(proposed[0].id),
         });
       }
@@ -2499,7 +2508,7 @@ const RULES: Record<string, NextStepRule<object>> = {
           id: "six-hats-decide",
           label: `Record the decision on “${proposed[0].title}”`,
           detail:
-            "The Blue hat's summary is in the Decision Log as proposed. Accept it, or say why not.",
+            "The Blue hat's summary is in the Decision Log as proposed. Record the decision, or turn it down with the reason.",
           href: decisionHref(proposed[0].id),
         });
       }

@@ -6,7 +6,13 @@
  */
 
 import type { Decision } from "@/lib/stores/workspace-types";
-import { decisionLabel, optionsOf, roleHolders, templateOf } from "@/lib/decisions/model";
+import {
+  decisionLabel,
+  optionsOf,
+  refusedReplacement,
+  roleHolders,
+  templateOf,
+} from "@/lib/decisions/model";
 import { DECISION_STATUS_LABEL, TEMPLATES } from "@/lib/decisions/templates";
 import { recordName, supersededRecords } from "./view";
 
@@ -31,7 +37,12 @@ export function decisionToMarkdown(d: Decision, all: readonly Decision[]): strin
     const who = roleHolders(d, r.role);
     facts.push(`- **${r.label}:** ${who.length > 0 ? who.map(line).join(", ") : "—"}`);
   }
-  if (d.supersededBy) facts.push(`- **Superseded by:** ${recordName(all, d.supersededBy)}`);
+  if (d.supersededBy) {
+    const refused = refusedReplacement(d, all)
+      ? " (turned down since, so it replaces nothing)"
+      : "";
+    facts.push(`- **Superseded by:** ${recordName(all, d.supersededBy)}${refused}`);
+  }
   const replaced = supersededRecords(all, d.id);
   if (replaced.length > 0) {
     facts.push(`- **Supersedes:** ${replaced.map((x) => recordName(all, x.id)).join(", ")}`);
@@ -50,7 +61,14 @@ export function decisionToMarkdown(d: Decision, all: readonly Decision[]): strin
     out.push("");
   }
   if (d.recommendation?.trim()) out.push("### Recommendation", "", d.recommendation.trim(), "");
-  out.push("### Decision", "", d.decision.trim() || "_Not decided yet._", "");
+  // Reopened: the text is last time's (a no's reason too), as the card says.
+  const lastTime = d.status === "proposed" && !!d.reopenedAt && d.decision.trim() !== "";
+  out.push(
+    d.status === "rejected" ? "### Why not" : lastTime ? "### Last decided" : "### Decision",
+    "",
+    d.decision.trim() || (d.status === "rejected" ? "_No reason written._" : "_Not decided yet._"),
+    ""
+  );
   if (d.consequences?.trim()) out.push("### Consequences", "", d.consequences.trim(), "");
   return out.join("\n").trimEnd();
 }

@@ -61,6 +61,7 @@ export const STALE_PROPOSED_DAYS = 14;
 export const STATUS_RANK: Readonly<Record<DecisionStatus, number>> = {
   proposed: 0,
   accepted: 1,
+  rejected: 1,
   deprecated: 2,
   superseded: 2,
 };
@@ -77,9 +78,19 @@ const isStatus = (v: unknown): v is DecisionStatus =>
 const isTemplate = (v: unknown): v is DecisionTemplate =>
   (DECISION_TEMPLATES as readonly unknown[]).includes(v);
 
-/** Decided: accepted, or decided and since deprecated or superseded. A hand-off's "done". */
+/** Decided: accepted, turned down, or decided and since deprecated or superseded. A hand-off's "done". */
 export function isDecided(status: DecisionStatus | undefined): boolean {
-  return status === "accepted" || status === "deprecated" || status === "superseded";
+  return (
+    status === "accepted" ||
+    status === "rejected" ||
+    status === "deprecated" ||
+    status === "superseded"
+  );
+}
+
+/** In force or still open: only such a record can replace another. */
+export function canReplace(status: DecisionStatus): boolean {
+  return status === "proposed" || status === "accepted";
 }
 
 /** The form a record uses: absent (every record from before templates) or unknown is "adr". */
@@ -504,14 +515,15 @@ export interface DecideInput {
 }
 
 /**
- * Why `decide(d, input)` can't be saved, or null. The outcome is required;
+ * Why `decide(d, input)` (or `turnDown`) can't be saved, or null. The
+ * outcome is required, why it was turned down for a no;
  * DACI and RAPID need their decider (the Approver, the D) named first,
  * since the role is the point of the form; a chosen option must be one of
  * the record's.
  */
-export function decideError(d: Decision, input: DecideInput): string | null {
+export function decideError(d: Decision, input: DecideInput, rejected = false): string | null {
   const outcome = input.outcome.trim();
-  if (!outcome) return "Write down what was decided.";
+  if (!outcome) return rejected ? "Write down why not." : "Write down what was decided.";
   if (outcome.length > DECISION_TEXT_MAX) {
     return `Keep the outcome to ${DECISION_TEXT_MAX} characters.`;
   }
@@ -551,6 +563,19 @@ export function decide(
 }
 
 /**
+ * The proposal turned down on `date`, with why as its outcome, so the same
+ * talk isn't held again. It picks no option. A refusal used to have no
+ * status of its own: it was saved as accepted under the title of the thing
+ * refused, or left open and chased after two weeks.
+ */
+export function turnDown(d: Decision, { outcome, decider, date }: DecideInput): Decision {
+  const next: Decision = { ...decide(d, { outcome, decider, date }), status: "rejected" };
+  delete next.chosenOptionId;
+  delete next.implementedAt;
+  return next;
+}
+
+/**
  * The record replaced by `byId`: superseded, naming its replacement. Null
  * when it already is (so a repeat is a no-op), or when `byId` is the record
  * itself.
@@ -577,8 +602,8 @@ export type LegacyDecisionStatus = DACIDecision["status"];
 /**
  * A record's status in the DACI or RAPID vocabulary, for their agent
  * aliases: open is proposed (revisit when it was reopened, DACI only),
- * decided is accepted, deprecated or superseded, and implemented is any of
- * those with `implementedAt`.
+ * decided is accepted, rejected, deprecated or superseded, and implemented
+ * is any of those with `implementedAt`.
  */
 export function legacyStatusOf(d: Decision, kind: "daci" | "rapid"): LegacyDecisionStatus {
   if (d.status === "proposed") return kind === "daci" && d.reopenedAt ? "revisit" : "open";
@@ -633,6 +658,8 @@ export type DecisionIssueKind =
   | "no_recommend"
   | "many_agree"
   | "accepted_no_outcome"
+  | "rejected_no_reason"
+  | "replacement_rejected"
   | "stale_proposed";
 
 export interface DecisionIssue {
@@ -652,20 +679,46 @@ export function daysWaiting(d: Decision, today: string): number | null {
   return days === null ? null : Math.max(0, days);
 }
 
+/** The record that replaced `d`, when it was turned down after that: what `d` decided holds no longer, and neither does its replacement. */
+export function refusedReplacement(d: Decision, all: readonly Decision[]): Decision | undefined {
+  if (d.status !== "superseded" || !d.supersededBy) return undefined;
+  return all.find((x) => x.id === d.supersededBy && x.status === "rejected");
+}
+
 /**
  * What a record still needs, most useful first. A proposal: its decider
  * (DACI's Approver, RAPID's D), DACI's Driver, RAPID's Recommender, an
  * Agree list short enough to work (each one is a veto), and a decision
  * once it has waited over STALE_PROPOSED_DAYS. An accepted record: its
- * outcome written down. Deprecated and superseded records need nothing.
+ * outcome written down. A rejected one: why. A superseded one: a
+ * replacement that wasn't turned down since, looked up in `all` (the log),
+ * or nothing would be in force and nothing would say so. A deprecated
+ * record needs nothing.
  */
-export function decisionIssues(d: Decision, today: string = todayLocalISO()): DecisionIssue[] {
+export function decisionIssues(
+  d: Decision,
+  today: string = todayLocalISO(),
+  all: readonly Decision[] = []
+): DecisionIssue[] {
   const issues: DecisionIssue[] = [];
   const template = templateOf(d);
   if (d.status === "accepted" && !d.decision.trim()) {
     issues.push({
       kind: "accepted_no_outcome",
       message: "Accepted, but what was decided isn't written down.",
+    });
+  }
+  if (d.status === "rejected" && !d.decision.trim()) {
+    issues.push({
+      kind: "rejected_no_reason",
+      message: "Turned down, but why isn't written down.",
+    });
+  }
+  const refused = refusedReplacement(d, all);
+  if (refused) {
+    issues.push({
+      kind: "replacement_rejected",
+      message: `Replaced by ${decisionLabel(refused)}, which was turned down: reopen this one, or name another replacement.`,
     });
   }
   if (d.status !== "proposed") return issues;
@@ -760,7 +813,7 @@ export function decisionVerdict(list: readonly Decision[], today: string): strin
       `${accepted.length} accepted${blank > 0 ? ` (${blank} without the outcome written down)` : ""}`
     );
   }
-  for (const s of ["deprecated", "superseded"] as const) {
+  for (const s of ["rejected", "deprecated", "superseded"] as const) {
     const n = of(s).length;
     if (n > 0) parts.push(`${n} ${s}`);
   }
