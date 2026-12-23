@@ -1113,7 +1113,9 @@ const TechDebtSchema = z.object({
   interestRate: z
     .number()
     .optional()
-    .describe("Score points it gains per sprint left unpaid, 0–100 (a write outside is refused)."),
+    .describe(
+      "Points of work it costs each sprint left unpaid, 0–100 (a write outside is refused). Not part of the score."
+    ),
   raisedAt: z.string(),
   resolvedAt: z.string().optional(),
   tags: z.array(z.string()).optional(),
@@ -1121,7 +1123,7 @@ const TechDebtSchema = z.object({
   updatedAt: SavedAt,
 }) as unknown as z.ZodType<TechDebtItem>;
 
-/** The highest interest rate a write sets (score points per sprint). */
+/** The highest interest rate a write sets (points of work per sprint). */
 const INTEREST_RATE_MAX = 100;
 
 /** A tech-debt item's write, judged on the ratings and the rate it sets (see "Bounds a write must meet"). */
@@ -1139,7 +1141,7 @@ function techDebtWriteProblems(
     writes(next, current, "interestRate", patch) &&
     !(Number.isFinite(rate) && rate >= 0 && rate <= INTEREST_RATE_MAX)
   ) {
-    problems.push(`interestRate: from 0 to ${INTEREST_RATE_MAX} score points per sprint.`);
+    problems.push(`interestRate: from 0 to ${INTEREST_RATE_MAX} points of work per sprint.`);
   }
   return problems;
 }

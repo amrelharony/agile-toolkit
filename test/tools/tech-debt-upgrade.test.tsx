@@ -13,13 +13,14 @@ import {
 import { CADENCE_KEY } from "@/lib/sprints/use-ceremony-cadence";
 import { TECH_DEBT_KEY, TECH_DEBT_MOVED_KEY } from "@/lib/tech-debt/legacy";
 import {
-  INTEREST_CAP,
   debtAgeSprints,
   debtScore,
   debtSummary,
   debtTimeToResolve,
   debtVerdict,
+  mostPainfulDebt,
   rankedDebt,
+  scoreParts,
 } from "@/lib/tech-debt/model";
 import { registry } from "@/lib/actions/registry";
 import { bootstrapPredictions } from "@/lib/predictions/bootstrap";
@@ -28,7 +29,7 @@ import { bootstrapPredictions } from "@/lib/predictions/bootstrap";
  * Tech Debt on one store (Phase 8): workspace.techDebt, which agents, the
  * anti-patterns, the predictor and the next steps read. A form that saves
  * nothing until the debt is named and rated (no default interest); the
- * age in sprints of the team's cadence and the capped score; edit in
+ * age in sprints of the team's cadence and the score; edit in
  * place in a stable order; clearing the interest leaves it unset; resolve
  * and reopen with Undo; "Add to backlog" and the nudge once its story is
  * done; delete with Undo (canvas cards too); the hotspot over open debt
@@ -78,7 +79,6 @@ import {
   countedDebt,
   heatTone,
   hotspotGrid,
-  scoreSum,
   survivalChartText,
   timeToResolve,
 } from "@/app/(tools)/tech-debt/analysis";
@@ -245,7 +245,7 @@ describe("the New debt form's checks", () => {
   });
 });
 
-describe("age in sprints and the capped score", () => {
+describe("age in sprints and the score", () => {
   it("counts whole sprints of the cadence, and stops when paid down", () => {
     expect(debtAgeSprints(debt({ raisedAt: TODAY }), 14, TODAY)).toBe(0);
     expect(debtAgeSprints(debt({ raisedAt: ago(13) }), 14, TODAY)).toBe(0);
@@ -257,19 +257,12 @@ describe("age in sprints and the capped score", () => {
     expect(debtAgeSprints(debt({ raisedAt: ago(100), resolvedAt: ago(72) }), 14, TODAY)).toBe(2);
   });
 
-  it("labels the age with the sprint length, and the score with how it adds up", () => {
+  it("labels the age with the sprint length, and the score with how it is worked out", () => {
     expect(ageLabel(4, 14)).toBe("≈ 4 sprints (14-day sprints)");
     expect(ageLabel(1, 7)).toBe("≈ 1 sprint (7-day sprints)");
     expect(ageLabel(0, 14)).toBe("Under a sprint old (14-day sprints)");
     expect(ageLabel(null, 14)).toBe("Age unknown: no raised day");
-    const capped = debtScore({ impact: 4, effort: 2, interestRate: 3 }, 20);
-    expect(capped).toEqual({ base: 14, interest: INTEREST_CAP, capped: true, total: 24 });
-    expect(scoreSum({ impact: 4, effort: 2 }, capped)).toBe(
-      "4 × 4 − 2 + 10 interest (capped at 10)"
-    );
-    expect(scoreSum({ impact: 4, effort: 2 }, debtScore({ impact: 4, effort: 2 }, 3))).toBe(
-      "4 × 4 − 2"
-    );
+    expect(scoreParts(debtScore({ impact: 4, effort: 2 }))).toBe("impact 4 ÷ effort 2");
   });
 
   it("an old trivial item never outranks a fresh critical one", () => {
@@ -282,7 +275,6 @@ describe("age in sprints and the capped score", () => {
       raisedAt: "2016-01-01",
     });
     const fresh = debt({ id: "new", title: "New", impact: 5, effort: 1, raisedAt: TODAY });
-    expect(debtScore(old, 1000).total).toBe(-1 + INTEREST_CAP);
     expect(rankedDebt([old, fresh], 14, TODAY).map((r) => r.item.id)).toEqual(["new", "old"]);
   });
 
@@ -383,7 +375,7 @@ describe("adding debt", () => {
 });
 
 describe("the list", () => {
-  it("shows the age in the cadence's sprints and the capped score", () => {
+  it("shows the age in the cadence's sprints and the score", () => {
     seed(
       [debt({ id: "a", title: "Alpha", impact: 4, effort: 2, interestRate: 3, raisedAt: ago(70) })],
       cadence(7)
@@ -391,10 +383,7 @@ describe("the list", () => {
     renderPage();
     expect(within(row("a")).getByText("≈ 10 sprints (7-day sprints)")).toBeInTheDocument();
     expect(within(row("a")).queryByText("Tags:")).toBeNull();
-    expect(within(row("a")).getByText("capped")).toBeInTheDocument();
-    expect(
-      within(row("a")).getByText("4 × 4 − 2 + 10 interest (capped at 10)")
-    ).toBeInTheDocument();
+    expect(within(row("a")).getByText("impact 4 ÷ effort 2")).toBeInTheDocument();
   });
 
   it("keeps its order while a rating changes, until Re-sort", () => {
@@ -630,20 +619,22 @@ describe("the example", () => {
     expect(ws().techDebt).toHaveLength(6);
   });
 
-  it("has one resolved, one unestimated and capped items, and the cap keeps the SDK on top", () => {
+  it("has one resolved and one unestimated, the script first, the SDK named apart, the oldest last", () => {
     const ex = countedDebt(buildExample(new Date(2026, 9, 27)));
     const ranked = rankedDebt(ex, 14, TODAY);
     expect(ex.filter((t) => t.resolvedAt)).toHaveLength(1);
     expect(ex.filter((t) => t.interestRate === undefined)).toHaveLength(1);
-    expect(ranked.filter((r) => r.score.capped).length).toBeGreaterThanOrEqual(2);
-    const sdk = ranked.findIndex((r) => r.item.title.startsWith("Payment SDK"));
-    const forms = ranked.findIndex((r) => r.item.title.startsWith("Copy-pasted"));
-    expect(sdk).toBeLessThan(forms);
+    const open = ranked.filter((r) => !r.item.resolvedAt);
+    expect(open[0].item.title).toMatch(/^Flaky deploy script/);
+    expect(mostPainfulDebt(ranked)?.item.title).toMatch(/^Payment SDK/);
+    const last = open[open.length - 1];
+    expect(last.item.title).toMatch(/^Copy-pasted/);
+    expect(Math.max(...open.map((r) => r.ageSprints ?? 0))).toBe(last.ageSprints);
   });
 });
 
 describe("Markdown and CSV", () => {
-  it("lead with the verdict and list each item with its age, capped score and backlog", () => {
+  it("lead with the verdict and list each item with its age, score and backlog", () => {
     const list = [
       debt({
         id: "a",
@@ -669,24 +660,32 @@ describe("Markdown and CSV", () => {
     });
     expect(md).toMatch(/^# Tech Debt — 27 Oct 2026\n\n2 open items cost about 3 points a sprint/);
     expect(md).toContain(
-      "3 items: 2 open, 1 paid down. Interest on the open debt: about 3 points a sprint (1 not estimated). Ages are in 14-day sprints (the default: the team hasn't set a sprint length)."
+      "3 items: 2 open, 1 paid down. Interest on the open debt: about 3 points a sprint (1 not estimated). Ages are in 14-day sprints (the default: the team hasn't set a sprint length). Score is impact ÷ effort."
     );
     expect(toMarkdown(list, new Date(2026, 9, 27), { sprintLengthDays: 14 })).toContain(
-      "Ages are in 14-day sprints.\n"
+      "Ages are in 14-day sprints. Score is impact ÷ effort.\n"
+    );
+    // A day's work comes first, however long the other has been left.
+    expect(md).toContain("| 1 | Search |  | 3 | 1 | Not estimated | 1 | 3 |  | Open |");
+    expect(md).toContain(
+      "| 2 | Date \\| maths | billing | 4 | 2 | 3 | 21 | 2 | On the backlog | Open |"
     );
     expect(md).toContain(
-      "| 1 | Date \\| maths | billing | 4 | 2 | 3 | 21 | 24 (capped) | On the backlog | Open |"
-    );
-    expect(md).toContain("| 2 | Search |  | 3 | 1 | Not estimated | 1 | 11 |  | Open |");
-    expect(md).toContain(
-      `| 3 | Logging |  | 2 | 3 | Not estimated | 3 | 5 |  | Paid down ${ago(5)} |`
+      `| 3 | Logging |  | 2 | 3 | Not estimated | 3 | 0.7 |  | Paid down ${ago(5)} |`
     );
     expect(toMarkdown([], new Date(2026, 9, 27))).toBe(
       "# Tech Debt — 27 Oct 2026\n\nNo tech debt logged yet.\n"
     );
     const csv = debtCsv(list, 14, TODAY);
-    expect(csv.headers).toEqual(expect.arrayContaining(["Age (sprints)", "Score", "Capped"]));
-    expect(csv.rows[0]).toEqual(expect.arrayContaining(["Date | maths", 21, 14, 10, 24, "yes"]));
+    const col = (row: (string | number)[], header: string) => row[csv.headers.indexOf(header)];
+    expect(
+      csv.rows.map((r) => [col(r, "Title"), col(r, "Age (sprints)"), col(r, "Score")])
+    ).toEqual([
+      ["Search", 1, 3],
+      ["Date | maths", 21, 2],
+      ["Logging", 3, 0.67],
+    ]);
+    expect(csv.rows.every((r) => r.length === csv.headers.length)).toBe(true);
   });
 });
 
@@ -709,7 +708,7 @@ describe("page and agent parity", () => {
     const state = await run<{
       sprintLengthDays: number;
       verdict: string;
-      items: { id: string; ageSprints: number | null; score: { total: number; capped: boolean } }[];
+      items: { id: string; ageSprints: number | null; score: { total: number } }[];
       timeToResolve: { resolved: number; medianDays: number | null };
     }>("tool.tech_debt.list_state", { today: TODAY });
     const page = countedDebt(list);
@@ -717,7 +716,7 @@ describe("page and agent parity", () => {
     expect(state.verdict).toBe(debtVerdict(page, 7, TODAY));
     expect(state.items.find((i) => i.id === "a")).toMatchObject({
       ageSprints: 12,
-      score: { total: 24, capped: true },
+      score: { impact: 4, effort: 2, total: 2 },
     });
     const ours = timeToResolve(page, TODAY);
     expect(state.timeToResolve).toEqual({ resolved: ours.resolved, medianDays: ours.medianDays });
@@ -792,7 +791,7 @@ describe("the Markdown when nothing is estimated", () => {
       { sprintLengthDays: 14 }
     );
     expect(md).toContain(
-      "2 items: 2 open, 0 paid down. None of the open debt has an interest estimate. Ages are in 14-day sprints."
+      "2 items: 2 open, 0 paid down. None of the open debt has an interest estimate. Ages are in 14-day sprints. Score is impact ÷ effort."
     );
     expect(md).not.toContain("about 0");
     // Nothing open: no interest sentence at all.
@@ -813,7 +812,7 @@ describe("the exports beside the example", () => {
     ];
     const md = toMarkdown(list, now, { sprintLengthDays: 14 });
     expect(md).toContain(
-      "1 item: 1 open, 0 paid down. Interest on the open debt: about 1 point a sprint. Ages are in 14-day sprints. The example's 6 items are left out."
+      "1 item: 1 open, 0 paid down. Interest on the open debt: about 1 point a sprint. Ages are in 14-day sprints. Score is impact ÷ effort. The example's 6 items are left out."
     );
     expect(md).toContain("| 1 | Mine |");
     expect(md).not.toContain("billing");

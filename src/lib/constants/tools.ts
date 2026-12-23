@@ -1106,7 +1106,7 @@ export const tools: ToolDefinition[] = [
     code: "D7",
     name: "Technical Debt Tracker",
     description:
-      "Debt items scored by impact × effort plus capped interest per sprint, with each one's age in sprints, a hotspot heatmap, and Add to backlog to schedule the paydown",
+      "Debt items ranked by impact for the effort, with what each one costs a sprint and its age, a hotspot heatmap, and Add to backlog to schedule the paydown",
     category: "Risk & Governance",
     path: "/tech-debt",
     icon: Wrench,

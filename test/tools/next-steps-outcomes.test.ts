@@ -834,23 +834,23 @@ describe("tech-debt", () => {
         id: "tech-debt-backlog",
         label: "Put the top debt item on the backlog",
         detail:
-          "“Debt d2” scores 19 and is ≈ 3 sprints old (14-day sprints): the highest of the open items. “Add to backlog” on its row makes a story to pay it down.",
+          "“Debt d2” scores 5 (impact 5 ÷ effort 1) and is ≈ 3 sprints old (14-day sprints): the highest of the open items. “Add to backlog” on its row makes a story to pay it down.",
         href: "/tech-debt",
       },
     ]);
-    // A week-long sprint ages it faster, and the interest is capped.
+    // A week-long sprint ages it faster, and its score stays.
     const fast = [debt("d2", { impact: 5, effort: 1, interestRate: 2 })];
     expect(
       step("tech-debt", { techDebt: fast, ceremonyCadences: cadence(7) }, "tech-debt-backlog")
         ?.detail
-    ).toContain("scores 29 (interest capped) and is ≈ 7 sprints old (7-day sprints)");
+    ).toContain("scores 5 (impact 5 ÷ effort 1) and is ≈ 7 sprints old (7-day sprints)");
   });
 
   it("asks to name an untitled top item before it goes on the backlog", () => {
     // Its row disables "Add to backlog" while the title is blank.
     const techDebt = [debt("d1"), debt("d2", { title: "  ", impact: 5, effort: 1 })];
     expect(step("tech-debt", { techDebt }, "tech-debt-backlog")?.detail).toBe(
-      "The untitled item scores 19 and is ≈ 3 sprints old (14-day sprints): the highest of the open items. Give it a title on its row, then “Add to backlog” makes a story to pay it down."
+      "The untitled item scores 5 (impact 5 ÷ effort 1) and is ≈ 3 sprints old (14-day sprints): the highest of the open items. Give it a title on its row, then “Add to backlog” makes a story to pay it down."
     );
   });
 

@@ -250,7 +250,7 @@ import {
   riskLevelOf,
   riskScore,
 } from "@/lib/risks/model";
-import { debtStoryOf, isOpenDebt, rankedDebt } from "@/lib/tech-debt/model";
+import { debtStoryOf, isOpenDebt, rankedDebt, scoreParts } from "@/lib/tech-debt/model";
 import {
   FLAKY_BOARD_ID,
   QUARANTINE_ALERT_DAYS,
@@ -4369,7 +4369,7 @@ const RULES: Record<string, NextStepRule<object>> = {
         steps.push({
           id: "tech-debt-backlog",
           label: "Put the top debt item on the backlog",
-          detail: `${titled ? quote(top.item.title, "") : "The untitled item"} scores ${fmt(top.score.total)}${top.score.capped ? " (interest capped)" : ""}${age}: the highest of the open items. ${
+          detail: `${titled ? quote(top.item.title, "") : "The untitled item"} scores ${fmt(top.score.total)} (${scoreParts(top.score)})${age}: the highest of the open items. ${
             titled
               ? "“Add to backlog” on its row makes a story to pay it down."
               : "Give it a title on its row, then “Add to backlog” makes a story to pay it down."

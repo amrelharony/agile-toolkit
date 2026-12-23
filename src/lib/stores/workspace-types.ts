@@ -580,7 +580,7 @@ export interface TechDebtItem {
    */
   impact: 1 | 2 | 3 | 4 | 5;
   effort: 1 | 2 | 3 | 4 | 5;
-  /** Score points gained per sprint left unpaid: 0–100 on every write since Phase 8. */
+  /** Points of work it costs each sprint left unpaid: 0–100 on every write since Phase 8. */
   interestRate?: number;
   raisedAt: ISODateString;
   resolvedAt?: ISODateString;

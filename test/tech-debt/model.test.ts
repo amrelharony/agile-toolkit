@@ -1,14 +1,13 @@
 /**
- * lib/tech-debt/model: age in sprints of the team's cadence, the capped
- * score (an old trivial item never outranks a fresh critical one), the
- * page's order, the summary and verdict without examples, the backlog
- * link, and a stored row read into today's shape.
+ * lib/tech-debt/model: age in sprints of the team's cadence, the score
+ * (impact ÷ effort) and the page's order, which age doesn't change, the
+ * summary and verdict without examples, the backlog link, and a stored
+ * row read into today's shape.
  */
 
 import { describe, expect, it } from "vitest";
 import type { Story, TechDebtItem } from "@/lib/stores/workspace-types";
 import {
-  INTEREST_CAP,
   UNASSIGNED_AREA,
   backlogLinkOf,
   compareDebt,
@@ -25,6 +24,7 @@ import {
   interestOf,
   isInterestEstimated,
   isOpenDebt,
+  mostPainfulDebt,
   normalizeTechDebt,
   rankDebt,
   rankedDebt,
@@ -70,66 +70,132 @@ describe("age", () => {
 });
 
 describe("debtScore", () => {
-  it("is impact × 4 − effort plus interest × age in sprints, capped at 10", () => {
-    expect(debtScore(item({ impact: 5, effort: 1 }), 0)).toEqual({
-      base: 19,
-      interest: 0,
-      capped: false,
-      total: 19,
-    });
-    expect(debtScore(item({ impact: 2, effort: 3, interestRate: 1.5 }), 4)).toEqual({
-      base: 5,
-      interest: 6,
-      capped: false,
-      total: 11,
-    });
-    expect(debtScore(item({ impact: 1, effort: 5, interestRate: 3 }), 52)).toEqual({
-      base: -1,
-      interest: INTEREST_CAP,
-      capped: true,
-      total: 9,
-    });
-  });
-
-  it("an old trivial item never outranks a fresh critical one", () => {
-    const trivial = debtScore(item({ impact: 1, effort: 5, interestRate: 100 }), 1000);
-    const critical = debtScore(item({ impact: 5, effort: 1 }), 0);
-    expect(trivial.total).toBeLessThan(critical.total);
+  it("is impact ÷ effort", () => {
+    expect(debtScore(item({ impact: 5, effort: 1 }))).toEqual({ impact: 5, effort: 1, total: 5 });
+    expect(debtScore(item({ impact: 4, effort: 2 })).total).toBe(2);
+    expect(debtScore(item({ impact: 5, effort: 5 })).total).toBe(1);
+    expect(debtScore(item({ impact: 1, effort: 5 })).total).toBe(0.2);
   });
 
   it("reads off-scale ratings on the scale, a non-number as 3, and no interest as 0", () => {
-    expect(debtScore({ impact: 2.5, effort: 9 }, 2).base).toBe(3 * 4 - 5);
+    expect(debtScore({ impact: 2.5, effort: 9 })).toEqual({ impact: 3, effort: 5, total: 0.6 });
     expect(debtScale(Number.NaN)).toBe(3);
-    expect(debtScore(item({ interestRate: -2 }), 5).interest).toBe(0);
-    expect(debtScore(item({ interestRate: 2 }), null).interest).toBe(0);
     expect(interestOf(item({ interestRate: Number.NaN }))).toBe(0);
+    expect(interestOf(item({ interestRate: -2 }))).toBe(0);
     expect(isInterestEstimated(item({ interestRate: 0 }))).toBe(true);
     expect(isInterestEstimated(item())).toBe(false);
   });
 });
 
 describe("the order", () => {
-  it("open before resolved, then total, then age, then title", () => {
+  const order = (list: TechDebtItem[], today = TODAY) =>
+    rankedDebt(list, 14, today).map((r) => r.item.title);
+
+  it("puts a painful item that takes a day before one that takes months", () => {
+    // They scored 15, 15 and 14: the rewrite tied the one-day fix and beat the few-days one.
+    expect(
+      order([
+        item({ id: "a", title: "Rewrite the billing service", impact: 5, effort: 5 }),
+        item({ id: "b", title: "Slow test database", impact: 4, effort: 2 }),
+        item({ id: "c", title: "Flaky deploy script", impact: 4, effort: 1 }),
+      ])
+    ).toEqual(["Flaky deploy script", "Slow test database", "Rewrite the billing service"]);
+  });
+
+  it("keeps equal items in one order as they age", () => {
+    // Raised two days apart: they passed each other twice every sprint.
+    const alpha = item({ id: "a", title: "Alpha", raisedAt: "2026-11-03" });
+    const beta = item({ id: "b", title: "Beta", raisedAt: "2026-11-01" });
+    const days = ["2026-11-04", "2026-11-15", "2026-11-17", "2026-11-29", "2026-12-01"];
+    for (const day of days) {
+      expect(rankedDebt([alpha, beta], 14, day).map((r) => r.item.title)).toEqual([
+        "Beta",
+        "Alpha",
+      ]);
+    }
+  });
+
+  it("doesn't move an item up for getting older", () => {
+    const names = item({
+      id: "names",
+      title: "Old module names",
+      impact: 2,
+      effort: 3,
+      interestRate: 1,
+      raisedAt: "2026-06-09", // 10 sprints before TODAY
+    });
+    const tests = item({ id: "tests", title: "Slow test database", impact: 4, effort: 2 });
+    // It scored 15 (5 + 10 of interest) against 14.
+    expect(order([names, tests])).toEqual(["Slow test database", "Old module names"]);
+    for (const today of ["2026-10-27", "2027-10-27", "2036-10-27"]) {
+      expect(rankDebt(names, 14, today).score.total).toBeCloseTo(2 / 3);
+      expect(order([names, tests], today)[0]).toBe("Slow test database");
+    }
+  });
+
+  it("breaks a tie by impact, then by what it costs a sprint, then by age, then by title", () => {
     const list = [
       item({ id: "resolved", title: "A", impact: 5, effort: 1, resolvedAt: "2026-10-20" }),
-      item({ id: "low", title: "B", impact: 1, effort: 5 }),
-      item({ id: "top", title: "C", impact: 5, effort: 1 }),
-      item({ id: "tie-old", title: "D", impact: 3, effort: 3, raisedAt: "2026-09-01" }),
-      item({ id: "tie-b", title: "F", impact: 3, effort: 3 }),
-      item({ id: "tie-a", title: "E", impact: 3, effort: 3 }),
+      item({ id: "small", title: "B", impact: 2, effort: 2, raisedAt: "2020-01-01" }),
+      item({ id: "big", title: "C", impact: 4, effort: 4 }),
+      item({ id: "costly", title: "G", interestRate: 2 }),
+      item({ id: "old", title: "D", raisedAt: "2026-09-01" }),
+      item({ id: "tie-b", title: "F" }),
+      item({ id: "tie-a", title: "E" }),
     ];
     expect(rankedDebt(list, 14, TODAY).map((r) => r.item.id)).toEqual([
-      "top",
-      "tie-old",
+      "big",
+      "costly",
+      "old",
       "tie-a",
       "tie-b",
-      "low",
+      "small",
       "resolved",
     ]);
     expect([...list].sort(debtComparator(14, TODAY)).map((t) => t.id)).toEqual(
       rankedDebt(list, 14, TODAY).map((r) => r.item.id)
     );
     expect(compareDebt(rankDebt(list[2], 14, TODAY), rankDebt(list[1], 14, TODAY))).toBeLessThan(0);
+  });
+});
+
+describe("the most painful item", () => {
+  const worst = (...list: TechDebtItem[]) =>
+    mostPainfulDebt(rankedDebt(list, 14, TODAY))?.item.id ?? null;
+
+  it("is named when it isn't on top, the open one with the best score among the worst", () => {
+    const quick = item({ id: "quick", impact: 4, effort: 1 });
+    expect(
+      worst(
+        quick,
+        item({ id: "project", impact: 5, effort: 5 }),
+        item({ id: "sprints", impact: 5, effort: 4 }),
+        item({ id: "paid", impact: 5, effort: 3, resolvedAt: "2026-10-20" })
+      )
+    ).toBe("sprints");
+    // Nothing hurts more than the top one, or nothing is open.
+    expect(worst(quick, item({ id: "same", impact: 4, effort: 5 }))).toBeNull();
+    expect(worst(item({ resolvedAt: "2026-10-20" }))).toBeNull();
+    expect(worst()).toBeNull();
+  });
+
+  it("is always the bigger job", () => {
+    const scale = [1, 2, 3, 4, 5] as const;
+    for (const i1 of scale)
+      for (const e1 of scale)
+        for (const i2 of scale)
+          for (const e2 of scale) {
+            const ranked = rankedDebt(
+              [
+                item({ id: "a", impact: i1, effort: e1 }),
+                item({ id: "b", impact: i2, effort: e2 }),
+              ],
+              14,
+              TODAY
+            );
+            const most = mostPainfulDebt(ranked);
+            if (most) expect(most.score.effort).toBeGreaterThan(ranked[0].score.effort);
+          }
   });
 });
 
@@ -190,10 +256,10 @@ describe("debtSummary and debtVerdict", () => {
 
   it("says what the open debt costs a sprint and how old the top item is", () => {
     expect(debtVerdict(list, 14, TODAY)).toBe(
-      "3 open items cost about 2.5 points a sprint (1 not estimated); the top one, “Flaky deploy script”, is 7 sprints old and scores 24 (interest capped)."
+      "3 open items cost about 2.5 points a sprint (1 not estimated); the top one, “Flaky deploy script”, is 7 sprints old and scores 2 (impact 4 ÷ effort 2). The most painful, “No area” (impact 5), is a bigger job (effort 5)."
     );
     expect(debtVerdict([list[2]], 14, TODAY)).toBe(
-      "1 open item, none with an interest estimate; the top one, “No area”, was raised this sprint and scores 15."
+      "1 open item, none with an interest estimate; the top one, “No area”, was raised this sprint and scores 1 (impact 5 ÷ effort 5)."
     );
   });
 
@@ -218,7 +284,7 @@ describe("debtSummary and debtVerdict", () => {
       hotspot: { area: "ci", impact: 9 },
     });
     expect(debtVerdict([list[4]], 14, TODAY, opts)).toBe(
-      "1 open item costs about 9 points a sprint; the top one, “Example”, was raised this sprint and scores 17."
+      "1 open item costs about 9 points a sprint; the top one, “Example”, was raised this sprint and scores 1.7 (impact 5 ÷ effort 3)."
     );
   });
 });

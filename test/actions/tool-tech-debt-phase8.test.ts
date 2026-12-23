@@ -1,7 +1,7 @@
 /**
  * tool.tech_debt.* after Tech Debt moved into the workspace (Phase 8), on
  * both transports: list_state reads the old blob's pending rows and ranks
- * with the page's capped score and the cadence's sprint length,
+ * with the page's score and the cadence's sprint length,
  * mark_resolved takes a day, add_tag / set_area save a pending row merged
  * and stamped, delete refuses a pending row ('pending_move'), and
  * add_to_backlog makes a linked backlog story.
@@ -137,10 +137,10 @@ describe("tool.tech_debt — registration", () => {
 });
 
 describe.each(["tab", "mcp"] as const)("tool.tech_debt over %s", (transport) => {
-  it("list_state ranks with the capped score in sprints of the cadence, pending rows included", async () => {
+  it("list_state ranks with the page's score, ages in sprints of the cadence, pending rows included", async () => {
     seed(transport, {
       items: [
-        // 56 days old at 7-day sprints: 8 sprints × 2 = 16, capped at 10.
+        // 56 days old at 7-day sprints: 8 sprints, which don't move it up.
         item({
           id: "old",
           title: "Old trivial",
@@ -181,7 +181,7 @@ describe.each(["tab", "mcp"] as const)("tool.tech_debt over %s", (transport) => 
       items: {
         id: string;
         ageSprints: number | null;
-        score: { total: number; capped: boolean };
+        score: { total: number };
         inBacklog: string | null;
         storyDone: boolean;
         pending: boolean;
@@ -196,16 +196,13 @@ describe.each(["tab", "mcp"] as const)("tool.tech_debt over %s", (transport) => 
     }>(transport, "tool.tech_debt.list_state", { today: TODAY });
     expect(s.sprintLengthDays).toBe(7);
     expect(s.items.map((i) => [i.id, i.score.total, i.open])).toEqual([
-      ["fresh", 19, true],
-      ["blob", 14, true],
-      ["old", 9, true],
-      ["sent", 6, true],
-      ["done", 19, false],
+      ["fresh", 5, true],
+      ["blob", 2, true],
+      ["sent", 1, true],
+      ["old", 0.2, true],
+      ["done", 5, false],
     ]);
-    expect(s.items.find((i) => i.id === "old")).toMatchObject({
-      ageSprints: 8,
-      score: { capped: true },
-    });
+    expect(s.items.find((i) => i.id === "old")).toMatchObject({ ageSprints: 8 });
     expect(s.items.find((i) => i.id === "sent")).toMatchObject({
       inBacklog: "s1",
       storyDone: true,

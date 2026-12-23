@@ -11,7 +11,7 @@ import type { TechDebtItem } from "@/lib/stores/workspace-types";
  *   resolution survival curve never had data. "Mark resolved" (with Undo)
  *   sets it, and Open counts only unresolved items.
  * - The score in each row had no label.
- * - The intro said "a capped score" without the formula or the cap.
+ * - The intro said "a capped score" without the formula.
  * The items live in workspace.techDebt since Phase 8.
  */
 
@@ -105,10 +105,10 @@ describe("Tech debt resolve", () => {
     expect(screen.getAllByText("Score", { selector: "span" })).toHaveLength(2);
   });
 
-  it("states the score's formula and the interest cap in the intro", () => {
+  it("states the score's formula in the intro", () => {
     renderPage();
     expect(screen.getByTestId("intro")).toHaveTextContent(
-      "score: impact × 4 − effort, plus interest (per sprint × sprints open, at most 10)"
+      "rank it by score: impact ÷ effort. See what it costs each sprint"
     );
   });
 });

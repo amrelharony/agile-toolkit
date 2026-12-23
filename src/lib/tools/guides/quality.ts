@@ -5,15 +5,15 @@ export const GUIDES: ToolGuide[] = [
   {
     toolId: "tech-debt",
     summary:
-      "A technical debt register lists the shortcuts that slow the team. Each item is scored by impact, effort and the interest it gains every sprint it stays, shows its age in sprints, and the top ones go on the backlog.",
+      "A technical debt register lists the shortcuts that slow the team. Each item is scored by how much relief it gives for the work, shows what it costs a sprint and how old it is, and the top ones go on the backlog.",
     whenToUse: [
       "When the team keeps saying “we should fix that” but nothing gets scheduled.",
       "Before sprint or quarterly planning, to choose which debt to pay down.",
       "When you need to show stakeholders which debt costs the team most and how long it has been left.",
     ],
     steps: [
-      "Press New debt, name it, give an Area if it helps group hotspots, and pick Impact and Effort (1–5); nothing is saved until both are rated. Interest per sprint is optional: blank means not estimated. Set Raised on (backdate it if it's older) and press Add debt (or Enter).",
-      "Each row shows its age in sprints of your cadence (“≈ 4 sprints (14-day sprints)”) and its score, the sum spelled out. The interest part stops at 10 and is marked capped, so an old small item never outranks a fresh painful one.",
+      "Press New debt, name it, give an Area if it helps group hotspots, and pick Impact and Effort (1–5); nothing is saved until both are rated. Interest per sprint (the work it costs each sprint) is optional: blank means not estimated. Set Raised on (backdate it if it's older) and press Add debt (or Enter).",
+      "Each row shows its age in sprints of your cadence (“≈ 4 sprints (14-day sprints)”) and its score, impact ÷ effort, so a painful item that takes days comes before a rewrite. Age and interest only break ties. If the most painful item is a bigger job, the verdict says so.",
       "Edit in place: click the title to rename it or add a description, or change the Area, Impact, Effort, Interest per sprint or Raised on. The list keeps its order until you press Re-sort.",
       "Press Add to backlog to put an open item on the backlog as an unestimated story. The row then says On the backlog, and “Its backlog story is done” once the story is done.",
       "Press Mark resolved when it's paid down; change the Paid down on day if it was earlier, or press Reopen.",
@@ -39,8 +39,8 @@ export const GUIDES: ToolGuide[] = [
     ],
     tips: [
       "Write each item as the problem it causes (“deploys take 40 minutes because…”), not just the code smell.",
-      "Set your sprint length in the ceremony cadence: ages and scores use it. Advanced analysis shows how long debt takes to pay down once 5 items are paid down.",
-      "Items from the old Tech Debt page move in once. A value edited in both places is offered once with Keep or Use this instead.",
+      "Ages use the sprint length in your ceremony cadence. Advanced analysis shows how long debt takes to pay down once 5 items are.",
+      "Items from the old Tech Debt page move in once. One edited in both places offers Keep or Use this instead.",
     ],
   },
   {

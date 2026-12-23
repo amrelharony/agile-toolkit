@@ -210,7 +210,7 @@ export function DebtForm({
         <Field
           label="Interest per sprint"
           error={errors.interestRate}
-          hint="Score points it gains each sprint it's left. Optional: blank is “not estimated”."
+          hint="Points of work it costs the team each sprint it's left. Optional: blank is “not estimated”."
         >
           {(props) => (
             <Input

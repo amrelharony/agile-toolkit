@@ -109,66 +109,71 @@ describe("tool.tech_debt — registration", () => {
   });
 });
 
-// Phase 8: compute_priority scores with the page's own formula
-// (lib/tech-debt/model debtScore: impact × 4 − effort + capped interest ×
-// age in sprints), so the ratio formula and its tiers are gone.
+// compute_priority scores with the page's own formula (lib/tech-debt/model
+// debtScore: impact ÷ effort).
 describe("tool.tech_debt.compute_priority — the page's score", () => {
-  it("scores impact × 4 − effort with no interest or age", async () => {
-    const action = registry.get("tool.tech_debt.compute_priority");
-    const result = (await action!.handler({ impact: 4, effort: 2 }, ctx())) as {
+  const compute = async (params: Record<string, unknown>) =>
+    (await registry.get("tool.tech_debt.compute_priority")!.handler(params, ctx())) as {
       priority: number;
       rank_tier: string;
+      score: Record<string, number>;
+      formula: string;
     };
-    // 4 × 4 − 2 = 14
-    expect(result.priority).toBe(14);
-    expect(result.rank_tier).toBe("should_fix");
+
+  it("scores impact ÷ effort, to two decimals", async () => {
+    expect(await compute({ impact: 4, effort: 2 })).toEqual({
+      priority: 2,
+      score: { impact: 4, effort: 2, total: 2 },
+      rank_tier: "must_fix",
+      formula: "impact ÷ effort",
+    });
+    expect(await compute({ impact: 5, effort: 3 })).toMatchObject({
+      priority: 1.67,
+      rank_tier: "should_fix",
+    });
+    expect(await compute({ impact: 1, effort: 5 })).toMatchObject({
+      priority: 0.2,
+      rank_tier: "defer",
+    });
   });
 
-  it("adds interest × age in sprints, capped at 10", async () => {
-    const action = registry.get("tool.tech_debt.compute_priority");
-    const result = (await action!.handler(
-      { impact: 4, effort: 2, interestRate: 1, ageSprints: 3 },
-      ctx()
-    )) as { priority: number; rank_tier: string; score: Record<string, unknown> };
-    // 14 + 1 × 3 = 17
-    expect(result.priority).toBe(17);
-    expect(result.rank_tier).toBe("must_fix");
-    expect(result.score).toEqual({ base: 14, interest: 3, capped: false, total: 17 });
-    const capped = (await action!.handler(
-      { impact: 1, effort: 5, interestRate: 2, ageSprints: 30 },
-      ctx()
-    )) as { priority: number; score: Record<string, unknown> };
-    // −1 + min(10, 60): an old trivial item stays below a fresh critical one (19).
-    expect(capped.score).toEqual({ base: -1, interest: 10, capped: true, total: 9 });
+  it("takes an older call's interest and age without counting them", async () => {
+    const schema = registry.get("tool.tech_debt.compute_priority")!.paramsSchema;
+    const params = schema.parse({ impact: 1, effort: 5, interestRate: 2, ageSprints: 30 });
+    expect(params).toEqual({ impact: 1, effort: 5 });
   });
 
-  it("refuses ratings off the 1–5 scale and a negative rate or age", () => {
+  it("refuses ratings off the 1–5 scale", () => {
     const schema = registry.get("tool.tech_debt.compute_priority")!.paramsSchema;
     expect(() => schema.parse({ impact: 3, effort: 0 })).toThrow();
     expect(() => schema.parse({ impact: 2.5, effort: 3 })).toThrow();
-    expect(() => schema.parse({ impact: 3, effort: 3, interestRate: -1 })).toThrow();
-    expect(() => schema.parse({ impact: 3, effort: 3, ageSprints: -1 })).toThrow();
   });
 
-  it("classifies low impact / high effort as defer", async () => {
-    const action = registry.get("tool.tech_debt.compute_priority");
-    const result = (await action!.handler({ impact: 1, effort: 5 }, ctx())) as {
-      priority: number;
-      rank_tier: string;
+  it("gives tiers that follow the page's order, with no small thing a must", async () => {
+    const scale = [1, 2, 3, 4, 5] as const;
+    const items = scale.flatMap((impact) =>
+      scale.map((effort) =>
+        seed({ id: `${impact}-${effort}`, title: `${impact}-${effort}`, impact, effort })
+      )
+    );
+    useWorkspaceStore.setState({ techDebt: items });
+    const state = (await registry.get("tool.tech_debt.list_state")!.handler({}, ctx())) as {
+      items: (TechDebtItem & { rank_tier: string })[];
     };
-    // 1 × 4 − 5 = −1 → defer
-    expect(result.priority).toBe(-1);
-    expect(result.rank_tier).toBe("defer");
-  });
-
-  it("includes the formula string for transparency", async () => {
-    const action = registry.get("tool.tech_debt.compute_priority");
-    const result = (await action!.handler({ impact: 1, effort: 1 }, ctx())) as {
-      formula: string;
-    };
-    expect(result.formula).toContain("impact");
-    expect(result.formula).toContain("effort");
-    expect(result.formula).toContain("interestRate");
+    const tiers = state.items.map((i) => i.rank_tier);
+    const place = { must_fix: 0, should_fix: 1, defer: 2 } as Record<string, number>;
+    expect(tiers.map((t) => place[t])).toEqual(tiers.map((t) => place[t]).sort((a, b) => a - b));
+    expect(state.items.filter((i) => i.rank_tier === "must_fix").map((i) => i.id)).toEqual([
+      "5-1",
+      "4-1",
+      "3-1",
+      "5-2",
+      "4-2",
+    ]);
+    expect(state.items.filter((i) => i.rank_tier === "defer").every((i) => i.impact < 5)).toBe(
+      true
+    );
+    useWorkspaceStore.setState({ techDebt: [] });
   });
 });
 
@@ -246,10 +251,7 @@ describe("tool.tech_debt.list_state — summary + sort", () => {
 
     const action = registry.get("tool.tech_debt.list_state");
     const result = (await action!.handler({}, ctx())) as { items: TechDebtItem[] };
-    // Client-formula priority for fresh items (ageDays=0, interest=0):
-    //   d1: 1*4 - 5 = -1
-    //   d2: 5*4 - 1 = 19
-    //   d3: 3*4 - 3 = 9
+    // impact ÷ effort: 0.2, 5 and 1.
     expect(result.items.map((i) => i.id)).toEqual(["d2", "d3", "d1"]);
   });
 });
