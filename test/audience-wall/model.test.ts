@@ -17,8 +17,10 @@ import {
   type WallSession,
 } from "@/lib/audience-wall/model";
 import {
+  answerWords,
   cloudTexts,
   duplicateGroups,
+  hasWords,
   keywordGroups,
   postWords,
   wordCloud,
@@ -322,6 +324,107 @@ describe("words without AI", () => {
     expect(cloudTexts(s.posts)).toEqual(["Delay", "Delay", "delay", "Quality"]);
     expect(wordCloud(cloudTexts(s.posts))).toEqual([{ word: "delay", count: 3, weight: 3 }]);
     expect(cloudTexts([{ text: "No merges" }])).toEqual(["No merges"]);
+  });
+
+  describe("counts the answers a wall asks for", () => {
+    const many = (n: number, text: string) => Array.from({ length: n }, () => text);
+    const cloud = (...texts: string[]) =>
+      wordCloud(answerWords(texts)).map((w) => `${w.word} ${w.count}`);
+
+    it("a one-word answer whatever the word: the starter question used to show only “slow”", () => {
+      expect(cloud(...many(5, "Good"), ...many(3, "OK"), "Slow", "slow.", "Messy")).toEqual([
+        "good 5",
+        "ok 3",
+        "slow 2",
+      ]);
+      expect(cloud(...many(6, "Yes"), ...many(3, "No!"))).toEqual(["yes 6", "no 3"]);
+      expect(cloud("7", "7", "8", "Can’t", "can't")).toEqual(["7 2", "can't 2"]);
+      // Spellings of one word still count together, in any script.
+      expect(cloud("Review", "reviews", "Reviews")).toEqual(["reviews 3"]);
+      expect(cloud("جيد", "جيد", "بطيء")).toEqual(["جيد 2"]);
+    });
+
+    it("a two-word answer as a phrase only when it repeats and a word of it would be lost", () => {
+      expect(cloud(...many(3, "Less WIP"), "Focus")).toEqual(["less wip 3"]);
+      expect(cloud("Not good", "not good", "Good")).toEqual(["not good 2"]);
+      // Another answer has the word too: the word is what the room has in common.
+      expect(cloud(...many(3, "Our WIP"), "WIP limits")).toEqual(["wip 4"]);
+      expect(
+        cloud(
+          ...many(2, "Communication"),
+          ...many(2, "Better communication"),
+          ...many(2, "More communication"),
+          ...many(3, "Testing")
+        )
+      ).toEqual(["communication 6", "testing 3"]);
+      expect(
+        cloud(...many(2, "More tests"), "Flaky tests", "Slow tests", ...many(3, "Deploys"))
+      ).toEqual(["tests 4", "deploys 3"]);
+      // Said once each, they share a word, which is what the room has in common.
+      expect(cloud("Flaky tests", "Slow tests", "More tests")).toEqual(["tests 3"]);
+      // Both words count, so repeating the pair doesn't hide them.
+      expect(cloud("Flaky tests", "Flaky tests", "Slow tests")).toEqual(["tests 3", "flaky 2"]);
+    });
+
+    it("never counts “not ready” as “ready”, however many others are", () => {
+      // One "ready" turned five "not ready" into six "ready".
+      expect(cloud(...many(5, "Not ready"), "Ready")).toEqual(["not ready 5"]);
+      expect(cloud(...many(4, "Not clear"), ...many(3, "Clear"))).toEqual([
+        "not clear 4",
+        "clear 3",
+      ]);
+      expect(cloud(...many(4, "No blockers"), ...many(2, "Blockers"), "No blocker")).toEqual([
+        "no blockers 5",
+        "blockers 2",
+      ]);
+      // Said once, or with a word more, it still isn't the other answer.
+      expect(cloud("Not ready", ...many(5, "Ready"))).toEqual(["ready 5"]);
+      expect(cloud("Not ready yet", "Still not ready", "not ready", "ready", "ready")).toEqual([
+        "not ready 3",
+        "ready 2",
+      ]);
+      // More and less of a thing are two wishes.
+      expect(cloud(...many(3, "Less meetings"), ...many(2, "More meetings"))).toEqual([
+        "less meetings 3",
+        "more meetings 2",
+      ]);
+      expect(cloud(...many(3, "Less WIP"), "WIP limits")).toEqual(["less wip 3"]);
+      // A sentence counts by its topics, as before.
+      expect(cloud("We are not ready for the release", "Ready", "Ready")).toEqual(["ready 3"]);
+    });
+
+    it("keeps the signs that belong to a short answer", () => {
+      // They came out as "8 10", "7 5" and "c 4".
+      expect(cloud(...many(3, "8/10"), ...many(2, "7.5"), "80%", "80%")).toEqual([
+        "8/10 3",
+        "7.5 2",
+        "80% 2",
+      ]);
+      expect(cloud("C#", "c#", "C++", "C++", "C", "C")).toEqual(["c 2", "c# 2", "c++ 2"]);
+      expect(cloud("CI/CD", "ci/cd", "Node.js", "node.js!")).toEqual(["ci/cd 2", "node.js 2"]);
+      // Not the ones between two words, or after one.
+      expect(cloud("Good/slow", "Slow...", "Good!!")).toEqual(["slow 2"]);
+      expect(["8/10", "ok", "👍", " … ", "👍 ok"].map(hasWords)).toEqual([
+        true,
+        true,
+        false,
+        false,
+        true,
+      ]);
+    });
+
+    it("longer posts by their telling words, as before", () => {
+      expect(cloud("The builds are really slow this week")).toEqual(["builds 1", "slow 1"]);
+      expect(cloud("It is what it is", "And so on")).toEqual([]);
+      expect(cloud("👍", "", "   ")).toEqual([]);
+      expect(cloud("a".repeat(31))).toEqual([]);
+    });
+
+    it("leaves a text given as it is to the usual rules (Personas' tags)", () => {
+      expect(wordCloud([...many(3, "Good"), ...many(3, "Less WIP")])).toEqual([
+        { word: "wip", count: 3, weight: 3 },
+      ]);
+    });
   });
 
   it("groups posts that share a word", () => {

@@ -2,14 +2,15 @@
 
 /**
  * The word cloud: the words the posts use most, bigger the more posts use
- * them. Plain text in a list (a screen reader hears each word and its
- * count), wrapping on a phone; no canvas, no layout tricks. A line under
- * it says how many words it leaves out (used in one post only, or past
- * its cap), so a lone answer isn't gone without a word.
+ * them; a post of one word counts whatever the word. Plain text in a list
+ * (a screen reader hears each word and its count), wrapping on a phone; no
+ * canvas, no layout tricks. A line under it says how many words it leaves
+ * out (used in one post only, or past its cap), so a lone answer isn't gone
+ * without a word.
  */
 
 import { cn } from "@/lib/utils";
-import { wordCloudView, type CloudWord } from "@/lib/audience-wall/words";
+import { answerWords, hasWords, wordCloudView, type CloudWord } from "@/lib/audience-wall/words";
 
 const SIZE: Record<CloudWord["weight"], string> = {
   1: "text-sm text-sub",
@@ -28,9 +29,17 @@ export function WordCloud({
   label?: string;
   max?: number;
 }) {
-  const { words, once, past } = wordCloudView(texts, { max });
+  const { words, once, past } = wordCloudView(answerWords(texts), { max });
   if (words.length === 0) {
-    return <p className="text-sm text-sub">No words to show yet: the posts are too short.</p>;
+    return (
+      <p className="text-sm text-sub">
+        {texts.some(hasWords)
+          ? "No words stand out yet: the posts only use common ones, such as “the” and “really”."
+          : texts.some((t) => t.trim())
+            ? "The posts have no words to count."
+            : "No words to show yet."}
+      </p>
+    );
   }
   const left = [
     once > 0
