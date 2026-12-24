@@ -7,7 +7,7 @@
 
 import { cell, fmt, move, plural, type ChartText } from "@/lib/charts/chart-text";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
-import type { ConfidencePoint, ProgressPoint } from "@/lib/okrs/progress";
+import { progressPercent, type ConfidencePoint, type ProgressPoint } from "@/lib/okrs/progress";
 
 /**
  * Check-in days before a trend line is drawn: three, the fewest means
@@ -39,7 +39,7 @@ export function dayLabel(iso: string): string {
 }
 
 /** A progress point as the chart plots it: a whole percentage, rounded as the headline is. */
-export const progressPct = (p: ProgressPoint): number => Math.round(p.progress * 100);
+export const progressPct = (p: ProgressPoint): number => progressPercent(p.progress);
 
 export function progressTrendText(points: readonly ProgressPoint[]): ChartText {
   const show = (v: number) => `${v}%`;

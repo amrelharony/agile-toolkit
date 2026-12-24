@@ -28,6 +28,7 @@ import {
   objectiveProgress,
   okrVerdict,
   overallProgress,
+  progressPercent,
   progressTrend,
   quarterPace,
   replacesUndated,
@@ -153,6 +154,36 @@ describe("objective and overall progress", () => {
     expect(overallProgress([])).toBe(0);
     // The fixture: churn 4 of 7 points down, NPS 11 of 20 points up.
     expect(objectivePercent(OKR)).toBe(Math.round(((4 / 7 + 11 / 20) / 2) * 100));
+  });
+});
+
+describe("progress just short of the target (131)", () => {
+  // An uptime of 99.9897% on its way from 99.9% to 99.99%: 99.67% of the way.
+  const near = kr({ id: "near", baseline: 99.9, target: 99.99, current: 99.9897, unit: "%" });
+  const there = kr({ id: "there", target: 10, current: 10 });
+
+  it("reads 99% at most, never 100%, until the target is reached", () => {
+    expect(krPercent(near)).toBe(99);
+    expect(krPercent({ ...near, current: 99.99 })).toBe(100);
+    expect(krPercent({ ...near, current: 100 })).toBe(100);
+    expect(krPercent(kr({ target: 500, current: 499 }))).toBe(99);
+    expect(objectivePercent(okr([near, there]))).toBe(99);
+    expect(objectivePercent(okr([there, there, there]))).toBe(100);
+    expect([0, 0.004, 0.985, 0.996, 1].map(progressPercent)).toEqual([0, 0, 99, 99, 100]);
+  });
+
+  it("says so in the verdict too", () => {
+    const now = new Date(2026, 11, 1, 12);
+    expect(okrVerdict(okr([near, there]), now)).toMatch(/^99% of the way with /);
+    expect(okrVerdict(okr([there]), now)).toMatch(/^Every key result has reached its target/);
+    // The quarter closed at 99%, and a later check-in took it to 99% still.
+    const late = {
+      ...near,
+      checkIns: [ci("a", "2026-09-29", 99.98965), ci("b", "2026-11-30", 99.9897)],
+    };
+    expect(okrVerdict(okr([late], { quarter: "2026 Q3" }), now)).toMatch(
+      /ended at 99% of the way .*; now 99% \(checked in 30 Nov\)/
+    );
   });
 });
 

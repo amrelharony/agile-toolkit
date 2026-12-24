@@ -639,6 +639,25 @@ describe("key results", () => {
   });
 });
 
+describe("a key result just short of its target (131)", () => {
+  it("reads 99% everywhere on the page, beside the numbers as typed, never 100%", () => {
+    const uptime = kr("k1", {
+      title: "Uptime",
+      unit: "%",
+      baseline: 99.9,
+      target: 99.99,
+      current: 99.9897,
+    });
+    const o = okr("a", { keyResults: [uptime] });
+    useWorkspaceStore.setState({ okrs: [o] });
+    renderPage();
+    expect(screen.getByText("99.9897% (from 99.9%, target 99.99%)")).toBeInTheDocument();
+    expect(screen.getByLabelText("Uptime: 99% of the way")).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain("100%");
+    expect(progressPct({ date: "2026-10-01", progress: 0.996, measured: 1 })).toBe(99);
+  });
+});
+
 describe("a key result on a phone (269)", () => {
   it("gives the title a width of its own, so the buttons go below it, not beside it", () => {
     // Measured in a browser: 76 px of a 360 px phone was left for the title

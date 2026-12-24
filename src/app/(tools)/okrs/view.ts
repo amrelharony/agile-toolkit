@@ -12,6 +12,7 @@ import {
   daysSinceCheckIn,
   isConfidence,
   overallProgress,
+  progressPercent,
 } from "@/lib/okrs/progress";
 import { currentQuarter, normalizeQuarter, quarterIndex } from "@/lib/roadmap/quarters";
 import { plural } from "@/lib/charts/chart-text";
@@ -86,7 +87,7 @@ export const measuredObjectives = (okrs: readonly Okr[]) =>
  */
 export function measuredProgressPct(okrs: readonly Okr[]): number | null {
   const measured = measuredObjectives(okrs);
-  return measured.length === 0 ? null : Math.round(overallProgress(measured) * 100);
+  return measured.length === 0 ? null : progressPercent(overallProgress(measured));
 }
 
 /**

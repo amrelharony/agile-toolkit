@@ -124,11 +124,20 @@ export function krProgress(
   return clamp01((current - base) / span);
 }
 
+/**
+ * A progress (0..1) as a whole percentage. One short of the target reads 99
+ * at most, never 100, as Product Metrics and EBM read theirs.
+ */
+export function progressPercent(p: number): number {
+  const pct = Math.round(p * 100);
+  return p < 1 ? Math.min(99, pct) : pct;
+}
+
 /** A key result's progress as a whole percentage. */
 export function krPercent(
   kr: Pick<KeyResult, "current" | "target" | "baseline" | "direction">
 ): number {
-  return Math.round(krProgress(kr) * 100);
+  return progressPercent(krProgress(kr));
 }
 
 /** An objective's progress: the mean of its key results', 0..1 (0 with none). */
@@ -140,7 +149,7 @@ export function objectiveProgress(okr: Pick<Okr, "keyResults">): number {
 
 /** An objective's progress as a whole percentage (rounded once, from the unrounded mean). */
 export function objectivePercent(okr: Pick<Okr, "keyResults">): number {
-  return Math.round(objectiveProgress(okr) * 100);
+  return progressPercent(objectiveProgress(okr));
 }
 
 /**
@@ -551,12 +560,12 @@ function closeAndNow(okr: Okr, quarter: string, end: string): string | null {
     if (last && last.date > end && (latest === null || last.date > latest)) latest = last.date;
   }
   if (latest === null) return null;
-  const now = `now ${Math.round(objectiveProgress(okr) * 100)}% (checked in ${shortDay(latest)})`;
+  const now = `now ${objectivePercent(okr)}% (checked in ${shortDay(latest)})`;
   const atEnd = progressTrend(okr)
     .filter((p) => p.date <= end)
     .pop();
   if (!atEnd) return `${quarter} ended with no check-in by its last day; ${now}`;
-  const close = Math.round(atEnd.progress * 100);
+  const close = progressPercent(atEnd.progress);
   return `${quarter} ended at ${close}% of the way (check-ins to ${shortDay(atEnd.date)}); ${now}`;
 }
 
@@ -567,7 +576,7 @@ function closeAndNow(okr: Okr, quarter: string, end: string): string | null {
  */
 function progressClause(okr: Okr, today: string): string {
   const progress = objectiveProgress(okr);
-  const pct = `${Math.round(progress * 100)}%`;
+  const pct = `${progressPercent(progress)}%`;
   const quarter = normalizeQuarter(okr.quarter);
   const pace = quarterPace(okr.quarter, today);
   const later = pace?.phase === "after" ? closeAndNow(okr, quarter, pace.end) : null;
@@ -579,7 +588,7 @@ function progressClause(okr: Okr, today: string): string {
   if (pace.phase === "after") return `${quarter} ended at ${pct} of the way`;
   // The two whole percents the sentence shows, so the word agrees with them.
   const gone = Math.round(pace.elapsedShare * 100);
-  const gap = Math.round(progress * 100) - gone;
+  const gap = progressPercent(progress) - gone;
   const word =
     gap > PACE_TOLERANCE_POINTS
       ? "ahead of pace"
