@@ -33,7 +33,7 @@ function eidAdhaAnimate(svg: SVGSVGElement, ctx: HolidayOverlayContext): () => v
   if (moon)
     tl.fromTo(
       moon,
-      { opacity: 0, scale: 0.7, transformOrigin: "140px 90px" },
+      { opacity: 0, scale: 0.7, svgOrigin: "140 90" },
       { opacity: 1, scale: 1, duration: 0.9 },
       0.2
     );
@@ -44,7 +44,7 @@ function eidAdhaAnimate(svg: SVGSVGElement, ctx: HolidayOverlayContext): () => v
   if (glow) {
     ctx.gsap.fromTo(
       glow,
-      { opacity: 0.6, scale: 0.92, transformOrigin: "140px 90px" },
+      { opacity: 0.6, scale: 0.92, svgOrigin: "140 90" },
       {
         opacity: 1,
         scale: 1.18,
@@ -57,7 +57,7 @@ function eidAdhaAnimate(svg: SVGSVGElement, ctx: HolidayOverlayContext): () => v
   }
   // Star slow continuous rotation
   if (star) {
-    ctx.gsap.set(star, { transformOrigin: "200px 50px" });
+    ctx.gsap.set(star, { svgOrigin: "200 50" });
     ctx.gsap.to(star, { rotation: 360, duration: 18, repeat: -1, ease: "none" });
   }
 

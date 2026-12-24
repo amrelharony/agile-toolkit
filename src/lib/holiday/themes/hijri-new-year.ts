@@ -20,8 +20,9 @@ function moonDriftAnimate(svg: SVGSVGElement, ctx: HolidayOverlayContext): () =>
   const stars = svg.querySelectorAll<SVGCircleElement>("[data-hny-star]");
   const tl = ctx.gsap.timeline({ repeat: -1, defaults: { ease: "sine.inOut" } });
   if (moon) {
-    tl.fromTo(moon, { x: -20, y: 12, opacity: 0.4 }, { x: 20, y: -8, opacity: 1, duration: 9 });
-    tl.to(moon, { x: -20, y: 12, opacity: 0.4, duration: 9 });
+    // Around 110, 55, where it's drawn: x and y take the place of its translate.
+    tl.fromTo(moon, { x: 90, y: 67, opacity: 0.4 }, { x: 130, y: 47, opacity: 1, duration: 9 });
+    tl.to(moon, { x: 90, y: 67, opacity: 0.4, duration: 9 });
   }
   // Each star twinkles independently on its own loop.
   stars.forEach((star, i) => {
