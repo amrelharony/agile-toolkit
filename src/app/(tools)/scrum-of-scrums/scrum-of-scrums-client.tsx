@@ -63,6 +63,7 @@ import {
 } from "../dependency-map/link";
 import { DependencyStatusChip } from "../dependency-map/status-chip";
 import { useReturnFocus, type RefFor } from "@/hooks/use-return-focus";
+import { useDayPick, useToday } from "@/hooks/use-today";
 import { itemRef } from "../pi-planning/dependency-link";
 import { piTeamNames, usePiState } from "../pi-planning/store";
 import {
@@ -109,12 +110,12 @@ export function ScrumOfScrumsClient() {
   const map = useDependencyMap();
   const [pi] = usePiState();
   const piTeams = useMemo(() => piTeamNames(pi), [pi]);
-  const today = todayLocalISO();
+  const today = useToday();
   const { log } = useHistoryLogger("scrum-of-scrums");
   const exportRef = useRef<HTMLDivElement>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [started, setStarted] = useState<string[]>([]);
-  const [startDate, setStartDate] = useState(today);
+  const [startDate, setStartDate] = useDayPick(today);
   const [editing, setEditing] = useState<string | null>(null);
   const { refFor, returnTo } = useReturnFocus();
 

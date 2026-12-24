@@ -16,6 +16,7 @@ import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useDraftDay } from "@/hooks/use-today";
 import type { MetricReading, ProductMetric } from "@/lib/stores/workspace-types";
 import { formatMetric } from "@/lib/hypotheses/model";
 import {
@@ -64,6 +65,7 @@ export function ReadingPanel({
     onSave: (values) => onAdd(values),
   });
   const { draft, update, errors } = form;
+  useDraftDay(form, "date", today);
   const recent = sortedReadings(metric).slice(-6).reverse();
 
   const ids = useId();

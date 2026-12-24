@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup } from "@/components/ui/toggle-group";
+import { useDraftDay } from "@/hooks/use-today";
 import type {
   HypothesisMeasuredBy,
   MeasuredByKind,
@@ -400,6 +401,7 @@ function ValueCheckForm({
     resetOnSave: false,
   });
   const { draft, update, errors, formRef } = form;
+  useDraftDay(form, candidate.doneAt ? null : "shippedOn", today);
   useEffect(() => {
     formRef.current?.querySelector<HTMLElement>("input")?.focus();
   }, [formRef]);

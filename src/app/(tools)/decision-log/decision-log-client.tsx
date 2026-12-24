@@ -22,6 +22,7 @@ import {
 } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
 import { useStableOrder } from "@/hooks/use-stable-order";
+import { useToday } from "@/hooks/use-today";
 import { generateDaciPrompts } from "@/lib/ai-prompts/daci";
 import { generateDecisionLogPrompts } from "@/lib/ai-prompts/decision-log";
 import { generateRapidPrompts } from "@/lib/ai-prompts/rapid-decision";
@@ -44,7 +45,6 @@ import {
 import { DECISION_STATUS_LABEL, TEMPLATES } from "@/lib/decisions/templates";
 import type { DecisionLogConflict } from "@/lib/decisions/legacy-log";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
-import { todayIso } from "@/lib/sprints/series";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Decision, DecisionStatus, DecisionTemplate } from "@/lib/stores/workspace-types";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
@@ -96,7 +96,7 @@ export function DecisionLogClient({ template = "adr" }: { template?: DecisionTem
   const { log } = useHistoryLogger(page.toolId);
   const history = HISTORY[template];
   const announce = useAnnounce();
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   const [filter, setFilter] = useState<TemplateFilter>("all");
   const [open, setOpen] = useState<ReadonlySet<string>>(NOTHING_OPEN);
   const [formOpen, setFormOpen] = useState(false);

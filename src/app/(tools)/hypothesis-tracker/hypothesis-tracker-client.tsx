@@ -25,6 +25,7 @@ import {
 } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, type ToggleOption } from "@/components/ui/toggle-group";
+import { useToday } from "@/hooks/use-today";
 import { generateHypothesisTrackerPrompts } from "@/lib/ai-prompts/hypothesis-tracker";
 import { sourceLabel } from "@/lib/handoffs/registry";
 import { HYPOTHESIS_ACTIONS } from "@/lib/history/event-actions";
@@ -52,7 +53,6 @@ import type {
   Story,
 } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
-import { todayLocalISO } from "@/lib/utils/formatters";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import {
   AB_RESULT_REASON,
@@ -143,7 +143,7 @@ export function HypothesisTrackerClient() {
   const hydrated = useWorkspaceHydrated();
   const trackers = useWorkspaceStore((s) => s.hypothesisTrackers) ?? NO_TRACKERS;
   const list = trackers.find((d) => d.id === HYPOTHESIS_TRACKER_ID)?.hypotheses ?? NONE;
-  const today = todayLocalISO();
+  const today = useToday();
   const { log } = useHistoryLogger("hypothesis-tracker");
   const announce = useAnnounce();
   const [filter, setFilter] = useState<StatusFilter>("all");

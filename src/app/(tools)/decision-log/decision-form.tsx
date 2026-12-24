@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { PeoplePicker, PersonPicker } from "@/components/team/person-picker";
+import { useDraftDay } from "@/hooks/use-today";
 import type {
   Decision,
   DecisionOption,
@@ -238,6 +239,7 @@ export function DecisionForm({
     },
   });
   const { draft, update, errors } = form;
+  useDraftDay(form, "date", today);
   const spec = TEMPLATES[draft.template];
   const setRole = (role: DecisionRole, names: string[]) =>
     update({ roles: { ...draft.roles, [role]: names } });

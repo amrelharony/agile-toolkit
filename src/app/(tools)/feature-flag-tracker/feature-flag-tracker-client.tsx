@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { Activity, AlertTriangle, Archive, Clock, Plus, ToggleLeft } from "lucide-react";
 import { ChartSketch } from "@/components/charts/chart-sketch";
@@ -20,6 +20,7 @@ import { SectionCard } from "@/components/shared/section-card";
 import { StatCard } from "@/components/shared/stat-card";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
 import { useStableOrder } from "@/hooks/use-stable-order";
+import { useDraftDay, useToday } from "@/hooks/use-today";
 import { generateFeatureFlagPrompts } from "@/lib/ai-prompts/feature-flag-tracker";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { plural } from "@/lib/charts/chart-text";
@@ -37,7 +38,6 @@ import {
 import { FEATURE_FLAG_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { RELEASE_DOC_ID } from "@/lib/releases/gates";
-import { todayIso } from "@/lib/sprints/series";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { FeatureFlag, HandoffLink } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
@@ -115,7 +115,7 @@ export function FeatureFlagTrackerClient() {
   const releaseDocs = useWorkspaceStore((s) => s.releaseReadinesses);
   const { log } = useHistoryLogger("feature-flag-tracker");
   const announce = useAnnounce();
-  const [today, setToday] = useState(() => todayIso());
+  const today = useToday();
   const formRef = useRef<HTMLDivElement>(null);
   const exportRef = useRef<HTMLDivElement>(null);
   // The example lives here only: nothing in it reaches the workspace.
@@ -127,12 +127,6 @@ export function FeatureFlagTrackerClient() {
     [example, storedFlags]
   );
   const legacyPending = useLegacyFlagMove(stored);
-
-  // Ages and staleness count days: catch up if the page stays open past midnight.
-  useEffect(() => {
-    const id = window.setInterval(() => setToday(todayIso()), 60 * 60 * 1000);
-    return () => window.clearInterval(id);
-  }, []);
 
   // Fixed for the render an edit starts in, so its Undo goes back to the
   // same place even if the example is loaded or cleared in between. The
@@ -262,6 +256,7 @@ export function FeatureFlagTrackerClient() {
     validate: (d) => validateFlag(d, today),
     onSave: add,
   });
+  useDraftDay(form, "createdAt", today);
 
   const loadExample = () => setExample(buildExample(today));
   const clearExample = () => setExample(null);

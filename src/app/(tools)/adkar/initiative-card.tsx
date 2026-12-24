@@ -24,6 +24,7 @@ import { useInlineEdit } from "@/components/shared/inline-item-editor";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { ScalePicker } from "@/components/shared/scale-picker";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useDayPick } from "@/hooks/use-today";
 import { cn } from "@/lib/utils";
 import { nameKey } from "@/lib/team/names";
 import { formatDate } from "@/lib/utils/formatters";
@@ -246,7 +247,7 @@ export function InitiativeCard({
   // Edit swaps the header for the form: focus goes into it, and back to Edit after.
   const edit = useInlineEdit();
   const editing = edit.editing;
-  const [moveOn, setMoveOn] = useState(today);
+  const [moveOn, setMoveOn] = useDayPick(today);
   const [moveError, setMoveError] = useState<string | null>(null);
   const dateId = useId();
   const at = stageIndex(i.currentStage);

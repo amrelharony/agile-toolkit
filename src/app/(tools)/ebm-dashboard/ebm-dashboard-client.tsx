@@ -29,6 +29,7 @@ import { focusAfterClearingExample } from "@/components/tool-frame/after-clear-e
 import { WallViewButton } from "@/components/presentation/wall-view";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useToday } from "@/hooks/use-today";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   EBM_VALUE_AREAS,
@@ -49,7 +50,6 @@ import { cheer } from "@/lib/celebrate/cheer";
 import { undoable } from "@/lib/utils/undoable";
 import { isExampleId } from "@/lib/utils/example-id";
 import { jsonBytes } from "@/lib/utils/json-bytes";
-import { todayIso } from "@/lib/sprints/series";
 import { formatMetric } from "@/lib/hypotheses/model";
 import { generateEbmDashboardPrompts } from "@/lib/ai-prompts/ebm-dashboard";
 import { MEASURES_PRODUCT_MAX } from "@/lib/ai/tasks/ebm-dashboard.lite";
@@ -145,7 +145,7 @@ export function EbmDashboardClient() {
   const nps = useWorkspaceStore((s) => s.npsResponses);
   const techDebt = useWorkspaceStore((s) => s.techDebt);
   const { log } = useHistoryLogger(TOOL_ID);
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   const [product, setProduct] = useState("");
   const [readingFor, setReadingFor] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);

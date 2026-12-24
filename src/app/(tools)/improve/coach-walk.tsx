@@ -12,6 +12,7 @@ import { ArrowLeft, ArrowRight, Check, Save, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useDraftDay, useToday } from "@/hooks/use-today";
 import { TOOL_TEXT_MAX, type Improvement } from "@/lib/stores/workspace-types";
 import {
   coachStepsFor,
@@ -22,7 +23,6 @@ import {
 import { hasCondition, isDay, lastExperiment } from "@/lib/improve/model";
 import { latestCheckInDay } from "@/lib/okrs/progress";
 import { isoDayNumber, isoFromDayNumber } from "@/lib/sprints/calendar";
-import { todayIso } from "@/lib/sprints/series";
 import { FieldLabel, parseValue } from "./fields";
 import { COACH_REFUSAL_TEXT, short, type CoachSaveRefusal } from "./use-item-actions";
 
@@ -124,7 +124,7 @@ export function CoachWalk({
 }) {
   const ids = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const today = todayIso();
+  const today = useToday();
   const [steps] = useState(() => coachStepsFor(item));
   const [at, setAt] = useState(0);
   const [reached, setReached] = useState<Set<CoachStepId>>(() => new Set([steps[0].id]));
@@ -150,6 +150,8 @@ export function CoachWalk({
     setDraft((d) => ({ ...d, ...patch }));
     setError(null);
   };
+  useDraftDay({ draft, update }, "readingDate", today);
+  useDraftDay({ draft, update }, "nextLook", daysAfter(today, 2));
   const step = steps[at];
   const last = at === steps.length - 1;
   const hasTarget = hasCondition(item.target);

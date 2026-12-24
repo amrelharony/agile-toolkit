@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { ToggleGroup, type ToggleOption } from "@/components/ui/toggle-group";
 import { useStableOrder } from "@/hooks/use-stable-order";
+import { useDayClock, useToday } from "@/hooks/use-today";
 import { generateImpedimentPrompts } from "@/lib/ai-prompts/impediments";
 import { MIN_SAMPLE, enoughData } from "@/lib/analytics/min-sample";
 import { plural } from "@/lib/charts/chart-text";
@@ -55,7 +56,6 @@ import type {
   Story,
   WhiteboardObject,
 } from "@/lib/stores/workspace-types";
-import { todayLocalISO } from "@/lib/utils/formatters";
 import { undoable } from "@/lib/utils/undoable";
 import { analyseImpediments } from "./analysis";
 import { ImpedimentsAdvanced } from "./advanced";
@@ -193,8 +193,8 @@ export function ImpedimentsClient() {
   const stories = useWorkspaceStore((s) => s.stories) ?? NO_STORIES;
   const boards = useWorkspaceStore((s) => s.kanbanBoards) ?? NO_BOARDS;
   const cards = useMemo(() => boards.find((b) => b.id === KANBAN_BOARD_ID)?.cards ?? [], [boards]);
-  const [now] = useState(() => Date.now());
-  const today = todayLocalISO();
+  const now = useDayClock().getTime();
+  const today = useToday();
   // With no impediment logged, the Blockers section still shows once a story
   // or a card was blocked in the widest window it offers.
   const blockedBeforeLog = useMemo(

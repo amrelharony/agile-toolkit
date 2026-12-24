@@ -235,12 +235,6 @@ export function StandupClient({ mode = "live" }: { mode?: StandupMode }) {
     today,
     (values) => post(values)
   );
-  // Prerendered, the Day box starts empty: it takes today once the browser knows it.
-  const formRef = useRef(form);
-  formRef.current = form;
-  useEffect(() => {
-    if (today && !formRef.current.draft.date) formRef.current.update({ date: today });
-  }, [today]);
   const focusToday = () =>
     form.formRef.current?.querySelector<HTMLElement>('[data-entry-field="today"]')?.focus();
 
@@ -259,6 +253,17 @@ export function StandupClient({ mode = "live" }: { mode?: StandupMode }) {
     form.update({ member, date, ...(own ? {} : { yesterday: next?.text ?? "" }) });
     setSuggestion(next);
   };
+  // The Day box starts on today: empty in the prerendered page, and on to the
+  // new day in a tab left open overnight. A day picked by hand stays.
+  const wasToday = useRef(today);
+  useEffect(() => {
+    const before = wasToday.current;
+    wasToday.current = today;
+    if (before === today || form.draft.date !== before) return;
+    if (form.draft.member) choose(form.draft.member, today);
+    else form.update({ date: today });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per day, not per keystroke
+  }, [today]);
   const fillFor = (member: string) => {
     const next = suggestFor(member, today);
     form.reset({ ...emptyDraft(today, member), yesterday: next?.text ?? "" });

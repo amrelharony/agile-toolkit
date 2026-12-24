@@ -47,6 +47,7 @@ import { enoughData } from "@/lib/analytics/min-sample";
 import { mannKendall } from "@/lib/analytics/trend-test";
 import { cusum } from "@/lib/analytics/changepoint";
 import type { CausalAnnotationData } from "@/components/charts/causal-annotation";
+import { useDraftDay, useToday } from "@/hooks/use-today";
 // Which shift a page is credited to: shared with the agent's log_page.
 import { parseLocalDate, rankedOnCall, shiftsOnCallAt } from "@/lib/oncall/shifts";
 
@@ -131,19 +132,6 @@ const SEVERITY_BADGE: Record<Severity, string> = {
   sev4: "bg-accent/10 text-accent border-accent/30",
 };
 
-function todayIso(): string {
-  // R11-fix: use LOCAL date components, not UTC. The previous
-  // `toISOString().slice(0,10)` returned the UTC date — for a PT user
-  // logging a shift at 23:00 local, "today" defaulted to TOMORROW
-  // (UTC). The shift-coverage check uses `parseLocalDate`, so mixing
-  // a UTC default with a local check produced off-by-one shifts.
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-}
-
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 function burnoutTone(count: number): "default" | "warning" | "danger" {
   if (count > 5) return "danger";
@@ -221,8 +209,7 @@ function recipientHint(onCall: readonly OncallShift[]): string {
   return `The ${tied} newest shifts started the same day; the one of them added first is preselected. Pick who took this page.`;
 }
 
-function emptyShiftDraft(): ShiftDraft {
-  const today = todayIso();
+function emptyShiftDraft(today: string): ShiftDraft {
   return { person: "", startDate: today, endDate: today, description: "" };
 }
 
@@ -301,7 +288,16 @@ function ExpectedPagesInput({
 export function OncallRosterClient() {
   const [state, setState] = useOncallRoster();
   const { log } = useHistoryLogger("oncall-roster");
-  const [shiftDraft, setShiftDraft] = useState<ShiftDraft>(emptyShiftDraft);
+  const today = useToday();
+  const [shiftDraft, setShiftDraft] = useState<ShiftDraft>(() => emptyShiftDraft(today));
+  const shiftForm = {
+    draft: shiftDraft,
+    update: (patch: Partial<ShiftDraft>) => setShiftDraft((d) => ({ ...d, ...patch })),
+  };
+  // Both days move on together: a shift somebody gave its own length stays.
+  const untouched = shiftDraft.startDate === shiftDraft.endDate;
+  useDraftDay(shiftForm, untouched ? "startDate" : null, today);
+  useDraftDay(shiftForm, untouched ? "endDate" : null, today);
   const [pageDraft, setPageDraft] = useState<PageDraft>(emptyPageDraft);
   const [now, setNow] = useState<number>(() => Date.now());
 
@@ -331,7 +327,7 @@ export function OncallRosterClient() {
       endDate: shift.endDate,
       description: shift.description,
     });
-    setShiftDraft(emptyShiftDraft());
+    setShiftDraft(emptyShiftDraft(today));
   };
 
   const removeShift = (id: string) => {

@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
+import { useDraftDay } from "@/hooks/use-today";
 import type { Impediment } from "@/lib/stores/workspace-types";
 import {
   daysOverdue,
@@ -306,6 +307,7 @@ function ResolveForm({
     resetOnSave: false,
   });
   const { draft, update, errors, formRef } = form;
+  useDraftDay(form, "resolvedAt", today);
   useEffect(() => {
     formRef.current?.querySelector<HTMLElement>("input")?.focus();
   }, [formRef]);

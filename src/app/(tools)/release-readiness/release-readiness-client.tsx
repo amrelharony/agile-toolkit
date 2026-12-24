@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useShallow } from "zustand/react/shallow";
 import { BarChart3, CheckCircle2, ListChecks, Plus, Rocket, Settings2 } from "lucide-react";
@@ -19,6 +19,7 @@ import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { SectionCard } from "@/components/shared/section-card";
 import { StatCard } from "@/components/shared/stat-card";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
+import { useToday } from "@/hooks/use-today";
 import { useDefinitionOfDone } from "@/lib/dod/use-definition-of-done";
 import { generateReleaseReadinessPrompts } from "@/lib/ai-prompts/release-readiness";
 import { MIN_SAMPLE, enoughData } from "@/lib/analytics/min-sample";
@@ -52,7 +53,6 @@ import { EPIC_ROADMAP_ID } from "@/lib/roadmap/epic-source";
 import type { AiSource } from "@/lib/ai/task-types";
 import { releaseStats, shipEvents } from "@/lib/releases/model";
 import { RETRO_CURRENT_ID } from "@/lib/retro/board";
-import { todayIso } from "@/lib/sprints/series";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
   FeatureFlag,
@@ -138,28 +138,6 @@ function retroLinksOf(boards: readonly RetroBoard[] | undefined, releaseId: stri
 /** Focus what `find` returns once React has re-rendered (a deleted card took focus with it). */
 function focusSoon(find: () => HTMLElement | null | undefined) {
   requestAnimationFrame(() => find()?.focus());
-}
-
-/**
- * Today's local day, kept current: release day often starts in a tab left
- * open overnight, whose Ship dialog would otherwise open on yesterday and
- * refuse the real today as the future. A minute's tick costs nothing (the
- * same day doesn't re-render), and a tab coming back checks at once.
- */
-function useToday(): string {
-  const [today, setToday] = useState(() => todayIso());
-  useEffect(() => {
-    const refresh = () => setToday(todayIso());
-    const id = window.setInterval(refresh, 60 * 1000);
-    document.addEventListener("visibilitychange", refresh);
-    window.addEventListener("focus", refresh);
-    return () => {
-      window.clearInterval(id);
-      document.removeEventListener("visibilitychange", refresh);
-      window.removeEventListener("focus", refresh);
-    };
-  }, []);
-  return today;
 }
 
 /**

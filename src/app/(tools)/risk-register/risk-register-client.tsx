@@ -25,6 +25,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { useStableOrder } from "@/hooks/use-stable-order";
+import { useToday } from "@/hooks/use-today";
 import { generateRiskRegisterPrompts } from "@/lib/ai-prompts/risk-register";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { getHandoffRoute } from "@/lib/handoffs/registry";
@@ -53,7 +54,6 @@ import {
   type RiskRecordSnapshot,
 } from "@/lib/risks/store";
 import { emit as sonify } from "@/lib/sonification/emit";
-import { todayIso } from "@/lib/sprints/series";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Risk } from "@/lib/stores/workspace-types";
 import { findRosterMember } from "@/lib/team/names";
@@ -143,7 +143,7 @@ export function RiskRegisterClient() {
   const roster = useTeamRoster();
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   const [formOpen, setFormOpen] = useState(false);
   const [view, setView] = useState<MatrixView>("now");
   const newRef = useRef<HTMLButtonElement>(null);

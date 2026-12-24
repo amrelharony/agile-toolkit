@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { useDraftDay, useToday } from "@/hooks/use-today";
 import { Plus, ScrollText, AlertTriangle, BookOpenCheck, Activity } from "lucide-react";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { POST_MORTEM_ACTIONS } from "@/lib/history/event-actions";
@@ -92,6 +93,12 @@ export function PostMortemClient() {
   const isLive = useMemo(() => liveOnBoards(retroBoards), [retroBoards]);
   const { log } = useHistoryLogger("post-mortem");
   const [draft, setDraft] = useState<NewPMDraft>(emptyDraft);
+  const today = useToday();
+  useDraftDay(
+    { draft, update: (patch) => setDraft((d) => ({ ...d, ...patch })) },
+    "incidentDate",
+    today
+  );
 
   const addPostMortem = () => {
     const title = draft.title.trim();

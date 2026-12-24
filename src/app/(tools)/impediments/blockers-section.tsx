@@ -20,6 +20,7 @@ import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup } from "@/components/ui/toggle-group";
+import { useDayClock } from "@/hooks/use-today";
 import type { AiSource } from "@/lib/ai/task-types";
 import {
   CLUSTER_BLOCKERS_MAX,
@@ -185,7 +186,7 @@ export function BlockersSection({
   const cards = useMemo(() => boards.find((b) => b.id === KANBAN_BOARD_ID)?.cards ?? [], [boards]);
   const { log } = useHistoryLogger("impediments");
   const [view, setView] = useState<View>("90");
-  const [now] = useState(() => Date.now());
+  const now = useDayClock().getTime();
   const [status, setStatus] = useState("");
   const [suggested, setSuggested] = useState<{
     items: ClusterSuggestion[];

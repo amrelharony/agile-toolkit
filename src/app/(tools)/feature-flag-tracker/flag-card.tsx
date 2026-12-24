@@ -19,6 +19,7 @@ import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup, type ToggleOption } from "@/components/ui/toggle-group";
+import { useDraftDay } from "@/hooks/use-today";
 import type { FeatureFlag, HandoffLink } from "@/lib/stores/workspace-types";
 import { ENV_LABEL, PURPOSE_LABEL, STATUS_LABEL, flagStaleness } from "@/lib/flags/model";
 import { cn } from "@/lib/utils";
@@ -311,6 +312,7 @@ function RetireForm({
     resetOnSave: false,
   });
   const { draft, update, errors, formRef } = form;
+  useDraftDay(form, "retiredAt", today);
   useEffect(() => {
     formRef.current?.querySelector<HTMLElement>("input")?.focus();
   }, [formRef]);

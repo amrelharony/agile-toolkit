@@ -24,13 +24,13 @@ import {
 } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
 import { useStableOrder } from "@/hooks/use-stable-order";
+import { useToday } from "@/hooks/use-today";
 import { generateTechDebtPrompts } from "@/lib/ai-prompts/tech-debt";
 import { fmt } from "@/lib/charts/chart-text";
 import { sendHandoff } from "@/lib/handoffs/send";
 import type { HandoffLink } from "@/lib/handoffs/types";
 import { TECH_DEBT_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
-import { todayIso } from "@/lib/sprints/series";
 import { selectCadenceDoc, useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Story, TechDebtItem } from "@/lib/stores/workspace-types";
@@ -137,7 +137,7 @@ export function TechDebtClient() {
   );
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   const [formOpen, setFormOpen] = useState(false);
   const newRef = useRef<HTMLButtonElement>(null);
 

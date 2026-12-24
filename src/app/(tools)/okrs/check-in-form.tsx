@@ -5,6 +5,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { ScalePicker, type ScaleStep } from "@/components/shared/scale-picker";
+import { useDraftDay } from "@/hooks/use-today";
 import { CHECK_IN_NOTE_MAX, CONFIDENCE_BAND_LABEL, confidenceBand } from "@/lib/okrs/progress";
 import type { KeyResult, KeyResultCheckIn } from "@/lib/stores/workspace-types";
 import { emptyCheckIn, validateCheckIn, type CheckInDraft, type CheckInField } from "./forms";
@@ -43,6 +44,7 @@ export function CheckInForm({
     resetOnSave: false,
   });
   const { draft, update, errors } = form;
+  useDraftDay(form, "date", today);
   const title = kr.title || "key result";
   return (
     <ItemForm

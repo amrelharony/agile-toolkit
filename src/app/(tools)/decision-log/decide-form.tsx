@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { PersonPicker } from "@/components/team/person-picker";
+import { useDraftDay } from "@/hooks/use-today";
 import type { Decision, TeamMember } from "@/lib/stores/workspace-types";
 import {
   DECISION_TEXT_MAX,
@@ -103,6 +104,7 @@ export function DecideForm({
     resetOnSave: false,
   });
   const { draft, update, errors } = form;
+  useDraftDay(form, "date", today);
 
   return (
     <ItemForm

@@ -20,6 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useDraftDay, useToday } from "@/hooks/use-today";
 import { Plus, Trash2, Target, AlertTriangle } from "lucide-react";
 import {
   budgetHistory,
@@ -231,7 +232,12 @@ export function SloBuilderClient() {
   const sloErrors = sloTried ? sloDraftErrors(sloDraft) : [];
   const burnErrors = burnTried ? burnDraftErrors(burnDraft) : [];
   const { log } = useHistoryLogger("slo-builder");
-  const today = todayLocalISO();
+  const today = useToday();
+  useDraftDay(
+    { draft: burnDraft, update: (patch) => setBurnDraft((b) => ({ ...b, ...patch })) },
+    "date",
+    today
+  );
   const [allBurns, setAllBurns] = useState(false);
 
   // When the SLO list changes (or starts empty), make sure the burn-draft has

@@ -22,6 +22,7 @@ import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useDraftDay } from "@/hooks/use-today";
 import { cheer } from "@/lib/celebrate/cheer";
 import { getToolById } from "@/lib/constants/tools";
 import {
@@ -179,10 +180,7 @@ function LogSession({
     },
   });
   const { draft, update, errors } = form;
-  // A day that arrives after the first render (prerendered with none).
-  useEffect(() => {
-    if (today && !draft.date) update({ date: today });
-  }, [today, draft.date, update]);
+  useDraftDay(form, "date", today);
   const link = draft.format ? FORMAT_LINKS[draft.format] : undefined;
   const linkTool = link ? getToolById(link.toolId) : undefined;
   const toggleTopic = (id: string, on: boolean) =>

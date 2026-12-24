@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ItemForm, useItemForm, type ItemFormState } from "@/components/shared/item-form";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
+import { useDraftDay } from "@/hooks/use-today";
 import type { SosEntry } from "@/lib/stores/workspace-types";
 import type { Validation } from "@/lib/utils/form";
 import { ChoiceField, TeamField } from "../dependency-map/fields";
@@ -185,8 +186,7 @@ export function EntryAddForm({
     validate: validateEntry,
     onSave: onAdd,
   });
-  const { update } = form;
-  useEffect(() => update({ meetingDate }), [meetingDate, update]);
+  useDraftDay(form, "meetingDate", meetingDate);
   // Disabled until hydration: text typed earlier would be lost.
   return (
     <ReadyFieldset>

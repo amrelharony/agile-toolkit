@@ -18,6 +18,7 @@ import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/exampl
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/field";
+import { useToday } from "@/hooks/use-today";
 import { generateCFDPrompts } from "@/lib/ai-prompts/cumulative-flow";
 import { enoughData } from "@/lib/analytics/min-sample";
 import { fmt } from "@/lib/charts/chart-text";
@@ -27,7 +28,6 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { KANBAN_BOARD_ID, type Story } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
-import { todayIso } from "@/lib/sprints/series";
 import { parseNumber } from "@/lib/utils/form";
 import { undoable } from "@/lib/utils/undoable";
 import { toast } from "@/lib/utils/toast";
@@ -143,7 +143,7 @@ export function CFDClient() {
   } = useCFDStore();
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   const [flowDays, setFlowDays] = useState<FlowRangeDays>(DEFAULT_FLOW_RANGE);
   // The example lives here only: nothing in it reaches the workspace.
   const [example, setExample] = useState<CfdExample | null>(null);
