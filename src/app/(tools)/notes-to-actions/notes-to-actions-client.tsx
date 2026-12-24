@@ -52,6 +52,7 @@ import {
   newMeetingNote,
   noteCounts,
   readMeetingNotes,
+  recallText,
   rememberedMeeting,
   roomForItems,
   routeOf,
@@ -339,7 +340,9 @@ export function NotesToActionsClient() {
           record(n.id, NOTES_TO_ACTIONS_ACTIONS.ITEM_ANSWERED, { itemId: item.id });
       },
       revert: () => {
-        patchItem(n.id, item.id, () => prev);
+        // Only the status, and only while it is the one set here: an edit or
+        // a send made since stays.
+        patchItem(n.id, item.id, (x) => (x.status === status ? { ...x, status: prev.status } : x));
       },
     });
     announce(label);
@@ -371,7 +374,9 @@ export function NotesToActionsClient() {
         patchNote(n.id, (x) => forgetText(x, nowIso()));
         record(n.id, NOTES_TO_ACTIONS_ACTIONS.NOTES_TEXT_FORGOTTEN);
       },
-      revert: () => saveNote(before),
+      revert: () => {
+        patchNote(n.id, (x) => recallText(x, before));
+      },
     });
     if (found?.noteId === n.id) setFound(null);
     announce("Forgot the pasted notes. The items you kept stay.");

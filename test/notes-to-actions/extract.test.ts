@@ -27,6 +27,7 @@ import {
   notesToActionsSteps,
   readMeetingNote,
   readMeetingNotes,
+  recallText,
   routeOf,
   withItemLinks,
 } from "@/lib/notes-to-actions/model";
@@ -297,6 +298,27 @@ describe("the model", () => {
     expect(forgotten.forgottenAt).toBe(AT);
     expect(forgotten.items.map((i) => i.quote)).toEqual([undefined, undefined]);
     expect(forgotten.items[1].detail).toBe("Context");
+  });
+
+  it("brings back only the text and the quotes of a note that has moved on", () => {
+    const forgotten = forgetText(note(), AT);
+    const link = { route: "retro-action" as const, targetId: "t", at: AT };
+    const since: MeetingNote = {
+      ...forgotten,
+      items: [
+        { ...forgotten.items[0], text: "New words", status: "sent", sentTo: [link] },
+        item("i3", { quote: undefined }),
+      ],
+    };
+    const back = recallText(since, note());
+    expect(back.text).toBe(NOTES);
+    expect("forgottenAt" in back).toBe(false);
+    expect(back.items).toEqual([
+      item("i1", { text: "New words", status: "sent", sentTo: [link] }),
+      item("i3", { quote: undefined }),
+    ]);
+    // With nothing changed in between, it is the note as it was.
+    expect(recallText(forgotten, note())).toEqual(note());
   });
 
   it("keeps a found item open and stamped, and knows one already kept", () => {
