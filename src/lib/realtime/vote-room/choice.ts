@@ -31,6 +31,7 @@
  * no browser globals.
  */
 
+import { savedDay } from "@/lib/utils/formatters";
 import { isWithinJsonSize, shareableText } from "../sanitize";
 import {
   ANSWER_ALPHABET,
@@ -558,7 +559,7 @@ export function choiceRoundMarkdown(r: ChoiceRoundResult): string {
   const lines = [
     `# ${mdCell(r.title)}`,
     "",
-    `${r.ballots} ${r.ballots === 1 ? "person" : "people"} ${how}, ${r.closedAt.slice(0, 10)}, with ${what}.`,
+    `${r.ballots} ${r.ballots === 1 ? "person" : "people"} ${how}, ${savedDay(r.closedAt)}, with ${what}.`,
     "",
     dots ? "| Option | Dots | Share | People with a dot |" : "| Option | People | Share |",
     dots ? "| --- | ---: | ---: | ---: |" : "| --- | ---: | ---: |",

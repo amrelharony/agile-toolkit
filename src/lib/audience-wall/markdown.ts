@@ -4,6 +4,7 @@
  * votes, scores and themes, never a name. Pure and server-safe.
  */
 
+import { savedDay } from "@/lib/utils/formatters";
 import {
   WALL_KIND_LABEL,
   isScored,
@@ -44,7 +45,7 @@ export function sessionMarkdown(s: WallSession): string {
   const lines: string[] = [
     `## ${md(s.prompt)}`,
     "",
-    `${WALL_KIND_LABEL[s.kind]}, ${s.savedAt.slice(0, 10)}. ${plural(c.posts, "post")}, anonymous${
+    `${WALL_KIND_LABEL[s.kind]}, ${savedDay(s.savedAt)}. ${plural(c.posts, "post")}, anonymous${
       s.source === "manual" ? ", typed in by hand" : ""
     }.`,
     "",

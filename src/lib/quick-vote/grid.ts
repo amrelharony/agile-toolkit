@@ -12,10 +12,12 @@
  * the same lines. Which sheets are drawn as grids is the kit's
  * `pair-layout.ts`.
  *
- * Pure and server-safe, importing only `spot.ts` (as pure): Amr's actions
- * read saved results through it in a visitor's tab and on the server.
+ * Pure and server-safe, importing only `spot.ts` and the shared formatters
+ * (as pure): Amr's actions read saved results through it in a visitor's tab
+ * and on the server.
  */
 
+import { savedDay } from "@/lib/utils/formatters";
 import { pictureSpot, type GridLayout, type GridSpot } from "./spot";
 
 // ── Spots ────────────────────────────────────────────────────────────
@@ -256,7 +258,7 @@ export function pairGridMarkdown(
   const lines = [
     `# ${cell(r.title)}`,
     "",
-    `${r.ballots} ${r.ballots === 1 ? "person" : "people"} ${how}, ${r.closedAt.slice(0, 10)}. ` +
+    `${r.ballots} ${r.ballots === 1 ? "person" : "people"} ${how}, ${savedDay(r.closedAt)}. ` +
       `${thing} shows its results from ${r.minN} answers.`,
   ];
   if (layout === "grid") {
