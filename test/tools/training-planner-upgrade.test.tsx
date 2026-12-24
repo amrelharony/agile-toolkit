@@ -375,6 +375,19 @@ describe("starting a plan", () => {
     fireEvent.click(within(chips).getByRole("button", { name: /SQL/ }));
     expect(await screen.findByDisplayValue("SQL")).toBeInTheDocument();
   });
+
+  it("offers a skill again once the person who was learning it left the team", async () => {
+    // Sam, who was learning Go, is gone from the Team page; the pair is still in the matrix.
+    useWorkspaceStore.setState({
+      skillsMatrices: [matrix],
+      teamMembers: [{ id: "m1", name: "Dee" }] as never,
+    });
+    renderPage();
+    const chips = await screen.findByRole("group", { name: "From your Team Skills Matrix" });
+    expect(
+      within(chips).getByRole("button", { name: "Go: nobody on the team can do this yet" })
+    ).toBeInTheDocument();
+  });
 });
 
 describe("editing a plan", () => {

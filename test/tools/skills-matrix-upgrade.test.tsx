@@ -345,6 +345,48 @@ describe("cross-training suggestions", () => {
     expect(suggestCrossTraining(done, cols, skillCoverage(done, cols))).toHaveLength(1);
   });
 
+  it("doesn't count the pair of someone who left the team as learning the skill", () => {
+    const d = doc({
+      grid: { k8s: { member_ana: 1, member_bo: 4, member_chen: 1 } },
+      skills: [{ id: "k8s", name: "Kubernetes" }],
+      training: [
+        {
+          id: "t1",
+          skillId: "k8s",
+          learnerId: "member_ana",
+          mentorId: "member_bo",
+          toLevel: 2,
+          createdAt: "",
+        },
+      ],
+    });
+    expect(suggestCrossTraining(d, cols, skillCoverage(d, cols))).toEqual([]);
+    // Ana is removed on the Team page: her pair stays in the plan, and covers nothing.
+    const left = matrixColumns(
+      d,
+      ROSTER.filter((m) => m.id !== "member_ana")
+    );
+    expect(suggestCrossTraining(d, left, skillCoverage(d, left))).toEqual([
+      {
+        skillId: "k8s",
+        learnerId: "member_chen",
+        mentorId: "member_bo",
+        toLevel: 2,
+        from: 1,
+        reason: "spof",
+      },
+    ]);
+    // A pair still under an older member id of someone on the team counts as theirs.
+    const legacy = {
+      ...d,
+      members: [{ id: "old_chen", name: "Chen" }],
+      training: [{ ...d.training![0], learnerId: "old_chen" }],
+    };
+    const cols2 = matrixColumns(legacy, ROSTER);
+    expect(cols2.find((c) => c.id === "member_chen")?.legacyIds).toEqual(["old_chen"]);
+    expect(suggestCrossTraining(legacy, cols2, skillCoverage(legacy, cols2))).toEqual([]);
+  });
+
   it("says a pair has reached its level without ticking it", () => {
     const pair = {
       id: "t",
