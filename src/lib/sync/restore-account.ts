@@ -1,7 +1,9 @@
 "use client";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { BLOB_PAYLOAD_MAX_BYTES } from "./blob-adapter";
 import { syncEngine } from "./engine";
+import { upsertEntityRows } from "./entity-adapter";
 import {
   baselineTime,
   flushEntityBaselineWrites,
@@ -11,8 +13,12 @@ import {
   withCleanCopies,
   type EntityBaselineRow,
 } from "./entity-baseline";
+import { isRefusal } from "./refused";
 import { registeredBackupSources, type EntityBackupSource } from "./register";
 import { rememberRestoredBlobs } from "./restored-blobs";
+import { recordUnsyncedBlob } from "./unsynced-blobs";
+import { jsonbBytes } from "@/lib/utils/json-bytes";
+import { storableJson } from "@/lib/utils/well-formed";
 
 /**
  * Restoring a backup for the signed-in owner: the file replaces the copy in
@@ -123,6 +129,13 @@ import { rememberRestoredBlobs } from "./restored-blobs";
  *
  * A blob key the account has and the backup lacks is left alone: the app
  * can't tell what an unloaded tool starts from.
+ *
+ * What the account refuses for its size (or an id too long) doesn't stop the
+ * rest: the page tells the owner to back up exactly such work (refused.ts),
+ * and no restore of that backup could finish. It is restored to this browser
+ * alone, as an edit not yet sent: left out of the entity baseline, or listed
+ * as unsynced for a blob. The reloaded page keeps it, tries it again and
+ * says that the account refused it.
  */
 
 export const RESTORE_NOT_SYNCING =
@@ -466,6 +479,9 @@ export async function restoreBackupToAccount(
   let unsent: string[] = [];
   // The server's `updated_at` for each entity row sent, by kind.
   const times = new Map<string, Map<string, string>>();
+  // What the account can't hold: entity ids by kind, and blob keys.
+  const refusedIds = new Map<string, readonly string[]>();
+  let refusedBlobs: string[] = [];
   try {
     // Every read first, so a failure here changes nothing.
     const kinds = Array.from(changes.entities.keys());
@@ -492,7 +508,7 @@ export async function restoreBackupToAccount(
     const blobRows = Array.from(changes.blobs, ([storeKey, payload]) => ({
       user_id: userId,
       store_key: storeKey,
-      payload,
+      payload: storableJson(payload),
       client_id: clientId,
       updated_at: now,
     }));
@@ -504,7 +520,7 @@ export async function restoreBackupToAccount(
           user_id: userId,
           kind,
           entity_id: e.id,
-          payload: e as unknown,
+          payload: storableJson(e) as unknown,
           client_id: clientId,
           deleted: false,
           updated_at: now,
@@ -525,27 +541,42 @@ export async function restoreBackupToAccount(
       .filter((batch) => batch.rows.length > 0);
 
     // The blobs in one request first: if it fails, nothing has changed.
-    if (blobRows.length > 0) {
+    const sendBlobs = async (rows: typeof blobRows) => {
+      if (rows.length === 0) return;
       const { error } = await supabase
         .from("user_state")
-        .upsert(blobRows, { onConflict: "user_id,store_key" });
+        .upsert(rows, { onConflict: "user_id,store_key" });
       if (error) throw error;
       changed = true;
+    };
+    try {
+      await sendBlobs(blobRows);
+    } catch (err) {
+      const fits = (row: { payload: unknown }) =>
+        jsonbBytes(JSON.stringify(row.payload)) <= BLOB_PAYLOAD_MAX_BYTES;
+      refusedBlobs = blobRows.filter((row) => !fits(row)).map((row) => row.store_key);
+      if (!isRefusal(err) || refusedBlobs.length === 0) throw err;
+      await sendBlobs(blobRows.filter(fits));
     }
     // Then each kind's upserts and tombstones together, as a push sends them,
     // keeping the server's time for each row.
     const sent = await Promise.allSettled(
       entityBatches.map(async ({ kind, rows }) => {
-        const { data, error } = await supabase
-          .from("user_entities")
-          .upsert(rows, { onConflict: "user_id,kind,entity_id" })
-          .select("entity_id, updated_at");
-        if (error) throw error;
-        const at = new Map<string, string>();
-        for (const row of (data ?? []) as Array<{ entity_id: string; updated_at: string }>) {
-          at.set(row.entity_id, row.updated_at);
+        const { sent: taken, refused } = await upsertEntityRows(supabase, rows);
+        // Deleted since the backup, the account still holds its deletion,
+        // which would take it from this browser too after the reload.
+        for (const id of refused) {
+          const { error } = await supabase
+            .from("user_entities")
+            .delete()
+            .eq("user_id", userId)
+            .eq("kind", kind)
+            .eq("entity_id", id)
+            .eq("deleted", true);
+          if (error) throw error;
         }
-        times.set(kind, at);
+        refusedIds.set(kind, refused);
+        times.set(kind, new Map(taken.map((row) => [row.entity_id, row.updated_at])));
       })
     );
     if (sent.some((r) => r.status === "fulfilled")) changed = true;
@@ -576,6 +607,7 @@ export async function restoreBackupToAccount(
   // reload, whatever happens next.
   holdUntilReload();
   rememberRestoredBlobs(unsent, { add: partial });
+  refusedBlobs.forEach(recordUnsyncedBlob);
   accountHolds = { userId, keys, partial };
   // This browser's copies are still the ones from before (the caller writes
   // it next), and the old record has the writes waiting before the hold.
@@ -587,7 +619,7 @@ export async function restoreBackupToAccount(
         return [
           kind,
           {
-            entities,
+            entities: entities.filter((e) => !refusedIds.get(kind)?.includes(e.id)),
             times: times.get(kind) ?? new Map<string, string>(),
             before: source ? copiesBefore(kind, userId, source) : new Map<string, Set<string>>(),
           },

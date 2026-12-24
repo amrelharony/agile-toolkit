@@ -1,6 +1,9 @@
 "use client";
 
 import { getAuthBrowserClient } from "@/lib/auth/supabase-browser";
+import { cutText } from "@/lib/utils/cut-text";
+import { jsonbBytes } from "@/lib/utils/json-bytes";
+import { storableJson } from "@/lib/utils/well-formed";
 import type { ChatMessage, ConversationMeta } from "./types";
 import type { RateLimitInfo } from "./store";
 
@@ -101,7 +104,7 @@ export async function createConversation(opts: {
     const { data, error } = await supabase
       .from("agent_conversations")
       .insert({
-        title: opts.title.slice(0, 200),
+        title: cutText(opts.title, 200),
         tool_id: opts.toolId ?? null,
         // user_id is filled by the RLS-protected default via auth.uid()? Not by default — Supabase
         // requires the client to supply user_id and matches it against the RLS check. We fetch
@@ -168,10 +171,8 @@ const CONTENT_OCTET_LIMIT = 250_000; // a hair below the DB cap
 
 function truncateContentForStorage(content: ChatMessage["content"]): ChatMessage["content"] {
   const raw = JSON.stringify(content);
-  // octet_length on a UTF-8 string. JS string length is code units; convert
-  // via TextEncoder for an accurate byte count.
-  const bytes = new TextEncoder().encode(raw).length;
-  if (bytes <= CONTENT_OCTET_LIMIT) return content;
+  // The limit is on the jsonb's text, which is longer than `raw`.
+  if (jsonbBytes(raw) <= CONTENT_OCTET_LIMIT) return content;
   // Walk top-level blocks; truncate text/tool_result text payloads until
   // we fit. Aggressive but safe: better than a hard DB rejection.
   const clone: ChatMessage["content"] = JSON.parse(raw);
@@ -199,7 +200,7 @@ function truncateContentForStorage(content: ChatMessage["content"]): ChatMessage
   // Re-measure. If still over (e.g. hundreds of trimmed blocks), hard-clamp to
   // a single notice block so the result can NEVER exceed the column cap — the
   // function's entire contract is to return storable content.
-  if (new TextEncoder().encode(JSON.stringify(clone)).length > CONTENT_OCTET_LIMIT) {
+  if (jsonbBytes(JSON.stringify(clone)) > CONTENT_OCTET_LIMIT) {
     return [{ type: "text" as const, text: "[message too large to store]" + sentinel }];
   }
   return clone;
@@ -214,7 +215,9 @@ export async function appendMessages(
   const rows = messages.map((m) => ({
     conversation_id: conversationId,
     role: m.role,
-    content: truncateContentForStorage(m.content),
+    // A cut above or in a tool's answer can leave half an emoji, and the
+    // database refuses every message sent with it.
+    content: storableJson(truncateContentForStorage(m.content)),
     // Persist the append-time timestamp explicitly. These inserts are
     // fire-and-forget (`void`), so relying on the DB `now()` default lets an
     // assistant + its tool row land out of order on reload (orphan tool_result
@@ -309,9 +312,11 @@ export async function renameConversation(
 
 /** Derive a conversation title from the first user message (trimmed, capped). */
 export function conversationTitle(text: string): string {
-  const t = text.replace(/\s+/g, " ").trim();
+  // Without a NUL out of a pasted file, or half an emoji: with one in its
+  // name, the database refuses the chat.
+  const t = storableJson(text).replace(/\s+/g, " ").trim();
   if (!t) return "New conversation";
-  return t.length > 60 ? `${t.slice(0, 57)}…` : t;
+  return t.length > 60 ? `${cutText(t, 57)}…` : t;
 }
 
 /** Render a conversation as portable markdown for export/download. */

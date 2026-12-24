@@ -3,6 +3,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { syncEngine, type SyncAdapter } from "./engine";
 import { compareIso, getBrowserClientId, peekBrowserClientId } from "./lww";
+import { isRefusal } from "./refused";
 import { clearRestoredBlob, isRestoredBlob } from "./restored-blobs";
 import {
   clearUnsyncedBlob,
@@ -12,6 +13,7 @@ import {
   recordUnsyncedBlob,
 } from "./unsynced-blobs";
 import { clearBlobPending, isBlobPendingInAnotherTab, markBlobPending } from "./pending-blobs";
+import { storableJson } from "@/lib/utils/well-formed";
 
 /**
  * Per-blob sync adapter. One adapter instance per registered store key.
@@ -38,7 +40,13 @@ import { clearBlobPending, isBlobPendingInAnotherTab, markBlobPending } from "./
  * follows this browser's tabs, in step, with nothing stored under its key
  * has no edits of its own left to merge: it takes the account's row as it
  * is (if any) and the record is cleared without a push.
+ *
+ * A key whose push the account refuses (refused.ts) goes on that record too:
+ * its edits are in this browser alone, as those made while sync was off are.
  */
+
+/** The database's own limit on a `user_state` payload (0005_user_state.sql). */
+export const BLOB_PAYLOAD_MAX_BYTES = 1024 * 1024;
 
 interface BlobAdapterOptions {
   /** Stable key used as the primary-key fragment in user_state. */
@@ -261,7 +269,7 @@ class BlobSyncAdapter implements SyncAdapter {
           {
             user_id: userId,
             store_key: this.storeKey,
-            payload,
+            payload: storableJson(payload, payloadJson),
             client_id: clientId,
             updated_at: new Date().toISOString(),
           },
@@ -269,7 +277,16 @@ class BlobSyncAdapter implements SyncAdapter {
         )
         .select("updated_at")
         .single();
-      if (error) throw error;
+      if (error) {
+        // Refused for good, and `dirty` dies with the page: the next load
+        // took another device's row over this work. On the record, that load
+        // merges the two instead. Not this page, which has the row already.
+        if (isRefusal(error)) {
+          recordUnsyncedBlob(this.storeKey);
+          markBlobReconciled(this.storeKey);
+        }
+        throw error;
+      }
       this.lastPushedUpdatedAt = data.updated_at as string;
       // Record the JSON we ACTUALLY sent (captured before await), not
       // whatever the snapshot looks like at response time.

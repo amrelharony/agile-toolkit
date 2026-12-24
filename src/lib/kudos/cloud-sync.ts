@@ -169,6 +169,10 @@ async function tick(): Promise<void> {
     if (p.notBefore > now) return;
     // Skip rows whose POST hasn't come back yet — see `inFlight`.
     if (inFlight.has(p.kudos.id)) return;
+    // A reply waits for its card: there before it, it is saved without the
+    // link (api/kudos).
+    const card = p.kudos.replyTo ? pending.get(p.kudos.replyTo) : undefined;
+    if (card && card !== p && !card.remove && !p.remove) return;
     if (batch.length >= 8) return;
     batch.push(p);
   });

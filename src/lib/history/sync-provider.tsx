@@ -10,6 +10,12 @@ const PUSH_DEBOUNCE_MS = 800;
 const BACKOFF_BASE_MS = 1000;
 const BACKOFF_MAX_MS = 5 * 60 * 1000; // 5 min cap
 
+/** Whether the log still has an event the database won't take: clearing the log drops them. */
+function holdsRefused(refused: ReadonlySet<string>): boolean {
+  if (refused.size === 0) return false;
+  return useHistoryStore.getState().events.some((e) => refused.has(e.clientEventId));
+}
+
 /**
  * Drives cloud sync for the history store.
  *
@@ -38,6 +44,9 @@ export function HistorySyncProvider({ children }: { children: React.ReactNode })
   const failureCountRef = useRef(0);
   // When non-null, no new push is scheduled until this timestamp passes.
   const backoffUntilRef = useRef<number>(0);
+  // Events the database won't take: not sent again until the page loads
+  // again, and the History page says "Sync error" while there are any.
+  const refusedRef = useRef(new Set<string>());
 
   const setSyncStatus = useHistoryStore((s) => s.setSyncStatus);
   const setLastSyncAt = useHistoryStore((s) => s.setLastSyncAt);
@@ -85,7 +94,7 @@ export function HistorySyncProvider({ children }: { children: React.ReactNode })
         const stampedIds = new Set(stamped.map((e) => e.clientEventId));
         const toPush = [...stamped, ...unsynced.filter((e) => !stampedIds.has(e.clientEventId))];
         if (toPush.length > 0) {
-          const written = await pushEvents(toPush, userId);
+          const written = await pushEvents(toPush, userId, refusedRef.current);
           if (written.length > 0) {
             markSynced(written, new Date().toISOString());
           }
@@ -100,7 +109,7 @@ export function HistorySyncProvider({ children }: { children: React.ReactNode })
         // (see nextPullCursor). Unchanged when nothing was pulled.
         const cursor = nextPullCursor(pulled, since);
         if (cursor) setLastSyncAt(cursor);
-        setSyncStatus("idle");
+        setSyncStatus(holdsRefused(refusedRef.current) ? "error" : "idle");
         failureCountRef.current = 0;
         backoffUntilRef.current = 0;
       } catch (err) {
@@ -168,13 +177,13 @@ export function HistorySyncProvider({ children }: { children: React.ReactNode })
             .events.filter((e) => e.userId === userId && !e.syncedAt && e.squadProfileId == null);
           if (fresh.length === 0) return;
           try {
-            const written = await pushEvents(fresh, userId);
+            const written = await pushEvents(fresh, userId, refusedRef.current);
             if (written.length > 0) {
               markSynced(written, new Date().toISOString());
             }
             failureCountRef.current = 0;
             backoffUntilRef.current = 0;
-            setSyncStatus("idle");
+            setSyncStatus(holdsRefused(refusedRef.current) ? "error" : "idle");
           } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
             failureCountRef.current += 1;

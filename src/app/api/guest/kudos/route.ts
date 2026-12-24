@@ -19,6 +19,7 @@ import { getGuestSession } from "@/lib/auth/guest-session";
 import { resolveGuestInvite } from "@/lib/squads/invites";
 import { getSquadAdminClient, touchProfileLastSeen } from "@/lib/squads/server";
 import { parseKudos } from "@/lib/kudos/parse";
+import { storableJson } from "@/lib/utils/well-formed";
 import { consumeGuestRateToken } from "../_rate-limit";
 import { readBoundedText, PayloadTooLargeError } from "@/lib/mcp/read-bounded";
 
@@ -116,7 +117,7 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const row = {
+  const row = storableJson({
     id: k.id,
     owner_id: invite.ownerId,
     squad_id: session.squadId,
@@ -146,7 +147,7 @@ export async function POST(req: NextRequest) {
     // create would allow forging reactions attributed to other guests'
     // profile ids. Omitting the key lets the column default ('[]'::jsonb)
     // apply on insert.
-  };
+  });
 
   // Append-only integrity. Guests may only INSERT new kudos — never
   // overwrite an existing row. The previous `upsert(row, {onConflict:"id"})`

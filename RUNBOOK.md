@@ -76,6 +76,16 @@ Open **SQL Editor → New query** in the Supabase dashboard, paste each file's c
 
 Migrations 0001 / 0002 / 0003 are idempotent (they use `if not exists`); 0004 onwards are also idempotent thanks to the recent fix that dropped the unguarded `TRUNCATE CASCADE`.
 
+**`0044_user_entities_colon_kinds.sql` is needed for the owner's workspace to sync.** Without it the database refuses every workspace row (their `kind` is `workspace:<name>`, and 0005 allows no colon), so sprints, stories, risks and the rest stay in one browser. To see whether production still needs it:
+
+```sql
+select conname, pg_get_constraintdef(oid) from pg_constraint
+ where conrelid = 'public.user_entities'::regclass and contype = 'c';
+-- user_entities_kind_check must allow ":" (…[a-zA-Z0-9:_-]…)
+```
+
+It is safe to run twice, and it leaves a check that was already widened by hand as it is.
+
 **Verify:**
 
 ```sql
