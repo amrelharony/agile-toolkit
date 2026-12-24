@@ -1,5 +1,11 @@
 import type { PromptDefinition } from "./types";
-import { buildPreamble, sanitizePromptCell, wrapUserContent } from "./prompt-utils";
+import {
+  buildPreamble,
+  latestNote,
+  newestFirst,
+  sanitizePromptCell,
+  wrapUserContent,
+} from "./prompt-utils";
 import type { HitlReview, Workspace } from "../stores/workspace-types";
 import { buildWorkspaceContext } from "./cross-tool-context";
 
@@ -14,12 +20,15 @@ export function generateHitlPrompts(
   const meanRating = data.items.reduce((s, x) => s + x.rating, 0) / Math.max(1, data.items.length);
   const agreementRate =
     data.items.filter((x) => x.agreedWithModel).length / Math.max(1, data.items.length);
+  const disagreed = newestFirst(
+    data.items.filter((x) => !x.agreedWithModel),
+    (x) => x.loggedAt
+  );
+  const recent = disagreed.slice(0, 10);
   // Reviewer-typed reason text is the injection surface here — sanitize
   // each cell, wrap the joined block.
   const disagreements = wrapUserContent(
-    data.items
-      .filter((x) => !x.agreedWithModel)
-      .slice(0, 10)
+    recent
       .map(
         (x) =>
           `- ${sanitizePromptCell(x.feature ?? "—", 60)}: ${sanitizePromptCell(x.reason ?? "no reason given", 300)}`
@@ -37,7 +46,7 @@ export function generateHitlPrompts(
           "It tracks human reviewer ratings and agreement with model outputs."
         ) +
         `Mean rating: ${meanRating.toFixed(2)}/5 · Reviewer–model agreement: ${(agreementRate * 100).toFixed(0)}%\n\n` +
-        `## Recent disagreements\n\n${disagreements}\n` +
+        `## Recent disagreements\n\n${disagreements}\n${latestNote(recent.length, disagreed.length, "disagreements")}` +
         context +
         `\n## Questions\n\n` +
         `1. What pattern do disagreements share? Single root cause or scattered?\n` +
