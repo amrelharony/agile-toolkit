@@ -54,6 +54,8 @@ import {
 } from "@/lib/stores/workspace-types";
 import { undoable } from "@/lib/utils/undoable";
 import { savedDay } from "@/lib/utils/formatters";
+import { undoNote } from "@/lib/utils/undo-note";
+import { mapChangeUndone } from "./map-undo";
 import { ChecklistCard } from "./checklist-card";
 import { DetailsForm, type DetailsValues } from "./details-form";
 import { SELECT_CLASS } from "./fields";
@@ -208,11 +210,8 @@ export function ReteamingView({
       setNote(`${problems[0]} Nothing was changed.`);
       return;
     }
-    // Undo puts back each stored row exactly as it was, not its read copy.
+    // Undo puts back each stored row as it was, not its read copy.
     const stored = ws().orgTeams ?? [];
-    const was = changed.map(
-      (t) => stored.find((b) => b.id === t.id) ?? (before.find((b) => b.id === t.id) as OrgTeam)
-    );
     const saved = handle.read();
     if (!saved) return;
     const appliedAt = new Date().toISOString();
@@ -222,6 +221,7 @@ export function ReteamingView({
       return;
     }
     for (const t of [...changed, ...added]) ws().upsertOrgTeam(t);
+    const applied = ws().orgTeams ?? [];
     setNote(null);
     log(RETEAMING_ACTIONS.MAP_APPLIED, {
       teams: changed.length + added.length,
@@ -231,8 +231,11 @@ export function ReteamingView({
       id: `reteaming-apply-${r.id}`,
       apply: () => {},
       revert: () => {
-        for (const t of was) ws().upsertOrgTeam(t);
-        for (const t of added) ws().removeOrgTeam(t.id);
+        // What was changed on the map since stays.
+        const undone = mapChangeUndone(ws().orgTeams ?? [], stored, applied);
+        for (const t of undone.write) ws().upsertOrgTeam(t);
+        for (const id of undone.remove) ws().removeOrgTeam(id);
+        if (undone.kept) undoNote("Undone, but for the teams and people changed again since.");
         // Nor does the mark come back with a status that slipped since.
         if (slipped.current?.was.appliedAt === appliedAt) slipped.current = null;
         // Only the applied mark goes back; edits to the change since stay.
