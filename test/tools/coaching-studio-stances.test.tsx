@@ -87,7 +87,6 @@ async function flush() {
 }
 
 let log: ReturnType<typeof vi.fn>;
-let liveChanges: boolean[];
 let crypto: VoteCrypto;
 
 function renderTab() {
@@ -96,7 +95,6 @@ function renderTab() {
       <LiveAnnouncerProvider>
         <StancesTab
           log={log as unknown as (a: string, p?: Record<string, unknown>) => void}
-          onLiveChange={(on) => liveChanges.push(on)}
           crypto={crypto}
         />
       </LiveAnnouncerProvider>
@@ -116,7 +114,6 @@ beforeEach(() => {
   window.sessionStorage.clear();
   toastSpy.mockClear();
   log = vi.fn();
-  liveChanges = [];
   crypto = fakeVoteCrypto();
 });
 
@@ -422,7 +419,6 @@ describe("ask the team: counting paper slips", () => {
     expect(screen.getByRole("heading", { name: /^Count the slips:/ })).toBeInTheDocument();
     press("Hide the team round");
     expect(screen.queryByRole("heading", { name: /^Count the slips:/ })).toBeNull();
-    expect(liveChanges).toEqual([]);
   });
 });
 
@@ -481,8 +477,7 @@ describe("ask the team: a live round on Quick Vote's room", () => {
     );
     await waitFor(() => expect(ch.sent(VOTE_ROOM_EVENTS.state).length).toBeGreaterThan(0));
     expect(lastState(ch)).toMatchObject({ kind: "choice", tool: "quick-vote" });
-    // The tab is told it's live, and the round can't be hidden.
-    expect(liveChanges).toContain(true);
+    // The tab knows it's live: the round can't be hidden.
     expect(screen.getByRole("button", { name: "Hide the team round" })).toBeDisabled();
     expect(screen.getByText("End the live round to hide it.")).toBeInTheDocument();
 

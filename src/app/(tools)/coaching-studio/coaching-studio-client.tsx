@@ -9,7 +9,9 @@
  * - Practise: rehearse a hard conversation (loaded on first use).
  * - Agreements: agree how you'll work with one person you coach.
  * - Stances: where your time goes across the Scrum Master stances (loaded
- *   on first use; kept mounted while its team round is live).
+ *   on first use).
+ * A tab stays mounted, hidden, once it has been shown: a half-filled form
+ * survives a look at another tab, and a tab switch never ends a team round.
  *
  * Records live in the workspace (coachingSessions, coachingAgreements,
  * stanceReadings, practicePlans), read through lib/coaching's readers.
@@ -39,6 +41,7 @@ import { focusAfterClearingExample } from "@/components/tool-frame/after-clear-e
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useClientToday } from "@/hooks/use-client-today";
+import { useKeptTabs } from "@/hooks/use-kept-tabs";
 import { modelName } from "@/lib/coaching/models";
 import {
   COACHING_TOO_BIG,
@@ -174,8 +177,7 @@ export function CoachingStudioClient() {
   const [practiceId, setPracticeId] = useState<string | null>(null);
   const [creatingSession, setCreatingSession] = useState(false);
   const [creatingAgreement, setCreatingAgreement] = useState(false);
-  /** The Stances tab's team round is live: the tab stays mounted while another shows. */
-  const [stancesLive, setStancesLive] = useState(false);
+  const kept = useKeptTabs(tab);
 
   const sessionHeading = useRef<HTMLSpanElement>(null);
   const agreementHeading = useRef<HTMLSpanElement>(null);
@@ -500,7 +502,7 @@ export function CoachingStudioClient() {
             </TabsList>
             <p className="mt-3 text-xs text-sub">{COACHING_RECORDS_NOTICE}</p>
 
-            <TabsContent value="sessions" className="mt-4 space-y-4">
+            <TabsContent value="sessions" className="mt-4 space-y-4" {...kept("sessions")}>
               {sessions.length === 0 ? (
                 <>
                   <EmptyState
@@ -595,7 +597,7 @@ export function CoachingStudioClient() {
               )}
             </TabsContent>
 
-            <TabsContent value="practise" className="mt-4">
+            <TabsContent value="practise" className="mt-4" {...kept("practise")}>
               <PractiseTabLazy
                 openId={practiceId}
                 onOpened={() => setPracticeId(null)}
@@ -603,7 +605,7 @@ export function CoachingStudioClient() {
               />
             </TabsContent>
 
-            <TabsContent value="agreements" className="mt-4 space-y-4">
+            <TabsContent value="agreements" className="mt-4 space-y-4" {...kept("agreements")}>
               {agreements.length === 0 ? (
                 <>
                   <EmptyState
@@ -695,14 +697,8 @@ export function CoachingStudioClient() {
               )}
             </TabsContent>
 
-            {/* Kept mounted while its team round is live: switching tabs would end it. */}
-            <TabsContent
-              value="stances"
-              className="mt-4"
-              forceMount={stancesLive || undefined}
-              hidden={stancesLive ? tab !== "stances" : undefined}
-            >
-              <StancesTabLazy log={pageLog} onLiveChange={setStancesLive} />
+            <TabsContent value="stances" className="mt-4" {...kept("stances")}>
+              <StancesTabLazy log={pageLog} />
             </TabsContent>
           </Tabs>
 

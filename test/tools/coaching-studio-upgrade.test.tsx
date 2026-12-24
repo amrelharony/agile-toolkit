@@ -620,6 +620,73 @@ describe("a session's steps", () => {
   });
 });
 
+describe("a look at another tab keeps what was entered", () => {
+  const title = () => screen.getByRole("textbox", { name: /^Title/ });
+  const who = () => screen.getByRole("combobox", { name: /^Who you coach/ });
+  const under = () => screen.getByRole("combobox", { name: /^Runs under/ });
+
+  it("in a new session, which can then run under an agreement started meanwhile", () => {
+    renderPage();
+    fireEvent.change(title(), { target: { value: "Moving into the PO role" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Someone I coach/ }));
+    fireEvent.change(who(), { target: { value: "Sam" } });
+
+    openTab("Agreements");
+    fireEvent.change(title(), { target: { value: "Coaching a new PO" } });
+    fireEvent.change(screen.getByRole("combobox", { name: /^Person coached/ }), {
+      target: { value: "Sam" },
+    });
+    openTab("Sessions");
+    expect(title()).toHaveValue("Moving into the PO role");
+    // The half-filled agreement waits too.
+    openTab("Agreements");
+    expect(title()).toHaveValue("Coaching a new PO");
+    fireEvent.click(screen.getByRole("button", { name: "Start agreement" }));
+
+    openTab("Sessions");
+    expect(title()).toHaveValue("Moving into the PO role");
+    expect(who()).toHaveValue("Sam");
+    fireEvent.change(under(), { target: { value: agreements()[0].id } });
+    fireEvent.click(screen.getByRole("button", { name: "Start session" }));
+    expect(sessions()[0]).toMatchObject({
+      title: "Moving into the PO role",
+      who: "Sam",
+      agreementId: agreements()[0].id,
+    });
+  });
+
+  it("in a new session, without an agreement deleted meanwhile", () => {
+    useWorkspaceStore.setState({ coachingAgreements: [agreement()] });
+    renderPage();
+    fireEvent.change(title(), { target: { value: "Moving into the PO role" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Someone I coach/ }));
+    fireEvent.change(who(), { target: { value: "Sam" } });
+    fireEvent.change(under(), { target: { value: agreement().id } });
+    openTab("Agreements");
+    act(() => ws().removeCoachingAgreement(agreement().id));
+    openTab("Sessions");
+    fireEvent.click(screen.getByRole("button", { name: "Start session" }));
+    expect(sessions()[0]).toMatchObject({ title: "Moving into the PO role", who: "Sam" });
+    expect(sessions()[0].agreementId).toBeUndefined();
+  });
+
+  it("in a practice being set up", async () => {
+    renderPage();
+    openTab("Practise");
+    const about = await screen.findByRole(
+      "textbox",
+      { name: /^What it's about/ },
+      { timeout: 5000 }
+    );
+    fireEvent.change(about, { target: { value: "New work arrives mid-sprint" } });
+    openTab("Sessions");
+    openTab("Practise");
+    expect(screen.getByRole("textbox", { name: /^What it's about/ })).toHaveValue(
+      "New work arrives mid-sprint"
+    );
+  });
+});
+
 describe("agreements", () => {
   it("starts an agreement with a sponsor (logged three-way), after asking for the people", () => {
     renderPage();
@@ -631,7 +698,9 @@ describe("agreements", () => {
     fireEvent.click(screen.getByRole("button", { name: "Start agreement" }));
     expect(screen.getByText("Give the agreement a title.")).toBeInTheDocument();
     expect(screen.getByText("Name the person you coach.")).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText(/^Title/), { target: { value: "Coaching a new PO" } });
+    fireEvent.change(screen.getByRole("textbox", { name: /^Title/ }), {
+      target: { value: "Coaching a new PO" },
+    });
     fireEvent.change(screen.getByLabelText(/^Person coached/), { target: { value: "Sam" } });
     fireEvent.change(screen.getByLabelText(/^Sponsor/), { target: { value: "Head of product" } });
     fireEvent.click(screen.getByRole("button", { name: "Start agreement" }));

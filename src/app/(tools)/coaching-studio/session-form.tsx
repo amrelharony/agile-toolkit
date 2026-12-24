@@ -52,7 +52,11 @@ export function SessionForm({
 }) {
   const form = useItemForm<SessionDraft, SessionValues, SessionField>({
     initial: EMPTY_SESSION,
-    validate: validateSession,
+    // The draft outlives a look at Agreements, where the one picked can be deleted.
+    validate: (d) =>
+      validateSession(
+        agreements.some((a) => a.id === d.agreementId) ? d : { ...d, agreementId: "" }
+      ),
     onSave: onStart,
   });
   const { draft, update, errors } = form;
