@@ -217,4 +217,15 @@ describe("Token-Cost Tracker: the JSON download carries the monthly budget", () 
 
     expect(seen.exportJson).toEqual({ monthlyBudgetUsd: 250, items });
   });
+
+  it("measures against the budget set in another tab", () => {
+    useWorkspaceStore.setState({ tokenSpend: [row("a", 1)] });
+    render(<TokenCostTrackerClient />);
+    const key = "agile-toolkit:token-cost-cfg";
+    localStorage.setItem(key, JSON.stringify({ state: { monthlyBudgetUsd: 75 }, version: 0 }));
+    fireEvent(window, new StorageEvent("storage", { key, storageArea: localStorage }));
+
+    expect(screen.getByLabelText("Monthly budget USD")).toHaveValue(75);
+    expect(seen.exportJson).toMatchObject({ monthlyBudgetUsd: 75 });
+  });
 });

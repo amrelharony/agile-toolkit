@@ -13,6 +13,7 @@
 import type { LineEnd } from "./lib/line-ends";
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
+import { otherTabsFollower } from "@/lib/stores/follow-other-tabs";
 import { reportStorageWriteFailure, reportStorageWriteSuccess } from "@/lib/stores/storage-health";
 import type { Camera, Rect, Vec2 } from "@/lib/geometry/bbox";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
@@ -318,6 +319,10 @@ interface CanvasUiState {
   setExporting: (v: boolean) => void;
 }
 
+// Frames bookmarked in another tab are kept here too, or this tab's next pan
+// would save its older list over them.
+const otherTabs = otherTabsFollower("agile-toolkit:canvas");
+
 export const useCanvasStore = create<CanvasUiState>()(
   persist(
     (set, get) => ({
@@ -452,6 +457,8 @@ export const useCanvasStore = create<CanvasUiState>()(
             }
           },
           setItem: (k: string, v: string) => {
+            // Another tab's bookmarks, not a change made here.
+            if (otherTabs.applying) return;
             try {
               localStorage.setItem(k, v);
               reportStorageWriteSuccess(k);
@@ -463,6 +470,7 @@ export const useCanvasStore = create<CanvasUiState>()(
               );
               reportStorageWriteFailure(k, v);
             }
+            otherTabs.wrote(v);
           },
           removeItem: (k: string) => {
             try {
@@ -473,6 +481,7 @@ export const useCanvasStore = create<CanvasUiState>()(
               console.warn("[canvas-store] localStorage.removeItem blocked.", err);
               reportStorageWriteFailure(k, null);
             }
+            otherTabs.wrote(null);
           },
         };
       }),
@@ -499,6 +508,7 @@ export const useCanvasStore = create<CanvasUiState>()(
       // readToolStyles, and set the single fields from what it keeps.
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<CanvasUiState>;
+        if (otherTabs.applying) return withBookmarks(current, p.frameBookmarks);
         const styles = readToolStyles(p.toolStyles, p, DEFAULT_TOOL_STYLES);
         // A copy saved with the Eraser or the Laser on opens on Select (lastingTool).
         const tool = lastingTool(p.tool ?? current.tool);
@@ -507,6 +517,27 @@ export const useCanvasStore = create<CanvasUiState>()(
     }
   )
 );
+
+/**
+ * `s` with the frames bookmarked in another tab, and nothing else of that
+ * tab's: each tab has its own board, view and tool, and moves its own. The
+ * same bookmarks leave `s` as it is (another tab saves with every pan).
+ */
+function withBookmarks(
+  s: CanvasUiState,
+  saved: CanvasUiState["frameBookmarks"] | undefined
+): CanvasUiState {
+  const frameBookmarks = saved ?? {};
+  if (JSON.stringify(frameBookmarks) === JSON.stringify(s.frameBookmarks ?? {})) return s;
+  return { ...s, frameBookmarks };
+}
+
+otherTabs.follow<CanvasUiState>({
+  // Cleared in another tab: the bookmarks go, this tab's view stays.
+  getInitialState: () => withBookmarks(useCanvasStore.getState(), undefined),
+  setState: (next) => useCanvasStore.setState(next),
+  persist: useCanvasStore.persist,
+});
 
 /**
  * Every tool's style as new objects take it: `toolStyles`, with the new
@@ -647,7 +678,8 @@ if (typeof window !== "undefined") {
       setSnapshot: applyCanvasSnapshot,
       subscribe: (onChange) =>
         useCanvasStore.subscribe((curr, prev) => {
-          if (canvasPrefsChanged(curr, prev)) onChange();
+          // Bookmarks another tab saved go up from there.
+          if (canvasPrefsChanged(curr, prev) && !otherTabs.applying) onChange();
         }),
     });
   });

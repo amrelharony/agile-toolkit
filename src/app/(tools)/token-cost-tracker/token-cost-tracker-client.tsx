@@ -19,6 +19,7 @@ import { TOKEN_COST_ACTIONS } from "@/lib/history/event-actions";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { otherTabsFollower } from "@/lib/stores/follow-other-tabs";
 import { safeJSONStorage } from "@/lib/stores/safe-storage";
 import { MODELS_BY_PROVIDER, estimateCostUsd, formatSignedCostUsd } from "@/lib/llm/pricing";
 import type { ProviderId } from "@/lib/llm/types";
@@ -72,12 +73,17 @@ const SPEND_LOG_ROWS = 50;
 interface Cfg {
   monthlyBudgetUsd: number;
 }
+// A budget set in another tab is the one this tab measures the spend against.
+const otherTabs = otherTabsFollower("agile-toolkit:token-cost-cfg");
+
 const useCfg = create<Cfg & { setBudget: (v: number) => void }>()(
   persist((set) => ({ monthlyBudgetUsd: 1000, setBudget: (v) => set({ monthlyBudgetUsd: v }) }), {
     name: "agile-toolkit:token-cost-cfg",
-    storage: safeJSONStorage("token-cost-cfg"),
+    storage: safeJSONStorage("token-cost-cfg", otherTabs),
   })
 );
+
+otherTabs.follow(useCfg);
 
 /**
  * Local-draft budget input. BUG-RD3-token-cost-tracker-4: the prior
