@@ -29,6 +29,7 @@ import {
   type ExportArea,
   type ExportScope,
 } from "../lib/export-area";
+import { placeNames } from "../lib/board-list";
 import { sayBoardNote } from "../lib/board-note";
 import { screenBox } from "../lib/handle-subset";
 import { useCanvasStore } from "../use-canvas-store";
@@ -193,7 +194,8 @@ export function useBoardExport(params: {
       case "svg":
         return exportSvg(board, taken, name("svg"));
       case "csv":
-        return exportCsv(taken, name("csv"));
+        // From the whole board: a selection is still in its frame, taken or not.
+        return exportCsv(taken, placeNames(objects), name("csv"));
       case "pptx":
         return exportPptx(board, taken, name("html"));
       case "json":

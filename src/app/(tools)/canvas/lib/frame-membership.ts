@@ -22,8 +22,9 @@ import { isLiveChild, isStoryMapBoard } from "./live-board-ids";
  *
  * An object's `frameId` records it. Only this client's own edits write it
  * (a make, a drop, a paste, a duplicate, a tidy, a chain), never to match
- * a peer's move, so two clients never trade writes over it; the export's
- * frame column and the random pick read it.
+ * a peer's move, so two clients never trade writes over it; the random
+ * pick reads it. What has to name the right frame (the list, the CSV's
+ * frame column) goes by where things are instead.
  */
 
 /** An object's centre (a line's too: its w and h can run backwards). */

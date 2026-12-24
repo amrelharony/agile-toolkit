@@ -151,6 +151,24 @@ export function boardList(objects: readonly WhiteboardObject[]): ListGroup[] {
   return groups;
 }
 
+/**
+ * What each thing is in, by its id, as the list names it: its frame, or
+ * its kanban's column. A labelled line in a frame too, which the list has
+ * no row for. Nothing for what is out on the open board.
+ */
+export function placeNames(objects: readonly WhiteboardObject[]): Map<string, string> {
+  const out = new Map<string, string>();
+  const members = frameMembers(objects);
+  for (const f of objects) {
+    if (f.type !== "frame") continue;
+    for (const o of members.get(f.id) ?? []) out.set(o.id, f.label?.trim() || UNNAMED.frame);
+  }
+  for (const g of boardList(objects)) {
+    if (g.key !== OPEN_KEY) for (const o of g.rows) out.set(o.id, g.name);
+  }
+  return out;
+}
+
 /** The groups with only the rows `matches` takes; the empty ones left out. */
 export function filterList(
   groups: readonly ListGroup[],

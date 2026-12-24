@@ -307,8 +307,8 @@ ${elems.join("\n")}
 
 /**
  * CSV export — one row per text-bearing object. Columns: id, type,
- * frame (label of containing frame, if any), content, tags, x, y.
- * Useful for analysing brainstorm output offline.
+ * frame (the frame or kanban column it's in, by `places`), content, tags,
+ * x, y. Useful for analysing brainstorm output offline.
  *
  * The output is prefixed with a UTF-8 BOM (`﻿`) so Excel/LibreOffice
  * detect the encoding instead of defaulting to the OS locale codepage —
@@ -322,16 +322,16 @@ export function exportCsv(
     x: number;
     y: number;
     tags?: string[];
-    frameId?: string;
   }[] &
     readonly import("@/lib/stores/workspace-types").WhiteboardObject[],
+  /**
+   * What each object is in, by its id, worked out from where things are on
+   * the whole board (canvas/lib/board-list placeNames): an object's own
+   * `frameId` is missing on one a frame was drawn round, and old on others.
+   */
+  places: ReadonlyMap<string, string>,
   filename = "canvas.csv"
 ): void {
-  const frameLabels = new Map<string, string>();
-  for (const o of objects) {
-    if (o.type === "frame" && "label" in o)
-      frameLabels.set(o.id, (o as { label: string }).label || "");
-  }
   // Excel / LibreOffice / Sheets interpret a cell as a formula when its
   // first character is `=`, `+`, `-`, `@`, TAB, or CR. A board exported by
   // one user and opened by another could otherwise be a vector for
@@ -363,12 +363,11 @@ export function exportCsv(
   for (const o of objects) {
     const text = objectText(o) ?? "";
     if (text.length === 0 && o.type !== "card") continue;
-    const frame = o.frameId ? (frameLabels.get(o.frameId) ?? "") : "";
     rows.push(
       [
         escapeCsv(o.id),
         o.type,
-        escapeCsv(frame),
+        escapeCsv(places.get(o.id) ?? ""),
         escapeCsv(text.replace(/\n/g, " ").trim()),
         escapeCsv((o.tags ?? []).join(",")),
         Math.round(o.x),
