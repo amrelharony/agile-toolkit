@@ -28,6 +28,9 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { HealthDashboardConfig } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { undoable } from "@/lib/utils/undoable";
+import { putBack } from "@/lib/utils/put-back";
+import { sameDoc } from "@/lib/utils/put-back-doc";
+import { undoNote } from "@/lib/utils/undo-note";
 import { cn } from "@/lib/utils";
 import {
   HEALTH_DASHBOARD_ID,
@@ -76,6 +79,22 @@ function writeConfig(next: HealthDashboardConfig | null) {
   const { upsertHealthDashboard, removeHealthDashboard } = useWorkspaceStore.getState();
   if (next) upsertHealthDashboard(next);
   else removeHealthDashboard(HEALTH_DASHBOARD_ID);
+}
+
+/**
+ * Take one save of the settings back (`was` before it, `saved` after). A
+ * threshold or a window set again since stays, and a message says so.
+ */
+function takeBack(was: HealthDashboardConfig | null, saved: HealthDashboardConfig) {
+  const now = (useWorkspaceStore.getState().healthDashboards ?? []).find(
+    (c) => c.id === HEALTH_DASHBOARD_ID
+  );
+  if (!now || sameDoc(now, saved)) return writeConfig(was);
+  const old = was ?? configFor(settingsOf(null), saved.updatedAt ?? "");
+  // A KPI's two numbers go back together, so they always fit each other.
+  const thresholds = putBack(now.thresholds ?? {}, old.thresholds ?? {}, saved.thresholds ?? {});
+  writeConfig({ ...putBack(now, old, saved), thresholds });
+  undoNote("Kept what was saved since. The rest is back as it was.");
 }
 
 /**
@@ -148,7 +167,9 @@ export function HealthDashboardClient() {
 
   // The form follows the stored settings itself (an Undo, the agent, another
   // device), so nothing here remounts it and takes the keyboard focus away.
-  const before = useRef<HealthDashboardConfig | null>(null);
+  const before = useRef<{ was: HealthDashboardConfig | null; saved: HealthDashboardConfig } | null>(
+    null
+  );
 
   const saveSettings = (next: HealthSettings) => {
     const prev = config ?? null;
@@ -164,20 +185,21 @@ export function HealthDashboardClient() {
           cycleWindowDays: next.windows.cycleWindowDays,
         });
       },
-      revert: () => writeConfig(prev),
+      revert: () => takeBack(prev, doc),
     });
     announce("Saved the thresholds. The lights now follow them.");
   };
 
   const resetSettings = () => {
-    before.current = config ?? null;
-    writeConfig(configFor(settingsOf(null), new Date().toISOString()));
+    const defaults = configFor(settingsOf(null), new Date().toISOString());
+    before.current = { was: config ?? null, saved: defaults };
+    writeConfig(defaults);
     log(HEALTH_DASHBOARD_ACTIONS.THRESHOLDS_UPDATED, { reset: true });
     announce("Reset the thresholds to the defaults.");
   };
 
   const undoReset = () => {
-    writeConfig(before.current);
+    if (before.current) takeBack(before.current.was, before.current.saved);
     before.current = null;
   };
 
