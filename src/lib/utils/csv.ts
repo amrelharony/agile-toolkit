@@ -26,6 +26,15 @@ export function guardFormula(text: string): string {
   return FORMULA_PREFIX.test(text) && !NEGATIVE_NUMBER.test(text) ? `'${text}` : text;
 }
 
+/**
+ * `guardFormula` undone, for an import that takes a file this site exported:
+ * "'- slow" reads back as "- slow". Only for the imported cell, never for
+ * text already saved.
+ */
+export function unguardFormula(cell: string): string {
+  return cell.startsWith("'") && FORMULA_PREFIX.test(cell.slice(1)) ? cell.slice(1) : cell;
+}
+
 /** One parsed row and the 1-based line of the input it starts on, for "Row 3: …" errors. */
 export interface CsvRow {
   line: number;
