@@ -3789,8 +3789,14 @@ const RULES: Record<string, NextStepRule<object>> = {
   }),
 
   maturity: rule({
-    select: (ws) => ({ docs: ws.maturityAssessments, boards: ws.retroBoards }),
-    steps: ({ docs, boards }) => {
+    select: (ws) => ({
+      docs: ws.maturityAssessments,
+      boards: ws.retroBoards,
+      impediments: ws.impediments,
+      kanbanBoards: ws.kanbanBoards,
+      stories: ws.stories,
+    }),
+    steps: ({ docs, boards, ...targets }) => {
       const stored = (docs ?? []).find((d) => d.id === MATURITY_ID);
       const doc = stored && { ...stored, history: real(stored.history) };
       const latest = latestAssessment(doc);
@@ -3798,7 +3804,9 @@ const RULES: Record<string, NextStepRule<object>> = {
       const steps: NextStep[] = [];
       const roadmap = roadmapFor(latest, targetOf(doc)).map((step) => ({
         step,
-        cards: roadmapCards(boards, step.key).filter((c) => !isExampleId(c.id)),
+        cards: roadmapCards(boards, step.key, targetDoneIn(targets)).filter(
+          (c) => !isExampleId(c.id)
+        ),
       }));
       const open = roadmap.filter((r) => r.cards.length > 0 && !r.cards.some((c) => c.done));
       if (open.length > 0) {
@@ -4651,7 +4659,13 @@ const RULES: Record<string, NextStepRule<object>> = {
     steps: (s, m) => m.flowInsightsSteps(s),
   }),
   improve: lazyRule(() => import("@/lib/improve/model"), {
-    select: (ws) => ({ items: ws.improvements, boards: ws.retroBoards, stories: ws.stories }),
+    select: (ws) => ({
+      items: ws.improvements,
+      boards: ws.retroBoards,
+      stories: ws.stories,
+      impediments: ws.impediments,
+      kanbanBoards: ws.kanbanBoards,
+    }),
     steps: (s, m) => m.improveSteps(s, todayIso()),
   }),
   kickoff: lazyRule(() => import("@/lib/kickoff/next-step"), {

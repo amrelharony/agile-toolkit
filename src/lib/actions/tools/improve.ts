@@ -24,8 +24,9 @@
  * experiment can't run without what the team expects, a reading can't be
  * for a later day) are the page's and the CRUD's, and it stamps updatedAt
  * and doneAt as the page does. The MCP handler also reads the Root Cause
- * analyses, the retro boards and the stories, so a step sent to Retro
- * Actions or the backlog reads as done once it is done there. Nothing here
+ * analyses, the retro boards, the stories, the impediments and the Kanban
+ * boards, so a step sent to Retro Actions or the backlog reads as done once
+ * it is done there, or where Retro Actions sent it on to. Nothing here
  * reaches other people: every verb is the person's own data. Sending a step
  * or an obstacle to another tool is done on the page.
  */
@@ -41,7 +42,9 @@ import {
   IMPROVEMENT_STEP_STATUSES,
   ROOT_CAUSE_ANALYSIS_KIND,
   TOOL_TEXT_MAX,
+  type Impediment,
   type Improvement,
+  type KanbanBoard,
   type RetroBoard,
   type RootCauseAnalysis,
   type Story,
@@ -73,13 +76,17 @@ import {
 const ws = () => useWorkspaceStore.getState();
 const nowIso = () => new Date().toISOString();
 
-/** The retro boards and stories a sent step's done state is read from (as tool.retro_actions reads them). */
+/** The rows a sent step's done state is read from (as tool.retro_actions reads them). */
 const KIND_RETRO = "workspace:retroBoard";
 const KIND_STORY = "workspace:story";
+const KIND_IMPEDIMENT = "workspace:impediment";
+const KIND_KANBAN = "workspace:kanbanBoard";
 
 interface Context {
   boards: RetroBoard[];
   stories: Story[];
+  impediments: Impediment[];
+  kanbanBoards: KanbanBoard[];
   analyses: RootCauseAnalysis[];
 }
 
@@ -103,6 +110,8 @@ const browserStore: Store = {
   context: async () => ({
     boards: ws().retroBoards ?? [],
     stories: ws().stories ?? [],
+    impediments: ws().impediments ?? [],
+    kanbanBoards: ws().kanbanBoards ?? [],
     analyses: readAnalyses(ws().rootCauseAnalyses),
   }),
   latestDay: () => latestCheckInDay(todayIso(), false),
@@ -115,12 +124,14 @@ const serverStore = (userId: string): Store => ({
     await serverUpsertEntity<Improvement>(userId, IMPROVEMENT_KIND, item);
   },
   context: async () => {
-    const [boards, stories, analyses] = await Promise.all([
+    const [boards, stories, impediments, kanbanBoards, analyses] = await Promise.all([
       serverListEntities<RetroBoard>(userId, KIND_RETRO),
       serverListEntities<Story>(userId, KIND_STORY),
+      serverListEntities<Impediment>(userId, KIND_IMPEDIMENT),
+      serverListEntities<KanbanBoard>(userId, KIND_KANBAN),
       serverListEntities<RootCauseAnalysis>(userId, ROOT_CAUSE_ANALYSIS_KIND),
     ]);
-    return { boards, stories, analyses: readAnalyses(analyses) };
+    return { boards, stories, impediments, kanbanBoards, analyses: readAnalyses(analyses) };
   },
   latestDay: () => latestCheckInDay(todayIso(), true),
 });
@@ -139,7 +150,7 @@ async function save(store: Store, item: Improvement): Promise<boolean> {
 
 function summarize(rows: readonly Improvement[], context: Context) {
   const today = todayIso();
-  const done = stepDoneIn({ boards: context.boards, stories: context.stories });
+  const done = stepDoneIn(context);
   const ctx: VerdictContext = { today, done, analyses: context.analyses };
   const items = newestFirst(readImprovements(rows));
   // The example is listed (marked) but, as on the page, not counted.

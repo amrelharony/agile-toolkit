@@ -35,10 +35,18 @@ import {
   serverPatchWorkspaceBlob,
   serverUpsertEntity,
 } from "../server-store";
-import type { MaturityAssessment, MaturityLevel, RetroBoard } from "@/lib/stores/workspace-types";
+import type {
+  HandoffLink,
+  Impediment,
+  KanbanBoard,
+  MaturityAssessment,
+  MaturityLevel,
+  RetroBoard,
+  Story,
+} from "@/lib/stores/workspace-types";
 import { MATURITY_DIMENSIONS } from "@/lib/constants/maturity-model";
 import { todayLocalISO } from "@/lib/utils/formatters";
-import { actionCard, quickAddBoard, withAddedAction } from "@/lib/retro/actions";
+import { actionCard, quickAddBoard, targetDoneIn, withAddedAction } from "@/lib/retro/actions";
 import { retroColumnFor } from "@/lib/handoffs/targets/retro-board";
 import {
   MATURITY_ID,
@@ -79,6 +87,8 @@ interface MaturityStore {
   /** Write the team's level (undefined = unassessed). */
   setLevel(level: MaturityLevel | undefined): Promise<void>;
   retroBoards(): Promise<RetroBoard[]>;
+  /** Whether what an action was sent on to is finished, as Retro Actions reads it. */
+  targetDone(): Promise<(link: HandoffLink) => boolean>;
   putRetroBoard(board: RetroBoard): Promise<void>;
 }
 
@@ -87,6 +97,7 @@ const browserStore: MaturityStore = {
   putDoc: async (doc) => ws().upsertMaturityAssessment(doc),
   setLevel: async (level) => ws().setMaturityLevel(level),
   retroBoards: async () => ws().retroBoards ?? [],
+  targetDone: async () => targetDoneIn(ws()),
   putRetroBoard: async (board) => ws().upsertRetroBoard(board),
 };
 
@@ -100,6 +111,14 @@ function serverStore(userId: string): MaturityStore {
     // The scalar blob drops an undefined key, so "unassessed" is sent as null.
     setLevel: async (level) => serverPatchWorkspaceBlob(userId, { maturityLevel: level ?? null }),
     retroBoards: async () => serverListEntities<RetroBoard>(userId, KIND_RETRO),
+    targetDone: async () => {
+      const [impediments, kanbanBoards, stories] = await Promise.all([
+        serverListEntities<Impediment>(userId, "workspace:impediment"),
+        serverListEntities<KanbanBoard>(userId, "workspace:kanbanBoard"),
+        serverListEntities<Story>(userId, "workspace:story"),
+      ]);
+      return targetDoneIn({ impediments, kanbanBoards, stories });
+    },
     putRetroBoard: async (board) => {
       await serverUpsertEntity<RetroBoard>(userId, KIND_RETRO, board);
     },
@@ -114,13 +133,17 @@ async function commit(store: MaturityStore, doc: MaturityAssessment, levelToo: b
 
 /* ── list_state ─────────────────────────────────────────────────────── */
 
-function summarize(raw: MaturityAssessment | null, boards: readonly RetroBoard[]) {
+function summarize(
+  raw: MaturityAssessment | null,
+  boards: readonly RetroBoard[],
+  targetDone: (link: HandoffLink) => boolean
+) {
   const doc = normalizeMaturity(raw);
   const latest = latestAssessment(doc);
   const summary = latest ? summarizeEntry(latest) : null;
   const target = targetOf(doc);
   const roadmap = roadmapFor(latest, target).map((step) => {
-    const cards = roadmapCards(boards, step.key);
+    const cards = roadmapCards(boards, step.key, targetDone);
     return {
       ...step,
       // Kept for agents that read the old shape.
@@ -154,7 +177,12 @@ function summarize(raw: MaturityAssessment | null, boards: readonly RetroBoard[]
 }
 
 async function listState(store: MaturityStore) {
-  return summarize(await store.getDoc(), await store.retroBoards());
+  const [doc, boards, targetDone] = await Promise.all([
+    store.getDoc(),
+    store.retroBoards(),
+    store.targetDone(),
+  ]);
+  return summarize(doc, boards, targetDone);
 }
 
 registry.register({

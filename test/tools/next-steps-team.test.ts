@@ -1170,6 +1170,25 @@ describe("maturity", () => {
     ).toEqual(["maturity-weakest"]);
   });
 
+  it("doesn't follow up a step whose action was finished where it was sent on to", () => {
+    const action = sent("technical-excellence:3", false);
+    const sentOn = {
+      ...action,
+      sentTo: [{ route: "impediment" as const, targetId: "i1", at: "" }],
+    };
+    const blocker = (resolvedAt?: string) =>
+      [{ id: "i1", title: "No test data", resolvedAt }] as unknown as Workspace["impediments"];
+    const out = (resolvedAt?: string) =>
+      ids("maturity", {
+        maturityAssessments: doc([entry()]),
+        retroBoards: [board("retro:current", [sentOn])],
+        impediments: blocker(resolvedAt),
+      });
+    expect(out()).toEqual(["maturity-follow-up", "maturity-weakest"]);
+    // Resolved: Retro Actions shows the action as done.
+    expect(out("2026-11-10T09:00:00.000Z")).toEqual(["maturity-weakest"]);
+  });
+
   it("doesn't call a stronger dimension the weakest while a weaker one waits on a re-assessment", () => {
     // Technical Excellence at 1 was sent and its card is done; the team hasn't re-assessed.
     const scores = { ...entry().scores, "technical-excellence": 1 };

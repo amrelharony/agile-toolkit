@@ -239,7 +239,12 @@ export function ImproveClient() {
   );
   const boards = useWorkspaceStore((s) => s.retroBoards);
   const stories = useWorkspaceStore((s) => s.stories);
-  const done = useMemo(() => stepDoneIn({ boards, stories }), [boards, stories]);
+  const impediments = useWorkspaceStore((s) => s.impediments);
+  const kanbanBoards = useWorkspaceStore((s) => s.kanbanBoards);
+  const done = useMemo(
+    () => stepDoneIn({ boards, stories, impediments, kanbanBoards }),
+    [boards, stories, impediments, kanbanBoards]
+  );
   const { log } = useHistoryLogger(IMPROVE_TOOL);
   const announce = useAnnounce();
   const [selectedId, setSelectedId] = useState<string | null>(null);
