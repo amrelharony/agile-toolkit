@@ -71,7 +71,7 @@ import {
 import { refinementVerdict } from "@/app/(tools)/refinement/verdict";
 import { toMarkdown } from "@/app/(tools)/refinement/markdown";
 import { passRateAnalysis, trendSentence } from "@/app/(tools)/refinement/analysis";
-import { buildExample } from "@/app/(tools)/refinement/example";
+import { buildExample, buildExampleSession } from "@/app/(tools)/refinement/example";
 import { validateCriterion } from "@/app/(tools)/refinement/criteria-list";
 import { POKER_LOG_ID } from "@/lib/handoffs/targets/poker-queue";
 
@@ -1351,5 +1351,81 @@ describe("review fixes: the page", () => {
     fireEvent.change(title, { target: { value: "Fits in a Sprint" } });
     fireEvent.keyDown(title, { key: "Enter" });
     expect(useRefinementStore.getState().criteria[1].label).toBe("Fits in a Sprint");
+  });
+});
+
+describe("Refinement open in two tabs", () => {
+  const KEY = "agile-toolkit:refinement";
+  const disk = () => JSON.parse(localStorage.getItem(KEY)!).state;
+  /** The other tab saves the stored copy with `patch` over it. */
+  const otherTabSaves = (patch: Record<string, unknown>) => {
+    const now = JSON.parse(localStorage.getItem(KEY)!);
+    localStorage.setItem(KEY, JSON.stringify({ ...now, state: { ...now.state, ...patch } }));
+    fireEvent(window, new StorageEvent("storage", { key: KEY, storageArea: localStorage }));
+  };
+  const openForm = () => {
+    fireEvent.click(screen.getByRole("button", { name: "Check a story by name" }));
+    return screen.getByRole("button", { name: "Save check" }).closest("form")!;
+  };
+  const nameIn = (form: HTMLElement) => within(form).getByLabelText(/Story name or ID/);
+  const added: Criterion = { id: "c3", label: "Dependencies known" };
+
+  it("keeps the criteria and earlier checks saved in the other tab", () => {
+    renderPage();
+    otherTabSaves({ criteria: [...C, added], history: [save("h1", { storyName: "Theirs" })] });
+    expect(screen.getByText("Theirs")).toBeInTheDocument();
+
+    act(() => {
+      useRefinementStore.getState().addCheck({ storyName: "Mine", date: "", checked: ["c3"] });
+    });
+    expect(disk().criteria).toEqual([...C, added]);
+    expect(disk().history.map((h: StorySave) => h.storyName)).toEqual(["Mine", "Theirs"]);
+  });
+
+  it("follows a check being typed in the other tab, and doesn't write it back", () => {
+    renderPage();
+    const form = openForm();
+    const writes = vi.spyOn(Storage.prototype, "setItem");
+    otherTabSaves({ storyName: "PAY", currentChecks: { c1: true } });
+    otherTabSaves({ storyName: "PAY-7", currentChecks: { c1: true } });
+    expect(nameIn(form)).toHaveValue("PAY-7");
+    expect(within(form).getByRole("checkbox", { name: C[0].label })).toBeChecked();
+    // The two writes are the other tab's own.
+    expect(writes.mock.calls.filter(([k]) => k === KEY)).toHaveLength(2);
+    writes.mockRestore();
+
+    // Saved there, it's gone from here too.
+    otherTabSaves({ storyName: "", currentChecks: {}, history: [save("h1")] });
+    expect(nameIn(form)).toHaveValue("");
+  });
+
+  it("leaves a check being typed here alone when the other tab saves", () => {
+    renderPage();
+    const form = openForm();
+    fireEvent.change(nameIn(form), { target: { value: "Half typed" } });
+    fireEvent.click(within(form).getByRole("checkbox", { name: C[0].label }));
+
+    otherTabSaves({
+      storyName: "",
+      currentChecks: {},
+      history: [save("h1", { storyName: "Theirs" })],
+    });
+    expect(nameIn(form)).toHaveValue("Half typed");
+    expect(within(form).getByRole("checkbox", { name: C[0].label })).toBeChecked();
+    fireEvent.click(within(form).getByRole("button", { name: "Save check" }));
+    expect(disk().history.map((h: StorySave) => h.storyName)).toEqual(["Half typed", "Theirs"]);
+  });
+
+  it("ends the example here when the other tab clears it", () => {
+    const example = buildExample(C);
+    useRefinementStore.setState({
+      exampleStories: example,
+      exampleSession: buildExampleSession(example),
+    });
+    otherTabSaves({ exampleStories: [], exampleSession: null });
+    expect(useRefinementStore.getState()).toMatchObject({
+      exampleStories: [],
+      exampleSession: null,
+    });
   });
 });

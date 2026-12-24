@@ -396,7 +396,7 @@ function CheckByNameForm({
   });
   const { draft, reset } = form;
   const restored = useRef(false);
-  // The stored draft as this form last wrote it.
+  // The stored draft as this form last wrote or read it.
   const mirrored = useRef<string | null>(null);
 
   // Mirror before restoring: the first run (with the empty draft) is skipped,
@@ -408,6 +408,9 @@ function CheckByNameForm({
       storyDescription: draft.description,
       currentChecks: Object.fromEntries(draft.checked.map((id) => [id, true])),
     };
+    // Just read from the store: written back, it would undo what another tab
+    // has typed since, and count as typed here.
+    if (draftKey(next) === mirrored.current) return;
     mirrored.current = draftKey(next);
     setDraft(next);
   }, [draft, setDraft]);
@@ -418,6 +421,7 @@ function CheckByNameForm({
     const s = useRefinementStore.getState();
     const checked = tickedIds(s.currentChecks);
     if (s.storyName.trim() || s.storyDescription.trim() || checked.length > 0) {
+      mirrored.current = draftKey(s);
       reset({ storyName: s.storyName, description: s.storyDescription, date: today, checked });
       onOpen();
     }

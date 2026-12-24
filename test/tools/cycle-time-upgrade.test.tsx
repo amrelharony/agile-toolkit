@@ -504,6 +504,28 @@ describe("typed items", () => {
     expect(editDateError({ startDate: "", endDate: "" }, "startDate", day(3), TODAY)).toBeNull();
   });
 
+  it("keeps a refused date and its message when another tab saves an item", () => {
+    const a = { id: "a", name: "A", startDate: day(4), endDate: day(2) };
+    useCycleTimeStore.setState({ items: [a] });
+    renderPage();
+    const start = screen.getAllByLabelText("Start of A")[0];
+    fireEvent.change(start, { target: { value: day(1) } });
+    fireEvent.blur(start);
+    const key = "agile-toolkit:cycle-time";
+    const saved = JSON.parse(localStorage.getItem(key)!);
+    const b = { id: "b", name: "Added there", startDate: day(6), endDate: day(5) };
+    localStorage.setItem(
+      key,
+      JSON.stringify({ ...saved, state: { ...saved.state, items: [a, b] } })
+    );
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key, storageArea: localStorage }));
+    });
+    expect(screen.getAllByLabelText("Start of Added there").length).toBeGreaterThan(0);
+    expect(start).toHaveValue(day(1));
+    expect(start).toHaveAttribute("aria-invalid", "true");
+  });
+
   it("moves focus to the next typed item after a delete, then to the form", async () => {
     useCycleTimeStore.setState({
       items: [

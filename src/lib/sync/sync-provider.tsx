@@ -24,7 +24,7 @@ import { resetCloudPersistedRegistry } from "./use-cloud-persisted";
  *
  * BUG-S6: when the signed-in user changes (sign out, then a different
  * user signs in on the same browser), we MUST clear the per-key
- * adapter registry (snapshots + subscribers + adapterDirty + registered)
+ * adapter registry (snapshots + adapterDirty + registered)
  * so the new user doesn't inherit the previous user's local cache.
  * Otherwise their first edit would upload the previous user's workspace
  * to the new user's Supabase row.

@@ -49,7 +49,12 @@ export function installEventBridge(): () => void {
     }
   };
   const unsubHistory = useHistoryStore.subscribe((s, prev) => {
-    if (s.events !== prev.events) syncRetroFormats();
+    if (s.events === prev.events) return;
+    // A log read back from storage is another tab's, and that tab counted it.
+    // This tab's profile may still be the older one (it hears of each key in
+    // turn), and counting here would save it over the newer.
+    if (!useHistoryStore.persist.hasHydrated()) return;
+    syncRetroFormats();
   });
   syncRetroFormats();
 

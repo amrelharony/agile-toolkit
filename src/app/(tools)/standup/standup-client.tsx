@@ -185,7 +185,9 @@ export function StandupClient({ mode = "live" }: { mode?: StandupMode }) {
 
   /* -- Who's in today ------------------------------------------------------ */
 
-  const [awayState, setAwayState] = usePersistedLocal<AwayDay>(AWAY_KEY, NO_ONE_AWAY);
+  const [awayState, setAwayState] = usePersistedLocal<AwayDay>(AWAY_KEY, NO_ONE_AWAY, {
+    followTabs: true,
+  });
   const away = useMemo(() => awayOn(awayState, today), [awayState, today]);
   const expected = useMemo(
     () => rosterNames.filter((n) => !away.some((a) => personKey(a) === personKey(n))),
@@ -194,7 +196,9 @@ export function StandupClient({ mode = "live" }: { mode?: StandupMode }) {
   const notYet = useMemo(() => notPostedYet(entries, expected, today), [entries, expected, today]);
   // Shuffled for the day (seeded by the date, so a reload or another screen
   // shows the same order), or the roster's order.
-  const [shuffleState, setShuffleState] = usePersistedLocal<ShuffleDay>(SHUFFLE_KEY, NOT_SHUFFLED);
+  const [shuffleState, setShuffleState] = usePersistedLocal<ShuffleDay>(SHUFFLE_KEY, NOT_SHUFFLED, {
+    followTabs: true,
+  });
   const shuffled = shuffledOn(shuffleState, today);
   const order = useMemo(() => {
     const base = speakingOrder(rosterNames, entries, today, away);

@@ -1,4 +1,5 @@
 "use client";
+import { otherTabsFollower } from "./follow-other-tabs";
 import { safeJSONStorage } from "./safe-storage";
 
 import { create } from "zustand";
@@ -51,6 +52,10 @@ interface NotificationPrefsActions {
 
 export type NotificationPrefsState = NotificationPrefs & NotificationPrefsActions;
 
+// A choice made in another tab is made here too, or this tab's next change
+// would put its older ones back.
+const otherTabs = otherTabsFollower("agile-toolkit:notification-prefs");
+
 export const useNotificationPrefsStore = create<NotificationPrefsState>()(
   persist(
     (set) => ({
@@ -95,7 +100,7 @@ export const useNotificationPrefsStore = create<NotificationPrefsState>()(
     }),
     {
       name: "agile-toolkit:notification-prefs",
-      storage: safeJSONStorage("notification-prefs"),
+      storage: safeJSONStorage("notification-prefs", otherTabs),
       skipHydration: true,
       version: NOTIFICATION_PREFS_VERSION,
       // Runs for any other stored version, older or newer. Idempotent, keeps
@@ -114,6 +119,8 @@ export const useNotificationPrefsStore = create<NotificationPrefsState>()(
     }
   )
 );
+
+otherTabs.follow(useNotificationPrefsStore);
 
 /** The preference fields only (no actions), e.g. for `getQuietState`. */
 export function getNotificationPrefsSnapshot(): NotificationPrefs {

@@ -810,6 +810,27 @@ describe("live mode: not in today's standup", () => {
     expect(screen.queryByRole("list", { name: "Not in today's standup" })).toBeNull();
   });
 
+  it("keeps who another tab marked out when someone is marked here", async () => {
+    useWorkspaceStore.setState({
+      teamMembers: ["Alice", "Bo", "Cy"].map((name, i) => ({ id: `m${i + 1}`, name })),
+    });
+    renderStandup();
+    localStorage.setItem(AWAY_KEY, JSON.stringify({ date: TODAY, names: ["Bo"] }));
+    fireEvent(
+      window,
+      new StorageEvent("storage", { key: AWAY_KEY, storageArea: window.localStorage })
+    );
+    expect(within(speakingOrderList()).queryByText("Bo")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Not in today's standup: Cy" }));
+    await waitFor(() =>
+      expect(JSON.parse(localStorage.getItem(AWAY_KEY) ?? "null")).toEqual({
+        date: TODAY,
+        names: ["Bo", "Cy"],
+      })
+    );
+  });
+
   it("adds someone to the team only on an explicit click", () => {
     renderStandup();
     fireEvent.change(memberInput(), { target: { value: "Zed" } });

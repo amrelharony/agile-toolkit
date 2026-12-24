@@ -1,4 +1,5 @@
 "use client";
+import { otherTabsFollower } from "./follow-other-tabs";
 import { safeJSONStorage } from "./safe-storage";
 
 import { create } from "zustand";
@@ -33,6 +34,10 @@ const DEFAULTS = {
   respectReducedMotion: true,
 };
 
+// A choice made in another tab is made here too, or this tab's next change
+// would put its older ones back.
+const otherTabs = otherTabsFollower("agile-toolkit:emotion");
+
 export const useEmotionStore = create<EmotionState>()(
   persist(
     (set) => ({
@@ -46,8 +51,10 @@ export const useEmotionStore = create<EmotionState>()(
     }),
     {
       name: "agile-toolkit:emotion",
-      storage: safeJSONStorage("emotion"),
+      storage: safeJSONStorage("emotion", otherTabs),
       skipHydration: true,
     }
   )
 );
+
+otherTabs.follow(useEmotionStore);

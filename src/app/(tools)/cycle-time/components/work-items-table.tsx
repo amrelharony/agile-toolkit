@@ -52,10 +52,13 @@ function DateCell({
   const id = useId();
   const [draft, setDraft] = useState(item[field]);
   const [error, setError] = useState<string | null>(null);
+  // By the dates, not the item: another tab's save makes every item anew, and
+  // a date refused here, with its message, would go for a change elsewhere.
+  const saved = item[field];
   useEffect(() => {
-    setDraft(item[field]);
+    setDraft(saved);
     setError(null);
-  }, [item, field]);
+  }, [saved, item.startDate, item.endDate]);
   const commit = () => {
     if (draft === item[field]) {
       setError(null);

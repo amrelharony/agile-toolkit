@@ -5,7 +5,12 @@ vi.mock("file-saver", () => ({ saveAs: vi.fn() }));
 
 import { saveAs } from "file-saver";
 import { StorageHealthBanner } from "@/components/data/storage-health-banner";
-import { reportStorageWriteFailure, useStorageHealth } from "@/lib/stores/storage-health";
+import {
+  reportStorageWriteFailure,
+  reportStorageWriteSuccess,
+  unsavedStorageValues,
+  useStorageHealth,
+} from "@/lib/stores/storage-health";
 import { safeJSONStorage } from "@/lib/stores/safe-storage";
 
 beforeEach(() => {
@@ -35,6 +40,51 @@ describe("storage health", () => {
     expect(saveAs).toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Dismiss storage warning" }));
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("once there is room again", () => {
+  const KEYS = ["agile-toolkit:retro", "agile-toolkit:team-mixer", "agile-toolkit:odd"];
+  // Every test starts with nothing left unsaved by the ones before.
+  beforeEach(() =>
+    [...KEYS, ...Array.from(unsavedStorageValues().keys())].forEach((k) =>
+      reportStorageWriteSuccess(k)
+    )
+  );
+
+  it("takes the warning down when everything that failed has been saved, not before", () => {
+    reportStorageWriteFailure(KEYS[0], "{}");
+    reportStorageWriteFailure(KEYS[1], "{}");
+    render(<StorageHealthBanner />);
+    expect(screen.getByRole("alert")).toHaveTextContent("stopped saving");
+
+    act(() => reportStorageWriteSuccess(KEYS[0]));
+    expect(screen.getByRole("alert")).toHaveTextContent("stopped saving");
+    // Another tool's save says nothing about the one still unsaved.
+    act(() => reportStorageWriteSuccess("agile-toolkit:something-else"));
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+
+    act(() => reportStorageWriteSuccess(KEYS[1]));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(useStorageHealth.getState().writeFailed).toBe(false);
+  });
+
+  it("warns again at the next failure, though the last warning was dismissed", () => {
+    reportStorageWriteFailure(KEYS[0], "{}");
+    render(<StorageHealthBanner />);
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss storage warning" }));
+    act(() => reportStorageWriteSuccess(KEYS[0]));
+    expect(screen.queryByRole("alert")).toBeNull();
+    act(() => reportStorageWriteFailure(KEYS[0], "{}"));
+    expect(screen.getByRole("alert")).toHaveTextContent("stopped saving");
+  });
+
+  it("stays up for a value that couldn't be turned into text until its key is saved", () => {
+    reportStorageWriteFailure(KEYS[2], undefined);
+    reportStorageWriteSuccess(KEYS[0]);
+    expect(useStorageHealth.getState().writeFailed).toBe(true);
+    reportStorageWriteSuccess(KEYS[2]);
+    expect(useStorageHealth.getState().writeFailed).toBe(false);
   });
 });
 
