@@ -38,9 +38,11 @@ function emptied(o: WhiteboardObject): WhiteboardObject {
   delete out.createdByName;
   switch (out.type) {
     case "image":
-    case "embed":
       out.src = "";
       delete out.alt;
+      break;
+    case "embed":
+      out.src = "";
       break;
     case "freehand":
       out.points = [];
