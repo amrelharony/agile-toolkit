@@ -13,6 +13,7 @@ import {
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import type { Sprint } from "@/lib/stores/workspace-types";
+import { lastDayProblem } from "@/lib/sprints/cadence";
 import { endDateFor, statusFromDates, todayIso } from "@/lib/sprints/series";
 import { createSprint } from "@/lib/sprints/store";
 import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
@@ -86,11 +87,11 @@ export function NewSprintDialog({
     if (!trimmed) next.name = "Give the sprint a name.";
     if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) next.start = "Pick the first day of the sprint.";
     if (!/^\d{4}-\d{2}-\d{2}$/.test(end)) next.end = "Pick the last day of the sprint.";
-    else if (!next.start && end <= start) next.end = "The last day comes after the first.";
+    else if (!next.start) next.end = lastDayProblem(start, end) ?? undefined;
     const planned = points.trim() === "" ? 0 : Number(points);
     if (!Number.isFinite(planned) || planned < 0) next.points = "Enter 0 or more points.";
     setErrors(next);
-    if (Object.keys(next).length > 0) return;
+    if (Object.values(next).some(Boolean)) return;
 
     const status = statusFromDates({ startDate: start, endDate: end });
     const sprint = createSprint({

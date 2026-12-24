@@ -31,7 +31,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useDraftDay, useToday } from "@/hooks/use-today";
 import { usePredictedDefault } from "@/lib/predictions/use-predicted-default";
-import { cadenceCalendar, MAX_SPRINT_LENGTH_DAYS } from "@/lib/sprints/cadence";
+import { cadenceCalendar, lastDayProblem, MAX_SPRINT_LENGTH_DAYS } from "@/lib/sprints/cadence";
 import type { WorkingCalendar } from "@/lib/sprints/calendar";
 import { useSprintMigrationStatus } from "@/lib/sprints/migration-status";
 import {
@@ -371,7 +371,7 @@ function SetSprintDates({
     const last = validateStartDate(end);
     if (!first.ok) next.start = "Pick the first day of the sprint.";
     if (!last.ok) next.end = "Pick the last day of the sprint.";
-    else if (!next.start && end <= start) next.end = "The last day comes after the first.";
+    else if (!next.start) next.end = lastDayProblem(start, end) ?? undefined;
     setErrors(next);
     if (next.start || next.end) return;
     const saved = setSprintDates(sprint.id, start, end);

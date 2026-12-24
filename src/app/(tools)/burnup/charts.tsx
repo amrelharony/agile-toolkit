@@ -15,7 +15,7 @@ import {
   YAxis,
 } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
-import { scopeMarkers, type OffDaySpan, type ScopeMove } from "../burndown/charts";
+import { dayAxisInterval, scopeMarkers, type OffDaySpan, type ScopeMove } from "../burndown/charts";
 
 const { colors } = chartTheme;
 
@@ -105,6 +105,7 @@ export function BurnupChart({
       ))}
       <XAxis
         dataKey="day"
+        interval={dayAxisInterval(data.length)}
         tickFormatter={(v: number) => `D${v}`}
         tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
         axisLine={{ stroke: chartTheme.gridColor }}
