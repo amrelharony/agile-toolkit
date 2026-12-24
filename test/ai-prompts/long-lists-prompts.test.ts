@@ -69,7 +69,7 @@ describe("prompts over a list too long to send", () => {
         id: `f${i}`,
         name: `Row ${i}.`,
         status: "on",
-        purpose: "release",
+        purpose: "rollout",
         createdAt: START,
         // Added in the order they were planned; the last added is the most overdue.
         removeBy: day(100 - i),

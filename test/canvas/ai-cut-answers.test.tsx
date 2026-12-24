@@ -30,7 +30,7 @@ beforeAll(async () => {
 const cluster = {
   id: 0,
   objectIds: ["s1"],
-  bbox: { x: 0, y: 0, width: 10, height: 10 },
+  bbox: { x: 0, y: 0, w: 10, h: 10 },
   centerX: 5,
   centerY: 5,
 };
