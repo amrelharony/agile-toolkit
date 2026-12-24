@@ -1029,6 +1029,25 @@ describe("the host's connection drops and comes back in Vote", () => {
     }
   );
 
+  it("nobody casts a vote more than they have while the host's count is on its way", async () => {
+    const { pat, ana } = await voting();
+    ana.vote("Ana 1");
+    await pass(20);
+    ana.vote("Ana 1");
+    // The count that comes now has the second vote, and not yet the third.
+    await pass(100);
+    act(() => expect(ana.room.vote(ana.idOf("Ben 1"))).toBe(false));
+    await pass(4_000);
+    expect(pat.votes).toEqual({ "Ana 1": 2, "Ben 1": 0, "Pat 1": 2 });
+    expect(ana.room.myVotes).toEqual({ [ana.idOf("Pat 1")]: 1, [ana.idOf("Ana 1")]: 2 });
+    expect(ana.room.votesLeft).toBe(0);
+    // One taken back can be cast again.
+    act(() => expect(ana.room.unvote(ana.idOf("Pat 1"))).toBe(true));
+    act(() => expect(ana.room.vote(ana.idOf("Ben 1"))).toBe(true));
+    await pass(4_000);
+    expect(pat.votes).toEqual({ "Ana 1": 2, "Ben 1": 1, "Pat 1": 1 });
+  });
+
   it("a vote cast while one's own connection is down reaches the stand-in", async () => {
     const { pat, ana, ben } = await voting();
     pat.drop();

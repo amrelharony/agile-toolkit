@@ -2293,12 +2293,19 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
       if (!v || !v.board.cards.some((c) => c.id === cardId)) return false;
       const used = (v.votesUsed[selfId] ?? 0) + pendingVotes;
       if (used >= v.votesPerPerson) return false;
+      // Cast a moment ago: a count that came since may not have them yet.
+      const there = new Set(v.board.cards.map((c) => c.id));
+      const cast = myVotesRef.current.filter((mv) => there.has(mv.cardId)).length;
+      const mine = cast + earlierVotes(there).length;
+      if (mine >= v.votesPerPerson && Date.now() - lastIntentAtRef.current < SETTLE_MS) {
+        return false;
+      }
       send(intent);
       setMyVotes([...myVotesRef.current, held]);
       setPendingVotes((n) => n + 1);
       return true;
     },
-    [applyOwn, pendingVotes, role, seatedView, selfId, send, setMyVotes]
+    [applyOwn, earlierVotes, pendingVotes, role, seatedView, selfId, send, setMyVotes]
   );
 
   const unvote = useCallback(
