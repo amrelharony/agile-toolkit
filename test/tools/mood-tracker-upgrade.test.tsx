@@ -52,10 +52,13 @@ vi.mock("@/components/layout/tool-page-wrapper", () => ({
   ToolPageWrapper: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
 vi.mock("@/components/shared/ai-prompt-generator", () => ({ AiPromptGenerator: () => null }));
+type Csv = { headers: string[]; rows: (string | number)[][] };
+const exported = vi.hoisted(() => ({ csv: undefined as unknown }));
 vi.mock("@/components/shared/export-button", () => ({
-  ExportButton: ({ markdown }: { markdown?: string }) => (
-    <pre data-testid="export-markdown">{markdown}</pre>
-  ),
+  ExportButton: ({ markdown, csvData }: { markdown?: string; csvData?: unknown }) => {
+    exported.csv = csvData;
+    return <pre data-testid="export-markdown">{markdown}</pre>;
+  },
 }));
 vi.mock("@/lib/sonification/emit", () => ({ emit: () => {} }));
 vi.mock("@/app/(tools)/mood-tracker/charts", () => ({ DailyMoodChart: () => null }));
@@ -437,6 +440,38 @@ describe("the page", () => {
     expect(average()).toHaveTextContent("3.3");
     undo("Saved the round");
     expect(useWorkspaceStore.getState().moodPulses).toEqual([]);
+  });
+
+  it("the CSV by name holds the anonymous pulses the page counts, one row per answer", () => {
+    // Older than the 14 days on the page: the CSV keeps the whole history.
+    const pulses = [
+      pulse("p1", "2026-10-24", { 2: 1, 4: 2 }),
+      pulse("p0", "2026-08-03", { 1: 1, 5: 2 }),
+    ];
+    useWorkspaceStore.setState({ moodPulses: pulses });
+    renderPage();
+    const csv = () => exported.csv as Csv;
+    const anonymous = [
+      ["2026-08-03", "Anonymous", 1, ""],
+      ["2026-08-03", "Anonymous", 5, ""],
+      ["2026-08-03", "Anonymous", 5, ""],
+      ["2026-10-24", "Anonymous", 2, ""],
+      ["2026-10-24", "Anonymous", 4, ""],
+      ["2026-10-24", "Anonymous", 4, ""],
+    ];
+    expect(csv()).toEqual({ headers: ["Date", "Member", "Score", "Note"], rows: anonymous });
+
+    act(() =>
+      useWorkspaceStore.setState({
+        teamMembers: [{ id: "m1", name: "Ana" }],
+        moodEntries: [entry("e1", "m1", "2026-09-10", 3, { note: "Tired" })],
+      })
+    );
+    expect(csv().rows).toEqual([
+      ...anonymous.slice(0, 3),
+      ["2026-09-10", "Ana", 3, "Tired"],
+      ...anonymous.slice(3),
+    ]);
   });
 
   it("raises a low-mood streak at the retro without naming anyone, once, with Undo", () => {
