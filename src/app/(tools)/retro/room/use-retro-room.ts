@@ -326,32 +326,29 @@ function countedOf(
   held: readonly HeldVote[],
   undoing: readonly HeldVote[],
   counted: number,
-  budget: number
+  budget: number,
+  cards: readonly Pick<RetroCard, "id" | "votes">[]
 ): { known: HeldVote[]; unheard: HeldVote[] } {
   if (counted >= budget && undoing.length === 0) return { known: [...held], unheard: [] };
   const all = [...held, ...undoing].sort((a, b) => a.at - b.at);
+  // A card with no vote left on it for one of them: not that one, then.
+  const left = new Map(cards.map((c) => [c.id, voteCount(c.votes)]));
+  const known: HeldVote[] = [];
+  for (const v of all) {
+    const n = left.get(v.cardId) ?? 0;
+    if (known.length >= counted || n === 0) continue;
+    left.set(v.cardId, n - 1);
+    known.push(v);
+  }
+  // Counted all the same: a take-back from before, then, that crossed with this count.
+  for (const v of undoing) {
+    if (known.length < counted && !known.includes(v)) known.push(v);
+  }
   return {
-    known: all.slice(0, counted),
-    unheard: all.slice(counted).filter((v) => !undoing.includes(v)),
+    known,
+    unheard: all.filter((v) => !known.includes(v) && !undoing.includes(v)),
   };
 }
-
-/** Votes a host may lack, still to be asked about, newest first: of the ones cast until `until`. */
-interface Recast {
-  ask: HeldVote[];
-  until: number;
-}
-
-const NO_RECAST: Recast = { ask: [], until: 0 };
-
-/** All of `held` that a host may count: one over the budget is the last cast. */
-const recastOf = (held: readonly HeldVote[], budget: number): Recast => ({
-  ask: [...held]
-    .sort((a, b) => a.at - b.at)
-    .slice(0, budget)
-    .reverse(),
-  until: Date.now(),
-});
 
 /** The ids of every card a snapshot stands for: a hidden one lists them. */
 function idsIn(snap: RoomSnapshot): Set<string> {
@@ -705,7 +702,8 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
   const snapsRef = useRef(0);
   /** Participant: votes it took back that this stand-in still counts: it can't have heard whose they were. */
   const lingeringRef = useRef<HeldVote[]>([]);
-  const recastRef = useRef<Recast>(NO_RECAST);
+  /** Participant: the votes it asked a host who is back about, by key, while that one's count lacks any. */
+  const recastRef = useRef<ReadonlySet<string> | null>(null);
   const unsharedRef = useRef<HeldCard[]>([]);
   const deletingRef = useRef<HeldCard[]>([]);
   /** `addCard`, for the reconcile that re-adds a card undone before its delete settled. */
@@ -1072,7 +1070,8 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
             [...earlierVotes(ids), ...myVotesRef.current.filter((mv) => ids.has(mv.cardId))],
             undoing,
             v.votesUsed[selfId] ?? 0,
-            v.votesPerPerson
+            v.votesPerPerson,
+            v.board.cards
           );
           const cast = [...myVotesRef.current, ...undoing];
           for (const mv of known) if (cast.includes(mv)) add(selfId, mv.cardId, lockOf(mv.key));
@@ -1291,20 +1290,27 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
   const recast = useCallback(
     (snap: RoomSnapshot) => {
       const there = idsIn(snap);
-      const { until } = recastRef.current;
-      const votes = myVotesRef.current.filter((v) => there.has(v.cardId) && v.at <= until);
+      const asked = recastRef.current ?? new Set<string>();
+      const votes = myVotesRef.current.filter((v) => there.has(v.cardId));
       const mine = votes.length + earlierVotes(there).length + lingering(there).length;
       const used = Object.entries(snap.votesUsed).find(([id]) => id === selfId)?.[1] ?? 0;
       const missing = Math.min(mine, snap.votesPerPerson) - used;
-      const ask = recastRef.current.ask.filter((v) => votes.some((mv) => mv.key === v.key));
       if (snap.phase !== "vote" || missing <= 0) {
         // A take-back still on its way makes room for one.
         const waits = snap.phase === "vote" && undoingRef.current.length > 0;
-        if (!waits) recastRef.current = NO_RECAST;
+        if (!waits) recastRef.current = null;
         return;
       }
-      recastRef.current = { ask: ask.slice(missing), until };
-      for (const v of ask.slice(0, missing)) sendRef.current?.(voteIntent(v));
+      // One over the budget is the last cast: the host won't count it.
+      const ask = [...votes]
+        .sort((a, b) => a.at - b.at)
+        .slice(0, snap.votesPerPerson)
+        .filter((v) => !asked.has(v.key))
+        .slice(-missing)
+        .reverse();
+      recastRef.current =
+        ask.length > 0 ? new Set([...Array.from(asked), ...ask.map((v) => v.key)]) : null;
+      for (const v of ask) sendRef.current?.(voteIntent(v));
       if (ask.length > 0) setPendingVotes(missing);
     },
     [earlierVotes, lingering, selfId]
@@ -1317,17 +1323,17 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
   const castAgain = useCallback(
     (snap: RoomSnapshot, held: readonly HeldVote[], undone: readonly HeldVote[]) => {
       lingeringRef.current = [];
-      recastRef.current = NO_RECAST;
+      recastRef.current = null;
       if (snap.phase !== "vote") return [];
       const mine = Object.entries(snap.votesUsed).find(([id]) => id === selfId)?.[1] ?? 0;
       if (snap.hostId !== founderRef.current || snap.founder) {
-        const { known, unheard } = countedOf(held, undone, mine, snap.votesPerPerson);
+        const { known, unheard } = countedOf(held, undone, mine, snap.votesPerPerson, snap.cards);
         lingeringRef.current = undone.filter((v) => known.includes(v));
         for (const v of unheard) sendRef.current?.(voteIntent(v));
         setPendingVotes(unheard.length);
         return unheard;
       }
-      recastRef.current = recastOf(held, snap.votesPerPerson);
+      recastRef.current = new Set();
       if (undone.length === 0) {
         recast(snap);
         return [...held];
@@ -1377,7 +1383,7 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
       const used = Object.entries(snap.votesUsed).find(([id]) => id === selfId)?.[1] ?? 0;
       const undone = undoingRef.current.filter((v) => there.has(v.cardId));
       const votes = myVotesRef.current.filter((v) => there.has(v.cardId));
-      recastRef.current = recastOf(votes, snap.votesPerPerson);
+      recastRef.current = new Set();
       if (undone.length === 0) {
         recast(snap);
         return;
@@ -1502,7 +1508,8 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
             ),
             takenBackSince(there),
             Object.entries(prev.votesUsed).find(([id]) => id === selfId)?.[1] ?? 0,
-            prev.votesPerPerson
+            prev.votesPerPerson,
+            prev.board.cards
           );
           lastWordRef.current = new Set(known.map((v) => lockOf(v.key)));
         }
@@ -1539,7 +1546,7 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
         if (prev && snap.seq <= prev.seq) mayHaveMissedRef.current = true;
         if (mayHaveMissedRef.current) {
           askAgain(snap, prev?.ids ?? new Set(prev?.board.cards.map((c) => c.id)));
-        } else if (recastRef.current.ask.length > 0) recast(snap);
+        } else if (recastRef.current) recast(snap);
         reconcile(snap, before, ownDeletes);
       }
       if (prev?.hostId !== snap.hostId) mayHaveMissedRef.current = false;
@@ -2121,7 +2128,13 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
       const cast = [...(lost ? [] : earlierVotes(onBoard)), ...votes];
       // Its own take-backs still on their way: this board counts those votes.
       const undoing = lost ? [] : takenBackSince(onBoard);
-      const { known, unheard: late } = countedOf(cast, undoing, counts, v.votesPerPerson);
+      const { known, unheard: late } = countedOf(
+        cast,
+        undoing,
+        counts,
+        v.votesPerPerson,
+        v.board.cards
+      );
       const undone = undoing.filter((mv) => known.includes(mv));
       if (!lost) {
         for (const mv of [...votes, ...undone]) {

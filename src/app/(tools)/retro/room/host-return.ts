@@ -355,7 +355,10 @@ export function planReturn(
           v.cardId,
           there.filter((l) => l !== v.lock)
         );
-        if (settled.has(`card:${v.cardId}`)) late.push({ vote: v, n: -1 });
+        // The other one may have come after: then it isn't in that count.
+        const over = (own(ledger.votesUsed, v.by) ?? 0) - (own(state.votesUsed, v.by) ?? 0);
+        const off = late.filter((l) => l.n < 0).length;
+        if (settled.has(`card:${v.cardId}`) && off < over) late.push({ vote: v, n: -1 });
       } else {
         // This host heard it, and took the vote off already.
         count(`card:${v.cardId}`, -1);

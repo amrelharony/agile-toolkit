@@ -1170,6 +1170,69 @@ describe("the host's connection drops and comes back in Vote", () => {
     expect(cam.room.votesLeft).toBe(2);
   });
 
+  it("a vote cast while the host was away counts, whatever is moved as she comes back", async () => {
+    const { pat, ana } = await voting();
+    const takeBack = (t: string) => act(() => expect(ana.room.unvote(ana.idOf(t))).toBe(true));
+    ana.vote("Ana 1");
+    await pass(3_000);
+    // Her screen is still catching up with a vote taken back when the host goes.
+    takeBack("Ana 1");
+    await pass(1_000);
+    ana.vote("Ana 1");
+    await pass(1_000);
+    pat.drop();
+    await pass(1_000);
+    ana.vote("Ben 1");
+    await pass(4_000);
+    pat.comeBack();
+    await pass(3_100);
+    takeBack("Ana 1");
+    await pass(100);
+    ana.vote("Ana 1");
+    await pass(8_000);
+    for (const p of [pat, ana]) {
+      expect(p.votes).toEqual({ "Ana 1": 1, "Ben 1": 1, "Pat 1": 2 });
+    }
+    expect(ana.room.votesLeft).toBe(0);
+  });
+
+  it("votes moved over and over as the host comes and goes are each where they were put", async () => {
+    const { pat, ana } = await voting();
+    act(() => expect(ana.room.unvote(ana.idOf("Pat 1"))).toBe(true));
+    for (const t of ["Ben 1", "Ana 1", "Ben 1"]) {
+      await pass(1_000);
+      ana.vote(t);
+    }
+    await pass(3_000);
+    const takeBack = (t: string) => act(() => expect(ana.room.unvote(ana.idOf(t))).toBe(true));
+    pat.drop();
+    await pass(40);
+    takeBack("Ben 1");
+    ana.vote("Ana 1");
+    await pass(3_000);
+    takeBack("Ana 1");
+    await pass(1_200);
+    pat.comeBack();
+    await pass(40);
+    takeBack("Ben 1");
+    await pass(20);
+    ana.vote("Ana 1");
+    // She says what she has, and is gone before she can answer what comes back.
+    await pass(3_000);
+    ana.vote("Ana 1");
+    await pass(20);
+    pat.drop();
+    await pass(14_000);
+    expect(ana.room.isHost).toBe(true);
+    expect(ana.votes).toEqual({ "Ana 1": 3, "Ben 1": 0, "Pat 1": 1 });
+    pat.comeBack();
+    await pass(8_000);
+    for (const p of [pat, ana]) {
+      expect(p.votes).toEqual({ "Ana 1": 3, "Ben 1": 0, "Pat 1": 1 });
+    }
+    expect(ana.room.votesLeft).toBe(0);
+  });
+
   it("everyone's votes count once under a host whose page was loaded again", async () => {
     const { pat, ana, ben } = await voting();
     pat.unmount();
