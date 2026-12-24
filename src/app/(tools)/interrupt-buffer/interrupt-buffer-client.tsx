@@ -39,6 +39,7 @@ import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/exampl
 import { SprintPicker } from "@/components/sprints/sprint-picker";
 import { SourceLink } from "@/components/handoff/source-link";
 import { IconButton } from "@/components/ui/icon-button";
+import { useToday } from "@/hooks/use-today";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
   InterruptItem,
@@ -50,7 +51,6 @@ import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { bufferPace, bufferRecord } from "@/lib/sprints/buffer-use";
 import { cadenceCalendar } from "@/lib/sprints/cadence";
-import { todayIso } from "@/lib/sprints/series";
 import { updateSprint } from "@/lib/sprints/store";
 import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
@@ -296,9 +296,10 @@ export function BufferBoard({
   const history = useMemo(() => bufferHistory(sprints, items), [sprints, items]);
   const record = useMemo(() => bufferRecord(sprints, items), [sprints, items]);
   const [cadence] = useCeremonyCadence();
+  const today = useToday();
   const pace = useMemo(
-    () => bufferPace(sprint, status, todayIso(), cadenceCalendar(cadence)),
-    [sprint, status, cadence]
+    () => bufferPace(sprint, status, today, cadenceCalendar(cadence)),
+    [sprint, status, today, cadence]
   );
   const [editing, setEditing] = useState<string | null>(null);
   const [announce, setAnnounce] = useState("");

@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useDraftDay } from "@/hooks/use-today";
 import { cheer } from "@/lib/celebrate/cheer";
 import { TRAINING_PLANNER_ACTIONS } from "@/lib/history/event-actions";
 import { TOOL_LIST_MAX, type TrainingDelivery } from "@/lib/stores/workspace-types";
@@ -271,6 +272,7 @@ export function Sessions({
         <DeliveryForm
           handle={handle}
           initial={draftOf(null, today)}
+          adding
           today={today}
           submitLabel="Log the session"
           onSave={save}
@@ -307,6 +309,7 @@ export function Sessions({
 function DeliveryForm({
   handle,
   initial,
+  adding = false,
   today,
   submitLabel,
   onSave,
@@ -314,6 +317,8 @@ function DeliveryForm({
 }: {
   handle: PlanHandle;
   initial: DeliveryDraft;
+  /** A new session: its day starts on today. */
+  adding?: boolean;
   today: string;
   submitLabel: string;
   onSave: (values: DeliveryValues) => void;
@@ -326,6 +331,7 @@ function DeliveryForm({
     resetOnSave: false,
   });
   const { draft, update, errors } = form;
+  useDraftDay(form, adding ? "date" : null, today);
   const { plan } = handle;
   return (
     <ItemForm

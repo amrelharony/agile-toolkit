@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { PersonPicker } from "@/components/team/person-picker";
+import { useDraftDay } from "@/hooks/use-today";
 import type { Validation } from "@/lib/utils/form";
 import type { AdkarInitiative } from "@/lib/stores/workspace-types";
 import {
@@ -106,6 +107,7 @@ export function InitiativeForm({
     resetOnSave: !editing,
   });
   const { draft, update, errors } = form;
+  useDraftDay(form, editing ? null : "startDate", today);
   const nameRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (autoFocus) nameRef.current?.focus();

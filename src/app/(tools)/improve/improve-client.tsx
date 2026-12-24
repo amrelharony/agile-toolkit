@@ -37,6 +37,7 @@ import {
 } from "@/components/tool-frame/example-data";
 import { focusAfterClearingExample } from "@/components/tool-frame/after-clear-example";
 import { Button } from "@/components/ui/button";
+import { useToday } from "@/hooks/use-today";
 import { IMPROVE_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import {
@@ -62,7 +63,6 @@ import {
   sentLink,
   newestFirst as newestAnalysesFirst,
 } from "@/lib/root-cause/model";
-import { todayIso } from "@/lib/sprints/series";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   TOOL_TEXT_MAX,
@@ -257,7 +257,7 @@ export function ImproveClient() {
     setSelectedId(itemId);
   };
 
-  const today = todayIso();
+  const today = useToday();
   const ctx: VerdictContext = { today, done, analyses: allAnalyses };
   const selected = items.find((i) => i.id === selectedId) ?? items[0] ?? null;
   const example = hasExampleItems(items);

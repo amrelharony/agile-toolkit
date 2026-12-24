@@ -11,6 +11,7 @@ import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useDayPick, useToday } from "@/hooks/use-today";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { TokenSpend, Workspace } from "@/lib/stores/workspace-types";
 import { generateTokenCostPrompts } from "@/lib/ai-prompts/token-cost-tracker";
@@ -135,7 +136,8 @@ export function TokenCostTrackerClient() {
   // R5: `new Date().toISOString().slice(0, 10)` is the UTC date. In
   // non-UTC zones near midnight it produced "tomorrow" or "yesterday"
   // relative to the user's local day. Use the local-day helper.
-  const [date, setDate] = useState(todayLocalISO());
+  const today = useToday();
+  const [date, setDate] = useDayPick(today);
   const [inputTokens, setInputTokens] = useState("");
   const [outputTokens, setOutputTokens] = useState("");
   const [costUsd, setCostUsd] = useState("");
@@ -249,7 +251,6 @@ export function TokenCostTrackerClient() {
     // makes the inclusive `>= cutoff && <= today` filter cover 31 days,
     // not 30 — the headline "Last 30d" KPI was 1/31 too low. Use 29 so
     // the inclusive window is exactly 30 calendar days.
-    const today = todayLocalISO();
     const cutoffDate = new Date();
     cutoffDate.setDate(cutoffDate.getDate() - 29);
     const cutoff = todayLocalISO(cutoffDate);
@@ -260,7 +261,7 @@ export function TokenCostTrackerClient() {
     return list
       .filter((x) => x.date >= cutoff && x.date <= today)
       .reduce((s, x) => s + (Number.isFinite(x.costUsd) ? x.costUsd : 0), 0);
-  }, [list]);
+  }, [list, today]);
   // BUG-T9-token-cost-tracker-5: scale `projected` to a full 30-day
   // window. The prior `projected = last30Spend` reported raw observed
   // spend, so a user tracking for only 5 days at $50/day saw projected
@@ -286,7 +287,6 @@ export function TokenCostTrackerClient() {
     // a reduce. Spreading a large array hits the V8 arg-count cap and
     // throws `RangeError`, killing the projection memo (and the whole
     // page) once the user accumulates a few thousand auto-logged rows.
-    const today = todayLocalISO();
     const cutoffDate = new Date();
     cutoffDate.setDate(cutoffDate.getDate() - 29);
     const cutoff = todayLocalISO(cutoffDate);
@@ -312,7 +312,7 @@ export function TokenCostTrackerClient() {
       Math.max(1, Math.floor((Date.now() - earliestMs) / (1000 * 60 * 60 * 24)) + 1)
     );
     return { projected: (last30Spend / daysObserved) * 30, daysObserved };
-  }, [last30Spend, list]);
+  }, [last30Spend, list, today]);
   const overBudget = projected > cfg.monthlyBudgetUsd;
 
   const workspace = useWorkspaceStore(

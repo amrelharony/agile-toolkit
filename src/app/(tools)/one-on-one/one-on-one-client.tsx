@@ -33,13 +33,13 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useStableOrder } from "@/hooks/use-stable-order";
 import { useReturnFocus } from "@/hooks/use-return-focus";
+import { useToday } from "@/hooks/use-today";
 import { useInlineEdit } from "@/components/shared/inline-item-editor";
 import { usePersisted } from "@/lib/utils/use-persisted";
 import { removeWithUndo } from "@/lib/utils/undoable";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { ONE_ON_ONE_ACTIONS } from "@/lib/history/event-actions";
 import { generateOneOnOnePrompts } from "@/lib/ai-prompts/one-on-one";
-import { todayIso } from "@/lib/sprints/series";
 import { findRosterMember, useTeamRoster } from "@/lib/team/use-team-roster";
 import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -126,7 +126,7 @@ export function OneOnOneClient() {
   const { log } = useHistoryLogger("one-on-one");
   const roster = useTeamRoster();
   const announce = useAnnounce();
-  const [today] = useState(() => todayIso());
+  const today = useToday();
 
   // The example lives here only: nothing in it reaches the saved 1:1s.
   const [example, setExample] = useState<OneOnOneExample | null>(null);

@@ -23,6 +23,7 @@ import { ResetButton } from "@/components/shared/reset-button";
 import { ExampleNotice, hasExampleItems, isExampleId } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useToday } from "@/hooks/use-today";
 import { generatePickerPrompts } from "@/lib/ai-prompts/picker";
 import { cheer } from "@/lib/celebrate/cheer";
 import { PICKER_ACTIONS } from "@/lib/history/event-actions";
@@ -140,7 +141,7 @@ export function PickerClient() {
   const team = state.source === TEAM_SOURCE;
   const label = sourceLabel(state);
   const now = new Date();
-  const today = todayLocalISO(now);
+  const today = useToday();
   const away = awayToday(state.away, today);
 
   const [tab, setTab] = useState<PickerTab>("wheel");
@@ -333,7 +334,8 @@ export function PickerClient() {
 
   /** The writes for giving `person` the role now: a turn in the history and a recent pick. */
   const roleTurn = (role: PickerRole, person: string, at: string) => ({
-    turn: { id: crypto.randomUUID(), roleId: role.id, person, at, day: today },
+    // Read as it is written: the page can notice a new day a few seconds late.
+    turn: { id: crypto.randomUUID(), roleId: role.id, person, at, day: todayLocalISO() },
     pick: {
       id: crypto.randomUUID(),
       kind: "role" as const,
@@ -361,7 +363,11 @@ export function PickerClient() {
   };
 
   const giveOutRoles = () => {
-    const rows = plan.filter((p): p is { role: PickerRole; person: string } => !!p.person);
+    const day = todayLocalISO();
+    const rows = planRoles(state.roles, people, state.roleTurns, {
+      away: awayToday(state.away, day),
+      today: day,
+    }).filter((p): p is { role: PickerRole; person: string } => !!p.person);
     if (rows.length === 0) return;
     const at = new Date().toISOString();
     const writes = rows.map((p) => roleTurn(p.role, p.person, at));
@@ -395,9 +401,10 @@ export function PickerClient() {
 
   const setAway = (name: string, isAway: boolean) => {
     const key = nameKey(name);
+    const day = todayLocalISO();
     updatePicker((s) => {
-      const keys = awayToday(s.away, today).filter((k) => k !== key);
-      return { ...s, away: { day: today, keys: isAway ? [...keys, key] : keys } };
+      const keys = awayToday(s.away, day).filter((k) => k !== key);
+      return { ...s, away: { day, keys: isAway ? [...keys, key] : keys } };
     });
     announce(isAway ? `${name} is away today.` : `${name} is back today.`);
   };
@@ -612,8 +619,7 @@ export function PickerClient() {
   // ── Export and prompts ────────────────────────────────────
   const markdown = toMarkdown({ state, roster, today }, now);
   const promptConfig = useMemo(() => {
-    const day = todayLocalISO();
-    const options = { away: awayToday(state.away, day), today: day };
+    const options = { away: awayToday(state.away, today), today };
     return {
       toolName: "Picker",
       prompts: generatePickerPrompts({
@@ -629,7 +635,7 @@ export function PickerClient() {
         shortlist: state.shortlist,
       }),
     };
-  }, [state, people]);
+  }, [state, people, today]);
 
   const peopleFrom = poolLabel(roleSourceLabel(state), people.length, roleTeam);
   const roleSourceOptions =

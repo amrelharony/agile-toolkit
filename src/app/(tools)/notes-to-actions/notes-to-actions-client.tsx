@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useDraftDay, useToday } from "@/hooks/use-today";
 import { generateNotesToActionsPrompts } from "@/lib/ai-prompts/notes-to-actions";
 import { notesToActionsExtractTask } from "@/lib/ai/tasks/notes-to-actions.lite";
 import type { AiSource } from "@/lib/ai/task-types";
@@ -424,15 +425,17 @@ export function NotesToActionsClient() {
     setFound(null);
   };
 
+  const today = useToday();
   const pasteForm = useItemForm<PasteDraft, PasteValues, PasteField>({
     initial: () => ({
       text: "",
       meeting: rememberedMeeting(readMeetingNotes(currentNotes())),
-      date: todayIso(),
+      date: today,
     }),
     validate: validatePaste,
     onSave: addNotes,
   });
+  useDraftDay(pasteForm, "date", today);
 
   const onParams = (params: URLSearchParams) => {
     const id = params.get("note");

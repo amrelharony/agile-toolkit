@@ -17,6 +17,8 @@ import { VoteRoundPanel } from "@/components/collab/vote-room";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
 import { useStableOrder } from "@/hooks/use-stable-order";
+import { useDayPick } from "@/hooks/use-today";
+import { useClientToday } from "@/hooks/use-client-today";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { AllocationRound, PrioritizationItem, Workspace } from "@/lib/stores/workspace-types";
 import type { AllocationRoundResult } from "@/lib/realtime/vote-room/allocation";
@@ -43,7 +45,6 @@ import {
   withoutAllocation,
 } from "@/lib/hundred-dollar/allocation";
 import { DayField } from "../health-check/day-field";
-import { useDayPick, useToday } from "../health-check/use-today";
 import { AddItemForm } from "./add-item-form";
 import { buildExample, type HundredDollarExample } from "./example";
 import { ItemRow } from "./item-row";
@@ -87,7 +88,7 @@ export function HundredDollarTestClient() {
   const [pickedRound, setPickedRound] = useState<string | null>(null);
   // For Clear all amounts' Undo: the rows as they were.
   const beforeReset = useRef<PrioritizationItem[]>([]);
-  const today = useToday();
+  const today = useClientToday();
   // The day a team round is saved under: today unless picked (paper splits collected earlier).
   const [roundDay, setRoundDay] = useDayPick(today);
 

@@ -16,6 +16,7 @@ import { useState } from "react";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { useDayPick, useToday } from "@/hooks/use-today";
 import { PRODUCT_CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import {
   CIRCUIT_BREAKER,
@@ -39,7 +40,6 @@ import {
   type ProductBetStatus,
   type ProductCanvas,
 } from "@/lib/stores/workspace-types";
-import { todayIso } from "@/lib/sprints/series";
 import { undoable } from "@/lib/utils/undoable";
 import { shortText } from "../boxes";
 import { SELECT_CLASS } from "../select-class";
@@ -135,7 +135,7 @@ function CycleForm({
   const known = cycles(all.filter((c) => c.id !== pitch.id)).filter((c) => c.start && c.weeks);
   const [choice, setChoice] = useState<string>(known[0] ? String(known[0].number) : NEW);
   const [number, setNumber] = useState(String(nextCycleNumber(all)));
-  const [start, setStart] = useState(todayIso());
+  const [start, setStart] = useDayPick(useToday());
   const [weeks, setWeeks] = useState(String(DEFAULT_CYCLE_WEEKS));
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -235,7 +235,7 @@ export function BetControls({ pitch, writer }: { pitch: ProductCanvas; writer: B
   const [placing, setPlacing] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const status = betStatusOf(pitch);
-  const breaker = circuitBreaker(pitch, todayIso());
+  const breaker = circuitBreaker(pitch, useToday());
   const name = shortText(pitch.title, 40);
 
   const move = (input: BetInput, undo?: string) => {

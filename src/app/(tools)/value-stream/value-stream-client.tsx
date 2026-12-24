@@ -21,6 +21,7 @@ import { SendToMenu } from "@/components/handoff/send-to-menu";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ExampleNotice, LoadExampleButton, exampleId } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
+import { useToday } from "@/hooks/use-today";
 import { generateValueStreamPrompts } from "@/lib/ai-prompts/value-stream";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
@@ -33,7 +34,6 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { VALUE_STREAM_ACTIONS } from "@/lib/history/event-actions";
 import { RETRO_CURRENT_ID } from "@/lib/retro/board";
 import { cardItems, recentMoves, storyItems } from "@/lib/flow";
-import { todayIso } from "@/lib/sprints/series";
 import { fmt } from "@/lib/charts/chart-text";
 import { ragTone } from "@/lib/utils/rag-tone";
 import { undoable, removeWithUndo } from "@/lib/utils/undoable";
@@ -186,7 +186,7 @@ export function ValueStreamClient() {
   const retroBoards = useWorkspaceStore((s) => s.retroBoards) ?? NO_RETROS;
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   const [view, setView] = useState<ValueStreamState>("current");
   // The example lives here only: nothing in it reaches the workspace.
   const [example, setExample] = useState<ValueStreamStage[] | null>(null);

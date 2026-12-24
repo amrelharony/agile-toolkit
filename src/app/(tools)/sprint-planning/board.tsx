@@ -42,7 +42,6 @@ import type { CeremonyCadence } from "@/lib/sprints/cadence";
 import { forecastContext } from "@/lib/sprints/capacity";
 import { averageVelocity, completedSprints } from "@/lib/sprints/hub-view";
 import { sprintHref } from "@/lib/sprints/use-selected-sprint";
-import { todayIso } from "@/lib/sprints/series";
 import { findLink, withLink, withoutLink } from "@/lib/handoffs/registry";
 import { buildBacklogStory } from "@/lib/handoffs/targets/backlog-story";
 import { STORY_ROUTE, actionSourceRef, impedimentSourceRef } from "@/lib/retro/improvement";
@@ -107,6 +106,7 @@ import { StoryList, focusAfterMove, type FocusTarget } from "./story-list";
 import { placeStory, restoreStories, type PlanningWriter } from "./writer";
 import { PlanningBuffer } from "./buffer-field";
 import { ProductGoalLine, useActiveProductGoal } from "@/components/product-goal/product-goal-line";
+import { useToday } from "@/hooks/use-today";
 
 export interface PlanningData {
   /** Every sprint, newest first. */
@@ -174,7 +174,7 @@ export function PlanningBoard({
   const retroBoards = data.retroBoards ?? NO_BOARDS;
   const impediments = data.impediments ?? NO_IMPEDIMENTS;
   const kanbanBoards = data.kanbanBoards;
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   const [target, setTarget] = useState("");
   // The number field's own verdict on the last keystroke ("3e" reads as blank).
   const [targetBad, setTargetBad] = useState(false);

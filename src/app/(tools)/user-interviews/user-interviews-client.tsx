@@ -18,6 +18,7 @@ import {
   isExampleId,
 } from "@/components/tool-frame/example-data";
 import { useStableOrder } from "@/hooks/use-stable-order";
+import { useToday } from "@/hooks/use-today";
 import { generateUserInterviewsPrompts } from "@/lib/ai-prompts/user-interviews";
 import { useIsOwner } from "@/lib/auth/use-is-owner";
 import { liveLink } from "@/lib/handoffs/registry";
@@ -44,7 +45,6 @@ import type {
 } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { cn } from "@/lib/utils";
-import { todayLocalISO } from "@/lib/utils/formatters";
 import { toast } from "@/lib/utils/toast";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { useShallow } from "zustand/react/shallow";
@@ -101,7 +101,7 @@ export function UserInterviewsClient() {
   const trees = useWorkspaceStore((s) => s.opportunityTrees) ?? NO_TREES;
   const interviews = logs.find((d) => d.id === UI_ID)?.interviews ?? NONE;
   const nodes = treeNodes(trees);
-  const today = todayLocalISO();
+  const today = useToday();
   const { log } = useHistoryLogger("user-interviews");
   const announce = useAnnounce();
   // Only the owner's data leaves the browser (cloud sync is owner-only).

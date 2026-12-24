@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ScalePicker, type ScaleStep } from "@/components/shared/scale-picker";
+import { useDraftDay, useToday } from "@/hooks/use-today";
 import { Plus, Trash2, Activity, MessageSquare, Brain } from "lucide-react";
 import { focusFirstInvalid, type FormErrors } from "@/lib/utils/form";
 import { generateDevexPrompts } from "@/lib/ai-prompts/devex-survey";
@@ -106,6 +107,8 @@ function unansweredErrors(d: DraftState): FormErrors<Question> {
 export function DevexSurveyClient() {
   const [state, setState] = useDevexSurvey();
   const [draft, setDraft] = useState<DraftState>(makeDraft);
+  const today = useToday();
+  useDraftDay({ draft, update: (patch) => setDraft((d) => ({ ...d, ...patch })) }, "date", today);
   const { log } = useHistoryLogger("devex-survey");
   // Messages show after the first Submit that couldn't save, then stay live.
   const [attempt, setAttempt] = useState(0);

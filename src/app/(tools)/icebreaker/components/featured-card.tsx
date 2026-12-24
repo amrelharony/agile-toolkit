@@ -11,6 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useReturnFocus } from "@/hooks/use-return-focus";
+import { useDraftDay } from "@/hooks/use-today";
 import type { IceBreaker } from "@/lib/constants/icebreakers";
 import type { DockedTimer } from "@/lib/timer/dock-timer";
 import { CATEGORY_COLORS, ENERGY_COLORS } from "../labels";
@@ -262,6 +263,8 @@ export function MarkUsedForm({
     onSave: (v) => onSave(v.usedAt),
     resetOnSave: false,
   });
+  // Only while it starts on today: a use's own day, being changed, stays.
+  useDraftDay(form, initialDay === today ? "day" : null, today);
   const { formRef } = form;
   // Opened by a click: the day is what there is to change.
   useEffect(() => {

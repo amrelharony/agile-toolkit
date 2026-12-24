@@ -19,6 +19,7 @@ import { nextSprintName } from "@/components/sprints/sprint-picker";
 import { NewSprintDialog } from "@/components/sprints/new-sprint-dialog";
 import { CloseSprintDialog } from "@/components/sprints/close-sprint-dialog";
 import { LoadingSprints } from "@/components/sprints/start";
+import { useToday } from "@/hooks/use-today";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { RetroBoard, Sprint, SprintSeries, Story } from "@/lib/stores/workspace-types";
 import { targetDoneIn } from "@/lib/retro/actions";
@@ -36,7 +37,7 @@ import {
 } from "@/lib/sprints/use-selected-sprint";
 import { useSprintMigrationStatus } from "@/lib/sprints/migration-status";
 import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
-import { seriesFor, todayIso } from "@/lib/sprints/series";
+import { seriesFor } from "@/lib/sprints/series";
 import { updateSprint } from "@/lib/sprints/store";
 import { usePersistedLocal } from "@/lib/utils/use-persisted";
 import { undoable } from "@/lib/utils/undoable";
@@ -149,7 +150,7 @@ export function SprintMetricsClient() {
   const [cadence] = useCeremonyCadence();
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   const [creating, setCreating] = useState(false);
   const [example, setExample] = useState<MetricsExample | null>(null);
   const [pointsFor, setPointsFor] = useState<string | null>(null);

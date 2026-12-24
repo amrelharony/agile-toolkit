@@ -11,6 +11,7 @@ import { useState } from "react";
 import { Check, Plus } from "lucide-react";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
+import { useToday } from "@/hooks/use-today";
 import { PRODUCT_CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import {
   HEADLINE_WORDS_MAX,
@@ -19,7 +20,6 @@ import {
 } from "@/lib/product-canvas/formats";
 import { answerOf, hardQuestions, releaseWords, withItem } from "@/lib/product-canvas/model";
 import { isIsoDay } from "@/lib/product-goal/model";
-import { todayIso } from "@/lib/sprints/series";
 import type { CanvasHandle } from "../boxes";
 
 export function PressReleasePanel({ handle }: { handle: CanvasHandle }) {
@@ -27,7 +27,7 @@ export function PressReleasePanel({ handle }: { handle: CanvasHandle }) {
   const [problem, setProblem] = useState<string | null>(null);
   const words = releaseWords(canvas);
   const date = answerOf(canvas, "launch-date");
-  const today = todayIso();
+  const today = useToday();
   const questions = hardQuestions(canvas);
   const asked = questions.filter((q) => q.asked).length;
   const answered = questions.filter((q) => q.answered).length;

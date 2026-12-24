@@ -46,6 +46,7 @@ import {
 } from "@/components/prioritization/method-tool";
 import { useReturnFocus } from "@/hooks/use-return-focus";
 import { useStableOrder } from "@/hooks/use-stable-order";
+import { useToday } from "@/hooks/use-today";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { PrioritizationItem, Workspace } from "@/lib/stores/workspace-types";
 import { generateEisenhowerPrompts } from "@/lib/ai-prompts/eisenhower";
@@ -90,7 +91,7 @@ const PANE: Record<EisenhowerQuadrant, { pane: string; heading: string }> = {
 export function EisenhowerClient() {
   // Judged against today each render, so a task turns urgent the day its
   // due date comes within two days, as the agent actions see it.
-  const today = todayLocalISO();
+  const today = useToday();
   const all = useWorkspaceStore((s) => s.prioritizations) ?? NO_ROWS;
   const ranked = useMemo(() => eisRows(all, today), [all, today]);
   const actions = useMethodActions(EIS_CONFIG);

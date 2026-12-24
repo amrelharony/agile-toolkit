@@ -33,6 +33,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup } from "@/components/ui/toggle-group";
+import { useDraftDay, useToday } from "@/hooks/use-today";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   AARRR_STAGES,
@@ -48,7 +49,6 @@ import { cheer } from "@/lib/celebrate/cheer";
 import { undoable } from "@/lib/utils/undoable";
 import { isExampleId } from "@/lib/utils/example-id";
 import { jsonBytes } from "@/lib/utils/json-bytes";
-import { todayIso } from "@/lib/sprints/series";
 import { productGoalLine } from "@/lib/product-goal/model";
 import { formatMetric } from "@/lib/hypotheses/model";
 import { generateProductMetricsPrompts } from "@/lib/ai-prompts/product-metrics";
@@ -155,7 +155,7 @@ export function ProductMetricsClient() {
   const [deleting, setDeleting] = useState<string | null>(null);
   const [status, setStatus] = useState("");
   const [problem, setProblem] = useState("");
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   const metrics = useMemo(() => usableMetrics(stored), [stored]);
@@ -702,6 +702,7 @@ function FunnelPeriodForm({
     onSave,
   });
   const { draft, update, errors } = form;
+  useDraftDay(form, "date", today);
   return (
     <section aria-label="Add a period" className="rounded-lg border border-border p-3">
       <h3 className="mb-2 text-sm font-medium text-text">Add a period</h3>

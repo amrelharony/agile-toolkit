@@ -29,6 +29,7 @@ import { generateBacklogHealthPrompts } from "@/lib/ai-prompts/backlog-health";
 import { SectionCard } from "@/components/shared/section-card";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
+import { useToday } from "@/hooks/use-today";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { BacklogItem, Story, StoryGwt } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
@@ -45,7 +46,6 @@ import {
 } from "@/lib/stories/fields";
 import { STORY_TITLE_MAX } from "@/lib/handoffs/targets/backlog-story";
 import { undoable } from "@/lib/utils/undoable";
-import { todayIso } from "@/lib/sprints/series";
 import {
   createRefinedMarks,
   stampRefinedWrite,
@@ -258,7 +258,7 @@ export function HealthBoard({
   example?: boolean;
   onLoadExample?: () => void;
 }) {
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   // The refinedAt a scenario delete left, so its Undo puts the earlier one back.
   const [gwtMarks] = useState(createRefinedMarks);
   const backlog = useMemo(

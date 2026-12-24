@@ -20,6 +20,7 @@ import { StatCard } from "@/components/shared/stat-card";
 import { Button } from "@/components/ui/button";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
+import { useToday } from "@/hooks/use-today";
 import { generateSkillsMatrixPrompts } from "@/lib/ai-prompts/skills-matrix";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { SKILLS_ACTIONS } from "@/lib/history/event-actions";
@@ -32,7 +33,6 @@ import {
   type Workspace,
 } from "@/lib/stores/workspace-types";
 import { addToRoster, useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
-import { todayIso } from "@/lib/sprints/series";
 import { toast } from "@/lib/utils/toast";
 import { undoable } from "@/lib/utils/undoable";
 import {
@@ -139,7 +139,7 @@ export function SkillsMatrixTool({ onPreviewChange }: NextStepPreviewProps = {})
   const rosterAll = useTeamRoster();
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   // The example lives here only: nothing in it reaches the workspace.
   const [example, setExample] = useState<SkillsExample | null>(null);
   const preview = example !== null;

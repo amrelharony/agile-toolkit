@@ -19,6 +19,7 @@ import {
   isExampleId,
 } from "@/components/tool-frame/example-data";
 import { ToggleGroup } from "@/components/ui/toggle-group";
+import { useDayClock } from "@/hooks/use-today";
 import { generateParkingLotPrompts } from "@/lib/ai-prompts/parking-lot";
 import { cheer } from "@/lib/celebrate/cheer";
 import { findLink, getHandoffRoute } from "@/lib/handoffs/registry";
@@ -122,7 +123,7 @@ export function ParkingLotClient() {
   useWorkspaceStore((s) => s.retroBoards);
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
-  const [now] = useState(() => new Date());
+  const now = useDayClock();
   const [view, setView] = useState<View>("list");
   const [filterChoice, setFilterChoice] = useState<MeetingFilter>(null);
   const [editingId, setEditingId] = useState<string | null>(null);

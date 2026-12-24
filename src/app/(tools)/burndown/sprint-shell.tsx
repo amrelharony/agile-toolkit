@@ -29,6 +29,7 @@ import { useNextStepPreview } from "@/components/tool-frame/next-step-preview";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useDraftDay, useToday } from "@/hooks/use-today";
 import { usePredictedDefault } from "@/lib/predictions/use-predicted-default";
 import { cadenceCalendar, MAX_SPRINT_LENGTH_DAYS } from "@/lib/sprints/cadence";
 import type { WorkingCalendar } from "@/lib/sprints/calendar";
@@ -40,7 +41,6 @@ import {
   seriesFor,
   sprintLengthDays,
   sprintWorkingDays,
-  todayIso,
 } from "@/lib/sprints/series";
 import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
@@ -353,8 +353,15 @@ function SetSprintDates({
   lengthDays: number;
   onSaved: (change: SprintSettingsChange) => void;
 }) {
-  const [start, setStart] = useState(() => todayIso());
-  const [end, setEnd] = useState(() => endDateFor(todayIso(), lengthDays));
+  const today = useToday();
+  const [dates, setDates] = useState(() => ({ start: today, end: endDateFor(today, lengthDays) }));
+  const { start, end } = dates;
+  const change = (patch: Partial<typeof dates>) => setDates((d) => ({ ...d, ...patch }));
+  // The suggested pair moves on with the day; with either date picked by hand, both stay.
+  const suggested = end === endDateFor(start, lengthDays);
+  const draft = { draft: dates, update: change };
+  useDraftDay(draft, suggested ? "start" : null, today);
+  useDraftDay(draft, suggested ? "end" : null, endDateFor(today, lengthDays));
   const [errors, setErrors] = useState<{ start?: string; end?: string }>({});
 
   const submit = (e: React.FormEvent) => {
@@ -384,7 +391,7 @@ function SetSprintDates({
               {...control}
               type="date"
               value={start}
-              onChange={(e) => setStart(e.target.value)}
+              onChange={(e) => change({ start: e.target.value })}
               className="font-data"
             />
           )}
@@ -395,7 +402,7 @@ function SetSprintDates({
               {...control}
               type="date"
               value={end}
-              onChange={(e) => setEnd(e.target.value)}
+              onChange={(e) => change({ end: e.target.value })}
               className="font-data"
             />
           )}
@@ -460,7 +467,7 @@ export function SprintToolShell({
   const stories = useWorkspaceStore((s) => s.stories) ?? NO_STORIES;
   const [cadence] = useCeremonyCadence();
   const calendar = useMemo(() => cadenceCalendar(cadence), [cadence]);
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   const [preview, setPreview] = useState(false);
   useNextStepPreview(preview, onPreviewChange);
   const [creating, setCreating] = useState(false);

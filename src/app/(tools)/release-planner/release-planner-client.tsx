@@ -25,12 +25,12 @@ import {
   LoadExampleButton,
   isExampleId,
 } from "@/components/tool-frame/example-data";
+import { useToday } from "@/hooks/use-today";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { RELEASE_PLANNER_ACTIONS } from "@/lib/history/event-actions";
 import { STORY_MAP_ID } from "@/lib/handoffs/poker-writeback";
 import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { fmt, plural } from "@/lib/charts/chart-text";
-import { todayIso } from "@/lib/sprints/series";
 import { formatDay } from "@/lib/sprints/release-forecast";
 import { RECORD_HISTORY_WEEKS } from "@/lib/sprints/forecast-record";
 import { createForecastCache, weeklyThroughput } from "@/lib/sprints/throughput-forecast";
@@ -156,7 +156,7 @@ export function ReleasePlannerClient() {
     useWorkspaceStore((s) => (s.epicRoadmaps ?? []).find((d) => d.id === EPIC_ROADMAP_ID)?.epics) ??
     NO_EPICS;
   const [cadence] = useCeremonyCadence();
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   const mode: ForecastMode = config.mode === "items" ? "items" : "points";
 
   // The Story Mapper's "Plan release" links here with ?slice=<id>: plan that
@@ -176,8 +176,8 @@ export function ReleasePlannerClient() {
   /* -- Dates ---------------------------------------------------------------- */
   const activeSprint = useMemo(() => selectActiveSprint({ sprints }), [sprints]);
   const start = useMemo(
-    () => effectiveStartDate(config.startDate, activeSprint),
-    [config.startDate, activeSprint]
+    () => effectiveStartDate(config.startDate, activeSprint, today),
+    [config.startDate, activeSprint, today]
   );
   const lengthDays = config.sprintLengthDays ?? cadence.sprintLengthDays;
   const target = resolveTargetDate(config, start.date, lengthDays);

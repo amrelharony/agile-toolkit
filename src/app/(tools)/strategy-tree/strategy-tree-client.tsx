@@ -28,6 +28,7 @@ import { focusAfterClearingExample } from "@/components/tool-frame/after-clear-e
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Textarea } from "@/components/ui/textarea";
+import { useToday } from "@/hooks/use-today";
 import { generateStrategyTreePrompts } from "@/lib/ai-prompts/strategy-tree";
 import {
   TREE_DRAFT_CONTEXT_MAX,
@@ -93,7 +94,6 @@ import { cn } from "@/lib/utils";
 import { EXPORT_SKIP } from "@/lib/utils/export-skip";
 import { jsonBytes } from "@/lib/utils/json-bytes";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
-import { todayLocalISO } from "@/lib/utils/formatters";
 import { buildExamples } from "./example";
 import type { NewTreeValues } from "./form";
 import { strategyTreeMarkdown } from "./markdown";
@@ -150,7 +150,7 @@ export function StrategyTreeClient() {
   const exportRef = useRef<HTMLElement>(null);
 
   const open = trees.find((t) => t.id === openId) ?? trees[0];
-  const today = todayLocalISO();
+  const today = useToday();
 
   // A ?tree= link opens that tree once it has loaded, then leaves the address.
   useEffect(() => {

@@ -30,6 +30,8 @@ import { ToggleGroup } from "@/components/ui/toggle-group";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
 import { useMounted } from "@/hooks/use-mounted";
 import { useStableOrder } from "@/hooks/use-stable-order";
+import { useDayPick } from "@/hooks/use-today";
+import { useClientToday } from "@/hooks/use-client-today";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   BUY_A_FEATURE_ID,
@@ -81,7 +83,6 @@ import {
   type FeatureLedger,
 } from "@/lib/buy-a-feature/game";
 import { DayField } from "../health-check/day-field";
-import { useDayPick, useToday } from "../health-check/use-today";
 import { buildExample, type BuyAFeatureExample } from "./example";
 import { AddFeatureForm, type FeatureValues } from "./feature-form";
 import { FeatureRow } from "./feature-row";
@@ -201,7 +202,7 @@ export function BuyAFeatureClient({
   // changed would make a fresh preview count its totals twice.
   const [savedOutcomes, setSavedOutcomes] = useState<Record<string, string>>({});
   const [confirmStartOver, setConfirmStartOver] = useState(false);
-  const today = useToday();
+  const today = useClientToday();
   // The day a round is saved under: today unless picked (a paper round held earlier).
   const [roundDay, setRoundDay] = useDayPick(today);
 

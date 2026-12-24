@@ -25,6 +25,7 @@ import { ToggleGroup } from "@/components/ui/toggle-group";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
+import { useToday } from "@/hooks/use-today";
 import { generateMaturityPrompts } from "@/lib/ai-prompts/maturity";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { MATURITY_ACTIONS } from "@/lib/history/event-actions";
@@ -38,7 +39,6 @@ import type {
   Workspace,
 } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
-import { todayIso } from "@/lib/sprints/series";
 import { undoable } from "@/lib/utils/undoable";
 import { formatDate } from "@/lib/utils/formatters";
 import { cn } from "@/lib/utils";
@@ -151,7 +151,7 @@ export function MaturityTool({ onPreviewChange }: NextStepPreviewProps = {}) {
   const boards = useWorkspaceStore((s) => s.retroBoards) ?? NO_BOARDS;
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   // The example lives here only: nothing in it reaches the workspace.
   const [example, setExample] = useState<MaturityExample | null>(null);
   const preview = example !== null;

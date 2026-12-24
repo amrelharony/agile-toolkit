@@ -25,12 +25,13 @@ import { Badge } from "@/components/ui/badge";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ExampleNotice, LoadExampleButton, exampleId } from "@/components/tool-frame/example-data";
 import { OnSearchParams, dropSearchParam } from "@/components/shared/on-search-params";
+import { useDayClock, useToday } from "@/hooks/use-today";
 import { generateWorkingAgreementPrompts } from "@/lib/ai-prompts/working-agreement";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { WORKING_AGREEMENT_ACTIONS } from "@/lib/history/event-actions";
 import type { HandoffLink } from "@/lib/handoffs/types";
 import { RETRO_CURRENT_ID } from "@/lib/retro/board";
-import { sprintsNewestFirst, todayIso } from "@/lib/sprints/series";
+import { sprintsNewestFirst } from "@/lib/sprints/series";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
   CharterCheckIn,
@@ -170,7 +171,7 @@ export function WorkingAgreementClient() {
   const retroBoards = useWorkspaceStore((s) => s.retroBoards) ?? NO_BOARDS;
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   // The example lives here only: nothing in it reaches the workspace.
   const [example, setExample] = useState<WorkingAgreementExample | null>(null);
   const preview = example !== null;
@@ -197,7 +198,7 @@ export function WorkingAgreementClient() {
   // Team Time's rows as stored, for core hours on each clock. The template
   // forms read them (never its example) once one opens: the reader loads with them.
   const teamTimeRaw = useWorkspaceStore((s) => s.teamTimePeople) ?? NO_PEOPLE;
-  const [now] = useState(() => new Date());
+  const now = useDayClock();
   const [zone] = useState(browserZone);
   const teamTime: TeamTimeSource = useMemo(
     () => ({ people: teamTimeRaw, roster: workspaceRoster, now, zone }),

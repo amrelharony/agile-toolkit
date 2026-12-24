@@ -56,7 +56,8 @@ export function RiskFields({
 }) {
   return (
     <>
-      <Field label="Found on" error={foundError(foundOn, today) ?? undefined}>
+      {/* No day yet in the first HTML: nothing to correct. */}
+      <Field label="Found on" error={(today && foundError(foundOn, today)) || undefined}>
         {(props) => (
           <Input
             {...props}

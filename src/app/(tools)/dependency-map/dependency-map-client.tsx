@@ -47,7 +47,7 @@ import {
   isOverdue,
   withEdgeStatus,
 } from "@/lib/dependencies/edges";
-import { savedDay, todayLocalISO } from "@/lib/utils/formatters";
+import { savedDay } from "@/lib/utils/formatters";
 import { undoable } from "@/lib/utils/undoable";
 import { cn } from "@/lib/utils";
 import { withExample, withoutExample } from "./example";
@@ -74,6 +74,7 @@ import {
 import { toMarkdown } from "./markdown";
 import { DependencyStatusChip } from "./status-chip";
 import { useReturnFocus, type RefFor } from "@/hooks/use-return-focus";
+import { useToday } from "@/hooks/use-today";
 import { dependencyVerdict } from "./verdict";
 
 type StatusFilter = "all" | DependencyStatus;
@@ -106,7 +107,7 @@ export function DependencyMapClient() {
   // Synced workspace singleton (dependency-map:current), shared with PI
   // Planning, Scrum of Scrums and the tool.dependency_map.* agent actions.
   const map = useDependencyMap();
-  const today = todayLocalISO();
+  const today = useToday();
   const { log } = useHistoryLogger("dependency-map");
   const exportRef = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState<string | null>(null);

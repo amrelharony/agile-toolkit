@@ -34,13 +34,13 @@ import {
   hasExampleItems,
   isExampleId,
 } from "@/components/tool-frame/example-data";
+import { useToday } from "@/hooks/use-today";
 import type { CharterSuggestion } from "@/lib/ai/tasks/test-sessions.lite";
 import { generateTestSessionsPrompts } from "@/lib/ai-prompts/test-sessions";
 import { cheer } from "@/lib/celebrate/cheer";
 import { sendHandoffBatch, type HandoffLinkStore } from "@/lib/handoffs/send";
 import { TEST_SESSIONS_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
-import { todayIso } from "@/lib/sprints/series";
 import { useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
@@ -122,7 +122,7 @@ export function TestSessionsClient() {
   const { selected: sprint } = useSelectedSprint();
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   // runOut: the label of another page's timer that has run out, which the card offers to close.
   const [problem, setProblem] = useState<{ id: string; text: string; runOut?: string } | null>(
     null

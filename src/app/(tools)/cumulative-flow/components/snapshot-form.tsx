@@ -4,6 +4,7 @@ import { CalendarPlus } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/field";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
+import { useDraftDay } from "@/hooks/use-today";
 import type { DataEntry, StatusColumn } from "../types";
 import { countField, emptySnapshot, validateSnapshot, type SnapshotDraft } from "../form";
 
@@ -30,6 +31,7 @@ export function SnapshotForm({
     onSave: onAdd,
   });
   const { draft, update, errors } = form;
+  useDraftDay(form, "date", today);
   return (
     <ItemForm
       form={form}

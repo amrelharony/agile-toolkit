@@ -1,13 +1,8 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { subscribeToday } from "@/hooks/use-today";
 import { todayLocalISO } from "@/lib/utils/formatters";
-
-/** Asks again every minute, so "today" rolls over at midnight without a reload. */
-function subscribe(onChange: () => void): () => void {
-  const id = window.setInterval(onChange, 60_000);
-  return () => window.clearInterval(id);
-}
 
 const noDay = () => "";
 
@@ -19,5 +14,5 @@ const noDay = () => "";
  * The real day arrives in the render right after.
  */
 export function useClientToday(): string {
-  return useSyncExternalStore(subscribe, todayLocalISO, noDay);
+  return useSyncExternalStore(subscribeToday, todayLocalISO, noDay);
 }

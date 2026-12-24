@@ -2,6 +2,7 @@
 
 import { MethodInputControl, MethodInputs } from "@/components/prioritization/method-inputs";
 import type { MethodInputsSlotProps } from "@/components/prioritization/method-tool";
+import { useToday } from "@/hooks/use-today";
 import { cn } from "@/lib/utils";
 import { formatNumber, toChoice, toNumber } from "@/lib/prioritization/methods/fields";
 import {
@@ -10,7 +11,6 @@ import {
   cd3,
 } from "@/lib/prioritization/methods/cost-of-delay";
 import type { RankedRow } from "@/lib/prioritization/rank";
-import { todayIso } from "@/lib/sprints/series";
 import { fixedDateStart, startText } from "./lanes";
 
 /** Shorter labels than the registry's, since the unit follows in brackets. */
@@ -75,7 +75,7 @@ export function CodInputs({ method, draft, update, errors, custom, size }: Metho
  * row from before CD3 its old total and what it needs.
  */
 export function CodRowValues({ ranked }: { ranked: RankedRow }) {
-  const today = todayIso();
+  const today = useToday();
   const perWeek = toNumber(ranked.values.perWeekUsd);
   const duration = toNumber(ranked.values.durationWeeks);
   const start = fixedDateStart(ranked, today);

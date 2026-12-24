@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { ScalePicker } from "@/components/shared/scale-picker";
 import { PersonPicker } from "@/components/team/person-picker";
+import { useDraftDay } from "@/hooks/use-today";
 import { addDays } from "@/lib/impediments/model";
 import {
   RISK_OWNER_MAX,
@@ -209,6 +210,7 @@ export function RiskForm({
     onSave,
   });
   const { draft, update, errors } = form;
+  useDraftDay(form, "raisedAt", today);
   const preview = scorePreview(draft.probability, draft.impact);
   const warning = residualWarning(
     draft.probability,

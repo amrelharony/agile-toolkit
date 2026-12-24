@@ -11,6 +11,8 @@ import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useDraftDay, useToday } from "@/hooks/use-today";
+import { useClientToday } from "@/hooks/use-client-today";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { cn } from "@/lib/utils";
 import {
@@ -299,9 +301,7 @@ function CheckEditor({
   onSave: (values: CheckEditValues) => void;
   onCancel: () => void;
 }) {
-  // Read on every render, not once: a page left open past midnight still
-  // accepts today's date.
-  const today = todayLocalISO();
+  const today = useToday();
   const form = useItemForm<CheckEditDraft, CheckEditValues, CheckField>({
     initial: {
       storyName: check.storyName,
@@ -385,15 +385,16 @@ function CheckByNameForm({
   backlogStoryNamed: (name: string) => BacklogMatch | null;
   onOpenStory: (id: string) => void;
 }) {
-  // Read on every render, not once: a page left open past midnight still
-  // accepts today's date, and a new check starts on it.
-  const today = todayLocalISO();
+  // "" in the first HTML, built on another day: the latest day the box
+  // takes would stay stuck on it.
+  const today = useClientToday();
   const setDraft = useRefinementStore((s) => s.setDraft);
   const form = useItemForm<CheckDraft, CheckValues, CheckField>({
-    initial: () => emptyDraft(todayLocalISO()),
+    initial: () => emptyDraft(today),
     validate: (d) => validateCheck(d, criteria, todayLocalISO()),
     onSave: onAdd,
   });
+  useDraftDay(form, "date", today);
   const { draft, reset } = form;
   const restored = useRef(false);
   // The stored draft as this form last wrote or read it.
@@ -422,10 +423,11 @@ function CheckByNameForm({
     const checked = tickedIds(s.currentChecks);
     if (s.storyName.trim() || s.storyDescription.trim() || checked.length > 0) {
       mirrored.current = draftKey(s);
-      reset({ storyName: s.storyName, description: s.storyDescription, date: today, checked });
+      const date = todayLocalISO();
+      reset({ storyName: s.storyName, description: s.storyDescription, date, checked });
       onOpen();
     }
-  }, [reset, today, onOpen]);
+  }, [reset, onOpen]);
 
   // Anything other than this form's own mirror is an outside change.
   useEffect(

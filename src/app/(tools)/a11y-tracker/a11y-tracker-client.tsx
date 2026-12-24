@@ -25,6 +25,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useClientToday } from "@/hooks/use-client-today";
 import { Plus, Trash2, Eye, Clock, Layers, Pencil } from "lucide-react";
 import { ageDays } from "@/lib/analytics/backlog";
 import {
@@ -123,7 +124,10 @@ export function A11yTrackerClient() {
   const [state, setState] = useA11yTracker();
   const { log } = useHistoryLogger("a11y-tracker");
   const chartRef = useRef<HTMLDivElement>(null);
-  const today = todayLocalISO();
+  // "" in the first HTML, built on another day: a date box's latest day
+  // would stay stuck on it.
+  const day = useClientToday();
+  const today = day || todayLocalISO();
 
   // Add-form draft state.
   const [component, setComponent] = useState("");
@@ -421,7 +425,7 @@ export function A11yTrackerClient() {
                 </SelectContent>
               </Select>
             </div>
-            <FoundOnField today={today} value={foundOn || today} onChange={setFoundOn} />
+            <FoundOnField today={day} value={foundOn || day} onChange={setFoundOn} />
             <div className="sm:col-span-2 lg:col-span-3 space-y-1">
               <Label htmlFor="a11y-description" className="text-xs text-sub">
                 Description (optional)

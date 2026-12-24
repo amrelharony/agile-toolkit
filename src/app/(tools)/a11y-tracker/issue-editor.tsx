@@ -72,8 +72,9 @@ export function FoundOnField({
   value: string;
   onChange: (day: string) => void;
 }) {
+  // No day yet in the first HTML: nothing to correct.
   return (
-    <Field label="Found on" error={foundError(value, today) ?? undefined}>
+    <Field label="Found on" error={(today && foundError(value, today)) || undefined}>
       {(props) => (
         <Input
           {...props}

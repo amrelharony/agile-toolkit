@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useFlash } from "@/hooks/use-flash";
+import { useDayPick } from "@/hooks/use-today";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { LoadExampleButton } from "@/components/tool-frame/example-data";
@@ -259,7 +260,7 @@ export function HistoryView({
       if (!byKey.has(personKey(e.member))) byKey.set(personKey(e.member), e.member);
     return Array.from(byKey.values()).sort((a, b) => a.localeCompare(b));
   }, [entries]);
-  const [date, setDate] = useState(today);
+  const [date, setDate] = useDayPick(today);
   const [person, setPerson] = useState("all");
   const day = dates.includes(date) ? date : today;
   const shown = entries

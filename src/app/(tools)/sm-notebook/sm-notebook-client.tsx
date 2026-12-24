@@ -16,6 +16,7 @@ import {
   isExampleId,
 } from "@/components/tool-frame/example-data";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useClientToday } from "@/hooks/use-client-today";
 import { generateSmNotebookPrompts } from "@/lib/ai-prompts/sm-notebook";
 import { useIsOwner } from "@/lib/auth/use-is-owner";
 import type { HandoffLink } from "@/lib/handoffs/types";
@@ -70,7 +71,10 @@ export function SmNotebookClient() {
   const hydrated = useWorkspaceHydrated();
   const raw = useWorkspaceStore((s) => s.notebookEntries) ?? NONE;
   const notes = useMemo(() => normalizeEntries(raw), [raw]);
-  const today = todayLocalISO();
+  // "" in the first HTML, built on another day: a date box's latest day
+  // would stay stuck on it.
+  const day = useClientToday();
+  const today = day || todayLocalISO();
   const { log } = useHistoryLogger("sm-notebook");
   const announce = useAnnounce();
   // Only the owner's data leaves the browser (cloud sync is owner-only).
@@ -299,8 +303,8 @@ export function SmNotebookClient() {
             {/* Kept mounted, out of sight, so a draft survives presenting. */}
             <div hidden={presenting}>
               <NoteForm
-                initial={() => emptyNoteDraft(today)}
-                today={today}
+                initial={() => emptyNoteDraft(day)}
+                today={day}
                 knownTags={knownTags}
                 submitLabel="Save note"
                 onSave={add}

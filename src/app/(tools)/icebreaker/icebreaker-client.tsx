@@ -12,6 +12,7 @@ import { OnSearchParams, dropSearchParams } from "@/components/shared/on-search-
 import { ExampleNotice, hasExampleItems, isExampleId } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { useToday } from "@/hooks/use-today";
 import { icebreakers, type IceBreaker } from "@/lib/constants/icebreakers";
 import { ICEBREAKER_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
@@ -23,7 +24,6 @@ import {
 } from "@/lib/icebreaker/games";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { useDockTimer } from "@/lib/timer/dock-timer";
-import { todayLocalISO } from "@/lib/utils/formatters";
 import { toast } from "@/lib/utils/toast";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { DockClock } from "./components/dock-clock";
@@ -165,7 +165,7 @@ export function IceBreakerClient() {
   const [category, setCategory] = useState<Category | null>(null);
   const [favoritesOnly, setFavoritesOnly] = useState(false);
 
-  const today = todayLocalISO();
+  const today = useToday();
   const filters: IcebreakerFilters = {
     people,
     maxMinutes,

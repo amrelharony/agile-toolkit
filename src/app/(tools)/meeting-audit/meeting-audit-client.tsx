@@ -22,6 +22,7 @@ import {
 } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
 import { useStableOrder } from "@/hooks/use-stable-order";
+import { useDayClock } from "@/hooks/use-today";
 import type { AiSource } from "@/lib/ai/task-types";
 import { meetingAuditSuggestTask } from "@/lib/ai/tasks/meeting-audit.lite";
 import { generateMeetingAuditPrompts } from "@/lib/ai-prompts/meeting-audit";
@@ -102,7 +103,7 @@ export function MeetingAuditClient() {
   const raw = useWorkspaceStore((s) => s.meetingAudits);
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
-  const [now] = useState(() => new Date());
+  const now = useDayClock();
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [ratingId, setRatingId] = useState<string | null>(null);

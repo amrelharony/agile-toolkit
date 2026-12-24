@@ -17,12 +17,12 @@ import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
 import { Card, CardContent } from "@/components/ui/card";
 import { useStableOrder } from "@/hooks/use-stable-order";
+import { useToday } from "@/hooks/use-today";
 import { usePersisted } from "@/lib/utils/use-persisted";
 import { removeWithUndo } from "@/lib/utils/undoable";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { STAKEHOLDER_MAP_ACTIONS } from "@/lib/history/event-actions";
 import { generateStakeholderMapPrompts } from "@/lib/ai-prompts/stakeholder-map";
-import { todayIso } from "@/lib/sprints/series";
 import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace } from "@/lib/stores/workspace-types";
@@ -79,7 +79,7 @@ export function StakeholderMapClient() {
   const [stored, setStored] = usePersisted<unknown>(STORAGE_KEY, []);
   const { log } = useHistoryLogger("stakeholder-map");
   const announce = useAnnounce();
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   const workspace = useWorkspaceStore(
     useShallow(
       (s): Workspace => ({

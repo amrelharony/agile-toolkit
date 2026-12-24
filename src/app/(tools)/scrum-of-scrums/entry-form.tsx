@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ItemForm, useItemForm, type ItemFormState } from "@/components/shared/item-form";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
+import { useDraftDay } from "@/hooks/use-today";
 import type { SosEntry } from "@/lib/stores/workspace-types";
 import type { Validation } from "@/lib/utils/form";
 import { ChoiceField, TeamField } from "../dependency-map/fields";
@@ -173,10 +174,13 @@ function EntryFields({
 /** Log an entry; the date follows the meeting on screen until changed. */
 export function EntryAddForm({
   meetingDate,
+  picked,
   teams,
   onAdd,
 }: {
   meetingDate: string;
+  /** The meeting somebody picked or started, null while the page shows the latest. */
+  picked: string | null;
   teams: readonly string[];
   onAdd: (v: EntryValues) => void;
 }) {
@@ -185,8 +189,12 @@ export function EntryAddForm({
     validate: validateEntry,
     onSave: onAdd,
   });
+  useDraftDay(form, "meetingDate", meetingDate);
+  // Picking a meeting takes the form along, a date changed by hand included.
   const { update } = form;
-  useEffect(() => update({ meetingDate }), [meetingDate, update]);
+  useEffect(() => {
+    if (picked) update({ meetingDate: picked });
+  }, [picked, update]);
   // Disabled until hydration: text typed earlier would be lost.
   return (
     <ReadyFieldset>

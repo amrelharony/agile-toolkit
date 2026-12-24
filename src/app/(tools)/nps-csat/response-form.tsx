@@ -9,6 +9,7 @@ import { ToggleGroup } from "@/components/ui/toggle-group";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { ScalePicker, type ScaleStep } from "@/components/shared/scale-picker";
+import { useDraftDay } from "@/hooks/use-today";
 import { isValidScore, type SurveyKind } from "@/lib/nps/score";
 import { NPS_TAG_LIMIT, NPS_TAG_MAX_LENGTH } from "@/lib/stores/workspace-types";
 import {
@@ -96,6 +97,7 @@ export function ResponseForm({
     resetOnSave: !onCancel,
   });
   const { draft, update, errors, formRef } = form;
+  useDraftDay(form, onCancel ? null : "date", today);
   useEffect(() => {
     if (autoFocus) formRef.current?.querySelector<HTMLElement>(FIRST_CONTROL)?.focus();
   }, [autoFocus, formRef]);
