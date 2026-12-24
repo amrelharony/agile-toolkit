@@ -62,6 +62,7 @@ import {
   isValueCheck,
   measuredByText,
   readMeasure,
+  resultPutBack,
   shippedCandidates,
   trackerFits,
   valueSummary,
@@ -271,8 +272,14 @@ export function HypothesisTrackerClient() {
    * puts the row back without logging anything.
    */
   function valueAction(h: Hypothesis, action: ValueAction) {
-    const prev = current()?.hypotheses.find((x) => x.id === h.id);
+    const fresh = () => current()?.hypotheses.find((x) => x.id === h.id);
+    const prev = fresh();
     if (!prev) return;
+    // Undo on the row as it is then: a verdict or a note written since stays.
+    const takeBack = (saved: Hypothesis) => {
+      const now = fresh();
+      if (now) put(resultPutBack(now, prev, saved));
+    };
     if (action.kind === "measured-by") {
       put(withMeasuredBy(prev, action.measuredBy));
       record(h.id, HYPOTHESIS_ACTIONS.MEASURED_BY_SET, {
@@ -299,7 +306,7 @@ export function HypothesisTrackerClient() {
             actual: next.actual,
           });
         },
-        revert: () => put(prev),
+        revert: () => takeBack(next),
       });
       announce(suggestionText(next) ?? label);
       return;
@@ -326,7 +333,7 @@ export function HypothesisTrackerClient() {
           });
         }
       },
-      revert: () => put(prev),
+      revert: () => takeBack(r.next),
     });
     announce(
       r.actualSet

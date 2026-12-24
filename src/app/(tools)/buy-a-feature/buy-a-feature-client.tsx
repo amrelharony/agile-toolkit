@@ -79,6 +79,7 @@ import {
   roundSaveProblem,
   unitOf,
   withPrice,
+  withPriceBack,
   withRaised,
   type FeatureLedger,
 } from "@/lib/buy-a-feature/game";
@@ -401,7 +402,10 @@ export function BuyAFeatureClient({
       label: `Repriced “${v.title}”`,
       description: `${money(repriced.refunded)} went back to the pool: it had raised more than the new price.`,
       apply: () => upsert(repriced.row),
-      revert: () => upsert(prev),
+      revert: () => {
+        const cur = freshRow(f.id);
+        if (cur) upsert(withPriceBack(cur, prev, repriced.row, nowIso()));
+      },
     });
   };
 

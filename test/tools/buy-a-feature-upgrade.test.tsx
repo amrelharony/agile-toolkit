@@ -548,6 +548,58 @@ describe("Buy-a-Feature page: buying at the table", () => {
     ).toEqual(["a", "b", "c"]);
   });
 
+  /** Search, $50 raised of $60, repriced to `price`. */
+  const reprice = (price: string) => {
+    fireEvent.click(screen.getByRole("button", { name: "Edit Search" }));
+    const form = document.activeElement!.closest("form")!;
+    fireEvent.change(within(form).getByLabelText(/^Price/), { target: { value: price } });
+    fireEvent.submit(form);
+  };
+
+  it("puts a price back on Undo without the money refunded or the name typed since", () => {
+    useWorkspaceStore.setState({
+      prioritizations: [feature("a", "Search", 60, 50), ...ROWS().slice(1)],
+    });
+    renderPage();
+    reprice("30");
+    expect(rowsInStore().find((r) => r.id === "a")).toMatchObject({
+      fields: { price: 30, raised: 30 },
+      status: "decided",
+    });
+    undo("Repriced “Search”");
+    expect(rowsInStore().find((r) => r.id === "a")).toEqual(feature("a", "Search", 60, 50));
+
+    reprice("30");
+    fireEvent.click(screen.getByRole("button", { name: /^Refund \$.* from Search$/ }));
+    const refunded = 30 - (raisedOf("a") ?? 0);
+    expect(refunded).toBeGreaterThan(0);
+    const now = rowsInStore().find((r) => r.id === "a")!;
+    act(() => useWorkspaceStore.getState().upsertPrioritization({ ...now, title: "Find" }));
+    undo("Repriced “Search”");
+    // Back to $60, with the $20 the lower price sent back; the refund stands.
+    expect(rowsInStore().find((r) => r.id === "a")).toMatchObject({
+      title: "Find",
+      fields: { price: 60, raised: 50 - refunded },
+      score: 50 - refunded,
+      status: "open",
+    });
+  });
+
+  it("leaves a price set again since alone on Undo", () => {
+    useWorkspaceStore.setState({
+      prioritizations: [feature("a", "Search", 60, 50), ...ROWS().slice(1)],
+    });
+    renderPage();
+    reprice("30");
+    const first = toastOf("Repriced “Search”") as unknown as { action: { onClick: () => void } };
+    reprice("20");
+    act(() => first.action.onClick());
+    expect(rowsInStore().find((r) => r.id === "a")).toMatchObject({
+      fields: { price: 20, raised: 20 },
+      status: "decided",
+    });
+  });
+
   it("refunds the unfunded features after asking, with Undo", () => {
     useWorkspaceStore.setState({
       prioritizations: [feature("a", "Search", 60, 60), ...ROWS().slice(1)],

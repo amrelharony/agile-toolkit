@@ -39,6 +39,7 @@ import {
 import { VOTE_LIMITS, voteMinNFloor } from "@/lib/realtime/vote-room/protocol";
 import { listAnd } from "@/lib/charts/chart-text";
 import { roundsFor } from "@/lib/hundred-dollar/allocation";
+import { putBack } from "@/lib/utils/put-back";
 
 /** The rows' framework. */
 export const BUY_FEATURE_FRAMEWORK = "buy-feature" as const;
@@ -568,6 +569,28 @@ export function withPrice(
     row: withRaised(priced, raised, now),
     refunded: Math.max(0, before.raised - raised),
   };
+}
+
+/**
+ * Undo of `withPrice` on the row as it is `now`: `was` before it, `saved`
+ * after. The old price and name go back, and the money the lower price sent
+ * back is pledged again on top of what was bought or refunded since. A price
+ * set again since stays, with what the feature raised.
+ */
+export function withPriceBack(
+  now: PrioritizationItem,
+  was: PrioritizationItem,
+  saved: PrioritizationItem,
+  at: string
+): PrioritizationItem {
+  const back = putBack(now, was, saved);
+  // Nothing bought or repriced since: the money reads exactly as before.
+  if (back.fields !== now.fields) return back;
+  const named = putBack(now, was, saved, ["title"]);
+  const fields = putBack(now.fields ?? {}, was.fields ?? {}, saved.fields ?? {}, ["price"]);
+  if (fields === now.fields) return named;
+  const given = featureLedger(was).raised - featureLedger(saved).raised;
+  return withRaised({ ...named, fields }, featureLedger(now).raised + given, at);
 }
 
 /** A new feature's row (unscored: nothing raised yet). */

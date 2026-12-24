@@ -38,6 +38,8 @@ import { EPIC_ROADMAP_ID } from "@/lib/roadmap/epic-source";
 import { testSummary, tooEarlyText } from "@/lib/experiments/model";
 import { isExampleId } from "@/lib/utils/example-id";
 import type { FormErrors, Validation } from "@/lib/utils/form";
+import { putBack } from "@/lib/utils/put-back";
+import { putBackList } from "@/lib/utils/put-back-list";
 import {
   HYPOTHESIS_TEXT_MAX,
   applyHypothesisValues,
@@ -473,6 +475,29 @@ export function abResultUpdate(h: Hypothesis, test: AbTest): AbResultUpdate {
     actualSet: ready,
     suggestedVerdict: ready ? suggestVerdict(next) : null,
   };
+}
+
+const linesOf = (text: string | undefined) => (text ?? "").split("\n").filter((l) => l.trim());
+
+/**
+ * Undo of a recorded result (a metric read, or the A/B result used) on the
+ * row as it is `now`: `prev` before it, `saved` after. A verdict or a target
+ * set since stays, and "What we learned" written on since loses only the
+ * lines the result added.
+ */
+export function resultPutBack(now: Hypothesis, prev: Hypothesis, saved: Hypothesis): Hypothesis {
+  const next: Hypothesis = { ...putBack(now, prev, saved) };
+  if (now.outcome !== saved.outcome && prev.outcome !== saved.outcome) {
+    const left = putBackList(
+      linesOf(now.outcome),
+      linesOf(prev.outcome),
+      linesOf(saved.outcome),
+      (line) => line.trim()
+    );
+    if (left.length > 0) next.outcome = left.join("\n");
+    else delete next.outcome;
+  }
+  return next;
 }
 
 /** Why "Use the A/B result" did nothing, in the page's words. */
