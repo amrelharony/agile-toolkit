@@ -273,7 +273,7 @@ export function HypothesisCard({
           {shippedLine && (
             <p className="mt-1 flex items-start gap-1 break-words text-xs text-sub">
               <PackageCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>{shippedLine}</span>
+              <span className="min-w-0">{shippedLine}</span>
             </p>
           )}
         </div>

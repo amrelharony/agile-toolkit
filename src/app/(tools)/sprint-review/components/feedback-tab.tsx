@@ -304,7 +304,9 @@ function FeedbackRow({
               Not categorised
             </Badge>
           )}
-          <span className={item.stakeholder.trim() ? "text-text" : "italic"}>{who}</span>
+          <span className={cn("min-w-0", item.stakeholder.trim() ? "text-text" : "italic")}>
+            {who}
+          </span>
         </p>
         <p
           className={cn(

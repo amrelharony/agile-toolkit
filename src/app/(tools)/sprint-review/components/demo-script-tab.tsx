@@ -185,7 +185,7 @@ export function DemoScriptTab({ source }: { source: ReviewSource }) {
                     {story.title}
                   </span>
                   <span className="font-data text-xs text-sub">{pts(story)}</span>
-                  {story.owner && <span className="text-xs text-sub">{story.owner}</span>}
+                  {story.owner && <span className="min-w-0 text-xs text-sub">{story.owner}</span>}
                   {inDemo ? (
                     // Focusable from script only: "Add to demo" hands focus here.
                     <span

@@ -455,7 +455,7 @@ export function SkillsMatrixTool({ onPreviewChange }: NextStepPreviewProps = {})
         {missingSkills.length > 0 && (
           <div className="mb-3 flex flex-wrap items-center gap-2 text-sm text-sub">
             <Sparkles className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-            <span>
+            <span className="min-w-0">
               {missingSkills.length === 1
                 ? "1 skill is listed on the Team page but not here:"
                 : `${missingSkills.length} skills are listed on the Team page but not here:`}{" "}

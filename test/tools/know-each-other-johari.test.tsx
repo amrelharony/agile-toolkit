@@ -546,7 +546,12 @@ describe("the results", () => {
     await renderJohari();
     for (const label of [`Hand the screen to ${long} again`, `Show ${long}'s window`]) {
       const button = screen.getByRole("button", { name: label });
-      expect(button).toHaveClass("whitespace-normal", "break-words", "max-w-full", "h-auto");
+      expect(button).toHaveClass(
+        "whitespace-normal",
+        "[overflow-wrap:anywhere]",
+        "max-w-full",
+        "h-auto"
+      );
       expect(button).not.toHaveClass("shrink-0");
     }
   });

@@ -291,7 +291,7 @@ export function ManualsTab({
                   size="sm"
                   aria-label={`Add ${m.name}`}
                   onClick={() => setAddProblem(onAddMember(m))}
-                  className="h-auto max-w-full whitespace-normal break-words text-left"
+                  className="h-auto max-w-full whitespace-normal text-left [overflow-wrap:anywhere]"
                 >
                   <UserPlus aria-hidden="true" />
                   {m.name}

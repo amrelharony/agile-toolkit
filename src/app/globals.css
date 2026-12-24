@@ -1263,6 +1263,11 @@ html[data-presenting="true"] {
   white-space: normal !important;
   overflow-wrap: anywhere;
 }
+/* So did a sprint's or a series' name in the legend. */
+.recharts-legend-item {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
 .recharts-tooltip-label {
   font-weight: 600;
 }
@@ -1583,6 +1588,8 @@ html[data-presenting="true"] {
   .ink-hl {
     position: relative;
     display: inline-block;
+    /* A pasted link in the marked words breaks at the edge, not past it. */
+    max-width: 100%;
     isolation: isolate;
   }
   .ink-hl-mark {

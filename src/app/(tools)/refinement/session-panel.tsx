@@ -544,7 +544,7 @@ export function StoryQueue({
               <span className="min-w-0 flex-1 basis-40 break-words text-sm text-text">
                 {s.title}
               </span>
-              <span className="flex flex-wrap items-center gap-1.5">
+              <span className="flex min-w-0 flex-wrap items-center gap-1.5">
                 <PointsBadge story={s} />
                 {metText && (
                   <span className="font-mono text-xs text-sub">
@@ -558,7 +558,7 @@ export function StoryQueue({
                   </Badge>
                 )}
                 <TeamChip team={teams?.get(s.id)} />
-                {sprint && <span className="text-xs text-sub">{sprint}</span>}
+                {sprint && <span className="min-w-0 text-xs text-sub">{sprint}</span>}
               </span>
             </button>
           </li>

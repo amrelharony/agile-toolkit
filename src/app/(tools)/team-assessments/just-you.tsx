@@ -130,7 +130,7 @@ export function JustYou({
                 aria-label={`Open ${names.get(v.id)}`}
                 onClick={() => onOpen(v.id)}
                 className={cn(
-                  "h-auto min-w-0 max-w-full whitespace-normal break-words py-1.5 text-left md-fine:h-auto",
+                  "h-auto min-w-0 max-w-full whitespace-normal py-1.5 text-left [overflow-wrap:anywhere] md-fine:h-auto",
                   selected && "border-2 border-accent font-semibold"
                 )}
               >

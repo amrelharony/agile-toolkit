@@ -312,7 +312,9 @@ function StoryRow({
                       </span>,
                     ]
                   : []),
-                <span key={`part-${i}`}>{part}</span>,
+                <span key={`part-${i}`} className="min-w-0">
+                  {part}
+                </span>,
               ])}
               {story.status !== "done" && <ReadinessBadge story={story} />}
               {/* Where it came from: a job, a story-map card, a review note… */}

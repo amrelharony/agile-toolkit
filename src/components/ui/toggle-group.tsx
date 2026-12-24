@@ -75,7 +75,7 @@ export function ToggleGroup<T extends string | number>({
       role="radiogroup"
       aria-label={label}
       aria-describedby={describedBy}
-      className={cn("inline-flex flex-wrap gap-1", className)}
+      className={cn("inline-flex max-w-full flex-wrap gap-1", className)}
     >
       {options.map((option, i) => {
         const checked = option.value === value;
@@ -103,7 +103,7 @@ export function ToggleGroup<T extends string | number>({
               }
             }}
             className={cn(
-              "inline-flex items-center justify-center rounded-md border font-medium transition-colors",
+              "inline-flex min-w-0 items-center justify-center rounded-md border font-medium transition-colors",
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
               "disabled:cursor-not-allowed disabled:opacity-50",
               // 32/36 px with a mouse; 44 × 44 px at least on touch screens of
@@ -115,7 +115,12 @@ export function ToggleGroup<T extends string | number>({
                 : "border-border bg-card text-sub hover:border-accent/40 hover:text-text"
             )}
           >
-            {option.label}
+            {typeof option.label === "string" ? (
+              // A deck's or a person's name can be one long word: it breaks inside the button.
+              <span className="min-w-0">{option.label}</span>
+            ) : (
+              option.label
+            )}
           </button>
         );
       })}

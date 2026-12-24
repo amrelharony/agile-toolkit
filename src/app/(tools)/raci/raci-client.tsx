@@ -530,7 +530,7 @@ export function RACIClient() {
                   {issues.map((i) => (
                     <li key={`${i.kind}:${i.activityId}`} className="flex gap-2 text-danger">
                       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span>{i.message}</span>
+                      <span className="min-w-0">{i.message}</span>
                     </li>
                   ))}
                   {warnings.map((w) => (
@@ -539,7 +539,7 @@ export function RACIClient() {
                       className="flex gap-2 text-warning"
                     >
                       <Scale className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span>{w.message}</span>
+                      <span className="min-w-0">{w.message}</span>
                     </li>
                   ))}
                 </ul>

@@ -223,7 +223,7 @@ export function RolesPanel({
                     type="button"
                     size="sm"
                     variant="toolkit"
-                    className="gap-1.5"
+                    className="h-auto max-w-full gap-1.5 whitespace-normal py-1.5 text-left [overflow-wrap:anywhere] md-fine:h-auto"
                     onClick={() => {
                       onAssign(role, next);
                       keepFocus();
@@ -236,7 +236,7 @@ export function RolesPanel({
                     type="button"
                     size="sm"
                     variant="ghost"
-                    className="gap-1.5"
+                    className="h-auto max-w-full gap-1.5 whitespace-normal py-1.5 text-left [overflow-wrap:anywhere] md-fine:h-auto"
                     onClick={() => {
                       onAway(next, true);
                       keepFocus();
@@ -255,7 +255,7 @@ export function RolesPanel({
                   type="button"
                   size="sm"
                   variant="outline"
-                  className="gap-1.5"
+                  className="h-auto max-w-full gap-1.5 whitespace-normal py-1.5 text-left [overflow-wrap:anywhere] md-fine:h-auto"
                   onClick={() => onShow(latest.person, `${role.name} today`)}
                 >
                   <MonitorUp aria-hidden="true" />
