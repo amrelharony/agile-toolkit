@@ -763,6 +763,33 @@ describe("the status, the map and the decision", () => {
     ]);
   });
 
+  // Done picked by mistake shows today's day; the way back is the Status box, with the details open.
+  it("follows the day and the check-in in open details when the status moves them, but not a box typed in", () => {
+    seed(change({ date: addDays(TODAY, 60) }));
+    renderPage();
+    const status = screen.getByLabelText("Status");
+    fireEvent.change(status, { target: { value: "done" } });
+    fireEvent.click(screen.getByRole("button", { name: "Edit details" }));
+    const day = screen.getByLabelText(/^Day/);
+    expect(day).toHaveValue(TODAY);
+    fireEvent.change(screen.getByLabelText(/^Title/), { target: { value: "Payments in two" } });
+    fireEvent.change(status, { target: { value: "planned" } });
+    expect(day).toHaveValue(addDays(TODAY, 60));
+    expect(screen.getByLabelText(/^Check-in day/)).toHaveValue("");
+    fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+    expect(byId("reteam_1")).toMatchObject({
+      title: "Payments in two",
+      date: addDays(TODAY, 60),
+    });
+    expect(byId("reteam_1").checkInOn).toBeUndefined();
+    // A day typed and not saved yet stays.
+    fireEvent.click(screen.getByRole("button", { name: "Edit details" }));
+    const again = screen.getByLabelText(/^Day/);
+    fireEvent.change(again, { target: { value: addDays(TODAY, -2) } });
+    fireEvent.change(status, { target: { value: "done" } });
+    expect(again).toHaveValue(addDays(TODAY, -2));
+  });
+
   it("refuses a done change dated after today in its details", () => {
     seed(change({ status: "done", date: TODAY }));
     renderPage();
