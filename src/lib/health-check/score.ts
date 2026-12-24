@@ -35,6 +35,7 @@ import { HEALTH_CHECK_DIMENSIONS, HEALTH_CHECK_ID } from "@/lib/stores/workspace
 import { isExampleId } from "@/lib/utils/example-id";
 import { retroSprintFor } from "@/lib/retro/board";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
+import { listAnd } from "@/lib/charts/chart-text";
 import { nameKey } from "@/lib/team/names";
 import type { VoteRoundResult } from "@/lib/realtime/vote-room/aggregate";
 import type { Questionnaire, VoteScale } from "@/lib/realtime/vote-room/protocol";
@@ -172,20 +173,64 @@ export function trendFor(
   return RANK[cur] > RANK[prev] ? "up" : "down";
 }
 
+/** How a dimension moved since the check before. */
+export interface HealthMove {
+  /** The light's direction; the votes' own where the light stayed and they moved clearly. */
+  trend: HealthTrend;
+  /** The light changed on a vote or two: no more than two people changed theirs, and the average moved no more than one person's full swing. */
+  slight?: boolean;
+  /** The light is the same; the votes behind it moved. */
+  votesOnly?: boolean;
+}
+
+/** How far the average vote must move, on the 0 to 1 scale, to count as a trend under one light. */
+export const VOTES_MOVED = 0.2;
+
+/** Slack for averages of thirds and fifths. */
+const EPS = 1e-9;
+
 /**
- * The trend of dimension `key` against the check before (`prev`), or null
- * when there is nothing to compare: no check before, no light for it then
- * (a dimension added since), or no light now. The page says "First check"
- * or "New since …" for those; the agent and the export say so too, never
+ * How dimension `key` moved since the check before (`prev`), or null when
+ * there is nothing to compare: no check before, no light for it then (a
+ * dimension added since), or no light now. The page says "First check" or
+ * "New since …" for those; the agent and the export say so too, never
  * "same".
+ *
+ * The light decides, so a green that turned yellow never reads "same". When
+ * votes gave both lights they add what a light can't say: from 4 green, 3
+ * yellow and 1 red to 4 yellow and 4 red the light stays yellow and the team
+ * went down; from 4 green and 4 yellow, one person's step turns it yellow.
  */
+export function moveSince(
+  prev: Lights | null | undefined,
+  key: string,
+  cur: HealthTrafficLight | null | undefined,
+  votes?: HealthVotes | null
+): HealthMove | null {
+  const before = storedLight(prev ?? undefined, key);
+  if (!before || !cur) return null;
+  const trend = trendFor(before, cur);
+  const prevVotes = scoreOf(prev ?? undefined, key)?.votes;
+  if (!isVotedLight(before, prevVotes) || !isVotedLight(cur, votes)) return { trend };
+  const change = (votesMean(votes) ?? 0) - (votesMean(prevVotes) ?? 0);
+  const onePerson = 1 / Math.min(votesTotal(votes), votesTotal(prevVotes));
+  if (trend !== "same") {
+    const slight = Math.abs(change) <= onePerson + EPS && votesChanged(prevVotes, votes) <= 2;
+    return slight ? { trend, slight: true } : { trend };
+  }
+  return Math.abs(change) >= VOTES_MOVED - EPS && Math.abs(change) > onePerson + EPS
+    ? { trend: change > 0 ? "up" : "down", votesOnly: true }
+    : { trend };
+}
+
+/** The trend of {@link moveSince} alone, or null when there is nothing to compare. */
 export function trendSince(
   prev: Lights | null | undefined,
   key: string,
-  cur: HealthTrafficLight | null | undefined
+  cur: HealthTrafficLight | null | undefined,
+  votes?: HealthVotes | null
 ): HealthTrend | null {
-  const before = storedLight(prev ?? undefined, key);
-  return before && cur ? trendFor(before, cur) : null;
+  return moveSince(prev, key, cur, votes)?.trend ?? null;
 }
 
 /* ── Votes ────────────────────────────────────────────────────────────── */
@@ -195,6 +240,18 @@ const count = (n: unknown) => (typeof n === "number" && Number.isFinite(n) && n 
 /** How many voted on a dimension. */
 export function votesTotal(v: HealthVotes | undefined | null): number {
   return v ? count(v.green) + count(v.yellow) + count(v.red) : 0;
+}
+
+/**
+ * The fewest people who can have changed between two sets of votes. The
+ * average alone can't say: from 6 green and 2 red to 3 green and 5 yellow
+ * it moves by half a vote, though five people changed theirs.
+ */
+function votesChanged(a: HealthVotes | undefined | null, b: HealthVotes | undefined | null) {
+  const moves = (["green", "yellow", "red"] as const).map((k) => count(b?.[k]) - count(a?.[k]));
+  const gained = moves.reduce((n, m) => n + Math.max(0, m), 0);
+  const lost = moves.reduce((n, m) => n + Math.max(0, -m), 0);
+  return Math.max(gained, lost);
 }
 
 /** The mean light value of the votes (green 1, yellow ½, red 0), or null with none. */
@@ -224,6 +281,51 @@ export function lightFromVotes(
 /** Votes that split the team: some green and some red, worth talking about whatever the light. */
 export function isSplit(v: HealthVotes | undefined | null): boolean {
   return Boolean(v && count(v.green) > 0 && count(v.red) > 0);
+}
+
+/** Whether `light` is the one its votes give: not with too few votes, nor once the team set another. */
+function isVotedLight(
+  light: HealthTrafficLight | null,
+  v: HealthVotes | undefined | null
+): boolean {
+  return light !== null && lightFromVotes(v) === light;
+}
+
+/** The share of red votes from which a dimension goes to the retro whatever its light. */
+export const RED_SHARE_TO_DISCUSS = 0.25;
+
+/** Red votes a light doesn't show. */
+export interface HiddenReds {
+  red: number;
+  total: number;
+}
+
+/**
+ * The red votes behind a light that isn't red, when a quarter of the team or
+ * more cast them, and at least two people; null otherwise. A light is the
+ * average of its votes, so 4 yellow and 4 red come out yellow, and "nothing
+ * is red" was all a check said about half a team in trouble. In a team of 3
+ * or 4 a quarter is one person, and votes are anonymous: naming one red vote
+ * would point at someone. A light the team set by hand after the votes is
+ * its answer to them, so it hides nothing.
+ */
+export function hiddenReds(
+  score: Pick<HealthDimensionScore, "light" | "votes"> | undefined | null
+): HiddenReds | null {
+  if (!score || score.light === "red" || !isVotedLight(score.light, score.votes)) return null;
+  const red = count(score.votes?.red);
+  const total = votesTotal(score.votes);
+  return red >= 2 && red / total >= RED_SHARE_TO_DISCUSS ? { red, total } : null;
+}
+
+/** "4 of 8 voted red on Speed", then "3 of 8 on Fun". */
+export function hiddenRedText(dims: readonly { name: string; hidden: HiddenReds }[]): string {
+  return listAnd(
+    dims.map(
+      ({ name, hidden }, i) =>
+        `${hidden.red} of ${hidden.total} ${i === 0 ? "voted red " : ""}on ${name}`
+    )
+  );
 }
 
 /* ── Dimensions ───────────────────────────────────────────────────────── */
@@ -585,7 +687,9 @@ export function trendsFor(
   prev: Lights | null | undefined,
   keys: readonly string[]
 ): Record<string, HealthTrend | null> {
-  return Object.fromEntries(keys.map((k) => [k, trendSince(prev, k, storedLight(e, k))]));
+  return Object.fromEntries(
+    keys.map((k) => [k, trendSince(prev, k, storedLight(e, k), scoreOf(e, k)?.votes)])
+  );
 }
 
 /** The red dimensions of a saved check, in page order (archived custom ones included). */
@@ -603,6 +707,30 @@ export function redDimensions(
     }
   }
   return reds;
+}
+
+/** A dimension worth a retro topic: red, or (`hidden`) with red votes its light doesn't show. */
+export interface TalkDimension extends HealthDimensionInfo {
+  hidden?: HiddenReds;
+}
+
+/** What a saved check gives the retro: its reds, then the red votes behind other lights. */
+export function talkDimensions(
+  e: Lights | undefined | null,
+  doc: HealthCheck | undefined | null
+): TalkDimension[] {
+  if (!e) return [];
+  const behind = allDimensions(doc).flatMap((d) => {
+    const hidden = hiddenReds(scoreOf(e, d.key));
+    return hidden ? [{ ...d, hidden }] : [];
+  });
+  return [...redDimensions(e, doc), ...behind];
+}
+
+/** The button that sends them, as the page and its next step name it. */
+export function sendTalkLabel(all: readonly TalkDimension[], unsent: number): string {
+  if (unsent < all.length) return `Send ${unsent} more`;
+  return all.some((d) => d.hidden) ? `Send ${unsent} to retro` : "Send reds to retro";
 }
 
 /** A saved check's name for lists: its sprint, else the day it was taken. */
@@ -646,7 +774,7 @@ export function saveDraft(
     const out: HealthDimensionScore = {
       ...score,
       light,
-      trend: trendFor(storedLight(prev ?? undefined, key), light),
+      trend: trendSince(prev, key, light, score.votes) ?? "same",
     };
     return out;
   };
@@ -698,15 +826,18 @@ export function withEntryLinks(
   return { ...doc, history: doc.history.map((e, i) => (i === at ? nextEntry : e)) };
 }
 
-/** The retro topic a red dimension becomes: what, for which sprint, and the team's note. */
+/** The retro topic a dimension becomes: what, for which sprint, and the team's note. */
 export function redTopicTitle(
   e: Pick<HealthCheckEntry, "sprintName" | "date">,
-  dim: Pick<HealthDimensionInfo, "name">,
+  dim: Pick<TalkDimension, "name" | "hidden">,
   note?: string
 ): string {
   const sprint = (e.sprintName ?? "").trim();
   const said = (note ?? "").trim();
-  return `Health check: ${dim.name} is red${sprint ? ` (${sprint})` : ""}${said ? ` — ${said}` : ""}`;
+  const what = dim.hidden
+    ? hiddenRedText([{ name: dim.name, hidden: dim.hidden }])
+    : `${dim.name} is red`;
+  return `Health check: ${what}${sprint ? ` (${sprint})` : ""}${said ? ` — ${said}` : ""}`;
 }
 
 /** The doc without saved check `id` (null when there is no such check). */

@@ -44,6 +44,8 @@ const input: z.ZodType<AssessmentSummaryInput> = z
           label: z.string().trim().min(1).max(MAX.label),
           score: value(MAX.scaleAbs).nullable(),
           band: z.string().trim().max(MAX.band).optional(),
+          level: z.number().int().min(0).max(MAX.level).optional(),
+          heldBy: z.array(id()).max(MAX.heldBy).optional(),
           next: z.string().trim().max(MAX.next).optional(),
           toolId: z.enum(ASSESSMENT_NEXT_TOOLS).optional(),
           delta: value(2 * MAX.scaleAbs).optional(),

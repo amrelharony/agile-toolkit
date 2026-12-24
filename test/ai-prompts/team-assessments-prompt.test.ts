@@ -39,6 +39,21 @@ describe("generateTeamAssessmentPrompts", () => {
     expect(text).toContain("| Getting work to users | 4 | Strong |");
     expect(text).toContain("| Running our own work | too few answers | — |");
     expect(text).toContain("never rank teams or people");
+    expect(text).not.toContain("Held back");
+  });
+
+  it("names the statement that keeps a zone out of its band", async () => {
+    const fluency = await check("fluency-zones");
+    const round = teamRound(fluency, { ...every(fluency, 3), delivering: 4 });
+    round.counts["delivering-3"] = [0, 5, 5, 0];
+    const [talk] = generateTeamAssessmentPrompts({
+      instrument: fluency,
+      score: scoreRound(fluency, round),
+    });
+    expect(talk.prompt).toContain("| Delivering | 3.5 | Not yet fluent |");
+    expect(talk.prompt).toContain(
+      'A band here needs every statement of a dimension, not only a high average. Held back by its weakest:\n\n- Delivering: "Our code stays easy to change as it grows."\n'
+    );
   });
 
   it("never carries the round's name, note, date, sprint or summary", () => {

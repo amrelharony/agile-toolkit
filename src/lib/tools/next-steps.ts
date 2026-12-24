@@ -156,9 +156,11 @@ import {
   checksByDate,
   entryShare,
   healthCheckFor,
-  redDimensions,
+  hiddenRedText,
   scoreOf,
+  sendTalkLabel,
   sharePct,
+  talkDimensions,
 } from "@/lib/health-check/score";
 import {
   ANOMALY_DROP,
@@ -3269,26 +3271,35 @@ const RULES: Record<string, NextStepRule<object>> = {
       const where = name
         ? `the ${name} check`
         : `the check of ${dayLabel(latest.date) || "an unknown day"}`;
-      const reds = redDimensions(latest, doc).map((d) => ({
-        name: d.name,
+      const talk = talkDimensions(latest, doc).map((d) => ({
+        ...d,
         at: retroTopicAt(scoreOf(latest, d.key)?.sentTo, boards),
       }));
-      const unsent = reds.filter((r) => r.at === null);
-      const onBoard = reds.filter((r) => r.at === "current");
+      const unsent = talk.filter((r) => r.at === null);
+      const onBoard = talk.filter((r) => r.at === "current");
+      // "red dimensions", or "dimensions" once one is there for its votes.
+      const counted = (list: typeof talk) =>
+        plural(list.length, list.some((d) => d.hidden) ? "dimension" : "red dimension");
       if (unsent.length > 0) {
-        // The check's own button: "Send N more" once some of its reds are topics.
-        const button =
-          unsent.length === reds.length ? "Send reds to retro" : `Send ${unsent.length} more`;
+        const red = unsent.filter((d) => !d.hidden);
+        const votes = unsent.flatMap((d) => (d.hidden ? [{ name: d.name, hidden: d.hidden }] : []));
+        const found = [
+          ...(red.length > 0
+            ? [`${listNames(red.map((r) => r.name))} ${red.length === 1 ? "was" : "were"} red`]
+            : []),
+          ...(votes.length > 0 ? [hiddenRedText(votes)] : []),
+        ].join(", and ");
+        // The check's own button: "Send N more" once some of them are topics.
         steps.push({
           id: "health-check-send-reds",
-          label: `Send the ${plural(unsent.length, "red dimension")} to the retro`,
-          detail: `${listNames(unsent.map((r) => r.name))} ${unsent.length === 1 ? "was" : "were"} red in ${where}. “${button}” under Saved checks makes ${unsent.length === 1 ? "it" : "each one"} a topic.`,
+          label: `Send the ${counted(unsent)} to the retro`,
+          detail: `${found} in ${where}. “${sendTalkLabel(talk, unsent.length)}” under Saved checks makes ${unsent.length === 1 ? "it" : "each one"} a topic.`,
           href: "/health-check",
         });
       } else if (onBoard.length > 0) {
         steps.push({
           id: "health-check-discuss-reds",
-          label: `Discuss the ${plural(onBoard.length, "red dimension")} at the retro`,
+          label: `Discuss the ${counted(onBoard)} at the retro`,
           detail: `${listNames(onBoard.map((r) => r.name))} from ${where} ${be(onBoard.length)} on the current retro board as ${onBoard.length === 1 ? "a topic" : "topics"}.`,
           href: "/retro",
         });

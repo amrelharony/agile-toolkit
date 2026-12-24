@@ -141,7 +141,13 @@ const PostParams = z.object({
     .describe("YYYY-MM-DD. Defaults to today (UTC)."),
   yesterday: z.string().max(4000).describe("Yesterday, or Progress in the ppp format."),
   today: z.string().max(4000).describe("Today, or Plans in the ppp format."),
-  blockers: z.string().max(4000).optional().describe("Blockers, or Problems in the ppp format."),
+  blockers: z
+    .string()
+    .max(4000)
+    .optional()
+    .describe(
+      'Blockers, or Problems in the ppp format. Leave out when there is none; "None" or "n/a" counts as none.'
+    ),
   description: z.string().max(4000).optional(),
   format: z
     .enum(STANDUP_FORMATS)

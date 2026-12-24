@@ -934,6 +934,31 @@ describe("async mode", () => {
     ).toBeNull();
   });
 
+  it("takes “None” as nothing in the way: no red box, no DRI to pick, no open blocker", () => {
+    useWorkspaceStore.setState({ asyncUpdates: [] });
+    renderStandup("async");
+    fireEvent.click(screen.getByRole("button", { name: "Post for Cy" }));
+    fireEvent.change(todayInput(), { target: { value: "Write the digest" } });
+    const box = screen.getByPlaceholderText("Anything in your way?");
+    fireEvent.change(box, { target: { value: "None of the builds pass" } });
+    expect(screen.getByText(/^Will be flagged in Blockers/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Who can clear it/)).toBeInTheDocument();
+    fireEvent.change(box, { target: { value: "None" } });
+    expect(screen.getByText("Counts as nothing in the way.")).toBeInTheDocument();
+    expect(box).not.toHaveClass("border-danger/40");
+    expect(screen.queryByLabelText(/^Who can clear it/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Post update" }));
+    expect(stored()[0]).toMatchObject({ member: "Cy", blockers: "None" });
+    expect(history.log).toHaveBeenCalledWith(
+      "update_posted",
+      expect.objectContaining({ hasBlockers: false })
+    );
+    expect(screen.getByText("1 of 3 has posted; no open blockers.")).toBeInTheDocument();
+    // The card keeps the word as typed, with nothing to resolve.
+    expect(within(card("Cy")).getByText("None")).toBeInTheDocument();
+    expect(within(card("Cy")).queryByRole("button", { name: /^Mark resolved/ })).toBeNull();
+  });
+
   it("replaces the old update under its id: one entry per person per day", () => {
     renderStandup("async");
     fireEvent.change(memberInput(), { target: { value: "Bo" } });
