@@ -35,6 +35,7 @@ import { useActiveLlm } from "@/lib/llm/use-active-llm";
 import { toast } from "@/lib/utils/toast";
 import { themed, tint } from "@/lib/utils/theme-color";
 import {
+  compareVersionsDesc,
   nameVersionClash,
   nameVersionClashMessage,
   nameVersionCopies,
@@ -54,26 +55,6 @@ const STATUS_COLORS: Record<PromptVersion["status"], string> = {
   production: "#00ff88",
   deprecated: "#ff6b6b",
 };
-
-// R5: numeric-segment semver compare in DESC order. The previous
-// `b.version.localeCompare(a.version)` ordered `1.10.0` BEFORE `1.9.0`
-// because the lexicographic compare sees `1` < `9` at position 2. Split
-// on `.` and compare each segment as a number.
-function compareSemverDesc(a: string, b: string): number {
-  const pa = String(a ?? "")
-    .split(".")
-    .map((x) => parseInt(x, 10) || 0);
-  const pb = String(b ?? "")
-    .split(".")
-    .map((x) => parseInt(x, 10) || 0);
-  const len = Math.max(pa.length, pb.length);
-  for (let i = 0; i < len; i++) {
-    const da = pa[i] ?? 0;
-    const db = pb[i] ?? 0;
-    if (da !== db) return db - da; // descending — newest version first
-  }
-  return 0;
-}
 
 export function PromptRegistryClient() {
   const list = useWorkspaceStore((s) => s.prompts ?? []);
@@ -341,7 +322,8 @@ export function PromptRegistryClient() {
             <ul className="space-y-2">
               {[...list]
                 .sort(
-                  (a, b) => a.name.localeCompare(b.name) || compareSemverDesc(a.version, b.version)
+                  (a, b) =>
+                    a.name.localeCompare(b.name) || compareVersionsDesc(a.version, b.version)
                 )
                 .map((p) => {
                   // Defensive lookup — a corrupted persisted record could carry
