@@ -25,6 +25,7 @@
  * the wall doesn't appear empty for them).
  */
 
+import { onKudosRemoved } from "@/lib/kudos/removed";
 import { subscribeSignals, type Signal } from "@/lib/signals/signal-bus";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Kudos } from "@/lib/stores/workspace-types";
@@ -49,6 +50,7 @@ const STORAGE_KEY = "agile-toolkit:kudos:pending-sync";
 
 let installed = false;
 let unsubscribe: (() => void) | null = null;
+let stopRemovals: (() => void) | null = null;
 let timer: ReturnType<typeof setInterval> | null = null;
 let broadcastChannel: BroadcastChannel | null = null;
 const pending = new Map<string, PendingPost>();
@@ -301,6 +303,8 @@ export function installKudosCloudSync(): void {
     void tick();
   });
 
+  stopRemovals = onKudosRemoved(removeKudosFromCloud);
+
   timer = setInterval(() => {
     void tick().then(() => {
       // Tell sibling tabs about every successful drain so they can
@@ -312,9 +316,11 @@ export function installKudosCloudSync(): void {
 
 export function uninstallKudosCloudSync(): void {
   unsubscribe?.();
+  stopRemovals?.();
   if (timer) clearInterval(timer);
   broadcastChannel?.close();
   unsubscribe = null;
+  stopRemovals = null;
   timer = null;
   broadcastChannel = null;
   installed = false;

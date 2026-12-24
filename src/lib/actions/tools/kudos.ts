@@ -47,8 +47,8 @@ import {
   serverDeleteEntity,
   serverDeleteKudosRow,
 } from "../server-store";
-import { removeKudosFromCloud } from "@/lib/kudos/cloud-sync";
 import { parseKudos } from "@/lib/kudos/parse";
+import { tellKudosRemoved } from "@/lib/kudos/removed";
 import {
   fairnessHints,
   isRecognition,
@@ -422,7 +422,7 @@ registry.register({
     const kudos = (ws().kudos ?? []).find((k) => k.id === params.id);
     if (!kudos) return { removed: false };
     ws().removeKudos(params.id);
-    removeKudosFromCloud(kudos);
+    tellKudosRemoved(kudos);
     return { removed: true };
   },
   mcpHandler: async (params, ctx) => {
