@@ -207,6 +207,20 @@ describe("anonymiseInterviews", () => {
     );
     expect(JSON.stringify(out[1])).not.toMatch(/dana|lee/i);
   });
+
+  it("takes out the whole name of a label typed with the Arabic comma or semicolon", () => {
+    for (const mark of ["\u060C", "\u061B"]) {
+      const label = `سارة أحمد${mark} مديرة المبيعات`;
+      const [out] = anonymiseInterviews([
+        iv("i1", label, [q("q1", [], "سارة أحمد قالت إنه بطيء"), q("q2", [], `قالت ${label}`)]),
+      ]);
+      expect(out.quotes[0].text).toBe("Participant 1 قالت إنه بطيء");
+      expect(JSON.stringify(out)).not.toMatch(/سارة|أحمد/);
+    }
+    // One left at the end of the label is no part of the name.
+    const [ben] = anonymiseInterviews([iv("i1", "Ben\u060C", [q("q1", [], "Ask Ben")])]);
+    expect(ben.quotes[0].text).toBe("Ask Participant 1");
+  });
 });
 
 describe("anonymised tags", () => {

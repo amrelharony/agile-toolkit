@@ -27,6 +27,7 @@
 import type { Interview, InterviewQuote, TreeNode } from "@/lib/stores/workspace-types";
 import type { HandoffSource } from "@/lib/handoffs/types";
 import { redactPii } from "@/lib/utils/redact-pii";
+import { latinCommas } from "@/lib/utils/typed-list";
 import { isDay } from "@/lib/hypotheses/model";
 
 /** The log's one document id: the page, tool.user_interviews and the hand-off's back-link use it. */
@@ -158,13 +159,17 @@ interface NameForms {
 }
 
 function nameForms(participant: string | undefined): NameForms | null {
-  const label = (participant ?? "").replace(/\s+/g, " ").replace(/^[\s,;]+|[\s,;]+$/g, "");
+  const label = (participant ?? "")
+    .replace(/\s+/g, " ")
+    .replace(/^[\s,;\u060C\u061B]+|[\s,;\u060C\u061B]+$/g, "");
   if (label.length < 2) return null;
-  const bare = label
+  // The label itself stays as typed: an Arabic comma in it is one in the text too.
+  const plain = latinCommas(label);
+  const bare = plain
     .split(/[\s,;()]+/)
     .filter(Boolean)
     .join(" ");
-  const parts = label
+  const parts = plain
     .split(/[,;()]/)
     .map((p) => p.trim())
     .filter(Boolean);
