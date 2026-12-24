@@ -211,8 +211,11 @@ function CardObjectImpl({
             {o.status && (
               <span
                 style={{
-                  display: "inline-flex",
-                  alignItems: "center",
+                  // One line, whatever the length of the column's name.
+                  maxWidth: "100%",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
                   padding: "2px 6px",
                   borderRadius: 10,
                   background: "rgba(148,163,184,0.15)",

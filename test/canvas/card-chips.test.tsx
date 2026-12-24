@@ -214,6 +214,18 @@ describe("the tag on a card in a kanban", () => {
     expect(text("loose")).toBe("Loginin code review");
   });
 
+  it("stays on one line, cut short, when the name is long", () => {
+    const long = "Waiting for the security team to answer";
+    renderBoard([{ ...kanban, columnLabels: ["Ideas", "doing", long, "مراجعة"] }, ...cards], []);
+    expect(
+      screen.getByText(long, { selector: "[data-canvas-object-id='waiting'] span" })
+    ).toHaveStyle({
+      whiteSpace: "nowrap",
+      textOverflow: "ellipsis",
+      maxWidth: "100%",
+    });
+  });
+
   it("follows the column's new name", () => {
     renderBoard([kanban, ...cards], []);
     act(() =>
