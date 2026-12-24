@@ -333,6 +333,36 @@ describe("scopes", () => {
     expect(stored()?.scopes[1].position).toBe(60);
   });
 
+  it("doesn't send a dot back when the form that is open saves another change", () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Scope s1" }));
+    const row = screen.getByRole("button", { name: "Save scope" }).closest("li") as HTMLElement;
+    const position = within(row).getByLabelText<HTMLInputElement>(/^Position/);
+    expect(position.value).toBe("30");
+    // The dot moves while the form is open, to where the work is done.
+    fireEvent.keyDown(dot("Scope s1"), { key: "End" });
+    fireEvent.blur(dot("Scope s1"));
+    expect(stored()?.scopes[0].position).toBe(100);
+    expect(position.value).toBe("100");
+    fireEvent.change(screen.getByDisplayValue("Scope s1"), { target: { value: "Payouts" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save scope" }));
+    expect(stored()?.scopes[0]).toMatchObject({ title: "Payouts", position: 100 });
+    // One move, and one cheer: saving the title is neither.
+    expect(logged("scope_moved")).toHaveLength(1);
+    expect(h.cheers).toEqual(["hill-chart:milestone"]);
+  });
+
+  it("saves a position typed in the form over a dot moved meanwhile", () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Scope s1" }));
+    const row = screen.getByRole("button", { name: "Save scope" }).closest("li") as HTMLElement;
+    fireEvent.change(within(row).getByLabelText(/^Position/), { target: { value: "35" } });
+    fireEvent.keyDown(dot("Scope s1"), { key: "End" });
+    fireEvent.blur(dot("Scope s1"));
+    fireEvent.click(screen.getByRole("button", { name: "Save scope" }));
+    expect(stored()?.scopes[0].position).toBe(35);
+  });
+
   it("deletes a scope with Undo, logged by id only", () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Delete Scope s2" }));

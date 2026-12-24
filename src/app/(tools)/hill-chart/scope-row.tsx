@@ -261,6 +261,22 @@ function ScopeEditor({ scope, stories, epics, onSave, onEdit }: ScopeRowProps) {
     },
     resetOnSave: false,
   });
+  // A box nobody touched follows the scope: its dot can be moved on the hill
+  // while this form is open, and saving a new title must not send it back.
+  const shown = useRef(scopeDraftFrom(scope));
+  const latest = useRef(form);
+  latest.current = form;
+  useEffect(() => {
+    const before = shown.current;
+    const now = scopeDraftFrom(scope);
+    shown.current = now;
+    const { draft, update } = latest.current;
+    const patch: Partial<ScopeDraft> = {};
+    for (const key of Object.keys(now) as ScopeField[]) {
+      if (now[key] !== before[key] && draft[key] === before[key]) patch[key] = now[key];
+    }
+    if (Object.keys(patch).length > 0) update(patch);
+  }, [scope]);
   const { formRef } = form;
   const focused = useRef(false);
   useEffect(() => {
