@@ -51,11 +51,12 @@ export function workspaceInsights(w: Workspace): Insight[] {
     const anomalies = zScoreAnomalies(velocitySeries, 2);
     if (anomalies.length > 0) {
       const last = anomalies[anomalies.length - 1];
+      const name = completed[last.index]?.name?.trim() || `Sprint ${last.index + 1}`;
       insights.push({
         id: `anomaly-velocity-${last.index}`,
         kind: "anomaly",
         title: `Velocity outlier detected`,
-        body: `Sprint ${last.index + 1} logged ${last.value} pts — z-score ${last.zScore.toFixed(
+        body: `${name} logged ${last.value} pts — z-score ${last.zScore.toFixed(
           2
         )} (${last.direction}).`,
         severity: last.severity === "extreme" ? "warn" : "info",

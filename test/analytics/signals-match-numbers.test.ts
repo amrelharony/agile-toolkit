@@ -5,6 +5,7 @@ import {
   detectVelocityDecline,
   runAntiPatternRules,
 } from "@/lib/analytics/anti-patterns";
+import { workspaceInsights } from "@/lib/analytics/insights";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Sprint, TechDebtItem, Workspace } from "@/lib/stores/workspace-types";
 
@@ -121,5 +122,23 @@ describe("tech debt accumulating", () => {
       "6 new debt items in last 30 days (3 paid down) vs. 1 in the prior 30."
     );
     expect(mixed?.evidence.map((e) => e.slice(0, 6))).toEqual(["Debt 3", "Debt 4", "Debt 5"]);
+  });
+});
+
+describe("velocity outlier", () => {
+  const rows = [30, 31, 60, 29, 30, 31, 30, 32].map((p) => [p, 30] as [number, number]);
+  const outlier = (list: Sprint[]) =>
+    workspaceInsights(workspace({ sprints: list })).find((i) => i.kind === "anomaly")?.body;
+
+  it("names the sprint as the team does, not by its place in the list", () => {
+    expect(outlier(sprints(rows, 21))).toMatch(/^Sprint 23 logged 60 pts/);
+    const own = sprints(rows).map((s, i) => (i === 2 ? { ...s, name: "Checkout week" } : s));
+    expect(outlier(own)).toMatch(/^Checkout week logged 60 pts/);
+  });
+
+  it("falls back to its place when it has no name", () => {
+    expect(outlier(sprints(rows, 21).map((s) => ({ ...s, name: " " })))).toMatch(
+      /^Sprint 3 logged 60 pts/
+    );
   });
 });
