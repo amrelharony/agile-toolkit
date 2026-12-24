@@ -7,6 +7,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { OVERALL_RETRO_FORMAT, type RetroFormat } from "@/lib/constants/retro-formats";
 import { plural } from "@/lib/charts/chart-text";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { isExampleId } from "@/lib/utils/example-id";
 import { undoable } from "@/lib/utils/undoable";
 import type { RetroBoard, Sprint } from "@/lib/stores/workspace-types";
 import { RETRO_ACTIONS } from "@/lib/history/event-actions";
@@ -34,6 +35,7 @@ import {
   isOverallExampleBoard,
   withoutExampleCards,
 } from "./example";
+import { votesFreedBy, withVotesSpent } from "./helpers";
 import { clearPlan } from "./plan-store";
 
 // ── Root Client ──────────────────────────────────────────────
@@ -231,8 +233,13 @@ export function RetroClient() {
       });
       return;
     }
-    if (cards.length === 0) removeRetroBoard(RB_ID);
-    else upsertRetroBoard({ ...cur, cards });
+    if (cards.length === 0) {
+      removeRetroBoard(RB_ID);
+      return;
+    }
+    // Votes given to the example's cards are free for the team's own.
+    const gone = new Set(cur.cards.filter((c) => isExampleId(c.id)).map((c) => c.id));
+    upsertRetroBoard({ ...withVotesSpent(cur, votesFreedBy(cur, gone), -1), cards });
   }, [removeRetroBoard, upsertRetroBoard]);
 
   const handleDeletePast = useCallback(

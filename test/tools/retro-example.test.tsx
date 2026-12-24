@@ -183,6 +183,25 @@ describe("retro example", () => {
     expect(history.log).not.toHaveBeenCalled();
   });
 
+  it("gives back the votes on the example's cards when it is cleared", () => {
+    render(<RetroClient />);
+    fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    // Two of three votes went to an example card, one to a card of the user's own.
+    act(() => {
+      const board = current()!;
+      useWorkspaceStore.getState().upsertRetroBoard({
+        ...board,
+        cards: [
+          ...board.cards.map((c, i) => (i === 0 ? { ...c, votes: c.votes + 2 } : c)),
+          card("mine", "continue", { votes: 1 }),
+        ],
+        userVotes: 3,
+      });
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Clear example" }));
+    expect(current()).toMatchObject({ cards: [{ id: "mine", votes: 1 }], userVotes: 1 });
+  });
+
   it("goes back to the format picker when the board held only the example", () => {
     render(<RetroClient />);
     fireEvent.click(screen.getByRole("button", { name: "Load an example" }));

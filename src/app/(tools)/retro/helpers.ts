@@ -106,11 +106,12 @@ export type FreedVotes = ReadonlyMap<string, number>;
  * says what this visit saw a voter put on a card. Votes cast before a
  * reload aren't known by voter, but nobody can have more votes spent than
  * the cards that stay hold, so the rest of the difference is theirs too.
+ * That alone is what a page that never saw the voting has to go by.
  */
 export function votesFreedBy(
-  board: BoardState,
+  board: Pick<BoardState, "cards" | "userVotes" | "votesBy">,
   removed: ReadonlySet<string>,
-  given: (voter: string, cardId: string) => number
+  given: (voter: string, cardId: string) => number = () => 0
 ): FreedVotes {
   let left = 0;
   for (const c of board.cards) if (!removed.has(c.id)) left += voteCount(c.votes);
@@ -126,7 +127,11 @@ export function votesFreedBy(
 }
 
 /** `board` with `freed` given back (-1), or spent again (1) by an Undo that brings the cards back. */
-export function withVotesSpent(board: BoardState, freed: FreedVotes, step: 1 | -1): BoardState {
+export function withVotesSpent<B extends Pick<BoardState, "userVotes" | "votesBy">>(
+  board: B,
+  freed: FreedVotes,
+  step: 1 | -1
+): B {
   if (freed.size === 0) return board;
   const next = { ...board };
   freed.forEach((votes, voter) => {
