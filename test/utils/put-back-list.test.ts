@@ -47,6 +47,18 @@ describe("putBackList", () => {
     ]);
   });
 
+  it("puts back an order it changed, unless the list was put in another order since", () => {
+    const saved = [row("c"), row("a"), row("b")];
+    expect(back(saved, was, saved)).toEqual(was);
+    expect(back([...saved, row("new")], was, saved)).toEqual([...was, row("new")]);
+    expect(back([row("c"), row("b")], was, saved)).toEqual([row("b"), row("c")]);
+    const since = [row("b"), row("c"), row("a"), row("new")];
+    expect(back(since, was, saved)).toEqual(since);
+    const starter = [row("a"), row("b"), row("c"), row("d")];
+    const own = [row("mine"), row("c"), row("a", "own words")];
+    expect(back([...starter, row("new")], own, starter)).toEqual([...own, row("new")]);
+  });
+
   it("works on plain lines", () => {
     const lines = (now: string[], before: string[], saved: string[]) =>
       putBackList(now, before, saved, (l) => l);

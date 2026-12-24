@@ -96,7 +96,7 @@ function MilestoneRow({
                 ref={edit.triggerRef}
                 type="button"
                 onClick={edit.start}
-                className="group inline-flex items-center gap-1 rounded text-left text-sm font-medium text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="group inline-flex max-w-full items-center gap-1 rounded text-left text-sm font-medium text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 aria-label={`Rename ${m.name} (${person.name})`}
               >
                 <span className="min-w-0">{m.name}</span>

@@ -461,6 +461,14 @@ describe("Onboarding page", () => {
     expect(logs.map((l) => l.action)).toEqual(["milestone_logged", "milestone_uncompleted"]);
   });
 
+  it("lets a long milestone name wrap instead of widening a phone", () => {
+    // Its text alone may shrink, but the inline-flex button around it took the
+    // width of the longest word: 683 px on a 360 px screen.
+    seed([person("Ana", 2, [{ name: "https://wiki.example.com/onboarding", targetDays: 3 }])]);
+    renderPage();
+    expect(screen.getByRole("button", { name: /^Rename https/ })).toHaveClass("max-w-full");
+  });
+
   it("renames and retargets a person's milestone in place", () => {
     seed([person("Ana", 2, [{ name: "First commit", targetDays: 3 }])]);
     renderPage();

@@ -118,6 +118,7 @@ export function WheelPanel({
               if (!spin.spinning) onSource(v);
             }}
             size="sm"
+            className="[overflow-wrap:anywhere]"
           />
         </div>
       )}

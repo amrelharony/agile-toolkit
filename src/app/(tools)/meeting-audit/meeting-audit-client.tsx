@@ -34,7 +34,7 @@ import type { MeetingAudit, MeetingVerdict } from "@/lib/stores/workspace-types"
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { undoable } from "@/lib/utils/undoable";
 import { putBackDoc } from "@/lib/utils/put-back-doc";
-import { putBack } from "@/lib/utils/put-back";
+import { putBack, sameStored } from "@/lib/utils/put-back";
 import { undoNote } from "@/lib/utils/undo-note";
 import {
   auditSummary,
@@ -52,6 +52,7 @@ import {
   weeklyText,
   withChange,
   withRating,
+  withoutChange,
   type MeetingChange,
   type MeetingValues,
 } from "@/lib/meeting-audit/model";
@@ -118,6 +119,8 @@ export function MeetingAuditClient() {
   /** Holds "Suggest changes" and its list: focus goes back to the button on Dismiss. */
   const aiRef = useRef<HTMLDivElement>(null);
   const resetSnapshot = useRef<{ was: MeetingAudit; cleared: MeetingAudit }[]>([]);
+  /** Each meeting's accepted changes, oldest first, with the verdict before each. */
+  const accepted = useRef(new Map<string, { verdict?: MeetingVerdict }[]>());
 
   const audits = useMemo(() => meetingAudits(raw), [raw]);
   // The costliest first; a rating or an edit doesn't move a card from under
@@ -245,6 +248,7 @@ export function MeetingAuditClient() {
     }
     const first = prevs.get(todo[0].meetingId)!;
     const written = new Map<string, MeetingAudit>();
+    const steps = new Map(Array.from(prevs, ([id, { verdict }]) => [id, { verdict }]));
     const label =
       todo.length === 1
         ? `Added “${todo[0].change}” to ${shortName(first.meeting)}`
@@ -274,21 +278,34 @@ export function MeetingAuditClient() {
         prevs.forEach((_, id) => {
           const saved = findAudit(id);
           if (saved) written.set(id, saved);
+          accepted.current.set(id, [...(accepted.current.get(id) ?? []), steps.get(id)!]);
         });
         // The last meeting may get its verdict from a change: the same cheer as setVerdict's.
         if (verdictGiven) cheerIfAllDecided();
       },
       // Only what the changes wrote goes back: a cost, a rating or a note
-      // changed since stays.
+      // changed since stays, and so does a change accepted since.
       revert: () => {
         let kept = false;
         prevs.forEach((prev, id) => {
           const now = findAudit(id);
           const saved = written.get(id);
           if (!now || !saved) return;
-          const back = putBack(now, prev, saved);
-          if (back.notes !== prev.notes || back.verdict !== prev.verdict) kept = true;
-          if (back !== now) saveAudit(back);
+          const list = accepted.current.get(id) ?? [];
+          const { verdict } = steps.get(id)!;
+          const at = list.indexOf(steps.get(id)!);
+          // A change accepted after this one still asks for its verdict: its
+          // own Undo then puts back the one from before both.
+          const next = list[at + 1];
+          if (next) next.verdict = verdict;
+          list.splice(at, 1);
+          const keys: (keyof MeetingAudit)[] = next ? ["updatedAt"] : ["verdict", "updatedAt"];
+          const back = putBack(now, { ...prev, verdict }, saved, keys);
+          const { notes, kept: edited } = withoutChange(now.notes, prev.notes, saved.notes);
+          if (edited || (!next && back.verdict !== verdict)) kept = true;
+          const row: MeetingAudit = { ...back, notes };
+          if (!notes) delete row.notes;
+          if (!sameStored(row, now)) saveAudit(row);
         });
         if (kept) undoNote("Not undone: the notes or the verdict have changed since.");
       },

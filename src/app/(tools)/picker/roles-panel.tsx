@@ -146,6 +146,7 @@ export function RolesPanel({
             value={roleSource}
             onValueChange={onRoleSource}
             size="sm"
+            className="[overflow-wrap:anywhere]"
           />
         </div>
       )}
