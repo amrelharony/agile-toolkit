@@ -530,6 +530,42 @@ describe("1:1 page", () => {
     expect(stored()[1].agenda).toMatchObject([{ text: "Career goals", carriedFrom: "a" }]);
   });
 
+  it("takes a done day typed part by part, through days still to come", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date(2027, 0, 5, 10));
+      seed([
+        {
+          id: "m1",
+          manager: "Mia",
+          report: "Raj",
+          date: "2027-01-05",
+          agenda: [{ id: "a", text: "Flaky CI", status: "done", doneAt: "2027-01-05" }],
+        },
+      ]);
+      renderPage();
+      fireEvent.click(screen.getByRole("button", { name: "Open 1:1 from 2027-01-05" }));
+      const day = screen.getByLabelText("Flaky CI done on");
+      const doneAt = () => stored()[0].agenda[0].doneAt;
+      // 12, 30, then the year 2, 20, 202, 2026: what the browser hands over key by key.
+      for (const typed of ["2027-12-05", "2027-12-30", "0002-12-30", "0020-12-30", "0202-12-30"]) {
+        fireEvent.change(day, { target: { value: typed } });
+        expect(day).toHaveValue(typed);
+        expect(doneAt()).toBe("2027-01-05");
+      }
+      fireEvent.change(day, { target: { value: "2026-12-30" } });
+      expect(doneAt()).toBe("2026-12-30");
+      // Left on a day it can't be: the saved one is back.
+      fireEvent.change(day, { target: { value: "2027-12-30" } });
+      expect(day).toHaveAttribute("aria-invalid", "true");
+      fireEvent.blur(day);
+      expect(day).toHaveValue("2026-12-30");
+      expect(doneAt()).toBe("2026-12-30");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("saves an action's owner when focus leaves the picker, not per keystroke", () => {
     seed([
       meeting("m1", "Raj", 2, {
