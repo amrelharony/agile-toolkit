@@ -1441,6 +1441,21 @@ describe("async mode: Post for, old duplicates and Undo", () => {
     expect(ws().asyncUpdates).toEqual([LEGACY, second]);
   });
 
+  it("keeps an update changed since when Replace is undone, and says so", () => {
+    const two = [entry("a", "Bo"), { ...entry("b", "Bo"), today: "Second post" }];
+    useWorkspaceStore.setState({ standupEntries: two });
+    renderStandup("async");
+    fireEvent.change(memberInput(), { target: { value: "Bo" } });
+    fireEvent.change(todayInput(), { target: { value: "One plan" } });
+    fireEvent.click(screen.getByRole("button", { name: "Post update" }));
+    fireEvent.click(screen.getByRole("button", { name: "Replace entry" }));
+    const [kept] = stored();
+    act(() => ws().upsertStandupEntry({ ...kept, blockers: "Added since" }));
+    undoLast();
+    expect(stored()).toHaveLength(2);
+    expect(stored().find((e) => e.id === kept.id)?.blockers).toBe("Added since");
+  });
+
   it("won't undo a delete over an update posted since", () => {
     useWorkspaceStore.setState({ standupEntries: [entry("a", "Alice")] });
     renderStandup("async");
