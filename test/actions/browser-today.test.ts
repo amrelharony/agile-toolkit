@@ -30,9 +30,13 @@ vi.mock("@/lib/actions/server-store", async (importOriginal) => {
 
 import { registry } from "@/lib/actions/registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import type { StandupEntry } from "@/lib/stores/workspace-types";
+import type { KanbanBoard, StandupEntry } from "@/lib/stores/workspace-types";
+import { buildKanbanCard } from "@/lib/handoffs/targets/kanban";
+import { cycleTimeDays } from "@/lib/kanban/flow";
+import { localDay } from "@/lib/sprints/series";
 
 import "@/lib/actions/tools/async-standup";
+import "@/lib/actions/tools/kanban";
 import "@/lib/actions/tools/standup";
 
 const ctx = { userId: "u", source: "agent" as const, squadProfileIds: [] as string[] };
@@ -67,7 +71,12 @@ const MOMENTS: [string, string, string, string, string][] = [
 
 beforeEach(() => {
   rows.clear();
-  useWorkspaceStore.setState({ standupEntries: [], asyncUpdates: [], teamMembers: [] });
+  useWorkspaceStore.setState({
+    standupEntries: [],
+    asyncUpdates: [],
+    teamMembers: [],
+    kanbanBoards: [],
+  });
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -123,6 +132,38 @@ describe.each(MOMENTS)("Amr's today in %s at %s", (zone, moment, today, yesterda
         expect(await runMcp(`${tool}.list_state`, {})).toMatchObject({ todaysCount: 1 });
       }
       expect(await runMcp("tool.async_standup.digest", {})).toMatchObject({ date: utcDay });
+    });
+  });
+
+  it("a Flow board card started and finished within the hour took 1 day", async () => {
+    await at(zone, moment, async () => {
+      const { id } = await run<{ id: string }>("tool.kanban.add_card", {
+        title: "Fix the login page",
+        column: "in_progress",
+      });
+      await run("tool.kanban.move_card", { cardId: id, column: "done" });
+      const [card] = (ws().kanbanBoards ?? [])[0].cards;
+      expect([card.createdAt, card.startedAt, card.completedAt].map(localDay)).toEqual([
+        today,
+        today,
+        today,
+      ]);
+      expect(cycleTimeDays(card)).toBe(1);
+      // The same card over MCP: the full time holds for any reader's clock.
+      await runMcp("tool.kanban.add_card", { title: "Over MCP", column: "in_progress" });
+      const [board] = Array.from(rows.values()) as KanbanBoard[];
+      expect(localDay(board.cards[0].startedAt)).toBe(today);
+    });
+  });
+
+  it("a card sent to the Kanban backlog is there since the person's today", async () => {
+    await at(zone, moment, async () => {
+      const card = buildKanbanCard({
+        title: "From a retro",
+        sourceRef: { tool: "retro", id: "c" },
+      });
+      expect(localDay(card.createdAt)).toBe(today);
+      expect(localDay(card.columnSince)).toBe(today);
     });
   });
 });

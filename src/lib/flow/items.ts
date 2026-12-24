@@ -466,9 +466,9 @@ function cardItem(card: KanbanCard): FlowItem {
     cardEnteredAt(card, stage),
     created ?? (recorded.length ? localDay(recorded[0].at) : null)
   );
-  // Never after its first move: hand-offs and agents date `createdAt` by the
-  // UTC day, which west of UTC is already tomorrow on an evening the card
-  // can be added and moved in.
+  // Never after its first move: hand-offs and agents used to date `createdAt`
+  // by the UTC day, which west of UTC was already tomorrow on an evening the
+  // card could be added and moved in.
   const arrivedOn = earliestDay(created, moves);
   const owner = card.assignee?.trim();
   const base: Omit<FlowItem, "startedOn" | "doneOn"> = {
