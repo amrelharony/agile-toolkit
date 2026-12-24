@@ -1319,6 +1319,23 @@ describe("a Kata", () => {
     });
   });
 
+  it("takes the reached target off the past ones on Undo, also when an older one was deleted since", () => {
+    const older = { text: "Two of ten", reachedAt: "2026-09-01T09:00:00.000Z" };
+    useWorkspaceStore.setState({ improvements: [{ ...kata(), pastTargets: [older] }] });
+    renderPage();
+    const before = byId("improve_k")!;
+    fireEvent.click(screen.getByRole("button", { name: "Reached it" }));
+    const undoReached = lastUndo().revert;
+    expect(byId("improve_k")!.pastTargets).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Delete the past target 1" }));
+    const undoDelete = lastUndo().revert;
+    act(() => undoReached());
+    expect(byId("improve_k")!.target).toEqual(before.target);
+    expect(byId("improve_k")!.pastTargets).toBeUndefined();
+    act(() => undoDelete());
+    expect(byId("improve_k")!.pastTargets).toEqual([older]);
+  });
+
   // Where we are is dated by the reader's day, so the day it was reached is too.
   it("dates a target reached after midnight by the reader's own day", async () => {
     await inZone("Africa/Cairo", () => {
