@@ -68,11 +68,12 @@ const INTERNAL_HREF = /^\/(?![/\\])/;
 // intraword `_emphasis_`) so snake_case ids the model emits in prose — e.g.
 // `workspace_sprint_create` (see system-prompt) — aren't split and italicized.
 // A star with a space on its inner side is a multiplication sign ("people *
-// days * focus"), and so is one after a digit ("5*3*2"): neither opens italics.
-// Bold may hold single stars ("**a * b**"), and three are bold italic. A link's
-// address may hold one balanced pair of brackets ("/wiki/Scrum_(software)").
+// days * focus"), and so is one after a digit, Arabic ones too ("5*3*2"):
+// neither opens italics. Bold may hold single stars ("**a * b**"), and three
+// are bold italic. A link's address may hold a balanced pair of brackets
+// ("/wiki/Scrum_(software)"); without a balance it ends at the first closing one.
 const INLINE_RE =
-  /(`[^`]+`)|(\*\*[^*]+?\*\*|\*\*\*[^*]+?\*\*\*|\*\*(?!\s)(?:[^*]|\*(?!\*))+?(?<!\s)\*\*)|((?<!\d)\*(?!\s)[^*\n]+?(?<!\s)\*|(?<![A-Za-z0-9])_[^_\n]+?_(?![A-Za-z0-9]))|(\[[^\]]+\]\((?:[^()\s]|\([^()\s]*\))+\))/;
+  /(`[^`]+`)|(\*\*[^*]+?\*\*|\*\*\*[^*]+?\*\*\*|\*\*(?!\s)(?:[^*]|\*(?!\*))+?(?<!\s)\*\*)|((?<![\d\u0660-\u0669])\*(?!\s)[^*\n]+?(?<!\s)\*|(?<![A-Za-z0-9])_[^_\n]+?_(?![A-Za-z0-9]))|(\[[^\]]+\]\((?:(?:[^()\s]|\([^()\s]*\))+|[^)\s]+)\))/;
 
 /** The inside of a bold, an italic or a link's label: its plain words, and its own tokens if it has any. */
 function inner(text: string): { value: string; children?: InlineToken[] } {

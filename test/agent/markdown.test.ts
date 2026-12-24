@@ -231,6 +231,7 @@ describe("tokenizeInline", () => {
     expectLiteral("Capacity = people * days * focus factor");
     expectLiteral("5 * 3 * 2 = 30");
     expectLiteral("5*3*2 = 30");
+    expectLiteral("السرعة = ٥*٣*٢ = ٣٠");
     expect(tokenizeInline("**a * b** is *not* 3 * 4")).toEqual([
       { type: "bold", value: "a * b" },
       { type: "text", value: " is " },
@@ -246,6 +247,10 @@ describe("tokenizeInline", () => {
       { type: "text", value: " and (" },
       { type: "link", value: "Retro", href: "/retro", internal: true },
       { type: "text", value: ")" },
+    ]);
+    // One the model left open is still a link, up to its first closing bracket.
+    expect(tokenizeInline("[Scrum](https://example.com/Scrum_(guide)")).toEqual([
+      { type: "link", value: "Scrum", href: "https://example.com/Scrum_(guide" },
     ]);
   });
 });
