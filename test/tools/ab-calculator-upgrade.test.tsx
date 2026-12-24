@@ -532,6 +532,55 @@ describe("a saved test", () => {
     expect(find("t1")?.guardrails?.map((g) => g.name)).toEqual(["One", "Two", "Three"]);
   });
 
+  it("Undo of a guardrail or a check leaves the decision and the note made since", async () => {
+    const [one, two, three] = ["One", "Two", "Three"].map((name) => ({ name, why: "w" }));
+    seed([saved({ guardrails: [one, two] })]);
+    renderPage();
+    const undoOf = (label: RegExp) => {
+      const call = toastSpy.mock.calls.find(([text]) => label.test(String(text)));
+      const opts = call?.[1] as { action: { onClick: () => void } };
+      act(() => opts.action.onClick());
+    };
+    const since = (over: Partial<AbTest>) =>
+      act(() => {
+        useWorkspaceStore
+          .getState()
+          .upsertAbTest({ ...find("t1")!, ...over, updatedAt: "2026-12-24T10:00:00.000Z" });
+      });
+    fireEvent.click(screen.getByRole("button", { name: "Remove the guardrail One" }));
+    fireEvent.click(within(card("Shorter form")).getByRole("radio", { name: "Ship B" }));
+    since({ status: "done", endedAt: "2026-12-24", guardrails: [two, three] });
+    undoOf(/^Removed the guardrail One/);
+    expect(find("t1")).toMatchObject({
+      guardrails: [one, two, three],
+      decision: "ship",
+      status: "done",
+      endedAt: "2026-12-24",
+    });
+    // No room any more: the three it has stay, and the page says so.
+    fireEvent.click(screen.getByRole("button", { name: "Remove the guardrail Two" }));
+    since({ guardrails: [one, three, { name: "Four", why: "w" }] });
+    undoLast();
+    expect(find("t1")?.guardrails?.map((g) => g.name)).toEqual(["One", "Three", "Four"]);
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toMatch(/^Not undone/);
+  });
+
+  it("Undo of an accepted risk takes its line out of a note written on since", async () => {
+    seed([saved({ note: "Marketing agreed" })]);
+    renderPage();
+    fireEvent.click(
+      await within(card("Shorter form")).findByRole("button", { name: "Suggest checks" })
+    );
+    const list = await screen.findByTestId("ai-suggestions");
+    fireEvent.click(within(list).getByRole("button", { name: /^Add: Run whole weeks/ }));
+    const added = find("t1")!;
+    act(() =>
+      useWorkspaceStore.getState().upsertAbTest({ ...added, note: `${added.note}\nStarts Monday` })
+    );
+    undoLast();
+    expect(find("t1")?.note).toBe("Marketing agreed\nStarts Monday");
+  });
+
   it("reads its hypothesis live, and sends the result to the hypothesis card, never writing it", () => {
     seed(
       [saved({ hypothesisId: "h1", decision: "ship" })],
