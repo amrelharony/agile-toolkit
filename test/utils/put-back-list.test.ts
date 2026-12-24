@@ -96,6 +96,17 @@ describe("putBackList", () => {
     ]);
   });
 
+  it("leaves two items that share a name as the two they are", () => {
+    const named = [row("1", "Latency"), row("2", "Latency"), row("3", "Errors")];
+    const now = [...named.slice(0, 2), row("4", "Cost")];
+    expect(putBackList(now, named, named.slice(0, 2), (r) => r.text)).toEqual([
+      named[0],
+      named[1],
+      named[2],
+      row("4", "Cost"),
+    ]);
+  });
+
   it("works on plain lines", () => {
     const lines = (now: string[], before: string[], saved: string[]) =>
       putBackList(now, before, saved, (l) => l);
