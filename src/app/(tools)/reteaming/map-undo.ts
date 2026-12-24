@@ -2,8 +2,9 @@
  * The Undo of "Apply to the team map", over the map as it is now: everyone
  * the change moved goes back to the team they were in, and what was changed
  * on the map since stays (a new member, a type, a purpose). Someone moved
- * again since stays where they are, and a team the change made goes only
- * while nobody has touched it.
+ * again since stays where they are, and so does someone whose old team was
+ * deleted since: they would be on no team at all. A team the change made
+ * goes only while nobody has touched it.
  */
 
 import type { OrgTeam } from "@/lib/stores/workspace-types";
@@ -31,6 +32,11 @@ export function mapChangeUndone(
   // On a team now that didn't hold them right after the change: moved again since.
   const movedAgain = (who: string) =>
     now.some((t) => holds(t, who) && !holds(after.get(t.id), who));
+  // Every team that held them before the change is gone from the map since.
+  const teamGone = (who: string) => {
+    const old = before.filter((t) => holds(t, who));
+    return old.length > 0 && !old.some((t) => here.has(t.id));
+  };
   const write: OrgTeam[] = [];
   const remove: string[] = [];
   let kept = false;
@@ -38,7 +44,8 @@ export function mapChangeUndone(
     const team = here.get(written.id);
     if (!team) continue;
     const old = was.get(written.id);
-    if (!old && sameStored(team, written)) {
+    const stuck = (team.members ?? []).filter((m) => teamGone(nameKey(m)));
+    if (!old && stuck.length === 0 && sameStored(team, written)) {
       remove.push(team.id);
       continue;
     }
@@ -49,8 +56,13 @@ export function mapChangeUndone(
       if (stays) kept = true;
       return !stays;
     });
+    for (const m of stuck) {
+      if (members.some((x) => nameKey(x) === nameKey(m))) continue;
+      members.push(m);
+      kept = true;
+    }
     if (back === team) continue;
-    write.push(members.length === (back.members ?? []).length ? back : { ...back, members });
+    write.push(sameStored(members, back.members ?? []) ? back : { ...back, members });
   }
   return { write, remove, kept };
 }
