@@ -331,4 +331,23 @@ describe.each(["tab", "mcp"] as const)("a dependency on the Dependency Map (%s)"
     expect(edgeNow("e1")).toMatchObject({ status: "open" });
     expect(edgeNow("e1")).not.toHaveProperty("resolvedAt");
   });
+
+  it("workspace.sos_entry.update reopens one that was resolved on the map alone", async () => {
+    const delivered = edge("e1", {
+      ...own,
+      status: "resolved",
+      resolvedAt: "2026-12-12T10:00:00.000Z",
+    });
+    const update = (patch: Partial<SosEntry>) =>
+      run("workspace.sos_entry.update", { id: "dep", patch });
+    put(waits, [delivered]);
+    // An edit that sends the stored status along isn't asking to reopen it.
+    await update({ text: "The new API", status: "open" });
+    expect(edgeNow("e1")?.status).toBe("resolved");
+    await update({ status: "open" });
+    expect(edgeNow("e1")?.status).toBe("open");
+    expect(await run("tool.scrum_of_scrums.list_state", {})).toMatchObject({
+      byStatus: { open: 1, resolved: 0 },
+    });
+  });
 });

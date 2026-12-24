@@ -4452,8 +4452,15 @@ defineCrudActions<SosEntry>({
   generateId: () => `sos_${nanoid(8)}`,
   updateNote:
     "Resolving or reopening a dependency does the same to its edge on the Dependency Map, as the page does.",
-  beforeWrite: async (next, current, { userId }) => {
-    if (!current || current.kind !== "dependency" || current.status === next.status) return;
+  beforeWrite: async (next, current, { userId }, _loaded, patch) => {
+    if (!current || current.kind !== "dependency") return;
+    // The status the entry already stores counts only when it is all the patch
+    // asks for: the map may have moved on alone ("reopen it" on one resolved
+    // there), but an edit that sends the whole entry back changes no status.
+    const asked =
+      patch?.status !== undefined &&
+      Object.keys(patch).every((k) => k === "status" || k === "resolvedAt");
+    if (current.status === next.status && !asked) return;
     const kind = "workspace:dependencyMap";
     const map = mapWithEntry(
       userId

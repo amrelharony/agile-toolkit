@@ -111,17 +111,18 @@ interface CrudOptions<T extends { id: string }, L = undefined> {
   /**
    * Async, on both transports, after `prepare` and right before create or
    * update writes: gets the record about to be saved, the stored one
-   * (undefined on create), the transport and what `load` read. Throw to
-   * refuse: nothing is written (a backlog item refuses a rank another item
-   * holds). After its checks it may write the records of other kinds that
-   * go with the save (a backlog item's legacy rows), just before the record
-   * itself. Not with `versioned`.
+   * (undefined on create), the transport, what `load` read and, on update,
+   * the patch as the caller sent it. Throw to refuse: nothing is written (a
+   * backlog item refuses a rank another item holds). After its checks it may
+   * write the records of other kinds that go with the save (a backlog item's
+   * legacy rows), just before the record itself. Not with `versioned`.
    */
   beforeWrite?: (
     next: T,
     current: T | undefined,
     env: CrudEnv<T>,
-    loaded: L | undefined
+    loaded: L | undefined,
+    patch: Readonly<Record<string, unknown>> | undefined
   ) => Promise<void>;
   /**
    * Async, on both transports, on update: the record the patch is merged
@@ -231,7 +232,7 @@ export function defineCrudActions<T extends { id: string }, L = undefined>(
   ): Promise<T> => {
     const loaded = opts.load ? await opts.load(current, env) : undefined;
     const out = prepare(next, current, patch, loaded);
-    if (opts.beforeWrite) await opts.beforeWrite(out, current, env, loaded);
+    if (opts.beforeWrite) await opts.beforeWrite(out, current, env, loaded, patch);
     return out;
   };
 
