@@ -126,6 +126,8 @@ const FIELDS: Array<{
  * Per-field row with proper label-input association via htmlFor + id, and
  * onBlur-based history logging to avoid emitting an event on every keystroke
  * (spec fields can hold paragraphs — keystroke logging used to flood the log).
+ * Leaving a field nobody changed logs nothing: tabbing through the form used
+ * to fill the history with a "section updated" for every section.
  */
 function SpecField({
   field,
@@ -144,6 +146,17 @@ function SpecField({
   // Saved as typed, like every section; a value that breaks the field's
   // rule (E13: a p95 budget of 0 ms or less) is flagged under it.
   const problem = field.check?.(value) ?? null;
+  // The words before the first keystroke here. The store takes every
+  // keystroke, so on blur `value` is already the new text.
+  const before = useRef<string | null>(null);
+  const change = (next: string) => {
+    before.current ??= value;
+    onChange(next);
+  };
+  const commit = () => {
+    if (before.current !== null && before.current !== value) onCommit();
+    before.current = null;
+  };
   return (
     <div>
       <label htmlFor={id} className="block text-xs uppercase tracking-wider text-sub mb-1">
@@ -155,16 +168,16 @@ function SpecField({
           rows={rows}
           placeholder={field.placeholder}
           value={value}
-          onChange={(e) => onChange(e.target.value)}
-          onBlur={onCommit}
+          onChange={(e) => change(e.target.value)}
+          onBlur={commit}
         />
       ) : (
         <Input
           id={id}
           placeholder={field.placeholder}
           value={value}
-          onChange={(e) => onChange(e.target.value)}
-          onBlur={onCommit}
+          onChange={(e) => change(e.target.value)}
+          onBlur={commit}
           aria-invalid={problem ? true : undefined}
           aria-describedby={problem ? problemId : undefined}
         />
