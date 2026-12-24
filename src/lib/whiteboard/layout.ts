@@ -87,14 +87,16 @@ function median(values: readonly number[]): number {
 
 /**
  * `nodes` in reading order, as rows: banded by their tops, a node joining
- * a row while its top is within half the median height of the row's first
- * one's, and each row left to right.
+ * a row while its top is within `tolerance` (half the median height) of
+ * the row's first one's, and each row left to right.
  */
-export function readingRows(nodes: readonly TidyNode[]): TidyNode[][] {
+export function readingRows<T extends TidyNode>(
+  nodes: readonly T[],
+  tolerance = median(nodes.map((n) => n.h)) / 2
+): T[][] {
   if (nodes.length === 0) return [];
-  const tolerance = median(nodes.map((n) => n.h)) / 2;
-  const rows: TidyNode[][] = [];
-  let row: TidyNode[] = [];
+  const rows: T[][] = [];
+  let row: T[] = [];
   let top = 0;
   for (const n of [...nodes].sort((a, b) => a.y - b.y || a.x - b.x)) {
     if (row.length > 0 && n.y - top > tolerance) {

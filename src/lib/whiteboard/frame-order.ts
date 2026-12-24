@@ -1,4 +1,5 @@
 import type { WhiteboardFrame, WhiteboardObject } from "@/lib/stores/workspace-types";
+import { readingRows } from "./layout";
 
 /**
  * The order a board's frames are walked through in: Present's slides, and
@@ -10,17 +11,17 @@ import type { WhiteboardFrame, WhiteboardObject } from "@/lib/stores/workspace-t
 
 /** How far apart two frames' tops may be and still stand in one row, px. */
 const ROW_PX = 100;
-/** Where a frame with no order of its own stands: after all that have one. */
-const LAST = Number.MAX_SAFE_INTEGER;
 
-function byPlace(a: WhiteboardFrame, b: WhiteboardFrame): number {
-  return Math.floor(a.y / ROW_PX) - Math.floor(b.y / ROW_PX) || a.x - b.x;
-}
+/** Frames as they stand: rows from the top (by the row's first frame), each left to right. */
+const asTheyStand = (frames: readonly WhiteboardFrame[]) => readingRows(frames, ROW_PX).flat();
 
 export function orderedFrames(objects: readonly WhiteboardObject[]): WhiteboardFrame[] {
-  return objects
-    .filter((o): o is WhiteboardFrame => o.type === "frame")
-    .sort((a, b) => (a.order ?? LAST) - (b.order ?? LAST) || byPlace(a, b));
+  const frames = objects.filter((o): o is WhiteboardFrame => o.type === "frame");
+  const hasOrder = (f: WhiteboardFrame) => typeof f.order === "number";
+  return [
+    ...asTheyStand(frames.filter(hasOrder)).sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
+    ...asTheyStand(frames.filter((f) => !hasOrder(f))),
+  ];
 }
 
 /** A frame's label as it's made, until it lands on a board and gets a number. */
