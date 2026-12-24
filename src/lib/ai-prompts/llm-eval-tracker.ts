@@ -9,6 +9,7 @@ import {
 } from "../analytics/eval-regression";
 import { compareEntries, comparisonText, evalEntries } from "../evals/compare";
 import { buildWorkspaceContext } from "./cross-tool-context";
+import { savedDay } from "@/lib/utils/formatters";
 
 interface Data {
   evals: LLMEval[];
@@ -27,7 +28,7 @@ export function generateLLMEvalPrompts(
     .sort((a, b) => new Date(b.recordedAt).getTime() - new Date(a.recordedAt).getTime())
     .slice(0, 20)
     .map((e) => [
-      e.recordedAt.slice(0, 10),
+      savedDay(e.recordedAt),
       e.model,
       e.dataset,
       e.promptVersion ?? "—",

@@ -28,6 +28,7 @@ import { SEVERITY_SCALE } from "@/lib/utils/severity-color";
 import { tint } from "@/lib/utils/theme-color";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
+import { savedDay } from "@/lib/utils/formatters";
 
 // Lazy-load — adapter chunks stay async, so users who only log findings
 // manually never pay the BYOK runtime cost.
@@ -151,7 +152,7 @@ export function AIRedTeamClient() {
   const csvData = {
     headers: ["Date", "Vector", "Severity", "Successful", "Prompt", "Mitigation", "Resolved"],
     rows: list.map((x) => [
-      x.loggedAt.slice(0, 10),
+      savedDay(x.loggedAt),
       x.attackVector,
       x.severity,
       x.successful ? "yes" : "no",

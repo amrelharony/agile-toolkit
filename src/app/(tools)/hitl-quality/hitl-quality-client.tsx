@@ -22,6 +22,7 @@ import { useActiveLlm } from "@/lib/llm/use-active-llm";
 import { themed } from "@/lib/utils/theme-color";
 import { focusFirstInvalid, hasErrors, type FormErrors } from "@/lib/utils/form";
 import { hasReviewContext, REVIEW_CONTEXT_MESSAGE } from "@/lib/hitl/review";
+import { savedDay } from "@/lib/utils/formatters";
 
 // Lazy-load — keep adapter chunks out of the eager bundle for users who
 // only manually log reviewer ratings.
@@ -167,9 +168,9 @@ export function HitlQualityClient() {
   const trendData = useMemo(() => {
     const byDay: Record<string, { date: string; mean: number; n: number; sum: number }> = {};
     for (const x of validList) {
-      // `loggedAt.slice` throws on non-strings; we already filtered above but
+      // `savedDay` throws on non-strings; we already filtered above but
       // re-check defensively so the type narrows cleanly.
-      const day = typeof x.loggedAt === "string" ? x.loggedAt.slice(0, 10) : "";
+      const day = typeof x.loggedAt === "string" ? savedDay(x.loggedAt) : "";
       if (!day) continue;
       if (!byDay[day]) byDay[day] = { date: day, mean: 0, n: 0, sum: 0 };
       byDay[day].n++;
@@ -215,7 +216,7 @@ export function HitlQualityClient() {
     // `loggedAt` (corrupt persisted entry) → CSV export crashed. Use
     // validList AND coerce defensively.
     rows: validList.map((x) => [
-      String(x.loggedAt ?? "").slice(0, 10),
+      savedDay(String(x.loggedAt ?? "")),
       x.feature ?? "",
       x.reviewer ?? "",
       x.rating,
@@ -420,7 +421,7 @@ export function HitlQualityClient() {
                     key={x.id}
                     className="flex items-center gap-2 border border-border bg-surface-deep rounded p-2 text-sm"
                   >
-                    <span className="font-mono text-xs text-sub">{x.loggedAt.slice(0, 10)}</span>
+                    <span className="font-mono text-xs text-sub">{savedDay(x.loggedAt)}</span>
                     <span
                       className="font-bold w-6 text-center"
                       style={{

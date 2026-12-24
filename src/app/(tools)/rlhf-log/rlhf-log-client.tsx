@@ -29,6 +29,7 @@ import { redactRlhfText, rlhfPiiFields } from "@/lib/rlhf/redact";
 import { PROVIDER_META, MODELS_BY_PROVIDER, findModel } from "@/lib/llm/pricing";
 import type { ProviderId } from "@/lib/llm/types";
 import { themed, tint } from "@/lib/utils/theme-color";
+import { savedDay } from "@/lib/utils/formatters";
 
 // Lazy-load — adapter chunks stay async for users who only log
 // pairs they generated elsewhere.
@@ -246,7 +247,7 @@ export function RlhfLogClient() {
     // first 100 chars with no marker — the CSV was useless for fine-
     // tuning. The shared exportToCSV helper handles quoting/escaping.
     rows: list.map((x) => [
-      x.loggedAt.slice(0, 10),
+      savedDay(x.loggedAt),
       x.prompt,
       x.responseA,
       x.responseB,
@@ -497,7 +498,7 @@ export function RlhfLogClient() {
                   >
                     <div className="flex items-center justify-between mb-1">
                       <span className="text-xs text-sub font-mono">
-                        {x.loggedAt.slice(0, 10)} · {x.reviewer ?? "—"}
+                        {savedDay(x.loggedAt)} · {x.reviewer ?? "—"}
                       </span>
                       <span className="flex items-center gap-2">
                         <span

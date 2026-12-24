@@ -2,10 +2,16 @@ import type { PromptDefinition } from "./types";
 import { buildPreamble, formatTable } from "./prompt-utils";
 import type { Hallucination, Workspace } from "../stores/workspace-types";
 import { buildWorkspaceContext } from "./cross-tool-context";
+import { savedDay } from "@/lib/utils/formatters";
 
-interface Data { items: Hallucination[]; }
+interface Data {
+  items: Hallucination[];
+}
 
-export function generateHallucinationLogPrompts(data: Data, workspace?: Workspace | null): PromptDefinition[] {
+export function generateHallucinationLogPrompts(
+  data: Data,
+  workspace?: Workspace | null
+): PromptDefinition[] {
   if (data.items.length === 0) return [];
   const context = workspace ? buildWorkspaceContext(workspace) : "";
   const open = data.items.filter((x) => !x.resolvedAt);
@@ -18,7 +24,7 @@ export function generateHallucinationLogPrompts(data: Data, workspace?: Workspac
   const rows = data.items
     .slice(0, 30)
     .map((x) => [
-      x.loggedAt.slice(0, 10),
+      savedDay(x.loggedAt),
       x.severity,
       x.rootCause ?? "—",
       x.feature ?? "—",
@@ -33,7 +39,10 @@ export function generateHallucinationLogPrompts(data: Data, workspace?: Workspac
       title: "Pattern Analysis & Triage",
       description: "Find systemic causes across hallucinations and recommend prevention.",
       prompt:
-        buildPreamble("Hallucination Log", "It tracks AI quality incidents with severity and root cause.") +
+        buildPreamble(
+          "Hallucination Log",
+          "It tracks AI quality incidents with severity and root cause."
+        ) +
         `## Open Incidents: ${open.length}\n\n## Recent Log\n\n${table}\n` +
         context +
         `\n## Questions\n\n` +
