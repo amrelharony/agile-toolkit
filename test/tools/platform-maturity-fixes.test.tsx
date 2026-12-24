@@ -98,23 +98,24 @@ describe("Platform maturity reset", () => {
     expect(doc()?.notes.goldenPaths).toBe("3 paths live");
   });
 
-  it("keeps what was scored and noted after the reset when it is undone", () => {
+  it("Undo keeps a score and a note entered since", () => {
     render(<PlatformMaturityClient />);
     fireEvent.click(screen.getByRole("button", { name: "Reset" }));
     fireEvent.click(
       within(screen.getByRole("dialog")).getByRole("button", { name: "Reset assessment" })
     );
-    // Scored and noted again, as the page or an agent writes them.
-    act(() =>
+    fireEvent.click(within(levelGroup("Golden paths")).getByRole("radio", { name: "5" }));
+    act(() => {
+      const now = doc()!;
       useWorkspaceStore.getState().upsertPlatformMaturity({
-        ...doc()!,
-        dimensions: { goldenPaths: 2 },
-        notes: { onCallMaturity: "No rota yet" },
-      })
-    );
+        ...now,
+        notes: { onCallMaturity: "New rota", runbookHygiene: "" },
+      });
+    });
+
     act(() => undo.last!.revert());
-    expect(doc()?.dimensions).toEqual({ ...LEGACY_FULL.dimensions, goldenPaths: 2 });
-    expect(doc()?.notes).toEqual({ ...LEGACY_FULL.notes, onCallMaturity: "No rota yet" });
+    expect(doc()?.dimensions).toEqual({ ...LEGACY_FULL.dimensions, goldenPaths: 5 });
+    expect(doc()?.notes).toEqual({ ...LEGACY_FULL.notes, onCallMaturity: "New rota" });
   });
 
   it("Cancel keeps everything", () => {

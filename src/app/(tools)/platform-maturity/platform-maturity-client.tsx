@@ -256,11 +256,14 @@ export function PlatformMaturityClient() {
         setState(DEFAULT_STATE);
         log(PLATFORM_MATURITY_ACTIONS.PLATFORM_RESET, {});
       },
-      // Under what was scored or noted since the reset.
+      // Scores and notes entered since the reset stay; the rest come back.
       revert: () =>
         setState((s) => ({
           dimensions: { ...prev.dimensions, ...s.dimensions },
-          notes: { ...prev.notes, ...s.notes },
+          notes: {
+            ...prev.notes,
+            ...Object.fromEntries(Object.entries(s.notes).filter(([, note]) => note.trim())),
+          },
         })),
     });
   };
