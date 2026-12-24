@@ -268,12 +268,22 @@ export function addPeople(
  */
 const LIST_MARKER = /^\s*(?:[-*•]\s*|\d{1,3}(?:[.)]\s*|\s?-\s+|\t+)(?=\D|$))/;
 
+/** A number that may be a marker, with only a space or a dash after it: "1 Ana", "1-Ana". */
+const NUMBER_FIRST = /^\s*(\d{1,3})[\s-]+(?=[^\s\d-])/;
+
+/** Whether each part opens with the number after the last one's: "1 Ana, 2 Bo" is a count, "50 Cent, 3 Musketeers" isn't. */
+function countsUp(parts: readonly string[]): boolean {
+  const numbers = parts.map((p) => Number(NUMBER_FIRST.exec(p)?.[1]));
+  return parts.length > 1 && numbers.every((n, i) => n === numbers[0] + i);
+}
+
 /** Names from pasted text: one per line, or separated by commas or semicolons. */
 export function parseNames(text: string): string[] {
-  return latinCommas(text)
+  const parts = latinCommas(text)
     .split(/[\n\r,;]+/)
-    .map((s) => s.replace(LIST_MARKER, "").trim())
-    .filter(Boolean);
+    .filter((s) => s.trim());
+  const marker = countsUp(parts) ? NUMBER_FIRST : LIST_MARKER;
+  return parts.map((s) => s.replace(marker, "").trim()).filter(Boolean);
 }
 
 /** The people again, without `ids`. */

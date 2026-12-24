@@ -329,6 +329,16 @@ describe("people", () => {
     ]);
   });
 
+  it("drops bare numbers that count the lines up, and only those", () => {
+    expect(parseNames("1 Ana\n2 Bo\n\n3 Cy")).toEqual(["Ana", "Bo", "Cy"]);
+    expect(parseNames("1-أحمد\n2-منى\n3-علي")).toEqual(["أحمد", "منى", "علي"]);
+    expect(parseNames("9-Ana, 10-Bo")).toEqual(["Ana", "Bo"]);
+    // Out of step, or alone, the number is part of the name.
+    expect(parseNames("50 Cent\n3 Musketeers")).toEqual(["50 Cent", "3 Musketeers"]);
+    expect(parseNames("1 Ana\nBo\n3 Cy")).toEqual(["1 Ana", "Bo", "3 Cy"]);
+    expect(parseNames("7-Eleven rep")).toEqual(["7-Eleven rep"]);
+  });
+
   it("takes people out by id", () => {
     const s = withPeople(["Ana", "Bo"]);
     expect(removePeople(s, [s.people[0].id]).people.map((p) => p.name)).toEqual(["Bo"]);
