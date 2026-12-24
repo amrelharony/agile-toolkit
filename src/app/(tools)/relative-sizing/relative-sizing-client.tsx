@@ -31,7 +31,7 @@ import { sendHandoffBatch, type HandoffLinkStore } from "@/lib/handoffs/send";
 import { RELATIVE_SIZING_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import type { VoteRoundResult } from "@/lib/realtime/vote-room/aggregate";
-import { placementsFromRound } from "@/lib/relative-sizing/live";
+import { placementsFromRound, withoutRoundPlacements } from "@/lib/relative-sizing/live";
 import {
   BOARD_ID_PREFIX,
   ITEM_ID_PREFIX,
@@ -402,10 +402,13 @@ export function RelativeSizingClient() {
     say(
       `The room placed ${plural(r.placed, "story", "stories")}${r.outliers > 0 ? `; ${plural(r.outliers, "story goes", "stories go")} to Talk about it` : ""}.`
     );
+    // Only what the round placed goes back: a card moved since stays there.
     return () => {
       updateRelativeSizing((s) => ({
         ...s,
-        boards: s.boards.map((x) => (x.id === b.id ? current : x)),
+        boards: s.boards.map((x) =>
+          x.id === b.id ? withoutRoundPlacements(x, current, r.board, nowIso()) : x
+        ),
         rounds: s.rounds.filter((x) => x.roundId !== r.saved.roundId),
       }));
     };
@@ -596,7 +599,27 @@ export function RelativeSizingClient() {
       },
       revert: () => {
         const prev = removed;
-        if (prev) updateRelativeSizing(() => prev);
+        if (!prev) return;
+        // Only the example comes back: a board started since stays, and
+        // stays open. With the boards full it would push one out, so then
+        // the example stays cleared.
+        updateRelativeSizing((s) => {
+          const boards = [...s.boards];
+          prev.boards.forEach((x, i) => {
+            const there = boards.some((y) => y.id === x.id);
+            if (isExampleId(x.id) && !there && boards.length < SIZING_LIMITS.boards) {
+              boards.splice(i, 0, x);
+            }
+          });
+          const back = prev.rounds.filter(
+            (r) => isExampleId(r.boardId) && !s.rounds.some((x) => x.roundId === r.roundId)
+          );
+          return {
+            boards,
+            activeBoardId: s.activeBoardId ?? prev.activeBoardId,
+            rounds: [...back, ...s.rounds],
+          };
+        });
       },
     });
   };
