@@ -144,6 +144,18 @@ describe("the owner's wall", () => {
     expect(heard).toEqual(["kudos.sent", "kudos.received"]);
   });
 
+  it("is as quiet about them in the owner's other tabs and devices", async () => {
+    installSignalBridge();
+    const heard: string[] = [];
+    subscribeSignals(["kudos.sent", "kudos.received"], (s) => heard.push(s.kind));
+    // They get the store the first tab saved, or its rows from the account.
+    act(() =>
+      useWorkspaceStore.setState({ kudos: [{ ...mine("kud_a", 2), fromProfileId: OMAR }] })
+    );
+    await wait();
+    expect(heard).toEqual([]);
+  });
+
   it("leaves out a card the owner removed, on this device or another", async () => {
     installKudosCloudSync();
     fakeDb.write("kudos", row("kud_removed_there", 2));
