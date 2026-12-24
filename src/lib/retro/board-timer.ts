@@ -57,13 +57,19 @@ export function withTimerStopped<B extends TimedBoard>(
  * one by one (Amr, MCP), given the board as it was. What the write changed
  * is what counts: a board stopped keeps what was left, a new time or a new
  * end takes effect while it runs, and a board that starts gets a new end.
+ * `patch` is what the caller sent on an update: a time sent on its own is a
+ * new time even when it is the one the board started from ("5 minutes
+ * again"). Sent with the end it had, the whole board came back.
  */
 export function withTimerWritten<B extends TimedBoard>(
   next: B,
   before: TimedBoard | undefined,
+  patch?: Readonly<Record<string, unknown>>,
   now = Date.now()
 ): B {
-  const newSeconds = next.timerSeconds !== before?.timerSeconds;
+  const newSeconds =
+    next.timerSeconds !== before?.timerSeconds ||
+    (patch?.timerSeconds !== undefined && patch.timerEndsAt === undefined);
   if (!next.timerRunning) {
     if (next.timerEndsAt === undefined) return next;
     return withTimerStopped(

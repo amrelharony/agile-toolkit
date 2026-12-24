@@ -74,6 +74,17 @@ describe.each(Object.entries(WAYS))("the retro timer, written %s", (_way, update
     expect(boardTimerLeft(saved)).toBe(60);
   });
 
+  it("starts over from the time it started with, running or stopped", async () => {
+    saved = withTimerRunning(saved, 300);
+    later(200);
+    saved = await update({ timerSeconds: 300 });
+    expect([saved.timerRunning, boardTimerLeft(saved)]).toEqual([true, 300]);
+    later(400);
+    saved = await update({ timerRunning: false, timerSeconds: 300 });
+    expect([saved.timerRunning, boardTimerLeft(saved)]).toEqual([false, 300]);
+    expect(saved).not.toHaveProperty("timerEndsAt");
+  });
+
   it("ends when it is told to", async () => {
     saved = await update({ timerRunning: true, timerEndsAt: NOW + 600_000 });
     expect(boardTimerLeft(saved)).toBe(600);
