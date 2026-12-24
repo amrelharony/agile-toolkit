@@ -157,6 +157,18 @@ describe("generateKudosPrompts", () => {
     expect(text).not.toContain("Last one's goal");
   });
 
+  it("names the under-recognized teammates the page found, and asks for no names without any", () => {
+    const text = (names?: string[]) =>
+      generateKudosPrompts(emptyWorkspace, names).find((p) => p.id === "kudos-under-recognised")!
+        .prompt;
+    expect(text(["Nadia Fouad", "ليلى"])).toContain(
+      "## Under-recognized teammates\n- Nadia Fouad\n- ليلى\n"
+    );
+    expect(text(["Nadia Fouad"])).toContain("for the under-recognized teammates above");
+    expect(text()).toContain("leave a [placeholder] for the name");
+    expect(text()).not.toContain("teammates above");
+  });
+
   it("asks for a placeholder, never an invented name, when nothing is recorded", () => {
     for (const id of [
       "kudos-impediment-clear",
