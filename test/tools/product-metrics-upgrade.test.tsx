@@ -569,6 +569,44 @@ describe("deleting", () => {
   });
 });
 
+describe("a metric that goes while its form is open", () => {
+  const openForm = async () => {
+    seed([
+      metric({ role: "north-star" }),
+      metric({ id: "metric_b", name: "Repeat teams", role: "input" }),
+    ]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Edit “Weekly teams”" }));
+    expect(screen.getByRole("button", { name: "Save the metric" })).toBeInTheDocument();
+  };
+  const noForm = () => {
+    expect(screen.queryByRole("button", { name: "Save the metric" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add the metric" })).toBeNull();
+  };
+
+  it("closes the form with the delete, and Undo doesn't open it again", async () => {
+    await openForm();
+    fireEvent.click(screen.getByRole("button", { name: "Delete “Weekly teams”" }));
+    noForm();
+    undoLast();
+    noForm();
+    expect(
+      metrics()
+        .map((m) => m.name)
+        .sort()
+    ).toEqual(["Repeat teams", "Weekly teams"]);
+  });
+
+  it("closes it when another tab or the assistant deletes the metric", async () => {
+    await openForm();
+    act(() => useWorkspaceStore.getState().removeProductMetric("metric_a"));
+    noForm();
+    // The last one gone: the empty page, not a page of empty views.
+    act(() => useWorkspaceStore.getState().removeProductMetric("metric_b"));
+    expect(screen.getByRole("button", { name: "Add the North Star" })).toBeInTheDocument();
+  });
+});
+
 describe("Ask Amr, without AI", () => {
   it("needs the product first, then suggests templates to add with Undo", async () => {
     seed([metric({ id: "metric_x", name: "Something" })]);

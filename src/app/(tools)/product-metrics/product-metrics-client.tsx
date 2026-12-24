@@ -330,6 +330,7 @@ export function ProductMetricsClient() {
     record(PRODUCT_METRICS_ACTIONS.METRIC_REMOVED, metric.id);
     setDeleting(null);
     if (readingFor === metric.id) setReadingFor(null);
+    if (editing?.kind === "edit" && editing.id === metric.id) setEditing(null);
     done("");
     requestAnimationFrame(() => headingRef.current?.focus());
   };
@@ -466,6 +467,8 @@ export function ProductMetricsClient() {
   const readingMetric = readingFor ? metrics.find((m) => m.id === readingFor) : undefined;
   const editingMetric =
     editing?.kind === "edit" ? metrics.find((m) => m.id === editing.id) : undefined;
+  // A metric deleted elsewhere takes its edit form with it: there is nothing to save to.
+  const form = editing?.kind === "edit" && !editingMetric ? null : editing;
   const deletingMetric = deleting ? metrics.find((m) => m.id === deleting) : undefined;
 
   const content = !hydrated ? (
@@ -516,7 +519,7 @@ export function ProductMetricsClient() {
         </p>
       )}
 
-      {pageRows.length === 0 && !editing ? (
+      {pageRows.length === 0 && !form ? (
         <EmptyState
           icon={Gauge}
           action={
@@ -537,15 +540,15 @@ export function ProductMetricsClient() {
         <>
           <ToggleGroup label="View" options={MODES} value={mode} onValueChange={setMode} />
 
-          {editing && (
+          {form && (
             <SectionCard title={editingMetric ? `Edit “${editingMetric.name}”` : "A new metric"}>
               <MetricForm
-                key={editing.kind === "edit" ? editing.id : "new"}
+                key={form.kind === "edit" ? form.id : "new"}
                 initial={
                   editingMetric
                     ? metricDraftFor(editingMetric)
-                    : editing.kind === "new"
-                      ? editing.draft
+                    : form.kind === "new"
+                      ? form.draft
                       : EMPTY_METRIC_DRAFT
                 }
                 id={editingMetric?.id ?? "metric_new"}
