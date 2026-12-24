@@ -276,6 +276,11 @@ describe("the Definition of Done card", () => {
     expect(detail({ sprints, stories, dod: since("2026-10-15T09:00:00.000Z") })).toBe(
       "Sprint 7: 0 of 3 done stories meet it (0%), scored against today's required criteria"
     );
+    // Added at the retro on the sprint's last day, after the stories were done.
+    const finished = stories.map((s) => ({ ...s, doneAt: "2026-10-09T10:00:00.000Z" }));
+    expect(detail({ sprints, stories: finished, dod: since("2026-10-14T13:00:00.000Z") })).toBe(
+      "Sprint 7: 0 of 3 done stories meet it (0%), scored against today's required criteria"
+    );
     // One that applied then needs no such note.
     expect(detail({ sprints, stories, dod: since("2026-10-01T09:00:00.000Z") })).toBe(
       "Sprint 7: 0 of 3 done stories meet it (0%)"
