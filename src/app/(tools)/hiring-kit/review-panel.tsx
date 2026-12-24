@@ -67,20 +67,29 @@ export function ReviewPanel({
     const before = byId.get(r.id);
     if (!before || !r.rewrite) return false;
     const old: HiringQuestion = before;
+    let used: string | undefined;
     const out = handle.undoable({
       planId: plan.id,
       id: `hiring-rewrite-${r.id}-${Date.now()}`,
       label: `Reworded question ${numbers.get(r.id) ?? ""}`.trim(),
-      change: (p) =>
-        withQuestionChanged(p, r.id, {
+      change: (p) => {
+        const next = withQuestionChanged(p, r.id, {
           text: r.rewrite!,
           kind: old.kind,
           lookFor: old.lookFor,
           followUps: old.followUps ?? [],
-        }),
+        });
+        if (typeof next !== "string") used = next.questions.find((q) => q.id === old.id)?.text;
+        return next;
+      },
+      // The words only: a look-for or a follow-up written since stays, and so do newer words.
       revert: (p) => ({
         ...p,
-        questions: p.questions.map((q) => (q.id === old.id ? old : q)),
+        questions: p.questions.map((q) =>
+          q.id === old.id && q.text === used
+            ? { ...q, text: old.text, ...(old.bankId ? { bankId: old.bankId } : {}) }
+            : q
+        ),
       }),
     });
     setProblem(out);
