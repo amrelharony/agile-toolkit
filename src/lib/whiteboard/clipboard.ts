@@ -12,6 +12,7 @@
  */
 
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { normalizedRect, rectCenter, rectUnion } from "@/lib/geometry/bbox";
 import { isValidObject } from "./object-validator";
 import { translateFlatPoints } from "./freehand";
 import { withAuthor, type ObjectAuthor } from "./object-author";
@@ -290,20 +291,15 @@ function placeCopies(
   let dy = PASTE_OFFSET * offsetMult;
   if (options.pasteAt) {
     // Compute bbox center of source then derive dx/dy to land it on target.
-    let minX = Infinity,
-      minY = Infinity,
-      maxX = -Infinity,
-      maxY = -Infinity;
-    for (const o of objects) {
-      if (o.x < minX) minX = o.x;
-      if (o.y < minY) minY = o.y;
-      if (o.x + o.w > maxX) maxX = o.x + o.w;
-      if (o.y + o.h > maxY) maxY = o.y + o.h;
+    // A connector has no box of its own: it's stored at 0,0 with no size,
+    // and counted here it stretched the box to the board's origin. The rest
+    // through normalizedRect, as an up-left line has negative w/h.
+    const boxes = objects.filter((o) => o.type !== "connector").map((o) => normalizedRect(o));
+    if (boxes.length > 0) {
+      const middle = rectCenter(boxes.reduce((a, b) => rectUnion(a, b)));
+      dx = options.pasteAt.x - middle.x;
+      dy = options.pasteAt.y - middle.y;
     }
-    const cx = (minX + maxX) / 2;
-    const cy = (minY + maxY) / 2;
-    dx = options.pasteAt.x - cx;
-    dy = options.pasteAt.y - cy;
   }
 
   // Remap connector endpoint IDs to the new pasted IDs so connectors

@@ -32,7 +32,7 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import type { PastePoint } from "./use-paste-point";
-import { normalizedRect, rectUnion, type Camera, type Rect, type Vec2 } from "@/lib/geometry/bbox";
+import { rectUnion, type Camera, type Rect, type Vec2 } from "@/lib/geometry/bbox";
 import { fitToRects } from "@/lib/whiteboard/canvas-transform";
 import { fitRectsInto } from "../lib/board-safe-rect";
 import { canvasAuthor } from "../lib/canvas-author";
@@ -73,7 +73,7 @@ import {
 import { objectLink, openWebLink } from "../lib/object-link";
 import { STYLE_COPIED_NOTE, styleOf, stylePatchFor } from "../lib/style-clip";
 import { stepZ } from "../lib/z-step";
-import { selectionBox } from "../lib/selection-box";
+import { contentRects, selectionBox } from "../lib/selection-box";
 import { askTextHeights } from "../lib/text-height";
 import { asUpdates, restackEntries } from "../lib/kanban-layout";
 import { besideFrames, placedCopies, placedNew } from "../lib/frame-membership";
@@ -735,9 +735,11 @@ export function useCanvasShortcuts(params: {
         // The copies are the paster's own (lib/canvas-author).
         const author = canvasAuthor();
         let read = await readClipboard(boardId, pasteAt ? { pasteAt, author } : { author });
+        // A connector copied without what it joins pastes nothing.
+        if (read.kind === "objects" && read.objects.length === 0) return;
         // Cmd+V of the board's objects: where the pointer is, or in view.
         if (read.kind === "objects" && !pasteAt) {
-          const box = read.objects.map((o): Rect => normalizedRect(o)).reduce(rectUnion);
+          const box = contentRects(read.objects).reduce(rectUnion);
           const at = pastePointRef.current?.forCopies({
             ...box,
             x: box.x - PASTE_OFFSET,

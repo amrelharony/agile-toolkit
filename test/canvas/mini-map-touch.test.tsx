@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
+import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { lineFixture, stickyFixture } from "./object-fixtures";
 import { pointerAt } from "./touch-harness";
 
 /**
@@ -75,6 +77,38 @@ describe("MiniMap", () => {
     expect(n("y")).toBeGreaterThan(0);
     expect(n("x") + n("width")).toBeLessThan(198);
     expect(n("y") + n("height")).toBeLessThan(138);
+  });
+
+  it("keeps the board's origin out when a connector or an up-left line is far from it", () => {
+    const far = { x: 5000, y: 4000 };
+    const view = (objects: WhiteboardObject[]) => {
+      const { container, unmount } = render(
+        <MiniMap objects={objects} camera={{ ...far, zoom: 1 }} viewportSize={VIEWPORT} />
+      );
+      const rects = container.querySelectorAll("rect");
+      const width = Number(rects[rects.length - 1].getAttribute("width"));
+      unmount();
+      return width;
+    };
+    const notes = [
+      stickyFixture({ id: "a", x: 5100, y: 4100 }),
+      stickyFixture({ id: "b", x: 5500, y: 4300 }),
+    ];
+    const alone = view(notes);
+    // Stored at 0,0 with no size: it stretched the map from the origin.
+    const join = {
+      ...lineFixture("line", { x: 0, y: 0, w: 0, h: 0 }),
+      type: "connector",
+      fromId: "a",
+      toId: "b",
+    } as unknown as WhiteboardObject;
+    expect(view([...notes, join])).toBe(alone);
+    // Drawn up and to the left from its start: it lies inside the view.
+    expect(view([...notes, lineFixture("line", { x: 5700, y: 4500, w: -600, h: -400 })])).toBe(
+      alone
+    );
+    // One that reaches past the view on the left makes the map take it in.
+    expect(view([lineFixture("line", { x: 5100, y: 4100, w: -900, h: -20 })])).toBeLessThan(alone);
   });
 
   it("pans to the same point when drawn smaller", () => {

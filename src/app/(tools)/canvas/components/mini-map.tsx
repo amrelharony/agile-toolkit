@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useDeferredValue, useMemo, useRef } from "react";
-import type { Camera } from "@/lib/geometry/bbox";
+import { normalizedRect, type Camera } from "@/lib/geometry/bbox";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { BOARD_Z } from "../lib/layers";
 
@@ -46,10 +46,14 @@ function MiniMapImpl({ objects, camera, viewportSize, onPan }: MiniMapProps) {
       maxX = -Infinity,
       maxY = -Infinity;
     for (const o of deferredObjects) {
-      if (o.x < minX) minX = o.x;
-      if (o.y < minY) minY = o.y;
-      if (o.x + o.w > maxX) maxX = o.x + o.w;
-      if (o.y + o.h > maxY) maxY = o.y + o.h;
+      // A connector is stored at 0,0 with no size, and an up-left line has
+      // negative w/h (lib/selection-box's contentRects, one at a time).
+      if (o.type === "connector") continue;
+      const box = normalizedRect(o);
+      if (box.x < minX) minX = box.x;
+      if (box.y < minY) minY = box.y;
+      if (box.x + box.w > maxX) maxX = box.x + box.w;
+      if (box.y + box.h > maxY) maxY = box.y + box.h;
     }
     // Include the current viewport so the user can always see "where they are."
     const vpX = camera.x;
