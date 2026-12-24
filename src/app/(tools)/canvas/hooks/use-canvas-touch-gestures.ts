@@ -157,19 +157,6 @@ export function dispatchCanvasLongPress(target: EventTarget, clientX: number, cl
   target.dispatchEvent(ev);
 }
 
-/**
- * No mouse press or click follows the finger lifting now (the browser
- * makes them from its touchend, just after pointerup): what opens on the
- * lift would take them as a press outside it, and close again.
- */
-export function noClickAfterLift(): void {
-  const stop = (e: TouchEvent) => {
-    if (e.cancelable) e.preventDefault();
-  };
-  window.addEventListener("touchend", stop, { capture: true, once: true, passive: false });
-  window.setTimeout(() => window.removeEventListener("touchend", stop, true), 100);
-}
-
 /** A finger (or a pen) held still for the long-press time, in client px. */
 export interface TouchLongPress {
   pointerId: number;
