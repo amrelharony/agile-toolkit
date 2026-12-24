@@ -28,6 +28,7 @@ import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { undoable } from "@/lib/utils/undoable";
 import { sameStored } from "@/lib/utils/put-back";
 import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { undoNote } from "@/lib/utils/undo-note";
 import {
   blankReview,
   demoMinutes,
@@ -37,6 +38,7 @@ import {
   startFromDraft,
   usableDraft,
   viewReview,
+  withOldDemo,
 } from "./doc";
 import { buildExample, type ReviewExample } from "./example";
 import { toMarkdown } from "./markdown";
@@ -200,7 +202,11 @@ function LiveReview({
         if (!removed) return;
         // Demo items or feedback added since the reset stay.
         const now = reviewNow(removed.id);
-        upsert(now ? putBackDoc(now, removed, blankReview(sprint)) : removed);
+        if (!now) return upsert(removed);
+        const back = putBackDoc(now, removed, blankReview(sprint));
+        const demo = withOldDemo(back.features, removed.features, source.stories);
+        upsert({ ...back, features: demo.features });
+        if (demo.kept) undoNote("Kept what was changed in the demo since.");
       }}
     />
   );

@@ -32,7 +32,8 @@ import { storyPoints } from "@/lib/sprints/plan";
 import { sprintHref } from "@/lib/sprints/use-selected-sprint";
 import { fmt } from "@/lib/charts/chart-text";
 import { cn } from "@/lib/utils";
-import { removeWithUndo } from "@/lib/utils/undoable";
+import { undoNote } from "@/lib/utils/undo-note";
+import { undoable } from "@/lib/utils/undoable";
 import type { Story } from "@/lib/stores/workspace-types";
 import {
   demoCandidates,
@@ -41,6 +42,7 @@ import {
   demoMinutes,
   moveItem,
   shortName,
+  withOldDemo,
   withStoriesInDemo,
 } from "../doc";
 import { byData, focusMoved, focusSoon } from "../focus";
@@ -108,12 +110,26 @@ export function DemoScriptTab({ source }: { source: ReviewSource }) {
     // Focus moves on to the next item (else the previous one), or to the
     // add form once the script is empty.
     const neighbour = features[index + 1] ?? features[index - 1];
-    removeWithUndo<DemoFeature>({
+    undoable({
       label: f.name.trim()
         ? `Removed “${shortName(f.name)}” from the demo`
         : `Removed demo item ${index + 1}`,
-      update: updateFeatures,
-      match: (x) => x.id === f.id,
+      apply: () => updateFeatures((list) => list.filter((x) => x.id !== f.id)),
+      revert: () => {
+        let kept = false;
+        updateFeatures((list) => {
+          // Its story was added again since: one item, as it was.
+          if (list.some((x) => x.id === f.id)) {
+            const demo = withOldDemo(list, [f], source.stories);
+            kept = demo.kept;
+            return demo.features;
+          }
+          const next = [...list];
+          next.splice(Math.min(index, next.length), 0, f);
+          return next;
+        });
+        if (kept) undoNote("Kept what was changed in the demo since.");
+      },
     });
     record(SPRINT_REVIEW_ACTIONS.ITEM_REMOVED, { featureId: f.id, name: f.name });
     focusSoon(() =>
