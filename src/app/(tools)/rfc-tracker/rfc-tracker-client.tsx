@@ -9,6 +9,7 @@ import { StatCard } from "@/components/shared/stat-card";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { EmptyState } from "@/components/shared/empty-state";
 import { BlurTextarea } from "@/components/shared/blur-fields";
+import { DayInput } from "@/components/shared/day-input";
 import { useItemForm } from "@/components/shared/item-form";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Card, CardContent } from "@/components/ui/card";
@@ -45,6 +46,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace } from "@/lib/stores/workspace-types";
 import { toast } from "@/lib/utils/toast";
 import { decisionLabel } from "@/lib/decisions/model";
+import { isIsoDate } from "@/lib/sprints/calendar";
 import { pushRfcDecision } from "./push-decision";
 
 type RfcStatus = "draft" | "in_review" | "decided" | "withdrawn";
@@ -62,7 +64,10 @@ interface Rfc {
   author: string;
   status: RfcStatus;
   openedAt: string;
+  /** The day of its latest decision; kept while it is open again. */
   decidedAt?: string;
+  /** The day it was first decided, once a later decision has its own. */
+  firstDecidedAt?: string;
   decision?: string;
   reviewers: string[];
   comments: Comment[];
@@ -120,6 +125,21 @@ function validateComment(d: CommentDraft): Validation<CommentDraft, "author" | "
   );
   if (hasErrors(errors)) return { ok: false, errors };
   return { ok: true, values: { author: d.author.trim(), text: d.text.trim() } };
+}
+
+/** Why a day can't be the one an RFC was decided, or null. */
+function decidedDayError(day: string, openedAt: string, today: string): string | null {
+  if (!isIsoDate(day)) return "Pick the day it was decided.";
+  if (day > today) return "Pick today or an earlier day.";
+  return day < openedAt ? "Pick a day on or after the day it was opened." : null;
+}
+
+/** "decided 2027-01-20 (first on 2026-12-10)"; "was decided" while it is open again. */
+function decidedText(r: Pick<Rfc, "status" | "decidedAt" | "firstDecidedAt">): string {
+  if (!r.decidedAt) return "";
+  const first =
+    r.firstDecidedAt && r.firstDecidedAt !== r.decidedAt ? ` (first on ${r.firstDecidedAt})` : "";
+  return `${r.status === "decided" ? "decided" : "was decided"} ${r.decidedAt}${first}`;
 }
 
 /**
@@ -199,11 +219,17 @@ export function RfcTrackerClient() {
       arr.map((r) => {
         if (r.id !== id) return r;
         const next: Rfc = { ...r, status };
-        // R-STATUS-PRESERVE: stamp decidedAt on first transition to "decided",
-        // but never clear it on transition out — preserves the historical
-        // record (e.g. if a decided RFC is re-opened to "in_review").
-        if (status === "decided" && !r.decidedAt) {
-          next.decidedAt = todayLocalISO();
+        // R-STATUS-PRESERVE: never clear decidedAt on the way out, so a
+        // decided RFC that is re-opened keeps its record. A new decision is
+        // dated today, as the Decision Log dates one, and the day of the
+        // first one stays beside it: put back after a slip, the box under
+        // Decision takes that day again.
+        const now = todayLocalISO();
+        if (status === "decided" && r.status !== "decided") {
+          if (r.decidedAt && r.decidedAt !== now) {
+            next.firstDecidedAt = r.firstDecidedAt ?? r.decidedAt;
+          }
+          next.decidedAt = now;
         }
         return next;
       })
@@ -215,6 +241,11 @@ export function RfcTrackerClient() {
     } else {
       log(RFC_TRACKER_ACTIONS.RFC_UPDATED, { rfcId: id, fields: ["status"] });
     }
+  };
+
+  const setDecidedOn = (id: string, day: string) => {
+    setRfcs((prev) => prev.map((r) => (r.id === id ? { ...r, decidedAt: day } : r)));
+    log(RFC_TRACKER_ACTIONS.RFC_UPDATED, { rfcId: id, fields: ["decidedAt"] });
   };
 
   const setDecision = (id: string, decision: string) => {
@@ -292,13 +323,15 @@ export function RfcTrackerClient() {
     // — for users west of UTC that's local April 30, mis-bucketing every
     // first-of-month decision.
     const todayPrefix = today.slice(0, 7); // "yyyy-mm"
-    return rfcs.filter((r) => r.decidedAt?.slice(0, 7) === todayPrefix).length;
+    // One that is open again isn't decided, though it keeps its day.
+    return rfcs.filter((r) => r.status === "decided" && r.decidedAt?.slice(0, 7) === todayPrefix)
+      .length;
   }, [rfcs, today]);
 
   const avgTimeToDecide = useMemo(() => {
     const times: number[] = [];
     for (const r of rfcs) {
-      if (r.decidedAt) {
+      if (r.status === "decided" && r.decidedAt) {
         const d =
           (new Date(r.decidedAt).getTime() - new Date(r.openedAt).getTime()) /
           (1000 * 60 * 60 * 24);
@@ -468,7 +501,7 @@ export function RfcTrackerClient() {
                       <div className="text-sm font-semibold text-text break-words">{r.title}</div>
                       <div className="text-xs text-sub mt-0.5">
                         by {r.author} · opened {r.openedAt} · day {ageDays}
-                        {r.decidedAt && ` · decided ${r.decidedAt}`}
+                        {r.decidedAt && ` · ${decidedText(r)}`}
                       </div>
                       {r.description && (
                         <div className="text-xs text-sub mt-1 whitespace-pre-wrap">
@@ -611,6 +644,20 @@ export function RfcTrackerClient() {
                         className="bg-bg border-border text-sm min-h-[80px]"
                         aria-label="Decision text"
                       />
+                      <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="text-xs text-sub" aria-hidden="true">
+                          Decided on
+                        </span>
+                        <DayInput
+                          label={`Decided on, ${r.title}`}
+                          value={r.decidedAt ?? ""}
+                          min={r.openedAt}
+                          max={today}
+                          inputClassName="bg-bg border-border h-8 w-40 text-xs"
+                          validate={(day) => decidedDayError(day, r.openedAt, today)}
+                          onCommit={(day) => setDecidedOn(r.id, day)}
+                        />
+                      </div>
                       <div className="flex justify-end mt-2">
                         <Button
                           size="sm"

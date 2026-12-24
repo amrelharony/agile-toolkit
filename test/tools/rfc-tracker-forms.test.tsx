@@ -1,10 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 
 /**
  * RFC Tracker: a blank title, author, name or comment is said on its field
- * instead of nothing happening.
+ * instead of nothing happening; and an RFC counts as decided only while it
+ * is, with a second decision dated its own day.
  */
 
 const toastSpy = vi.hoisted(() =>
@@ -21,6 +22,7 @@ vi.mock("@/lib/history/use-history-logger", () => ({
 }));
 
 import { RfcTrackerClient } from "@/app/(tools)/rfc-tracker/rfc-tracker-client";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 
 const KEY = "agile-toolkit:rfc-tracker";
 interface StoredRfc {
@@ -29,6 +31,8 @@ interface StoredRfc {
   author: string;
   status: string;
   openedAt: string;
+  decidedAt?: string;
+  firstDecidedAt?: string;
   comments: { author: string; text: string }[];
 }
 const stored = () => JSON.parse(localStorage.getItem(KEY) ?? "[]") as StoredRfc[];
@@ -51,9 +55,17 @@ const seed = (...rfcs: Partial<StoredRfc>[]) =>
 const type = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
+beforeAll(() => {
+  // Radix Select calls these; jsdom doesn't implement them.
+  Element.prototype.scrollIntoView = () => {};
+  Element.prototype.hasPointerCapture = () => false;
+  Element.prototype.releasePointerCapture = () => {};
+});
 beforeEach(() => {
   localStorage.clear();
+  useWorkspaceStore.setState({ decisions: [] });
 });
+afterEach(() => vi.useRealTimers());
 
 describe("a blank field is said, not ignored", () => {
   it("New RFC names what is missing, goes there, and keeps what was typed", async () => {
@@ -93,5 +105,66 @@ describe("a blank field is said, not ignored", () => {
     await waitFor(() => expect(stored()[0].comments).toHaveLength(1));
     expect(stored()[0].comments[0]).toMatchObject({ author: "Ben", text: "Fine by me" });
     expect(screen.getByLabelText("Comment text")).toHaveValue("");
+  });
+});
+
+describe("decided means decided now", () => {
+  const setStatus = (status: string) => {
+    const trigger = screen.getByRole("combobox", { name: "Status for Adopt SSE" });
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: "mouse" });
+    fireEvent.click(within(screen.getByRole("listbox")).getByRole("option", { name: status }));
+  };
+  const tile = (label: string) => screen.getByText(label).closest("div")!.parentElement!;
+  const on = (day: string) => vi.setSystemTime(new Date(`${day}T10:00:00`));
+
+  it("an RFC opened again isn't counted, and its next decision has its own day", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    on("2026-12-10");
+    seed({});
+    const { unmount } = render(<RfcTrackerClient />);
+    await screen.findByText("Adopt SSE");
+    setStatus("Decided");
+    expect(tile("Decided this month")).toHaveTextContent("1");
+    expect(tile("Avg time-to-decide")).toHaveTextContent("9.0d");
+    expect(screen.getByText(/ · decided 2026-12-10$/)).toBeInTheDocument();
+
+    setStatus("In review");
+    expect(tile("Decided this month")).toHaveTextContent("0");
+    expect(tile("Avg time-to-decide")).toHaveTextContent("—");
+    expect(screen.getByText(/ · was decided 2026-12-10$/)).toBeInTheDocument();
+    unmount();
+
+    on("2027-01-20");
+    render(<RfcTrackerClient />);
+    await screen.findByText("Adopt SSE");
+    setStatus("Decided");
+    expect(stored()[0]).toMatchObject({ decidedAt: "2027-01-20", firstDecidedAt: "2026-12-10" });
+    expect(tile("Decided this month")).toHaveTextContent("1");
+    expect(tile("Avg time-to-decide")).toHaveTextContent("50.0d");
+    expect(screen.getByText(/ · decided 2027-01-20 \(first on 2026-12-10\)$/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Push to Decision Log" }));
+    expect(useWorkspaceStore.getState().decisions[0]).toMatchObject({ decidedAt: "2027-01-20" });
+  });
+
+  it("the day can be set back after a slip, within reason", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    on("2027-01-20");
+    seed({ status: "decided", decidedAt: "2026-12-10" });
+    render(<RfcTrackerClient />);
+    await screen.findByText("Adopt SSE");
+    setStatus("In review");
+    setStatus("Decided");
+    const day = screen.getByLabelText("Decided on, Adopt SSE");
+    expect(day).toHaveValue("2027-01-20");
+    const pick = (value: string) => {
+      fireEvent.change(day, { target: { value } });
+      fireEvent.blur(day);
+    };
+    pick("2026-11-30");
+    expect(screen.getByText("Pick a day on or after the day it was opened.")).toBeInTheDocument();
+    expect(stored()[0].decidedAt).toBe("2027-01-20");
+    pick("2026-12-10");
+    await waitFor(() => expect(stored()[0].decidedAt).toBe("2026-12-10"));
+    expect(screen.getByText(/ · decided 2026-12-10$/)).toBeInTheDocument();
   });
 });
