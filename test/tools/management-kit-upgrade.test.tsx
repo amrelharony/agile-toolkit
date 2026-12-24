@@ -2023,6 +2023,16 @@ describe("merit money", () => {
     expect(screen.getByText(MERIT_POOL_NOTE)).toBeInTheDocument();
     expect(screen.getByText("66.67")).toBeInTheDocument();
     expect(screen.getByText("33.33")).toBeInTheDocument();
+    // A comma can mean two things, so the page says what it read.
+    fireEvent.change(screen.getByLabelText("Split a pool (optional)"), {
+      target: { value: "1,234" },
+    });
+    expect(screen.getByText("Read as 1,234.00.")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Split a pool (optional)"), {
+      target: { value: "1000,50" },
+    });
+    expect(screen.getByText("Read as 1,000.50.")).toBeInTheDocument();
+    expect(screen.getByText("667.00")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Split a pool (optional)"), {
       target: { value: "1.234" },
     });

@@ -22,6 +22,7 @@ import {
   type QualityCostPeriod,
 } from "@/lib/quality/cost";
 import { parseNumber, type FormErrors, type Validation } from "@/lib/utils/form";
+import { numberText } from "@/lib/utils/typed-number";
 import { money } from "./view";
 
 /** What each category covers, under its field. */
@@ -86,8 +87,11 @@ export function draftFromPeriod(p: QualityCostPeriod): PeriodDraft {
   return draft;
 }
 
-/** "$1,200" and "1 200" as typed money: the symbol and separators go before the number is read. */
-const cleanMoney = (raw: string) => raw.replace(/[$,\s]/g, "");
+/** Typed hours: "12.5", or "12,5" from a keyboard whose decimal key is a comma. */
+const typedNumber = (raw: string) => parseNumber(numberText(raw));
+
+/** Typed money: "$1,200" and "1 200" are 1200, and "1250,75" is 1250.75, never 125075. */
+export const typedMoney = (raw: string) => typedNumber(raw.replace(/\$/g, ""));
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -105,7 +109,7 @@ export function keptHoursCost(
   saved: QualityCostPeriod | undefined
 ): number | undefined {
   if (!saved || !draft.byHours[c]) return undefined;
-  const h = parseNumber(draft.hours[c]);
+  const h = typedNumber(draft.hours[c]);
   const was = saved.hours?.[c];
   const cost = saved.costs[c];
   return h !== undefined && h === was && cost !== undefined ? cost : undefined;
@@ -123,8 +127,8 @@ export function amountLeftBehind(
   c: CostCategory,
   saved: QualityCostPeriod | undefined
 ): number | undefined {
-  if (!draft.byHours[c] || parseNumber(draft.hours[c]) !== undefined) return undefined;
-  const amount = parseNumber(cleanMoney(draft.amounts[c]));
+  if (!draft.byHours[c] || typedNumber(draft.hours[c]) !== undefined) return undefined;
+  const amount = typedMoney(draft.amounts[c]);
   // Only an amount the box could have saved: text that isn't one is no loss.
   if (amount === undefined || !Number.isFinite(amount) || amount < 0) return undefined;
   const fromHours = saved?.hours?.[c] !== undefined && saved.costs[c] === amount;
@@ -148,14 +152,14 @@ export function validatePeriod(
   saved?: QualityCostPeriod
 ): Validation<PeriodValues, PeriodField> {
   const errors: FormErrors<PeriodField> = {};
-  const typed: Partial<ByCategory<string | number>> = {};
+  const typed: Partial<ByCategory<number>> = {};
   const hours: Partial<ByCategory<number>> = {};
   for (const c of COST_CATEGORIES) {
     if (!draft.byHours[c]) {
-      typed[c] = cleanMoney(draft.amounts[c]);
+      typed[c] = typedMoney(draft.amounts[c]);
       continue;
     }
-    const h = parseNumber(draft.hours[c]);
+    const h = typedNumber(draft.hours[c]);
     if (h === undefined) {
       const left = amountLeftBehind(draft, c, saved);
       if (left !== undefined) {
@@ -276,7 +280,7 @@ export function PeriodForm({
           {COST_CATEGORIES.map((c) => {
             const label = COST_CATEGORY_LABEL[c];
             const byHours = draft.byHours[c];
-            const h = parseNumber(draft.hours[c]);
+            const h = typedNumber(draft.hours[c]);
             const kept = keptHoursCost(draft, c, editing);
             const worked =
               byHours && h !== undefined && hourlyRate !== undefined

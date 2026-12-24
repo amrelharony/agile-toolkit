@@ -41,6 +41,8 @@ import { HYPOTHESIS_UNIT_MAX, formatMetric, isDay } from "@/lib/hypotheses/model
 import { isoDayNumber } from "@/lib/sprints/calendar";
 import { isExampleId } from "@/lib/utils/example-id";
 import { parseNumber, type FormErrors, type Validation } from "@/lib/utils/form";
+import { latinCommas } from "@/lib/utils/typed-list";
+import { commaCouldBeEither, hasDecimalComma, numberText } from "@/lib/utils/typed-number";
 
 /* ── Ids and examples ───────────────────────────────────────────────── */
 
@@ -694,7 +696,7 @@ export function validateReading(
   if (!date) errors.date = "Pick the day of the reading.";
   else if (!isDay(date)) errors.date = "Pick a date from the calendar.";
   else if (date > latest) errors.date = "A reading can't be for a day after today.";
-  const value = parseNumber(d.value);
+  const value = parseNumber(numberText(d.value));
   if (value === undefined) errors.value = "Enter the number.";
   else if (!Number.isFinite(value)) errors.value = "Enter a number.";
   const note = d.note.trim();
@@ -710,12 +712,22 @@ export interface PasteProblem {
   reason: string;
 }
 
+/** A pasted line's day and value, `ownCommas` when no comma split them, or null. */
+function readingLine(line: string): { date: string; typed: string; ownCommas: boolean } | null {
+  const plain = latinCommas(line);
+  const m = plain.match(/^(\d{4}-\d{2}-\d{2})\s*(?:[,;\t]|\s)\s*(.+)$/);
+  if (!m) return null;
+  return { date: m[1], typed: m[2].replace(/[%\u066A]/g, ""), ownCommas: /[;\t]/.test(plain) };
+}
+
 /**
  * Pasted readings, one `YYYY-MM-DD, value` per line (a tab, semicolon or
- * spaces also split them; a thousands comma inside the number is fine when
- * a tab or semicolon splits). Blank lines are skipped; at most
- * PASTE_LINES_MAX readings. A later line for the same day wins, as a
- * reading does.
+ * spaces also split them). When a tab or semicolon splits, the number may
+ * hold commas of its own (lib/utils/typed-number): "1,200" is 1200 and
+ * "2,5" is 2.5. In a paste with a decimal comma in it, "1,234" could be
+ * either, so that line is a problem to fix, never a guess. Blank lines are
+ * skipped; at most PASTE_LINES_MAX readings. A later line for the same day
+ * wins, as a reading does.
  */
 export function parseReadingsPaste(
   text: string,
@@ -724,6 +736,10 @@ export function parseReadingsPaste(
   const problems: PasteProblem[] = [];
   const byDay = new Map<string, ReadingValues>();
   const lines = text.split(/\r?\n/);
+  const decimalCommas = lines.some((l) => {
+    const m = readingLine(l.trim());
+    return m?.ownCommas && hasDecimalComma(m.typed) && Number.isFinite(+numberText(m.typed));
+  });
   let counted = 0;
   lines.forEach((raw, i) => {
     const line = raw.trim();
@@ -733,20 +749,22 @@ export function parseReadingsPaste(
       problems.push({ line: i + 1, text: line, reason: `Only ${PASTE_LINES_MAX} lines are read.` });
       return;
     }
-    const m = line.match(/^(\d{4}-\d{2}-\d{2})\s*(?:[,;\t]|\s)\s*(.+)$/);
+    const m = readingLine(line);
     if (!m) {
       problems.push({ line: i + 1, text: line, reason: "Write a day, then the number." });
       return;
     }
-    const [, date, rawValue] = m;
-    const cleaned = /[;\t]/.test(line) ? rawValue.replace(/,/g, "") : rawValue;
-    const value = Number(cleaned.replace(/[%\s]/g, ""));
+    const { date, typed, ownCommas } = m;
+    const value = ownCommas || !typed.includes(",") ? parseNumber(numberText(typed)) : NaN;
     if (!isDay(date)) {
       problems.push({ line: i + 1, text: line, reason: "That day isn't on the calendar." });
     } else if (date > latest) {
       problems.push({ line: i + 1, text: line, reason: "That day is after today." });
-    } else if (!cleaned.trim() || !Number.isFinite(value)) {
+    } else if (value === undefined || !Number.isFinite(value)) {
       problems.push({ line: i + 1, text: line, reason: "The value isn't a number." });
+    } else if (decimalCommas && commaCouldBeEither(typed)) {
+      const reason = `That could be ${value} or ${value / 1000}. Write it without the comma.`;
+      problems.push({ line: i + 1, text: line, reason });
     } else {
       byDay.set(date, { date, value });
     }

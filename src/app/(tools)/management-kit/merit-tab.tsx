@@ -45,6 +45,7 @@ import {
   meritSlipLine,
   poolCents,
   poolProblem,
+  poolReadAs,
   poolSplit,
   shareText,
   slipsText,
@@ -333,7 +334,12 @@ function Results({
         </div>
       </div>
       <div className="min-w-0 max-w-sm space-y-1">
-        <Field label="Split a pool (optional)" error={problem ?? undefined} className="min-w-0">
+        <Field
+          label="Split a pool (optional)"
+          hint={poolReadAs(state.pool) ?? undefined}
+          error={problem ?? undefined}
+          className="min-w-0"
+        >
           {(props) => (
             <Input
               {...props}

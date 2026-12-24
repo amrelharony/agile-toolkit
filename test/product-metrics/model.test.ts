@@ -455,6 +455,40 @@ describe("the forms", () => {
     expect(parseReadingsPaste(many, TODAY).problems).toHaveLength(3);
   });
 
+  it("reads a pasted decimal comma as the point, never 25 for 2,5", () => {
+    const { readings, problems } = parseReadingsPaste(
+      "2026-05-01;2,5\n2026-05-08\t3,75\n2026-05-15;0,125\n2026-05-22; 1250,75\n2026-05-29؛ ٤٫٥٪",
+      TODAY
+    );
+    expect(problems).toEqual([]);
+    expect(readings.map((x) => x.value)).toEqual([2.5, 3.75, 0.125, 1250.75, 4.5]);
+  });
+
+  it("asks about 1,234 in a paste with decimal commas, where it could be either", () => {
+    const { readings, problems } = parseReadingsPaste(
+      "2026-05-01;987,5\n2026-05-08;1,234\n2026-05-15;1234",
+      TODAY
+    );
+    expect(readings.map((x) => x.value)).toEqual([987.5, 1234]);
+    expect(problems).toEqual([
+      {
+        line: 2,
+        text: "2026-05-08;1,234",
+        reason: "That could be 1234 or 1.234. Write it without the comma.",
+      },
+    ]);
+    // On its own a comma before three digits marks thousands, and text with a comma says nothing.
+    expect(parseReadingsPaste("2026-05-08;1,234\n2026-05-15;late, ask", TODAY).readings).toEqual([
+      { date: "2026-05-08", value: 1234 },
+    ]);
+  });
+
+  it("takes one typed reading with a decimal comma, and no reading from a lone %", () => {
+    const one = validateReading({ date: "2026-05-01", value: "2,5", note: "" }, TODAY);
+    expect(one.ok && one.values.value).toBe(2.5);
+    expect(parseReadingsPaste("2026-05-01; %", TODAY).readings).toEqual([]);
+  });
+
   it("needs Acquisition and another stage, each with a metric, for a funnel period", () => {
     const has = {
       acquisition: true,
