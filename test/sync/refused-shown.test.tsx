@@ -102,6 +102,44 @@ describe("work the account refused", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("story, health check.");
   });
 
+  it("stays as it was while a push waits behind one still on the wire", async () => {
+    render(<StorageHealthBanner />);
+    let land = () => {};
+    let onTheWire = false;
+    registered.push(STORY);
+    syncEngine.register({
+      id: STORY,
+      realtimeTable: "user_entities",
+      pull: async () => {},
+      // As the adapters do: a push that finds one on the wire leaves it to that one.
+      push: async () => {
+        if (onTheWire) return;
+        onTheWire = true;
+        await new Promise<void>((resolve) => (land = resolve));
+        onTheWire = false;
+        throw REFUSED;
+      },
+      onRemote: () => {},
+      hasPendingWrites: () => false,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const slowly = async (meanwhile = async () => {}) => {
+      const first = syncEngine.flushAllNow();
+      await meanwhile();
+      land();
+      await act(async () => first);
+    };
+    await slowly();
+    await slowly(async () => {
+      await push();
+      expect(screen.getByRole("alert")).toHaveTextContent("story");
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss account warning" }));
+    await slowly(push);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("isn't a lost connection, which is tried again", async () => {
     render(<StorageHealthBanner />);
     await edit(STORY, { code: "" });

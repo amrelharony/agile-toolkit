@@ -104,6 +104,8 @@ class SyncEngine {
   private heldListeners = new Set<() => void>();
   /** Pulls and pushes on the wire, so pause() can wait for them to land. */
   private inFlight = new Set<Promise<void>>();
+  /** Adapters with a push on the wire. */
+  private pushing = new Set<string>();
 
   register(adapter: SyncAdapter): void {
     if (this.adapters.has(adapter.id)) return;
@@ -428,12 +430,16 @@ class SyncEngine {
   private async runOneNow(adapter: SyncAdapter, op: "pull" | "push"): Promise<void> {
     if (this.state.kind !== "running") return;
     const { supabase, userId } = this.state;
+    // A push that finds one on the wire returns at once and leaves it to that
+    // one, so it says nothing about what the account takes.
+    const first = op === "push" && !this.pushing.has(adapter.id);
+    if (first) this.pushing.add(adapter.id);
     try {
       if (op === "pull") {
         await adapter.pull(supabase, userId);
       } else {
         await adapter.push(supabase, userId);
-        clearRefused(adapter.id);
+        if (first) clearRefused(adapter.id);
       }
     } catch (err) {
       // eslint-disable-next-line no-console
@@ -463,6 +469,7 @@ class SyncEngine {
       if (op === "pull") {
         this.awaitingInitialPull.delete(adapter.id);
       }
+      if (first) this.pushing.delete(adapter.id);
     }
   }
 
