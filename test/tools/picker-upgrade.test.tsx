@@ -336,6 +336,63 @@ describe("saved lists", () => {
     expect(readPicker().lists.map((l) => l.name)).toEqual(["Lunch spots"]);
   });
 
+  // Finding 210: Undo brought back the list alone.
+  const crew = {
+    id: "l1",
+    name: "Platform crew",
+    entries: ["Sam", "Alex", "Jordan"].map((name) => ({ name, weight: 1 })),
+    updatedAt: "2026-11-01T00:00:00Z",
+  };
+  const guests = { ...crew, id: "l2", name: "Guests" };
+  const round = (source: string, drawn: string[]) => ({
+    source,
+    drawn,
+    removed: [],
+    round: 1,
+    last: drawn.at(-1) ?? null,
+  });
+
+  it("puts back a deleted list's round, the wheel and the roles with Undo", async () => {
+    usePickerStore.setState({
+      lists: [crew, guests],
+      source: "l1",
+      roleSource: "l1",
+      progress: round("l1", ["sam", "alex"]),
+      parked: [round("l2", ["jordan"])],
+    });
+    await mount();
+    const before = readPicker();
+    fireEvent.click(screen.getByRole("button", { name: "Delete Platform crew" }));
+    expect(readPicker()).toMatchObject({ source: "team", roleSource: "team" });
+    // The team spins in the meantime: its round is kept for when the wheel is back on it.
+    fireEvent.click(spinButton());
+    const team = readPicker().progress;
+    expect(team.drawn).toHaveLength(1);
+    undoOf("Deleted “Platform crew”")();
+    expect(readPicker()).toMatchObject({
+      lists: before.lists,
+      source: "l1",
+      roleSource: "l1",
+      progress: before.progress,
+    });
+    expect(readPicker().parked).toEqual(expect.arrayContaining([...before.parked, team]));
+  });
+
+  it("leaves the wheel on a list picked since, and still puts the deleted list's round back", async () => {
+    usePickerStore.setState({
+      lists: [crew, guests],
+      source: "l1",
+      progress: round("l1", ["sam", "alex"]),
+    });
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Delete Platform crew" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Guests" }));
+    undoOf("Deleted “Platform crew”")();
+    expect(readPicker()).toMatchObject({ source: "l2", progress: { source: "l2", drawn: [] } });
+    fireEvent.click(screen.getByRole("radio", { name: "Platform crew" }));
+    expect(readPicker().progress.drawn).toEqual(["sam", "alex"]);
+  });
+
   it("switches the wheel between the team and a list", async () => {
     await mount();
     newList();

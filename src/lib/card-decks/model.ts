@@ -362,6 +362,35 @@ export function backOne(round: readonly (readonly string[])[]): string[][] {
   return round.slice(0, -1).map((d) => [...d]);
 }
 
+/**
+ * For Undo of taking cards out of a deck, which also took them out of the
+ * round `before`: they count as dealt again, each in its old deal or in the
+ * place that had; deals made since stay. `cards` are the deck's own until this
+ * Undo: another card taken out since doesn't stand in the way, whichever of
+ * the two is undone first. A round shuffled or taken back since stays as it
+ * is `now`.
+ */
+export function withDealsBack(
+  now: readonly (readonly string[])[],
+  before: readonly (readonly string[])[],
+  cards: readonly DeckCard[]
+): string[][] {
+  const out = now.map((d) => [...d]);
+  const held = new Set(cards.map((c) => c.id));
+  const dealt = new Set(dealtIds(now));
+  if (dealtIds(before).some((id) => held.has(id) && !dealt.has(id))) return out;
+  let at = 0;
+  for (const deal of before) {
+    const i = out.findIndex((d) => d.some((id) => deal.includes(id)));
+    if (i < 0) out.splice(at++, 0, [...deal]);
+    else {
+      out[i] = [...deal, ...out[i].filter((id) => !deal.includes(id))];
+      at = i + 1;
+    }
+  }
+  return out;
+}
+
 /** The cards of the last deal, in the deck's current form (a removed card drops out). */
 export function handOf(deck: Deck, round: readonly (readonly string[])[]): DeckCard[] {
   const last = round[round.length - 1];
@@ -519,6 +548,28 @@ export function mergeCards(
     const prev = byText.get(text.toLowerCase());
     return prev ? { id: prev.id, text } : { id: newId(), text };
   });
+}
+
+/**
+ * A deck with one edit taken back: `old` as it was before the edit made it
+ * `edited`, keeping what was done to the deck since (`now`): cards added stay,
+ * cards removed stay out, and so do a name or a card's words changed again.
+ */
+export function withEditUndone(now: CustomDeck, old: CustomDeck, edited: CustomDeck): CustomDeck {
+  const byId = (d: CustomDeck) => new Map(d.cards.map((c) => [c.id, c]));
+  const [nowCards, oldCards, editedCards] = [byId(now), byId(old), byId(edited)];
+  const back = old.cards.flatMap((c) => {
+    const mine = editedCards.get(c.id);
+    if (!mine) return [c];
+    const card = nowCards.get(c.id);
+    return card ? [card.text === mine.text ? c : card] : [];
+  });
+  const since = now.cards.filter((c) => !editedCards.has(c.id) && !oldCards.has(c.id));
+  return {
+    ...now,
+    name: now.name === edited.name ? old.name : now.name,
+    cards: [...back, ...since],
+  };
 }
 
 // ── The nearest built-in deck (the AI fallback) ─────────────────────

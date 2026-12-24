@@ -548,6 +548,73 @@ describe("the status, the map and the decision", () => {
     expect(cheers).toEqual([["reteaming", "done"]]);
   });
 
+  // Finding 208: each arrow key press on the closed box is a change of status.
+  it("keeps the planned day and check-in when the status passes through done", () => {
+    seed(change());
+    renderPage();
+    const status = screen.getByLabelText("Status");
+    fireEvent.change(status, { target: { value: "done" } });
+    fireEvent.change(status, { target: { value: "dropped" } });
+    fireEvent.change(status, { target: { value: "planned" } });
+    const { updatedAt: _now, ...rest } = byId("reteam_1");
+    void _now;
+    const { updatedAt: _was, ...before } = change();
+    void _was;
+    expect(rest).toEqual(before);
+  });
+
+  // The other way round: leaving done puts the plan back, so a key pressed by
+  // mistake on a done change moved the day it happened to today.
+  it("finds the day it happened, its check-in and the map stamp when done is left and picked again", () => {
+    const day = addDays(TODAY, -5);
+    const done = change({
+      status: "done",
+      date: day,
+      dayMoved: { from: addDays(TODAY, -1), to: day },
+      checkInOn: addDays(day, 28),
+      appliedAt: AT,
+    });
+    seed(done);
+    renderPage();
+    const status = screen.getByLabelText("Status");
+    fireEvent.change(status, { target: { value: "dropped" } });
+    expect(byId("reteam_1")).toMatchObject({ status: "dropped", date: addDays(TODAY, -1) });
+    fireEvent.change(status, { target: { value: "done" } });
+    expect({ ...byId("reteam_1"), updatedAt: AT }).toEqual(done);
+    // Planned for another day in between, it's done on that one, and can be applied again.
+    fireEvent.change(status, { target: { value: "planned" } });
+    act(() => seed({ ...rows()[0], date: addDays(TODAY, -3) }));
+    fireEvent.change(status, { target: { value: "done" } });
+    expect(byId("reteam_1")).toMatchObject({ date: addDays(TODAY, -3) });
+    expect(byId("reteam_1").appliedAt).toBeUndefined();
+  });
+
+  it("doesn't bring back a map stamp its Undo took off while the status was away", async () => {
+    const teams = [team({ id: "orgteam_1", name: "Payments", size: 6 })];
+    useWorkspaceStore.setState({ orgTeams: teams });
+    seed(
+      change({
+        status: "done",
+        date: TODAY,
+        people: [{ id: "p1", label: "Omar", from: null, to: "Payments" }],
+      })
+    );
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Apply to the team map" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Apply to the team map?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Apply to the team map" }));
+    const status = screen.getByLabelText("Status");
+    fireEvent.change(status, { target: { value: "dropped" } });
+    fireEvent.change(status, { target: { value: "done" } });
+    // Not offered a second time, which would count Omar twice.
+    expect(screen.queryByRole("button", { name: "Apply to the team map" })).toBeNull();
+    fireEvent.change(status, { target: { value: "dropped" } });
+    undo("Applied the change to the team map");
+    expect(ws().orgTeams).toEqual(teams);
+    fireEvent.change(status, { target: { value: "done" } });
+    expect(byId("reteam_1").appliedAt).toBeUndefined();
+  });
+
   it("applies a done change to the team map, and one Undo puts every team back", async () => {
     useWorkspaceStore.setState({
       orgTeams: [team({ id: "orgteam_1", name: "Payments", members: ["Ana", "Sam"] })],
@@ -618,6 +685,35 @@ describe("the status, the map and the decision", () => {
     );
   });
 
+  // Finding 209: a team counted by size was cut to the one person who moved in.
+  it("changes only the size of a team with no names, says so first, and Undo puts it back", async () => {
+    const teams = [
+      team({ id: "orgteam_1", name: "Payments", size: 6 }),
+      team({ id: "orgteam_2", name: "Cards", size: 5 }),
+    ];
+    useWorkspaceStore.setState({ orgTeams: teams });
+    seed(
+      change({
+        status: "done",
+        date: TODAY,
+        people: [{ id: "p1", label: "Omar", from: "Cards", to: "Payments" }],
+      })
+    );
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Apply to the team map" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Apply to the team map?" });
+    expect(dialog).toHaveTextContent(
+      "Omar: Cards → Payments. The map has no names for some teams, so only their size changes: Payments 6 → 7, Cards 5 → 4. Undo puts every team back."
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Apply to the team map" }));
+    expect((ws().orgTeams ?? []).map((t) => [t.name, t.size, t.members])).toEqual([
+      ["Payments", 7, undefined],
+      ["Cards", 4, undefined],
+    ]);
+    undo("Applied the change to the team map");
+    expect(ws().orgTeams).toEqual(teams);
+  });
+
   it("can't apply while Team Types' example is on the map, and says why", () => {
     const teams = [
       team({ id: exampleId("t1"), name: "Payments" }),
@@ -665,6 +761,33 @@ describe("the status, the map and the decision", () => {
     expect(actions(RETEAMING_ACTIONS.DECISION_SENT)).toEqual([
       { action: "decision_sent", payload: { route: "decision" } },
     ]);
+  });
+
+  // Done picked by mistake shows today's day; the way back is the Status box, with the details open.
+  it("follows the day and the check-in in open details when the status moves them, but not a box typed in", () => {
+    seed(change({ date: addDays(TODAY, 60) }));
+    renderPage();
+    const status = screen.getByLabelText("Status");
+    fireEvent.change(status, { target: { value: "done" } });
+    fireEvent.click(screen.getByRole("button", { name: "Edit details" }));
+    const day = screen.getByLabelText(/^Day/);
+    expect(day).toHaveValue(TODAY);
+    fireEvent.change(screen.getByLabelText(/^Title/), { target: { value: "Payments in two" } });
+    fireEvent.change(status, { target: { value: "planned" } });
+    expect(day).toHaveValue(addDays(TODAY, 60));
+    expect(screen.getByLabelText(/^Check-in day/)).toHaveValue("");
+    fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+    expect(byId("reteam_1")).toMatchObject({
+      title: "Payments in two",
+      date: addDays(TODAY, 60),
+    });
+    expect(byId("reteam_1").checkInOn).toBeUndefined();
+    // A day typed and not saved yet stays.
+    fireEvent.click(screen.getByRole("button", { name: "Edit details" }));
+    const again = screen.getByLabelText(/^Day/);
+    fireEvent.change(again, { target: { value: addDays(TODAY, -2) } });
+    fireEvent.change(status, { target: { value: "done" } });
+    expect(again).toHaveValue(addDays(TODAY, -2));
   });
 
   it("refuses a done change dated after today in its details", () => {

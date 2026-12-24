@@ -1038,6 +1038,29 @@ describe("Feedback Studio: the Ask tab", () => {
     expect(screen.queryByRole("button", { name: /Send to/ })).toBeNull();
   });
 
+  // The same fault as finding 211: Undo put back a copy of the whole round.
+  it("takes back only the summary on Undo, and never brings back a round deleted since", async () => {
+    seed({ asks: [ask({ askedAt: AT })] });
+    useWorkspaceStore.setState({ assessmentRounds: [row()] });
+    h.params = new URLSearchParams("ask=fbask_me");
+    renderPage();
+    const keep = async () =>
+      fireEvent.click(await screen.findByRole("button", { name: /^Keep all/ }, LOADED));
+    fireEvent.click(await screen.findByRole("button", { name: "Suggest without AI" }, LOADED));
+    await keep();
+    act(() => {
+      ws().upsertAssessmentRound({ ...ws().assessmentRounds![0], name: "Renamed since" });
+    });
+    undo(/^Kept/);
+    expect(ws().assessmentRounds![0].name).toBe("Renamed since");
+    expect(ws().assessmentRounds![0].summary).toBeUndefined();
+    await keep();
+    expect(ws().assessmentRounds![0].summary).toBeDefined();
+    act(() => ws().removeAssessmentRound(row().id));
+    undo(/^Kept/);
+    expect(ws().assessmentRounds).toEqual([]);
+  });
+
   it("keeps what you'll try in the store, never in the round, and notes telling the group", async () => {
     seed({ asks: [ask({ askedAt: AT })] });
     useWorkspaceStore.setState({ assessmentRounds: [row()] });

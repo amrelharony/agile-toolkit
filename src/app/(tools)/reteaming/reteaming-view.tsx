@@ -40,6 +40,7 @@ import {
   mapHasExample,
   placements,
   realTeams,
+  withDoneBack,
   withStatus,
 } from "@/lib/reteaming/model";
 import { RETEAMING_CREDIT, patternOf } from "@/lib/reteaming/patterns";
@@ -95,21 +96,30 @@ export function ReteamingView({
   const map = realTeams(orgTeams);
 
   /* ── Status ────────────────────────────────────────────────────── */
+  /**
+   * The change as it was done, for the day its status left Done: an arrow key
+   * pressed by mistake and pressed back finds the day it happened, and the
+   * team map stamp (or the change would ask to be applied a second time).
+   */
+  const slipped = useRef<{ was: Reteaming; left: Reteaming; day: string } | null>(null);
   const setStatus = (status: ReteamingStatus) => {
     if (status === r.status) return;
     let problem: string | null = null;
+    const was = handle.read();
     const w = write((cur) => {
       const next = withStatus(cur, status, today);
       if ("problem" in next) {
         problem = next.problem;
         return null;
       }
-      return next.reteaming;
+      const slip = status === "done" && slipped.current?.day === today ? slipped.current : null;
+      return (slip && withDoneBack(cur, slip.was, slip.left)) ?? next.reteaming;
     });
     if (!w.ok) {
       setNote(problem ?? w.message);
       return;
     }
+    if (was?.status === "done") slipped.current = { was, left: w.reteaming, day: today };
     setNote(null);
     log(RETEAMING_ACTIONS.STATUS_SET, { status });
     if (status === "done") {
@@ -160,6 +170,18 @@ export function ReteamingView({
   const mapRef = useRef<HTMLElement>(null);
   const none = NOT_IN_TEAMS.toLowerCase();
   const moveLines = moves.map((m) => `${m.person}: ${m.from ?? none} → ${m.to ?? none}`);
+  // A team with a size and no names keeps no names: say what happens to its size.
+  const mapAfter = confirming ? withPeopleMoved(map, moves).teams : null;
+  const sizeLines = map.flatMap((t, i) => {
+    const touched = moves.some((m) => [m.from, m.to].some((n) => n && teamByName([t], n)));
+    if (!mapAfter || t.members?.length || !t.size || !touched) return [];
+    const size = mapAfter[i].size ?? 0;
+    return [size === t.size ? `${t.name} stays at ${size}` : `${t.name} ${t.size} → ${size}`];
+  });
+  const sizeNote =
+    sizeLines.length > 0
+      ? ` The map has no names for some teams, so only their size changes: ${sizeLines.join(", ")}.`
+      : "";
 
   const apply = () => {
     if (applyReason) return;
@@ -211,6 +233,8 @@ export function ReteamingView({
       revert: () => {
         for (const t of was) ws().upsertOrgTeam(t);
         for (const t of added) ws().removeOrgTeam(t.id);
+        // Nor does the mark come back with a status that slipped since.
+        if (slipped.current?.was.appliedAt === appliedAt) slipped.current = null;
         // Only the applied mark goes back; edits to the change since stay.
         write((cur) => {
           if (cur.appliedAt !== appliedAt) return null;
@@ -372,7 +396,7 @@ export function ReteamingView({
               open={confirming}
               onOpenChange={setConfirming}
               title="Apply to the team map?"
-              description={`${moveLines.join("; ")}. Undo puts every team back.`}
+              description={`${moveLines.join("; ")}.${sizeNote} Undo puts every team back.`}
               confirmLabel="Apply to the team map"
               onConfirm={apply}
               returnFocus={() => applyRef.current ?? mapRef.current}

@@ -22,6 +22,7 @@ import {
   withPersonBack,
   withPlacement,
   withRating,
+  withRatingsUndone,
   withStructure,
   withStructureBack,
   withTeam,
@@ -252,5 +253,30 @@ describe("added challenges and a spread taken back", () => {
     const back = withoutPlacements(moved, "structure-2", placed)!;
     expect(back.structures[1].teams.map((t) => t.people)).toEqual([["person-2", "person-3"], []]);
     expect(withoutPlacements(game(), "structure-2", placed)).toBeNull();
+  });
+});
+
+describe("a saved round taken back", () => {
+  it("takes out only the round's own ratings, putting back the ones it replaced", () => {
+    const before = game();
+    const saved = [
+      { structureId: "structure-1", challengeId: "challenge-1", score: 3.2, answers: 5 },
+      { structureId: "structure-2", challengeId: "challenge-1", score: 4.2, answers: 5 },
+    ].map((r) => ({ ...r, source: "room" as const }));
+    const typed = {
+      structureId: "structure-1",
+      challengeId: "challenge-2",
+      score: 2,
+      source: "typed" as const,
+    };
+    const now = [...saved, typed].reduce(withRating, before);
+    const back = withRatingsUndone(now, saved, before)!;
+    expect(back.ratings).toHaveLength(3);
+    expect(back.ratings).toEqual(expect.arrayContaining([...before.ratings, typed]));
+    // One of the round's scores rated again by hand stays as it is now.
+    const again = withRating(now, { ...saved[1], score: 1, source: "typed" });
+    const kept = withRatingsUndone(again, saved, before)!;
+    expect(kept.ratings.find((r) => r.score === 1)).toMatchObject({ structureId: "structure-2" });
+    expect(withRatingsUndone(before, saved, before)).toBeNull();
   });
 });

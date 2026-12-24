@@ -40,6 +40,8 @@ import {
   normalizeCardDecks,
   roundProgress,
   toggleMark,
+  withDealsBack,
+  withEditUndone,
   type CardDecksState,
   type CustomDeck,
   type DeckCard,
@@ -285,15 +287,30 @@ export function CardDecksClient() {
       cards,
       updatedAt: new Date().toISOString(),
     };
-    const put = (d: CustomDeck) => updateDecks((list) => list.map((x) => (x.id === id ? d : x)));
+    const put = () => updateDecks((list) => list.map((x) => (x.id === id ? next : x)));
     if (removed > 0) {
+      // The save drops the cards taken out from this round's deals; Undo
+      // deals them back, in one write with the cards (or they'd drop again).
+      const roundBefore = normalizeCardDecks(useCardDecks.getState()).rounds[id] ?? [];
       undoable({
         label: `Saved ${next.name}: ${plural(removed, "card")} taken out`,
-        apply: () => put(next),
-        revert: () => put(old),
+        apply: put,
+        revert: () =>
+          updateCardDecks((s) => {
+            const d = s.decks.find((x) => x.id === id);
+            if (!d) return {};
+            const back = { ...withEditUndone(d, old, next), updatedAt: new Date().toISOString() };
+            return {
+              decks: s.decks.map((x) => (x.id === id ? back : x)),
+              rounds: {
+                ...s.rounds,
+                [id]: withDealsBack(s.rounds[id] ?? [], roundBefore, d.cards),
+              },
+            };
+          }),
       });
     } else {
-      put(next);
+      put();
     }
     setEditing(null);
     focusAfter(`edit:${id}`, "own-heading");
@@ -349,12 +366,8 @@ export function CardDecksClient() {
     const deckId = ownDeck.id;
     const index = ownDeck.cards.findIndex((c) => c.id === card.id);
     if (index < 0) return;
-    // The save drops the card from this round's deals; Undo deals it back,
-    // when the round hasn't moved on since.
+    // The save drops the card from this round's deals; Undo deals it back.
     const roundBefore = normalizeCardDecks(useCardDecks.getState()).rounds[deckId] ?? [];
-    const roundWithout = JSON.stringify(
-      roundBefore.map((d) => d.filter((id) => id !== card.id)).filter((d) => d.length > 0)
-    );
     undoable({
       label: `Removed a card from ${ownDeck.name}`,
       apply: () => updateDeckCards(deckId, (list) => list.filter((c) => c.id !== card.id)),
@@ -364,15 +377,14 @@ export function CardDecksClient() {
           if (!d || d.cards.some((c) => c.id === card.id)) return {};
           const cards = [...d.cards];
           cards.splice(Math.min(index, cards.length), 0, card);
-          const now = s.rounds[deckId] ?? [];
-          const sameRound = JSON.stringify(now) === roundWithout;
           return {
             decks: s.decks.map((x) =>
               x.id === deckId ? { ...x, cards, updatedAt: new Date().toISOString() } : x
             ),
-            ...(sameRound && roundBefore.length > 0
-              ? { rounds: { ...s.rounds, [deckId]: roundBefore } }
-              : {}),
+            rounds: {
+              ...s.rounds,
+              [deckId]: withDealsBack(s.rounds[deckId] ?? [], roundBefore, d.cards),
+            },
           };
         }),
     });

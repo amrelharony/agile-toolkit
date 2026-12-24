@@ -8145,6 +8145,10 @@ const ReteamingSchema = z
       .max(RETEAMING_MAX.checklist),
     notes: z.string().max(RETEAMING_MAX.notes).optional(),
     appliedAt: IsoTime.optional().describe("When it was applied to the team map."),
+    dayMoved: z
+      .object({ from: CalendarDay.optional(), to: CalendarDay })
+      .optional()
+      .describe("The day it had before it was marked done, and the day that gave it."),
     checkInOn: CalendarDay.optional().describe("A day to check in on how the teams settle."),
     sentTo: SentTo.describe("The decision it was recorded as."),
     createdAt: StampedAt,

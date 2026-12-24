@@ -366,6 +366,40 @@ describe("structures", () => {
     expect(byId().structures[1].teams.map((t) => t.name)).toEqual(["Browse", "Checkout"]);
     expect(screen.queryByText("browse is already a team in By journey.")).toBeNull();
   });
+
+  // Finding 212: leaving a box that still held the old name wrote it back.
+  it("follows a structure or a team renamed in another tab, and passing the boxes changes nothing", () => {
+    seed(game());
+    renderPage();
+    const structure = screen.getByLabelText("Structure name");
+    const first = screen.getByLabelText("Team 1's name");
+    const [today, journey] = byId().structures;
+    const renamed = {
+      ...byId(),
+      structures: [
+        {
+          ...today,
+          name: "Right now",
+          teams: [{ ...today.teams[0], name: "Web" }, today.teams[1]],
+        },
+        journey,
+      ],
+    };
+    act(() => ws().upsertMeddlersGame(renamed));
+    expect(structure).toHaveValue("Right now");
+    expect(first).toHaveValue("Web");
+    for (const box of [structure, first]) {
+      fireEvent.focus(box);
+      fireEvent.blur(box);
+    }
+    expect(byId().structures).toEqual(renamed.structures);
+    // Saving with Enter keeps the focus in the box.
+    first.focus();
+    fireEvent.change(first, { target: { value: "Shop" } });
+    fireEvent.keyDown(first, { key: "Enter" });
+    expect(byId().structures[0].teams[0].name).toBe("Shop");
+    expect(first).toHaveFocus();
+  });
 });
 
 describe("challenges and ratings", () => {
@@ -525,6 +559,44 @@ describe("rating on phones", () => {
     ]);
     act(() => (saved as () => void)());
     expect(byId().ratings).toEqual([]);
+  });
+
+  // Finding 211: Undo restored a copy of the whole game.
+  it("takes back only the round's scores on Undo, and never a game deleted since", async () => {
+    seed(game());
+    renderPage();
+    await openRoom();
+    const save = () => {
+      let undoSave: false | (() => void) = false;
+      act(() => {
+        undoSave = room.props!.onSave(
+          result("challenge-1", { "structure-1": [0, 1, 2, 2, 0], "structure-2": [0, 0, 2, 2, 1] })
+        );
+      });
+      return () => act(() => (undoSave as unknown as () => void)());
+    };
+    const undoSave = save();
+    expect(byId().ratings).toHaveLength(2);
+    // Rated by hand while the message is up, and the game renamed in another tab.
+    const typed = {
+      structureId: "structure-1",
+      challengeId: "challenge-2",
+      score: 4,
+      source: "typed" as const,
+    };
+    act(() =>
+      ws().upsertMeddlersGame({
+        ...byId(),
+        title: "Renamed",
+        ratings: [...byId().ratings, typed],
+      })
+    );
+    undoSave();
+    expect(byId()).toMatchObject({ title: "Renamed", ratings: [typed] });
+    const undoAgain = save();
+    act(() => ws().removeMeddlersGame("meddlers_1"));
+    undoAgain();
+    expect(rows()).toEqual([]);
   });
 
   it("keeps the room's questionnaire as snapshotted while a sync rewords or removes its challenge", async () => {

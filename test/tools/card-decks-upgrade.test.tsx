@@ -457,6 +457,35 @@ describe("the team's own decks", () => {
     expect(readCardDecks().decks[0].cards).toEqual(OWN.cards);
   });
 
+  // Finding 213: the card taken out was back in the deck, but no longer dealt.
+  it("puts the cards an edit took out back as dealt this round, keeping what came since", async () => {
+    const cards = ["Alpha?", "Bravo?", "Charlie?", "Delta?", "Echo?"].map((text) => ({
+      id: text[0],
+      text,
+    }));
+    useCardDecks.setState({
+      decks: [{ ...OWN, cards }],
+      deckId: "deck_own",
+      rounds: { deck_own: [["A"], ["D"], ["E"]] },
+    });
+    await mount();
+    click(button("Edit Offsite"));
+    fireEvent.change(cardsField(), { target: { value: "Bravo?\nCharlie?\nEcho?" } });
+    click(button("Save the deck"));
+    expect(readCardDecks().rounds.deck_own).toEqual([["E"]]);
+    // A deal and a new card before Undo.
+    click(button("Deal a card"));
+    fireEvent.change(screen.getByLabelText(/New card for Offsite/), { target: { value: "Golf?" } });
+    click(button("Add the card"));
+    await undoOf("Saved Offsite: 2 cards taken out")();
+    const state = readCardDecks();
+    expect(state.decks[0].cards.map((c) => c.text)).toEqual([...cards.map((c) => c.text), "Golf?"]);
+    expect(state.rounds.deck_own).toEqual([["A"], ["D"], ["E"], ["B"]]);
+    // Only the cards nobody has had come up from here.
+    click(button("Deal a card"));
+    expect(dealt()).toEqual(["Charlie?"]);
+  });
+
   it("deletes a deck with Undo, which puts back its round and its place on the table", async () => {
     useCardDecks.setState({ decks: [OWN], deckId: "deck_own", rounds: { deck_own: [["c1"]] } });
     await mount();
@@ -482,6 +511,42 @@ describe("the team's own decks", () => {
     await undoOf("Removed a card from Offsite")();
     expect(readCardDecks().decks[0].cards).toEqual(OWN.cards);
     expect(readCardDecks().rounds.deck_own).toEqual([["c1"]]);
+  });
+
+  it("deals a removed card back on Undo after another deal, so it can't come up twice", async () => {
+    const cards = [...OWN.cards, { id: "c3", text: "Third question?" }];
+    useCardDecks.setState({
+      decks: [{ ...OWN, cards }],
+      deckId: "deck_own",
+      rounds: { deck_own: [["c1"]] },
+    });
+    await mount();
+    const list = screen.getByRole("region", { name: "Cards in Offsite" });
+    click(within(list).getAllByRole("button", { name: REMOVE_CARD })[0]);
+    click(button("Deal a card"));
+    await undoOf("Removed a card from Offsite")();
+    expect(readCardDecks().rounds.deck_own).toEqual([["c1"], ["c2"]]);
+  });
+
+  it("deals two removed cards back whichever Undo is pressed first", async () => {
+    const cards = [...OWN.cards, { id: "c3", text: "Third question?" }];
+    useCardDecks.setState({
+      decks: [{ ...OWN, cards }],
+      deckId: "deck_own",
+      rounds: { deck_own: [["c1"], ["c2"], ["c3"]] },
+    });
+    await mount();
+    const list = screen.getByRole("region", { name: "Cards in Offsite" });
+    click(within(list).getAllByRole("button", { name: REMOVE_CARD })[0]);
+    const undoFirst = undoOf("Removed a card from Offsite");
+    click(within(list).getAllByRole("button", { name: REMOVE_CARD })[0]);
+    const undoSecond = undoOf("Removed a card from Offsite");
+    expect(readCardDecks().rounds.deck_own).toEqual([["c3"]]);
+    await undoFirst();
+    await undoSecond();
+    const { decks, rounds } = readCardDecks();
+    expect(decks[0].cards).toHaveLength(3);
+    expect(rounds.deck_own.flat().sort()).toEqual(["c1", "c2", "c3"]);
   });
 
   it("adds a card to the deck on the table (no repeats) and removes one with Undo", async () => {
