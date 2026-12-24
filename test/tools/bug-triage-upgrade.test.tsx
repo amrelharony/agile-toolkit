@@ -368,6 +368,36 @@ describe("the triage queue", () => {
     expect(stored("typo")?.status).toBe("new");
   });
 
+  it("undoing a placed suggestion keeps what was done to the bug since", async () => {
+    seed([bug({ id: "typo", title: "Typo on the delivery page" })]);
+    renderPage();
+    await screen.findAllByText("Typo on the delivery page");
+    const accept = async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Suggest severities without AI" }));
+      const row = (
+        await screen.findByText("Typo on the delivery page: Cosmetic × Some day")
+      ).closest("li")!;
+      fireEvent.click(within(row).getByRole("button", { name: /^Place/ }));
+    };
+    const change = (patch: Partial<BugReport>) =>
+      act(() => ws().upsertBugReport({ ...stored("typo")!, ...patch }));
+    await accept();
+    change({ steps: "Open the delivery page" });
+    undoLast();
+    expect(stored("typo")).toMatchObject({ status: "new", steps: "Open the delivery page" });
+    expect(stored("typo")).not.toHaveProperty("severity");
+
+    // Moved to another cell since: it stays there.
+    await accept();
+    change({ severity: "major", priority: "next" });
+    undoLast();
+    expect(stored("typo")).toMatchObject({
+      status: "triaged",
+      severity: "major",
+      priority: "next",
+    });
+  });
+
   it("keeps focus on the page when the last suggestion placed empties the queue", async () => {
     seed([bug({ id: "crash", title: "The app crashes on start" })]);
     renderPage();
@@ -587,6 +617,19 @@ describe("a bug's panel", () => {
     expect(logged(BUG_TRIAGE_ACTIONS.BUG_REMOVED)).toHaveLength(1);
     undoLast();
     expect(stored("bug_b")).toBeDefined();
+  });
+
+  it("undoing a closing keeps what was written on the bug since", async () => {
+    seed([bug()]);
+    renderPage();
+    await screen.findAllByText("The receipt shows the wrong currency");
+    const before = stored("bug_a")!;
+    fireEvent.click(within(queueItem("bug_a")).getByRole("button", { name: "Details" }));
+    fireEvent.click(within(detail()).getByRole("button", { name: "Close bug" }));
+    expect(stored("bug_a")).toMatchObject({ status: "closed", closedAt: expect.any(String) });
+    act(() => ws().upsertBugReport({ ...stored("bug_a")!, steps: "Open the cart" }));
+    undoLast();
+    expect(stored("bug_a")).toEqual({ ...before, steps: "Open the cart" });
   });
 
   it("places a bug from its panel and keeps focus on the panel's heading", async () => {
