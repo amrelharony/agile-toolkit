@@ -6,9 +6,12 @@
  *   share the average of their places (two tied for 2nd are both 2.5), and
  *   each gets a normalised rank from 1 (top) to 0 (bottom). A method with
  *   fewer than 2 scored items ranks nothing.
- * - `bordaConsensus`: each item's mean normalised rank over the methods
- *   that scored it (a Borda count), with how many did (coverage) and how
- *   far they disagree (spread). Unscored items follow, in stored order.
+ * - `bordaConsensus`: the share of its comparisons an item wins over the
+ *   methods that scored it (a Borda count), with how many did (coverage)
+ *   and how far they disagree (spread). Unscored items follow, in stored
+ *   order.
+ * - `suggestedOrder`: the consensus as an order to save. MoSCoW's Musts go
+ *   first and its Won'ts stay out: they are agreements, not votes.
  * - `decidedOrder` / `ranksFromOrder`: BacklogItem.rank, set only by the
  *   Prioritizer's Decide order: 1-based, unique among ranked items; an item
  *   without one is "Not ordered yet" and follows, in stored order.
@@ -18,6 +21,7 @@
  */
 
 import type { BacklogItem, PrioritizationItem } from "@/lib/stores/workspace-types";
+import { todayLocalISO } from "@/lib/utils/formatters";
 import { linkedItem } from "./binding";
 import {
   HUB_METHOD_IDS,
@@ -59,6 +63,28 @@ function tiedPositions<T>(ordered: readonly T[], equal: (a: T, b: T) => boolean)
   return out;
 }
 
+/** Sort entries into the method's order: unscored last, in stored order. */
+function sortByMethod<T extends { result: MethodScore }>(
+  m: PrioritizationMethod,
+  entries: T[],
+  ctx?: EvalContext
+): void {
+  // Array.prototype.sort is stable: ties keep the stored order.
+  entries.sort((a, b) => compareResults(m, a.result, b.result));
+  if (!m.arrange) return;
+  const scored = entries.filter((e) => e.result.sortKey !== null);
+  const placed = m.arrange(
+    scored.map((e) => e.result),
+    ctx?.today ?? todayLocalISO()
+  );
+  placed.forEach(({ index, extra }, i) => {
+    const e = scored[index];
+    entries[i] = extra
+      ? { ...e, result: { ...e.result, extra: { ...e.result.extra, ...extra } } }
+      : e;
+  });
+}
+
 /** The items a method scored, in its order; null when fewer than 2 are scored. */
 export function rankByMethod(
   items: readonly BacklogItem[],
@@ -71,8 +97,7 @@ export function rankByMethod(
     .map((item) => ({ id: item.id, result: evaluateItemIn(item, rows, id, ctx) }))
     .filter((e) => e.result.sortKey !== null);
   if (scored.length < 2) return null;
-  // Array.prototype.sort is stable: ties keep the stored order.
-  scored.sort((a, b) => compareResults(m, a.result, b.result));
+  sortByMethod(m, scored, ctx);
   const places = tiedPositions(scored, (a, b) => compareResults(m, a.result, b.result) === 0);
   const n = scored.length;
   const position = new Map<string, number>();
@@ -113,7 +138,10 @@ export const DISAGREE_SPREAD = 0.5;
 
 export interface ConsensusRow {
   itemId: string;
-  /** Mean normalised rank over the methods that scored it, 0–1 (1 = top); null when none did. */
+  /**
+   * The share of its comparisons it wins, 0–1 (1 = first in every method),
+   * nearer to 0.5 the fewer it was in; null when no method scored it.
+   */
   borda: number | null;
   /** How many of the methods scored it. */
   coverage: number;
@@ -125,7 +153,18 @@ export interface ConsensusRow {
 
 /**
  * The Borda consensus over `ids` (default: every hub method with 2 or more
- * scored items). Ordered by consensus, then coverage, then the current
+ * scored items).
+ *
+ * A method that scored n items compares each with n − 1 others. An item's
+ * consensus is the share of all those it wins (a tie is half), so a method
+ * with two items scored doesn't weigh as much as one with ten. The share is
+ * then pulled toward the middle by how few comparisons it rests on, against
+ * an item every method scored. It was the plain average of its places: an
+ * idea scored in one method, and first there, had 100 and led a fix that was
+ * first in two of four and joint first in a third (91.9). With every item
+ * scored in every method nothing is pulled, and the number is that average.
+ *
+ * Ordered by consensus, then coverage, then the current
  * decided rank, then name, then id, so the order never depends on how the
  * list happened to be stored; items no method scored follow in stored order.
  */
@@ -140,20 +179,28 @@ export function bordaConsensus(
         .map((id) => rankByMethod(items, rows, id, ctx))
         .filter((r): r is MethodRanking => r !== null)
     : consensusMethods(items, rows, HUB_METHOD_IDS, ctx).used;
+  const full = rankings.reduce((sum, r) => sum + r.n - 1, 0);
+  const largest = rankings.reduce((max, r) => Math.max(max, r.n - 1), 0);
   const rowsOut: (ConsensusRow & { index: number; item: BacklogItem })[] = items.map(
     (item, index) => {
+      let won = 0;
+      let made = 0;
       const norms: number[] = [];
       const perMethod: Partial<Record<MethodId, number>> = {};
       for (const r of rankings) {
         const norm = r.normalized.get(item.id);
         if (norm === undefined) continue;
         norms.push(norm);
+        won += r.n - (r.position.get(item.id) as number);
+        made += r.n - 1;
         perMethod[r.method] = r.position.get(item.id);
       }
       const coverage = norms.length;
+      const share = won / made;
+      const sure = ((made / (made + largest)) * (full + largest)) / full;
       return {
         itemId: item.id,
-        borda: coverage > 0 ? norms.reduce((s, x) => s + x, 0) / coverage : null,
+        borda: coverage === 0 ? null : made === full ? share : 0.5 + (share - 0.5) * sure,
         coverage,
         spread: coverage >= 2 ? Math.max(...norms) - Math.min(...norms) : null,
         perMethod,
@@ -182,6 +229,53 @@ export function bordaConsensus(
     spread,
     perMethod,
   }));
+}
+
+export interface SuggestedOrder {
+  /** Item ids, first to last: the order to save. */
+  ids: string[];
+  /** MoSCoW's Musts among them, when they go first. */
+  musts: string[];
+  /** Agreed out for now (MoSCoW's Won't): in no order until someone puts them there. */
+  wonts: string[];
+}
+
+/** Won't have (this time): the team agreed to leave it out. */
+export const isWont = (item: BacklogItem, rows: readonly PrioritizationItem[] = []): boolean =>
+  evaluateItemIn(item, rows, "moscow").bucket === "wont";
+
+/**
+ * The consensus as an order to save: the Musts first, then the rest, both in
+ * the order of the consensus, without the Won'ts.
+ *
+ * As votes, a Won't that three methods liked led the order (it was the first
+ * story imported into Sprint Planning and the first one filled in), and a
+ * legal duty nobody could put a value on came last. A Must is what the
+ * release fails without and a Won't is agreed out of it, whatever they score:
+ * https://www.agilebusiness.org/?p=1907 (DSDM, MoSCoW prioritisation).
+ * `mustsFirst: false` keeps the Musts at their place in the consensus.
+ * `moscow: false`: the team left MoSCoW out of the consensus, so its buckets
+ * decide nothing.
+ */
+export function suggestedOrder(
+  consensus: readonly ConsensusRow[],
+  items: readonly BacklogItem[],
+  rows: readonly PrioritizationItem[],
+  { mustsFirst = true, moscow = true }: { mustsFirst?: boolean; moscow?: boolean } = {}
+): SuggestedOrder {
+  const bucket = new Map(
+    moscow ? items.map((i) => [i.id, evaluateItemIn(i, rows, "moscow").bucket] as const) : []
+  );
+  const musts: string[] = [];
+  const rest: string[] = [];
+  const wonts: string[] = [];
+  for (const { itemId, borda } of consensus) {
+    const b = bucket.get(itemId);
+    if (b === "wont") wonts.push(itemId);
+    else if (b === "must" && mustsFirst) musts.push(itemId);
+    else if (borda !== null) rest.push(itemId);
+  }
+  return { ids: [...musts, ...rest], musts, wonts };
 }
 
 const hasRank = (r: unknown): r is number => typeof r === "number" && Number.isFinite(r) && r > 0;
@@ -272,7 +366,7 @@ export function rankMethodRows(
         extraPlaces: 0,
       };
     });
-  scoredRows.sort((a, b) => compareResults(m, a.result, b.result));
+  sortByMethod(m, scoredRows, ctx);
   let rank = 0;
   let prev: MethodScore | null = null;
   for (const r of scoredRows) {

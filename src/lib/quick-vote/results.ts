@@ -504,6 +504,12 @@ export function choiceLeaders(r: StoredChoiceResult): { texts: string[]; total: 
   return { texts: r.options.filter((o) => o.total === top).map((o) => o.text), total: top };
 }
 
+/** A ranking's options with the most points: several when they end level. */
+export function rankLeaders(r: StoredRankResult): string[] {
+  const top = Math.max(...r.options.map((o) => o.points));
+  return r.options.filter((o) => o.points === top).map((o) => o.text);
+}
+
 /** Value poker: the most-picked values (several when tied), as numbers. */
 export function valuePicks(r: StoredRoundResult): number[] {
   if (resultKind(r) !== "choice") return [];
@@ -551,9 +557,7 @@ export function resultSummary(saved: SavedResult): string {
         : `${head} Tied at the top: ${listAnd(texts)} (${total} ${what} each).`;
     }
     case "rank": {
-      const k = r as StoredRankResult;
-      const top = Math.max(...k.options.map((o) => o.points));
-      const leaders = k.options.filter((o) => o.points === top).map((o) => o.text);
+      const leaders = rankLeaders(r as StoredRankResult);
       return leaders.length === 1
         ? `${who}. Ranked first overall: ${leaders[0]}.`
         : `${who}. Tied first: ${listAnd(leaders)}.`;

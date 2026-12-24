@@ -52,6 +52,37 @@ describe("rankByMethod", () => {
     expect(r.normalized.has("e")).toBe(false);
   });
 
+  it("orders Cost of Delay as its page does: a date far off after the work before it", () => {
+    const cod = (id: string, fields: PrioritizationItem["fields"]): PrioritizationItem => ({
+      id: `cod-${id}`,
+      framework: "cost-of-delay",
+      title: id,
+      fields,
+      backlogItemId: id,
+      updatedAt: STAMP,
+    });
+    const rows = [
+      cod("date", {
+        perWeekUsd: 5000,
+        durationWeeks: 2,
+        urgency: "fixed_date",
+        fixedDate: "2027-10-25",
+      }),
+      cod("fix", { perWeekUsd: 50000, durationWeeks: 2, urgency: "standard" }),
+      cod("same", { perWeekUsd: 50000, durationWeeks: 2, urgency: "standard" }),
+    ];
+    const items = [item("date"), item("fix"), item("same")];
+    const places = (today: string) =>
+      Object.fromEntries(rankByMethod(items, rows, "cost-of-delay", { today })!.position);
+    // Equal CD3s still share their place.
+    expect(places("2026-10-26")).toEqual({ fix: 1.5, same: 1.5, date: 3 });
+    // Three weeks before it must land, it has to start.
+    expect(places("2027-10-04")).toEqual({ date: 1, fix: 2.5, same: 2.5 });
+    expect(
+      rankMethodRows("cost-of-delay", rows, [], { today: "2026-10-26" }).map((r) => r.rank)
+    ).toEqual([1, 1, 2]);
+  });
+
   it("ranks nothing below 2 scored items", () => {
     expect(rankByMethod([item("a", wsjf(8, 1)), item("b")], [], "wsjf")).toBeNull();
     const { used, skipped } = consensusMethods([item("a", wsjf(8, 1)), item("b")], []);
@@ -104,13 +135,13 @@ describe("bordaConsensus", () => {
     item("f"), // unscored
   ];
 
-  it("averages each item's normalised ranks over the methods that scored it", () => {
+  it("gives each item the share of its comparisons it wins, over the methods that scored it", () => {
     const rows = bordaConsensus(items, [], ["wsjf", "rice"]);
     const by = Object.fromEntries(rows.map((r) => [r.itemId, r]));
-    // RICE: b 1, c/d 2.5, a 4 → normalised 1, 0.5, 0.5, 0; WSJF: a 1, b 0.5, c 0.
-    expect(by.a).toMatchObject({ borda: 0.5, coverage: 2, spread: 1 });
-    expect(by.b).toMatchObject({ borda: 0.75, coverage: 2, spread: 0.5 });
-    expect(by.c).toMatchObject({ borda: 0.25, coverage: 2, spread: 0.5 });
+    // WSJF compares each of its 3 with 2 others, RICE each of its 4 with 3; c and d tie there.
+    expect(by.a).toMatchObject({ borda: (2 + 0) / 5, coverage: 2, spread: 1 });
+    expect(by.b).toMatchObject({ borda: (1 + 3) / 5, coverage: 2, spread: 0.5 });
+    expect(by.c).toMatchObject({ borda: (0 + 1.5) / 5, coverage: 2, spread: 0.5 });
     expect(by.d).toMatchObject({ borda: 0.5, coverage: 1, spread: null });
     expect(by.b.perMethod).toEqual({ wsjf: 2, rice: 1 });
     expect(by.e).toEqual({ itemId: "e", borda: null, coverage: 0, spread: null, perMethod: {} });
@@ -118,8 +149,24 @@ describe("bordaConsensus", () => {
 
   it("orders by consensus, then coverage, then the current rank, then name; unscored last in stored order", () => {
     const rows = bordaConsensus(items, [], ["wsjf", "rice"]);
-    // a and d tie at 0.5: a was scored by both methods, so it goes first.
-    expect(rows.map((r) => r.itemId)).toEqual(["b", "a", "d", "c", "e", "f"]);
+    expect(rows.map((r) => r.itemId)).toEqual(["b", "d", "a", "c", "e", "f"]);
+    // Both win half of their comparisons: the one scored by both methods goes first.
+    const tie = bordaConsensus(
+      [
+        item("one", rice(500)),
+        item("both", { ...wsjf(3, 1), ...rice(500) }),
+        item("top", { ...wsjf(8, 1), ...rice(900) }),
+        item("low", { ...wsjf(1, 1), ...rice(100) }),
+      ],
+      [],
+      ["wsjf", "rice"]
+    );
+    expect(tie.map((r) => [r.itemId, r.borda])).toEqual([
+      ["top", 1],
+      ["both", 0.5],
+      ["one", 0.5],
+      ["low", 0],
+    ]);
     const ranked = [
       item("x", { ...rice(100), rank: 2 }),
       item("y", { ...rice(100), rank: 1 }),

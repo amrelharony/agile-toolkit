@@ -218,13 +218,16 @@ describe("tool.moscow.list_items — its description", () => {
       "unsorted, never Must",
       "Musts should take at most about 60%",
       "share is null below 3 sized items",
-      "The share counts sized items only",
+      "It counts sized items only",
       "bound says what sizing the rest can do",
       "final (nothing: all sized",
       "lower (only Musts unsized: the share can only rise, so over stays over)",
       "upper (only Shoulds or Coulds unsized: it can only fall, so inside stays inside)",
-      "provisional (both: either way)",
+      "provisional (both, or scale mixed: either way)",
       "Advise moving Musts down only when over with bound final or lower.",
+      "When mixed, first ask for points on the byJobSize items or a job size on the noJobSize ones, whichever are fewer.",
+      "With every Must unsized (unsizedMusts) the budget can't be judged at all.",
+      "is on the other side of the limit, say so.",
     ])
       expect(kept, words).toContain(words);
   });

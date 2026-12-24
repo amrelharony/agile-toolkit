@@ -119,7 +119,7 @@ describe("normalizeDecision (old blob rows, rows read on the server)", () => {
         decision: "We will",
         consequences: "Ops",
         alternatives: ["Mongo", "", " ", 3],
-        status: "rejected",
+        status: "parked",
         date: "2026-10-01T23:30:00.000Z",
         sourceRef: { tool: "six-hats", id: "s1" },
       })

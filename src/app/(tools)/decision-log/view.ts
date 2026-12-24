@@ -8,6 +8,7 @@ import type { Decision, DecisionTemplate } from "@/lib/stores/workspace-types";
 import {
   DECISION_TEXT_MAX,
   DECISION_TITLE_MAX,
+  canReplace,
   decisionLabel,
   optionsOf,
   roleHolders,
@@ -127,8 +128,8 @@ function leadsTo(list: readonly Decision[], from: Decision, id: string): boolean
  * Why the record `byId` can't replace `d`, or null. A replacement is
  * another record of the same kind (an example only by an example, a
  * team's only by the team's: an example's link would break when the
- * example is cleared), still in force (proposed or accepted: a deprecated
- * or replaced record replaces nothing), and not one `d` already replaced,
+ * example is cleared), still in force (proposed or accepted: a rejected,
+ * deprecated or replaced record replaces nothing), and not one `d` already replaced,
  * directly or down a chain (A by B, then B by A, would leave nothing in
  * force). tool.decision_log's supersede and set_status apply the same
  * rules (lib/actions/tools/decision-log replacementRefusal).
@@ -142,7 +143,7 @@ export function replacementError(
   const by = list.find((x) => x.id === byId);
   if (!by) return "not_found";
   if (isExampleId(by.id) !== isExampleId(d.id)) return "example_mismatch";
-  if (by.status === "superseded" || by.status === "deprecated") return "not_in_force";
+  if (!canReplace(by.status)) return "not_in_force";
   if (leadsTo(list, by, d.id)) return "loop";
   return null;
 }

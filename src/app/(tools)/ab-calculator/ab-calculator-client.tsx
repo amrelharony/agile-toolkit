@@ -30,6 +30,7 @@ import {
   emptyPlanDraft,
   planDraftFrom,
   planResult,
+  readSettings,
   testSummary,
   validateCounts,
   validatePlan,
@@ -63,6 +64,7 @@ import { currentTests, findTest, removeTest, saveTest } from "./store";
 import { TestCard, type CheckItem } from "./test-card";
 import {
   emptyDetailsDraft,
+  linkedDirection,
   planForHypothesis,
   readHypothesisParam,
   validateDetails,
@@ -277,6 +279,16 @@ export function AbCalculatorClient() {
     }
     setEditingId(next.id);
     announce(`Saved “${next.name}”`);
+  }
+
+  /** A picked hypothesis or metric says which way its rate should move: the plan follows it. */
+  function followLink(link: { hypothesisId: string; metricId: string }) {
+    const linked = linkedDirection(link, hypotheses, metrics);
+    if (!linked || linked.direction === plan.direction) return;
+    setPlan((d) => ({ ...d, direction: linked.direction }));
+    announce(
+      `The rate should ${linked.direction === "decrease" ? "fall" : "rise"}, as its ${linked.from} says`
+    );
   }
 
   /* ── `?hypothesis=<id>`: a new plan for a hypothesis ─────────────── */
@@ -529,6 +541,7 @@ export function AbCalculatorClient() {
               <CountsFields
                 draft={counts}
                 plan={checkedPlan.ok ? checkedPlan.values : null}
+                settings={readSettings(plan)}
                 onChange={(patch) => setCounts((d) => ({ ...d, ...patch }))}
                 showAll={tried}
               />
@@ -541,7 +554,12 @@ export function AbCalculatorClient() {
               submitLabel={editing ? "Save changes" : "Save test"}
               submitIcon={<Save className="h-4 w-4" aria-hidden="true" />}
             >
-              <DetailsFields form={details} hypotheses={hypotheses} metrics={metrics} />
+              <DetailsFields
+                form={details}
+                hypotheses={hypotheses}
+                metrics={metrics}
+                onLink={followLink}
+              />
             </ItemForm>
           </SectionCard>
 

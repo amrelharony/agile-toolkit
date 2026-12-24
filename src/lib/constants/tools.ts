@@ -2307,7 +2307,7 @@ export const tools: ToolDefinition[] = [
     code: "PR6",
     name: "Cost-of-Delay Tracker",
     description:
-      "Order initiatives by CD3, cost of delay per week ÷ duration, in urgency lanes: expedite, fixed date by latest start, standard and intangible; pairs with WSJF",
+      "Order initiatives by CD3, cost of delay per week ÷ duration, in urgency lanes: expedite, fixed date, standard and intangible; pairs with WSJF",
     category: "Prioritization Frameworks",
     path: "/cost-of-delay",
     icon: Clock,

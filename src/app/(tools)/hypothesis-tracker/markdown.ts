@@ -1,17 +1,17 @@
-import type { Hypothesis } from "@/lib/stores/workspace-types";
+import type { AbTest, Hypothesis } from "@/lib/stores/workspace-types";
 import { sourceLabel } from "@/lib/handoffs/registry";
 import {
   HYPOTHESIS_STATUSES,
   formatMetric,
   hypothesisVerdict,
   missingFields,
-  suggestionText,
   type ValidationRate,
 } from "@/lib/hypotheses/model";
 import {
   isDue,
   isValueCheck,
   measuredByText,
+  readSuggestion,
   shippedText,
   valueSummaryText,
   type ValueCheckSources,
@@ -31,7 +31,13 @@ const oneLine = (s: string) => s.replace(/\s*[\r\n]+\s*/g, " ").trim();
 export function hypothesesToMarkdown(
   list: readonly Hypothesis[],
   rate: ValidationRate,
-  extra: { sources?: ValueCheckSources; today?: string; value?: ValueSummary } = {}
+  extra: {
+    sources?: ValueCheckSources;
+    /** The A/B tests: a hypothesis's own is read with its measured result, as on the card. */
+    tests?: readonly AbTest[];
+    today?: string;
+    value?: ValueSummary;
+  } = {}
 ): string {
   const lines = ["# Hypothesis Tracker", ""];
   if (list.length === 0) {
@@ -55,7 +61,7 @@ export function hypothesesToMarkdown(
   for (const [label, rows] of groups) {
     if (rows.length === 0) continue;
     lines.push(`## ${label} (${rows.length})`, "");
-    for (const h of rows) lines.push(...hypothesisLines(h, extra.sources), "");
+    for (const h of rows) lines.push(...hypothesisLines(h, extra.sources, extra.tests), "");
   }
   // Did the shipped work deliver? Only when there are checks.
   const checks = list.filter((h) => isValueCheck(h));
@@ -73,7 +79,11 @@ export function hypothesesToMarkdown(
   return `${lines.join("\n").trimEnd()}\n`;
 }
 
-function hypothesisLines(h: Hypothesis, sources?: ValueCheckSources): string[] {
+function hypothesisLines(
+  h: Hypothesis,
+  sources?: ValueCheckSources,
+  tests?: readonly AbTest[]
+): string[] {
   const out = [`### We believe ${oneLine(h.believe || "(untitled)")}`];
   const item = (term: string, value: string | undefined) => {
     const text = oneLine(value ?? "");
@@ -86,8 +96,7 @@ function hypothesisLines(h: Hypothesis, sources?: ValueCheckSources): string[] {
   if (typeof h.actual === "number" && Number.isFinite(h.actual)) {
     item("Measured", formatMetric(h.actual, h.target?.unit));
   }
-  const suggestion = suggestionText(h);
-  if (suggestion) item("Suggested", suggestion);
+  item("Suggested", readSuggestion(h, tests).text ?? undefined);
   item("Experiment", h.experiment);
   item("Context", h.description);
   item("Shipped", shippedText(h) ?? undefined);

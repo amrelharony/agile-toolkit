@@ -91,8 +91,10 @@ export interface CanvasView {
   /** Ranked only: an unrated or tested assumption isn't placed. */
   quadrants: Record<Quadrant, Assumption[]>;
   /**
-   * Ranked, rated risk 4 or 5, and with no test yet: untested, and no
-   * hypothesis running on it. A drafted hypothesis isn't a test yet.
+   * In the Test first box, rated risk 4 or 5, and with no test yet:
+   * untested, and no hypothesis running on it. A drafted hypothesis isn't
+   * a test yet. A risky one with the evidence to monitor it isn't waiting
+   * for a test, so it isn't counted.
    */
   untestedRisky: number;
   /** Of those, the ones whose hypothesis is drafted: awaiting a test plan. */
@@ -115,7 +117,10 @@ export function canvasView(assumptions: readonly Assumption[], hypotheses: Hypot
   // says; a drafted one still waits for its test plan, so it isn't yet.
   const notRunning = ranked
     .filter(
-      (r) => r.assumption.status === "untested" && (ratingOf(r.assumption.riskLevel) ?? 0) >= 4
+      (r) =>
+        r.assumption.status === "untested" &&
+        quadrantOf(r.assumption) === "test-first" &&
+        (ratingOf(r.assumption.riskLevel) ?? 0) >= 4
     )
     .map((r) => linkedTest(r.assumption.sentTo, hypotheses))
     .filter((t) => t.state === "none" || (t.state === "testing" && t.status === "drafted"));
@@ -131,9 +136,29 @@ export function canvasView(assumptions: readonly Assumption[], hypotheses: Hypot
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
+/** The name of the box an assumption is in; empty while it isn't rated. */
+export function boxLabel(a: Assumption): string {
+  const box = quadrantOf(a);
+  return QUADRANTS.find((q) => q.id === box)?.label ?? "";
+}
+
+/** What is ranked when nothing is left in Test first: "1 to monitor (“Admins set up SSO”), 1 solid". */
+function boxesText(v: CanvasView): string {
+  const { monitor, defer, solid } = v.quadrants;
+  const more = monitor.length > 1 ? ` and ${monitor.length - 1} more` : "";
+  return [
+    ...(monitor.length > 0
+      ? [`${monitor.length} to monitor (“${monitor[0].statement.trim()}”${more})`]
+      : []),
+    ...(defer.length > 0 ? [`${defer.length} deferred`] : []),
+    ...(solid.length > 0 ? [`${solid.length} solid`] : []),
+  ].join(", ");
+}
+
 /**
- * The one-sentence verdict: what to test first and why, or what to do
- * before anything can be ranked.
+ * The one-sentence verdict: what to test first and why, that nothing is
+ * left to test first, or what to do before anything can be ranked. Only an
+ * assumption in the matrix's Test first box is named to test.
  */
 export function assumptionsVerdict(v: CanvasView): string {
   const top = v.ranked[0];
@@ -145,7 +170,10 @@ export function assumptionsVerdict(v: CanvasView): string {
     return "No assumptions yet.";
   }
   const a = top.assumption;
-  const head = `Test “${a.statement.trim()}” first: risk ${ratingOf(a.riskLevel)}, evidence ${ratingOf(a.evidenceLevel)}, score ${top.score}.`;
+  const head =
+    quadrantOf(a) === "test-first"
+      ? `Test “${a.statement.trim()}” first: risk ${ratingOf(a.riskLevel)}, evidence ${ratingOf(a.evidenceLevel)}, score ${top.score}.`
+      : `Nothing left to test first. ${boxesText(v)}.`;
   return v.unrated.length > 0
     ? `${head} ${plural(v.unrated.length, "assumption")} ${v.unrated.length === 1 ? "isn't" : "aren't"} rated yet.`
     : head;

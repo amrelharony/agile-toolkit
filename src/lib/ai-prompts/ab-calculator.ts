@@ -1,14 +1,28 @@
 import type { PromptDefinition } from "./types";
 import { buildPreamble, formatTable, truncateData, wrapUserContent } from "./prompt-utils";
 import type { AbTest } from "../stores/workspace-types";
-import { DECISION_LABEL, STATUS_LABEL, countText, testSummary } from "../experiments/model";
-import { HOW_TO_READ, analysisPText, percentText, pointsText, rateText } from "../experiments/ab";
+import {
+  DECISION_LABEL,
+  STATUS_LABEL,
+  countText,
+  needText,
+  testSummary,
+} from "../experiments/model";
+import {
+  HOW_TO_READ,
+  analysisPText,
+  directionSign,
+  percentText,
+  pointsText,
+  rateText,
+} from "../experiments/ab";
 
 /**
  * Copyable prompts over the A/B tests as the page reads them: each test's
  * plan (the current rate, the smallest change worth finding, the people
  * each version needs), its counts and rates, B against A with its interval
- * and p, whether the planned sample is in, and the decision. Names,
+ * and p, whether it can be read (its sample in, its split as planned) and
+ * how it stands against the planned change, and the decision. Names,
  * questions and notes are typed by people, so the table is wrapped as
  * untrusted content. The numbers are the page's own; the prompts ask for
  * reading and planning, never for new sums.
@@ -34,23 +48,23 @@ export function generateAbCalculatorPrompts(tests: readonly AbTest[]): PromptDef
       "B",
       "B − A",
       "p",
-      "Sample in",
+      "Can it be read",
       "Decision",
       "Question",
     ],
     shown.map((t) => {
       const s = testSummary(t);
       const r = s.result;
+      const size = directionSign(t.plan.direction) * t.plan.mde;
       const change =
-        t.plan.mdeMode === "relative"
-          ? `${pointsText(t.plan.mde)}%`
-          : `${pointsText(t.plan.mde)} points`;
+        (t.plan.mdeMode === "relative" ? `${pointsText(size)}%` : `${pointsText(size)} points`) +
+        (t.plan.direction === "decrease" ? " (it should fall)" : "");
       return [
         t.name,
         STATUS_LABEL[t.status] ?? t.status,
         rateText(t.plan.baseline),
         change,
-        s.plan ? countText(s.plan.perVariant) : "-",
+        s.plan ? (s.plan.needs ? needText(s.plan) : countText(s.plan.perVariant)) : "-",
         s.counts
           ? `${countText(s.counts.a.conversions)} of ${countText(s.counts.a.visitors)}`
           : "-",
@@ -61,7 +75,13 @@ export function generateAbCalculatorPrompts(tests: readonly AbTest[]): PromptDef
           ? `${pointsText(r.analysis.difference)} points (${percentText(r.analysis.level)} interval ${pointsText(r.analysis.differenceInterval[0])} to ${pointsText(r.analysis.differenceInterval[1])})`
           : "-",
         r ? analysisPText(r.analysis) : "-",
-        r ? (r.early.met ? "yes" : "not yet") : "-",
+        r
+          ? r.held === "split"
+            ? "don't read: the visitors didn't split as planned"
+            : r.early.met
+              ? `yes${r.againstPlan ? `. ${r.againstPlan}` : ""}`
+              : "not yet"
+          : "-",
         t.decision ? DECISION_LABEL[t.decision] : "-",
         t.question || "-",
       ];
@@ -78,9 +98,9 @@ export function generateAbCalculatorPrompts(tests: readonly AbTest[]): PromptDef
       prompt:
         buildPreamble(
           "A/B Calculator",
-          "It lists conversion A/B tests with their plans, counts, the difference between B and A, its interval and p value, and whether the planned sample is in."
+          "It lists conversion A/B tests with their plans, counts, the difference between B and A, its interval and p value, and whether it can be read: the planned sample is in and the visitors split as planned."
         ) +
-        `## Tests\n\n${data}\n\n${reading}\n\n## Questions\n\n1. For each test whose sample is in, what does the result say, in plain words a stakeholder would follow? Don't read p as the chance that B is better.\n2. Which decisions (ship B, keep A, run it again) do the numbers support, and which tests are too early to call?\n3. What could make a result misleading here: an uneven split, a test stopped early, part of a week?`,
+        `## Tests\n\n${data}\n\n${reading}\n\n## Questions\n\n1. For each test that can be read, what does the result say, in plain words a stakeholder would follow? Don't read p as the chance that B is better, and name no winner in a test that can't be read yet.\n2. Which decisions (ship B, keep A, run it again) do the numbers support, and which tests are too early to call?\n3. What could make a result misleading here: a split that isn't the planned one, a test stopped early, part of a week?`,
     },
     {
       id: "ab-calculator-next",

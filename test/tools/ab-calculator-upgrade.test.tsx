@@ -249,7 +249,7 @@ describe("read the result", () => {
   it("calls it too early below the planned sample, and still shows the numbers", () => {
     renderPage();
     plan("10", "20");
-    countsOf("4000", "400", "3100", "380");
+    countsOf("3200", "320", "3100", "380");
     expect(screen.getByText("Too early to call: 3,100 of 3,841 per variant")).toBeInTheDocument();
     expect(screen.getByText(/^So far: B converted better than A/)).toBeInTheDocument();
   });
@@ -273,10 +273,16 @@ describe("read the result", () => {
     expect(screen.getByText(/^No clear difference between A and B/)).toHaveClass("text-text");
   });
 
-  it("warns when the split is off, and says what a typed count needs", () => {
+  it("doesn't read a result whose split is off, and says what a typed count needs", () => {
     renderPage();
-    countsOf("10000", "1000", "10600", "1100");
-    expect(screen.getByText(/^Check the setup before trusting this/)).toBeInTheDocument();
+    countsOf("10000", "1000", "10600", "1500");
+    const verdict = screen.getByRole("status", {
+      name: (_, el) => /^Don't read this result yet/.test(el.textContent ?? ""),
+    });
+    expect(verdict).toHaveClass("text-warning");
+    expect(screen.queryByText(/converted better/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/significant at/)).not.toBeInTheDocument();
+    expect(screen.getByText(/set A's share in the plan/)).toBeInTheDocument();
     type("B conversions", "20000");
     expect(screen.getByText("Can't be more than B's visitors.")).toBeInTheDocument();
   });
@@ -292,6 +298,153 @@ describe("read the result", () => {
     // One left blank still asks for it.
     type("B conversions", "");
     expect(screen.getByText(missing)).toBeInTheDocument();
+  });
+});
+
+/* ── A rate that should fall, and an uneven split ────────────────────── */
+
+describe("which way, and how visitors split", () => {
+  it("sizes and reads a rate that should fall: more of it is worse, in red", () => {
+    renderPage();
+    plan("10", "20");
+    fireEvent.click(radio("The rate should", "Fall"));
+    expect(screen.getByText("3,213 people a version, 6,426 in all")).toBeInTheDocument();
+    expect(screen.getByText(/^From 10\.0% to 8\.0%/)).toBeInTheDocument();
+    expect(screen.getByText(/20 finds 10% → 8%/)).toBeInTheDocument();
+    countsOf("4000", "400", "4000", "480");
+    expect(screen.getByText(/^B did worse than A: its rate is 2\.0 points higher/)).toHaveClass(
+      "text-danger"
+    );
+    countsOf("4000", "400", "4000", "320");
+    expect(screen.getByText(/^B did better than A: its rate is 2\.0 points lower/)).toHaveClass(
+      "text-success"
+    );
+    expect(screen.getByText(/^Better, though it may be less than the −2\.0 points/)).toBeVisible();
+  });
+
+  it("takes A's share, sizes each version for it and checks the visitors against it", () => {
+    renderPage();
+    plan("10", "20", "800");
+    countsOf("16000", "1600", "4000", "480");
+    expect(screen.getByText(/^Don't read this result yet/)).toBeInTheDocument();
+    type(/^A's share of visitors/, "80");
+    expect(
+      screen.getByText("9,412 people for A and 2,353 for B, 11,765 in all")
+    ).toBeInTheDocument();
+    expect(screen.getByText(/15 days at 800 a day, so run 3 whole weeks\./)).toBeInTheDocument();
+    expect(screen.getByText(/^B converted better than A by 2\.0 points/)).toBeInTheDocument();
+    expect(screen.getByText(/Split check: p 1, as planned \(80\/20\)\./)).toBeInTheDocument();
+    type(/^A's share of visitors/, "100");
+    expect(screen.getByText(/^Enter a share from 1 to 99%/)).toBeInTheDocument();
+  });
+
+  it("reads a finished test by what is picked, with no current rate or change typed", () => {
+    renderPage();
+    fireEvent.click(radio("The rate should", "Fall"));
+    countsOf("4000", "400", "4000", "480");
+    // It said "B converted better than A", in green: more people dropped off.
+    expect(screen.getByText(/^B did worse than A: its rate is 2\.0 points higher/)).toHaveClass(
+      "text-danger"
+    );
+    expect(screen.getByText(/^This rate should fall: conversions here are/)).toBeInTheDocument();
+    fireEvent.click(radio("The rate should", "Rise"));
+    expect(screen.getByText(/^B converted better than A by 2\.0 points/)).toBeInTheDocument();
+    // Its confidence too: the same counts are clear at 95% (p = 0.0043), and at 99%.
+    countsOf("4000", "400", "4000", "456");
+    expect(screen.getByText(/significant at 95% confidence/)).toBeInTheDocument();
+    fireEvent.click(radio("Confidence", "99%"));
+    expect(screen.queryByText(/, significant at 9\d% confidence/)).toBeNull();
+    // And the split it was planned with.
+    countsOf("16000", "1600", "4000", "480");
+    expect(screen.getByText(/^Don't read this result yet/)).toBeInTheDocument();
+    type(/^A's share of visitors/, "80");
+    expect(screen.queryByText(/^Don't read this result yet/)).toBeNull();
+    expect(screen.getByText(/Split check: p 1, as planned \(80\/20\)\./)).toBeInTheDocument();
+    // A share that can't be one is refused on its field, and an even split is read.
+    type(/^A's share of visitors/, "150");
+    expect(screen.getByText(/^Don't read this result yet/)).toBeInTheDocument();
+  });
+
+  it("follows the way a linked hypothesis or metric should move, and says so", async () => {
+    seed(
+      [],
+      [
+        hyp("h1", {
+          believe: "Fewer steps",
+          target: { direction: "decrease", value: 8, unit: "%", baseline: 10 },
+        }),
+        hyp("h2", { believe: "Words only" }),
+      ]
+    );
+    renderPage();
+    const link = screen.getByLabelText("Hypothesis it tests (optional)");
+    fireEvent.change(link, { target: { value: "h2" } });
+    expect(radio("The rate should", "Rise")).toHaveAttribute("aria-checked", "true");
+    fireEvent.change(link, { target: { value: "h1" } });
+    expect(radio("The rate should", "Fall")).toHaveAttribute("aria-checked", "true");
+    await announced("The rate should fall, as its hypothesis says");
+    plan("10", "20");
+    type(/^Test name/, "Fewer steps test");
+    fireEvent.click(screen.getByRole("button", { name: "Save test" }));
+    expect(tests()[0].plan).toEqual({
+      baseline: 0.1,
+      mde: 0.2,
+      mdeMode: "relative",
+      confidence: 0.95,
+      power: 0.8,
+      sided: "two",
+      direction: "decrease",
+    });
+  });
+
+  it("says on a saved test's card when its plan reads the other way", () => {
+    const falls = hyp("h1", {
+      target: { direction: "decrease", value: 8, unit: "%", baseline: 10 },
+    });
+    seed([saved({ hypothesisId: "h1" })], [falls]);
+    const { unmount } = renderPage();
+    expect(
+      within(card("Shorter form")).getByText(/^Its hypothesis wants this rate to fall/)
+    ).toHaveTextContent("Open it and set “The rate should” to Fall.");
+    unmount();
+    seed([saved({ hypothesisId: "h1", plan: { ...PLAN, direction: "decrease" } })], [falls]);
+    renderPage();
+    const c = card("Shorter form");
+    expect(within(c).queryByText(/wants this rate to/)).not.toBeInTheDocument();
+    expect(
+      within(c).getByText(/^3,213 a version to find −20\.0% of the current rate/)
+    ).toBeVisible();
+  });
+
+  it("starts a hypothesis's plan with its own direction", () => {
+    const start = (direction: "increase" | "decrease", unit = "%") =>
+      planForHypothesis(hyp("h", { target: { direction, value: 8, unit, baseline: 10 } })).plan;
+    expect(start("decrease").direction).toBe("decrease");
+    expect(start("increase").direction).toBe("increase");
+    expect(start("decrease", "days").direction).toBe("increase");
+  });
+
+  it("exports the direction, the split and what stops a result being read", () => {
+    const text = testsToMarkdown([
+      saved({ plan: { ...PLAN, direction: "decrease", shareA: 0.8 } }),
+      saved({
+        id: "t2",
+        variants: [
+          { id: "a", name: "A", visitors: 5000, conversions: 500 },
+          { id: "b", name: "B", visitors: 4500, conversions: 563 },
+        ],
+      }),
+      saved({ id: "t3" }),
+    ]);
+    const [, falls, off, fine] = text.split("\n## ");
+    expect(falls).toContain("smallest change worth finding −20.0% of the current rate");
+    expect(falls).toContain("two-sided, split 80/20");
+    expect(off).toContain("**Verdict:** Don't read this result yet: 5,000 against 4,500 visitors");
+    expect(off).toContain("the split is further from the planned one than chance would make it.");
+    expect(off).not.toMatch(/converted better|significant at/);
+    expect(fine).toContain(
+      "**Against the plan:** Better, though it may be less than the +2.0 points the plan looks for (20% of A's 10%)."
+    );
   });
 });
 

@@ -5,7 +5,13 @@
  * Every number comes from lib/experiments; this file only arranges it.
  */
 
-import type { AbTestStatus, Hypothesis, ProductMetric } from "@/lib/stores/workspace-types";
+import type {
+  AbTest,
+  AbTestStatus,
+  Hypothesis,
+  MetricDirection,
+  ProductMetric,
+} from "@/lib/stores/workspace-types";
 import { AB_TEST_STATUSES, TOOL_TEXT_MAX } from "@/lib/stores/workspace-types";
 import { emptyPlanDraft, type PlanDraft } from "@/lib/experiments/model";
 import type { FormErrors, Validation } from "@/lib/utils/form";
@@ -83,13 +89,50 @@ const cut = (s: string | undefined, max: number) =>
   (s ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 
 /**
+ * Which way the hypothesis (first) or the metric a test is linked to says
+ * its rate should move, when that is a "%" of its own; null when neither
+ * says.
+ */
+export function linkedDirection(
+  link: { hypothesisId?: string; metricId?: string },
+  hypotheses: readonly Hypothesis[],
+  metrics: readonly ProductMetric[]
+): { direction: MetricDirection; from: "hypothesis" | "metric" } | null {
+  const t = link.hypothesisId
+    ? hypotheses.find((h) => h.id === link.hypothesisId)?.target
+    : undefined;
+  if (t?.unit?.trim() === "%") return { direction: t.direction, from: "hypothesis" };
+  const m = link.metricId ? metrics.find((x) => x.id === link.metricId) : undefined;
+  return m?.unit?.trim() === "%" ? { direction: m.direction, from: "metric" } : null;
+}
+
+/**
+ * A saved test read the other way from its hypothesis or metric: "Its
+ * hypothesis wants this rate to fall, and the plan reads a rise as better."
+ * Null when they agree or nothing says.
+ */
+export function directionNote(
+  t: Pick<AbTest, "plan" | "hypothesisId" | "metricId">,
+  hypotheses: readonly Hypothesis[],
+  metrics: readonly ProductMetric[]
+): string | null {
+  const linked = linkedDirection(t, hypotheses, metrics);
+  if (!linked || linked.direction === (t.plan.direction ?? "increase")) return null;
+  const [wants, reads, set] =
+    linked.direction === "decrease" ? ["fall", "rise", "Fall"] : ["rise", "fall", "Rise"];
+  return `Its ${linked.from} wants this rate to ${wants}, but the plan reads a ${reads} as better. Open it and set “The rate should” to ${set}.`;
+}
+
+/**
  * A new plan for a hypothesis: named after what it believes, linked to it,
  * and, when its target is in "%", starting from its baseline (a target
- * baseline of 9 with unit "%" is a current rate of 9%).
+ * baseline of 9 with unit "%" is a current rate of 9%) and moving the way
+ * the target does.
  */
 export function planForHypothesis(h: Hypothesis): { plan: PlanDraft; details: DetailsDraft } {
   const plan = emptyPlanDraft();
   const t = h.target;
+  if (t?.unit?.trim() === "%") plan.direction = t.direction;
   if (
     t?.unit?.trim() === "%" &&
     typeof t.baseline === "number" &&

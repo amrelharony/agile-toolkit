@@ -58,6 +58,94 @@ export function postWords(text: string): string[] {
   return cardWords(text).filter((w) => !WALL_STOP_WORDS.has(w));
 }
 
+/** Part of a word: a letter or mark (any script), a digit or an apostrophe. */
+const PART = "[\\p{L}\\p{M}\\p{N}']";
+/**
+ * A word as typed, with the signs that belong to it: a letter with its own
+ * ("C#", "C++", "A+"), a number with its ("8/10", "7.5", "80%", "10+"), or a
+ * word and the short parts tied to it ("CI/CD", "Node.js"). "Good/slow" is
+ * two words. Built at run time, as the `u` flag is beyond the TypeScript
+ * target.
+ */
+const WORD = new RegExp(
+  [
+    `\\p{L}[#+]{1,2}(?!${PART})`,
+    `\\p{N}+(?:[./,:]\\p{N}+)*[%+]?(?!${PART})`,
+    `${PART}+(?:[./]${PART}{1,3}(?!${PART}))*`,
+  ].join("|"),
+  "gu"
+);
+/** Longest answer shown whole, as `cardWords` caps a word. */
+const LONGEST_WORD = 30;
+
+/** A post's words as typed, lower-case: common and short ones kept. */
+function typedWords(text: string): string[] {
+  return (text.toLowerCase().replace(/’/g, "'").match(WORD) ?? [])
+    .map((w) => w.replace(/^'+|'+$/g, ""))
+    .filter(Boolean);
+}
+
+/** Words that turn the next one round: "not ready" is the opposite of "ready", not one more of it. */
+const TURNS = /^(?:no|not|never|without|less|fewer|cannot|.+n't)$/;
+/** Longest answer read for them; a longer post is a sentence, and counts by its topics. */
+const SHORT_ANSWER = 3;
+
+/** A short answer's words, with each "not" kept on the word it turns round. */
+function turnedWords(typed: readonly string[], words: readonly string[]): string[] {
+  const out = [...words];
+  typed.forEach((w, i) => {
+    const next = typed[i + 1];
+    if (next === undefined || !TURNS.test(w) || TURNS.test(next)) return;
+    const at = out.indexOf(next);
+    if (at >= 0) out[at] = `${w} ${next}`;
+    // "Not good": both are too common to count, and together they are the answer.
+    else if (typed.length === 2) out.push(`${w} ${next}`);
+  });
+  return out;
+}
+
+/** Whether a post has any word at all: emoji and signs alone have none to count. */
+export const hasWords = (text: string) => typedWords(text).length > 0;
+
+/**
+ * What each post adds to a wall's cloud. A wall asks for a word or two
+ * ("In one word, how is the sprint going?"), so a one-word post is the
+ * answer, whatever the word: "good", "ok", "yes". A two-word post counts as
+ * a phrase when it was posted more than once and `postWords` would drop one
+ * of its words ("less wip"), unless another answer uses the word it keeps:
+ * "better communication", "more communication" and "communication" have
+ * that word in common, and three phrases would hide it. "Not ready" is
+ * never counted as "ready", however many others are: a "not" stays with its
+ * word in an answer of up to three. Any other post counts by `postWords`.
+ */
+export function answerWords(texts: readonly string[]): string[][] {
+  const posts = texts.map((text) => {
+    const typed = typedWords(text);
+    const one = typed.length === 1;
+    const words = one
+      ? typed.filter((w) => w.length <= LONGEST_WORD)
+      : typed.length <= SHORT_ANSWER
+        ? turnedWords(typed, postWords(text))
+        : postWords(text);
+    return { answer: typed.join(" "), typed: typed.length, words };
+  });
+  const times = new Map<string, number>();
+  /** Each word's stem, and the different answers that use it. */
+  const usedIn = new Map<string, Set<string>>();
+  for (const { answer, words } of posts) {
+    times.set(answer, (times.get(answer) ?? 0) + 1);
+    for (const w of words) usedIn.set(stem(w), (usedIn.get(stem(w)) ?? new Set()).add(answer));
+  }
+  return posts.map(({ answer, typed, words }) => {
+    const phrase =
+      typed === 2 &&
+      words.length < 2 &&
+      (times.get(answer) ?? 0) > 1 &&
+      words.every((w) => usedIn.get(stem(w))?.size === 1);
+    return phrase ? [answer] : words;
+  });
+}
+
 export interface CloudWord {
   /** The spelling the posts use most. */
   word: string;
@@ -93,10 +181,11 @@ export interface WordCloudView {
  * The word cloud: each word with the number of posts that use it (one
  * spelling family per stem), biggest first, ties alphabetical. Words used
  * once show only when nothing is used twice: see `wordCloudView` for how
- * many are left out.
+ * many are left out. A post given as a list is counted by the words in it
+ * (`answerWords`), a text by `postWords`.
  */
 export function wordCloud(
-  texts: readonly string[],
+  texts: readonly (string | readonly string[])[],
   { max = 40 }: { max?: number } = {}
 ): CloudWord[] {
   return wordCloudView(texts, { max }).words;
@@ -104,13 +193,13 @@ export function wordCloud(
 
 /** The word cloud (`wordCloud`), with the count of words it leaves out. */
 export function wordCloudView(
-  texts: readonly string[],
+  texts: readonly (string | readonly string[])[],
   { max = 40 }: { max?: number } = {}
 ): WordCloudView {
   const byStem = new Map<string, { posts: number; forms: Map<string, number> }>();
   for (const text of texts) {
     const seen = new Set<string>();
-    for (const w of postWords(text)) {
+    for (const w of typeof text === "string" ? postWords(text) : text) {
       const s = stem(w);
       const entry = byStem.get(s) ?? { posts: 0, forms: new Map<string, number>() };
       entry.forms.set(w, (entry.forms.get(w) ?? 0) + 1);

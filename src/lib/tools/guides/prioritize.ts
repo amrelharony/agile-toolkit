@@ -15,8 +15,8 @@ export const GUIDES: ToolGuide[] = [
       "In Backlog items, press an item's MoSCoW, WSJF, RICE or Value/Effort cell to score it in place, then Save. Clear all leaves that method Not scored.",
       "For ICE, Kano and Cost of Delay, open the All methods tab and follow a cell's Score with link: the method's tool opens with the item picked.",
       "Open Decide order. Read each method's place for every item, the Consensus, Scored in and Agreement (Methods disagree marks items to talk through). Turn a method's chip off to leave it out.",
-      "Under 2. Your order, press Use the consensus. Then drag rows by their grip, or focus the grip and use the arrow keys (Home and End jump to the ends), Move up, Move down or the position menu. Add to the order brings in an item; the X takes one out.",
-      "Press Save order (Undo is in the toast). Sprint Planning imports in this order, and a new item stays Not ordered yet until you save again.",
+      "Under 2. Your order, press Use the consensus: Musts go first (untick to turn that off) and Won'ts stay out. Then drag rows by their grip, or focus the grip and use the arrow keys (Home and End jump to the ends), Move up, Move down or the position menu. Add to the order brings in an item; the X takes one out.",
+      "Press Save order (Undo is in the toast). Sprint Planning imports in this order (without the Won'ts), and a new item stays Not ordered yet until you save again.",
       "In the MoSCoW tab, reorder an ordered item within its bucket: it saves at once, with Undo.",
     ],
     tips: [
@@ -40,7 +40,7 @@ export const GUIDES: ToolGuide[] = [
       "Type the Scope item, pick its Bucket (none is picked for you) and, if you like, an Effort in points, then click Add.",
       "Challenge every Must have: would the release fail without it? Use Move on a row to change its bucket. Items without one wait under Not sorted yet: use Sort to file them.",
       "Watch the Must budget: the Musts' share of the planned Must + Should + Could effort, against a marker at 60% (Won't is left out). Over the limit, it says how much Must effort to move down, or first asks you to size a Should or Could that has no effort, since that could bring it under.",
-      "A row linked to the backlog uses the item's job size as its effort, and a move writes to the backlog item too.",
+      "The budget counts on one scale: the backlog's job sizes once every item with a size has one, else the efforts you type here. A row linked to the backlog shows both, and moving it changes the backlog item too.",
     ],
     scales: [
       {
@@ -133,7 +133,7 @@ export const GUIDES: ToolGuide[] = [
       "Type the Feature title. Under How you have the answers, pick One person's answers and answer both questions (If it has this, how do you feel? and If it doesn't have this, how do you feel?), or pick Survey counts and enter how many answer pairs came out A, O, M, I, R and Q. Click Add.",
       "To survey customers, under Ask customers press Run a live round, give your name, tick the consent and share the link with Copy link or Show QR code. Everyone answers on their own phone, anonymously; press Reveal results once 3 have answered, then Save round.",
       "With paper answers, press Enter counts and type how many people gave each answer pair into the feature's 5 × 5 grid (first answer down, second across), then Show totals and Save round. A round replaces a feature's earlier counts unless Add to earlier answers is on; Undo puts them back.",
-      "Read the lists: a feature's category is its most common answer from 3 answers, with Better (having it helps) and Worse (missing it hurts), plotted in Better vs Worse.",
+      "Read the lists: a feature's category is its most common answer from 3 answers, with Better (having it helps) and Worse (missing it hurts), plotted in Better vs Worse. Under 15 answers it's an early sign.",
       "Cover every Must-be first, invest in Performance, add a few Attractive features, and reword the question for anything Questionable.",
     ],
     scales: [
@@ -168,12 +168,13 @@ export const GUIDES: ToolGuide[] = [
       "Type the Initiative title.",
       "Enter Cost of delay ($ per week): the revenue, savings or avoided risk lost each week it isn't live. Enter Duration (weeks), half a week at least. The CD3 they make shows as you type.",
       "Pick an Urgency profile: Expedite, Fixed date, Standard or Intangible (the line under it says what each means). For Fixed date, enter the Date it must land by. Then click Add.",
-      "The list runs in lanes: Expedite first, then Fixed date by latest start (Start by … to land by …, marked late once that start has passed), then Standard and Intangible by CD3.",
+      "The list runs in lanes: Expedite, Fixed date by the day it must land, then Standard and Intangible by CD3. The number on each row is the order to work in, one at a time: a date that is still far off reads Later: start by …, and comes after the work that fits in before it. One that can't be made any more reads Late and goes by CD3.",
       "Older items without a duration wait under Not scored: add a duration. Use Edit to add one.",
     ],
     tips: [
       "A rough range beats no number. Write down your assumptions so others can challenge them.",
       "Waiting costs $N per week is what one more week of the whole queue costs.",
+      "If two dates can't both be met one after the other, the sentence at the top names the one that would land late.",
       "Cross-check with the WSJF Calculator, which sizes the same trade-off relatively.",
     ],
   },
@@ -267,7 +268,7 @@ export const GUIDES: ToolGuide[] = [
       "Press New ADR (or pick DACI or RAPID under Form), give it a Title, backdate Raised on if it started earlier, and add the Context and the Options considered.",
       "Pick the Decider from the team if you know them (optional for an ADR), then press Add ADR record.",
       "Open a record to edit any field in place. What it still needs (no decider, no outcome written, proposed for over 14 days) shows as a warning on it.",
-      "Press Record the decision: write What was decided, pick the Option chosen, who decided and the day.",
+      "Press Record the decision: write What was decided, pick the Option chosen, who decided and the day. If the answer is no, press Turn it down and write Why not.",
       "When a later record replaces it, pick that one under Superseded by… and press Supersede: both records link to each other. Reopen takes a decision back to proposed; Deprecate retires it.",
       "Filter with the All, ADR, DACI and RAPID chips under Show. Export gives Markdown: one record from its card, or the whole log.",
     ],
@@ -277,6 +278,7 @@ export const GUIDES: ToolGuide[] = [
         values: [
           { value: "proposed", meaning: "under discussion" },
           { value: "accepted", meaning: "agreed and in force" },
+          { value: "rejected", meaning: "turned down, with why" },
           { value: "deprecated", meaning: "no longer applies" },
           { value: "superseded", meaning: "replaced by a newer record" },
         ],
@@ -341,7 +343,7 @@ export const GUIDES: ToolGuide[] = [
       "Press New matrix, give it a Matrix name and write What are you deciding? (it becomes the decision record's title), then press Create matrix.",
       "Agree the criteria before discussing options. Add criterion with a name and a weight (relative: 2 counts twice as much as 1; 0 keeps it without counting), and if you like what a score of 1 and of 10 mean.",
       "Add option for each choice, then type a score in each cell; it saves when you leave the cell. Rows keep their place while you score: press Re-sort when it shows.",
-      "Read the Result: the verdict, a tie when the top totals are within 5%, or the weight change that would flip the winner (every criterion under How sensitive is the result?).",
+      "Read the Result: the verdict, a tie when scores a point out could change the winner, or the weight change that would flip the winner (every criterion under How sensitive is the result?).",
       "Use Send to… → Decision record (proposed) to put the result in the Decision Log, with the options ranked and the leader as the recommendation.",
     ],
     tips: [

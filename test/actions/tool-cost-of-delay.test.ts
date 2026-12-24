@@ -20,6 +20,8 @@
 
 import { describe, it, expect, beforeEach } from "vitest";
 import { registry } from "@/lib/actions/registry";
+import { isoDayNumber, isoFromDayNumber } from "@/lib/sprints/calendar";
+import { todayLocalISO } from "@/lib/utils/formatters";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { PrioritizationItem } from "@/lib/stores/workspace-types";
 
@@ -123,6 +125,49 @@ describe("tool.cost_of_delay.compute_cd3 — pure formula", () => {
 });
 
 describe("tool.cost_of_delay.compute_and_rank — batch + dense rank", () => {
+  it("gives the page's order and dates: what waits, and what can't be met one at a time", async () => {
+    const today = isoDayNumber(todayLocalISO()) as number;
+    const inWeeks = (n: number) => isoFromDayNumber(today + n * 7);
+    const fields = (weeks: number, landsIn: number) => ({
+      perWeekUsd: 1000,
+      durationWeeks: weeks,
+      urgency: "fixed_date" as const,
+      fixedDate: inWeeks(landsIn),
+    });
+    const { ranked } = (await registry.get("tool.cost_of_delay.compute_and_rank")!.handler(
+      {
+        items: [
+          { id: "law", title: "Law", fields: fields(4, 12) },
+          { id: "tax", title: "Tax", fields: fields(8, 11) },
+          { id: "past", title: "Past", fields: fields(1, -1) },
+          {
+            id: "fix",
+            title: "Fix",
+            fields: { perWeekUsd: 50000, durationWeeks: 2, urgency: "standard" },
+          },
+        ],
+      },
+      ctx()
+    )) as { ranked: { id: string; rank: number; extra: Record<string, unknown> }[] };
+    // The fix takes two weeks; tax would then end in week 10, and law in week 14.
+    expect(ranked.map((r) => [r.id, r.rank])).toEqual([
+      ["tax", 1],
+      ["law", 2],
+      ["fix", 3],
+      ["past", 4],
+    ]);
+    const extra = Object.fromEntries(ranked.map((r) => [r.id, r.extra]));
+    expect(extra.tax).toMatchObject({ startBy: inWeeks(0), waits: false, daysLate: 0 });
+    expect(extra.law).toMatchObject({
+      latestStart: inWeeks(8),
+      startBy: inWeeks(8),
+      doneOn: inWeeks(12),
+      daysLate: 0,
+    });
+    expect(extra.past).toMatchObject({ missed: true });
+    expect(extra.fix).not.toHaveProperty("startBy");
+  });
+
   it("ranks items descending with dense rank on ties", async () => {
     const action = registry.get("tool.cost_of_delay.compute_and_rank");
     const result = (await action!.handler(

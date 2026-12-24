@@ -35,7 +35,6 @@ import {
   formatMetric,
   hypothesisVerdict,
   missingFields,
-  suggestionText,
   withHypothesis,
   type HypothesisValues,
 } from "@/lib/hypotheses/model";
@@ -57,11 +56,13 @@ import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import {
   AB_RESULT_REASON,
   TRACKER_FULL,
+  abComparisonText,
   abResultUpdate,
   applyValueCheck,
   isValueCheck,
   measuredByText,
   readMeasure,
+  readSuggestion,
   shippedCandidates,
   trackerFits,
   valueSummary,
@@ -301,7 +302,7 @@ export function HypothesisTrackerClient() {
         },
         revert: () => put(prev),
       });
-      announce(suggestionText(next) ?? label);
+      announce(readSuggestion(next, tests).text ?? label);
       return;
     }
     const test = tests.find((t) => t.id === action.testId);
@@ -329,8 +330,8 @@ export function HypothesisTrackerClient() {
       revert: () => put(prev),
     });
     announce(
-      r.actualSet
-        ? (suggestionText(r.next) ?? r.sentence)
+      r.comparison
+        ? abComparisonText(r.comparison)
         : `Added the A/B result to what we learned on “${titleOf(prev)}”`
     );
   }
@@ -392,7 +393,7 @@ export function HypothesisTrackerClient() {
       next.status !== h.status
         ? `“${titleOf(next)}” is now ${statusLabel(next.status).toLowerCase()}`
         : what === "result"
-          ? (suggestionText(next) ?? `Cleared the result of “${titleOf(next)}”`)
+          ? (readSuggestion(next, tests).text ?? `Cleared the result of “${titleOf(next)}”`)
           : `Saved “${titleOf(next)}”`;
     announce(`${done}${hidden ? HIDDEN_NOTE : ""}`);
     if (hidden) focusPast(h.id);
@@ -419,6 +420,7 @@ export function HypothesisTrackerClient() {
 
   const markdown = hypothesesToMarkdown(list, rate, {
     sources: { metrics, okrs },
+    tests,
     today,
     value,
   });
@@ -447,7 +449,7 @@ export function HypothesisTrackerClient() {
       h.successMetric,
       h.target ? targetText(h.target) : "",
       typeof h.actual === "number" ? formatMetric(h.actual, h.target?.unit) : "",
-      suggestionText(h) ?? "",
+      readSuggestion(h, tests).text ?? "",
       h.experiment ?? "",
       h.description ?? "",
       h.outcome ?? "",
@@ -464,13 +466,14 @@ export function HypothesisTrackerClient() {
       // The page's numbers: with no decisive result the rate reads "—", never 0%.
       prompts: generateHypothesisTrackerPrompts({
         items: counted.rows,
+        tests,
         validationRate: rate.rate,
         medianTimeToValidate: learn.median,
         results: learn.resolved,
         verdict,
       }),
     }),
-    [counted, rate, learn.median, learn.resolved, verdict]
+    [counted, tests, rate, learn.median, learn.resolved, verdict]
   );
 
   const filterOptions: ToggleOption<StatusFilter>[] = STATUS_FILTERS.map(([value, label]) => ({

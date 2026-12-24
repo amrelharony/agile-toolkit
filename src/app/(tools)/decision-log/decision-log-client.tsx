@@ -75,7 +75,7 @@ export function readRecordParam(search: string): string | null {
   return v && v.length <= 128 ? v : null;
 }
 
-const STATUSES: DecisionStatus[] = ["proposed", "accepted", "deprecated", "superseded"];
+const STATUSES: DecisionStatus[] = ["proposed", "accepted", "rejected", "deprecated", "superseded"];
 const FILTERS: readonly TemplateFilter[] = ["all", "adr", "daci", "rapid"];
 const NOTHING_OPEN: ReadonlySet<string> = new Set();
 
@@ -136,6 +136,7 @@ export function DecisionLogClient({ template = "adr" }: { template?: DecisionTem
     const c: Record<DecisionStatus, number> = {
       proposed: 0,
       accepted: 0,
+      rejected: 0,
       deprecated: 0,
       superseded: 0,
     };
@@ -391,7 +392,7 @@ export function DecisionLogClient({ template = "adr" }: { template?: DecisionTem
           ) : (
             <>
               <p className="text-sm font-medium text-text">{verdict}</p>
-              <KpiGrid cols={4}>
+              <KpiGrid cols={5}>
                 {STATUSES.map((s) => (
                   <StatCard
                     key={s}

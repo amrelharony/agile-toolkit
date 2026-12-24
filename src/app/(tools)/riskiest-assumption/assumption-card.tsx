@@ -43,14 +43,19 @@ function ratingHint(
 export interface AssumptionCardProps {
   assumption: Assumption;
   /** Its place and score in the ranking; null while it is unrated or tested. */
-  rank: { rank: number; score: number } | null;
+  rank: {
+    rank: number;
+    score: number;
+    /** The matrix box it is in, which it is ranked by first. */
+    box: string;
+  } | null;
   /** What settled it, for a tested one: "Validated by its hypothesis". */
   result: string;
   test: LinkedTest;
   /** The status its hypothesis's result points to, offered as one click. */
   offered: "validated" | "invalidated" | null;
   example: boolean;
-  /** The first in the ranking: test this one first. */
+  /** The first in the ranking, in Test first: test this one first. */
   first: boolean;
   onWords: (a: Assumption, values: AssumptionValues) => void;
   onRate: (
@@ -130,7 +135,7 @@ export function AssumptionCard({
           <div className="flex flex-wrap items-center gap-1.5">
             {rank ? (
               <span className="rounded-full border border-border bg-surface px-2 py-0.5 font-data text-xs text-sub">
-                #{rank.rank} · score {rank.score}
+                #{rank.rank} · {rank.box} · score {rank.score}
               </span>
             ) : result ? (
               <span className="rounded-full border border-success/40 bg-success/10 px-2 py-0.5 text-xs text-success">

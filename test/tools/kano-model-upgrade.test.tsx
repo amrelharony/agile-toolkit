@@ -417,7 +417,7 @@ describe("Kano: first run, results and export", () => {
     expect(screen.getByText(/Example data\./)).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Cover “Single sign-on with Okta” and “Export the board to CSV” first (Must-be); “Dark mode” delights (Better 0.75); “Sound effects when a task is done” got contradictory answers: check the question; 1 category comes from one person's answers: survey customers to confirm it."
+        "Cover “Single sign-on with Okta” first (Must-be); “Export the board to CSV” looks like Must-be so far; “Dark mode” delights (Better 0.81); “Sound effects when a task is done” got contradictory answers: check the question; 1 category comes from one person's answers: survey customers to confirm it."
       )
     ).toBeInTheDocument();
     act(() => state().upsertPrioritization(feature("mine", "Mine")));
