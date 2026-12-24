@@ -188,8 +188,8 @@ export function toRoomSnapshot(board: BoardState, meta: SnapshotMeta): RoomSnaps
 
 /**
  * What a snapshot depends on, as a string: a change means "send one". The
- * timer counts only by its running flag while it runs, so the 1 s tick never
- * triggers a broadcast; starting, pausing, resetting or a preset does, and
+ * timer counts only by its end while it runs, so the seconds going by never
+ * trigger a broadcast; a new end, starting, pausing, resetting or a preset does, and
  * so does switching "Hide cards while writing" or "Votes each".
  */
 export function roomSignature(board: BoardState, hideWhileWriting = false): string {
@@ -201,7 +201,7 @@ export function roomSignature(board: BoardState, hideWhileWriting = false): stri
     hideWhileWriting,
     retroVotes(board),
     board.timerRunning,
-    board.timerRunning ? -1 : board.timerSeconds,
+    board.timerRunning ? (board.timerEndsAt ?? -1) : board.timerSeconds,
     board.cards.map((c) => [
       c.id,
       c.columnKey,
