@@ -316,10 +316,33 @@ export function PickerClient() {
   };
 
   const deleteList = (list: PickerList) => {
-    removeWithUndo<PickerList>({
+    const before = readPicker();
+    const index = before.lists.findIndex((l) => l.id === list.id);
+    const saved = before.lists[index];
+    if (!saved) return;
+    undoable({
       label: `Deleted “${list.name}”`,
-      update: (fn) => updatePicker((s) => ({ ...s, lists: fn(s.lists) })),
-      match: (l) => l.id === list.id,
+      // The clean-up drops its round, and gives the wheel and the roles to the team.
+      apply: () => updatePicker((s) => ({ ...s, lists: s.lists.filter((l) => l.id !== list.id) })),
+      // Undo puts all of it back in one write, unless another list was picked
+      // since. A round the team started meanwhile is parked, not lost.
+      revert: () =>
+        updatePicker((s) => {
+          if (s.lists.some((l) => l.id === list.id)) return s;
+          const lists = s.lists.slice();
+          lists.splice(Math.min(index, lists.length), 0, saved);
+          const back = (was: string, now: string) =>
+            was === list.id && now === TEAM_SOURCE ? was : now;
+          return withProgress(
+            {
+              ...s,
+              lists,
+              source: back(before.source, s.source),
+              roleSource: back(before.roleSource, s.roleSource),
+            },
+            progressFor(before, list.id)
+          );
+        }),
     });
     log(PICKER_ACTIONS.LIST_REMOVED, { size: list.entries.length });
   };
