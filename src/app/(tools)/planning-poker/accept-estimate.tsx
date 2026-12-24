@@ -88,7 +88,7 @@ export function AcceptEstimate({
           type="button"
           size="sm"
           onClick={accept}
-          className="gap-1.5 pointer-coarse:min-h-11"
+          className="h-auto max-w-full gap-1.5 whitespace-normal py-1.5 [overflow-wrap:anywhere] pointer-coarse:min-h-11 md-fine:h-auto"
         >
           <Check aria-hidden="true" />
           {pick === null ? "Accept" : `Accept ${pick}`}
