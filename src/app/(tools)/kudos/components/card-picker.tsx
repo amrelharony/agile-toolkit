@@ -89,30 +89,34 @@ export function CardPicker({ design, remindsOf, onDesignChange, onRemindsOfChang
       <p id={captionId} className="text-sm font-medium leading-none text-sub">
         Card
       </p>
-      <div
-        role="group"
-        aria-labelledby={captionId}
-        className="grid grid-cols-3 gap-2 sm:grid-cols-5"
-      >
-        {THEMES.map((t) => {
-          const on = t.habit === current.habit;
-          return (
-            <button
-              key={t.habit}
-              type="button"
-              aria-pressed={on}
-              onClick={() => pickTheme(t)}
-              className={`${CHOICE} justify-center text-xs font-medium ${on ? CHOICE_ON : CHOICE_OFF}`}
-            >
-              <span
-                aria-hidden="true"
-                className="h-3 w-3 shrink-0 rounded-full border border-border"
-                style={{ background: t.colour }}
-              />
-              <span>{t.habit}</span>
-            </button>
-          );
-        })}
+      {/* Five across where the form is wide enough for their names, not the
+          screen: beside the wall in a 1024 px window they ran into each other. */}
+      <div className="@container">
+        <div
+          role="group"
+          aria-labelledby={captionId}
+          className="grid grid-cols-3 gap-2 @lg:grid-cols-5"
+        >
+          {THEMES.map((t) => {
+            const on = t.habit === current.habit;
+            return (
+              <button
+                key={t.habit}
+                type="button"
+                aria-pressed={on}
+                onClick={() => pickTheme(t)}
+                className={`${CHOICE} justify-center text-xs font-medium ${on ? CHOICE_ON : CHOICE_OFF}`}
+              >
+                <span
+                  aria-hidden="true"
+                  className="h-3 w-3 shrink-0 rounded-full border border-border"
+                  style={{ background: t.colour }}
+                />
+                <span>{t.habit}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <div

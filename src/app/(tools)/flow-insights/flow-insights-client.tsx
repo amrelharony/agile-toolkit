@@ -486,43 +486,47 @@ function FlowInsightsBody({ onPreviewChange }: NextStepPreviewProps = {}) {
         </div>
       </div>
 
-      <dl className="grid grid-cols-2 gap-3 md:grid-cols-5" aria-label="At a glance">
-        <Tile
-          term={`Finished per ${board === "sprint" ? "sprint" : "week"}`}
-          value={perPeriod === null ? "—" : String(Math.round(perPeriod * 10) / 10)}
-          note={perNote}
-        />
-        <Tile
-          term="Cycle time P85"
-          value={x.cycleP85 === null ? "—" : `${x.cycleP85} ${x.cycleP85 === 1 ? "day" : "days"}`}
-          note={
-            x.cycleP85 === null
-              ? `Shows from ${MIN_SAMPLE.distribution} finished`
-              : `${overWindow}, this board only`
-          }
-          href="/cycle-time"
-          linkLabel="Cycle Time"
-        />
-        <Tile
-          term="Repeat work"
-          value={x.totals.failurePct === null ? "—" : `${x.totals.failurePct}%`}
-          note={`${x.totals.failure} of ${x.totals.finished} finished`}
-        />
-        <Tile
-          term="Team stability"
-          value={!latestStability || latestStability.pct === null ? "—" : `${latestStability.pct}%`}
-          note={latestStability ? latestStability.name : "Needs two finished sprints"}
-          href="/capacity-planner"
-          linkLabel="Capacity Planner"
-        />
-        <Tile
-          term="Blocked share of cycle time"
-          value={x.blocked.pct === null ? "—" : `${x.blocked.pct}%`}
-          note={`Counts from ${dateLabel(BLOCK_TRACKING_SINCE)}`}
-          href="/impediments"
-          linkLabel="Impediments"
-        />
-      </dl>
+      <div className="@container">
+        <dl className="grid grid-cols-2 gap-3 @[40rem]:grid-cols-5" aria-label="At a glance">
+          <Tile
+            term={`Finished per ${board === "sprint" ? "sprint" : "week"}`}
+            value={perPeriod === null ? "—" : String(Math.round(perPeriod * 10) / 10)}
+            note={perNote}
+          />
+          <Tile
+            term="Cycle time P85"
+            value={x.cycleP85 === null ? "—" : `${x.cycleP85} ${x.cycleP85 === 1 ? "day" : "days"}`}
+            note={
+              x.cycleP85 === null
+                ? `Shows from ${MIN_SAMPLE.distribution} finished`
+                : `${overWindow}, this board only`
+            }
+            href="/cycle-time"
+            linkLabel="Cycle Time"
+          />
+          <Tile
+            term="Repeat work"
+            value={x.totals.failurePct === null ? "—" : `${x.totals.failurePct}%`}
+            note={`${x.totals.failure} of ${x.totals.finished} finished`}
+          />
+          <Tile
+            term="Team stability"
+            value={
+              !latestStability || latestStability.pct === null ? "—" : `${latestStability.pct}%`
+            }
+            note={latestStability ? latestStability.name : "Needs two finished sprints"}
+            href="/capacity-planner"
+            linkLabel="Capacity Planner"
+          />
+          <Tile
+            term="Blocked share of cycle time"
+            value={x.blocked.pct === null ? "—" : `${x.blocked.pct}%`}
+            note={`Counts from ${dateLabel(BLOCK_TRACKING_SINCE)}`}
+            href="/impediments"
+            linkLabel="Impediments"
+          />
+        </dl>
+      </div>
 
       <MixSection x={x} onSaveTarget={saveTarget} />
       <FailureSection x={x} />

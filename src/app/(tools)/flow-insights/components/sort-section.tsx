@@ -206,7 +206,7 @@ export function SortSection({
           )}
           <ul
             ref={listRef}
-            className="divide-y divide-border rounded-lg border border-border"
+            className="divide-y divide-border rounded-lg border border-border @container"
             aria-label="Items to sort"
           >
             {shown.map((it) => (
@@ -246,7 +246,7 @@ function SortRow({
     ? `Guess: ${WORK_TYPE_LABEL[item.type]}, ${TYPE_BY_LABEL[item.typeBy ?? "keywords"]}`
     : "Not sorted: no guess";
   return (
-    <li className="grid gap-2 px-3 py-2 sm:grid-cols-[minmax(0,1fr)_16rem_auto] sm:items-end">
+    <li className="grid gap-2 px-3 py-2 @[34rem]:grid-cols-[minmax(0,1fr)_16rem_auto] @[34rem]:items-end">
       <div className="min-w-0">
         <p className="break-words text-sm text-text">{item.title || "Untitled"}</p>
         <p className="text-xs text-sub">

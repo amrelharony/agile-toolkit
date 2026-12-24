@@ -283,31 +283,33 @@ export function EntryForm({
           className="flex-wrap"
         />
       )}
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_11rem]">
-        <PersonPicker
-          label="Team member"
-          value={draft.member}
-          onChange={onMemberChange}
-          error={errors.member}
-          placeholder="Pick or type a name"
-          required
-          offerAddToRoster={offerAddToRoster}
-        />
-        <Field
-          label="Day"
-          error={errors.date}
-          hint={draft.date && draft.date < today ? "Backdated." : undefined}
-        >
-          {(props) => (
-            <Input
-              {...props}
-              type="date"
-              max={today}
-              value={draft.date}
-              onChange={(e) => onDateChange(e.target.value)}
-            />
-          )}
-        </Field>
+      <div className="@container">
+        <div className="grid gap-3 @sm:grid-cols-[minmax(0,1fr)_11rem]">
+          <PersonPicker
+            label="Team member"
+            value={draft.member}
+            onChange={onMemberChange}
+            error={errors.member}
+            placeholder="Pick or type a name"
+            required
+            offerAddToRoster={offerAddToRoster}
+          />
+          <Field
+            label="Day"
+            error={errors.date}
+            hint={draft.date && draft.date < today ? "Backdated." : undefined}
+          >
+            {(props) => (
+              <Input
+                {...props}
+                type="date"
+                max={today}
+                value={draft.date}
+                onChange={(e) => onDateChange(e.target.value)}
+              />
+            )}
+          </Field>
+        </div>
       </div>
       <TextFields
         draft={draft}

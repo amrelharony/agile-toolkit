@@ -507,7 +507,7 @@ export function TestPyramidClient() {
                   const time = doc.runtime?.[l];
                   return (
                     <li key={l} className="flex items-center gap-3">
-                      <span className="w-20 shrink-0 text-xs uppercase tracking-wider text-sub sm:w-24">
+                      <span className="w-24 shrink-0 text-xs uppercase tracking-wider text-sub">
                         {TEST_LAYER_LABEL[l]}
                       </span>
                       <span className="relative h-8 min-w-0 flex-1 overflow-hidden rounded bg-surface">

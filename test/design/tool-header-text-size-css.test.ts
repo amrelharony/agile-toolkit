@@ -107,6 +107,16 @@ describe("the tool header at 200% text", () => {
     );
   });
 
+  it("puts the toolbar under the title when it would leave the title less than 24rem", () => {
+    // A 1024 px window with the sidebar open: the title had 83 px beside the
+    // toolbar, and ran under the star.
+    const row = "(min-width: 64em)";
+    expect(HEADER).toContain("[@media(min-width:64em)]:flex-wrap");
+    expect(declarationsOf("[@media(min-width:64em)]:flex-wrap", row)).toBe("flex-wrap: wrap");
+    expect(TITLE_ROW).toContain("[@media(min-width:64em)]:basis-96");
+    expect(declarationsOf("[@media(min-width:64em)]:basis-96", row)).toBe("flex-basis: 24rem");
+  });
+
   it("moves a squeezed title under its drawing and breaks a word too wide, only while stacked", () => {
     const stacked = "not all and (min-width: 64em)";
     expect(declarationsOf("[@media_not_all_and_(min-width:64em)]:flex-wrap", stacked)).toBe(

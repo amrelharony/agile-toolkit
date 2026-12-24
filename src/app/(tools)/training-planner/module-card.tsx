@@ -330,47 +330,51 @@ export function ModuleCard({
         </fieldset>
       )}
 
-      <ul className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
-        {module.parts.map((part) => (
-          <PartCard
-            key={part.c}
-            part={part}
-            moduleTitle={title}
-            moduleId={module.id}
-            onChange={(patch) => changePart(part.c, patch)}
-            onIdea={(ideaId) => {
-              const idea = ideaById(ideaId);
-              if (!idea) return null;
-              const before = part;
-              const next = withPart(module, part.c, {
-                activity: `${idea.label}${/[.?!:]$/.test(idea.label) ? " " : ". "}${idea.how}`,
-                minutes: idea.minutes,
-                tool: idea.tool,
-                structure: idea.structure,
-              });
-              if (!next.ok) return next.message;
-              const w = saveModule(next.module);
-              if (!w.ok) return w.message;
-              undoable({
-                id: `training-idea-${module.id}-${part.c}`,
-                label: `Used “${short(idea.label)}”`,
-                // Written just above.
-                apply: () => {},
-                revert: () => {
-                  const cur = handle.read()?.modules.find((m) => m.id === module.id);
-                  if (!cur) return;
-                  const put = next.module.parts.find((x) => x.c === part.c) ?? before;
-                  saveModule({
-                    ...cur,
-                    parts: cur.parts.map((x) => (x.c === part.c ? putBackDoc(x, before, put) : x)),
-                  });
-                },
-              });
-              return null;
-            }}
-          />
-        ))}
-      </ul>
+      <div className="@container">
+        <ul className="grid gap-3 @sm:grid-cols-2 @[40rem]:grid-cols-4">
+          {module.parts.map((part) => (
+            <PartCard
+              key={part.c}
+              part={part}
+              moduleTitle={title}
+              moduleId={module.id}
+              onChange={(patch) => changePart(part.c, patch)}
+              onIdea={(ideaId) => {
+                const idea = ideaById(ideaId);
+                if (!idea) return null;
+                const before = part;
+                const next = withPart(module, part.c, {
+                  activity: `${idea.label}${/[.?!:]$/.test(idea.label) ? " " : ". "}${idea.how}`,
+                  minutes: idea.minutes,
+                  tool: idea.tool,
+                  structure: idea.structure,
+                });
+                if (!next.ok) return next.message;
+                const w = saveModule(next.module);
+                if (!w.ok) return w.message;
+                undoable({
+                  id: `training-idea-${module.id}-${part.c}`,
+                  label: `Used “${short(idea.label)}”`,
+                  // Written just above.
+                  apply: () => {},
+                  revert: () => {
+                    const cur = handle.read()?.modules.find((m) => m.id === module.id);
+                    if (!cur) return;
+                    const put = next.module.parts.find((x) => x.c === part.c) ?? before;
+                    saveModule({
+                      ...cur,
+                      parts: cur.parts.map((x) =>
+                        x.c === part.c ? putBackDoc(x, before, put) : x
+                      ),
+                    });
+                  },
+                });
+                return null;
+              }}
+            />
+          ))}
+        </ul>
+      </div>
 
       <p role="status" className={cn("text-sm", problem ? "text-warning" : "sr-only")}>
         {problem}

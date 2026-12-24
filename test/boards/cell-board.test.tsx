@@ -423,7 +423,10 @@ describe("the cell board", () => {
     expect(rest).toEqual([]);
     expect(only.className).toContain("md:grid");
     expect(only.className).not.toContain("md:grid-cols-subgrid");
-    expect(only.style.gridTemplateColumns).toBe("repeat(3, minmax(0, 1fr))");
+    // Three or four columns are never narrower than a card's buttons: with the
+    // sidebar open on a tablet they were 94 px, and the buttons ran into the
+    // next column.
+    expect(only.style.gridTemplateColumns).toBe("repeat(3, minmax(8.75rem, 1fr))");
   });
 
   it("gives a ranked card's shift as radios, with No change in the middle unless the layout names it", () => {

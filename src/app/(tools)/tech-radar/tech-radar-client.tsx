@@ -360,7 +360,7 @@ export function TechRadarClient() {
           icon={Activity}
           label="By ring"
           value={`${blipsByRing.adopt.length}/${blipsByRing.trial.length}/${blipsByRing.assess.length}/${blipsByRing.hold.length}`}
-          hint="adopt/trial/assess/hold"
+          hint="adopt / trial / assess / hold"
         />
         <StatCard
           variant="compact"
