@@ -62,6 +62,7 @@ import {
   healthQuestionnaire,
   normalizeHealthCheck,
   previousSavedCheck,
+  ratedKeys,
   redTopicTitle,
   revertHealthRound,
   saveDraft,
@@ -765,7 +766,19 @@ export function HealthCheckClient() {
                       ? { customDimensions: before.customDimensions }
                       : {}),
                   };
-                  write((d) => putBackDoc(d, before, normalizeHealthCheck(empty)));
+                  write((d) => {
+                    let back = putBackDoc(d, before, normalizeHealthCheck(empty));
+                    if (back === before) return back;
+                    // An unrated dimension is stored as green too, so a green
+                    // given since looks like no change: `rated` tells them apart.
+                    for (const from of [before, d]) {
+                      for (const key of ratedKeys(from)) {
+                        const light = draftLight(from.current, key);
+                        if (light) back = withRating(back, key, light);
+                      }
+                    }
+                    return back;
+                  });
                 }}
               />
             }

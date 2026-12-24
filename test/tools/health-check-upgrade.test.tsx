@@ -654,6 +654,42 @@ describe("the page", () => {
     expect(stored()?.history.map((h) => h.id)).toEqual(["a", "b"]);
   });
 
+  it("keeps a green light given since when Clear history is undone", () => {
+    const [first, second] = D;
+    seed(
+      withRating(
+        withRating(doc({ history: [entry("a", "2026-10-01")] }), first, "red"),
+        second,
+        "red"
+      )
+    );
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Clear history" })
+    );
+    fireEvent.click(lightButton(first, "Green"));
+    undo("Cleared 1 saved health check");
+    expect(draftLight(stored()!.current, first)).toBe("green");
+    expect(draftLight(stored()!.current, second)).toBe("red");
+    expect(stored()?.history).toHaveLength(1);
+  });
+
+  it("brings back the lights of a draft from before `rated` was kept, beside one given since", () => {
+    const old = withRating(doc({ history: [entry("a", "2026-10-01")] }), D[1], "red");
+    delete old.current.rated;
+    seed(old);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Clear history" })
+    );
+    fireEvent.click(lightButton(D[0], "Yellow"));
+    undo("Cleared 1 saved health check");
+    expect(draftLight(stored()!.current, D[0])).toBe("yellow");
+    expect(draftLight(stored()!.current, D[1])).toBe("red");
+  });
+
   it("keeps a check saved since when Clear example is undone", () => {
     seed(doc({ history: [entry("example-hc-1", "2026-10-01")] }));
     renderPage();
