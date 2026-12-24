@@ -323,7 +323,6 @@ export function SprintCockpit({ compact = false, onPreviewChange }: SprintCockpi
         onOpenChange={setCreating}
         onCreated={onCreated}
         defaultName={nextSprintName(sprints)}
-        defaultLengthDays={cadence.sprintLengthDays}
       />
     </>
   );
@@ -400,13 +399,25 @@ function CockpitBody({
               moodEntries,
               moodPulses,
               healthChecks,
+              cadence,
             })
           ),
-    [readOnly, sprint, sprints, allStories, allSeries, goals, moodEntries, moodPulses, healthChecks]
+    [
+      readOnly,
+      sprint,
+      sprints,
+      allStories,
+      allSeries,
+      goals,
+      moodEntries,
+      moodPulses,
+      healthChecks,
+      cadence,
+    ]
   );
   const allTiles = useMemo(
-    () => cockpitTiles(data, sprints, today, { rating }),
-    [data, sprints, today, rating]
+    () => cockpitTiles(data, sprints, today, { rating, cadence }),
+    [data, sprints, today, rating, cadence]
   );
   const tiles = useMemo(
     () => (compact ? allTiles.filter((t) => COMPACT_TILES.includes(t.id)) : allTiles),
@@ -421,8 +432,8 @@ function CockpitBody({
 
   // The report's rating row is the tile's.
   const report = useMemo(
-    () => cockpitMarkdown({ data, series, sprints, today, rating }),
-    [data, series, sprints, today, rating]
+    () => cockpitMarkdown({ data, series, sprints, today, rating, cadence }),
+    [data, series, sprints, today, rating, cadence]
   );
 
   return (
@@ -577,7 +588,6 @@ function CockpitBody({
           mode="close"
           stories={stories}
           sprints={sprints}
-          nextLengthDays={cadence.sprintLengthDays}
           // The dialog stays up for its finished step and closes itself.
           onConfirm={(pointsCompleted, carry) => commands.close(pointsCompleted, carry)}
           onGoalOutcome={commands.answerGoal}

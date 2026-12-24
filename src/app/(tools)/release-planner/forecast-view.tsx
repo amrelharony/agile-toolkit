@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, type Ref } from "react";
+import { useId, useMemo, useState, type Ref } from "react";
 import dynamic from "next/dynamic";
 import { ChartSketch } from "@/components/charts/chart-sketch";
 import { BarChart3, Calendar, Target, TrendingUp } from "lucide-react";
@@ -10,13 +10,13 @@ import { StatCard } from "@/components/shared/stat-card";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
-import { CalloutAlert } from "@/components/shared/callout-alert";
-import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
+import { changeText } from "@/lib/analytics/changepoint";
+import { coverageText, enoughData } from "@/lib/analytics/min-sample";
 import { fmt, plural } from "@/lib/charts/chart-text";
 import { simulationHistogramText } from "./chart-text";
-import { formatDay, ITERATIONS, MAX_SPRINTS } from "@/lib/sprints/release-forecast";
-import { bootstrapCrossCheck, recentShift } from "./advanced";
-import { sampleText } from "./describe";
+import { finishDate, formatDay, ITERATIONS, MAX_SPRINTS } from "@/lib/sprints/release-forecast";
+import { p85Range, paceChange, type P85Range } from "./advanced";
+import { daysOffLine, perSprintText, sampleText } from "./describe";
 import type { ConfidenceRow, ReleasePlan, TargetAnswer } from "./plan";
 import { cappedSprintsNote, releaseVerdict } from "./verdict";
 
@@ -113,6 +113,44 @@ function TargetPanel({ target, id }: { target: TargetAnswer; id: string }) {
   );
 }
 
+/** "Drawn from other 8 sprints like these, it lands between 5 and 7 sprints: Mar 12 to Apr 9, 2027." */
+function rangeText(plan: ReleasePlan, { low, high }: P85Range): string {
+  const on = (n: number) =>
+    formatDay(finishDate(plan.start.date, n, plan.lengthDays, plan.calendar));
+  const made = `The forecast made again from 200 other histories of ${plan.sample.points.length} sprints, drawn from these,`;
+  if (low === null) return `${made} mostly doesn't finish.`;
+  if (high === null) {
+    return `${made} puts the 85% answer at ${plural(low, "sprint")} (${on(low)}) or later, and in more than 1 in 10 doesn't finish.`;
+  }
+  return low === high
+    ? `${made} gives the same 85% answer 8 times in 10: ${plural(low, "sprint")}.`
+    : `${made} puts the 85% answer between ${low} and ${plural(high, "sprint")} 8 times in 10: ${on(low)} to ${on(high)}.`;
+}
+
+/**
+ * Whether the pace changed among the sprints replayed, or null with too few
+ * to tell. From completed sprints it is the change the Velocity card found in
+ * all of them: looked for again in the last ten alone, a fall the card warned
+ * of was "no clear lasting change" here for one team in four.
+ */
+function paceText({ sample, velocitySource }: ReleasePlan): string | null {
+  const n = sample.points.length;
+  const none = `No clear lasting change over these ${n} sprints. On a history this short, only a large one would show.`;
+  if (velocitySource === "sprints") {
+    if (!enoughData(sample.onFile ?? n, "changePoint")) return null;
+    const change = sample.change;
+    if (!change) return none;
+    const pace = `At ${sample.changedAt ?? "one of them"} the pace ${changeText(change)} points a sprint`;
+    return change.since === n
+      ? `${pace}. The forecast replays only the sprints since.`
+      : `${pace}, so the forecast mixes the old pace with the new one. The Velocity card has which sprints it replays.`;
+  }
+  const change = paceChange(sample.points);
+  if (change === undefined) return null;
+  if (change === null) return none;
+  return `At ${sample.labels[change.index] ?? `sprint ${change.index + 1}`} the pace ${changeText(change)} points a sprint, so the forecast mixes the old pace with the new one. If the new one is here to stay, type only the sprints since.`;
+}
+
 /** The forecast: verdict, headline dates, the target-date answers, chart, table and extras. */
 export function ForecastView({
   plan,
@@ -141,14 +179,21 @@ export function ForecastView({
         : null,
     [f, targetSprints]
   );
-  const crossCheck = useMemo(
+  // 200 more forecasts: only for someone who opened the section.
+  const [advanced, setAdvanced] = useState(false);
+  const range = useMemo(
     () =>
-      showForecast && plan.effective
-        ? bootstrapCrossCheck(plan.effective, plan.sample.points)
+      advanced && showForecast && plan.effective
+        ? p85Range(plan.effective, plan.sample.points, {
+            shares: plan.shares,
+            weights: plan.sample.weights,
+          })
         : null,
-    [showForecast, plan.effective, plan.sample.points]
+    [advanced, showForecast, plan.effective, plan.sample, plan.shares]
   );
-  const shift = useMemo(() => recentShift(plan.sample.points), [plan.sample.points]);
+  const pace = useMemo(() => paceText(plan), [plan]);
+  const daysOff = daysOffLine(plan.daysOff);
+  const coverage = coverageText(plan.sample.points.length, ["sprint", "sprints"]);
   const p50 = plan.rows.find((r) => r.pct === 50);
   const p85 = plan.rows.find((r) => r.pct === 85);
   // "Close 2 more sprints": a completed sprint can't be closed again.
@@ -177,7 +222,10 @@ export function ForecastView({
         {/* Without a forecast (no scope, or out of reach) the date's answers
             still stand: what the team can deliver by then. */}
         {plan.target && !showForecast && (
-          <TargetPanel target={plan.target} id={`${titleId}-target`} />
+          <>
+            <TargetPanel target={plan.target} id={`${titleId}-target`} />
+            {daysOff && <p className="text-xs text-sub">{daysOff}</p>}
+          </>
         )}
 
         {showForecast && f && (
@@ -216,7 +264,7 @@ export function ForecastView({
                 value={plan.headline.average === null ? "—" : `${fmt(plan.headline.average)} pts`}
                 hint={
                   plan.headline.count > 0
-                    ? `per sprint, last ${plural(plan.headline.count, "sprint")}`
+                    ? `per ${perSprintText(plan.sample)}, last ${plural(plan.headline.count, "sprint")}`
                     : undefined
                 }
               />
@@ -253,59 +301,34 @@ export function ForecastView({
               {ITERATIONS.toLocaleString("en-US")} simulated runs, each replaying random sprints
               from {sampleText(plan)}. A sprint that delivered 0 counts like any other.
             </p>
+            {daysOff && <p className="text-xs text-sub">{daysOff}</p>}
+            {coverage && <p className="text-xs text-sub">{coverage}</p>}
           </>
         )}
 
-        <AdvancedAnalysis>
+        <AdvancedAnalysis onOpenChange={setAdvanced}>
           <div className="space-y-2 text-sm">
-            <h3 className="font-medium text-text">Bootstrap cross-check</h3>
-            {crossCheck ? (
-              <p className="text-sub">
-                Resampling the velocities puts the 85% forecast at{" "}
-                <span className="font-data text-text">{plural(crossCheck.point, "sprint")}</span>{" "}
-                {crossCheck.pessimistic === null
-                  ? `(at least ${crossCheck.optimistic}; a 0-point sprint in the sample leaves no upper bound)`
-                  : `(between ${crossCheck.optimistic} and ${crossCheck.pessimistic})`}
-                {f?.p85 && crossCheck.point !== f.p85
-                  ? `; the simulation says ${plural(f.p85, "sprint")}.`
-                  : ", in line with the simulation."}
-              </p>
-            ) : plan.sample.points.length < MIN_SAMPLE.distribution ? (
-              <NotEnoughData
-                have={plan.sample.points.length}
-                need="distribution"
-                unit={unit}
-                action={plan.velocitySource === "sprints" ? "Close" : "Type"}
-                what="the cross-check"
-              />
-            ) : (
-              <p className="text-sub">
-                {showForecast
-                  ? "The slowest sprints delivered 0 points, so the cross-check has no pace to divide by."
+            <h3 className="font-medium text-text">How far the 85% date could move</h3>
+            <p className="text-sub">
+              {range
+                ? rangeText(plan, range)
+                : showForecast
+                  ? "Working it out."
                   : "Runs once there's a forecast."}
-              </p>
-            )}
+            </p>
           </div>
           <div className="space-y-2 text-sm">
-            <h3 className="font-medium text-text">Change in pace (CUSUM)</h3>
-            {shift === null ? (
+            <h3 className="font-medium text-text">Change in pace</h3>
+            {pace === null ? (
               <NotEnoughData
-                have={plan.sample.points.length}
+                have={plan.sample.onFile ?? plan.sample.points.length}
                 need="changePoint"
                 unit={unit}
                 action={plan.velocitySource === "sprints" ? "Close" : "Type"}
-                what="whether the pace has shifted"
+                what="whether the pace has changed"
               />
-            ) : shift ? (
-              <CalloutAlert tone="warning">
-                <div className="text-sub">
-                  The velocity shifted within the last three sprints, so the sample mixes an old
-                  pace with a new one. Re-forecast once the new pace settles, or type only the
-                  sprints since the change.
-                </div>
-              </CalloutAlert>
             ) : (
-              <p className="text-sub">No shift in pace in the last three sprints.</p>
+              <p className="text-sub">{pace}</p>
             )}
           </div>
         </AdvancedAnalysis>

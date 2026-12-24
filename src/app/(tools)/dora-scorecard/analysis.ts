@@ -1,7 +1,7 @@
 /**
  * The DORA Scorecard's advanced statistics, as sentences: a trend test per
  * metric, and control limits and change points on deploy frequency. The old
- * page ran control limits and CUSUM from 4 quarters and the trend test from
+ * page ran control limits and change points from 4 quarters and the trend test from
  * 5, out in the open; a year of quarters is noise to those methods, so they
  * now wait for MIN_SAMPLE (trend: 6, change point: 8 quarters) and sit in
  * the collapsed "Advanced analysis". Pure.
@@ -10,7 +10,8 @@
 import { MIN_SAMPLE, enoughData } from "@/lib/analytics/min-sample";
 import { mannKendall } from "@/lib/analytics/trend-test";
 import { xmrLimits } from "@/lib/analytics/control-chart";
-import { cusum } from "@/lib/analytics/changepoint";
+import { changePoints, changeText } from "@/lib/analytics/changepoint";
+import { plural } from "@/lib/charts/chart-text";
 import {
   DORA_BANDS,
   DORA_METRICS,
@@ -79,15 +80,15 @@ export function analyseDora(rows: readonly DoraTrendRow[]): DoraAnalysis {
       ? "no quarter falls outside them."
       : `${outside.map((r) => r.quarter).join(", ")} ${outside.length === 1 ? "falls" : "fall"} outside them.`
   }`;
-  const points = cusum(deploys);
+  const points = changePoints(deploys);
   const shifts =
     points.length === 0
-      ? "CUSUM finds no lasting shift in deploy frequency."
-      : `CUSUM finds ${points
+      ? `No clear lasting change in deploy frequency (change-point test over ${plural(measured.length, "quarter")}).`
+      : `${points
           .map(
             (c) =>
-              `a ${c.direction === "up" ? "lift" : "drop"} at ${measured[c.index]?.quarter ?? "?"}`
+              `Deploy frequency ${changeText(c, show)} from ${measured[c.index]?.quarter ?? "?"}`
           )
-          .join(", ")} in deploy frequency.`;
+          .join("; ")} (change-point test).`;
   return { ...base, control, shifts };
 }

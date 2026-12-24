@@ -289,7 +289,7 @@ export function VelocityChart({ data, width, height }: VelocityChartProps) {
 
 interface ForecastChartProps {
   data: VelocityChartRow[];
-  /** CUSUM regime-shift markers, keyed for React. */
+  /** Markers for lasting changes, keyed for React. */
   markers: { key: string; annotation: CausalAnnotationData }[];
 }
 
@@ -359,7 +359,7 @@ function ForecastPlot({
         dot={false}
         connectNulls
       />
-      {/* CUSUM regime-shift markers anchored to the sprint's name. */}
+      {/* Lasting changes, anchored to the sprint's name. */}
       {markers.map((m) => (
         <CausalLine key={m.key} annotation={m.annotation} />
       ))}

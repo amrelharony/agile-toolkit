@@ -217,10 +217,11 @@ export function TeamCharter() {
         </ul>
       </SectionCard>
 
-      <SectionCard title="Ceremony times" icon={CalendarClock}>
+      <SectionCard title="Ceremony times and holidays" icon={CalendarClock}>
         <p className="mb-4 text-sm text-sub">
-          When the Daily Scrum, Planning, Review, Retro and Refinement happen. The Sprint Cockpit
-          uses them for &ldquo;next ceremony&rdquo;.
+          When the Daily Scrum, Planning, Review, Retro and Refinement happen: the Sprint Cockpit
+          uses them for &ldquo;next ceremony&rdquo;. The sprint length, working days and holidays
+          count in every ideal line, capacity plan and forecast.
         </p>
         <CadenceForm cadence={cadence} onChange={updateCadence} />
         <div className="mt-4 border-t border-border pt-4">

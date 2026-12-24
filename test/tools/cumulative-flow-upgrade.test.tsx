@@ -13,6 +13,7 @@ import {
   type StoryStatusChange,
 } from "@/lib/stores/workspace-types";
 import { registry } from "@/lib/actions/registry";
+import { createRng } from "@/lib/utils/random";
 import { addDays } from "@/lib/flow";
 import { todayIso } from "@/lib/sprints/series";
 import { resetSelectedSprint } from "@/lib/sprints/use-selected-sprint";
@@ -72,7 +73,8 @@ import {
 import { cfdVerdict } from "@/app/(tools)/cumulative-flow/verdict";
 import { cfdToMarkdown } from "@/app/(tools)/cumulative-flow/markdown";
 import { buildExample } from "@/app/(tools)/cumulative-flow/example";
-import { analyseWip } from "@/app/(tools)/cumulative-flow/analysis";
+import { analyseWip, countsToCome } from "@/app/(tools)/cumulative-flow/analysis";
+import { readingGap } from "@/lib/flow/weekly-readings";
 import { emptySnapshot, validateSnapshot } from "@/app/(tools)/cumulative-flow/form";
 import { stageColors } from "@/app/(tools)/cumulative-flow/stage-colors";
 
@@ -453,6 +455,141 @@ describe("throughput and Little's Law", () => {
     // Thirty daily counts are five weeks of evidence: too few for a trend.
     expect(a.trend).toBeNull();
     expect(a.signals).toEqual([]);
+  });
+});
+
+describe("counts that don't hold the same items twice", () => {
+  it("leaves about twice the time an item stays between two of them, in whole weeks", () => {
+    expect([null, 0, 1, 5, 6, 8.4, 14, 17].map(readingGap)).toEqual([7, 7, 7, 7, 14, 14, 28, 35]);
+    const weekly = Array.from({ length: 16 }, (_, i) => ({ date: day(7 * (15 - i)), value: i }));
+    const a = analyseWip(weekly, 8.4);
+    expect(a.weeksApart).toBe(2);
+    expect(a.readings.map((r) => r.value)).toEqual([1, 3, 5, 7, 9, 11, 13, 15]);
+    expect(analyseWip(weekly).readings).toHaveLength(16);
+  });
+
+  it("rarely says an even board changed when items stay eight days", () => {
+    const rng = createRng("even-boards");
+    const poisson = () => {
+      let k = 0;
+      for (let p = rng(); p > Math.exp(-1); p *= rng()) k++;
+      return k;
+    };
+    /** Half a year of days: about one item starts a day and stays 8 days, give or take. */
+    const board = () => {
+      const wip = Array<number>(240).fill(0);
+      for (let d = 0; d < wip.length; d++)
+        for (let k = poisson(); k > 0; k--) {
+          const stay = Math.max(1, Math.round(16 * rng()));
+          for (let e = d; e < Math.min(wip.length, d + stay); e++) wip[e]++;
+        }
+      return wip.slice(58).map((value, i) => ({ date: day(181 - i), value }));
+    };
+    const boards = Array.from({ length: 120 }, board);
+    const changed = (stays?: number) =>
+      boards.filter((b) => analyseWip(b, stays).shifts.length > 0).length / boards.length;
+    expect(changed()).toBeGreaterThan(0.15);
+    expect(changed(8.4)).toBeLessThan(0.1);
+  });
+});
+
+describe("the counts a statistic still misses", () => {
+  const what = "the limits";
+  const need = "changePoint" as const;
+  const typed = { source: "typed" as const, need, what, have: 3, weeksApart: 1, days: 0 };
+  const flow = { ...typed, source: "flow" as const };
+
+  it("are logged by hand on a typed board", () => {
+    expect(countsToCome(typed)).toEqual({ have: 3, action: "Log" });
+  });
+
+  it("never come in a sprint too short for them", () => {
+    const sprint = { ...typed, source: "sprint" as const, have: 2 };
+    // Two weeks hold two weekly counts: "Wait 6 more" was for a sprint long over.
+    expect(countsToCome({ ...sprint, days: 14 })).toEqual({
+      have: 2,
+      instead: "This sprint is too short to see the limits: that takes 8 weekly counts.",
+    });
+    // 50 days are the first to hold eight.
+    expect(countsToCome({ ...sprint, days: 49 }).instead).toBeDefined();
+    expect(countsToCome({ ...sprint, days: 50 })).toEqual({ have: 2, action: "Wait for" });
+  });
+
+  it("are behind a longer range when the board is old enough", () => {
+    expect(countsToCome({ ...flow, have: 5, days: 60 })).toEqual({
+      have: 5,
+      instead: "Pick 90 days above to see the limits: that takes 8 weekly counts.",
+    });
+    // Two weeks apart they span 99 days, past the longest range there was.
+    const apart = { ...flow, have: 7, weeksApart: 2 };
+    expect(countsToCome({ ...apart, days: 200 }).instead).toBe(
+      "Pick 180 days above to see the limits: that takes 8 counts 2 weeks apart."
+    );
+    expect(countsToCome({ ...apart, weeksApart: 4, days: 400 }).instead).toBe(
+      "Pick 1 year above to see the limits: that takes 8 counts 4 weeks apart."
+    );
+    expect(countsToCome({ ...apart, weeksApart: 8, days: 600 }).instead).toBe(
+      "Items stay too long here to see the limits: that takes 8 counts 8 weeks apart, more than a year."
+    );
+    // The trend takes six.
+    expect(countsToCome({ ...apart, need: "trend", days: 200 }).instead).toMatch(
+      /^Pick 90 days above .* 6 counts 2 weeks apart\.$/
+    );
+  });
+
+  it("come with time on a younger board, counted over all its days", () => {
+    // 80 days hold six counts two weeks apart, whatever range is on screen.
+    expect(countsToCome({ ...flow, have: 3, weeksApart: 2, days: 80 })).toEqual({
+      have: 6,
+      action: "Wait for",
+    });
+    expect(countsToCome({ ...flow, have: 0, days: 0 })).toEqual({ have: 0, action: "Wait for" });
+  });
+
+  it("show on the page once the range it names is picked", () => {
+    // A card a day for 200 days, each a week in progress.
+    const cards = Array.from({ length: 200 }, (_, i): KanbanCard => {
+      const ago = 200 - i;
+      const over = ago > 7;
+      return {
+        id: `k${i}`,
+        title: `k${i}`,
+        column: over ? "done" : "in_progress",
+        class: "standard",
+        createdAt: at(ago),
+        startedAt: at(ago),
+        ...(over ? { completedAt: at(ago - 7) } : {}),
+      };
+    });
+    useWorkspaceStore.setState({
+      kanbanBoards: [
+        {
+          id: KANBAN_BOARD_ID,
+          cards,
+          wipLimits: { backlog: 0, ready: 5, in_progress: 12, review: 2, done: 0 },
+        },
+      ],
+    });
+    renderPage();
+    const advanced = within(
+      screen.getByText(/Advanced analysis: WIP control chart and trend/).closest("details")!
+    );
+    expect(
+      within(screen.getByRole("group", { name: "Last" }))
+        .getAllByRole("button")
+        .map((b) => b.textContent)
+    ).toEqual(["14 days", "30 days", "90 days", "180 days", "1 year"]);
+    fireEvent.click(screen.getByRole("button", { name: "90 days" }));
+    // It said "Wait 1 more", day after day.
+    expect(
+      advanced.getByText(
+        "Pick 180 days above to see WIP control limits and lasting changes: that takes 8 counts 2 weeks apart."
+      )
+    ).toBeInTheDocument();
+    expect(advanced.getByText(/^No clear trend in WIP/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "180 days" }));
+    expect(advanced.queryByText(/to see WIP control limits/)).toBeNull();
+    expect(advanced.getByText(/these read one count every 2 weeks/)).toBeInTheDocument();
   });
 });
 
@@ -866,12 +1003,16 @@ describe("Cumulative Flow page", () => {
       .getByText(/Advanced analysis: WIP control chart and trend/)
       .closest("details")!;
     expect(advanced).not.toHaveAttribute("open");
-    // 6 days of the sprint are one weekly count: the trend runs from 6 of them, the chart from 8.
+    // Two weeks hold two weekly counts; the trend takes 6 of them, the chart 8.
     expect(
-      within(advanced).getByText(/7 more weekly counts to see WIP control limits/)
+      within(advanced).getByText(
+        "This sprint is too short to see WIP control limits and lasting changes: that takes 8 weekly counts."
+      )
     ).toBeInTheDocument();
     expect(
-      within(advanced).getByText(/5 more weekly counts to see whether WIP is trending/)
+      within(advanced).getByText(
+        "This sprint is too short to see whether WIP is trending: that takes 6 weekly counts."
+      )
     ).toBeInTheDocument();
   });
 

@@ -220,6 +220,19 @@ export interface Velocity {
   points: number[];
   /** Their ids, oldest first. */
   sprintIds: string[];
+  /** With no average: how many sprints were closed with no points planned or done, if any. */
+  unpointed?: number;
+}
+
+/**
+ * Why there is no velocity, for wherever one would stand: a team that doesn't
+ * estimate has finished sprints, only none with points.
+ */
+export function noVelocityReason({ unpointed = 0 }: Pick<Velocity, "unpointed">): string {
+  if (unpointed === 0) return "No finished sprints yet";
+  return `${
+    unpointed === 1 ? "The finished sprint was" : `The ${unpointed} finished sprints were`
+  } closed with no points planned or done`;
 }
 
 function sortDay(s: Sprint, by: "endDate" | "startDate"): number {
@@ -243,12 +256,32 @@ export function sprintsByEndDate<T extends Sprint>(
     .map(({ s }) => s);
 }
 
-/** A finished sprint with a completed number: one velocity counts. */
-function isFinished(s: Sprint): boolean {
+/**
+ * A finished sprint: closed, with a completed number, 0 included. What the
+ * team carried over or changed mid-sprint is read from every one of them,
+ * also from those of a team that doesn't estimate and closes each at 0 of 0.
+ */
+export function isClosedSprint(s: Pick<Sprint, "status" | "pointsCompleted">): boolean {
   return (
     s.status === "completed" &&
     typeof s.pointsCompleted === "number" &&
     Number.isFinite(s.pointsCompleted)
+  );
+}
+
+/**
+ * A finished sprint velocity counts: one with a completed number. One closed
+ * with nothing planned and nothing done (a shutdown week, a placeholder, a
+ * team that doesn't estimate) says nothing about pace, so it isn't a 0:
+ * counted, a single one pulled a steady 30 down to 20, and a team without
+ * estimates was told to expect 0 points. 20 planned and 0 done is a real 0.
+ */
+export function countsForVelocity(
+  s: Pick<Sprint, "status" | "pointsPlanned" | "pointsCompleted">
+): boolean {
+  return (
+    isClosedSprint(s) &&
+    (s.pointsCompleted !== 0 || (Number.isFinite(s.pointsPlanned) && s.pointsPlanned > 0))
   );
 }
 
@@ -259,7 +292,23 @@ function isFinished(s: Sprint): boolean {
  * per-person rate, so trends and the health dashboard leave it out.
  */
 export function isPointedSprint(s: Sprint): boolean {
-  return isFinished(s) && Number.isFinite(s.pointsPlanned) && s.pointsPlanned > 0;
+  return countsForVelocity(s) && Number.isFinite(s.pointsPlanned) && s.pointsPlanned > 0;
+}
+
+/** Under this share of its commitment, a sprint fell well short of it. */
+export const SHORT_OF_PLAN = 0.85;
+
+/**
+ * The last three pointed sprints, when each of them finished under 85% of
+ * its commitment; null otherwise. One rule for the alert that says so and
+ * for the Team Dashboard's Predictability light, which was green beside it.
+ */
+export function threeShortSprints(sprints: readonly Sprint[]): Sprint[] | null {
+  const last3 = sprintsByEndDate(sprints.filter(isPointedSprint)).slice(-3);
+  return last3.length === 3 &&
+    last3.every((s) => (s.pointsCompleted as number) / s.pointsPlanned < SHORT_OF_PLAN)
+    ? last3
+    : null;
 }
 
 function windowOf(requested: number | undefined, fallback: number): number {
@@ -277,14 +326,16 @@ function windowOf(requested: number | undefined, fallback: number): number {
 export function velocity(sprints: readonly Sprint[], options: VelocityOptions = {}): Velocity {
   const { window: requested = DEFAULT_VELOCITY_WINDOW, by = "endDate" } = options;
   const window = windowOf(requested, DEFAULT_VELOCITY_WINDOW);
-  const finished = sprintsByEndDate(sprints.filter(isFinished), by);
+  const finished = sprintsByEndDate(sprints.filter(countsForVelocity), by);
   const used = window === Number.POSITIVE_INFINITY ? finished : finished.slice(-window);
   const points = used.map((s) => s.pointsCompleted as number);
+  const unpointed = finished.length === 0 ? sprints.filter(isClosedSprint).length : 0;
   return {
     average: points.length === 0 ? null : round1(points.reduce((a, b) => a + b, 0) / points.length),
     count: points.length,
     points,
     sprintIds: used.map((s) => s.id),
+    ...(unpointed > 0 ? { unpointed } : {}),
   };
 }
 
@@ -299,7 +350,7 @@ export function rollingVelocity(
   by: "endDate" | "startDate" = "endDate"
 ): { sprintId: string; average: number }[] {
   const w = windowOf(window, DEFAULT_VELOCITY_WINDOW);
-  const finished = sprintsByEndDate(sprints.filter(isFinished), by);
+  const finished = sprintsByEndDate(sprints.filter(countsForVelocity), by);
   return finished.map((s, i) => {
     const used = finished.slice(w === Number.POSITIVE_INFINITY ? 0 : Math.max(0, i - w + 1), i + 1);
     const sum = used.reduce((a, x) => a + (x.pointsCompleted as number), 0);
@@ -318,9 +369,21 @@ export interface SprintSayDo extends SayDo {
   endDate: string;
 }
 
+/**
+ * How far from its commitment a sprint can land while the plan still told
+ * the team what to expect: 70–130% of it. A steady team's velocity varies by
+ * 15–20% from sprint to sprint, and its plan with it, so about half its
+ * sprints land outside 90–110%.
+ */
+export const NEAR_PLAN = 0.3;
+
 export interface Predictability {
   /** % of the window's pointed sprints that met their commitment (90–110%); null with none. */
   pct: number | null;
+  /** % of them that landed within NEAR_PLAN of it (70–130%); null with none. */
+  nearPct: number | null;
+  /** Everything they completed ÷ everything they committed, as a %; null with none. */
+  totalPct: number | null;
   /** Mean say/do % across them; null with none. */
   meanSayDoPct: number | null;
   /** Pointed sprints it looked at. */
@@ -332,7 +395,8 @@ export interface Predictability {
 
 /**
  * How predictable the team is: of the latest `window` pointed sprints
- * (default 6), how many met their commitment, with the graded say/do of
+ * (default 6), how many met their commitment, how many landed near it, and
+ * how much of it all they delivered together, with the graded say/do of
  * each. Unpointed sprints are left out (see `isPointedSprint`). Quote a
  * trend in it only from MIN_SAMPLE.trend sprints.
  */
@@ -345,15 +409,24 @@ export function predictability(
   const used = w === Number.POSITIVE_INFINITY ? pointed : pointed.slice(-w);
   const byGrade: Record<SayDoGrade, number> = { met: 0, close: 0, missed: 0, over: 0 };
   const rows: SprintSayDo[] = [];
+  let near = 0;
+  let committed = 0;
+  let completed = 0;
   for (const s of used) {
     const sd = sayDoRatio(s.pointsPlanned, s.pointsCompleted);
     if (!sd) continue;
     byGrade[sd.grade]++;
+    // 7 of 10 is 70% exactly, which 1 - 0.7 isn't in binary.
+    if (Math.abs(sd.ratio - 1) <= NEAR_PLAN + 1e-9) near++;
+    committed += s.pointsPlanned;
+    completed += sd.ratio * s.pointsPlanned;
     rows.push({ ...sd, sprintId: s.id, name: s.name, endDate: s.endDate });
   }
   const count = rows.length;
   return {
     pct: count === 0 ? null : Math.round((byGrade.met / count) * 100),
+    nearPct: count === 0 ? null : Math.round((near / count) * 100),
+    totalPct: count === 0 ? null : Math.round((completed / committed) * 100),
     meanSayDoPct: count === 0 ? null : Math.round(rows.reduce((a, r) => a + r.pct, 0) / count),
     count,
     byGrade,

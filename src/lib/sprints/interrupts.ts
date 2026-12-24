@@ -271,6 +271,60 @@ function statusSummary({
   return `${usedText}, ${pointsText(left ?? 0)} left.${unsizedNote}`;
 }
 
+/* ── Planning with the buffer ───────────────────────────────────────── */
+
+/**
+ * The points of interrupts each of these finished sprints took beside its
+ * stories, on average: what velocity, which counts stories, leaves out. An
+ * interrupt sent on as a story is left out here, since finishing it already
+ * counts in the velocity. A sprint with none logged counts as 0.
+ */
+export function loggedPerSprint(
+  items: readonly InterruptItem[],
+  sprintIds: readonly string[]
+): number {
+  if (sprintIds.length === 0) return 0;
+  const ids = new Set(sprintIds);
+  const total = items
+    .filter((i) => i.sprintId !== undefined && ids.has(i.sprintId))
+    .filter((i) => !i.sentTo?.some((l) => l.route === "backlog-story"))
+    .reduce((sum, i) => sum + interruptSize(i), 0);
+  return round1(total / sprintIds.length);
+}
+
+export interface StoryRoom {
+  /** The points of stories that fit beside the buffer; never more than the target. */
+  room: number;
+  /** The points kept for interrupts with that many planned. */
+  kept: number;
+  /** What the past sprints took beside their stories (`loggedPerSprint`). */
+  logged: number;
+}
+
+/**
+ * How many points of stories fit a target with the sprint's buffer kept
+ * free. The buffer comes off the target, except for the part past sprints
+ * already did beside their stories (`logged`): a team that finishes 24
+ * points and handles 6 of interrupts every sprint has a velocity of 24
+ * because of those 6, and taking them off again plans 18, then 16, then 13.
+ * Pass `logged` only when the target is read from the velocity. A share is
+ * of the points planned, so the room with it is target ÷ (1 + share). Null
+ * without a buffer or a target.
+ */
+export function storyRoom(
+  target: number | null,
+  sprint: Pick<Sprint, "interruptBuffer">,
+  logged = 0
+): StoryRoom | null {
+  const buffer = cleanBuffer(sprint.interruptBuffer);
+  if (!buffer || target === null || !(target > 0)) return null;
+  const share = (buffer.pct ?? 0) / 100;
+  const fits =
+    buffer.points !== undefined ? target + logged - buffer.points : (target + logged) / (1 + share);
+  const room = round1(Math.max(0, Math.min(target, fits)));
+  return { room, kept: buffer.points ?? round1(room * share), logged };
+}
+
 /* ── History ────────────────────────────────────────────────────────── */
 
 export interface BufferHistoryRow {

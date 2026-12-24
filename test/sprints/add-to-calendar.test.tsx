@@ -183,6 +183,24 @@ describe("AddToCalendar", () => {
     expect(entries(saved[0].ics)).toBe(11);
   });
 
+  it("says why there is none when the team is off all through the sprint", () => {
+    const week = { ...SPRINT, name: "Sprint 4", startDate: "2026-12-28", endDate: "2027-01-01" };
+    const holidays = ["2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01"];
+    const cadence = { ...DEFAULT_CADENCE, holidays };
+    const at = (place: "cockpit" | "team") => (
+      <AddToCalendar sprint={week} cadence={cadence} actions={[]} now={NOW} place={place} />
+    );
+    const { rerender } = render(at("cockpit"));
+    expect(button()).toBeDisabled();
+    expect(button()).toHaveAccessibleDescription(
+      "The team is off all through Sprint 4, so it has no ceremonies to add. Change its dates under Edit details, or the team’s holidays above."
+    );
+    rerender(at("team"));
+    expect(button()).toHaveAccessibleDescription(
+      "The team is off all through Sprint 4, so it has no ceremonies to add. Change the holidays above, or its dates in the Sprint Cockpit."
+    );
+  });
+
   it("is disabled for a sprint without dates, and says how to give it some", () => {
     const undated = { ...SPRINT, name: "Sprint 9", startDate: "", endDate: "" };
     const { rerender } = render(

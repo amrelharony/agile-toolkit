@@ -2,8 +2,20 @@ import { z } from "zod";
 import { registry } from "../registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverListEntities, serverUpsertEntity } from "../server-store";
-import type { BacklogItem, Sprint, Story } from "@/lib/stores/workspace-types";
-import { selectStoriesForCapacity, withLiveBacklogRank } from "@/lib/sprints/plan";
+import {
+  INTERRUPT_ITEM_KIND,
+  type BacklogItem,
+  type InterruptItem,
+  type Sprint,
+  type Story,
+} from "@/lib/stores/workspace-types";
+import { loggedPerSprint, storyRoom } from "@/lib/sprints/interrupts";
+import { velocity } from "@/lib/sprints/metrics";
+import {
+  selectStoriesForCapacity,
+  totalStoryPoints,
+  withLiveBacklogRank,
+} from "@/lib/sprints/plan";
 import { withStoryStatus, withStorySprint } from "@/lib/sprints/story-status";
 
 /**
@@ -13,13 +25,64 @@ import { withStoryStatus, withStorySprint } from "@/lib/sprints/story-status";
  * stories from the backlog whose total points fit and assign them to the
  * sprint. Read-only by default — set `commit: true` to apply.
  *
+ * What fits is what the page's Fill to capacity fits: the capacity less the
+ * stories already in the sprint and its interrupt buffer. It used to pick
+ * the whole capacity again, so a sprint of 30 that held 20 was given 29
+ * more. A finished or cancelled sprint can't be planned, as on the page.
+ * The page knows whether its target is the velocity, which leaves out the
+ * interrupts recent sprints handled beside their stories; an agent says so
+ * with `fromVelocity`, or the buffer comes off twice.
+ *
  * The order is the page's: each story reads its backlog item's decided rank
  * as it is now (withLiveBacklogRank), then the priority score. A committed
  * story is written as stored, with only its status and sprint changed.
  */
 
-/** The entity kind the sync engine stores backlog items under. */
+/** The entity kinds the sync engine stores backlog items and sprints under. */
 const KIND_BACKLOG_ITEM = "workspace:backlogItem";
+const KIND_SPRINT = "workspace:sprint";
+
+interface PlanParams {
+  sprintId: string;
+  capacityPoints: number;
+  fromVelocity?: boolean;
+  commit?: boolean;
+}
+
+interface Board {
+  stories: readonly Story[];
+  sprints: readonly Sprint[];
+  interruptItems?: readonly InterruptItem[];
+}
+
+/** What is left of the capacity beside the sprint's stories and its interrupt buffer. */
+function roomIn(
+  sprint: Sprint,
+  { stories, sprints, interruptItems }: Board,
+  { capacityPoints, fromVelocity }: PlanParams
+) {
+  if (sprint.status === "completed" || sprint.status === "cancelled") {
+    throw new Error(
+      `${sprint.name} is ${sprint.status === "completed" ? "finished" : "cancelled"}: plan the next sprint instead.`
+    );
+  }
+  const plannedPoints = totalStoryPoints(stories.filter((s) => s.sprintId === sprint.id));
+  // What recent sprints handled beside their stories, as the page counts it.
+  const recent = velocity(sprints.filter((s) => s.id !== sprint.id)).sprintIds;
+  const logged = loggedPerSprint(interruptItems ?? [], recent);
+  const beside = storyRoom(capacityPoints, sprint, fromVelocity ? logged : 0);
+  const left = (beside?.room ?? capacityPoints) - plannedPoints;
+  return {
+    plannedPoints,
+    keptForInterrupts: beside?.kept ?? 0,
+    pointsLeft: Math.round(Math.max(0, left) * 10) / 10,
+    ...(beside && logged > 0 && fromVelocity === undefined
+      ? {
+          hint: `Recent sprints handled ${logged} points of interrupts beside their stories. If capacityPoints is the velocity or a forecast from it, those are out of it already: pass fromVelocity=true.`,
+        }
+      : {}),
+  };
+}
 
 /** The pick, ordered by the live decided rank, as the stored stories. */
 function pick(
@@ -58,20 +121,27 @@ registry.register({
     "Propose a sprint plan: select backlog stories that fit within the sprint's capacity, in the Sprint Planning page's order (the decided rank each story's backlog item holds now, then the priority score), refined or not. Returns the proposed selection, plus notRefined {id, title}[]: the selected stories that aren't ready by their last Refinement check, as the page's toast names them (empty when no story has been through Refinement). Pass commit=true to assign them to the sprint.",
   paramsSchema: z.object({
     sprintId: z.string(),
-    capacityPoints: z.number(),
+    capacityPoints: z
+      .number()
+      .describe(
+        "The whole sprint's capacity in points. The points already planned in it and its interrupt buffer come off here: don't take them off first."
+      ),
+    fromVelocity: z
+      .boolean()
+      .optional()
+      .describe(
+        "true when capacityPoints is the team's velocity or a forecast from it (tool.velocity.compute, tool.capacity_planner.list_state): the interrupts recent sprints handled beside their stories are out of it already, so they don't come off again with the buffer."
+      ),
     commit: z.boolean().optional(),
   }),
-  handler: async (params: { sprintId: string; capacityPoints: number; commit?: boolean }) => {
+  handler: async (params: PlanParams) => {
     const state = useWorkspaceStore.getState();
     const sprint = state.sprints.find((s) => s.id === params.sprintId);
     if (!sprint) throw new Error(`Sprint ${params.sprintId} not found.`);
 
-    // The same greedy pick as the Sprint Planning page's "Fill to capacity".
-    const { selected, totalPoints } = pick(
-      state.stories,
-      state.backlogItems,
-      params.capacityPoints
-    );
+    // The same room and greedy pick as the Sprint Planning page's "Fill to capacity".
+    const room = roomIn(sprint, state, params);
+    const { selected, totalPoints } = pick(state.stories, state.backlogItems, room.pointsLeft);
 
     if (params.commit) {
       for (const story of selected) {
@@ -87,6 +157,7 @@ registry.register({
       sprintId: params.sprintId,
       sprintName: sprint.name,
       capacityPoints: params.capacityPoints,
+      ...room,
       selected: selected.map((s) => ({ id: s.id, title: s.title, points: s.points })),
       notRefined: notRefined(state.stories, selected),
       totalPointsSelected: totalPoints,
@@ -95,13 +166,16 @@ registry.register({
   },
   mcpHandler: async (params, ctx) => {
     // C1 follow-up: server-side variant against Supabase.
-    const sprint = await serverGetEntity<Sprint>(ctx.userId, "workspace:sprint", params.sprintId);
+    const sprint = await serverGetEntity<Sprint>(ctx.userId, KIND_SPRINT, params.sprintId);
     if (!sprint) throw new Error(`Sprint ${params.sprintId} not found.`);
-    const [stories, items] = await Promise.all([
+    const [stories, items, sprints, interruptItems] = await Promise.all([
       serverListEntities<Story>(ctx.userId, "workspace:story"),
       serverListEntities<BacklogItem>(ctx.userId, KIND_BACKLOG_ITEM),
+      serverListEntities<Sprint>(ctx.userId, KIND_SPRINT),
+      serverListEntities<InterruptItem>(ctx.userId, INTERRUPT_ITEM_KIND),
     ]);
-    const { selected, totalPoints } = pick(stories, items, params.capacityPoints);
+    const room = roomIn(sprint, { stories, sprints, interruptItems }, params);
+    const { selected, totalPoints } = pick(stories, items, room.pointsLeft);
     if (params.commit) {
       for (const story of selected) {
         await serverUpsertEntity<Story>(
@@ -115,6 +189,7 @@ registry.register({
       sprintId: params.sprintId,
       sprintName: sprint.name,
       capacityPoints: params.capacityPoints,
+      ...room,
       selected: selected.map((s) => ({ id: s.id, title: s.title, points: s.points })),
       notRefined: notRefined(stories, selected),
       totalPointsSelected: totalPoints,

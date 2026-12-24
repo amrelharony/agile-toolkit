@@ -94,7 +94,7 @@ export function NextCeremony({
             onClick={() => setOpen((o) => !o)}
           >
             <Settings2 className="mr-1 h-4 w-4" aria-hidden="true" />
-            Ceremony times
+            Ceremony times and holidays
             <ChevronDown
               className={cn("ml-1 h-4 w-4 transition-transform", open && "rotate-180")}
               aria-hidden="true"

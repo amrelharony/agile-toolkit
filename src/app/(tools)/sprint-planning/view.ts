@@ -32,6 +32,8 @@ import { carryOver } from "@/lib/sprints/progress";
 import { evaluateItemIn } from "@/lib/prioritization/methods";
 import { decidedOrder } from "@/lib/prioritization/rank";
 import { sprintsNewestFirst } from "@/lib/sprints/series";
+import type { StoryRoom } from "@/lib/sprints/interrupts";
+import { byLengthText, rangeText, type NextSprint } from "@/lib/sprints/next-sprint";
 import {
   countedPlan,
   findCapacityPlan,
@@ -45,6 +47,7 @@ import {
 import { hasExampleItems, isExampleId } from "@/components/tool-frame/example-data";
 import { isExampleOnly } from "@/app/(tools)/capacity-planner/model";
 import { listAnd } from "@/lib/charts/chart-text";
+import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { storyNotes } from "@/lib/stories/fields";
 import { parseNumber, type Validation } from "@/lib/utils/form";
 import { pastedLines } from "@/lib/utils/paste-lines";
@@ -365,6 +368,27 @@ export function suggestedPoints(read: CapacityRead, velocity: number | null): nu
   return read.points ?? velocity;
 }
 
+/**
+ * How far off the velocity a sprint may land, for the tile that shows it:
+ * the 80% range from 4 finished sprints on, the lowest and highest before
+ * that, and a caution on one or two. The average alone reads as a promise,
+ * and a steady team finishes less than it in half its sprints.
+ */
+export function velocityRangeText(
+  expected: NextSprint | null,
+  recent: readonly number[]
+): string | null {
+  if (!expected || recent.length === 0) return null;
+  const range = rangeText(expected);
+  if (range) return `A sprint this long lands ${range}.`;
+  if (recent.length < MIN_SAMPLE.average) {
+    return `${recent.length === 1 ? "One sprint isn't" : "Two sprints aren't"} a pattern yet: plan with care.`;
+  }
+  const low = Math.min(...recent);
+  const high = Math.max(...recent);
+  return low === high ? null : `They finished between ${fmt(low)} and ${fmt(high)}.`;
+}
+
 const pct = (ratio: number) => `${Math.round(ratio * 100)}%`;
 
 /**
@@ -372,13 +396,21 @@ const pct = (ratio: number) => `${Math.round(ratio * 100)}%`;
  * points: "Capacity is 90% of a normal sprint, so plan about 27 points."
  * Says plainly when there is no capacity plan or no velocity to go on.
  */
-export function forecastText(read: CapacityRead, velocity: number | null): string {
+export function forecastText(
+  read: CapacityRead,
+  velocity: number | null,
+  expected?: NextSprint | null
+): string {
   if (read.ratio === null) {
     const why = !read.plan
       ? "There's no capacity plan for this sprint"
       : read.people === 0
         ? "The capacity plan has nobody in it yet"
         : "The capacity plan's settings leave no working hours";
+    const byLength = expected && byLengthText(expected, "this one's");
+    if (byLength) {
+      return `${why}, so the suggestion is the velocity at this sprint's length: about ${pointsCount(expected.points)} (${byLength}).`;
+    }
     return velocity === null
       ? `${why}, and no finished sprint has points yet. Type a capacity target.`
       : `${why}, so the suggestion is plain velocity: about ${pointsCount(velocity)}.`;
@@ -595,7 +627,14 @@ export function storyFromBacklogItem(
 /* ── Warnings ────────────────────────────────────────────────────────── */
 
 export interface PlanWarning {
-  id: "no-goal" | "over-capacity" | "unestimated" | "empty" | "another-active" | "not-ready";
+  id:
+    | "no-goal"
+    | "over-capacity"
+    | "buffer-spent"
+    | "unestimated"
+    | "empty"
+    | "another-active"
+    | "not-ready";
   text: string;
 }
 
@@ -604,6 +643,8 @@ export interface PlanCheckInput {
   stories: readonly Story[];
   /** The capacity target: typed, or the suggestion (the commitment is the stories' points). */
   targetPoints: number | null;
+  /** What fits beside the interrupt buffer; null or absent without one. */
+  room?: StoryRoom | null;
   otherActive: readonly Sprint[];
   /** Flag open stories that aren't ready (only for teams that check readiness). */
   checkReadiness?: boolean;
@@ -611,7 +652,7 @@ export interface PlanCheckInput {
 
 /** What to look at before starting the sprint, in the order shown. */
 export function planWarnings(input: PlanCheckInput): PlanWarning[] {
-  const { sprint, stories, targetPoints, otherActive, checkReadiness = false } = input;
+  const { sprint, stories, targetPoints, room, otherActive, checkReadiness = false } = input;
   const out: PlanWarning[] = [];
   const total = totalStoryPoints(stories);
   const unestimated = stories.filter((s) => storyPoints(s) <= 0).length;
@@ -634,6 +675,16 @@ export function planWarnings(input: PlanCheckInput): PlanWarning[] {
     out.push({
       id: "unestimated",
       text: `${unestimated} ${unestimated === 1 ? "story has" : "stories have"} no points, so the commitment can't be weighed.`,
+    });
+  }
+  // The buffer's own check: over the room it leaves, though not over the target.
+  if (room && targetPoints !== null && total > room.room * 1.1 && total <= targetPoints * 1.1) {
+    const left = Math.max(0, Math.min(room.kept, targetPoints + room.logged - total));
+    out.push({
+      id: "buffer-spent",
+      text: `${total} points planned leaves ${
+        left === 0 ? "none" : `only ${fmt(left)}`
+      } of the ${pointsCount(room.kept)} kept for interrupts: about ${fmt(room.room)} fit beside them.`,
     });
   }
   if (checkReadiness) {

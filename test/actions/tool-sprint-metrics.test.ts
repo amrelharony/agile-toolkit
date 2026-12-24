@@ -47,7 +47,7 @@ type Trend = {
   window: number | null;
   finishedCount: number;
   sayDo: { considered: number; met: number; meanPct: number | null };
-  carryOver: { meanPoints: number | null; count: number };
+  carryOver: { meanPoints: number | null; meanStories?: number; count: number };
   churn: { meanPct: number | null; count: number };
   trends: { sayDo: null | { trend: string; significant: boolean }; churn: unknown };
 };
@@ -114,6 +114,16 @@ describe("tool.sprint_metrics.trend", () => {
     // Six rises in a row happen by chance 2 times in 720: an exact Mann-Kendall
     // test calls that a trend.
     expect(r.trends.sayDo).toMatchObject({ significant: true, trend: "up" });
+  });
+
+  it("gives the carry-over in stories when nobody estimated them", async () => {
+    const sprints = SPRINTS.slice(-3).map((s) => ({ ...s, pointsPlanned: 0, pointsCompleted: 0 }));
+    const stories = sprints.map(
+      (s): Story => ({ id: `left-${s.id}`, title: "Left", status: "todo", sprintId: s.id })
+    );
+    useWorkspaceStore.setState({ sprints, stories, sprintSeries: [] });
+    const r = (await registry.get("tool.sprint_metrics.trend")!.handler({}, ctx())) as Trend;
+    expect(r.carryOver).toEqual({ meanPoints: null, meanStories: 1, count: 3 });
   });
 
   it("takes a window, or all", async () => {

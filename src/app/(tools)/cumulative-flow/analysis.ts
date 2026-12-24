@@ -1,28 +1,31 @@
 /**
  * The statistics behind "Advanced analysis": XmR control limits, Western
- * Electric rules and CUSUM change points on WIP, and a Mann-Kendall trend
+ * Electric rules and lasting changes in WIP, and a Mann-Kendall trend
  * test. Each runs only from its sample floor (lib/analytics/min-sample).
  *
- * They read one WIP count a week, not one a day. All four assume readings
- * that don't depend on each other, and today's WIP is mostly yesterday's: a
- * steady simulated board (1.5 items in a day, six days each) read daily for
- * 60 days showed a "trend" 53% of the time and an out-of-control point every
- * time. Read weekly: 8% and 10%.
+ * They read one WIP count a week, not one a day, or fewer when items stay
+ * longer (readingGap). All four assume readings that don't depend on each
+ * other, and today's WIP is mostly yesterday's: a steady simulated board (1.5
+ * items in a day, six days each) read daily for 60 days showed a "trend" 53%
+ * of the time and an out-of-control point every time. Read weekly: 8% and 10%.
  * On the assumption: Collaud Coen et al. 2020, section 2.1,
  * https://amt.copernicus.org/articles/13/6945/2020/
  */
 
 import type { CausalAnnotationData } from "@/components/charts/causal-annotation-list";
 import { xmrLimits, westernElectricRules } from "@/lib/analytics/control-chart";
-import { cusum } from "@/lib/analytics/changepoint";
+import { changeConfidence, changePoints, changeText } from "@/lib/analytics/changepoint";
 import { mannKendall } from "@/lib/analytics/trend-test";
-import { enoughData } from "@/lib/analytics/min-sample";
-import { weeklyReadings } from "@/lib/flow/weekly-readings";
-import type { WipLimits, WipSeriesPoint, WipSignal } from "./types";
+import { MIN_SAMPLE, enoughData } from "@/lib/analytics/min-sample";
+import { readingGap, weeklyReadings } from "@/lib/flow/weekly-readings";
+import { FLOW_RANGES, flowRangeLabel } from "./constants";
+import type { CfdSource, WipLimits, WipSeriesPoint, WipSignal } from "./types";
 
 export interface WipAnalysis {
-  /** The weekly counts everything below is read from. */
+  /** The counts everything below is read from. */
   readings: WipSeriesPoint[];
+  /** Weeks between two of them: 1, or more when items stay longer than a few days. */
+  weeksApart: number;
   /** Null below MIN_SAMPLE.changePoint points. */
   limits: WipLimits | null;
   signals: WipSignal[];
@@ -31,9 +34,16 @@ export interface WipAnalysis {
   trend: { trend: "up" | "down" | "none"; significant: boolean; pValue: number } | null;
 }
 
-/** `daily` is oldest first; the indexes in the result are into `readings`. */
-export function analyseWip(daily: readonly WipSeriesPoint[]): WipAnalysis {
-  const series = weeklyReadings(daily);
+/**
+ * `daily` is oldest first; the indexes in the result are into `readings`.
+ * `daysInProgress` is how long an item stays (the page's Little's Law time).
+ */
+export function analyseWip(
+  daily: readonly WipSeriesPoint[],
+  daysInProgress?: number | null
+): WipAnalysis {
+  const apart = readingGap(daysInProgress);
+  const series = weeklyReadings(daily, apart);
   const values = series.map((p) => p.value);
   // WIP is a count: the lower limit is clamped at 0.
   const limits = enoughData(values.length, "changePoint") ? xmrLimits(values, true) : null;
@@ -41,27 +51,67 @@ export function analyseWip(daily: readonly WipSeriesPoint[]): WipAnalysis {
   const signals =
     limits && limits.ucl > limits.centerLine ? westernElectricRules(values, limits) : [];
   const shifts: CausalAnnotationData[] = enoughData(values.length, "changePoint")
-    ? cusum(values).map((cp) => {
-        const point = series[cp.index];
-        const up = cp.direction === "up";
+    ? changePoints(values).map((cp) => {
+        const date = series[cp.index]?.date;
         return {
-          x: point?.date ?? cp.index,
-          label: up ? "WIP regime up" : "WIP regime down",
-          detail: `CUSUM detected a sustained ${up ? "increase" : "decrease"} in WIP at ${
-            point?.date ?? `index ${cp.index}`
-          }.`,
-          // Signed: negative for a downward shift, so compare its size.
-          confidence: Math.abs(cp.cumulativeStat) >= 6 ? "strong" : "moderate",
+          x: date ?? cp.index,
+          label: `WIP ${cp.direction}`,
+          detail: `WIP ${changeText(cp)} items from ${date ?? `count ${cp.index + 1}`}.`,
+          confidence: changeConfidence(cp),
         };
       })
     : [];
   const mk = enoughData(values.length, "trend") ? mannKendall(values) : null;
   return {
     readings: series,
+    weeksApart: apart / 7,
     limits,
     signals,
     shifts,
     trend: mk ? { trend: mk.trend, significant: mk.significant, pValue: mk.pValue } : null,
+  };
+}
+
+/** What the counts are called, by how far apart they are: singular and plural. */
+export const countsApart = (weeks: number): readonly [string, string] =>
+  weeks === 1
+    ? ["weekly count", "weekly counts"]
+    : [`count ${weeks} weeks apart`, `counts ${weeks} weeks apart`];
+
+/**
+ * How the counts a statistic still misses can come, for NotEnoughData. More
+ * days bring them only when the chart can hold that many: a two-week sprint
+ * holds two weekly counts, and 90 days seven counts two weeks apart, so
+ * "Wait 1 more" stayed there whatever the board had behind it. `days` is how
+ * long the sprint is, or how long ago the board's first card came.
+ */
+export function countsToCome(input: {
+  source: CfdSource;
+  need: "trend" | "changePoint";
+  what: string;
+  have: number;
+  weeksApart: number;
+  days: number;
+}): { have: number; action?: string; instead?: string } {
+  const { source, what, have, weeksApart, days } = input;
+  if (source === "typed") return { have, action: "Log" };
+  const apart = 7 * weeksApart;
+  const need = MIN_SAMPLE[input.need];
+  const takes = `that takes ${need} ${countsApart(weeksApart)[1]}`;
+  // As weeklyReadings counts them: the last day, and one every `apart` days before it.
+  const inAll = days > 0 ? Math.floor((days - 1) / apart) + 1 : 0;
+  if (source === "sprint") {
+    return inAll >= need
+      ? { have, action: "Wait for" }
+      : { have, instead: `This sprint is too short to see ${what}: ${takes}.` };
+  }
+  if (inAll < need) return { have: inAll, action: "Wait for" };
+  const range = FLOW_RANGES.find((d) => d > (need - 1) * apart);
+  return {
+    have,
+    instead: range
+      ? `Pick ${flowRangeLabel(range)} above to see ${what}: ${takes}.`
+      : `Items stay too long here to see ${what}: ${takes}, more than a year.`,
   };
 }
 

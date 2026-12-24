@@ -5,6 +5,7 @@
 
 import { cell, fmt, mean, plural, NO_VALUE, type ChartText } from "@/lib/charts/chart-text";
 import { SAY_DO_GRADE_LABEL, type SayDoGrade } from "@/lib/sprints/metrics";
+import { byLengthText, type NextSprint } from "@/lib/sprints/next-sprint";
 import type { VelocityChartRow } from "./charts";
 
 const isNum = (v: number | null | undefined): v is number =>
@@ -37,7 +38,7 @@ export function velocityChartText(
     summary =
       sprints.length === 0
         ? "No sprints yet."
-        : `No finished sprints yet; ${plural(sprints.length, "sprint")} planned.`;
+        : `${plural(sprints.length, "sprint")}, none finished with points yet.`;
   } else {
     const last = finished[finished.length - 1];
     const forecast = next ? `, and the next sprint is forecast at ${fmt(next.forecast)}` : "";
@@ -99,26 +100,30 @@ export function velocityChartText(
 /** The forecast chart in Advanced analysis, in words. */
 export function forecastChartText(
   rows: readonly VelocityChartRow[],
-  shifts: readonly { sprint: string; direction: "up" | "down" }[]
+  /** The lasting changes marked on it, each as a sentence. */
+  shifts: readonly { annotation: { detail: string } }[],
+  /** The number the forecast row holds, to say what it was read from. */
+  expected?: NextSprint | null
 ): ChartText {
   const base = velocityChartText(rows);
   const next = rows.find((r) => r.forecastOnly && isNum(r.forecast));
+  const byLength = expected ? byLengthText(expected) : null;
+  const from = byLength
+    ? `: ${byLength}`
+    : `, the velocity${expected ? ` (the average of the last ${plural(expected.count, "sprint")})` : ""}`;
   const forecast =
     next && isNum(next.forecast)
-      ? `The next sprint is forecast at ${fmt(next.forecast)} points, the average of the last few${
+      ? `The next sprint is forecast at ${fmt(next.forecast)} points${from}.${
           isNum(next.band80Lower) && isNum(next.band80Upper)
-            ? ` (80% range ${fmt(next.band80Lower)}–${fmt(next.band80Upper)})`
+            ? ` 80% range ${fmt(next.band80Lower)}–${fmt(next.band80Upper)}${
+                expected?.rangeCount
+                  ? `, from how much the last ${plural(expected.rangeCount, "sprint")} varied`
+                  : ""
+              }.`
             : ""
-        }.`
+        }`
       : "Not enough finished sprints to forecast the next one.";
-  const shift =
-    shifts.length === 0
-      ? ""
-      : ` ${shifts
-          .map(
-            (s) => `A sustained ${s.direction === "up" ? "rise" : "drop"} starts at ${s.sprint}.`
-          )
-          .join(" ")}`;
+  const shift = shifts.map((s) => ` ${s.annotation.detail}`).join("");
   return {
     summary: `${forecast}${shift}`,
     table: { ...base.table, caption: "Completed points and the forecast by sprint" },

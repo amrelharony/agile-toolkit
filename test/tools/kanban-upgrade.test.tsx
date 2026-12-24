@@ -7,6 +7,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
+  CEREMONY_CADENCE_ID,
   HEALTH_DASHBOARD_ID,
   type DodCriterion,
   type KanbanCard,
@@ -14,6 +15,7 @@ import {
   type Story,
 } from "@/lib/stores/workspace-types";
 import { DOD_DOC_ID } from "@/lib/dod/model";
+import { DEFAULT_CADENCE } from "@/lib/sprints/cadence";
 import { SELECTED_SPRINT_KEY, resetSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { storyProgress } from "@/lib/sprints/progress";
 import { percentile } from "@/lib/sprints/metrics";
@@ -666,6 +668,52 @@ describe("the Definition of Done in the sprint board verdict", () => {
     renderBoard();
     expect(screen.getByText(line)).toBeInTheDocument();
     expect(exported()).toContain(line);
+  });
+
+  it("on a closed sprint, leaves out a criterion added since its stories were done", () => {
+    const stories = [
+      story("a", "A", { status: "done", points: 3, doneAt: ago(2), ...ticked("rev", "ci") }),
+      story("b", "B", { status: "done", points: 5, doneAt: ago(1), ...ticked("rev", "ci") }),
+    ];
+    const closed = sprint({ status: "completed" });
+    const withA11y = (since: string): DodCriterion[] => [
+      ...DOD,
+      { id: "a11y", label: "Accessibility checked", category: "testing", required: true, since },
+    ];
+    const board = (dod: DodCriterion[], on = closed) =>
+      sprintBoardMarkdown({ sprint: on, stories, wipLimits: LIMITS, dod }, NOW);
+    const all = "Every story in Sprint 7 is done: 8 points";
+    expect(board(withA11y(ago(0)))).toContain(`${all}.`);
+    // Agreed between the two: only the later one is held to it.
+    expect(board(withA11y(ago(1.5)))).toContain(`${all}, but 1 didn't meet the DoD.`);
+    // In an open sprint there is still time to tick it.
+    expect(board(withA11y(ago(0)), sprint())).toContain(`${all}, but 2 don't meet the DoD yet.`);
+
+    seed({ sprints: [closed], stories });
+    useWorkspaceStore.setState({
+      definitionsOfDone: [{ id: DOD_DOC_ID, items: withA11y(ago(0)), history: [] }],
+    });
+    window.history.replaceState(null, "", "/kanban?sprint=s7");
+    renderBoard();
+    expect(screen.getByText(`${all}.`)).toBeInTheDocument();
+    expect(exported()).toContain(`${all}.`);
+    // Nor do its cards, where nobody can tick it any more, ask for it.
+    const cards = () =>
+      screen.getAllByRole("button", { name: /^DoD / }).map((card) => card.textContent);
+    expect(cards()).toEqual(["DoD 2 of 3 · met: A", "DoD 2 of 3 · met: B"]);
+    act(() =>
+      useWorkspaceStore.setState({
+        definitionsOfDone: [{ id: DOD_DOC_ID, items: withA11y(ago(1.5)), history: [] }],
+      })
+    );
+    expect(cards()).toEqual(["DoD 2 of 3 · met: A", "DoD 2 of 4 · 1 required open: B"]);
+    // One that was ticked before it became required stays on the card.
+    act(() =>
+      useWorkspaceStore.setState({
+        stories: [{ ...stories[0], ...ticked("rev", "ci", "a11y") }, stories[1]],
+      })
+    );
+    expect(cards()[0]).toBe("DoD 3 of 4 · met: A");
   });
 
   it("reads the same in the board's header and its Markdown export", () => {
@@ -1829,6 +1877,43 @@ describe("flow board", () => {
     expect(
       screen.getByText(new RegExp(`^About ${Math.round(next.value)} cards \\(80% range`))
     ).toBeInTheDocument();
+  });
+
+  it("doesn't read a closed fortnight as a fall, or forecast from it", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW); // Tuesday 20 October 2026
+    const perWeek = [5, 4, 6, 5, 5, 4, 6, 5, 0, 0];
+    const done = (daysAgo: number, id: string) =>
+      card(id, `Card ${id}`, {
+        column: "done",
+        startedAt: ago(daysAgo + 1),
+        completedAt: ago(daysAgo),
+      });
+    const cards = perWeek.flatMap((count, i) =>
+      Array.from({ length: count }, (_, j) => done(7 * (perWeek.length - i), `w${i}-${j}`))
+    );
+    seed({ sprints: [], cards });
+    // Closed Monday 5 to Friday 16 October.
+    const holidays = [5, 6, 7, 8, 9, 12, 13, 14, 15, 16].map(
+      (d) => `2026-10-${String(d).padStart(2, "0")}`
+    );
+    act(() =>
+      useWorkspaceStore.setState({
+        ceremonyCadences: [{ id: CEREMONY_CADENCE_ID, ...DEFAULT_CADENCE, holidays }],
+      })
+    );
+    renderBoard();
+    expect(
+      screen.getByText(
+        "Cards finished per week stayed at 5 over 8 weeks; 40 cards finished in all, none this week yet. 2 weeks the team was mostly off aren't shown."
+      )
+    ).toBeInTheDocument();
+    // Two weeks at 0 would have pulled next week's forecast down to 2 or 3.
+    const next = nextValue(perWeek.slice(0, 8))!;
+    expect(Math.round(next.value)).toBe(5);
+    expect(Math.round(nextValue(perWeek)!.value)).toBeLessThan(4);
+    expect(screen.getByText(/^About 5 cards \(80% range/)).toBeInTheDocument();
+    act(() => useWorkspaceStore.setState({ ceremonyCadences: [] }));
   });
 
   it("the example shows cycle time and P85, and never offers its names for the team", () => {

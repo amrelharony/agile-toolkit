@@ -1,8 +1,8 @@
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
-import { SAY_DO_GRADE_LABEL } from "@/lib/sprints/metrics";
+import { SAY_DO_GRADE_LABEL, noVelocityReason } from "@/lib/sprints/metrics";
 import { fmt } from "@/lib/sprints/hub-view";
+import { byLengthText, rangeText, type NextSprint } from "@/lib/sprints/next-sprint";
 import {
-  finishedRows,
   perDayText,
   sprintSpan,
   velocitySummary,
@@ -39,7 +39,7 @@ function outcome(r: VelocityRow): string {
     case "cancelled":
       return "Cancelled";
     default:
-      return "—";
+      return r.completed === 0 ? "Not counted" : "—";
   }
 }
 
@@ -56,39 +56,53 @@ export function toMarkdown(
   {
     summary,
     verdict,
+    next,
   }: {
     summary?: Pick<VelocitySummary, "velocity" | "sayDo" | "perPersonDay">;
     verdict?: string;
+    /** What the page suggests for the next sprint. */
+    next?: NextSprint | null;
   } = {}
 ): string {
   const title = `# Velocity — ${mdDate(now)}`;
   if (rows.length === 0) return `${title}\n\nNo sprints yet.\n`;
 
-  const finished = finishedRows(rows);
-  const lines = [title, ""];
-  if (verdict) lines.push(verdict, "");
-  if (finished.length === 0) {
-    lines.push("No finished sprints yet.");
+  const s =
+    summary ??
+    velocitySummary(
+      rows.map((r) => ({
+        id: r.id,
+        name: r.name,
+        startDate: "",
+        endDate: "",
+        pointsPlanned: r.committed,
+        pointsCompleted: r.completed ?? undefined,
+        status: r.status,
+      }))
+    );
+  const v = s.velocity;
+  const lines = [title];
+  if (verdict) lines.push("", verdict);
+  if (v.average === null) {
+    // The verdict, when there is one, says why.
+    if (!verdict) lines.push("", `${noVelocityReason(v)}.`);
   } else {
-    const s =
-      summary ??
-      velocitySummary(
-        finished.map((r) => ({
-          id: r.id,
-          name: r.name,
-          startDate: "",
-          endDate: "",
-          pointsPlanned: r.committed,
-          pointsCompleted: r.completed,
-          status: "completed" as const,
-        }))
-      );
-    const v = s.velocity;
     lines.push(
-      `**Velocity:** ${fmt(v.average ?? 0)} points, the average of the last ${
+      "",
+      `**Velocity:** ${fmt(v.average)} points, the average of the last ${
         v.count === 1 ? "finished sprint" : plural(v.count, "finished sprint")
       } by end date (${sprintSpan(v.sprintIds, rows)})`
     );
+    if (next) {
+      const byLength = byLengthText(next);
+      const range = rangeText(next);
+      lines.push(
+        "",
+        `**Next sprint:** about ${fmt(Math.round(next.points))} points${
+          byLength ? ` (${byLength})` : ""
+        }${range ? `, ${range}` : ""}`
+      );
+    }
     const sd = s.sayDo;
     lines.push(
       "",

@@ -71,6 +71,7 @@ export function SprintPlanning({ onPreviewChange }: NextStepPreviewProps = {}) {
   const retroBoards = useWorkspaceStore((s) => s.retroBoards) ?? NO_BOARDS;
   const allImpediments = useWorkspaceStore((s) => s.impediments) ?? NO_IMPEDIMENTS;
   const kanbanBoards = useWorkspaceStore((s) => s.kanbanBoards);
+  const interruptItems = useWorkspaceStore((s) => s.interruptItems);
   // An example loaded into Impediments is not the team's to plan.
   const impediments = useMemo(
     () => allImpediments.filter((i) => !isExampleId(i.id)),
@@ -94,7 +95,6 @@ export function SprintPlanning({ onPreviewChange }: NextStepPreviewProps = {}) {
         select(sprint.id);
       }}
       defaultName={nextSprintName(sprints)}
-      defaultLengthDays={cadence.sprintLengthDays}
     />
   );
 
@@ -154,6 +154,7 @@ export function SprintPlanning({ onPreviewChange }: NextStepPreviewProps = {}) {
           cadence,
           retroBoards,
           impediments,
+          interruptItems,
           kanbanBoards,
         }}
         writer={liveWriter}

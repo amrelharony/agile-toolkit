@@ -6,6 +6,7 @@ import path from "node:path";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { isExampleId } from "@/components/tool-frame/example-data";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { DEFAULT_CADENCE } from "@/lib/sprints/cadence";
 import type { CapacityPlan, Sprint, Story } from "@/lib/stores/workspace-types";
 import { resetSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { useSprintMigrationStore } from "@/lib/sprints/migration-status";
@@ -39,7 +40,13 @@ vi.mock("@/lib/history/use-history-logger", () => ({
 vi.mock("@/components/layout/tool-page-wrapper", () => ({
   ToolPageWrapper: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
-vi.mock("@/components/shared/ai-prompt-generator", () => ({ AiPromptGenerator: () => null }));
+const prompts = vi.hoisted(() => ({ text: "" }));
+vi.mock("@/components/shared/ai-prompt-generator", () => ({
+  AiPromptGenerator: ({ config }: { config: { prompts: { prompt: string }[] } }) => {
+    prompts.text = config.prompts.map((p) => p.prompt).join("\n\n");
+    return null;
+  },
+}));
 vi.mock("@/components/shared/export-button", () => ({
   ExportButton: ({ markdown }: { markdown?: string }) => (
     <pre data-testid="export-markdown">{markdown}</pre>
@@ -66,7 +73,7 @@ import { toMarkdown } from "@/app/(tools)/velocity/markdown";
 import { velocityChartText } from "@/app/(tools)/velocity/chart-text";
 import { changepointMarkers } from "@/app/(tools)/velocity/changepoints";
 import { buildExample } from "@/app/(tools)/velocity/example";
-import { velocityPrompts } from "@/app/(tools)/velocity/prompts";
+import { velocityPrompts, velocityStatsLines } from "@/app/(tools)/velocity/prompts";
 
 /* ── Fixtures ───────────────────────────────────────────────────────── */
 
@@ -453,7 +460,8 @@ describe("new sprints come only from the New sprint dialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Commit" }));
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByRole("spinbutton", { name: /Planned points/ })).toHaveValue(30);
-    expect(within(dialog).getByLabelText(/First day/)).toHaveValue(TODAY);
+    // Those sprints are months old: their Monday nearest today, a Thursday.
+    expect(within(dialog).getByLabelText(/First day/)).toHaveValue("2026-10-19");
     expect(ws().sprints).toHaveLength(3);
     fireEvent.click(within(dialog).getByRole("button", { name: "Create sprint" }));
     expect(ws().sprints.find((s) => s.name === "Sprint 4")).toMatchObject({
@@ -477,9 +485,12 @@ describe("new sprints come only from the New sprint dialog", () => {
   });
 
   it("falls back to the cadence's length when no sprint has real dates", () => {
-    expect(nextSprintDates([], 14, TODAY)).toEqual({ start: TODAY, lengthDays: 14 });
+    expect(nextSprintDates([], DEFAULT_CADENCE, TODAY)).toEqual({ start: TODAY, lengthDays: 14 });
     const [last] = finishedRun([20]);
-    expect(nextSprintDates([last], 14, TODAY)).toEqual({ start: "2026-01-19", lengthDays: 13 });
+    expect(nextSprintDates([last], DEFAULT_CADENCE, "2026-01-17")).toEqual({
+      start: "2026-01-19",
+      lengthDays: 13,
+    });
   });
 });
 
@@ -583,7 +594,7 @@ describe("verdict, tiles and minimum samples", () => {
       screen.getByText("Close 1 more finished sprint to see a forecast of the next sprint.")
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Close 5 more finished sprints to see change points (CUSUM).")
+      screen.getByText("Close 5 more finished sprints to see lasting changes in velocity.")
     ).toBeInTheDocument();
     expect(
       screen.getByText("Close 3 more finished sprints to see a trend test.")
@@ -604,10 +615,113 @@ describe("verdict, tiles and minimum samples", () => {
     expect(screen.getByText(/Mann-Kendall: velocity is trending up/)).toBeInTheDocument();
     expect(screen.queryByText(/to see the spread/)).toBeNull();
     expect(screen.queryByText(/to see a forecast/)).toBeNull();
-    expect(screen.queryByText(/to see change points/)).toBeNull();
+    expect(screen.queryByText(/to see lasting changes/)).toBeNull();
   });
 
-  it("gates the CUSUM markers at MIN_SAMPLE.changePoint", () => {
+  it("says a team that doesn't estimate has no velocity, not that it finished no sprint", () => {
+    const closed = finishedRun([0, 0, 0, 0], 0);
+    const planned = sprint({ id: "p", name: "Sprint 5", status: "planned" });
+    const verdict = (sprints: Sprint[]) =>
+      velocityVerdict(toVelocityRows(sprints), velocitySummary(sprints));
+    // "No finished sprints yet: close the sprint with its completed points…"
+    expect(verdict([...closed, planned])).toBe(
+      "The 4 finished sprints were closed with no points planned or done, so there is no velocity. Without estimates, the Release Planner can forecast from finished stories."
+    );
+    expect(verdict([...closed.slice(0, 1), planned])).toMatch(/^The finished sprint was closed/);
+    expect(verdict([planned])).toMatch(/^No finished sprints yet: close the sprint/);
+    useWorkspaceStore.setState({ sprints: [...closed, planned] });
+    renderVelocity();
+    // "No finished sprints yet; 5 sprints planned."
+    expect(screen.getByText("5 sprints, none finished with points yet.")).toBeInTheDocument();
+    expect(
+      screen.getAllByText(/^Closed with no points planned or done, so it doesn't count/)
+    ).toHaveLength(4);
+    // The tile asked for a closed sprint, and the plan box for the first one.
+    expect(
+      screen.getByText("The 4 finished sprints were closed with no points planned or done")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Optional. There is no velocity to suggest a number from.")
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Close a sprint/)).toBeNull();
+    // Five more sprints like these four wouldn't show it.
+    expect(
+      screen.getByText("Close 5 more finished sprints with points to see the spread.")
+    ).toBeInTheDocument();
+    // The export went on with "No finished sprints yet.", above a table of four.
+    expect(screen.getByTestId("export-markdown").textContent).toMatch(
+      /^# Velocity — .*\n\nThe 4 finished sprints were closed .* finished stories\.\n\n## Sprints\n/
+    );
+  });
+
+  it("says why there is no velocity in an export without the headline, and in the prompt", () => {
+    const closed = finishedRun([0, 0, 0], 0);
+    const planned = sprint({ id: "p", name: "Sprint 4", status: "planned" });
+    const md = (sprints: Sprint[]) => toMarkdown(toVelocityRows(sprints), new Date(2026, 9, 22));
+    const line = (sprints: Sprint[]) =>
+      velocityStatsLines({
+        velocity: velocitySummary(sprints).velocity,
+        sayDo: { count: 0, met: 0, pct: null },
+        spread: null,
+        trend: "not enough sprints to say",
+      })[0];
+    const why = "The 3 finished sprints were closed with no points planned or done.";
+    expect(md([...closed, planned])).toContain(`# Velocity — 22 Oct 2026\n\n${why}\n\n## Sprints`);
+    // "Velocity: not known yet (no finished sprint)"
+    expect(line([...closed, planned])).toBe(`Velocity: not known. ${why}`);
+    expect(md([planned])).toContain("\n\nNo finished sprints yet.\n\n## Sprints");
+    expect(line([planned])).toBe("Velocity: not known. No finished sprints yet.");
+    // 20 planned and 0 done is a sprint that finished nothing: a real 0.
+    const zero = finishedRun([0], 20);
+    expect(md(zero)).toContain("**Velocity:** 0 points, the average of the last finished sprint");
+    expect(line([...closed, ...zero])).toMatch(/^Velocity: 0 pts\/sprint/);
+  });
+
+  it("doesn't call a move to shorter sprints a falling velocity", () => {
+    // 3 points a working day throughout: four sprints of two weeks, then
+    // four of one. Home said to hold a retro on what was slowing the team.
+    const at = (n: number) => new Date(Date.UTC(2026, 0, 5) + n * 86_400_000);
+    const iso = (n: number) => at(n).toISOString().slice(0, 10);
+    const sprints = [30, 31, 29, 30, 15, 16, 14, 15].map((points, i) => {
+      const start = i < 4 ? i * 14 : 56 + (i - 4) * 7;
+      return sprint({
+        id: `m${i + 1}`,
+        name: `Sprint ${i + 1}`,
+        startDate: iso(start),
+        endDate: iso(start + (i < 4 ? 11 : 4)),
+        pointsCompleted: points,
+      });
+    });
+    useWorkspaceStore.setState({ sprints });
+    renderVelocity();
+    expect(
+      screen.getByText(/Mann-Kendall: no significant trend over 8 finished sprints/)
+    ).toHaveTextContent("The sprints differ in length, so this goes by points a working day.");
+    // Nor a sustained drop, once the forecast chart is described.
+    expect(screen.getByText(/The next sprint is forecast at 15 points/)).not.toHaveTextContent(
+      /sustained/
+    );
+    // No line drawn down through points of two lengths.
+    expect(screen.queryByRole("columnheader", { name: "Trend" })).toBeNull();
+    // Nor a team that is all over the place: ±8.1, beside a range of 14 to 16.
+    const spread = screen.getByText(
+      "Standard deviation over 8 finished sprints, each put at the next one's 5 working days"
+    );
+    expect(spread.parentElement).toHaveTextContent(/^Spread±0\.6pts/);
+    expect(prompts.text).toContain(
+      "Standard deviation: 0.6 pts (each sprint put at the next one's 5 working days)"
+    );
+  });
+
+  it("gives the spread in the points of the sprints while they are of one length", () => {
+    useWorkspaceStore.setState({ sprints: finishedRun([30, 31, 29, 30, 33]) });
+    renderVelocity();
+    const spread = screen.getByText("Standard deviation over 5 finished sprints");
+    expect(spread.parentElement).toHaveTextContent(/^Spread±1\.5pts/);
+    expect(prompts.text).toContain("Standard deviation: 1.5 pts\n");
+  });
+
+  it("gates the change markers at MIN_SAMPLE.changePoint", () => {
     const seven = [10, 10, 10, 10, 10, 10, 30].map((completed, i) => ({
       name: `S${i + 1}`,
       completed,
@@ -712,7 +826,7 @@ describe("AI prompts", () => {
       spread: 2.345,
       trend: "up",
     });
-    expect(p.prompt).toContain("Velocity: not known yet (no finished sprint)");
+    expect(p.prompt).toContain("Velocity: not known. No finished sprints yet.");
     expect(p.prompt).toContain(
       "Met the commitment (90–110% of it): no finished sprint had a commitment"
     );

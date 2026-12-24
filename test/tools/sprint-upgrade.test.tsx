@@ -90,7 +90,7 @@ import { cockpitMarkdown } from "@/app/(tools)/sprint/markdown";
 import { buildExample } from "@/app/(tools)/sprint/example";
 import { carryOverLine, closeSprint } from "@/app/(tools)/sprint/close";
 import { validateMemberName } from "@/app/(tools)/sprint/components/start-flow";
-import { timeboxLabel } from "@/lib/sprints/cadence";
+import { DEFAULT_CADENCE, timeboxLabel } from "@/lib/sprints/cadence";
 import {
   CloseSprintDialog,
   newSprintAfter,
@@ -1093,15 +1093,18 @@ describe("finding the next sprint", () => {
     expect(nextSprintAfter(S2, [S2, { ...S3, id: "example-preview-sprint-9" }])).toBeUndefined();
   });
 
-  it("creates one named on, starting the day after the end", () => {
-    expect(newSprintAfter(S2, [S1, S2], 14)).toEqual({
+  it("creates one named on, on the same rhythm", () => {
+    // Both sprints took 11 days from start to start; the cadence's 14 days
+    // nobody picked don't make the third one longer.
+    expect(newSprintAfter(S2, [S1, S2], DEFAULT_CADENCE, TODAY)).toEqual({
       name: "Sprint 3",
       startDate: "2026-10-26",
-      endDate: "2026-11-09",
+      endDate: "2026-11-05",
       pointsPlanned: 0,
       status: "planned",
     });
-    expect(newSprintAfter(UNDATED, [UNDATED], 10, TODAY)).toMatchObject({
+    const tenDays = { ...DEFAULT_CADENCE, sprintLengthDays: 10 };
+    expect(newSprintAfter(UNDATED, [UNDATED], tenDays, TODAY)).toMatchObject({
       startDate: TODAY,
       endDate: "2026-11-01",
       name: "Sprint 10",
@@ -1111,6 +1114,9 @@ describe("finding the next sprint", () => {
 
 describe("CloseSprintDialog", () => {
   const open = BOARD.filter((s) => s.sprintId === "s2" && s.status !== "done");
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
   function dialog(props: Partial<Parameters<typeof CloseSprintDialog>[0]> = {}) {
     const onConfirm = vi.fn();
@@ -1168,10 +1174,12 @@ describe("CloseSprintDialog", () => {
   });
 
   it("offers to create the next sprint when there is none", () => {
-    const { dlg, onConfirm } = dialog({ sprints: [S1, S2], nextLengthDays: 14 });
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 9, 22, 8));
+    const { dlg, onConfirm } = dialog({ sprints: [S1, S2] });
     const radio = within(dlg).getByRole("radio", { name: "Into a new sprint, Sprint 3" });
     expect(radio).toHaveAccessibleDescription(
-      "There's no next sprint yet: this creates Sprint 3 (26 Oct – 9 Nov 2026) and moves them there."
+      "There's no next sprint yet: this creates Sprint 3 (26 Oct – 5 Nov 2026) and moves them there."
     );
     fireEvent.click(radio);
     fireEvent.change(within(dlg).getByLabelText(/Completed points/), { target: { value: "12" } });
@@ -1246,7 +1254,7 @@ describe("closeSprint", () => {
   });
 
   it("creates the next sprint when asked, and Undo removes it again", () => {
-    const newSprint = newSprintAfter(S2, [S1, S2], 10);
+    const newSprint = newSprintAfter(S2, [S1, S2]);
     const done = closeSprint("s2", 13, plan("next", { newSprint }))!;
     expect(done.created).toMatchObject({ name: "Sprint 3", status: "planned" });
     expect(state().sprints).toHaveLength(4);

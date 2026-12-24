@@ -116,6 +116,58 @@ describe("Team & people CRUD schemas keep every field", () => {
     expect(stored.dodChecks).toEqual(STORY.dodChecks);
   });
 
+  it("a criterion keeps when it became required, and a new one gets it", async () => {
+    // An agent sends the whole list, mostly without the stamp it can't know.
+    const [reviewed, docs] = DOD.items;
+    const since = "2026-10-05T10:00:00.000Z";
+    const save = async (items: object[]) => {
+      await action("workspace.definition_of_done.update").handler(
+        { id: DOD_DOC_ID, patch: { items } },
+        makeContext("u", "agent")
+      );
+      return useWorkspaceStore.getState().definitionsOfDone?.[0].items ?? [];
+    };
+    const stamped = { ...reviewed, id: "dod-3", label: "Accessibility checked", since };
+    useWorkspaceStore.setState({ definitionsOfDone: [{ ...DOD, items: [reviewed, stamped] }] });
+    const { since: _since, ...unstamped } = stamped;
+    void _since;
+    const before = new Date().toISOString();
+    const saved = await save([reviewed, unstamped, docs, { ...reviewed, id: "dod-4" }]);
+    // An old one from before the stamp stays unstamped, an optional one too.
+    expect(saved.slice(0, 3)).toEqual([reviewed, stamped, docs]);
+    expect(saved[3].since! >= before).toBe(true);
+    // Made required now, or sent with its own time.
+    const later = await save([
+      { ...docs, required: true },
+      { ...reviewed, id: "dod-5", since },
+    ]);
+    expect(later[0].since! >= before).toBe(true);
+    expect(later[1].since).toBe(since);
+    expect(
+      parseCreate("workspace.definition_of_done", { items: [{ ...reviewed, since: "Friday" }] })
+        .success
+    ).toBe(false);
+  });
+
+  it("a criterion made optional forgets when it became required, though it is sent back", async () => {
+    // An agent reads the list, changes `required` and sends the row back whole.
+    const read = () => useWorkspaceStore.getState().definitionsOfDone?.[0].items ?? [];
+    const save = (item: object) =>
+      action("workspace.definition_of_done.update").handler(
+        { id: DOD_DOC_ID, patch: { items: [item] } },
+        makeContext("u", "agent")
+      );
+    const [reviewed] = DOD.items;
+    const stamped = { ...reviewed, since: "2026-10-05T10:00:00.000Z" };
+    useWorkspaceStore.setState({ definitionsOfDone: [{ ...DOD, items: [stamped] }] });
+    const before = new Date().toISOString();
+    await save({ ...read()[0], required: false });
+    expect(read()).toEqual([{ ...reviewed, required: false }]);
+    // Required again, sent as the row was first read: from now, not from October.
+    await save(stamped);
+    expect(read()[0].since! >= before).toBe(true);
+  });
+
   it("a health check light parses without a trend (it is derived at save)", () => {
     const current = {
       ...HEALTH.current,

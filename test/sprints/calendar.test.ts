@@ -9,6 +9,8 @@ import {
   DEFAULT_CALENDAR,
   MAX_HOLIDAYS,
   addWorkingDays,
+  daysOffBetween,
+  holidayBreaks,
   isIsoDate,
   isWorkingDay,
   isoDayNumber,
@@ -210,5 +212,35 @@ describe("addWorkingDays", () => {
   it("copes with a huge n", () => {
     const to = addWorkingDays(MON, 10_000)!;
     expect(workingDaysBetween(MON, to)).toBe(10_000);
+  });
+});
+
+describe("holidays as people speak of them", () => {
+  it("lists the working days a stretch takes away", () => {
+    // Friday to Monday.
+    expect(daysOffBetween("2026-12-25", "2026-12-28")).toEqual(["2026-12-25", "2026-12-28"]);
+    expect(daysOffBetween("2026-12-26", "2026-12-27")).toEqual([]);
+    expect(daysOffBetween("2026-12-28", "2026-12-25")).toEqual([]);
+    expect(daysOffBetween("", "2026-12-25")).toEqual([]);
+  });
+
+  it("joins days with no work between them, over weekends and in any order", () => {
+    const calendar = (holidays: string[]) => ({ workingDays: [1, 2, 3, 4, 5], holidays });
+    expect(
+      holidayBreaks(calendar(["2026-12-28", "2026-12-24", "2026-12-25", "2027-01-01"]))
+    ).toEqual([
+      {
+        from: "2026-12-24",
+        to: "2026-12-28",
+        days: ["2026-12-24", "2026-12-25", "2026-12-28"],
+        workingDays: 3,
+      },
+      { from: "2027-01-01", to: "2027-01-01", days: ["2027-01-01"], workingDays: 1 },
+    ]);
+    // One on a Saturday belongs to the break around it and takes no work.
+    expect(holidayBreaks(calendar(["2026-12-25", "2026-12-26"]))).toMatchObject([
+      { from: "2026-12-25", to: "2026-12-26", workingDays: 1 },
+    ]);
+    expect(holidayBreaks(DEFAULT_CALENDAR)).toEqual([]);
   });
 });

@@ -13,6 +13,7 @@ import {
   weekOf,
   type ThroughputPoint,
 } from "@/lib/flow/throughput";
+import type { WorkingCalendar } from "@/lib/sprints/calendar";
 import { localDay, todayIso } from "@/lib/sprints/series";
 import { MAX_WEEKS, weeklyThroughput as completeWeeks } from "@/lib/sprints/throughput-forecast";
 import { enoughData, needMore } from "@/lib/analytics/min-sample";
@@ -164,22 +165,39 @@ export interface FlowWeeks {
    * reads low, so it's shown as "so far" and never counted as a week.
    */
   open: WeekPoint | null;
+  /**
+   * The complete weeks left out because the team mostly had them off, and
+   * the cards finished in them; absent when there are none.
+   */
+  off?: { weeks: number; cards: number };
 }
 
 /**
  * The Flow board's weeks on `now`'s local day. Only cards in Done count
  * (`finishedCards`); a finish dated after today (another device's clock)
- * counts in this week.
+ * counts in this week. With the team's `calendar`, a week it mostly had off
+ * isn't one of them, as in the Release Planner: three closed weeks in August
+ * read "fell from 5 to 0", and next week's forecast was 2 cards beside the
+ * planner's 4.8.
  */
-export function throughputWeeks(cards: readonly KanbanCard[], now: Date): FlowWeeks {
+export function throughputWeeks(
+  cards: readonly KanbanCard[],
+  now: Date,
+  calendar?: WorkingCalendar
+): FlowWeeks {
   const today = todayIso(now);
   const current = weekOf(today);
   const finished = doneDays(cards).filter((f) => weekOf(f.doneOn) !== null);
   if (!current || finished.length === 0) return { complete: [], open: null };
   const soFar = finished.filter((f) => (weekOf(f.doneOn) as string) >= current).length;
+  const complete = completeWeeks(finished, today, MAX_WEEKS, calendar);
+  const every = completeWeeks(finished, today, MAX_WEEKS);
+  const count = (weeks: readonly WeekPoint[]) => weeks.reduce((n, w) => n + w.value, 0);
+  const off = { weeks: every.length - complete.length, cards: count(every) - count(complete) };
   return {
-    complete: completeWeeks(finished, today, MAX_WEEKS),
+    complete,
     open: { label: current, value: soFar },
+    ...(off.weeks > 0 ? { off } : {}),
   };
 }
 
@@ -188,12 +206,16 @@ const STAT_WEEKS = 26;
 
 /**
  * The full weeks before this one, quiet ones since the last finish as 0, for
- * the forecast, trend test and control limits. The week still running read as
- * a bad week every Monday, and weeks with nothing finished since weren't read
- * at all.
+ * the forecast, trend test and control limits; ones the team mostly had off
+ * are left out. The week still running read as a bad week every Monday, and
+ * weeks with nothing finished since weren't read at all.
  */
-export function fullWeeks(cards: readonly KanbanCard[], now: Date): WeekPoint[] {
-  return completeWeeks(doneDays(cards), todayIso(now), STAT_WEEKS);
+export function fullWeeks(
+  cards: readonly KanbanCard[],
+  now: Date,
+  calendar?: WorkingCalendar
+): WeekPoint[] {
+  return completeWeeks(doneDays(cards), todayIso(now), STAT_WEEKS, calendar);
 }
 
 /** The week under way as the chart and its table name it: "2026-W51 (so far)". */
@@ -202,13 +224,15 @@ export const soFarLabel = (week: string) => `${week} (so far)`;
 /**
  * The throughput chart's summary sentence and its data as a table. The
  * direction reads the complete weeks only; this week so far (`open`) is
- * said apart and listed last.
+ * said apart and listed last, and so are the weeks off that aren't shown.
  */
 export function throughputChartText(
   complete: readonly WeekPoint[],
-  open: WeekPoint | null = null
+  open: WeekPoint | null = null,
+  off?: FlowWeeks["off"]
 ): ChartText {
-  const total = complete.reduce((sum, p) => sum + p.value, 0) + (open?.value ?? 0);
+  const total =
+    complete.reduce((sum, p) => sum + p.value, 0) + (open?.value ?? 0) + (off?.cards ?? 0);
   const first = complete[0];
   const last = complete[complete.length - 1];
   const thisWeek = open
@@ -220,10 +244,15 @@ export function throughputChartText(
     complete.length < 2
       ? `${plural(total, "card")} finished${thisWeek ? `, ${thisWeek}` : " so far"}.`
       : `Cards finished per week ${move(first.value, last.value)} over ${plural(complete.length, "week")}; ${plural(total, "card")} finished in all${thisWeek ? `, ${thisWeek}` : ""}.`;
+  const notShown = off
+    ? ` ${plural(off.weeks, "week")} the team was mostly off ${off.weeks === 1 ? "isn't" : "aren't"} shown${
+        off.cards > 0 ? `, with ${plural(off.cards, "card")} finished` : ""
+      }.`
+    : "";
   const rows: (string | number)[][] = complete.map((p) => [p.label, p.value]);
   if (open) rows.push([soFarLabel(open.label), open.value]);
   return {
-    summary,
+    summary: summary + notShown,
     table: { columns: ["Week", "Cards finished"], rows, caption: "Cards finished per week" },
   };
 }

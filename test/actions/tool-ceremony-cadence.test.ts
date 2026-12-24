@@ -103,8 +103,20 @@ describe("tool.ceremony_cadence — browser path", () => {
         dailyWeekdays: [1, 5],
         refinement: null,
         sprintLengthDays: 7,
+        sprintLengthSet: true,
       },
     });
+  });
+
+  it("takes a length that was sent as one the team picked, two weeks included", async () => {
+    const length = async (params: object) =>
+      ((await set().handler(params as never, ctx())) as Written).cadence;
+    expect(await length({ dailyTime: "08:45" })).not.toHaveProperty("sprintLengthSet");
+    expect(await length({ sprintLengthDays: 14 })).toMatchObject({ sprintLengthSet: true });
+    // Back to the length of the last sprints.
+    expect(await length({ sprintLengthDays: 14, sprintLengthSet: false })).not.toHaveProperty(
+      "sprintLengthSet"
+    );
   });
 });
 

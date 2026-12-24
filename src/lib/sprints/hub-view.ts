@@ -12,12 +12,16 @@ import type { Sprint, SprintSeries } from "@/lib/stores/workspace-types";
 // Not from workspace-store: loading the store starts the sync registry.
 import { selectCompletedSprints } from "@/lib/stores/sprint-selectors";
 import { MIN_SAMPLE, needMore } from "@/lib/analytics/min-sample";
+import { DEFAULT_CADENCE, type CeremonyCadence } from "@/lib/sprints/cadence";
 import {
   DEFAULT_VELOCITY_WINDOW,
   gapLabel,
   velocity,
+  noVelocityReason,
   type SprintStatus,
+  type Velocity,
 } from "@/lib/sprints/metrics";
+import { nextSprint } from "@/lib/sprints/next-sprint";
 import {
   completedAt,
   dayForDate,
@@ -56,12 +60,14 @@ export function completedSprints(sprints: readonly Sprint[]): Sprint[] {
   return selectCompletedSprints({ sprints });
 }
 
-export interface AverageVelocity {
+export interface AverageVelocity extends Pick<Velocity, "unpointed"> {
   average: number | null;
   /** How many sprints went into it. */
   count: number;
   /** Their ids, oldest first: the sprints the capacity forecast measures against. */
   sprintIds: string[];
+  /** It is what those sprints finish in the length of the one it stands beside (`velocityFor`). */
+  atLength?: boolean;
 }
 
 /**
@@ -70,8 +76,31 @@ export interface AverageVelocity {
  */
 export function averageVelocity(completed: readonly Sprint[], excludeId?: string): AverageVelocity {
   const pool = excludeId ? completed.filter((s) => s.id !== excludeId) : completed;
-  const { average, count, sprintIds } = velocity(pool, { window: AVERAGE_WINDOW });
-  return { average, count, sprintIds };
+  const { average, count, sprintIds, unpointed } = velocity(pool, { window: AVERAGE_WINDOW });
+  return { average, count, sprintIds, ...(unpointed ? { unpointed } : {}) };
+}
+
+/**
+ * What `sprint`'s plan is held against: the velocity of the other sprints, at
+ * this one's own length, as Sprint Planning suggests and checks it. Against
+ * the plain average, a three-week sprint planned at the 45 points Planning
+ * suggests read as 15 too many.
+ */
+export function velocityFor(
+  sprint: Sprint,
+  sprints: readonly Sprint[],
+  cadence: CeremonyCadence = DEFAULT_CADENCE
+): AverageVelocity {
+  const others = sprints.filter((s) => s.id !== sprint.id);
+  const recent = averageVelocity(others);
+  const n = nextSprint(others, { next: sprint, cadence });
+  if (!n) return recent;
+  return {
+    average: n.points,
+    count: n.count,
+    sprintIds: recent.sprintIds,
+    ...(n.byLength ? { atLength: true } : {}),
+  };
 }
 
 /** "Day 3 of 10", "Starts in 2 days", "Ended 4 days ago", or "No dates set". */
@@ -136,6 +165,8 @@ export interface Tile {
 }
 
 const NOT_LOGGED = "Not logged yet";
+/** As Velocity and Sprint Metrics call a sprint nobody committed points to. */
+const NO_COMMITMENT = "No commitment";
 
 export interface RatingOption {
   /**
@@ -154,39 +185,55 @@ function ratingOf(status: SprintStatus, opts: RatingOption): number | null {
 
 /**
  * The hub's tiles for one sprint. `average` is the recent velocity of the
- * other finished sprints, for "committed vs average".
+ * other finished sprints, for "committed vs average". A sprint without a
+ * commitment (brought in from a tracker, or not planned here) didn't promise
+ * 0 points: nothing is measured against one.
  */
 export function hubTiles(
   sprint: Sprint,
   status: SprintStatus,
-  average: Pick<AverageVelocity, "average" | "count">,
+  average: Omit<AverageVelocity, "sprintIds">,
   opts: RatingOption = {}
 ): Tile[] {
   const logged = status.lastDay !== null;
+  const committed = status.committed > 0;
+  // Without a commitment the scope is known only from a scope the log recorded.
+  const scoped = committed || status.scopeNow > 0;
   const tiles: Tile[] = [
-    {
-      id: "committed",
-      label: "Committed",
-      value: fmt(status.committed),
-      unit: "points",
-      tone: "default",
-    },
-    {
-      id: "scope",
-      label: "Scope now",
-      value: fmt(status.scopeNow),
-      unit: "points",
-      hint:
-        status.scopeChange > 0
-          ? `+${fmt(status.scopeChange)} since the plan`
-          : status.scopeChange < 0
-            ? `−${fmt(-status.scopeChange)} since the plan`
-            : "No change since the plan",
-      tone: status.scopeChange > 0 ? "warning" : "default",
-    },
+    committed
+      ? {
+          id: "committed",
+          label: "Committed",
+          value: fmt(status.committed),
+          unit: "points",
+          tone: "default",
+        }
+      : {
+          id: "committed",
+          label: "Committed",
+          value: NO_COMMITMENT,
+          tone: "default",
+          empty: true,
+        },
+    !scoped
+      ? { id: "scope", label: "Scope now", value: NOT_LOGGED, tone: "default", empty: true }
+      : {
+          id: "scope",
+          label: "Scope now",
+          value: fmt(status.scopeNow),
+          unit: "points",
+          hint: !committed
+            ? undefined
+            : status.scopeChange > 0
+              ? `+${fmt(status.scopeChange)} since the plan`
+              : status.scopeChange < 0
+                ? `−${fmt(-status.scopeChange)} since the plan`
+                : "No change since the plan",
+          tone: committed && status.scopeChange > 0 ? "warning" : "default",
+        },
   ];
 
-  if (logged && status.done !== null) {
+  if (logged && scoped && status.done !== null) {
     tiles.push({
       id: "done",
       label: "Done",
@@ -227,7 +274,16 @@ export function hubTiles(
     });
   }
 
-  if (logged && status.gap !== null && status.idealRemaining !== null) {
+  if (!committed) {
+    // The ideal line runs from the commitment to 0: without one there is none.
+    tiles.push({
+      id: "gap",
+      label: "Pace vs ideal",
+      value: NO_COMMITMENT,
+      tone: "default",
+      empty: true,
+    });
+  } else if (logged && status.gap !== null && status.idealRemaining !== null) {
     const gap = status.gap;
     tiles.push({
       id: "gap",
@@ -290,15 +346,28 @@ export function hubTiles(
     tiles.push({
       id: "average",
       label: "Plan vs average",
-      value: "No history yet",
-      hint: "Close a sprint to compare",
+      value: average.unpointed ? "No velocity" : "No history yet",
+      hint: average.unpointed ? noVelocityReason(average) : "Close a sprint to compare",
       tone: "default",
       empty: true,
     });
+  } else if (!committed) {
+    const n = average.count === 1 ? "sprint" : `${average.count} sprints`;
+    tiles.push({
+      id: "average",
+      label: "Recent average",
+      value: fmt(average.average),
+      unit: "points",
+      hint: `The last ${n}${average.atLength ? " at this length" : ""}`,
+      tone: "default",
+    });
   } else {
     const diff = Math.round((status.committed - average.average) * 10) / 10;
-    const basis =
-      average.count === 1 ? "the last sprint" : `the last ${average.count} sprints' average`;
+    const basis = average.atLength
+      ? `the last ${average.count === 1 ? "sprint" : `${average.count} sprints`} at this length`
+      : average.count === 1
+        ? "the last sprint"
+        : `the last ${average.count} sprints' average`;
     tiles.push({
       id: "average",
       label: "Plan vs average",
@@ -366,7 +435,7 @@ function releasePlannerLine(sprints: readonly Sprint[]): string {
  */
 export function toolStatusLines(
   status: SprintStatus,
-  teamAverage: Pick<AverageVelocity, "average" | "count">,
+  teamAverage: Omit<AverageVelocity, "sprintIds">,
   sprints: readonly Sprint[],
   opts: RatingOption = {}
 ): Record<SprintToolId, string> {
@@ -382,7 +451,7 @@ export function toolStatusLines(
       : `${fmt(status.done as number)} of ${points(status.scopeNow)} done`,
     velocity:
       teamAverage.average === null
-        ? "No finished sprints yet"
+        ? noVelocityReason(teamAverage)
         : `Average ${points(teamAverage.average)} over ${
             teamAverage.count === 1 ? "1 sprint" : `${teamAverage.count} sprints`
           }`,

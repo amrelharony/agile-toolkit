@@ -389,7 +389,7 @@ describe("the numbers behind the page", () => {
     const six = analyseRisks(weeks(6));
     expect(six.trend).toMatch(/Mann-Kendall p = /);
     expect(six.shifts).toBeNull();
-    expect(analyseRisks(weeks(8)).shifts).toMatch(/CUSUM/);
+    expect(analyseRisks(weeks(8)).shifts).toMatch(/\(change-point test\)\.$/);
   });
 
   it("looks for a shift in the risks raised, not in the ones still open", () => {
@@ -402,7 +402,7 @@ describe("the numbers behind the page", () => {
       open: i * 2,
     }));
     expect(analyseRisks(steady).shifts).toBe(
-      "No sustained shift in the risks raised each week (CUSUM)."
+      "No clear lasting change in the risks raised each week (change-point test)."
     );
     // 38 open, two more each week.
     expect(analyseRisks(steady).forecast).toMatch(/^In 4 weeks, about 46 risks still open/);

@@ -12,10 +12,13 @@ import {
 } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Sprint } from "@/lib/stores/workspace-types";
-import { endDateFor, statusFromDates, todayIso } from "@/lib/sprints/series";
+import { cadenceOf } from "@/lib/sprints/cadence";
+import { isExampleSprintId } from "@/lib/sprints/example";
+import { nextSprintDates } from "@/lib/sprints/next-sprint";
+import { endDateFor, statusFromDates } from "@/lib/sprints/series";
 import { createSprint } from "@/lib/sprints/store";
-import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 
 export interface NewSprintDialogProps {
   open: boolean;
@@ -24,10 +27,6 @@ export interface NewSprintDialogProps {
   onCreated: (sprint: Sprint) => void;
   /** Suggested name, e.g. "Sprint 7". */
   defaultName?: string;
-  /** Suggested start date (YYYY-MM-DD); defaults to today. */
-  defaultStart?: string;
-  /** Suggested length in days; defaults to the team's cadence (Sprint Cockpit settings). */
-  defaultLengthDays?: number;
   /** Suggested planned points, e.g. the recent velocity; empty when absent. */
   defaultPoints?: number;
 }
@@ -43,18 +42,19 @@ interface Errors {
  * Create a shared sprint: name, dates and planned points. Every sprint tool
  * and the Sprint Metrics hub see it at once. Its status follows its dates
  * (planned, active, or completed for one entered after the fact).
+ *
+ * It suggests the dates itself, after the team's last sprint and on its
+ * rhythm, so they are the same on every page. Each page used to bring its
+ * own: Velocity followed the last sprint, and the others started today, on
+ * a Friday the one that was ending still ran on.
  */
 export function NewSprintDialog({
   open,
   onOpenChange,
   onCreated,
   defaultName = "",
-  defaultStart,
-  defaultLengthDays,
   defaultPoints,
 }: NewSprintDialogProps) {
-  const [cadence] = useCeremonyCadence();
-  const lengthDays = defaultLengthDays ?? cadence.sprintLengthDays;
   const [name, setName] = useState(defaultName);
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
@@ -64,17 +64,20 @@ export function NewSprintDialog({
   // Fresh suggestions each time it opens.
   useEffect(() => {
     if (!open) return;
-    const s = defaultStart ?? todayIso();
+    // Read once, as it opens: a sprint synced in later doesn't reset what is typed.
+    const workspace = useWorkspaceStore.getState();
+    const own = workspace.sprints.filter((s) => !isExampleSprintId(s.id));
+    const { start: first, lengthDays } = nextSprintDates(own, cadenceOf(workspace));
     setName(defaultName);
-    setStart(s);
-    setEnd(endDateFor(s, lengthDays));
+    setStart(first);
+    setEnd(endDateFor(first, lengthDays));
     setPoints(
       typeof defaultPoints === "number" && Number.isFinite(defaultPoints) && defaultPoints >= 0
         ? String(defaultPoints)
         : ""
     );
     setErrors({});
-  }, [open, defaultName, defaultStart, lengthDays, defaultPoints]);
+  }, [open, defaultName, defaultPoints]);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();

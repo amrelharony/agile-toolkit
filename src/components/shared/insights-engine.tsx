@@ -61,6 +61,8 @@ export function InsightsEngine({ toolId, limit = 3, compact = false }: InsightsE
       (s): Workspace => ({
         teamMembers: s.teamMembers,
         sprints: s.sprints,
+        // The working week and holidays the next sprint's forecast counts by.
+        ceremonyCadences: s.ceremonyCadences,
         stories: s.stories,
         impediments: s.impediments,
         risks: s.risks,

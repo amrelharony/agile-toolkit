@@ -326,6 +326,28 @@ describe("charterMarkdown", () => {
     expect(md.endsWith("\n")).toBe(true);
   });
 
+  it("lists the team's own week and the breaks still ahead", () => {
+    const holidays = ["2026-04-06", "2026-12-24", "2026-12-25", "2026-12-28", "2027-05-03"];
+    const md = charterMarkdown(
+      { ...EMPTY, cadence: { ...DEFAULT_CADENCE, workingDays: [1, 2, 3, 4], holidays } },
+      "2026-10-21"
+    );
+    expect(md).toContain(
+      "- Sprint length: not set, so as long as the last sprints\n- The team works on: Mon, Tue, Wed, Thu\n"
+    );
+    // The week it works, whatever the Daily Scrum's days were before.
+    expect(md).toContain("- Daily Scrum: 09:30, Mon, Tue, Wed, Thu\n");
+    // 25 December is a Friday: a day off for this team already.
+    expect(md).toContain("- Team holidays: 2026-12-24 to 2026-12-28, 2027-05-03\n");
+    const picked = { ...DEFAULT_CADENCE, sprintLengthSet: true };
+    expect(charterMarkdown({ ...EMPTY, cadence: picked }, "2026-10-21")).toContain(
+      "- Sprint length: 14 days\n"
+    );
+    const plain = charterMarkdown(EMPTY, "2026-10-21");
+    expect(plain).not.toContain("works on");
+    expect(plain).not.toContain("holidays");
+  });
+
   it("says plainly what is missing", () => {
     const md = charterMarkdown(EMPTY, "2026-10-22");
     expect(md).toContain("# Team charter");
