@@ -140,7 +140,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise token spend over all time and for the last 30 days, as a monthly budget covers. Returns {totalEntries, totalCostUsd, unknownCostEntries, totalInputTokens, totalOutputTokens, byFeature: {name, costUsd, inputTokens, outputTokens, entries, unknownCostEntries}[], byModel: same[], last30Days: {from, to, daysCounted, fewDaysWithSpend, projectedNext30DaysUsd, last7DaysPerDayUsd, and those days' totals}}. projectedNext30DaysUsd averages only the last daysCounted days, from the day the present use began. fewDaysWithSpend: 1 or 2 when a new log has spend on that many days only, else null; that can be a bill, so give the projection and those days' totalCostUsd, and call the budget exceeded only if that total is. byFeature/byModel are sorted by cost. unknownCostEntries counts runs whose cost isn't known; costUsd leaves them out: say how many, never call them free. last7DaysPerDayUsd is null when a week makes no daily rate. The budget is only on the page: ask for it, then compare projectedNext30DaysUsd.",
+    "Summarise token spend over all time and for the last 30 days, as a monthly budget covers. Returns {totalEntries, totalCostUsd, unknownCostEntries, totalInputTokens, totalOutputTokens, byFeature: {name, costUsd, inputTokens, outputTokens, entries, unknownCostEntries}[], byModel: same[], last30Days: {from, to, daysCounted, fewDaysWithSpend, projectedNext30DaysUsd, last7DaysPerDayUsd, and those days' totals}}. projectedNext30DaysUsd averages only the last daysCounted days, from the day the present use began. fewDaysWithSpend: 1 or 2 when a new log's cost is mostly from that many days, else null; that can be a bill, so give the projection and those days' totalCostUsd, and call the budget exceeded only if that total is. byFeature/byModel are sorted by cost. unknownCostEntries counts runs whose cost isn't known; costUsd leaves them out: say how many, never call them free. last7DaysPerDayUsd is null when a week makes no daily rate. The budget is only on the page: ask for it, then compare projectedNext30DaysUsd.",
   paramsSchema: z.object({}),
   handler: async () => spendState(ws().tokenSpend ?? []),
   mcpHandler: async (_params, ctx) => {
@@ -160,7 +160,7 @@ registry.register({
   name: "compute_monthly_projection",
   category: "read",
   description:
-    "Linear month-end cost projection from spend-so-far. Given spentUsd over daysElapsed, returns {dailyRateUsd, projectedMonthEndUsd}. When monthlyBudgetUsd is supplied, also returns {pctOfBudget (0..1+), overBudget}. daysInMonth defaults to 30. For the logged spend, list_state's last30Days.projectedNext30DaysUsd already is the page's own projection: to hold it against a budget, pass it as spentUsd with daysElapsed 30. Pure — no persistence.",
+    "Linear month-end cost projection from spend-so-far. Given spentUsd over daysElapsed, returns {dailyRateUsd, projectedMonthEndUsd}. When monthlyBudgetUsd is supplied, also returns {pctOfBudget (0..1+), overBudget}. daysInMonth defaults to 30. For the logged spend, list_state's last30Days.projectedNext30DaysUsd already is the page's own projection: to hold it against a budget, pass it as spentUsd with daysElapsed 30; when last30Days.fewDaysWithSpend is 1 or 2, pass last30Days.totalCostUsd instead, as that spend can be a bill. Pure — no persistence.",
   paramsSchema: z.object({
     spentUsd: z.number().min(0),
     daysElapsed: z.number().positive().describe("Days of spend so far in the period (> 0)."),
