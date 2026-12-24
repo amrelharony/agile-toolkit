@@ -29,9 +29,30 @@ export const STATUS_BADGE_CLASS: Record<IncidentStatus, string> = {
   resolved: "bg-success/10 text-success border-success/30",
 };
 
-export const SEVERITY_MATRIX: { sev: Severity; rule: string }[] = [
-  { sev: "sev1", rule: "Full team paged · 24/7 response · exec comms" },
-  { sev: "sev2", rule: "Oncall paged · response within 30 min" },
-  { sev: "sev3", rule: "Business-hours response · comms in #incidents" },
-  { sev: "sev4", rule: "Backlog · address in next sprint" },
+/**
+ * Who is affected at each level, then how to respond. The effect picks the
+ * level, as in PagerDuty's guide, which also says to take the higher of two:
+ * https://docs.pagerduty.com/ops-guides/incident-response-guide/severity-levels
+ */
+export const SEVERITY_MATRIX: { sev: Severity; effect: string; rule: string }[] = [
+  {
+    sev: "sev1",
+    effect: "most people can't use the product, or data is exposed",
+    rule: "Full team paged · 24/7 response · exec comms",
+  },
+  {
+    sev: "sev2",
+    effect: "a core feature fails for many people",
+    rule: "Oncall paged · response within 30 min",
+  },
+  {
+    sev: "sev3",
+    effect: "a few people are affected, or there's a workaround",
+    rule: "Business-hours response · comms in #incidents",
+  },
+  {
+    sev: "sev4",
+    effect: "nobody outside the team has noticed",
+    rule: "Backlog · address in next sprint",
+  },
 ];

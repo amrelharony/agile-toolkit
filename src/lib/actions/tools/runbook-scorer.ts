@@ -26,6 +26,8 @@ import { registry } from "../registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverUpsertEntity } from "../server-store";
 import type { RunbookScorer, Runbook, ScoreValue } from "@/lib/stores/workspace-types";
+import { withFreshness } from "@/lib/runbooks/freshness";
+import { todayIso } from "@/lib/sprints/series";
 
 const KIND_RS = "workspace:runbookScorer";
 // MUST match RS_ID in runbook-scorer-client.tsx.
@@ -35,7 +37,7 @@ const ws = () => useWorkspaceStore.getState();
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-/** Hygiene once all three answers are in; null while any is unscored. */
+/** Hygiene once all three answers are in; null while any is unscored. Pass it withFreshness's reading. */
 function hygiene(r: Runbook): number | null {
   if (r.freshness === undefined || r.completeness === undefined) return null;
   if (r.testedRecently === undefined) return null;
@@ -51,7 +53,9 @@ function browserDoc(): RunbookScorer | null {
 }
 
 function summarize(doc: RunbookScorer | null) {
-  const runbooks = doc?.runbooks ?? [];
+  // As the page reads them: the freshness of today, not the stored one.
+  const today = todayIso();
+  const runbooks = (doc?.runbooks ?? []).map((r) => withFreshness(r, today));
   const scores = runbooks.flatMap((r) => {
     const h = hygiene(r);
     return h === null ? [] : [h];
@@ -64,6 +68,7 @@ function summarize(doc: RunbookScorer | null) {
     total: runbooks.length,
     scoredCount: scores.length,
     avgHygiene,
+    staleCount: runbooks.filter((r) => r.freshness !== undefined && r.freshness < 3).length,
     runbooks,
   };
 }
@@ -75,7 +80,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise the runbook scorecard. Returns {exists, total, scoredCount, avgHygiene (mean of (freshness+completeness+(tested?5:1))/3 over the scoredCount runbooks with all three answered; null when none is), runbooks: {id, name, owner, freshness?, completeness?, testedRecently?}[]}. A field absent on a runbook is not scored yet — never read it as 3 or untested.",
+    "Summarise the runbook scorecard. Returns {exists, total, scoredCount, avgHygiene (mean of (freshness+completeness+(tested?5:1))/3 over the scoredCount runbooks with all three answered; null when none is), staleCount (freshness below 3), runbooks: {id, name, owner, freshness?, completeness?, testedRecently?, lastReviewedAt?, freshnessSetAt?}[]}. A field absent on a runbook is not scored yet — never read it as 3 or untested. freshness is today's: it falls as the review, or the day it was set by hand (freshnessSetAt), gets older; with neither day it can't go stale.",
   paramsSchema: z.object({}),
   handler: async () => summarize(browserDoc()),
   mcpHandler: async (_params, ctx) => {
@@ -101,7 +106,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Add a runbook. freshness/completeness (1..5) and testedRecently are optional: any left out stays not scored (no default) until score_runbook sets it, and the runbook has no hygiene until all three are set. Creates the scorecard if absent. Returns {added: true, id}.",
+    "Add a runbook. freshness/completeness (1..5) and testedRecently are optional: any left out stays not scored (no default) until score_runbook sets it, and the runbook has no hygiene until all three are set. A freshness given ages from today. Creates the scorecard if absent. Returns {added: true, id}.",
   paramsSchema: addParams,
   handler: async (params) => {
     const base = browserDoc() ?? emptyDoc();
@@ -154,7 +159,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Patch a runbook's freshness/completeness (1..5) and/or testedRecently by id. A field left out keeps its value; a field set to null is cleared back to not scored (not answered for testedRecently), and the runbook has no hygiene until all three are set again. Returns {updated: false} when the scorecard or runbook id is unknown.",
+    "Patch a runbook's freshness/completeness (1..5) and/or testedRecently by id. A field left out keeps its value; a field set to null is cleared back to not scored (not answered for testedRecently), and the runbook has no hygiene until all three are set again. A freshness set here ages from today. Returns {updated: false} when the scorecard or runbook id is unknown.",
   paramsSchema: scoreParams,
   handler: async (params) => {
     const next = applyScore(browserDoc(), params);
@@ -201,7 +206,9 @@ function newRunbook(params: z.infer<typeof addParams>): Runbook {
     name: params.name,
     owner: params.owner,
     // Only the answers given; the rest stay unscored.
-    ...(params.freshness !== undefined ? { freshness: params.freshness as ScoreValue } : {}),
+    ...(params.freshness !== undefined
+      ? { freshness: params.freshness as ScoreValue, freshnessSetAt: todayIso() }
+      : {}),
     ...(params.completeness !== undefined
       ? { completeness: params.completeness as ScoreValue }
       : {}),
@@ -228,8 +235,13 @@ function applyScore(
  */
 function scored(r: Runbook, params: z.infer<typeof scoreParams>): Runbook {
   const next: Runbook = { ...r };
-  if (params.freshness === null) delete next.freshness;
-  else if (params.freshness !== undefined) next.freshness = params.freshness as ScoreValue;
+  if (params.freshness === null) {
+    delete next.freshness;
+    delete next.freshnessSetAt;
+  } else if (params.freshness !== undefined) {
+    next.freshness = params.freshness as ScoreValue;
+    next.freshnessSetAt = todayIso();
+  }
   if (params.completeness === null) delete next.completeness;
   else if (params.completeness !== undefined) next.completeness = params.completeness as ScoreValue;
   if (params.testedRecently === null) delete next.testedRecently;

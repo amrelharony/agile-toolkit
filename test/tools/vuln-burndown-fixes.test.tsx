@@ -4,7 +4,7 @@
  * reopened one is stamped anew, and edits and status changes can be undone.
  */
 
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -22,6 +22,9 @@ vi.mock("@/components/shared/export-button", () => ({ ExportButton: () => null }
 vi.mock("@/lib/history/use-history-logger", () => ({
   useHistoryLogger: () => ({ log: vi.fn() }),
 }));
+// The severity menu is a Radix one, which scrolls its list; jsdom has no layout.
+Element.prototype.scrollIntoView = () => {};
+Element.prototype.hasPointerCapture = () => false;
 vi.stubGlobal(
   "ResizeObserver",
   class {
@@ -133,6 +136,126 @@ describe("a row", () => {
   });
 });
 
+describe("a deadline when the risk changes", () => {
+  const edit = (cve: string) => {
+    render(<VulnBurndownClient />);
+    fireEvent.click(screen.getByRole("button", { name: `Edit ${cve}` }));
+    return within(screen.getByRole("form", { name: `Edit ${cve}` }));
+  };
+  type Form = Pick<typeof screen, "getByRole" | "getByLabelText" | "queryByText">;
+  const flip = (form: Form, name: string) => fireEvent.click(form.getByRole("switch", { name }));
+  const press = (form: Form, name: string) => fireEvent.click(form.getByRole("button", { name }));
+  const sla = (form: Form) => form.getByLabelText("SLA target (days)");
+  const reScore = (form: Form, to: string) => {
+    fireEvent.keyDown(form.getByRole("combobox", { name: "Severity" }), { key: "ArrowDown" });
+    fireEvent.click(screen.getByRole("option", { name: to }));
+  };
+
+  it("follows it when it was the suggested one, and says it has passed before you save", () => {
+    const before = vuln("CVE-A", { openedAt: ago(20) });
+    seed(before);
+    const form = edit("CVE-A");
+    expect(form.getByText("Suggested: 30 days from the day it was found.")).toBeInTheDocument();
+    flip(form, "Known to be exploited");
+    flip(form, "Internet-facing");
+    expect(sla(form)).toHaveValue("3");
+    expect(sla(form)).toHaveAccessibleDescription(
+      "Suggested: 3 days from the day it was found, already past."
+    );
+    press(form, "Save");
+    expect(stored()[0]).toMatchObject({ slaTargetDays: 3, exploited: true, exposed: true });
+    // It used to keep its 30 days, and say 0 overdue in the same breath.
+    expect(screen.getByTestId("vuln-verdict")).toHaveTextContent(
+      "Start with the one being exploited: 1 vulnerability is waiting for a fix, 1 overdue."
+    );
+    undo();
+    expect(stored()).toEqual([before]);
+  });
+
+  it("goes back to 30 days when the switch was a slip", () => {
+    seed(vuln("CVE-A"));
+    const form = edit("CVE-A");
+    flip(form, "Known to be exploited");
+    expect(sla(form)).toHaveValue("14");
+    flip(form, "Known to be exploited");
+    expect(sla(form)).toHaveValue("30");
+  });
+
+  it("follows a new severity, which the form couldn't change before", () => {
+    seed(vuln("CVE-B", { severity: "critical", slaTargetDays: 7 }));
+    const form = edit("CVE-B");
+    reScore(form, "Medium");
+    expect(sla(form)).toHaveValue("60");
+    press(form, "Save");
+    expect(stored()[0]).toMatchObject({ severity: "medium", slaTargetDays: 60 });
+  });
+
+  it("stays as typed, with the suggestion and a button beside it", () => {
+    seed(vuln("CVE-C", { slaTargetDays: 10 }));
+    const form = edit("CVE-C");
+    flip(form, "Known to be exploited");
+    expect(sla(form)).toHaveValue("10");
+    press(form, "Use 14 days");
+    expect(sla(form)).toHaveValue("14");
+    expect(sla(form)).toHaveFocus();
+    expect(form.queryByText("Use 14 days")).toBeNull();
+    fireEvent.change(sla(form), { target: { value: "5" } });
+    flip(form, "Internet-facing");
+    press(form, "Save");
+    expect(stored()[0]).toMatchObject({ slaTargetDays: 5, exploited: true, exposed: true });
+  });
+
+  it("says so on the row when an exploited one still has its old deadline", () => {
+    // Marked as exploited before the deadline followed the risk, or while it was an accepted risk.
+    seed(
+      vuln("CVE-OLD", { openedAt: ago(20), exploited: true, exposed: true }),
+      vuln("CVE-OWN", { openedAt: ago(20), slaTargetDays: 45 })
+    );
+    const form = edit("CVE-OLD");
+    expect(screen.getByTestId("vuln-verdict")).toHaveTextContent(
+      "Start with the one being exploited: 2 vulnerabilities are waiting for a fix, 0 overdue. Its deadline is longer than the risk suggests: use Edit to shorten it."
+    );
+    // The team's own 45 days for the other High is its own rule.
+    expect(screen.getAllByText(/^Suggested: \d+ days$/).map((e) => e.textContent)).toEqual([
+      "Suggested: 3 days",
+    ]);
+    press(form, "Use 3 days");
+    press(form, "Save");
+    expect(screen.queryByText("Suggested: 3 days")).toBeNull();
+    expect(screen.getByTestId("vuln-verdict")).toHaveTextContent(
+      "2 vulnerabilities are waiting for a fix, 1 overdue."
+    );
+    expect(screen.getByTestId("vuln-verdict")).not.toHaveTextContent("longer than");
+  });
+
+  it("is kept once the item is fixed or accepted", () => {
+    for (const status of ["resolved", "accepted"] as const) {
+      seed(vuln("CVE-D", { status, openedAt: ago(20), resolvedAt: ago(2) }));
+      const form = edit("CVE-D");
+      flip(form, "Known to be exploited");
+      expect(sla(form)).toHaveValue("30");
+      expect(form.queryByText(/^Suggested/)).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("shows the suggestion beside one typed in the add form too", () => {
+    render(<VulnBurndownClient />);
+    fireEvent.change(sla(screen), { target: { value: "20" } });
+    press(screen, "Add vuln");
+    // The next one keeps the typed 20 on purpose, but says what this risk asks for.
+    flip(screen, "Known to be exploited");
+    flip(screen, "Internet-facing");
+    expect(sla(screen)).toHaveValue("20");
+    expect(sla(screen)).toHaveAccessibleDescription("Suggested: 3 days from the day it was found.");
+    press(screen, "Use 3 days");
+    expect(sla(screen)).toHaveValue("3");
+    expect(sla(screen)).toHaveFocus();
+    press(screen, "Add vuln");
+    expect(stored().map((v) => v.slaTargetDays)).toEqual([3, 20]);
+  });
+});
+
 describe("the agent agrees with the page", () => {
   const act = (verb: string, params: object) =>
     registry
@@ -145,6 +268,7 @@ describe("the agent agrees with the page", () => {
       openCount: 2,
       overdueCount: 1,
       exploitedCount: 1,
+      longDeadlineCount: 1,
       medianDaysToFix: null,
       deadlines: { due: 1, kept: 0 },
       last28Days: { found: 0, fixed: 0 },

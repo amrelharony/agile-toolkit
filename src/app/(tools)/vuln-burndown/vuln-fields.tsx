@@ -1,19 +1,28 @@
 "use client";
 
 /**
- * The fields the add form and the row's Edit form share: the day it was
- * found and what makes it urgent (known to be exploited, internet-facing),
- * and the Edit form itself, for a date, a deadline or an owner put right.
+ * The fields the add form and the row's Edit form share: its severity, the
+ * day it was found, what makes it urgent (known to be exploited,
+ * internet-facing) and the deadline those suggest, and the Edit form itself.
  */
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { plural } from "@/lib/charts/chart-text";
 import { dayNumber } from "@/lib/flow/days";
-import type { Vulnerability } from "@/lib/stores/workspace-types";
+import type { Vulnerability, VulnSeverity } from "@/lib/stores/workspace-types";
+import { ageDays, isActive, suggestedSla } from "@/lib/vulns/burndown";
 
 /**
  * What a vulnerability is called in its toasts and in its row's Status, Edit
@@ -33,6 +42,71 @@ export function vulnLabel(
 export function foundError(day: string, today: string): string | null {
   if (dayNumber(day) === null) return "Pick the day it was found.";
   return day > today ? "That day hasn't happened yet." : null;
+}
+
+const SEVERITY_OPTIONS: { value: VulnSeverity; label: string }[] = [
+  { value: "critical", label: "Critical" },
+  { value: "high", label: "High" },
+  { value: "medium", label: "Medium" },
+  { value: "low", label: "Low" },
+];
+
+export function SeveritySelect({
+  id,
+  value,
+  onChange,
+}: {
+  id: string;
+  value: VulnSeverity;
+  onChange: (severity: VulnSeverity) => void;
+}) {
+  return (
+    <Select value={value} onValueChange={(v) => onChange(v as VulnSeverity)}>
+      <SelectTrigger id={id} className="bg-bg border-border capitalize">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {SEVERITY_OPTIONS.map((o) => (
+          <SelectItem key={o.value} value={o.value}>
+            {o.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+/** The deadline this risk suggests. It counts from the day found, so it can be past already. */
+export function SlaSuggestion({
+  days,
+  foundOn,
+  today,
+}: {
+  days: number;
+  foundOn: string;
+  today: string;
+}) {
+  const past = ageDays({ status: "open", openedAt: foundOn }, today) > days;
+  return (
+    <span aria-live="polite">
+      Suggested: {plural(days, "day")} from the day it was found{past && ", already past"}.
+    </span>
+  );
+}
+
+/** Takes the suggested deadline in place of a typed one. */
+export function UseSlaButton({ days, onUse }: { days: number; onUse: () => void }) {
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant="link"
+      onClick={onUse}
+      className="h-auto justify-start p-0 text-xs min-touch-coarse"
+    >
+      Use {plural(days, "day")}
+    </Button>
+  );
 }
 
 export function RiskFields({
@@ -97,10 +171,22 @@ export function VulnEditor({
 }) {
   const [foundOn, setFoundOn] = useState(vuln.openedAt.slice(0, 10));
   const [fixedOn, setFixedOn] = useState((vuln.resolvedAt ?? "").slice(0, 10));
-  const [sla, setSla] = useState(String(vuln.slaTargetDays));
   const [owner, setOwner] = useState(vuln.owner ?? "");
+  const [severity, setSeverity] = useState(vuln.severity);
   const [exploited, setExploited] = useState(vuln.exploited ?? false);
   const [exposed, setExposed] = useState(vuln.exposed ?? false);
+  // Null while the deadline is the suggested one: it then moves with the risk,
+  // so one that turns out to be exploited doesn't keep its 30 days. A typed
+  // deadline stays, and so does that of one already resolved or accepted.
+  const active = isActive(vuln);
+  const [typedSla, setTypedSla] = useState<string | null>(() =>
+    active && vuln.slaTargetDays === suggestedSla(vuln.severity, vuln)
+      ? null
+      : String(vuln.slaTargetDays)
+  );
+  const suggested = suggestedSla(severity, { exploited, exposed });
+  const sla = typedSla ?? String(suggested);
+  const slaInput = useRef<HTMLInputElement>(null);
 
   const resolved = vuln.status === "resolved";
   const days = Number(sla.trim());
@@ -122,6 +208,7 @@ export function VulnEditor({
     e.preventDefault();
     if (foundError(foundOn, today) || slaError || fixedError) return;
     onSave({
+      severity,
       openedAt: foundOn,
       ...(resolved ? { resolvedAt: fixedOn } : {}),
       slaTargetDays: days,
@@ -137,6 +224,9 @@ export function VulnEditor({
       aria-label={`Edit ${vulnLabel(vuln)}`}
       className="grid grid-cols-1 items-start gap-3 border-t border-border pt-3 sm:grid-cols-2 lg:grid-cols-3"
     >
+      <Field label="Severity">
+        {({ id }) => <SeveritySelect id={id} value={severity} onChange={setSeverity} />}
+      </Field>
       <RiskFields
         idPrefix={`edit-${vuln.id}`}
         today={today}
@@ -162,17 +252,33 @@ export function VulnEditor({
           )}
         </Field>
       )}
-      <Field label="SLA target (days)" error={slaError ?? undefined}>
-        {(props) => (
-          <Input
-            {...props}
-            inputMode="numeric"
-            value={sla}
-            onChange={(e) => setSla(e.target.value)}
-            className="bg-bg border-border font-data"
+      <div className="space-y-1.5">
+        <Field
+          label="SLA target (days)"
+          hint={active && <SlaSuggestion days={suggested} foundOn={foundOn} today={today} />}
+          error={slaError ?? undefined}
+        >
+          {(props) => (
+            <Input
+              {...props}
+              ref={slaInput}
+              inputMode="numeric"
+              value={sla}
+              onChange={(e) => setTypedSla(e.target.value)}
+              className="bg-bg border-border font-data"
+            />
+          )}
+        </Field>
+        {active && days !== suggested && (
+          <UseSlaButton
+            days={suggested}
+            onUse={() => {
+              setTypedSla(null);
+              slaInput.current?.focus();
+            }}
           />
         )}
-      </Field>
+      </div>
       <Field label="Owner">
         {(props) => (
           <Input

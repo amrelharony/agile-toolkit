@@ -3232,6 +3232,12 @@ const RunbookSchema = z.object({
   lastReviewedAt: z.string().optional(),
   // Absent until scored: a new runbook isn't a 3 / 3 / untested rating.
   freshness: z.number().int().min(1).max(5).optional(),
+  freshnessSetAt: z
+    .string()
+    .optional()
+    .describe(
+      "The day (YYYY-MM-DD) freshness was set by hand; it ages from it, else from lastReviewedAt."
+    ),
   completeness: z.number().int().min(1).max(5).optional(),
   testedRecently: z.boolean().optional(),
   description: z.string().optional(),

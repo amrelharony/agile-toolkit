@@ -55,6 +55,18 @@ export function suggestedSla(
   return exploited ? Math.min(base, exposed ? 3 : 14) : base;
 }
 
+/**
+ * The days its risk suggests, while it is being exploited and its deadline
+ * gives it longer; else null. A deadline only follows the risk inside Edit,
+ * so one marked as exploited before that, or typed by an agent, keeps its 30
+ * days and counts as in time. A longer deadline without that is the team's
+ * own rule, and nothing to remark on.
+ */
+export function shorterDeadline(v: Vulnerability): number | null {
+  const suggested = suggestedSla(v.severity, v);
+  return isActive(v) && v.exploited && v.slaTargetDays > suggested ? suggested : null;
+}
+
 export const SEVERITY_SLA: Record<VulnSeverity, number> = {
   critical: 7,
   high: 30,
@@ -119,6 +131,8 @@ export interface VulnSummary {
   overdue: number;
   /** Being exploited and not fixed. */
   exploited: number;
+  /** Of those, the ones whose deadline is longer than their risk suggests. */
+  longDeadlines: number;
   fixTime: FixTime;
   deadlines: DeadlineRecord;
   recent: RecentFlow;
@@ -129,6 +143,7 @@ export function vulnSummary(vulns: readonly Vulnerability[], today: string): Vul
     active: vulns.filter(isActive).length,
     overdue: vulns.filter((v) => isOverdue(v, today)).length,
     exploited: vulns.filter((v) => isActive(v) && v.exploited).length,
+    longDeadlines: vulns.filter((v) => shorterDeadline(v) !== null).length,
     fixTime: fixTime(vulns, today),
     deadlines: deadlineRecord(vulns, today),
     recent: recentFlow(vulns, today),
@@ -149,13 +164,25 @@ export function fixTimeText({ read, medianDays }: FixTime): string {
     : `Log ${plural(MIN_SAMPLE.distribution - read, "more vulnerability", "more vulnerabilities")} to see a typical fix time.`;
 }
 
+/** Why "0 overdue" can't be trusted while an exploited one has a deadline from before. */
+function longDeadlineText({ exploited, longDeadlines }: VulnSummary): string {
+  if (longDeadlines === 0) return "";
+  const which =
+    exploited === 1
+      ? "Its deadline is"
+      : longDeadlines === exploited
+        ? "Their deadlines are"
+        : `The ${longDeadlines === 1 ? "deadline" : "deadlines"} of ${longDeadlines} of those ${exploited} ${longDeadlines === 1 ? "is" : "are"}`;
+  return ` ${which} longer than the risk suggests: use Edit to shorten ${longDeadlines === 1 ? "it" : "them"}.`;
+}
+
 /** What to do first, then which way the pile is going. */
 export function vulnVerdict(s: VulnSummary): string {
   const first =
     s.active === 0
       ? "Nothing is waiting for a fix."
       : s.exploited > 0
-        ? `Start with the ${s.exploited === 1 ? "one" : s.exploited} being exploited: ${plural(s.active, "vulnerability is", "vulnerabilities are")} waiting for a fix, ${s.overdue} overdue.`
+        ? `Start with the ${s.exploited === 1 ? "one" : s.exploited} being exploited: ${plural(s.active, "vulnerability is", "vulnerabilities are")} waiting for a fix, ${s.overdue} overdue.${longDeadlineText(s)}`
         : `${plural(s.active, "vulnerability is", "vulnerabilities are")} waiting for a fix, ${s.overdue} overdue.`;
   return `${first} ${recentFlowText(s.recent)}`.trimEnd();
 }
