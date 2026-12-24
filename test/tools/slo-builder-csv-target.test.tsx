@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
+import { generateSloPrompts } from "@/lib/ai-prompts/slo-builder";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 
 /**
@@ -68,5 +69,38 @@ describe("SLO builder CSV target (E08)", () => {
     expect(rows[0][col]).toBe(99.99);
     // Five nines keeps its last digit rather than rounding to 100.
     expect(rows[1][col]).toBe(99.999);
+  });
+
+  // The card and the AI prompt rounded to two decimals: five nines read as
+  // 100.00%, a target that allows no errors, beside a 0.4 minute budget.
+  it("shows the same percentage on the SLO's card", () => {
+    render(<SloBuilderClient />);
+    expect(screen.getByText("99.99%")).toBeTruthy();
+    expect(screen.getByText("99.999%")).toBeTruthy();
+    expect(screen.queryByText(/^100(\.0+)?%$/, { selector: ".font-data.text-text" })).toBeNull();
+  });
+
+  it("gives the AI prompts the target that was set", () => {
+    const row = (target: number) => ({
+      name: "pay",
+      target,
+      windowDays: 30,
+      errorBudgetMinutes: 0.4,
+      consumedMinutes: 0,
+      remainingPct: 100,
+      sliDescription: "2xx",
+    });
+    const prompts = generateSloPrompts({
+      slos: [99.9, 99.995, 99.999, 100].map((n) => row(n / 100)),
+    });
+    expect(prompts).toHaveLength(2);
+    for (const { prompt } of prompts) {
+      expect(Array.from(prompt.matchAll(/\| pay \| ([^ ]+) \|/g), (m) => m[1])).toEqual([
+        "99.9%",
+        "99.995%",
+        "99.999%",
+        "100%",
+      ]);
+    }
   });
 });
