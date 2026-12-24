@@ -115,6 +115,7 @@ describe("prompts over a list that is cut say so", () => {
       "Async Standup",
       generateAsyncStandupPrompts({
         updates: list(28, (i) => ({
+          id: `u${i}`,
           date: "2026-12-01",
           member: `Row ${i}.`,
           yesterday: "",
@@ -181,7 +182,7 @@ describe("prompts over a list that is cut say so", () => {
       generateAdkarPrompts({
         initiatives: list(16, (i) => ({
           name: `Row ${i}.`,
-          currentStage: "Desire",
+          currentStage: "desire",
           stagesCompleted: [],
           startDate: "2026-12-01",
         })),
