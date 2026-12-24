@@ -31,6 +31,7 @@ vi.mock("@/lib/actions/server-store", async (importOriginal) => {
 import { registry } from "@/lib/actions/registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { AsyncUpdate, StandupEntry, TeamTimePerson } from "@/lib/stores/workspace-types";
+import { todayLocalISO } from "@/lib/utils/formatters";
 
 import "@/lib/actions/tools/async-standup";
 
@@ -38,7 +39,7 @@ function ctx() {
   return { userId: "test-user", source: "agent" as const, squadProfileIds: [] as string[] };
 }
 
-const TODAY = new Date().toISOString().slice(0, 10);
+const TODAY = todayLocalISO();
 
 function seed(partial: Partial<AsyncUpdate> & Pick<AsyncUpdate, "id" | "member">): AsyncUpdate {
   return {
