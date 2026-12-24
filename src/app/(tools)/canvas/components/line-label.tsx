@@ -114,6 +114,7 @@ function LineLabelEditor({
       <input
         ref={handleRef}
         type="text"
+        dir="auto"
         aria-label={`${name} label`}
         defaultValue={initial}
         onKeyDown={(e) => {

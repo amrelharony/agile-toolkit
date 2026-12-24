@@ -610,7 +610,7 @@ function CellBase({
         borderRight: `1px solid ${borderColor}`,
         borderBottom: `1px solid ${borderColor}`,
         verticalAlign: "top",
-        textAlign: "left",
+        textAlign: "start",
         fontWeight: headerStyle ? 600 : 400,
         background:
           color ?? (headerStyle ? "var(--wb-head, rgba(30, 41, 59, 0.7))" : "transparent"),
@@ -734,6 +734,7 @@ function CellEditor({
   return (
     <input
       ref={ref}
+      dir="auto"
       aria-label={label}
       defaultValue={initial}
       onChange={(e) => {

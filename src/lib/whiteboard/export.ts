@@ -27,6 +27,7 @@ import { pdfOfImages, type PdfPage } from "@/lib/whiteboard/pdf-file";
 import { routeConnector, arrowheadPoints } from "@/lib/geometry/path-routing";
 import { flatPointsToPath } from "@/lib/whiteboard/freehand";
 import { plainLines } from "@/lib/whiteboard/plain-lines";
+import { textSide } from "@/lib/whiteboard/text-side";
 import { cardStatusLabel } from "@/app/(tools)/canvas/lib/kanban-columns";
 import { LIGHT_PAPER, onPaper, type BoardPaper } from "@/lib/whiteboard/paper-ink";
 import { isShapeObject, isShapeVariant, opacityOf, shapePath } from "@/lib/whiteboard/shape-kinds";
@@ -106,6 +107,9 @@ const SVG_COLORS = {
     blue: "#1d4ed8",
   },
 } as const;
+
+/** Each line of a drawing's text reads in its own language's direction, as on the board (globals.css). */
+const TEXT_DIRECTION_SVG = "<style>text, tspan, div { unicode-bidi: plaintext }</style>";
 
 /** Which part of the board a picture takes, and how. */
 export interface CaptureOptions {
@@ -311,6 +315,7 @@ function svgDataUrlOf(
   const svg = `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
 <rect x="0" y="0" width="${W}" height="${H}" fill="${SVG_COLORS[paper].page}"/>
+${TEXT_DIRECTION_SVG}
 <title>${escapeXml(board.name)}</title>
 ${elems.join("\n")}
 </svg>`;
@@ -445,6 +450,7 @@ export function exportSvg(
   const svg = `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
 <rect x="0" y="0" width="${W}" height="${H}" fill="${SVG_COLORS[paper].page}"/>
+${TEXT_DIRECTION_SVG}
 <title>${escapeXml(board.name)}</title>
 ${elems.join("\n")}
 </svg>`;
@@ -688,10 +694,11 @@ function textSvg(o: WhiteboardText, x: number, y: number): string {
   const wraps = Math.round(o.h / lineHeight) > lines.length;
   const most = Math.max(1, Math.floor(o.w / (o.fontSize * LETTER_EM)));
   const drawn = wraps ? lines.flatMap((line) => wrapLine(line, most)) : lines;
+  const align = o.align ?? textSide(o.content);
   const [at, anchor] =
-    o.align === "center"
+    align === "center"
       ? [x + o.w / 2, "middle"]
-      : o.align === "right"
+      : align === "right"
         ? [x + o.w, "end"]
         : [x, "start"];
   const spans = drawn

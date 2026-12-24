@@ -90,6 +90,7 @@ function CardObjectImpl({
       {editing ? (
         <textarea
           ref={taRef}
+          dir="auto"
           aria-label="Card title"
           defaultValue={o.title}
           onBlur={(e) => onCommitEdit?.(e.target.value)}

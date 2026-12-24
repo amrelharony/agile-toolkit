@@ -2211,11 +2211,20 @@ body:has(dialog[open]) [data-sonner-toaster] {
     overscroll-behavior-y: none;
   }
 
+  /* Text on the whiteboard reads in its own language's direction, a line at a
+     time: Arabic from the right, English words in it and all. Set on whatever
+     holds the words itself, as unicode-bidi isn't inherited; not on bold or a
+     link, which would keep those letters out of their line's direction. */
+  [data-canvas-object-id],
+  [data-canvas-object-id] :is(div, p, li, h1, h2, h3, blockquote, pre, th, td, button, span) {
+    unicode-bidi: plaintext;
+  }
+
   /* Rich text on the whiteboard (a sticky's, a text box's), typed in or
      drawn. The reset takes every mark of a list, a heading or a quote away. */
   .wb-rich :is(ul, ol) {
-    padding-left: 1.4em;
-    text-align: left;
+    padding-inline-start: 1.4em;
+    text-align: start;
   }
   .wb-rich ul {
     list-style: disc;
@@ -2240,8 +2249,8 @@ body:has(dialog[open]) [data-sonner-toaster] {
     font-size: 1.3em;
   }
   .wb-rich blockquote {
-    border-left: 3px solid currentColor;
-    padding-left: 0.6em;
+    border-inline-start: 3px solid currentColor;
+    padding-inline-start: 0.6em;
     opacity: 0.85;
   }
   .wb-rich a {

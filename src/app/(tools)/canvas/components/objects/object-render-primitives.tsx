@@ -54,12 +54,21 @@ export const RichContent = memo(function RichContent({
   style?: React.CSSProperties;
 }) {
   const clean = cleanRichHtml(html);
+  const ref = useRef<HTMLDivElement | null>(null);
+  // A list's bullets and a quote's bar go on the side its own words start
+  // (an Arabic one's, the right): only an element's direction moves them.
+  useIsomorphicLayoutEffect(() => {
+    ref.current?.querySelectorAll<HTMLElement>("ul, ol, blockquote").forEach((el) => {
+      el.dir = "auto";
+    });
+  }, [clean]);
   if (!clean) return null;
   return (
     // The links' own presses: the keyboard's way to one is the menu's Open
     // link (lib/object-link).
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
+      ref={ref}
       className={cn("wb-rich", className)}
       style={style}
       onPointerDown={linkPress}
@@ -185,6 +194,7 @@ export function InlineEditor({
   }, []);
   return (
     <textarea
+      dir="auto"
       ref={ref}
       aria-label={label}
       aria-description={
@@ -296,7 +306,7 @@ export function InlineEditor({
         fontFamily: "ui-sans-serif, system-ui, sans-serif",
         fontSize: fit.fontSize,
         fontWeight: fontWeight ?? 400,
-        textAlign: align ?? "left",
+        textAlign: align ?? "start",
         whiteSpace: "pre-wrap",
         wordWrap: "break-word",
         resize: "none",
@@ -440,6 +450,7 @@ export function FramePresenterNotesAffordance({
           </label>
           <textarea
             id={`${fieldId}-notes`}
+            dir="auto"
             aria-describedby={`${fieldId}-hint`}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
