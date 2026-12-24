@@ -149,7 +149,7 @@ export function withGroupMates(
  * each would move it, or lay it out, and the last to write would win.
  */
 export function heldApart(
-  frames: readonly WhiteboardObject[],
+  frames: readonly { id: string }[],
   held: ReadonlyMap<string, readonly WhiteboardObject[]>
 ): Map<string, readonly WhiteboardObject[]> {
   const owner = new Map<string, { id: string; n: number }>();
