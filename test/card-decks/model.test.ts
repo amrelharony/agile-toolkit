@@ -34,6 +34,8 @@ import {
   toggleMark,
   validateCardDraft,
   validateDeckDraft,
+  withDealsBack,
+  withEditUndone,
   type CustomDeck,
 } from "@/lib/card-decks/model";
 import { CONTROL_OR_BIDI_RE, hasControlOrBidi } from "@/lib/realtime/sanitize";
@@ -350,6 +352,45 @@ describe("the deck form", () => {
       { id: "c2", text: "two" },
       { id: "n1", text: "Four" },
     ]);
+  });
+});
+
+describe("an edited deck taken back", () => {
+  it("deals the cards taken out again, with the deals made since after them", () => {
+    const before = [["c1"], ["c2", "c4"], ["c3"]];
+    const gone = new Set(["c2", "c3"]);
+    expect(withDealsBack([["c1"], ["c4"]], before, gone)).toEqual(before);
+    expect(withDealsBack([["c1"], ["c4"], ["c5"]], before, gone)).toEqual([...before, ["c5"]]);
+    // Shuffled, or a deal put back, since: the round is as it was left.
+    expect(withDealsBack([], before, gone)).toEqual([]);
+    expect(withDealsBack([["c1"]], before, gone)).toEqual([["c1"]]);
+  });
+
+  it("puts back the cards and the name, keeping what was done to the deck since", () => {
+    const old = own();
+    const edited = own({
+      name: "Away day",
+      cards: [
+        { id: "c3", text: "THREE" },
+        { id: "c1", text: "One" },
+        { id: "n1", text: "New" },
+      ],
+    });
+    expect(withEditUndone(edited, old, edited)).toEqual(old);
+    // Since: a card added, one removed, the deck renamed.
+    const now = {
+      ...edited,
+      name: "Team day",
+      cards: [edited.cards[0], edited.cards[2], { id: "n2", text: "Added since" }],
+    };
+    expect(withEditUndone(now, old, edited)).toMatchObject({
+      name: "Team day",
+      cards: [
+        { id: "c2", text: "Two" },
+        { id: "c3", text: "Three" },
+        { id: "n2", text: "Added since" },
+      ],
+    });
   });
 });
 

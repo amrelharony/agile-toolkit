@@ -362,6 +362,21 @@ export function backOne(round: readonly (readonly string[])[]): string[][] {
   return round.slice(0, -1).map((d) => [...d]);
 }
 
+/**
+ * For Undo of taking the `gone` cards out of a deck, which also took them out
+ * of the round `before`: that round again, with the deals made since after
+ * it. A round shuffled or taken back since stays as it is `now`.
+ */
+export function withDealsBack(
+  now: readonly (readonly string[])[],
+  before: readonly (readonly string[])[],
+  gone: ReadonlySet<string>
+): string[][] {
+  const left = before.map((d) => d.filter((id) => !gone.has(id))).filter((d) => d.length > 0);
+  const same = JSON.stringify(now.slice(0, left.length)) === JSON.stringify(left);
+  return (same ? [...before, ...now.slice(left.length)] : now).map((d) => [...d]);
+}
+
 /** The cards of the last deal, in the deck's current form (a removed card drops out). */
 export function handOf(deck: Deck, round: readonly (readonly string[])[]): DeckCard[] {
   const last = round[round.length - 1];
@@ -519,6 +534,28 @@ export function mergeCards(
     const prev = byText.get(text.toLowerCase());
     return prev ? { id: prev.id, text } : { id: newId(), text };
   });
+}
+
+/**
+ * A deck with one edit taken back: `old` as it was before the edit made it
+ * `edited`, keeping what was done to the deck since (`now`): cards added stay,
+ * cards removed stay out, and so do a name or a card's words changed again.
+ */
+export function withEditUndone(now: CustomDeck, old: CustomDeck, edited: CustomDeck): CustomDeck {
+  const byId = (d: CustomDeck) => new Map(d.cards.map((c) => [c.id, c]));
+  const [nowCards, oldCards, editedCards] = [byId(now), byId(old), byId(edited)];
+  const back = old.cards.flatMap((c) => {
+    const mine = editedCards.get(c.id);
+    if (!mine) return [c];
+    const card = nowCards.get(c.id);
+    return card ? [card.text === mine.text ? c : card] : [];
+  });
+  const since = now.cards.filter((c) => !editedCards.has(c.id) && !oldCards.has(c.id));
+  return {
+    ...now,
+    name: now.name === edited.name ? old.name : now.name,
+    cards: [...back, ...since],
+  };
 }
 
 // ── The nearest built-in deck (the AI fallback) ─────────────────────
