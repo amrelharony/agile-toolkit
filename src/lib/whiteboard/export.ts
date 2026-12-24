@@ -27,6 +27,7 @@ import { pdfOfImages, type PdfPage } from "@/lib/whiteboard/pdf-file";
 import { routeConnector, arrowheadPoints } from "@/lib/geometry/path-routing";
 import { flatPointsToPath } from "@/lib/whiteboard/freehand";
 import { plainLines } from "@/lib/whiteboard/plain-lines";
+import { cardStatusLabel } from "@/app/(tools)/canvas/lib/kanban-columns";
 import { LIGHT_PAPER, onPaper, type BoardPaper } from "@/lib/whiteboard/paper-ink";
 import { isShapeObject, isShapeVariant, opacityOf, shapePath } from "@/lib/whiteboard/shape-kinds";
 
@@ -644,7 +645,8 @@ ${o.label ? `<text x="${x + o.w / 2}" y="${y + 14}" font-size="11" fill="${c.sof
       const chips: string[] = [];
       if (o.assignee) chips.push(`@${o.assignee}`);
       if (typeof o.points === "number") chips.push(`${o.points}pt`);
-      if (o.status) chips.push(o.status.replace("_", " "));
+      const column = cardStatusLabel(o, byId);
+      if (column) chips.push(column);
       const chipText = chips.join(" · ");
       return `<g><rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="${c.card}" stroke="${c.line}" stroke-width="1" rx="6" />
 <rect x="${x}" y="${y}" width="4" height="${o.h}" fill="${cardColor}" />

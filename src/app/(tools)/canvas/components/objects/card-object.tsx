@@ -24,6 +24,8 @@ interface CardObjectProps {
   onPointerDown?: (e: React.PointerEvent) => void;
   onDoubleClick?: () => void;
   onCommitEdit?: (text: string) => void;
+  /** Its column's name, for its tag (lib/kanban-columns cardStatusLabel). */
+  statusLabel?: string;
 }
 
 function CardObjectImpl({
@@ -33,6 +35,7 @@ function CardObjectImpl({
   onPointerDown,
   onDoubleClick,
   onCommitEdit,
+  statusLabel,
 }: CardObjectProps) {
   const taRef = useRef<HTMLTextAreaElement | null>(null);
   useEffect(() => {
@@ -214,7 +217,7 @@ function CardObjectImpl({
                   background: "rgba(148,163,184,0.15)",
                 }}
               >
-                {o.status.replace("_", " ")}
+                {statusLabel ?? o.status.replace(/_/g, " ")}
               </span>
             )}
             {o.tags?.slice(0, 3).map((tag) => (

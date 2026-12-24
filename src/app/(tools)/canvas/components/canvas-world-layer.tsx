@@ -16,6 +16,7 @@ import { drawnTurn } from "../lib/turn";
 import { stickyDrawnTextTooSmall } from "../lib/fit-text";
 import { connectorTargetAt } from "../lib/connector-pick";
 import { dropTargets, frameCounts, isHoldingFrame } from "../lib/frame-membership";
+import { cardStatusLabel } from "../lib/kanban-columns";
 import type { Side } from "../lib/next-shape";
 import type { DotVoteView } from "../hooks/use-dot-vote";
 import { DotVoteContext, type DotVoteKeys } from "./objects/sticky-dot-vote";
@@ -299,6 +300,15 @@ export function CanvasWorldLayer(props: {
       ? { childCount: frameHeld.get(o.id) ?? 0, dropTarget: dropInto?.has(o.id) ?? false }
       : undefined;
 
+  // A card's tag names its column, which the kanban has: its own string, as
+  // above, so a column renamed draws only the cards in it again.
+  const kanbans = useMemo(
+    () => new Map(objects.filter((o) => o.type === "kanban").map((o) => [o.id, o])),
+    [objects]
+  );
+  const cardProps = (o: WhiteboardObject) =>
+    o.type === "card" ? { statusLabel: cardStatusLabel(o, kanbans) } : undefined;
+
   // A stroke the Eraser's drag has crossed fades: its own boolean, as above.
   const strokeProps = (o: WhiteboardObject) =>
     erasing && o.type === "freehand" && erasing.has(o.id) ? { erasing: true } : undefined;
@@ -401,6 +411,7 @@ export function CanvasWorldLayer(props: {
                 lowDetail={brief(o)}
                 {...topicProps(o)}
                 {...frameProps(o)}
+                {...cardProps(o)}
                 {...strokeProps(o)}
                 {...dotProps(o)}
                 selfId={selfId}
@@ -428,6 +439,7 @@ export function CanvasWorldLayer(props: {
                 lowDetail={brief(o)}
                 {...topicProps(o)}
                 {...frameProps(o)}
+                {...cardProps(o)}
                 {...strokeProps(o)}
                 {...dotProps(o)}
                 selfId={selfId}
