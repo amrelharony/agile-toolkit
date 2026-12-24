@@ -1084,6 +1084,31 @@ describe("useRetroRoom: the host", () => {
     expect(last.remaining).toBeGreaterThanOrEqual(68);
   });
 
+  it("tells the phones at once when a running timer gets a new end", () => {
+    const start = Date.now();
+    const { result } = host(
+      board({ timerRunning: true, timerSeconds: 100, timerEndsAt: start + 100_000 })
+    );
+    const ch = fakeRealtime.last();
+    act(() => {
+      ch.connect();
+      ch.setPresence([HOST, ME]);
+    });
+    act(() => vi.advanceTimersByTime(1_000));
+    const before = states().length;
+    // Ten more minutes, from another tab of the host's or through Amr.
+    act(() =>
+      result.current.setBoard((b) => ({
+        ...b,
+        timerSeconds: 600,
+        timerEndsAt: Date.now() + 600_000,
+      }))
+    );
+    act(() => vi.advanceTimersByTime(600));
+    expect(states().length).toBe(before + 1);
+    expect(states().at(-1)!.timer).toMatchObject({ running: true, remaining: 600 });
+  });
+
   it("re-sends on a new member and every 30 s", () => {
     host();
     const ch = fakeRealtime.last();

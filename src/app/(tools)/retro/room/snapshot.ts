@@ -56,7 +56,7 @@ import {
 import { readRoomPoll } from "./thumbs";
 
 /** Longest timer a snapshot may carry (a day). */
-const MAX_TIMER_SECONDS = 24 * 60 * 60;
+export const MAX_TIMER_SECONDS = 24 * 60 * 60;
 /** Assignee names, as `readRetro` caps them. */
 const MAX_ASSIGNEE_CHARS = 200;
 
@@ -188,8 +188,8 @@ export function toRoomSnapshot(board: BoardState, meta: SnapshotMeta): RoomSnaps
 
 /**
  * What a snapshot depends on, as a string: a change means "send one". The
- * timer counts only by its running flag while it runs, so the 1 s tick never
- * triggers a broadcast; starting, pausing, resetting or a preset does, and
+ * timer counts only by its end while it runs, so the seconds going by never
+ * trigger a broadcast; a new end, starting, pausing, resetting or a preset does, and
  * so does switching "Hide cards while writing" or "Votes each".
  */
 export function roomSignature(board: BoardState, hideWhileWriting = false): string {
@@ -201,7 +201,7 @@ export function roomSignature(board: BoardState, hideWhileWriting = false): stri
     hideWhileWriting,
     retroVotes(board),
     board.timerRunning,
-    board.timerRunning ? -1 : board.timerSeconds,
+    board.timerRunning ? (board.timerEndsAt ?? -1) : board.timerSeconds,
     board.cards.map((c) => [
       c.id,
       c.columnKey,

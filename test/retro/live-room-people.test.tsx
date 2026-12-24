@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 import { act, renderHook } from "@testing-library/react";
 import { retroFormats } from "@/lib/constants/retro-formats";
+import { boardTimerLeft, withTimerRunning, withTimerStopped } from "@/lib/retro/board-timer";
 import type { BoardPhase, BoardState } from "@/app/(tools)/retro/types";
 import { fakeHub } from "../realtime/fake-hub";
 
@@ -306,6 +307,29 @@ describe("the host's connection drops and comes back while people write", () => 
     await pass(5_000);
     expect(pat.saved).toEqual(["Ana 1", "Ben 1", "Ben 2", "Pat 1"]);
   });
+
+  it.each([0, 30])(
+    "nor one written when the host is gone again %i ms after the stand-in gave her the room",
+    async (ms) => {
+      const { pat, ana, ben } = await everyoneWrote();
+      pat.drop();
+      await pass(14_000);
+      pat.comeBack();
+      // The room hears that she is in it, and then that she asks for it: the
+      // stand-in gives it up at the first asking.
+      act(() => fakeHub.presenceFirst());
+      await pass(ms);
+      pat.drop();
+      ben.write("Ben 2");
+      await pass(14_000);
+      expectOneHost(ANA, ana, ben);
+      expect(ben.own).toEqual(["Ben 2"]);
+      expect(ana.room.hiddenCounts).toEqual({ start: 1 });
+      pat.comeBack();
+      await pass(5_000);
+      expect(pat.saved).toEqual(["Ana 1", "Ben 1", "Ben 2", "Pat 1"]);
+    }
+  );
 
   it("the host is back and gone again for longer than the stand-in tries: nothing is lost", async () => {
     const { pat, ana, ben } = await everyoneWrote();
@@ -771,6 +795,67 @@ describe("the host's connection drops and comes back in Vote", () => {
     expect(pat.saved).toEqual(["Ana 1", "Ben 1, fixed", "Pat 1"]);
   });
 
+  it("the host set the timer while away: hers goes on, unless the stand-in set it too", async () => {
+    const { pat, ana, ben } = await voting();
+    pat.edit((b) => withTimerRunning(b, 20));
+    await pass(1_000);
+    pat.drop();
+    await pass(14_000);
+    // The next topic: a new timer on her own screen, while the room's runs out.
+    pat.edit((b) => withTimerRunning(b, 300));
+    await pass(10_000);
+    pat.comeBack();
+    await pass(4_000);
+    expectOneHost(PAT, pat, ana, ben);
+    expect(pat.board.timerRunning).toBe(true);
+    expect(boardTimerLeft(pat.board)).toBe(286);
+    expect(ben.room.timer).toMatchObject({ running: true });
+
+    pat.drop();
+    await pass(14_000);
+    act(() => ana.room.setTimerSeconds(120));
+    pat.edit((b) => withTimerStopped(b));
+    pat.comeBack();
+    await pass(4_000);
+    expect([pat.board.timerRunning, boardTimerLeft(pat.board)]).toEqual([false, 120]);
+  });
+
+  it("the room's timer is the one she left: it runs on, or has run out", async () => {
+    const { pat, ana, ben } = await voting();
+    pat.edit((b) => withTimerRunning(b, 60));
+    await pass(1_000);
+    pat.drop();
+    await pass(14_000);
+    pat.comeBack();
+    await pass(4_000);
+    expect(pat.board.timerRunning).toBe(true);
+    expect(boardTimerLeft(pat.board)).toBeGreaterThanOrEqual(39);
+    expect(boardTimerLeft(pat.board)).toBeLessThanOrEqual(42);
+    pat.drop();
+    await pass(50_000);
+    expect(ana.room.isHost).toBe(true);
+    pat.comeBack();
+    await pass(4_000);
+    expectOneHost(PAT, pat, ana, ben);
+    expect(boardTimerLeft(pat.board)).toBe(0);
+  });
+
+  it("a vote on a card the host deleted meanwhile is free to use again", async () => {
+    const { pat, ana, ben } = await voting();
+    pat.drop();
+    await pass(14_000);
+    pat.edit((b) => ({ ...b, cards: b.cards.filter((c) => c.text !== "Ben 1") }));
+    ben.vote("Ben 1");
+    ben.vote("Ana 1");
+    await pass(1_000);
+    expect(ben.room.votesLeft).toBe(0);
+    pat.comeBack();
+    await pass(4_000);
+    expectOneHost(PAT, pat, ana, ben);
+    for (const p of [pat, ana, ben]) expect(p.votes).toEqual({ "Ana 1": 1, "Pat 1": 2 });
+    expect([ana.room.votesLeft, ben.room.votesLeft]).toEqual([2, 1]);
+  });
+
   it("the host moved on while away: her phase, and her own words, stay", async () => {
     const { pat, ana, ben } = await voting();
     pat.drop();
@@ -823,6 +908,99 @@ describe("the host's connection drops and comes back in Vote", () => {
     expect([ana.room.votesLeft, ben.room.votesLeft]).toEqual([1, 3]);
     expect(ana.room.myVotes).toEqual({ [pat.idOf("Pat 1")]: 1, [pat.idOf("Ben 1")]: 1 });
     expect(ben.room.myVotes).toEqual({});
+  });
+
+  it("votes cast under the stand-in count once when the host is back only for a moment", async () => {
+    const { pat, ana, ben } = await voting();
+    pat.drop();
+    await pass(14_000);
+    ben.vote("Ana 1");
+    ana.vote("Ben 1");
+    await pass(3_000);
+    pat.comeBack();
+    await pass(1_010);
+    pat.drop();
+    // The stand-in has given the room up, and nobody has it yet.
+    ben.vote("Ben 1");
+    await pass(14_000);
+    expectOneHost(ANA, ana, ben);
+    const votes = { "Ana 1": 1, "Ben 1": 2, "Pat 1": 2 };
+    for (const p of [ana, ben]) expect(p.votes).toEqual(votes);
+    // Cast before all that, and still theirs to take back.
+    act(() => expect(ben.room.unvote(ben.idOf("Ana 1"))).toBe(true));
+    await pass(3_000);
+    expect(ana.votes).toEqual({ ...votes, "Ana 1": 0 });
+    pat.comeBack();
+    await pass(5_000);
+    expectOneHost(PAT, pat, ana, ben);
+    for (const p of [pat, ana, ben]) expect(p.votes).toEqual({ ...votes, "Ana 1": 0 });
+    expect([ana.room.votesLeft, ben.room.votesLeft]).toEqual([1, 1]);
+    for (const p of [ana, ben]) {
+      act(() => expect(p.room.unvote(p.idOf("Ben 1"))).toBe(true));
+    }
+    await pass(3_000);
+    expect(pat.votes).toEqual({ "Ana 1": 0, "Ben 1": 0, "Pat 1": 2 });
+  });
+
+  it.each(["as the host goes", "under the stand-in"])(
+    "a vote cast %s and taken back stays taken back when the host returns",
+    async (when) => {
+      const { pat, ana, ben } = await voting();
+      pat.drop();
+      if (when === "as the host goes") ben.vote("Ana 1");
+      await pass(14_000);
+      if (when === "under the stand-in") ben.vote("Ana 1");
+      await pass(4_000);
+      expect(ana.votes).toEqual({ "Ana 1": 1, "Ben 1": 0, "Pat 1": 2 });
+      act(() => expect(ben.room.unvote(ben.idOf("Ana 1"))).toBe(true));
+      await pass(4_000);
+      ana.vote("Ben 1");
+      await pass(4_000);
+      // The vote from before still counts, and is not this one.
+      expect(ben.room.myVotes).toEqual({});
+      expect(ben.room.votesLeft).toBe(2);
+      ben.vote("Ben 1");
+      await pass(4_000);
+      pat.comeBack();
+      await pass(8_000);
+      const votes = { "Ana 1": 0, "Ben 1": 2, "Pat 1": 2 };
+      for (const p of [pat, ana, ben]) expect(p.votes).toEqual(votes);
+      expect(ben.room.myVotes).toEqual({ [ben.idOf("Pat 1")]: 1, [ben.idOf("Ben 1")]: 1 });
+      expect(ben.room.votesLeft).toBe(1);
+    }
+  );
+
+  it("a vote cast while one's own connection is down reaches the stand-in", async () => {
+    const { pat, ana, ben } = await voting();
+    pat.drop();
+    await pass(14_000);
+    ben.drop();
+    ben.vote("Ana 1");
+    await pass(4_000);
+    ben.comeBack();
+    await pass(4_000);
+    const votes = { "Ana 1": 1, "Ben 1": 0, "Pat 1": 2 };
+    for (const p of [ana, ben]) expect(p.votes).toEqual(votes);
+    expect(ben.room.votesLeft).toBe(1);
+  });
+
+  it("votes cast as the stand-in goes count under the next one, their own too", async () => {
+    const { pat, ana, ben } = await voting();
+    const cam = join(CAM);
+    await pass(3_000);
+    cam.vote("Pat 1");
+    pat.drop();
+    await pass(14_000);
+    expectOneHost(ANA, ana, ben, cam);
+    ana.drop();
+    ben.vote("Ana 1");
+    cam.vote("Ana 1");
+    await pass(14_000);
+    expectOneHost(BEN, ben, cam);
+    for (const p of [ben, cam]) {
+      expect(p.votes).toEqual({ "Ana 1": 2, "Ben 1": 0, "Pat 1": 3 });
+      expect(p.room.votesLeft).toBe(1);
+    }
   });
 
   it("a vote cast as the room changes hands counts once", async () => {

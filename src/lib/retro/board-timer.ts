@@ -51,3 +51,31 @@ export function withTimerStopped<B extends TimedBoard>(
   delete next.timerEndsAt;
   return next;
 }
+
+/**
+ * `next` with a timer that holds together, for a write that sets the fields
+ * one by one (Amr, MCP), given the board as it was. What the write changed
+ * is what counts: a board stopped keeps what was left, a new time or a new
+ * end takes effect while it runs, and a board that starts gets a new end.
+ */
+export function withTimerWritten<B extends TimedBoard>(
+  next: B,
+  before: TimedBoard | undefined,
+  now = Date.now()
+): B {
+  const newSeconds = next.timerSeconds !== before?.timerSeconds;
+  if (!next.timerRunning) {
+    if (next.timerEndsAt === undefined) return next;
+    return withTimerStopped(
+      next,
+      newSeconds || !before ? next.timerSeconds : boardTimerLeft(before, now)
+    );
+  }
+  if (Number.isFinite(next.timerEndsAt) && next.timerEndsAt !== before?.timerEndsAt) {
+    const left = Math.ceil(((next.timerEndsAt as number) - now) / 1000);
+    return left > next.timerSeconds ? { ...next, timerSeconds: left } : next;
+  }
+  return newSeconds || !before?.timerRunning || lacksTimerEnd(next)
+    ? withTimerRunning(next, Math.max(0, next.timerSeconds), now)
+    : next;
+}

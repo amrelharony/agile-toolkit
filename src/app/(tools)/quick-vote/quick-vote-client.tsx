@@ -547,31 +547,25 @@ export function QuickVoteClient() {
       toast.error("That backlog item has since been deleted, so nothing was saved.");
       return;
     }
-    const before = saved.valueSaved;
-    const mark = (v: number | undefined) =>
-      updateResults((list) =>
-        list.map((x) => {
-          if (x.id !== saved.id) return x;
-          const next = { ...x };
-          if (v === undefined) delete next.valueSaved;
-          else next.valueSaved = v;
-          return next;
-        })
-      );
+    const marked = { ...saved, valueSaved: value };
     const next = { ...item, businessValue: value, updatedAt: new Date().toISOString() };
     undoable({
       label: `Set the business value of “${item.name}” to ${value}`,
       kind: "success",
       apply: () => {
         ws().upsertBacklogItem(next);
-        mark(value);
+        updateResults((list) =>
+          list.map((x) => (x.id === saved.id ? { ...x, valueSaved: value } : x))
+        );
       },
-      // The value only: what was changed on the item since stays, and one
-      // deleted since stays gone.
+      // The value only: what was changed on the item since stays, a value
+      // saved again included, and one deleted since stays gone.
       revert: () => {
         const now = (ws().backlogItems ?? []).find((x) => x.id === item.id);
         if (now) ws().upsertBacklogItem(putBack(now, item, next));
-        mark(before);
+        updateResults((list) =>
+          list.map((x) => (x.id === saved.id ? putBack(x, saved, marked) : x))
+        );
       },
     });
   };
