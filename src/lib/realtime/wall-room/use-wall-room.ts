@@ -575,18 +575,27 @@ export function useWallRoom(opts: UseWallRoomOptions): WallRoom {
             forget("posts", i.r, i.pid);
           } else setMine(i.pid, (e) => ({ ...e, post: { ...e.post, status: "posted" } }));
           break;
-        case "vote":
+        case "vote": {
           // "already": the host has this member's vote (from before a refresh): it stands.
-          if (outcome !== "acked" && outcome !== "already") {
-            setVotes((prev) => {
-              if (!prev.has(i.pid)) return prev;
-              const next = new Map(prev);
-              next.delete(i.pid);
-              return next;
-            });
-            forget("votes", i.r, i.pid);
+          if (outcome === "acked" || outcome === "already") {
+            const memo = memoRef.current;
+            const kept = memo?.round === i.r ? memo.votes[i.pid] : undefined;
+            if (kept && !kept.counted && lockOf(kept.key) === i.lock) {
+              kept.counted = true;
+              saveMemo();
+            }
+            break;
           }
+          setVotes((prev) => {
+            if (!prev.has(i.pid)) return prev;
+            const next = new Map(prev);
+            next.delete(i.pid);
+            return next;
+          });
+          // Never confirmed: the host may have it, so the next try goes with the same key.
+          if (outcome !== "unconfirmed") forget("votes", i.r, i.pid);
           break;
+        }
         case "unvote":
           // Taken back, or its post is gone: nothing left to take back.
           if (outcome === "acked" || outcome === "gone") {
@@ -665,8 +674,9 @@ export function useWallRoom(opts: UseWallRoomOptions): WallRoom {
       const kept = role === "participant" && msg.round ? memoFor(msg.round.id) : null;
       setVotes((prev) => {
         const next = new Map(Array.from(prev).filter(([, v]) => v.round === msg.round?.id));
-        for (const [pid, key] of Object.entries(kept?.votes ?? {})) {
-          if (!next.has(pid)) next.set(pid, { key, round: kept!.round });
+        for (const [pid, v] of Object.entries(kept?.votes ?? {})) {
+          // One the host never confirmed isn't shown as cast: it may not have arrived.
+          if (v.counted && !next.has(pid)) next.set(pid, { key: v.key, round: kept!.round });
         }
         return next.size === 0 && prev.size === 0 ? prev : next;
       });
@@ -838,10 +848,16 @@ export function useWallRoom(opts: UseWallRoomOptions): WallRoom {
       if (!r || !r.open || !r.posts) return "closed";
       if (mineRef.current.has(postId)) return "not-yours";
       if (votesRef.current.has(postId)) return "sent";
-      const key = nanoid(21);
+      // The key of a vote the host never confirmed goes again: if it did arrive,
+      // it is this one, and can still be taken back. Never one being taken back.
+      const kept = memoFor(r.id).votes[postId];
+      const undoing = Array.from(pendingRef.current.values()).some(
+        ({ intent: i }) => i.t === "unvote" && i.pid === postId
+      );
+      const key = kept && !kept.counted && !undoing ? kept.key : nanoid(21);
       const res = await send({ t: "vote", r: r.id, pid: postId, lock: lockOf(key) });
       if (res !== "sent") return res;
-      memoFor(r.id).votes[postId] = key;
+      memoFor(r.id).votes[postId] = { key };
       saveMemo();
       setVotes((prev) => new Map(prev).set(postId, { key, round: r.id }));
       return "sent";

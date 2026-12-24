@@ -63,13 +63,13 @@ export interface ScoreMemo {
   scores: Record<string, { value: number; key: string }>;
   /** The posts this tab wrote this round. */
   mine: string[];
-  /** Post id → the key behind this tab's upvote on it. */
-  votes: Record<string, string>;
+  /** Post id → the key behind this tab's upvote on it; `counted`: the host has said it has it. */
+  votes: Record<string, { key: string; counted?: true }>;
   /** Post id → the key behind a post of this tab's; `together`: sent while the wall was hidden. */
   posts: Record<string, { key: string; together?: true }>;
 }
 
-/** Room for a vote on every post of a full round (about 40 characters each), and the rest. */
+/** Room for a vote on every post of a full round (about 60 characters each), and the rest. */
 const MAX_MEMO_CHARS = 20_000;
 
 const isId = (v: unknown): v is string => typeof v === "string" && ROUND_ID_RE.test(v);
@@ -121,8 +121,9 @@ export function readScoreMemo(code: string, member: string): ScoreMemo | null {
     if (isScore(value) && isSenderSecret(key)) memo.scores[pid] = { value, key };
     if (Object.keys(memo.scores).length >= WALL_LIMITS.scoresPerMember * 2) break;
   }
-  for (const [pid, key] of byPost(o.votes, WALL_LIMITS.maxPostsPerRound)) {
-    if (isSenderSecret(key)) memo.votes[pid] = key;
+  for (const [pid, v] of byPost(o.votes, WALL_LIMITS.maxPostsPerRound)) {
+    const { key, counted } = (v ?? {}) as Record<string, unknown>;
+    if (isSenderSecret(key)) memo.votes[pid] = counted === true ? { key, counted } : { key };
   }
   for (const [pid, p] of byPost(o.posts, WALL_LIMITS.maxPostsPerMember)) {
     const { key, together } = (p ?? {}) as Record<string, unknown>;

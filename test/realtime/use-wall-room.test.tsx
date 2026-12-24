@@ -532,6 +532,58 @@ describe("useWallRoom: participant", () => {
     expect(again.result.current.myVotes.size).toBe(0);
   });
 
+  it("doesn't show an upvote as cast after a refresh when the host never confirmed it", async () => {
+    const before = await openTab([theirs(0)]);
+    await act(async () => {
+      await before.result.current.vote("pid_00000001");
+    });
+    const lost = (await before.last()).intent as Extract<WallIntent, { t: "vote" }>;
+    before.unmount();
+
+    // The host doesn't count it, so the button offers the upvote again.
+    const after = await openTab([theirs(0)]);
+    expect(after.result.current.myVotes.size).toBe(0);
+    await act(async () => {
+      expect(await after.result.current.vote("pid_00000001")).toBe("sent");
+    });
+    // With the same key: had the first one arrived, this one could still take it back.
+    const again = await after.last();
+    expect((again.intent as Extract<WallIntent, { t: "vote" }>).lock).toBe(lost.lock);
+    await after.answer([theirs(1)], { nacks: [{ iid: again.iid, why: "already" }] });
+    expect(after.result.current.myVotes.has("pid_00000001")).toBe(true);
+    after.unmount();
+    const last = await openTab([theirs(1)]);
+    expect(last.result.current.myVotes.has("pid_00000001")).toBe(true);
+  });
+
+  it("an upvote given again right after its take-back is a new one, with its own key", async () => {
+    const { result, answer, last } = await openTab([theirs(0)]);
+    const vote = async () => {
+      await act(async () => {
+        await result.current.vote("pid_00000001");
+      });
+      const sent = await last();
+      return { iid: sent.iid, lock: (sent.intent as Extract<WallIntent, { t: "vote" }>).lock };
+    };
+    const undo = async () => {
+      await act(async () => {
+        await result.current.unvote("pid_00000001");
+      });
+      return (await last()).iid;
+    };
+    // Before the host has answered anything, and once it has the vote.
+    const first = await vote();
+    const back = await undo();
+    const second = await vote();
+    expect(second.lock).not.toBe(first.lock);
+    await answer([theirs(1)], { acks: [first.iid, back, second.iid] });
+    const backAgain = await undo();
+    const third = await vote();
+    expect(third.lock).not.toBe(second.lock);
+    await answer([theirs(1)], { acks: [backAgain, third.iid] });
+    expect(result.current.myVotes.has("pid_00000001")).toBe(true);
+  });
+
   it("shows the upvote again when the host refuses to take it back, or never answers", async () => {
     const { result, answer, last } = await openTab([theirs(0)]);
     await act(async () => {
@@ -622,7 +674,9 @@ describe("the tab's memo of a round", () => {
   it("holds an upvote on every post of a full round, and still reads a memo from before votes were kept", () => {
     const id = (i: number) => `pid_${String(i).padStart(8, "0")}`;
     const memo = emptyMemo("round_000001");
-    for (let i = 0; i < WALL_LIMITS.maxPostsPerRound; i++) memo.votes[id(i)] = "k".repeat(21);
+    for (let i = 0; i < WALL_LIMITS.maxPostsPerRound; i++) {
+      memo.votes[id(i)] = { key: "k".repeat(21), counted: true };
+    }
     for (let i = 0; i < WALL_LIMITS.maxPostsPerMember; i++) {
       memo.mine.push(id(1_000 + i));
       memo.posts[id(1_000 + i)] = { key: "p".repeat(21), together: true };
