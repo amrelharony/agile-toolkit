@@ -11,7 +11,8 @@
  *
  * If the host's tab closes without ending the room, the earliest-joined
  * participant takes over as host after 10 s (the hook's host migration),
- * and gets the host controls here: stories, reveal, remove, End room.
+ * and gets the host controls here: stories, reveal, remove, End room. Once
+ * the host is back, the room is theirs again and the controls go.
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";

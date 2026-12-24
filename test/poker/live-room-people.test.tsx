@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ReactNode } from "react";
 import { act, renderHook } from "@testing-library/react";
+import { PresenceIdentityProvider } from "@/lib/realtime/presence-identity";
 import { fakeHub } from "../realtime/fake-hub";
 
 /**
@@ -9,10 +11,11 @@ import { fakeHub } from "../realtime/fake-hub";
  * connections drop and come back.
  */
 
+const h = vi.hoisted(() => ({ auth: null as unknown }));
 const toastMock = vi.hoisted(() =>
   Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() })
 );
-vi.mock("@/lib/auth/auth-provider", () => ({ useAuthOptional: () => null }));
+vi.mock("@/lib/auth/auth-provider", () => ({ useAuthOptional: () => h.auth }));
 vi.mock("@/lib/realtime/supabase-client", async () => {
   const { fakeHub: hub } = await import("../realtime/fake-hub");
   return { isRealtimeAvailable: () => true, getSupabaseClient: () => hub.client };
@@ -52,9 +55,12 @@ function firstSession(): Session {
   };
 }
 
+/** The owner's own room with invited guests, instead of a visitor live room. */
+let squadRoom = false;
+
 /** One person's tab. The host's page never sits itself down again; everyone else's does. */
 function useSeatedSession(person: Person, isHost: boolean) {
-  const room = usePokerSession(CODE, isHost, { visitor: true, identity: person });
+  const room = usePokerSession(CODE, isHost, squadRoom ? {} : { visitor: true, identity: person });
   useAutoSeat({
     session: room.session,
     setSession: room.setSession,
@@ -67,7 +73,10 @@ function useSeatedSession(person: Person, isHost: boolean) {
 }
 
 function open(person: Person, isHost = false) {
-  const { result, unmount } = renderHook(() => useSeatedSession(person, isHost));
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <PresenceIdentityProvider identity={person}>{children}</PresenceIdentityProvider>
+  );
+  const { result, unmount } = renderHook(() => useSeatedSession(person, isHost), { wrapper });
   const edit = (change: (s: Session) => Session) =>
     act(() => result.current.setSession((s) => (s ? change(s) : s)));
   return {
@@ -122,10 +131,12 @@ async function threeInARoom() {
   const pat = open(PAT, true);
   await pass(50);
   pat.start();
+  // A visitor room sends newcomers the session; the owner's has its 5 s heartbeat.
+  const joined = squadRoom ? 5_500 : 1_000;
   const ana = open(ANA);
-  await pass(1_000);
+  await pass(joined);
   const ben = open(BEN);
-  await pass(1_000);
+  await pass(joined);
   expect(Object.keys(ben.cards)).toEqual(["Pat", "Ana", "Ben"]);
   expect(Object.keys(pat.cards)).toEqual(["Pat", "Ana", "Ben"]);
   return { pat, ana, ben };
@@ -138,6 +149,8 @@ beforeEach(() => {
   });
   vi.stubEnv("NEXT_PUBLIC_VISITOR_ROOMS", "1");
   fakeHub.reset();
+  squadRoom = false;
+  h.auth = null;
   for (const fn of [toastMock.error, toastMock.info, toastMock.warning]) fn.mockClear();
   window.localStorage.clear();
   window.sessionStorage.clear();
@@ -235,5 +248,263 @@ describe("the host leaves mid-round", () => {
     await pass(10_500);
     expect(ana.room.isHost).toBe(true);
     expect(ana.cards).toEqual({ Ana: null, Ben: null });
+  });
+});
+
+describe("the host's connection drops and comes back", () => {
+  /** Everyone's screen agrees on who hosts, on the stories and on the round. */
+  function sameEverywhere(people: ReturnType<typeof open>[], host: string) {
+    for (const p of people) {
+      expect([p.name, p.session.host]).toEqual([p.name, host]);
+      expect([p.name, p.room.isHost]).toEqual([p.name, p.name === host]);
+      expect([p.name, p.titles]).toEqual([p.name, people[0].titles]);
+      expect([p.name, p.session.currentStoryIdx]).toEqual([
+        p.name,
+        people[0].session.currentStoryIdx,
+      ]);
+      expect([p.name, p.session.revealed]).toEqual([p.name, people[0].session.revealed]);
+    }
+  }
+
+  it("a short drop changes nothing, and what the host did meanwhile reaches everyone at once", async () => {
+    const { pat, ana, ben } = await threeInARoom();
+    pat.drop();
+    pat.addStory("offline");
+    ana.vote("5"); // Pat doesn't hear it.
+    await pass(6_000);
+    pat.comeBack();
+    await pass(4_000);
+    sameEverywhere([pat, ana, ben], "Pat");
+    expect(ben.titles).toEqual(["Story s1", "Story s2", "Story offline"]);
+    expect(pat.cards.Ana).toBe("5");
+    expect(toastMock.info).not.toHaveBeenCalled();
+    expect(toastMock.warning).not.toHaveBeenCalled();
+  });
+
+  it("gets the room back after a long drop, with what everyone did meanwhile", async () => {
+    const { pat, ana, ben } = await threeInARoom();
+    pat.vote("3");
+    await pass(100);
+    pat.drop();
+    pat.addStory("offline");
+    await pass(11_000);
+    sameEverywhere([ana, ben], "Ana");
+    // Ana hosts: she adds a story, and the vote goes on.
+    ana.addStory("by-ana");
+    ana.vote("5");
+    ben.vote("8");
+    await pass(200);
+
+    pat.comeBack();
+    await pass(1_500);
+    sameEverywhere([pat, ana, ben], "Pat");
+    // Nobody's story is lost, and no vote either.
+    expect(pat.titles).toEqual(["Story s1", "Story s2", "Story by-ana", "Story offline"]);
+    expect(pat.cards).toEqual({ Pat: "3", Ana: "5", Ben: "8" });
+    expect(toastMock.info.mock.calls.map((c) => c[0])).toEqual([
+      "Pat is back and hosts the room again",
+    ]);
+    expect(toastMock.warning.mock.calls.map((c) => c[0])).toEqual(["You're hosting again"]);
+
+    // One host from here on.
+    pat.addStory("after");
+    pat.reveal();
+    await pass(200);
+    sameEverywhere([pat, ana, ben], "Pat");
+    expect(ben.cards).toEqual({ Pat: "3", Ana: "5", Ben: "8" });
+    // Ana's vote doesn't make her host again.
+    ana.vote("8");
+    await pass(200);
+    pat.goTo(1);
+    await pass(31_000);
+    sameEverywhere([pat, ana, ben], "Pat");
+    expect(ana.session.currentStoryIdx).toBe(1);
+  });
+
+  it("keeps the estimate and the story the room moved on to while the host was away", async () => {
+    const { pat, ana, ben } = await threeInARoom();
+    pat.drop();
+    await pass(11_000);
+    ana.edit((s) => ({
+      ...s,
+      stories: s.stories.map((st) =>
+        st.id === "s1" ? { ...st, finalEstimate: "8", rounds: [["8", "8"]] } : st
+      ),
+    }));
+    ana.goTo(1);
+    await pass(100);
+    ben.vote("2");
+    await pass(200);
+    pat.comeBack();
+    await pass(2_000);
+    sameEverywhere([pat, ana, ben], "Pat");
+    expect(pat.session.stories[0]).toMatchObject({ finalEstimate: "8", rounds: [["8", "8"]] });
+    expect(pat.session.currentStoryIdx).toBe(1);
+    expect(pat.cards).toMatchObject({ Ben: "2" });
+  });
+
+  it("whoever joined under the stand-in follows the host back too", async () => {
+    const { pat, ana, ben } = await threeInARoom();
+    pat.drop();
+    await pass(11_000);
+    const dina = open({ id: "dina000000000001", name: "Dina" });
+    await pass(1_500);
+    dina.vote("13");
+    await pass(100);
+    expect(dina.session.host).toBe("Ana");
+    pat.comeBack();
+    await pass(2_000);
+    sameEverywhere([pat, ana, ben, dina], "Pat");
+    expect(pat.cards.Dina).toBe("13");
+  });
+
+  it("the stand-in's connection drops as the host's comes back: another phone hands the room over", async () => {
+    const { pat, ana, ben } = await threeInARoom();
+    pat.drop();
+    await pass(11_000);
+    ana.addStory("by-ana");
+    ben.vote("8");
+    await pass(200);
+    ana.drop();
+    pat.comeBack();
+    await pass(4_500);
+    sameEverywhere([pat, ben], "Pat");
+    expect(pat.titles).toContain("Story by-ana");
+    expect(pat.cards).toMatchObject({ Ben: "8" });
+    // Ana comes back to Pat's room, whatever her page thought.
+    ana.comeBack();
+    await pass(5_000);
+    sameEverywhere([pat, ana, ben], "Pat");
+  });
+
+  it("the stand-in's hand-over gets lost: it goes again", async () => {
+    const { pat, ana, ben } = await threeInARoom();
+    pat.drop();
+    await pass(11_000);
+    ana.addStory("by-ana");
+    await pass(200);
+    let lost = 0;
+    fakeHub.of(PAT.id).deaf = (m) =>
+      (m.payload as { handover?: boolean }).handover === true && ++lost <= 1;
+    pat.comeBack();
+    await pass(9_000);
+    expect(lost).toBeGreaterThan(1);
+    sameEverywhere([pat, ana, ben], "Pat");
+    expect(ben.titles).toEqual(["Story s1", "Story s2", "Story by-ana"]);
+  });
+
+  it("the stand-in drops too: the next one hosts, and the first gives way when it is back", async () => {
+    const { pat, ana, ben } = await threeInARoom();
+    const dina = open({ id: "dina000000000001", name: "Dina" });
+    await pass(1_500);
+    pat.drop();
+    await pass(11_000);
+    sameEverywhere([ana, ben, dina], "Ana");
+    ana.drop();
+    ana.addStory("ana-offline");
+    await pass(11_000);
+    sameEverywhere([ben, dina], "Ben");
+    ben.addStory("by-ben");
+    ana.comeBack();
+    await pass(6_000);
+    sameEverywhere([ben, ana, dina], "Ben");
+    expect(ben.titles).toEqual(["Story s1", "Story s2", "Story by-ben", "Story ana-offline"]);
+
+    // And the first host still gets it all back.
+    pat.comeBack();
+    await pass(4_500);
+    sameEverywhere([pat, ana, ben, dina], "Pat");
+    expect(pat.titles).toEqual(["Story s1", "Story s2", "Story by-ben", "Story ana-offline"]);
+  });
+
+  it("the host and the next in line drop together: whoever is left hosts, and nobody splits off", async () => {
+    const { pat, ana, ben } = await threeInARoom();
+    pat.drop();
+    await pass(4_000);
+    ana.drop();
+    await pass(9_000);
+    sameEverywhere([ben], "Ben");
+    ben.addStory("by-ben");
+    ana.comeBack();
+    await pass(12_000);
+    sameEverywhere([ben, ana], "Ben");
+    pat.comeBack();
+    await pass(4_500);
+    sameEverywhere([pat, ana, ben], "Pat");
+    expect(pat.titles).toContain("Story by-ben");
+  });
+
+  it("everyone drops at once and comes back in any order: the host still hosts", async () => {
+    const { pat, ana, ben } = await threeInARoom();
+    ana.vote("5");
+    await pass(100);
+    for (const p of [pat, ana, ben]) p.drop();
+    await pass(12_000);
+    ben.comeBack();
+    await pass(1_000);
+    ana.comeBack();
+    await pass(3_000);
+    pat.comeBack();
+    await pass(4_500);
+    sameEverywhere([pat, ana, ben], "Pat");
+    expect(pat.cards).toMatchObject({ Ana: "5" });
+  });
+
+  it.each([
+    ["before anyone took over", 3_000],
+    ["once someone else hosts", 12_000],
+  ])("the host's page is loaded again and joins from the link, %s", async (_when, away) => {
+    const { pat, ana, ben } = await threeInARoom();
+    ana.vote("5");
+    await pass(100);
+    pat.unmount();
+    await pass(away);
+    // The same person (this tab keeps its identity), with nothing on the page yet.
+    const again = open(PAT);
+    await pass(6_000);
+    sameEverywhere([again, ana, ben], "Pat");
+    expect(again.titles).toEqual(["Story s1", "Story s2"]);
+    expect(again.cards).toMatchObject({ Ana: "5" });
+    again.addStory("after");
+    await pass(200);
+    sameEverywhere([again, ana, ben], "Pat");
+  });
+
+  it("holds in the owner's rooms with invited guests too", async () => {
+    squadRoom = true;
+    h.auth = { status: "authenticated", user: { id: "owner-1" } };
+    const { pat, ana, ben } = await threeInARoom();
+    expect(fakeHub.of(PAT.id).name).toBe(`tool:planning-poker:room:${CODE}`);
+    pat.drop();
+    await pass(11_000);
+    sameEverywhere([ana, ben], "Ana");
+    ana.addStory("by-ana");
+    ben.vote("8");
+    await pass(200);
+    pat.comeBack();
+    await pass(4_500);
+    sameEverywhere([pat, ana, ben], "Pat");
+    expect(ben.titles).toContain("Story by-ana");
+    expect(pat.cards.Ben).toBe("8");
+  });
+
+  it("nobody but someone who was in charge can hand the host a session", async () => {
+    const { pat, ana } = await threeInARoom();
+    // Pat never left: a made-up hand-over changes nothing.
+    act(() =>
+      fakeHub.of(ANA.id).send({
+        event: "poker:state",
+        payload: {
+          state: { ...pat.session, stories: [story("evil")] },
+          by: ANA.id,
+          handover: true,
+          founder: PAT.id,
+        },
+      })
+    );
+    await pass(200);
+    expect(pat.titles).toEqual(["Story s1", "Story s2"]);
+    expect(pat.room.isHost).toBe(true);
+    expect(ana.room.isHost).toBe(false);
   });
 });
