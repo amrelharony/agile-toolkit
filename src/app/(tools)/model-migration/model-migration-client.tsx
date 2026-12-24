@@ -8,9 +8,11 @@ import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
 import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { BlurInput } from "@/components/shared/blur-fields";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
+import { useRequiredBoxes } from "@/hooks/use-required-boxes";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace, ModelMigration } from "@/lib/stores/workspace-types";
 import { MIGRATION_ID, defaultMigration } from "@/lib/model-migration/default-migration";
@@ -78,6 +80,15 @@ export function ModelMigrationClient() {
   const { log } = useHistoryLogger("model-migration");
   const exportRef = useRef<HTMLDivElement>(null);
   const [newStep, setNewStep] = useState("");
+  const stepFormRef = useRef<HTMLDivElement>(null);
+  const needs = useRequiredBoxes(stepFormRef, { step: newStep }, { step: "Enter the step." });
+
+  function addNewStep() {
+    if (!needs.filled()) return;
+    addStepFn(newStep.trim());
+    log(MODEL_MIGRATION_ACTIONS.STEP_ADDED, { text: newStep.trim() });
+    setNewStep("");
+  }
 
   const done = steps.filter((s) => s.done).length;
   const pct = steps.length === 0 ? 0 : Math.round((done / steps.length) * 100);
@@ -235,31 +246,27 @@ export function ModelMigrationClient() {
           </ul>
           {/* Disabled until hydration: text typed earlier would be lost. */}
           <ReadyFieldset>
-            <div className="flex gap-2 mt-3">
-              <Input
-                placeholder="Add step…"
-                aria-label="New step"
-                value={newStep}
-                onChange={(e) => setNewStep(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && newStep.trim()) {
-                    addStepFn(newStep.trim());
-                    log(MODEL_MIGRATION_ACTIONS.STEP_ADDED, { text: newStep.trim() });
-                    setNewStep("");
-                  }
-                }}
-              />
-              <Button
-                onClick={() => {
-                  if (newStep.trim()) {
-                    addStepFn(newStep.trim());
-                    log(MODEL_MIGRATION_ACTIONS.STEP_ADDED, { text: newStep.trim() });
-                    setNewStep("");
-                  }
-                }}
-                aria-label="Add step"
-                className="gap-1"
+            <div ref={stepFormRef} className="flex items-start gap-2 mt-3">
+              <Field
+                label="New step"
+                hideLabel
+                error={needs.missing.step}
+                className="min-w-0 flex-1"
               >
+                {(field) => (
+                  <Input
+                    {...field}
+                    aria-required
+                    placeholder="Add step…"
+                    value={newStep}
+                    onChange={(e) => setNewStep(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") addNewStep();
+                    }}
+                  />
+                )}
+              </Field>
+              <Button onClick={addNewStep} aria-label="Add step" className="gap-1">
                 <Plus className="w-4 h-4" />
                 Add
               </Button>

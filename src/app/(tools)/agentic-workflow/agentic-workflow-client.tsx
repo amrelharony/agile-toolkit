@@ -10,6 +10,7 @@ import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -19,6 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useRequiredBoxes } from "@/hooks/use-required-boxes";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { AgentNode, AgentWorkflow, Workspace } from "@/lib/stores/workspace-types";
 import { generateAgenticWorkflowPrompts } from "@/lib/ai-prompts/agentic-workflow";
@@ -67,9 +69,27 @@ export function AgenticWorkflowClient() {
   // both an actual cost surprise and a UX confusion.
   const [testingNodeId, setTestingNodeId] = useState<string | null>(null);
   const llm = useActiveLlm();
+  const wfFormRef = useRef<HTMLDivElement>(null);
+  const wfNeeds = useRequiredBoxes(
+    wfFormRef,
+    { name: wfName },
+    { name: "Enter the workflow's name." }
+  );
+  const stepFormRef = useRef<HTMLDivElement>(null);
+  const stepNeeds = useRequiredBoxes(
+    stepFormRef,
+    { label: nodeLabel },
+    { label: "Enter the step's label." }
+  );
+
+  /** Show a workflow's steps; "Enter the step's label." belonged to the one shown before. */
+  function openWorkflow(id: string) {
+    setActiveWfId(id);
+    stepNeeds.reset();
+  }
 
   function addWorkflow() {
-    if (!wfName.trim()) return;
+    if (!wfNeeds.filled()) return;
     const wf: AgentWorkflow = {
       id: crypto.randomUUID(),
       name: wfName.trim(),
@@ -83,13 +103,13 @@ export function AgenticWorkflowClient() {
       toolId: "agentic-workflow",
       payload: wf,
     });
-    setActiveWfId(wf.id);
+    openWorkflow(wf.id);
     setWfName("");
     setWfDesc("");
   }
 
   function addNode() {
-    if (!activeWfId || !nodeLabel.trim()) return;
+    if (!activeWfId || !stepNeeds.filled()) return;
     const n: AgentNode = {
       id: crypto.randomUUID(),
       workflowId: activeWfId,
@@ -162,13 +182,18 @@ export function AgenticWorkflowClient() {
         <SectionCard title="Workflows" icon={Workflow}>
           {/* Disabled until hydration: text typed earlier would be lost. */}
           <ReadyFieldset>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <Input
-                placeholder="Workflow name"
-                aria-label="Workflow name"
-                value={wfName}
-                onChange={(e) => setWfName(e.target.value)}
-              />
+            <div ref={wfFormRef} className="grid grid-cols-1 items-start sm:grid-cols-3 gap-2">
+              <Field label="Workflow name" hideLabel error={wfNeeds.missing.name}>
+                {(field) => (
+                  <Input
+                    {...field}
+                    aria-required
+                    placeholder="Workflow name"
+                    value={wfName}
+                    onChange={(e) => setWfName(e.target.value)}
+                  />
+                )}
+              </Field>
               <Input
                 placeholder="Description (optional)"
                 aria-label="Workflow description (optional)"
@@ -190,7 +215,7 @@ export function AgenticWorkflowClient() {
                 >
                   <button
                     type="button"
-                    onClick={() => setActiveWfId(wf.id)}
+                    onClick={() => openWorkflow(wf.id)}
                     aria-pressed={wf.id === activeWfId}
                     className="px-2 py-1 hover:text-text"
                   >
@@ -201,7 +226,7 @@ export function AgenticWorkflowClient() {
                     onClick={() => {
                       removeWf(wf.id);
                       log(AGENTIC_WORKFLOW_ACTIONS.WORKFLOW_REMOVED, { id: wf.id });
-                      if (wf.id === activeWfId) setActiveWfId("");
+                      if (wf.id === activeWfId) openWorkflow("");
                     }}
                     className="pr-2 py-1 text-sub hover:text-danger min-touch-coarse inline-flex items-center justify-center"
                     aria-label={`Remove workflow ${wf.name}`}
@@ -230,13 +255,18 @@ export function AgenticWorkflowClient() {
               </>
             }
           >
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <Input
-                placeholder="Step label"
-                aria-label="Step label"
-                value={nodeLabel}
-                onChange={(e) => setNodeLabel(e.target.value)}
-              />
+            <div ref={stepFormRef} className="grid grid-cols-1 items-start sm:grid-cols-3 gap-2">
+              <Field label="Step label" hideLabel error={stepNeeds.missing.label}>
+                {(field) => (
+                  <Input
+                    {...field}
+                    aria-required
+                    placeholder="Step label"
+                    value={nodeLabel}
+                    onChange={(e) => setNodeLabel(e.target.value)}
+                  />
+                )}
+              </Field>
               <Select value={nodeKind} onValueChange={(v) => setNodeKind(v as AgentNode["kind"])}>
                 <SelectTrigger aria-label="Step kind">
                   <SelectValue />

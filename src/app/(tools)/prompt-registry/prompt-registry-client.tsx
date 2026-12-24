@@ -17,6 +17,7 @@ import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
 import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -26,6 +27,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useRequiredBoxes } from "@/hooks/use-required-boxes";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { PromptVersion, Workspace } from "@/lib/stores/workspace-types";
 import { generatePromptRegistryPrompts } from "@/lib/ai-prompts/prompt-registry";
@@ -84,8 +86,14 @@ export function PromptRegistryClient() {
 
   const llm = useActiveLlm();
 
+  const needs = useRequiredBoxes(
+    exportRef,
+    { name, body },
+    { name: "Enter the prompt's name.", body: "Enter the prompt's body." }
+  );
+
   function add() {
-    if (!name.trim() || !body.trim()) return;
+    if (!needs.filled()) return;
     if (nameVersionClash(list, { name: name.trim(), version: draftVersion })) {
       setSaveAttempted(true);
       return;
@@ -245,12 +253,17 @@ export function PromptRegistryClient() {
 
         <SectionCard title="Draft new prompt version" icon={Plus} gateUntilHydrated>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <Input
-              placeholder="Prompt name"
-              aria-label="Prompt name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
+            <Field label="Prompt name" hideLabel error={needs.missing.name}>
+              {(field) => (
+                <Input
+                  {...field}
+                  aria-required
+                  placeholder="Prompt name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              )}
+            </Field>
             <Input
               placeholder="Version (e.g. 1.4.0)"
               aria-label="Version"
@@ -266,14 +279,19 @@ export function PromptRegistryClient() {
               onChange={(e) => setAuthor(e.target.value)}
             />
           </div>
-          <Textarea
-            placeholder="Prompt body"
-            aria-label="Prompt body"
-            value={body}
-            onChange={(e) => setBody(e.target.value)}
-            className="mt-2 font-mono text-xs"
-            rows={6}
-          />
+          <Field label="Prompt body" hideLabel error={needs.missing.body} className="mt-2">
+            {(field) => (
+              <Textarea
+                {...field}
+                aria-required
+                placeholder="Prompt body"
+                value={body}
+                onChange={(e) => setBody(e.target.value)}
+                className="font-mono text-xs"
+                rows={6}
+              />
+            )}
+          </Field>
           <Input
             placeholder="Change note (what changed vs previous?)"
             aria-label="Change note"

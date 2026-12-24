@@ -9,6 +9,7 @@ import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
 import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -18,6 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useRequiredBoxes } from "@/hooks/use-required-boxes";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { RlhfPair, Workspace } from "@/lib/stores/workspace-types";
 import { generateRlhfPrompts } from "@/lib/ai-prompts/rlhf-log";
@@ -67,9 +69,17 @@ export function RlhfLogClient() {
   // No winner until the reviewer picks one: an untouched form used to log
   // an "A wins" nobody chose, even for identical responses (audit E03/T097).
   const [winner, setWinner] = useState<RlhfPair["winner"] | null>(null);
-  // "Choose the winner." shows after a Log pair that had none.
-  const [winnerMissing, setWinnerMissing] = useState(false);
-  const winnerTriggerRef = useRef<HTMLButtonElement>(null);
+  // What a pair can't be logged without: each says so after a Log pair without it.
+  const needs = useRequiredBoxes(
+    exportRef,
+    { prompt, a, b, winner },
+    {
+      prompt: "Enter the prompt.",
+      a: "Enter response A.",
+      b: "Enter response B.",
+      winner: "Choose the winner.",
+    }
+  );
   const [reviewer, setReviewer] = useState("");
   const [reason, setReason] = useState("");
   // BUG-T7-rlhf-log-1: opt-in PII redaction. When true, emails, common
@@ -168,12 +178,7 @@ export function RlhfLogClient() {
     apiKeyFor(pickB.provider) !== null;
 
   function add() {
-    if (!prompt.trim() || !a.trim() || !b.trim()) return;
-    if (winner === null) {
-      setWinnerMissing(true);
-      winnerTriggerRef.current?.focus();
-      return;
-    }
+    if (!needs.filled() || winner === null) return;
     const entered = {
       prompt: prompt.trim(),
       responseA: a.trim(),
@@ -196,7 +201,6 @@ export function RlhfLogClient() {
     setReviewer("");
     // The next pair starts with no winner too.
     setWinner(null);
-    setWinnerMissing(false);
   }
   // Identical responses have no better one; say so before a win is logged.
   const sameResponses =
@@ -371,45 +375,56 @@ export function RlhfLogClient() {
         </SectionCard>
 
         <SectionCard title="Log pairwise comparison" icon={Plus} gateUntilHydrated>
-          <Textarea
-            placeholder="Prompt"
-            aria-label="Prompt"
-            value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
-            className="font-mono text-xs"
-            rows={2}
-          />
+          <Field label="Prompt" hideLabel error={needs.missing.prompt}>
+            {(field) => (
+              <Textarea
+                {...field}
+                aria-required
+                placeholder="Prompt"
+                value={prompt}
+                onChange={(e) => setPrompt(e.target.value)}
+                className="font-mono text-xs"
+                rows={2}
+              />
+            )}
+          </Field>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
-            <Textarea
-              placeholder="Response A"
-              aria-label="Response A"
-              value={a}
-              onChange={(e) => setA(e.target.value)}
-              rows={4}
-            />
-            <Textarea
-              placeholder="Response B"
-              aria-label="Response B"
-              value={b}
-              onChange={(e) => setB(e.target.value)}
-              rows={4}
-            />
+            <Field label="Response A" hideLabel error={needs.missing.a}>
+              {(field) => (
+                <Textarea
+                  {...field}
+                  aria-required
+                  placeholder="Response A"
+                  value={a}
+                  onChange={(e) => setA(e.target.value)}
+                  rows={4}
+                />
+              )}
+            </Field>
+            <Field label="Response B" hideLabel error={needs.missing.b}>
+              {(field) => (
+                <Textarea
+                  {...field}
+                  aria-required
+                  placeholder="Response B"
+                  value={b}
+                  onChange={(e) => setB(e.target.value)}
+                  rows={4}
+                />
+              )}
+            </Field>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-2">
             <div className="min-w-0">
               {/* "" shows the placeholder: no winner is chosen yet. */}
               <Select
                 value={winner ?? ""}
-                onValueChange={(v) => {
-                  setWinner(v as RlhfPair["winner"]);
-                  setWinnerMissing(false);
-                }}
+                onValueChange={(v) => setWinner(v as RlhfPair["winner"])}
               >
                 <SelectTrigger
-                  ref={winnerTriggerRef}
                   aria-label="Winner"
-                  aria-invalid={winnerMissing ? true : undefined}
-                  aria-describedby={winnerMissing ? "rlhf-winner-error" : undefined}
+                  aria-invalid={needs.missing.winner ? true : undefined}
+                  aria-describedby={needs.missing.winner ? "rlhf-winner-error" : undefined}
                 >
                   <SelectValue placeholder="Choose the winner" />
                 </SelectTrigger>
@@ -419,9 +434,9 @@ export function RlhfLogClient() {
                   <SelectItem value="tie">Tie</SelectItem>
                 </SelectContent>
               </Select>
-              {winnerMissing && (
+              {needs.missing.winner && (
                 <p id="rlhf-winner-error" className="mt-1 text-xs text-danger" role="alert">
-                  Choose the winner.
+                  {needs.missing.winner}
                 </p>
               )}
               {sameResponses && (
