@@ -121,7 +121,9 @@ describe("work the account refused", () => {
 
 describe("the names it gives", () => {
   it("are words, three at most", () => {
-    expect(refusedNames(["blob:agile-toolkit:retro-plan", "history"])).toBe("retro plan, history");
+    expect(refusedNames(["blob:agile-toolkit:retro-plan", "blob:agile-toolkit:picker"])).toBe(
+      "retro plan, picker"
+    );
     expect(refusedNames([STORY, HEALTH, "entity:workspace:okr", "a", "b"])).toBe(
       "story, health check, okr and 2 more"
     );

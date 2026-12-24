@@ -2,9 +2,10 @@
 
 import { getAuthBrowserClient } from "@/lib/auth/supabase-browser";
 import { ownerFeedChannel } from "@/lib/realtime/private-rooms";
+import { isRefusal } from "@/lib/sync/refused";
 import { storableJson } from "@/lib/utils/well-formed";
 import type { HistoryEvent } from "./types";
-import type { RealtimeChannel } from "@supabase/supabase-js";
+import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 
 // ──────────────────────────────────────────────────────────────────────
 // Row shape — mirrors supabase/migrations/0002_auth_history.sql
@@ -67,18 +68,58 @@ function fromRow(row: HistoryEventRow): HistoryEvent {
 // ──────────────────────────────────────────────────────────────────────
 
 /**
+ * Insert the rows, and the ids of those the server took. One request is one
+ * statement: a single event it refuses (a payload over 32 KB, or a time ahead
+ * of its clock by more than 5 minutes) has them all refused, and then nothing
+ * new reached the account, or was read from it, for as long as that event was
+ * in the log. So a refused request is halved, down to the event itself, whose
+ * id is put in `refused`.
+ */
+async function insertRows(
+  supabase: SupabaseClient,
+  rows: HistoryEventRow[],
+  refused: Set<string>
+): Promise<string[]> {
+  const { data, error } = await supabase
+    .from("history_events")
+    .upsert(rows, {
+      onConflict: "user_id,client_event_id",
+      ignoreDuplicates: true,
+    })
+    .select("client_event_id");
+  if (!error) return ((data as { client_event_id: string }[]) ?? []).map((r) => r.client_event_id);
+  if (!isRefusal(error)) throw error;
+  if (rows.length === 1) {
+    refused.add(rows[0].client_event_id);
+    return [];
+  }
+  const half = Math.ceil(rows.length / 2);
+  return [
+    ...(await insertRows(supabase, rows.slice(0, half), refused)),
+    ...(await insertRows(supabase, rows.slice(half), refused)),
+  ];
+}
+
+/**
  * Bulk-push events to cloud. Idempotent — uses (user_id, client_event_id) as
  * the conflict key, so re-pushing the same event is a no-op.
  *
  * Returns the client_event_ids that were successfully written (or already
  * existed). On error, throws — the caller should mark sync status.
+ *
+ * `refused`: the ids the database won't take. They are not sent again, and
+ * the ones it refuses now are added.
  */
-export async function pushEvents(events: HistoryEvent[], userId: string): Promise<string[]> {
+export async function pushEvents(
+  events: HistoryEvent[],
+  userId: string,
+  refused: Set<string> = new Set()
+): Promise<string[]> {
   if (events.length === 0) return [];
   const supabase = getAuthBrowserClient();
   if (!supabase) throw new Error("auth_disabled");
 
-  const rows = events.map((e) => toRow(e, userId));
+  const rows = events.filter((e) => !refused.has(e.clientEventId)).map((e) => toRow(e, userId));
   const writtenIds = new Set<string>();
 
   // Chunk to avoid 50KB payload limit on Supabase REST.
@@ -109,17 +150,11 @@ export async function pushEvents(events: HistoryEvent[], userId: string): Promis
     const toInsert = slice.filter((r) => !existingSet.has(r.client_event_id));
     if (toInsert.length === 0) continue;
 
-    const { data, error } = await supabase
-      .from("history_events")
-      .upsert(toInsert, {
-        onConflict: "user_id,client_event_id",
-        ignoreDuplicates: true,
-      })
-      .select("client_event_id");
-    if (error) throw error;
-    for (const r of (data as { client_event_id: string }[]) ?? []) {
-      writtenIds.add(r.client_event_id);
-    }
+    const taken = await insertRows(supabase, toInsert, refused);
+    for (const id of taken) writtenIds.add(id);
+    // Not one of a full request: the next push goes on from here, rather than
+    // asking for each of 2,000 events now.
+    if (taken.length === 0 && toInsert.length === CHUNK) break;
   }
 
   return Array.from(writtenIds);

@@ -124,7 +124,8 @@ describe("HistorySyncProvider", () => {
     expect(useHistoryStore.getState().events[0].userId).toBe("owner-1");
     expect(h.pushEvents).toHaveBeenCalledWith(
       [expect.objectContaining({ clientEventId: "visitor-1", userId: "owner-1" })],
-      "owner-1"
+      "owner-1",
+      expect.any(Set)
     );
     await waitFor(() => expect(h.subscribeToHistory).toHaveBeenCalledTimes(1));
   });

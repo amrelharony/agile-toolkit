@@ -10,7 +10,7 @@ import { create } from "zustand";
  * (components/data/storage-health-banner). Nothing is refused for a visitor.
  */
 interface RefusedSync {
-  /** Adapter ids (`entity:workspace:story`, `blob:agile-toolkit:picker`) and "history", oldest first. */
+  /** Adapter ids (`entity:workspace:story`, `blob:agile-toolkit:picker`), oldest first. */
   ids: readonly string[];
   /** The owner closed the banner, until something else is refused. */
   dismissed: boolean;
