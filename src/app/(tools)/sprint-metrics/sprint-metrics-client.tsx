@@ -40,6 +40,7 @@ import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { seriesFor } from "@/lib/sprints/series";
 import { updateSprint } from "@/lib/sprints/store";
 import { usePersistedLocal } from "@/lib/utils/use-persisted";
+import { putBack } from "@/lib/utils/put-back";
 import { undoable } from "@/lib/utils/undoable";
 import { BoardLevelTools, SprintToolCards } from "./components/tool-cards";
 import { Nudges, type SprintNudge } from "./components/nudges";
@@ -237,7 +238,8 @@ export function SprintMetricsClient() {
   // Points for a finished sprint that has none, with Undo; it isn't a close.
   const pointsSprint = pointsFor ? sprints.find((s) => s.id === pointsFor) : undefined;
   const addPoints = (sprint: Sprint, done: number) => {
-    const before = useWorkspaceStore.getState().sprints.find((s) => s.id === sprint.id);
+    const stored = () => useWorkspaceStore.getState().sprints.find((s) => s.id === sprint.id);
+    const before = stored();
     if (!before) return;
     const label = `Added ${points(done)} to ${sprint.name}`;
     undoable({
@@ -245,7 +247,13 @@ export function SprintMetricsClient() {
       apply: () => {
         updateSprint(sprint.id, { pointsCompleted: done });
       },
-      revert: () => useWorkspaceStore.getState().upsertSprint(before),
+      revert: () => {
+        const now = stored();
+        if (!now) return;
+        useWorkspaceStore
+          .getState()
+          .upsertSprint(putBack(now, before, { ...before, pointsCompleted: done }));
+      },
     });
     announce(label);
   };

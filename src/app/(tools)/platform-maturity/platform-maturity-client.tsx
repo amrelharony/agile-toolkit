@@ -256,7 +256,12 @@ export function PlatformMaturityClient() {
         setState(DEFAULT_STATE);
         log(PLATFORM_MATURITY_ACTIONS.PLATFORM_RESET, {});
       },
-      revert: () => setState(prev),
+      // Under what was scored or noted since the reset.
+      revert: () =>
+        setState((s) => ({
+          dimensions: { ...prev.dimensions, ...s.dimensions },
+          notes: { ...prev.notes, ...s.notes },
+        })),
     });
   };
 

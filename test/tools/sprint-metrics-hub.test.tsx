@@ -173,7 +173,10 @@ describe("data-quality nudges", () => {
     expect(toastSpy.mock.calls.at(-1)?.[0]).toBe("Added 24 points to Sprint 1");
     expect(logs.map((l) => l.action)).not.toContain(SPRINT_METRICS_ACTIONS.SPRINT_CLOSED);
 
+    // Undo takes the points off, and leaves what was changed since.
+    act(() => state().upsertSprint({ ...stored("s1")!, goal: "Refunds without a form" }));
     undoLast();
+    expect(stored("s1")?.goal).toBe("Refunds without a form");
     expect(stored("s1")?.pointsCompleted).toBeUndefined();
     expect(screen.getByText(/Sprint 1 is done but has no completed points/)).toBeInTheDocument();
   });

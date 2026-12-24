@@ -294,6 +294,23 @@ describe("one active goal", () => {
     expect(screen.queryByRole("button", { name: /active again/ })).toBeNull();
   });
 
+  it("keeps an edit saved after a goal was made active again when that is undone", async () => {
+    const closed = goal({ status: "abandoned", closedAt: "2026-10-01T00:00:00.000Z" });
+    seed([closed]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Make “.*” active again/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    type("The goal", "Shop owners see their money the next morning");
+    fireEvent.click(screen.getByRole("button", { name: "Save the goal" }));
+    undoLast();
+    expect(goals()).toHaveLength(1);
+    expect(goals()[0]).toMatchObject({
+      status: "abandoned",
+      closedAt: closed.closedAt,
+      statement: "Shop owners see their money the next morning",
+    });
+  });
+
   it("deletes an earlier goal with Undo", async () => {
     seed([goal(), goal({ id: "goal_old", status: "achieved", statement: "Next-day payouts" })]);
     renderPage();

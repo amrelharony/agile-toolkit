@@ -37,6 +37,7 @@ import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { PRODUCT_GOAL_ACTIONS } from "@/lib/history/event-actions";
 import { cheer } from "@/lib/celebrate/cheer";
+import { putBack } from "@/lib/utils/put-back";
 import { undoable } from "@/lib/utils/undoable";
 import { isExampleId } from "@/lib/utils/example-id";
 import { backlogForHealth } from "@/lib/backlog/health";
@@ -239,6 +240,21 @@ export function GoalBoard({
     [vision, active, storyTitles]
   );
 
+  /**
+   * Undo on goals closed or made active again (`before` to `after`): takes
+   * that back on each as it is by then, so an edit saved since stays, and a
+   * goal deleted since stays deleted.
+   */
+  const takeBack = (before: readonly ProductGoal[], after: readonly ProductGoal[]) => {
+    const now = writer.all();
+    writer.put(
+      before.flatMap((was, i) => {
+        const goal = now.find((g) => g.id === was.id);
+        return goal ? [putBack(goal, was, after[i])] : [];
+      })
+    );
+  };
+
   /** A new goal, made active; the current one (and any extra) closed first, all with one Undo. */
   const saveNew = (values: GoalFormValues) => {
     const now = new Date().toISOString();
@@ -259,7 +275,7 @@ export function GoalBoard({
         apply,
         revert: () => {
           writer.remove(id);
-          writer.put(previous);
+          takeBack(previous, closing);
         },
       });
     }
@@ -284,10 +300,11 @@ export function GoalBoard({
 
   const close = (goal: ProductGoal, outcome: GoalOutcome, note?: string) => {
     const before = writer.all().find((g) => g.id === goal.id) ?? goal;
+    const after = closedGoal(before, outcome, new Date().toISOString(), note);
     undoable({
       label: `Marked “${short(goal.statement)}” ${outcome}`,
-      apply: () => writer.put([closedGoal(before, outcome, new Date().toISOString(), note)]),
-      revert: () => writer.put([before]),
+      apply: () => writer.put([after]),
+      revert: () => takeBack([before], [after]),
     });
     log(
       outcome === "achieved"
@@ -302,10 +319,11 @@ export function GoalBoard({
   const reopen = (goal: ProductGoal) => {
     if (active) return;
     const before = goal;
+    const after = reopenedGoal(before, new Date().toISOString());
     undoable({
       label: `“${short(goal.statement)}” is active again`,
-      apply: () => writer.put([reopenedGoal(before, new Date().toISOString())]),
-      revert: () => writer.put([before]),
+      apply: () => writer.put([after]),
+      revert: () => takeBack([before], [after]),
     });
     log(PRODUCT_GOAL_ACTIONS.GOAL_UPDATED, { goalId: goal.id, reopened: true });
     done("The goal is active again.");
@@ -327,10 +345,11 @@ export function GoalBoard({
   const keepShown = () => {
     const before = extras.map((g) => writer.all().find((x) => x.id === g.id) ?? g);
     const now = new Date().toISOString();
+    const after = before.map((g) => closedGoal(g, "abandoned", now, g.note));
     undoable({
       label: `Closed ${before.length === 1 ? "the other active goal" : `${before.length} other active goals`}`,
-      apply: () => writer.put(before.map((g) => closedGoal(g, "abandoned", now, g.note))),
-      revert: () => writer.put(before),
+      apply: () => writer.put(after),
+      revert: () => takeBack(before, after),
     });
     // The warning goes with its button: focus moves to the page's heading.
     done(`Closed ${before.length === 1 ? "the other active goal" : "the other active goals"}.`);
