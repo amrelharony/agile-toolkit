@@ -45,6 +45,7 @@ import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace } from "@/lib/stores/workspace-types";
 import { toast } from "@/lib/utils/toast";
+import { removeWithUndo } from "@/lib/utils/undoable";
 import { decisionLabel } from "@/lib/decisions/model";
 import { isIsoDate } from "@/lib/sprints/calendar";
 import { pushRfcDecision } from "./push-decision";
@@ -203,7 +204,11 @@ export function RfcTrackerClient() {
 
   const removeRfc = (id: string) => {
     const rfc = rfcs.find((r) => r.id === id);
-    setRfcs((prev) => prev.filter((r) => r.id !== id));
+    removeWithUndo<Rfc>({
+      label: `Removed “${rfc?.title ?? "the RFC"}”`,
+      update: setRfcs,
+      match: (r) => r.id === id,
+    });
     log(RFC_TRACKER_ACTIONS.RFC_REMOVED, { rfcId: id, title: rfc?.title });
   };
 

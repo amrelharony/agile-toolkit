@@ -30,6 +30,7 @@ import { evidenceLink } from "@/lib/control-map/evidence-link";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { CONTROL_MAP_ACTIONS } from "@/lib/history/event-actions";
 import { toast } from "@/lib/utils/toast";
+import { removeWithUndo } from "@/lib/utils/undoable";
 import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
@@ -384,7 +385,11 @@ export function ControlMapClient() {
   };
   const remove = (id: string) => {
     const c = state.controls.find((x) => x.id === id);
-    setState((s) => ({ controls: s.controls.filter((x) => x.id !== id) }));
+    removeWithUndo<Control>({
+      label: `Removed ${c?.controlId ?? "the control"}`,
+      update: (fn) => setState((s) => ({ controls: fn(s.controls) })),
+      match: (x) => x.id === id,
+    });
     log(CONTROL_MAP_ACTIONS.CONTROL_REMOVED, {
       controlDbId: id,
       controlId: c?.controlId,
