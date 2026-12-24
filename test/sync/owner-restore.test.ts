@@ -1577,6 +1577,45 @@ describe("after a whole restore, another tab of this browser saves its copies fr
   });
 });
 
+describe("a tool's edit that never got through before the owner restored a backup", () => {
+  it("isn't merged into what another device saves after the restore", async () => {
+    localStorage.clear();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const cloud = makeCloud();
+    localStorage.setItem(WS_KEY, persistedWorkspace("Cloud team", []));
+    localStorage.setItem(TOOL, JSON.stringify(["old note"]));
+    cloud.putState(SCALARS_KEY, { teamName: "Cloud team", maturityLevel: null });
+    cloud.putState(TOOL, ["old note"]);
+    const page = await loadPage();
+    const hook = renderHook(() => page.usePersisted<string[]>(TOOL, []));
+    await startSync(page, cloud.client());
+    cloud.failing.add("user_state");
+    act(() => hook.result.current[1](["old note", "written offline"]));
+    await act(async () => page.syncEngine.flushAllNow());
+    cloud.failing.clear();
+
+    const backup = backupFile(page, {
+      [WS_KEY]: persistedWorkspace("Backup team", []),
+      [TOOL]: JSON.stringify(["backup note"]),
+    });
+    expect(await page.restoreBackupToAccount(backup.keys)).toEqual({ ok: true });
+    replaceHere(page, backup);
+    window.dispatchEvent(new Event("pagehide"));
+    page.syncEngine.stop();
+    hook.unmount();
+    cloud.putState(TOOL, ["from the phone"]);
+
+    const next = await loadPage();
+    const reopened = renderHook(() => next.usePersisted<string[]>(TOOL, []));
+    await startSync(next, cloud.client());
+    expect(reopened.result.current[0]).toEqual(["from the phone"]);
+    expect(cloud.userState.get(TOOL)?.payload).toEqual(["from the phone"]);
+    next.syncEngine.stop();
+    reopened.unmount();
+    warn.mockRestore();
+  });
+});
+
 describe("what the account refuses for its size", () => {
   /** Two bytes a letter, over the 512 KB an entity may take. */
   const BIG_TITLE = "س".repeat(300_000);
