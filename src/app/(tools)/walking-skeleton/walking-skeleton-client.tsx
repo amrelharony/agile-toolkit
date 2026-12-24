@@ -39,6 +39,7 @@ import { WALKING_SKELETON_ACTIONS } from "@/lib/history/event-actions";
 import { plural } from "@/lib/charts/chart-text";
 import { cn } from "@/lib/utils";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
 import { useWalkingSkeletonStore, type SkeletonData, type SkeletonStep } from "./store";
 import {
   LAYERS,
@@ -274,7 +275,13 @@ export function WalkingSkeletonClient() {
                     replace({ goal: "", steps: [] });
                     log(WALKING_SKELETON_ACTIONS.SKELETON_RESET, {});
                   }}
-                  onUndo={() => cleared.current && replace(cleared.current)}
+                  onUndo={() => {
+                    if (!cleared.current) return;
+                    const { goal, steps } = useWalkingSkeletonStore.getState();
+                    const empty: SkeletonData = { goal: "", steps: [] };
+                    // A step added since the clear stays.
+                    replace(putBackDoc<SkeletonData>({ goal, steps }, cleared.current, empty));
+                  }}
                 />
               </>
             }
