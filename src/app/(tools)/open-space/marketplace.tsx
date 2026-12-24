@@ -37,6 +37,7 @@ import {
 import type { OpenSpaceEvent, OpenSpaceSession } from "@/lib/stores/workspace-types";
 import type { FormErrors, Validation } from "@/lib/utils/form";
 import { undoable } from "@/lib/utils/undoable";
+import { putBack } from "@/lib/utils/put-back";
 import type { OpenSpaceHandle } from "./event-handle";
 import type { LiveBoardState } from "./live-board";
 
@@ -323,6 +324,7 @@ function MergeForm({
     const at = before?.sessions.findIndex((s) => s.id === session.id) ?? -1;
     if (!before || !kept || !gone || !mergeSessions(before, target.id, session.id)) return;
     let ok = false;
+    let merged = kept;
     undoable({
       id: `os-merge-${session.id}`,
       label: `Merged ${quoted(session.text)} into ${quoted(target.text)}`,
@@ -332,11 +334,13 @@ function MergeForm({
           return sessions ? { ...e, sessions } : null;
         });
         ok = w.ok;
+        merged = handle.read()?.sessions.find((s) => s.id === kept.id) ?? kept;
         if (!w.ok && w.message) setProblem(w.message);
       },
+      // What was changed on the kept session since stays.
       revert: () => {
         handle.write((e) => {
-          const back = e.sessions.map((s) => (s.id === kept.id ? kept : s));
+          const back = e.sessions.map((s) => (s.id === kept.id ? putBack(s, kept, merged) : s));
           if (back.some((s) => s.id === gone.id)) return { ...e, sessions: back };
           const sessions = [...back];
           sessions.splice(Math.min(Math.max(at, 0), sessions.length), 0, gone);

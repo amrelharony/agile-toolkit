@@ -60,7 +60,7 @@ import {
   OPEN_SPACE_BOARD_NOTE,
   OPEN_SPACE_GOING_NOTE,
 } from "@/lib/site/workshop-disclosure";
-import type { OpenSpaceEvent } from "@/lib/stores/workspace-types";
+import type { OpenSpaceEvent, OpenSpaceSession } from "@/lib/stores/workspace-types";
 import { undoable } from "@/lib/utils/undoable";
 import { OPEN_SPACE_GONE, type OpenSpaceHandle } from "./event-handle";
 
@@ -88,12 +88,23 @@ const postsText = (n: number) => `${n} new ${n === 1 ? "post" : "posts"}`;
 /** Why no new post went in: the event holds as many sessions as it can. */
 const MARKETPLACE_FULL = `The marketplace is full: an open space holds ${OPEN_SPACE_MAX.sessions} sessions.`;
 
-/** The event's sessions with the ones in `ids` taken out and Going put back for the rest. */
-function undoOf(ids: readonly string[], going: ReadonlyMap<string, number | undefined>) {
+/** Each session's Going before a change and right after it, by session id. */
+type GoingChange = ReadonlyMap<string, { was?: number; put?: number }>;
+const goingChange = (before: readonly OpenSpaceSession[], after: readonly OpenSpaceSession[]) =>
+  new Map(
+    before.map((s) => [s.id, { was: s.interest, put: after.find((x) => x.id === s.id)?.interest }])
+  );
+
+/**
+ * The event's sessions with the ones in `ids` taken out and Going put back
+ * for the rest, where nobody has changed it since.
+ */
+function undoOf(ids: readonly string[], going: GoingChange) {
   return (e: OpenSpaceEvent): OpenSpaceEvent => {
     const kept = removeCards(e.sessions, ids, layoutOf(e)).map((s) => {
-      if (!going.has(s.id)) return s;
-      const was = going.get(s.id);
+      const change = going.get(s.id);
+      if (!change || change.put !== s.interest) return s;
+      const { was } = change;
       if (was === s.interest) return s;
       const { interest: _now, ...rest } = s;
       void _now;
@@ -162,7 +173,7 @@ export function LiveBoard({
       setNote(OPEN_SPACE_TOO_BIG);
       return false;
     }
-    const going = new Map(cur.sessions.map((s) => [s.id, s.interest] as const));
+    const going = goingChange(cur.sessions, sessions);
     const w = handle.write(() => next);
     if (!w.ok) {
       setNote(w.message ?? "The posts couldn't be added.");
@@ -367,9 +378,7 @@ function BoardControls({
       onNote("Going already matches the board.");
       return;
     }
-    const going = new Map(
-      cur.sessions.filter((s, i) => sessions[i] !== s).map((s) => [s.id, s.interest] as const)
-    );
+    const going = goingChange(cur.sessions, sessions);
     const posted = mapped.map((p) => ({ id: p.id, votes: p.votes }));
     const map = new Map(ids);
     undoable({

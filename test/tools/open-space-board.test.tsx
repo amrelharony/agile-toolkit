@@ -264,6 +264,33 @@ describe("the live board", () => {
     ).toBeInTheDocument();
   });
 
+  it("keeps a Going typed since when Update Going is undone", async () => {
+    const crypto = fakeVoteCrypto();
+    wrap(<LiveBoard handle={handle()} onBoardChange={() => {}} crypto={crypto} />);
+    await flush();
+    const ch = await openBoard();
+    const r = await openRound(ch);
+    await send(ch, crypto, A.id, post(r, "pid_os000001", "Flaky tests", "keyA"));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Add 1 new post to the marketplace" }));
+    });
+    await send(ch, crypto, B.id, vote(r, "pid_os000001", "keyB2"));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Update Going from the board" }));
+    });
+    const flaky = () => row().sessions.find((s) => s.text === "Flaky tests");
+    expect(flaky()?.interest).toBe(2);
+    const undo = toastSpy.mock.calls.at(-1)![1] as { action: { onClick: () => void } };
+    act(() =>
+      ws().upsertOpenSpaceEvent({
+        ...row(),
+        sessions: row().sessions.map((s) => (s.text === "Flaky tests" ? { ...s, interest: 9 } : s)),
+      })
+    );
+    act(() => undo.action.onClick());
+    expect(flaky()?.interest).toBe(9);
+  });
+
   it("tells Amr counts only, and refuses a new round while sessions came from this one", async () => {
     const crypto = fakeVoteCrypto();
     const view = wrap(<LiveBoard handle={handle()} onBoardChange={() => {}} crypto={crypto} />);

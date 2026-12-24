@@ -451,6 +451,36 @@ describe("the marketplace", () => {
     ]);
   });
 
+  it("keeps what was changed on the kept session since when a merge is undone", () => {
+    seed(
+      event({
+        sessions: [
+          session("a", "Flaky tests", { interest: 3 }),
+          session("b", "Tests that fail at random", { interest: 8, order: 1 }),
+        ],
+      })
+    );
+    renderPage();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Merge Tests that fail at random into another session" })
+    );
+    fireEvent.change(screen.getByLabelText("Merge “Tests that fail at random” into"), {
+      target: { value: "a" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Merge" }));
+    act(() =>
+      useWorkspaceStore.getState().upsertOpenSpaceEvent({
+        ...stored()!,
+        sessions: stored()!.sessions.map((s) => ({ ...s, text: "Tests we can trust" })),
+      })
+    );
+    undo(/^Merged/);
+    expect(stored()!.sessions.map((s) => [s.id, s.text, s.interest])).toEqual([
+      ["a", "Tests we can trust", 3],
+      ["b", "Tests that fail at random", 8],
+    ]);
+  });
+
   it("keeps the merged session's convener and detail, and Undo takes them back off", () => {
     seed(
       event({
@@ -720,6 +750,21 @@ describe("the proceedings", () => {
     expect(toastId("Kept the summary")).toBe("os-summary-ospace_1");
     undo("Kept the summary");
     expect(stored()!.proceedings).toBeUndefined();
+  });
+
+  it("leaves a summary written over since alone when Keep is undone", async () => {
+    seed(withNotes());
+    renderPage();
+    tab("Proceedings");
+    fireEvent.click(await screen.findByRole("button", { name: "Draft without AI" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Keep: Summary" }));
+    act(() =>
+      useWorkspaceStore
+        .getState()
+        .upsertOpenSpaceEvent({ ...stored()!, proceedings: "One session, well worth it." })
+    );
+    undo("Kept the summary");
+    expect(stored()!.proceedings).toBe("One session, well worth it.");
   });
 
   it("asks for notes before drafting", async () => {
