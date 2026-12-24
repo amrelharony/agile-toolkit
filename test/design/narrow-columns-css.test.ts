@@ -122,6 +122,13 @@ describe("columns in a narrow page", () => {
     }
   });
 
+  it("lays out every tool's row of figures by the room it has", () => {
+    const code = src("components/shared/kpi-grid.tsx");
+    expect(code).toContain('cn("@container"');
+    expect(code).toContain('"@xl:grid-cols-4"');
+    expect(code).not.toMatch(/"(sm|md|lg|xl):grid-cols/);
+  });
+
   it("wraps a Kanban card's two menus when its column can't hold both", () => {
     const code = src("app/(tools)/kanban/flow-board.tsx");
     expect(code).toContain("xs:flex-row xs:flex-wrap");
