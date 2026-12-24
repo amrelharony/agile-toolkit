@@ -1039,7 +1039,7 @@ describe("the outcome", () => {
     expect(screen.getByText("Someone owns it there until it's done.")).toBeInTheDocument();
   });
 
-  it("stops saying In Retro Actions once that action was deleted there", () => {
+  it("stops saying In Retro Actions once that action was deleted there", async () => {
     ws().upsertRootCauseAnalysis(
       analysis({
         id: "rca_1",
@@ -1059,6 +1059,10 @@ describe("the outcome", () => {
     expect(screen.getByRole("button", { name: /Send to Retro Actions/ })).toBeEnabled();
     expect(screen.queryByText(/In Retro Actions/)).toBeNull();
     expect(screen.getAllByText(/Countermeasure agreed/).length).toBeGreaterThan(0);
+    // The export says the same: its line under the title, and its verdict.
+    await waitFor(() => expect(exported.markdown).toContain("5 Whys · Countermeasure agreed"));
+    expect(exported.markdown).toContain("isn't in Retro Actions yet");
+    expect(exported.markdown).not.toContain("· In Retro Actions");
   });
 
   it("can't send before there's a countermeasure, or from the example", () => {

@@ -616,7 +616,7 @@ export function RootCauseClient() {
   };
 
   const pmTitle = (id: string) => postMortems.find((p) => p.id === id)?.title;
-  const markdown = rootCauseToMarkdown(analyses, { verdict, postMortemTitle: pmTitle });
+  const markdown = rootCauseToMarkdown(analyses, { verdict, postMortemTitle: pmTitle, isLive });
   const promptConfig = useMemo(
     () => ({ toolName: "Root Cause", prompts: generateRootCausePrompts(selected) }),
     [selected]
