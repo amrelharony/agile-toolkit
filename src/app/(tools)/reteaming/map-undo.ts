@@ -3,8 +3,9 @@
  * the change moved goes back to the team they were in, and what was changed
  * on the map since stays (a new member, a type, a purpose). Someone moved
  * again since stays where they are, and so does someone whose old team was
- * deleted since: they would be on no team at all. A team the change made
- * goes only while nobody has touched it.
+ * deleted since: they would be on no team at all. Someone taken off the map
+ * by hand since stays off it. A team the change made goes only while nobody
+ * has touched it.
  */
 
 import type { OrgTeam } from "@/lib/stores/workspace-types";
@@ -32,6 +33,10 @@ export function mapChangeUndone(
   // On a team now that didn't hold them right after the change: moved again since.
   const movedAgain = (who: string) =>
     now.some((t) => holds(t, who) && !holds(after.get(t.id), who));
+  // On no team now, though one that had them after the change is still here:
+  // taken off by hand since.
+  const takenOff = (who: string) =>
+    !now.some((t) => holds(t, who)) && saved.some((t) => holds(t, who) && here.has(t.id));
   // Every team that held them before the change is gone from the map since.
   const teamGone = (who: string) => {
     const old = before.filter((t) => holds(t, who));
@@ -52,7 +57,8 @@ export function mapChangeUndone(
     if (!old) kept = true;
     const back = putBackDoc(team, old ?? { ...written, members: [] }, written);
     const members = (back.members ?? []).filter((m) => {
-      const stays = !holds(team, nameKey(m)) && movedAgain(nameKey(m));
+      const who = nameKey(m);
+      const stays = !holds(team, who) && (movedAgain(who) || takenOff(who));
       if (stays) kept = true;
       return !stays;
     });
