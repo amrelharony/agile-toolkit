@@ -17,8 +17,22 @@ vi.mock("@/lib/utils/toast", () => ({ toast: toastSpy }));
 vi.mock("@/components/layout/tool-page-wrapper", () => ({
   ToolPageWrapper: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
-vi.mock("@/components/shared/ai-prompt-generator", () => ({ AiPromptGenerator: () => null }));
-vi.mock("@/components/shared/export-button", () => ({ ExportButton: () => null }));
+const out = vi.hoisted(() => ({
+  prompt: "",
+  csv: { headers: [] as string[], rows: [] as (string | number)[][] },
+}));
+vi.mock("@/components/shared/ai-prompt-generator", () => ({
+  AiPromptGenerator: ({ config }: { config: { prompts: { prompt: string }[] } }) => {
+    out.prompt = config.prompts[0]?.prompt ?? "";
+    return null;
+  },
+}));
+vi.mock("@/components/shared/export-button", () => ({
+  ExportButton: ({ csvData }: { csvData: typeof out.csv }) => {
+    out.csv = csvData;
+    return null;
+  },
+}));
 vi.mock("@/lib/history/use-history-logger", () => ({
   useHistoryLogger: () => ({ log: vi.fn() }),
 }));
@@ -202,5 +216,29 @@ describe("the agent agrees with the page", () => {
       });
     }
     expect(stored()).toEqual([]);
+  });
+});
+
+describe("a fix that came after its deadline", () => {
+  it("is still a missed deadline in the CSV and the prompt, and no longer overdue", () => {
+    seed(
+      vuln("late", { status: "resolved", openedAt: ago(45), resolvedAt: today }),
+      vuln("intime", { status: "resolved", openedAt: ago(45), resolvedAt: ago(20) }),
+      vuln("waiting", { openedAt: ago(45) }),
+      vuln("accepted", { status: "accepted", openedAt: ago(45) })
+    );
+    render(<VulnBurndownClient />);
+    const breached = out.csv.headers.indexOf("SLA Breached");
+    expect(Object.fromEntries(out.csv.rows.map((r) => [r[0], r[breached]]))).toEqual({
+      late: "YES",
+      intime: "no",
+      waiting: "YES",
+      accepted: "no",
+    });
+    const row = out.prompt.split("\n").find((l) => l.includes("| late |"));
+    expect(row).toMatch(/\| resolved \| 45 \| 30 \| YES \|/);
+    expect(screen.getByText("Overdue now").closest("div")!.parentElement).toHaveTextContent(
+      "Overdue now1"
+    );
   });
 });

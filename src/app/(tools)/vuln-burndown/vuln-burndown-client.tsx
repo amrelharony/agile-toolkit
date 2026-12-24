@@ -50,6 +50,7 @@ import {
   byUrgency,
   fixTimeText,
   isOverdue,
+  missedDeadline,
   openOverTime,
   suggestedSla,
   vulnSummary,
@@ -304,7 +305,7 @@ export function VulnBurndownClient() {
           status: v.status,
           ageDays: ageDays(v, today),
           slaTargetDays: v.slaTargetDays,
-          slaBreached: isOverdue(v, today),
+          slaBreached: missedDeadline(v, today),
           exploited: v.exploited,
           exposed: v.exposed,
           owner: v.owner,
@@ -351,7 +352,7 @@ export function VulnBurndownClient() {
               v.resolvedAt ?? "",
               ageDays(v, today),
               v.slaTargetDays,
-              isOverdue(v, today) ? "YES" : "no",
+              missedDeadline(v, today) ? "YES" : "no",
               v.exploited ? "YES" : "no",
               v.exposed ? "YES" : "no",
               v.owner ?? "",
@@ -380,7 +381,7 @@ export function VulnBurndownClient() {
         <StatCard
           variant="compact"
           icon={ShieldOff}
-          label="SLA breaches"
+          label="Overdue now"
           value={summary.overdue}
           tone={summary.overdue > 0 ? "danger" : "default"}
         />

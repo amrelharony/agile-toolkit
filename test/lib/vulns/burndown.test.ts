@@ -7,6 +7,7 @@ import {
   fixTime,
   fixTimeText,
   isOverdue,
+  missedDeadline,
   openOverTime,
   recentFlow,
   suggestedSla,
@@ -82,6 +83,14 @@ describe("deadlines", () => {
     expect(deadlineRecord(list, TODAY)).toEqual({ due: 3, kept: 1 });
     expect(isOverdue(list[4], TODAY)).toBe(false);
     expect(isOverdue(list[2], TODAY)).toBe(true);
+  });
+
+  it("one fixed late stays a missed deadline, though nothing is overdue any more", () => {
+    const late = vuln(45, 0);
+    expect([isOverdue(late, TODAY), missedDeadline(late, TODAY)]).toEqual([false, true]);
+    expect(missedDeadline(vuln(45, 20), TODAY)).toBe(false);
+    expect(missedDeadline(vuln(45, null), TODAY)).toBe(true);
+    expect(missedDeadline(vuln(45, null, { status: "accepted" }), TODAY)).toBe(false);
   });
 
   it("a reopened one ages again, whatever date it kept", () => {
