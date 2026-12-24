@@ -59,8 +59,12 @@ export function detectStaleImpediments(w: Workspace, now = new Date()): AntiPatt
 }
 
 export function detectCommitmentErosion(w: Workspace): AntiPatternSignal | null {
-  const sprints = selectCompletedSprints(w).filter(isPointedSprint);
-  if (sprints.length < 3) return null;
+  const finished = selectCompletedSprints(w);
+  const sprints = finished.filter(isPointedSprint);
+  // A team that no longer commits to points isn't warned about old sprints.
+  if (sprints.length < 3 || sprints[sprints.length - 1] !== finished[finished.length - 1]) {
+    return null;
+  }
   const last3 = sprints.slice(-3);
   const ratios = last3.map((s) => (s.pointsCompleted ?? 0) / s.pointsPlanned);
   const allBelow = ratios.every((r) => r < 0.85);
@@ -73,7 +77,7 @@ export function detectCommitmentErosion(w: Workspace): AntiPatternSignal | null 
     id: "COMMITMENT_EROSION",
     title: "Commitment erosion detected",
     severity: "warn",
-    description: `The last 3 sprints completed ${first}, ${second} and ${third} of their commitment.`,
+    description: `The last 3 sprints with a commitment completed ${first}, ${second} and ${third} of it.`,
     recommendation:
       "Reduce next sprint commitment by 15–20% and protect capacity. Review what's blocking completion at retro.",
     relatedTools: ["velocity", "burndown", "retro"],

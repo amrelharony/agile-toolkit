@@ -73,13 +73,17 @@ describe("commitment erosion", () => {
   it("is said when the last three all fall short, or slide well below it", () => {
     expect(signal([30, 40], [30, 40], [30, 40])).not.toBeNull();
     expect(signal([40, 40], [36, 40], [30, 40])?.description).toBe(
-      "The last 3 sprints completed 100%, 90% and 75% of their commitment."
+      "The last 3 sprints with a commitment completed 100%, 90% and 75% of it."
     );
   });
 
   it("doesn't count a sprint with no commitment as one that was met", () => {
     expect(signal([20, 0], [36, 40], [30, 40])).toBeNull();
     expect(signal([30, 40], [30, 40], [20, 0], [30, 40])).not.toBeNull();
+  });
+
+  it("isn't said of old sprints once the team no longer commits to points", () => {
+    expect(signal([30, 40], [30, 40], [30, 40], [20, 0], [22, 0])).toBeNull();
   });
 });
 
