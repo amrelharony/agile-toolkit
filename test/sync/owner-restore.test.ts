@@ -160,7 +160,6 @@ function makeCloud() {
       const filters: Record<string, unknown> = {};
       let gtId: string | null = null;
       let upserting: Record<string, unknown>[] | null = null;
-      let ids: string[] = [];
       let deleting = false;
       const run = (): {
         data: unknown[] | null;
@@ -168,10 +167,8 @@ function makeCloud() {
       } => {
         if (deleting) {
           if (failing.has(table)) return { data: null, error: { message: "offline" } };
-          for (const id of ids) {
-            const key = `${filters.kind}|${id}`;
-            if (userEntities.get(key)?.deleted === filters.deleted) userEntities.delete(key);
-          }
+          const key = `${filters.kind}|${filters.entity_id}`;
+          if (userEntities.get(key)?.deleted === filters.deleted) userEntities.delete(key);
           return { data: null, error: null };
         }
         if (upserting) {
@@ -243,10 +240,6 @@ function makeCloud() {
         select: () => b,
         eq: (k: string, v: unknown) => {
           filters[k] = v;
-          return b;
-        },
-        in: (_k: string, v: string[]) => {
-          ids = v;
           return b;
         },
         delete: () => {
@@ -1585,6 +1578,8 @@ describe("after a whole restore, another tab of this browser saves its copies fr
 });
 
 describe("what the account refuses for its size", () => {
+  /** Two bytes a letter, over the 512 KB an entity may take. */
+  const BIG_TITLE = "س".repeat(300_000);
   /** Over the 1 MB a tool's saved state may take. */
   const BIG_NOTE = "ن".repeat(600_000);
 
@@ -1635,5 +1630,58 @@ describe("what the account refuses for its size", () => {
     const third = await open(cloud);
     expect(third.hook.result.current[0]).toEqual(["only this"]);
     third.close();
+  });
+
+  it("doesn't stop a backup that holds it from being restored, and stays in this browser", async () => {
+    const cloud = makeCloud();
+    localStorage.setItem(WS_KEY, persistedWorkspace("Cloud team", [story("s1", "Cloud s1")]));
+    localStorage.setItem(TOOL, JSON.stringify(["old note"]));
+    cloud.putState(SCALARS_KEY, { teamName: "Cloud team", maturityLevel: null });
+    cloud.putState(TOOL, ["old note"]);
+    cloud.putEntity("s1", story("s1", "Cloud s1"));
+    // One it holds a smaller copy of, and one deleted here since the backup.
+    cloud.putEntity("grown", story("grown", "Small once"));
+    cloud.putEntity("deleted", {}, true);
+
+    const first = await open(cloud);
+    const backup = backupFile(first.page, {
+      [WS_KEY]: persistedWorkspace("Backup team", [
+        story("s1", "Backup s1"),
+        story("grown", `Grown ${BIG_TITLE}`),
+        story("deleted", `Back ${BIG_TITLE}`),
+        story("s2", "Backup s2"),
+      ]),
+      [TOOL]: JSON.stringify(["old note", BIG_NOTE]),
+    });
+    expect(await first.page.restoreBackupToAccount(backup.keys)).toEqual({ ok: true });
+    replaceHere(first.page, backup);
+    first.close();
+
+    // The account has all it can take.
+    expect(cloud.liveStories()).toEqual(["Backup s1", "Backup s2", "Small once"]);
+    expect(cloud.userState.get(SCALARS_KEY)?.payload).toMatchObject({ teamName: "Backup team" });
+
+    // The rest is here after the reload, and the page says the account refused it.
+    const second = await open(cloud);
+    const titles = () =>
+      second.page.useWorkspaceStore.getState().stories.map((x) => {
+        const title = (x as unknown as { title: string }).title;
+        return `${title.split(" ")[0]} ${title.length > 1000 ? "big" : "small"}`;
+      });
+    const all = ["Back big", "Backup small", "Backup small", "Grown big"];
+    expect(titles().sort()).toEqual(all);
+    expect(second.hook.result.current[0]).toEqual(["old note", BIG_NOTE]);
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+      await sleep(50);
+      await second.page.syncEngine.flushAllNow();
+    });
+    expect(titles().sort()).toEqual(all);
+    const { useRefusedSync } = await import("@/lib/sync/refused");
+    expect(useRefusedSync.getState().ids.slice().sort()).toEqual([
+      `blob:${TOOL}`,
+      `entity:${STORY}`,
+    ]);
+    second.close();
   });
 });

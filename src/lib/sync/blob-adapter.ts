@@ -45,6 +45,9 @@ import { storableJson } from "@/lib/utils/well-formed";
  * its edits are in this browser alone, as those made while sync was off are.
  */
 
+/** The database's own limit on a `user_state` payload (0005_user_state.sql). */
+export const BLOB_PAYLOAD_MAX_BYTES = 1024 * 1024;
+
 interface BlobAdapterOptions {
   /** Stable key used as the primary-key fragment in user_state. */
   storeKey: string;

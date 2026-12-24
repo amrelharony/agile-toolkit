@@ -57,6 +57,46 @@ function overLimits(id: string, payload: unknown): boolean {
   return !idFits(id) || jsonbBytes(JSON.stringify(payload)) > ENTITY_PAYLOAD_MAX_BYTES;
 }
 
+/** What became of the rows sent: the server's stamp on each it took, and the ids it refused by themselves. */
+interface SentRows {
+  sent: Array<{ entity_id: string; updated_at: string }>;
+  refused: string[];
+  /** The last of those refusals. */
+  refusal: unknown;
+}
+
+/**
+ * Upsert the rows. A request is one statement, so one entity over a limit had
+ * them all refused, and nothing else in the collection reached the account
+ * again. The others now go without it, then each one over a limit alone (a
+ * database altered by hand may take it). Any other refusal is about the whole
+ * kind, and is thrown.
+ */
+export async function upsertEntityRows<R extends { entity_id: string; payload: unknown }>(
+  supabase: SupabaseClient,
+  rows: R[]
+): Promise<SentRows> {
+  const { data, error } = await supabase
+    .from("user_entities")
+    .upsert(rows, { onConflict: "user_id,kind,entity_id" })
+    .select("entity_id, updated_at");
+  if (!error) return { sent: data ?? [], refused: [], refusal: null };
+  if (!isRefusal(error)) throw error;
+  const over = rows.filter((r) => overLimits(r.entity_id, r.payload));
+  if (over.length === 0) throw error;
+  if (rows.length === 1) return { sent: [], refused: [rows[0].entity_id], refusal: error };
+  const others = rows.filter((r) => !over.includes(r));
+  const all: SentRows = { sent: [], refused: [], refusal: error };
+  for (const part of [others, ...over.map((r) => [r])]) {
+    if (part.length === 0) continue;
+    const { sent, refused, refusal } = await upsertEntityRows(supabase, part);
+    all.sent.push(...sent);
+    all.refused.push(...refused);
+    all.refusal = refusal ?? all.refusal;
+  }
+  return all;
+}
+
 interface RemoteRow {
   entity_id: string;
   payload: unknown;
@@ -536,8 +576,11 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
     this.dirty = false;
     try {
       if (upserts.length > 0) {
-        const { sent, refused } = await this.sendRows(supabase, upserts);
-        for (const id of refused) this.refused.set(id, JSON.stringify(liveSnapshot.get(id)));
+        const { sent, refused, refusal } = await upsertEntityRows(supabase, upserts);
+        for (const id of refused) {
+          this.refused.set(id, JSON.stringify(liveSnapshot.get(id)));
+          this.refusal = refusal;
+        }
         for (const row of sent) {
           // BUG-S1 (cont.): use the pre-await snapshot, not the live state.
           // Using live.find() here would store WHATEVER the entity looked
@@ -609,38 +652,6 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
         syncEngine.scheduleFlush(this.id);
       }
     }
-  }
-
-  /**
-   * Upsert the rows: what the server stamped on each it took, and the ids of
-   * those it refused by themselves. A request is one statement, so one entity
-   * over a limit had them all refused, and nothing else in the collection
-   * reached the account again. The others now go without it, then each one
-   * over a limit alone (a database altered by hand may take it). Any other
-   * refusal is about the whole kind, and is thrown.
-   */
-  private async sendRows<R extends { entity_id: string; payload: unknown }>(
-    supabase: SupabaseClient,
-    rows: R[]
-  ): Promise<{ sent: Array<{ entity_id: string; updated_at: string }>; refused: string[] }> {
-    const { data, error } = await supabase
-      .from("user_entities")
-      .upsert(rows, { onConflict: "user_id,kind,entity_id" })
-      .select("entity_id, updated_at");
-    if (!error) return { sent: data ?? [], refused: [] };
-    if (!isRefusal(error)) throw error;
-    const over = rows.filter((r) => overLimits(r.entity_id, r.payload));
-    if (over.length === 0) throw error;
-    if (rows.length === 1) {
-      this.refusal = error;
-      return { sent: [], refused: [rows[0].entity_id] };
-    }
-    const others = rows.filter((r) => !over.includes(r));
-    const parts = [];
-    for (const part of [others, ...over.map((r) => [r])]) {
-      if (part.length > 0) parts.push(await this.sendRows(supabase, part));
-    }
-    return { sent: parts.flatMap((p) => p.sent), refused: parts.flatMap((p) => p.refused) };
   }
 
   onRemote(row: Record<string, unknown>, eventType: "INSERT" | "UPDATE" | "DELETE"): void {
