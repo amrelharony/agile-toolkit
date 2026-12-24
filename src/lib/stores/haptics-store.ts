@@ -1,4 +1,5 @@
 "use client";
+import { otherTabsFollower } from "./follow-other-tabs";
 import { safeJSONStorage } from "./safe-storage";
 
 import { create } from "zustand";
@@ -112,6 +113,10 @@ export function migrateHaptics(persisted: unknown, version: number): HapticsStat
   } as unknown as HapticsState;
 }
 
+// A choice made in another tab is made here too, or this tab's next change
+// would put its older ones back.
+const otherTabs = otherTabsFollower("agile-toolkit:haptics");
+
 export const useHapticsStore = create<HapticsState>()(
   persist(
     (set) => ({
@@ -136,7 +141,7 @@ export const useHapticsStore = create<HapticsState>()(
     }),
     {
       name: "agile-toolkit:haptics",
-      storage: safeJSONStorage("haptics"),
+      storage: safeJSONStorage("haptics", otherTabs),
       skipHydration: true,
       // v1 moves untouched defaults to Essential (migrateHaptics). A payload
       // from a newer build passes through instead of resetting to defaults.
@@ -146,3 +151,5 @@ export const useHapticsStore = create<HapticsState>()(
     }
   )
 );
+
+otherTabs.follow(useHapticsStore);

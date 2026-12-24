@@ -13,6 +13,7 @@
 
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { otherTabsFollower } from "@/lib/stores/follow-other-tabs";
 import { safeJSONStorage } from "@/lib/stores/safe-storage";
 
 export interface AlarmPrefs {
@@ -23,6 +24,9 @@ export interface AlarmPrefs {
 
 export const ALARM_PREFS_KEY = "agile-toolkit:alarm";
 
+// Sound turned on or off in another tab is on or off here too.
+const otherTabs = otherTabsFollower(ALARM_PREFS_KEY);
+
 export const useAlarmPrefs = create<AlarmPrefs>()(
   persist(
     (set) => ({
@@ -32,7 +36,7 @@ export const useAlarmPrefs = create<AlarmPrefs>()(
     {
       name: ALARM_PREFS_KEY,
       version: 1,
-      storage: safeJSONStorage("alarm-prefs"),
+      storage: safeJSONStorage("alarm-prefs", otherTabs),
       partialize: (s) => ({ sound: s.sound }),
       // Whatever was stored, only a real `true` turns sound on.
       merge: (persisted, current) => ({
@@ -42,3 +46,5 @@ export const useAlarmPrefs = create<AlarmPrefs>()(
     }
   )
 );
+
+otherTabs.follow(useAlarmPrefs);
