@@ -21,10 +21,11 @@ import { Button } from "@/components/ui/button";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { SprintPicker } from "@/components/sprints/sprint-picker";
 import { ExampleNotice, LoadExampleButton, exampleId } from "@/components/tool-frame/example-data";
+import { useToday } from "@/hooks/use-today";
 import { generateDodBuilderPrompts } from "@/lib/ai-prompts/dod-builder";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { DOD_ACTIONS } from "@/lib/history/event-actions";
-import { pickDefaultSprint, todayIso } from "@/lib/sprints/series";
+import { pickDefaultSprint } from "@/lib/sprints/series";
 import { sprintHref, useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
@@ -116,7 +117,7 @@ export function DodBuilderClient() {
   const { sprints: workspaceSprints, selected, select } = useSelectedSprint();
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   // The example lives here only: nothing in it reaches the workspace.
   const [example, setExample] = useState<DodExample | null>(null);
   const [exampleSprintId, setExampleSprintId] = useState<string | undefined>(undefined);

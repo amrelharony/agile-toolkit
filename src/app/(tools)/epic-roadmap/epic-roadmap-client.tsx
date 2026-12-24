@@ -51,6 +51,7 @@ import {
   withEpicValues,
   type EpicValues,
 } from "./epic-form";
+import { useNow } from "../kanban/use-now";
 import { EpicStories } from "./epic-stories";
 import { buildExample } from "./example";
 import { toMarkdown } from "./markdown";
@@ -167,11 +168,7 @@ export function EpicRoadmapClient() {
 
   // "Now" moves on hourly, so a tab left open past a quarter's end (or the
   // 14-day window below) catches up without a reload.
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), 60 * 60 * 1000);
-    return () => clearInterval(id);
-  }, []);
+  const now = useNow();
 
   // Timeline or Now, Next, Later: remembered on this device, the timeline until it loads.
   const view = readRoadmapView(useRoadmapView((s) => s.view));

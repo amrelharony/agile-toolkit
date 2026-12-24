@@ -19,6 +19,7 @@ import {
 } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup } from "@/components/ui/toggle-group";
+import { useToday } from "@/hooks/use-today";
 import { generateCardDecksPrompts } from "@/lib/ai-prompts/card-decks";
 import {
   BUILT_IN_DECKS,
@@ -49,7 +50,6 @@ import { cheer } from "@/lib/celebrate/cheer";
 import { CARD_DECKS_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import { todayLocalISO } from "@/lib/utils/formatters";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { MoodPick, ThemeDeck, type AcceptedCards } from "./components/ask-amr";
 import { DeckBrowser } from "./components/deck-browser";
@@ -149,9 +149,10 @@ export function CardDecksClient() {
   // ── The team's mood (for "a card for the mood") ──────────
   const moodEntries = useWorkspaceStore((s) => s.moodEntries);
   const moodPulses = useWorkspaceStore((s) => s.moodPulses);
+  const today = useToday();
   const mood = useMemo(
-    () => teamMood(moodEntries, moodPulses, todayLocalISO()),
-    [moodEntries, moodPulses]
+    () => teamMood(moodEntries, moodPulses, today),
+    [moodEntries, moodPulses, today]
   );
 
   // ── The table ─────────────────────────────────────────────

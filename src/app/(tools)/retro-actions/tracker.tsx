@@ -21,6 +21,7 @@ import {
   useNextStepPreview,
   type NextStepPreviewProps,
 } from "@/components/tool-frame/next-step-preview";
+import { useToday } from "@/hooks/use-today";
 import { getHandoffRoute } from "@/lib/handoffs/registry";
 import type { HandoffLink } from "@/lib/handoffs/types";
 import { carriedOverCard } from "@/app/(tools)/retro/archive";
@@ -30,7 +31,6 @@ import type { RetroBoard, Sprint } from "@/lib/stores/workspace-types";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { RETRO_ACTIONS_ACTIONS } from "@/lib/history/event-actions";
-import { todayIso } from "@/lib/sprints/series";
 import { toast } from "@/lib/utils/toast";
 import { undoable } from "@/lib/utils/undoable";
 import {
@@ -171,7 +171,7 @@ export function RetroActionsTracker({ onPreviewChange }: NextStepPreviewProps = 
   const roster = useTeamRoster();
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   const [filter, setFilter] = useState<Filter>("open");
   const [owner, setOwner] = useState(EVERYONE);
   // Rows changed since the filters were last set stay on screen, so ticking

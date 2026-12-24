@@ -22,6 +22,7 @@ import { SectionCard } from "@/components/shared/section-card";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { PeoplePicker } from "@/components/team/person-picker";
+import { useToday } from "@/hooks/use-today";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { POKER_ASYNC_MAX, type PokerAsyncRound } from "@/lib/stores/workspace-types";
@@ -29,7 +30,6 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { PLANNING_POKER_ACTIONS } from "@/lib/history/event-actions";
 import { POKER_LOG_ID } from "@/lib/handoffs/targets/poker-queue";
 import { pendingQueueItems, takeQueuedStoriesById } from "@/lib/handoffs/poker-writeback";
-import { todayIso } from "@/lib/sprints/series";
 import {
   DUE_MAX_DAYS,
   encodePack,
@@ -173,7 +173,7 @@ function NewRoundForm({
   onCreated: (round: PokerAsyncRound) => void;
   onCancel: () => void;
 }) {
-  const today = todayIso();
+  const today = useToday();
   const offeredIds = useMemo(() => offered.map((q) => q.id), [offered]);
   const [draftScale, setDraftScale] = useState<ScaleType>(INITIAL_ASYNC_ROUND.scaleType);
   const [draftDeck, setDraftDeck] = useState<string[]>([]);

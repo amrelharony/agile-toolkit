@@ -22,6 +22,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useToday } from "@/hooks/use-today";
 import {
   Plus,
   Trash2,
@@ -268,15 +269,16 @@ export function RfcTrackerClient() {
     return c;
   }, [rfcs]);
 
+  const today = useToday();
   const decidedThisMonth = useMemo(() => {
     // BUG-T7-rfc-tracker-3: substring-compare on local "yyyy-mm" instead
     // of `new Date(...).getMonth()`. r.decidedAt is local "yyyy-mm-dd"
     // (from todayLocalISO), but `new Date("2026-05-01")` is UTC midnight
     // — for users west of UTC that's local April 30, mis-bucketing every
     // first-of-month decision.
-    const todayPrefix = todayLocalISO().slice(0, 7); // "yyyy-mm"
+    const todayPrefix = today.slice(0, 7); // "yyyy-mm"
     return rfcs.filter((r) => r.decidedAt?.slice(0, 7) === todayPrefix).length;
-  }, [rfcs]);
+  }, [rfcs, today]);
 
   const avgTimeToDecide = useMemo(() => {
     const times: number[] = [];

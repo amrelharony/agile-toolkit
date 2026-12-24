@@ -18,13 +18,14 @@
 import { useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { hasExampleItems, isExampleId } from "@/components/tool-frame/example-data";
+import { useToday } from "@/hooks/use-today";
 import { getHandoffRoute } from "@/lib/handoffs/registry";
 import { followThroughByRetro } from "@/lib/retro/actions";
 import { RETRO_CURRENT_ID, newestArchivedRetro } from "@/lib/retro/board";
 import { isOverallRetro } from "@/lib/retro/overall-format";
 import { retroFacts, type RetroFacts } from "@/lib/retro/facts";
 import { sayDoRatio } from "@/lib/sprints/metrics";
-import { sprintsNewestFirst, todayIso } from "@/lib/sprints/series";
+import { sprintsNewestFirst } from "@/lib/sprints/series";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { HandoffLink, RetroBoard, Sprint } from "@/lib/stores/workspace-types";
 import { EXAMPLE_FACTS } from "./example";
@@ -119,7 +120,7 @@ export function useBoardFacts(
   const overall = isOverallRetro(board);
   const named = board.sprintId ? allSprints.find((s) => s.id === board.sprintId) : undefined;
   const sprint = example || overall ? undefined : named;
-  const today = todayIso();
+  const today = useToday();
   const impedimentsRecorded = impediments.some((i) => !isExampleId(i.id));
 
   const { facts, previousRetroId } = useMemo(() => {

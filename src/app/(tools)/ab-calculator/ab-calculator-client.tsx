@@ -19,6 +19,7 @@ import {
   isExampleId,
 } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
+import { useToday } from "@/hooks/use-today";
 import { generateAbCalculatorPrompts } from "@/lib/ai-prompts/ab-calculator";
 import { HOW_TO_READ } from "@/lib/experiments/ab";
 import {
@@ -52,7 +53,6 @@ import type {
 } from "@/lib/stores/workspace-types";
 import { TOOL_LIST_MAX, TOOL_TEXT_MAX } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
-import { todayLocalISO } from "@/lib/utils/formatters";
 import { undoable } from "@/lib/utils/undoable";
 import { CountsFields } from "./counts-fields";
 import { DetailsFields } from "./details-fields";
@@ -143,7 +143,7 @@ export function AbCalculatorClient() {
     trackers.find((d) => d.id === HYPOTHESIS_TRACKER_ID)?.hypotheses ?? NO_HYPOTHESES;
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
-  const today = todayLocalISO();
+  const today = useToday();
 
   const [plan, setPlan] = useState<PlanDraft>(emptyPlanDraft);
   const [counts, setCounts] = useState<CountsDraft>(emptyCountsDraft);

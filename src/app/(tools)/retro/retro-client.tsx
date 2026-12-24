@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
+import { useToday } from "@/hooks/use-today";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { OVERALL_RETRO_FORMAT, type RetroFormat } from "@/lib/constants/retro-formats";
 import { plural } from "@/lib/charts/chart-text";
@@ -15,7 +16,7 @@ import {
   newestArchivedRetro,
   nextRetroSprint,
 } from "@/lib/retro/board";
-import { sprintsNewestFirst, todayIso } from "@/lib/sprints/series";
+import { sprintsNewestFirst } from "@/lib/sprints/series";
 import { readSprintParam } from "@/lib/sprints/use-selected-sprint";
 import type { BoardState } from "./types";
 import { FormatSelector } from "./components/format-selector";
@@ -73,10 +74,11 @@ export function RetroClient() {
   // tool.retro.start's): the week after a sprint's retro was archived, the
   // next board is the next sprint's, not a second one for the same sprint.
   // Picking that sprint is still possible.
+  const today = useToday();
   const defaultSprintId = useMemo(() => {
     if (linkedSprint && allSprints.some((s) => s.id === linkedSprint)) return linkedSprint;
-    return nextRetroSprint(retroBoards ?? [], allSprints, todayIso())?.id;
-  }, [linkedSprint, allSprints, retroBoards]);
+    return nextRetroSprint(retroBoards ?? [], allSprints, today)?.id;
+  }, [linkedSprint, allSprints, retroBoards, today]);
   const newBoardSprintId =
     sprintChoice === undefined ? defaultSprintId : (sprintChoice ?? undefined);
 

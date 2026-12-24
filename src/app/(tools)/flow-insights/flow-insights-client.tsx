@@ -29,6 +29,7 @@ import { WorkspaceLoading } from "@/components/shared/workspace-loading";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
 import { Field } from "@/components/ui/field";
 import { ToggleGroup } from "@/components/ui/toggle-group";
+import { useDayClock, useToday } from "@/hooks/use-today";
 import { generateFlowInsightsPrompts } from "@/lib/ai-prompts/flow-insights";
 import type { AiSource } from "@/lib/ai/task-types";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
@@ -53,7 +54,6 @@ import {
 } from "@/lib/flow/work-types";
 import { FLOW_INSIGHTS_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
-import { todayIso } from "@/lib/sprints/series";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   KANBAN_BOARD_ID,
@@ -182,8 +182,8 @@ function FlowInsightsBody({ onPreviewChange }: NextStepPreviewProps = {}) {
   }, []);
   const { log } = useHistoryLogger("flow-insights");
   const [status, setStatus] = useState("");
-  const [today] = useState(() => todayIso());
-  const [now] = useState(() => Date.now());
+  const today = useToday();
+  const now = useDayClock().getTime();
 
   // Writes to the example go to its in-memory copy; a write after it was
   // cleared (an Undo) does nothing.

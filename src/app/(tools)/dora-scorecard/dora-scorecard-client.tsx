@@ -31,6 +31,7 @@ import {
   isExampleId,
 } from "@/components/tool-frame/example-data";
 import { useReturnFocus } from "@/hooks/use-return-focus";
+import { useDayClock } from "@/hooks/use-today";
 import { generateDoraPrompts } from "@/lib/ai-prompts/dora-scorecard";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
@@ -169,7 +170,7 @@ export function DoraScorecardClient() {
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
   const { refFor, returnTo } = useReturnFocus();
-  const [now] = useState(() => new Date());
+  const now = useDayClock();
   const today = todayIso(now);
   // The example lives here only: nothing in it reaches the workspace.
   const [example, setExample] = useState<DoraSample[] | null>(null);

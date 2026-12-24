@@ -35,13 +35,13 @@ import {
   hasExampleItems,
   isExampleId,
 } from "@/components/tool-frame/example-data";
+import { useToday } from "@/hooks/use-today";
 import { generateBugTriagePrompts } from "@/lib/ai-prompts/bug-triage";
 import { cheer } from "@/lib/celebrate/cheer";
 import { sendHandoff, type HandoffLinkStore } from "@/lib/handoffs/send";
 import { activeSprintOf } from "@/lib/handoffs/targets/interrupt";
 import { BUG_TRIAGE_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
-import { todayIso } from "@/lib/sprints/series";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { BugCloseReason, BugReport, InterruptItem } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
@@ -99,7 +99,7 @@ export function BugTriageClient() {
   const sprints = useWorkspaceStore((s) => s.sprints);
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [cell, setCell] = useState<GridCell | null>(null);
   const logRef = useRef<HTMLInputElement>(null);

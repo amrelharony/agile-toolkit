@@ -48,6 +48,7 @@ import {
 } from "@/components/tool-frame/example-data";
 import { focusAfterClearingExample } from "@/components/tool-frame/after-clear-example";
 import { Button } from "@/components/ui/button";
+import { useToday } from "@/hooks/use-today";
 import { useProductGoalPrefs } from "@/app/(tools)/product-goal/store";
 import { generateProductCanvasPrompts } from "@/lib/ai-prompts/product-canvas";
 import { HYPOTHESIS_TRACKER_ID } from "@/lib/hypotheses/model";
@@ -69,7 +70,6 @@ import {
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Hypothesis, ProductCanvas, ProductCanvasFormat } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
-import { todayIso } from "@/lib/sprints/series";
 import { undoable } from "@/lib/utils/undoable";
 import { cn } from "@/lib/utils";
 import type { CanvasHandle } from "./boxes";
@@ -368,14 +368,15 @@ export function ProductCanvasClient() {
     () => canvases.filter((c) => isExampleId(c.id) === selectedExample),
     [canvases, selectedExample]
   );
+  const today = useToday();
   const gapContext = useMemo(
     () => ({
       goal: goal ?? null,
       hypotheses,
-      today: todayIso(),
+      today,
       ideas: ideasOf(selectedWorld),
     }),
-    [goal, hypotheses, selectedWorld]
+    [goal, hypotheses, today, selectedWorld]
   );
 
   // The betting table shows one world: the open pitch's, else the team's, else the example's.

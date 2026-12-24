@@ -30,6 +30,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Textarea } from "@/components/ui/textarea";
+import { useToday } from "@/hooks/use-today";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { ProductGoal, Story } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
@@ -38,7 +39,6 @@ import { PRODUCT_GOAL_ACTIONS } from "@/lib/history/event-actions";
 import { cheer } from "@/lib/celebrate/cheer";
 import { undoable } from "@/lib/utils/undoable";
 import { isExampleId } from "@/lib/utils/example-id";
-import { todayIso } from "@/lib/sprints/series";
 import { backlogForHealth } from "@/lib/backlog/health";
 import {
   EMPTY_GOAL_DRAFT,
@@ -210,7 +210,7 @@ export function GoalBoard({
   const history = goalHistory(goals, { withExamples });
   const extras = extraActiveGoals(goals).filter((g) => withExamples || !isExampleId(g.id));
   const [editing, setEditing] = useState<Editing>(null);
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   const [status, setStatus] = useState("");
   const headingRef = useRef<HTMLHeadingElement>(null);
 

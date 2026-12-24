@@ -36,7 +36,6 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { PI_PLANNING_ACTIONS } from "@/lib/history/event-actions";
 import { CONFIDENCE_MAX, HISTORY_MAX } from "@/lib/pi-planning/model";
 import type { DependencyStatus } from "@/lib/stores/workspace-types";
-import { todayLocalISO } from "@/lib/utils/formatters";
 import { undoable } from "@/lib/utils/undoable";
 import { SelectField } from "../dependency-map/fields";
 import {
@@ -51,6 +50,7 @@ import {
   type ReleasedEdges,
 } from "../dependency-map/link";
 import { useReturnFocus } from "@/hooks/use-return-focus";
+import { useToday } from "@/hooks/use-today";
 import { TeamCard, type BoardActions, type Editing } from "./board";
 import {
   boardHeir,
@@ -140,7 +140,7 @@ export function PiPlanningClient() {
   const stateRef = useRef(state);
   stateRef.current = state;
   const map = useDependencyMap();
-  const today = todayLocalISO();
+  const today = useToday();
   const { log } = useHistoryLogger("pi-planning");
   const exportRef = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState<Editing>(null);
