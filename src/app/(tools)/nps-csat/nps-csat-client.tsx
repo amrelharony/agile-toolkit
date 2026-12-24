@@ -138,7 +138,8 @@ function NpsCsatTracker() {
   const importRef = useRef<HTMLButtonElement>(null);
   const addRef = useRef<HTMLDivElement>(null);
   const chartTitleId = useId();
-  const cleared = useRef<NpsResponse[]>([]);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let cleared: NpsResponse[] = [];
 
   const tags = useMemo(() => tagCounts(responses), [responses]);
   const pointer = useMemo(() => hypothesisTag(responses, today), [responses, today]);
@@ -403,16 +404,16 @@ function NpsCsatTracker() {
             confirmLabel="Clear responses"
             doneLabel={`Cleared ${responsesText(responses.length)}`}
             onReset={() => {
-              cleared.current = useWorkspaceStore.getState().npsResponses ?? [];
+              cleared = useWorkspaceStore.getState().npsResponses ?? [];
               setResponses(() => []);
               setTag(null);
-              log(NPS_CSAT_ACTIONS.SURVEY_RESET, { removed: cleared.current.length });
+              log(NPS_CSAT_ACTIONS.SURVEY_RESET, { removed: cleared.length });
             }}
             onUndo={() =>
               setResponses((list) => {
                 // Answers added since the clear stay; the cleared ones come back first.
                 const added = new Set(list.map((r) => r.id));
-                return [...cleared.current.filter((r) => !added.has(r.id)), ...list];
+                return [...cleared.filter((r) => !added.has(r.id)), ...list];
               })
             }
           />

@@ -34,6 +34,14 @@ vi.mock("@/lib/history/use-history-logger", () => ({
 
 import { StoryMapperClient } from "@/app/(tools)/story-mapper/story-mapper-client";
 
+/** Postgres jsonb lists an object's keys shortest first, then by letter. */
+const jsonbOrder = (_key: string, v: unknown) =>
+  v && typeof v === "object" && !Array.isArray(v)
+    ? Object.fromEntries(
+        Object.entries(v).sort(([a], [b]) => a.length - b.length || (a < b ? -1 : 1))
+      )
+    : v;
+
 const SM_ID = "story-mapper:current";
 const card = (id: string, title: string) => ({ id, title, description: "", color: "#00f0ff" });
 
@@ -197,6 +205,19 @@ describe("Story Mapper undo", () => {
     act(() => undo.last!.revert());
     expect(map()?.steps.map((s) => s.name)).toEqual(["Discover", "Use", "My own step"]);
     expect(map()?.slices.map((s) => s.name)).toEqual(["Walking Skeleton", "MVP"]);
+    expect(titles(0, "s1")).toEqual(["Browse", "Search"]);
+    expect(titles(0, "s2")).toEqual(["Buy"]);
+  });
+
+  it("takes the example out again when the account handed the map back with its fields in another order", () => {
+    render(<StoryMapperClient />);
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Reset map" }));
+    act(() =>
+      useWorkspaceStore.setState({ storyMaps: [JSON.parse(JSON.stringify(map()), jsonbOrder)] })
+    );
+    act(() => undo.last!.revert());
+    expect(map()?.steps.map((s) => s.name)).toEqual(["Discover", "Use"]);
     expect(titles(0, "s1")).toEqual(["Browse", "Search"]);
     expect(titles(0, "s2")).toEqual(["Buy"]);
   });

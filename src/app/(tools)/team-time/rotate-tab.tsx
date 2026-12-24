@@ -488,7 +488,7 @@ function RotationForm({
             {ctx.people.map((p) => (
               <label
                 key={p.id}
-                className="inline-flex items-center gap-1.5 text-sm text-text pointer-coarse:min-h-11"
+                className="inline-flex items-center gap-1.5 text-sm text-text [overflow-wrap:anywhere] pointer-coarse:min-h-11"
               >
                 <input
                   type="checkbox"

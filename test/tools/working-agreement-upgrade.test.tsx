@@ -34,6 +34,7 @@ import {
   snapshotOf,
   trendSentence,
   withCheckIn,
+  withClearUndone,
   withConsent,
 } from "@/lib/working-agreement/model";
 
@@ -927,5 +928,64 @@ describe("the page, after review", () => {
     expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^(Kept|Not undone)/), {
       kind: "warning",
     });
+  });
+
+  it("numbers a version published since the clear after the ones that come back", () => {
+    const at = (day: number) => new Date(2026, 9, day, 9, 0, 0);
+    const one = rule("r1", "One");
+    const v1 = published({ ...emptyAgreement(), rules: [one] }, at(1).toISOString(), ROSTER);
+    const v2 = published({ ...v1, rules: [one, rule("r2", "Two")] }, at(8).toISOString(), ROSTER);
+    const before = { ...v2, checkIns: [round("c1", "2026-10-09", { r1: "working" }, 2)] };
+    seed(before);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Clear the charter" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear charter" }));
+    const undoClear = toastSpy.mock.calls.at(-1)![1].action.onClick as () => void;
+    // A new charter is published straight away, and a round is held on it.
+    act(() => seed({ rules: [rule("r3", "Three")] }));
+    fireEvent.click(screen.getByRole("button", { name: /^Publish/ }));
+    const undoPublish = toastSpy.mock.calls.at(-1)![1].action.onClick as () => void;
+    const since = stored();
+    expect(since.meta.version).toBe(1);
+    act(() => seed({ ...since, checkIns: [round("c2", TODAY, { r3: "working" }, 1)] }));
+    act(() => undoClear());
+    expect(stored().versions?.map((v) => [v.version, v.publishedAt])).toEqual([
+      [1, at(1).toISOString()],
+      [2, at(8).toISOString()],
+      [3, since.meta.publishedAt],
+    ]);
+    expect(stored().meta).toMatchObject({ version: 3, publishedAt: since.meta.publishedAt });
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toBe(
+      "The newest version is v3 now: the earlier ones are back too."
+    );
+    expect(stored().checkIns?.map((c) => [c.id, c.version])).toEqual([
+      ["c1", 2],
+      ["c2", 3],
+    ]);
+    // Undo of the publish then leaves the charter as published before the clear.
+    act(() => undoPublish());
+    expect(stored().versions?.map((v) => v.version)).toEqual([1, 2]);
+    expect(stored().meta).toMatchObject({ version: 2, publishedAt: at(8).toISOString() });
+  });
+
+  it("keeps counting when a charter published between two clears comes back last", () => {
+    const at = (day: number) => new Date(2026, 9, day, 9, 0, 0).toISOString();
+    const v1 = published({ ...emptyAgreement(), rules: [rule("r1", "One")] }, at(1), ROSTER);
+    const old = published({ ...v1, rules: [rule("r1", "One, reworded")] }, at(8), ROSTER);
+    const next = published({ ...emptyAgreement(), rules: [rule("r3", "Three")] }, at(22), ROSTER);
+    const numbers = (doc: WorkingAgreement) => [
+      doc.meta.version,
+      ...(doc.versions ?? []).map((v) => [v.version, v.publishedAt]),
+    ];
+    const both = [3, [1, at(1)], [2, at(8)], [3, at(22)]];
+    expect(numbers(withClearUndone(next, old))).toEqual(both);
+    expect(numbers(withClearUndone(old, next))).toEqual(both);
+    expect(
+      withClearUndone(old, next)
+        .rules.map((r) => r.id)
+        .sort()
+    ).toEqual(["r1", "r3"]);
+    // Nothing published since: the charter reads exactly as it did.
+    expect(withClearUndone(emptyAgreement(), old)).toEqual(old);
   });
 });

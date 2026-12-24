@@ -200,7 +200,7 @@ function TopicRow({
           <p className="break-words text-sm font-medium text-text">{topic.title}</p>
           {topic.detail && <p className="break-words text-xs text-sub">{topic.detail}</p>}
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-sub">
-            {topic.proposedBy && <span>Proposed by {topic.proposedBy}</span>}
+            {topic.proposedBy && <span className="min-w-0">Proposed by {topic.proposedBy}</span>}
             <SourceLink sourceRef={topic.sourceRef} />
             {state === "done-removed" && <span>{TOPIC_STATE_TEXT["done-removed"]}</span>}
           </div>

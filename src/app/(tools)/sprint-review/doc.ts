@@ -10,11 +10,13 @@ import {
   DRAFT_REVIEW_ID,
   blankReview,
   demoIdFor,
+  featureFromStory,
   isStarterDraft,
   reviewDocId,
   reviewHasContent,
 } from "@/lib/sprints/review-doc";
 import { fmt, listAnd } from "@/lib/charts/chart-text";
+import { putBack, sameStored } from "@/lib/utils/put-back";
 import { FEEDBACK_CATEGORIES } from "./constants";
 import type { FeedbackCategory } from "./types";
 
@@ -204,6 +206,29 @@ export function demoCandidates(
 ): { story: Story; inDemo: boolean }[] {
   const ids = new Set(features.map((f) => f.id));
   return done.map((story) => ({ story, inDemo: ids.has(demoIdFor(story.id)) }));
+}
+
+/**
+ * The demo with the items an Undo brings back (`old`) and one per story. A
+ * story added again since is an item with the same id: what the old one said
+ * goes into it where it still reads as the page adds a story, and what was
+ * typed since stays (`kept`).
+ */
+export function withOldDemo(
+  features: readonly DemoFeature[],
+  old: readonly DemoFeature[],
+  stories: readonly Story[]
+): { features: DemoFeature[]; kept: boolean } {
+  let kept = false;
+  const out = features.map((f) => {
+    const was = old.find((o) => o.id === f.id);
+    if (!was) return f;
+    const story = stories.find((s) => demoIdFor(s.id) === f.id);
+    const back = story ? putBack(f, was, featureFromStory(story)) : f;
+    if (!sameStored(back, was)) kept = true;
+    return back;
+  });
+  return { features: out, kept };
 }
 
 /** A demo item's minutes, or null while it isn't timed (0, from the old blank rows). */

@@ -588,7 +588,7 @@ function JohariFor({
               type="button"
               variant={self.length > 0 ? "outline" : "toolkit"}
               // A name runs to 80 characters: the label wraps rather than push the page sideways.
-              className="min-touch-coarse h-auto max-w-full whitespace-normal break-words text-left md-fine:h-auto"
+              className="min-touch-coarse h-auto max-w-full whitespace-normal text-left [overflow-wrap:anywhere] md-fine:h-auto"
               onClick={() => {
                 setSelfOpen(true);
                 focusNext.current = "self";

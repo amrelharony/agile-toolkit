@@ -337,15 +337,15 @@ export function TeamMixerClient() {
   };
   const clearExample = () => updateMixer(withoutExample);
 
-  const beforeReset = useRef<MixerState | null>(null);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let beforeReset: MixerState | null = null;
   const resetAll = () => {
-    beforeReset.current = readMixer();
+    beforeReset = readMixer();
     writeMixer(MIXER_INITIAL);
     log(TEAM_MIXER_ACTIONS.MIXER_RESET, { what: "everything" });
   };
   const undoReset = () => {
-    const was = beforeReset.current;
-    beforeReset.current = null;
+    const was = beforeReset;
     if (!was) return;
     // People added and rounds mixed since the reset stay, numbered on from
     // the ones that come back.

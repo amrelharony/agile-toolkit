@@ -796,6 +796,11 @@ export function PlanningBoard({
       revert: () => {
         const now = writer.sprint(sprint.id);
         if (!now) return;
+        // A closed sprint's commitment is part of its result (velocity, say/do).
+        if (isClosed(now)) {
+          undoNote(`Not undone: ${now.name} was closed since.`);
+          return;
+        }
         const saved = { ...sprint, ...patch };
         const { pointsPlanned, status } = putBack(now, sprint, saved, ["pointsPlanned", "status"]);
         writer.updateSprint(sprint.id, { pointsPlanned, status });

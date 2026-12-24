@@ -655,7 +655,8 @@ export function PickerClient() {
     setResult(null);
   };
 
-  const resetSnapshot = useRef<PickerState | null>(null);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let resetSnapshot: PickerState | null = null;
 
   // ── Export and prompts ────────────────────────────────────
   const markdown = toMarkdown({ state, roster, today }, now);
@@ -849,14 +850,14 @@ export function PickerClient() {
             confirmLabel="Reset Picker"
             doneLabel="Reset the Picker"
             onReset={() => {
-              resetSnapshot.current = readPicker();
+              resetSnapshot = readPicker();
               usePickerStore.setState({ ...PICKER_INITIAL });
               setResult(null);
               setQuick(null);
               log(PICKER_ACTIONS.PICKER_RESET, {});
             }}
             onUndo={() => {
-              const was = resetSnapshot.current;
+              const was = resetSnapshot;
               // What was picked, typed or saved since the reset stays.
               if (was) updatePicker((s) => withResetUndone(s, was));
             }}

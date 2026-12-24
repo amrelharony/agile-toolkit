@@ -516,6 +516,9 @@ export function RelativeSizingClient() {
 
   /* ── Save sizes ────────────────────────────────────────────────────── */
 
+  /** The saves undone while a later one stood: each one's date, and the date before it. */
+  const undoneSaves = useRef(new Map<string, string | undefined>());
+
   const saveSizes = (b: SizingBoard) => {
     const current = freshBoard(b.id);
     if (!current) return;
@@ -526,6 +529,7 @@ export function RelativeSizingClient() {
     const stamps = new Map<string, string | undefined>();
     const before = new Map(plan.writes.map((w) => [w.storyId, freshStory(w.storyId)]));
     const appliedBefore = current.appliedAt;
+    const appliedAt = nowIso();
     undoable({
       label: `Saved sizes for ${plural(plan.writes.length, "story", "stories")}`,
       kind: "success",
@@ -538,7 +542,7 @@ export function RelativeSizingClient() {
           })
         );
         for (const w of plan.writes) stamps.set(w.storyId, freshStory(w.storyId)?.refinedAt);
-        writeBoard(b.id, (cur) => ({ ...cur, appliedAt: nowIso(), updatedAt: nowIso() }));
+        writeBoard(b.id, (cur) => ({ ...cur, appliedAt, updatedAt: nowIso() }));
       },
       revert: () => {
         const store = useWorkspaceStore.getState();
@@ -564,7 +568,14 @@ export function RelativeSizingClient() {
         }
         writeBoard(b.id, (cur) => {
           const next = { ...cur, updatedAt: nowIso() };
-          if (appliedBefore) next.appliedAt = appliedBefore;
+          // Saved again since: that save's date stays.
+          if (cur.appliedAt !== appliedAt) {
+            undoneSaves.current.set(appliedAt, appliedBefore);
+            return next;
+          }
+          let at = appliedBefore;
+          while (at && undoneSaves.current.has(at)) at = undoneSaves.current.get(at);
+          if (at) next.appliedAt = at;
           else delete next.appliedAt;
           return next;
         });

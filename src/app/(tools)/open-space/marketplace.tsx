@@ -439,21 +439,22 @@ export function Marketplace({
     const next = shown[at + 1] ?? shown[at - 1];
     const before = handle.read();
     const saved = before?.sessions.find((x) => x.id === s.id);
-    const index = before?.sessions.findIndex((x) => x.id === s.id) ?? -1;
-    if (!saved) return;
+    if (!before || !saved) return;
+    let after = before.sessions;
     undoable({
       id: `os-session-remove-${s.id}`,
       label: `Deleted ${quoted(s.text)}`,
       apply: () => {
         handle.write((ev) => ({ ...ev, sessions: withoutSession(ev, s.id) }));
+        after = handle.read()?.sessions ?? after;
       },
+      // The sessions after it moved up a place: they go back with it.
       revert: () => {
-        handle.write((ev) => {
-          if (ev.sessions.some((x) => x.id === saved.id)) return null;
-          const sessions = [...ev.sessions];
-          sessions.splice(Math.min(Math.max(index, 0), sessions.length), 0, saved);
-          return { ...ev, sessions };
-        });
+        handle.write((ev) =>
+          ev.sessions.some((x) => x.id === saved.id)
+            ? null
+            : { ...ev, sessions: putBackDoc(ev.sessions, before.sessions, after) }
+        );
       },
     });
     focusNext.current = next?.id ?? "";

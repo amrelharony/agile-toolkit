@@ -734,6 +734,62 @@ describe("the status, the map and the decision", () => {
     );
   });
 
+  it("doesn't put someone taken off the map since back on it", async () => {
+    useWorkspaceStore.setState({
+      orgTeams: [team({ id: "orgteam_1", name: "Payments", members: ["Ana", "Sam", "Lea"] })],
+    });
+    seed(
+      change({
+        status: "done",
+        date: TODAY,
+        people: [
+          { id: "p1", label: "Ana", from: "Payments", to: "Cards" },
+          { id: "p2", label: "Sam", from: "Payments", to: "Payments" },
+          { id: "p3", label: "Lea", from: "Payments", to: "Cards" },
+        ],
+      })
+    );
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Apply to the team map" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Apply to the team map?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Apply to the team map" }));
+    const named = (name: string) => (ws().orgTeams ?? []).find((t) => t.name === name);
+    // Lea left the company: she is taken off Cards on Team Types.
+    act(() => ws().upsertOrgTeam({ ...named("Cards")!, members: ["Ana"] }));
+    undo("Applied the change to the team map");
+    expect(named("Payments")?.members).toEqual(["Ana", "Sam"]);
+    expect((ws().orgTeams ?? []).flatMap((t) => t.members ?? [])).not.toContain("Lea");
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toBe(
+      "Undone, but for the teams and people changed again since."
+    );
+  });
+
+  it("puts back the people of a team that was deleted since, who are on no team now", async () => {
+    useWorkspaceStore.setState({
+      orgTeams: [team({ id: "orgteam_1", name: "Payments", members: ["Ana", "Sam"] })],
+    });
+    seed(
+      change({
+        status: "done",
+        date: TODAY,
+        people: [
+          { id: "p1", label: "Ana", from: "Payments", to: "Cards" },
+          { id: "p2", label: "Sam", from: "Payments", to: "Payments" },
+        ],
+      })
+    );
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Apply to the team map" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Apply to the team map?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Apply to the team map" }));
+    const cards = (ws().orgTeams ?? []).find((t) => t.name === "Cards")!;
+    act(() => ws().removeOrgTeam(cards.id));
+    undo("Applied the change to the team map");
+    expect((ws().orgTeams ?? []).map((t) => [t.name, t.members])).toEqual([
+      ["Payments", ["Ana", "Sam"]],
+    ]);
+  });
+
   // T164: Apply changed the team map in one click, without showing the moves first.
   it("lists the moves before applying, and Cancel changes nothing", async () => {
     const teams = [team({ id: "orgteam_1", name: "Payments", members: ["Ana", "Sam", "Kim"] })];

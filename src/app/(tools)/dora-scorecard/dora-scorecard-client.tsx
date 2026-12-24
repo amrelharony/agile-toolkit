@@ -307,12 +307,12 @@ export function DoraScorecardClient() {
     announce(`Deleted the ${s.quarter || "undated"} sample`);
   };
 
-  // Captured when the reset runs (a ref: the Undo toast keeps the closure of
-  // the render the dialog opened in), so Undo puts back exactly what went.
-  const cleared = useRef<{ samples: DoraSample[]; update: SampleUpdate } | null>(null);
+  // Captured when the reset runs, so Undo puts back exactly what went. Not a
+  // ref: a clear made after this one would write over what its Undo needs.
+  let cleared: { samples: DoraSample[]; update: SampleUpdate } | null = null;
   const clearAll = () => {
     const before = [...samples];
-    cleared.current = { samples: before, update };
+    cleared = { samples: before, update };
     setEditingId(null);
     update((list) => list.filter((s) => !before.some((b) => b.id === s.id)));
     record(DORA_ACTIONS.DORA_RESET, { samples: before.length });
@@ -321,9 +321,8 @@ export function DoraScorecardClient() {
     announce(`Cleared ${before.length === 1 ? "1 sample" : `${before.length} samples`}`);
   };
   const undoClear = () => {
-    const c = cleared.current;
+    const c = cleared;
     if (!c) return;
-    cleared.current = null;
     // Back where it was cleared from, keeping any sample logged since; a
     // quarter logged again since keeps its new sample.
     const { keptOut } = restorable(latestSamples.current, c.samples);

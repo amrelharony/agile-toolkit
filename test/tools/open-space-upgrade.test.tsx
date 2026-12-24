@@ -421,6 +421,21 @@ describe("the marketplace", () => {
     expect(stored()!.sessions.map((s) => s.id)).toEqual(["a", "b"]);
   });
 
+  it("puts a deleted session back in its place in the tray", () => {
+    // Moved to the end of the tray, though it was proposed before the next one.
+    const sessions = [
+      session("a", "Flaky tests"),
+      session("c", "Docs", { order: 2 }),
+      session("b", "Pairing", { order: 1 }),
+    ];
+    seed(event({ sessions }));
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Delete Pairing" }));
+    expect(stored()!.sessions.map((s) => s.id)).toEqual(["a", "c"]);
+    undo(/^Deleted/);
+    expect(stored()!.sessions).toEqual(sessions);
+  });
+
   it("merges two sessions: the higher Going stays, the title joins the detail, with Undo", () => {
     seed(
       event({

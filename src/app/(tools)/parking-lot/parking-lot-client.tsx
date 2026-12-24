@@ -131,7 +131,8 @@ export function ParkingLotClient() {
   const [filterChoice, setFilterChoice] = useState<MeetingFilter>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const captureRef = useRef<HTMLInputElement>(null);
-  const cleared = useRef<ParkingLotItem[]>([]);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let cleared: ParkingLotItem[] = [];
 
   const items = useMemo(() => parkingItems(raw), [raw]);
   const meetings = useMemo(() => meetingsOf(items), [items]);
@@ -459,17 +460,12 @@ export function ParkingLotClient() {
 
   const clearDecided = () => {
     const ids = decided.map((i) => i.id);
-    cleared.current = ids
-      .map((id) => removeParkingItem(id))
-      .filter((i): i is ParkingLotItem => i !== null);
-    const own = cleared.current.filter((i) => !isExampleId(i.id)).length;
+    cleared = ids.map((id) => removeParkingItem(id)).filter((i): i is ParkingLotItem => i !== null);
+    const own = cleared.filter((i) => !isExampleId(i.id)).length;
     if (own > 0) log(PARKING_LOT_ACTIONS.PARKING_LOT_RESET, { count: own });
     focusSoon(null, captureRef.current);
   };
-  const undoClear = () => {
-    cleared.current.forEach(saveParkingItem);
-    cleared.current = [];
-  };
+  const undoClear = () => cleared.forEach(saveParkingItem);
 
   /**
    * After a status change in the list, keep focus on the page. A point that

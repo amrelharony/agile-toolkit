@@ -307,7 +307,12 @@ describe("game facts", () => {
     });
     await renderGame();
     const button = screen.getByRole("button", { name: `Show facts for ${long}` });
-    expect(button).toHaveClass("whitespace-normal", "break-words", "max-w-full", "h-auto");
+    expect(button).toHaveClass(
+      "whitespace-normal",
+      "[overflow-wrap:anywhere]",
+      "max-w-full",
+      "h-auto"
+    );
     expect(button).not.toHaveClass("shrink-0");
   });
 

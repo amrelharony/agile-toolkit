@@ -789,6 +789,20 @@ describe("Design Sprint: reset and complete", () => {
     expect(logged("sprint_reset")).toHaveLength(1);
   });
 
+  it("says that a reset isn't undone over a sprint started since", () => {
+    setToday(21);
+    store(makePlan());
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reset sprint" }));
+    const toast = lastToast();
+    const since = { ...makePlan(), id: "plan-2", name: "Checkout week" };
+    act(() => store(since));
+    toast.undo();
+    expect(stored()).toEqual(since);
+    expect(lastToast().label).toBe("Not undone: “Checkout week” was started since.");
+  });
+
   it("Complete can be undone, and Reopen clears it later", () => {
     setToday(23);
     store(withOutputs(makePlan(), 5, [finding({ sentTo: [] })]));

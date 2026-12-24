@@ -516,13 +516,13 @@ export function RoamSection({
                       {risk.roamOwner && (
                         <div className="flex flex-wrap gap-x-1">
                           <dt className="text-sub">Owner:</dt>
-                          <dd className="break-words text-text">{risk.roamOwner}</dd>
+                          <dd className="min-w-0 break-words text-text">{risk.roamOwner}</dd>
                         </div>
                       )}
                       {risk.roamNote && (
                         <div className="flex flex-wrap gap-x-1">
                           <dt className="text-sub">Note:</dt>
-                          <dd className="whitespace-pre-wrap break-words text-text">
+                          <dd className="min-w-0 whitespace-pre-wrap break-words text-text">
                             {risk.roamNote}
                           </dd>
                         </div>

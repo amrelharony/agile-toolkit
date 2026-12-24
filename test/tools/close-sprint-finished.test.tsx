@@ -429,6 +429,39 @@ describe("closeSprint: the goal answer", () => {
     expect(goalDoc()?.outcome).toEqual(since);
   });
 
+  it("takes the answer back when the account handed the records back with their fields in another order", () => {
+    const next = { name: "Sprint 4", startDate: "2026-11-06", endDate: "2026-11-16" };
+    useWorkspaceStore.setState({
+      sprints: [S2],
+      stories: [
+        ...BOARD,
+        { id: "c", title: "Refund it", points: 3, status: "todo", sprintId: "s2" },
+      ],
+    });
+    const stories = state().stories.filter((s) => s.id === "c");
+    const plan = { target: "next", stories, newSprint: next } as unknown as Parameters<
+      typeof closeSprint
+    >[2];
+    const closed = closeSprint("s2", 13, plan)!;
+    closed.answerGoal({ met: "met", note: "All of it" });
+    const back = <T,>(list: readonly T[]): T[] =>
+      JSON.parse(JSON.stringify(list), (_key, v: unknown) =>
+        v && typeof v === "object" && !Array.isArray(v)
+          ? Object.fromEntries(Object.entries(v).reverse())
+          : v
+      );
+    useWorkspaceStore.setState({
+      sprints: back(state().sprints),
+      stories: back(state().stories),
+      sprintGoals: back(state().sprintGoals ?? []),
+    });
+    closed.revert();
+    expect(goalDoc()).toBeUndefined();
+    expect(state().sprints).toEqual([S2]);
+    expect(state().stories.find((s) => s.id === "c")).toMatchObject({ sprintId: "s2" });
+    expect(toastSpy).not.toHaveBeenCalled();
+  });
+
   it("does nothing once the close was undone, or for a sprint that is gone", () => {
     const closed = closeSprint("s2", 13)!;
     closed.revert();

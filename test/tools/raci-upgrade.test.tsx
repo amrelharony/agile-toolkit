@@ -570,6 +570,71 @@ describe("the page", () => {
       kind: "warning",
     });
   });
+
+  it("has one column of each name when the same names were added again since the clear", () => {
+    seed(matrix(["a", "b"], ["x", "z"], { x: { a: ["A"], b: ["C"] }, z: { b: ["R"] } }));
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Clear the matrix" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear matrix" }));
+    // B and Act x typed in again, with another letter, beside a new column.
+    const later: RaciMatrix = {
+      id: RACI_ID,
+      roles: [
+        { id: "b2", name: "b", description: "Backend" },
+        { id: "c", name: "C" },
+      ],
+      activities: [{ id: "x2", name: "Act X" }],
+      cells: { x2: { b2: ["I"], c: ["R"] } },
+    };
+    act(() => seed(later));
+    undoLast();
+    expect(stored().roles.map((r) => r.name)).toEqual(["A", "b", "C"]);
+    expect(stored().roles[1].description).toBe("Backend");
+    expect(stored().activities.map((a) => a.name)).toEqual(["Act X", "Act z"]);
+    const [a, b, c] = stored().roles.map((r) => r.id);
+    const [x, z] = stored().activities.map((r) => r.id);
+    // The letter given since stays, and the page says so.
+    expect(stored().cells).toEqual({
+      [x]: { [a]: ["A"], [b]: ["I"], [c]: ["R"] },
+      [z]: { [b]: ["R"] },
+    });
+    expect(toastSpy).toHaveBeenCalledWith("Kept 1 cell assigned again since.", { kind: "warning" });
+  });
+
+  it("gives each of two clears back what it took", () => {
+    seed(matrix(["a"], ["x"], { x: { a: ["A"] } }));
+    renderPage();
+    const clear = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Clear the matrix" }));
+      fireEvent.click(screen.getByRole("button", { name: "Clear matrix" }));
+      const calls = toastSpy.mock.calls;
+      return (calls[calls.length - 1][1] as { action: { onClick: () => void } }).action;
+    };
+    const first = clear();
+    act(() => seed(matrix(["b"], ["y"], { y: { b: ["R"] } })));
+    const second = clear();
+    act(() => second.onClick());
+    act(() => first.onClick());
+    expect(stored().cells).toEqual({ x: { a: ["A"] }, y: { b: ["R"] } });
+  });
+
+  it("deleting a column or an activity, adding it again and pressing Undo leaves one of it", () => {
+    seed(matrix(["a", "b"], ["x", "y"], { x: { a: ["A"], b: ["R"] }, y: { b: ["A"] } }));
+    renderPage();
+    fireEvent.click(screen.getAllByRole("button", { name: "Delete role B" })[0]);
+    act(() => seed({ ...stored(), roles: [...stored().roles, { id: "b2", name: "B" }] }));
+    undoLast();
+    expect(stored().roles.map((r) => r.id)).toEqual(["a", "b2"]);
+    expect(stored().cells).toEqual({ x: { a: ["A"], b2: ["R"] }, y: { b2: ["A"] } });
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Delete activity Act x" })[0]);
+    act(() =>
+      seed({ ...stored(), activities: [...stored().activities, { id: "x2", name: "Act x" }] })
+    );
+    undoLast();
+    expect(stored().activities.map((a) => a.id)).toEqual(["y", "x2"]);
+    expect(stored().cells.x2).toEqual({ a: ["A"], b2: ["R"] });
+  });
 });
 
 describe("the page, after review", () => {

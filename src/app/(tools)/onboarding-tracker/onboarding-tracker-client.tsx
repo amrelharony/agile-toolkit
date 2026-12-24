@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { AlertTriangle, Clock, TrendingUp, UserPlus } from "lucide-react";
 import { ChartSketch } from "@/components/charts/chart-sketch";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
@@ -237,29 +237,30 @@ export function OnboardingTrackerClient() {
   };
 
   // Clear all: the people go (the template stays); Undo puts them back.
-  const resetSnapshot = useRef<unknown>(null);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let resetSnapshot: unknown = null;
   const reset = () => {
-    resetSnapshot.current = stored;
+    resetSnapshot = stored;
     setStored([]);
     log(ONBOARDING_TRACKER_ACTIONS.ONBOARDING_RESET, { people: onboardees.length });
   };
   // Someone added since the clear stays.
-  const undoReset = () =>
-    setStored((now: unknown) => putBackDoc(now, resetSnapshot.current ?? [], []));
+  const undoReset = () => setStored((now: unknown) => putBackDoc(now, resetSnapshot ?? [], []));
 
-  const templateSnapshot = useRef<unknown>(null);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let templateSnapshot: unknown = null;
   const restoreBuiltIns = () => {
-    templateSnapshot.current = storedTemplates;
+    templateSnapshot = storedTemplates;
     setStoredTemplates(null);
   };
   // A milestone added to the built-ins since stays, beside the ones that come back.
   const undoRestoreBuiltIns = () =>
     setStoredTemplates((now: unknown) =>
       now === null
-        ? templateSnapshot.current
+        ? templateSnapshot
         : putBackDoc(
             templatesOf(now),
-            templatesOf(templateSnapshot.current),
+            templatesOf(templateSnapshot),
             templatesOf(null),
             // After the write: this runs while the page renders.
             () => queueMicrotask(keptNote("the template"))

@@ -491,7 +491,8 @@ function PlanEditor({
   const { log } = useHistoryLogger(TOOL_ID);
   const roster = useTeamRoster();
   const exportRef = useRef<HTMLDivElement>(null);
-  const resetSnapshot = useRef<CapacityPlan | null>(null);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let resetSnapshot: CapacityPlan | null = null;
   // Rows that were blank when the plan opened: an older plan's starter row,
   // which "No team yet" and the example replace. A row emptied while editing
   // isn't one, so the prompt never appears above a row being typed in and
@@ -759,12 +760,12 @@ function PlanEditor({
             doneLabel="Reset the capacity plan"
             onReset={() => {
               holdOrder();
-              resetSnapshot.current = current();
+              resetSnapshot = current();
               savePlan(emptyPlan(sprint?.id, length.workingDays));
               log(CAPACITY_ACTIONS.CAPACITY_RESET, sprint ? { sprintId: sprint.id } : {});
             }}
             onUndo={() => {
-              const prev = resetSnapshot.current;
+              const prev = resetSnapshot;
               if (!prev) return;
               write((p) => ({
                 ...prev,

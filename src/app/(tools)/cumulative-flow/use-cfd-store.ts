@@ -195,18 +195,21 @@ export const useCFDStore = create<CFDStore>()(
 
       // A snapshot or a limit typed since the reset stays (one date has one
       // snapshot), and so do the columns, which the reset never touched.
-      restore: (state) =>
-        set((s) => {
-          const ids = new Set(s.entries.map((e) => e.id));
-          const dates = new Set(s.entries.map((e) => e.date));
-          return {
-            entries: [
-              ...state.entries.filter((e) => !ids.has(e.id) && !dates.has(e.date)),
-              ...s.entries,
-            ],
-            wipLimit: s.wipLimit ?? state.wipLimit,
-          };
-        }),
+      restore: (state) => {
+        const now = get();
+        const ids = new Set(now.entries.map((e) => e.id));
+        const dates = new Set(now.entries.map((e) => e.date));
+        const gone = state.entries.filter((e) => !ids.has(e.id));
+        set({
+          entries: [...gone.filter((e) => !dates.has(e.date)), ...now.entries],
+          wipLimit: now.wipLimit ?? state.wipLimit,
+        });
+        return {
+          dates: gone.filter((e) => dates.has(e.date)).map((e) => e.date),
+          limit:
+            now.wipLimit !== null && state.wipLimit !== null && now.wipLimit !== state.wipLimit,
+        };
+      },
     }),
     {
       name: "agile-toolkit:cumulative-flow",

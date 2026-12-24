@@ -341,16 +341,17 @@ export function OneOnOneClient() {
   };
 
   // A reset clears the 1:1s and the cadences; Undo puts both back.
-  const resetSnapshot = useRef<{ meetings: unknown; cadence: unknown } | null>(null);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let resetSnapshot: { meetings: unknown; cadence: unknown } | null = null;
   const reset = () => {
-    resetSnapshot.current = { meetings: stored, cadence: storedCadence };
+    resetSnapshot = { meetings: stored, cadence: storedCadence };
     setStored([]);
     setStoredCadence({});
     setActiveMeetingId(null);
     log(ONE_ON_ONE_ACTIONS.ONE_ON_ONE_RESET, { meetings: meetings.length });
   };
   const undoReset = () => {
-    const snap = resetSnapshot.current;
+    const snap = resetSnapshot;
     if (!snap) return;
     // A 1:1 started since the clear stays.
     setStored((now: unknown) => putBackDoc(now, snap.meetings, []));

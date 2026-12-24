@@ -107,6 +107,20 @@ function focusSoon(find: () => HTMLElement | null | undefined) {
   requestAnimationFrame(() => find()?.focus());
 }
 
+/** What an Undo says when newer snapshots or a newer WIP limit stayed; "" when none did. */
+function keptSinceNote(dates: readonly string[], limit: boolean): string {
+  const newer =
+    dates.length === 1
+      ? `snapshot typed for ${dates[0]}`
+      : `snapshots typed for ${fmt(dates.length)} dates`;
+  return [
+    dates.length > 0 ? `Kept the ${newer} since: one date has one snapshot.` : "",
+    limit ? "Kept the WIP limit set since." : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 /**
  * Cumulative Flow Diagram: how many items sat in each stage, day by day.
  * Generated from the Sprint board's status history (the selected sprint's
@@ -218,7 +232,7 @@ export function CFDClient() {
       // date during the Undo window stays, and this one doesn't come back.
       revert: () => {
         if (!restoreEntry(entry, index)) {
-          undoNote(`Kept the snapshot typed for ${entry.date} since: one date has one snapshot.`);
+          undoNote(keptSinceNote([entry.date], false));
           announce(`Not restored: ${entry.date} already has a snapshot`);
         }
       },
@@ -546,7 +560,10 @@ export function CFDClient() {
                             log(CFD_ACTIONS.CFD_RESET, { entries: s.entries.length });
                           }}
                           onUndo={() => {
-                            if (cleared) restore(cleared);
+                            if (!cleared) return;
+                            const { dates, limit: newer } = restore(cleared);
+                            const kept = keptSinceNote(dates, newer);
+                            if (kept) undoNote(kept);
                           }}
                         />
                       )}

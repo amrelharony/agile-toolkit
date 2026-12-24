@@ -9,7 +9,8 @@ const BANNER =
   "flex flex-col gap-2 rounded-lg border border-info/30 bg-info/10 p-3 text-sm text-text";
 
 /** A button that names a sprint wraps: a long name would push the page wider than a phone. */
-const NAMES_SPRINT = "max-w-full whitespace-normal py-1.5";
+const NAMES_SPRINT =
+  "h-auto max-w-full whitespace-normal py-1.5 [overflow-wrap:anywhere] md-fine:h-auto";
 
 /**
  * Which review is on screen: a sprint's (picked with the shared sprint

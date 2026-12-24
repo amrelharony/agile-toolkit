@@ -38,6 +38,7 @@ import {
   startFromDraft,
   usableDraft,
   viewReview,
+  withOldDemo,
 } from "./doc";
 import { buildExample, type ReviewExample } from "./example";
 import { toMarkdown } from "./markdown";
@@ -206,8 +207,11 @@ function LiveReview({
         if (!removed) return;
         // Demo items or feedback added since the reset stay.
         const now = reviewNow(removed.id);
+        if (!now) return upsert(removed);
         const said = keptNote(sprint ? `${sprint.name}'s review` : "the draft review");
-        upsert(now ? putBackDoc(now, removed, blankReview(sprint), said) : removed);
+        // A story added again since is the old item, as it was timed.
+        const { features } = withOldDemo(now.features, removed.features, source.stories);
+        upsert(putBackDoc({ ...now, features }, removed, blankReview(sprint), said));
       }}
     />
   );

@@ -73,7 +73,9 @@ export function AgeingTable({
       primary: true,
       cell: (a) => (
         <span className="flex flex-wrap items-center gap-2">
-          <span className={cn("text-sm", a.overP85 ? "font-medium text-warning" : "text-text")}>
+          <span
+            className={cn("min-w-0 text-sm", a.overP85 ? "font-medium text-warning" : "text-text")}
+          >
             {a.title}
           </span>
           {a.blocked && (

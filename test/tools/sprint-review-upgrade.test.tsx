@@ -7,7 +7,13 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { resetSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { reviewFacts } from "@/lib/sprints/review-doc";
-import type { Sprint, SprintGoal, SprintReview, Story } from "@/lib/stores/workspace-types";
+import type {
+  DemoFeature,
+  Sprint,
+  SprintGoal,
+  SprintReview,
+  Story,
+} from "@/lib/stores/workspace-types";
 import { useHistoryStore } from "@/lib/history/history-store";
 import type { HistoryEvent } from "@/lib/history/types";
 
@@ -954,6 +960,63 @@ describe("the page, for a sprint", () => {
         kind: "warning",
       }
     );
+  });
+
+  it("has a story once, timed as before, when it was added again since the reset", async () => {
+    const paying: DemoFeature = {
+      ...featureFromStory({ id: "a", title: "Pay with a saved card" }),
+      description: "Show the one-tap flow",
+      timeMinutes: 8,
+    };
+    const receipts: DemoFeature = {
+      ...featureFromStory({ id: "b", title: "Receipts by email" }),
+      timeMinutes: 4,
+    };
+    const mine = review(reviewDocId("s12"), {
+      sprintId: "s12",
+      sprintName: "Sprint 12",
+      features: [paying, receipts],
+    });
+    seed({ sprintReviews: [mine] });
+    renderReview();
+    await screen.findByText(/partly met its goal/);
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Reset review" })
+    );
+    // Both stories go in again, and one of them gets another time.
+    const again = withStoriesInDemo(blankReview(s12), STORIES.slice(0, 2));
+    act(() =>
+      useWorkspaceStore.getState().upsertSprintReview({
+        ...again,
+        features: again.features.map((f) => (f.id === receipts.id ? { ...f, timeMinutes: 6 } : f)),
+      })
+    );
+    undoLast();
+    expect(reviewById(mine.id)?.features).toEqual([paying, { ...receipts, timeMinutes: 6 }]);
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toBe(
+      "Kept what was changed on Sprint 12's review since."
+    );
+  });
+
+  it("has a removed story once, timed as before, when it was added again since", async () => {
+    const paying: DemoFeature = {
+      ...featureFromStory({ id: "a", title: "Pay with a saved card" }),
+      description: "Show the one-tap flow",
+      timeMinutes: 8,
+    };
+    const mine = review(reviewDocId("s12"), { sprintId: "s12", features: [paying] });
+    seed({ sprintReviews: [mine] });
+    renderReview();
+    await screen.findByText(/partly met its goal/);
+    fireEvent.click(screen.getByRole("button", { name: "Delete Pay with a saved card" }));
+    expect(reviewById(mine.id)?.features).toEqual([]);
+    act(() => {
+      const now = reviewById(mine.id)!;
+      useWorkspaceStore.getState().upsertSprintReview(withStoriesInDemo(now, [STORIES[0]]));
+    });
+    undoLast();
+    expect(reviewById(mine.id)?.features).toEqual([paying]);
   });
 
   it("starts an empty sprint review from the draft, and Undo takes it back", async () => {

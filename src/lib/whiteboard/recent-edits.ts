@@ -1,4 +1,5 @@
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { sameStored } from "@/lib/utils/put-back";
 
 /**
  * Two people changing different things about one object at the same moment.
@@ -65,7 +66,7 @@ type Fields = Record<string, unknown>;
 function same(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
   if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
-  return JSON.stringify(a) === JSON.stringify(b);
+  return sameStored(a, b);
 }
 
 export function createRecentEdits(): RecentEdits {
