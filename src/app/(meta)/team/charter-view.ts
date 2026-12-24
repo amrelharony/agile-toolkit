@@ -335,8 +335,14 @@ function dodDetail(docs: CharterDocs): string | undefined {
     if (a.done === 0) return `${sprint.name}: no story was done`;
     const pct = quotableAdherence(a) ? ` (${a.pct}%)` : "";
     // A criterion its own retro added takes the sprint from 100% to 0: say what it is held to.
-    const newer =
-      requiredCriteria(docs.dod).length > requiredCriteria(heldTo({}, docs.dod, sprint)).length;
+    const required = requiredCriteria(docs.dod).length;
+    const newer = (docs.stories ?? []).some(
+      (s) =>
+        s.status === "done" &&
+        s.sprintId === sprint.id &&
+        !isExampleId(s.id) &&
+        requiredCriteria(heldTo(s, docs.dod, sprint)).length < required
+    );
     return `${sprint.name}: ${a.meeting} of ${plural(a.done, "done story", "done stories")} ${
       a.done === 1 ? "meets" : "meet"
     } it${pct}${newer ? `, ${ADHERENCE_BASIS}` : ""}`;
