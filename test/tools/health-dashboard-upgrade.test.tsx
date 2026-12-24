@@ -743,6 +743,34 @@ describe("the page", () => {
     expect(lastToast()[0]).toBe("Kept what was saved since. The rest is back as it was.");
   });
 
+  it("undoes two resets one after the other, each back to what it took", () => {
+    const mine = { "open-impediments": { green: 1, amber: 3 } };
+    const later = { predictability: { green: 95, amber: 80 } };
+    useWorkspaceStore.setState({
+      impediments: [{ id: "1", title: "a", severity: "low", raisedAt: ago(1) }],
+      healthDashboards: [{ id: HEALTH_DASHBOARD_ID, thresholds: mine }],
+    });
+    renderPage();
+    const resetAndGetUndo = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Reset thresholds" }));
+      fireEvent.click(
+        within(screen.getByRole("dialog")).getByRole("button", { name: "Reset thresholds" })
+      );
+      return (lastToast()[1] as { action: { onClick: () => void } }).action.onClick;
+    };
+    const undoFirst = resetAndGetUndo();
+    act(() =>
+      useWorkspaceStore
+        .getState()
+        .upsertHealthDashboard({ ...config()!, thresholds: later, updatedAt: "x" })
+    );
+    const undoSecond = resetAndGetUndo();
+    act(() => undoSecond());
+    expect(config()?.thresholds).toEqual(later);
+    act(() => undoFirst());
+    expect(config()?.thresholds).toEqual({ ...mine, ...later });
+  });
+
   it("follows an agent's write to the settings without a refresh", () => {
     useWorkspaceStore.setState({
       impediments: [{ id: "1", title: "a", severity: "low", raisedAt: ago(1) }],

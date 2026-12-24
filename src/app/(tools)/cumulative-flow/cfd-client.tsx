@@ -148,7 +148,8 @@ export function CFDClient() {
   // The example lives here only: nothing in it reaches the workspace.
   const [example, setExample] = useState<CfdExample | null>(null);
   const preview = example !== null;
-  const resetSnapshot = useRef<Pick<TypedSnapshotState, "entries" | "wipLimit"> | null>(null);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let cleared: Pick<TypedSnapshotState, "entries" | "wipLimit"> | null = null;
   const snapshotFormRef = useRef<HTMLDivElement>(null);
   const flowTitleId = useId();
 
@@ -540,12 +541,12 @@ export function CFDClient() {
                           doneLabel="Cleared the typed snapshots"
                           onReset={() => {
                             const s = useCFDStore.getState();
-                            resetSnapshot.current = { entries: s.entries, wipLimit: s.wipLimit };
+                            cleared = { entries: s.entries, wipLimit: s.wipLimit };
                             reset();
                             log(CFD_ACTIONS.CFD_RESET, { entries: s.entries.length });
                           }}
                           onUndo={() => {
-                            if (resetSnapshot.current) restore(resetSnapshot.current);
+                            if (cleared) restore(cleared);
                           }}
                         />
                       )}

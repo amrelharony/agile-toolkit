@@ -986,6 +986,27 @@ describe("Agile Jargon Bingo", () => {
     expect([...words()].sort()).toEqual([...nine, "since"].sort());
   });
 
+  it("keeps a full bingo list as it is, and says so, when an Undo would take it past 40 words", async () => {
+    const forty = Array.from({ length: 40 }, (_, i) => `word ${i + 1}`);
+    useIcebreakerGames.setState({ bingoLists: [{ id: "full", name: "Retro", words: forty }] });
+    await mount();
+    await play("ag-6");
+    fireEvent.click(screen.getByRole("button", { name: "Edit the words of Retro" }));
+    fireEvent.change(screen.getByLabelText("The words of Retro, one per line"), {
+      target: { value: forty.slice(1).join("\n") },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save words" }));
+    act(() =>
+      useIcebreakerGames.setState((s) => ({
+        bingoLists: s.bingoLists.map((l) => ({ ...l, words: [...l.words, "since"] })),
+      }))
+    );
+    undo("Changed the words of Retro");
+    // A list holds 40 words at most, so the one taken out has no room to come back.
+    expect(useIcebreakerGames.getState().bingoLists[0].words).toEqual([...forty.slice(1), "since"]);
+    expect(toastSpy.mock.calls.at(-1)![0]).toBe("Not undone: “Retro” has changed since.");
+  });
+
   it("suggests bingo words without AI into a new list named after the theme, with Undo", async () => {
     await mount();
     await play("ag-6");

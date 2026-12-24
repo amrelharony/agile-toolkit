@@ -573,6 +573,32 @@ describe("typed items", () => {
     undoLast();
     expect(useCycleTimeStore.getState().items.map((i) => i.id)).toEqual(["a", "b"]);
   });
+
+  it("brings each clear's own items back when they were cleared twice", () => {
+    const item = (id: string) => ({ id, name: id, startDate: day(4), endDate: day(2) });
+    useCycleTimeStore.setState({ items: [item("a"), item("b")] });
+    renderPage();
+    const clear = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Clear typed items" }));
+      fireEvent.click(
+        within(screen.getByRole("dialog")).getByRole("button", { name: "Clear typed items" })
+      );
+      const toast = toastSpy.mock.calls[toastSpy.mock.calls.length - 1];
+      return (toast[1] as { action: { onClick: () => void } }).action.onClick;
+    };
+    const undoFirst = clear();
+    act(() => useCycleTimeStore.setState({ items: [item("c")] }));
+    const undoSecond = clear();
+    act(() => undoFirst());
+    expect(useCycleTimeStore.getState().items.map((i) => i.id)).toEqual(["a", "b"]);
+    act(() => undoSecond());
+    expect(
+      useCycleTimeStore
+        .getState()
+        .items.map((i) => i.id)
+        .sort()
+    ).toEqual(["a", "b", "c"]);
+  });
 });
 
 /* ── The page ───────────────────────────────────────────────────────── */

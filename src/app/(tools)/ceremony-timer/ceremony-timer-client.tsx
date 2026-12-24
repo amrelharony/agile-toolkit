@@ -548,13 +548,15 @@ export function CeremonyTimerClient() {
   // Before a meeting, a reset puts the built-in agenda back whole. During
   // one, it keeps the segments the meeting is running: only names, lengths
   // and turns go back to the defaults (Start over to restructure).
-  const resetTo = useRef<BuiltInEdits | null>(null);
+  // What a reset left is kept by its own render, for that reset's Undo alone:
+  // a ref would tell an older toast about the reset of another agenda.
+  let resetTo: BuiltInEdits | null = null;
   const resetDefaults = () => {
     if (!agenda || !isAgendaId(agenda.id)) return;
     const id = agenda.id;
     if (!meetingOn()) setSaved(id, { rows: undefined, layout: undefined });
     else setSaved(id, { rows: rowsKeepingSegments([], rowsNow(id), segmentIdsNow(id)) });
-    resetTo.current = {
+    resetTo = {
       rows: rowsNow(id),
       layout: normalizeLayouts(useTimerSettings.getState().layouts)[id],
     };
@@ -565,7 +567,7 @@ export function CeremonyTimerClient() {
     // Edited again since the reset: those edits stay.
     const s = useTimerSettings.getState();
     const now = { rows: rowsNow(id), layout: normalizeLayouts(s.layouts)[id] };
-    if (resetTo.current && !sameStored(now, resetTo.current)) {
+    if (resetTo && !sameStored(now, resetTo)) {
       undoNote("Not undone: this agenda has been edited since.");
       return;
     }

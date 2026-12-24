@@ -460,6 +460,28 @@ describe("$100 Test page: the agreed split", () => {
       [b.title, 55],
     ]);
   });
+
+  it("brings each clear's own amounts back when they were cleared twice", () => {
+    renderPage();
+    const clear = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Clear all amounts" }));
+      fireEvent.click(
+        within(screen.getByRole("dialog")).getByRole("button", { name: "Clear amounts" })
+      );
+      const toast = toastSpy.mock.calls[toastSpy.mock.calls.length - 1];
+      return (toast[1] as { action: { onClick: () => void } }).action.onClick;
+    };
+    const undoFirst = clear();
+    const b = rowsInStore()[1];
+    act(() =>
+      useWorkspaceStore
+        .getState()
+        .upsertPrioritization({ ...b, fields: { ...b.fields, allocation: 55 } })
+    );
+    clear();
+    act(() => undoFirst());
+    expect(rowsInStore().map((x) => allocationOf(x))).toEqual([40, 20, 10]);
+  });
 });
 
 describe("$100 Test page: adding items", () => {

@@ -87,8 +87,9 @@ export function HundredDollarTestClient() {
   // Why the last amount typed was changed, shown under that item.
   const [allocNote, setAllocNote] = useState<{ id: string; text: string } | null>(null);
   const [pickedRound, setPickedRound] = useState<string | null>(null);
-  // For Clear all amounts' Undo: the rows as they were.
-  const beforeReset = useRef<{ row: PrioritizationItem; cleared: PrioritizationItem }[]>([]);
+  // For Clear all amounts' Undo: the rows as they were. Not a ref: a clear made
+  // after this one would write over them.
+  let beforeReset: { row: PrioritizationItem; cleared: PrioritizationItem }[] = [];
   const today = useClientToday();
   // The day a team round is saved under: today unless picked (paper splits collected earlier).
   const [roundDay, setRoundDay] = useDayPick(today);
@@ -329,10 +330,10 @@ export function HundredDollarTestClient() {
                 onReset={() => {
                   const now = new Date().toISOString();
                   const before = freshRows();
-                  beforeReset.current = before
+                  beforeReset = before
                     .filter((row) => allocationOf(row) !== null)
                     .map((row) => ({ row, cleared: withoutAllocation(row, now) }));
-                  for (const { cleared } of beforeReset.current) {
+                  for (const { cleared } of beforeReset) {
                     ws().upsertPrioritization(cleared);
                   }
                   setAllocNote(null);
@@ -342,7 +343,7 @@ export function HundredDollarTestClient() {
                   // Only the amounts come back: a rename since stays, so does an
                   // amount typed since, and an item deleted since stays deleted.
                   const live = new Map(freshRows().map((r) => [r.id, r]));
-                  for (const { row, cleared } of beforeReset.current) {
+                  for (const { row, cleared } of beforeReset) {
                     const now = live.get(row.id);
                     if (!now || allocationOf(now) !== null) continue;
                     ws().upsertPrioritization(putBackDoc(now, row, cleared));
