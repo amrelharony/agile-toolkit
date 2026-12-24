@@ -33,8 +33,11 @@ type Row = {
   client_id: string;
 };
 
-/** The account's user_state rows, shared by every tab. */
-const cloud = { rows: new Map<string, Row>(), clock: 0 };
+/** The account's user_state rows, shared by every tab; `offline`, none can reach it. */
+const cloud = { rows: new Map<string, Row>(), clock: 0, offline: false };
+
+/** What supabase-js answers when the request never got through. */
+const NO_CONNECTION = { message: "TypeError: Failed to fetch", code: "" };
 
 /** The server's timestamp: later on every write. */
 function stamp(): string {
@@ -67,11 +70,17 @@ function fakeSupabase(slow: Slow = {}) {
         },
         maybeSingle: async () => {
           selects.push(filters.store_key);
+          if (cloud.offline) return { data: null, error: NO_CONNECTION };
           const row = cloud.rows.get(filters.store_key) ?? null;
           if (slow.select) await slow.select;
           return { data: row, error: null };
         },
         upsert: (row: Row) => {
+          if (cloud.offline) {
+            return {
+              select: () => ({ single: async () => ({ data: null, error: NO_CONNECTION }) }),
+            };
+          }
           const land = () => {
             const saved = { ...row, updated_at: stamp() };
             cloud.rows.set(row.store_key, saved);
@@ -202,6 +211,7 @@ beforeEach(() => {
   localStorage.clear();
   cloud.rows.clear();
   cloud.clock = 0;
+  cloud.offline = false;
 });
 
 afterEach(async () => {
@@ -833,5 +843,154 @@ describe("another device's row, while another tab holds an edit not sent yet", (
     tellOtherTabs(before);
     expect(storedTitle()).toBe("Phone");
     expect(title(a)).toBe("Phone");
+  });
+});
+
+describe("an edit made with no connection, and the page closed before it got through", () => {
+  // Only the page knew the edit was still to send. The next load kept it here
+  // without sending it, so the other devices never had it; and when one of
+  // them had saved the tool since, its row went over the edit.
+
+  const hosts = () =>
+    (JSON.parse(localStorage.getItem(KEY) as string) as { state: MixerState }).state.hosts;
+  const cloudHosts = () => (cloudRow().payload as MixerState).hosts;
+  const setHosts = (tab: Tab, next: string[]) => {
+    const before = localStorage.getItem(KEY);
+    tab.mixer.updateMixer((s) => ({ ...s, hosts: next }));
+    tellOtherTabs(before);
+  };
+
+  /** Team Mixer open and in step with the account, then the connection goes. */
+  async function thenOffline(): Promise<Tab> {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const a = await openTab();
+    a.mixer.updateMixer((s) => ({ ...s, title: "One", hosts: ["Ann", "Bo"] }));
+    await a.sync.flushAllNow();
+    expect(cloudTitle()).toBe("One");
+    cloud.offline = true;
+    return a;
+  }
+
+  /** The page's push fails, and it closes. */
+  async function closedOffline(tab: Tab) {
+    await tab.sync.flushAllNow();
+    close(tab);
+    await settle();
+    window.dispatchEvent(new Event("pagehide"));
+    cloud.offline = false;
+  }
+
+  it("goes up at the next load", async () => {
+    const a = await thenOffline();
+    edit(a, "Two");
+    await closedOffline(a);
+    expect(cloudTitle()).toBe("One");
+
+    const b = await openTab();
+    await b.sync.flushAllNow();
+    expect(title(b)).toBe("Two");
+    expect(cloudTitle()).toBe("Two");
+  });
+
+  it("is still here when another device saved the tool meanwhile, next to what it saved", async () => {
+    const a = await thenOffline();
+    edit(a, "Two");
+    phoneSaves({ title: "One", hosts: ["Ann", "Bo", "Cy"] });
+    await closedOffline(a);
+
+    const b = await openTab();
+    await b.sync.flushAllNow();
+    expect(title(b)).toBe("Two");
+    expect(cloudTitle()).toBe("Two");
+    expect(hosts()).toEqual(["Ann", "Bo", "Cy"]);
+    expect(cloudHosts()).toEqual(["Ann", "Bo", "Cy"]);
+
+    // Sent: later loads take the phone's row as usual.
+    close(b);
+    phoneSaves({ title: "From the phone" });
+    const c = await openTab();
+    await c.sync.flushAllNow();
+    expect(title(c)).toBe("From the phone");
+    expect(cloudTitle()).toBe("From the phone");
+  });
+
+  it("goes up at the next load when the account has no row for the tool", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const a = await openTab();
+    cloud.offline = true;
+    edit(a, "First");
+    await closedOffline(a);
+
+    const b = await openTab();
+    await b.sync.flushAllNow();
+    expect(cloudTitle()).toBe("First");
+  });
+
+  it("waits for a load that reaches the account", async () => {
+    const a = await thenOffline();
+    edit(a, "Two");
+    await closedOffline(a);
+    phoneSaves({ title: "One", hosts: ["Ann", "Bo", "Cy"] });
+
+    // Loaded again with still no connection; then it's back, and the phone's
+    // row comes by realtime before the next pull.
+    cloud.offline = true;
+    const b = await openTab();
+    cloud.offline = false;
+    b.receive(cloudRow());
+    expect(title(b)).toBe("Two");
+    window.dispatchEvent(new Event("focus"));
+    await settle();
+    await b.sync.flushAllNow();
+    expect(title(b)).toBe("Two");
+    expect(cloudTitle()).toBe("Two");
+    expect(cloudHosts()).toEqual(["Ann", "Bo", "Cy"]);
+  });
+
+  it("a name taken off stays off", async () => {
+    const a = await thenOffline();
+    setHosts(a, ["Ann"]);
+    await closedOffline(a);
+
+    const b = await openTab();
+    await b.sync.flushAllNow();
+    expect(b.mixer.readMixer().hosts).toEqual(["Ann"]);
+    expect(cloudHosts()).toEqual(["Ann"]);
+  });
+
+  it("CONTROL: a name taken off stays off with a second tab open as the connection returns", async () => {
+    const a = await thenOffline();
+    cloud.offline = false;
+    const b = await openTab();
+    cloud.offline = true;
+    setHosts(a, ["Ann"]);
+    await a.sync.flushAllNow();
+    expect(b.mixer.readMixer().hosts).toEqual(["Ann"]);
+
+    // Tab B looks at the account before tab A tries again.
+    cloud.offline = false;
+    window.dispatchEvent(new Event("focus"));
+    await settle();
+    await b.sync.flushAllNow();
+    await a.sync.flushAllNow();
+    expect(a.mixer.readMixer().hosts).toEqual(["Ann"]);
+    expect(b.mixer.readMixer().hosts).toEqual(["Ann"]);
+    expect(cloudHosts()).toEqual(["Ann"]);
+  });
+
+  it("CONTROL: one that gets through on a later try leaves nothing to merge", async () => {
+    const a = await thenOffline();
+    edit(a, "Two");
+    await a.sync.flushAllNow();
+    cloud.offline = false;
+    await a.sync.flushAllNow();
+    expect(cloudTitle()).toBe("Two");
+    close(a);
+
+    phoneSaves({ title: "From the phone", hosts: [] });
+    const b = await openTab();
+    await b.sync.flushAllNow();
+    expect(title(b)).toBe("From the phone");
+    expect(b.mixer.readMixer().hosts).toEqual([]);
   });
 });

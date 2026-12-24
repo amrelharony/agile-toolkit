@@ -16,7 +16,7 @@ import {
 import { isRefusal } from "./refused";
 import { registeredBackupSources, type EntityBackupSource } from "./register";
 import { rememberRestoredBlobs } from "./restored-blobs";
-import { recordUnsyncedBlob } from "./unsynced-blobs";
+import { clearUnsyncedBlob, recordUnsyncedBlob } from "./unsynced-blobs";
 import { jsonbBytes } from "@/lib/utils/json-bytes";
 import { storableJson } from "@/lib/utils/well-formed";
 
@@ -607,6 +607,8 @@ export async function restoreBackupToAccount(
   // reload, whatever happens next.
   holdUntilReload();
   rememberRestoredBlobs(unsent, { add: partial });
+  // Edits this browser still had to send went with the copies replaced.
+  changes.blobs.forEach((_, storeKey) => clearUnsyncedBlob(storeKey));
   refusedBlobs.forEach(recordUnsyncedBlob);
   accountHolds = { userId, keys, partial };
   // This browser's copies are still the ones from before (the caller writes

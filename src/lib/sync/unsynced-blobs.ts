@@ -21,9 +21,17 @@
  * without a push. Keys live under the `agile-toolkit:`
  * prefix, so "Clear data" / Discard / owner sign-out remove the record
  * together with the data it describes.
+ *
+ * A second list holds the keys whose push never got through while sync was
+ * running (no connection): their edits, too, were lost with the page. It is
+ * read only once no page is still trying to send them (blob-adapter.ts), and
+ * says no more than that the copy here is ahead of the last one the account
+ * took. So over a row this browser sent, that copy goes up as it is, what
+ * was deleted included; only another device's row is merged with it.
  */
 
 export const UNSYNCED_BLOBS_KEY = "agile-toolkit:sync:unsynced-blobs";
+export const UNSENT_BLOBS_KEY = "agile-toolkit:sync:unsent-blobs";
 
 /**
  * UI preferences rather than work: still reconciled, but never a reason to
@@ -51,9 +59,9 @@ export function isPreferenceBlob(storeKey: string): boolean {
 const reconciled = new Set<string>();
 const listeners = new Set<(storeKey: string) => void>();
 
-function read(): string[] {
+function read(list: string): string[] {
   try {
-    const raw = window.localStorage.getItem(UNSYNCED_BLOBS_KEY);
+    const raw = window.localStorage.getItem(list);
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed.filter((k): k is string => typeof k === "string") : [];
@@ -62,24 +70,34 @@ function read(): string[] {
   }
 }
 
-function write(keys: string[]): void {
+function write(list: string, keys: string[]): void {
   try {
-    if (keys.length === 0) window.localStorage.removeItem(UNSYNCED_BLOBS_KEY);
-    else window.localStorage.setItem(UNSYNCED_BLOBS_KEY, JSON.stringify(keys));
+    if (keys.length === 0) window.localStorage.removeItem(list);
+    else window.localStorage.setItem(list, JSON.stringify(keys));
   } catch {
     /* storage blocked: the in-memory dirty flag is all we have */
   }
+}
+
+function add(list: string, storeKey: string): void {
+  const keys = read(list);
+  if (!keys.includes(storeKey)) write(list, [...keys, storeKey]);
+}
+
+function remove(list: string, storeKey: string): void {
+  const keys = read(list);
+  if (keys.includes(storeKey))
+    write(
+      list,
+      keys.filter((k) => k !== storeKey)
+    );
 }
 
 /** A local edit to `storeKey` landed while sync wasn't running. */
 export function recordUnsyncedBlob(storeKey: string): void {
   if (typeof window === "undefined") return;
   reconciled.delete(storeKey);
-  const keys = read();
-  if (!keys.includes(storeKey)) {
-    keys.push(storeKey);
-    write(keys);
-  }
+  add(UNSYNCED_BLOBS_KEY, storeKey);
   listeners.forEach((l) => l(storeKey));
 }
 
@@ -87,17 +105,23 @@ export function recordUnsyncedBlob(storeKey: string): void {
 export function clearUnsyncedBlob(storeKey: string): void {
   if (typeof window === "undefined") return;
   reconciled.delete(storeKey);
-  const keys = read();
-  const i = keys.indexOf(storeKey);
-  if (i === -1) return;
-  keys.splice(i, 1);
-  write(keys);
+  remove(UNSYNCED_BLOBS_KEY, storeKey);
+  remove(UNSENT_BLOBS_KEY, storeKey);
+}
+
+/** A push of `storeKey` didn't get through: its edits are in this browser alone. */
+export function recordUnsentBlob(storeKey: string): void {
+  if (typeof window !== "undefined") add(UNSENT_BLOBS_KEY, storeKey);
+}
+
+export function isUnsentBlob(storeKey: string): boolean {
+  return typeof window !== "undefined" && read(UNSENT_BLOBS_KEY).includes(storeKey);
 }
 
 /** Recorded and not yet merged with the cloud row in this page session. */
 export function needsBlobReconcile(storeKey: string): boolean {
   if (typeof window === "undefined") return false;
-  return !reconciled.has(storeKey) && read().includes(storeKey);
+  return !reconciled.has(storeKey) && read(UNSYNCED_BLOBS_KEY).includes(storeKey);
 }
 
 export function markBlobReconciled(storeKey: string): void {
@@ -107,7 +131,7 @@ export function markBlobReconciled(storeKey: string): void {
 /** Any recorded key that holds work (not just UI preferences). */
 export function hasUnsyncedBlobData(): boolean {
   if (typeof window === "undefined") return false;
-  return read().some((k) => !isPreferenceBlob(k));
+  return read(UNSYNCED_BLOBS_KEY).some((k) => !isPreferenceBlob(k));
 }
 
 /** Called on every record (not only the first per key). */
