@@ -20,8 +20,7 @@ import type {
   WhiteboardSticky,
 } from "@/lib/stores/workspace-types";
 import { privateAuthor } from "@/lib/whiteboard/private-writing";
-import { stripRichHtmlTags } from "@/lib/whiteboard/search";
-import { isRichHtml } from "./object-render-utils";
+import { noteText } from "@/lib/whiteboard/search";
 import { isSprintBoard, isStoryMapBoard, liveContainerOf } from "./live-board-ids";
 
 /** The hand-off source tool a board's sends name (lib/handoffs/sources). */
@@ -91,8 +90,7 @@ export function isSendable(o: WhiteboardObject): o is WhiteboardSticky | Whitebo
 
 /** A sticky's words as plain lines, its editor's markup taken off. */
 function stickyLines(content: string): string[] {
-  const text = isRichHtml(content) ? stripRichHtmlTags(content) : content;
-  return text
+  return noteText(content)
     .split("\n")
     .map((l) => l.trim())
     .filter(Boolean);

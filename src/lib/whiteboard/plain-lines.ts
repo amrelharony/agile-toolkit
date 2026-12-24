@@ -5,6 +5,11 @@
  * Plain text is its own lines. The result is text, never HTML.
  */
 
+/** Whether a note's text is the editor's markup: it starts with a tag. Anything else is plain text. */
+export function isRichHtml(content: string): boolean {
+  return typeof content === "string" && /^\s*<[a-z]/i.test(content);
+}
+
 const ENTITIES: Record<string, string> = {
   amp: "&",
   lt: "<",
@@ -25,7 +30,7 @@ const LINE_TAGS = new Set(["p", "div", "h1", "h2", "h3", "li", "blockquote", "pr
 
 export function plainLines(content: string): string[] {
   if (!content) return [];
-  if (!/^\s*<[a-z]/i.test(content)) return content.split("\n");
+  if (!isRichHtml(content)) return content.split("\n");
   const lines: string[] = [];
   const lists: { ordered: boolean; count: number }[] = [];
   // Whether the last line is still to be written on (a new item's marker is
