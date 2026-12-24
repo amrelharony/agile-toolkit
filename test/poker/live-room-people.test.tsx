@@ -215,6 +215,42 @@ describe("votes and the host's moves crossing on the way", () => {
     expect(ana.cards.Ana).toBe("8");
     expect(pat.cards.Ana).toBe("8");
   });
+
+  it("a card changed while the host was out of the room for a moment is the one revealed", async () => {
+    const { pat, ana, ben } = await threeInARoom();
+    ana.vote("5");
+    ben.vote("3");
+    await pass(100);
+    pat.drop();
+    await pass(500);
+    ana.vote("8");
+    ben.vote(null); // Taken back.
+    await pass(500);
+    pat.comeBack();
+    await pass(4_000);
+    expect(pat.cards).toEqual({ Pat: null, Ana: "8", Ben: null });
+    pat.reveal();
+    await pass(200);
+    for (const who of [ana, ben]) expect(who.cards).toEqual({ Pat: null, Ana: "8", Ben: null });
+  });
+
+  it("a page loaded again mid-round doesn't wipe the card the host has from it", async () => {
+    const { pat, ana } = await threeInARoom();
+    ana.vote("5");
+    await pass(100);
+    // Gone without a word, and back under the same identity before the server noticed.
+    fakeHub.of(ANA.id).up = false;
+    const again = open(ANA);
+    await pass(100);
+    pat.vote("3");
+    await pass(200);
+    expect(again.cards.Ana).toBe("•"); // All this page can know of it.
+    pat.drop();
+    await pass(1_000);
+    pat.comeBack();
+    await pass(4_000);
+    expect(pat.cards).toMatchObject({ Pat: "3", Ana: "5" });
+  });
 });
 
 describe("the host leaves mid-round", () => {

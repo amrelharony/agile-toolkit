@@ -173,7 +173,9 @@ export function mergePokerState(inp: MergeInputs): Session | null {
     typeof envBy === "string" &&
     envBy.length > 0 &&
     presentMemberIds.has(envBy) &&
-    (envBy === trusted || (elected !== null && envBy === elected));
+    // The one next in line counts as host once their copy says so: until then
+    // it is an ordinary vote, from someone who may know less than this client.
+    (envBy === trusted || (elected !== null && envBy === elected && next.hostId === elected));
 
   if (senderTrusted) {
     const scaleSet = new Set(next.scale);

@@ -61,6 +61,7 @@ import {
   clampCurrentStoryIdx,
   preserveHostOnlyFields,
   redactVotesForBroadcast,
+  REDACTED_VOTE,
   electNewHost,
   hostMissesOwnVote,
   withoutUnknownVotes,
@@ -240,6 +241,9 @@ export function usePokerSession(
 
   // The host's last copy lacked this client's card: send its row again.
   const resendOwnRowRef = useRef(false);
+  // This client or its host was out of the room, so the host may have missed
+  // a card played or changed meanwhile.
+  const mayHaveMissedRef = useRef(false);
 
   // Whose room it is: the first host this client knew, or the one a stand-in
   // named. Null for that person's own tab (`isHost` says it).
@@ -296,6 +300,7 @@ export function usePokerSession(
     formerHostsRef.current = new Set();
     wasLiveRef.current = false;
     wasAwayRef.current = false;
+    mayHaveMissedRef.current = false;
     blockedRef.current = new Set();
     seenMembersRef.current = new Set();
     lastActivityRef.current = Date.now();
@@ -390,6 +395,7 @@ export function usePokerSession(
     }
     const back = wasLiveRef.current && wasAwayRef.current;
     wasLiveRef.current = true;
+    if (back) mayHaveMissedRef.current = true;
     if (!back || !effectiveIsHostRef.current) return;
     endHold();
     holdTimerRef.current = setTimeout(() => {
@@ -398,6 +404,15 @@ export function usePokerSession(
       if (s && effectiveIsHostRef.current) sendState(s);
     }, HAND_BACK_WAIT_MS);
   }, [liveRoomCode, room.isLocalOnly, room.isConnected, endHold, sendState]);
+
+  /** This client's own row again, for a host who may not have its last card. */
+  const sendOwnRow = useCallback(() => {
+    mayHaveMissedRef.current = false;
+    const s = sessionRef.current;
+    const own = s?.participants.find((p) => p.id === roomRef.current.userId);
+    // A dot is a card this page doesn't know itself (it was loaded again).
+    if (s && own && own.vote !== REDACTED_VOTE) sendState(s);
+  }, [sendState]);
 
   /** Hand over what this client kept for the host, again until the host's copy holds it. */
   const sendOwed = useCallback(() => {
@@ -806,6 +821,9 @@ export function usePokerSession(
     if (room.members.some((m) => m.id === trusted)) {
       electedHostIdRef.current = null;
       hostAbsentSinceRef.current = null;
+      // The host's copy only shows a dot, so nothing tells this client that
+      // the card behind it is an older one.
+      if (mayHaveMissedRef.current && !effectiveIsHostRef.current) sendOwnRow();
       return;
     }
     const newHost = electNewHost(room.members, trusted);
@@ -813,6 +831,7 @@ export function usePokerSession(
     if (hostAbsentSinceRef.current === null) {
       hostAbsentSinceRef.current = Date.now();
     }
+    mayHaveMissedRef.current = true;
     const remaining = Math.max(
       0,
       HOST_MIGRATION_DELAY_MS - (Date.now() - hostAbsentSinceRef.current)
@@ -842,8 +861,7 @@ export function usePokerSession(
       } else {
         trustedHostIdRef.current = reelected.id;
         // The new host knew this card only as a dot: send it again.
-        const cur = sessionRef.current;
-        if (cur) sendState(cur);
+        sendOwnRow();
       }
     }, remaining);
     return () => clearTimeout(timer);
