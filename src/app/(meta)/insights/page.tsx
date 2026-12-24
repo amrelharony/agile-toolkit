@@ -18,6 +18,7 @@ import { useOwnerState } from "@/lib/auth/use-is-owner";
 import { cn } from "@/lib/utils";
 import { lightbulbArt } from "@/lib/ink/drawings/pages/lightbulb";
 import { todayLocalISO } from "@/lib/utils/formatters";
+import { addDays } from "@/lib/flow/days";
 
 const HEATMAP_DAYS = 35;
 const ACCENT = "var(--chart-1)";
@@ -57,19 +58,16 @@ export default function InsightsPage() {
     const total = events.length;
     const milestones = events.filter((e) => e.isMilestone).length;
 
-    // Daily counts for the last 30 days
-    const dayKeys = generateDayKeys(30);
+    // Counts for every day with an event; the charts and the heatmap each
+    // take their own last days from it.
     const countsByDay = new Map<string, number>();
-    for (const k of dayKeys) countsByDay.set(k, 0);
     for (const e of events) {
       const at = new Date(e.occurredAt);
       if (Number.isNaN(at.getTime())) continue;
       const k = dayKey(at);
-      if (countsByDay.has(k)) {
-        countsByDay.set(k, (countsByDay.get(k) ?? 0) + 1);
-      }
+      countsByDay.set(k, (countsByDay.get(k) ?? 0) + 1);
     }
-    const dailySeries = dayKeys.map((day) => ({
+    const dailySeries = generateDayKeys(30).map((day) => ({
       day: day.slice(5),
       events: countsByDay.get(day) ?? 0,
     }));
@@ -88,16 +86,15 @@ export default function InsightsPage() {
 
     const busiestTool = toolSeries[0]?.name ?? "—";
 
-    // Streak: longest run of consecutive days with at least one event.
+    // Streak: longest run of consecutive days with at least one event, over
+    // everything kept, as the total beside it.
     let bestStreak = 0;
     let curStreak = 0;
-    for (const k of dayKeys) {
-      if ((countsByDay.get(k) ?? 0) > 0) {
-        curStreak += 1;
-        if (curStreak > bestStreak) bestStreak = curStreak;
-      } else {
-        curStreak = 0;
-      }
+    let lastDay: string | undefined;
+    for (const k of Array.from(countsByDay.keys()).sort()) {
+      curStreak = addDays(lastDay, 1) === k ? curStreak + 1 : 1;
+      if (curStreak > bestStreak) bestStreak = curStreak;
+      lastDay = k;
     }
 
     // Heatmap (35 days × 1) — value buckets for cell colour
