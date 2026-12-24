@@ -21,7 +21,6 @@ import { getHandoffRoute } from "@/lib/handoffs/registry";
 import { lastDaysWindow, notThanked, sprintWindow, RECENT_DAYS } from "@/lib/kudos/recognition";
 import { screenShownPayload } from "@/lib/kudos/screen";
 import { RETRO_CURRENT_ID } from "@/lib/retro/board";
-import { todayIso } from "@/lib/sprints/series";
 import { useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { toast } from "@/lib/utils/toast";
 import { undoable } from "@/lib/utils/undoable";
@@ -35,6 +34,7 @@ import { useHistoryStore } from "@/lib/history/history-store";
 import { KUDOS_ACTIONS } from "@/lib/history/event-actions";
 import { emit } from "@/lib/sonification/emit";
 import { OnSearchParams } from "@/components/shared/on-search-params";
+import { useToday } from "@/hooks/use-today";
 import { parseEp } from "@/lib/comics/entry";
 import { cardImage, cardImageName, downloadBlob } from "@/lib/kudos/card-image";
 import { episodeCard } from "@/lib/kudos/print-cards";
@@ -586,7 +586,7 @@ export function KudosClient() {
   // the sprint when one has dates, else the last 30 days, until a choice.
   // Names only, for the owner: nothing here counts or ranks kudos.
   const announce = useAnnounce();
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   const {
     sprints: sprintsNewest,
     selected: selectedSprint,
