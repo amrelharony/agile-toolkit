@@ -154,7 +154,7 @@ describe("the knob on the board", () => {
   const board = () => screen.getByRole("application");
   const knob = () => screen.queryByRole("slider", { name: "Rotate selection" });
   const find = (id: string) =>
-    useWorkspaceStore.getState().whiteboardObjects.find((o) => o.id === id)!;
+    useWorkspaceStore.getState().whiteboardObjects!.find((o) => o.id === id)!;
   function open(objects: WhiteboardObject[], selection: string[]) {
     useWorkspaceStore.setState({ whiteboardObjects: objects });
     render(<WhiteboardCanvas boardId={BOARD} />);

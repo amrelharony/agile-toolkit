@@ -51,7 +51,7 @@ function imported(s: Story, extra: Partial<WhiteboardSticky> = {}): WhiteboardSt
 }
 
 const object = <T extends WhiteboardObject>(id: string): T =>
-  useWorkspaceStore.getState().whiteboardObjects.find((o) => o.id === id) as T;
+  useWorkspaceStore.getState().whiteboardObjects!.find((o) => o.id === id) as T;
 
 /** Long enough for the bus's next-frame delivery. */
 const delivered = () => act(() => new Promise<void>((res) => setTimeout(res, 40)));

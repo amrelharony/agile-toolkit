@@ -32,7 +32,7 @@ const made = (): WhiteboardObject[] => [
 const realClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
 let restoreLayout: () => void;
 
-const objects = () => useWorkspaceStore.getState().whiteboardObjects;
+const objects = () => useWorkspaceStore.getState().whiteboardObjects ?? [];
 /** The kinds of `list`, bottom to top. */
 const stack = (list: readonly WhiteboardObject[]) =>
   [...list].sort((a, b) => a.z - b.z).map((o) => o.type);

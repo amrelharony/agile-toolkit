@@ -131,9 +131,9 @@ describe("a pen line held straight", () => {
 describe("Ctrl+V on the board", () => {
   const board = () => screen.getByRole("application");
   const added = () =>
-    useWorkspaceStore
-      .getState()
-      .whiteboardObjects.filter((o) => !["one", "two", "join"].includes(o.id));
+    (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
+      (o) => !["one", "two", "join"].includes(o.id)
+    );
 
   async function copyAll(objects: WhiteboardObject[]) {
     useWorkspaceStore.setState({ whiteboardObjects: objects });

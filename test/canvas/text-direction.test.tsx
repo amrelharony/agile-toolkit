@@ -231,7 +231,14 @@ describe("a field on the board takes its direction from what's typed", () => {
   it("a connector's label", () => {
     render(
       <svg>
-        <LineLabel id="c" name="Connector" at={{ x: 0, y: 0 }} color="#fff" editing />
+        <LineLabel
+          id="c"
+          name="Connector"
+          at={{ x: 0, y: 0 }}
+          label={undefined}
+          color="#fff"
+          editing
+        />
       </svg>
     );
     expect(screen.getByLabelText("Connector label")).toHaveAttribute("dir", "auto");
