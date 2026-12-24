@@ -109,17 +109,32 @@ export const GUIDES: ToolGuide[] = [
     ],
     tips: [
       "The commander coordinates and decides. They shouldn't also be the one typing fixes.",
-      "Declare early. Lowering the severity later is cheap; a late declaration costs time.",
+      "Declare early, and take the higher severity when you're between two. Changing it on the card later is cheap; a late declaration costs time.",
       "Log the timeline as you go. Rebuilding it afterwards is slow and error-prone.",
     ],
     scales: [
       {
         name: "Severity matrix",
         values: [
-          { value: "SEV-1", meaning: "full team paged, 24/7 response, exec comms" },
-          { value: "SEV-2", meaning: "on-call paged, response within 30 minutes" },
-          { value: "SEV-3", meaning: "business-hours response, comms in #incidents" },
-          { value: "SEV-4", meaning: "goes to the backlog for the next sprint" },
+          {
+            value: "SEV-1",
+            meaning:
+              "most people can't use the product, or data is exposed: full team paged, 24/7 response, exec comms",
+          },
+          {
+            value: "SEV-2",
+            meaning:
+              "a core feature fails for many people: on-call paged, response within 30 minutes",
+          },
+          {
+            value: "SEV-3",
+            meaning:
+              "a few people are affected, or there's a workaround: business-hours response, comms in #incidents",
+          },
+          {
+            value: "SEV-4",
+            meaning: "nobody outside the team has noticed: goes to the backlog for the next sprint",
+          },
         ],
       },
     ],
@@ -191,7 +206,7 @@ export const GUIDES: ToolGuide[] = [
       "Under Add a runbook, enter its Name and Owner, then click Add runbook. It starts Not scored.",
       "In Per-runbook detail, set Freshness (does it match the system today?) and Completeness (does it cover diagnosis, fix and escalation?) from 1 to 5.",
       "Answer Tested recently Yes only if someone has followed it in a drill or a real incident. Clear takes any of the three answers back to Not scored.",
-      "Set Last reviewed to the date of the check. This also sets Freshness from the review's age (up to 30 days = 5, 90 = 4, 180 = 3, a year = 2, older = 1); pick another level if the runbook is fresher or staler than that. Hygiene averages Freshness, Completeness and Tested (5 if yes, 1 if not) once all three are set.",
+      "Set Last reviewed to the date of the check. Freshness then follows the review's age and falls as it gets older (up to 30 days = 5, 90 = 4, 180 = 3, a year = 2, older = 1). Pick another level if the runbook is fresher or staler than that; it then ages from the day you picked it. Hygiene averages Freshness, Completeness and Tested (5 if yes, 1 if not) once all three are set.",
       "Sort the Runbooks table by Hygiene, fix the lowest first, and re-score after each review.",
     ],
     tips: [
@@ -386,6 +401,7 @@ export const GUIDES: ToolGuide[] = [
     steps: [
       "Under Log a vulnerability, enter the CVE (if any), Severity, SLA target (days), Owner and a description, then click Add vuln. The SLA fills in from the severity.",
       "Set Found on to the day it was found: its age and deadline count from then. Tick Known to be exploited (CISA's KEV list names them) and Internet-facing where they apply, and the SLA shortens.",
+      "Learned more, such as that it's now being exploited? Change its severity or the switches in Edit, and the suggested SLA follows. One you typed stays, with the suggestion beside it.",
       "Move each through Open, In Progress and Resolved. Use Accepted only for risks the team has formally chosen to live with.",
       "Watch SLA breaches. The list puts exploited items first, then breaching ones, and shows each item's age against its SLA.",
       "Read the sentence at the top weekly: it compares what came in with what was fixed in the last 4 weeks. Half fixed within counts items still open, so ignoring old ones can't improve it.",

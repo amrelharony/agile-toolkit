@@ -49,12 +49,21 @@ import {
   fixTimeText,
   isOverdue,
   openOverTime,
+  shorterDeadline,
   suggestedSla,
   vulnSummary,
   vulnVerdict,
 } from "@/lib/vulns/burndown";
 import { fmt, plural } from "@/lib/charts/chart-text";
-import { RiskFields, VulnEditor, foundError, vulnLabel } from "./vuln-fields";
+import {
+  RiskFields,
+  SeveritySelect,
+  SlaSuggestion,
+  UseSlaButton,
+  VulnEditor,
+  foundError,
+  vulnLabel,
+} from "./vuln-fields";
 
 // Recharts loads with the chart, not the page; ChartCard's fixed-height box
 // reserves the space while it does.
@@ -88,13 +97,6 @@ function useVulnBurndown(): [VulnState, (u: VulnState | ((p: VulnState) => VulnS
   };
   return [state, setState];
 }
-
-const SEVERITY_OPTIONS: { value: Severity; label: string }[] = [
-  { value: "critical", label: "Critical" },
-  { value: "high", label: "High" },
-  { value: "medium", label: "Medium" },
-  { value: "low", label: "Low" },
-];
 
 const SEVERITY_COLOR: Record<Severity, string> = SEVERITY_SCALE;
 
@@ -191,7 +193,7 @@ export function VulnBurndownClient() {
     document.getElementById(`vuln-edit-${id}`)?.focus();
   };
 
-  /** Edit from the row's form: the dates, the deadline, the owner and the risk. */
+  /** Edit from the row's form: the risk, the dates, the deadline and the owner. */
   const saveEdit = (before: Vuln, patch: Partial<Vuln>) => {
     undoable({
       label: `Updated “${vulnLabel(before)}”`,
@@ -436,18 +438,7 @@ export function VulnBurndownClient() {
               <Label htmlFor="vuln-severity" className="text-xs text-sub">
                 Severity
               </Label>
-              <Select value={severity} onValueChange={(v) => setSeverity(v as Severity)}>
-                <SelectTrigger id="vuln-severity" className="bg-bg border-border capitalize">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {SEVERITY_OPTIONS.map((o) => (
-                    <SelectItem key={o.value} value={o.value}>
-                      {o.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <SeveritySelect id="vuln-severity" value={severity} onChange={setSeverity} />
             </div>
             <div className="space-y-1">
               <Label htmlFor="vuln-sla" className="text-xs text-sub">
@@ -464,6 +455,7 @@ export function VulnBurndownClient() {
                     <>
                       <Input
                         id="vuln-sla"
+                        aria-describedby="vuln-sla-hint"
                         type="text"
                         inputMode="numeric"
                         value={slaDraft}
@@ -496,6 +488,7 @@ export function VulnBurndownClient() {
               ) : (
                 <Input
                   id="vuln-sla"
+                  aria-describedby="vuln-sla-hint"
                   type="text"
                   inputMode="numeric"
                   value={slaDraft}
@@ -515,6 +508,19 @@ export function VulnBurndownClient() {
                   }}
                   placeholder="e.g. 30"
                   className="bg-bg border-border font-data"
+                />
+              )}
+              <p id="vuln-sla-hint" className="text-xs text-sub">
+                <SlaSuggestion days={suggested} foundOn={foundOn || today} today={today} />
+              </p>
+              {Number(slaDraft) !== suggested && (
+                <UseSlaButton
+                  days={suggested}
+                  onUse={() => {
+                    slaOverriddenRef.current.delete(severity);
+                    setSlaDraft(String(suggested));
+                    document.getElementById("vuln-sla")?.focus();
+                  }}
                 />
               )}
             </div>
@@ -590,6 +596,7 @@ export function VulnBurndownClient() {
           .map((v) => {
             const age = ageDays(v, today);
             const breaching = isOverdue(v, today);
+            const suggested = shorterDeadline(v);
             return (
               <Card key={v.id} className="bg-surface border-border">
                 <CardContent className="p-3 space-y-2">
@@ -622,6 +629,11 @@ export function VulnBurndownClient() {
                       {age}d / {v.slaTargetDays}d
                       {breaching && <span className="sr-only"> (past SLA)</span>}
                     </span>
+                    {suggested !== null && (
+                      <span className="text-xs text-danger">
+                        Suggested: {plural(suggested, "day")}
+                      </span>
+                    )}
                     {v.owner && <span className="text-xs text-sub">@{v.owner}</span>}
                     <div className="ml-auto flex items-center gap-2">
                       <Select value={v.status} onValueChange={(s) => setStatus(v.id, s as Status)}>

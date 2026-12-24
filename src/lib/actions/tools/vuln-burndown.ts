@@ -74,6 +74,7 @@ function summarize(doc: VulnBurndown | null) {
     openCount: s.active,
     overdueCount: s.overdue,
     exploitedCount: s.exploited,
+    longDeadlineCount: s.longDeadlines,
     medianDaysToFix: s.fixTime.medianDays,
     deadlines: s.deadlines,
     last28Days: s.recent,
@@ -88,7 +89,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise the vulnerability burndown. Returns {exists, total, bySeverity: {critical, high, medium, low}, byStatus: {open, in_progress, resolved, accepted}, openCount (not resolved/accepted), overdueCount (active + past SLA), exploitedCount (active + known to be exploited: fix these first), medianDaysToFix (half are fixed within this many days, counting the ones still open; null below 5, or while over half are open), deadlines {due (their deadline has passed), kept (fixed in time)}, last28Days {found, fixed}, vulns}. Accepted risks are left out of the last three.",
+    "Summarise the vulnerability burndown. Returns {exists, total, bySeverity: {critical, high, medium, low}, byStatus: {open, in_progress, resolved, accepted}, openCount (not resolved/accepted), overdueCount (active + past SLA), exploitedCount (active + known to be exploited: fix these first), longDeadlineCount (of those, how many have more days than the risk suggests, 14 or 3 when internet-facing, so they can be late without counting as overdue), medianDaysToFix (half are fixed within this many days, counting the ones still open; null below 5, or while over half are open), deadlines {due (their deadline has passed), kept (fixed in time)}, last28Days {found, fixed}, vulns}. Accepted risks are left out of the last three.",
   paramsSchema: z.object({}),
   handler: async () => summarize(browserDoc()),
   mcpHandler: async (_params, ctx) => {

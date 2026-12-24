@@ -1,9 +1,10 @@
 "use client";
 
 /**
- * Card for one active/mitigated incident: elapsed-time clock, commander/scribe
- * assignment (synced on blur, focus-guarded), copyable Slack + email comms
- * templates, the timeline log, and mitigate/resolve/delete controls.
+ * Card for one active/mitigated incident: elapsed-time clock, its severity,
+ * commander/scribe assignment (synced on blur, focus-guarded), copyable Slack
+ * + email comms templates, the timeline log, and mitigate/resolve/delete
+ * controls.
  */
 
 import { useEffect, useRef, useState } from "react";
@@ -15,14 +16,16 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Plus, Trash2, Siren, Clock, CheckCircle2 } from "lucide-react";
 import { CopyButton } from "@/components/ui/copy-button";
-import type { Incident, IncidentStatus } from "../types";
+import type { Incident, IncidentStatus, Severity } from "../types";
 import { SEVERITY_BADGE_CLASS, SEVERITY_LABEL, STATUS_BADGE_CLASS } from "../constants";
 import { formatDuration, nextUpdateLine, toLocalInput } from "../helpers";
 import { recoveredAt, startError } from "@/lib/incidents/recovery";
+import { SeveritySelect } from "./severity-select";
 
 export function ActiveIncidentCard({
   incident,
   now,
+  onSetSeverity,
   onMarkStatus,
   onAssignRole,
   onSetStart,
@@ -31,6 +34,7 @@ export function ActiveIncidentCard({
 }: {
   incident: Incident;
   now: number;
+  onSetSeverity: (id: string, severity: Severity) => void;
   onMarkStatus: (id: string, status: IncidentStatus) => void;
   onAssignRole: (id: string, role: "commander" | "scribe", value: string) => void;
   onSetStart: (id: string, openedAt: string) => void;
@@ -139,7 +143,17 @@ export function ActiveIncidentCard({
           <p className="text-xs text-sub whitespace-pre-wrap break-words">{incident.description}</p>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div>
+            <Label htmlFor={`ic-${incident.id}-severity`} className="text-xs text-sub">
+              Severity
+            </Label>
+            <SeveritySelect
+              id={`ic-${incident.id}-severity`}
+              value={incident.severity}
+              onChange={(severity) => onSetSeverity(incident.id, severity)}
+            />
+          </div>
           <div>
             <Label htmlFor={`ic-${incident.id}-commander`} className="text-xs text-sub">
               Commander

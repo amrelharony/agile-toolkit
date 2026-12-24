@@ -19,13 +19,6 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   Plus,
   Trash2,
   Siren,
@@ -46,11 +39,12 @@ import {
   minutesText,
   recoveryMinutes,
   recoverySummary,
-  recoveryText,
   startError,
   statusPatch,
+  urgentText,
   weeklyStarts,
 } from "@/lib/incidents/recovery";
+import { withSeverity } from "@/lib/incidents/severity";
 import type { Incident, IncidentStatus, Severity, TimelineEntry } from "./types";
 import {
   SEVERITY_BADGE_CLASS,
@@ -61,6 +55,7 @@ import {
 import { mttrHours, nowIso, statusEntryText, toLocalInput } from "./helpers";
 import { useIncidentCommander } from "./use-incident-commander";
 import { ActiveIncidentCard } from "./components/active-incident-card";
+import { SeveritySelect } from "./components/severity-select";
 
 // Recharts loads with the survival chart, not the page.
 const RecoveryChart = dynamic(() => import("./charts").then((m) => m.RecoveryChart), {
@@ -135,44 +130,69 @@ export function IncidentCommanderClient() {
     setDraft(emptyDraft());
   };
 
-  /** The incident as it was, unless it has been removed since. */
-  const putBack = (before: Incident) =>
-    setState((s) => ({ incidents: s.incidents.map((i) => (i.id === before.id ? before : i)) }));
+  const change = (id: string, edit: (i: Incident) => Incident) =>
+    setState((s) => ({ incidents: s.incidents.map((i) => (i.id === id ? edit(i) : i)) }));
 
+  // Each change below takes back only its own fields and line on Undo: the
+  // incident goes on meanwhile, and what others set or wrote since stays. Two
+  // changes of one kind in a row share a toast, whose Undo takes both back.
   const markStatus = (id: string, status: IncidentStatus) => {
     const prev = state.incidents.find((i) => i.id === id);
     if (!prev || prev.status === status) return;
     // Stamps when it was mitigated and resolved. A slip would stop the clock
     // at the wrong time, so it can be undone.
     const at = nowIso();
+    // A change goes on the timeline, under the commander who declares it.
+    const entry: TimelineEntry = {
+      id: crypto.randomUUID(),
+      ts: at,
+      author: prev.commander ?? "anonymous",
+      text: statusEntryText(status),
+    };
     undoable({
       label: `“${shortTitle(prev)}” is now ${status}`,
       kind: "success",
+      id: `incident-status:${id}`,
       apply: () =>
-        setState((s) => ({
-          incidents: s.incidents.map((i) => {
-            if (i.id !== id) return i;
-            const patch: Partial<Incident> = statusPatch(i, status, at);
-            // A change goes on the timeline, under the commander who declares it.
-            if (i.status !== status) {
-              const entry: TimelineEntry = {
-                id: crypto.randomUUID(),
-                ts: at,
-                author: i.commander ?? "anonymous",
-                text: statusEntryText(status),
-              };
-              patch.timeline = [...i.timeline, entry];
-            }
-            return { ...i, ...patch };
-          }),
+        change(id, (i) =>
+          i.status === status
+            ? i
+            : { ...i, ...statusPatch(i, status, at), timeline: [...i.timeline, entry] }
+        ),
+      revert: () =>
+        change(id, (i) => ({
+          ...i,
+          status: prev.status,
+          mitigatedAt: prev.mitigatedAt,
+          resolvedAt: prev.resolvedAt,
+          timeline: i.timeline.filter((e) => e.id !== entry.id),
         })),
-      revert: () => putBack(prev),
     });
     if (status === "resolved") {
       log(INCIDENT_ACTIONS.INCIDENT_RESOLVED, { incidentId: id });
     } else {
       log(INCIDENT_ACTIONS.INCIDENT_UPDATED, { incidentId: id, status });
     }
+  };
+
+  /** The first level is a guess, so it moves as the team learns more. */
+  const setSeverity = (id: string, severity: Severity) => {
+    const prev = state.incidents.find((i) => i.id === id);
+    if (!prev || prev.severity === severity) return;
+    const note = { id: crypto.randomUUID(), ts: nowIso(), author: prev.commander ?? "anonymous" };
+    undoable({
+      label: `“${shortTitle(prev)}” is now ${SEVERITY_LABEL[severity]}`,
+      kind: "success",
+      id: `incident-severity:${id}`,
+      apply: () => change(id, (i) => withSeverity(i, severity, note) ?? i),
+      revert: () =>
+        change(id, (i) => ({
+          ...i,
+          severity: prev.severity,
+          timeline: i.timeline.filter((e) => e.id !== note.id),
+        })),
+    });
+    log(INCIDENT_ACTIONS.INCIDENT_UPDATED, { incidentId: id, severity });
   };
 
   /** Trouble often starts before anyone declares it, so the start can be moved. */
@@ -182,11 +202,9 @@ export function IncidentCommanderClient() {
     undoable({
       label: `Moved the start of “${shortTitle(prev)}”`,
       kind: "success",
-      apply: () =>
-        setState((s) => ({
-          incidents: s.incidents.map((i) => (i.id === id ? { ...i, openedAt } : i)),
-        })),
-      revert: () => putBack(prev),
+      id: `incident-start:${id}`,
+      apply: () => change(id, (i) => ({ ...i, openedAt })),
+      revert: () => change(id, (i) => ({ ...i, openedAt: prev.openedAt })),
     });
     log(INCIDENT_ACTIONS.INCIDENT_UPDATED, { incidentId: id, fields: ["openedAt"] });
   };
@@ -310,7 +328,7 @@ export function IncidentCommanderClient() {
           timelineCount: i.timeline.length,
         })),
         openCount: active.length,
-        recovery: recoveryText(recovery.all),
+        recovery: urgentText(recovery.urgent),
         bySeverity,
       }),
     }),
@@ -375,8 +393,8 @@ export function IncidentCommanderClient() {
           variant="compact"
           icon={Clock}
           label="Half recover within"
-          value={recovery.all.median === null ? "—" : minutesText(recovery.all.median)}
-          hint={recoveryText(recovery.all)}
+          value={recovery.urgent.median === null ? "—" : minutesText(recovery.urgent.median)}
+          hint={urgentText(recovery.urgent)}
         />
         <StatCard
           variant="compact"
@@ -499,21 +517,11 @@ export function IncidentCommanderClient() {
                   <Label htmlFor="ic-sev" className="text-xs text-sub">
                     Severity
                   </Label>
-                  <Select
+                  <SeveritySelect
+                    id="ic-sev"
                     value={draft.severity}
-                    onValueChange={(v) => setDraft((d) => ({ ...d, severity: v as Severity }))}
-                  >
-                    <SelectTrigger id="ic-sev" className="bg-surface border-border">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {(Object.keys(SEVERITY_LABEL) as Severity[]).map((s) => (
-                        <SelectItem key={s} value={s}>
-                          {SEVERITY_LABEL[s]}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                    onChange={(severity) => setDraft((d) => ({ ...d, severity }))}
+                  />
                 </div>
                 <div>
                   <Label htmlFor="ic-cmd" className="text-xs text-sub">
@@ -594,10 +602,18 @@ export function IncidentCommanderClient() {
                 >
                   {SEVERITY_LABEL[m.sev]}
                 </Badge>
-                <span className="text-sub">{m.rule}</span>
+                <span className="text-sub">
+                  <span className="block text-text">
+                    {m.effect[0].toUpperCase() + m.effect.slice(1)}
+                  </span>
+                  {m.rule}
+                </span>
               </li>
             ))}
           </ul>
+          <p className="mt-3 text-xs text-sub">
+            Between two? Take the higher one. You can change it on the incident as you learn more.
+          </p>
         </SectionCard>
       </div>
 
@@ -613,6 +629,7 @@ export function IncidentCommanderClient() {
               key={incident.id}
               incident={incident}
               now={now}
+              onSetSeverity={setSeverity}
               onMarkStatus={markStatus}
               onSetStart={setStart}
               onAssignRole={assignRole}
@@ -647,12 +664,21 @@ export function IncidentCommanderClient() {
                         <span className="line-clamp-1">{i.title}</span>
                       </td>
                       <td className="py-2 pr-3">
-                        <Badge
-                          variant="outline"
-                          className={`${SEVERITY_BADGE_CLASS[i.severity]} font-data`}
-                        >
-                          {SEVERITY_LABEL[i.severity]}
-                        </Badge>
+                        {i.status === "resolved" ? (
+                          <SeveritySelect
+                            label={`Severity of ${i.title}`}
+                            value={i.severity}
+                            onChange={(severity) => setSeverity(i.id, severity)}
+                            className="h-7 w-24 px-2 font-data text-xs"
+                          />
+                        ) : (
+                          <Badge
+                            variant="outline"
+                            className={`${SEVERITY_BADGE_CLASS[i.severity]} font-data`}
+                          >
+                            {SEVERITY_LABEL[i.severity]}
+                          </Badge>
+                        )}
                       </td>
                       <td className="py-2 pr-3">
                         <Badge variant="outline" className={STATUS_BADGE_CLASS[i.status]}>

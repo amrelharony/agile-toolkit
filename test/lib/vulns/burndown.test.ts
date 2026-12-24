@@ -127,6 +127,28 @@ describe("order and flow", () => {
     );
     expect(vulnVerdict(vulnSummary([], TODAY))).toBe("Nothing is waiting for a fix.");
   });
+
+  it("says when an exploited one has longer than its risk suggests, so 0 overdue isn't good news", () => {
+    const hit = (slaTargetDays: number, patch: Partial<Vulnerability> = {}) =>
+      vuln(5, null, { exploited: true, slaTargetDays, ...patch });
+    const says = (...list: Vulnerability[]) =>
+      /overdue\.(.*?) ?In the last/.exec(vulnVerdict(vulnSummary(list, TODAY)))![1].trim();
+    expect(says(hit(30))).toBe(
+      "Its deadline is longer than the risk suggests: use Edit to shorten it."
+    );
+    expect(says(hit(30), hit(30))).toBe(
+      "Their deadlines are longer than the risk suggests: use Edit to shorten them."
+    );
+    expect(says(hit(30), hit(14), hit(10))).toBe(
+      "The deadline of 1 of those 3 is longer than the risk suggests: use Edit to shorten it."
+    );
+    expect(says(hit(30), hit(14, { exposed: true }), hit(10))).toBe(
+      "The deadlines of 2 of those 3 are longer than the risk suggests: use Edit to shorten them."
+    );
+    // Kept to it, not exploited, or nobody's to fix: nothing to say.
+    expect(says(hit(14), vuln(5, null, { slaTargetDays: 90 }))).toBe("");
+    expect(says(vuln(5, null), hit(30, { status: "accepted" }))).toBe("");
+  });
 });
 
 describe("open over time", () => {
