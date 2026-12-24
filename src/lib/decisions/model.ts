@@ -41,6 +41,8 @@ import { isIsoDate, isoDayNumber } from "@/lib/sprints/calendar";
 import { nameKey } from "@/lib/team/names";
 import { isExampleId } from "@/lib/utils/example-id";
 import { todayLocalISO } from "@/lib/utils/formatters";
+import { putBack } from "@/lib/utils/put-back";
+import { putBackList } from "@/lib/utils/put-back-list";
 import { SINGLE_ROLES, TEMPLATES } from "./templates";
 
 export { DECISION_ROLES, DECISION_STATUSES, DECISION_TEMPLATES };
@@ -570,6 +572,35 @@ export function supersede(old: Decision, byId: string): Decision | null {
 export function reopen(d: Decision, today: string): Decision {
   if (d.status === "proposed") return d;
   return { ...without(d, "implementedAt", "supersededBy"), status: "proposed", reopenedAt: today };
+}
+
+/** What a lifecycle move sets: one of these changed later means another move was made since. */
+const MOVE_KEYS = ["status", "reopenedAt", "implementedAt", "supersededBy"] as const;
+
+/**
+ * `now` with the change from `before` to `after` taken back, for its Undo:
+ * what was typed into the record since stays, and so do options added
+ * since. Null when nothing is left to take back: the field was edited
+ * again, or another move was made on a moved record (one decided and then
+ * reopened would end half in each).
+ */
+export function withChangeUndone(
+  now: Decision,
+  before: Decision,
+  after: Decision
+): Decision | null {
+  const moved = (d: Decision) => MOVE_KEYS.some((k) => d[k] !== after[k]);
+  if (moved(before) && moved(now)) return null;
+  const back = putBack(now, before, after);
+  const next = { ...back };
+  if (now.options && back.options === now.options) {
+    next.options = putBackList(now.options, optionsOf(before), optionsOf(after), (o) => o.id);
+  }
+  // Never a choice pointing at an option that isn't there.
+  if (next.chosenOptionId && !optionsOf(next).some((o) => o.id === next.chosenOptionId)) {
+    delete next.chosenOptionId;
+  }
+  return JSON.stringify(next) === JSON.stringify(now) ? null : next;
 }
 
 /** The DACI and RAPID tools' old status vocabulary (RAPID's is the same without "revisit"). */
