@@ -93,7 +93,7 @@ INPUT IMAGES
 - Image 1, {LOOK}: the character. Copy him exactly: face, haircut, body, clothes, outline, colours. Do not redesign the character.
 - Image 2, {SHEET}: eight approved frames in the exact layout to return. Match its scale, spacing, outline and shading. Don't copy its poses.
 - Image 3, {HEADS}: his head from other angles, and his hands.
-- Image 4, {FACES}: numbered faces of the real man. Acting reference only: where a slot names a face number, copy its eyebrows, eyes, mouth and head tilt onto the drawn Amr. Never copy its photo skin, grey clothes, crop, number or head size.
+- Image 4, {FACES}: numbered faces of the real man. Acting reference only: where a slot names a face number, take the feeling and the eyebrows, eyes and mouth from it. The slot's own words come first: where they give a head tilt, a gaze, a mouth or a hand, follow them, not the photo. Never copy its photo skin, grey clothes, crop, number or head size.
 
 CHARACTER (identical in all eight frames)
 - An Egyptian man with warm tan skin, clean-shaven, thick dark eyebrows, brown eyes, visible ears. Short, close-cropped, near-black hair that follows his skull, with short tapered sides.
@@ -124,15 +124,15 @@ HANDS
 
 NEVER
 - No text, letters, numbers, labels, slot numbers, grid lines or borders. No props, furniture or other people. No effects: no motion lines, hearts, stars, sweat drops, tears, sparkles or thought bubbles.
-- The soles of his shoes never face the viewer."""
+- The soles of his shoes never face the viewer: a foot up on its heel is turned outward, so we see the shoe from its side."""
 
 
 CHECKLIST = [
-    "The file is 1536 × 1024 with a real alpha channel: the corners are fully transparent, and no grey checkerboard is painted in.",
+    "The file is 1536 × 1024 with a real alpha channel: the corners are fully transparent, and no grey checkerboard is painted in. (Unless step 6 made it flat magenta: then every bit outside the figures is the same #FF00FF.)",
     "Eight whole figures, one per slot, and nothing touches a slot's edge.",
     "The same head size in all eight slots, and the bottom row as big as the top row.",
     "It is him in every slot: the face, the short dark hair, the lime shirt, the lanyard and badge.",
-    "Black band on his right wrist (viewer's left), silver watch on his left (viewer's right).",
+    "Black band on his right wrist (viewer's left), silver watch on his left (viewer's right). Where his arms cross, each stays on its own wrist.",
     "Five fingers on every open hand, two arms, two feet.",
     "All eight poses are different, and each matches its line: which hand, which side, eyes open or shut.",
     "No text, numbers, shadow, props or effects.",
@@ -153,7 +153,7 @@ def sheet_block(s: dict) -> str:
 
 def kickoff(b: dict) -> str:
     n = len(b["sheets"])
-    return (f"Read AMR-REACTIONS-CHATGPT.md in the attached zip and draw batch {b['id']}: sheets {b['sheets'][0]} to "
+    return (f"Read the attached AMR-REACTIONS-CHATGPT.md (it may be inside the zip) and draw batch {b['id']}: sheets {b['sheets'][0]} to "
             f"{b['sheets'][-1]}, one image per sheet, using the four reference images. Start with {b['sheets'][0]} and "
             f"show it to me before the rest. When all {n} are done, give me the {n} PNGs in one zip.")
 
@@ -175,7 +175,7 @@ def brief(doc: dict) -> str:
         out += [f"   **{b['id']}. {b['title']}** ({', '.join(b['sheets'])})", "", "   ```text", f"   {kickoff(b)}", "   ```", ""]
     out += [
         "4. Look at the first sheet before the others. To mend one frame, say: `Edit this image. Redraw ONLY slot 6: <what's wrong>. Keep the other seven slots exactly as they are.` If more than two are wrong, ask for the whole sheet again.",
-        "5. Send the zip or the PNGs back in the project thread. A few sheets at a time is fine, in any order.", "",
+        "5. Send the zip or the PNGs back in the project thread. A few sheets at a time is fine, in any order. If you download them one by one, put the sheet's code in each name, such as `R07.png`.", "",
         "## For ChatGPT: how to answer", "",
         "This file is a brief for sprite sheets. The person names a batch or a sheet. For each sheet, in order:", "",
         "1. Make exactly one image with your image tool: 1536 × 1024, landscape, transparent background, PNG, highest quality.",

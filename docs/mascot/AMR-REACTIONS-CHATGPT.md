@@ -13,29 +13,29 @@
    **A. Seen most: everyday answers** (R01, R02, R03, R04, R05)
 
    ```text
-   Read AMR-REACTIONS-CHATGPT.md in the attached zip and draw batch A: sheets R01 to R05, one image per sheet, using the four reference images. Start with R01 and show it to me before the rest. When all 5 are done, give me the 5 PNGs in one zip.
+   Read the attached AMR-REACTIONS-CHATGPT.md (it may be inside the zip) and draw batch A: sheets R01 to R05, one image per sheet, using the four reference images. Start with R01 and show it to me before the rest. When all 5 are done, give me the 5 PNGs in one zip.
    ```
 
    **B. Touch, typing and waiting** (R06, R07, R08, R09, R10)
 
    ```text
-   Read AMR-REACTIONS-CHATGPT.md in the attached zip and draw batch B: sheets R06 to R10, one image per sheet, using the four reference images. Start with R06 and show it to me before the rest. When all 5 are done, give me the 5 PNGs in one zip.
+   Read the attached AMR-REACTIONS-CHATGPT.md (it may be inside the zip) and draw batch B: sheets R06 to R10, one image per sheet, using the four reference images. Start with R06 and show it to me before the rest. When all 5 are done, give me the 5 PNGs in one zip.
    ```
 
    **C. Feelings** (R11, R12, R13, R14, R15)
 
    ```text
-   Read AMR-REACTIONS-CHATGPT.md in the attached zip and draw batch C: sheets R11 to R15, one image per sheet, using the four reference images. Start with R11 and show it to me before the rest. When all 5 are done, give me the 5 PNGs in one zip.
+   Read the attached AMR-REACTIONS-CHATGPT.md (it may be inside the zip) and draw batch C: sheets R11 to R15, one image per sheet, using the four reference images. Start with R11 and show it to me before the rest. When all 5 are done, give me the 5 PNGs in one zip.
    ```
 
    **D. Rest, pointing and thanks** (R16, R17, R18, R19, R20)
 
    ```text
-   Read AMR-REACTIONS-CHATGPT.md in the attached zip and draw batch D: sheets R16 to R20, one image per sheet, using the four reference images. Start with R16 and show it to me before the rest. When all 5 are done, give me the 5 PNGs in one zip.
+   Read the attached AMR-REACTIONS-CHATGPT.md (it may be inside the zip) and draw batch D: sheets R16 to R20, one image per sheet, using the four reference images. Start with R16 and show it to me before the rest. When all 5 are done, give me the 5 PNGs in one zip.
    ```
 
 4. Look at the first sheet before the others. To mend one frame, say: `Edit this image. Redraw ONLY slot 6: <what's wrong>. Keep the other seven slots exactly as they are.` If more than two are wrong, ask for the whole sheet again.
-5. Send the zip or the PNGs back in the project thread. A few sheets at a time is fine, in any order.
+5. Send the zip or the PNGs back in the project thread. A few sheets at a time is fine, in any order. If you download them one by one, put the sheet's code in each name, such as `R07.png`.
 
 ## For ChatGPT: how to answer
 
@@ -53,11 +53,11 @@ After the first sheet of a batch, stop and show it. When the person says it's go
 
 ## Checklist
 
-- The file is 1536 × 1024 with a real alpha channel: the corners are fully transparent, and no grey checkerboard is painted in.
+- The file is 1536 × 1024 with a real alpha channel: the corners are fully transparent, and no grey checkerboard is painted in. (Unless step 6 made it flat magenta: then every bit outside the figures is the same #FF00FF.)
 - Eight whole figures, one per slot, and nothing touches a slot's edge.
 - The same head size in all eight slots, and the bottom row as big as the top row.
 - It is him in every slot: the face, the short dark hair, the lime shirt, the lanyard and badge.
-- Black band on his right wrist (viewer's left), silver watch on his left (viewer's right).
+- Black band on his right wrist (viewer's left), silver watch on his left (viewer's right). Where his arms cross, each stays on its own wrist.
 - Five fingers on every open hand, two arms, two feet.
 - All eight poses are different, and each matches its line: which hand, which side, eyes open or shut.
 - No text, numbers, shadow, props or effects.
@@ -71,7 +71,7 @@ INPUT IMAGES
 - Image 1, amr-1-look.png: the character. Copy him exactly: face, haircut, body, clothes, outline, colours. Do not redesign the character.
 - Image 2, amr-2-sheet.png: eight approved frames in the exact layout to return. Match its scale, spacing, outline and shading. Don't copy its poses.
 - Image 3, amr-3-heads.png: his head from other angles, and his hands.
-- Image 4, his-face.png: numbered faces of the real man. Acting reference only: where a slot names a face number, copy its eyebrows, eyes, mouth and head tilt onto the drawn Amr. Never copy its photo skin, grey clothes, crop, number or head size.
+- Image 4, his-face.png: numbered faces of the real man. Acting reference only: where a slot names a face number, take the feeling and the eyebrows, eyes and mouth from it. The slot's own words come first: where they give a head tilt, a gaze, a mouth or a hand, follow them, not the photo. Never copy its photo skin, grey clothes, crop, number or head size.
 
 CHARACTER (identical in all eight frames)
 - An Egyptian man with warm tan skin, clean-shaven, thick dark eyebrows, brown eyes, visible ears. Short, close-cropped, near-black hair that follows his skull, with short tapered sides.
@@ -102,7 +102,7 @@ HANDS
 
 NEVER
 - No text, letters, numbers, labels, slot numbers, grid lines or borders. No props, furniture or other people. No effects: no motion lines, hearts, stars, sweat drops, tears, sparkles or thought bubbles.
-- The soles of his shoes never face the viewer.
+- The soles of his shoes never face the viewer: a foot up on its heel is turned outward, so we see the shoe from its side.
 ```
 
 ## Batch A: Seen most: everyday answers
@@ -157,11 +157,11 @@ THIS SHEET: Thinking it over, then the idea.
 Top row, slots 1 to 4: how he thinks.
 1. Starting to think: his right hand on its way up from the pocket at chest height, eyes already looking up to the viewer's right, closed lips.
 2. Chin in hand: his left arm across his waist holding up the right elbow, thumb and finger of the right hand on his chin, eyes up to the viewer's right, eyebrows up. Face: number 17 in image 4.
-3. The same pose, the index finger lifted off his chin in mid-tap, eyes up to the viewer's left, head tipped a little that way. Face: number 17 in image 4.
-4. The same arms, weight shifted onto the other leg with the hip out, head tipped the other way, lips pushed out, one eye a little narrowed. Face: number 19 in image 4.
+3. Exactly the same pose, head and gaze as slot 2, with only the index finger lifted off his chin in mid-tap. Face: number 17 in image 4.
+4. The same arms, weight shifted onto the other leg with the hip out, head tipped toward the viewer's left, lips pushed out, one eye a little narrowed. Face: number 19 in image 4.
 
 Bottom row, slots 5 to 8: still at it, asks for a moment, then gets it.
-5. Scratching the side of his head with one finger, looking up, one eyebrow raised, mouth pulled to one side, the other hand on his hip. Face: number 16 in image 4.
+5. His right hand (black band) scratching the side of his head on the viewer's left with one finger, looking up, one eyebrow raised, mouth pulled to one side, his left hand on his hip. Face: number 16 in image 4.
 6. “One moment, please”, the warm Egyptian gesture: his right hand at chest height, a little out to the viewer's left, all five fingertips gathered to a point and pointing up, palm toward himself. Head tilted, eyebrows raised, soft eyes, friendly smile. Never stern.
 7. The idea: sprung up on his toes, his right index finger up beside his cheek, tilted outward and no higher than his hair, the other hand open at his side, eyes wide, mouth open in a delighted smile. Face: number 18 in image 4.
 8. Here it is: both open palms held out at waist height, palms up, leaning in a little, warm toothy smile. Face: number 1 in image 4.
@@ -197,8 +197,8 @@ THIS SHEET: Poked, and startled.
 Top row, slots 1 to 4: poked in the tummy, and he finds it funny.
 1. The poke lands: body folding sideways at the waist toward the viewer's right, elbows clamped in, both hands over his tummy, eyes wide, mouth a small round “o”. Both feet flat.
 2. Hopping back from it: one foot off the floor, knee bent, both open hands up beside his shoulders, laughing.
-3. The giggle, up: shoulders by his ears, right hand flat over his mouth, eyes squeezed shut, knees together.
-4. The giggle, down: shoulders dropped, both hands on his tummy, head tilted back a little, laughing with his eyes shut. Face: number 2 in image 4.
+3. The giggle, up: shoulders by his ears, right hand flat over his mouth, left hand on his tummy, eyes squeezed shut, knees together.
+4. The giggle, down: the same hands, the right one still over his mouth and the left one on his tummy, but the shoulders dropped, the knees apart and his head tilted back a little, eyes shut.
 
 Bottom row, slots 5 to 8: startled, then laughing at himself.
 5. The jolt: up on his toes, both arms flung out low to the sides with fingers spread, the badge flying up, eyes wide, mouth open. Face: number 12 in image 4.
@@ -220,13 +220,13 @@ Top row, slots 1 to 4: a real wave.
 1. The hand on its way up: his right hand swinging out of the pocket at waist height to the viewer's left, body leaning a little to the viewer's right, eyebrows up, smile starting.
 2. The wave, out: his right hand up beside his head, elbow away from his body, palm toward us, hand tilted away from his head, all five fingers open, toothy smile.
 3. The wave, in: the same arm, hand tilted in toward his head, his head tilting to meet it, weight on the other foot, toothy smile. Face: number 1 in image 4.
-4. The last little “bye”: the same hand lower, beside his shoulder, fingers folding down over the palm, warm eyes, closed smile.
+4. The last little “bye”: the hand still up beside his head, exactly where it is in slot 2, now with its fingers folded down over the palm, warm eyes, closed smile.
 
 Bottom row, slots 5 to 8: open arms for someone he hasn't seen in days.
 5. He sees who it is: both hands opening at waist height, palms up, eyebrows high, mouth open in delight. Face: number 11 in image 4.
-6. Open arms: both arms spread wide at chest height, palms up and toward us, leaning in a little, the biggest warm smile. Face: number 1 in image 4.
+6. Open arms: both arms spread wide at chest height, palms up, leaning in a little, the biggest warm smile. Face: number 1 in image 4.
 7. Both hands laid on his heart, one over the other, head tilted, eyes closed, smiling. Face: number 5 in image 4.
-8. Come in: his left arm (silver watch) sweeping out to the viewer's right at waist height, palm up, showing the way, the right hand on his heart, a small bow, eyes on us. Face: number 1 in image 4.
+8. Come in: his right arm (black band) sweeping out to the viewer's left at waist height, palm up, showing the way, the left hand on his heart, a small bow, eyes on us. Face: number 1 in image 4.
 ```
 
 ### R07: Tapping his feet, seen from the front
@@ -238,13 +238,13 @@ THIS SHEET: Tapping his feet, seen from the front.
 
 Top row, slots 1 to 4: his right foot, on the viewer's left.
 1. Facing us: weight on the leg on the viewer's right with that hip out, glancing down at the shoe on the viewer's left. Hands in his pockets.
-2. The foot on the viewer's left set forward on its heel, toe pointing up high, shoulders tipped a little, a playful smile. Hands in his pockets.
+2. The foot on the viewer's left set forward on its heel and turned outward, so we see that shoe from its side with the toe clearly up off the floor. Shoulders tipped a little, a playful smile. Hands in his pockets.
 3. The toe slapped down flat, that knee bent, head bobbing the other way, the badge bouncing to one side, grin. Hands in his pockets.
 4. Feet together, up on both toes with the heels touching, chin up, pleased. Hands in his pockets.
 
 Bottom row, slots 5 to 8: his left foot, on the viewer's right.
 5. Facing us: weight on the leg on the viewer's left with that hip out, glancing down at the shoe on the viewer's right. Hands in his pockets.
-6. The foot on the viewer's right set forward on its heel, toe pointing up high, shoulders tipped the other way, a playful smile. Hands in his pockets.
+6. The foot on the viewer's right set forward on its heel and turned outward, so we see that shoe from its side with the toe clearly up off the floor. Shoulders tipped the other way, a playful smile. Hands in his pockets.
 7. That toe slapped down flat, that knee bent, head bobbing the other way, the badge bouncing to one side, grin. Hands in his pockets.
 8. Feet back under him, bouncing with both knees a little bent, shoulders loose, toothy grin. Hands in his pockets. Face: number 1 in image 4.
 ```
@@ -304,7 +304,7 @@ Top row, slots 1 to 4: leaning in to watch.
 
 Bottom row, slots 5 to 8: waiting patiently, in a good mood.
 5. A glance at the silver watch: his left forearm raised across his chest, eyes on the watch, eyebrows up, a relaxed closed smile. The other hand is in its pocket.
-6. Rocking back on his heels, toes off the floor, both hands clasped behind his back, looking up to the viewer's right, lips pursed as if whistling.
+6. Rocking back on his heels, toes only just off the floor, both hands clasped behind his back, looking up to the viewer's right, lips pursed as if whistling.
 7. Rocking forward on his toes, hands still behind his back, looking up to the viewer's left, lips pursed as if whistling.
 8. Any moment now: hands clasped in front of his belt, leaning in, eyebrows up, a hopeful toothy smile. Face: number 1 in image 4.
 ```
@@ -348,7 +348,7 @@ Bottom row, slots 5 to 8: arms and a finish.
 5. His right hand turning in the air beside his head on the viewer's left, no higher than his hair, the other hand on his hip, hips to the viewer's left, one heel up.
 6. His left hand turning in the air beside his head on the viewer's right, no higher than his hair, the other hand on his hip, hips to the viewer's right, the other heel up.
 7. Low and loose: knees well bent, both arms out at shoulder height with elbows bent and palms up, mouth open, laughing. Face: number 3 in image 4.
-8. The finish: one arm up and out on the viewer's left with an open hand level with his hair, the other hand on his hip, one foot forward on its heel, a big open smile. Face: number 3 in image 4.
+8. The finish: one arm up and out on the viewer's left with an open hand level with his hair, the other hand on his hip, one foot forward on its heel and turned outward so we see that shoe from its side, a big open smile. Face: number 3 in image 4.
 ```
 
 ### R13: A setback, and the relief after
@@ -427,7 +427,7 @@ Top row, slots 1 to 4: the yawn.
 4. Afterwards: shoulders dropped, rubbing one eye with the knuckles of his right hand, a small sleepy closed smile.
 
 Bottom row, slots 5 to 8: the stretch.
-5. Fingers laced in front of his face, palms turned outward and up, elbows wide, the stretch on its way up, eyes shut.
+5. Fingers laced just above his forehead, palms turned up to the ceiling, elbows wide, the stretch on its way up, eyes shut.
 6. The full stretch to one side: laced hands just above his hair, elbows bent and wide, body bent toward the viewer's left, eyes shut, a tight happy grin. He may bend his knees so his hands stay inside the slot.
 7. The same stretch bent toward the viewer's right.
 8. Letting go: both arms dropping loose at his sides, shoulders rolled back, chest open, eyes closed, a big contented smile. Face: number 15 in image 4.
@@ -460,17 +460,17 @@ Save as `R18-pointing.png`.
 ```text
 THIS SHEET: Pointing with his whole body.
 
-Top row, slots 1 to 4: to the viewer's left with his right hand, then up.
+Top row, slots 1 to 4: to the viewer's left with his right hand, then on the way to pointing up.
 1. Eyes first: head already turned to the viewer's left, his right hand (black band) out of its pocket with the elbow bent, the index finger just starting to point that way. The other hand is in its pocket.
-2. The reach: his right arm straight out to the viewer's left at shoulder height, index finger pointing, body leaning after it, weight on that foot, face turned that way, open smile.
+2. The reach: his right arm out to the viewer's left at shoulder height with the elbow softly bent, index finger pointing, leaning only a little after it, face turned that way, open smile. His feet stand a little right of the middle of the slot, so the fingertip stays well inside it.
 3. “See it?”: the arm still pointing to the viewer's left with a relaxed elbow, but his face back to us, eyebrows up, toothy smile. Face: number 1 in image 4.
-4. Pointing up, on the way: his right hand beside his face, index finger up and tilted outward to the viewer's left, eyes looking up that way, lips parted.
+4. Pointing up, on the way: his right hand beside his face on the viewer's left, index finger up, eyes looking up, lips parted.
 
-Bottom row, slots 5 to 8: to the viewer's right with his left hand, then up.
+Bottom row, slots 5 to 8: to the viewer's right with his left hand; slot 8 then finishes slot 4, pointing up with his right hand.
 5. Eyes first: head already turned to the viewer's right, his left hand (silver watch) out of its pocket with the elbow bent, the index finger just starting to point that way. The other hand is in its pocket.
-6. The reach: his left arm straight out to the viewer's right at shoulder height, index finger pointing, body leaning after it, weight on that foot, face turned that way, open smile.
+6. The reach: his left arm out to the viewer's right at shoulder height with the elbow softly bent, index finger pointing, leaning only a little after it, face turned that way, open smile. His feet stand a little left of the middle of the slot, so the fingertip stays well inside it.
 7. “See it?”: the arm still pointing to the viewer's right with a relaxed elbow, but his face back to us, eyebrows up, toothy smile. Face: number 1 in image 4.
-8. “Up there!”: his right arm up and out to the viewer's left at about 45 degrees, index finger pointing up along it, his hand no higher than 30 pixels above his hair, his face to us, eyebrows up, toothy smile. Face: number 1 in image 4.
+8. “Up there!”: his right hand beside his head on the viewer's left, the index finger pointing straight up, its tip no higher than 30 pixels above his hair, elbow bent and close to him, his face to us, eyebrows up, toothy smile. Face: number 1 in image 4.
 ```
 
 ### R19: Thank you, and gladly
@@ -510,7 +510,7 @@ Bottom row, slots 5 to 8: looking for something, and finding it.
 5. Searching: his right hand flat above his eyes like a visor, leaning and looking to the viewer's left, eyes narrowed, lips parted.
 6. The same visor hand, body turned and leaning to the viewer's right, up on his toes, eyebrows up.
 7. Following a line: his left index finger tracing along at chest height toward the viewer's right, chin forward, eyes following the finger.
-8. Found it: both open palms presenting something at waist height on the viewer's right, eyebrows high, a delighted toothy smile, face to us. Face: number 18 in image 4.
+8. Found it: both open palms presenting something at waist height on the viewer's left, eyebrows high, a delighted toothy smile, face to us. Face: number 18 in image 4.
 ```
 
 ## The numbered faces

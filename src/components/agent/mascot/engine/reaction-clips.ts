@@ -356,6 +356,9 @@ export const ACT_UPGRADES: Partial<Record<DrawnReaction, Clip>> = {
   wake: drawn("wake", "jumping", 17, 5, [
     [4, 400],
     [5, 620],
+    [6, 300],
+    [7, 260],
+    [8, 420],
   ]),
   standUp: drawn("standUp", "idle", 17, 7, [
     [6, 300],
@@ -389,15 +392,6 @@ export const ACT_UPGRADES: Partial<Record<DrawnReaction, Clip>> = {
     ],
     8
   ),
-  pointUpLeft: pointing(
-    "pointUpLeft",
-    [
-      [1, 150],
-      [4, 200],
-      [8, 1600],
-    ],
-    8
-  ),
   // R19
   bow: drawn("bow", "waving", 19, 2, [
     [1, 210],
@@ -424,8 +418,9 @@ export const ACT_UPGRADES: Partial<Record<DrawnReaction, Clip>> = {
     [4, 420],
     [3, 320],
   ]),
+  // He looks left and presents left: he starts in the corner on the right.
   unfold: drawn("unfold", "review", 20, 8, [
-    [7, 260],
+    [5, 260],
     [8, 720],
   ]),
   scan: drawn("scan", "waiting", 20, 5, [
@@ -507,9 +502,12 @@ export type NewReaction = keyof typeof STAND_INS;
  * reaches him, `rest` with the pack he yawns and sits from. The others are fetched
  * the first time their reaction comes up, while today's version plays. r13 is among
  * the first because it holds going offline, when nothing can be fetched any more.
+ * `hello` is for someone back after days away: he opens his arms once a visit, so
+ * there is no next time to have it ready for.
  */
 export const AHEAD = {
   later: ["r01", "r02", "r04", "r13"],
   near: ["r03", "r05", "r09"],
   rest: ["r16", "r17"],
+  hello: ["r06"],
 } as const;

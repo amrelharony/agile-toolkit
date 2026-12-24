@@ -242,17 +242,17 @@
         {
           "id": "r03.3",
           "face": 17,
-          "beat": "The same pose, the index finger lifted off his chin in mid-tap, eyes up to the viewer's left, head tipped a little that way."
+          "beat": "Exactly the same pose, head and gaze as slot 2, with only the index finger lifted off his chin in mid-tap."
         },
         {
           "id": "r03.4",
           "face": 19,
-          "beat": "The same arms, weight shifted onto the other leg with the hip out, head tipped the other way, lips pushed out, one eye a little narrowed."
+          "beat": "The same arms, weight shifted onto the other leg with the hip out, head tipped toward the viewer's left, lips pushed out, one eye a little narrowed."
         },
         {
           "id": "r03.5",
           "face": 16,
-          "beat": "Scratching the side of his head with one finger, looking up, one eyebrow raised, mouth pulled to one side, the other hand on his hip."
+          "beat": "His right hand (black band) scratching the side of his head on the viewer's left with one finger, looking up, one eyebrow raised, mouth pulled to one side, his left hand on his hip."
         },
         {
           "id": "r03.6",
@@ -345,12 +345,11 @@
         },
         {
           "id": "r05.3",
-          "beat": "The giggle, up: shoulders by his ears, right hand flat over his mouth, eyes squeezed shut, knees together."
+          "beat": "The giggle, up: shoulders by his ears, right hand flat over his mouth, left hand on his tummy, eyes squeezed shut, knees together."
         },
         {
           "id": "r05.4",
-          "face": 2,
-          "beat": "The giggle, down: shoulders dropped, both hands on his tummy, head tilted back a little, laughing with his eyes shut."
+          "beat": "The giggle, down: the same hands, the right one still over his mouth and the left one on his tummy, but the shoulders dropped, the knees apart and his head tilted back a little, eyes shut."
         },
         {
           "id": "r05.5",
@@ -398,7 +397,7 @@
         },
         {
           "id": "r06.4",
-          "beat": "The last little “bye”: the same hand lower, beside his shoulder, fingers folding down over the palm, warm eyes, closed smile."
+          "beat": "The last little “bye”: the hand still up beside his head, exactly where it is in slot 2, now with its fingers folded down over the palm, warm eyes, closed smile."
         },
         {
           "id": "r06.5",
@@ -408,7 +407,7 @@
         {
           "id": "r06.6",
           "face": 1,
-          "beat": "Open arms: both arms spread wide at chest height, palms up and toward us, leaning in a little, the biggest warm smile."
+          "beat": "Open arms: both arms spread wide at chest height, palms up, leaning in a little, the biggest warm smile."
         },
         {
           "id": "r06.7",
@@ -418,7 +417,7 @@
         {
           "id": "r06.8",
           "face": 1,
-          "beat": "Come in: his left arm (silver watch) sweeping out to the viewer's right at waist height, palm up, showing the way, the right hand on his heart, a small bow, eyes on us."
+          "beat": "Come in: his right arm (black band) sweeping out to the viewer's left at waist height, palm up, showing the way, the left hand on his heart, a small bow, eyes on us."
         }
       ]
     },
@@ -437,7 +436,7 @@
         },
         {
           "id": "r07.2",
-          "beat": "The foot on the viewer's left set forward on its heel, toe pointing up high, shoulders tipped a little, a playful smile. Hands in his pockets."
+          "beat": "The foot on the viewer's left set forward on its heel and turned outward, so we see that shoe from its side with the toe clearly up off the floor. Shoulders tipped a little, a playful smile. Hands in his pockets."
         },
         {
           "id": "r07.3",
@@ -453,7 +452,7 @@
         },
         {
           "id": "r07.6",
-          "beat": "The foot on the viewer's right set forward on its heel, toe pointing up high, shoulders tipped the other way, a playful smile. Hands in his pockets."
+          "beat": "The foot on the viewer's right set forward on its heel and turned outward, so we see that shoe from its side with the toe clearly up off the floor. Shoulders tipped the other way, a playful smile. Hands in his pockets."
         },
         {
           "id": "r07.7",
@@ -599,7 +598,7 @@
         },
         {
           "id": "r10.6",
-          "beat": "Rocking back on his heels, toes off the floor, both hands clasped behind his back, looking up to the viewer's right, lips pursed as if whistling."
+          "beat": "Rocking back on his heels, toes only just off the floor, both hands clasped behind his back, looking up to the viewer's right, lips pursed as if whistling."
         },
         {
           "id": "r10.7",
@@ -702,7 +701,7 @@
         {
           "id": "r12.8",
           "face": 3,
-          "beat": "The finish: one arm up and out on the viewer's left with an open hand level with his hair, the other hand on his hip, one foot forward on its heel, a big open smile."
+          "beat": "The finish: one arm up and out on the viewer's left with an open hand level with his hair, the other hand on his hip, one foot forward on its heel and turned outward so we see that shoe from its side, a big open smile."
         }
       ]
     },
@@ -874,7 +873,7 @@
         },
         {
           "id": "r16.5",
-          "beat": "Fingers laced in front of his face, palms turned outward and up, elbows wide, the stretch on its way up, eyes shut."
+          "beat": "Fingers laced just above his forehead, palms turned up to the ceiling, elbows wide, the stretch on its way up, eyes shut."
         },
         {
           "id": "r16.6",
@@ -941,10 +940,10 @@
       "pack": "r18",
       "title": "Pointing with his whole body",
       "file": "R18-pointing.png",
-      "reactions": ["pointLeft", "pointUpLeft", "pointUp", "pointRight"],
+      "reactions": ["pointLeft", "pointUp", "pointRight"],
       "rows": [
-        "to the viewer's left with his right hand, then up",
-        "to the viewer's right with his left hand, then up"
+        "to the viewer's left with his right hand, then on the way to pointing up",
+        "to the viewer's right with his left hand; slot 8 then finishes slot 4, pointing up with his right hand"
       ],
       "sha256": null,
       "slots": [
@@ -954,7 +953,7 @@
         },
         {
           "id": "r18.2",
-          "beat": "The reach: his right arm straight out to the viewer's left at shoulder height, index finger pointing, body leaning after it, weight on that foot, face turned that way, open smile."
+          "beat": "The reach: his right arm out to the viewer's left at shoulder height with the elbow softly bent, index finger pointing, leaning only a little after it, face turned that way, open smile. His feet stand a little right of the middle of the slot, so the fingertip stays well inside it."
         },
         {
           "id": "r18.3",
@@ -963,7 +962,7 @@
         },
         {
           "id": "r18.4",
-          "beat": "Pointing up, on the way: his right hand beside his face, index finger up and tilted outward to the viewer's left, eyes looking up that way, lips parted."
+          "beat": "Pointing up, on the way: his right hand beside his face on the viewer's left, index finger up, eyes looking up, lips parted."
         },
         {
           "id": "r18.5",
@@ -971,7 +970,7 @@
         },
         {
           "id": "r18.6",
-          "beat": "The reach: his left arm straight out to the viewer's right at shoulder height, index finger pointing, body leaning after it, weight on that foot, face turned that way, open smile."
+          "beat": "The reach: his left arm out to the viewer's right at shoulder height with the elbow softly bent, index finger pointing, leaning only a little after it, face turned that way, open smile. His feet stand a little left of the middle of the slot, so the fingertip stays well inside it."
         },
         {
           "id": "r18.7",
@@ -981,7 +980,7 @@
         {
           "id": "r18.8",
           "face": 1,
-          "beat": "“Up there!”: his right arm up and out to the viewer's left at about 45 degrees, index finger pointing up along it, his hand no higher than 30 pixels above his hair, his face to us, eyebrows up, toothy smile."
+          "beat": "“Up there!”: his right hand beside his head on the viewer's left, the index finger pointing straight up, its tip no higher than 30 pixels above his hair, elbow bent and close to him, his face to us, eyebrows up, toothy smile."
         }
       ]
     },
@@ -1073,7 +1072,7 @@
         {
           "id": "r20.8",
           "face": 18,
-          "beat": "Found it: both open palms presenting something at waist height on the viewer's right, eyebrows high, a delighted toothy smile, face to us."
+          "beat": "Found it: both open palms presenting something at waist height on the viewer's left, eyebrows high, a delighted toothy smile, face to us."
         }
       ]
     }
