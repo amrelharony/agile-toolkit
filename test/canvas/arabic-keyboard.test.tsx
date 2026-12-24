@@ -13,6 +13,7 @@ import {
 import { useCursorChatAndReactions } from "@/app/(tools)/canvas/hooks/use-cursor-chat-and-reactions";
 import { useEditSessionStore } from "@/app/(tools)/canvas/hooks/use-edit-session";
 import { TiptapInlineEditor } from "@/app/(tools)/canvas/components/tiptap-inline-editor";
+import { STAMPS } from "@/lib/whiteboard/stamps";
 import { cardFixture, frameFixture } from "./object-fixtures";
 
 afterEach(() => {
@@ -75,6 +76,26 @@ describe("the canvas's own shortcuts with an Arabic keyboard on", () => {
     );
     press(board, "ظ", "Slash");
     expect(openChat).toHaveBeenCalledWith({ x: 40, y: 60 });
+    board.remove();
+  });
+
+  it("١ to ٦, as a Mac's Arabic keyboard types 1 to 6, are the reactions", () => {
+    const board = document.body.appendChild(document.createElement("div"));
+    const publish = vi.fn();
+    renderHook(() =>
+      useCursorChatAndReactions({
+        chatComposerScreen: null,
+        setChatComposerScreen: () => {},
+        lastPointerRef: { current: { x: 40, y: 60 } },
+        publish,
+        clientToWorld: (x, y) => ({ x, y }),
+        viewportRef: { current: board },
+      })
+    );
+    const sent = () =>
+      publish.mock.calls.map(([p]) => (p as { reaction: { emoji: string } }).reaction.emoji);
+    for (const key of ["١", "٦", "٧", "٠"]) act(() => void fireEvent.keyDown(board, { key }));
+    expect(sent()).toEqual([STAMPS[0].emoji, STAMPS[5].emoji]);
     board.remove();
   });
 

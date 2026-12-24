@@ -11,6 +11,10 @@ const EMOJI_KEYS: Record<string, string> = Object.fromEntries(
   STAMPS.map(({ emoji }, i) => [String(i + 1), emoji])
 );
 
+/** The digit `key` types: a Mac's Arabic keyboard types "١" for 1. */
+const latinDigit = (key: string) =>
+  /^[٠-٩]$/.test(key) ? String(key.charCodeAt(0) - "٠".charCodeAt(0)) : key;
+
 type PresencePatch = {
   reaction?: { emoji: string; x: number; y: number; expiresAt: number };
 };
@@ -69,7 +73,7 @@ export function useCursorChatAndReactions(params: {
         return;
       }
       // 1-6 spawn an emoji reaction at the cursor world position.
-      const emoji = EMOJI_KEYS[e.key];
+      const emoji = EMOJI_KEYS[latinDigit(e.key)];
       if (emoji && lastPointerRef.current) {
         const world = clientToWorldRef.current(lastPointerRef.current.x, lastPointerRef.current.y);
         publish({

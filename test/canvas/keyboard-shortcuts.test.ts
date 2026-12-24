@@ -263,6 +263,10 @@ describe("isShortcutKey", () => {
     expect(is({ key: "-", code: "Slash", keyCode: 189 }, "/")).toBe(false);
   });
 
+  it("is no keydown without a key, as a browser filling a field in sends", () => {
+    expect(is({} as MockKey, "e")).toBe(false);
+  });
+
   it("is not a character AltGr types with that key", () => {
     // AltGr+K types "ł" on a Hungarian keyboard, and Windows says Ctrl+Alt.
     expect(is({ key: "ł", code: "KeyK", keyCode: 75, ctrlKey: true, altKey: true }, "k")).toBe(

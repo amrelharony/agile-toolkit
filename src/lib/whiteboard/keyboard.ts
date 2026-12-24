@@ -353,9 +353,11 @@ function physicalKey(e: KeyboardEvent): string | null {
  * True when `e` is the key a shortcut prints as `key` ("f", "/"): it types
  * it, or it is that key on a keyboard that types another script (Arabic).
  * For a listener of its own; the keymap above reads its keys the same way.
- * Never by the key while Alt is held: AltGr types characters with it.
+ * Never by the key while Alt is held: AltGr types characters with it. A
+ * browser filling a field in sends a keydown that names no key: no shortcut.
  */
 export function isShortcutKey(e: KeyboardEvent, key: string): boolean {
+  if (typeof e.key !== "string") return false;
   return e.key.toLowerCase() === key || (!e.altKey && physicalKey(e) === key);
 }
 

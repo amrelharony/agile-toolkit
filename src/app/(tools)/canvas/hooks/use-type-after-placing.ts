@@ -10,12 +10,14 @@ import { isInlineEditable } from "./use-contextual-shortcuts";
  * Whether `e` types something: a character, or the start of one (a dead
  * key, an input method's). Not Space, which holds the board to pan, nor
  * a chord. AltGr is Ctrl+Alt on Windows and types "@" and "€", so it
- * counts.
+ * counts, and so does an Arabic keyboard's "لا", two letters on one key.
  */
 export function isTypingKey(e: KeyboardEvent): boolean {
   if (e.metaKey) return false;
   if ((e.ctrlKey || e.altKey) && !e.getModifierState?.("AltGraph")) return false;
   if (e.key === " ") return false;
+  // A key that types nothing has an English name ("Enter").
+  if (e.key.charCodeAt(0) > 0x7f) return true;
   return e.key.length === 1 || e.key === "Dead" || e.key === "Process";
 }
 
