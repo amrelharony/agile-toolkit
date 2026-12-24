@@ -223,6 +223,36 @@ describe("Done, overdue and addressed", () => {
     const next = { id: "new", manager: "mia", report: " raj", date: ago(5) };
     expect(priorMeeting(list, next)?.id).toBe("old");
   });
+
+  it("follows the same two people through a rename, and never a namesake", () => {
+    const mia = { id: "m-mia", name: "Mia" };
+    const list = [
+      meeting("held", "Sam", 14, {
+        managerMemberId: "m-mia",
+        reportMemberId: "m-sam",
+        agenda: [{ id: "a", text: "x", status: "open" }],
+      }),
+    ];
+    const next = (over: Partial<Meeting>) =>
+      meeting("next", "Sam", 0, { managerMemberId: "m-mia", reportMemberId: "m-sam", ...over });
+    const team = [mia, { id: "m-sam", name: "Samuel" }];
+    expect(priorMeeting(list, next({ report: "Samuel" }), team)?.id).toBe("held");
+    expect(
+      priorMeeting(list, next({ manager: "Miriam" }), [
+        { id: "m-mia", name: "Miriam" },
+        { id: "m-sam", name: "Sam" },
+      ])?.id
+    ).toBe("held");
+    // Another Sam joins: the first one's topics aren't theirs to see.
+    const both = [...team, { id: "m-sam2", name: "Sam" }];
+    expect(priorMeeting(list, next({ reportMemberId: "m-sam2" }), both)).toBeUndefined();
+    // Removed and added again under the same name (a new id): still the same pair.
+    const again = [mia, { id: "m-new", name: "Sam" }];
+    expect(priorMeeting(list, next({ reportMemberId: "m-new" }), again)?.id).toBe("held");
+    // A 1:1 from before the ids is found by name.
+    const old = [{ ...list[0], managerMemberId: undefined, reportMemberId: undefined }];
+    expect(priorMeeting(old, next({}), [mia, { id: "m-sam", name: "Sam" }])?.id).toBe("held");
+  });
 });
 
 describe("cadence per report", () => {
@@ -475,6 +505,29 @@ describe("1:1 page", () => {
     expect(stored()[0].agenda.map((a) => a.text)).toContain("Salary review");
     expect(JSON.stringify(logs)).not.toContain("Salary review");
     expect(JSON.stringify(logs)).not.toContain("Flaky CI");
+  });
+
+  it("carries an open topic over after the report was renamed on the Team page", () => {
+    seed([
+      meeting("m1", "Sam", 9, {
+        managerMemberId: "m-mia",
+        reportMemberId: "m-sam",
+        agenda: [{ id: "a", text: "Career goals", status: "open" }],
+      }),
+    ]);
+    useWorkspaceStore.setState({
+      teamMembers: [
+        { id: "m-mia", name: "Mia" },
+        { id: "m-sam", name: "Samuel" },
+      ],
+    });
+    renderPage();
+    fireEvent.change(screen.getByLabelText(/^Manager/), { target: { value: "Mia" } });
+    fireEvent.change(screen.getByLabelText(/^Report/), { target: { value: "Samuel" } });
+    fireEvent.click(screen.getByRole("button", { name: "Start meeting" }));
+    expect(stored()).toHaveLength(2);
+    expect(stored()[1]).toMatchObject({ report: "Samuel", reportMemberId: "m-sam" });
+    expect(stored()[1].agenda).toMatchObject([{ text: "Career goals", carriedFrom: "a" }]);
   });
 
   it("saves an action's owner when focus leaves the picker, not per keystroke", () => {

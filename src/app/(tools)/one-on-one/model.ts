@@ -139,9 +139,18 @@ export function normalizeCadence(raw: unknown): OneOnOneCadence {
   return out;
 }
 
-/** Manager and report, matched as people are everywhere: trimmed, case-insensitive. */
-export function pairKey(m: Pick<Meeting, "manager" | "report">): string {
-  return `${nameKey(m.manager)}::${nameKey(m.report)}`;
+/** Who is in a 1:1: the names typed, and the member ids they had. */
+type Pair = Pick<Meeting, "manager" | "report" | "managerMemberId" | "reportMemberId">;
+
+/**
+ * Manager and report, matched as the cadence matches them: the roster member
+ * by the id on the 1:1 (a rename on the Team page keeps the pair), else by
+ * name, trimmed and case-insensitive.
+ */
+export function pairKey(m: Pair, roster: readonly TeamMember[] = []): string {
+  const who = (id: string | undefined, name: string) =>
+    memberFor(roster, id, name)?.id ?? nameKey(name);
+  return `${who(m.managerMemberId, m.manager)}::${who(m.reportMemberId, m.report)}`;
 }
 
 /**
@@ -152,11 +161,12 @@ export function pairKey(m: Pick<Meeting, "manager" | "report">): string {
  */
 export function priorMeeting(
   meetings: readonly Meeting[],
-  next: Pick<Meeting, "id" | "manager" | "report" | "date">
+  next: Pick<Meeting, "id" | "date"> & Pair,
+  roster: readonly TeamMember[] = []
 ): Meeting | undefined {
-  const pk = pairKey(next);
+  const pk = pairKey(next, roster);
   const candidates = meetings
-    .filter((m) => pairKey(m) === pk && m.id !== next.id && m.date <= next.date)
+    .filter((m) => pairKey(m, roster) === pk && m.id !== next.id && m.date <= next.date)
     .sort((a, b) => b.date.localeCompare(a.date));
   return candidates.find((m) => m.agenda.length > 0) ?? candidates[0];
 }

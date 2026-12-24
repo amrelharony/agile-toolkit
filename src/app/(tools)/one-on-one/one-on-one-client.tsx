@@ -176,7 +176,7 @@ export function OneOnOneClient() {
       ...(values.description ? { description: values.description } : {}),
     };
     // Open topics and unfinished Actions carry over from the prior 1:1.
-    const prior = priorMeeting(meetings, meeting);
+    const prior = priorMeeting(meetings, meeting, preview ? [] : roster);
     if (prior) meeting.agenda = carriedAgenda(prior, () => crypto.randomUUID());
     writeMeetings((list) => [...list, meeting]);
     record(ONE_ON_ONE_ACTIONS.MEETING_LOGGED, {
