@@ -635,3 +635,40 @@ describe("1:1 page", () => {
     expect(overdueActions(ex.meetings, TODAY)).toBe(1);
   });
 });
+
+describe("1:1 notes open in two tabs", () => {
+  /** What the browser does here when another tab saves the 1:1s. */
+  const otherTabSaves = (meetings: Meeting[]) => {
+    seed(meetings);
+    act(() => {
+      window.dispatchEvent(
+        new StorageEvent("storage", { key: STORAGE_KEY, storageArea: localStorage })
+      );
+    });
+  };
+  const openNotes = () => {
+    seed([meeting("m1", "Raj", 6, { notes: "First" })]);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: `Open 1:1 from ${ago(6)}` }));
+    return screen.getByLabelText("Meeting notes");
+  };
+
+  it("adds to the notes the other tab saved, not to an older copy of them", () => {
+    const notes = openNotes();
+    otherTabSaves([meeting("m1", "Raj", 6, { notes: "First. Written there" })]);
+    expect(notes).toHaveValue("First. Written there");
+    fireEvent.change(notes, { target: { value: "First. Written there. And here" } });
+    fireEvent.blur(notes);
+    expect(stored()[0].notes).toBe("First. Written there. And here");
+  });
+
+  it("CONTROL: keeps words typed here and not saved yet", () => {
+    const notes = openNotes();
+    fireEvent.change(notes, { target: { value: "First. Half a sen" } });
+    otherTabSaves([meeting("m1", "Raj", 6, { notes: "First" }), meeting("m2", "Ana", 2)]);
+    otherTabSaves([meeting("m1", "Raj", 6, { notes: "Written there" }), meeting("m2", "Ana", 2)]);
+    expect(notes).toHaveValue("First. Half a sen");
+    fireEvent.blur(notes);
+    expect(stored().map((m) => m.notes)).toEqual(["First. Half a sen", undefined]);
+  });
+});

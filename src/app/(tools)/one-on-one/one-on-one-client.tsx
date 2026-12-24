@@ -301,6 +301,16 @@ export function OneOnOneClient() {
     notesCommittedRef.current = v;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeMeeting?.id]);
+  // Notes saved for this 1:1 in another tab show here too, or the next word
+  // typed here would save this box's older copy over them. Words typed here
+  // and not saved yet stay.
+  const savedNotes = activeMeeting?.notes ?? "";
+  useEffect(() => {
+    if (notesDraft !== notesCommittedRef.current) return;
+    setNotesDraft(savedNotes);
+    notesCommittedRef.current = savedNotes;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [savedNotes]);
 
   const togglePastExpanded = (id: string) => {
     setExpandedPast((s) => {
