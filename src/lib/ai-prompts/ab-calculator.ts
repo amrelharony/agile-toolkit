@@ -2,7 +2,15 @@ import type { PromptDefinition } from "./types";
 import { buildPreamble, formatTable, truncateData, wrapUserContent } from "./prompt-utils";
 import type { AbTest } from "../stores/workspace-types";
 import { DECISION_LABEL, STATUS_LABEL, countText, testSummary } from "../experiments/model";
-import { HOW_TO_READ, analysisPText, percentText, pointsText, rateText } from "../experiments/ab";
+import {
+  HOW_TO_READ,
+  analysisPText,
+  percentText,
+  planDigits,
+  pointsText,
+  rateText,
+  resultDigits,
+} from "../experiments/ab";
 
 /**
  * Copyable prompts over the A/B tests as the page reads them: each test's
@@ -41,14 +49,16 @@ export function generateAbCalculatorPrompts(tests: readonly AbTest[]): PromptDef
     shown.map((t) => {
       const s = testSummary(t);
       const r = s.result;
+      const pd = planDigits(t.plan);
+      const rd = r ? resultDigits(r.analysis) : 1;
       const change =
         t.plan.mdeMode === "relative"
           ? `${pointsText(t.plan.mde)}%`
-          : `${pointsText(t.plan.mde)} points`;
+          : `${pointsText(t.plan.mde, pd)} points`;
       return [
         t.name,
         STATUS_LABEL[t.status] ?? t.status,
-        rateText(t.plan.baseline),
+        rateText(t.plan.baseline, pd),
         change,
         s.plan ? countText(s.plan.perVariant) : "-",
         s.counts
@@ -58,7 +68,7 @@ export function generateAbCalculatorPrompts(tests: readonly AbTest[]): PromptDef
           ? `${countText(s.counts.b.conversions)} of ${countText(s.counts.b.visitors)}`
           : "-",
         r
-          ? `${pointsText(r.analysis.difference)} points (${percentText(r.analysis.level)} interval ${pointsText(r.analysis.differenceInterval[0])} to ${pointsText(r.analysis.differenceInterval[1])})`
+          ? `${pointsText(r.analysis.difference, rd)} points (${percentText(r.analysis.level)} interval ${pointsText(r.analysis.differenceInterval[0], rd)} to ${pointsText(r.analysis.differenceInterval[1], rd)})`
           : "-",
         r ? analysisPText(r.analysis) : "-",
         r ? (r.early.met ? "yes" : "not yet") : "-",

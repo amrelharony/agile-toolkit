@@ -273,6 +273,33 @@ describe("read the result", () => {
     expect(screen.getByText(/^No clear difference between A and B/)).toHaveClass("text-text");
   });
 
+  it("shows low rates and a small change with the decimals they need (132)", () => {
+    renderPage();
+    plan("0.2", "20", "100000");
+    expect(screen.getByText(/^From 0\.20% to 0\.24%: /)).toBeInTheDocument();
+    const effects = screen.getByRole("table", { name: "The smallest effect you could find" });
+    expect(within(effects).queryByText(/^\+?0\.0 points/)).toBeNull();
+    fireEvent.click(radio("Count the change as", "Points"));
+    type(/^Smallest change worth finding/, "0.04");
+    countsOf("200000", "400", "200000", "480");
+    expect(
+      screen.getByText(
+        /B converted better than A by 0\.04 points \(95% interval \+0\.01 to \+0\.07/
+      )
+    ).toBeInTheDocument();
+    const rates = within(screen.getByRole("table", { name: "Each version's conversion rate" }));
+    expect(rates.getByText("0.20%")).toBeInTheDocument();
+    expect(rates.getByText("0.24%")).toBeInTheDocument();
+    expect(screen.getByText("+0.04 points")).toBeInTheDocument();
+    type(/^Test name/, "Ad clicks");
+    fireEvent.click(screen.getByRole("button", { name: "Save test" }));
+    expect(within(card("Ad clicks")).getByText(/a version to find \+0\.04 points/)).toBeTruthy();
+    const md = testsToMarkdown(tests());
+    expect(md).toContain("- **Plan:** 0.20% today, smallest change worth finding +0.04 points;");
+    expect(md).toContain("| A | 200,000 | 400 | 0.20% (0.18% to 0.22%) |");
+    expect(md).toContain("- **Difference:** +0.04 points (95% interval +0.01 to +0.07)");
+  });
+
   it("warns when the split is off, and says what a typed count needs", () => {
     renderPage();
     countsOf("10000", "1000", "10600", "1100");
@@ -411,6 +438,89 @@ describe("saving a test", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     expect(find("t1")).toMatchObject({ status: "running", startedOn: TODAY });
     expect(find("t1")?.variants[1].visitors).toBe(4100);
+  });
+});
+
+describe("a test that changes elsewhere while it is open here (129)", () => {
+  /** What another tab or the assistant saves to the open test. */
+  const elsewhere = (patch: Partial<AbTest>) =>
+    act(() => ws().upsertAbTest({ ...(find("t1") as AbTest), ...patch }));
+  const zero = saved().variants.map((v) => ({ ...v, visitors: 0, conversions: 0 }));
+  const counted = [
+    { id: "a", name: "A", visitors: 200000, conversions: 400 },
+    { id: "b", name: "B", visitors: 200000, conversions: 480 },
+  ];
+  const openTest = () =>
+    fireEvent.click(screen.getByRole("button", { name: "Open Shorter form in the calculator" }));
+  const save = () => fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+  it("keeps the counts recorded meanwhile when only the name is changed here", () => {
+    seed([saved({ variants: zero })]);
+    renderPage();
+    openTest();
+    elsewhere({ variants: counted });
+    expect(screen.getByLabelText("A visitors")).toHaveValue("200000");
+    expect(screen.getByLabelText("B conversions")).toHaveValue("480");
+    type(/^Test name/, "Shorter form v2");
+    save();
+    expect(find("t1")).toMatchObject({ name: "Shorter form v2", variants: counted });
+    // They were recorded there, so nothing is logged as recorded here.
+    expect(logged(AB_CALCULATOR_ACTIONS.COUNTS_RECORDED)).toEqual([]);
+  });
+
+  it("keeps them after a first save too, and after a second", () => {
+    renderPage();
+    type(/^Test name/, "Shorter form");
+    plan("10,0", "20");
+    fireEvent.click(screen.getByRole("button", { name: "Save test" }));
+    const id = tests()[0].id;
+    act(() => ws().upsertAbTest({ ...tests()[0], variants: counted }));
+    // What was typed stays as typed: only what changed elsewhere follows.
+    expect(screen.getByLabelText(/^Current conversion rate/)).toHaveValue("10,0");
+    type(/^Test name/, "Shorter form v2");
+    save();
+    expect(find(id)).toMatchObject({ name: "Shorter form v2", variants: counted });
+    const more = counted.map((v) => ({ ...v, visitors: 300000 }));
+    act(() => ws().upsertAbTest({ ...tests()[0], variants: more }));
+    type(/^Test name/, "Shorter form v3");
+    save();
+    expect(find(id)).toMatchObject({ name: "Shorter form v3", variants: more });
+  });
+
+  it("follows the plan and the details field by field, and keeps what is typed here", () => {
+    seed([saved()]);
+    renderPage();
+    openTest();
+    type(/^Smallest change worth finding/, "25");
+    type(/^Test name/, "Mine");
+    elsewhere({
+      name: "Theirs",
+      question: "Does it help?",
+      status: "done",
+      plan: { ...PLAN, dailyTraffic: 900, mde: 0.02, mdeMode: "absolute" },
+    });
+    save();
+    expect(find("t1")).toMatchObject({
+      name: "Mine",
+      question: "Does it help?",
+      status: "done",
+      // The change and how it is counted go together: 25% never turns into 25 points.
+      plan: { ...PLAN, dailyTraffic: 900, mde: 0.25, mdeMode: "relative" },
+    });
+  });
+
+  it("still clears the counts emptied here on purpose, and saves the ones typed here", () => {
+    seed([saved()]);
+    renderPage();
+    openTest();
+    countsOf("", "", "", "");
+    elsewhere({ question: "Does it help?" });
+    save();
+    expect(find("t1")?.variants).toEqual(zero);
+    countsOf("5000", "500", "5000", "600");
+    elsewhere({ variants: counted });
+    save();
+    expect(find("t1")?.variants.map((v) => v.visitors)).toEqual([5000, 5000]);
   });
 });
 

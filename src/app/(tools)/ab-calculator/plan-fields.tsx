@@ -13,7 +13,14 @@
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup } from "@/components/ui/toggle-group";
-import { liftText, percentText, pointsText, rateText } from "@/lib/experiments/ab";
+import {
+  digitsFor,
+  liftText,
+  percentText,
+  planDigits,
+  pointsText,
+  rateText,
+} from "@/lib/experiments/ab";
 import {
   PLAN_CONFIDENCES,
   PLAN_POWERS,
@@ -89,7 +96,13 @@ export function PlanFields({
   );
   const plan = checked.ok ? checked.values : null;
   const sized = plan ? planResult(plan) : null;
+  const digits = plan ? planDigits(plan) : 1;
   const effects = plan ? effectTable(plan) : [];
+  // One count of decimals down the column: the smallest effect decides.
+  const effectDigits = Math.max(
+    digitsFor(plan ? [plan.baseline] : []),
+    ...effects.map((e) => digitsFor([], e.absolute ?? 0))
+  );
   const relative = draft.mdeMode === "relative";
 
   return (
@@ -207,7 +220,7 @@ export function PlanFields({
               {countText(sized.perVariant)} people a version, {countText(sized.total)} in all
             </p>
             <p className="text-sub">
-              From {rateText(plan.baseline)} to {rateText(sized.treatment)}
+              From {rateText(plan.baseline, digits)} to {rateText(sized.treatment, digits)}
               {sized.run
                 ? `: ${sized.run.days} ${sized.run.days === 1 ? "day" : "days"} at ${countText(plan.dailyTraffic ?? 0)} a day, so run ${sized.run.weeks} whole ${sized.run.weeks === 1 ? "week" : "weeks"}.`
                 : ". Add visitors a day to see how long that takes."}
@@ -244,7 +257,7 @@ export function PlanFields({
                 <td className="py-1 tabular-nums">
                   {e.absolute === null || e.relative === null
                     ? "Not enough people"
-                    : `${pointsText(e.absolute)} points (${liftText(e.relative)})`}
+                    : `${pointsText(e.absolute, effectDigits)} points (${liftText(e.relative)})`}
                 </td>
               </tr>
             ))}

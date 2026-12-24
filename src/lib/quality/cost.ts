@@ -336,6 +336,14 @@ export function failureShareTrend(periods: readonly QualityCostPeriod[]): Failur
 const pct = (share: number) => Math.round(share * 100);
 
 /**
+ * Whether a failure share reads as high, for the verdict and every colour:
+ * the whole percent shown is what counts, so 30.4% (shown as 30%) is never
+ * "above the 30% mark".
+ */
+export const isHighShare = (share: number | null) =>
+  share !== null && pct(share) > pct(FAILURE_SHARE_HIGH);
+
+/**
  * The verdict on the latest quarter, e.g. "Failure costs were 42% of
  * quality spend in 2026-Q3, up 8 points on 2026-Q2. That is above the 30%
  * mark." The move is in whole points of the rounded shares, as they are
@@ -353,8 +361,9 @@ export function failureShareVerdict(trend: FailureShareTrend): string | null {
         ? `, level with ${previous.period}`
         : `, ${points > 0 ? "up" : "down"} ${n} point${n === 1 ? "" : "s"} on ${previous.period}`;
   }
-  const high =
-    latest.share > FAILURE_SHARE_HIGH ? ` That is above the ${pct(FAILURE_SHARE_HIGH)}% mark.` : "";
+  const high = isHighShare(latest.share)
+    ? ` That is above the ${pct(FAILURE_SHARE_HIGH)}% mark.`
+    : "";
   return `Failure costs were ${pct(latest.share)}% of quality spend in ${latest.period}${move}.${high}`;
 }
 

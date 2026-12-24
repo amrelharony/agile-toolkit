@@ -28,6 +28,11 @@ import {
   splitCheck,
   wilsonInterval,
   type ConversionPlan,
+  liftDigits,
+  liftText,
+  planDigits,
+  rateText,
+  resultDigits,
 } from "@/lib/experiments/ab";
 import {
   NO_PLAN_NOTE,
@@ -346,6 +351,62 @@ describe("in words", () => {
     expect(resultSentence(missed)).toContain("; p = 0.0504)");
     expect(resultSentence(missed)).toMatch(/not significant at 95% confidence\.$/);
     expect(resultSentence({ ...base, p: 0.05, significant: true })).toContain("; p < 0.05)");
+  });
+});
+
+describe("low rates and small changes (132)", () => {
+  const read = (av: number, ac: number, bv: number, bc: number) =>
+    analyzeConversion(
+      { visitors: av, conversions: ac },
+      { visitors: bv, conversions: bc },
+      { confidence: 0.95, sided: "two" }
+    );
+
+  it("says by how much B did better, never by 0.0 points", () => {
+    const r = read(200000, 400, 200000, 480);
+    expect(resultSentence(r)).toBe(
+      "B converted better than A by 0.04 points (95% interval +0.01 to +0.07 points; p = 0.0069), significant at 95% confidence."
+    );
+    const d = resultDigits(r);
+    expect([rateText(r.a.rate, d), rateText(r.b.rate, d)]).toEqual(["0.20%", "0.24%"]);
+  });
+
+  it("uses one count of decimals for the rates, the difference and the intervals", () => {
+    expect(resultDigits(read(150000, 450, 150000, 540))).toBe(2);
+    expect(resultDigits(read(1000000, 210, 1000000, 340))).toBe(3);
+    // Rates of 10% that differ by 0.04 points: the difference decides.
+    expect(resultDigits(read(5000000, 500000, 5000000, 502000))).toBe(2);
+    // Nothing to add: usual rates, no difference, no conversions.
+    expect(resultDigits(read(4020, 402, 3980, 477))).toBe(1);
+    expect(resultDigits(read(1000, 100, 1000, 100))).toBe(1);
+    expect(resultDigits(read(1000, 0, 1000, 0))).toBe(1);
+  });
+
+  it("never reads two different rates as the same number", () => {
+    for (const [a, b] of [
+      [400, 480],
+      [1990, 2010],
+      [20000, 20090],
+      [20000, 19999],
+    ]) {
+      const r = read(200000, a, 200000, b);
+      const d = resultDigits(r);
+      expect(rateText(r.a.rate, d)).not.toBe(rateText(r.b.rate, d));
+      expect(Number(pointsText(r.difference, d).replace("−", "-"))).not.toBe(0);
+    }
+  });
+
+  it("shows a small lift, and a plan's change as it was typed", () => {
+    expect(liftText(0.0004, liftDigits(0.0004))).toBe("+0.04%");
+    expect(liftText(0.198, liftDigits(0.198))).toBe("+19.8%");
+    const points = (baseline: number, mde: number) => {
+      const plan = { baseline, mde, mdeMode: "absolute" as const };
+      return pointsText(mde, planDigits(plan));
+    };
+    expect(points(0.002, 0.0004)).toBe("+0.04");
+    expect(points(0.05, 0.0025)).toBe("+0.25");
+    expect(points(0.1, 0.02)).toBe("+2.0");
+    expect(planDigits({ baseline: 0.1, mde: 0.2, mdeMode: "relative" })).toBe(1);
   });
 });
 

@@ -62,7 +62,14 @@ import {
 } from "./dependency-link";
 import { EXAMPLE_MAP_PREFIX, buildExample, withoutExample } from "./example";
 import { TeamAddForm, type ItemValues, type ObjectiveValues, type TeamValues } from "./forms";
-import { dependencyViews, isLegacyDependency, overloads, teamLoad, waitsOnTeam } from "./load";
+import {
+  dependencyViews,
+  isLegacyDependency,
+  overloads,
+  teamLoad,
+  tidyPoints,
+  waitsOnTeam,
+} from "./load";
 import { LoadChart } from "./load-chart";
 import { toMarkdown } from "./markdown";
 import { ObjectivesPanel } from "./objectives";
@@ -191,10 +198,22 @@ export function PiPlanningClient() {
 
   const saveTeam = (team: PiTeam, v: TeamValues) => {
     closeEditor();
-    // Its node on the map is renamed too, so its dependencies keep their team.
-    renameTeamOnMap(state.items, team.id, team.name, v.name);
+    // Its node on the map is renamed too, so its dependencies and those that
+    // wait on it keep their team; so is the name an item says it waits on.
+    const edges = renameTeamOnMap(state.items, team.name, v.name);
+    const old = team.name.trim().toLowerCase();
     update((s) => ({
       ...s,
+      items: s.items.map((i) => {
+        const edgeId = i.edgeId ? edges.get(i.edgeId) : undefined;
+        const waits = Boolean(old) && i.dependsOn?.trim().toLowerCase() === old;
+        if (!edgeId && !waits) return i;
+        return {
+          ...i,
+          ...(edgeId ? { edgeId } : {}),
+          ...(waits ? { dependsOn: v.name } : {}),
+        };
+      }),
       teams: s.teams.map((t) => {
         if (t.id !== team.id) return t;
         const next = withOptional({ ...t, name: v.name }, "velocity", v.velocity);
@@ -565,11 +584,11 @@ export function PiPlanningClient() {
 
   const over = overloads(state);
   const loads = state.teams.map((t) => teamLoad(state, t));
-  const planned = loads.reduce((a, l) => a + l.planned, 0);
+  const planned = tidyPoints(loads.reduce((a, l) => a + l.planned, 0));
   // Capacity only means something against the same teams' plans: with some
   // teams unset, say so (as the verdict does) instead of comparing totals.
   const withVelocity = loads.filter((l) => l.capacity !== null);
-  const capacity = withVelocity.reduce((a, l) => a + (l.capacity ?? 0), 0);
+  const capacity = tidyPoints(withVelocity.reduce((a, l) => a + (l.capacity ?? 0), 0));
   const noVelocity = loads.length - withVelocity.length;
   const deps = Array.from(views.values());
   const openDeps = deps.filter((d) => d.status !== "resolved");

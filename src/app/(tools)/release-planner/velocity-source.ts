@@ -121,7 +121,8 @@ export function resolveVelocitySource(config: {
 
 /**
  * The start date to plan from: the one the user set, else the day after the
- * active sprint ends, else today.
+ * active sprint ends, else today. A sprint nobody closed can have ended weeks
+ * ago: the work left can't start before today, so today it is.
  */
 export function effectiveStartDate(
   configured: string | undefined,
@@ -133,7 +134,7 @@ export function effectiveStartDate(
   }
   if (activeSprint && !hasSyntheticDates(activeSprint)) {
     const next = endDateFor(activeSprint.endDate.slice(0, 10), 1);
-    if (next) return { date: next, from: "sprint" };
+    if (next && next >= today) return { date: next, from: "sprint" };
   }
   return { date: today, from: "today" };
 }
@@ -142,12 +143,15 @@ export function effectiveStartDate(
  * The running sprint, when the forecast starts after it ends (the default
  * start, or a later date): its open stories are its own work, so the
  * backlog scope leaves them out. Undefined when the forecast starts during
- * it, or when its dates can't say when it ends.
+ * it, when its dates can't say when it ends, or when its last day has passed
+ * and nobody closed it: what is open in it then is work still left to do.
  */
 export function sprintEndingBefore(
   activeSprint: Sprint | undefined,
-  start: string
+  start: string,
+  today: string = todayIso()
 ): Sprint | undefined {
   if (!activeSprint || hasSyntheticDates(activeSprint)) return undefined;
-  return start > activeSprint.endDate.slice(0, 10) ? activeSprint : undefined;
+  const end = activeSprint.endDate.slice(0, 10);
+  return end >= today && start > end ? activeSprint : undefined;
 }

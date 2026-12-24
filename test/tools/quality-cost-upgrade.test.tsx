@@ -466,6 +466,26 @@ describe("the page", () => {
     await waitFor(() => expect(blob().preventionCost).toBe(400));
   });
 
+  it("shows a share of 30.4% as 30%, with no warning in words or colour (165)", async () => {
+    // Red figures: a share or an amount (a required field's * is red too).
+    const red = () =>
+      Array.from(document.querySelectorAll(".text-danger")).filter((el) =>
+        /\d/.test(el.textContent ?? "")
+      );
+    seed({ periods: [period("a", q(1), { prevention: 695, internalFailure: 305 })] });
+    const { unmount } = renderPage();
+    expect((await screen.findAllByText("31%")).length).toBeGreaterThan(0);
+    expect(red().length).toBeGreaterThan(1);
+    unmount();
+    seed({ periods: [period("a", q(1), { prevention: 696, internalFailure: 304 })] });
+    renderPage();
+    expect(
+      await screen.findByText(`Failure costs were 30% of quality spend in ${q(1)}.`)
+    ).toBeInTheDocument();
+    expect(screen.getAllByText("30%").length).toBeGreaterThan(0);
+    expect(red()).toEqual([]);
+  });
+
   it("states the verdict the shared library words", async () => {
     const ps = [
       period("a", q(2), { prevention: 500, internalFailure: 500 }),

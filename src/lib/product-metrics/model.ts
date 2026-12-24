@@ -1055,7 +1055,7 @@ export function metricsVerdict(
     return `${real.length} ${real.length === 1 ? "metric" : "metrics"}, no North Star yet.`;
   const p = metricProgress(northStar);
   const stale = isStale(northStar, today);
-  const progress = p === null ? "not measured" : `${Math.round(p * 100)}% of the way to its target`;
+  const progress = p === null ? "not measured" : `${progressText(p)} of the way to its target`;
   return `The North Star, “${northStar.name}”, is ${progress}${
     stale ? `, with no reading in ${METRIC_STALE_DAYS} days` : ""
   }.`;

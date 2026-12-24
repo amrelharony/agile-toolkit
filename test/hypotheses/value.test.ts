@@ -427,6 +427,24 @@ describe("Use the A/B result", () => {
     expect(abResultUpdate(r.next, test())).toEqual({ ok: false, reason: "already_used" });
   });
 
+  it("sets a low rate as its sentence gives it, so the verdict isn't read off a rounded one (132)", () => {
+    // 0.034% against a target of 0.034%: two decimals would make it 0.03%, a miss.
+    const low = test({
+      plan: { ...test().plan, baseline: 0.0002, mde: 0.0001, mdeMode: "absolute" },
+      variants: [
+        { id: "a", name: "A", visitors: 1000000, conversions: 210 },
+        { id: "b", name: "B", visitors: 1000000, conversions: 340 },
+      ],
+    });
+    const h = hyp("h1", {
+      target: { direction: "increase", value: 0.034, unit: "%", baseline: 0.021 },
+    });
+    const r = abResultUpdate(h, low);
+    expect(r.ok && r.sentence).toContain("by 0.013 points");
+    expect(r.ok && r.next.actual).toBe(0.034);
+    expect(r.ok && r.suggestedVerdict?.verdict).toBe("validated");
+  });
+
   it("adds the sentence only below the plan, when not significant, or for another unit", () => {
     const early = test({
       variants: [

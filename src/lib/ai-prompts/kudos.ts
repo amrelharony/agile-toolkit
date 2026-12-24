@@ -48,7 +48,7 @@ function currentKeyResults(w: Workspace, today: string): string[] {
     })
     .flatMap((o) => (o.keyResults ?? []).filter((kr) => kr.title?.trim()));
   const latest = newestFirst(krs, (kr) => lastCheckIn(kr)?.date);
-  // Not krPercent, which rounds 499 of 500 up to 100%.
+  // From the progress itself, not a rounded percentage: 499 of 500 isn't reached.
   const reached = latest.filter((kr) => krProgress(kr) >= 1);
   return [...reached, ...latest.filter((kr) => krProgress(kr) < 1)]
     .slice(0, 8)

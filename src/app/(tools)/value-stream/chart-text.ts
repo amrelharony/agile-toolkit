@@ -82,56 +82,65 @@ export interface ComparisonRow {
 const dayText = (n: number) => `${fmt(n)} d`;
 const pctText = (n: number | null) => (n === null ? "—" : `${fmt(n, 0)}%`);
 
-function signed(n: number, unit: string, digits = 1): string {
-  const v = fmt(n, digits);
-  if (v === "0") return "No change";
-  return `${n > 0 ? "+" : ""}${v}${unit}`;
+/**
+ * One measure's change, from the two numbers as the row shows them, so it is
+ * their difference to the reader and agrees with the sentence above the table.
+ */
+function changeOf(
+  from: number | null,
+  to: number | null,
+  digits: number,
+  unit: string,
+  lowerIsBetter: boolean
+): Pick<ComparisonRow, "change" | "better"> {
+  if (from === null || to === null) return { change: "—", better: null };
+  const delta = Number(fmt(to, digits)) - Number(fmt(from, digits));
+  const v = fmt(delta, digits);
+  if (v === "0") return { change: "No change", better: null };
+  return {
+    change: `${delta > 0 ? "+" : ""}${v}${unit}`,
+    better: lowerIsBetter ? delta < 0 : delta > 0,
+  };
 }
 
 /** Lead, process, wait, flow efficiency and rolled %C/A, current against future. */
-export function comparisonRows(c: StateComparison): ComparisonRow[] {
-  const better = (n: number | null, lowerIsBetter: boolean): boolean | null =>
-    n === null || Math.abs(n) < 0.05 ? null : lowerIsBetter ? n < 0 : n > 0;
+export function comparisonRows({ current: a, future: b }: StateComparison): ComparisonRow[] {
   return [
     {
       key: "lead",
       measure: "Lead time",
-      current: dayText(c.current.totalLead),
-      future: dayText(c.future.totalLead),
-      change: signed(c.leadDelta, " d"),
-      better: better(c.leadDelta, true),
+      current: dayText(a.totalLead),
+      future: dayText(b.totalLead),
+      ...changeOf(a.totalLead, b.totalLead, 1, " d", true),
     },
     {
       key: "process",
       measure: "Process time",
-      current: dayText(c.current.totalProcess),
-      future: dayText(c.future.totalProcess),
-      change: signed(c.processDelta, " d"),
+      current: dayText(a.totalProcess),
+      future: dayText(b.totalProcess),
+      ...changeOf(a.totalProcess, b.totalProcess, 1, " d", true),
       better: null,
     },
     {
       key: "wait",
       measure: "Wait time",
-      current: dayText(c.current.totalWait),
-      future: dayText(c.future.totalWait),
-      change: signed(c.waitDelta, " d"),
-      better: better(c.waitDelta, true),
+      current: dayText(a.totalWait),
+      future: dayText(b.totalWait),
+      ...changeOf(a.totalWait, b.totalWait, 1, " d", true),
     },
     {
       key: "flow",
       measure: "Flow efficiency",
-      current: pctText(c.current.flowEfficiency),
-      future: pctText(c.future.flowEfficiency),
-      change: c.flowEfficiencyDelta === null ? "—" : signed(c.flowEfficiencyDelta, " pts", 0),
-      better: better(c.flowEfficiencyDelta, false),
+      current: pctText(a.flowEfficiency),
+      future: pctText(b.flowEfficiency),
+      ...changeOf(a.flowEfficiency, b.flowEfficiency, 0, " pts", false),
     },
     {
       key: "ca",
       measure: "Rolled %C/A",
-      current: pctText(c.current.rolledCA),
-      future: pctText(c.future.rolledCA),
-      change: c.rolledCADelta === null ? "—" : signed(c.rolledCADelta, " pts", 0),
-      better: better(c.rolledCADelta, false),
+      current: pctText(a.rolledCA),
+      future: pctText(b.rolledCA),
+      ...changeOf(a.rolledCA, b.rolledCA, 0, " pts", false),
     },
   ];
 }

@@ -418,6 +418,23 @@ describe("the views", () => {
       )
     ).toMatch(/50% of the way/);
   });
+
+  it("says 99%, never 100%, while the North Star is short of its target, as the page does (146)", () => {
+    const at = (value: number) =>
+      metricsVerdict(
+        [
+          metric({
+            role: "north-star",
+            baseline: 0,
+            target: 1000,
+            readings: [r("2026-11-19", value)],
+          }),
+        ],
+        TODAY
+      );
+    expect(at(996)).toContain("is 99% of the way to its target");
+    expect(at(1000)).toContain("is 100% of the way to its target");
+  });
 });
 
 describe("the forms", () => {
