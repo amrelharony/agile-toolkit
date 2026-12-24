@@ -6,10 +6,10 @@ import { Fragment, type ReactNode } from "react";
  *
  * Supports what those exports emit: `#`–`###` headings, paragraphs, `-`/`*`
  * and `1.` lists (nested by two spaces), `- [ ]` / `- [x]` checklists, GFM
- * tables (with `<br>` inside cells), `>` quotes, `---` rules, and inline
- * **bold**, *italic*, `code` and [links](https://…) to http(s) or relative
- * URLs. A mark a tool escaped (`\_`) is that character. Anything else is
- * shown as text.
+ * tables (with `<br>` inside cells), `>` quotes, `---` rules, ``` code
+ * fences, and inline **bold**, *italic*, `code` and [links](https://…) to
+ * http(s) or relative URLs. A mark a tool escaped (`\_`) is that character.
+ * Anything else is shown as text.
  */
 
 type Block =
@@ -17,6 +17,7 @@ type Block =
   | { type: "paragraph"; text: string }
   | { type: "quote"; text: string }
   | { type: "rule" }
+  | { type: "code"; text: string }
   | { type: "list"; ordered: boolean; items: ListItem[] }
   | { type: "table"; header: string[]; rows: string[][] };
 
@@ -28,6 +29,8 @@ interface ListItem {
 
 const LIST_RE = /^(\s*)([-*]|\d+\.)\s+(.*)$/;
 const CHECK_RE = /^\[( |x|X)\]\s+(.*)$/;
+/** Opens a code fence: three backticks or more, then at most its language. */
+const FENCE_RE = /^ {0,3}(`{3,})[^`]*$/;
 
 function splitRow(line: string): string[] {
   let s = line.trim();
@@ -70,6 +73,19 @@ export function parseMarkdown(md: string): Block[] {
     if (/^\s*(-{3,}|\*{3,})\s*$/.test(line)) {
       blocks.push({ type: "rule" });
       i++;
+      continue;
+    }
+    const fence = FENCE_RE.exec(line);
+    if (fence) {
+      // Only a run as long as the opening one closes it, or the end of the
+      // text: a tool opens with a longer one when the lines hold backticks.
+      const closes = (l: string) =>
+        /^ {0,3}`{3,}\s*$/.test(l) && l.trim().length >= fence[1].length;
+      const code: string[] = [];
+      i++;
+      while (i < lines.length && !closes(lines[i])) code.push(lines[i++]);
+      i++;
+      blocks.push({ type: "code", text: code.join("\n") });
       continue;
     }
     if (line.trim().startsWith("|") && i + 1 < lines.length && isSeparator(lines[i + 1])) {
@@ -139,6 +155,7 @@ export function parseMarkdown(md: string): Block[] {
       !/^(#{1,3})\s/.test(lines[i]) &&
       !LIST_RE.test(lines[i]) &&
       !lines[i].startsWith(">") &&
+      !FENCE_RE.test(lines[i]) &&
       !(lines[i].trim().startsWith("|") && i + 1 < lines.length && isSeparator(lines[i + 1]))
     ) {
       para.push(lines[i].trim());
@@ -291,6 +308,12 @@ export function MarkdownView({ markdown }: { markdown: string }) {
               <blockquote key={idx} className="border-l-2 border-accent/50 pl-3 text-sub">
                 {renderInline(b.text, `q${idx}`)}
               </blockquote>
+            );
+          case "code":
+            return (
+              <pre key={idx} className="whitespace-pre-wrap rounded-lg bg-surface p-3 text-xs">
+                <code className="font-mono">{b.text}</code>
+              </pre>
             );
           case "rule":
             return <hr key={idx} className="border-border" />;

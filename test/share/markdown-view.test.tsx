@@ -168,6 +168,27 @@ describe("MarkdownView", () => {
     expect(text("Run `a\\_b`").shown).toBe("Run a\\_b");
   });
 
+  it("shows a code fence as its own lines, without the fence", () => {
+    const code = (markdown: string) => {
+      const { container, unmount } = render(<MarkdownView markdown={markdown} />);
+      const blocks = Array.from(container.querySelectorAll("pre"), (el) => el.textContent);
+      const rest = Array.from(container.querySelectorAll("p, h2, h3, h4"), (el) => el.textContent);
+      unmount();
+      return { blocks, rest };
+    };
+    const gherkin = "Given a saved card\nWhen I pay\nThen user_id is charged *once*";
+    expect(
+      code(`### 1. Pay\n\n\`\`\`gherkin\n${gherkin}\n\n${gherkin}\n\`\`\`\n\n### 2. Refund`)
+    ).toEqual({ blocks: [`${gherkin}\n\n${gherkin}`], rest: ["1. Pay", "2. Refund"] });
+    // It ends a paragraph it follows, and a longer fence holds a shorter one.
+    expect(code("Free text\n````gherkin\nGiven ```x```\n```\nThen y\n````\nAfter")).toEqual({
+      blocks: ["Given ```x```\n```\nThen y"],
+      rest: ["Free text", "After"],
+    });
+    // Never closed: it runs to the end of the text, and nothing is lost.
+    expect(code("Before\n\n```\none\n\ntwo").blocks).toEqual(["one\n\ntwo"]);
+  });
+
   it("never renders HTML or unsafe links from the snapshot", () => {
     const { container } = render(
       <MarkdownView markdown={'<img src=x onerror="alert(1)"> and [x](javascript:alert(1))'} />
