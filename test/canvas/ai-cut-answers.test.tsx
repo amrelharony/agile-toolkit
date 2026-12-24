@@ -93,4 +93,16 @@ describe("a cut answer on the board", () => {
     fireEvent.click(finish);
     expect(screen.getByText(/No new activity since your last catch-up/)).toBeInTheDocument();
   });
+
+  it("leaves a finished catch-up on screen until it is dismissed", async () => {
+    render(<AiCatchupSection boardId="b1" />);
+    fireEvent.click(screen.getByRole("button", { name: "Catch me up" }));
+    const panel = await screen.findByText("Finish the run");
+    fireEvent.click(panel);
+    expect(screen.getByText(/No new activity since your last catch-up/)).toBeInTheDocument();
+    // The same panel, with the summary it holds: not a fresh one.
+    expect(screen.getByText("Finish the run")).toBe(panel);
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByText("Finish the run")).toBeNull();
+  });
 });

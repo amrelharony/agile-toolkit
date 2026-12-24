@@ -96,33 +96,35 @@ export function AiCatchupSection({ boardId }: { boardId: string }) {
               </button>
             </p>
           )}
-          {armedPrompt && (
-            <div className="space-y-2">
-              <AiRunPanel
-                prompt={armedPrompt}
-                toolName="canvas-catchup"
-                runTrigger={runTrigger}
-                compact
-                onResult={({ cut }) => {
-                  // A summary cut short never reached the last events, so
-                  // they stay for the next one.
-                  if (cut) return;
-                  // Successful summary — advance the timestamp so a
-                  // re-open doesn't show the same events. The user
-                  // sees the summary in the run panel until they
-                  // dismiss.
-                  markCaughtUp();
-                }}
-              />
-              <button
-                type="button"
-                onClick={onDismiss}
-                className="text-xs text-sub hover:text-text underline"
-              >
-                Dismiss
-              </button>
-            </div>
-          )}
+        </div>
+      )}
+      {/* Outside the count above: a finished summary brings it to zero, and the
+          summary still has to be read. */}
+      {armedPrompt && (
+        <div className="mt-2 space-y-2">
+          <AiRunPanel
+            prompt={armedPrompt}
+            toolName="canvas-catchup"
+            runTrigger={runTrigger}
+            compact
+            onResult={({ cut }) => {
+              // A summary cut short never reached the last events, so
+              // they stay for the next one.
+              if (cut) return;
+              // Successful summary — advance the timestamp so a
+              // re-open doesn't show the same events. The user
+              // sees the summary in the run panel until they
+              // dismiss.
+              markCaughtUp();
+            }}
+          />
+          <button
+            type="button"
+            onClick={onDismiss}
+            className="text-xs text-sub hover:text-text underline"
+          >
+            Dismiss
+          </button>
         </div>
       )}
     </section>
