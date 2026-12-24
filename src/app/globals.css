@@ -2577,6 +2577,13 @@ body:has(dialog[open]) [data-sonner-toaster] {
   }
 }
 
+/* The storage warning stays at the top of the screen with the header under it
+   (components/layout/shell-notices). What the browser scrolls to (a heading, a
+   focused field) stops as far below the header as it does without one. */
+html {
+  scroll-padding-top: var(--shell-stuck-h, 0px);
+}
+
 /* Amr's space on phones (components/agent/mascot/mascot-assistant): nothing is
    drawn there, but main already has more bottom padding than the space is tall,
    so only space under the header needs room made at the top. Focus and anchor
@@ -2584,7 +2591,7 @@ body:has(dialog[open]) [data-sonner-toaster] {
 @media (max-width: 639px) {
   html {
     scroll-padding-bottom: var(--amr-band-bottom, 0px);
-    scroll-padding-top: var(--amr-band-top, 0px);
+    scroll-padding-top: calc(var(--shell-stuck-h, 0px) + var(--amr-band-top, 0px));
   }
   #main-content {
     padding-top: var(--amr-band-top, 0px);
@@ -2663,8 +2670,9 @@ html:has([data-board-page]) #main-content {
    page can't scroll past them. The ones above the header take half the screen
    at most, the one under it a quarter, and they scroll in it: large text on a
    phone would leave no board, nor a way down to the button that closes one.
-   Nothing for one to stick to, then. (:where() adds no weight, so a phone's
-   own limit, further down, goes for the one under the header too.) */
+   Nothing for one to stick to, then, and no limit of its own inside theirs.
+   (:where() adds no weight, so a phone's own limit, further down, goes for the
+   one under the header too.) */
 html:has([data-board-page]) [data-shell-notices] {
   display: block;
   flex: none;
@@ -2679,6 +2687,8 @@ html:has([data-board-page]) [data-shell-notices] ~ :where([data-shell-notices]) 
 }
 html:has([data-board-page]) [data-shell-notices] > * {
   position: relative;
+  max-height: none;
+  overflow: visible;
 }
 /* Its bottom-right bar, or a phone's dock, has a button to Amr
    (canvas/components/ask-amr), so his figure doesn't stand over the board:
