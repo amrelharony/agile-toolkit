@@ -55,6 +55,7 @@ import { toMarkdown } from "@/app/(tools)/product-goal/markdown";
 import { normalizeVision, useProductGoalPrefs } from "@/app/(tools)/product-goal/store";
 import { VISION_MAX } from "@/lib/product-goal/prefs";
 import { PRODUCT_GOAL_ACTIONS } from "@/lib/history/event-actions";
+import { CAIRO_NEW_YEAR, inZone } from "../utils/in-zone";
 
 const goal = (over: Partial<ProductGoal> = {}): ProductGoal => ({
   id: "goal_a",
@@ -434,7 +435,7 @@ describe("export", () => {
         id: "goal_old",
         status: "achieved",
         statement: "Next-day payouts",
-        closedAt: "2026-05-01T00:00:00.000Z",
+        closedAt: "2026-05-01T12:00:00.000Z",
         note: "Done",
       }),
     ]);
@@ -452,6 +453,22 @@ describe("export", () => {
     const md = toMarkdown({ active: undefined, history: [], vision: "", today: "2026-11-12" });
     expect(md).toContain("No Product Goal is active.");
     expect(md).toContain("## Earlier goals\n\nNone yet.");
+  });
+
+  it("dates an earlier goal by the reader's own day, on the page and in the Markdown", async () => {
+    await inZone("Africa/Cairo", async () => {
+      const done = goal({ id: "goal_old", status: "achieved", closedAt: CAIRO_NEW_YEAR });
+      seed([done]);
+      renderPage();
+      expect(await screen.findByText("Achieved 2027-01-01")).toBeInTheDocument();
+      const md = toMarkdown({
+        active: undefined,
+        history: [done],
+        vision: "",
+        today: "2027-01-01",
+      });
+      expect(md).toContain("- Achieved 2027-01-01: Shop owners take payments");
+    });
   });
 });
 

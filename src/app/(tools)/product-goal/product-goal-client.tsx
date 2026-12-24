@@ -58,6 +58,7 @@ import {
   withGoalValues,
   type GoalOutcome,
 } from "@/lib/product-goal/model";
+import { savedDay } from "@/lib/utils/formatters";
 import { EXAMPLE_STORY_TITLES, EXAMPLE_VISION, buildExample } from "./example";
 import { toMarkdown } from "./markdown";
 import { CheckList } from "./check-list";
@@ -450,7 +451,7 @@ export function GoalBoard({
                 <div className="min-w-0 flex-1">
                   <p className="break-words text-sm text-text">{g.statement}</p>
                   <p className="text-xs text-sub">
-                    {GOAL_STATUS_LABEL[g.status]} {(g.closedAt ?? g.updatedAt).slice(0, 10)}
+                    {GOAL_STATUS_LABEL[g.status]} {savedDay(g.closedAt ?? g.updatedAt)}
                     {g.note?.trim() ? ` · ${g.note.trim()}` : ""}
                   </p>
                 </div>

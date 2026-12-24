@@ -43,6 +43,7 @@ import {
   type ProductCanvasItem,
   type ProductGoal,
 } from "@/lib/stores/workspace-types";
+import { savedDay } from "@/lib/utils/formatters";
 
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 const short = (text: string, max = 60) => {
@@ -157,7 +158,7 @@ export function canvasToMarkdown(canvas: ProductCanvas, opts: CanvasMarkdownOpti
   }
   if (canvas.format === "business-case") {
     const verdict = verdictOf(canvas);
-    const day = canvas.decision?.decidedAt?.slice(0, 10);
+    const day = savedDay(canvas.decision?.decidedAt ?? "");
     const note = canvas.decision?.note;
     blocks.push(
       `Decision: ${VERDICT_LABEL[verdict]}${verdict !== "pending" && day ? ` (${day})` : ""}.${note ? ` ${oneLine(note)}` : ""}`
