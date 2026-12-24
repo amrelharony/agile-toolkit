@@ -8,6 +8,7 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { AiSafetyChecklist, Workspace } from "@/lib/stores/workspace-types";
 import { generateAISafetyPrompts } from "@/lib/ai-prompts/ai-safety-checklist";
@@ -148,17 +149,19 @@ export function AISafetyChecklistClient() {
         {state.sections.map((sec) => (
           <SectionCard key={sec.id} title={sec.title}>
             {closeLabel(sec.id) && (
-              <label className="mb-3 flex items-center gap-2 text-sm text-text">
-                <input
-                  type="checkbox"
-                  checked={!sec.applies}
-                  onChange={(e) => {
-                    setApplies(sec.id, !e.target.checked);
-                    log(AI_SAFETY_ACTIONS.ITEM_TOGGLED, { id: sec.id, on: e.target.checked });
-                  }}
-                />
-                {closeLabel(sec.id)}
-              </label>
+              <ReadyFieldset className="mb-3">
+                <label className="flex items-center gap-2 text-sm text-text">
+                  <input
+                    type="checkbox"
+                    checked={!sec.applies}
+                    onChange={(e) => {
+                      setApplies(sec.id, !e.target.checked);
+                      log(AI_SAFETY_ACTIONS.ITEM_TOGGLED, { id: sec.id, on: e.target.checked });
+                    }}
+                  />
+                  {closeLabel(sec.id)}
+                </label>
+              </ReadyFieldset>
             )}
             {!sec.applies && (
               <p className="text-sm text-sub">
