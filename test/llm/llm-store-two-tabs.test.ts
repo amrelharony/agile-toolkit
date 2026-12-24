@@ -73,8 +73,8 @@ describe("a key removed in another tab", () => {
         activeProvider: "openai",
         maxOutputTokens: 2000,
       });
-      tab.getState().setProvider("mistral", "sk-three", "m");
-      expect(Object.keys(savedOnDevice() ?? {})).toEqual(["openai", "mistral"]);
+      tab.getState().setProvider("gemini", "sk-three", "m");
+      expect(Object.keys(savedOnDevice() ?? {})).toEqual(["openai", "gemini"]);
     });
 
     it(`never comes back to the device once taken off it${told ? "" : ", when this tab missed the news"}`, async () => {
