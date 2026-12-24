@@ -12,44 +12,11 @@ import { Input } from "@/components/ui/input";
 import { BlurInput } from "@/components/shared/blur-fields";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import type { Workspace, ModelMigration, ModelMigrationStep } from "@/lib/stores/workspace-types";
+import type { Workspace, ModelMigration } from "@/lib/stores/workspace-types";
+import { MIGRATION_ID, defaultMigration } from "@/lib/model-migration/default-migration";
 import { generateModelMigrationPrompts } from "@/lib/ai-prompts/model-migration";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { MODEL_MIGRATION_ACTIONS } from "@/lib/history/event-actions";
-
-const MIGRATION_ID = "modelMigration:current"; // MUST match MIGRATION_ID in model-migration.ts.
-
-const DEFAULT_STEPS = [
-  "Run baseline eval suite on current model",
-  "Run eval suite on candidate model",
-  "Compare cost-per-request",
-  "Compare latency p50/p95",
-  "Behaviour-diff golden inputs (sample 50)",
-  "Update prompt for new model conventions",
-  "Canary roll to 1% traffic",
-  "Monitor 7 days for regressions",
-  "Roll to 100% with feature flag fallback",
-  "Deprecate old model in registry",
-];
-
-// Deterministic IDs for the default step list so SSR and the first client
-// render don't produce different UUIDs (a hydration mismatch). User-added
-// steps still get a fresh `crypto.randomUUID()`.
-function defaultSteps(): ModelMigrationStep[] {
-  return DEFAULT_STEPS.map((t, i) => ({ id: `default-step-${i}`, text: t, done: false }));
-}
-
-// Stable module-level default so the UI shows the starter checklist before
-// anything is persisted, and the reference stays constant across renders (no
-// re-render loop in the prompt useMemo).
-const defaultMigration: ModelMigration = {
-  id: MIGRATION_ID,
-  fromModel: "",
-  toModel: "",
-  evalDeltaPct: "",
-  costDeltaPct: "",
-  steps: defaultSteps(),
-};
 
 // Synced workspace singleton (was isolated localStorage), so MCP migration
 // writes round-trip into the UI. The returned setters mirror the old store API.
