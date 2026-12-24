@@ -293,13 +293,13 @@ export function pulseGlowAnimate(svg: SVGSVGElement, ctx: HolidayOverlayContext)
   if (glow) {
     tl.fromTo(
       glow,
-      { opacity: 0.6, scale: 0.9, transformOrigin: "50px 60px" },
+      { opacity: 0.6, scale: 0.9, svgOrigin: "50 60" },
       { opacity: 1, scale: 1.18, duration: 2.4 },
       0
     );
   }
   if (star) {
-    ctx.gsap.set(star, { transformOrigin: "95px 32px" });
+    ctx.gsap.set(star, { svgOrigin: "95 32" });
     ctx.gsap.to(star, {
       rotation: 360,
       duration: 14,

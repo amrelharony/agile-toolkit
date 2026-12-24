@@ -66,7 +66,7 @@ function batSwarmAnimate(svg: SVGSVGElement, ctx: HolidayOverlayContext): () => 
       ctx.gsap.from(moon, {
         opacity: 0,
         scale: 0.6,
-        transformOrigin: "60px 60px",
+        svgOrigin: "1170 60",
         duration: 1.2,
         ease: "back.out(1.4)",
       })
