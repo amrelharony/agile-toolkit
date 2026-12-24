@@ -22,6 +22,7 @@ import { useCompactBoard } from "@/hooks/use-compact-board";
 import { BoardDialogFrame } from "./board-dialog-frame";
 import { canvasAuthorInPublic } from "../lib/canvas-author";
 import { stampNewObjects } from "../lib/create-object";
+import { pushBoardSnapshot } from "../use-undo-stack";
 
 interface Props {
   boardId: string;
@@ -103,6 +104,14 @@ export function ImportModal({ boardId, onClose }: Props) {
     );
     const raised = seeded.map((o) => ({ ...o, z: o.z + zBase }));
     return stampNewObjects(raised, canvasAuthorInPublic(), onBoard);
+  };
+
+  // An undo step of its own: without one, the next Undo takes back the
+  // edit before the import too, and an import onto an empty board can't be
+  // undone at all.
+  const addToBoard = (objects: WhiteboardObject[]) => {
+    pushBoardSnapshot(boardId);
+    upsertMany(objects);
   };
 
   // R10-deferred: filter to THIS board's objects so the importers'
@@ -221,7 +230,7 @@ export function ImportModal({ boardId, onClose }: Props) {
       }
     );
     if (!table) return;
-    upsertMany(landed([table], 0));
+    addToBoard(landed([table], 0));
     log(CANVAS_ACTIONS.IMPORT_PERFORMED, {
       source: "csv-table",
       rows: tableRows.length,
@@ -243,7 +252,7 @@ export function ImportModal({ boardId, onClose }: Props) {
     const seeded = diagramToObjects(boardId, diagramParsed, { x: 200, y: 200 });
     if (seeded.length === 0) return;
     const offset = landed(seeded, freshZBaseline());
-    upsertMany(offset);
+    addToBoard(offset);
     log(CANVAS_ACTIONS.IMPORT_PERFORMED, {
       source: "smart-diagram",
       shape: diagramParsed.shape,
@@ -270,7 +279,7 @@ export function ImportModal({ boardId, onClose }: Props) {
     if (issues.length === 0) return;
     const seeded = issuesToCards(boardId, issues, boardObjects);
     const offset = landed(seeded, freshZBaseline());
-    upsertMany(offset);
+    addToBoard(offset);
     log(CANVAS_ACTIONS.IMPORT_PERFORMED, { source: "jira", count: offset.length });
     emitSignal({
       kind: "whiteboard.crossToolImport",
@@ -290,7 +299,7 @@ export function ImportModal({ boardId, onClose }: Props) {
     // Filter to objects on THIS board only — z-values from other boards
     // would over-inflate the baseline.
     const offset = landed(seeded, freshZBaseline());
-    upsertMany(offset);
+    addToBoard(offset);
     log(CANVAS_ACTIONS.IMPORT_PERFORMED, { source: kind, count: offset.length });
     // "Data Migrator": workspace data (stories, risks, OKRs) imported.
     signalGamification("workspace-import", { source: kind });
