@@ -80,7 +80,7 @@ export async function POST(req: NextRequest) {
     return Response.json({ error: "invalid_input" }, { status: 400 });
   }
 
-  // Per-(IP, code) cap: 10 redemptions/hour. Cheap defense against a
+  // Per-(IP, code) cap per hour (GUEST_REDEEM_LIMIT). Cheap defense against a
   // hostile script grinding the squad code into a sea of disposable
   // profiles, layered on top of the general per-IP token bucket above.
   if (!consumeRedeemAttempt(`${ip}:${code}`)) {
