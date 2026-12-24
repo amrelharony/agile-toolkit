@@ -893,6 +893,21 @@ describe("the prompt list", () => {
     expect(knowSettings().manualPrompts.map((p) => p.label)).toContain("Focus time");
   });
 
+  it("puts the team's own order back when Use the starter list is undone", async () => {
+    await renderPage();
+    await manualsLoaded();
+    const labels = () => knowSettings().manualPrompts.map((p) => p.label);
+    const starter = labels();
+    fireEvent.click(screen.getByRole("button", { name: `Move ${starter[2]} up` }));
+    fireEvent.click(screen.getByRole("button", { name: `Move ${starter[2]} up` }));
+    const own = labels();
+    expect(own[0]).toBe(starter[2]);
+    fireEvent.click(screen.getByRole("button", { name: "Use the starter list" }));
+    expect(labels()).toEqual(starter);
+    undoLast();
+    expect(labels()).toEqual(own);
+  });
+
   it("keeps the newer prompt when a removed one can't come back, saying why", async () => {
     const extra = [
       { id: "extra-one", label: "Extra one", text: "One?" },

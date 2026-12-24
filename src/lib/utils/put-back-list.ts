@@ -4,8 +4,9 @@ import { putBack, sameStored } from "@/lib/utils/put-back";
  * A list with one change taken back, for an Undo (putBack does the same for
  * a record). The items the change took out (in `was`, not in `saved`) go
  * back to their old places, the ones it added go, and one it edited reads as
- * before. What was added or edited since stays, and one deleted since stays
- * gone. `keyOf` tells the items apart: an id, a name, the line itself.
+ * before. An order it changed goes back too, unless the list was put in another
+ * order since. What was added or edited since stays, and one deleted since
+ * stays gone. `keyOf` tells the items apart: an id, a name, the line itself.
  */
 export function putBackList<T>(
   now: readonly T[],
@@ -32,6 +33,17 @@ export function putBackList<T>(
     } else if (!sameStored(item, written)) out.push(item);
   }
   const here = new Set(out.map(keyOf));
+  // The items it only moved: in both lists, and still here.
+  const moved = (item: T) => [before, after, here].every((x) => x.has(keyOf(item)));
+  const order = (list: readonly T[]) => list.filter(moved).map(keyOf);
+  const old = order(was);
+  if (sameStored(order(out), order(saved)) && old.length === order(out).length) {
+    const items = byKey(out);
+    let next = 0;
+    out.forEach((item, at) => {
+      if (moved(item)) out[at] = items.get(old[next++]) as T;
+    });
+  }
   was.forEach((item, index) => {
     const key = keyOf(item);
     if (after.has(key) || here.has(key)) return;
