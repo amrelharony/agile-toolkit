@@ -240,7 +240,8 @@ export function PromptRegistryClient() {
       p.author ?? "",
       p.publishedAt ?? "",
       p.changeNote ?? "",
-      p.body.slice(0, 200),
+      // Whole: a cut prompt reads as complete and is missing its last rules.
+      p.body,
     ]),
   };
 
