@@ -549,13 +549,13 @@ describe("a saved test", () => {
       });
     fireEvent.click(screen.getByRole("button", { name: "Remove the guardrail One" }));
     fireEvent.click(within(card("Shorter form")).getByRole("radio", { name: "Ship B" }));
-    since({ status: "done", endedAt: "2026-12-24", guardrails: [two, three] });
+    since({ status: "done", endedOn: "2026-12-24", guardrails: [two, three] });
     undoOf(/^Removed the guardrail One/);
     expect(find("t1")).toMatchObject({
       guardrails: [one, two, three],
       decision: "ship",
       status: "done",
-      endedAt: "2026-12-24",
+      endedOn: "2026-12-24",
     });
     // No room any more: the three it has stay, and the page says so.
     fireEvent.click(screen.getByRole("button", { name: "Remove the guardrail Two" }));
