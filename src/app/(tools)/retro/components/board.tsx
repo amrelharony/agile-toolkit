@@ -246,6 +246,13 @@ function retroDay(iso: string | undefined): string {
     : "undated";
 }
 
+/** Votes per person, added up: a cleared board's and the ones cast since. */
+function votesAdded(a: BoardState["votesBy"] = {}, b: BoardState["votesBy"] = {}) {
+  const out: Record<string, number> = { ...a };
+  for (const [who, n] of Object.entries(b)) out[who] = (out[who] ?? 0) + n;
+  return out;
+}
+
 export function Board({
   state,
   onUpdate,
@@ -1058,11 +1065,12 @@ export function Board({
           const restored: BoardState = {
             ...prev,
             cards: [...before.cards, ...prev.cards.filter((c) => !ids.has(c.id))],
-            userVotes: before.userVotes,
-            phase: before.phase,
+            // Votes given since the clear stay given, and so does a later phase.
+            userVotes: before.userVotes + prev.userVotes,
+            phase: prev.phase === "write" ? before.phase : prev.phase,
           };
           return before.votesBy || prev.votesBy
-            ? { ...restored, votesBy: { ...prev.votesBy, ...before.votesBy } }
+            ? { ...restored, votesBy: votesAdded(before.votesBy, prev.votesBy) }
             : restored;
         }),
     });

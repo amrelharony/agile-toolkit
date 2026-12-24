@@ -272,6 +272,7 @@ export function LeanCoffeeRunner({
     if (list.length === 0) return;
     const ids = new Set(list.flatMap((g) => g.topicIds));
     const before = placesOf(state.cards, ids);
+    const merged = list.reduce((board, g) => withTopicsMerged(board, g.topicIds), state).cards;
     const one = list.length === 1 ? list[0] : null;
     undoable({
       label: one
@@ -292,11 +293,16 @@ export function LeanCoffeeRunner({
       revert: () =>
         onUpdate((prev) => {
           const was = new Map(before.map((b) => [b.id, b]));
+          // A card moved or grouped again since stays where it is.
+          const put = new Map(merged.map((b) => [b.id, b]));
           return {
             ...prev,
             cards: prev.cards.map((c) => {
               const b = was.get(c.id);
-              return b ? { ...c, groupedWith: b.groupedWith, columnKey: b.columnKey } : c;
+              const p = put.get(c.id);
+              return b && p?.groupedWith === c.groupedWith && p?.columnKey === c.columnKey
+                ? { ...c, groupedWith: b.groupedWith, columnKey: b.columnKey }
+                : c;
             }),
           };
         }),
