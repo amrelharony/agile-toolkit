@@ -128,6 +128,22 @@ describe("the current sprint", () => {
   });
 });
 
+describe("the charts", () => {
+  it("sit in a column that an open table can't widen on a phone", () => {
+    const done = Array.from({ length: 5 }, (_, i) => ({
+      ...S1,
+      id: `done-${i}`,
+      name: `Sprint ${i}`,
+    }));
+    seed([...done, S2], [SERIES2]);
+    render(<SprintMetricsClient />);
+    // A grid with no columns of its own grows to its widest child: the table
+    // of "View as table" made the page slide sideways.
+    const grid = screen.getByText("Say/do by sprint").closest(".grid");
+    expect(grid).toHaveClass("grid", "grid-cols-1", "lg:grid-cols-2");
+  });
+});
+
 describe("tool links", () => {
   it("open each sprint tool on the current sprint", () => {
     render(<SprintMetricsClient />);
