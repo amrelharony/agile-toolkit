@@ -239,7 +239,7 @@ describe("the host's connection drops and comes back while people write", () => 
       "Ben: Ben 1",
       "Ben: Ben 2",
     ]);
-    expect(toastMock.info).toHaveBeenCalledWith("Pat is back and hosts the room again");
+    expect(toastMock.warning).toHaveBeenCalledWith("Pat is back and hosts the room again");
     expect(toastMock.warning).toHaveBeenCalledWith("You're hosting again", expect.anything());
 
     pat.goTo("vote");

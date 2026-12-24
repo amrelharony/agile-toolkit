@@ -41,7 +41,7 @@ vi.mock("@/lib/utils/export", async (importOriginal) => ({
 }));
 vi.mock("@/lib/sonification/emit", () => ({ emit: () => {}, emitRtEvent: () => {} }));
 vi.mock("@/lib/utils/toast", () => ({
-  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
+  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() },
 }));
 vi.mock("@/lib/utils/undoable", () => ({
   undoable: (a: { label: string; apply: () => void; revert: () => void }) => {
@@ -820,7 +820,7 @@ describe("VisitorRetroRoom (participant)", () => {
       expect(mine.ch.sent("retro:handover")).toHaveLength(1);
       expect(screen.getByText("Hosted by Hana. You are Pat.")).toBeVisible();
       expect(screen.queryByRole("button", { name: /next phase/i })).toBeNull();
-      expect(toast.info).toHaveBeenCalledWith("Hana is back and hosts the room again");
+      expect(toast.warning).toHaveBeenCalledWith("Hana is back and hosts the room again");
       mine.unmount();
 
       // Someone else did: the notice about lost cards goes, and it is said.

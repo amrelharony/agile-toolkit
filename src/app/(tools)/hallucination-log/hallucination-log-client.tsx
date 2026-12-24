@@ -102,7 +102,7 @@ export function HallucinationLogClient() {
       return;
     }
     setActual(trimmed.slice(0, 8000));
-    if (result.cut) toast.info("Auto-filled Actual response. The answer was cut short.");
+    if (result.cut) toast.warning("Auto-filled Actual response. The answer was cut short.");
     else toast.success("Auto-filled Actual response");
   }, []);
 

@@ -465,7 +465,8 @@ export function usePokerSession(
       if (answer) sendOwed();
       setLocalSession((prev) => (prev ? { ...prev, hostId: to.id, host: to.name } : prev));
       if (hosted) {
-        toast.info(
+        // A warning, so it shows here at once: other toasts wait while a ceremony is on.
+        toast.warning(
           to.id === founderIdRef.current
             ? `${to.name} is back and hosts the room again`
             : `${to.name} hosts the room now`

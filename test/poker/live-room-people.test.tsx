@@ -340,10 +340,11 @@ describe("the host's connection drops and comes back", () => {
     // Nobody's story is lost, and no vote either.
     expect(pat.titles).toEqual(["Story s1", "Story s2", "Story by-ana", "Story offline"]);
     expect(pat.cards).toEqual({ Pat: "3", Ana: "5", Ben: "8" });
-    expect(toastMock.info.mock.calls.map((c) => c[0])).toEqual([
+    // Warnings: anything else waits until the session's page is closed.
+    expect(toastMock.warning.mock.calls.map((c) => c[0]).sort()).toEqual([
       "Pat is back and hosts the room again",
+      "You're hosting again",
     ]);
-    expect(toastMock.warning.mock.calls.map((c) => c[0])).toEqual(["You're hosting again"]);
 
     // One host from here on.
     pat.addStory("after");

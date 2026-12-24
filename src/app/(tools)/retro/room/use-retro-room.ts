@@ -1073,7 +1073,8 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
         votesUsed: shared.votesUsed,
       }));
       setLedger(createIntentLedger());
-      toast.info(
+      // A warning, so it shows here at once: other toasts wait while a ceremony is on.
+      toast.warning(
         to === founderRef.current
           ? `${name} is back and hosts the room again`
           : `${name} hosts the room now`
