@@ -418,6 +418,16 @@ describe("when a step is done", () => {
       stories: [],
     });
     expect(carried(s)).toEqual({ done: true, day: "2026-11-19" });
+    // The retro it was first sent to was deleted since: the copy still says.
+    const alone = stepDoneIn({
+      boards: [
+        board("retro:current", [
+          card({ id: "c2", carriedFrom: "c1", done: true, doneAt: "2026-11-19T12:00:00.000Z" }),
+        ]),
+      ],
+      stories: [],
+    });
+    expect(alone(s)).toEqual({ done: true, day: "2026-11-19" });
     // The action was deleted there: the step reads as open again.
     expect(stepDoneIn({ boards: [], stories: [] })(s)).toEqual({ done: false });
   });
