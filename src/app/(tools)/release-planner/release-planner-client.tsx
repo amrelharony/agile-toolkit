@@ -482,12 +482,13 @@ export function ReleasePlannerClient() {
             confirmLabel="Reset planner"
             doneLabel="Reset the Release Planner"
             onReset={reset}
-            // A number typed since the reset stays.
-            onUndo={() =>
-              setConfig(
-                putBackDoc(useReleasePlannerStore.getState().config, snapshot.current, EMPTY_CONFIG)
-              )
-            }
+            // A number typed since the reset stays. An example loaded since
+            // goes: its numbers would stand where the user's come back.
+            onUndo={() => {
+              const now = useReleasePlannerStore.getState().config;
+              const since = now.example ? { ...now, ...clearedExample(now) } : now;
+              setConfig(putBackDoc(since, snapshot.current, EMPTY_CONFIG));
+            }}
             disabled={isEmptyConfig(config)}
             variant="danger-ghost"
           />
