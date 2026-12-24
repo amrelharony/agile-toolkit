@@ -130,6 +130,9 @@ export function SnapshotClient() {
         undo = importer.importState(snapshot.data.state);
       },
       revert: () => undo?.(),
+      // The copy opens the tool at once, and its Undo writes to the store,
+      // so it has to stay up there.
+      keepOnNavigate: true,
     });
     if (!undo) {
       toast.error("This snapshot can't be copied", {
