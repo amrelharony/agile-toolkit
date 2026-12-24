@@ -38,6 +38,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
 import { selectToolStyles, useCanvasStore } from "../use-canvas-store";
+import { pushBoardSnapshot } from "../use-undo-stack";
 import { canvasAuthor } from "../lib/canvas-author";
 import { centredRect, makeSticky } from "../lib/create-object";
 import { placedNew } from "../lib/frame-membership";
@@ -54,22 +55,39 @@ interface MinimalSpeechRecognition extends EventTarget {
   start: () => void;
   stop: () => void;
   abort: () => void;
-  // `resultIndex` is the index of the first result in this event that
-  // is new since the previous `onresult` fire. We must use it as the
-  // iteration start — iterating from 0 every time double-counts finals
-  // in continuous mode.
-  onresult:
-    | ((ev: {
-        results: ArrayLike<ArrayLike<{ transcript: string; isFinal?: boolean }>>;
-        resultIndex: number;
-      }) => void)
-    | null;
+  onresult: ((ev: { results: ArrayLike<SpeechResult> }) => void) | null;
   onstart: (() => void) | null;
   onend: (() => void) | null;
   onerror: ((ev: { error?: string; message?: string }) => void) | null;
 }
 
+/** One stretch of speech: the browser's guesses at it, best first, and
+ * whether it is done with them. `isFinal` is on the stretch, never on a
+ * guess. */
+type SpeechResult = ArrayLike<{ transcript: string }> & { isFinal: boolean };
+
 type SpeechRecognitionCtor = new () => MinimalSpeechRecognition;
+
+/**
+ * All the words heard since the mic opened: the final ones and those still
+ * being worked out. An event carries every result so far, so they are read
+ * afresh each time and none is counted twice. Chrome on Android may call a
+ * half-heard stretch final and then send it again, longer, as the next one
+ * ("we need", "we need a plan"): only the longer is kept.
+ */
+function wordsHeard(results: ArrayLike<SpeechResult>): { final: string; live: string } {
+  const finals: string[] = [];
+  let live = "";
+  for (let i = 0; i < results.length; i++) {
+    const text = results[i][0]?.transcript;
+    if (!text) continue;
+    if (!results[i].isFinal) live += text;
+    else if (finals.length > 0 && text.startsWith(finals[finals.length - 1]))
+      finals[finals.length - 1] = text;
+    else finals.push(text);
+  }
+  return { final: finals.join(""), live };
+}
 
 function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
   if (typeof window === "undefined") return null;
@@ -233,6 +251,8 @@ export function useVoiceInput({
       );
       const id = sticky.id;
       const now = sticky.createdAt;
+      // Its own undo step, or the next Undo takes back the edit before it too.
+      pushBoardSnapshot(boardId);
       upsert(sticky);
       setSelection([id]);
       // Cross-tool signal — activity log + AI insights consume this
@@ -311,22 +331,10 @@ export function useVoiceInput({
       }
     }, 5_000);
     r.onresult = (ev) => {
-      // Speech API delivers an array of result groups; each group has
-      // one or more alternatives. We always read the top alternative.
-      // Start from `ev.resultIndex` so we never double-count finals
-      // that we already absorbed on prior fires.
-      let final = "";
-      let live = "";
-      for (let i = ev.resultIndex; i < ev.results.length; i++) {
-        const group = ev.results[i];
-        const top = group[0];
-        if (!top) continue;
-        if (top.isFinal) final += top.transcript;
-        else live += top.transcript;
-      }
-      if (final) transcriptRef.current += final;
+      const { final, live } = wordsHeard(ev.results);
+      transcriptRef.current = final;
       // Mirror into state so aria-live actually announces it.
-      store.set({ liveText: transcriptRef.current, interim: live });
+      store.set({ liveText: final, interim: live });
     };
     r.onstart = () => {
       // Mic is actually open now — promote connecting → listening.

@@ -14,11 +14,14 @@ import {
   type VoiceInput,
 } from "@/app/(tools)/canvas/hooks/use-voice-input";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
+import { useCanvasUndoStack } from "@/app/(tools)/canvas/use-undo-stack";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { stickyFixture } from "./object-fixtures";
 
 const BOARD = "wb_voice_test";
 
-type Result = { transcript: string; isFinal?: boolean };
+/** As the standard has it: `isFinal` is on the result, not on its guesses. */
+type Result = { transcript: string }[] & { isFinal: boolean };
 
 /** A stand-in for the browser's SpeechRecognition, keeping every one made. */
 class FakeRecognition {
@@ -26,7 +29,7 @@ class FakeRecognition {
   lang = "";
   continuous = false;
   interimResults = false;
-  onresult: ((ev: { results: Result[][]; resultIndex: number }) => void) | null = null;
+  onresult: ((ev: { results: Result[]; resultIndex: number }) => void) | null = null;
   onstart: (() => void) | null = null;
   onend: (() => void) | null = null;
   onerror: ((ev: { error?: string; message?: string }) => void) | null = null;
@@ -47,7 +50,7 @@ function hear(rec: FakeRecognition, words: [string, boolean][], resultIndex = 0)
   act(() =>
     rec.onresult?.({
       resultIndex,
-      results: words.map(([transcript, isFinal]) => [{ transcript, isFinal }]),
+      results: words.map(([transcript, isFinal]) => Object.assign([{ transcript }], { isFinal })),
     })
   );
 }
@@ -164,6 +167,67 @@ describe("useVoiceInput", () => {
       liveText: "",
       interim: "",
     });
+  });
+
+  it("keeps every final result of a long dictation once", () => {
+    const { result } = setup();
+    act(() => result.current.voice.start());
+    const rec = last();
+    act(() => rec.onstart?.());
+    hear(rec, [["we need a plan", true]]);
+    hear(
+      rec,
+      [
+        ["we need a plan", true],
+        [" by Friday", false],
+      ],
+      1
+    );
+    hear(
+      rec,
+      [
+        ["we need a plan", true],
+        [" by Friday", true],
+      ],
+      1
+    );
+    act(() => rec.onend?.());
+    expect(boardObjects()).toMatchObject([{ content: "we need a plan by Friday" }]);
+  });
+
+  it("doesn't repeat words an Android phone calls final while still hearing them", () => {
+    const { result } = setup();
+    act(() => result.current.voice.start());
+    const rec = last();
+    act(() => rec.onstart?.());
+    const heard: [string, boolean][] = [["we", true]];
+    hear(rec, heard);
+    heard.push(["we need", true]);
+    hear(rec, heard, 1);
+    heard.push(["we need a plan", true]);
+    hear(rec, heard, 2);
+    act(() => rec.onend?.());
+    expect(boardObjects()).toMatchObject([{ content: "we need a plan" }]);
+  });
+
+  it("is an undo step of its own: one undo leaves the edit before it", () => {
+    const undo = renderHook(() => useCanvasUndoStack(BOARD)).result;
+    act(() => {
+      undo.current.pushSnapshot();
+      useWorkspaceStore
+        .getState()
+        .upsertWhiteboardObject(stickyFixture({ id: "typed", boardId: BOARD, content: "Mine" }));
+    });
+    const { result } = setup();
+    act(() => result.current.voice.start());
+    const rec = last();
+    act(() => rec.onstart?.());
+    hear(rec, [["said aloud", true]]);
+    act(() => rec.onend?.());
+    expect(boardObjects()).toHaveLength(2);
+
+    act(() => undo.current.undo());
+    expect(boardObjects()).toMatchObject([{ id: "typed", content: "Mine" }]);
   });
 
   it("makes no sticky when nothing final was heard", () => {
