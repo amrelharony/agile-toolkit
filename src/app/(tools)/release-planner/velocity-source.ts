@@ -89,7 +89,8 @@ function typedSprints(values: readonly number[]): Sprint[] {
     name: `Sprint ${i + 1}`,
     startDate: "",
     endDate: "",
-    pointsPlanned: 0,
+    // A typed 0 is a sprint that finished nothing, not one without points.
+    pointsPlanned: pointsCompleted === 0 ? 1 : 0,
     pointsCompleted,
     status: "completed",
   }));

@@ -263,9 +263,10 @@ describe("Adding a sprint", () => {
     expect(created).toMatchObject({
       status: "planned",
       pointsPlanned: 36,
-      // Starts the day after the latest sprint ends, as long as it ran.
-      startDate: "2099-01-20",
-      endDate: "2099-02-03",
+      // The latest sprint ran Monday to Monday, two weeks: so does this one,
+      // from the day that one ends.
+      startDate: "2099-01-19",
+      endDate: "2099-02-02",
     });
     expect(created?.pointsCompleted).toBeUndefined();
     expect(names()).toEqual(["Sprint 1", "Sprint 2", "Sprint 3", "Sprint 4", "Sprint 5"]);

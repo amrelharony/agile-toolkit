@@ -266,6 +266,22 @@ describe("the Definition of Done card", () => {
     );
   });
 
+  it("says that it goes by today's criteria when one was added after the sprint", () => {
+    const sprints = [sprint("7", "2026-10-14")];
+    const stories = ["a", "b", "c"].map((id) => done(id, "7", ["d1", "d2"]));
+    const since = (day: string) => ({
+      ...DOD,
+      items: [...DOD.items, { ...DOD.items[0], id: "d4", label: "Demo recorded", since: day }],
+    });
+    expect(detail({ sprints, stories, dod: since("2026-10-15T09:00:00.000Z") })).toBe(
+      "Sprint 7: 0 of 3 done stories meet it (0%), scored against today's required criteria"
+    );
+    // One that applied then needs no such note.
+    expect(detail({ sprints, stories, dod: since("2026-10-01T09:00:00.000Z") })).toBe(
+      "Sprint 7: 0 of 3 done stories meet it (0%)"
+    );
+  });
+
   it("says when the latest completed sprint had no story done", () => {
     expect(detail({ sprints: [sprint("7", "2026-10-14")], stories: [] })).toBe(
       "Sprint 7: no story was done"
@@ -324,6 +340,28 @@ describe("charterMarkdown", () => {
     expect(md).toContain("**Code**\n- Code reviewed\n\n**Docs**\n- Docs updated _(optional)_");
     expect(md).toContain("| 3 | About a day for one of us | Add a field to the form |");
     expect(md.endsWith("\n")).toBe(true);
+  });
+
+  it("lists the team's own week and the breaks still ahead", () => {
+    const holidays = ["2026-04-06", "2026-12-24", "2026-12-25", "2026-12-28", "2027-05-03"];
+    const md = charterMarkdown(
+      { ...EMPTY, cadence: { ...DEFAULT_CADENCE, workingDays: [1, 2, 3, 4], holidays } },
+      "2026-10-21"
+    );
+    expect(md).toContain(
+      "- Sprint length: not set, so as long as the last sprints\n- The team works on: Mon, Tue, Wed, Thu\n"
+    );
+    // The week it works, whatever the Daily Scrum's days were before.
+    expect(md).toContain("- Daily Scrum: 09:30, Mon, Tue, Wed, Thu\n");
+    // 25 December is a Friday: a day off for this team already.
+    expect(md).toContain("- Team holidays: 2026-12-24 to 2026-12-28, 2027-05-03\n");
+    const picked = { ...DEFAULT_CADENCE, sprintLengthSet: true };
+    expect(charterMarkdown({ ...EMPTY, cadence: picked }, "2026-10-21")).toContain(
+      "- Sprint length: 14 days\n"
+    );
+    const plain = charterMarkdown(EMPTY, "2026-10-21");
+    expect(plain).not.toContain("works on");
+    expect(plain).not.toContain("holidays");
   });
 
   it("says plainly what is missing", () => {

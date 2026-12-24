@@ -2,7 +2,14 @@
 
 import { mean, quantile } from "../analytics/anomaly";
 import { bayesianForecastConfidence } from "../analytics/forecasting-bayesian";
-import { nextValue } from "../analytics/next-value";
+import { cadenceOf } from "../sprints/cadence";
+import { countsForVelocity } from "../sprints/metrics";
+import {
+  byLengthText,
+  forecastNextSprint,
+  nextSprint,
+  type NextSprint,
+} from "../sprints/next-sprint";
 import { bootstrapQuantile } from "../analytics/bootstrap";
 import { registerPredictor } from "./registry";
 import { registerRecipientPredictor } from "@/lib/kudos/llm/suggest-recipient";
@@ -14,9 +21,13 @@ let bootstrapped = false;
 /** Points completed in each finished sprint, oldest first by end date. */
 const finishedPoints = (sprints: readonly Sprint[]): number[] =>
   sprints
-    .filter((s) => s.status === "completed" && Number.isFinite(s.pointsCompleted))
+    .filter(countsForVelocity)
     .sort((a, b) => a.endDate.localeCompare(b.endDate))
     .map((s) => s.pointsCompleted ?? 0);
+
+/** Where a suggested number of points comes from, as Velocity says it. */
+const sourceOf = (next: NextSprint): string =>
+  byLengthText(next) ?? `average of the last ${next.count} finished sprints`;
 
 /**
  * Register all built-in predictors. Call once from the root layout.
@@ -33,27 +44,41 @@ export function bootstrapPredictions(): void {
   // Both read finished sprints the way the Velocity page does: oldest first
   // by end date, whatever order they were added in.
   registerPredictor<number>("velocity", "nextSprintPlan", (ctx) => {
-    const series = finishedPoints(ctx.workspace.sprints);
-    const next = nextValue(series);
+    const { sprints } = ctx.workspace;
+    const series = finishedPoints(sprints);
+    const cadence = cadenceOf(ctx.workspace);
+    // On a sprint's own settings the answer is about that sprint, not the
+    // one after it: a full sprint before Christmas isn't a 3-day one.
+    const { sprint } = ctx;
+    const next = sprint
+      ? nextSprint(
+          sprints.filter((s) => s.id !== sprint.id),
+          { next: sprint, cadence }
+        )
+      : forecastNextSprint(sprints, cadence);
     if (!next) return { value: 0, confidence: "none" };
     return {
-      value: Math.round(next.value),
+      value: Math.round(next.points),
       ...(next.low80 !== null && next.high80 !== null
         ? { ciLow: Math.round(next.low80), ciHigh: Math.round(next.high80) }
         : {}),
       confidence: bayesianForecastConfidence(series),
-      source: `average of the last ${next.n} finished sprints`,
+      source: sourceOf(next),
     };
   });
 
+  // The general plan belongs to no sprint: the team's usual one. The planner
+  // takes leave and holidays out itself, so they stay in here, or they would
+  // come off twice.
   registerPredictor<number>("capacity-planner", "pointsCommitted", (ctx) => {
     const series = finishedPoints(ctx.workspace.sprints);
-    const next = nextValue(series);
+    const cadence = { ...cadenceOf(ctx.workspace), holidays: [] };
+    const next = nextSprint(ctx.workspace.sprints, { cadence });
     if (!next) return { value: 0, confidence: "none" };
     return {
-      value: Math.round(next.value),
+      value: Math.round(next.points),
       confidence: bayesianForecastConfidence(series),
-      source: `average of the last ${next.n} finished sprints`,
+      source: sourceOf(next),
     };
   });
 

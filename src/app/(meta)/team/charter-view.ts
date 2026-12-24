@@ -13,7 +13,15 @@ import type {
 } from "@/lib/stores/workspace-types";
 import { activeGoal, targetText } from "@/lib/product-goal/model";
 import { teamPurpose } from "@/lib/kickoff/purpose";
-import { CEREMONY_LABEL, WEEKDAY_LABEL, type CeremonyCadence } from "@/lib/sprints/cadence";
+import {
+  CEREMONY_LABEL,
+  WEEKDAY_LABEL,
+  cadenceCalendar,
+  dailyDays,
+  pickedSprintLength,
+  type CeremonyCadence,
+} from "@/lib/sprints/cadence";
+import { holidayBreaks } from "@/lib/sprints/calendar";
 import { isExampleSprintId } from "@/lib/sprints/example";
 import { sprintsByEndDate } from "@/lib/sprints/metrics";
 import { scales } from "@/lib/constants/scales";
@@ -24,7 +32,8 @@ import {
   consentEntries,
   lastCheckIn,
 } from "@/lib/working-agreement/model";
-import { dodAdherence, quotableAdherence, requiredCriteria } from "@/lib/dod/model";
+import { dodAdherence, heldTo, quotableAdherence, requiredCriteria } from "@/lib/dod/model";
+import { ADHERENCE_BASIS } from "@/app/(tools)/dod-builder/adherence";
 import { defaultDescription, entryKey, readEntry } from "@/app/(tools)/estimation-guide/entries";
 import { isExampleNote } from "@/app/(tools)/estimation-guide/example";
 import {
@@ -325,9 +334,12 @@ function dodDetail(docs: CharterDocs): string | undefined {
     const a = dodAdherence(docs.stories ?? [], docs.dod, sprint.id);
     if (a.done === 0) return `${sprint.name}: no story was done`;
     const pct = quotableAdherence(a) ? ` (${a.pct}%)` : "";
+    // A criterion its own retro added takes the sprint from 100% to 0: say what it is held to.
+    const newer =
+      requiredCriteria(docs.dod).length > requiredCriteria(heldTo({}, docs.dod, sprint)).length;
     return `${sprint.name}: ${a.meeting} of ${plural(a.done, "done story", "done stories")} ${
       a.done === 1 ? "meets" : "meet"
-    } it${pct}`;
+    } it${pct}${newer ? `, ${ADHERENCE_BASIS}` : ""}`;
   }
   const last = docs.dod.history[docs.dod.history.length - 1];
   return last
@@ -406,22 +418,34 @@ export function charterCards(docs: CharterDocs): CharterCard[] {
   return [agreement, dod, dor, estimation];
 }
 
-function cadenceLines(c: CeremonyCadence): string[] {
-  const days = [1, 2, 3, 4, 5, 6, 0]
-    .filter((d) => c.dailyWeekdays.includes(d))
-    .map((d) => WEEKDAY_LABEL[d]);
+function cadenceLines(c: CeremonyCadence, today: string): string[] {
+  const daily = dailyDays(c);
+  const days = [1, 2, 3, 4, 5, 6, 0].filter((d) => daily.includes(d)).map((d) => WEEKDAY_LABEL[d]);
   const lines = [
     `- ${CEREMONY_LABEL.daily}: ${c.dailyTime}, ${days.join(", ") || "no fixed days"}`,
-    `- ${CEREMONY_LABEL.planning}: ${c.planningTime} on the first day`,
-    `- ${CEREMONY_LABEL.review}: ${c.reviewTime} on the last day`,
-    `- ${CEREMONY_LABEL.retro}: ${c.retroTime} on the last day`,
+    `- ${CEREMONY_LABEL.planning}: ${c.planningTime} on the first working day`,
+    `- ${CEREMONY_LABEL.review}: ${c.reviewTime} on the last working day`,
+    `- ${CEREMONY_LABEL.retro}: ${c.retroTime} on the last working day`,
   ];
   lines.push(
     c.refinement
       ? `- ${CEREMONY_LABEL.refinement}: ${WEEKDAY_LABEL[c.refinement.weekday]} ${c.refinement.time}`
       : `- ${CEREMONY_LABEL.refinement}: no fixed slot`
   );
-  lines.push(`- Sprint length: ${c.sprintLengthDays} days`);
+  const picked = pickedSprintLength(c);
+  lines.push(
+    `- Sprint length: ${picked === null ? "not set, so as long as the last sprints" : `${picked} days`}`
+  );
+  if (c.workingDays) {
+    const works = [1, 2, 3, 4, 5, 6, 0].filter((d) => c.workingDays?.includes(d));
+    lines.push(`- The team works on: ${works.map((d) => WEEKDAY_LABEL[d]).join(", ")}`);
+  }
+  // Past breaks still count in the forecasts, but nobody plans around them.
+  const ahead = holidayBreaks(cadenceCalendar(c)).filter((b) => b.to >= today);
+  if (ahead.length > 0) {
+    const dates = ahead.map(({ from, to }) => (from === to ? from : `${from} to ${to}`));
+    lines.push(`- Team holidays: ${dates.join(", ")}`);
+  }
   return lines;
 }
 
@@ -468,7 +492,7 @@ export function charterMarkdown(docs: CharterDocs, today: string): string {
     }
   }
 
-  lines.push("", "## Ceremonies", "", ...cadenceLines(docs.cadence));
+  lines.push("", "## Ceremonies", "", ...cadenceLines(docs.cadence, today));
 
   lines.push("", "## Working agreement", "");
   const rules = docs.agreement?.rules ?? [];

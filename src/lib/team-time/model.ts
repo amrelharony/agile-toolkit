@@ -21,7 +21,9 @@ import {
 import {
   CEREMONY_LABEL,
   ceremonyTimeboxMinutes,
+  dailyDays,
   normalizeCadence,
+  worksOn,
   type CeremonyCadence,
   type CeremonyKind,
 } from "@/lib/sprints/cadence";
@@ -349,10 +351,11 @@ export function ceremonyTimes(
       minutes: ceremonyTimeboxMinutes(kind, cadence.sprintLengthDays),
     });
   };
-  add("daily", cadence.dailyTime, (w) => cadence.dailyWeekdays.includes(w));
+  const daily = dailyDays(cadence);
+  add("daily", cadence.dailyTime, (w) => daily.includes(w));
   if (cadence.refinement) {
     const r = cadence.refinement;
-    add("refinement", r.time, (w) => w === r.weekday);
+    add("refinement", r.time, (w) => w === r.weekday && worksOn(cadence, w));
   }
   add("planning", cadence.planningTime, (w) => workingDays.includes(w));
   add("review", cadence.reviewTime, (w) => workingDays.includes(w));

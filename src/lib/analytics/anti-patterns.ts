@@ -1,6 +1,19 @@
 import type { Workspace } from "../stores/workspace-types";
 import { selectCompletedSprints, selectActiveImpediments } from "../stores/workspace-store";
-import { trendDirection } from "./anomaly";
+import { isoDayNumber } from "../sprints/calendar";
+import { cadenceOf } from "../sprints/cadence";
+import { SHORT_OF_PLAN, countsForVelocity, threeShortSprints } from "../sprints/metrics";
+import { comparablePoints, forecastNextSprint } from "../sprints/next-sprint";
+import { todayIso } from "../sprints/series";
+import { enoughData } from "./min-sample";
+import { mannKendall } from "./trend-test";
+import { listAnd, plural } from "../charts/chart-text";
+import {
+  daysOverdue,
+  impedimentAgeDays,
+  impedimentDueDate,
+  impedimentStatus,
+} from "../impediments/model";
 import { isActiveRisk, isHighRisk } from "../risks/model";
 import { isExampleId } from "../utils/example-id";
 import {
@@ -35,66 +48,125 @@ export interface AntiPatternSignal {
   evidence: string[];
 }
 
+/** Without a date to be cleared by, a serious blocker older than a sprint has waited too long. */
+const STALE_DAYS = 14;
+/** Blockers the alert names; the rest are counted. */
+const STALE_NAMED = 3;
+
+/**
+ * High and critical blockers that have waited too long: past the day they
+ * are due, or older than STALE_DAYS with no such day. It went by age alone,
+ * so it missed a critical blocker 10 days overdue, counted one not due for
+ * another 20 days, and named neither. The worst come first: critical ones,
+ * then the longest late, or the three it names could be the mildest.
+ * Example rows aren't the team's.
+ */
 export function detectStaleImpediments(w: Workspace, now = new Date()): AntiPatternSignal | null {
-  const active = selectActiveImpediments(w);
-  const stale = active.filter((i) => {
-    const raisedT = new Date(i.raisedAt).getTime();
-    if (!Number.isFinite(raisedT)) return false; // bad imported date — don't false-positive
-    const age = (now.getTime() - raisedT) / (1000 * 60 * 60 * 24);
-    return age > 14 && (i.severity === "high" || i.severity === "critical");
-  });
-  if (stale.length === 0) return null;
+  const today = todayIso(now);
+  const late = selectActiveImpediments(w)
+    .flatMap((i) => {
+      if (isExampleId(i.id) || (i.severity !== "high" && i.severity !== "critical")) return [];
+      const over = daysOverdue(i, today);
+      if (over > 0) return [{ i, over, dated: true, why: `is ${plural(over, "day")} overdue` }];
+      const age = impedimentAgeDays(i, today);
+      return impedimentDueDate(i) === null && age !== null && age > STALE_DAYS
+        ? [
+            {
+              i,
+              over: age - STALE_DAYS,
+              dated: false,
+              why: `has been open for ${plural(age, "day")}`,
+            },
+          ]
+        : [];
+    })
+    .sort(
+      (a, b) =>
+        Number(b.i.severity === "critical") - Number(a.i.severity === "critical") || b.over - a.over
+    );
+  if (late.length === 0) return null;
+  const named = late.slice(0, STALE_NAMED).map(({ i, why }) => `“${i.title}” ${why}`);
+  const more = late.length - named.length;
+  const escalated = late.filter(({ i }) => impedimentStatus(i) === "escalated").length;
   return {
     id: "STALE_IMPEDIMENT",
-    title: `${stale.length} aging impediment${stale.length > 1 ? "s" : ""}`,
+    title:
+      late.length === 1
+        ? "1 serious blocker has waited too long"
+        : `${late.length} serious blockers have waited too long`,
     severity: "critical",
-    description: `High/critical impediments open >14 days — they're compounding sprint risk.`,
+    description: `${listAnd(more > 0 ? [...named, `${more} more`] : named)}.`,
     recommendation:
-      "Escalate each stale impediment by name at the next standup. Assign a named owner and a resolve-by date.",
+      escalated === late.length
+        ? `${late.length === 1 ? "It is" : "They are"} escalated already: ask for a ${
+            late.every(({ dated }) => dated) ? "new date" : "date"
+          }.`
+        : `Agree who clears each one and by when, and escalate what the team can't clear itself.${
+            escalated > 0 ? ` ${escalated} of them already ${escalated === 1 ? "is" : "are"}.` : ""
+          }`,
     relatedTools: ["impediments", "standup"],
-    evidence: stale.map((i) => `${i.title} (${i.severity})`).slice(0, 5),
+    evidence: late.map(({ i, why }) => `${i.title} (${i.severity}) ${why}`).slice(0, 5),
   };
 }
 
+/**
+ * Three sprints in a row with a commitment, each under 85% of it. Three that
+ * merely came in descending order used to count too: 1 in 6 of any three
+ * numbers do, and a team that planned 30 and finished 40, 36 and 33 was told
+ * its commitment was eroding. The number it says to plan on is the forecast
+ * beside it, for the next sprint's own length.
+ */
 export function detectCommitmentErosion(w: Workspace): AntiPatternSignal | null {
-  const sprints = selectCompletedSprints(w);
-  if (sprints.length < 3) return null;
-  const last3 = sprints.slice(-3);
-  const ratios = last3.map((s) =>
-    s.pointsPlanned > 0 ? (s.pointsCompleted ?? 0) / s.pointsPlanned : 1
-  );
-  const allBelow = ratios.every((r) => r < 0.85);
-  const declining = ratios[0] > ratios[1] && ratios[1] > ratios[2];
-  if (!allBelow && !declining) return null;
+  const last3 = threeShortSprints(w.sprints);
+  if (!last3) return null;
+  const share = last3.reduce((a, s) => a + (s.pointsCompleted ?? 0) / s.pointsPlanned, 0) / 3;
+  const next = forecastNextSprint(w.sprints, cadenceOf(w));
+  const about = next
+    ? `, about ${plural(Math.round(next.points), "point")}${next.byLength ? " at its length" : ""}`
+    : "";
   return {
     id: "COMMITMENT_EROSION",
-    title: "Commitment erosion detected",
+    title: "Three sprints in a row under the commitment",
     severity: "warn",
-    description: `Last 3 sprints completed ${Math.round(
-      (ratios.reduce((a, b) => a + b, 0) / 3) * 100
-    )}% of commitment on average.`,
-    recommendation:
-      "Reduce next sprint commitment by 15–20% and protect capacity. Review what's blocking completion at retro.",
+    description: `The last 3 sprints finished ${
+      Math.round(share * 1000) / 10
+    }% of their commitment on average, and none of them reached ${SHORT_OF_PLAN * 100}%.`,
+    recommendation: `Plan the next sprint on what the team has been finishing${about}, not on the last commitment. Look at what kept the rest from finishing in the retro.`,
     relatedTools: ["velocity", "burndown", "retro"],
     evidence: last3.map((s) => `${s.name}: ${s.pointsCompleted ?? 0}/${s.pointsPlanned} pts`),
   };
 }
 
+/** Finished sprints the decline is looked for in: recent enough to act on. */
+const DECLINE_WINDOW = 10;
+
+/**
+ * A steady fall in velocity, by the trend test the Velocity page runs
+ * (Mann-Kendall), from the 6 sprints a trend takes anywhere in the app. Two
+ * falls in the last three steps used to be enough: 46% of the sprints of a
+ * team whose velocity never changed (30 ± 6) had that warning. The test
+ * gives it 2%, and still finds a team losing 2 points a sprint in 63% of
+ * cases after 8 sprints and 94% after 10. Sprints of different lengths are
+ * compared by the working day (`comparablePoints`): a steady team that moved
+ * to one-week sprints isn't slowing down.
+ */
 export function detectVelocityDecline(w: Workspace): AntiPatternSignal | null {
-  const sprints = selectCompletedSprints(w);
-  if (sprints.length < 4) return null;
-  const last = sprints.slice(-4).map((s) => s.pointsCompleted ?? 0);
-  const dir = trendDirection(last);
-  if (dir !== "falling") return null;
+  const recent = selectCompletedSprints(w).filter(countsForVelocity).slice(-DECLINE_WINDOW);
+  if (!enoughData(recent.length, "trend")) return null;
+  const { values, perDay } = comparablePoints(recent, w.sprints, cadenceOf(w));
+  const test = mannKendall(values);
+  if (!test.significant || test.trend !== "down") return null;
   return {
     id: "VELOCITY_DECLINE_WITH_SCOPE_CREEP",
     title: "Velocity trending down",
     severity: "warn",
-    description: `Velocity has fallen across the last 4 sprints (${last.join(" → ")}).`,
+    description: `Velocity has fallen steadily over the last ${recent.length} sprints (${values.join(" → ")}${
+      perDay ? " points a working day" : ""
+    }).`,
     recommendation:
       "Run a focused retro on what's slowing the team. Check refinement quality, WIP limits, and blocker resolution times.",
     relatedTools: ["velocity", "cycle-time", "refinement"],
-    evidence: last.map((v, i) => `Sprint ${i + 1}: ${v} pts`),
+    evidence: recent.slice(-5).map((s) => `${s.name}: ${s.pointsCompleted ?? 0} pts`),
   };
 }
 
@@ -171,31 +243,55 @@ export function detectRiskStacking(w: Workspace): AntiPatternSignal | null {
   };
 }
 
+/** Three months: a month's count of debt is a handful, and swings by itself. */
+const DEBT_WINDOW_DAYS = 90;
+/** How many more raised than paid down, and how many times as many, before it is growth. */
+const DEBT_GROWTH = 3;
+const DEBT_GROWTH_RATIO = 1.5;
+
+/**
+ * Debt piling up: more raised than paid down over the last three months.
+ * It used to compare the open items of two months with each other, so what
+ * was fixed never counted: a team that raises five a month and fixes each
+ * within five weeks always has more open from this month than from last,
+ * and read as "accumulating faster than resolving" while its list stood
+ * still. Simulated steady teams set it off 14 to 85% of the time (2 to 10
+ * items a month) and now 1 to 12%; growing ones 41 to 55%, and now 89% up.
+ *
+ * Silent until the register holds an item from before those months: the form
+ * dates a new item today, so a team writing down the debt it already knows
+ * would read as one whose debt is exploding.
+ */
 export function detectTechDebtAcceleration(w: Workspace): AntiPatternSignal | null {
-  const now = Date.now();
+  const today = isoDayNumber(todayIso()) as number;
+  const recent = (at: string | undefined) => {
+    const day = isoDayNumber((at ?? "").slice(0, 10));
+    return day !== null && day <= today && today - day <= DEBT_WINDOW_DAYS;
+  };
   // Example rows (the Tech Debt page's "Load an example") aren't the team's debt.
   const items = (w.techDebt ?? []).filter((t) => !isExampleId(t.id));
-  const last30 = items.filter(
-    (t) => !t.resolvedAt && (now - new Date(t.raisedAt).getTime()) / (1000 * 60 * 60 * 24) <= 30
-  );
-  const prev30 = items.filter((t) => {
-    const age = (now - new Date(t.raisedAt).getTime()) / (1000 * 60 * 60 * 24);
-    return !t.resolvedAt && age > 30 && age <= 60;
+  const older = items.some((t) => {
+    const day = isoDayNumber((t.raisedAt ?? "").slice(0, 10));
+    return day !== null && today - day > DEBT_WINDOW_DAYS;
   });
-  if (last30.length < 3 || last30.length <= prev30.length) return null;
+  if (!older) return null;
+  const raised = items.filter((t) => recent(t.raisedAt));
+  const resolved = items.filter((t) => recent(t.resolvedAt)).length;
+  const more = raised.length - resolved;
+  if (more < DEBT_GROWTH || raised.length < DEBT_GROWTH_RATIO * resolved) return null;
   return {
     id: "TECH_DEBT_ACCELERATING",
-    title: "Tech debt accumulating faster than resolving",
+    title: "Tech debt is growing faster than it is paid down",
     severity: "warn",
-    description: `${last30.length} new debt items in last 30 days vs. ${prev30.length} in the prior 30.`,
+    description: `In the last ${DEBT_WINDOW_DAYS} days ${raised.length} debt items were raised and ${resolved} resolved: ${more} more than before.`,
     recommendation:
       "Allocate 15–20% of next sprint's capacity to debt paydown. Target highest-impact items first.",
     relatedTools: ["tech-debt"],
-    evidence: last30
+    evidence: raised
+      .filter((t) => !t.resolvedAt)
       // Rank by ROI (impact ÷ effort) so "highest-impact items first" in the
       // recommendation actually surfaces the best payoff. Previous sort by
       // impact*effort prioritized large items regardless of cost.
-      .slice()
       .sort((a, b) => b.impact / Math.max(1, b.effort) - a.impact / Math.max(1, a.effort))
       .slice(0, 3)
       .map((t) => `${t.title} (Impact ${t.impact}, Effort ${t.effort})`),

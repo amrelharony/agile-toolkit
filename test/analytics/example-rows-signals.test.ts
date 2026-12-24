@@ -52,7 +52,8 @@ describe("example rows in the insights", () => {
   });
 
   it("the debt example doesn't push the team's recent debt over the acceleration threshold", () => {
-    const own = [debt("d1", 3), debt("d2", 10)];
+    // "old" shows the register isn't just being filled in.
+    const own = [debt("old", 200), debt("d1", 3), debt("d2", 10)];
     expect(
       detectTechDebtAcceleration(workspace({ techDebt: [...debtExample(), ...own] }))
     ).toBeNull();

@@ -359,7 +359,7 @@ export const GUIDES: ToolGuide[] = [
     tips: [
       "Keep the Required list short enough that the team really meets it every time. Add criteria as the team's skills grow.",
       "Click a criterion's words to edit it. Delete has Undo, and the stories keep their ticks; Clear the criteria asks first.",
-      "Every sprint is checked against today's required criteria, so a criterion added later counts against earlier sprints too.",
+      "Every sprint is checked against today's required criteria, so a criterion added later counts against earlier sprints too. A closed sprint's review and board don't count one against stories done before it was added.",
       "The DoD applies to every item; acceptance criteria apply to one story. You need both.",
     ],
   },

@@ -29,12 +29,20 @@ import { VELOCITY_ACTIONS } from "@/lib/history/event-actions";
 import { undoable } from "@/lib/utils/undoable";
 import { enoughData, MIN_SAMPLE, needMore } from "@/lib/analytics/min-sample";
 import { stdDev } from "@/lib/analytics/anomaly";
-import { nextValue } from "@/lib/analytics/next-value";
+import { pointsAtNextLength } from "@/lib/sprints/at-next-length";
+import {
+  byLengthText,
+  comparablePoints,
+  forecastNextSprint,
+  nextSprint,
+  rangeText,
+  type NextSprint,
+} from "@/lib/sprints/next-sprint";
 import { mannKendall } from "@/lib/analytics/trend-test";
-import { DEFAULT_VELOCITY_WINDOW, fitLine } from "@/lib/sprints/metrics";
+import { DEFAULT_VELOCITY_WINDOW, fitLine, noVelocityReason } from "@/lib/sprints/metrics";
 import { fmt, points } from "@/lib/sprints/hub-view";
 import { useSprintMigrationStatus } from "@/lib/sprints/migration-status";
-import { seriesFor, todayIso } from "@/lib/sprints/series";
+import { endDateFor, seriesFor, todayIso } from "@/lib/sprints/series";
 import { removeSprintWithSeries, updateSprint } from "@/lib/sprints/store";
 import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
@@ -52,6 +60,7 @@ import {
   finishedRows,
   nextSprintDates,
   perDayText,
+  sprintDates,
   sprintSpan,
   statusLabel,
   toVelocityRows,
@@ -85,6 +94,20 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 /** Where a new sprint came from, for its history event. */
 type NewSprintSource = "add" | "plan";
+
+/**
+ * Where the suggested points come from, and how far off the sprint may land.
+ * `dates` names the sprint: once the next one is planned, the chart's "next
+ * sprint" is that one, and this box makes the one after it.
+ */
+function suggestionHint(suggested: number, sprint: NextSprint | null, dates: string | null) {
+  const byLength = sprint && byLengthText(sprint, "this one's");
+  const range = sprint && rangeText(sprint);
+  return [
+    `Optional. Blank: ${points(suggested)} (${byLength ?? "the velocity"}).`,
+    ...(range ? [`${dates ? `A sprint on ${dates}` : "It"} lands ${range}.`] : []),
+  ].join(" ");
+}
 
 /**
  * Velocity over the shared sprints: each row IS a workspace sprint (the same
@@ -237,7 +260,18 @@ export function VelocityClient() {
   const completedSeries = useMemo(() => finished.map((r) => r.completed), [finished]);
   const n = completedSeries.length;
 
-  const showTrend = enoughData(n, "trend");
+  const finishedSprints = useMemo(
+    () => finished.flatMap((r) => sprintById.get(r.id) ?? []),
+    [finished, sprintById]
+  );
+
+  // Sprints of different lengths are compared by the working day: in points
+  // alone, a steady team that moved to shorter sprints is trending down.
+  const comparable = useMemo(
+    () => comparablePoints(finishedSprints, sprints, cadence),
+    [finishedSprints, sprints, cadence]
+  );
+  const showTrend = enoughData(n, "trend") && !comparable.perDay;
   const chartData = useMemo<VelocityChartRow[]>(() => {
     // Cancelled sprints stay in the table (to be fixed or removed), not the chart.
     const plotted = rows.filter((r) => r.status !== "cancelled");
@@ -268,14 +302,20 @@ export function VelocityClient() {
 
   /* -- Advanced analysis: each method only from its minimum sample -------- */
 
-  const forecast = useMemo(
-    () => (enoughData(n, "forecast") ? nextValue(completedSeries) : null),
-    [n, completedSeries]
+  // One answer for the sprint that comes next: this chart, the export, the
+  // card above and Home quote the same number and range.
+  const expected = useMemo(() => forecastNextSprint(sprints, cadence), [sprints, cadence]);
+  const forecast = enoughData(n, "forecast") ? expected : null;
+  const markers = useMemo(
+    () =>
+      buildChangepointMarkers(
+        finished.map((r, i) => ({ name: r.name, completed: comparable.values[i] }))
+      ),
+    [finished, comparable]
   );
-  const markers = useMemo(() => buildChangepointMarkers(finished), [finished]);
   const trendTest = useMemo(
-    () => (enoughData(n, "trend") ? mannKendall(completedSeries) : null),
-    [n, completedSeries]
+    () => (enoughData(n, "trend") ? mannKendall(comparable.values) : null),
+    [n, comparable]
   );
   const forecastData = useMemo<VelocityChartRow[]>(() => {
     const data: VelocityChartRow[] = finished.map((r) => ({
@@ -293,24 +333,28 @@ export function VelocityClient() {
         band80Lower: last.completed ?? undefined,
         band80Upper: last.completed ?? undefined,
       };
-      const r1 = (v: number) => Math.round(Math.max(0, v) * 10) / 10;
       data.push({
         name: "Next",
         committed: 0,
         completed: null,
-        forecast: r1(fc.value),
-        band80Lower: r1(fc.low80 ?? fc.value),
-        band80Upper: r1(fc.high80 ?? fc.value),
+        forecast: fc.points,
+        band80Lower: fc.low80 ?? fc.points,
+        band80Upper: fc.high80 ?? fc.points,
         forecastOnly: true,
       });
     }
     return data;
   }, [finished, forecast]);
   const forecastText = useMemo(
-    () => forecastChartText(forecastData, markers),
-    [forecastData, markers]
+    () => forecastChartText(forecastData, markers, forecast),
+    [forecastData, markers, forecast]
   );
-  const spread = enoughData(n, "distribution") ? stdDev(completedSeries) : null;
+  // In points, so at the next sprint's length, as the forecast's range is.
+  const atNext = useMemo(
+    () => pointsAtNextLength(finishedSprints, sprints, cadence),
+    [finishedSprints, sprints, cadence]
+  );
+  const spread = enoughData(n, "distribution") ? stdDev(atNext.points) : null;
 
   /* -- Export data --------------------------------------------------------- */
 
@@ -339,8 +383,8 @@ export function VelocityClient() {
   );
 
   const markdown = useMemo(
-    () => toMarkdown(rows, new Date(), { summary, verdict }),
-    [rows, summary, verdict]
+    () => toMarkdown(rows, new Date(), { summary, verdict, next: expected }),
+    [rows, summary, verdict, expected]
   );
 
   const promptConfig = useMemo(
@@ -356,21 +400,31 @@ export function VelocityClient() {
             pct: summary.sayDo.pct,
           },
           spread,
+          spreadAt: atNext.at,
           trend: trendTest ? trendTest.trend : "not enough sprints to say",
         }
       ),
     }),
-    [finished, summary, spread, trendTest]
+    [finished, summary, spread, atNext.at, trendTest]
   );
 
   /* -- Plan next sprint -------------------------------------------------- */
 
-  const nextDates = useMemo(
-    () => nextSprintDates(ownSprints, cadence.sprintLengthDays),
-    [ownSprints, cadence.sprintLengthDays]
+  const nextDates = useMemo(() => nextSprintDates(ownSprints, cadence), [ownSprints, cadence]);
+  // The plan box is about the sprint it would create, which comes after any
+  // already planned: its own dates, so its own number.
+  const newDates = useMemo(
+    () => ({
+      startDate: nextDates.start,
+      endDate: endDateFor(nextDates.start, nextDates.lengthDays),
+    }),
+    [nextDates]
   );
-  const suggested =
-    summary.velocity.average === null || preview ? undefined : Math.round(summary.velocity.average);
+  const newSprint = useMemo(
+    () => nextSprint(ownSprints, { next: newDates, cadence }),
+    [ownSprints, newDates, cadence]
+  );
+  const suggested = newSprint === null || preview ? undefined : Math.round(newSprint.points);
   const [planDraft, setPlanDraft] = useState("");
   const [planError, setPlanError] = useState<string | null>(null);
   const planInput = useRef<HTMLInputElement>(null);
@@ -401,8 +455,6 @@ export function VelocityClient() {
         setPlanDraft("");
       }}
       defaultName={nextSprintName(ownSprints)}
-      defaultStart={nextDates.start > today ? nextDates.start : today}
-      defaultLengthDays={nextDates.lengthDays}
       defaultPoints={creating?.points}
     />
   );
@@ -418,7 +470,6 @@ export function VelocityClient() {
       mode="close"
       stories={stories}
       sprints={ownSprints}
-      nextLengthDays={cadence.sprintLengthDays}
       onConfirm={(done, carry) => confirmClose(closing.id, done, carry)}
       // The finished step's goal answer joins that close, under its Undo.
       onGoalOutcome={(values) => {
@@ -476,6 +527,10 @@ export function VelocityClient() {
   }
 
   const v = summary.velocity;
+  // More sprints closed without points wouldn't fill the tiles below.
+  const finishedUnit = v.unpointed
+    ? (["finished sprint with points", "finished sprints with points"] as const)
+    : (["finished sprint", "finished sprints"] as const);
   const sd = summary.sayDo;
   const pd = summary.perPersonDay;
   // Each figure reads its own window: name the sprints behind each one.
@@ -522,7 +577,9 @@ export function VelocityClient() {
           unit={v.average === null ? undefined : "pts"}
           hint={
             v.average === null
-              ? "Close a sprint with its completed points"
+              ? v.unpointed
+                ? noVelocityReason(v)
+                : "Close a sprint with its completed points"
               : v.count === 1
                 ? `The last finished sprint (${vSpan})`
                 : `Last ${v.count} finished sprints, by end date (${vSpan})`
@@ -555,7 +612,7 @@ export function VelocityClient() {
           <NotEnoughData
             have={v.count}
             need="average"
-            unit={["finished sprint", "finished sprints"]}
+            unit={finishedUnit}
             action="Close"
             what="points per person-day"
             className="h-full"
@@ -588,7 +645,7 @@ export function VelocityClient() {
             label="Spread"
             value={`±${fmt(spread)}`}
             unit="pts"
-            hint={`Standard deviation over ${plural(n, "finished sprint")}`}
+            hint={`Standard deviation over ${plural(n, "finished sprint")}${atNext.at ? `, each ${atNext.at}` : ""}`}
             icon={Sigma}
             iconColor={chartTheme.colors.amber}
           />
@@ -596,7 +653,7 @@ export function VelocityClient() {
           <NotEnoughData
             have={n}
             need="distribution"
-            unit={["finished sprint", "finished sprints"]}
+            unit={finishedUnit}
             action="Close"
             what="the spread"
             className="h-full"
@@ -625,11 +682,11 @@ export function VelocityClient() {
       >
         <VelocityChart data={chartData} />
       </ChartCard>
-      {!showTrend && n > 0 && (
+      {!enoughData(n, "trend") && n > 0 && (
         <NotEnoughData
           have={n}
           need="trend"
-          unit={["finished sprint", "finished sprints"]}
+          unit={finishedUnit}
           action="Close"
           what="a trend line"
         />
@@ -651,7 +708,7 @@ export function VelocityClient() {
           <NotEnoughData
             have={n}
             need="forecast"
-            unit={["finished sprint", "finished sprints"]}
+            unit={finishedUnit}
             action="Close"
             what="a forecast of the next sprint"
           />
@@ -660,7 +717,7 @@ export function VelocityClient() {
           <NotEnoughData
             have={n}
             need="changePoint"
-            unit={["finished sprint", "finished sprints"]}
+            unit={finishedUnit}
             action="Close"
             what="change points (CUSUM)"
           />
@@ -670,12 +727,14 @@ export function VelocityClient() {
             {trendTest.significant
               ? `Mann-Kendall: velocity is trending ${trendTest.trend} (p = ${trendTest.pValue.toFixed(2)}). The forecast is an average of recent sprints, so expect the next one nearer its ${trendTest.trend === "up" ? "upper" : "lower"} end.`
               : `Mann-Kendall: no significant trend over ${plural(n, "finished sprint")} (p = ${trendTest.pValue.toFixed(2)}).`}
+            {comparable.perDay &&
+              " The sprints differ in length, so this goes by points a working day."}
           </p>
         ) : (
           <NotEnoughData
             have={n}
             need="trend"
-            unit={["finished sprint", "finished sprints"]}
+            unit={finishedUnit}
             action="Close"
             what="a trend test"
           />
@@ -694,8 +753,10 @@ export function VelocityClient() {
               label="Points to commit"
               hint={
                 suggested === undefined
-                  ? "Optional. Close a sprint first to get a suggestion from the velocity."
-                  : `Optional. Blank: the velocity, ${points(suggested)}.`
+                  ? v.unpointed
+                    ? "Optional. There is no velocity to suggest a number from."
+                    : "Optional. Close a sprint first to get a suggestion from the velocity."
+                  : suggestionHint(suggested, newSprint, sprintDates(newDates))
               }
               error={planError ?? undefined}
             >

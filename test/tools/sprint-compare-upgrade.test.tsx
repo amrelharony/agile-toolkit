@@ -14,8 +14,8 @@ import type {
   SprintSeries,
   Story,
 } from "@/lib/stores/workspace-types";
-import { HEALTH_CHECK_DIMENSIONS } from "@/lib/stores/workspace-types";
-import { resetSelectedSprint } from "@/lib/sprints/use-selected-sprint";
+import { CEREMONY_CADENCE_ID, HEALTH_CHECK_DIMENSIONS } from "@/lib/stores/workspace-types";
+import { SELECTED_SPRINT_KEY, resetSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { useSprintMigrationStore } from "@/lib/sprints/migration-status";
 import {
   HEALTH_CHECK_DOC_ID,
@@ -40,6 +40,7 @@ import { SPRINT_COMPARE_PINS_KEY } from "@/lib/sprints/legacy-keys";
 import { hubTiles } from "@/lib/sprints/hub-view";
 import { sprintStatus } from "@/lib/sprints/metrics";
 import { goalDocId } from "@/lib/sprints/goal-doc";
+import { DEFAULT_CADENCE } from "@/lib/sprints/cadence";
 
 /**
  * Sprint Comparison, upgraded: Velocity, Scope Stability, Goal Achievement
@@ -63,13 +64,20 @@ vi.mock("@/lib/history/use-history-logger", () => ({
 vi.mock("@/components/layout/tool-page-wrapper", () => ({
   ToolPageWrapper: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
-vi.mock("@/components/shared/ai-prompt-generator", () => ({ AiPromptGenerator: () => null }));
+const prompts = vi.hoisted(() => ({ text: "" }));
+vi.mock("@/components/shared/ai-prompt-generator", () => ({
+  AiPromptGenerator: ({ config }: { config: { prompts: { prompt: string }[] } }) => {
+    prompts.text = config.prompts.map((p) => p.prompt).join("\n\n");
+    return null;
+  },
+}));
 vi.mock("@/components/shared/export-button", () => ({
   ExportButton: ({ markdown }: { markdown?: string }) => (
     <pre data-testid="export-markdown">{markdown}</pre>
   ),
 }));
 vi.mock("@/app/(tools)/sprint-compare/charts", () => ({ SprintRadarChart: () => null }));
+vi.mock("@/app/(tools)/burndown/charts", () => ({ BurndownChart: () => null }));
 // ChartCard's ResponsiveContainer needs one; jsdom doesn't ship it.
 vi.stubGlobal(
   "ResizeObserver",
@@ -84,6 +92,8 @@ import {
   SprintCompareClient,
   validateRating,
 } from "@/app/(tools)/sprint-compare/sprint-compare-client";
+import { SprintCockpit } from "@/app/(tools)/sprint/cockpit";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { buildExample } from "@/app/(tools)/sprint-compare/example";
 import { buildRows, radarData, scoresBySprint } from "@/app/(tools)/sprint-compare/view";
 import { sprintRadarText } from "@/app/(tools)/sprint-compare/chart-text";
@@ -114,6 +124,19 @@ const input = (over: Partial<CompareInput> = {}): CompareInput => ({
   stories: [],
   ...over,
 });
+
+/** Sprints one after the other from Monday 6 July, each with its points and its weeks. */
+const inWeeks = (plan: [points: number, weeks: number][]): Sprint[] => {
+  let start = Date.UTC(2026, 6, 6);
+  return plan.map(([points, weeks], i) => {
+    const iso = (days: number) => new Date(start + days * 86_400_000).toISOString().slice(0, 10);
+    const [startDate, endDate] = [iso(0), iso(weeks * 7 - 3)];
+    start += weeks * 7 * 86_400_000;
+    return sprint(i + 1, { startDate, endDate, pointsPlanned: points, pointsCompleted: points });
+  });
+};
+const velocityOf = (s: Sprint, sprints: Sprint[], over: Partial<CompareInput> = {}) =>
+  sprintScores(input({ sprint: s, sprints, ...over })).Velocity;
 
 const mood = (id: string, date: string, score: MoodEntry["score"], over: Partial<MoodEntry> = {}) =>
   ({ id, memberId: `p-${id}`, date, score, ...over }) as MoodEntry;
@@ -158,6 +181,7 @@ afterEach(() => {
     sprintGoals: [],
     moodEntries: [],
     healthChecks: [],
+    ceremonyCadences: [],
   });
 });
 
@@ -193,6 +217,108 @@ describe("computed scores", () => {
     const two = sprintScores(input({ sprints: [S2, S3] })).Velocity;
     expect(two).toMatchObject({ value: null, missing: "history" });
     expect(two.basis).toContain("1 more to go");
+  });
+
+  it("Velocity goes by the working day when the sprints differ in length", () => {
+    // 3 points a working day in two weeks, then in one: the week scored 5.4.
+    const sprints = inWeeks([
+      [30, 2],
+      [31, 2],
+      [29, 2],
+      [30, 2],
+      [15, 1],
+    ]);
+    expect(sprints.map((s) => velocityOf(s, sprints).value)).toEqual([9.7, 10, 9.4, 9.7, 9.7]);
+    expect(velocityOf(sprints[4], sprints).basis).toBe(
+      "15 points in 5 working days, 3 a day; the team's best is 3.1 a day (5 finished sprints)"
+    );
+    expect(velocityOf(sprints[1], sprints).basis).toBe(
+      "31 points in 10 working days, 3.1 a day: the team's best of 5 finished sprints"
+    );
+    // "Against Sprint 4, Sprint 5 slipped most on Velocity (−4.3)."
+    const verdict = (all: Sprint[]) =>
+      compareVerdict(buildRows(["s4", "s5"], all, scoresBySprint(all, { stories: [] })));
+    expect(verdict(sprints)).toBe(
+      "Sprint 5 scored the same as Sprint 4 on every shared dimension."
+    );
+    // A week that really was slower still says so.
+    const slow = [...sprints.slice(0, 4), { ...sprints[4], pointsPlanned: 8, pointsCompleted: 8 }];
+    expect(velocityOf(slow[4], slow)).toMatchObject({
+      value: 5.6,
+      basis:
+        "8 points in 5 working days, 1.6 a day; the team's best is 3.1 a day (5 finished sprints)",
+    });
+    expect(verdict(slow)).toBe("Against Sprint 4, Sprint 5 slipped most on Velocity (−4.1).");
+  });
+
+  it("Velocity compares points as they are when the lengths are alike or not known", () => {
+    const four = inWeeks([
+      [30, 2],
+      [31, 2],
+      [29, 2],
+      [30, 2],
+    ]);
+    expect(four.map((s) => velocityOf(s, four))).toEqual(
+      (
+        [
+          [9.7, "30 points against the team's best of 31 points (4 finished sprints)"],
+          [10, "31 points: the team's best of 4 finished sprints"],
+          [9.4, "29 points against the team's best of 31 points (4 finished sprints)"],
+          [9.7, "30 points against the team's best of 31 points (4 finished sprints)"],
+        ] as const
+      ).map(([value, basis]) => ({
+        value,
+        basis,
+        source: "computed",
+        from: "Velocity",
+        editable: false,
+      }))
+    );
+    // One without dates has no working days to go by.
+    const undated = [...four.slice(0, 3), sprint(4, { startDate: "", endDate: "" })];
+    undated[3] = { ...undated[3], pointsCompleted: 15 };
+    expect(velocityOf(undated[3], undated)).toMatchObject({
+      value: 5.4,
+      basis: "15 points against the team's best of 31 points (4 finished sprints)",
+    });
+  });
+
+  it("Velocity leaves the team's holidays out of a sprint's working days", () => {
+    // Three weeks in a row, the last with four days off.
+    const sprints = inWeeks([
+      [15, 1],
+      [10, 1],
+      [3, 1],
+    ]);
+    const cadence = {
+      ...DEFAULT_CADENCE,
+      holidays: ["2026-07-20", "2026-07-21", "2026-07-22", "2026-07-23"],
+    };
+    expect(velocityOf(sprints[2], sprints).value).toBe(2.8);
+    expect(velocityOf(sprints[2], sprints, { cadence })).toMatchObject({
+      value: 10,
+      basis: "3 points in 1 working day, 3 a day: the team's best of 3 finished sprints",
+    });
+  });
+
+  it("Velocity counts the team's working days once, not again for each sprint", () => {
+    // Again for each, a year of sprints kept the page busy for a third of a
+    // second after every change to a story or a rating.
+    const readsPerSprint = (count: number) => {
+      let reads = 0;
+      const plan = Array.from({ length: count }, (_, i): [number, number] => [30, 1 + (i % 2)]);
+      const sprints = inWeeks(plan).map((s) =>
+        Object.defineProperty({ ...s }, "endDate", {
+          get: () => {
+            reads++;
+            return s.endDate;
+          },
+        })
+      );
+      scoresBySprint(sprints, { stories: [] });
+      return reads / count;
+    };
+    expect(readsPerSprint(24)).toBeLessThan(2 * readsPerSprint(6));
   });
 
   it("Goal Achievement reads the Sprint Goal's answer: met, partly, not met", () => {
@@ -429,6 +555,32 @@ describe("averages agree with the cockpit's rating tile", () => {
   });
 });
 
+describe("the Sprint page's rating", () => {
+  it("goes by the working days too, the team's holidays taken out", () => {
+    // 15 points, all it planned: 3 a working day, as in the sprints before it,
+    // for its second week was a holiday.
+    const sprints = inWeeks([
+      [30, 2],
+      [30, 2],
+      [30, 2],
+      [15, 2],
+    ]);
+    const week = ["24", "25", "26", "27", "28"].map((d) => `2026-08-${d}`);
+    window.localStorage.setItem(SELECTED_SPRINT_KEY, "s4");
+    const rating = (holidays: string[]) => {
+      const cadenceDoc = { ...DEFAULT_CADENCE, id: CEREMONY_CADENCE_ID, holidays };
+      useWorkspaceStore.setState({ sprints, ceremonyCadences: [cadenceDoc] });
+      const { container, unmount } = render(<SprintCockpit />, { wrapper: TooltipProvider });
+      const text = container.querySelector('[data-tile="rating"]')?.textContent;
+      unmount();
+      return text;
+    };
+    expect(rating(week)).toMatch(/^Average rating10\s*\/ 10/);
+    // Half the points in two full weeks is half the pace.
+    expect(rating([])).toMatch(/^Average rating7\.8\s*\/ 10/);
+  }, 15_000);
+});
+
 /* ── One number with the shared readers ────────────────────────────── */
 
 // The twins compare.ts once kept (server-safe copies of moodDuring,
@@ -637,6 +789,32 @@ describe("the page", () => {
     expect(screen.getByText(/^Average score 9\.0 \(3\/6 scored\) · Velocity/)).toBeInTheDocument();
   });
 
+  it("says on screen, in the export and in the prompt that Velocity goes by the day", () => {
+    // Two weeks at 3 points a day; the third sprint's second week was a holiday.
+    const sprints = inWeeks([
+      [30, 2],
+      [31, 2],
+      [15, 2],
+    ]);
+    const holidays = ["10", "11", "12", "13", "14"].map((d) => `2026-08-${d}`);
+    const cadenceDoc = { ...DEFAULT_CADENCE, id: CEREMONY_CADENCE_ID, holidays };
+    useWorkspaceStore.setState({ sprints, ceremonyCadences: [cadenceDoc] });
+    render(<SprintCompareClient />);
+    const basis =
+      "15 points in 5 working days, 3 a day; the team's best is 3.1 a day (3 finished sprints)";
+    expect(screen.getAllByText(basis, { exact: false }).length).toBeGreaterThan(0);
+    expect(screen.getByTestId("export-markdown")).toHaveTextContent(
+      `- **Velocity:** From Velocity · ${basis}`
+    );
+    expect(prompts.text).toContain(
+      "| Points per working day (what Velocity compares: the sprints differ in length) | 3 |"
+    );
+    // One length: no such line.
+    act(() => useWorkspaceStore.setState({ ceremonyCadences: [] }));
+    expect(prompts.text).toContain("| Points completed | 15 |");
+    expect(prompts.text).not.toContain("working day");
+  });
+
   it("puts the verdict and the sources in the Markdown", () => {
     render(<SprintCompareClient />);
     const md = screen.getByTestId("export-markdown").textContent ?? "";
@@ -724,15 +902,33 @@ describe("verdict", () => {
   it("compares the newest sprint with the one before", () => {
     const scores = scoresBySprint(SPRINTS, { stories: [] });
     const rows = buildRows(["s2", "s3"], SPRINTS, scores);
-    // Velocity 9.7 → 10 and Predictability 8.8 → 9.1: a tie goes to the first.
+    // Velocity 9.7 → 10 and Predictability 8.8 → 9.1: no two sprints score alike.
     expect(compareVerdict(rows)).toBe(
-      "Against Sprint 2, Sprint 3 improved most on Velocity (+0.3)."
+      "Sprint 3 scored about the same as Sprint 2: nothing moved by 2 points or more."
     );
     expect(weakestDimension(rows)).toEqual({
       sprint: "Sprint 3",
       dim: "Predictability",
       value: 9.1,
     });
+    // A tie goes to the first; a drop is named beside a rise.
+    const row = (name: string, velocity: number, predictability: number) => ({
+      name,
+      scores: {
+        ...rows[0].scores,
+        Velocity: { ...rows[0].scores.Velocity, value: velocity },
+        Predictability: { ...rows[0].scores.Predictability, value: predictability },
+      },
+    });
+    expect(compareVerdict([row("A", 5, 5), row("B", 7, 7)])).toBe(
+      "Against A, B improved most on Velocity (+2)."
+    );
+    expect(compareVerdict([row("A", 5, 9), row("B", 8.1, 4)])).toBe(
+      "Against A, B improved most on Velocity (+3.1) and slipped most on Predictability (−5)."
+    );
+    expect(compareVerdict([row("A", 5, 5), row("B", 5, 5)])).toBe(
+      "B scored the same as A on every shared dimension."
+    );
     expect(compareVerdict([])).toBe("Pin a sprint to compare it.");
     const none = scoresBySprint([sprint(4, { status: "planned", pointsCompleted: undefined })], {
       stories: [],

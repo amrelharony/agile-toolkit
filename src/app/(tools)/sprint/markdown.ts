@@ -1,4 +1,5 @@
 import type { Impediment, Sprint, SprintSeries, Story } from "@/lib/stores/workspace-types";
+import type { CeremonyCadence } from "@/lib/sprints/cadence";
 import { STATUS_LABEL, fmt, points, sprintDates, sprintDayLine } from "@/lib/sprints/hub-view";
 import { completedAt, dayDate, remainingAt, scopeAt, sortedDays } from "@/lib/sprints/series";
 import {
@@ -56,6 +57,8 @@ export interface CockpitMarkdownInput {
    * average (lib/sprints/compare). Absent: the typed ratings', as the tile.
    */
   rating?: number | null;
+  /** The team's cadence, as the cockpit's tiles take it. */
+  cadence?: CeremonyCadence;
 }
 
 /**
@@ -71,10 +74,11 @@ export function cockpitMarkdown({
   sprints,
   today,
   rating,
+  cadence,
 }: CockpitMarkdownInput): string {
   const { sprint, burndown, progress } = data;
   const board = burndown.source === "stories";
-  const tiles = cockpitTiles(data, sprints, today, { rating });
+  const tiles = cockpitTiles(data, sprints, today, { rating, cadence });
   const dates = sprintDates(sprint);
 
   const lines = [`# ${cell(sprint.name) || "Sprint"}`, ""];
