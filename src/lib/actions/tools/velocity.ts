@@ -59,20 +59,20 @@ function seriesFrom(sprints: Sprint[]): { velocities: number[]; committed: numbe
   };
 }
 
-/** Commitment reliability — % of (non-empty) sprints that met or beat their
- *  commitment (pass/fail; the graded say/do is `sayDo`). Null when there is
- *  no commitment data to compare against (an explicit `velocities` array). */
+/** Commitment reliability — % of the sprints with a commitment that met or
+ *  beat it (pass/fail; the graded say/do is `sayDo`). Null when none has one
+ *  (an explicit `velocities` array, sprints brought in from a tracker): a
+ *  sprint that promised nothing didn't keep a promise. */
 function reliabilityOf(velocities: number[], committed: number[] | null): number | null {
   if (!committed || committed.length !== velocities.length) return null;
   let considered = 0;
   let met = 0;
   for (let i = 0; i < velocities.length; i++) {
-    // Skip empty rows (no commitment AND no delivery).
-    if (committed[i] <= 0 && velocities[i] <= 0) continue;
+    if (committed[i] <= 0) continue;
     considered++;
     if (velocities[i] >= committed[i]) met++;
   }
-  return considered > 0 ? Math.round((met / considered) * 100) : 0;
+  return considered > 0 ? Math.round((met / considered) * 100) : null;
 }
 
 function computeMetrics(velocities: number[], committed: number[] | null) {

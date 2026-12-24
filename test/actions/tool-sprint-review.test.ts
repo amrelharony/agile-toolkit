@@ -132,6 +132,27 @@ describe("tool.sprint_review.list_state", () => {
     expect(r.checklist).toEqual({ done: 1, total: 2 });
     expect(r.velocity.completionPct).toBe(75);
   });
+
+  it("gives the points of a sprint nobody committed to, as the page does", async () => {
+    useWorkspaceStore.setState({
+      sprints: [
+        {
+          id: "pay2",
+          name: "PAY Sprint 2",
+          startDate: "2026-11-30",
+          endDate: "2026-12-13",
+          status: "completed",
+          pointsPlanned: 0,
+          pointsCompleted: 10,
+        },
+      ],
+    });
+    const action = registry.get("tool.sprint_review.list_state");
+    const r = (await action!.handler({ sprintId: "pay2" }, ctx())) as { numbers: unknown };
+    expect(r.numbers).toEqual({ source: "sprint", committed: 0, completed: 10, sayDoPct: null });
+    expect(action!.description).toContain("committed (0: none recorded)");
+    useWorkspaceStore.setState({ sprints: [] });
+  });
 });
 
 describe("tool.sprint_review.add_feedback", () => {

@@ -19,6 +19,7 @@ import { nextSprintName } from "@/components/sprints/sprint-picker";
 import { NewSprintDialog } from "@/components/sprints/new-sprint-dialog";
 import { CloseSprintDialog } from "@/components/sprints/close-sprint-dialog";
 import { LoadingSprints } from "@/components/sprints/start";
+import { ImportHistoryButton } from "@/components/work-history/import-history-button";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { RetroBoard, Sprint, SprintSeries, Story } from "@/lib/stores/workspace-types";
 import { targetDoneIn } from "@/lib/retro/actions";
@@ -318,6 +319,7 @@ export function SprintMetricsClient() {
                 <Plus aria-hidden="true" />
                 Create your first sprint
               </Button>
+              <ImportHistoryButton toolId="sprint-metrics" />
               <LoadExampleButton onLoad={() => setExample(buildExample(today))} />
             </div>
           }

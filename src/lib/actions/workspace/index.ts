@@ -646,11 +646,18 @@ const StorySchema = z.object({
   blocked: z.boolean().optional().describe("Flagged as blocked; cleared when it is done."),
   statusHistory: z
     .array(
-      z.object({ status: StoryStatusSchema, from: StoryStatusSchema.optional(), at: z.string() })
+      z.object({
+        status: StoryStatusSchema,
+        from: StoryStatusSchema.optional(),
+        at: z.string(),
+        seen: z.boolean().optional(),
+      })
     )
     .max(STORY_STATUS_HISTORY_CAP)
     .optional()
-    .describe("Status changes, oldest first (latest 50). Appended on a status change."),
+    .describe(
+      "Status changes, oldest first (latest 50). Appended on a status change. seen: an import found it in that status at that time, since when isn't known."
+    ),
   createdAt: z.string().optional().describe("When the story was first saved (ISO). Stamped."),
   sprintHistory: z
     .array(
@@ -660,12 +667,19 @@ const StorySchema = z.object({
         at: z.string(),
         points: z.number().optional(),
         carriedOver: z.boolean().optional(),
+        imported: z.boolean().optional(),
       })
     )
     .max(STORY_SPRINT_HISTORY_CAP)
     .optional()
     .describe(
-      "Sprint moves, oldest first (latest 20): {sprintId (joined; absent: back to the backlog), from (left), at, points, carriedOver}. Appended when sprintId changes."
+      "Sprint moves, oldest first (latest 20): {sprintId (joined; absent: back to the backlog), from (left), at, points, carriedOver, imported (rebuilt from a tracker export: at is the sprint's first day)}. Appended when sprintId changes."
+    ),
+  importedPoints: z
+    .number()
+    .optional()
+    .describe(
+      "The size an import of the tracker's file last gave it. A story sized here since (points differs) keeps its own."
     ),
   sourceRef: HandoffRefSchema.optional(),
   readiness: z

@@ -64,6 +64,7 @@ import {
   ageingRows,
   boardRows,
   cycleStats,
+  finishedWithoutStart,
   histogram,
   rowsFrom,
   scatterPoints,
@@ -74,7 +75,7 @@ import {
   withinTarget,
 } from "@/app/(tools)/cycle-time/helpers";
 import { analyseCycleTimes } from "@/app/(tools)/cycle-time/analysis";
-import { cycleTimeVerdict } from "@/app/(tools)/cycle-time/verdict";
+import { cycleTimeVerdict, noStartVerdict } from "@/app/(tools)/cycle-time/verdict";
 import { cycleTimeToMarkdown } from "@/app/(tools)/cycle-time/markdown";
 import { buildExample } from "@/app/(tools)/cycle-time/example";
 import { editDateError, validateItem } from "@/app/(tools)/cycle-time/form";
@@ -353,6 +354,47 @@ describe("the verdict", () => {
     expect(cycleTimeVerdict(cycleStats([]), [], { pct: 85, days: null })).toBe(
       "No finished items yet."
     );
+  });
+
+  it("doesn't call imported work unfinished when only its start days are missing", () => {
+    // A Jira export has no day work started: 45 finished items read "Nothing finished yet".
+    const imported: Story[] = Array.from({ length: 45 }, (_, i) => ({
+      id: `j${i}`,
+      title: `Item ${i}`,
+      status: "done",
+      doneAt: at(10 + i),
+    }));
+    const all = new Set(["story", "card", "typed"] as const);
+    expect(finishedWithoutStart(imported, [], all)).toBe(45);
+    expect(finishedWithoutStart(imported, [], new Set(["card"] as const))).toBe(0);
+    expect(finishedWithoutStart([{ ...imported[0], startedAt: at(12) }], [], all)).toBe(0);
+    expect(noStartVerdict(0, 45)).toBe(
+      "45 items finished, but nothing says when work on them started, so there are no cycle times yet."
+    );
+    expect(noStartVerdict(0, 1)).toMatch(/^1 item finished, but nothing says when work on it/);
+    // With cycle times to show, or nothing finished at all, the usual sentence stands.
+    expect(noStartVerdict(3, 45)).toBeNull();
+    expect(noStartVerdict(0, 0)).toBeNull();
+    useWorkspaceStore.setState({ stories: imported, kanbanBoards: [] });
+    const { unmount } = renderPage();
+    expect(screen.getByText(/^45 items finished, but nothing says/)).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing finished yet|No finished work yet/)).toBeNull();
+    unmount();
+    // A cycle time from before the period is said to be there, imported work or not.
+    const old: Story = {
+      id: "old",
+      title: "Old",
+      status: "done",
+      startedAt: at(209),
+      doneAt: at(200),
+    };
+    useWorkspaceStore.setState({ stories: [...imported, old], kanbanBoards: [] });
+    renderPage();
+    expect(
+      screen.getByText(
+        "Nothing with a start date finished in the last 90 days. Pick a longer period to read the 1 item finished before that."
+      )
+    ).toBeInTheDocument();
   });
 
   it("exports the summary, the SLE, the ageing items and the items by source", () => {
