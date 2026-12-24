@@ -25,5 +25,7 @@ describe("SprintPicker with a long name", () => {
     const trigger = screen.getByRole("combobox", { name: "Sprint" });
     expect(trigger).toHaveTextContent(/^Checkout refunds and the payments API clean-up · /);
     expect(trigger).toHaveClass("max-w-full", "[&>span]:truncate");
+    // In the name's own direction, or an Arabic one loses its first words.
+    expect(trigger.querySelector("span")).toHaveAttribute("dir", "auto");
   });
 });

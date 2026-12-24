@@ -92,7 +92,8 @@ export function SprintPicker({
               id={triggerId}
               className="min-w-[14rem] max-w-full [&>span]:block [&>span]:truncate"
             >
-              <SelectValue placeholder="Choose a sprint" />
+              {/* dir="auto": an Arabic name is cut at its end, not at its start. */}
+              <SelectValue dir="auto" placeholder="Choose a sprint" />
             </SelectTrigger>
             <SelectContent>
               {sprints.map((s) => (
