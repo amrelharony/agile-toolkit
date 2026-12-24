@@ -456,6 +456,23 @@ describe("more of the board", () => {
     expect(theBoard().buckets.find((b) => b.label === "M")?.points).toBeUndefined();
   });
 
+  it("keeps points given to a story since when Save sizes is undone", async () => {
+    useWorkspaceStore.setState({ stories: [story("a"), story("b")] });
+    const buckets = bucketsFor("tshirt").map((b) => (b.label === "M" ? { ...b, points: 5 } : b));
+    seedBoard(board({ bucketSet: "tshirt", buckets }));
+    renderPage();
+    await screen.findByRole("heading", { name: "Checkout" });
+    moveTo("Story a", "M");
+    moveTo("Story b", "M");
+    fireEvent.click(screen.getByRole("button", { name: "Save sizes" }));
+    act(() => useWorkspaceStore.getState().upsertStory({ ...storyById("b")!, points: 13 }));
+    act(() => lastUndo().revert());
+    expect(storyById("a")?.points).toBeUndefined();
+    expect(storyById("b")?.points).toBe(13);
+    expect(toastSpy).toHaveBeenCalledWith("Not undone for 1 story: given other points since.");
+    toastSpy.mockClear();
+  });
+
   it("opens a board from ?board=", async () => {
     useRelativeSizing.setState({
       ...RELATIVE_SIZING_INITIAL,
