@@ -79,14 +79,19 @@ export function SprintPicker({
   const triggerId = useId();
 
   return (
-    <div className={`flex flex-wrap items-end gap-2 ${className ?? ""}`}>
+    // min-w-0 max-w-full: in a tool's row of controls a long sprint name would
+    // otherwise hold the picker at its full width, past the edge of a phone.
+    <div className={`flex min-w-0 max-w-full flex-wrap items-end gap-2 ${className ?? ""}`}>
       {sprints.length > 0 && (
         <div className="flex min-w-0 flex-col gap-1">
           <label htmlFor={triggerId} className="text-xs font-medium text-sub">
             {label}
           </label>
           <Select value={selectedId} onValueChange={onSelect}>
-            <SelectTrigger id={triggerId} className="min-w-[14rem] max-w-full">
+            <SelectTrigger
+              id={triggerId}
+              className="min-w-[14rem] max-w-full [&>span]:block [&>span]:truncate"
+            >
               <SelectValue placeholder="Choose a sprint" />
             </SelectTrigger>
             <SelectContent>
