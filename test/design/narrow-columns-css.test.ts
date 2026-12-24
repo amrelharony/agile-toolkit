@@ -55,6 +55,18 @@ const LAYOUTS: [name: string, file: string, columns: string, byScreen: RegExp][]
     "@lg:grid-cols-5",
     /[" ]sm:grid-cols-5/,
   ],
+  [
+    "a teammate's row in the Capacity Planner",
+    "app/(tools)/capacity-planner/member-row.tsx",
+    "@xl:grid-cols-[1.2fr_1fr_0.6fr_0.6fr_0.5fr_auto]",
+    /[" ]md:/,
+  ],
+  [
+    "the row that adds a teammate",
+    "app/(tools)/capacity-planner/member-row.tsx",
+    "@xl:grid-cols-[1.2fr_1fr_0.6fr_0.6fr]",
+    /[" ]md:/,
+  ],
 ];
 
 describe("columns in a narrow page", () => {
