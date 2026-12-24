@@ -1035,6 +1035,21 @@ describe("useRetroRoom: the host", () => {
     expect(states().at(-1)!.timer).toMatchObject({ running: false, remaining: 90 });
   });
 
+  it("tells the phones what is left when it sends, not the seconds the timer started from", () => {
+    host(board({ timerRunning: true, timerSeconds: 100, timerEndsAt: Date.now() + 100_000 }));
+    const ch = fakeRealtime.last();
+    act(() => {
+      ch.connect();
+      ch.setPresence([HOST, ME]);
+    });
+    act(() => vi.advanceTimersByTime(1_000));
+    act(() => vi.advanceTimersByTime(VISITOR_LIMITS.keepaliveMs));
+    const last = states().at(-1)!.timer;
+    expect(last.running).toBe(true);
+    expect(last.remaining).toBeLessThanOrEqual(70);
+    expect(last.remaining).toBeGreaterThanOrEqual(68);
+  });
+
   it("re-sends on a new member and every 30 s", () => {
     host();
     const ch = fakeRealtime.last();

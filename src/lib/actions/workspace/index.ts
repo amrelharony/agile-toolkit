@@ -3934,6 +3934,10 @@ const RetroBoardSchema = z.object({
   userVotes: z.number(),
   timerSeconds: z.number(),
   timerRunning: z.boolean(),
+  timerEndsAt: z
+    .number()
+    .optional()
+    .describe("While the timer runs: when it ends, in epoch milliseconds."),
   discussingIndex: z.number(),
   archivedAt: z.string().optional(),
   previousRetroId: z.string().optional(),

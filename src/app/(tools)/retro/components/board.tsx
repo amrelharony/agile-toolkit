@@ -2,7 +2,7 @@
 
 /**
  * The live retro board. Owns the per-action history logging + sonification,
- * the countdown timer interval, the sprint the board looks back on and the
+ * the countdown timer, the sprint the board looks back on and the
  * facts read for it, the common words across its cards, and the export
  * path. All mutations flow through the parent-supplied `onUpdate`
  * functional updater so the synced workspace doc stays the single source of
@@ -67,9 +67,16 @@ import { generateRetroPrompts } from "@/lib/ai-prompts/retro";
 import { enoughData } from "@/lib/analytics/min-sample";
 import { retroColumnFor } from "@/lib/handoffs/targets/retro-board";
 import { retroVotes, type RetroVotes } from "@/lib/retro/board";
+import {
+  boardTimerLeft,
+  lacksTimerEnd,
+  withTimerRunning,
+  withTimerStopped,
+} from "@/lib/retro/board-timer";
 import { drawnCards, groupCardUnder, retroCardCounts, voteCount } from "@/lib/retro/cards";
 import { emit as sonify } from "@/lib/sonification/emit";
 import { timesUp } from "@/lib/celebrate/chime";
+import { useVisibilityTick } from "@/lib/hooks/use-visibility-tick";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { type HistoryLogger } from "@/lib/history/use-history-logger";
 import { RETRO_ACTIONS } from "@/lib/history/event-actions";
@@ -223,6 +230,9 @@ function stepVoteRecord(
   if (n > 0) entries.push([cardId, n]);
   return { ...record, [recordKey(voter)]: Object.fromEntries(entries) };
 }
+
+/** Time's up is news for this long after the timebox ended: past it, nobody is waiting for it. */
+const TIMES_UP_NEWS_MS = 60 * 60 * 1000;
 
 /** "Sat 4 Oct" for the retro that drops off Past retros. */
 function retroDay(iso: string | undefined): string {
@@ -384,35 +394,60 @@ export function Board({
     [seismograph, sprint, moodEntries, moodPulses]
   );
 
-  // Timer tick — only depend on timerRunning, not timerSeconds, to avoid
-  // interval churn on every tick. Functional updater accesses latest state.
+  // The countdown reads the clock against the end time the board keeps
+  // (lib/retro/board-timer), so it is right after the page was closed, with
+  // its tab behind another, and in two tabs. Ticks only redraw it: the
+  // board is saved when the timer starts, stops or runs out.
+  const [now, setNow] = useState(() => Date.now());
+  const timerLeft = boardTimerLeft(state, now);
+  const timerEndsAt = state.timerRunning ? state.timerEndsAt : undefined;
+  useVisibilityTick(state.timerRunning, 1000, () => setNow(Date.now()));
+  // A tab in the background doesn't tick: wake up at the end itself.
   useEffect(() => {
-    if (!state.timerRunning) return;
-    const id = setInterval(() => {
-      onUpdate((prev) => ({
-        ...prev,
-        timerSeconds: Math.max(0, prev.timerSeconds - 1),
-        timerRunning: prev.timerSeconds <= 1 ? false : prev.timerRunning,
-      }));
-    }, 1000);
-    return () => clearInterval(id);
-  }, [state.timerRunning, onUpdate]);
+    setNow(Date.now());
+    if (timerEndsAt === undefined) return;
+    const id = setTimeout(() => setNow(Date.now()), Math.max(0, timerEndsAt - Date.now()) + 50);
+    return () => clearTimeout(id);
+  }, [timerEndsAt]);
+  // A board left running before end times were kept goes on from its count.
+  const noTimerEnd = lacksTimerEnd(state);
+  useEffect(() => {
+    if (!noTimerEnd) return;
+    onUpdate((prev) => (lacksTimerEnd(prev) ? withTimerRunning(prev, prev.timerSeconds) : prev));
+  }, [noTimerEnd, onUpdate]);
+  const ranOut = state.timerRunning && timerLeft === 0;
+  useEffect(() => {
+    if (!ranOut) return;
+    // Another tab may have started it again meanwhile.
+    onUpdate((prev) =>
+      prev.timerRunning && boardTimerLeft(prev) === 0 ? withTimerStopped(prev, 0) : prev
+    );
+  }, [ranOut, onUpdate]);
 
   // Say when the timebox runs out: the room is talking, not watching the
   // clock. The shared alarm rings (`timesUp`), and the overtime counts up
-  // from here until the timer is set or started again.
+  // from its end until the timer is set or started again. A board opened
+  // after its end says so without the alarm, and one that ended long ago
+  // just stands at zero.
+  const openedAt = useRef(now);
   const wasRunning = useRef(state.timerRunning);
+  const lastEndsAt = useRef<number | undefined>(undefined);
   const [overSince, setOverSince] = useState<number | null>(null);
   useEffect(() => {
     if (wasRunning.current && !state.timerRunning && state.timerSeconds === 0) {
-      announce("Time's up.", "assertive");
-      timesUp();
-      setOverSince(Date.now());
+      const at = Date.now();
+      const endedAt = Math.min(at, lastEndsAt.current ?? at);
+      if (at - endedAt < TIMES_UP_NEWS_MS) {
+        announce("Time's up.", "assertive");
+        if (endedAt >= openedAt.current) timesUp();
+        setOverSince(endedAt);
+      }
     } else if (state.timerRunning || state.timerSeconds > 0) {
       setOverSince(null);
     }
     wasRunning.current = state.timerRunning;
-  }, [state.timerRunning, state.timerSeconds, announce]);
+    if (state.timerRunning) lastEndsAt.current = state.timerEndsAt;
+  }, [state.timerRunning, state.timerSeconds, state.timerEndsAt, announce]);
 
   const handleAdvancePhase = useCallback(() => {
     // BUG-T7-retro-1: compute the transition BEFORE dispatch so we
@@ -928,7 +963,7 @@ export function Board({
   );
 
   // Exports read only the format, cards, sprint and facts, so the timer's
-  // per-second ticks don't rebuild them.
+  // per-second redraws don't rebuild them.
   const markdown = useMemo(
     () =>
       toMarkdown({ format: state.format, cards: state.cards, teams: state.teams }, new Date(), {
@@ -964,12 +999,10 @@ export function Board({
   // Everyone's votes go too, "Me" and each person's.
   const clearBoard = useCallback(() => {
     onUpdate((prev) => ({
-      ...withoutVotesBy(prev),
+      ...withoutVotesBy(withTimerStopped(prev, 300)),
       cards: [],
       userVotes: 0,
       phase: "write",
-      timerRunning: false,
-      timerSeconds: 300,
     }));
   }, [onUpdate]);
 
@@ -1097,31 +1130,21 @@ export function Board({
               onThumbsChange={setRoomThumbs}
             />
             <TimerWidget
-              seconds={state.timerSeconds}
+              seconds={timerLeft}
               running={state.timerRunning}
               overSince={overSince}
               onToggle={() => {
-                onUpdate((prev) => ({ ...prev, timerRunning: !prev.timerRunning }));
+                onUpdate((prev) =>
+                  prev.timerRunning
+                    ? withTimerStopped(prev)
+                    : withTimerRunning(prev, prev.timerSeconds)
+                );
                 announce(
-                  state.timerRunning
-                    ? "Timer paused."
-                    : `Timer started: ${formatTimer(state.timerSeconds)}.`
+                  state.timerRunning ? "Timer paused." : `Timer started: ${formatTimer(timerLeft)}.`
                 );
               }}
-              onReset={() =>
-                onUpdate((prev) => ({
-                  ...prev,
-                  timerSeconds: 300,
-                  timerRunning: false,
-                }))
-              }
-              onChange={(s) =>
-                onUpdate((prev) => ({
-                  ...prev,
-                  timerSeconds: s,
-                  timerRunning: false,
-                }))
-              }
+              onReset={() => onUpdate((prev) => withTimerStopped(prev, 300))}
+              onChange={(s) => onUpdate((prev) => withTimerStopped(prev, s))}
             />
           </div>
         </div>

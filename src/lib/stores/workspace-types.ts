@@ -2733,8 +2733,12 @@ export interface RetroBoard {
   phase: "write" | "vote" | "discuss" | "actions";
   cards: RetroCard[];
   userVotes: number;
+  /** Seconds left while stopped; while it runs, the seconds it started from. */
   timerSeconds: number;
   timerRunning: boolean;
+  /** While it runs: epoch ms when it ends (lib/retro/board-timer.ts). Absent
+   *  while stopped, and on boards from before it was kept. */
+  timerEndsAt?: number;
   discussingIndex: number;
   /** ISO time the retro was archived; absent on the current board. */
   archivedAt?: string;

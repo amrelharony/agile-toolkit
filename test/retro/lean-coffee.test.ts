@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { retroFormats } from "@/lib/constants/retro-formats";
 import type { BoardState, RetroCard } from "@/app/(tools)/retro/types";
 import {
@@ -116,6 +116,23 @@ describe("running a topic", () => {
     expect(done.cards[0]).toMatchObject({ columnKey: "done", discussing: false });
     expect(done.timerRunning).toBe(false);
     expect(withTopicBack(done, "a").cards[0].columnKey).toBe("to-discuss");
+  });
+
+  it("keeps when the timebox ends while it runs, and only then", () => {
+    vi.useFakeTimers({ now: 1_000_000, toFake: ["Date"] });
+    try {
+      const started = withTopicStarted(board([card("a"), card("b")]), "a", 420);
+      expect(started.timerEndsAt).toBe(1_420_000);
+      vi.setSystemTime(1_060_000);
+      // Finished a minute in: six are left on the stopped clock.
+      const done = withTopicDone(started, "a");
+      expect(done).toMatchObject({ timerSeconds: 360, timerRunning: false });
+      expect(done).not.toHaveProperty("timerEndsAt");
+      expect(withTopicBack(started, "a")).not.toHaveProperty("timerEndsAt");
+      expect(withTopicExtended(done, 180).timerEndsAt).toBe(1_240_000);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("leaves the board alone for a card that isn't a topic", () => {

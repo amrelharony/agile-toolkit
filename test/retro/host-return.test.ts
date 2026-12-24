@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { retroFormats } from "@/lib/constants/retro-formats";
 import { VISITOR_LIMITS } from "@/lib/realtime/visitor-rooms";
 import type { BoardState, RetroCard } from "@/app/(tools)/retro/types";
@@ -187,6 +187,29 @@ describe("the host's board and the room's become one", () => {
     const h = handed([card("p1", { votes: 3 }), card("p2")], { before: null });
     const { plan } = planReturn(mine, createIntentLedger(), h, context());
     expect(applyReturn(mine, plan).cards.map((c) => c.votes)).toEqual([3, 1]);
+  });
+
+  it("the room's countdown goes on from what the hand-over says is left", () => {
+    vi.useFakeTimers({ now: 2_000_000, toFake: ["Date"] });
+    try {
+      const plan = (timer: { running: boolean; remaining: number }) => ({
+        add: [],
+        votes: new Map<string, number>(),
+        texts: new Map<string, { was: string; text: string }>(),
+        round: { phase: "vote" as const, timer },
+      });
+      const mine = board([], { timerRunning: true, timerEndsAt: 1_990_000 });
+      expect(applyReturn(mine, plan({ running: true, remaining: 60 }))).toMatchObject({
+        timerSeconds: 60,
+        timerRunning: true,
+        timerEndsAt: 2_060_000,
+      });
+      const paused = applyReturn(mine, plan({ running: false, remaining: 45 }));
+      expect(paused).toMatchObject({ timerSeconds: 45, timerRunning: false });
+      expect(paused).not.toHaveProperty("timerEndsAt");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("only cards come late: the phase stays where the host has gone on to", () => {

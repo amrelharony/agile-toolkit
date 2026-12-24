@@ -11,6 +11,7 @@
 
 import { useMemo, useRef } from "react";
 import type { RoomTimer } from "@/lib/realtime/room-timer";
+import type { TimedBoard } from "@/lib/retro/board-timer";
 import { PHASES, type BoardState, type RetroCard } from "../types";
 import type { RoomPoll } from "./protocol";
 import { shownTotals, thumbsHiddenLine, thumbsVerdict } from "./thumbs-vote-card";
@@ -23,8 +24,9 @@ const TOP_CARDS = 6;
  * runs and once it has run out (counting the overtime from that moment),
  * not while it sits paused.
  */
-export function useBoardTimer(board: Pick<BoardState, "timerSeconds" | "timerRunning">) {
-  const { timerSeconds: seconds, timerRunning: running } = board;
+export function useBoardTimer(board: TimedBoard) {
+  const { timerSeconds: seconds, timerRunning: running, timerEndsAt } = board;
+  const endsAtRef = useRef<number | null>(null);
   const zeroAtRef = useRef<number | null>(null);
   const wasRunningRef = useRef(running);
   return useMemo<RoomTimer | null>(() => {
@@ -33,17 +35,21 @@ export function useBoardTimer(board: Pick<BoardState, "timerSeconds" | "timerRun
     const base = { totalSeconds: Math.max(1, seconds), label: "", autoReveal: false };
     if (running) {
       zeroAtRef.current = null;
-      return { ...base, endsAt: Date.now() + seconds * 1000, pausedSeconds: seconds };
+      endsAtRef.current = timerEndsAt ?? Date.now() + seconds * 1000;
+      return { ...base, endsAt: endsAtRef.current, pausedSeconds: seconds };
     }
     if (seconds === 0) {
-      if (wasRunning && zeroAtRef.current === null) zeroAtRef.current = Date.now();
+      // From its end, which may be before this page heard of it (a tab behind another).
+      if (wasRunning && zeroAtRef.current === null) {
+        zeroAtRef.current = Math.min(Date.now(), endsAtRef.current ?? Date.now());
+      }
       return zeroAtRef.current === null
         ? null
         : { ...base, endsAt: zeroAtRef.current, pausedSeconds: 0 };
     }
     zeroAtRef.current = null;
     return null;
-  }, [running, seconds]);
+  }, [running, seconds, timerEndsAt]);
 }
 
 /**

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import type { HistoryLogger } from "@/lib/history/use-history-logger";
 import { retroFormats } from "@/lib/constants/retro-formats";
@@ -10,7 +10,8 @@ import type { WallRoundScreen } from "@/lib/realtime/wall-room/use-wall-room";
 
 /**
  * Retro's timers, by behaviour: the Board rings the shared alarm once as
- * its timebox crosses zero and counts the overtime; a participant's view
+ * its timebox crosses zero and counts the overtime; its clock is right after
+ * a reload, behind another tab and in two tabs; a participant's view
  * of the room timer rings at zero and keeps counting through the host's
  * next snapshot; a promoted host's widget gets the same; and the big
  * screen draws a Retro round (and a wall round) without leaking hidden
@@ -137,6 +138,131 @@ describe("the Retro board's timebox", () => {
     fireEvent.click(within(box).getAllByRole("button")[0]);
     expect(screen.queryByText(/over$/)).toBeNull();
     expect(screen.queryByText("Time's up")).toBeNull();
+  });
+});
+
+describe("the Retro board's timebox, by the wall clock", () => {
+  /** What the browser stores: every page open on the board reads and saves this one copy. */
+  let saved: BoardState;
+  let pages: Set<(board: BoardState) => void>;
+  let saves = 0;
+
+  function Page({ name }: { name: string }) {
+    const [state, setState] = useState(saved);
+    useEffect(() => {
+      pages.add(setState);
+      // What the board saved as it opened, before this subscribed.
+      setState(saved);
+      return () => void pages.delete(setState);
+    }, []);
+    return (
+      <LiveAnnouncerProvider>
+        <section aria-label={name}>
+          <Board state={state} onUpdate={save} onReset={() => {}} logger={logger} />
+        </section>
+      </LiveAnnouncerProvider>
+    );
+  }
+  const save = (updater: (prev: BoardState) => BoardState) => {
+    saved = updater(saved);
+    saves++;
+    for (const read of Array.from(pages)) read(saved);
+  };
+  const page = (name: string) => within(screen.getByRole("region", { name }));
+  const setVisible = (visible: boolean) => {
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => (visible ? "visible" : "hidden"),
+    });
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+  };
+
+  beforeEach(() => {
+    pages = new Set();
+    saves = 0;
+    saved = makeBoard();
+  });
+  afterEach(() => setVisible(true));
+
+  it("goes on while the board is closed", () => {
+    const { unmount } = render(<Page name="tab 1" />);
+    fireEvent.click(page("tab 1").getByRole("button", { name: "Start" }));
+    advance(3000);
+    expect(page("tab 1").getByText("4:57")).toBeInTheDocument();
+    unmount();
+    advance(20_000);
+    // Read back as a reload reads it: from what was saved.
+    saved = JSON.parse(JSON.stringify(saved)) as BoardState;
+    render(<Page name="tab 1" />);
+    expect(page("tab 1").getByText("4:37")).toBeInTheDocument();
+    expect(alarm.timesUp).not.toHaveBeenCalled();
+  });
+
+  it("runs at one second a second with the board open in two tabs", () => {
+    render(
+      <>
+        <Page name="tab 1" />
+        <Page name="tab 2" />
+      </>
+    );
+    fireEvent.click(page("tab 1").getByRole("button", { name: "Start" }));
+    const started = saves;
+    advance(20_000);
+    expect(page("tab 1").getByText("4:40")).toBeInTheDocument();
+    expect(page("tab 2").getByText("4:40")).toBeInTheDocument();
+    // The clock only redraws: nothing is saved (or synced) every second.
+    expect(saves).toBe(started);
+    fireEvent.click(page("tab 2").getByRole("button", { name: "Pause" }));
+    advance(20_000);
+    expect(page("tab 1").getByText("4:40")).toBeInTheDocument();
+    expect(saved).toMatchObject({ timerSeconds: 280, timerRunning: false });
+    expect(saved).not.toHaveProperty("timerEndsAt");
+    fireEvent.click(page("tab 1").getByRole("button", { name: "Start" }));
+    advance(10_000);
+    expect(page("tab 2").getByText("4:30")).toBeInTheDocument();
+  });
+
+  it("rings at its end behind another tab, and shows the right time on coming back", () => {
+    render(<Page name="tab 1" />);
+    fireEvent.click(page("tab 1").getByRole("button", { name: "Start" }));
+    setVisible(false);
+    advance(240_000);
+    setVisible(true);
+    expect(page("tab 1").getByText("1:00")).toBeInTheDocument();
+    setVisible(false);
+    advance(59_000);
+    expect(alarm.timesUp).not.toHaveBeenCalled();
+    advance(1100);
+    expect(alarm.timesUp).toHaveBeenCalledTimes(1);
+    expect(saved).toMatchObject({ timerSeconds: 0, timerRunning: false });
+  });
+
+  it("opened after its end, says so without the alarm and counts from the end", () => {
+    saved = makeBoard({ timerRunning: true, timerEndsAt: T0 - 15_000 });
+    render(<Page name="tab 1" />);
+    expect(page("tab 1").getByText("Time's up")).toBeInTheDocument();
+    expect(page("tab 1").getByText("+0:15 over")).toBeInTheDocument();
+    advance(100);
+    expect(screen.getByTestId("live-assertive")).toHaveTextContent("Time's up.");
+    expect(alarm.timesUp).not.toHaveBeenCalled();
+  });
+
+  it("opened the next day, just stands at zero", () => {
+    saved = makeBoard({ timerRunning: true, timerEndsAt: T0 - 24 * 60 * 60 * 1000 });
+    render(<Page name="tab 1" />);
+    advance(2000);
+    expect(page("tab 1").getByText("0:00")).toBeInTheDocument();
+    expect(page("tab 1").queryByText(/over$/)).toBeNull();
+    expect(alarm.timesUp).not.toHaveBeenCalled();
+    expect(saved).toMatchObject({ timerSeconds: 0, timerRunning: false });
+  });
+
+  it("a board left running before end times were kept goes on from its count", () => {
+    saved = makeBoard({ timerRunning: true, timerSeconds: 90 });
+    render(<Page name="tab 1" />);
+    advance(10_000);
+    expect(page("tab 1").getByText("1:20")).toBeInTheDocument();
+    expect(saved.timerEndsAt).toBe(T0 + 90_000);
   });
 });
 
@@ -327,6 +453,20 @@ describe("the Retro big screen", () => {
     expect(result.current).toMatchObject({ endsAt: T0 + 2000, pausedSeconds: 0 });
     rerender({ s: 300, running: false });
     expect(result.current).toBeNull();
+    // A running board says when it ends: the count is its, whenever this page draws it.
+    const own = renderHook(
+      ({ s, running }: { s: number; running: boolean }) =>
+        useBoardTimer({
+          timerSeconds: s,
+          timerRunning: running,
+          ...(running ? { timerEndsAt: T0 + 5000 } : {}),
+        }),
+      { initialProps: { s: 300, running: true } }
+    );
+    expect(own.result.current).toMatchObject({ endsAt: T0 + 5000 });
+    advance(30_000);
+    own.rerender({ s: 0, running: false });
+    expect(own.result.current).toMatchObject({ endsAt: T0 + 5000, pausedSeconds: 0 });
     // First seen at zero: no end time to count from.
     const late = renderHook(() => useBoardTimer({ timerSeconds: 0, timerRunning: false }));
     expect(late.result.current).toBeNull();

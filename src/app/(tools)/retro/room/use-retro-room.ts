@@ -97,6 +97,7 @@ import { VISITOR_LIMITS, type VisitorIdentity } from "@/lib/realtime/visitor-roo
 import type { RoomExtrasPort } from "@/lib/realtime/use-room-extras";
 import { toast } from "@/lib/utils/toast";
 import { DEFAULT_RETRO_VOTES, retroVotes } from "@/lib/retro/board";
+import { boardTimerLeft } from "@/lib/retro/board-timer";
 import type { BoardPhase, BoardState, RetroCard } from "../types";
 import {
   applyIntent,
@@ -788,7 +789,7 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
       const v = viewRef.current;
       const timer =
         role === "host" || !v
-          ? { running: board.timerRunning, remaining: board.timerSeconds }
+          ? { running: board.timerRunning, remaining: boardTimerLeft(board, now) }
           : { running: v.timer.running, remaining: timerRemaining(v.timer, now) };
       const members: RoomMember[] = [];
       const seen = new Set<string>();
