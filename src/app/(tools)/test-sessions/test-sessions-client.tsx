@@ -52,10 +52,12 @@ import type {
 } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import type { DockedTimer } from "@/lib/timer/dock-timer";
+import { toast } from "@/lib/utils/toast";
 import { undoable } from "@/lib/utils/undoable";
 import {
   NOTE_KIND_LABEL,
   bugLinkOf,
+  canAddNote,
   charterSentence,
   followUpFrom,
   minutesInText,
@@ -254,18 +256,40 @@ export function TestSessionsClient() {
     return true;
   };
 
-  const end = (session: TestSession) => {
+  const end: SessionActions["end"] = (session, typed) => {
     const endedAt = nowIso();
-    if (!patchSession(session.id, (s) => ({ ...s, status: "done", endedAt }))) return;
+    // Typed but not added yet: people press End as time runs out. Stamped
+    // with the end, so it still falls inside the session.
+    const note = typed ? newNote(typed.kind, typed.text, `tnote_${nanoid(8)}`, endedAt) : null;
+    let added = false;
+    const ended = patchSession(session.id, (s) => {
+      added = note !== null && canAddNote(s);
+      const notes = note && added ? [...s.notes, note] : s.notes;
+      return { ...s, notes, status: "done", endedAt };
+    });
+    if (!ended) return;
     if (!isExampleId(session.id)) stopSessionTimer();
     setProblem(null);
+    if (note && added) {
+      record(session, TEST_SESSIONS_ACTIONS.NOTE_ADDED, { sessionId: session.id, kind: note.kind });
+    } else if (note) {
+      toast.warning("The session was full, so what you were typing wasn't added", {
+        description: note.text,
+        // Long enough to copy: this is the only place the words still are.
+        duration: 60_000,
+      });
+    }
     const s = findSession(session.id);
     record(session, TEST_SESSIONS_ACTIONS.SESSION_ENDED, {
       sessionId: session.id,
       minutes: s ? minutesRan(s) : null,
       notes: s?.notes.length ?? 0,
     });
-    announce(`Ended “${short(session.charter.target)}”. Debrief it below.`);
+    const typedToo =
+      note && added
+        ? ` The ${NOTE_KIND_LABEL[note.kind].toLowerCase()} you were typing is in.`
+        : "";
+    announce(`Ended “${short(session.charter.target)}”.${typedToo} Debrief it below.`);
     focusSession(session.id);
   };
 
