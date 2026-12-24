@@ -346,6 +346,28 @@ describe("suggested changes", () => {
     expect(find("m1")).not.toHaveProperty("verdict");
   });
 
+  it("keeps a verdict set by hand between two accepted changes when both are undone", async () => {
+    seed([
+      audit({ meeting: "Status", minutes: 30, attendees: 8, ratings: { outcome: 1, energy: 1 } }),
+    ]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Suggest changes" }));
+    const list = await screen.findByTestId("ai-suggestions");
+    const accept = () => {
+      fireEvent.click(within(list).getAllByRole("button", { name: /^Add to plan: Status/ })[0]);
+      const opts = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+      return () => act(() => opts.action.onClick());
+    };
+    const first = accept();
+    act(() => seed([{ ...find("m1")!, verdict: "keep" }]));
+    const second = accept();
+    first();
+    expect(find("m1")).toMatchObject({ verdict: "change" });
+    second();
+    expect(find("m1")).toMatchObject({ verdict: "keep" });
+    expect(find("m1")).not.toHaveProperty("notes");
+  });
+
   it("says so when the rules find nothing to change", async () => {
     seed([audit()]);
     renderPage();

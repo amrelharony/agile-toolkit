@@ -296,9 +296,10 @@ export function MeetingAuditClient() {
           const { verdict } = steps.get(id)!;
           const at = list.indexOf(steps.get(id)!);
           // A change accepted after this one still asks for its verdict: its
-          // own Undo then puts back the one from before both.
+          // own Undo then puts back the one from before both, unless one was
+          // set by hand between them.
           const next = list[at + 1];
-          if (next) next.verdict = verdict;
+          if (next && next.verdict === saved.verdict) next.verdict = verdict;
           list.splice(at, 1);
           const keys: (keyof MeetingAudit)[] = next ? ["updatedAt"] : ["verdict", "updatedAt"];
           const back = putBack(now, { ...prev, verdict }, saved, keys);
