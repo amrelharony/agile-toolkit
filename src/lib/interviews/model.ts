@@ -122,7 +122,8 @@ const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** Arabic letters typed one for the other ("احمد" for "أحمد", "ساره" for "سارة"). */
 const ARABIC_ALIKE = ["اأإآٱ", "هة", "يى"];
 /** Vowel signs and the stretching line, which a name is typed with or without. */
-const ARABIC_MARKS = /[\u064B-\u0652\u0670\u0640]/g;
+const MARKS = "[\\u064B-\\u0652\\u0670\\u0640]*";
+const ARABIC_MARKS = new RegExp(MARKS.slice(0, -1), "g");
 const isArabic = (s: string) => /[\u0620-\u064A]/.test(s);
 
 /** One word of a name as a pattern: an Arabic one in each of its usual spellings. */
@@ -130,7 +131,7 @@ function wordPattern(word: string): string {
   if (!isArabic(word)) return escapeRegExp(word);
   return Array.from(word.replace(ARABIC_MARKS, ""), (c) => {
     const alike = ARABIC_ALIKE.find((letters) => letters.includes(c));
-    return `${alike ? `[${alike}]` : escapeRegExp(c)}[\\u064B-\\u0652\\u0670\\u0640]*`;
+    return `${alike ? `[${alike}]` : escapeRegExp(c)}${MARKS}`;
   }).join("");
 }
 
@@ -138,13 +139,22 @@ function wordPattern(word: string): string {
 const NOT_AFTER_LIKE = /^(?:ريم|[أا]مل|ندا|م[يى])$/;
 
 /**
+ * Everyday words a name reads as in its other spelling or behind a letter
+ * word: "on" (علي), "from me" (منى), "from him" (منة), "on him" (علية),
+ * "what" (آية), "human" (بشرى), "we have" and "we began" (دينا), "actual"
+ * (علي), "far" (عيد) and "camera" (أميرة). Notes are full of them.
+ */
+const EVERYDAY = "على مني منه عليه ايه إيه أيه بشري لدينا بدينا فعلي بعيد كاميرة كاميره".split(" ");
+
+/**
  * Any of `names` standing on its own: no letter, digit or underscore
  * either side ("Ana", not "Banana"), its words apart by any spacing. In a
  * tag (`inTags`) a "_", "-" or "." joins words too, as in "nora_orbit" or
  * "nora-orbit", so there a "_" is no part of a word. An Arabic name is found
  * with the one-letter words Arabic writes attached to it too ("وسارة", and
- * Sara; "لسارة", to Sara), which stay. Each name is a capture group, in the
- * order given.
+ * Sara; "لسارة", to Sara), which stay. A name of one word is not read into an
+ * EVERYDAY word, unless it is typed as one. Each name is a capture group, in
+ * the order given.
  */
 function nameRegExp(names: readonly string[], inTags = false): RegExp {
   const edge = inTags ? "[\\p{L}\\p{N}]" : "[\\p{L}\\p{N}_]";
@@ -154,7 +164,10 @@ function nameRegExp(names: readonly string[], inTags = false): RegExp {
     const spelled = words.map(wordPattern).join(gap);
     if (!isArabic(words[0])) return `((?<!${edge})${spelled})`;
     const like = NOT_AFTER_LIKE.test(words[0]) ? "" : "ك";
-    const attached = `(?<=(?<!${edge})[وف]?[بل${like}]?)${spelled}`;
+    const typed = words[0].replace(ARABIC_MARKS, "");
+    const other = EVERYDAY.filter((w) => w !== typed).map((w) => w.split("").join(MARKS));
+    const own = words.length > 1 ? "" : `(?![وف]?(?:${other.join("|")})${MARKS}(?!${edge}))`;
+    const attached = `(?<=(?<!${edge})${own}[وف]?[بل${like}]?)${spelled}`;
     // "To" and the name's own "the" are written as one: السيد, للسيد.
     if (!words[0].startsWith("ال")) return `(${attached})`;
     const merged = [words[0].slice(1), ...words.slice(1)].map(wordPattern).join(gap);

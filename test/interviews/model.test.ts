@@ -662,6 +662,27 @@ describe("withoutName", () => {
     expect(withoutName("السارية طويلة", "سارة", "P1")).toBe("السارية طويلة");
   });
 
+  it("leaves the everyday words an Arabic name is close to, there and in a rename", () => {
+    const pairs: [string, string, string][] = [
+      // "On", and "actual": not Ali, who goes in each way he is written.
+      ["علي", "اتفق علي على الموعد وعلى الشكل فعلي", "اتفق P1 على الموعد وعلى الشكل فعلي"],
+      ["علي حسن", "وصل على حسن، وعلي ضغط عَلى الزر", "وصل P1، وP1 ضغط عَلى الزر"],
+      // "We have", "from me", "from him", "what" and "far".
+      ["دينا", "لدينا مشكلة، وقالت دينا ودينا", "لدينا مشكلة، وقالت P1 وP1"],
+      ["منى", "طلبت مني منى الرقم", "طلبت مني P1 الرقم"],
+      ["منة", "خرجت منه منة وكلمنا منة", "خرجت منه P1 وكلمنا P1"],
+      ["آية", "سألت آية: ايه ده وإيه السبب؟ ردت اية", "سألت P1: ايه ده وإيه السبب؟ ردت P1"],
+      ["عيد", "البيت بعيد، قال عيد", "البيت بعيد، قال P1"],
+      // Typed like the word, the label is that word.
+      ["على", "قال على", "قال P1"],
+    ];
+    for (const [who, said, without] of pairs) {
+      expect(withoutName(said, who, "P1"), who).toBe(without);
+      const log = iv("i1", "P1", [q("q1", [], said)]);
+      expect(renameMentions(log, who).interview.quotes[0].text, who).toBe(without);
+    }
+  });
+
   it("leaves the text alone without a usable name", () => {
     for (const name of [undefined, "", "  ", "A"]) {
       expect(withoutName("A day with Ana", name, "P1"), String(name)).toBe("A day with Ana");
