@@ -48,9 +48,12 @@ describe("Send to… loads its items with the menu", () => {
     open();
     const loading = screen.getByRole("menuitem", { name: "Loading…" });
     expect(loading).toHaveAttribute("aria-disabled", "true");
-    expect(await screen.findByRole("menuitem", { name: "Backlog story" })).toBeInTheDocument();
+    // The first load compiles the registry and every target: over a second here.
+    expect(
+      await screen.findByRole("menuitem", { name: "Backlog story" }, { timeout: 10_000 })
+    ).toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: "Loading…" })).toBeNull();
-  });
+  }, 15_000);
 
   it("opens with its items at once once they have loaded", async () => {
     await loadSendToMenuItems();
