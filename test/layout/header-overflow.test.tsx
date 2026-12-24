@@ -449,6 +449,40 @@ describe("the bar at 200% zoom or text on a phone", () => {
     expect(gone.kudos).toBeLessThan((320 - 24) / 16);
   });
 
+  it("keeps a high level's XP bar off the search on a small phone held sideways", () => {
+    // At 640 to 690 px a level 20 XP bar covered the search at normal size,
+    // and with larger text the menu too. Measured in a browser; the arithmetic:
+    useVDnaStore.setState({ xp: 98765, prestige: 2 });
+    render(<Header onOpenSearch={() => {}} onOpenSidebar={() => {}} />);
+    const button = (name: string | RegExp) => screen.getByRole("button", { name });
+    const full = goneAt(button("Full XP bar"));
+    const extras = goneAt(button("Sound toggle"));
+    const chip = goneAt(button(/^Level \d+,/));
+    const more = goneAt(button("More: sound and AI"));
+    expect(goneAt(button("AI chip"))).toBe(extras);
+    // Menu, search, Kudos, Amr, theme and account, with sm's gaps: 0.5rem
+    // between the bar's items, 0.25rem between the cluster's.
+    const need = (barGaps: number, cluster: number[]) =>
+      2 * TOUCH_REM +
+      barGaps * 0.5 +
+      cluster.reduce((sum, width) => sum + width) +
+      (cluster.length - 1) * 0.25;
+    const FOUR = [TOUCH_REM, TOUCH_REM, TOUCH_REM, TOUCH_REM];
+    const SOUND_AND_AI = [TOUCH_REM, TOUCH_REM];
+    // The widths of level 20, prestige 2 and "98,765" at normal size.
+    const [FULL, CHIP] = [265 / 16, 97 / 16];
+    expect(full).toBeGreaterThanOrEqual(need(3, [FULL, ...SOUND_AND_AI, ...FOUR]));
+    expect(extras).toBeGreaterThanOrEqual(need(3, [CHIP, ...SOUND_AND_AI, ...FOUR]));
+    expect(chip).toBeGreaterThanOrEqual(need(3, [CHIP, ...FOUR]));
+    // From md the menu is gone and "More" stands for sound and AI.
+    expect(more).toBeGreaterThanOrEqual(need(2, FOUR));
+    // The chip takes over where the full bar goes.
+    const chipSlot = button(/^Level \d+,/).parentElement;
+    expect(classesOf(chipSlot)).toContain(
+      `[@container_(min-width:${(chip + 0.01).toFixed(2)}rem)_and_(max-width:${full}rem)]:flex`
+    );
+  });
+
   it("emits the rule for each step", async () => {
     // A `max-[…rem]:` variant would emit nothing here: the breakpoints are px.
     const { css } = await postcss([

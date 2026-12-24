@@ -372,6 +372,10 @@ export function Header({ onOpenSearch, onOpenSidebar }: HeaderProps) {
                      on those would open Kudos and Amr. The widths are rems
                      of the bar itself (a container query), so both zoom and
                      larger text count.
+          - sm+ on a bar that short (a small phone on its side, larger
+                     text): the XpBar, up to 16rem at a high level, gives
+                     way to the level chip, then sound and AI go, then the
+                     chip and "More", for the same reason.
           Hidden buttons remain reachable: from the user menu (theme under
           Appearance), Kudos from the navigation, Amr from his own button on
           the page. The XpBar
@@ -391,21 +395,21 @@ export function Header({ onOpenSearch, onOpenSidebar }: HeaderProps) {
             drop its slot too, so the cluster keeps even spacing. */}
         {showXpBar && (
           <div className="hidden sm:flex items-center gap-0.5 sm:gap-1">
-            <div className="flex md:hidden xl:flex items-center">
+            <div className="flex md:hidden xl:flex items-center [@container_(max-width:41.6rem)]:hidden">
               <XpBar />
             </div>
-            <div className="hidden md:flex xl:hidden items-center">
+            <div className="hidden md:flex xl:hidden items-center [@container_(min-width:25.11rem)_and_(max-width:41.6rem)]:flex [@container_(max-width:25.1rem)]:hidden">
               <XpLevelChip />
             </div>
           </div>
         )}
-        <div className="hidden sm:flex md:hidden xl:flex items-center">
+        <div className="hidden sm:flex md:hidden xl:flex items-center [@container_(max-width:31.1rem)]:hidden">
           <SonificationToggle />
         </div>
         {/* BYOK LLM status chip — sits next to sonification on the same
             breakpoints. Hidden on phones to preserve the right-edge
             real estate; reachable via the UserMenu entry on mobile. */}
-        <div className="hidden sm:flex md:hidden xl:flex items-center">
+        <div className="hidden sm:flex md:hidden xl:flex items-center [@container_(max-width:31.1rem)]:hidden">
           <LlmStatusChip />
         </div>
         <HeaderMoreMenu isOwner={isOwner} />
@@ -580,6 +584,7 @@ function HeaderMoreMenu({ isOwner }: { isOwner: boolean }) {
           data-no-sound="true"
           className={cn(
             "hidden md:flex xl:hidden pointer-coarse:min-h-11 pointer-coarse:min-w-11 w-9 h-9 rounded-lg items-center justify-center",
+            "[@container_(max-width:18.5rem)]:hidden",
             "text-sub hover:text-accent hover:bg-accent/5 transition-all duration-fast"
           )}
           aria-label={label}
