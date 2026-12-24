@@ -18,11 +18,17 @@ it("keeps a note's negative number a number and defuses formulas", () => {
   ) {
     href = this.href;
   });
-  exportCsv([note("a", "-5"), note("b", "-1+1"), note("c", "=1+1")]);
+  exportCsv([
+    note("a", "-5"),
+    note("b", "-1+1"),
+    note("c", "=1+1"),
+    // A number on a line of its own is not one on its own: this is one formula.
+    note("d", "-5\r*cmd|' /C calc'!A0"),
+  ]);
   const csv = decodeURIComponent(href.slice(href.indexOf(",") + 1));
   const content = csv
     .split("\r\n")
     .slice(1)
     .map((line) => line.split(",")[3]);
-  expect(content).toEqual(['"-5"', '"\'-1+1"', '"\'=1+1"']);
+  expect(content).toEqual(['"-5"', '"\'-1+1"', '"\'=1+1"', "\"'-5\r*cmd|' /C calc'!A0\""]);
 });

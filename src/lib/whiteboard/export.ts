@@ -355,9 +355,11 @@ export function exportCsv(
   // SECOND line starts with `=` is preserved inside `"..."` quoting and
   // Excel reads each line of a quoted cell as a continuation — so the
   // formula on line 2 still executes. Quote-prefix every line that
-  // begins with a dangerous char.
+  // begins with a dangerous char. The whole cell is judged again at the
+  // end: "-5" is a number only when nothing follows it ("-5" over
+  // "*cmd|…" is one formula).
   const escapeCsv = (s: string) => {
-    const guarded = s
+    const lines = s
       .split(/(\r\n|\r|\n)/)
       .map((part) => {
         // The capturing split keeps the line separators as their own
@@ -369,7 +371,7 @@ export function exportCsv(
         return guardFormula(part);
       })
       .join("");
-    return `"${guarded.replace(/"/g, '""')}"`;
+    return `"${guardFormula(lines).replace(/"/g, '""')}"`;
   };
   const rows: string[] = ["id,type,frame,content,tags,x,y"];
   for (const o of objects) {
