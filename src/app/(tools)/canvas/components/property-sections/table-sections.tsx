@@ -25,6 +25,8 @@ import { cn } from "@/lib/utils";
 import type { WhiteboardObject, WhiteboardTable } from "@/lib/stores/workspace-types";
 import { useCanvasStore } from "../../use-canvas-store";
 import {
+  canAddTableColumn,
+  canAddTableRow,
   insertTableColumn,
   insertTableRow,
   removeTableColumnAt,
@@ -143,6 +145,7 @@ export function TableRowSection({ sel, onPatch }: SectionProps) {
   const name = rowName(table, at.row);
   const header = table.headerRow !== false;
   const gone = removeTableRowAt(table, at.row);
+  const full = !canAddTableRow(table);
   return (
     <TableChip label="Row" title={`Row: ${name}`} icon={Rows3} testId="table-row-popover">
       {(close) => (
@@ -151,7 +154,7 @@ export function TableRowSection({ sel, onPatch }: SectionProps) {
             label="Add row above"
             icon={ArrowUpToLine}
             // Above the header there's nothing: a row there would be the header.
-            disabled={header && at.row === 0}
+            disabled={full || (header && at.row === 0)}
             onClick={() => {
               patch(insertTableRow(table, at.row));
               move(at.row, at.col);
@@ -161,6 +164,7 @@ export function TableRowSection({ sel, onPatch }: SectionProps) {
           <Row
             label="Add row below"
             icon={ArrowDownToLine}
+            disabled={full}
             onClick={() => {
               patch(insertTableRow(table, at.row + 1));
               move(at.row + 1, at.col);
@@ -200,6 +204,7 @@ export function TableColumnSection({ sel, onPatch }: SectionProps) {
   const n = at.col + 1;
   const cols = tableColumnCount(table);
   const gone = removeTableColumnAt(table, at.col);
+  const full = !canAddTableColumn(table);
   const narrower = stepTableColumn(table, at.col, -1);
   const wider = stepTableColumn(table, at.col, 1);
   return (
@@ -214,6 +219,7 @@ export function TableColumnSection({ sel, onPatch }: SectionProps) {
           <Row
             label="Add column left"
             icon={ArrowLeftToLine}
+            disabled={full}
             onClick={() => {
               patch(insertTableColumn(table, at.col));
               move(at.row, at.col);
@@ -223,6 +229,7 @@ export function TableColumnSection({ sel, onPatch }: SectionProps) {
           <Row
             label="Add column right"
             icon={ArrowRightToLine}
+            disabled={full}
             onClick={() => {
               patch(insertTableColumn(table, at.col + 1));
               move(at.row, at.col + 1);

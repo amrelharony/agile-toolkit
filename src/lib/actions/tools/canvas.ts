@@ -18,6 +18,7 @@ import type {
   WhiteboardConnector,
 } from "@/lib/stores/workspace-types";
 import { translateFlatPoints } from "@/lib/whiteboard/freehand";
+import { stickyContent } from "@/lib/whiteboard/paste-text";
 
 /** Entity kinds used in user_entities for the cloud-synced collections
  *  this file operates against. Matches the registrations in
@@ -64,6 +65,13 @@ function nextZ(boardId: string): number {
   return max + 1;
 }
 
+// A note's own markup, as list_objects hands it out: whole blocks.
+const NOTE_BLOCKS =
+  /^\s*<(?:p|ul|ol|h[1-6]|blockquote|pre)[\s>][\s\S]*<\/(?:p|ul|ol|h[1-6]|blockquote|pre)>\s*$/i;
+
+/** Words for a sticky or a text box: a "<div>" among them stays a word. */
+const noteContent = (text: string) => (NOTE_BLOCKS.test(text) ? text : stickyContent(text));
+
 /**
  * Apply new text to a whiteboard object's type-appropriate slot, returning a
  * version-bumped copy — or `null` when the object's type has no text slot
@@ -80,6 +88,7 @@ function applyObjectText(
   switch (obj.type) {
     case "sticky":
     case "text":
+      return { ...obj, content: noteContent(text), ...bump };
     case "rect":
     case "ellipse":
     case "diamond":
@@ -141,7 +150,7 @@ registry.register({
       version: 1,
       updatedAt: nowIso(),
       createdAt: nowIso(),
-      content: params.content,
+      content: noteContent(params.content),
       color: params.color ?? "#FFE066",
     };
     ws().upsertWhiteboardObject(sticky);
@@ -160,7 +169,7 @@ registry.register({
       version: 1,
       updatedAt: nowIso(),
       createdAt: nowIso(),
-      content: params.content,
+      content: noteContent(params.content),
       color: params.color ?? "#FFE066",
     };
     await serverUpsertEntity(ctx.userId, KIND_WHITEBOARD_OBJECT, sticky);

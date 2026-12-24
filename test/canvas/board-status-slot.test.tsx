@@ -70,6 +70,7 @@ import {
   leftOutLockedNote,
 } from "@/app/(tools)/canvas/lib/locked-background";
 import { STYLE_COPIED_NOTE } from "@/app/(tools)/canvas/lib/style-clip";
+import { TABLE_COLUMNS_FULL_NOTE, TABLE_ROWS_FULL_NOTE } from "@/app/(tools)/canvas/lib/table-edit";
 import { NEW_ROUND_TOO_SOON_NOTE } from "@/app/(tools)/canvas/hooks/use-new-round-guard";
 import {
   END_VOTE_FIRST_NOTE,
@@ -716,6 +717,8 @@ const NOTES: [string, string][] = [
   [LOCKED_HINT_NOTE, "OK"],
   ["Nothing selected has a style to copy", "OK"],
   [STYLE_COPIED_NOTE, "OK"],
+  [TABLE_ROWS_FULL_NOTE, "OK"],
+  [TABLE_COLUMNS_FULL_NOTE, "OK"],
   ["Copy a style first (Ctrl+Alt+C)", "OK"],
   ["Nothing selected takes that style", "OK"],
   ["Nothing to align: one frame holds it all", "OK"],

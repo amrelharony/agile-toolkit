@@ -19,7 +19,7 @@ import {
   withPictures,
 } from "@/lib/whiteboard/picture-wire";
 import { useCanvasRoom } from "@/lib/whiteboard/use-canvas-room";
-import { imageFixture, stickyFixture } from "./object-fixtures";
+import { freehandFixture, imageFixture, stickyFixture } from "./object-fixtures";
 import { FakeChannel, Peer, fakeRoom } from "./room-harness";
 
 const BOARD = "board-pictures";
@@ -33,7 +33,13 @@ const photo = (id: string, fill = "A", extra: Record<string, unknown> = {}) =>
     ...extra,
   });
 const note = (id: string) => stickyFixture({ id, boardId: BOARD, version: 1 });
+/** A long pen stroke as the board keeps it, about 22,000 characters. */
+const stroke = (id: string) => freehandFixture({ id, boardId: BOARD, points: longLine });
+const longLine = Array.from({ length: 1_200 }, (_, i) => 100 + i * 1.123456789012345);
 const size = (o: unknown) => JSON.stringify(o).length;
+const bytes = (o: unknown) => new TextEncoder().encode(JSON.stringify(o)).length;
+/** Supabase's limit: a message over it is dropped without a word. */
+const ROOM_LIMIT = 256 * 1024;
 
 describe("wireRuns", () => {
   it("sends the notes first, then a picture to a message, each under the limit", () => {
@@ -52,6 +58,14 @@ describe("wireRuns", () => {
     for (const r of runs) {
       expect(new TextEncoder().encode(JSON.stringify(r.objects)).length).toBeLessThan(256_000);
     }
+  });
+
+  it("splits a few heavy drawings as it does a big board, and keeps a few notes together", () => {
+    const strokes = Array.from({ length: 14 }, (_, i) => stroke(`d${i}`));
+    const runs = wireRuns(strokes, 500);
+    expect(runs.flatMap((r) => r.objects.map((o) => o.id))).toEqual(strokes.map((o) => o.id));
+    for (const r of runs) expect(bytes(r.objects)).toBeLessThan(WIRE_CHARS);
+    expect(wireRuns([note("a"), note("b"), stroke("d")], 500)).toHaveLength(1);
   });
 
   it("an empty board is still one message", () => {
@@ -152,6 +166,52 @@ describe("the canvas room", () => {
     await wait(channel, 0);
     expect(size(mine())).toBeLessThan(2_000);
     expect(sam.objects).toEqual([]);
+  });
+
+  it("a guest who joins a board of a few long drawings gets them all", async () => {
+    const strokes = Array.from({ length: 14 }, (_, i) => stroke(`d${i}`));
+    const { channel } = mount(strokes);
+    const got: string[] = [];
+    channel.subscribe("guest", "whiteboard:patch", (raw) => {
+      if (bytes(raw) > ROOM_LIMIT) return;
+      got.push(...(raw as { upserted: WhiteboardObject[] }).upserted.map((o) => o.id));
+    });
+    channel.send("guest", "whiteboard:request", { ids: [], by: "guest", all: true });
+    channel.deliver();
+    await wait(channel, 350);
+    expect(got).toEqual(strokes.map((o) => o.id));
+  });
+
+  it("strokes moved together all arrive", async () => {
+    const strokes = Array.from({ length: 14 }, (_, i) => stroke(`d${i}`));
+    const { channel, sam, mine } = mount(strokes);
+    await wait(channel, 120);
+    upsert(strokes.map((o) => ({ ...o, x: o.x + 40, version: 2 }) as WhiteboardObject));
+    for (const p of mine()) expect(bytes(p)).toBeLessThan(ROOM_LIMIT);
+    await wait(channel, 0);
+    expect(sam.objects.map((o) => o.version)).toEqual(strokes.map(() => 2));
+  });
+
+  it("a drag that takes two messages sends half as often", () => {
+    vi.useFakeTimers();
+    try {
+      const strokes = Array.from({ length: 14 }, (_, i) => stroke(`d${i}`));
+      const { mine } = mount(strokes);
+      const drag = (version: number) =>
+        upsert(strokes.map((o) => ({ ...o, x: version, version }) as WhiteboardObject));
+      const pass = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+      pass(120);
+      drag(2);
+      expect(mine()).toHaveLength(2);
+      drag(3);
+      pass(150);
+      expect(mine()).toHaveLength(2);
+      pass(60);
+      expect(mine()).toHaveLength(4);
+      expect(mine()[3].upserted[0].version).toBe(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("answers a joining guest with the notes at once and every photo after", async () => {

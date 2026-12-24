@@ -310,6 +310,11 @@ const PRUNE_EVERY = 100;
 export function useCanvasUndoStack(activeBoardId: string | null) {
   const undoStack = useRef<UndoEntry[]>([]);
   const redoStack = useRef<UndoEntry[]>([]);
+  // The board the stacks are for. An edit that finishes after a switch
+  // (photos read, a PDF's pages drawn, a clipboard) still calls the push
+  // of the board it began on: its step has no place among this one's, and
+  // undone here it would empty this board and write the other's again.
+  const stacksOf = useRef<string | null>(null);
   // We snapshot the *previous* state when a mutation is about to be
   // applied externally. `pushSnapshot()` is called from edit pointer-up,
   // delete, paste, etc.
@@ -336,6 +341,7 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
   useEffect(() => {
     undoStack.current = [];
     redoStack.current = [];
+    stacksOf.current = activeBoardId;
     touches.current = new Map();
     landed.current = 0;
     if (!activeBoardId) return;
@@ -414,13 +420,14 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
    * elsewhere, and `clock` the timers whose clock it sets, as it sets
    * them (UndoEntry).
    * Returns the token of the step that undoes the edit, or null when no
-   * board is open. When the board hasn't changed since the newest step
-   * was recorded, that step stands for this edit too: it is handed over
-   * with a new token, and the one it had is spent.
+   * board is open, or another one by now (stacksOf). When the board hasn't
+   * changed since the newest step was recorded, that step stands for this
+   * edit too: it is handed over with a new token, and the one it had is
+   * spent.
    */
   const pushSnapshot = useCallback(
     (effect?: CanvasUndoEffect, clock?: readonly ClockSet[]): UndoToken | null => {
-      if (!activeBoardId) return null;
+      if (!activeBoardId || stacksOf.current !== activeBoardId) return null;
       const slice = currentSlice(activeBoardId);
       const at = Date.now();
       const set = clock?.map((c): ClockMark => ({ id: c.id, clock: { ...c.clock }, at }));
@@ -458,7 +465,7 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
    */
   const pushUndoEffect = useCallback(
     (effect: CanvasUndoEffect): UndoToken | null =>
-      activeBoardId ? push({ slice: null, effect }) : null,
+      activeBoardId && stacksOf.current === activeBoardId ? push({ slice: null, effect }) : null,
     [activeBoardId, push]
   );
 

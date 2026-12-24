@@ -1,3 +1,4 @@
+import { PASTE_TABLE_MAX_COLS, PASTE_TABLE_MAX_ROWS } from "@/lib/whiteboard/paste-text";
 import type { WhiteboardObject, WhiteboardTable } from "@/lib/stores/workspace-types";
 
 /**
@@ -49,6 +50,19 @@ export function canRemoveTableRow(t: TableShape): boolean {
 
 export const canRemoveTableColumn = (t: TableShape): boolean => tableColumnCount(t) > 1;
 
+/**
+ * Whether another row, or column, fits: a shared board takes no table past
+ * these, and one that grew over them stopped changing for everyone else.
+ */
+export const canAddTableRow = (t: TableShape): boolean =>
+  (t.rows ?? []).length < PASTE_TABLE_MAX_ROWS;
+export const canAddTableColumn = (t: TableShape): boolean =>
+  tableColumnCount(t) < PASTE_TABLE_MAX_COLS;
+
+/** What the board says when a row, or a column, didn't fit. */
+export const TABLE_ROWS_FULL_NOTE = `A table holds ${PASTE_TABLE_MAX_ROWS} rows at most`;
+export const TABLE_COLUMNS_FULL_NOTE = `A table holds ${PASTE_TABLE_MAX_COLS} columns at most`;
+
 /** A cell's place, the header row 0 (when there is one). */
 export interface CellAt {
   row: number;
@@ -80,8 +94,12 @@ function colorGrid(t: TableShape): string[][] | null {
   return (t.rows ?? []).map((r, row) => r.map((_, col) => t.cellColors?.[row]?.[col] ?? ""));
 }
 
-/** A row of empty cells put in at `at` (0 is above the header), the table as much taller. */
-export function insertTableRow(t: TableShape, at: number): Partial<WhiteboardObject> {
+/**
+ * A row of empty cells put in at `at` (0 is above the header), the table as
+ * much taller; null for a full one (canAddTableRow).
+ */
+export function insertTableRow(t: TableShape, at: number): Partial<WhiteboardObject> | null {
+  if (!canAddTableRow(t)) return null;
   const rows = t.rows ?? [];
   const cols = tableColumnCount(t);
   const i = clampIndex(at, rows.length);
@@ -105,8 +123,8 @@ export function insertTableRow(t: TableShape, at: number): Partial<WhiteboardObj
   } as Partial<WhiteboardObject>;
 }
 
-/** A row of empty cells at the bottom. */
-export function addTableRow(t: TableShape): Partial<WhiteboardObject> {
+/** A row of empty cells at the bottom, or null for a full table. */
+export function addTableRow(t: TableShape): Partial<WhiteboardObject> | null {
   return insertTableRow(t, (t.rows ?? []).length);
 }
 
@@ -138,8 +156,10 @@ export function removeTableRow(t: TableShape): Partial<WhiteboardObject> | null 
 /**
  * A column of empty cells put in at `at`, as wide as the others are on
  * average, the table as much wider: every other column keeps its width.
+ * Null for a full table (canAddTableColumn).
  */
-export function insertTableColumn(t: TableShape, at: number): Partial<WhiteboardObject> {
+export function insertTableColumn(t: TableShape, at: number): Partial<WhiteboardObject> | null {
+  if (!canAddTableColumn(t)) return null;
   const rows = t.rows ?? [];
   const cols = tableColumnCount(t);
   const i = clampIndex(at, cols);
@@ -163,8 +183,8 @@ export function insertTableColumn(t: TableShape, at: number): Partial<Whiteboard
   } as Partial<WhiteboardObject>;
 }
 
-/** A column of empty cells on the right. */
-export function addTableColumn(t: TableShape): Partial<WhiteboardObject> {
+/** A column of empty cells on the right, or null for a full table. */
+export function addTableColumn(t: TableShape): Partial<WhiteboardObject> | null {
   return insertTableColumn(t, tableColumnCount(t));
 }
 

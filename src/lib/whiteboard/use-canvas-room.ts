@@ -36,6 +36,9 @@
  *   8. Pictures (lib/whiteboard/picture-wire): a board goes out in
  *      messages a live room carries, its pictures after its notes, and a
  *      picture that only moved goes without itself (`moved`).
+ *   9. Deletions (lib/whiteboard/deleted-objects): remembered while the
+ *      page is open, so a teammate who was away when one happened is told
+ *      of it when back, rather than bringing the object back for everyone.
  *
  * Uses `useRoom`'s primitive event channel — we don't use its built-in
  * `setState` / state-sync at all (that's the full-state pattern we're
@@ -43,6 +46,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { readLastRestoreAt } from "@/lib/data/backup-meta";
 import { useRoom } from "@/lib/realtime/use-room";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardActivityEvent, WhiteboardObject } from "@/lib/stores/workspace-types";
@@ -51,20 +55,23 @@ import {
   buildHeartbeat,
   bumpVersion,
   createDiffer,
+  deletedBefore,
   detectDrift,
   mergeInbound,
   outgoingPatches,
+  removalPatches,
   type Differ,
   type WhiteboardHeartbeat,
   type WhiteboardPatch,
   type WhiteboardRequest,
 } from "./diff-sync";
-import { isValidObject, MAX_ID_LEN, MAX_COORD, MAX_VERSION } from "./object-validator";
+import { createDeletedObjects, tombstone, type DeletedObjects } from "./deleted-objects";
+import { isValidObject, neverFlat, MAX_ID_LEN, MAX_COORD, MAX_VERSION } from "./object-validator";
 import { activityForWire, forWire, guardInbound } from "./private-writing";
 import { readPrivateStash } from "./private-stash";
 import { boardChanges, noteRemoteChange } from "./remote-changes";
 import { createRecentEdits } from "./recent-edits";
-import { partMoved, wireRuns, withPictures } from "./picture-wire";
+import { partMoved, wireRuns, withPictures, type MovedPicture } from "./picture-wire";
 import {
   JOIN_CHUNK,
   answerDelayMs,
@@ -159,7 +166,40 @@ type AnswerPart = "session" | "objects";
 // payload that the realtime layer would reject is also rejected at paste
 // time, and vice versa.
 
-function isValidPatch(raw: unknown): raw is WhiteboardPatch {
+/**
+ * A patch as this client takes it, or null when it is no patch. An object
+ * this board can't hold (a table over the cap, a kind from a newer build)
+ * is left out and the rest taken: refused with it, a guest never got the
+ * board it came with.
+ */
+function readPatch(raw: unknown): WhiteboardPatch | null {
+  if (!isPatchShaped(raw)) return null;
+  const { upserted, moved, ...rest } = raw;
+  const patch: WhiteboardPatch = { ...rest, upserted: upserted.filter(isValidObject) };
+  if (moved !== undefined) patch.moved = moved.filter(isValidMove);
+  return patch;
+}
+
+/**
+ * What of `objects` goes out. One no board would take (readPatch) stays
+ * here: an old build refuses the whole message it comes in.
+ */
+function sendable(objects: readonly WhiteboardObject[]): WhiteboardObject[] {
+  return objects.map(neverFlat).filter(isValidObject);
+}
+
+/** A picture that moved, without itself (picture-wire). */
+function isValidMove(m: unknown): m is MovedPicture {
+  if (!m || typeof m !== "object") return false;
+  const { srcKey, ...rest } = m as Record<string, unknown>;
+  if (typeof srcKey !== "string" || srcKey.length > 64) return false;
+  return rest.type === "image" && isValidObject({ ...rest, src: "" });
+}
+
+/** Whether `raw` is a patch, its objects not looked at yet (readPatch). */
+function isPatchShaped(
+  raw: unknown
+): raw is Omit<WhiteboardPatch, "upserted" | "moved"> & { upserted: unknown[]; moved?: unknown[] } {
   if (!raw || typeof raw !== "object") return false;
   const r = raw as Record<string, unknown>;
   if (typeof r.by !== "string" || r.by.length === 0 || r.by.length > MAX_ID_LEN) return false;
@@ -173,26 +213,16 @@ function isValidPatch(raw: unknown): raw is WhiteboardPatch {
     (typeof r.for !== "string" || r.for.length === 0 || r.for.length > MAX_ID_LEN)
   )
     return false;
+  // Removals told again (optional, `true` when present).
+  if (r.again !== undefined && r.again !== true) return false;
   if (!Array.isArray(r.upserted) || !Array.isArray(r.removed)) return false;
   // Cap the payload to avoid memory blow-up via a hostile peer.
   if (r.upserted.length > MAX_PATCH_ITEMS || r.removed.length > MAX_PATCH_ITEMS) return false;
   for (const id of r.removed) {
     if (typeof id !== "string" || id.length === 0 || id.length > MAX_ID_LEN) return false;
   }
-  for (const o of r.upserted) {
-    if (!isValidObject(o)) return false;
-  }
-  // Pictures that moved, without themselves (picture-wire).
-  if (r.moved !== undefined) {
-    if (!Array.isArray(r.moved) || r.moved.length > MAX_PATCH_ITEMS) return false;
-    for (const m of r.moved as unknown[]) {
-      if (!m || typeof m !== "object") return false;
-      const { srcKey, ...rest } = m as Record<string, unknown>;
-      if (typeof srcKey !== "string" || srcKey.length > 64) return false;
-      if (rest.type !== "image" || !isValidObject({ ...rest, src: "" })) return false;
-    }
-  }
-  return true;
+  if (r.moved === undefined) return true;
+  return Array.isArray(r.moved) && r.moved.length <= MAX_PATCH_ITEMS;
 }
 
 function isValidHeartbeat(raw: unknown): raw is WhiteboardHeartbeat {
@@ -419,6 +449,11 @@ export function useCanvasRoom({
   if (differRef.current === null) differRef.current = createDiffer();
   // What this client just changed, until its teammates have surely seen it.
   const [recentEdits] = useState(createRecentEdits);
+  // What was deleted from this board, for a teammate who was away then: kept
+  // for each board opened, as they may still be away when this one is again.
+  const [deletedByBoard] = useState(() => new Map<string, DeletedObjects>());
+  const deleted = deletedByBoard.get(boardId) ?? createDeletedObjects();
+  deletedByBoard.set(boardId, deleted);
 
   // Stash the latest room in a ref so the effect doesn't have to
   // depend on it. `useRoom` returns a NEW object every render — passing
@@ -530,7 +565,7 @@ export function useCanvasRoom({
       rest: Omit<WhiteboardPatch, "upserted">
     ) => {
       let later = 0;
-      for (const run of wireRuns(objects, JOIN_CHUNK)) {
+      for (const run of wireRuns(sendable(objects), JOIN_CHUNK)) {
         const send = () => {
           const patch: WhiteboardPatch = { ...rest, upserted: run.objects };
           roomRef.current.broadcast("whiteboard:patch", patch);
@@ -546,6 +581,32 @@ export function useCanvasRoom({
         pictureTimers.add(timer);
         later += PICTURE_GAP_MS;
       }
+    };
+    /** Tells the room again of the deletions of `ids` (every one known, to a joiner). */
+    const sendRemovals = (ids?: readonly string[], joiner?: string) => {
+      const here = new Set(boardSlice(boardId).map((o) => o.id));
+      const gone = deleted.tombstones(ids).filter((o) => !here.has(o.id));
+      for (const patch of removalPatches(gone, roomRef.current.userId)) {
+        if (joiner !== undefined) patch.for = joiner;
+        roomRef.current.broadcast("whiteboard:patch", patch);
+      }
+    };
+    // A peer back from being away still has what was deleted meanwhile: one
+    // of the others says so, after a random moment, as for a drift request.
+    const leftOver = new Set<string>();
+    let leftOverTimer: ReturnType<typeof setTimeout> | null = null;
+    const removeAgain = (ids: readonly string[]) => {
+      for (const id of ids) leftOver.add(id);
+      if (leftOver.size === 0 || leftOverTimer !== null) return;
+      leftOverTimer = setTimeout(
+        () => {
+          leftOverTimer = null;
+          const still = Array.from(leftOver);
+          leftOver.clear();
+          sendRemovals(still);
+        },
+        Math.floor(Math.random() * DRIFT_REQUEST_JITTER_MS)
+      );
     };
     const holdAnswer = (requester: string, part: AnswerPart) => {
       const key = answerKey(requester, part);
@@ -565,7 +626,10 @@ export function useCanvasRoom({
         return;
       }
       // The board as this peer has it, in runs; an empty board is one
-      // empty run, which still tells the joiner it has come.
+      // empty run, which still tells the joiner it has come. What came in
+      // and waits for a frame goes on it first: a tab in the background
+      // gets no frames, and would hand on what has since been deleted.
+      flushInbound();
       const list = boardSlice(boardId);
       // A guest whose own board hasn't come yet, and that holds nothing,
       // has nothing to hand on: its empty board would tell the joiner its
@@ -576,6 +640,9 @@ export function useCanvasRoom({
       const at = new Date().toISOString();
       const wire = forWire(list, me);
       sendRuns(wire, { removed: [], by: me, at, for: requester });
+      // One coming back may hold what was deleted while it was away, and a
+      // viewer sends no heartbeat to show it.
+      sendRemovals(undefined, requester);
     };
     const scheduleAnswer = (requester: string, part: AnswerPart) => {
       const key = answerKey(requester, part);
@@ -628,6 +695,16 @@ export function useCanvasRoom({
       flushRaf = null;
       if (inboundQueue.length === 0) return;
       const batch = inboundQueue.splice(0, inboundQueue.length);
+      // What a backup restored here brought back stays, though a teammate's
+      // open page remembers its deletion: it goes on from the version it was
+      // deleted at, which tells everyone it is back. A guest's old copy of
+      // somebody else's board doesn't.
+      const restoredAt = joinRef.current || readOnly ? null : readLastRestoreAt();
+      const back = restoredAt ? deletedBefore(boardSlice(boardId), batch, restoredAt) : [];
+      if (back.length > 0) {
+        for (const last of back) deleted.note(last);
+        upsertMany(deleted.lifted(boardSlice(boardId)));
+      }
       // Snapshot the live list ONCE and fold every queued patch into it.
       // The per-patch board-filter + boardId guard already ran on
       // ingest; here we just apply the merge. Each patch keeps its own
@@ -635,8 +712,9 @@ export function useCanvasRoom({
       const before = (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
         (o) => o.boardId === boardId
       );
-      const merge = mergeInbound(before, batch, priorBallots);
+      const merge = mergeInbound(before, batch, priorBallots, deleted);
       const toRemove = merge.removed;
+      if (!readOnly) removeAgain(merge.leftOver);
       // My private notes keep their words here, a teammate's keep none
       // (lib/whiteboard/private-writing): a guest's own come from its
       // stash after a reload.
@@ -717,8 +795,8 @@ export function useCanvasRoom({
     };
 
     const offPatch = roomRef.current.subscribeToEvent("whiteboard:patch", (raw) => {
-      if (!isValidPatch(raw)) return;
-      const patch = raw;
+      const patch = readPatch(raw);
+      if (!patch) return;
       const me = roomRef.current.userId;
       if (patch.by === me) return;
       // A join's answer: the other peers hold theirs, and for its joiner
@@ -747,7 +825,11 @@ export function useCanvasRoom({
       const removed = patch.removed;
       if (upserted.length === 0 && removed.length === 0) return;
       if (upserted.length > 0) markSynced();
-      if (patch.for === me) askForBallots(upserted.filter((o) => o.type === "voting"));
+      if (patch.for === me && removed.length === 0) {
+        askForBallots(upserted.filter((o) => o.type === "voting"));
+      }
+      // Someone else has just told whoever still had these.
+      for (const id of removed) leftOver.delete(id);
       // A peer claimed these ids — if we have pending requests for any
       // of them, the upcoming patch makes the request redundant.
       for (const o of upserted) pendingDriftIds.delete(o.id);
@@ -819,6 +901,8 @@ export function useCanvasRoom({
       if (readOnly) return;
       // A join takes the whole board, from one peer.
       if (req.all === true) scheduleAnswer(req.by, "objects");
+      // As the board is now, what waits for a frame included (sendAnswer).
+      if (req.ids.length > 0) flushInbound();
       const requested = new Set(req.ids);
       const have = (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
         (o) => o.boardId === boardId && requested.has(o.id)
@@ -920,6 +1004,7 @@ export function useCanvasRoom({
       offActivity();
       if (driftTimer !== null) clearTimeout(driftTimer);
       if (ballotTimer !== null) clearTimeout(ballotTimer);
+      if (leftOverTimer !== null) clearTimeout(leftOverTimer);
       answerTimers.forEach((timer) => clearTimeout(timer));
       answerTimers.clear();
       pictureTimers.forEach((timer) => clearTimeout(timer));
@@ -938,7 +1023,7 @@ export function useCanvasRoom({
     // NOTE: we intentionally omit `room` from the dep list — it's a new
     // object every render. We read through roomRef.current instead.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [roomId, room.isLocalOnly, boardId, upsertMany, removeMany, askRoom, markSynced]);
+  }, [roomId, room.isLocalOnly, boardId, upsertMany, removeMany, askRoom, markSynced, deleted]);
 
   // Spotlight auto-clear: when `remoteFocus.expiresAt` passes, drop
   // the local state so the overlay disappears even if no follow-up
@@ -1061,8 +1146,22 @@ export function useCanvasRoom({
       const state = useWorkspaceStore.getState();
       const list = (state.whiteboardObjects ?? []).filter((o) => o.boardId === boardId);
       const me = roomRef.current.userId;
+      // Deleted, and put back from an older copy (an earlier version of the
+      // board, a live board's card made again): it goes on from the version
+      // it was deleted at, or a teammate would take it for a leftover. In a
+      // moment of its own: the store is still telling of the change.
+      if (deleted.lifted(list).length > 0) {
+        pendingTimer = setTimeout(() => {
+          pendingTimer = null;
+          const lifted = deleted.lifted(boardSlice(boardId));
+          if (lifted.length > 0) upsertMany(lifted);
+          else sendNow();
+        }, 0);
+        return;
+      }
       const result = differRef.current?.diff(list, me);
       if (!result || result.empty) return;
+      for (const copy of result.removedCopies) deleted.note(tombstone(copy, result.value.at));
       // A removal rides with its tombstones, so it sticks on every peer
       // (diff-sync's outgoingPatches); a big one in a few patches. My
       // private notes go with no words, their tombstones too.
@@ -1073,17 +1172,19 @@ export function useCanvasRoom({
       }
       // A picture that only moved goes without itself, and several new ones
       // in a message each (picture-wire).
-      const { whole, moved } = partMoved(result.value.upserted, result.replaced);
+      const { whole, moved } = partMoved(sendable(result.value.upserted), result.replaced);
+      if (whole.length + moved.length + result.value.removed.length === 0) return;
       const [first, ...more] = wireRuns(forWire(whole, me), MAX_PATCH_ITEMS);
       const change: WhiteboardPatch = { ...result.value, upserted: first?.objects ?? [] };
       if (moved.length > 0) change.moved = moved;
-      for (const patch of outgoingPatches(change, forWire(result.removedCopies, me))) {
-        roomRef.current.broadcast("whiteboard:patch", patch);
-      }
+      const patches = outgoingPatches(change, forWire(result.removedCopies, me));
+      for (const patch of patches) roomRef.current.broadcast("whiteboard:patch", patch);
       for (const { objects } of more) {
         const patch: WhiteboardPatch = { ...result.value, upserted: objects, removed: [] };
         roomRef.current.broadcast("whiteboard:patch", patch);
       }
+      // A change that took several messages spends their share of the budget.
+      lastSentAt += (patches.length - 1 + more.length) * BROADCAST_MIN_GAP_MS;
     };
     const unsub = useWorkspaceStore.subscribe((state) => {
       if (state.whiteboardObjects === prevObjectsRef) return;
@@ -1128,9 +1229,8 @@ export function useCanvasRoom({
     const tick = () => {
       if (stopped) return;
       if (typeof document !== "undefined" && document.hidden) return;
-      const list = (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
-        (o) => o.boardId === boardId
-      );
+      // What isn't sent isn't listed: they'd ask for it for ever.
+      const list = sendable(boardSlice(boardId));
       // Versions only, but through the wire's one way out all the same.
       const me = roomRef.current.userId;
       roomRef.current.broadcast("whiteboard:heartbeat", buildHeartbeat(forWire(list, me), me));

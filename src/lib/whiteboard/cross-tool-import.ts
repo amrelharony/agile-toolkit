@@ -20,17 +20,16 @@ import type {
 import { STICKY_PALETTE } from "./templates";
 import { treeLayout, gridLayout } from "./layout";
 import { wbId } from "./clipboard";
+import { stickyContent } from "./paste-text";
 import { krPercent } from "@/lib/okrs/progress";
 
 const now = () => new Date().toISOString();
 const id = () => wbId();
 
-/** Hard cap on imported text content. The peer-validator enforces
- * MAX_TEXT_LEN (50 000) on text fields; anything larger gets imported
- * locally but is rejected the moment realtime tries to replicate it.
- * Capping at import time keeps local + remote behaviour consistent and
- * guarantees a uniform user experience. */
-const IMPORT_TEXT_CAP = 50_000;
+/** Hard cap on an imported OKR's title. Every sticky's text is capped by
+ * stickyContent too: the peer-validator enforces MAX_TEXT_LEN (50 000) on
+ * text fields, and anything larger would be imported locally but rejected
+ * the moment realtime tries to replicate it. */
 const IMPORT_TITLE_CAP = 2_000;
 
 /**
@@ -123,12 +122,12 @@ export function importFromRetro(
         w: 180,
         h: 140,
         z: z(),
-        // Cap title to IMPORT_TEXT_CAP. The peer-validator's 50k
-        // ceiling rejects oversized text at replication; truncating
+        // Capped by stickyContent. The peer-validator's 50k ceiling
+        // rejects oversized text at replication; truncating
         // here keeps local and remote behaviour consistent. A retro
         // card whose title is the entire transcript shouldn't blow up
         // every other user's board.
-        content: (c.title ?? "").slice(0, IMPORT_TEXT_CAP),
+        content: stickyContent(c.title ?? ""),
         color: f.color,
         version: 1,
         updatedAt: now(),
@@ -147,11 +146,11 @@ export function importFromRetro(
  * this.
  */
 export function storyStickyText(story: { title: string; points?: number }): string {
-  // Cap sticky content. The peer-validator already enforces a
+  // Capped by stickyContent. The peer-validator already enforces a
   // 50_000-char ceiling on text fields; a runaway Story.title (e.g.
   // a description pasted into the wrong field) would otherwise be
   // imported locally but refused to replicate.
-  return (story.title + (story.points ? ` · ${story.points}pt` : "")).slice(0, IMPORT_TEXT_CAP);
+  return stickyContent(story.title + (story.points ? ` · ${story.points}pt` : ""));
 }
 
 /**
@@ -163,9 +162,13 @@ export function storyStickyText(story: { title: string; points?: number }): stri
  */
 /**
  * Build a fast (tool, entityId) → existing-id lookup so repeated imports
- * can REUSE the existing sticky/card id rather than minting fresh ids
+ * can REUSE the existing sticky's id rather than minting fresh ids
  * (which previously stacked a second set of stickies on every re-import,
  * leaving 2×, 3×, … the originals).
+ *
+ * Stickies only, which is all these importers make. A card linked to the
+ * same story is someone's card, or a Sprint board's or Story map's own:
+ * writing the sticky over it lost the card, or the sticky.
  *
  * Pass the current board's whiteboardObjects in via `existing`.
  */
@@ -181,7 +184,7 @@ function buildReuseMap(
   const m = new Map<string, { id: string; version: number }>();
   if (!existing) return m;
   for (const o of existing) {
-    if (o.sourceRef?.tool === tool && o.sourceRef.entityId) {
+    if (o.type === "sticky" && o.sourceRef?.tool === tool && o.sourceRef.entityId) {
       m.set(o.sourceRef.entityId, { id: o.id, version: o.version });
     }
   }
@@ -330,7 +333,7 @@ export function importFromRisks(
       h: cell - 20,
       z: z(),
       // Cap title — matches the importFromRetro/Stories truncation.
-      content: (r.title ?? "").slice(0, IMPORT_TEXT_CAP),
+      content: stickyContent(r.title ?? ""),
       color: r.status === "closed" ? "#9ca3af" : "#fde68a",
       // R11-fix: bump off existing version so peer LWW accepts the update.
       version: reuseEntry ? reuseEntry.version + 1 : 1,
@@ -413,7 +416,7 @@ export function importFromOkrs(
       w: n.w,
       h: n.h,
       z: z(),
-      content: labels[n.id],
+      content: stickyContent(labels[n.id]),
       color: isObjective ? "#a5f3fc" : "#bef264",
       fontSize: isObjective ? 16 : 14,
       // R11-fix: bump off existing version so peer LWW accepts the update.

@@ -12,6 +12,7 @@ import StarterKit from "@tiptap/starter-kit";
 // Configure Link via `StarterKit.configure({ link: { ... } })` below.
 import { sanitizeRichHtml } from "@/lib/utils/safe-html";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { isShortcutKey } from "@/lib/whiteboard/keyboard";
 import { TOUCH_EDITOR_MIN_FONT_PX, editorFontFit, returnAddsLine } from "../lib/touch-text";
 import {
   openLinkField,
@@ -279,7 +280,7 @@ export function TiptapInlineEditor({
           return false;
         }
         // The site's own Mod+K (Search tools) stays out of it.
-        if (event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey) && !coarse) {
+        if (isShortcutKey(event, "k") && (event.metaKey || event.ctrlKey) && !coarse) {
           event.preventDefault();
           event.stopPropagation();
           openLinkField();
