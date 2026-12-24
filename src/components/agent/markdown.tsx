@@ -47,6 +47,7 @@ import {
   createBlockCache,
   textDirection,
   type Block,
+  type InlineToken,
   type ListBlock,
   type ListItem,
   type TableAlign,
@@ -105,15 +106,22 @@ export function ChatLink({ href, children }: { href: string; children: ReactNode
  * tags as text, since it shows what to type.
  */
 function Inline({ text, breaks = false }: { text: string; breaks?: boolean }) {
+  return <InlineTokens tokens={tokenizeInline(text)} breaks={breaks} />;
+}
+
+function InlineTokens({ tokens, breaks }: { tokens: InlineToken[]; breaks: boolean }) {
   const words = (value: string) => (breaks ? withBreaks(value) : value);
+  /** What a bold, an italic or a link shows: the tokens inside it, or its plain words. */
+  const inside = (t: { value: string; children?: InlineToken[] }) =>
+    t.children ? <InlineTokens tokens={t.children} breaks={breaks} /> : words(t.value);
   return (
     <>
-      {tokenizeInline(text).map((t, i) => {
+      {tokens.map((t, i) => {
         switch (t.type) {
           case "bold":
-            return <strong key={i}>{words(t.value)}</strong>;
+            return <strong key={i}>{inside(t)}</strong>;
           case "italic":
-            return <em key={i}>{words(t.value)}</em>;
+            return <em key={i}>{inside(t)}</em>;
           case "code":
             // On the reply's card a chip needs its own ground and line to show.
             // Its own direction isolates it, so in a right-to-left reply
@@ -133,7 +141,7 @@ function Inline({ text, breaks = false }: { text: string; breaks?: boolean }) {
             if (t.internal) {
               return (
                 <ChatLink key={i} href={t.href}>
-                  {words(t.value)}
+                  {inside(t)}
                 </ChatLink>
               );
             }
@@ -141,7 +149,7 @@ function Inline({ text, breaks = false }: { text: string; breaks?: boolean }) {
             if (/^mailto:/i.test(t.href)) {
               return (
                 <a key={i} href={t.href} className="text-accent underline underline-offset-2">
-                  {words(t.value)}
+                  {inside(t)}
                 </a>
               );
             }
@@ -155,7 +163,7 @@ function Inline({ text, breaks = false }: { text: string; breaks?: boolean }) {
               >
                 {/* A no-break space keeps the icon with the last word and
                     spaces the hidden words from the link's own. */}
-                {words(t.value)}
+                {inside(t)}
                 {" "}
                 <ExternalLink aria-hidden="true" className="inline-block h-3 w-3 align-baseline" />
                 <span className="sr-only">(opens in a new tab)</span>
