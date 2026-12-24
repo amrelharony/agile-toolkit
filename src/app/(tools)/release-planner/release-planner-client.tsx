@@ -35,6 +35,7 @@ import { formatDay } from "@/lib/sprints/release-forecast";
 import { RECORD_HISTORY_WEEKS } from "@/lib/sprints/forecast-record";
 import { createForecastCache, weeklyThroughput } from "@/lib/sprints/throughput-forecast";
 import { removeWithUndo } from "@/lib/utils/undoable";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
 import type { ReleasePlannerNextStepPage } from "@/lib/tools/next-steps";
 import { cn } from "@/lib/utils";
 import {
@@ -481,7 +482,12 @@ export function ReleasePlannerClient() {
             confirmLabel="Reset planner"
             doneLabel="Reset the Release Planner"
             onReset={reset}
-            onUndo={() => setConfig(snapshot.current)}
+            // A number typed since the reset stays.
+            onUndo={() =>
+              setConfig(
+                putBackDoc(useReleasePlannerStore.getState().config, snapshot.current, EMPTY_CONFIG)
+              )
+            }
             disabled={isEmptyConfig(config)}
             variant="danger-ghost"
           />

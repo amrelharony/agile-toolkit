@@ -924,6 +924,19 @@ describe("scope on the page", () => {
     expect(config()).toMatchObject({ example: EXAMPLE_ID, backlogSize: 180 });
   });
 
+  it("keeps a number typed since the Reset when the Reset is undone", () => {
+    useReleasePlannerStore.setState({ config: { ...EMPTY_CONFIG, backlogSize: 120 } });
+    renderPlanner();
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reset planner" }));
+    const opts = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+    act(() =>
+      useReleasePlannerStore.setState((s) => ({ config: { ...s.config, scopeChangePct: 15 } }))
+    );
+    act(() => opts.action.onClick());
+    expect(config()).toMatchObject({ backlogSize: 120, scopeChangePct: 15 });
+  });
+
   it("plans a slice of the Story Mapper's untouched example, marked and never saved (T009, J01)", () => {
     // Nothing saved: the Story Mapper shows its built-in example, and its
     // "Plan this release" on the MVP slice links here.
