@@ -1171,7 +1171,7 @@ defineCrudActions<Sprint>({
   updateNote: "Moving startDate keeps the daily log's readings on their own dates.",
   // As the store's upsertSprint does in the tab.
   beforeWrite: async (next, current, { userId }) => {
-    if (!userId || !current) return;
+    if (!userId || !current || next.startDate === current.startDate) return;
     const kind = "workspace:sprintSeries";
     const series = await serverGetEntity<SprintSeries>(userId, kind, next.id);
     const moved = series && withStartMoved(series, current, next);
