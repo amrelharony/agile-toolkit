@@ -218,6 +218,18 @@ describe("the AI prompt", () => {
     expect(listed.reduce((sum, m) => sum + Number(m[1] + m[2]), 0)).toBe(597.5);
   });
 
+  it("says that a first invoice can be the month's bill", () => {
+    show(days(3, 3, 600, "Chat"), "1000");
+    expect(last30InPrompt()).toContain(
+      "If the next 30 days go like the last 4, they cost $4500.00, over the $1000.00 budget. Only 1 day has spend, though: if that was a monthly bill, the month costs $600.00."
+    );
+  });
+
+  it("doesn't bring that up when the budget covers it at any pace", () => {
+    show(days(3, 3, 5, "Chat"), "1000");
+    expect(last30InPrompt()).not.toContain("If the next 30 days");
+  });
+
   it("gives a month of refunds their sign too", () => {
     show(days(3, 3, -20, "Refund"));
     expect(last30InPrompt()).toContain(

@@ -38,6 +38,7 @@ import { serverListEntities, serverUpsertEntity } from "../server-store";
 import type { TokenSpend } from "@/lib/stores/workspace-types";
 import { isCostUnknown } from "@/lib/token-cost/spend";
 import {
+  fewDaysWithSpend,
   isOverBudget,
   projectSpend,
   recentDailySpend,
@@ -124,6 +125,7 @@ function spendState(items: TokenSpend[]) {
       from: windowStart(WINDOW_DAYS, today),
       to: today,
       daysCounted,
+      fewDaysWithSpend: fewDaysWithSpend(items, today),
       projectedNext30DaysUsd: round4(projectedUsd),
       last7DaysPerDayUsd: recent === null ? null : round4(recent),
       ...summarize(rowsInWindow(items, WINDOW_DAYS, today)),
@@ -138,7 +140,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise token spend, over all time and for the last 30 days, which is what a monthly budget covers. Returns {totalEntries, totalCostUsd, unknownCostEntries, totalInputTokens, totalOutputTokens, byFeature: {name, costUsd, inputTokens, outputTokens, entries, unknownCostEntries}[], byModel: same[], last30Days: {from, to, daysCounted, projectedNext30DaysUsd, last7DaysPerDayUsd, and the same totals for those days}}. projectedNext30DaysUsd averages only the last daysCounted days, from the day the present use began, so don't work it out from totalCostUsd. byFeature/byModel are sorted by cost descending. unknownCostEntries counts runs whose cost isn't known; costUsd leaves them out, so say how many there are and never call them free. last7DaysPerDayUsd is null when a week makes no daily rate. The budget is only on the page: ask for it and compare it with projectedNext30DaysUsd.",
+    "Summarise token spend over all time and for the last 30 days, as a monthly budget covers. Returns {totalEntries, totalCostUsd, unknownCostEntries, totalInputTokens, totalOutputTokens, byFeature: {name, costUsd, inputTokens, outputTokens, entries, unknownCostEntries}[], byModel: same[], last30Days: {from, to, daysCounted, fewDaysWithSpend, projectedNext30DaysUsd, last7DaysPerDayUsd, and those days' totals}}. projectedNext30DaysUsd averages only the last daysCounted days, from the day the present use began. fewDaysWithSpend: 1 or 2 when a new log has spend on that many days only, else null; that can be a bill, so give the projection and those days' totalCostUsd, and call the budget exceeded only if that total is. byFeature/byModel are sorted by cost. unknownCostEntries counts runs whose cost isn't known; costUsd leaves them out: say how many, never call them free. last7DaysPerDayUsd is null when a week makes no daily rate. The budget is only on the page: ask for it, then compare projectedNext30DaysUsd.",
   paramsSchema: z.object({}),
   handler: async () => spendState(ws().tokenSpend ?? []),
   mcpHandler: async (_params, ctx) => {

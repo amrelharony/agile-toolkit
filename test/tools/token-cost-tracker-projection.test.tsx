@@ -68,6 +68,33 @@ describe("Token-Cost Tracker: the projection", () => {
     expect(lastWeek()).toBeNull();
   });
 
+  it("doesn't call a first invoice an overrun, and says what the month costs either way", () => {
+    show([row(3, 600)], "1000");
+    expect(projected()).toBe("$4500.00");
+    expect(warning()).toBeNull();
+    expect(screen.getByText(/^If the next 30 days go like the last 4/)).toHaveTextContent(
+      "Only 1 day has spend, though: if that was a monthly bill, the month costs $600.00."
+    );
+    expect(screen.getByText("Projected next 30d").nextElementSibling).not.toHaveClass(
+      "text-danger"
+    );
+  });
+
+  it("does warn when the first invoice alone is over the budget", () => {
+    show([row(3, 600)], "500");
+    expect(screen.getByText(/over the \$500\.00 monthly budget/)).toHaveTextContent(
+      "The last 30 days cost $600.00, over the $500.00 monthly budget."
+    );
+    expect(screen.getByText("Projected next 30d").nextElementSibling).toHaveClass("text-danger");
+  });
+
+  it("says nothing about a first small entry that fits the budget at any pace", () => {
+    show([row(0, 5)], "1000");
+    expect(projected()).toBe("$150.00");
+    expect(screen.queryByText(/^If the next 30 days/)).toBeNull();
+    expect(warning()).toBeNull();
+  });
+
   it("doesn't spread a new log over a month because of one $0.002 run in November", () => {
     show([...days(0, 2, 50), row(45, 0.002)], "1000");
     expect(projected()).toBe("$1500.00");

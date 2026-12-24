@@ -3,6 +3,9 @@ import { sanitizePromptCell } from "./prompt-utils";
 import { formatSignedCostUsd } from "../llm/pricing";
 import { isCostUnknown, unknownCosts, unknownCostText } from "../token-cost/spend";
 import {
+  earlyPaceText,
+  fewDaysWithSpend,
+  isOverBudget,
   projectSpend,
   recentDailySpend,
   recentSpendText,
@@ -32,11 +35,13 @@ function windowNotes(items: readonly TokenSpend[], monthlyBudgetUsd: number): st
   const closing = `\nThe totals and features above cover all time. Compare only these ${WINDOW_DAYS} days with the budget.\n`;
   if (rows.length === 0) return `${heading}Nothing was logged in these days.\n${closing}`;
 
-  const { spentUsd, projectedUsd, daysCounted } = projectSpend(items);
+  const projection = projectSpend(items);
+  const { spentUsd, projectedUsd, daysCounted } = projection;
   if (daysCounted === 0) {
     return `${heading}No cost is known for what was logged in these days.\n${closing}`;
   }
   const recent = recentDailySpend(items);
+  const few = fewDaysWithSpend(items);
   const byFeature: Record<string, number> = {};
   for (const x of rows) {
     if (isCostUnknown(x) || !Number.isFinite(x.costUsd)) continue;
@@ -48,6 +53,9 @@ function windowNotes(items: readonly TokenSpend[], monthlyBudgetUsd: number): st
     .map(([f, cost]) => `- ${sanitizePromptCell(f, 60)}: ${formatSignedCostUsd(cost)}`);
   const lines = [
     `Spent: ${formatSignedCostUsd(spentUsd)}. Projected for the next ${WINDOW_DAYS} days: ${formatSignedCostUsd(projectedUsd)}, from an average over ${daysCounted} ${daysCounted === 1 ? "day" : "days"}. Monthly budget: ${formatSignedCostUsd(monthlyBudgetUsd)}.`,
+    ...(few !== null && isOverBudget(projectedUsd, monthlyBudgetUsd)
+      ? [earlyPaceText(projection, few, monthlyBudgetUsd)]
+      : []),
     ...(recent === null ? [] : [recentSpendText(recent, monthlyBudgetUsd)]),
     ...(features.length > 0 ? ["", ...features] : []),
   ];
