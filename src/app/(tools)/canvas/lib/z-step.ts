@@ -67,6 +67,21 @@ export function stepZ(
 }
 
 /**
+ * `objects` on z values of their own from `base` up, keeping their order
+ * among themselves: bottom to top as they draw (by z, then by the order
+ * given, the board's), not by when each was made. The list keeps its order.
+ */
+export function stackedFrom<T extends { z: number }>(objects: readonly T[], base: number): T[] {
+  const rank = new Map(
+    objects
+      .slice()
+      .sort((a, b) => a.z - b.z)
+      .map((o, i) => [o, i])
+  );
+  return objects.map((o) => ({ ...o, z: base + rank.get(o)! }));
+}
+
+/**
  * The run from `from` to `to` in `order`, its object moved to `to` and its
  * z values dealt out again over it; null when two of them share a z (the
  * deal would leave the object level with what it passes).

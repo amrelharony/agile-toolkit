@@ -72,7 +72,7 @@ import {
 } from "../lib/locked-background";
 import { objectLink, openWebLink } from "../lib/object-link";
 import { STYLE_COPIED_NOTE, styleOf, stylePatchFor } from "../lib/style-clip";
-import { stepZ } from "../lib/z-step";
+import { stackedFrom, stepZ } from "../lib/z-step";
 import { contentRects, selectionBox } from "../lib/selection-box";
 import { askTextHeights } from "../lib/text-height";
 import { asUpdates, restackEntries } from "../lib/kanban-layout";
@@ -596,15 +596,12 @@ export function useCanvasShortcuts(params: {
       // one — so a group→ungroup (or lock toggle, or z-shuffle) that left
       // version untouched silently collapsed an undo step. (It also lets the
       // realtime LWW diff detect the change.)
-      const updates = sel.map((o, i) => ({
+      // Allow z to go negative — easier to reason about than clamping
+      // at 0 (clamping caused stacking-order collisions when multiple
+      // objects already sat at z=0).
+      const base = step > 0 ? topZ + 1 : bottomZ - sel.length;
+      const updates = stackedFrom(sel, base).map((o) => ({
         ...o,
-        z:
-          step > 0
-            ? topZ + i + 1
-            : // Allow z to go negative — easier to reason about than clamping
-              // at 0 (clamping caused stacking-order collisions when multiple
-              // objects already sat at z=0).
-              bottomZ - sel.length + i,
         version: o.version + 1,
         updatedAt: new Date().toISOString(),
       }));
@@ -770,7 +767,7 @@ export function useCanvasShortcuts(params: {
         // across. Under what it holds either way, and each copy is in the
         // frame it lands in (lib/frame-membership).
         const board = objectsRef.current ?? [];
-        const stacked = pasted.map((p, i) => ({ ...p, z: topZ + i + 1 }));
+        const stacked = stackedFrom(pasted, topZ + 1);
         const placed = pasteAt
           ? stacked
           : besideFrames(stacked, board, { x: PASTE_OFFSET, y: PASTE_OFFSET });
@@ -902,7 +899,7 @@ export function useCanvasShortcuts(params: {
         pushSnapshot();
         const dup = duplicateObjects(sel, boardId, canvasAuthor());
         const topZ = topZRef.current ?? 0;
-        const stacked = dup.map((p, i) => ({ ...p, z: topZ + i + 1 }));
+        const stacked = stackedFrom(dup, topZ + 1);
         // As a paste's: a frame's copy beside the board's frames, and each
         // copy in the frame it lands in (lib/frame-membership).
         const repositioned = placedCopies(
