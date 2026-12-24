@@ -487,7 +487,8 @@ export function SessionScreen({
   };
 
   const goToStory = (idx: number) => {
-    if (!isHost) return;
+    // The story already up: a stray tap in the queue doesn't clear its votes.
+    if (!isHost || idx === session.currentStoryIdx) return;
     closeDecks();
     onUpdateSession((s) => ({
       ...s,

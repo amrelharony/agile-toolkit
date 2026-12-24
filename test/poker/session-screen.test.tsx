@@ -187,6 +187,30 @@ describe("leaving the session", () => {
   });
 });
 
+describe("the story queue", () => {
+  it("keeps the votes when the story already up is picked again", () => {
+    render(
+      <Harness
+        initial={makeSession({
+          stories: [
+            { id: "s1", title: "Login page", finalEstimate: null },
+            { id: "s2", title: "Search", finalEstimate: null },
+          ],
+          participants: [
+            { id: HOST, name: "Scrum Master", vote: "3" },
+            { id: "p2", name: "Dev", vote: "5" },
+          ],
+        })}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Login page/ }));
+    expect(screen.getByRole("button", { name: "Reveal (2/2)" })).toBeEnabled();
+    // Another story still starts with nobody's vote.
+    fireEvent.click(screen.getByRole("button", { name: /^Search/ }));
+    expect(screen.getByRole("button", { name: "Reveal (0/2)" })).toBeDisabled();
+  });
+});
+
 describe("voting deck", () => {
   it("is a radiogroup of focusable radio cards", () => {
     const session = makeSession({

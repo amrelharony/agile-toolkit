@@ -48,6 +48,34 @@ export function clampCurrentStoryIdx(s: Session): Session {
   return s;
 }
 
+/** A card this client knows: not an empty seat, nor the dot that stands for someone else's. */
+function isRealVote(vote: string | null | undefined): vote is string {
+  return vote !== null && vote !== undefined && vote !== REDACTED_VOTE;
+}
+
+/**
+ * Whether two copies are on the same round: the same current story, with the
+ * same number of finished rounds. `revealed` isn't part of it: a card that
+ * arrives just after Reveal still counts.
+ */
+export function sameRound(a: Session, b: Session): boolean {
+  const sa = a.stories[a.currentStoryIdx];
+  const sb = b.stories[b.currentStoryIdx];
+  return sa?.id === sb?.id && (sa?.rounds?.length ?? 0) === (sb?.rounds?.length ?? 0);
+}
+
+/**
+ * Whether the host's copy lacks the card this client holds (`merged` is that
+ * copy as merged here): the host sent it before the vote arrived, or no longer
+ * knows it. The client then sends its own row again.
+ */
+export function hostMissesOwnVote(fromHost: Session, merged: Session, ownId: string): boolean {
+  const vote = (s: Session) => s.participants.find((p) => p.id === ownId)?.vote ?? null;
+  if (!isRealVote(vote(merged))) return false;
+  const theirs = vote(fromHost);
+  return theirs === null || (fromHost.revealed && theirs === REDACTED_VOTE);
+}
+
 /**
  * Pre-reveal vote-leak defence (H7).
  *
@@ -102,6 +130,10 @@ export interface MergeInputs {
  *   - The redacted sentinel `"•"` is preserved (pre-reveal heartbeats).
  *     The receiver's own row keeps its locally-known real vote when the
  *     incoming says `"•"` — heartbeat redactions never wipe own vote UI.
+ *     In the same round it also keeps it when the host has none for it yet
+ *     (the two crossed on the way), or lost its row to a short drop.
+ *   - A peer's vote counts only for the round this client is on: a card for
+ *     a story the host has just left changes nothing.
  *   - With `admit`, a sender it refuses changes nothing (`prev` comes back
  *     unchanged), whatever role it claims.
  */
@@ -132,19 +164,21 @@ export function mergePokerState(inp: MergeInputs): Session | null {
 
   if (senderTrusted) {
     const scaleSet = new Set(next.scale);
-    const localOwn = prev.participants.find((p) => p.id === receiverId)?.vote ?? null;
+    const own = prev.participants.find((p) => p.id === receiverId);
+    // This client's card for the round the host is on. Vote Again and Next
+    // story still clear it: they end the round.
+    const inPlay =
+      own && isRealVote(own.vote) && sameRound(prev, next) && !(prev.revealed && !next.revealed)
+        ? own
+        : null;
     const participants = next.participants.map((p) => {
       let vote = clampVote(p.vote, scaleSet);
-      if (
-        p.id === receiverId &&
-        vote === REDACTED_VOTE &&
-        localOwn !== null &&
-        localOwn !== REDACTED_VOTE
-      ) {
-        vote = localOwn;
+      if (p.id === receiverId && own && isRealVote(own.vote)) {
+        if (vote === REDACTED_VOTE || (vote === null && inPlay)) vote = own.vote;
       }
       return { ...p, vote };
     });
+    if (inPlay && !participants.some((p) => p.id === receiverId)) participants.push(inPlay);
     return clampCurrentStoryIdx({ ...next, participants });
   }
 
@@ -153,9 +187,12 @@ export function mergePokerState(inp: MergeInputs): Session | null {
   if (envBy === receiverId) return prev;
   const scaleSet = new Set(prev.scale);
   const ours = new Map<string, Participant>(prev.participants.map((p) => [p.id, p]));
+  const thisRound = sameRound(prev, next);
   for (const p of next.participants) {
     if (p.id !== envBy) continue;
-    ours.set(p.id, { ...p, vote: clampVote(p.vote, scaleSet) });
+    // A card for a story the host has left: keep the vote already here.
+    const vote = thisRound ? clampVote(p.vote, scaleSet) : (ours.get(p.id)?.vote ?? null);
+    ours.set(p.id, { ...p, vote });
   }
   return { ...prev, participants: Array.from(ours.values()) };
 }

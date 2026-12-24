@@ -47,6 +47,7 @@ import {
   preserveHostOnlyFields,
   redactVotesForBroadcast,
   electNewHost,
+  hostMissesOwnVote,
 } from "./merge";
 import { removePlayer } from "./players";
 import { isVisitorRoomSession, toVisitorWire } from "./visitor-session";
@@ -194,6 +195,9 @@ export function usePokerSession(
   // member change (a guest joining) restarts the clock.
   const hostAbsentSinceRef = useRef<number | null>(null);
 
+  // The host's last copy lacked this client's card: send its row again.
+  const resendOwnRowRef = useRef(false);
+
   // Visitor rooms only. Members the host removed: their rows are ignored
   // even while they stay connected (participants keep the list too, from
   // the trusted host's kick messages).
@@ -331,6 +335,9 @@ export function usePokerSession(
           if (electedHostIdRef.current && merged.hostId === electedHostIdRef.current) {
             electedHostIdRef.current = null;
           }
+          if (envBy === merged.hostId && hostMissesOwnVote(next, merged, roomRef.current.userId)) {
+            resendOwnRowRef.current = true;
+          }
         }
         // Someone else changed something: the room isn't idle. (A ref, not
         // state: the keepalive tick re-reads it and clears the prompt.)
@@ -341,6 +348,14 @@ export function usePokerSession(
     return off;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [liveRoomCode, room.isLocalOnly]);
+
+  // A vote and the host's state crossed on the way: this client kept its
+  // card, so the host gets it again.
+  useEffect(() => {
+    if (!resendOwnRowRef.current || !session) return;
+    resendOwnRowRef.current = false;
+    sendState(session);
+  }, [session, sendState]);
 
   // Heartbeat: effective host re-broadcasts every HEARTBEAT_MS so late
   // joiners converge without requiring the host to make a UI change.
