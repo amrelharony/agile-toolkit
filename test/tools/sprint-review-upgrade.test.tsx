@@ -1131,6 +1131,10 @@ describe("typed numbers never count a blank field as 0", () => {
     expect(reviewVerdict({ doc, sprint: s11, facts: s11Facts, numbers: n })).toBe(
       "Sprint 11: 18 of 20 points done."
     );
+    // Sprint 11 is closed and really has no pointed stories.
+    expect(sourceNote(reviewNumbers(blankReview(s11), s11Facts, s11), "Sprint 11")).toBe(
+      "Sprint 11's own numbers (typed in Velocity or by an agent), because it has no pointed stories. Type numbers below to use others."
+    );
     expect(reviewNumbers({ ...blankReview(s11), completed: 15 }, s11Facts, s11)).toMatchObject({
       committed: 20,
       completed: 15,
@@ -1139,6 +1143,38 @@ describe("typed numbers never count a blank field as 0", () => {
     expect(
       reviewNumbers({ ...blankReview(s11), committed: 30, completed: 15 }, s11Facts, s11).fromSprint
     ).toBeUndefined();
+  });
+
+  it("say why a closed sprint's stories aren't the source, on the page and in the export", () => {
+    // Its done stories hold points: only its being closed makes the recorded numbers win.
+    const zed: Sprint = {
+      ...s12,
+      name: "Zed",
+      status: "completed",
+      pointsPlanned: 13,
+      pointsCompleted: 8,
+    };
+    const facts = reviewFacts(zed, STORIES, []);
+    const note = (over: Partial<SprintReview>, sprint = zed) => {
+      const f = reviewFacts(sprint, STORIES, []);
+      return sourceNote(reviewNumbers({ ...blankReview(sprint), ...over }, f, sprint), "Zed");
+    };
+    expect(note({})).toBe(
+      "Zed is closed, so these are the numbers recorded on it. Type numbers below to use others."
+    );
+    expect(note({ completed: 9 })).toBe(
+      "Typed here. Zed is closed, so its stories' points aren't counted. The committed points are Zed's own."
+    );
+    expect(note({}, { ...zed, pointsPlanned: 0 })).toBe(
+      "Zed is closed with no commitment recorded on it. Type the points below."
+    );
+    const doc = blankReview(zed);
+    const md = toMarkdown(
+      doc,
+      { sprint: zed, facts, numbers: reviewNumbers(doc, facts, zed) },
+      new Date(2026, 9, 24)
+    );
+    expect(md).toContain("_Zed is closed, so these are the numbers recorded on it.");
   });
 
   it("read a completed field nobody filled in as not recorded", () => {
