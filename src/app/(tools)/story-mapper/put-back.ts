@@ -5,6 +5,7 @@
  * too, until that one's own Undo brings the cell back.
  */
 
+import { sameStored } from "@/lib/utils/put-back";
 import type {
   StoryMap,
   StoryMapCard,
@@ -122,15 +123,13 @@ export function withResetUndone(
   written: MapRows,
   waiting: readonly PlacedCard[] = []
 ): MapRows & { held: PlacedCard[] } {
-  const same = new Map(
-    written.slices.flatMap(placedCards).map((c) => [c.card.id, JSON.stringify(c.card)])
-  );
+  const byReset = new Map(written.slices.flatMap(placedCards).map((c) => [c.card.id, c.card]));
   const slices = map.slices.map((sl) => ({
     ...sl,
     cards: Object.fromEntries(
       Object.entries(sl.cards).map(([stepId, cards]) => [
         stepId,
-        cards.filter((c) => same.get(c.id) !== JSON.stringify(c)),
+        cards.filter((c) => !sameStored(byReset.get(c.id), c)),
       ])
     ),
   }));

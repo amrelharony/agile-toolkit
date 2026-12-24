@@ -13,7 +13,7 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { mergeInbound } from "@/lib/whiteboard/diff-sync";
 import { RECENT_EDIT_MS, createRecentEdits } from "@/lib/whiteboard/recent-edits";
 import { useCanvasRoom } from "@/lib/whiteboard/use-canvas-room";
-import { stickyFixture, timerFixture } from "./object-fixtures";
+import { imageFixture, stickyFixture, timerFixture } from "./object-fixtures";
 import { FakeChannel, Peer, fakeRoom } from "./room-harness";
 
 const BOARD = "board-two";
@@ -130,6 +130,17 @@ describe("recent edits", () => {
       version: 5,
     });
     expect(recent.keep(theirs, after, 1_001 + RECENT_EDIT_MS)).toBeNull();
+  });
+
+  it("know an old value that comes back with its fields in another order", () => {
+    const recent = createRecentEdits();
+    const crop = { x: 0.1, y: 0.1, w: 0.5, h: 0.5 };
+    const picture = imageFixture({ id: "i", boardId: BOARD, version: 1, crop });
+    const mine = { ...picture, crop: { ...crop, w: 0.8 }, version: 2 };
+    recent.note(picture, mine, 0);
+    // A teammate whose copy came from the account (jsonb: h, w, x, y) drags the picture.
+    const theirs = { ...picture, crop: { h: 0.5, w: 0.5, x: 0.1, y: 0.1 }, x: 50, version: 5 };
+    expect(recent.keep(theirs, mine, 1)).toMatchObject({ crop: mine.crop, x: 50 });
   });
 
   it("leave a timer's clock to whoever set it last", () => {

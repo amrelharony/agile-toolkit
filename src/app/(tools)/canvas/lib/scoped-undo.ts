@@ -1,4 +1,5 @@
 import type { WhiteboardObject, WhiteboardObjectKind } from "@/lib/stores/workspace-types";
+import { sameStored } from "@/lib/utils/put-back";
 import { voteRound } from "@/lib/whiteboard/diff-sync";
 import { TIMER_CLOCK_FIELDS } from "./widget-use";
 
@@ -59,7 +60,7 @@ function sameFields(a: object, b: object, skip?: ReadonlySet<string>): boolean {
       same = false;
       return;
     }
-    same = JSON.stringify(va) === JSON.stringify(vb);
+    same = sameStored(va, vb);
   });
   return same;
 }
