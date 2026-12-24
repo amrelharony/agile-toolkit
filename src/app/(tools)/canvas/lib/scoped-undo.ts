@@ -19,6 +19,9 @@ import { TIMER_CLOCK_FIELDS } from "./widget-use";
  * (lib/whiteboard/remote-changes) and writes the result.
  */
 
+/** Who changed what another tab of this browser saved: a Touch's `by`. */
+export const OTHER_TAB = "other-tab";
+
 /** A teammate's change to one object, as it landed here. */
 export interface Touch {
   /** When it landed, in the order changes land here (it only grows). */
@@ -328,13 +331,13 @@ export function keptNote(
   return `${kept.length} kept: ${keptWho(kept, nameOf)} changed ${kept.length === 1 ? "it" : "them"}`;
 }
 
-/** Whose later changes kept them: "Sam", "Sam and Ana", "a teammate", "teammates". */
+/** Whose later changes kept them: "Sam", "Sam and Ana", "a teammate", "teammates", "another tab". */
 export function keptWho(
   kept: readonly { by?: string }[],
   nameOf: (id: string) => string | null
 ): string {
   const ids = Array.from(new Set(kept.map((k) => k.by ?? "")));
-  const named = ids.map((id) => (id ? nameOf(id) : null));
+  const named = ids.map((id) => (id === OTHER_TAB ? "another tab" : id ? nameOf(id) : null));
   if (ids.length === 1) return named[0] ?? "a teammate";
   if (ids.length === 2 && named[0] && named[1]) return `${named[0]} and ${named[1]}`;
   return "teammates";

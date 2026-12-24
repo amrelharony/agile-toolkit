@@ -41,6 +41,7 @@ import {
   timerStart,
   type TimerClock,
 } from "@/app/(tools)/canvas/lib/timer-clock";
+import { undoStepText } from "@/app/(tools)/canvas/hooks/use-undo-feedback";
 import { newRoundPatch } from "@/app/(tools)/canvas/lib/vote-stats";
 import {
   countNoun,
@@ -483,6 +484,50 @@ describe("in a live room, undo takes back only your change", () => {
     edit("v", newRoundPatch(v));
     act(() => void result.current.undo());
     expect(find("v")).toMatchObject({ round: 2, revealed: true, votes: { ana: "3", sam: "5" } });
+  });
+});
+
+describe("with the board open in another tab of the browser", () => {
+  /** The board as the other tab saved it, read here (workspace-store's storage listener). */
+  async function otherTabSaved(objects: WhiteboardObject[]) {
+    const { persist, getState } = useWorkspaceStore;
+    const { name, version } = persist.getOptions();
+    const state = { ...getState(), whiteboardObjects: objects };
+    localStorage.setItem(name!, JSON.stringify({ state, version }));
+    await act(async () => void (await persist.rehydrate()));
+  }
+
+  it("undo here keeps what was done there since", async () => {
+    setBoard([sticky("a"), sticky("b"), sticky("gone")]);
+    const { result } = renderHook(() => useCanvasUndoStack(BOARD));
+    act(() => void result.current.pushSnapshot());
+    edit("a", { x: 100 });
+    const theirs = sticky("b", { content: "Typed there", version: 2 } as Partial<WhiteboardObject>);
+    await otherTabSaved([find("a")!, theirs, sticky("new")]);
+    let outcome: UndoOutcome | null = null;
+    act(() => {
+      outcome = result.current.undo();
+    });
+    expect(board().map((o) => o.id)).toEqual(["a", "b", "new"]);
+    expect(find("a")).toMatchObject({ x: 0 });
+    expect(find("b")).toMatchObject({ content: "Typed there" });
+    expect(outcome).toMatchObject({ label: "moved a sticky", restored: ["a"], kept: [] });
+  });
+
+  it("says so when it keeps what this tab changed too", async () => {
+    setBoard([sticky("a")]);
+    const { result } = renderHook(() => useCanvasUndoStack(BOARD));
+    act(() => void result.current.pushSnapshot());
+    edit("a", { x: 100 });
+    await otherTabSaved([{ ...find("a")!, x: 300, version: 3 }]);
+    let outcome: UndoOutcome | null = null;
+    act(() => {
+      outcome = result.current.undo();
+    });
+    expect(find("a")).toMatchObject({ x: 300 });
+    expect(undoStepText(outcome!, "undo", () => null)).toBe(
+      "Nothing undone: another tab changed it"
+    );
   });
 });
 

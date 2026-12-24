@@ -151,6 +151,26 @@ describe("a mouse on a table", () => {
     expect(now().rows).toEqual(ROWS);
   });
 
+  it("keeps a teammate's words in a cell this person opened and typed nothing in", () => {
+    renderBoard();
+    click(1, 0);
+    click(1, 0);
+    const theirs = [["A", "B"], ["Sara", "2"], ROWS[2]];
+    act(() =>
+      useWorkspaceStore.setState({ whiteboardObjects: [{ ...table, rows: theirs, version: 5 }] })
+    );
+    fireEvent.keyDown(field(), { key: "Escape" });
+    expect(now()).toMatchObject({ rows: theirs, version: 5 });
+    // Typed in, it says what was typed; put back to how it was opened too.
+    click(1, 1);
+    for (const words of ["two", "2"]) {
+      fireEvent.change(field(), { target: { value: words } });
+      fireEvent.keyDown(field(), { key: "Tab" });
+      fireEvent.keyDown(field(), { key: "Tab", shiftKey: true });
+      expect(now().rows[1]).toEqual(["Sara", words]);
+    }
+  });
+
   it("fills out a short row once, so Tab has the next cell to go to", () => {
     act(() =>
       useWorkspaceStore.setState({

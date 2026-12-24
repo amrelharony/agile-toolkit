@@ -522,12 +522,15 @@ describe("a timer on the board", () => {
   it("a locked running timer still takes +1m and a new length from its bar, and nothing else", () => {
     const startedAt = Date.now() - 60_000;
     renderBoard([timer({ locked: true, running: true, startedAt })]);
+    const before = live();
     act(() => useCanvasStore.getState().setSelection(["t1"]));
     // Locked: the notice, and the clock's controls with it.
     expect(screen.getByRole("group", { name: "Locked" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "+1m, add a minute" }));
     expect(live()).toMatchObject({ running: true, locked: true, x: 100, y: 100 });
-    expect(Math.round(timerRemaining(live(), Date.now()))).toBe(300);
+    // A minute more than it would have had by now, however long that took.
+    const now = Date.now();
+    expect(timerRemaining(live(), now) - timerRemaining(before, now)).toBeCloseTo(60);
     const length = screen.getByRole("textbox", { name: /^Timer length/ });
     fireEvent.change(length, { target: { value: "10" } });
     fireEvent.keyDown(length, { key: "Enter" });

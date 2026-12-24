@@ -24,7 +24,7 @@ import { resolveShareToken } from "@/lib/whiteboard/share-link";
 import { useOwnerState } from "@/lib/auth/use-is-owner";
 import { toast } from "@/lib/utils/toast";
 import { wbId } from "@/lib/whiteboard/clipboard";
-import { storyStickyText } from "@/lib/whiteboard/cross-tool-import";
+import { saysStory, storyStickyText } from "@/lib/whiteboard/cross-tool-import";
 import { emitSignal, subscribeSignals } from "@/lib/signals/signal-bus";
 import type { WhiteboardCard, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { useCanvasStore } from "./use-canvas-store";
@@ -479,15 +479,13 @@ export function CanvasClient() {
             // R10: also refresh stickies (imported via importFromStories
             // with tool="story"), which show the title and points and have
             // no status of their own.
-            const oldText =
-              previousTitle !== undefined
-                ? storyStickyText({ title: previousTitle, points: previousPoints })
-                : null;
+            const was =
+              previousTitle !== undefined ? { title: previousTitle, points: previousPoints } : null;
             const newText = storyStickyText(story);
-            if (oldText !== null && oldText !== newText) {
+            if (was && storyStickyText(was) !== newText) {
               for (const s of all) {
                 if (s.type !== "sticky" || s.sourceRef?.entityId !== id) continue;
-                if (s.content !== oldText) continue;
+                if (!saysStory(s.content, was)) continue;
                 updates.push({ ...s, content: newText, version: s.version + 1, updatedAt: now });
               }
             }

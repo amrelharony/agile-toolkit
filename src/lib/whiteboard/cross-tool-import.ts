@@ -21,6 +21,8 @@ import { STICKY_PALETTE } from "./templates";
 import { treeLayout, gridLayout } from "./layout";
 import { wbId } from "./clipboard";
 import { stickyContent } from "./paste-text";
+import { isRichHtml } from "./plain-lines";
+import { noteText } from "./search";
 import { krPercent } from "@/lib/okrs/progress";
 
 const now = () => new Date().toISOString();
@@ -142,8 +144,8 @@ export function importFromRetro(
 
 /**
  * What an imported story's sticky says. Shared with the live refresh in
- * canvas-client, which rewrites a sticky only while it still says exactly
- * this.
+ * canvas-client, which rewrites a sticky only while it still says just
+ * this (`saysStory`).
  */
 export function storyStickyText(story: { title: string; points?: number }): string {
   // Capped by stickyContent. The peer-validator already enforces a
@@ -151,6 +153,22 @@ export function storyStickyText(story: { title: string; points?: number }): stri
   // a description pasted into the wrong field) would otherwise be
   // imported locally but refused to replicate.
   return stickyContent(story.title + (story.points ? ` · ${story.points}pt` : ""));
+}
+
+/**
+ * Whether `content` still says just what a sticky made from `story` does,
+ * however it is saved: as `storyStickyText` writes it, or in the editor's
+ * paragraph, or as an earlier version of the site wrote it (a title with an
+ * "&" as it is, "· 0pt" for no points). Bold or a list is somebody's work on
+ * it, as other words are.
+ */
+export function saysStory(content: string, story: { title: string; points?: number }): boolean {
+  if (content === storyStickyText(story)) return true;
+  const onlyParagraphs = isRichHtml(content) && !/<(?!\/?p>)/i.test(content);
+  const words = onlyParagraphs ? noteText(content) : content;
+  const { title, points } = story;
+  if (!points && words === title) return true;
+  return points !== undefined && words === `${title} · ${points}pt`;
 }
 
 /**

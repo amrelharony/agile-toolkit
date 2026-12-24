@@ -5,9 +5,15 @@
  * stays theirs until they're done.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { SimplePresence } from "@/lib/realtime/use-presence";
-import { frameFixture, stickyFixture } from "./object-fixtures";
+import {
+  cardFixture,
+  frameFixture,
+  mindMapNodeFixture,
+  shapeFixture,
+  stickyFixture,
+} from "./object-fixtures";
 import { stubBoardLayout, stubFrames } from "./touch-harness";
 
 const presence = vi.hoisted(() => ({
@@ -134,6 +140,71 @@ describe("a draft", () => {
     expect(label()).toBe("First");
     undo();
     expect(label()).toBe("Glad");
+  });
+});
+
+describe("an editor left open while a teammate writes in the same object", () => {
+  const at = { id: "o", boardId: BOARD, x: 0, y: 0, w: 200, h: 100 };
+  const box = () => document.querySelector("textarea") as HTMLTextAreaElement;
+  /** The teammate's words, landing here. */
+  const landing = (patch: object) =>
+    act(() =>
+      useWorkspaceStore.setState((s) => ({
+        whiteboardObjects: s.whiteboardObjects!.map((o) =>
+          o.id === "o" ? ({ ...o, ...patch, version: o.version + 5 } as WhiteboardObject) : o
+        ),
+      }))
+    );
+  const kinds: [string, WhiteboardObject, string][] = [
+    ["a frame", frameFixture({ ...at, label: "Old" }), "label"],
+    ["a card", cardFixture({ ...at, title: "Old" }), "title"],
+    ["a shape", shapeFixture("rect", { ...at, content: "Old" }), "content"],
+    ["a topic", mindMapNodeFixture({ ...at, text: "Old" }), "text"],
+  ];
+
+  it.each(kinds)("%s: with nothing typed here, their words stay", (_, made, words) => {
+    renderBoard([made]);
+    open("o");
+    landing({ [words]: "Theirs" });
+    act(() => box().blur());
+    expect(useCanvasStore.getState().editingObjectId).toBeNull();
+    expect(find("o")).toMatchObject({ [words]: "Theirs", version: made.version + 5 });
+    // Typed here, it says what was typed: what it said before their change too.
+    open("o");
+    fireEvent.change(box(), { target: { value: "Old" } });
+    act(() => box().blur());
+    expect(find("o")).toMatchObject({ [words]: "Old" });
+  });
+
+  it("a note: the same", async () => {
+    vi.useRealTimers();
+    renderBoard([stickyFixture({ ...at, content: "Old" })]);
+    open("o");
+    const editor = await waitFor(() => document.querySelector<HTMLElement>(".ProseMirror")!);
+    landing({ content: "<p>Theirs</p>" });
+    fireEvent.keyDown(editor, { key: "Escape" });
+    expect(useCanvasStore.getState().editingObjectId).toBeNull();
+    expect(find("o")).toMatchObject({ content: "<p>Theirs</p>" });
+  });
+
+  it("words of mine they changed after my last draft stay as they left them", () => {
+    renderBoard([frameFixture({ ...at, label: "Old" })]);
+    open("o");
+    type("Mine");
+    pass(DRAFT_EVERY_MS);
+    landing({ label: "Mine and theirs" });
+    act(() => field().blur());
+    expect(find("o")).toMatchObject({ label: "Mine and theirs" });
+  });
+
+  it("typed and taken back after a draft: the draft goes", () => {
+    renderBoard([frameFixture({ ...at, label: "Old" })]);
+    open("o");
+    type("Mine");
+    pass(DRAFT_EVERY_MS);
+    type("Old");
+    act(() => field().blur());
+    expect(find("o")).toMatchObject({ label: "Old" });
   });
 });
 
