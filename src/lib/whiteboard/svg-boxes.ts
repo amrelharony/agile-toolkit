@@ -26,9 +26,12 @@ import { textSide } from "./text-side";
 /**
  * Characters a file may not hold at all, escaped or not: one of them, such
  * as the line break inside a paragraph pasted from PowerPoint, and nothing
- * opens it.
+ * opens it. Half an emoji, left where a long text was cut, is one too.
  */
-const NOT_IN_XML = new RegExp("[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\uFFFE\\uFFFF]", "g");
+const NOT_IN_XML = new RegExp(
+  "[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\uD800-\\uDFFF\\uFFFE\\uFFFF]",
+  "gu"
+);
 
 export function escapeXml(s: string): string {
   return s

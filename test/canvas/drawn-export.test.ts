@@ -268,8 +268,10 @@ describe("what the drawing has of the board", () => {
     const svg = svgOf([
       shapeFixture("rect", { w: 400, content: "Pay by card\u000bor cash" }),
       stickyFixture({ id: "n", x: 500, content: "One\u0000two" }),
+      // An emoji cut in half where a long text was cut, and a whole one.
+      shapeFixture("rect", { id: "c", y: 500, w: 400, content: "Party 🎉 cut\ud83c" }),
     ]);
-    expect(wordsOf(svg)).toEqual(["Pay by card or cash", "One two"]);
+    expect(wordsOf(svg)).toEqual(["Pay by card or cash", "One two", "Party 🎉 cut "]);
     const xml = svg.slice(svg.indexOf("<?xml"));
     const file = new DOMParser().parseFromString(xml, "image/svg+xml");
     expect(file.querySelector("parsererror")).toBeNull();
