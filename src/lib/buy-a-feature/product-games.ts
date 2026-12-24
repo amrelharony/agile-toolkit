@@ -58,7 +58,7 @@ import {
 } from "@/lib/sectioned/model";
 import { cutText } from "@/lib/utils/cut-text";
 import { isExampleId } from "@/lib/utils/example-id";
-import { todayLocalISO } from "@/lib/utils/formatters";
+import { savedDay, todayLocalISO } from "@/lib/utils/formatters";
 
 /* ── Names and caps ───────────────────────────────────────────────── */
 
@@ -1497,9 +1497,9 @@ export function gameItems(game: ProductGame): ProductGameEntry[] {
 
 /* ── Markdown ─────────────────────────────────────────────────────── */
 
-/** "18 Oct 2026" from an ISO time or a day. */
+/** "18 Oct 2026" from an ISO time (its day here, not in UTC) or a day. */
 function shortDay(iso: string | undefined): string {
-  const day = (iso ?? "").slice(0, 10);
+  const day = savedDay(iso ?? "");
   if (!isCalendarDay(day)) return "";
   const m = DAY.exec(day) as RegExpExecArray;
   return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))).toLocaleDateString(
