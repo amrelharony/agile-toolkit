@@ -540,7 +540,7 @@ export function SessionScreen({
     } = { storyId: null, title: null, voteCount: 0, values: [] };
     onUpdateSession((s) => {
       const story = s.stories[s.currentStoryIdx];
-      const cast = s.participants.map((p) => p.vote).filter((v): v is string => v !== null);
+      const cast = castVotes(s.participants);
       logPayload = {
         storyId: story?.id ?? null,
         title: story?.title ?? null,
@@ -630,9 +630,7 @@ export function SessionScreen({
       ? `You'll leave the live room and everyone in it will see that the host has left. This session's ${storyCount} ${storyNoun} and their estimates will be cleared from this browser.`
       : "You'll leave the live room. The session carries on for everyone else.";
 
-  const votes = session.revealed
-    ? session.participants.map((p) => p.vote).filter((v): v is string => v !== null)
-    : [];
+  const votes = session.revealed ? castVotes(session.participants) : [];
 
   const stats = session.revealed ? calcStats(votes) : null;
   // Counted in cards on this session's deck, so T-shirt decks get a verdict too.

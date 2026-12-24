@@ -97,6 +97,19 @@ export function redactVotesForBroadcast(s: Session, senderId: string): Session {
   };
 }
 
+/**
+ * The session as someone who just became host starts from it: the dots that
+ * stood for the others' cards are no votes it could reveal, so those seats are
+ * empty until their owners send their cards again (`hostMissesOwnVote`).
+ */
+export function withoutUnknownVotes(s: Session): Session {
+  if (!s.participants.some((p) => p.vote === REDACTED_VOTE)) return s;
+  return {
+    ...s,
+    participants: s.participants.map((p) => (p.vote === REDACTED_VOTE ? { ...p, vote: null } : p)),
+  };
+}
+
 export interface MergeInputs {
   prev: Session | null;
   next: Session;

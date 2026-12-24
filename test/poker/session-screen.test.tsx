@@ -187,6 +187,24 @@ describe("leaving the session", () => {
   });
 });
 
+describe("a card that never arrived", () => {
+  it("is left out of the verdict and the suggested estimate", () => {
+    render(
+      <Harness
+        initial={makeSession({
+          revealed: true,
+          participants: [
+            { id: HOST, name: "Scrum Master", vote: "5" },
+            { id: "p2", name: "Dev", vote: "8" },
+            { id: "p3", name: "QA", vote: "•" },
+          ],
+        })}
+      />
+    );
+    expect(screen.queryByText(/couldn.t estimate/)).not.toBeInTheDocument();
+  });
+});
+
 describe("the story queue", () => {
   it("keeps the votes when the story already up is picked again", () => {
     render(

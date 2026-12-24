@@ -200,3 +200,40 @@ describe("votes and the host's moves crossing on the way", () => {
     expect(pat.cards.Ana).toBe("8");
   });
 });
+
+describe("the host leaves mid-round", () => {
+  it("whoever takes over has everyone's real cards before the reveal", async () => {
+    const { pat, ana, ben } = await threeInARoom();
+    ana.vote("5");
+    ben.vote("13");
+    await pass(100);
+    pat.vote("5"); // Pat's copy, with the others' cards as dots, reaches them all.
+    await pass(100);
+    expect(ana.cards).toEqual({ Pat: "5", Ana: "5", Ben: "•" });
+
+    pat.drop();
+    await pass(9_000);
+    expect(ana.room.isHost).toBe(false);
+    await pass(1_500);
+    expect(ana.room.isHost).toBe(true);
+    expect(ana.cards).toEqual({ Ana: "5", Ben: "13" });
+    ana.reveal();
+    await pass(100);
+    expect(ana.cards).toEqual({ Ana: "5", Ben: "13" });
+    expect(ben.cards).toEqual({ Ana: "5", Ben: "13" });
+  });
+
+  it("someone whose card never comes again counts as not voted, not as a dot", async () => {
+    const { pat, ana, ben } = await threeInARoom();
+    ben.vote("13");
+    await pass(100);
+    pat.vote("5");
+    await pass(100);
+    pat.drop();
+    // Ben's phone hears nothing of the change, and nothing from it gets through.
+    fakeHub.of(BEN.id).send = async () => "error";
+    await pass(10_500);
+    expect(ana.room.isHost).toBe(true);
+    expect(ana.cards).toEqual({ Ana: null, Ben: null });
+  });
+});

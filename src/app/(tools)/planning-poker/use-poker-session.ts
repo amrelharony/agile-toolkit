@@ -48,6 +48,7 @@ import {
   redactVotesForBroadcast,
   electNewHost,
   hostMissesOwnVote,
+  withoutUnknownVotes,
 } from "./merge";
 import { removePlayer } from "./players";
 import { isVisitorRoomSession, toVisitorWire } from "./visitor-session";
@@ -533,10 +534,13 @@ export function usePokerSession(
         setPromoted(true);
         const cur = sessionRef.current;
         if (cur) {
-          setSession({ ...cur, hostId: reelected.id, host: reelected.name });
+          setSession({ ...withoutUnknownVotes(cur), hostId: reelected.id, host: reelected.name });
         }
       } else {
         trustedHostIdRef.current = reelected.id;
+        // The new host knew this card only as a dot: send it again.
+        const cur = sessionRef.current;
+        if (cur) sendState(cur);
       }
     }, remaining);
     return () => clearTimeout(timer);
