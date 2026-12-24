@@ -204,6 +204,8 @@ export function VulnBurndownClient() {
       kind: "success",
       apply: () => update(before.id, patch),
       revert: () => undoOn(before.id, (v) => putBack(v, before, { ...before, ...patch })),
+      // Edited twice, one Undo takes back both.
+      id: `vuln-edit:${before.id}`,
     });
     closeEdit(before.id);
     log(VULN_ACTIONS.VULN_UPDATED, { vulnId: before.id, fields: Object.keys(patch) });

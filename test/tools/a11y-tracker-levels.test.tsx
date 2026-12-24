@@ -133,6 +133,16 @@ describe("the page", () => {
     expect(stored()[0]).toMatchObject({ status: "open", description: "Grey text on white" });
     expect(stored()[0].resolvedAt).toBeUndefined();
   });
+
+  it("undoing takes back both edits of one issue, not only the last", () => {
+    seed(issue("Header", { description: "Grey text" }));
+    render(<A11yTrackerClient />);
+    describeIt("Grey text on white");
+    describeIt("Grey text on a photo");
+    expect(stored()[0].description).toBe("Grey text on a photo");
+    undo();
+    expect(stored()[0].description).toBe("Grey text");
+  });
 });
 
 describe("the agent", () => {

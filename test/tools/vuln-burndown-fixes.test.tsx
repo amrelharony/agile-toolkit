@@ -179,6 +179,16 @@ describe("a row", () => {
     expect(stored()[0]).toMatchObject({ owner: "Sara", status: "open" });
     expect(stored()[0].resolvedAt).toBeUndefined();
   });
+
+  it("undoing takes back both edits of one row, not only the last", () => {
+    seed(vuln("CVE-1", { owner: "Omar" }));
+    render(<VulnBurndownClient />);
+    editOwner("Sara");
+    editOwner("Nour");
+    expect(stored()[0].owner).toBe("Nour");
+    undo();
+    expect(stored()[0].owner).toBe("Omar");
+  });
 });
 
 describe("the agent agrees with the page", () => {

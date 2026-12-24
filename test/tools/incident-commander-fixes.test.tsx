@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Incident } from "@/lib/stores/workspace-types";
+import type { UndoableAction } from "@/lib/utils/undoable";
 
 /**
  * Incident commander: Delete on an incident card removed the incident and
@@ -11,10 +12,10 @@ import type { Incident } from "@/lib/stores/workspace-types";
  */
 
 const undo = vi.hoisted(() => ({
-  last: null as null | { label: string; apply: () => void; revert: () => void },
+  last: null as null | UndoableAction,
 }));
 vi.mock("@/lib/utils/undoable", () => ({
-  undoable: (a: { label: string; apply: () => void; revert: () => void }) => {
+  undoable: (a: UndoableAction) => {
     undo.last = a;
     a.apply();
   },
@@ -171,6 +172,20 @@ describe("Incident commander: Undo takes back only its own change", () => {
     expect(first()).toMatchObject({ status: "resolved", resolvedAt: expect.any(String) });
     expect(first().mitigatedAt).toBeUndefined();
     expect(lines()).toEqual(["Paged", "Status set to resolved."]);
+  });
+
+  it("a second status takes over the first one's Undo, so no order loses the time", () => {
+    render(<IncidentCommanderClient />);
+    act(() => screen.getAllByRole("button", { name: "Mark mitigated" })[0].click());
+    const { mitigatedAt } = first();
+    expect(undo.last).toMatchObject({ id: "incident-status:i1", chain: false });
+    act(() => screen.getAllByRole("button", { name: "Mark resolved" })[0].click());
+    expect(undo.last).toMatchObject({ id: "incident-status:i1", chain: false });
+
+    act(() => undo.last!.revert());
+    expect(first()).toMatchObject({ status: "mitigated", mitigatedAt });
+    expect(first().resolvedAt).toBeUndefined();
+    expect(lines()).toEqual(["Paged", "Status set to mitigated."]);
   });
 
   it("undoing a moved start keeps the status and the notes since", () => {

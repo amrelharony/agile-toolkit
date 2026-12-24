@@ -184,6 +184,8 @@ export function A11yTrackerClient() {
       kind: "success",
       apply: () => update(before.id, patch),
       revert: () => undoOn(before.id, (i) => putBack(i, before, { ...before, ...patch })),
+      // Edited twice, one Undo takes back both.
+      id: `a11y-edit:${before.id}`,
     });
     closeEdit(before.id);
     log(A11Y_ACTIONS.ISSUE_UPDATED, { issueId: before.id, fields: Object.keys(patch) });

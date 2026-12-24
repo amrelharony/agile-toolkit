@@ -169,6 +169,10 @@ export function IncidentCommanderClient() {
           ),
           timeline: i.timeline.filter((e) => e.id !== entry.id),
         })),
+      // Its latest status is the one that can be taken back: the first one
+      // undone before it would leave a mitigated incident with no time.
+      id: `incident-status:${id}`,
+      chain: false,
     });
     if (status === "resolved") {
       log(INCIDENT_ACTIONS.INCIDENT_RESOLVED, { incidentId: id });
@@ -186,6 +190,8 @@ export function IncidentCommanderClient() {
       kind: "success",
       apply: () => patchIncident(id, (i) => ({ ...i, openedAt })),
       revert: () => patchIncident(id, (i) => putBack(i, prev, { ...prev, openedAt })),
+      // Moved twice, one Undo goes back to the first start.
+      id: `incident-start:${id}`,
     });
     log(INCIDENT_ACTIONS.INCIDENT_UPDATED, { incidentId: id, fields: ["openedAt"] });
   };
