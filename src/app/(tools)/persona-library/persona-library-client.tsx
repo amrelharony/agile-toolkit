@@ -58,6 +58,7 @@ import type {
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { undoable } from "@/lib/utils/undoable";
 import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { keptNote } from "@/lib/utils/undo-note";
 import { buildExample } from "./example";
 import {
   emptyFields,
@@ -348,7 +349,9 @@ export function PersonaLibraryClient() {
       // What was typed into it since stays.
       revert: () => {
         if (session.current !== s) return;
-        form.reset(putBackDoc(draftRef.current, before, { ...before, ...fields }));
+        form.reset(
+          putBackDoc(draftRef.current, before, { ...before, ...fields }, keptNote("the form"))
+        );
         setDraftedBy(draftedBefore);
         focusSoon(nameInput);
       },

@@ -389,7 +389,7 @@ export function SprintGoalClient() {
       apply: () => updateSprint(target.id, { goal: goal || undefined }),
       revert: () => {
         const now = useWorkspaceStore.getState().sprints.find((s) => s.id === target.id);
-        if (now && stillSaved(now.goal, goal || undefined, `${target.name}'s goal`)) {
+        if (now && stillSaved(now.goal, goal || undefined, `${target.name}'s goal`, before)) {
           updateSprint(target.id, { goal: before });
         }
       },
@@ -420,7 +420,7 @@ export function SprintGoalClient() {
         saved = freshDoc().outcome;
       },
       revert: () => {
-        if (!stillSaved(freshDoc().outcome, saved, `${target.name}'s answer`)) return;
+        if (!stillSaved(freshDoc().outcome, saved, `${target.name}'s answer`, before)) return;
         updateDoc((d) => withoutOutcome(d, before));
       },
     });
@@ -436,7 +436,7 @@ export function SprintGoalClient() {
       apply: () => updateDoc((d) => withoutOutcome(d)),
       revert: () => {
         // Answered again since: that answer stays.
-        if (!stillSaved(freshDoc().outcome, undefined, `${target.name}'s answer`)) return;
+        if (!stillSaved(freshDoc().outcome, undefined, `${target.name}'s answer`, before)) return;
         updateDoc((d) => withoutOutcome(d, before));
       },
     });

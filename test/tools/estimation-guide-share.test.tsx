@@ -118,6 +118,29 @@ describe("opening someone's estimation guide", () => {
       "Fibonacci:3": "Written since",
       "Fibonacci:5": "My own example for 5",
     });
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^(Kept|Not undone)/), {
+      kind: "warning",
+    });
+  });
+
+  it("says so when a card the guide replaced was written again before its Undo", async () => {
+    const link = await shareWith("Their example for 1");
+    savedGuide({ examples: { "Fibonacci:1": "Mine for 1", "Fibonacci:5": "Mine for 5" } });
+    await open(link);
+    fireEvent.click(await screen.findByRole("button", { name: "Replace" }));
+    act(() =>
+      useEstimationGuideStore.setState((s) => ({
+        examples: { ...s.examples, "Fibonacci:1": "Written since" },
+      }))
+    );
+    act(() => h.undo!.revert());
+    expect(guide().examples).toEqual({
+      "Fibonacci:1": "Written since",
+      "Fibonacci:5": "Mine for 5",
+    });
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on the guide since.", {
+      kind: "warning",
+    });
   });
 
   it("keeps your guide on Cancel, and a refresh doesn't ask again", async () => {

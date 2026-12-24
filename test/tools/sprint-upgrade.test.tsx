@@ -1271,6 +1271,19 @@ describe("closeSprint", () => {
     expect(story("new")?.sprintId).toBe(next);
   });
 
+  it("keeps the points typed on the closed sprint since when the close is undone, and says so", () => {
+    const done = closeSprint("s2", 13, plan("backlog"))!;
+    state().upsertSprint({ ...state().sprints.find((s) => s.id === "s2")!, pointsCompleted: 15 });
+    done.revert();
+    expect(state().sprints.find((s) => s.id === "s2")).toMatchObject({
+      status: S2.status,
+      pointsCompleted: 15,
+    });
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on Sprint 2 since.", {
+      kind: "warning",
+    });
+  });
+
   it("a backlog story carried into the next sprint becomes to do", () => {
     const withBacklog = { ...plan("next", { nextSprint: S3 }) };
     withBacklog.stories = [

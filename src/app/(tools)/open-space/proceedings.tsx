@@ -560,7 +560,7 @@ export function ProceedingsPanel({ handle }: { handle: OpenSpaceHandle }) {
       },
       revert: () => {
         const now = handle.read();
-        if (!now || !stillSaved(now.proceedings, text, "the summary")) return;
+        if (!now || !stillSaved(now.proceedings, text, "the summary", before)) return;
         handle.write((ev) => {
           const { proceedings: _now, ...rest } = ev;
           void _now;

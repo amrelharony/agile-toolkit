@@ -32,10 +32,12 @@ import {
   type SkillsTrainingPair,
   type Workspace,
 } from "@/lib/stores/workspace-types";
+import { nameKey } from "@/lib/team/names";
 import { addToRoster, useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { toast } from "@/lib/utils/toast";
 import { undoable } from "@/lib/utils/undoable";
-import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { putBackDoc, withOldIds } from "@/lib/utils/put-back-doc";
+import { keptNote } from "@/lib/utils/undo-note";
 import {
   SKILLS_MATRIX_ID,
   coverageCounts,
@@ -348,11 +350,18 @@ export function SkillsMatrixTool({ onPreviewChange }: NextStepPreviewProps = {})
   const undoReset = () => {
     const before = resetBefore.current;
     if (!before) return;
-    // What was added since the reset stays.
+    // What was added since the reset stays. A skill added again is the old
+    // one: a name is on the matrix once.
     const { skillsMatrices, upsertSkillsMatrix } = useWorkspaceStore.getState();
     const empty = emptySkillsMatrix(SKILLS_MATRIX_ID);
     const now = (skillsMatrices ?? []).find((d) => d.id === SKILLS_MATRIX_ID) ?? empty;
-    upsertSkillsMatrix(putBackDoc(now, before, empty));
+    const again = withOldIds(
+      now,
+      before,
+      (d) => d.skills ?? [],
+      (s) => nameKey(s.name)
+    );
+    upsertSkillsMatrix(putBackDoc(again, before, empty, keptNote("the matrix")));
   };
 
   const loadExample = () => setExample(buildExample());

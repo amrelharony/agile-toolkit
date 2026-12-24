@@ -177,6 +177,27 @@ describe("own words", () => {
     expect(windowOf("know_maya")?.self).toEqual(["honest", "funny"]);
   });
 
+  it("says nothing on Undo when the words were taken out again by hand", async () => {
+    await renderJohari();
+    fireEvent.click(screen.getByRole("button", { name: "Hand the screen to Maya" }));
+    pick(screen.getByRole("group", { name: "Pick up to 4 words that fit you, Maya" }), "Fair");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save my words" }));
+    });
+    const maya = row("know_maya")!;
+    act(() =>
+      ws().upsertKnowProfile({
+        ...maya,
+        windows: maya.windows!.map((w) => ({ ...w, self: [] })),
+      })
+    );
+    undoLast();
+    expect(windowOf("know_maya")?.self ?? []).toEqual([]);
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^Not undone/), {
+      kind: "warning",
+    });
+  });
+
   it("cancels back to its button", async () => {
     await renderJohari();
     fireEvent.click(screen.getByRole("button", { name: "Hand the screen to Maya" }));

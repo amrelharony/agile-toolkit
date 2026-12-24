@@ -798,6 +798,21 @@ describe("Sprint Goal on the shared sprint", () => {
     );
     undoLast();
     expect(sprintById("s2").goal).toBe("Worded in Planning");
+
+    // Put back by hand: nothing left to undo, nothing to say.
+    fireEvent.click(screen.getByRole("button", { name: "Set this goal on Sprint 2" }));
+    act(() =>
+      useWorkspaceStore.setState((s) => ({
+        sprints: s.sprints.map((x) => (x.id === "s2" ? { ...x, goal: "Worded in Planning" } : x)),
+      }))
+    );
+    const undoSet = toastSpy.mock.calls.at(-1)![1].action.onClick;
+    toastSpy.mockClear();
+    act(() => undoSet());
+    expect(sprintById("s2").goal).toBe("Worded in Planning");
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^Not undone/), {
+      kind: "warning",
+    });
   });
 
   it("offers a goal written here to a sprint that has none", () => {

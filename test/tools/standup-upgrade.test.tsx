@@ -1454,6 +1454,18 @@ describe("async mode: Post for, old duplicates and Undo", () => {
     undoLast();
     expect(stored()).toHaveLength(2);
     expect(stored().find((e) => e.id === kept.id)?.blockers).toBe("Added since");
+    // Its words were written again since: they stay, and a message says so.
+    fireEvent.change(memberInput(), { target: { value: "Bo" } });
+    fireEvent.change(todayInput(), { target: { value: "A third plan" } });
+    fireEvent.click(screen.getByRole("button", { name: "Post update" }));
+    fireEvent.click(screen.getByRole("button", { name: "Replace entry" }));
+    const again = stored()[0];
+    act(() => ws().upsertStandupEntry({ ...again, today: "Written again" }));
+    undoLast();
+    expect(stored().find((e) => e.id === again.id)?.today).toBe("Written again");
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on Bo's update since.", {
+      kind: "warning",
+    });
   });
 
   it("won't undo a delete over an update posted since", () => {

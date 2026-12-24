@@ -29,6 +29,7 @@ import { todayIso } from "@/lib/sprints/series";
 import { undoable } from "@/lib/utils/undoable";
 import { toast } from "@/lib/utils/toast";
 import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { undoNote } from "@/lib/utils/undo-note";
 import {
   HUNDRED_FRAMEWORK,
   allocationOf,
@@ -343,10 +344,20 @@ export function HundredDollarTestClient() {
                   // Only the amounts come back: a rename since stays, so does an
                   // amount typed since, and an item deleted since stays deleted.
                   const live = new Map(freshRows().map((r) => [r.id, r]));
+                  let kept = 0;
                   for (const { row, cleared } of beforeReset) {
                     const now = live.get(row.id);
-                    if (!now || allocationOf(now) !== null) continue;
+                    if (!now) continue;
+                    if (allocationOf(now) !== null) {
+                      if (allocationOf(now) !== allocationOf(row)) kept++;
+                      continue;
+                    }
                     ws().upsertPrioritization(putBackDoc(now, row, cleared));
+                  }
+                  if (kept > 0) {
+                    undoNote(
+                      `Not undone for ${kept} ${kept === 1 ? "item" : "items"}: given an amount again since.`
+                    );
                   }
                 }}
               />

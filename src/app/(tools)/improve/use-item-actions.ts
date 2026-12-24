@@ -35,6 +35,7 @@ import { jsonBytes } from "@/lib/utils/json-bytes";
 import { undoable } from "@/lib/utils/undoable";
 import { stillSaved } from "@/lib/utils/still-saved";
 import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { keptNote } from "@/lib/utils/undo-note";
 import {
   IMPROVE_TOOL,
   OBSTACLE_REFUSAL_TEXT,
@@ -439,7 +440,7 @@ export function useItemActions(itemId: string, log: Log) {
         if (cur && !stillSaved(cur.target, reached.target, "the target")) return;
         // The first target reached: with no past ones before it, none stay.
         write((c, now) => {
-          const back = putBackDoc(targetSnapshot(c), snapshot, reached);
+          const back = putBackDoc(targetSnapshot(c), snapshot, reached, keptNote("“Where we are”"));
           return touched(c, { ...back, pastTargets: back.pastTargets }, now);
         });
       },
@@ -610,7 +611,7 @@ export function useItemActions(itemId: string, log: Log) {
       },
       revert: () => {
         // Written over since: those words stay.
-        if (stillSaved(freshImprovement(itemId)?.analysis, text, "why it happens")) {
+        if (stillSaved(freshImprovement(itemId)?.analysis, text, "why it happens", before)) {
           write((c, now) => touched(c, { analysis: before }, now));
         }
       },

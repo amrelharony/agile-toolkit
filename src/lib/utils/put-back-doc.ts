@@ -1,20 +1,78 @@
-import { sameStored } from "@/lib/utils/put-back";
-import { putBackList } from "@/lib/utils/put-back-list";
+import { changedAgain, sameStored, storedText } from "@/lib/utils/put-back";
+import { keyed, listTakenBack } from "@/lib/utils/put-back-list";
 
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
+type Rec = Record<string, unknown>;
+const isRecord = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** What tells a record in a list apart: its id, else its name. */
 const nameOf = (item: Record<string, unknown>) =>
   [item.id, item.name].find((x): x is string => typeof x === "string");
-const keyOf = (item: unknown) => (isRecord(item) && nameOf(item)) || JSON.stringify(item);
-/** Records with nothing to tell them apart: only their places do. */
-const byPlace = (list: readonly unknown[]) => {
+/** What tells an item of any list apart: its id, its name, or all it holds. */
+export const itemKey = (item: unknown): string =>
+  (isRecord(item) && nameOf(item)) || storedText(item);
+/** Records with nothing to tell them apart but what they hold. */
+const nameless = (list: readonly unknown[]) => {
   const names = list.filter((x) => typeof x === "object" && x !== null);
   return (
-    names.some((x) => !isRecord(x) || !nameOf(x)) || new Set(names.map(keyOf)).size < names.length
+    names.some((x) => !isRecord(x) || !nameOf(x)) || new Set(names.map(itemKey)).size < names.length
   );
 };
+
+/** A list, or no list yet: a field the first item starts and the last one takes with it. */
+const isList = (v: unknown): v is unknown[] | undefined => v === undefined || Array.isArray(v);
+
+function listBack(
+  now: unknown[] | undefined,
+  was: unknown[] | undefined,
+  saved: unknown[] | undefined,
+  stays: () => void
+): unknown[] | undefined {
+  const [here, old, left] = [now ?? [], was ?? [], saved ?? []];
+  let tell = itemKey;
+  if ([here, old, left].some(nameless)) {
+    // Told apart by what they hold, so one edited since reads as one gone and
+    // one new. Where the change wrote it over an old one, that one stays away:
+    // the same record would be there twice.
+    tell = storedText;
+    const [is, had, wrote] = [here, old, left].map((x) => new Set(keyed(x, tell).map(([k]) => k)));
+    const gone = Array.from(wrote).some((k) => !had.has(k) && !is.has(k));
+    const takenOut = Array.from(had).some((k) => !wrote.has(k));
+    if (gone && (takenOut || Array.from(is).some((k) => !wrote.has(k)))) stays();
+    if (gone && takenOut) return now;
+  }
+  const back = listTakenBack(here, old, left, tell, docBack, stays);
+  if (back.length === 0 && (now === undefined || was === undefined)) return undefined;
+  return back;
+}
+
+/** `putBackDoc` for a value under `key`; `stays` is called for each part that stays. */
+function docBack(
+  now: unknown,
+  was: unknown,
+  saved: unknown,
+  stays: () => void,
+  key?: string
+): unknown {
+  if (sameStored(now, saved)) return was;
+  if (sameStored(was, saved) || sameStored(now, was)) return now;
+  if (isList(now) && isList(was) && isList(saved)) return listBack(now, was, saved, stays);
+  // A record the change took out, and there again since: field by field too.
+  const left = saved ?? {};
+  if (isRecord(now) && isRecord(was) && isRecord(left)) {
+    const out: Rec = { ...now };
+    let changed = false;
+    for (const k of Object.keys({ ...was, ...left })) {
+      const back = docBack(now[k], was[k], left[k], stays, k);
+      if (back === now[k]) continue;
+      changed = true;
+      if (back === undefined) delete out[k];
+      else out[k] = back;
+    }
+    return changed ? out : now;
+  }
+  if (changedAgain(key, now, was, saved)) stays();
+  return now;
+}
 
 /**
  * A whole document with one change taken back, for the Undo of a "Clear all"
@@ -26,36 +84,46 @@ const byPlace = (list: readonly unknown[]) => {
  * whatever was added in the seconds between.
  *
  *   onReset: () => { was = read(); write(empty()); saved = read(); },
- *   onUndo: () => write(putBackDoc(read(), was, saved)),
+ *   onUndo: () => write(putBackDoc(read(), was, saved, keptNote("the plan"))),
+ *
+ * A field that was empty before is left out of the result, so write the
+ * result in place of the document, never spread over it. `now` itself comes
+ * back when nothing could be undone. `onKept` is called once when a part of
+ * the change stays, because it was changed again since (`keptNote`).
  */
-export function putBackDoc<T>(now: T, was: T, saved: T): T {
-  if (sameStored(now, saved)) return was;
-  if (sameStored(was, saved)) return now;
-  // A list that wasn't there, before the change or after it, counts as empty.
-  if (Array.isArray(now) && [was, saved].every((x) => x === undefined || Array.isArray(x))) {
-    const had = (was ?? []) as unknown[];
-    const left = (saved ?? []) as unknown[];
-    if (left.length > 0 && [now, had, left].some(byPlace)) return now;
-    const old = new Map(had.map((x) => [keyOf(x), x]));
-    const written = new Map(left.map((x) => [keyOf(x), x]));
-    // An item both had goes the same way, field by field; then the list itself.
-    const items = now.map((x) => {
-      const key = keyOf(x);
-      return old.has(key) && written.has(key)
-        ? putBackDoc(x, old.get(key), written.get(key))
-        : (x as unknown);
-    });
-    const back = putBackList<unknown>(items, had, left, keyOf);
-    return (was === undefined && back.length === 0 ? was : back) as T;
+export function putBackDoc<T>(now: T, was: T, saved: T, onKept?: () => void): T {
+  let kept = false;
+  const back = docBack(now, was, saved, () => {
+    kept = true;
+  });
+  if (kept) onKept?.();
+  return back as T;
+}
+
+/**
+ * `now` with each item written again since a clear (the same column, skill or
+ * rule, by `keyOf`) under the id it had in `was`, wherever the document names
+ * it. For a page that never holds two of one name: putBackDoc tells records
+ * apart by their id, and would leave the old one beside the new one.
+ */
+export function withOldIds<D extends object, I extends { id: string }>(
+  now: D,
+  was: D,
+  listOf: (doc: D) => readonly I[],
+  keyOf: (item: I) => string
+): D {
+  const old = new Map(listOf(was).map((item) => [keyOf(item), item.id]));
+  const here = new Set(listOf(now).map((item) => item.id));
+  const ids = new Map<string, string>();
+  for (const item of listOf(now)) {
+    const id = old.get(keyOf(item));
+    if (id !== undefined && !here.has(id)) ids.set(item.id, id);
   }
-  if (isRecord(now) && isRecord(was) && isRecord(saved)) {
-    const out: Record<string, unknown> = { ...now };
-    for (const k of Object.keys({ ...was, ...saved })) {
-      const back = putBackDoc(now[k], was[k], saved[k]);
-      if (back === undefined) delete out[k];
-      else out[k] = back;
-    }
-    return out as T;
-  }
-  return now;
+  const renamed = (v: unknown): unknown => {
+    if (typeof v === "string") return ids.get(v) ?? v;
+    if (Array.isArray(v)) return v.map(renamed);
+    if (!isRecord(v)) return v;
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [ids.get(k) ?? k, renamed(x)]));
+  };
+  return ids.size > 0 ? (renamed(now) as D) : now;
 }

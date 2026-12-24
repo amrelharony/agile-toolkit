@@ -52,6 +52,7 @@ import { cn } from "@/lib/utils";
 import { putBack } from "@/lib/utils/put-back";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { keptNote as undoKeptNote } from "@/lib/utils/undo-note";
 import { stillSaved } from "@/lib/utils/still-saved";
 import { PassRateAdvanced } from "./advanced";
 import { CriteriaList } from "./criteria-list";
@@ -800,7 +801,7 @@ export function RefinementClient() {
                     const now = resetFields(s);
                     const kept = new Set(s.history.map((h) => h.id));
                     return {
-                      ...putBackDoc(now, was, PRISTINE_CHECKLIST),
+                      ...putBackDoc(now, was, PRISTINE_CHECKLIST, undoKeptNote("the checklist")),
                       history: [...s.history, ...was.history.filter((h) => !kept.has(h.id))],
                     };
                   });

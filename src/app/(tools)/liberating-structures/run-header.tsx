@@ -98,7 +98,8 @@ export function RunHeader({ handle }: { handle: RunHandle }) {
           put = handle.read()?.invite;
         },
         revert: () => {
-          if (stillSaved(handle.read()?.invite, put, "the run's question")) setInvite(before);
+          if (stillSaved(handle.read()?.invite, put, "the run's question", before || undefined))
+            setInvite(before);
         },
       });
     }

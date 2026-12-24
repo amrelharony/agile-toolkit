@@ -402,19 +402,31 @@ export function withoutReading(m: ProductMetric, readingId: string, now: string)
  * `now` with one change to its readings taken back, for an Undo: `was` is
  * the metric before the change, `saved` as it left it. The readings it took
  * out, or wrote over, come back, and the ones it added go. A reading added
- * since stays, and keeps its day: there is one reading a day.
+ * since stays, and keeps its day: there is one reading a day. `onKept` hears
+ * of a reading that can't come back or go for that.
  */
 export function withReadingsPutBack(
   now: ProductMetric,
   was: ProductMetric,
-  saved: ProductMetric
+  saved: ProductMetric,
+  onKept?: () => void
 ): ProductMetric {
   const here = sortedReadings(now);
-  const back = putBackList(here, sortedReadings(was), sortedReadings(saved), (r) => r.id);
+  let kept = false;
+  const back = putBackList(
+    here,
+    sortedReadings(was),
+    sortedReadings(saved),
+    (r) => r.id,
+    () => {
+      kept = true;
+    }
+  );
   const stayed = back.filter((r) => here.some((x) => x.id === r.id));
   const returned = back.filter(
     (r) => !stayed.includes(r) && !stayed.some((x) => x.date === r.date)
   );
+  if (kept || stayed.length + returned.length < back.length) onKept?.();
   return {
     ...putBack(now, was, saved, ["updatedAt"]),
     readings: sortedReadings({ readings: [...stayed, ...returned] }).slice(-READINGS_MAX),

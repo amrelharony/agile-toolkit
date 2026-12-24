@@ -657,6 +657,22 @@ describe("Sprint Planning page", () => {
     expect(toastSpy.mock.calls.at(-1)?.[0]).toBe("Not undone for 1 story: moved again since.");
   });
 
+  it("doesn't call a story put back by hand moved again when the carry-over is undone", () => {
+    renderPlanning();
+    const before = ["left-1", "left-2"].map((id) => story(id)!);
+    const left = screen.getByRole("region", { name: "Left over from Sprint 1" });
+    fireEvent.click(within(left).getByRole("button", { name: "Carry over 2 stories (8 points)" }));
+    const undo = lastUndo();
+    act(() => state().upsertStory(before[1]));
+    undo();
+    for (const was of before) {
+      expect(story(was.id)).toMatchObject({ sprintId: was.sprintId, status: was.status });
+    }
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^Not undone/), {
+      kind: "warning",
+    });
+  });
+
   it("leaves the stories in the new sprint when the one they came from was removed since", () => {
     renderPlanning();
     const left = screen.getByRole("region", { name: "Left over from Sprint 1" });

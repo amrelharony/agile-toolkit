@@ -810,6 +810,22 @@ describe("the Definition of Ready", () => {
     ]);
   });
 
+  it("keeps a name typed since the reset when it is undone, and says so", () => {
+    useRefinementStore.setState({ history: [save("h1")], storyName: "Typed before" });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Reset checklist" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Reset checklist" })
+    );
+    const { undo } = lastUndo();
+    act(() => useRefinementStore.setState({ storyName: "Typed since" }));
+    undo();
+    expect(useRefinementStore.getState()).toMatchObject({ storyName: "Typed since", criteria: C });
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on the checklist since.", {
+      kind: "warning",
+    });
+  });
+
   it("has nothing to reset on the defaults", () => {
     useRefinementStore.setState({ criteria: DEFAULT_CRITERIA });
     renderPage();

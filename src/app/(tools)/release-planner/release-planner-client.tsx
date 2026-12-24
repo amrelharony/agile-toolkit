@@ -36,6 +36,7 @@ import { RECORD_HISTORY_WEEKS } from "@/lib/sprints/forecast-record";
 import { createForecastCache, weeklyThroughput } from "@/lib/sprints/throughput-forecast";
 import { removeWithUndo } from "@/lib/utils/undoable";
 import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { keptNote } from "@/lib/utils/undo-note";
 import type { ReleasePlannerNextStepPage } from "@/lib/tools/next-steps";
 import { cn } from "@/lib/utils";
 import {
@@ -487,7 +488,7 @@ export function ReleasePlannerClient() {
             onUndo={() => {
               const now = useReleasePlannerStore.getState().config;
               const since = now.example ? { ...now, ...clearedExample(now) } : now;
-              setConfig(putBackDoc(since, snapshot.current, EMPTY_CONFIG));
+              setConfig(putBackDoc(since, snapshot.current, EMPTY_CONFIG, keptNote("the plan")));
             }}
             disabled={isEmptyConfig(config)}
             variant="danger-ghost"

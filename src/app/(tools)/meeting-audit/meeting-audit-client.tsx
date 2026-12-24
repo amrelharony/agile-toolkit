@@ -35,7 +35,7 @@ import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { undoable } from "@/lib/utils/undoable";
 import { putBackDoc } from "@/lib/utils/put-back-doc";
 import { putBack, sameStored } from "@/lib/utils/put-back";
-import { undoNote } from "@/lib/utils/undo-note";
+import { keptNote, undoNote } from "@/lib/utils/undo-note";
 import {
   auditSummary,
   auditVerdict,
@@ -333,10 +333,12 @@ export function MeetingAuditClient() {
   };
   const undoNewRound = () => {
     // A rating given in the new round stays, and a meeting deleted since stays deleted.
+    const kept: string[] = [];
     for (const { was, cleared } of resetSnapshot.current) {
       const now = findAudit(was.id);
-      if (now) saveAudit(putBackDoc(now, was, cleared));
+      if (now) saveAudit(putBackDoc(now, was, cleared, () => kept.push(`“${now.meeting}”`)));
     }
+    if (kept.length > 0) keptNote(kept.length === 1 ? kept[0] : `${kept.length} meetings`)();
     resetSnapshot.current = [];
   };
 

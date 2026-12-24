@@ -584,6 +584,9 @@ describe("Find a time", () => {
       { name: "Lou", picks: { a: "no", b: "maybe" } },
       { name: "A guest", picks: { a: "yes" } },
     ]);
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on “Review” since.", {
+      kind: "warning",
+    });
   });
 
   it("says who Fill from hours left out when the poll is full", async () => {

@@ -753,6 +753,28 @@ describe("1:1 page", () => {
     act(() => opts.action.onClick());
     expect(stored().map((m) => m.report)).toEqual(["Raj", "Omar"]);
     expect(storedCadence()).toEqual({ raj: 14 });
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^(Kept|Not undone)/), {
+      kind: "warning",
+    });
+  });
+
+  it("keeps a cadence set since when Clear all is undone, and says so", async () => {
+    seed([meeting("m1", "Raj", 9)], { raj: 14, lee: 7 });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Clear 1:1s" }));
+    const opts = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+    fireEvent.change(screen.getByLabelText(/^Manager/), { target: { value: "Mona" } });
+    fireEvent.change(screen.getByLabelText(/^Report/), { target: { value: "Raj" } });
+    fireEvent.click(screen.getByRole("button", { name: "Start meeting" }));
+    fireEvent.change(screen.getByLabelText("Cadence for Raj"), { target: { value: "28" } });
+    act(() => opts.action.onClick());
+    expect(storedCadence()).toEqual({ raj: 28, lee: 7 });
+    await waitFor(() =>
+      expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on the cadences since.", {
+        kind: "warning",
+      })
+    );
   });
 
   it("shows an example in memory only, and exports what's on screen", () => {

@@ -662,6 +662,26 @@ describe("the page", () => {
     expect(stored()).toHaveLength(0);
   });
 
+  it("leaves a flag brought back since as it is when its retiring is undone, and says so", () => {
+    seed(flag({ id: "f", name: "beta_search", status: "off" }));
+    renderPage();
+    const press = (label: string) =>
+      fireEvent.click(within(card("beta_search")).getByRole("button", { name: label }));
+    press("Retire beta_search");
+    press("Retire flag");
+    expect(stored()[0].status).toBe("retired");
+    act(() => {
+      const { retiredAt: _day, ...now } = stored()[0];
+      void _day;
+      useWorkspaceStore.getState().upsertFeatureFlag({ ...now, status: "on" });
+    });
+    undo("Retired “beta_search”");
+    expect(stored()[0].status).toBe("on");
+    expect(toastSpy).toHaveBeenLastCalledWith("Not undone: “beta_search” changed again since.", {
+      kind: "warning",
+    });
+  });
+
   it("edits every field in place, the created day included", () => {
     seed(flag());
     renderPage();

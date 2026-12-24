@@ -779,6 +779,18 @@ describe("an A3", () => {
     );
     act(() => lastUndo().revert());
     expect(byId("improve_a3")!.analysis).toBe("A manual pass, every Friday");
+    expect(toastSpy).toHaveBeenLastCalledWith("Not undone: why it happens changed again since.", {
+      kind: "warning",
+    });
+    // Emptied by hand: nothing left to undo, nothing to say.
+    toastSpy.mockClear();
+    act(() =>
+      useWorkspaceStore.getState().upsertImprovement({ ...byId("improve_a3")!, analysis: "" })
+    );
+    act(() => lastUndo().revert());
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^Not undone/), {
+      kind: "warning",
+    });
   });
 
   it("opens a Root Cause analysis of it, linked in the same write, and one Undo clears both", () => {
@@ -1302,6 +1314,9 @@ describe("a Kata", () => {
     expect(byId("improve_k")!.target).toEqual(target);
     expect(byId("improve_k")!.current.text).toBe("Half of them");
     expect(byId("improve_k")!.pastTargets).toBeUndefined();
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on “Where we are” since.", {
+      kind: "warning",
+    });
   });
 
   // Where we are is dated by the reader's day, so the day it was reached is too.

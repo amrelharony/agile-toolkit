@@ -1800,6 +1800,25 @@ describe("values", () => {
     expect(storedSet()?.agreed).toEqual(["fun"]);
   });
 
+  it("says nothing wrong when Back to draft was pressed twice and both are undone", async () => {
+    useWorkspaceStore.setState({ teamValueSets: [valueSet({ agreed: ["focus", "courage"] })] });
+    await renderPage({ boards: false });
+    await openTab("Values", /^My values/);
+    const draft = async () =>
+      fireEvent.click(await screen.findByRole("button", { name: "Back to draft" }));
+    await draft();
+    act(() =>
+      useWorkspaceStore.getState().upsertTeamValueSet({ ...storedSet()!, agreed: ["courage"] })
+    );
+    await draft();
+    undoLast();
+    // Agreed as it was before the second press, so nothing stayed undone.
+    expect(storedSet()?.agreed).toEqual(["courage"]);
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^(Kept|Not undone)/), {
+      kind: "warning",
+    });
+  });
+
   it("drafts lines without AI, adding nothing until accepted, and a line to fill in can't be sent", async () => {
     useWorkspaceStore.setState({
       teamValueSets: [

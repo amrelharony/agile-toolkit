@@ -680,6 +680,9 @@ describe("Buy-a-Feature page: buying at the table", () => {
     expect(toastSpy.mock.calls.at(-1)?.[0]).toBe(
       "Not undone for 1 feature: raised money again since."
     );
+    expect(toastSpy).toHaveBeenCalledWith("Kept what was changed on the budget since.", {
+      kind: "warning",
+    });
   });
 
   it("shows a legacy over-funded row at its price, and a price of 0 as Not priced", () => {

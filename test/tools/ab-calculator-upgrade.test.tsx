@@ -675,6 +675,22 @@ describe("a saved test", () => {
     expect(toastSpy.mock.calls.at(-1)?.[0]).toMatch(/^Not undone/);
   });
 
+  it("Undo of a removed guardrail keeps one written again since, and says so", async () => {
+    const [one, two] = ["One", "Two"].map((name) => ({ name, why: "w" }));
+    seed([saved({ guardrails: [one, two] })]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Remove the guardrail One" }));
+    const again = { name: "One", why: "Another reason" };
+    act(() =>
+      useWorkspaceStore.getState().upsertAbTest({ ...find("t1")!, guardrails: [two, again] })
+    );
+    undoLast();
+    expect(find("t1")?.guardrails).toEqual([two, again]);
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on “Shorter form” since.", {
+      kind: "warning",
+    });
+  });
+
   it("Undo of an accepted risk takes its line out of a note written on since", async () => {
     seed([saved({ note: "Marketing agreed" })]);
     renderPage();

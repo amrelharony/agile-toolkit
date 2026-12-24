@@ -57,7 +57,8 @@ import {
 import { plural } from "@/lib/charts/chart-text";
 import { toast } from "@/lib/utils/toast";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
-import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { putBackDoc, withOldIds } from "@/lib/utils/put-back-doc";
+import { keptNote } from "@/lib/utils/undo-note";
 import {
   WA_ID,
   adherencePhrase,
@@ -859,8 +860,22 @@ export function WorkingAgreementClient() {
               }}
               onUndo={() => {
                 const snapshot = resetSnapshot.current;
-                // What was added since the clear stays.
-                if (snapshot) writeStore((d) => putBackDoc(d, snapshot, emptyAgreement()));
+                // What was added since the clear stays. A rule added again is
+                // the old one: the charter holds a rule once.
+                if (snapshot)
+                  writeStore((d) =>
+                    putBackDoc(
+                      withOldIds(
+                        d,
+                        snapshot,
+                        (x) => x.rules,
+                        (r) => ruleKey(r.text)
+                      ),
+                      snapshot,
+                      emptyAgreement(),
+                      keptNote("the charter")
+                    )
+                  );
               }}
             />
           </div>

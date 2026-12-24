@@ -421,7 +421,7 @@ export function SprintCompareClient() {
       apply: () => clearPins(),
       // Pinned or unpinned again since: that comparison stays.
       revert: () => {
-        if (stillSaved(readPins(), null, "the comparison")) writePins(before);
+        if (stillSaved(readPins(), null, "the comparison", before)) writePins(before);
       },
     });
     log(SPRINT_COMPARE_ACTIONS.COMPARE_RESET, { sprintIds: pins });

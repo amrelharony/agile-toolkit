@@ -38,6 +38,7 @@ import type { OpenSpaceEvent, OpenSpaceSession } from "@/lib/stores/workspace-ty
 import type { FormErrors, Validation } from "@/lib/utils/form";
 import { undoable } from "@/lib/utils/undoable";
 import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { keptNote } from "@/lib/utils/undo-note";
 import type { OpenSpaceHandle } from "./event-handle";
 import type { LiveBoardState } from "./live-board";
 
@@ -338,7 +339,7 @@ function MergeForm({
       revert: () => {
         handle.write((e) => ({
           ...e,
-          sessions: putBackDoc(e.sessions, before.sessions, merged),
+          sessions: putBackDoc(e.sessions, before.sessions, merged, keptNote(quoted(target.text))),
         }));
       },
     });

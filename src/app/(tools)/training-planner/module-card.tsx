@@ -58,6 +58,7 @@ import { FOUR_C_LABEL, FOUR_C_MEANING } from "@/lib/training/parts";
 import { undoable } from "@/lib/utils/undoable";
 import { latinCommas } from "@/lib/utils/typed-list";
 import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { keptNote } from "@/lib/utils/undo-note";
 import { cn } from "@/lib/utils";
 import type { PlanHandle, PlanWrite } from "./plan-handle";
 
@@ -209,14 +210,19 @@ export function ModuleCard({
         const now = storedModule();
         if (!now) return;
         // Only what the suggestion wrote goes back: words typed over it since stay.
+        let kept = false;
+        const stays = () => {
+          kept = true;
+        };
         saveModule({
           ...now,
           parts: now.parts.map((x) => {
             const was = before.get(x.c);
             const put = next.parts.find((n) => n.c === x.c);
-            return was && put ? putBackDoc(x, was, put) : x;
+            return was && put ? putBackDoc(x, was, put, stays) : x;
           }),
         });
+        if (kept) keptNote(`“${short(now.title)}”`)();
       },
     });
     setProblem(why);
@@ -364,7 +370,9 @@ export function ModuleCard({
                     saveModule({
                       ...cur,
                       parts: cur.parts.map((x) =>
-                        x.c === part.c ? putBackDoc(x, before, put) : x
+                        x.c === part.c
+                          ? putBackDoc(x, before, put, keptNote(`“${short(cur.title)}”`))
+                          : x
                       ),
                     });
                   },

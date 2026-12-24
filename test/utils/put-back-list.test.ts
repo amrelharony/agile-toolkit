@@ -39,7 +39,7 @@ describe("putBackList", () => {
 
   it("doesn't bring back what was deleted since, nor hold anything twice", () => {
     const saved = [row("a"), row("c")];
-    expect(back([row("c")], was, saved)).toEqual([row("c"), row("b")]);
+    expect(back([row("c")], was, saved)).toEqual([row("b"), row("c")]);
     expect(back([row("b", "back already"), ...saved], was, saved).map((r) => r.id)).toEqual([
       "b",
       "a",
@@ -57,6 +57,43 @@ describe("putBackList", () => {
     const starter = [row("a"), row("b"), row("c"), row("d")];
     const own = [row("mine"), row("c"), row("a", "own words")];
     expect(back([...starter, row("new")], own, starter)).toEqual([...own, row("new")]);
+  });
+
+  it("keeps the old order around a new first item", () => {
+    const saved = [row("a"), row("b")];
+    expect(back([row("new"), ...saved], was, saved)).toEqual([row("new"), ...was]);
+  });
+
+  it("tells the caller when something the change wrote stays", () => {
+    const heard = (now: Row[], before: Row[], saved: Row[]) => {
+      let n = 0;
+      putBackList(
+        now,
+        before,
+        saved,
+        (r) => r.id,
+        () => n++
+      );
+      return n;
+    };
+    const saved = [...was, row("d")];
+    expect(heard([...was, row("d", "reworded"), row("e")], was, saved)).toBe(1);
+    expect(heard([...was, row("d"), row("e")], was, saved)).toBe(0);
+    expect(heard(was, was, saved)).toBe(0);
+    // Written again since, or put in a third order.
+    expect(heard([row("a", "third")], [row("a")], [row("a", "second")])).toBe(1);
+    expect(heard([was[1], was[2], was[0]], was, [was[2], was[1], was[0]])).toBe(1);
+  });
+
+  it("counts a line written twice", () => {
+    const lines = (now: string[], before: string[], saved: string[]) =>
+      putBackList(now, before, saved, (l) => l);
+    expect(lines(["x", "mine"], ["x", "x"], ["x"])).toEqual(["x", "x", "mine"]);
+    expect(lines(["a", "", "sent", "", "mine"], ["a"], ["a", "", "sent"])).toEqual([
+      "a",
+      "",
+      "mine",
+    ]);
   });
 
   it("works on plain lines", () => {

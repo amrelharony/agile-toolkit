@@ -38,6 +38,7 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { PRODUCT_GOAL_ACTIONS } from "@/lib/history/event-actions";
 import { cheer } from "@/lib/celebrate/cheer";
 import { putBack } from "@/lib/utils/put-back";
+import { keptNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import { isExampleId } from "@/lib/utils/example-id";
 import { backlogForHealth } from "@/lib/backlog/health";
@@ -250,7 +251,9 @@ export function GoalBoard({
     writer.put(
       before.flatMap((was, i) => {
         const goal = now.find((g) => g.id === was.id);
-        return goal ? [putBack(goal, was, after[i])] : [];
+        return goal
+          ? [putBack(goal, was, after[i], undefined, keptNote(`“${short(goal.statement)}”`))]
+          : [];
       })
     );
   };

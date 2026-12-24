@@ -919,6 +919,41 @@ describe("the page, for a sprint", () => {
     undoLast();
     expect(reviewById(mine.id)?.checklistItems).toEqual(mine.checklistItems);
     expect(reviewById(mine.id)?.features).toEqual([demo]);
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^(Kept|Not undone)/), {
+      kind: "warning",
+    });
+  });
+
+  it("says so when a number the reset cleared was typed again before its Undo", async () => {
+    const mine = review(reviewDocId("s12"), {
+      sprintId: "s12",
+      checklistItems: [{ id: "c", label: "Demo data", checked: true }],
+      totalBacklog: 80,
+    });
+    seed({ sprintReviews: [mine] });
+    renderReview();
+    await screen.findByText(/partly met its goal/);
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Reset review" })
+    );
+    act(() =>
+      useWorkspaceStore.getState().upsertSprintReview({
+        ...blankReview({ id: "s12", name: "Sprint 12" }),
+        totalBacklog: 95,
+      })
+    );
+    undoLast();
+    expect(reviewById(mine.id)).toMatchObject({
+      checklistItems: mine.checklistItems,
+      totalBacklog: 95,
+    });
+    expect(toastSpy).toHaveBeenLastCalledWith(
+      "Kept what was changed on Sprint 12's review since.",
+      {
+        kind: "warning",
+      }
+    );
   });
 
   it("starts an empty sprint review from the draft, and Undo takes it back", async () => {
@@ -954,6 +989,32 @@ describe("the page, for a sprint", () => {
     const now = reviewById("sprint-review:sprint:s12");
     expect(now?.checklistItems).toEqual([since]);
     expect(now?.features).toEqual([]);
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^(Kept|Not undone)/), {
+      kind: "warning",
+    });
+  });
+
+  it("keeps a demo item renamed since when Start from the draft is undone, and says so", async () => {
+    seed({ sprintReviews: [legacyDraft()] });
+    renderReview();
+    fireEvent.click(await screen.findByRole("button", { name: "Start from the draft" }));
+    const doc = reviewById("sprint-review:sprint:s12")!;
+    act(() =>
+      useWorkspaceStore.getState().upsertSprintReview({
+        ...doc,
+        features: doc.features.map((f) => ({ ...f, name: "Renamed since" })),
+      })
+    );
+    undoLast();
+    expect(reviewById("sprint-review:sprint:s12")?.features.map((f) => f.name)).toEqual([
+      "Renamed since",
+    ]);
+    expect(toastSpy).toHaveBeenLastCalledWith(
+      "Kept what was changed on Sprint 12's review since.",
+      {
+        kind: "warning",
+      }
+    );
   });
 
   it("opens the draft while a sprint is chosen, and goes back", async () => {

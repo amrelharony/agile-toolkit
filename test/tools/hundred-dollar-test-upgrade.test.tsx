@@ -459,6 +459,12 @@ describe("$100 Test page: the agreed split", () => {
       ["Renamed since", 40],
       [b.title, 55],
     ]);
+    expect(toastSpy).toHaveBeenLastCalledWith(
+      "Not undone for 1 item: given an amount again since.",
+      {
+        kind: "warning",
+      }
+    );
   });
 
   it("brings each clear's own amounts back when they were cleared twice", () => {

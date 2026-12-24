@@ -46,6 +46,19 @@ describe("putBack", () => {
     expect(putBack(now, before, after)).toEqual({ title: "Sign in", log: [] });
   });
 
+  it("tells the caller when a field was changed again since, not when it reads as before", () => {
+    let kept = 0;
+    const heard = (now: Item, keys?: (keyof Item)[]) => {
+      kept = 0;
+      putBack(now, was, saved, keys, () => kept++);
+      return kept;
+    };
+    expect(heard({ ...saved, closedOn: "2026-12-20", status: "blocked" })).toBe(1);
+    expect(heard({ ...saved, closedOn: "2026-12-20" }, ["status"])).toBe(0);
+    expect(heard({ ...saved, title: "Sign in" })).toBe(0);
+    expect(heard(was)).toBe(0);
+  });
+
   it("looks only at the fields it is given, and hands back the same record when none apply", () => {
     expect(putBack(saved, was, saved, ["closedOn"])).toEqual({ ...was, status: "closed" });
     expect(putBack(saved, was, saved, ["title"])).toBe(saved);

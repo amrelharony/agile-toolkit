@@ -225,8 +225,10 @@ export function undoOfMove(writer: PlanningWriter, before: readonly Story[]): ()
       const story = now.get(was.id);
       const left = saved.get(was.id);
       if (!story || !left) continue;
-      if (story.sprintId !== left.sprintId || story.status !== left.status) moved++;
-      else if (was.sprintId && hadSprint.has(was.sprintId) && !writer.sprint(was.sprintId))
+      if (story.sprintId !== left.sprintId || story.status !== left.status) {
+        // Moved back by hand already: it is where Undo would put it.
+        if (story.sprintId !== was.sprintId || story.status !== was.status) moved++;
+      } else if (was.sprintId && hadSprint.has(was.sprintId) && !writer.sprint(was.sprintId))
         homeless++;
       else back.push(putBack(story, was, left));
     }

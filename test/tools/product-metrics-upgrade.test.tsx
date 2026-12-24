@@ -644,6 +644,25 @@ describe("Undo with something done since", () => {
       ["2026-10-15", 14],
     ]);
     expect(metrics()[0].name).toBe("Teams a week");
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^(Kept|Not undone)/), {
+      kind: "warning",
+    });
+  });
+
+  it("keeps the reading given that day since when a delete is undone, and says so", async () => {
+    seed([metric({ role: "north-star", readings })]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Reading for “Weekly teams”" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete the reading for 2026-10-08" }));
+    patch({ readings: [readings[0], { id: "r9", date: "2026-10-08", value: 12 }] });
+    undoOf("Deleted the reading");
+    expect(values()).toEqual([
+      ["2026-10-01", 9],
+      ["2026-10-08", 12],
+    ]);
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on “Weekly teams” since.", {
+      kind: "warning",
+    });
   });
 
   it("leaves the day's new reading in place of the deleted one", async () => {

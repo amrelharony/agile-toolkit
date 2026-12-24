@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const toastSpy = vi.hoisted(() => Object.assign(vi.fn(), { dismiss: vi.fn() }));
 vi.mock("@/lib/utils/toast", () => ({ toast: toastSpy }));
 
+import { stillSaved } from "@/lib/utils/still-saved";
 import { dismissUndoToasts, removeWithUndo, undoable } from "@/lib/utils/undoable";
 
 beforeEach(() => {
@@ -130,6 +131,38 @@ describe("undoable — toast contract (characterization)", () => {
     expect(log).toEqual(["apply1", "apply2", "revert2", "revert1"]);
   });
 
+  it("an older change in a chain says nothing when it finds the thing changed since", () => {
+    let value = "agreed";
+    const draft = () => {
+      const before = value;
+      undoable({
+        label: "Back to draft",
+        id: "chain:note",
+        apply: () => (value = "draft"),
+        revert: () => {
+          if (stillSaved(value, "draft", "the team's values", before)) value = before;
+        },
+      });
+    };
+    draft();
+    value = "agreed again";
+    draft();
+    const undo = toastSpy.mock.calls[1][1].action.onClick;
+    toastSpy.mockClear();
+    undo();
+    // The value the newest change replaced is back: nothing was left undone.
+    expect(value).toBe("agreed again");
+    expect(toastSpy).not.toHaveBeenCalled();
+    // The next Undo that can't go back still says so.
+    draft();
+    value = "a third time";
+    toastSpy.mock.calls[0][1].action.onClick();
+    expect(toastSpy).toHaveBeenLastCalledWith(
+      "Not undone: the team's values changed again since.",
+      { kind: "warning" }
+    );
+  });
+
   it("with chain: false a reused id keeps each Undo to its own change", () => {
     const log: string[] = [];
     const run = (n: number) =>
@@ -244,6 +277,23 @@ describe("removeWithUndo", () => {
       state.list = fn(state.list);
     };
     removeWithUndo({ label: "Deleted b", update, match: (x) => x === "b" });
+    toastSpy.mock.calls[0][1].action.onClick();
+    expect(state.list).toEqual(["a", "b"]);
+  });
+
+  it("puts a removed last item back at the end when a new one went on top", () => {
+    const row = (id: string, v = "") => ({ id, v });
+    const { state, update } = listState([row("a"), row("b"), row("c")]);
+    removeWithUndo({ label: "Deleted c", update, match: (x) => x.id === "c" });
+    update((list) => [row("new"), ...list.map((x) => ({ ...x, v: "edited" }))]);
+    toastSpy.mock.calls[0][1].action.onClick();
+    expect(state.list.map((x) => x.id)).toEqual(["new", "a", "b", "c"]);
+  });
+
+  it("holds an item once that is there again already", () => {
+    const { state, update } = listState(["a", "b"]);
+    removeWithUndo({ label: "Deleted b", update, match: (x) => x === "b" });
+    update((list) => [...list, "b"]);
     toastSpy.mock.calls[0][1].action.onClick();
     expect(state.list).toEqual(["a", "b"]);
   });

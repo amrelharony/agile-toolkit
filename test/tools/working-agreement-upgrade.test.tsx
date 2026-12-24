@@ -904,5 +904,28 @@ describe("the page, after review", () => {
     undoLast();
     expect(stored().rules.map((r) => r.id)).toEqual(["r1", "r2"]);
     expect(stored().checkIns?.map((c) => c.id)).toEqual(["c1"]);
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^(Kept|Not undone)/), {
+      kind: "warning",
+    });
+  });
+
+  it("holds a rule once, with its answers, when it was added again before the undo", () => {
+    const old = rule("r1", "One", {
+      agreedBy: ["Ann"],
+      consent: [{ name: "Ann", vote: "consent", at: "2026-09-01T09:00:00.000Z" }],
+      description: "Why",
+    });
+    seed({ rules: [old, rule("r0", "Zero")] });
+    renderPage();
+    const before = stored().rules;
+    fireEvent.click(screen.getByRole("button", { name: "Clear the charter" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear charter" }));
+    act(() => seed({ rules: [rule("again", "one", { text: "One", consent: [] })] }));
+    undoLast();
+    expect(stored().rules.map((r) => r.id)).toEqual(["r1", "r0"]);
+    expect(stored().rules[0]).toEqual(before[0]);
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^(Kept|Not undone)/), {
+      kind: "warning",
+    });
   });
 });

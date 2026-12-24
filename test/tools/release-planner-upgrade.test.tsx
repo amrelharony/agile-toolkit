@@ -935,6 +935,27 @@ describe("scope on the page", () => {
     );
     act(() => opts.action.onClick());
     expect(config()).toMatchObject({ backlogSize: 120, scopeChangePct: 15 });
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^(Kept|Not undone)/), {
+      kind: "warning",
+    });
+  });
+
+  it("says so when a number the Reset cleared was typed again before its Undo", () => {
+    useReleasePlannerStore.setState({
+      config: { ...EMPTY_CONFIG, backlogSize: 120, scopeChangePct: 5 },
+    });
+    renderPlanner();
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reset planner" }));
+    const opts = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+    act(() =>
+      useReleasePlannerStore.setState((s) => ({ config: { ...s.config, backlogSize: 60 } }))
+    );
+    act(() => opts.action.onClick());
+    expect(config()).toMatchObject({ backlogSize: 60, scopeChangePct: 5 });
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on the plan since.", {
+      kind: "warning",
+    });
   });
 
   it("brings the typed numbers back when the Reset is undone after an example was loaded", () => {

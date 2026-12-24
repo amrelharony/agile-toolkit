@@ -39,6 +39,7 @@ import {
 import { criterionText, findCriterion } from "@/lib/a11y/wcag";
 import { plural } from "@/lib/charts/chart-text";
 import { putBack } from "@/lib/utils/put-back";
+import { keptNote } from "@/lib/utils/undo-note";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { generateA11yPrompts } from "@/lib/ai-prompts/a11y-tracker";
 import { useShallow } from "zustand/react/shallow";
@@ -183,7 +184,16 @@ export function A11yTrackerClient() {
       label: `Updated “${issueLabel(before)}”`,
       kind: "success",
       apply: () => update(before.id, patch),
-      revert: () => undoOn(before.id, (i) => putBack(i, before, { ...before, ...patch })),
+      revert: () =>
+        undoOn(before.id, (i) =>
+          putBack(
+            i,
+            before,
+            { ...before, ...patch },
+            undefined,
+            keptNote(`“${issueLabel(before)}”`)
+          )
+        ),
       // Edited twice, one Undo takes back both.
       id: `a11y-edit:${before.id}`,
     });

@@ -55,7 +55,7 @@ import { useTeamRoster } from "@/lib/team/use-team-roster";
 import { todayIso } from "@/lib/sprints/series";
 import { undoable } from "@/lib/utils/undoable";
 import { toast } from "@/lib/utils/toast";
-import { undoNote } from "@/lib/utils/undo-note";
+import { keptNote, undoNote } from "@/lib/utils/undo-note";
 import { sameStored } from "@/lib/utils/put-back";
 import { putBackDoc } from "@/lib/utils/put-back-doc";
 import { allocationRoundFrom, roundDayProblem } from "@/lib/hundred-dollar/allocation";
@@ -868,12 +868,14 @@ export function BuyAFeatureClient({
                         rounds: before.rounds.length,
                       });
                       return () => {
-                        undoRefund();
                         // A budget typed for the new game stays.
                         const game = freshGame();
                         if (game && before.game && cleared) {
-                          ws().upsertBuyAFeatureGame(putBackDoc(game, before.game, cleared));
+                          ws().upsertBuyAFeatureGame(
+                            putBackDoc(game, before.game, cleared, keptNote("the budget"))
+                          );
                         }
+                        undoRefund();
                         before.rounds.forEach((r) => ws().upsertAllocationRound(r));
                       };
                     }}

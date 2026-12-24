@@ -401,6 +401,42 @@ describe("the ritual reset plan and a new round", () => {
     undoLast();
     expect(find("m1")).toMatchObject({ ratings: { outcome: 1, purpose: 4 }, verdict: "drop" });
     expect(audits().map((a) => a.id)).toEqual(["m1"]);
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^(Kept|Not undone)/), {
+      kind: "warning",
+    });
+  });
+
+  it("says which meetings keep a rating given again in the new round", async () => {
+    seed([
+      audit({ ratings: { outcome: 1 }, verdict: "drop" }),
+      audit({ id: "m2", meeting: "Planning", ratings: { purpose: 5 }, verdict: "keep" }),
+    ]);
+    renderPage();
+    const again = async (...ids: string[]) => {
+      fireEvent.click(await screen.findByRole("button", { name: "Start a new round" }));
+      fireEvent.click(
+        within(screen.getByRole("dialog")).getByRole("button", { name: "Start a new round" })
+      );
+      act(() =>
+        seed(
+          audits().map((a) =>
+            ids.includes(a.id) ? { ...a, ratings: { outcome: 3, purpose: 3 } } : a
+          )
+        )
+      );
+      undoLast();
+    };
+    await again("m1");
+    expect(find("m1")).toMatchObject({ ratings: { outcome: 3, purpose: 3 }, verdict: "drop" });
+    expect(find("m2")).toMatchObject({ ratings: { purpose: 5 }, verdict: "keep" });
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on “Weekly sync” since.", {
+      kind: "warning",
+    });
+    act(() => seed(audits().map((a) => ({ ...a, ratings: { purpose: 5, outcome: 5 } }))));
+    await again("m1", "m2");
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on 2 meetings since.", {
+      kind: "warning",
+    });
   });
 });
 

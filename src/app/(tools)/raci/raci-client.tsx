@@ -35,12 +35,13 @@ import type {
   RaciRole,
   Workspace,
 } from "@/lib/stores/workspace-types";
-import { findRosterMember } from "@/lib/team/names";
+import { findRosterMember, nameKey } from "@/lib/team/names";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { plural } from "@/lib/charts/chart-text";
 import { toast } from "@/lib/utils/toast";
 import { undoable } from "@/lib/utils/undoable";
-import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { putBackDoc, withOldIds } from "@/lib/utils/put-back-doc";
+import { keptNote } from "@/lib/utils/undo-note";
 import {
   RACI_ID,
   RACI_LETTERS,
@@ -657,8 +658,18 @@ export function RACIClient() {
             }}
             onUndo={() => {
               const snapshot = resetSnapshot.current;
-              // What was added since the clear stays.
-              if (snapshot) writeStore((d) => putBackDoc(d, snapshot, emptyRaci()));
+              if (!snapshot) return;
+              // What was added since the clear stays. A person added again is
+              // the old column: the matrix holds a name once.
+              writeStore((d) => {
+                const now = withOldIds(
+                  d,
+                  snapshot,
+                  (x) => x.roles,
+                  (r) => nameKey(r.name)
+                );
+                return putBackDoc(now, snapshot, emptyRaci(), keptNote("the matrix"));
+              });
             }}
           />
         </div>

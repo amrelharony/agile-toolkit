@@ -579,6 +579,31 @@ describe("modules and parts", () => {
     });
   });
 
+  it("keeps the words typed over an idea since, and says so", async () => {
+    seed(plan({ modules: [mod("a", [5, 10, 20, 5])] }));
+    renderPage();
+    await screen.findByRole("heading", { name: "Scrum basics" });
+    fireEvent.keyDown(
+      screen.getByRole("button", { name: "Pick an idea for Concrete practice in “Module a”" }),
+      { key: "Enter" }
+    );
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Split a story together/ }));
+    act(() =>
+      useWorkspaceStore.getState().upsertTrainingPlan({
+        ...stored(),
+        modules: stored().modules.map((m) => ({
+          ...m,
+          parts: m.parts.map((p, i) => (i === 2 ? { ...p, activity: "Split our own" } : p)),
+        })),
+      })
+    );
+    undo(/^Used “Split a story together/);
+    expect(stored().modules[0].parts[2].activity).toBe("Split our own");
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on “Module a” since.", {
+      kind: "warning",
+    });
+  });
+
   it("links a structure to its Liberating Structures card, and hides an unknown tool", async () => {
     seed(
       plan({
@@ -755,6 +780,9 @@ describe("the outline and the module draft, without AI", () => {
     );
     undo("Used the Connections suggestion");
     expect(stored().modules[0].parts[0].activity).toBe("Our own opener");
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on “Module a” since.", {
+      kind: "warning",
+    });
   });
 
   it("uses all the drafted parts in one write, with one Undo that empties them again", async () => {

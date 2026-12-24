@@ -42,6 +42,7 @@ import { VULN_ACTIONS } from "@/lib/history/event-actions";
 import { SEVERITY_SCALE } from "@/lib/utils/severity-color";
 import { tint } from "@/lib/utils/theme-color";
 import { putBack } from "@/lib/utils/put-back";
+import { keptNote } from "@/lib/utils/undo-note";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { todayIso } from "@/lib/sprints/series";
 import {
@@ -203,7 +204,10 @@ export function VulnBurndownClient() {
       label: `Updated “${vulnLabel(before)}”`,
       kind: "success",
       apply: () => update(before.id, patch),
-      revert: () => undoOn(before.id, (v) => putBack(v, before, { ...before, ...patch })),
+      revert: () =>
+        undoOn(before.id, (v) =>
+          putBack(v, before, { ...before, ...patch }, undefined, keptNote(`“${vulnLabel(before)}”`))
+        ),
       // Edited twice, one Undo takes back both.
       id: `vuln-edit:${before.id}`,
     });
