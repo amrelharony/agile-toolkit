@@ -195,6 +195,20 @@ describe("useVoiceInput", () => {
     expect(boardObjects()).toMatchObject([{ content: "we need a plan by Friday" }]);
   });
 
+  it("keeps two sentences apart when the browser sends the second with no space before it", () => {
+    const { result } = setup();
+    act(() => result.current.voice.start());
+    const rec = last();
+    act(() => rec.onstart?.());
+    hear(rec, [
+      ["نحتاج خطة", true],
+      ["قبل الجمعة", true],
+    ]);
+    expect(result.current.state.liveText).toBe("نحتاج خطة قبل الجمعة");
+    act(() => rec.onend?.());
+    expect(boardObjects()).toMatchObject([{ content: "نحتاج خطة قبل الجمعة" }]);
+  });
+
   it("doesn't repeat words an Android phone calls final while still hearing them", () => {
     const { result } = setup();
     act(() => result.current.voice.start());

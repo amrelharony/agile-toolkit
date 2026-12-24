@@ -87,7 +87,14 @@ function wordsHeard(results: ArrayLike<SpeechResult>): { final: string; live: st
       finals[finals.length - 1] = text;
     else finals.push(text);
   }
-  return { final: finals.join(""), live };
+  // Desktop Chrome starts a new stretch with a space. Not every browser
+  // does, and two sentences said with a pause would run together.
+  const apart = (a: string, b: string) => !a || /\s$/.test(a) || /^\s/.test(b);
+  const final = finals.reduce(
+    (all, text) => (apart(all, text) ? all + text : `${all} ${text}`),
+    ""
+  );
+  return { final, live };
 }
 
 function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
