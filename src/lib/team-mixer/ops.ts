@@ -261,11 +261,18 @@ export function addPeople(
   return { state: { ...state, people }, added, full };
 }
 
+/**
+ * A list marker before a name: "- ", "• ", "1. ", "2) ", "3- ", or a number in
+ * its own spreadsheet column. A number with none of these after it is the
+ * name or part of it: "4", "3M rep", "50 Cent".
+ */
+const LIST_MARKER = /^\s*(?:[-*•]\s*|\d{1,3}(?:[.)]\s*|\s?-\s+|\t+)(?=\D|$))/;
+
 /** Names from pasted text: one per line, or separated by commas or semicolons. */
 export function parseNames(text: string): string[] {
   return latinCommas(text)
     .split(/[\n\r,;]+/)
-    .map((s) => s.replace(/^[\s\-*•\d.)]+/, "").trim())
+    .map((s) => s.replace(LIST_MARKER, "").trim())
     .filter(Boolean);
 }
 

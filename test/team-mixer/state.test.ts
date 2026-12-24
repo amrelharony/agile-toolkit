@@ -311,6 +311,24 @@ describe("people", () => {
     ]);
   });
 
+  it("keeps a number that is the name or part of it, and drops one that only counts the lines", () => {
+    expect(parseNames("1\n2\n3")).toEqual(["1", "2", "3"]);
+    expect(parseNames("3M rep\n50 Cent\n2nd line lead\n1.5x team")).toEqual([
+      "3M rep",
+      "50 Cent",
+      "2nd line lead",
+      "1.5x team",
+    ]);
+    expect(parseNames("1.Ana\n2) Bo\n3- Cy\n4 - Dee\n5\tEve\n  6.  Flo\n7.\n-")).toEqual([
+      "Ana",
+      "Bo",
+      "Cy",
+      "Dee",
+      "Eve",
+      "Flo",
+    ]);
+  });
+
   it("takes people out by id", () => {
     const s = withPeople(["Ana", "Bo"]);
     expect(removePeople(s, [s.people[0].id]).people.map((p) => p.name)).toEqual(["Bo"]);
