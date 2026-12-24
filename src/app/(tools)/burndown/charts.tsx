@@ -270,7 +270,7 @@ function useScopeLabelSpots(
   const plot = usePlotArea();
   const chartWidth = useChartWidth();
   const [d0, d1] = firstDays;
-  return useMemo(() => {
+  const spots = useMemo(() => {
     if (!xOf || !plot || !chartWidth || marks.length === 0) return null;
     const at = (day: number) => xOf(day, { position: "middle" });
     const x0 = d0 === undefined ? undefined : at(d0);
@@ -280,6 +280,15 @@ function useScopeLabelSpots(
     const placed = marks.map((m) => ({ x: at(m.day) ?? plot.x, label: m.label }));
     return placeScopeLabels(placed, { dayPx, maxX: chartWidth });
   }, [xOf, plot, chartWidth, marks, d0, d1]);
+  // The same places keep the same array. The legend is built from these spots,
+  // and drawing it resizes the plot, which works the spots out again: a new
+  // array each time redrew the legend for ever, and React stopped the page
+  // ("Maximum update depth exceeded") on phones, where labels move to the legend.
+  const placedKey = spots && JSON.stringify(spots);
+  return useMemo(
+    () => (placedKey ? (JSON.parse(placedKey) as (ScopeLabelSpot | null)[]) : null),
+    [placedKey]
+  );
 }
 
 /** The dashed scope lines, each labelled where `spots` puts it (or bare). */
