@@ -85,6 +85,7 @@ import { cn } from "@/lib/utils";
 import { isExampleId } from "@/lib/utils/example-id";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { undoable } from "@/lib/utils/undoable";
+import { stillSaved } from "@/lib/utils/still-saved";
 import { buildExample } from "./example";
 import { patternsToMarkdown } from "./markdown";
 import { PatternCard, patternCardId } from "./pattern-card";
@@ -466,13 +467,18 @@ export function PatternsPanel({
       return true;
     }
     if (!applyStatus(m.patternId, "trying", { quiet: true })) return false;
+    const put = currentMark(m.patternId);
     undoable({
       id: `scrum-pattern-tried-${m.patternId}`,
       kind: "success",
       label: markedLine(m.patternId, "trying"),
       // Already marked above, so a refusal could keep the suggestion.
       apply: () => {},
-      revert: () => restoreMark(m.patternId, saved),
+      // Its status or its look back changed since: that stays.
+      revert: () => {
+        if (!stillSaved(currentMark(m.patternId), put, patternName(m.patternId))) return;
+        restoreMark(m.patternId, saved);
+      },
     });
     return true;
   };
