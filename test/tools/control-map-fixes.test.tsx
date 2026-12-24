@@ -17,11 +17,18 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 vi.mock("@/components/layout/tool-page-wrapper", () => ({
   ToolPageWrapper: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
+const out = vi.hoisted(() => ({ prompt: "", rows: [] as string[][] }));
 vi.mock("@/components/shared/ai-prompt-generator", () => ({
-  AiPromptGenerator: () => null,
+  AiPromptGenerator: ({ config }: { config: { prompts: { prompt: string }[] } }) => {
+    out.prompt = config.prompts[0]?.prompt ?? "";
+    return null;
+  },
 }));
 vi.mock("@/components/shared/export-button", () => ({
-  ExportButton: () => null,
+  ExportButton: ({ csvData }: { csvData: { rows: string[][] } }) => {
+    out.rows = csvData.rows;
+    return null;
+  },
 }));
 vi.mock("@/lib/history/use-history-logger", () => ({
   useHistoryLogger: () => ({ log: () => {} }),
@@ -111,5 +118,30 @@ describe("Control map stored evidence links", () => {
     ]);
     expect(screen.getByText("javascript:void(0)").closest("a")).toBeNull();
     expect(screen.getAllByRole("button", { name: "Remove evidence link" })).toHaveLength(3);
+  });
+});
+
+describe("Control map order", () => {
+  it("lists CC6.10 after CC6.2, as the standard does, on the page and in what leaves it", () => {
+    useWorkspaceStore.setState({
+      controlMaps: [
+        {
+          id: "controlMap:current",
+          controls: [
+            control("a", "CC6.10", "in_progress"),
+            { ...control("b", "A.8.10", "in_progress"), framework: "iso27001" },
+            control("c", "CC6.2", "in_progress"),
+            { ...control("d", "A.8.9", "in_progress"), framework: "iso27001" },
+            control("e", "CC6.1", "in_progress"),
+          ],
+        },
+      ] as never,
+    });
+    render(<ControlMapClient />);
+    const order = ["A.8.9", "A.8.10", "CC6.1", "CC6.2", "CC6.10"];
+    const bins = screen.getAllByRole("button", { name: /^Remove (A|CC)/ });
+    expect(bins.map((b) => b.getAttribute("aria-label")!.slice(7))).toEqual(order);
+    expect(out.rows.map((r) => r[0])).toEqual(order);
+    expect(out.prompt.match(/^\| (A|CC)[\d.]+/gm)!.map((m) => m.slice(2))).toEqual(order);
   });
 });

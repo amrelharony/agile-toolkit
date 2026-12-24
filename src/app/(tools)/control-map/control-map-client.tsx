@@ -394,6 +394,18 @@ export function ControlMapClient() {
 
   /* ── Aggregations ───────────────────────────────────────────────────── */
 
+  // By framework, then by control ID as the standard numbers them: CC6.2
+  // before CC6.10. The list, the CSV and the prompts all read in this order.
+  const sorted = useMemo(
+    () =>
+      [...state.controls].sort(
+        (a, b) =>
+          a.framework.localeCompare(b.framework) ||
+          a.controlId.localeCompare(b.controlId, undefined, { numeric: true })
+      ),
+    [state.controls]
+  );
+
   const totalControls = state.controls.length;
 
   const verifiedCount = useMemo(
@@ -461,7 +473,7 @@ export function ControlMapClient() {
       toolName: "Compliance Control Map",
       prompts: generateControlMapPrompts(
         {
-          controls: state.controls.map((c) => ({
+          controls: sorted.map((c) => ({
             controlId: c.controlId,
             framework: FRAMEWORK_LABEL[c.framework],
             title: c.title,
@@ -481,7 +493,7 @@ export function ControlMapClient() {
         workspace
       ),
     }),
-    [state.controls, totalControls, pctVerified, byFramework, workspace]
+    [sorted, totalControls, pctVerified, byFramework, workspace]
   );
 
   return (
@@ -506,7 +518,7 @@ export function ControlMapClient() {
               "Evidence URLs",
               "Description",
             ],
-            rows: state.controls.map((c) => [
+            rows: sorted.map((c) => [
               c.controlId,
               FRAMEWORK_LABEL[c.framework],
               c.title,
@@ -683,25 +695,16 @@ export function ControlMapClient() {
       </SectionCard>
 
       <div className="space-y-2">
-        {state.controls
-          .slice()
-          .sort((a, b) => {
-            // Group by framework, then by control ID for natural order.
-            if (a.framework !== b.framework) {
-              return a.framework.localeCompare(b.framework);
-            }
-            return a.controlId.localeCompare(b.controlId);
-          })
-          .map((c) => (
-            <ControlRow
-              key={c.id}
-              c={c}
-              update={update}
-              logUpdate={logUpdate}
-              logEvidence={logEvidence}
-              remove={remove}
-            />
-          ))}
+        {sorted.map((c) => (
+          <ControlRow
+            key={c.id}
+            c={c}
+            update={update}
+            logUpdate={logUpdate}
+            logEvidence={logEvidence}
+            remove={remove}
+          />
+        ))}
         {state.controls.length === 0 && (
           <EmptyState icon={ShieldCheck}>
             No controls yet. Add a control above to begin mapping coverage.
