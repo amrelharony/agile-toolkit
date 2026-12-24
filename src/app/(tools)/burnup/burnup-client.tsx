@@ -179,7 +179,7 @@ function BurnupLog({
 
       {/* One compact row per day; the note is a single-line input to keep
           the rhythm of the tracker. */}
-      <div className="mb-2 hidden grid-cols-[96px_1fr_1fr_1.2fr_auto] gap-3 border-b border-border px-1 pb-2 sm:grid">
+      <div className="mb-2 hidden grid-cols-[96px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto] gap-3 border-b border-border px-1 pb-2 sm:grid">
         <span className="text-xs font-medium uppercase tracking-wider text-sub">Day</span>
         <span className="text-xs font-medium uppercase tracking-wider text-sub">
           Scope (total pts)
@@ -213,7 +213,7 @@ function BurnupLog({
           return (
             <div
               key={e.id}
-              className="grid grid-cols-[1fr_auto] gap-2 rounded-md border border-border p-2 sm:grid-cols-[96px_1fr_1fr_1.2fr_auto] sm:items-start sm:gap-3 sm:border-0 sm:p-0"
+              className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 rounded-md border border-border p-2 sm:grid-cols-[96px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto] sm:items-start sm:gap-3 sm:border-0 sm:p-0"
             >
               <div className="flex flex-col sm:pt-1.5">
                 <span className="font-data text-sm font-semibold text-accent">Day {e.day}</span>

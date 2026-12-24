@@ -199,7 +199,7 @@ export function RolesPanel({
                 <h3
                   id={roleHeadingId(role.id)}
                   tabIndex={-1}
-                  className="text-sm font-semibold text-text"
+                  className="min-w-0 flex-1 basis-40 text-sm font-semibold text-text"
                 >
                   {role.name}
                 </h3>

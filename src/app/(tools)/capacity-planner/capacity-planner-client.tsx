@@ -906,7 +906,7 @@ function PlanEditor({
           />
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <HoursBreakdownCard breakdown={breakdown} config={config} />
           <ForecastCard
             plan={counted}
@@ -1036,7 +1036,7 @@ function SprintLengthHint({
 }) {
   return (
     <span className="flex flex-col items-start gap-1">
-      <span>{sprintLengthText(length, sprintName)}</span>
+      <span className="max-w-full">{sprintLengthText(length, sprintName)}</span>
       {current !== length.workingDays && (
         <button
           type="button"
@@ -1153,10 +1153,10 @@ function ForecastCard({
       )}
       <Link
         href={sprintHref("/sprint-planning", sprint?.id)}
-        className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-accent hover:underline pointer-coarse:min-h-11"
+        className="mt-3 inline-flex max-w-full items-center gap-1 text-sm font-medium text-accent [overflow-wrap:anywhere] hover:underline pointer-coarse:min-h-11"
       >
         {sprint ? `Plan ${sprint.name} in Sprint Planning` : "Open Sprint Planning"}
-        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+        <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       </Link>
       <AdvancedAnalysis summary="Velocity checks" className="mt-4">
         {confidence ? (

@@ -160,7 +160,10 @@ function Flags({ c }: { c: SkillCoverage }) {
         </Badge>
       )}
       {c.spof && (
-        <Badge variant="outline" className="border-warning/50 bg-warning/10 text-warning">
+        <Badge
+          variant="outline"
+          className="max-w-full border-warning/50 bg-warning/10 text-warning [overflow-wrap:anywhere]"
+        >
           Single point of failure: {c.holders[0]}
         </Badge>
       )}
@@ -361,7 +364,7 @@ function SkillsTable({ doc, columns, coverage, preview, handlers }: GridProps) {
                 <th
                   scope="row"
                   className={cn(
-                    "sticky left-0 z-10 border-r bg-surface-deep p-2 text-left align-top font-normal",
+                    "sticky left-0 z-10 border-r bg-surface-deep p-2 text-left align-top font-normal [overflow-wrap:anywhere]",
                     flagBorder(c)
                   )}
                 >

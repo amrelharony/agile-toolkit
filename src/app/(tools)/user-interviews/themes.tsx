@@ -52,7 +52,7 @@ export function ThemePanel({
         {shown.map((t) => {
           const on = active === t.tag;
           return (
-            <li key={t.tag}>
+            <li key={t.tag} className="min-w-0">
               <button
                 type="button"
                 aria-pressed={on}
@@ -60,14 +60,14 @@ export function ThemePanel({
                 aria-label={`${label(t.tag)} · ${themeBadge(t, people)} (${plural(t.quotes, "quote")})`}
                 onClick={() => onToggle(t.tag)}
                 className={cn(
-                  "min-touch-coarse inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                  "min-touch-coarse inline-flex max-w-full items-center gap-1 rounded-full border px-2.5 py-1 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                   on
                     ? "border-accent bg-accent/20 text-text"
                     : "border-accent/30 bg-accent/5 text-accent hover:bg-accent/10"
                 )}
               >
-                <span className="font-medium">{label(t.tag)}</span>
-                <span>· {themeBadge(t, people)}</span>
+                <span className="min-w-0 font-medium">{label(t.tag)}</span>
+                <span className="shrink-0">· {themeBadge(t, people)}</span>
               </button>
             </li>
           );
@@ -114,7 +114,7 @@ export function TaggedQuotes({
       className="space-y-3 rounded-lg border border-accent/30 bg-card p-3 sm:p-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold text-text">
+        <h2 className="min-w-0 text-sm font-semibold text-text">
           Quotes tagged “{name}” ({found.length})
         </h2>
         <Button type="button" size="sm" variant="ghost" className="gap-1" onClick={onClear}>
@@ -132,7 +132,7 @@ export function TaggedQuotes({
                 “{text.trim()}”
               </blockquote>
               <div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-sub">
-                <span>
+                <span className="min-w-0">
                   {view.participant || "Unnamed"} · {(interview.date ?? "").slice(0, 10)}
                 </span>
                 <Button

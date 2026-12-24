@@ -474,7 +474,7 @@ export function BlockersSection({
                             </Button>
                           </span>
                         ) : open ? (
-                          <span className="text-xs text-sub">Raised as “{open.title}”</span>
+                          <span className="min-w-0 text-xs text-sub">Raised as “{open.title}”</span>
                         ) : (
                           // A long cluster name wraps inside the button: it never pushes a phone sideways.
                           <Button

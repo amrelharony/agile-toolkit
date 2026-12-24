@@ -598,9 +598,9 @@ export function ImpactMapClient() {
             {persona && (
               <Link
                 href={`/persona-library?persona=${encodeURIComponent(persona.id)}`}
-                className="ml-2 inline-flex max-w-full items-center gap-1 rounded-full border border-info/40 bg-info/10 px-2 py-0.5 align-middle text-xs font-normal text-info hover:underline"
+                className="ml-2 inline-flex max-w-[calc(100%-0.5rem)] items-center gap-1 rounded-full border border-info/40 bg-info/10 px-2 py-0.5 align-middle text-xs font-normal text-info [overflow-wrap:anywhere] hover:underline"
               >
-                <UserRound className="h-3 w-3" aria-hidden="true" />
+                <UserRound className="h-3 w-3 shrink-0" aria-hidden="true" />
                 {personaLabel(persona)}
               </Link>
             )}

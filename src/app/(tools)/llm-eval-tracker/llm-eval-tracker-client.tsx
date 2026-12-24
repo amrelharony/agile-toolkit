@@ -443,7 +443,7 @@ export function LLMEvalTrackerClient() {
                   <Plus className="w-4 h-4" />
                   Log score for {llm.providerName ?? "active provider"}
                 </Button>
-                <span className="text-xs text-sub">
+                <span className="min-w-0 text-xs text-sub">
                   Model: <span className="font-mono">{llm.model ?? "—"}</span>
                 </span>
               </div>

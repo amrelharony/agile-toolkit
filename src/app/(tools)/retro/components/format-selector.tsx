@@ -155,7 +155,7 @@ function FormatCard({
               type="button"
               onClick={() => onSelect(format)}
               aria-describedby={suggested ? `${suggestedId} ${descId}` : descId}
-              className="text-left after:absolute after:inset-0 after:rounded-xl after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-accent focus-visible:after:ring-offset-2 focus-visible:after:ring-offset-bg"
+              className="max-w-full text-left after:absolute after:inset-0 after:rounded-xl after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-accent focus-visible:after:ring-offset-2 focus-visible:after:ring-offset-bg"
             >
               {format.name}
             </button>
@@ -169,7 +169,7 @@ function FormatCard({
             {format.columns.map((col) => (
               <span
                 key={col.key}
-                className="text-xs px-2 py-0.5 rounded-full border font-medium"
+                className="min-w-0 text-xs px-2 py-0.5 rounded-full border font-medium"
                 style={{
                   color: themed(col.color),
                   borderColor: tint(col.color, 33),

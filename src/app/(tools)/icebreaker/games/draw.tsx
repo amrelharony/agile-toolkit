@@ -377,7 +377,13 @@ function DrawPlay({ api, lists }: { api: GameApi; lists: IcebreakerGamesState })
           <div className="flex flex-wrap gap-2">
             {players.map((p, i) =>
               i === artistIndex ? null : (
-                <Button key={lineKey(p)} type="button" size="sm" onClick={() => finishTurn(i)}>
+                <Button
+                  key={lineKey(p)}
+                  type="button"
+                  size="sm"
+                  className="h-auto max-w-full whitespace-normal py-1.5 text-left [overflow-wrap:anywhere] md-fine:h-auto"
+                  onClick={() => finishTurn(i)}
+                >
                   {p}
                 </Button>
               )

@@ -346,7 +346,10 @@ export function BallView({
                       </tr>
                       {r.change && (
                         <tr className="md:hidden">
-                          <td colSpan={5} className="break-words px-2 pb-2 text-xs text-sub">
+                          <td
+                            colSpan={5}
+                            className="px-2 pb-2 text-xs text-sub [overflow-wrap:anywhere]"
+                          >
                             Round note: <span className="text-text">{r.change}</span>
                           </td>
                         </tr>

@@ -92,7 +92,7 @@ export function LastRetroActions({
         <h2 id={headingId} className="text-sm font-semibold text-text">
           Actions from the last retro
         </h2>
-        <span className="text-xs text-sub">
+        <span className="min-w-0 text-xs text-sub">
           {previous.format?.name}
           {day ? ` · ${day}` : ""}
         </span>
@@ -108,8 +108,12 @@ export function LastRetroActions({
               key={action.id}
               className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-cardH px-2.5 py-1.5"
             >
-              <span className="min-w-0 flex-1 break-words text-sm text-text">{action.text}</span>
-              {action.assignee && <span className="text-xs text-sub">{action.assignee}</span>}
+              <span className="min-w-0 flex-1 basis-40 break-words text-sm text-text">
+                {action.text}
+              </span>
+              {action.assignee && (
+                <span className="min-w-0 text-xs text-sub">{action.assignee}</span>
+              )}
               {done && (
                 <span className="inline-flex items-center gap-1 text-xs text-success">
                   <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />

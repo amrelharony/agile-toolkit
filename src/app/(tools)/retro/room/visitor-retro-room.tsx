@@ -396,7 +396,7 @@ function ParticipantRoom({ code, identity, onLeave }: VisitorRetroRoomProps) {
   return (
     <main className="mx-auto min-h-screen-dvh w-full max-w-6xl space-y-5 px-4 py-6">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="space-y-1">
+        <div className="min-w-0 space-y-1">
           <h1 className="text-xl font-bold text-text">
             Live retro{board ? ` — ${board.format.name}` : ""}
           </h1>
@@ -525,8 +525,10 @@ function ParticipantRoom({ code, identity, onLeave }: VisitorRetroRoomProps) {
                 <ul aria-label="Your cards from before" className="space-y-1.5">
                   {room.unsharedCards.map((c) => (
                     <li key={c.id} className="flex flex-wrap items-center gap-2 text-sm">
-                      <span className="min-w-0 flex-1 break-words text-text">{c.text}</span>
-                      <span className="text-xs text-sub">{columnLabel(c.columnKey)}</span>
+                      <span className="min-w-0 flex-1 basis-40 break-words text-text">
+                        {c.text}
+                      </span>
+                      <span className="min-w-0 text-xs text-sub">{columnLabel(c.columnKey)}</span>
                       <Button
                         ref={(el) => {
                           if (el) addAgainButtons.current.set(c.id, el);

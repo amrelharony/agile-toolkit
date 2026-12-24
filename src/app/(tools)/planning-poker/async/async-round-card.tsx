@@ -660,7 +660,7 @@ function StoryResult({
           {votes.map((v, i) => (
             <li
               key={i}
-              className="rounded-md border border-border bg-surface-deep px-2 py-0.5 text-xs text-text"
+              className="min-w-0 rounded-md border border-border bg-surface-deep px-2 py-0.5 text-xs text-text"
             >
               {names && v.name ? <span className="text-sub">{v.name} </span> : null}
               <span className="font-data font-bold">{v.card}</span>

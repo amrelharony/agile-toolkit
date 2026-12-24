@@ -218,14 +218,14 @@ export function GuestKudosClient({ role, profile, roomKey }: Props) {
             <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
             Back
           </Link>
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-1.5">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex min-w-0 items-center gap-1.5">
               <span
                 className="w-2 h-2 rounded-full shrink-0"
                 style={{ backgroundColor: profile.color }}
                 aria-hidden="true"
               />
-              <span className="text-text">{profile.displayName}</span>
+              <span className="min-w-0 text-text">{profile.displayName}</span>
               <span
                 className={`text-xs uppercase font-bold ${
                   role === "editor"
@@ -239,11 +239,11 @@ export function GuestKudosClient({ role, profile, roomKey }: Props) {
               </span>
             </div>
             {room.isLocalOnly ? (
-              <span className="inline-flex items-center gap-1 text-warning">
+              <span className="inline-flex shrink-0 items-center gap-1 text-warning">
                 <WifiOff className="h-3 w-3" aria-hidden="true" /> Local-only
               </span>
             ) : room.isConnected ? (
-              <span className="inline-flex items-center gap-1 text-success">
+              <span className="inline-flex shrink-0 items-center gap-1 text-success">
                 <Wifi className="h-3 w-3" aria-hidden="true" /> Live
               </span>
             ) : (
@@ -269,7 +269,7 @@ export function GuestKudosClient({ role, profile, roomKey }: Props) {
 
         {isViewer ? (
           // Viewers can read but not send. Skip the form entirely.
-          <div className="grid gap-4">
+          <div className="grid grid-cols-1 gap-4">
             <div className="rounded bg-bg">
               <div className="rounded border border-border bg-surface/60 px-4 py-3 text-xs text-sub flex items-center gap-2">
                 <Users className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -284,7 +284,7 @@ export function GuestKudosClient({ role, profile, roomKey }: Props) {
             Loading squad…
           </div>
         ) : (
-          <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
             <KudosForm
               defaultFromName={profile.displayName}
               defaultFromProfileId={profile.id}

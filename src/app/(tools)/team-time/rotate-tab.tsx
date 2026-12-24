@@ -492,7 +492,7 @@ function RotationForm({
               >
                 <input
                   type="checkbox"
-                  className="h-4 w-4 accent-[var(--accent)]"
+                  className="h-4 w-4 shrink-0 accent-[var(--accent)]"
                   checked={attending(p.id)}
                   onChange={(e) => toggleAttendee(p.id, e.target.checked)}
                 />
@@ -604,9 +604,9 @@ function RotationCard({
         <div className="min-w-0">
           <h3
             id={headingId}
-            className="flex items-center gap-1.5 break-words font-medium text-text"
+            className="flex items-center gap-1.5 font-medium text-text [overflow-wrap:anywhere]"
           >
-            <Repeat className="h-4 w-4 text-sub" aria-hidden="true" />
+            <Repeat className="h-4 w-4 shrink-0 text-sub" aria-hidden="true" />
             {r.meeting}
           </h3>
           <p className="text-xs text-sub">

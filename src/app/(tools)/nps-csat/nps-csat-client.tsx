@@ -437,14 +437,14 @@ function NpsCsatTracker() {
             {activeTag && (
               <div className="flex flex-wrap items-center gap-2 rounded-md border border-accent/40 bg-accent/10 px-3 py-2 text-sm text-text">
                 <Tags className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-                <span className="min-w-0 flex-1">
+                <span className="min-w-0 flex-1 basis-48">
                   Showing only responses tagged “{activeTag}”: every number below reads them alone.
                 </span>
                 <Button
                   type="button"
                   size="sm"
                   variant="ghost"
-                  className="gap-1"
+                  className="ml-auto gap-1"
                   onClick={() => chooseTag(null)}
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -641,11 +641,12 @@ function NpsCsatTracker() {
                       type="button"
                       size="sm"
                       variant={activeTag === t.tag ? "default" : "outline"}
+                      className="h-auto max-w-full whitespace-normal py-1.5 text-left [overflow-wrap:anywhere] md-fine:h-auto"
                       aria-pressed={activeTag === t.tag}
                       onClick={() => chooseTag(activeTag === t.tag ? null : t.tag)}
                     >
                       {t.tag}
-                      <span className="ml-1 font-mono text-xs opacity-80">{t.n}</span>
+                      <span className="ml-1 shrink-0 font-mono text-xs opacity-80">{t.n}</span>
                     </Button>
                   ))}
                 </div>
@@ -677,7 +678,7 @@ function NpsCsatTracker() {
 
             <section aria-labelledby={`${chartTitleId}-list`} className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 id={`${chartTitleId}-list`} className="text-sm font-semibold text-text">
+                <h2 id={`${chartTitleId}-list`} className="min-w-0 text-sm font-semibold text-text">
                   {activeTag ? `Responses tagged “${activeTag}”` : "Responses"}{" "}
                   <span className="font-normal text-sub">({shown.length})</span>
                 </h2>

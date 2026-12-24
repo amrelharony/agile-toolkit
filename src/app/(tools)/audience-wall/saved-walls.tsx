@@ -670,9 +670,9 @@ function ToBacklog({
               <li key={x.key}>
                 <Link
                   href={getHandoffRoute("backlog-story").targetHref(link.targetId)}
-                  className="min-touch-coarse inline-flex items-center gap-1 py-1 text-xs text-success underline-offset-2 hover:underline"
+                  className="min-touch-coarse inline-flex max-w-full items-center gap-1 py-1 text-xs text-success underline-offset-2 [overflow-wrap:anywhere] hover:underline"
                 >
-                  <BookCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                  <BookCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   On the backlog: “{short(x.title, 60)}”
                 </Link>
               </li>

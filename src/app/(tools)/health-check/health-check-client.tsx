@@ -687,7 +687,7 @@ export function HealthCheckClient() {
               {archived.map((d) => (
                 <li
                   key={d.key}
-                  className="flex items-center gap-2 text-sub"
+                  className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sub"
                   data-focus-key={`restore:${d.key}`}
                 >
                   <span className="min-w-0">{d.name} (archived)</span>
@@ -695,7 +695,7 @@ export function HealthCheckClient() {
                     type="button"
                     size="sm"
                     variant="ghost"
-                    className="h-7 gap-1 px-2 text-xs"
+                    className="h-auto max-w-full gap-1 whitespace-normal px-2 py-1 text-left text-xs [overflow-wrap:anywhere] md-fine:h-auto"
                     disabled={preview}
                     onClick={() => restoreDimension(d.key, d.name)}
                   >

@@ -199,7 +199,7 @@ export function BettingTable({
           </p>
         </div>
       )}
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
         {BET_COLUMNS.map((col) => {
           const list = table[col];
           const headingId = `pc-bets-${col}`;

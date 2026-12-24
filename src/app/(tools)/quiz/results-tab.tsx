@@ -132,7 +132,7 @@ export function ResultsTab({
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="gap-1.5"
+                  className="h-auto max-w-full gap-1.5 whitespace-normal py-1.5 text-left [overflow-wrap:anywhere] md-fine:h-auto"
                   onClick={() => onPractise(t.practice, t.topic)}
                 >
                   <Target aria-hidden="true" />

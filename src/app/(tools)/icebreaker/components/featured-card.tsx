@@ -168,7 +168,10 @@ export const FeaturedCard = forwardRef<
             ) : (
               <>
                 {otherTimer && (
-                  <p className="flex flex-wrap items-center gap-2 text-sm text-sub" role="status">
+                  <p
+                    className="flex flex-wrap items-center gap-2 text-sm text-sub [overflow-wrap:anywhere]"
+                    role="status"
+                  >
                     The {otherTimer.label} timer is running, so this one can&apos;t start yet; you
                     can still mark it as used.
                     <Link

@@ -423,12 +423,12 @@ export function CommentDrawer({ thread, onClose }: Props) {
       )}
       {thread.comments.map((c) => (
         <div key={c.id} className="text-sm">
-          <div className="flex items-baseline justify-between mb-0.5">
+          <div className="flex items-baseline justify-between gap-2 mb-0.5">
             <span className="min-w-0 font-semibold text-text text-xs">{c.author}</span>
             <time
               dateTime={c.at}
               title={new Date(c.at).toLocaleString()}
-              className="text-xs text-sub font-mono"
+              className="shrink-0 text-xs text-sub font-mono"
             >
               {commentTime(c.at)}
             </time>
@@ -482,11 +482,11 @@ function MentionAutocomplete({
               active ? "bg-surface-deep ring-1 ring-accent/40" : ""
             }`}
           >
-            <span className="w-5 h-5 rounded-full bg-accent/20 text-accent flex items-center justify-center text-xs font-bold">
+            <span className="w-5 h-5 shrink-0 rounded-full bg-accent/20 text-accent flex items-center justify-center text-xs font-bold">
               {firstChars(m.name || "?").toUpperCase()}
             </span>
             <span className="flex-1 truncate">{m.name}</span>
-            <span className="text-xs text-sub font-mono">
+            <span className="min-w-0 max-w-[45%] truncate text-xs text-sub font-mono">
               @{m.name.split(/\s+/)[0]?.toLowerCase()}
             </span>
           </button>

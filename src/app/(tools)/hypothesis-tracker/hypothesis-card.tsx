@@ -348,7 +348,9 @@ export function HypothesisCard({
           <ResultInput hypothesis={h} check={check} onSave={(v) => onSave(h, v, "result")} />
           {suggestion && (
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              <p className={suggestion.met ? "text-success" : "text-danger"}>{suggestionText(h)}</p>
+              <p className={cn("min-w-0", suggestion.met ? "text-success" : "text-danger")}>
+                {suggestionText(h)}
+              </p>
               {h.status !== suggestion.verdict && (
                 <Button
                   type="button"

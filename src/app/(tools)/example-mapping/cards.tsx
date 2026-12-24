@@ -214,14 +214,14 @@ function EditableText({
       />
     );
   }
-  if (readOnly) return <p className={cn("text-sm text-text", className)}>{text}</p>;
+  if (readOnly) return <p className={cn("min-w-0 text-sm text-text", className)}>{text}</p>;
   return (
     <button
       ref={edit.triggerRef}
       type="button"
       onClick={edit.start}
       className={cn(
-        "min-touch-coarse block w-full rounded text-left text-sm text-text hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+        "min-touch-coarse block w-full min-w-0 rounded text-left text-sm text-text hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
         className
       )}
       aria-label={`${text}. Edit this ${label.toLowerCase()}`}

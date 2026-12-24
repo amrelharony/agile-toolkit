@@ -447,7 +447,7 @@ export function HitlQualityClient() {
                 .map((x) => (
                   <li
                     key={x.id}
-                    className="flex items-center gap-2 border border-border bg-surface-deep rounded p-2 text-sm"
+                    className="flex flex-wrap items-center gap-x-2 gap-y-1 border border-border bg-surface-deep rounded p-2 text-sm"
                   >
                     <span className="font-mono text-xs text-sub">{savedDay(x.loggedAt)}</span>
                     <span
@@ -460,20 +460,22 @@ export function HitlQualityClient() {
                     >
                       {x.rating}
                     </span>
-                    {x.feature && <span className="text-text">{x.feature}</span>}
-                    {x.reviewer && <span className="text-xs text-sub">— {x.reviewer}</span>}
-                    <span
-                      className={`text-xs ml-auto ${x.agreedWithModel ? "text-success" : "text-danger"}`}
-                    >
-                      {x.agreedWithModel ? "agreed" : "disagreed"}
+                    {x.feature && <span className="min-w-0 text-text">{x.feature}</span>}
+                    {x.reviewer && <span className="min-w-0 text-xs text-sub">— {x.reviewer}</span>}
+                    <span className="ml-auto flex shrink-0 items-center gap-2">
+                      <span
+                        className={`text-xs ${x.agreedWithModel ? "text-success" : "text-danger"}`}
+                      >
+                        {x.agreedWithModel ? "agreed" : "disagreed"}
+                      </span>
+                      <button
+                        onClick={() => remove(x)}
+                        aria-label="Remove review"
+                        className="min-touch-coarse -m-1 p-1 text-sub hover:text-danger"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </span>
-                    <button
-                      onClick={() => remove(x)}
-                      aria-label="Remove review"
-                      className="min-touch-coarse -m-1 p-1 text-sub hover:text-danger"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
                   </li>
                 ))}
             </ul>

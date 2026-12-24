@@ -233,7 +233,7 @@ function ParticipantWallRoom({
   return (
     <main className="mx-auto min-h-screen-dvh w-full max-w-3xl space-y-5 px-4 py-6">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="space-y-1">
+        <div className="min-w-0 space-y-1">
           <h1 className="break-words text-xl font-bold text-text">
             {round?.prompt ?? `Live ${toolName}`}
           </h1>

@@ -511,11 +511,11 @@ export function RlhfLogClient() {
                     key={x.id}
                     className="border border-border bg-surface-deep rounded p-3 text-sm"
                   >
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-xs text-sub font-mono">
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="min-w-0 text-xs text-sub font-mono">
                         {savedDay(x.loggedAt)} · {x.reviewer ?? "—"}
                       </span>
-                      <span className="flex items-center gap-2">
+                      <span className="flex shrink-0 items-center gap-2">
                         <span
                           className="text-xs uppercase font-bold px-1.5 py-0.5 rounded"
                           style={{

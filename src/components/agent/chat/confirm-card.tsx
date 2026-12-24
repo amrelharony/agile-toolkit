@@ -62,7 +62,7 @@ import { focusFromCode, onTouchScreen, useChat } from "./chat-context";
 import { nearestTop, scrollElTo } from "./use-stick-to-bottom";
 
 /** Long labels wrap inside the panel instead of running out of it; the height follows the words. */
-const WRAP = "h-auto md-fine:h-auto whitespace-normal py-1.5";
+const WRAP = "h-auto md-fine:h-auto max-w-full whitespace-normal py-1.5 [overflow-wrap:anywhere]";
 
 /** Focus is where a coming card may take it: on nothing, on Send/Stop, or inside the log. */
 function mayTakeFocus(card: HTMLElement): boolean {

@@ -688,7 +688,7 @@ function EdgeRow({
           <DependencyStatusChip status={status} overdue={late} />
         </p>
         <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-sub">
-          {edge.owner && <span>Owner: {edge.owner}</span>}
+          {edge.owner && <span className="min-w-0">Owner: {edge.owner}</span>}
           {edge.due && (
             <span className={late ? "text-danger" : undefined}>Due {dayLabel(edge.due, true)}</span>
           )}

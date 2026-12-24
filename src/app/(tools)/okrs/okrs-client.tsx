@@ -520,10 +520,13 @@ function OkrTracker() {
                     variant={filter === c.key ? "default" : "outline"}
                     aria-pressed={filter === c.key}
                     onClick={() => setChosen(c.key)}
+                    className="h-auto max-w-full whitespace-normal py-1.5 text-left [overflow-wrap:anywhere] md-fine:h-auto"
                   >
                     {c.key}
-                    {c.current && <span className="ml-1 text-xs opacity-80">(this quarter)</span>}
-                    <span className="ml-1 font-mono text-xs opacity-80">{c.count}</span>
+                    {c.current && (
+                      <span className="ml-1 shrink-0 text-xs opacity-80">(this quarter)</span>
+                    )}
+                    <span className="ml-1 shrink-0 font-mono text-xs opacity-80">{c.count}</span>
                   </Button>
                 ))}
                 <Button

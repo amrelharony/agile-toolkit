@@ -749,7 +749,7 @@ export function WardleyMapClient() {
         <Card className="bg-surface border-border mb-6">
           <CardContent className="p-4 space-y-2">
             <div className="text-sm font-semibold text-text">Add link</div>
-            <div className="grid grid-cols-1 md:grid-cols-[1fr_1fr_auto] gap-2">
+            <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2">
               <Select
                 value={linkDraft.fromId || undefined}
                 onValueChange={(v) => setLinkDraft((p) => ({ ...p, fromId: v }))}

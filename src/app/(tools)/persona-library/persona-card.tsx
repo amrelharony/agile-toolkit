@@ -158,7 +158,7 @@ export function PersonaCard({
         {usedOn.length === 0 ? (
           <span>Not on an Impact Map yet</span>
         ) : (
-          <span>
+          <span className="min-w-0">
             Used on {usedOn.length === 1 ? "1 Impact Map" : `${usedOn.length} Impact Maps`}:{" "}
             {usedOn.map((m, i) => (
               <span key={m.id}>

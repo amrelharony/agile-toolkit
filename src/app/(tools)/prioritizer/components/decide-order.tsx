@@ -347,7 +347,7 @@ export function DecideOrder({
             <ul className="mt-2 space-y-1.5 text-sm">
               {analysis.unscored.map((id) => (
                 <li key={id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="text-text">{nameOf(id)}</span>
+                  <span className="min-w-0 text-text">{nameOf(id)}</span>
                   <span className="text-xs text-sub">Score with</span>
                   {SCORE_WITH.map((f) => (
                     <Link

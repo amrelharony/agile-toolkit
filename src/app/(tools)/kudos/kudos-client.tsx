@@ -431,9 +431,9 @@ export function KudosClient() {
 
   // Slot rendered above the compose form. Owner-only.
   const fairnessHintSlot = fairnessHintTarget ? (
-    <div className="flex items-start gap-3 rounded-lg border border-accent/40 bg-accent/5 px-4 py-3">
+    <div className="flex flex-wrap items-start gap-3 rounded-lg border border-accent/40 bg-accent/5 px-4 py-3">
       <Sparkles className="h-4 w-4 text-accent shrink-0 mt-0.5" aria-hidden="true" />
-      <div className="flex-1 min-w-0">
+      <div className="min-w-0 flex-1 basis-36">
         <p className="text-sm text-text">
           <span className="font-semibold">{fairnessHintTarget.opt.displayName}</span>{" "}
           <span className="text-sub">
@@ -446,7 +446,7 @@ export function KudosClient() {
         type="button"
         size="sm"
         onClick={() => handleFairnessPick(fairnessHintTarget.opt)}
-        className="bg-accent text-bg hover:bg-accent/80 font-semibold"
+        className="ml-auto h-auto max-w-full whitespace-normal bg-accent py-1.5 text-left font-semibold text-bg [overflow-wrap:anywhere] hover:bg-accent/80 md-fine:h-auto"
       >
         Send to {fairnessHintTarget.opt.displayName.split(/\s+/)[0]}
       </Button>

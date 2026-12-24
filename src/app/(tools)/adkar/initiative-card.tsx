@@ -442,7 +442,7 @@ export function InitiativeCard({
                   className="mt-0.5 h-4 w-4 shrink-0 text-warning"
                   aria-hidden="true"
                 />
-                <span>
+                <span className="min-w-0">
                   At {ELEMENT_LABEL[i.currentStage]}, but {p.group.name}&apos;s barrier is{" "}
                   {ELEMENT_LABEL[p.barrier]}: step back, or work on {ELEMENT_LABEL[p.barrier]} with
                   them.

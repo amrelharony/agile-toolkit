@@ -55,7 +55,7 @@ export function TaskRow({
                 task.delegateTo ? "border-border text-text" : "border-warning/40 text-warning"
               )}
             >
-              <UserRound className="h-3 w-3" aria-hidden="true" />
+              <UserRound className="h-3 w-3 shrink-0" aria-hidden="true" />
               <span className="sr-only">Who takes it: </span>
               {task.delegateTo ?? "Nobody yet"}
             </span>

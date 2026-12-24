@@ -90,7 +90,7 @@ export function ProgressLine({ metric }: { metric: ProductMetric }) {
           <span className="block h-full bg-accent" style={{ width: `${Math.round(p * 100)}%` }} />
         </span>
       )}
-      <span>
+      <span className="min-w-0">
         {p === null
           ? "Progress: not measured"
           : `${progressText(p)} of the way to the target${from ? `, ${from}` : ""}`}
@@ -126,7 +126,7 @@ export function MetricNumbers({
             {origin && `, ${origin}`}
           </span>
         )}
-        {change && <span className={cn("text-xs", changeClass(metric))}>{change}</span>}
+        {change && <span className={cn("min-w-0 text-xs", changeClass(metric))}>{change}</span>}
       </p>
       <p className="text-xs text-sub">
         Target {metric.target !== undefined ? formatMetric(metric.target, metric.unit) : "not set"}

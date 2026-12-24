@@ -189,7 +189,7 @@ function MemberForm({
       aria-label={initial ? `Edit ${initial.name || "member"}` : "Add a team member"}
       className="flex flex-col gap-3 rounded-lg border border-border bg-surface-deep p-3 sm:p-4"
     >
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="Name" required hint={nameHint} error={submitted ? errors.name : undefined}>
           {(props) => (
             <Input

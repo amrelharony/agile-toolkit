@@ -216,7 +216,7 @@ export function SampleRow({
         <>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <h3 className="font-data text-sm font-semibold text-text">{label}</h3>
+              <h3 className="min-w-0 font-data text-sm font-semibold text-text">{label}</h3>
               <Badge variant="outline" className="text-xs font-normal text-sub">
                 {ORIGIN_BADGE[origin]}
               </Badge>

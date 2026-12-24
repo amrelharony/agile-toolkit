@@ -38,7 +38,7 @@ export function RetroFactsPanel({
     >
       <summary className="flex min-h-11 cursor-pointer select-none list-none flex-wrap items-center gap-x-2 gap-y-0.5 px-4 py-2 text-sm [&::-webkit-details-marker]:hidden">
         <ClipboardList className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-        <span id={headingId} className="font-semibold text-text">
+        <span id={headingId} className="min-w-0 font-semibold text-text">
           Facts from {sprintName}
         </span>
         <span className="text-xs text-sub">

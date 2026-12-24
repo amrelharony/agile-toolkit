@@ -97,9 +97,9 @@ function TrendNote({
   const word = trend === "up" ? "Up" : trend === "down" ? "Down" : "Same";
   return (
     <span className={cn("inline-flex items-center gap-1 text-xs", tone)}>
-      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       {word}
-      <span className="text-sub"> since {prevLabel}</span>
+      <span className="min-w-0 text-sub"> since {prevLabel}</span>
     </span>
   );
 }

@@ -181,9 +181,9 @@ export function ObjectiveCard({
               {achieved && <InkMoment mark="star" className="mt-0.5" />}
             </div>
             <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-sub">
-              <span className="font-data">{quarterKey(okr.quarter)}</span>
-              <span className="inline-flex items-center gap-1">
-                <User className="h-3 w-3" aria-hidden="true" />
+              <span className="min-w-0 font-data">{quarterKey(okr.quarter)}</span>
+              <span className="inline-flex max-w-full items-center gap-1 [overflow-wrap:anywhere]">
+                <User className="h-3 w-3 shrink-0" aria-hidden="true" />
                 {okr.owner?.trim() || "No owner"}
               </span>
             </p>
@@ -362,12 +362,12 @@ export function ObjectiveCard({
         ) : (
           <ul className="flex flex-wrap gap-2">
             {links.map((g) => (
-              <li key={g.goalId}>
+              <li key={g.goalId} className="min-w-0">
                 <Link
                   href={g.sprintId ? sprintHref("/sprint-goal", g.sprintId) : "/sprint-goal"}
                   className="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-md border border-border bg-bg px-2 py-1 text-xs text-text hover:border-accent/40 hover:text-accent"
                 >
-                  <span className="font-medium">{g.sprintName}</span>
+                  <span className="min-w-0 font-medium">{g.sprintName}</span>
                   {g.goal && <span className="min-w-0 truncate text-sub">{g.goal}</span>}
                   {g.met && (
                     <Badge variant="outline" className={OUTCOME_TONE[g.met]}>

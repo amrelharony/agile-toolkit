@@ -471,14 +471,14 @@ export default function AiRunPanel({
         compact ? "p-2 border-border bg-surface" : "mt-3 p-3 border-accent/30 bg-accent/5"
       )}
     >
-      <div className="flex items-center justify-between gap-2 text-xs">
-        <div className="flex items-center gap-2 text-accent font-mono uppercase tracking-wider">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs">
+        <div className="flex min-w-0 items-center gap-2 text-accent font-mono uppercase tracking-wider">
           <span>{providerName ?? "AI"}</span>
           {modelInfo && (
             <span className="text-sub normal-case font-normal">· {modelInfo.label}</span>
           )}
           {!modelInfo && modelId && (
-            <span className="text-sub normal-case font-normal">· {modelId}</span>
+            <span className="min-w-0 text-sub normal-case font-normal">· {modelId}</span>
           )}
         </div>
         <div className="text-sub font-mono">
@@ -565,7 +565,7 @@ export default function AiRunPanel({
           {error ? (
             <div className="flex items-start gap-2">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{error}</span>
+              <span className="min-w-0">{error}</span>
             </div>
           ) : (
             text

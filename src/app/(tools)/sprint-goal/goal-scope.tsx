@@ -12,7 +12,8 @@ import { withoutExample } from "./example";
 const BANNER = "rounded-lg border p-3 text-sm text-text flex flex-col gap-2";
 
 /** A button that names a sprint wraps: a long name would push the page wider than a phone. */
-const NAMES_SPRINT = "max-w-full whitespace-normal py-1.5 [overflow-wrap:anywhere]";
+const NAMES_SPRINT =
+  "h-auto max-w-full whitespace-normal py-1.5 [overflow-wrap:anywhere] md-fine:h-auto";
 
 /**
  * Which goal is on screen: a sprint's (picked with the shared sprint
@@ -161,7 +162,7 @@ export function GoalConflictBanner({
   return (
     <div className={`${BANNER} mb-4 border-warning/40 bg-warning/5`} role="status">
       <p className="font-medium">{heading}</p>
-      <dl className="grid gap-1 sm:grid-cols-[auto_1fr] sm:gap-x-3">
+      <dl className="grid grid-cols-1 gap-1 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-x-3">
         {onSprint && (
           <>
             <dt className="text-sub">On the sprint</dt>

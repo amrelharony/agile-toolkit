@@ -460,11 +460,11 @@ export function UrgencyLadderForm({
             <label className="flex items-start gap-2 text-sm text-text pointer-coarse:min-h-11">
               <input
                 type="checkbox"
-                className="mt-0.5 h-4 w-4 accent-[var(--accent)]"
+                className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]"
                 checked={draft.afterHours}
                 onChange={(e) => update({ afterHours: e.target.checked })}
               />
-              <span>
+              <span className="min-w-0">
                 Add: outside someone&apos;s working hours, only{" "}
                 {draft.levels[0]?.label.trim() || "the first level"} can&apos;t wait
               </span>
@@ -567,7 +567,7 @@ export function CoreHoursForm({
                   Use Team Time&apos;s shared hours
                 </Button>
                 {note && (
-                  <span role="status" className="text-xs text-sub">
+                  <span role="status" className="min-w-0 text-xs text-sub">
                     {note}
                   </span>
                 )}
@@ -664,7 +664,7 @@ export function CoreHoursForm({
                     className="space-y-1 rounded-md border border-border p-2"
                   >
                     <div className="flex items-center gap-2">
-                      <span className="flex-1 break-words text-sm font-medium text-text">
+                      <span className="min-w-0 flex-1 break-words text-sm font-medium text-text">
                         {a.site}
                       </span>
                       <IconButton

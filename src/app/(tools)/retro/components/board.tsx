@@ -1121,7 +1121,7 @@ export function Board({
                 {topLevelCards} card{topLevelCards !== 1 ? "s" : ""}
               </span>
               {state.phase === "vote" && (
-                <span className="text-accent font-semibold">
+                <span className="min-w-0 text-accent font-semibold">
                   {activeVoter
                     ? `${Math.max(0, budget - votesUsed)} votes remaining for ${activeVoter}`
                     : `${Math.max(0, budget - state.userVotes)} votes remaining`}
@@ -1376,7 +1376,7 @@ export function Board({
           <Button onClick={requestClearBoard} variant="ghost" className="text-sub hover:text-sub">
             <Eraser className="w-4 h-4 mr-2" /> Clear Board
           </Button>
-          <span className="ml-auto text-xs text-sub">
+          <span className="ml-auto min-w-0 text-xs text-sub">
             {state.format.name}
             {/* Where it is saved is the header chip's to say: this browser for a
                 visitor, the owner's account for the owner. */}

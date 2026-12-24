@@ -862,7 +862,7 @@ export function PlanningBoard({
 
       {/* 1. Capacity */}
       <SectionCard title="1. Capacity and commitment" icon={Users}>
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div className="rounded-lg border border-border bg-surface/40 p-3">
             <p className="text-xs font-medium uppercase tracking-wide text-sub">Team capacity</p>
             <p
@@ -963,7 +963,10 @@ export function PlanningBoard({
       <SectionCard title="3. Stories" icon={ListChecks}>
         <div className="space-y-5">
           {closedNote && (
-            <p className="flex items-start gap-2 text-sm text-text" data-field="closed">
+            <p
+              className="flex items-start gap-2 text-sm text-text [overflow-wrap:anywhere]"
+              data-field="closed"
+            >
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
               {closedNote}
             </p>
@@ -1218,7 +1221,7 @@ export function PlanningBoard({
                   className="mt-0.5 h-4 w-4 shrink-0 text-warning"
                   aria-hidden="true"
                 />
-                <span>
+                <span className="min-w-0">
                   {w.text}
                   {w.id === "not-ready" && (
                     <>
@@ -1239,7 +1242,7 @@ export function PlanningBoard({
               In your own sprint, this is where you start it and open the Sprint Cockpit.
             </p>
           ) : closed ? (
-            <p className="text-sm text-sub" data-field="closed-commit">
+            <p className="min-w-0 text-sm text-sub" data-field="closed-commit">
               {`${sprint.name} is closed, so it can't be started again: its commitment stays at ${pointsCount(sprint.pointsPlanned)}.`}
             </p>
           ) : (
@@ -1289,9 +1292,11 @@ function LeftoverSection({
     >
       <h3 className="flex items-center gap-1.5 text-sm font-semibold text-text">
         <History className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
-        {leftoverTitle(group)}
-        <span className="font-normal text-sub">
-          · {storiesCount(group.stories.length)}, {pointsCount(group.points)}
+        <span className="min-w-0">
+          {leftoverTitle(group)}{" "}
+          <span className="font-normal text-sub">
+            · {storiesCount(group.stories.length)}, {pointsCount(group.points)}
+          </span>
         </span>
       </h3>
       <p className="mt-1 text-xs text-sub">

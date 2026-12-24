@@ -838,9 +838,11 @@ export function SessionScreen({
 
                   {currentStory.finalEstimate && (
                     <div className="flex items-center gap-2 text-sm text-accent-green">
-                      <Check className="h-4 w-4" />
+                      <Check className="h-4 w-4 shrink-0" />
                       Final estimate:{" "}
-                      <span className="font-data font-bold">{currentStory.finalEstimate}</span>
+                      <span className="min-w-0 font-data font-bold">
+                        {currentStory.finalEstimate}
+                      </span>
                     </div>
                   )}
 
@@ -976,9 +978,9 @@ export function SessionScreen({
                         </div>
                       )}
                       {stats.mode !== null && (
-                        <div className="flex flex-col items-center gap-1">
+                        <div className="flex min-w-0 flex-col items-center gap-1">
                           <span className="text-xs text-sub">Mode</span>
-                          <span className="font-data text-xl font-bold text-text">
+                          <span className="max-w-full font-data text-xl font-bold text-text">
                             {stats.mode}
                           </span>
                         </div>
@@ -1228,7 +1230,9 @@ export function SessionScreen({
                 </span>
                 {p.vote !== null ? (
                   session.revealed ? (
-                    <span className="font-data text-sm font-bold text-accent">{p.vote}</span>
+                    <span className="max-w-[50%] text-right font-data text-sm font-bold text-accent">
+                      {p.vote}
+                    </span>
                   ) : (
                     <Check className="h-4 w-4 text-accent-green shrink-0" />
                   )

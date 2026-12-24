@@ -491,7 +491,7 @@ export function RetroActionsTracker({ onPreviewChange }: NextStepPreviewProps = 
         <>
           <p className="text-sm font-medium text-text">{verdict}</p>
           <div className="flex flex-wrap items-end justify-between gap-3">
-            <div className="flex flex-wrap items-end gap-4">
+            <div className="flex min-w-0 flex-wrap items-end gap-4">
               <div>
                 <p id={filterId} className="mb-1 text-xs font-medium text-sub">
                   Show
@@ -520,7 +520,7 @@ export function RetroActionsTracker({ onPreviewChange }: NextStepPreviewProps = 
                   ))}
                 </div>
               </div>
-              <div>
+              <div className="min-w-0">
                 <label htmlFor={ownerId} className="mb-1 block text-xs font-medium text-sub">
                   Filter by owner
                 </label>

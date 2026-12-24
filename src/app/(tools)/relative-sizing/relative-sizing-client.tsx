@@ -749,7 +749,7 @@ export function RelativeSizingClient() {
           {creating && newForm(creating)}
           {waiting && board && (
             <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-text">
-              <p role="status" className="min-w-0 flex-1 break-words">
+              <p role="status" className="min-w-0 flex-1 basis-48 break-words">
                 {liveBoardId
                   ? `“${short(waiting.title)}” was opened while the room on “${short(board.title)}” is live, so this board stays on screen.`
                   : `“${short(waiting.title)}” was opened while the room on “${short(board.title)}” was live.`}
@@ -758,6 +758,7 @@ export function RelativeSizingClient() {
                 type="button"
                 size="sm"
                 variant="outline"
+                className="h-auto max-w-full whitespace-normal py-1.5 text-left [overflow-wrap:anywhere] md-fine:h-auto"
                 onClick={() => guard(true, "switch", () => setHeldId(null))}
               >
                 Show “{short(waiting.title, 30)}”

@@ -441,7 +441,7 @@ export function ReteamingView({
                       <li key={t.id}>
                         <Link
                           href={`/team-topologies?team=${encodeURIComponent(t.id)}`}
-                          className="inline-flex min-h-11 items-center text-accent underline-offset-2 hover:underline pointer-fine:min-h-0"
+                          className="inline-flex min-h-11 max-w-full items-center text-accent underline-offset-2 [overflow-wrap:anywhere] hover:underline pointer-fine:min-h-0"
                         >
                           Check {t.name}&apos;s load
                         </Link>

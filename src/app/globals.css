@@ -162,6 +162,19 @@
   legend {
     max-width: 100%;
   }
+  /* A grid that names its columns only for wider screens
+     ("grid gap-3 sm:grid-cols-2") has one column on a phone, as wide as the
+     longest word in it: one column of the room there is. Any grid-cols-*
+     class still wins. */
+  :where(.grid:not([class*="grid-flow-col"], [class*="auto-cols-"])) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* A cut-off line clips what is written for a screen reader at its end only
+     when it is what that is placed against. Otherwise the hidden words stand
+     where the whole name would end, and the page scrolls that far. */
+  :where(.truncate) {
+    position: relative;
+  }
 
   /* Colour is inherited as a value, so the stage has to restate its own. */
   .board-stage {

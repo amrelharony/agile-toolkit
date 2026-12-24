@@ -168,7 +168,7 @@ export function PresenceChips(props: {
                 >
                   <DropdownMenuItem
                     onSelect={() => setFollowUserId(isFollowing ? null : m.id)}
-                    className="cursor-pointer text-text"
+                    className="cursor-pointer text-text [overflow-wrap:anywhere]"
                   >
                     {isFollowing ? (
                       <EyeOff className="text-sub" aria-hidden="true" />

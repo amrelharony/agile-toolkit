@@ -440,7 +440,7 @@ export function ModelComparisonClient() {
                   return (
                     <label
                       key={p.id}
-                      className={`inline-flex items-center gap-2 text-xs px-2.5 py-1.5 rounded border cursor-pointer transition-colors ${
+                      className={`inline-flex max-w-full items-center gap-2 text-xs px-2.5 py-1.5 rounded border cursor-pointer transition-colors ${
                         checked
                           ? "border-accent/40 bg-accent/5 text-text"
                           : "border-border bg-surface text-sub hover:text-text"
@@ -450,12 +450,14 @@ export function ModelComparisonClient() {
                         type="checkbox"
                         checked={checked}
                         onChange={() => toggleProvider(p.id)}
-                        className="accent-accent"
+                        className="shrink-0 accent-accent"
                       />
-                      <span className="font-mono uppercase tracking-wider text-xs text-accent">
+                      <span className="shrink-0 font-mono uppercase tracking-wider text-xs text-accent">
                         {PROVIDER_META[p.id].name}
                       </span>
-                      <span className="text-sub normal-case">{modelInfo?.label ?? p.model}</span>
+                      <span className="min-w-0 text-sub normal-case">
+                        {modelInfo?.label ?? p.model}
+                      </span>
                     </label>
                   );
                 })}
