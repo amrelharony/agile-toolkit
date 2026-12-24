@@ -26,6 +26,8 @@ import { setStoryStatus, updateSprint } from "@/lib/sprints/store";
 import { withStoryStatus } from "@/lib/sprints/story-status";
 import { deleteStoryKeepingUndo } from "@/lib/stories/delete";
 import { storageInUse } from "@/lib/stores/storage-room";
+import { putBack } from "@/lib/utils/put-back";
+import { undoNote } from "@/lib/utils/undo-note";
 
 export interface PlanningWriter {
   /** The stories as stored right now. */
@@ -55,6 +57,8 @@ export interface PlanningWriter {
   /** Move a story to `status`, stamping its flow times (`setStoryStatus`). */
   setStatus(id: string, status: StoryStatus): void;
   updateSprint(id: string, patch: Partial<Omit<Sprint, "id">>): void;
+  /** The sprint as stored right now. */
+  sprint(id: string): Sprint | undefined;
   /**
    * Change where a retro action was sent: the links on its card, on the
    * board that holds it (the story it became in this plan, or that story's
@@ -98,6 +102,7 @@ export const liveWriter: PlanningWriter = {
   updateSprint: (id, patch) => {
     updateSprint(id, patch);
   },
+  sprint: (id) => useWorkspaceStore.getState().sprints.find((s) => s.id === id),
   setActionLinks: (boardId, cardId, update) => {
     const { retroBoards, upsertRetroBoard } = useWorkspaceStore.getState();
     const board = (retroBoards ?? []).find((b) => b.id === boardId);
@@ -165,6 +170,7 @@ export function exampleWriter(store: ExampleStore): PlanningWriter {
       store.setState((s) => ({
         sprints: s.sprints.map((x) => (x.id === id ? { ...x, ...patch } : x)),
       })),
+    sprint: (id) => store.getState().sprints.find((s) => s.id === id),
     setActionLinks: (boardId, cardId, update) =>
       store.setState((s) => ({
         retroBoards: s.retroBoards.map((b) =>
@@ -196,7 +202,31 @@ export function placeStory(
   writer.setStatus(id, status);
 }
 
-/** Put stories back exactly as they were (an Undo after a bulk move). */
-export function restoreStories(writer: PlanningWriter, before: readonly Story[]): void {
-  for (const story of before) writer.upsertStory(story);
+/**
+ * The Undo of a move of stories. Call it right after the move, with the
+ * stories as they were before it: it notes how the move left them. The Undo
+ * then puts each story back where it was (its sprint, its status and the
+ * stamps that go with them) and leaves what was changed on it since: a new
+ * title, points, criteria. A story moved again since stays where it is, and
+ * a message says so; one deleted since stays deleted.
+ */
+export function undoOfMove(writer: PlanningWriter, before: readonly Story[]): () => void {
+  const byId = () => new Map(writer.stories().map((s) => [s.id, s]));
+  const saved = byId();
+  return () => {
+    const now = byId();
+    const back: Story[] = [];
+    let moved = 0;
+    for (const was of before) {
+      const story = now.get(was.id);
+      const left = saved.get(was.id);
+      if (!story || !left) continue;
+      if (story.sprintId !== left.sprintId || story.status !== left.status) moved++;
+      else back.push(putBack(story, was, left));
+    }
+    if (back.length > 0) writer.upsertStories(back);
+    if (moved > 0) {
+      undoNote(`Not undone for ${moved} ${moved === 1 ? "story" : "stories"}: moved again since.`);
+    }
+  };
 }

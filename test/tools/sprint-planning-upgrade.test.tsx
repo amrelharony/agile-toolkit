@@ -635,6 +635,28 @@ describe("Sprint Planning page", () => {
     expect(story("left-2")).toMatchObject({ sprintId: "s1" });
   });
 
+  it("undoes a carry-over and keeps what was changed on the stories since", () => {
+    renderPlanning();
+    const left = screen.getByRole("region", { name: "Left over from Sprint 1" });
+    fireEvent.click(within(left).getByRole("button", { name: "Carry over 2 stories (8 points)" }));
+    const undo = lastUndo();
+    act(() => {
+      state().upsertStory({ ...story("left-1")!, title: "Renamed since", points: 13 });
+      state().upsertStory({ ...story("left-2")!, status: "in_progress" });
+    });
+    undo();
+    // Back in its sprint, with the new title and points.
+    expect(story("left-1")).toMatchObject({
+      sprintId: "s1",
+      status: "in_progress",
+      title: "Renamed since",
+      points: 13,
+    });
+    // Started in the new sprint since: it stays there, and a message says so.
+    expect(story("left-2")).toMatchObject({ sprintId: "s2", status: "in_progress" });
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toBe("Not undone for 1 story: moved again since.");
+  });
+
   it("sends left-over stories back to the backlog, stamped, with Undo", () => {
     renderPlanning();
     const left = screen.getByRole("region", { name: "Left over from Sprint 1" });
@@ -653,6 +675,31 @@ describe("Sprint Planning page", () => {
 
     lastUndo()();
     expect(story("left-1")).toEqual(STORIES[0]);
+  });
+
+  it("keeps a new title when a story sent back, or filled in, is put back on Undo", () => {
+    renderPlanning();
+    const retitle = (id: string) =>
+      act(() =>
+        useWorkspaceStore.getState().upsertStory({ ...story(id)!, title: `${id}, reworded` })
+      );
+    const left = screen.getByRole("region", { name: "Left over from Sprint 1" });
+    fireEvent.click(within(left).getByRole("button", { name: "Back to the backlog" }));
+    retitle("left-1");
+    lastUndo()();
+    expect(story("left-1")).toMatchObject({ sprintId: "s1", title: "left-1, reworded" });
+
+    fireEvent.click(screen.getByLabelText("Remove from sprint: Card nicknames"));
+    retitle("in-wip");
+    lastUndo()();
+    expect(story("in-wip")).toMatchObject({ sprintId: "s2", title: "in-wip, reworded" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Fill to capacity" }));
+    expect(story("b1")?.sprintId).toBe("s2");
+    retitle("b1");
+    lastUndo()();
+    expect(story("b1")?.sprintId).toBeUndefined();
+    expect(story("b1")?.title).toBe("b1, reworded");
   });
 
   it("ticks one left-over story into the sprint on its own", () => {
