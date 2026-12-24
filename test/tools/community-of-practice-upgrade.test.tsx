@@ -401,8 +401,17 @@ describe("topics", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add a vote to Contract tests" }));
     expect(byId("cop_1").topics![1].votes).toBe(2);
     expect(logs.at(-1)).toEqual({ action: A.VOTES_SET, payload: { topics: 1, votes: 3 } });
+    // The row stays under the pointer while it is voted on; Re-sort puts most votes first.
     const list = screen.getByRole("list", { name: "Topics of Testing guild" });
-    expect(within(list).getAllByRole("listitem")[0]).toHaveTextContent("Contract tests");
+    const titles = () =>
+      within(list)
+        .getAllByRole("listitem")
+        .map((li) => li.querySelector("p")?.textContent);
+    expect(titles()).toEqual(["Older", "Contract tests"]);
+    expect(screen.getByText(/Votes changed since the last sort/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Re-sort" }));
+    expect(titles()).toEqual(["Contract tests", "Older"]);
+    expect(screen.queryByRole("button", { name: "Re-sort" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Take a vote from Contract tests" }));
     expect(byId("cop_1").topics![1].votes).toBe(1);
     // The same title again is refused.
@@ -411,6 +420,31 @@ describe("topics", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Add topic" }));
     expect(screen.getByText("This community already has that topic.")).toBeInTheDocument();
+  });
+
+  it("keeps every vote on the topic under the pointer", () => {
+    seed([
+      community({
+        topics: ["Alpha", "Bravo", "Charlie"].map((title, i) =>
+          topic(`t${i}`, { title, votes: 0, createdAt: `2026-11-0${i + 1}T09:00:00.000Z` })
+        ),
+      }),
+    ]);
+    renderPage();
+    tab("Topics");
+    // Three presses in one place: always the third row's own +.
+    const third = () =>
+      within(
+        within(screen.getByRole("list", { name: "Topics of Testing guild" })).getAllByRole(
+          "listitem"
+        )[2]
+      ).getByRole("button", { name: /^Add a vote to/ });
+    for (let i = 0; i < 3; i++) fireEvent.click(third());
+    expect(byId("cop_1").topics!.map((t) => [t.title, t.votes])).toEqual([
+      ["Alpha", 0],
+      ["Bravo", 0],
+      ["Charlie", 3],
+    ]);
   });
 
   it("names the buttons and Training Planner in the empty backlog", () => {
