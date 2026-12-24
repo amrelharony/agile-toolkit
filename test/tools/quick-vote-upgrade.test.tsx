@@ -927,6 +927,20 @@ describe("saved results", () => {
     act(() => ws().upsertBacklogItem({ ...ws().backlogItems![0], name: "Search v2" }));
     undo("Set the business value of “Search” to 8");
     expect(ws().backlogItems?.[0]).toMatchObject({ name: "Search v2", businessValue: 3 });
+    // Saved twice: the first notice's Undo leaves the second value, on the
+    // item and in what the round says was saved.
+    const select = () => screen.getByLabelText("Business value for “Search v2”");
+    fireEvent.click(screen.getByRole("button", { name: "Save the value" }));
+    fireEvent.change(select(), { target: { value: "13" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save the value" }));
+    undo("Set the business value of “Search v2” to 8");
+    expect(ws().backlogItems?.[0]?.businessValue).toBe(13);
+    expect(qv().results[0].valueSaved).toBe(13);
+    undo("Set the business value of “Search v2” to 13");
+    expect(ws().backlogItems?.[0]?.businessValue).toBe(8);
+    expect(qv().results[0].valueSaved).toBe(8);
+    fireEvent.change(select(), { target: { value: "8" } });
+
     // And an item deleted since isn't brought back.
     fireEvent.click(screen.getByRole("button", { name: "Save the value" }));
     act(() => ws().removeBacklogItem(ws().backlogItems![0].id));
