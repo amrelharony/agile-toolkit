@@ -251,6 +251,21 @@ describe("a page left open past midnight", () => {
     expect(screen.getByText("Day 1 of 5 · Map")).toBeInTheDocument();
     nextMorning();
     expect(screen.getByText("Day 2 of 5 · Sketch")).toBeInTheDocument();
+    expect(screen.getByText("Day 2 · Sketch")).toBeInTheDocument();
+  });
+
+  it("design sprint: a task half written in the evening is still there", async () => {
+    const plan = newDesignSprintPlan({ name: "Onboarding", startDate: "2026-12-31" }, {});
+    seed({ designSprints: [{ id: "designSprint:current", sprint: plan }] });
+    await open(DesignSprintClient);
+    const box = screen.getByRole("textbox", { name: "New task" });
+    fireEvent.change(box, { target: { value: "Call the bank" } });
+    nextMorning();
+    // Today is Day 2, but the day it was written on stays open.
+    expect(screen.getByText("Day 2 of 5 · Sketch")).toBeInTheDocument();
+    expect(screen.getByText("Day 1 · Map")).toBeInTheDocument();
+    expect(box).toBeInTheDocument();
+    expect(box).toHaveValue("Call the bank");
   });
 
   it("impediments: one logged in the morning was raised that day", async () => {

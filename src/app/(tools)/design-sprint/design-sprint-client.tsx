@@ -87,6 +87,12 @@ const CATEGORY = "Workshops & Facilitation";
 
 const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
+/** Whether a box under `el` holds words nobody has saved yet, or an item open for editing. */
+const holdsWords = (el: HTMLElement | null) =>
+  Array.from(el?.querySelectorAll<HTMLInputElement>("input, textarea") ?? []).some(
+    (box) => box.type !== "checkbox" && box.type !== "radio" && box.value.trim() !== ""
+  );
+
 export function DesignSprintClient() {
   const plan = useDesignSprintPlan();
   const calendar = useTeamCalendar();
@@ -203,7 +209,15 @@ function SprintView({
   // The day on screen: today's until the user opens another. Opening a day
   // never moves the sprint on.
   const [picked, setPicked] = useState<DesignSprintDayNumber | null>(null);
-  const viewed = picked ?? shownDesignSprintDay(t);
+  // A new day swaps the panel below, and half-written words would go with it:
+  // while a box in it holds some, the day it was written on stays on screen.
+  const current = shownDesignSprintDay(t);
+  const [following, setFollowing] = useState(current);
+  const panelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!holdsWords(panelRef.current)) setFollowing(current);
+  }, [current]);
+  const viewed = picked ?? following;
   const [editingDetails, setEditingDetails] = useState(false);
   const { refFor, returnTo } = useReturnFocus();
   const resetCopy = useRef<DesignSprintPlan | null>(null);
@@ -477,18 +491,20 @@ function SprintView({
 
       <DayTimeline days={days} today={t} todayIso={today} viewed={viewed} onView={view} />
 
-      <DayPanel
-        key={viewed}
-        plan={plan}
-        day={viewed}
-        date={shortDay(t.dates[viewed - 1])}
-        isToday={dayOnDate(t, today) === viewed}
-        example={example}
-        record={record}
-        announce={announce}
-        onOpenDay={openDay}
-        headingRef={refFor("day-heading")}
-      />
+      <div ref={panelRef}>
+        <DayPanel
+          key={viewed}
+          plan={plan}
+          day={viewed}
+          date={shortDay(t.dates[viewed - 1])}
+          isToday={dayOnDate(t, today) === viewed}
+          example={example}
+          record={record}
+          announce={announce}
+          onOpenDay={openDay}
+          headingRef={refFor("day-heading")}
+        />
+      </div>
 
       {plan.completedAt ? (
         <CalloutAlert tone="success">
