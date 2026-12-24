@@ -203,6 +203,15 @@ describe("the form's checks", () => {
     }
     expect(measureLines(" a \n\n - b")).toEqual(["a", "b"]);
   });
+
+  it("keeps a minus and drops a list mark, and a saved measure keeps its minus through an edit", () => {
+    expect(
+      measureLines("-20% support calls\n- 70% of shops\n-Checkout\n• -5 days\n* x\n-$2k\n-٢٠٪")
+    ).toEqual(["-20% support calls", "70% of shops", "Checkout", "-5 days", "x", "-$2k", "-٢٠٪"]);
+    const saved = goal({ measures: ["-20% support calls"] });
+    const v = validateGoalDraft(goalDraftFor(saved));
+    expect(v.ok && v.values.measures).toEqual(["-20% support calls"]);
+  });
 });
 
 describe("switching goals", () => {

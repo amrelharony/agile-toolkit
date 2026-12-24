@@ -250,16 +250,14 @@ export function goalDraftFor(goal: ProductGoal): GoalDraft {
   };
 }
 
-/** The measures as typed: one a line, blanks dropped. */
+/** A list mark before a measure. A dash right before an amount is its minus: "-20% support calls". */
+const LIST_MARK = new RegExp("^\\s*(?:[*•]|-(?![\\p{N}\\p{Sc}]))\\s*", "u");
+
+/** The measures as typed: one a line, list marks and blanks dropped. */
 export function measureLines(text: string): string[] {
   return text
     .split(/\r?\n/)
-    .map((l) =>
-      l
-        .replace(/^\s*[-*•]\s*/, "")
-        .replace(/\s+/g, " ")
-        .trim()
-    )
+    .map((l) => l.replace(LIST_MARK, "").replace(/\s+/g, " ").trim())
     .filter(Boolean);
 }
 
