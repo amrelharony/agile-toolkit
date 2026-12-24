@@ -414,15 +414,12 @@ describe("over MCP", () => {
     // The next retro carried the action over, and it was ticked there.
     const card = board.cards.find((c) => c.id === a.targetId)!;
     const at = "2026-11-28T10:00:00.000Z";
-    server.rows.set(`workspace:retroBoard/retro:${at}`, {
-      ...board,
-      id: `retro:${at}`,
-      archivedAt: at,
-    });
-    server.rows.set("workspace:retroBoard/retro:current", {
+    const held: RetroBoard = { ...board, id: `retro:${at}`, archivedAt: at };
+    const next: RetroBoard = {
       ...board,
       cards: [{ ...card, id: "copy", carriedFrom: card.id, done: true }],
-    });
+    };
+    for (const b of [held, next]) server.rows.set(`workspace:retroBoard/${b.id}`, b);
     const later = await run<{
       notes: { items: { id: string; sentTo: { target: string }[] }[] }[];
     }>("tool.notes_to_actions.list_state", {}, true);
