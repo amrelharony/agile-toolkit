@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -439,6 +439,26 @@ describe("$100 Test page: the agreed split", () => {
     expect(logs.at(-1)?.action).toBe("test_reset");
     undo("Cleared the agreed split");
     expect(rowsInStore().map((x) => allocationOf(x))).toEqual([40, 20, 10]);
+  });
+
+  it("puts back only the amounts: a rename, an amount and a delete made since stay", () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Clear all amounts" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Clear amounts" })
+    );
+    const [a, b, c] = rowsInStore();
+    act(() => {
+      const s = useWorkspaceStore.getState();
+      s.upsertPrioritization({ ...a, title: "Renamed since" });
+      s.upsertPrioritization({ ...b, fields: { ...b.fields, allocation: 55 } });
+      s.removePrioritization(c.id);
+    });
+    undo("Cleared the agreed split");
+    expect(rowsInStore().map((x) => [x.title, allocationOf(x)])).toEqual([
+      ["Renamed since", 40],
+      [b.title, 55],
+    ]);
   });
 });
 
