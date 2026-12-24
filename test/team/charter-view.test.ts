@@ -266,6 +266,22 @@ describe("the Definition of Done card", () => {
     );
   });
 
+  it("says that it goes by today's criteria when one was added after the sprint", () => {
+    const sprints = [sprint("7", "2026-10-14")];
+    const stories = ["a", "b", "c"].map((id) => done(id, "7", ["d1", "d2"]));
+    const since = (day: string) => ({
+      ...DOD,
+      items: [...DOD.items, { ...DOD.items[0], id: "d4", label: "Demo recorded", since: day }],
+    });
+    expect(detail({ sprints, stories, dod: since("2026-10-15T09:00:00.000Z") })).toBe(
+      "Sprint 7: 0 of 3 done stories meet it (0%), scored against today's required criteria"
+    );
+    // One that applied then needs no such note.
+    expect(detail({ sprints, stories, dod: since("2026-10-01T09:00:00.000Z") })).toBe(
+      "Sprint 7: 0 of 3 done stories meet it (0%)"
+    );
+  });
+
   it("says when the latest completed sprint had no story done", () => {
     expect(detail({ sprints: [sprint("7", "2026-10-14")], stories: [] })).toBe(
       "Sprint 7: no story was done"

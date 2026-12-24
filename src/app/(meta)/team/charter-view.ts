@@ -32,7 +32,8 @@ import {
   consentEntries,
   lastCheckIn,
 } from "@/lib/working-agreement/model";
-import { dodAdherence, quotableAdherence, requiredCriteria } from "@/lib/dod/model";
+import { dodAdherence, heldTo, quotableAdherence, requiredCriteria } from "@/lib/dod/model";
+import { ADHERENCE_BASIS } from "@/app/(tools)/dod-builder/adherence";
 import { defaultDescription, entryKey, readEntry } from "@/app/(tools)/estimation-guide/entries";
 import { isExampleNote } from "@/app/(tools)/estimation-guide/example";
 import {
@@ -333,9 +334,12 @@ function dodDetail(docs: CharterDocs): string | undefined {
     const a = dodAdherence(docs.stories ?? [], docs.dod, sprint.id);
     if (a.done === 0) return `${sprint.name}: no story was done`;
     const pct = quotableAdherence(a) ? ` (${a.pct}%)` : "";
+    // A criterion its own retro added takes the sprint from 100% to 0: say what it is held to.
+    const newer =
+      requiredCriteria(docs.dod).length > requiredCriteria(heldTo({}, docs.dod, sprint)).length;
     return `${sprint.name}: ${a.meeting} of ${plural(a.done, "done story", "done stories")} ${
       a.done === 1 ? "meets" : "meet"
-    } it${pct}`;
+    } it${pct}${newer ? `, ${ADHERENCE_BASIS}` : ""}`;
   }
   const last = docs.dod.history[docs.dod.history.length - 1];
   return last
