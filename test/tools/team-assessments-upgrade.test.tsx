@@ -1306,6 +1306,50 @@ describe("Team Assessments: Levels of conflict, just you (P3.1b)", () => {
     expect(screen.getByText(HIDDEN_WHILE_PRESENTING)).toBeInTheDocument();
   });
 
+  it("steps in for one sign of harm seen often, on the page and in its export", async () => {
+    const conflict = c("conflict-level");
+    seed(
+      conflictView(
+        conflict,
+        { l1: [1, 1, 1], l5: [2, 0, 0] },
+        { id: "asmt_v1", date: "2026-11-01" }
+      )
+    );
+    window.history.replaceState(null, "", "/team-assessments?round=asmt_v1");
+    renderPage();
+    const view = await screen.findByTestId("conflict-view");
+    expect(within(view).getByTestId("conflict-verdict")).toHaveTextContent(
+      "One level 5 signal shows often: someone wants the other side hurt or out"
+    );
+    expect(within(view).getByText(/^Step in now: protect the people involved/)).toBeInTheDocument();
+    expect(within(view).queryByText(/^Keep it here/)).not.toBeInTheDocument();
+    expect(within(view).getByText("One signal shows often.")).toBeInTheDocument();
+    expect(exported.markdown).toContain("One level 5 signal shows often");
+    expect(exported.markdown).toContain("Step in now");
+    expect(exported.markdown).not.toContain("Keep it here");
+  });
+
+  it("warns of one sign of harm seen now and then, on the page and in its export", async () => {
+    const conflict = c("conflict-level");
+    seed(
+      conflictView(
+        conflict,
+        { l1: [1, 1, 1], l5: [1, 0, 0] },
+        { id: "asmt_v1", date: "2026-11-01" }
+      )
+    );
+    window.history.replaceState(null, "", "/team-assessments?round=asmt_v1");
+    renderPage();
+    const view = await screen.findByTestId("conflict-view");
+    const warning =
+      "Watch this level 5 signal, seen now and then: someone wants the other side hurt or out";
+    expect(within(view).getByText(new RegExp(`^${warning}`))).toBeInTheDocument();
+    expect(within(view).getByTestId("conflict-verdict")).toHaveTextContent(
+      /^Signals reach level 1/
+    );
+    expect(exported.markdown).toContain(warning);
+  });
+
   it("hides the conflict form while presenting", async () => {
     usePresentation.setState({ presenting: true });
     renderPage();

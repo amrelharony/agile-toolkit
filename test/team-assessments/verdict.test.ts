@@ -133,24 +133,26 @@ describe("the lowest", () => {
 });
 
 describe("Fluency zones", () => {
-  it("lists the fluent and not-yet zones in the model's order", () => {
+  it("lists the fluent, usual and not-yet zones in the model's order", () => {
     expect(
       verdict("fluency-zones", {
-        focusing: 3.4,
+        focusing: 3.6,
         delivering: 2.7,
         optimizing: 3,
         strengthening: 1.6,
       }).text
-    ).toBe("Fluent: Focusing, Optimizing. Not yet: Delivering, Strengthening.");
+    ).toBe(
+      "Fluent: Focusing. Usual, not yet under pressure: Optimizing. Not yet: Delivering, Strengthening."
+    );
   });
 
   it("says all four, none, and which had too few answers", () => {
-    expect(verdict("fluency-zones", every(c("fluency-zones"), 3.2)).text).toBe(
-      "Fluent in all four zones."
-    );
-    expect(verdict("fluency-zones", every(c("fluency-zones"), 2)).text).toBe(
-      "Not fluent in any zone yet."
-    );
+    const all = (score: number) => verdict("fluency-zones", every(c("fluency-zones"), score)).text;
+    expect(all(3.5)).toBe("Fluent in all four zones.");
+    // Everyone picks "Usually": a habit, but the model's fluency is under pressure.
+    expect(all(3)).toBe("Usual in all four zones, not yet under pressure.");
+    expect(all(3.4)).toBe("Usual in all four zones, not yet under pressure.");
+    expect(all(2)).toBe("Not fluent in any zone yet.");
     expect(
       verdict("fluency-zones", {
         focusing: 3.5,
@@ -159,8 +161,89 @@ describe("Fluency zones", () => {
         strengthening: null,
       }).text
     ).toBe("Fluent: Focusing. Not yet: Optimizing. Too few answers: Delivering, Strengthening.");
-    const text = verdict("fluency-zones", every(c("fluency-zones"), 2)).text;
-    expect(text).not.toMatch(/\b(up to|first|next)\b/);
+    expect(all(2)).not.toMatch(/\b(up to|first|next)\b/);
+  });
+
+  it("needs every skill of a zone, and names the one that holds it back", () => {
+    const inst = c("fluency-zones");
+    const round = teamRound(inst, {
+      focusing: 2,
+      delivering: 4,
+      optimizing: 2,
+      strengthening: 2,
+    });
+    // Releases at will with few bugs, even under pressure; the code isn't easy to change.
+    round.counts["delivering-3"] = [10, 0, 0, 0];
+    const score = scoreRound(inst, round);
+    const delivering = score.dimensions.find((d) => d.id === "delivering")!;
+    expect(delivering).toMatchObject({ score: 3, level: 0, heldBy: ["delivering-3"] });
+    expect(delivering.band?.label).toBe("Not yet fluent");
+    expect(delivering.band?.toolId).toBe("dod-builder");
+    expect(verdictLine(inst, score).text).toBe(
+      "Not fluent in any zone yet. One skill holds Delivering back: “Our code stays easy to change as it grows.”"
+    );
+    // A zone that is low as a whole names no one skill.
+    expect(score.dimensions.find((d) => d.id === "focusing")).not.toHaveProperty("heldBy");
+  });
+
+  /** Five people say "Usually" to every statement but those given. */
+  const five = (over: Record<string, number[]>) => {
+    const inst = c("fluency-zones");
+    const round = teamRound(inst, every(inst, 3), {}, 5);
+    const score = scoreRound(inst, { ...round, counts: { ...round.counts, ...over } });
+    return {
+      delivering: score.dimensions.find((d) => d.id === "delivering")!,
+      text: verdictLine(inst, score).text,
+    };
+  };
+  const UNDER_PRESSURE = [0, 0, 0, 5];
+
+  it("isn't fluent while one skill never shows under pressure", () => {
+    // It read "Fluent: Delivering", at 3.67 of 4.
+    const { delivering, text } = five({
+      "delivering-1": UNDER_PRESSURE,
+      "delivering-2": UNDER_PRESSURE,
+    });
+    expect(delivering).toMatchObject({ level: 1, heldBy: ["delivering-3"] });
+    expect(text).toBe(
+      "Usual in all four zones, not yet under pressure. One skill holds Delivering back: “Our code stays easy to change as it grows.”"
+    );
+    // Four of five under pressure on each skill is fluent; two of five on the last one too.
+    const most = [0, 0, 1, 4];
+    const fluent = { "delivering-1": most, "delivering-2": most, "delivering-3": most };
+    for (const last of [most, [0, 0, 3, 2]]) {
+      expect(five({ ...fluent, "delivering-3": last }).text).toBe(
+        "Fluent: Delivering. Usual, not yet under pressure: Focusing, Optimizing, Strengthening."
+      );
+    }
+    expect(five({ ...fluent, "delivering-3": [0, 0, 4, 1] }).delivering.level).toBe(1);
+  });
+
+  it("names both skills when two hold a zone back", () => {
+    expect(
+      five({
+        "delivering-1": UNDER_PRESSURE,
+        "delivering-2": [0, 2, 3, 0],
+        "delivering-3": [0, 3, 2, 0],
+      }).text
+    ).toBe(
+      "Usual, not yet under pressure: Focusing, Optimizing, Strengthening. Not yet: Delivering. Two skills hold Delivering back: “Our code stays easy to change as it grows.” and “Few bugs reach the people who use our product.”"
+    );
+  });
+
+  it("names no skill over one step of one person", () => {
+    // Four of five say it is usual: it read "One skill holds Delivering back".
+    const { delivering, text } = five({
+      "delivering-1": [0, 0, 4, 1],
+      "delivering-3": [0, 1, 4, 0],
+    });
+    expect(delivering).toMatchObject({ level: 1 });
+    expect(delivering).not.toHaveProperty("heldBy");
+    expect(text).toBe("Usual in all four zones, not yet under pressure.");
+    // Four of five say sometimes: it holds the zone back.
+    expect(
+      five({ "delivering-1": UNDER_PRESSURE, "delivering-3": [0, 4, 1, 0] }).delivering
+    ).toMatchObject({ level: 0, heldBy: ["delivering-3"] });
   });
 });
 

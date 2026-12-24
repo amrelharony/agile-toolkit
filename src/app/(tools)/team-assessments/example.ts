@@ -212,9 +212,9 @@ export function buildExample(now: Date = new Date()): AssessmentRound[] {
     source: "count",
     people: 7,
     plan: {
-      "focusing-1": { sum: 24 },
-      "focusing-2": { sum: 24 },
-      "focusing-3": { sum: 23 },
+      "focusing-1": { sum: 26 },
+      "focusing-2": { sum: 25 },
+      "focusing-3": { sum: 25 },
       "delivering-1": { sum: 19 },
       "delivering-2": { sum: 19 },
       "delivering-3": { sum: 19 },

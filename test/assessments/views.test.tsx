@@ -31,6 +31,7 @@ import {
 import { scoreRound, trendOf, type RoundScore } from "@/lib/assessments/score";
 import type { AssessmentInstrument } from "@/lib/assessments/types";
 import type { AssessmentRound } from "@/lib/stores/workspace-types";
+import { check, every, teamRound } from "../team-assessments/fixtures";
 import { SAMPLE, countsFrom, round, sampleCopy, sheetAll } from "./fixtures";
 
 afterEach(cleanup);
@@ -129,6 +130,26 @@ describe("AssessmentResults", () => {
     expect(within(list).getByText("3 of 5, Finding it")).toBeInTheDocument();
     expect(within(list).getAllByText("4 of 5, Strong")).toHaveLength(1);
     expect(screen.getByText(/^Overall: /)).toBeInTheDocument();
+  });
+
+  it("names the statements that keep a dimension out of its band", async () => {
+    const fluency = await check("fluency-zones");
+    const r = teamRound(fluency, { ...every(fluency, 3), delivering: 4 });
+    r.counts["delivering-3"] = [0, 5, 5, 0];
+    const { rerender } = render(
+      <AssessmentResults instrument={fluency} score={scoreOf(fluency, r)} />
+    );
+    const list = screen.getByRole("list", { name: "What each dimension says" });
+    const said = () =>
+      within(list)
+        .getAllByRole("listitem")
+        .flatMap((li) => /Lowest: .*/.exec(li.textContent ?? "") ?? []);
+    expect(said()).toEqual(["Lowest: “Our code stays easy to change as it grows.”"]);
+    r.counts["delivering-2"] = [0, 4, 6, 0];
+    rerender(<AssessmentResults instrument={fluency} score={scoreOf(fluency, r)} />);
+    expect(said()).toEqual([
+      "Lowest: “Our code stays easy to change as it grows.” and “Few bugs reach the people who use our product.”",
+    ]);
   });
 
   it("draws bars when fewer than 3 dimensions score", () => {

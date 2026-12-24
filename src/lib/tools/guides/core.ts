@@ -375,7 +375,7 @@ export const CORE_GUIDES: ToolGuide[] = [
       "No phones? Collect paper slips, never a show of hands, so nobody's vote is seen. Press Enter counts (where live rounds aren't available, the count boxes show on their own), type how many picked each light, then Show totals and Save round.",
       "Each row's trend, Up, Same or Down, comes from the previous saved check. Health over time charts the saved checks from 2.",
       "Press Save check. It saves once every dimension is rated, and names any still missing.",
-      "Under Saved checks, Send reds to retro puts each red dimension on the retro board as a topic. Under Your own dimensions, Add dimension adds one; archive it to leave it out of new checks.",
+      "Under Saved checks, Send reds to retro puts each red dimension on the retro board as a topic, and any where a quarter or more (two people at least) voted red behind another light. Under Your own dimensions, Add dimension adds one; archive it to leave it out of new checks.",
     ],
     scales: [
       {

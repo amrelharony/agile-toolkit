@@ -8,7 +8,8 @@
  *   - An item shows when at least `minN` people answered it.
  *   - A dimension scores when at least half its items (rounded up) show; its
  *     score is the mean of their adjusted means, unrounded (round for display
- *     only).
+ *     only). Its band is the score's, or a lower one where the instrument
+ *     needs every statement (`everyItem`) and one of them falls short.
  *   - Profile scoring names the highest dimension (ties: all of them);
  *     ladder scoring the last dimension reached at `at` or above, along an
  *     unbroken run from the first one, or the highest reached at all.
@@ -47,6 +48,13 @@ export interface DimensionScore {
   /** The score as 0–100 of the scale's range. */
   pct: number | null;
   band: AssessmentBand | null;
+  /**
+   * The band's place, the lowest 0, where every statement counts
+   * (`everyItem`): dimensions are ordered by it, then by score.
+   */
+  level?: number;
+  /** The statements that keep it out of the band above, which its score reaches, lowest first (`everyItem`). */
+  heldBy?: string[];
   shownItems: number;
   items: number;
 }
@@ -119,12 +127,21 @@ export function scoreRound(inst: AssessmentInstrument, round: ScorableRound): Ro
     const showing = own.filter((i) => i.mean !== null);
     const scores = showing.length > 0 && showing.length >= Math.ceil(own.length / 2);
     const score = scores ? mean(showing.map((i) => i.mean as number)) : null;
+    const bands = bandsFor(inst, d);
     return {
       id: d.id,
       label: d.label,
       score,
       pct: score === null ? null : pctOf(score, range),
-      band: bandOf(bandsFor(inst, d), score),
+      ...(inst.everyItem !== undefined && score !== null
+        ? everyItemBand(
+            bands,
+            inst.everyItem,
+            score,
+            showing,
+            (range.max - range.min) / (points - 1)
+          )
+        : { band: bandOf(bands, score) }),
       shownItems: showing.length,
       items: own.length,
     };
@@ -154,6 +171,37 @@ export function scoreRound(inst: AssessmentInstrument, round: ScorableRound): Ro
     overall,
     leading: leadingOf(inst, dimensions),
   };
+}
+
+/**
+ * The band of a dimension whose bands from `from` up need every statement:
+ * the highest its score reaches with no statement more than one person's one
+ * step (`step`) under it, and the statements that kept it out of the next.
+ * The average alone called a zone fluent though nobody did one of its skills
+ * under pressure; without the slack, one answer of one person would do it.
+ */
+function everyItemBand(
+  bands: readonly AssessmentBand[],
+  from: number,
+  score: number,
+  items: readonly ItemScore[],
+  step: number
+): Pick<DimensionScore, "band" | "level" | "heldBy"> {
+  const reached = bandOf(bands, score);
+  if (!reached) return { band: null };
+  let level = bands.indexOf(reached);
+  let short: ItemScore[] = [];
+  while (level > 0 && bands[level].min >= from - EPS) {
+    const { min } = bands[level];
+    const under = items.filter((i) => (i.mean as number) < min - step / i.responses - EPS);
+    if (under.length === 0) break;
+    short = under;
+    level--;
+  }
+  const heldBy = [...short]
+    .sort((a, b) => (a.mean as number) - (b.mean as number))
+    .map((i) => i.id);
+  return { band: bands[level], level, ...(heldBy.length > 0 ? { heldBy } : {}) };
 }
 
 function leadingOf(inst: AssessmentInstrument, dims: readonly DimensionScore[]): string[] {

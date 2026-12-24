@@ -13,11 +13,13 @@ import {
   HEALTH_LIGHTS,
   HEALTH_NOTE_MAX,
   DIMENSION_NAME_MAX,
+  hiddenReds,
   isSplit,
   lightFromVotes,
-  trendFor,
   votesTotal,
   type HealthDimensionInfo,
+  type HealthMove,
+  type HiddenReds,
 } from "@/lib/health-check/score";
 import { NameField } from "./name-field";
 
@@ -81,31 +83,38 @@ function TrafficButton({
 /** The derived trend against the previous saved check, or why there is none. */
 function TrendNote({
   light,
-  prevLight,
+  move,
   prevLabel,
 }: {
   light: HealthTrafficLight | null;
-  prevLight: HealthTrafficLight | null;
+  move: HealthMove | null;
   prevLabel: string | null;
 }) {
   if (!light) return <span className="text-xs text-sub">Not rated</span>;
   if (!prevLabel) return <span className="text-xs text-sub">First check</span>;
-  if (!prevLight) return <span className="text-xs text-sub">New since {prevLabel}</span>;
-  const trend = trendFor(prevLight, light);
+  if (!move) return <span className="text-xs text-sub">New since {prevLabel}</span>;
+  const { trend } = move;
   const Icon = trend === "up" ? ArrowUp : trend === "down" ? ArrowDown : ArrowRight;
   const tone = trend === "up" ? "text-success" : trend === "down" ? "text-danger" : "text-sub";
   const word = trend === "up" ? "Up" : trend === "down" ? "Down" : "Same";
   return (
     <span className={cn("inline-flex items-center gap-1 text-xs", tone)}>
       <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-      {word}
-      <span className="text-sub"> since {prevLabel}</span>
+      {move.votesOnly ? `Votes ${word.toLowerCase()}` : word}
+      <span className="text-sub">
+        {" "}
+        since {prevLabel}
+        {move.slight && ", on a vote or two"}
+      </span>
     </span>
   );
 }
 
-/** The team's votes on a dimension: a stacked bar, the counts in words, and "Split" when it splits. */
-export function VotesBar({ votes }: { votes: HealthVotes }) {
+/**
+ * The team's votes on a dimension: a stacked bar, the counts in words, and
+ * what is worth a talk: red votes the light doesn't show, or a split.
+ */
+export function VotesBar({ votes, hidden }: { votes: HealthVotes; hidden?: HiddenReds | null }) {
   const n = votesTotal(votes);
   if (n === 0) return null;
   const parts = (["green", "yellow", "red"] as const).map((l) => ({ l, k: votes[l] }));
@@ -122,9 +131,9 @@ export function VotesBar({ votes }: { votes: HealthVotes }) {
         {votes.green} green · {votes.yellow} yellow · {votes.red} red ({n}{" "}
         {n === 1 ? "vote" : "votes"})
       </span>
-      {isSplit(votes) && (
+      {(hidden || isSplit(votes)) && (
         <span className="rounded border border-warning/40 bg-warning/10 px-1.5 py-0.5 text-xs font-medium text-warning">
-          Split view
+          {hidden ? `${hidden.red} of ${hidden.total} voted red: talk about it` : "Split view"}
         </span>
       )}
     </div>
@@ -136,8 +145,8 @@ export interface DimensionRowProps {
   /** Its rated light, or null while it isn't rated. */
   light: HealthTrafficLight | null;
   score: HealthDimensionScore | undefined;
-  /** The previous saved check's light for it, and that check's name (null: none). */
-  prevLight: HealthTrafficLight | null;
+  /** How it moved since the previous saved check (null: nothing to compare), and that check's name (null: none). */
+  move: HealthMove | null;
   prevLabel: string | null;
   /** Unrated after a save was tried. */
   invalid: boolean;
@@ -157,7 +166,7 @@ export function DimensionRow({
   dim,
   light,
   score,
-  prevLight,
+  move,
   prevLabel,
   invalid,
   onRate,
@@ -197,11 +206,11 @@ export function DimensionRow({
             <TrafficButton key={l} light={l} active={light === l} onClick={() => onRate(l)} />
           ))}
         </div>
-        <TrendNote light={light} prevLight={prevLight} prevLabel={prevLabel} />
+        <TrendNote light={light} move={move} prevLabel={prevLabel} />
       </div>
       {score?.votes && votesTotal(score.votes) > 0 && (
         <div className="mt-2">
-          <VotesBar votes={score.votes} />
+          <VotesBar votes={score.votes} hidden={light ? hiddenReds(score) : null} />
           {changedByHand && (
             <p className="mt-1 text-xs text-warning">Changed by hand: the votes gave {voted}.</p>
           )}

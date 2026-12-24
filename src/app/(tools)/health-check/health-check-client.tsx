@@ -59,6 +59,8 @@ import {
   emptyHealthCheck,
   entryShare,
   healthQuestionnaire,
+  hiddenReds,
+  moveSince,
   normalizeHealthCheck,
   previousSavedCheck,
   redTopicTitle,
@@ -69,6 +71,7 @@ import {
   storedLight,
   trendSince,
   unratedDimensions,
+  votesTotal,
   withCustomDimension,
   withDate,
   withDimensionPatch,
@@ -83,7 +86,7 @@ import { DayField } from "./day-field";
 import { DimensionForm, type NewDimension } from "./dimension-form";
 import { DimensionRow } from "./dimension-row";
 import { buildExample } from "./example";
-import { HealthHistory, unsentReds } from "./history";
+import { HealthHistory, talkWord, unsentReds } from "./history";
 import { toMarkdown } from "./markdown";
 import { neighbourKeys, useFocusAfter } from "./use-focus-after";
 import { useToday } from "./use-today";
@@ -269,11 +272,11 @@ export function HealthCheckClient() {
           },
         },
       })),
-      `Sent ${reds.length} red ${reds.length === 1 ? "dimension" : "dimensions"} to the retro`
+      `Sent ${reds.length} ${talkWord(reds)} to the retro`
     );
     if (sent.length > 0) {
       announce(
-        `Sent ${sent.length} red ${sent.length === 1 ? "dimension" : "dimensions"} to the retro`
+        `Sent ${sent.length} ${reds.some((d) => d.hidden) ? "" : "red "}${sent.length === 1 ? "dimension" : "dimensions"} to the retro`
       );
     }
   };
@@ -407,12 +410,14 @@ export function HealthCheckClient() {
     const dimensions = activeDimensions(doc).flatMap((d) => {
       const light = draftLight(s, d.key);
       if (!light) return [];
-      const note = scoreOf(s, d.key)?.note;
+      const score = scoreOf(s, d.key);
+      const { note, votes } = score ?? {};
       return [
         {
           name: d.name,
           light,
-          trend: trendSince(prev, d.key, light),
+          trend: trendSince(prev, d.key, light, votes),
+          ...(votes && votesTotal(votes) > 0 ? { votes, hidden: hiddenReds(score) } : {}),
           ...(d.custom ? { custom: true } : {}),
           ...(note ? { note } : {}),
         },
@@ -619,7 +624,12 @@ export function HealthCheckClient() {
                   dim={dim}
                   light={draftLight(current, dim.key)}
                   score={scoreOf(current, dim.key)}
-                  prevLight={storedLight(prev ?? undefined, dim.key)}
+                  move={moveSince(
+                    prev,
+                    dim.key,
+                    draftLight(current, dim.key),
+                    scoreOf(current, dim.key)?.votes
+                  )}
                   prevLabel={prevLabel}
                   invalid={attempted && draftLight(current, dim.key) === null}
                   onRate={(l) => rate(dim.key, dim.name, l)}
