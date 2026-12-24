@@ -268,6 +268,83 @@ describe("lib/value-stream/summary", () => {
     ]);
   });
 
+  it("says when the future map would get less through right first time", () => {
+    const row = (id: string, p: number, l: number, ca: number) =>
+      stage(id, p, l, { completeAccurate: ca });
+    const today = [
+      row("Refine", 1, 3, 85),
+      row("Build", 3, 6, 90),
+      row("Code review", 0.5, 4, 90),
+      row("Test", 1, 4, 95),
+      row("Release", 0.5, 3, 98),
+    ];
+    // No test stage, and a rushed build and release: it used to read as a plain improvement.
+    const rushed = [today[0], row("Build", 3, 6, 60), today[2], row("Release", 0.5, 3, 70)];
+    expect(comparisonVerdict(compareStates(today, rushed))).toBe(
+      "The future state cuts lead time from 20 to 16 days and lifts flow efficiency from 30% to 31%, but only 32% of work would pass every stage right first time, down from 64%."
+    );
+    // Dropping a stage and nothing else lifts the figure by itself: that isn't praised.
+    const dropped = today.filter((s) => s.id !== "Test");
+    expect(comparisonVerdict(compareStates(today, dropped))).toBe(
+      "The future state cuts lead time from 20 to 16 days and lifts flow efficiency from 30% to 31%."
+    );
+    // Without lead times yet the rework is still said.
+    const noLead = (list: ValueStreamStage[]) =>
+      list.map((s) => ({ ...s, leadTime: 0, processTime: 0 }));
+    expect(comparisonVerdict(compareStates(noLead(today), noLead(rushed)))).toMatch(
+      /^The future state keeps lead time at 0 days, but only 32% of work/
+    );
+  });
+
+  it("doesn't call a stage more worse quality, or a point or two", () => {
+    const row = (id: string, p: number, l: number, ca: number) =>
+      stage(id, p, l, { completeAccurate: ca });
+    const today = [
+      row("Refine", 1, 3, 85),
+      row("Build", 3, 6, 90),
+      row("Code review", 0.5, 4, 90),
+      row("Release", 0.5, 3, 98),
+    ];
+    // Shorter waits and automated tests: it said "but only 64% of work would pass …, down from 67%".
+    const tested = [
+      row("Refine", 1, 2, 86),
+      row("Build", 3, 4, 91),
+      row("Code review", 0.5, 1, 91),
+      row("Automated tests", 0.1, 0.2, 95),
+      row("Release", 0.5, 1, 98),
+    ];
+    expect(comparisonVerdict(compareStates(today, tested))).toBe(
+      "The future state cuts lead time from 16 to 8.2 days and lifts flow efficiency from 31% to 62%."
+    );
+    const release = (ca: number) => [...today.slice(0, 3), row("Release", 0.5, 2, ca)];
+    // The %C/A are estimates: 67% to 64% says nothing, 67% to 61% does.
+    expect(comparisonVerdict(compareStates(today, release(93)))).not.toMatch(/right first time/);
+    expect(comparisonVerdict(compareStates(today, release(88)))).toMatch(
+      /, but only 61% of work would pass every stage right first time, down from 67%\.$/
+    );
+    // After bad news it goes on with "and".
+    const slower = [...today.slice(0, 3), row("Release", 0.5, 6, 70)];
+    expect(comparisonVerdict(compareStates(today, slower))).toBe(
+      "The future state lengthens lead time from 16 to 19 days and lowers flow efficiency from 31% to 26%, and only 48% of work would pass every stage right first time, down from 67%."
+    );
+  });
+
+  it("names a stage that passes on mostly rework, never an ordinary map", () => {
+    const row = (id: string, ca: number) =>
+      stage(id, 1, id === "Code review" ? 5 : 2, { completeAccurate: ca });
+    expect(vsmVerdict([row("Refine", 90), row("Build", 50), row("Code review", 90)])).toBe(
+      "Waiting is 67% of the 9-day lead time; Code review waits longest (4 days). 50% of what Build passes on needs rework."
+    );
+    // Five stages at 90% make 59% for the whole map, which is normal.
+    expect(vsmVerdict(["a", "b", "c", "d", "Code review"].map((id) => row(id, 90)))).not.toMatch(
+      /rework/
+    );
+    expect(vsmVerdict([row("Build", 60), row("Code review", 90)])).not.toMatch(/rework/);
+    expect(vsmVerdict([row("Build", 59), row("Code review", 90)])).toMatch(
+      / 41% of what Build passes on needs rework\.$/
+    );
+  });
+
   it("leads the verdict with the bottleneck", () => {
     expect(vsmVerdict([])).toBe("No stages mapped yet.");
     expect(vsmVerdict([stage("Dev", 3, 5)])).toBe(

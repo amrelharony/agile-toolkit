@@ -220,8 +220,9 @@ const pointsText = (n: number) => `${fmt(n)} ${n === 1 ? "point" : "points"}`;
 /**
  * The header's one sentence: how far the sprint has come, then the one
  * thing that most needs the team's attention (blocked stories, a column
- * over its limit, done stories that miss the Definition of Done,
- * unestimated stories, nothing started). `dodMissing` is how many done
+ * over its limit, a story in work for too long (`late`, lib/kanban/late),
+ * done stories that miss the Definition of Done, unestimated stories,
+ * nothing started). `dodMissing` is how many done
  * stories miss a required DoD criterion (`doneMissingDod`); a sprint with
  * every story done still says so. A closed sprint's board is read-only, its
  * DoD checklists included, so there the caveat says how the sprint ended,
@@ -232,7 +233,8 @@ export function sprintBoardVerdict(
   sprint: Pick<Sprint, "name"> & Partial<Pick<Sprint, "status">>,
   progress: StoryProgress,
   breaches: readonly SprintBreach[],
-  dodMissing = 0
+  dodMissing = 0,
+  late: string | null = null
 ): string {
   const { count, doneCount, scope, done } = progress;
   const closed = isClosedSprint(sprint);
@@ -267,6 +269,8 @@ export function sprintBoardVerdict(
     caveat = closed
       ? `; ${flowing.label} ended over its WIP limit`
       : `; ${flowing.label} is over its WIP limit, so finish something before starting more`;
+  } else if (late && !closed) {
+    caveat = `; ${late}, so ask what it is waiting for`;
   } else if (dodMissing > 0) {
     const n = dodMissing;
     caveat = closed

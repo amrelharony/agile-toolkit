@@ -58,6 +58,8 @@ import {
 } from "@/lib/stores/workspace-types";
 import { describedBoard, sleText, stagePolicy } from "@/lib/kanban/workflow-view";
 import { cycleWindow, lastDaysText } from "@/lib/flow/cycle";
+import { cardItems } from "@/lib/flow/items";
+import { lateClause, lateMark, lateNote, lateWork, type LateMark } from "@/lib/kanban/late";
 import { WORK_TYPE_LABEL } from "@/lib/flow/work-types";
 import { withSpellNote, type SpellNote } from "@/lib/flow/block-stamps";
 import { cycleWindowDaysOf } from "@/lib/health-dashboard/settings";
@@ -484,12 +486,26 @@ export function FlowBoard({
   // Policies and the SLE belong to the board the definition describes.
   const workflow = describedBoard(definition) === "flow" ? definition : null;
   const sle = sleText(workflow?.sle);
+  // Cards in work for longer than the SLE, or than 85% of the ones finished
+  // lately took. The oldest is named once nothing is over its limit or
+  // blocked: the averages count finished cards only, so they look fine while
+  // it waits.
+  const items = useMemo(() => cardItems(state.cards, { includeExamples: true }), [state.cards]);
+  const mark = useMemo(
+    () => lateMark(workflow?.sle, items, today, windowDays),
+    [workflow, items, today, windowDays]
+  );
+  const late = useMemo(() => lateWork(items, today, mark), [items, today, mark]);
+  const lateFirst =
+    violations.length === 0 && blockedInFlight === 0 ? lateClause(late, mark, "cards") : null;
 
   return (
     <>
       {hasExampleItems(state.cards) && <ExampleNotice onClear={clearExample} />}
 
-      <p className={cn("text-sm font-medium text-text", sle ? "mb-1" : "mb-3")}>{verdict}</p>
+      <p className={cn("text-sm font-medium text-text", sle ? "mb-1" : "mb-3")}>
+        {lateFirst ? `${lateFirst}: ask what it is waiting for.` : verdict}
+      </p>
       {sle && <p className="mb-3 text-xs font-medium text-sub">{sle}</p>}
 
       <KpiGrid cols={4} gap="lg">
@@ -728,8 +744,7 @@ export function FlowBoard({
                       key={c.id}
                       card={c}
                       now={now}
-                      p85={showP85 ? stats.p85 : null}
-                      windowDays={windowDays}
+                      mark={mark}
                       moveRef={refFor(`move:${c.id}`)}
                       onEdit={(next) => editCard(c.id, next)}
                       onMove={(to) => moveCard(c.id, to)}
@@ -764,8 +779,7 @@ export function FlowBoard({
 function FlowCard({
   card: c,
   now,
-  p85,
-  windowDays,
+  mark,
   moveRef,
   onEdit,
   onMove,
@@ -778,10 +792,8 @@ function FlowCard({
 }: {
   card: KanbanCard;
   now: Date;
-  /** The P85 cycle time once there are enough done cards: older open cards are flagged. */
-  p85: number | null;
-  /** The days that P85 reads. */
-  windowDays: number;
+  /** The SLE, or the P85 cycle time once there are enough done cards: older open cards are flagged. */
+  mark: LateMark | null;
   moveRef: (el: HTMLElement | null) => void;
   onEdit: (next: ItemText) => void;
   onMove: (to: KanbanColumnId) => void;
@@ -795,12 +807,15 @@ function FlowCard({
 }) {
   const label = FLOW_COLUMN_LABEL[c.column] ?? "Backlog";
   const age = daysSince(cardColumnSince(c), now);
-  // Against P85 (start to done), the time in work counts, not the time in
+  // Against the mark (start to done), the time in work counts, not the time in
   // this column: a card that just went from In progress to Review has been
   // in work all along.
   const working = c.column === "in_progress" || c.column === "review";
   const inWork = working ? daysInWork(c, now) : null;
-  const ageing = p85 !== null && inWork !== null && inWork > p85;
+  const lateText =
+    mark !== null && inWork !== null && inWork > mark.days
+      ? lateNote(inWork, mark, "cards")
+      : undefined;
   // An agent's move into Done leaves the flag behind; a done card isn't blocked.
   const blocked = Boolean(c.blocked) && c.column !== "done";
   return (
@@ -825,12 +840,9 @@ function FlowCard({
             <AgeBadge
               days={age}
               column={label}
-              warn={ageing}
-              note={
-                ageing
-                  ? `in work for ${inWork} ${inWork === 1 ? "day" : "days"}, longer than 85% of the cards finished in ${lastDaysText(windowDays)} took`
-                  : undefined
-              }
+              warn={lateText !== undefined}
+              note={lateText}
+              showNote
             />
             {/* Sent here from another tool (a retro action). */}
             <SourceLink sourceRef={c.sourceRef} />

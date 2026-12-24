@@ -286,23 +286,23 @@ export const GUIDES: ToolGuide[] = [
   {
     toolId: "dependency-map",
     summary:
-      "A dependency map shows which teams, services or pieces of work wait on each other, who chases each dependency and by when. It flags circular waits and the critical path, the longest chain of blocking work, so you know where a delay hurts most.",
+      "A dependency map shows which teams, services or pieces of work wait on each other, who chases each dependency and by when. It flags circular waits, due dates that come before a link they wait on, and the longest chain of blocking work.",
     whenToUse: [
       "Planning work that spans several teams, such as a PI or a large release.",
       "When work keeps stalling because another team or system isn't ready.",
-      "Before committing to a date, to see which chain of work sets the pace.",
+      "Before committing to a date, to see which link is due last and which dates don't add up.",
     ],
     steps: [
       "Under Nodes, add each team, service, epic or story with its Owning team if that helps, and click Add node.",
       "Under Dependencies, pick From, a Type and To, then an Owner, the date it's Due and a Note, and click Add dependency. Check the Reads line: “A blocks B” means B waits for A; “A needs B” means A waits for B.",
-      "Read the Map: the verdict, then the graph with the critical path highlighted.",
-      "Read the Critical path: the longest chain of open blocks and needs links in delivery order, with flags such as Overdue, At risk or Due before the link it waits on.",
-      "If Circular waits is above zero, resolve one of the links in the loop. There's no critical path until it's gone.",
+      "Read the Map: the verdict, with any date to check, then the graph with the longest chain highlighted.",
+      "Read the Longest chain: the most open blocks and needs links in a row, in delivery order, with flags such as Overdue, At risk or Due before the link it waits on, and the link due last on the whole map.",
+      "If Circular waits is above zero, resolve one of the links in the loop. There's no longest chain until it's gone.",
       "As things move, edit a dependency to set its Status, or use Resolve and Reopen. Filter with Show dependencies and Overdue only.",
     ],
     tips: [
       "Every dependency is a risk. Try to remove it first, by moving work or people, before managing it.",
-      "Use “informs” for nice-to-know links. They don't count toward circular waits or the critical path.",
+      "Use “informs” for nice-to-know links. They don't count toward circular waits or the longest chain.",
       "Dependencies from PI Planning, the Scrum of Scrums and Refinement's Refine with several teams land here too and link back. Take overdue ones to the next Scrum of Scrums.",
     ],
   },
