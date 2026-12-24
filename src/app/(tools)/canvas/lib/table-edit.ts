@@ -1,4 +1,7 @@
 import type { WhiteboardObject, WhiteboardTable } from "@/lib/stores/workspace-types";
+import { cellColor, tableColumnCount, tableFractions } from "@/lib/whiteboard/table-look";
+
+export { cellColor, tableColumnCount, tableFractions };
 
 /**
  * A table's rows and columns, changed: each function returns the patch
@@ -20,22 +23,6 @@ export const COLUMN_WIDTH_STEP = 0.05;
 
 /** Float noise in fractions that should be equal. */
 const EPSILON = 1e-6;
-
-export const tableColumnCount = (t: TableShape): number => t.rows?.[0]?.length ?? 0;
-
-/**
- * Each column's share of the table's width, summing to 1: the stored
- * `columnFractions` when there's one per column (normalised, as stored
- * sums drift), else even shares.
- */
-export function tableFractions(t: TableShape): number[] {
-  const numCols = tableColumnCount(t);
-  if (t.columnFractions && t.columnFractions.length === numCols) {
-    const sum = t.columnFractions.reduce((a, b) => a + b, 0);
-    if (sum > 0) return t.columnFractions.map((f) => f / sum);
-  }
-  return Array.from({ length: numCols }, () => 1 / Math.max(1, numCols));
-}
 
 /**
  * Whether the last row can go: a table with a header keeps one data row
@@ -64,11 +51,6 @@ const withAt = <T>(list: readonly T[], at: number, item: T): T[] => [
   ...list.slice(at),
 ];
 const withoutAt = <T>(list: readonly T[], at: number): T[] => list.filter((_, i) => i !== at);
-
-/** The colour of the cell at (`row`, `col`), or null for none. */
-export function cellColor(t: TableShape, { row, col }: CellAt): string | null {
-  return t.cellColors?.[row]?.[col] || null;
-}
 
 /**
  * The colours as a full grid, "" for none: the same rows and columns as the

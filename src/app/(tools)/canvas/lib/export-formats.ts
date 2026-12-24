@@ -23,7 +23,12 @@ export interface BoardExportOption {
  *  that offers them, so they can't drift apart. */
 export const BOARD_EXPORT_FORMATS: readonly BoardExportOption[] = [
   { id: "png", label: "PNG image", icon: FileImage },
-  { id: "svg", label: "SVG vector", icon: FileCode },
+  {
+    id: "svg",
+    label: "SVG vector",
+    icon: FileCode,
+    hint: "A drawing to edit in a design app. It keeps the shapes and the words, but not text styles, icons or vote counts.",
+  },
   { id: "jpg", label: "JPG image", icon: FileImage },
   { id: "pdf", label: "PDF document", icon: FileText },
   {
@@ -37,7 +42,7 @@ export const BOARD_EXPORT_FORMATS: readonly BoardExportOption[] = [
     id: "pptx",
     label: "PowerPoint slide",
     icon: Presentation,
-    hint: "Saves an .html file. Open with PowerPoint (Right-click → Open with) to embed as a slide.",
+    hint: "Saves an .html file. Open with PowerPoint (Right-click → Open with) to embed as a slide. It keeps the shapes and the words, but not text styles, icons or vote counts.",
   },
   { id: "json", label: "JSON data", icon: FileJson },
 ];

@@ -20,9 +20,29 @@ import {
   Mail,
   type LucideIcon,
 } from "lucide-react";
+import { DIAGRAM_KINDS, type DiagramKind } from "@/lib/whiteboard/diagram-kinds";
 import { inkOnLight } from "@/lib/whiteboard/paper-ink";
 import { useBoardPaper } from "../../hooks/use-board-paper";
 import type { WhiteboardDiagramShape, WhiteboardObject } from "@/lib/stores/workspace-types";
+
+const ICONS: Record<DiagramKind, LucideIcon> = {
+  database: Database,
+  server: Server,
+  cloud: Cloud,
+  user: User,
+  process: Cog,
+  decision: DiamondIcon,
+  queue: ListOrdered,
+  api: Globe,
+  client: Monitor,
+  mobile: Smartphone,
+  container: Container,
+  auth: Lock,
+  workflow: Workflow,
+  gateway: GitMerge,
+  cache: Layers,
+  notification: Mail,
+};
 
 /**
  * Registry of named diagram shapes. Each kind has:
@@ -30,31 +50,18 @@ import type { WhiteboardDiagramShape, WhiteboardObject } from "@/lib/stores/work
  *   - `icon`: lucide icon component rendered inside the box
  *   - `tint`: subtle accent colour for border + icon
  *
- * Extending: add a row here, no other code needs to change. The
- * picker iterates this object, the renderer looks up by kind.
+ * Extending: add a row to lib/whiteboard/diagram-kinds, and its icon
+ * above. The picker iterates this object, the renderer looks up by kind.
  */
 export const DIAGRAM_SHAPE_KINDS: Record<
   string,
   { label: string; icon: LucideIcon; tint: string }
-> = {
-  database: { label: "Database", icon: Database, tint: "#60a5fa" },
-  server: { label: "Server", icon: Server, tint: "#a78bfa" },
-  cloud: { label: "Cloud", icon: Cloud, tint: "#22d3ee" },
-  user: { label: "User", icon: User, tint: "#34d399" },
-  process: { label: "Process", icon: Cog, tint: "#f59e0b" },
-  decision: { label: "Decision", icon: DiamondIcon, tint: "#fb7185" },
-  queue: { label: "Queue", icon: ListOrdered, tint: "#f472b6" },
-  api: { label: "API", icon: Globe, tint: "#94a3b8" },
-  // Round 2 additions — more architecture-diagram vocabulary
-  client: { label: "Client", icon: Monitor, tint: "#fcd34d" },
-  mobile: { label: "Mobile", icon: Smartphone, tint: "#fb923c" },
-  container: { label: "Container", icon: Container, tint: "#38bdf8" },
-  auth: { label: "Auth", icon: Lock, tint: "#ef4444" },
-  workflow: { label: "Workflow", icon: Workflow, tint: "#a3e635" },
-  gateway: { label: "Gateway", icon: GitMerge, tint: "#fbbf24" },
-  cache: { label: "Cache", icon: Layers, tint: "#10b981" },
-  notification: { label: "Notification", icon: Mail, tint: "#c084fc" },
-};
+> = Object.fromEntries(
+  Object.entries(DIAGRAM_KINDS).map(([kind, def]) => [
+    kind,
+    { ...def, icon: ICONS[kind as DiagramKind] },
+  ])
+);
 
 /**
  * Renders a named diagram shape as a styled box: icon at top, label
