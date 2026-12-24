@@ -3,8 +3,8 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import type { HistoryEvent } from "@/lib/history/types";
 
 /**
- * The History page's Export menu: a
- * second export of one format downloads again.
+ * The History page: a second export of one format downloads again, and the
+ * words on a row find it.
  */
 
 const history = vi.hoisted(() => ({ events: [] as unknown[] }));
@@ -82,5 +82,23 @@ describe("the History page's Export", () => {
     expect(screen.getByLabelText("Export events")).toHaveTextContent(/^Export$/);
     await exportAs("Markdown");
     expect(files.saved.at(-1)).toBe("agile-history.md");
+  });
+});
+
+describe("the History page's search", () => {
+  it.each([
+    ["Card Added", 1],
+    ["card added ", 1],
+    ["Retro Board", 2],
+    ["WSJF Calculator", 1],
+    // The ids and the payload still match, as before.
+    ["card_added", 1],
+    ["retro", 2],
+    ["late standups", 1],
+    ["nothing like it", 0],
+  ])("finds the rows that say %s", (text, count) => {
+    render(<HistoryPage />);
+    search(text);
+    expect(screen.getByText(`${count} / 3 events`)).toBeInTheDocument();
   });
 });

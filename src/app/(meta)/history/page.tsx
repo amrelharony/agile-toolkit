@@ -47,6 +47,9 @@ const RANGE_PRESETS = [
 
 type RangeId = (typeof RANGE_PRESETS)[number]["id"];
 
+const TOOL_NAMES = new Map(ALL_TOOLS.map((t) => [t.id, t.name]));
+const toolName = (toolId: string) => TOOL_NAMES.get(toolId) ?? toolId;
+
 function timeAgo(iso: string): string {
   const diffMs = Date.now() - new Date(iso).getTime();
   const sec = Math.round(diffMs / 1000);
@@ -86,10 +89,14 @@ export default function HistoryPage() {
   });
 
   const filtered = useMemo(() => {
-    if (!search.trim()) return rawEvents;
-    const q = search.toLowerCase();
+    // Trimmed: a phone's keyboard adds a space after a word it completes.
+    const q = search.trim().toLowerCase();
+    if (!q) return rawEvents;
     return rawEvents.filter(
       (e) =>
+        // The words a row shows, then the ids behind them.
+        formatActionLabel(e.action).toLowerCase().includes(q) ||
+        toolName(e.toolId).toLowerCase().includes(q) ||
         e.action.toLowerCase().includes(q) ||
         e.toolId.toLowerCase().includes(q) ||
         JSON.stringify(e.payload).toLowerCase().includes(q)
@@ -104,8 +111,6 @@ export default function HistoryPage() {
   // 2 of 2" but the list still sliced at [100,150) and rendered empty.
   const safePage = Math.min(page, pageCount - 1);
   const visible = filtered.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
-
-  const toolName = (toolId: string) => ALL_TOOLS.find((t) => t.id === toolId)?.name ?? toolId;
 
   return (
     <motion.div
