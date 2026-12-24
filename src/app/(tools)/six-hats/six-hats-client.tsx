@@ -386,8 +386,16 @@ export function SixHatsClient() {
         log(SIX_HATS_ACTIONS.SESSION_STARTED, { id: s.id, earlierThoughts: list.length });
       },
       revert: () => {
+        // The thoughts leave the session as they read now: an edit made since
+        // stays, and one deleted since stays deleted.
+        const now = (ws().sixHatsThoughts ?? []).filter((t) => t.sessionId === s.id);
         removeSession(s.id);
-        list.forEach(upsertThought);
+        for (const t of now) {
+          const { sessionId: _s, ...rest } = t;
+          void _s;
+          const old = list.find((x) => x.id === t.id)?.sessionId;
+          upsertThought(old ? { ...rest, sessionId: old } : rest);
+        }
       },
     });
     setPickedId(s.id);

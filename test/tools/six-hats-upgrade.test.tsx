@@ -640,6 +640,31 @@ describe("earlier thoughts", () => {
     expect(thoughts().find((t) => t.id === "old1")!.sessionId).toBeUndefined();
     expect(thoughts().find((t) => t.id === "old2")!.sessionId).toBe("gone");
   });
+
+  it("keeps a thought reworded since, and one deleted since deleted, when the topic is undone", () => {
+    seed(
+      [],
+      [
+        thought("old1", "white", "We have no tests", { sessionId: undefined }),
+        thought("old2", "black", "Risky", { sessionId: "gone" }),
+      ]
+    );
+    renderHats();
+    fireEvent.change(screen.getByLabelText(/Topic of these thoughts/), {
+      target: { value: "Testing strategy" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Give these a topic" }));
+    act(() => {
+      const ws = useWorkspaceStore.getState();
+      ws.upsertSixHatsThought({ ...thoughts()[0], text: "We have three tests" });
+      ws.removeSixHatsThought("old2");
+    });
+    undoLast();
+    expect(sessions()).toEqual([]);
+    expect(thoughts().map((t) => [t.id, t.text, t.sessionId])).toEqual([
+      ["old1", "We have three tests", undefined],
+    ]);
+  });
 });
 
 /* ── Summary and decision ── */
