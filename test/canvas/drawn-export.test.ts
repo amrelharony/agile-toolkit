@@ -229,6 +229,18 @@ describe("what the drawing has of the board", () => {
     expect(svg).toMatch(/text-anchor="start"[^>]*><tspan x="246"[^>]*>Hello/);
   });
 
+  it("words with a character no file may hold, and still opens", () => {
+    // A line break inside a paragraph, as PowerPoint copies it.
+    const svg = svgOf([
+      shapeFixture("rect", { w: 400, content: "Pay by card\u000bor cash" }),
+      stickyFixture({ id: "n", x: 500, content: "One\u0000two" }),
+    ]);
+    expect(wordsOf(svg)).toEqual(["Pay by card or cash", "One two"]);
+    const xml = svg.slice(svg.indexOf("<?xml"));
+    const file = new DOMParser().parseFromString(xml, "image/svg+xml");
+    expect(file.querySelector("parsererror")).toBeNull();
+  });
+
   it("a mind map: its topics, and the lines between them", () => {
     const root = mindMapNodeFixture({ id: "root", x: 0, y: 0, w: 140, h: 48, text: "Launch plan" });
     const child = mindMapNodeFixture({

@@ -23,8 +23,16 @@ import { textSide } from "./text-side";
  * browser draws: PowerPoint and the design apps show nothing there.
  */
 
+/**
+ * Characters a file may not hold at all, escaped or not: one of them, such
+ * as the line break inside a paragraph pasted from PowerPoint, and nothing
+ * opens it.
+ */
+const NOT_IN_XML = new RegExp("[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\uFFFE\\uFFFF]", "g");
+
 export function escapeXml(s: string): string {
   return s
+    .replace(NOT_IN_XML, " ")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
