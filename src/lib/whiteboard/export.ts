@@ -22,7 +22,7 @@ import type {
   WhiteboardText,
   WhiteboardCommentThread,
 } from "@/lib/stores/workspace-types";
-import { boundingBoxOfFlatPoints, boundingBoxOfPoints, type Rect } from "@/lib/geometry/bbox";
+import { boundingBoxOfFlatPoints, normalizedRect, rectUnion, type Rect } from "@/lib/geometry/bbox";
 import { pdfOfImages, type PdfPage } from "@/lib/whiteboard/pdf-file";
 import { routeConnector, arrowheadPoints } from "@/lib/geometry/path-routing";
 import { flatPointsToPath } from "@/lib/whiteboard/freehand";
@@ -231,25 +231,11 @@ export function exportPptx(
   // Reuse the SVG export to get the same XSS-safe attribute escaping
   // and full type coverage. The browser saves SVG as base64 inside the
   // anchor, but that breaks Office's HTML reader; we inline the SVG.
-  const allPoints: { x: number; y: number }[] = [];
-  for (const o of objects) {
-    allPoints.push({ x: o.x, y: o.y });
-    allPoints.push({ x: o.x + o.w, y: o.y + o.h });
-  }
-  if (allPoints.length === 0) return;
-  // Re-derive a fresh SVG string using the same walker as exportSvg.
-  // We could refactor exportSvg to return the string instead of
-  // download, but inline here for brevity.
+  if (objects.length === 0) return;
   // SECURITY: board.name is user-controlled (and interpolated into
   // <title>, <h1>, and the <img alt=…> attribute below). Use the
   // shared `escapeHtml` helper.
   const escName = escapeHtml(board.name || "Canvas");
-  // Use the SVG export internals — we duplicate the bbox/walker logic
-  // rather than refactor because the export.ts SVG path writes directly
-  // to a data URL. For PowerPoint we need the inline string.
-  // Simpler: rely on the actual SVG download as a sibling step, and
-  // produce an HTML wrapper that references it would be cross-origin.
-  // Inline it here directly:
   const dataUrl = svgDataUrlOf(board, objects);
   const colors = SVG_COLORS[paperNow()];
   const html = `<!doctype html>
@@ -285,18 +271,20 @@ export function exportPptx(
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-/** Internal helper: reuse the same SVG generator as exportSvg but
- * return a data URL instead of triggering a download. */
-function svgDataUrlOf(
-  board: import("@/lib/stores/workspace-types").Whiteboard,
-  objects: readonly import("@/lib/stores/workspace-types").WhiteboardObject[]
-): string {
-  const allPoints: { x: number; y: number }[] = [];
-  for (const o of objects) {
-    allPoints.push({ x: o.x, y: o.y });
-    allPoints.push({ x: o.x + o.w, y: o.y + o.h });
-  }
-  const bbox = boundingBoxOfPoints(allPoints);
+/**
+ * The box `objects` take on the board, which the drawing is cut to. A
+ * connector has none of its own (it's stored at 0,0 with no size): counted
+ * as one, it put the board's origin into every drawing, mostly empty space
+ * for a board that starts away from there.
+ */
+function drawnBox(objects: readonly WhiteboardObject[]): Rect {
+  const boxes = objects.filter((o) => o.type !== "connector").map(normalizedRect);
+  return boxes.length > 0 ? boxes.reduce(rectUnion) : { x: 0, y: 0, w: 0, h: 0 };
+}
+
+/** `objects` drawn as an SVG, as a data URL: the SVG export, and the PowerPoint file's picture. */
+function svgDataUrlOf(board: Whiteboard, objects: readonly WhiteboardObject[]): string {
+  const bbox = drawnBox(objects);
   const pad = 40;
   const W = Math.max(800, bbox.w + pad * 2);
   const H = Math.max(600, bbox.h + pad * 2);
@@ -305,6 +293,7 @@ function svgDataUrlOf(
   const elems: string[] = [];
   const objectById = new Map(objects.map((o) => [o.id, o]));
   const paper = paperNow();
+  // In z-order, back to front.
   const ordered = [...onPaper(objects, paper)].sort((a, b) => a.z - b.z);
   for (const o of ordered) elems.push(svgForObject(o, offX, offY, objectById, paper));
   const svg = `<?xml version="1.0" encoding="UTF-8"?>
@@ -418,37 +407,7 @@ export function exportSvg(
   objects: readonly WhiteboardObject[],
   filename = "canvas.svg"
 ): void {
-  // Compute bbox of everything so we can size the SVG to fit.
-  const allPoints: { x: number; y: number }[] = [];
-  for (const o of objects) {
-    allPoints.push({ x: o.x, y: o.y });
-    allPoints.push({ x: o.x + o.w, y: o.y + o.h });
-  }
-  const bbox = boundingBoxOfPoints(allPoints);
-  const pad = 40;
-  const W = Math.max(800, bbox.w + pad * 2);
-  const H = Math.max(600, bbox.h + pad * 2);
-  const offX = -bbox.x + pad;
-  const offY = -bbox.y + pad;
-
-  const elems: string[] = [];
-  const objectById = new Map(objects.map((o) => [o.id, o]));
-
-  // Render in z-order — back to front.
-  const paper = paperNow();
-  const ordered = [...onPaper(objects, paper)].sort((a, b) => a.z - b.z);
-  for (const o of ordered) {
-    elems.push(svgForObject(o, offX, offY, objectById, paper));
-  }
-
-  const svg = `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
-<rect x="0" y="0" width="${W}" height="${H}" fill="${SVG_COLORS[paper].page}"/>
-<title>${escapeXml(board.name)}</title>
-${elems.join("\n")}
-</svg>`;
-  const dataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-  triggerDownload(dataUrl, filename);
+  triggerDownload(svgDataUrlOf(board, objects), filename);
 }
 
 function svgForObject(
