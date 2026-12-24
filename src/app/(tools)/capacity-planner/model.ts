@@ -226,6 +226,20 @@ export function membersPutBack(
   ];
 }
 
+/**
+ * The settings once Reset is undone: each one as it was before, except those
+ * set since the reset (no longer at their start value), which stay.
+ */
+export function configPutBack(
+  now: CapacityConfig,
+  before: CapacityConfig,
+  sprintDays: number
+): CapacityConfig {
+  const start = defaultConfig(sprintDays);
+  const since = (Object.keys(start) as (keyof CapacityConfig)[]).filter((k) => now[k] !== start[k]);
+  return { ...before, ...Object.fromEntries(since.map((k) => [k, now[k]])) };
+}
+
 /* ── Adding a member ─────────────────────────────────────────────────── */
 
 export interface MemberDraft {

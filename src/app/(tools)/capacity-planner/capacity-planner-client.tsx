@@ -83,6 +83,7 @@ import { MemberAddForm, MemberRow } from "./member-row";
 import {
   MAX_SPRINT_DAYS,
   capacityVerdict,
+  configPutBack,
   emptyPlan,
   fmt,
   forecastSentence,
@@ -768,8 +769,7 @@ function PlanEditor({
               write((p) => ({
                 ...prev,
                 members: membersPutBack(p.members, prev.members),
-                // Settings typed since the reset stay too.
-                config: isUntouchedConfig(p.config, length.workingDays) ? prev.config : p.config,
+                config: configPutBack(p.config, prev.config, length.workingDays),
               }));
             }}
           />

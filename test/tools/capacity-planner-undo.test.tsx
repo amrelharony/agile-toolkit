@@ -153,6 +153,7 @@ describe("Capacity Planner undo", () => {
     fireEvent.blur(hours);
     act(() => undo.last!.revert());
     expect(names()).toEqual(["Ana", "Ben", "Cal", "Amina"]);
-    expect(plan()?.config).toMatchObject({ hoursPerDay: 7, focusFactor: 0.8 });
+    // The hours typed since stay, and the focus factor the reset took is back.
+    expect(plan()?.config).toMatchObject({ hoursPerDay: 7, focusFactor: 0.6 });
   });
 });
