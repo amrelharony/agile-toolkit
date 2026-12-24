@@ -9,6 +9,8 @@
  *  - In a 25/10 round: the posts this tab scores, its scores with the keys
  *    to change them, and which posts it wrote, so a refresh shows the same
  *    five, keeps the scores and can still change them.
+ *  - The keys behind this tab's upvotes and its own posts, so a refresh still
+ *    shows what is this tab's, and it can still take them back.
  * Every read and write is guarded: with storage blocked, it all lives in
  * the tab's memory only, as before.
  */
@@ -52,7 +54,7 @@ export function tabSecret(code: string, member: string, make: () => string): str
   return sharedTabSecret(PREFIX, code, member, make);
 }
 
-/** A 25/10 round as this tab remembers it. */
+/** A round as this tab remembers it (25/10 scores, upvotes and own posts). */
 export interface ScoreMemo {
   round: string;
   /** The posts it scores, once picked (absent before). */
@@ -61,7 +63,14 @@ export interface ScoreMemo {
   scores: Record<string, { value: number; key: string }>;
   /** The posts this tab wrote this round. */
   mine: string[];
+  /** Post id → the key behind this tab's upvote on it. */
+  votes: Record<string, string>;
+  /** Post id → the key behind a post of this tab's; `together`: sent while the wall was hidden. */
+  posts: Record<string, { key: string; together?: true }>;
 }
+
+/** Room for a vote on every post of a full round (about 40 characters each), and the rest. */
+const MAX_MEMO_CHARS = 20_000;
 
 const isId = (v: unknown): v is string => typeof v === "string" && ROUND_ID_RE.test(v);
 
@@ -70,10 +79,23 @@ function ids(raw: unknown, max: number): string[] | null {
   return Array.from(new Set(raw as string[]));
 }
 
+/** Nothing remembered yet of `round`. */
+export function emptyMemo(round: string): ScoreMemo {
+  return { round, scores: {}, mine: [], votes: {}, posts: {} };
+}
+
+/** The entries of a stored map keyed by post id (none when it isn't one: a tab from before). */
+function byPost(raw: unknown, max: number): [string, unknown][] {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return [];
+  return Object.entries(raw as Record<string, unknown>)
+    .filter(([pid]) => isId(pid))
+    .slice(0, max);
+}
+
 /** The round this tab remembers in room `code`, or null (none, or not readable). */
 export function readScoreMemo(code: string, member: string): ScoreMemo | null {
   const raw = read(`${PREFIX}score:${code}:${member}`);
-  if (!raw || raw.length > 8_000) return null;
+  if (!raw || raw.length > MAX_MEMO_CHARS) return null;
   let m: unknown;
   try {
     m = JSON.parse(raw);
@@ -85,7 +107,7 @@ export function readScoreMemo(code: string, member: string): ScoreMemo | null {
   if (!isId(o.round)) return null;
   const mine = ids(o.mine, WALL_LIMITS.maxPostsPerMember);
   if (!mine) return null;
-  const memo: ScoreMemo = { round: o.round, scores: {}, mine };
+  const memo: ScoreMemo = { ...emptyMemo(o.round), mine };
   if (o.pick !== undefined) {
     const pick = ids(o.pick, WALL_LIMITS.scoresPerMember);
     if (!pick) return null;
@@ -98,6 +120,13 @@ export function readScoreMemo(code: string, member: string): ScoreMemo | null {
     const { value, key } = s as Record<string, unknown>;
     if (isScore(value) && isSenderSecret(key)) memo.scores[pid] = { value, key };
     if (Object.keys(memo.scores).length >= WALL_LIMITS.scoresPerMember * 2) break;
+  }
+  for (const [pid, key] of byPost(o.votes, WALL_LIMITS.maxPostsPerRound)) {
+    if (isSenderSecret(key)) memo.votes[pid] = key;
+  }
+  for (const [pid, p] of byPost(o.posts, WALL_LIMITS.maxPostsPerMember)) {
+    const { key, together } = (p ?? {}) as Record<string, unknown>;
+    if (isSenderSecret(key)) memo.posts[pid] = together === true ? { key, together } : { key };
   }
   return memo;
 }

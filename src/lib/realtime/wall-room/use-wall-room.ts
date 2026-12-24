@@ -30,13 +30,13 @@
  *  - every request carries this tab's secret inside the encryption
  *    (`memo.ts`, kept for the tab's session), which the host ties the member
  *    id to, so nobody else can send under it;
- *  - its own posts (text and the key to take each back) and votes live in
- *    this tab's memory only; `mine`, `myVotes` and `myScores` mark them on
- *    the wall, and `toScore` holds the five posts it scores in a 25/10 round
- *    (picked once per round with the tab's secret as the seed, `score.ts`).
- *    The pick, the scores with their keys and which posts it wrote are kept
- *    for the tab's session too, so a refresh mid-scoring shows the same five
- *    and can still change a score.
+ *  - what it writes lives in this tab's memory only; `mine`, `myVotes` and
+ *    `myScores` mark its posts, votes and scores on the wall, and `toScore`
+ *    holds the five posts it scores in a 25/10 round (picked once per round
+ *    with the tab's secret as the seed, `score.ts`). The pick, the scores and
+ *    the keys behind its scores, votes and posts are kept for the tab's
+ *    session too, so a refresh mid-round shows the same five, and can still
+ *    change a score, take a vote back or take back a post on the wall.
  *
  * Nothing is written anywhere: the tool saves `result()`, and only when the
  * host asks.
@@ -95,7 +95,7 @@ import {
   type HostWallPost,
   type WallRoundOptions,
 } from "./host";
-import { readScoreMemo, tabSecret, writeScoreMemo, type ScoreMemo } from "./memo";
+import { emptyMemo, readScoreMemo, tabSecret, writeScoreMemo, type ScoreMemo } from "./memo";
 import { postsToScore } from "./score";
 
 /** Participant: the waits before each resend of an unacknowledged request. */
@@ -175,7 +175,7 @@ export interface WallRoom extends Pick<
   /** Members with a raised hand, oldest first, with their names. */
   hands: { id: string; name: string }[];
   // Participant
-  /** This tab's posts this round, newest last (in memory only). */
+  /** This tab's posts this round, newest last (after a refresh, those on the wall). */
   mine: MyPost[];
   /** Posts this tab upvoted this round. */
   myVotes: ReadonlySet<string>;
@@ -283,7 +283,7 @@ export function useWallRoom(opts: UseWallRoomOptions): WallRoom {
   const resendTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const lastPostRef = useRef(0);
   const roundIdRef = useRef<string | null>(null);
-  // This tab's secret (made on first send) and its 25/10 memo, both kept for
+  // This tab's secret (made on first send) and its memo of the round, both kept for
   // the tab's session (`memo.ts`).
   const secretRef = useRef<string | null>(null);
   const tabSecretNow = useCallback(() => {
@@ -297,7 +297,7 @@ export function useWallRoom(opts: UseWallRoomOptions): WallRoom {
   const memoFor = useCallback(
     (round: string): ScoreMemo => {
       if (memoRef.current === undefined) memoRef.current = readScoreMemo(opts.code, selfId);
-      if (memoRef.current?.round !== round) memoRef.current = { round, scores: {}, mine: [] };
+      if (memoRef.current?.round !== round) memoRef.current = emptyMemo(round);
       return memoRef.current;
     },
     [opts.code, selfId]
@@ -535,6 +535,17 @@ export function useWallRoom(opts: UseWallRoomOptions): WallRoom {
     });
   }, []);
 
+  /** Take this tab's upvote on a post (or its own post) out of the memo, once that is over. */
+  const forget = useCallback(
+    (kind: "votes" | "posts", round: string, pid: string) => {
+      const memo = memoRef.current;
+      if (memo?.round !== round || !memo[kind][pid]) return;
+      delete memo[kind][pid];
+      saveMemo();
+    },
+    [saveMemo]
+  );
+
   /** A request this tab sent was answered (or never will be): settle what it was about. */
   const settle = useCallback(
     (p: PendingIntent, outcome: "acked" | WallRefusal | "unconfirmed") => {
@@ -559,8 +570,10 @@ export function useWallRoom(opts: UseWallRoomOptions): WallRoom {
           }));
           break;
         case "withdraw":
-          if (outcome === "acked" || outcome === "gone") setMine(i.pid, () => null);
-          else setMine(i.pid, (e) => ({ ...e, post: { ...e.post, status: "posted" } }));
+          if (outcome === "acked" || outcome === "gone") {
+            setMine(i.pid, () => null);
+            forget("posts", i.r, i.pid);
+          } else setMine(i.pid, (e) => ({ ...e, post: { ...e.post, status: "posted" } }));
           break;
         case "vote":
           // "already": the host has this member's vote (from before a refresh): it stands.
@@ -571,10 +584,21 @@ export function useWallRoom(opts: UseWallRoomOptions): WallRoom {
               next.delete(i.pid);
               return next;
             });
+            forget("votes", i.r, i.pid);
           }
           break;
         case "unvote":
-          // Refused: the vote stands (the key didn't open it, or it is gone).
+          // Taken back, or its post is gone: nothing left to take back.
+          if (outcome === "acked" || outcome === "gone") {
+            // (Unless it was upvoted again meanwhile: that key is the newer vote's.)
+            if (!votesRef.current.has(i.pid)) forget("votes", i.r, i.pid);
+            break;
+          }
+          // Refused or never confirmed: the vote stands, so the button says so again.
+          if (roundIdRef.current !== i.r) break;
+          setVotes((prev) =>
+            prev.has(i.pid) ? prev : new Map(prev).set(i.pid, { key: i.key, round: i.r })
+          );
           break;
         case "score": {
           // Refused (or never confirmed): the score goes back to what it was.
@@ -601,7 +625,7 @@ export function useWallRoom(opts: UseWallRoomOptions): WallRoom {
           break;
       }
     },
-    [clearResend, saveMemo, setMine]
+    [clearResend, forget, saveMemo, setMine]
   );
 
   const scheduleResend = useCallback(
@@ -637,14 +661,37 @@ export function useWallRoom(opts: UseWallRoomOptions): WallRoom {
         const next = new Map(Array.from(prev).filter(([, e]) => e.round === msg.round?.id));
         return next.size === prev.size ? prev : next;
       });
+      // The round this tab was in before a refresh: its upvotes are still its own.
+      const kept = role === "participant" && msg.round ? memoFor(msg.round.id) : null;
       setVotes((prev) => {
         const next = new Map(Array.from(prev).filter(([, v]) => v.round === msg.round?.id));
-        return next.size === prev.size ? prev : next;
+        for (const [pid, key] of Object.entries(kept?.votes ?? {})) {
+          if (!next.has(pid)) next.set(pid, { key, round: kept!.round });
+        }
+        return next.size === 0 && prev.size === 0 ? prev : next;
       });
       setScores((prev) => {
         const next = new Map(Array.from(prev).filter(([, v]) => v.round === msg.round?.id));
         return next.size === prev.size ? prev : next;
       });
+    }
+    // This tab's own posts from before a refresh, as soon as the wall shows
+    // them (their text comes from there: the tab keeps only the keys).
+    if (role === "participant" && msg.round?.posts) {
+      const { id: round, posts } = msg.round;
+      const kept = memoFor(round).posts;
+      const back = posts.filter((p) => kept[p.id] && !mineRef.current.has(p.id));
+      if (back.length > 0) {
+        setMineMap((prev) => {
+          const next = new Map(prev);
+          for (const { id, text } of back) {
+            const { key, together } = kept[id];
+            const post: MyPost = { id, text, status: "posted", ...(together ? { together } : {}) };
+            if (!next.has(id)) next.set(id, { post, key, round });
+          }
+          return next;
+        });
+      }
     }
     // 25/10: the five posts to score are picked once, when scoring opens
     // (or come back from this tab's memo after a refresh, with its scores).
@@ -746,11 +793,12 @@ export function useWallRoom(opts: UseWallRoomOptions): WallRoom {
       });
       if (res !== "sent") return res;
       lastPostRef.current = Date.now();
-      // Remembered for the tab's session: a refresh before a 25/10 scoring
-      // still keeps this post out of the five to score.
+      // Remembered for the tab's session: after a refresh this post can still
+      // be taken back, and stays out of the five to score in a 25/10 round.
       const memo = memoFor(r.id);
       if (memo.mine.length < WALL_LIMITS.maxPostsPerMember) {
         memo.mine.push(pid);
+        memo.posts[pid] = r.posts === null ? { key, together: true } : { key };
         saveMemo();
       }
       setMineMap((prev) =>
@@ -793,10 +841,12 @@ export function useWallRoom(opts: UseWallRoomOptions): WallRoom {
       const key = nanoid(21);
       const res = await send({ t: "vote", r: r.id, pid: postId, lock: lockOf(key) });
       if (res !== "sent") return res;
+      memoFor(r.id).votes[postId] = key;
+      saveMemo();
       setVotes((prev) => new Map(prev).set(postId, { key, round: r.id }));
       return "sent";
     },
-    [currentRound, send]
+    [currentRound, memoFor, saveMemo, send]
   );
 
   const unvote = useCallback(
