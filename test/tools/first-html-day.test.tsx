@@ -56,11 +56,19 @@ import A11yTrackerPage from "@/app/(tools)/a11y-tracker/page";
 import BuyAFeaturePage from "@/app/(tools)/buy-a-feature/page";
 import CodeReviewMetricsPage from "@/app/(tools)/code-review-metrics/page";
 import DesignSprintPage from "@/app/(tools)/design-sprint/page";
+import DevexSurveyPage from "@/app/(tools)/devex-survey/page";
 import FlakyTestsPage from "@/app/(tools)/flaky-tests/page";
 import HundredDollarTestPage from "@/app/(tools)/hundred-dollar-test/page";
 import NpsCsatPage from "@/app/(tools)/nps-csat/page";
+import OnboardingTrackerPage from "@/app/(tools)/onboarding-tracker/page";
+import OncallRosterPage from "@/app/(tools)/oncall-roster/page";
+import OneOnOnePage from "@/app/(tools)/one-on-one/page";
+import PostMortemPage from "@/app/(tools)/post-mortem/page";
 import RefinementPage from "@/app/(tools)/refinement/page";
+import ReleasePlannerPage from "@/app/(tools)/release-planner/page";
+import ScrumOfScrumsPage from "@/app/(tools)/scrum-of-scrums/page";
 import SmNotebookPage from "@/app/(tools)/sm-notebook/page";
+import TokenCostTrackerPage from "@/app/(tools)/token-cost-tracker/page";
 import VulnBurndownPage from "@/app/(tools)/vuln-burndown/page";
 
 const BUILT = new Date(2026, 11, 24, 10, 0);
@@ -110,5 +118,26 @@ describe("a page built on 24 December and opened on the 27th", () => {
       expect(box, nameOf(box)).not.toHaveAttribute("aria-invalid", "true");
     }
     expect(container.innerHTML).not.toMatch(/2026-12-24|24 Dec/);
+  });
+
+  // These say the day in a box's value alone, which React does correct.
+  it.each<[string, ComponentType]>([
+    ["devex-survey", DevexSurveyPage],
+    ["onboarding-tracker", OnboardingTrackerPage],
+    ["oncall-roster", OncallRosterPage],
+    ["one-on-one", OneOnOnePage],
+    ["post-mortem", PostMortemPage],
+    ["release-planner", ReleasePlannerPage],
+    ["scrum-of-scrums", ScrumOfScrumsPage],
+    ["token-cost-tracker", TokenCostTrackerPage],
+  ])("%s: its date boxes start on the 27th", async (_tool, Tool) => {
+    vi.setSystemTime(BUILT);
+    const ui = page(Tool);
+    const container = serverPaint(ui);
+    vi.setSystemTime(OPENED);
+    expect(await hydrate(container, ui)).toEqual([]);
+    const boxes = dateBoxes(container).filter((box) => box.value);
+    expect(boxes.length).toBeGreaterThan(0);
+    for (const { value } of boxes) expect(value).toBe("2026-12-27");
   });
 });
