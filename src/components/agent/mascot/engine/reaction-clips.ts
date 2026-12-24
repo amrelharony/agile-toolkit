@@ -10,7 +10,8 @@
  * still answers at once.
  *
  * A drawn clip is named `drawn:<reaction>`, so nothing registered to today's
- * drawing (mascot-ink.tsx's pen marks, the wink's lid) lands on it by accident.
+ * drawing (the wink's lid, a pen mark) lands on it by accident. mascot-ink.tsx
+ * places the drawn versions' own pen marks under these names.
  *
  * Pure data, with type-only imports, like clips.ts.
  */
@@ -191,7 +192,7 @@ export const ACT_UPGRADES: Partial<Record<DrawnReaction, Clip>> = {
     [2, 200],
     [3, 320],
   ]),
-  fingersWave: drawn("fingersWave", "waving", 6, 4, [
+  fingersWave: drawn("fingersWave", "waving", 6, 2, [
     [1, 160],
     [2, 280],
     [4, 220],
