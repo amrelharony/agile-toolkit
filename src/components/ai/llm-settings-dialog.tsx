@@ -257,7 +257,9 @@ function MaxTokensField({
   }, [value]);
   const commit = () => {
     const n = Number(draft);
-    if (!Number.isFinite(n)) {
+    // An emptied box (also what a number input gives for letters) reads as 0,
+    // which the clamp below would save as 64.
+    if (draft.trim() === "" || !Number.isFinite(n)) {
       setDraft(String(value));
       return;
     }
