@@ -239,6 +239,29 @@ describe("reading a result", () => {
     );
   });
 
+  it("never says a guess that missed was 0 high or 0 low", () => {
+    const guess = (median: number, unit = "days") =>
+      ({
+        ...toNumberResult(
+          (setupOf("guess-number") as { sheet: Parameters<typeof toNumberResult>[0] }).sheet,
+          { count: 3, median, spread: null },
+          { ...META, ballots: 3 }
+        ),
+        unit,
+      }) as unknown as StoredNumberResult;
+    expect(guessVerdict(guess(1.27), 1.25)).toBe(
+      "The real answer was 1.25 days: the median guess was 0.02 days high (2%)."
+    );
+    expect(guessVerdict(guess(12.34, "s"), 12.3)).toBe(
+      "The real answer was 12.3 s: the median guess was 0.04 s high (less than 1%)."
+    );
+    // The real answer may have more decimals than the round.
+    expect(guessVerdict(guess(12, "s"), 12.04)).toContain("0.04 s low");
+    expect(guessVerdict(guess(1.25), 1.254)).toContain("less than 0.01 days low");
+    // A median of two guesses can miss by a floating point error: that is no miss.
+    expect(guessVerdict(guess(0.1 + 0.2), 0.3)).toContain("spot on");
+  });
+
   it("gives value poker's most-picked value, or every tied one", () => {
     expect(valuePicks(choiceResult("value-poker", [0, 0, 1, 3, 1, 0, 0], 5))).toEqual([5]);
     expect(valuePicks(choiceResult("value-poker", [0, 0, 0, 2, 2, 0, 0], 4))).toEqual([5, 8]);
@@ -426,29 +449,6 @@ describe("sending and exporting", () => {
     ).toBeUndefined();
   });
 
-  it("exports the kit's own tables under the format's name, with what the host added", () => {
-    const ex = buildExample(new Date("2026-11-12T12:00:00Z"));
-    const md = toMarkdown(ex.results, ex.customPresets);
-    expect(md).toMatch(
-      /^# Quick Vote results\n\n4 saved rounds, newest first\. Only the totals are kept/
-    );
-    // The example has a guess-the-number round: its statistics are answers.
-    expect(md).toContain(
-      "Only the totals are kept, never names: a number round's median, lowest and highest are each someone's exact answer."
-    );
-    expect(md).not.toContain("nobody's answers");
-    const noNumbers = ex.results.filter((r) => resultKind(r.result) !== "number");
-    expect(noNumbers.length).toBeGreaterThan(0);
-    expect(toMarkdown(noNumbers)).toContain("Only the totals are kept: nobody's answers or names.");
-    expect(md).toContain("## Fist of five: How much do you support moving the demo to Thursdays?");
-    expect(md).toContain("Real answer: 11 days.");
-    expect(md).toContain("| Flaky end-to-end tests | 7 |");
-    expect(md).toContain("## Saved formats\n\n- Sprint Review ROTI (ROTI):");
-    expect(savedResultMarkdown(ex.results[0])).not.toMatch(/^# /m);
-    expect(toMarkdown([])).toBe("# Quick Vote results\n\nNo rounds saved yet.\n");
-  });
-
-  it("has an example the store would keep as it is", () => {
   it("says a tied ranking is a tie: the headline, the hand-off and the export", () => {
     const ranked = (points: number[], source: "live" | "facilitator" = "live") => {
       const round = setupOf("ranking", { optionsText: "Search\nExport\nDark mode" });
@@ -478,6 +478,29 @@ describe("sending and exporting", () => {
     expect(clear.decision?.recommendation).toBe("Export");
   });
 
+  it("exports the kit's own tables under the format's name, with what the host added", () => {
+    const ex = buildExample(new Date("2026-11-12T12:00:00Z"));
+    const md = toMarkdown(ex.results, ex.customPresets);
+    expect(md).toMatch(
+      /^# Quick Vote results\n\n4 saved rounds, newest first\. Only the totals are kept/
+    );
+    // The example has a guess-the-number round: its statistics are answers.
+    expect(md).toContain(
+      "Only the totals are kept, never names: a number round's median, lowest and highest are each someone's exact answer."
+    );
+    expect(md).not.toContain("nobody's answers");
+    const noNumbers = ex.results.filter((r) => resultKind(r.result) !== "number");
+    expect(noNumbers.length).toBeGreaterThan(0);
+    expect(toMarkdown(noNumbers)).toContain("Only the totals are kept: nobody's answers or names.");
+    expect(md).toContain("## Fist of five: How much do you support moving the demo to Thursdays?");
+    expect(md).toContain("Real answer: 11 days.");
+    expect(md).toContain("| Flaky end-to-end tests | 7 |");
+    expect(md).toContain("## Saved formats\n\n- Sprint Review ROTI (ROTI):");
+    expect(savedResultMarkdown(ex.results[0])).not.toMatch(/^# /m);
+    expect(toMarkdown([])).toBe("# Quick Vote results\n\nNo rounds saved yet.\n");
+  });
+
+  it("has an example the store would keep as it is", () => {
     const ex = buildExample(new Date("2026-11-12T12:00:00Z"));
     expect(normalizeResults(ex.results)).toEqual(ex.results);
     expect(

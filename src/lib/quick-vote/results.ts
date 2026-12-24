@@ -585,12 +585,16 @@ export function resultSummary(saved: SavedResult): string {
  */
 export function guessVerdict(r: StoredNumberResult, real: number): string {
   const off = Math.abs(r.median - real);
-  const dir = r.median === real ? "" : r.median > real ? " high" : " low";
-  const pct = real !== 0 ? ` (${Math.round((off / Math.abs(real)) * 100)}%)` : "";
+  const dir = r.median > real ? " high" : " low";
+  const share = real !== 0 ? Math.round((off / Math.abs(real)) * 100) : null;
+  const pct = share === null ? "" : ` (${share === 0 ? "less than 1" : share}%)`;
+  // `withUnit` shows two decimals: a smaller miss is said in words, never as "0 high".
+  const miss = off < 0.005 ? `less than ${withUnit(0.01, r.unit)}` : withUnit(off, r.unit);
   const median =
-    off === 0
+    // Two guesses averaged can miss by a rounding error alone.
+    off < 1e-9
       ? `The real answer was ${withUnit(real, r.unit)}: the median guess was spot on.`
-      : `The real answer was ${withUnit(real, r.unit)}: the median guess was ${withUnit(round1(off), r.unit)}${dir}${pct}.`;
+      : `The real answer was ${withUnit(real, r.unit)}: the median guess was ${miss}${dir}${pct}.`;
   if (!r.spread) return median;
   const s = r.spread;
   const where =
