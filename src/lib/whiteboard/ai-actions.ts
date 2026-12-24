@@ -18,6 +18,7 @@ import type { PromptDefinition } from "@/lib/ai-prompts/types";
 import { buildPreamble, sanitizePromptCell, wrapUserContent } from "@/lib/ai-prompts/prompt-utils";
 import { buildWorkspaceContext } from "@/lib/ai-prompts/cross-tool-context";
 import type { Workspace, WhiteboardObject } from "@/lib/stores/workspace-types";
+import { todayLocalISO } from "@/lib/utils/formatters";
 import { objectText } from "./search";
 
 /** Build the prompt that drives "Brainstorm N stickies about TOPIC".
@@ -199,7 +200,7 @@ function formatRelative(at: number, since: number): string {
   if (hours < 24) return `${hours}h ago`;
   const days = Math.floor(hours / 24);
   if (days < 7) return `${days}d ago`;
-  return new Date(at).toISOString().slice(0, 10);
+  return todayLocalISO(new Date(at));
 }
 
 /**
