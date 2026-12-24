@@ -37,6 +37,7 @@ import { scales, type EstimationScale } from "@/lib/constants/scales";
 import { toast } from "@/lib/utils/toast";
 import { useFlash } from "@/hooks/use-flash";
 import { undoable } from "@/lib/utils/undoable";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
 import {
   defaultDescription,
   entriesForScale,
@@ -131,12 +132,21 @@ function readSharedGuide(shared: string): SharedGuide {
 
 /** Replace the saved guide with a shared one. Pins aren't in the link, so Undo leaves them alone. */
 function loadSharedGuide(guide: SharedGuide, kind: "undo" | "success") {
-  const { selectedScale, descriptions, examples } = useEstimationGuideStore.getState();
+  const shared = () => {
+    const { selectedScale, descriptions, examples } = useEstimationGuideStore.getState();
+    return { selectedScale, descriptions, examples };
+  };
+  const before = shared();
+  let saved = before;
   undoable({
     label: "Loaded shared estimation guide",
     kind,
-    apply: () => useEstimationGuideStore.setState(guide),
-    revert: () => useEstimationGuideStore.setState({ selectedScale, descriptions, examples }),
+    apply: () => {
+      useEstimationGuideStore.setState(guide);
+      saved = shared();
+    },
+    // A description or an example written since stays.
+    revert: () => useEstimationGuideStore.setState(putBackDoc(shared(), before, saved)),
   });
 }
 

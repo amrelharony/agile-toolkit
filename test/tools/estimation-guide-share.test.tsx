@@ -103,6 +103,23 @@ describe("opening someone's estimation guide", () => {
     expect(guide().referenceStoryIds).toEqual({ "Fibonacci:3": ["new"] });
   });
 
+  it("keeps an example written since the guide was loaded, on Undo", async () => {
+    const link = await shareWith("Their example for 1");
+    savedGuide({ examples: { "Fibonacci:5": "My own example for 5" } });
+    await open(link);
+    fireEvent.click(await screen.findByRole("button", { name: "Replace" }));
+    act(() =>
+      useEstimationGuideStore.setState((s) => ({
+        examples: { ...s.examples, "Fibonacci:3": "Written since" },
+      }))
+    );
+    act(() => h.undo!.revert());
+    expect(guide().examples).toEqual({
+      "Fibonacci:3": "Written since",
+      "Fibonacci:5": "My own example for 5",
+    });
+  });
+
   it("keeps your guide on Cancel, and a refresh doesn't ask again", async () => {
     const link = await shareWith("Their example for 1");
     savedGuide({ examples: { "Linear:5": "Mine, on a scale that isn't on screen" } });
