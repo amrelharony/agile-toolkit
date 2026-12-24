@@ -199,6 +199,21 @@ describe("the board", () => {
     expect(column(/^Later \(1\)/)).toHaveTextContent("Offline mode");
   });
 
+  it("leaves an epic moved again since where it is on Undo", () => {
+    renderRoadmap();
+    toBoard();
+    const move = (to: string) =>
+      fireEvent.change(screen.getByRole("combobox", { name: "Horizon for Offline mode" }), {
+        target: { value: to },
+      });
+    move("now");
+    const first = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+    move("next");
+    act(() => first.action.onClick());
+    expect(find("offline")?.horizon).toBe("next");
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toMatch(/^Not undone: the place of “Offline mode”/);
+  });
+
   it("sets a moved epic back to its quarters", () => {
     setEpics([...EPICS.slice(0, 2), { ...EPICS[2], horizon: "next" }, EPICS[3]]);
     renderRoadmap();
