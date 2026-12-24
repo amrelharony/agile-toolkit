@@ -2,6 +2,7 @@
 
 import { getAuthBrowserClient } from "@/lib/auth/supabase-browser";
 import { ownerFeedChannel } from "@/lib/realtime/private-rooms";
+import { storableJson } from "@/lib/utils/well-formed";
 import type { HistoryEvent } from "./types";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 
@@ -30,9 +31,9 @@ function toRow(e: HistoryEvent, userId: string): HistoryEventRow {
     user_id: userId,
     tool_id: e.toolId,
     action: e.action,
-    payload: (e.payload ?? {}) as Record<string, unknown>,
-    before_state: e.isMilestone ? e.beforeState : undefined,
-    after_state: e.isMilestone ? e.afterState : undefined,
+    payload: storableJson((e.payload ?? {}) as Record<string, unknown>),
+    before_state: e.isMilestone ? storableJson(e.beforeState) : undefined,
+    after_state: e.isMilestone ? storableJson(e.afterState) : undefined,
     is_milestone: e.isMilestone,
     client_id: e.clientId,
     client_event_id: e.clientEventId,

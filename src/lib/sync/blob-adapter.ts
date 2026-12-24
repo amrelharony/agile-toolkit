@@ -12,6 +12,7 @@ import {
   recordUnsyncedBlob,
 } from "./unsynced-blobs";
 import { clearBlobPending, isBlobPendingInAnotherTab, markBlobPending } from "./pending-blobs";
+import { storableJson } from "@/lib/utils/well-formed";
 
 /**
  * Per-blob sync adapter. One adapter instance per registered store key.
@@ -261,7 +262,7 @@ class BlobSyncAdapter implements SyncAdapter {
           {
             user_id: userId,
             store_key: this.storeKey,
-            payload,
+            payload: storableJson(payload, payloadJson),
             client_id: clientId,
             updated_at: new Date().toISOString(),
           },

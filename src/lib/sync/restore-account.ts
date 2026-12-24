@@ -13,6 +13,7 @@ import {
 } from "./entity-baseline";
 import { registeredBackupSources, type EntityBackupSource } from "./register";
 import { rememberRestoredBlobs } from "./restored-blobs";
+import { storableJson } from "@/lib/utils/well-formed";
 
 /**
  * Restoring a backup for the signed-in owner: the file replaces the copy in
@@ -492,7 +493,7 @@ export async function restoreBackupToAccount(
     const blobRows = Array.from(changes.blobs, ([storeKey, payload]) => ({
       user_id: userId,
       store_key: storeKey,
-      payload,
+      payload: storableJson(payload),
       client_id: clientId,
       updated_at: now,
     }));
@@ -504,7 +505,7 @@ export async function restoreBackupToAccount(
           user_id: userId,
           kind,
           entity_id: e.id,
-          payload: e as unknown,
+          payload: storableJson(e) as unknown,
           client_id: clientId,
           deleted: false,
           updated_at: now,

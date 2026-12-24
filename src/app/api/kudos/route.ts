@@ -18,6 +18,7 @@
 import type { NextRequest } from "next/server";
 import { requireAuthorizedUser } from "@/lib/auth/require-user";
 import { parseKudos } from "@/lib/kudos/parse";
+import { storableJson } from "@/lib/utils/well-formed";
 import type { Kudos } from "@/lib/stores/workspace-types";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -118,7 +119,7 @@ export async function POST(req: NextRequest) {
     return Response.json({ error: "invalid_from_profile_id" }, { status: 400 });
   }
 
-  const row = kudosToRow(parsed.kudos, user.id);
+  const row = storableJson(kudosToRow(parsed.kudos, user.id));
   // Upsert by id so the cloud heals after a transient network outage
   // without surfacing a 409 to the client. The hot path is "send →
   // optimistic store → debounced sync"; we'd rather retry-quietly than

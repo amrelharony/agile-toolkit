@@ -3,6 +3,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { syncEngine, type SyncAdapter } from "./engine";
 import { compareIso } from "./lww";
+import { storableJson } from "@/lib/utils/well-formed";
 import {
   baselineTime,
   cancelEntityBaselineWrite,
@@ -489,7 +490,7 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
         user_id: userId,
         kind: this.kind,
         entity_id: e.id,
-        payload: e,
+        payload: storableJson(e, json),
         client_id: clientId,
         deleted: false,
         updated_at: now,

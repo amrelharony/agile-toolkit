@@ -1,6 +1,8 @@
 "use client";
 
 import { getAuthBrowserClient } from "@/lib/auth/supabase-browser";
+import { cutText } from "@/lib/utils/cut-text";
+import { storableJson } from "@/lib/utils/well-formed";
 import type { ChatMessage, ConversationMeta } from "./types";
 import type { RateLimitInfo } from "./store";
 
@@ -101,7 +103,7 @@ export async function createConversation(opts: {
     const { data, error } = await supabase
       .from("agent_conversations")
       .insert({
-        title: opts.title.slice(0, 200),
+        title: cutText(opts.title, 200),
         tool_id: opts.toolId ?? null,
         // user_id is filled by the RLS-protected default via auth.uid()? Not by default — Supabase
         // requires the client to supply user_id and matches it against the RLS check. We fetch
@@ -214,7 +216,9 @@ export async function appendMessages(
   const rows = messages.map((m) => ({
     conversation_id: conversationId,
     role: m.role,
-    content: truncateContentForStorage(m.content),
+    // A cut above or in a tool's answer can leave half an emoji, and the
+    // database refuses every message sent with it.
+    content: storableJson(truncateContentForStorage(m.content)),
     // Persist the append-time timestamp explicitly. These inserts are
     // fire-and-forget (`void`), so relying on the DB `now()` default lets an
     // assistant + its tool row land out of order on reload (orphan tool_result
@@ -311,7 +315,7 @@ export async function renameConversation(
 export function conversationTitle(text: string): string {
   const t = text.replace(/\s+/g, " ").trim();
   if (!t) return "New conversation";
-  return t.length > 60 ? `${t.slice(0, 57)}…` : t;
+  return t.length > 60 ? `${cutText(t, 57)}…` : t;
 }
 
 /** Render a conversation as portable markdown for export/download. */
