@@ -302,6 +302,9 @@ export function StoryEditor({
       setServer(saved);
       baseUpdatedAt.current = saved.updatedAt;
       setConflict(null);
+      // The restored draft is what was just saved: comparing it with the story
+      // coming back would read this very save as someone else's change.
+      initialDraft.current = null;
       onSaved(saved);
       clearDraft(previousKey);
       if (formRef.current === snapshot) {
