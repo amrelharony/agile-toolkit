@@ -9,9 +9,11 @@ import { StatCard } from "@/components/shared/stat-card";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { EmptyState } from "@/components/shared/empty-state";
 import { BlurTextarea } from "@/components/shared/blur-fields";
+import { useItemForm } from "@/components/shared/item-form";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
@@ -33,6 +35,7 @@ import {
   Clock,
 } from "lucide-react";
 import { usePersisted } from "@/lib/utils/use-persisted";
+import { hasErrors, requiredErrors, type Validation } from "@/lib/utils/form";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { RFC_TRACKER_ACTIONS } from "@/lib/history/event-actions";
@@ -87,6 +90,38 @@ function daysSince(iso: string): number {
   return Math.max(0, Math.round((today - opened) / (1000 * 60 * 60 * 24)));
 }
 
+interface RfcDraft {
+  title: string;
+  author: string;
+  description: string;
+}
+const EMPTY_RFC: RfcDraft = { title: "", author: "", description: "" };
+
+function validateRfc(d: RfcDraft): Validation<RfcDraft, "title" | "author"> {
+  const errors = requiredErrors(
+    { title: d.title, author: d.author },
+    { title: "Give the RFC a title.", author: "Say who wrote it." }
+  );
+  if (hasErrors(errors)) return { ok: false, errors };
+  const { title, author, description } = d;
+  return {
+    ok: true,
+    values: { title: title.trim(), author: author.trim(), description: description.trim() },
+  };
+}
+
+type CommentDraft = Pick<Comment, "author" | "text">;
+const EMPTY_COMMENT: CommentDraft = { author: "", text: "" };
+
+function validateComment(d: CommentDraft): Validation<CommentDraft, "author" | "text"> {
+  const errors = requiredErrors(
+    { author: d.author, text: d.text },
+    { author: "Add your name.", text: "Write the comment." }
+  );
+  if (hasErrors(errors)) return { ok: false, errors };
+  return { ok: true, values: { author: d.author.trim(), text: d.text.trim() } };
+}
+
 /**
  * Deciding an RFC nobody reviewed or commented on is allowed (a small call
  * may need no review), but said: the warning, or null when someone has.
@@ -123,21 +158,10 @@ export function RfcTrackerClient() {
     )
   );
 
-  const [newTitle, setNewTitle] = useState("");
-  const [newAuthor, setNewAuthor] = useState("");
-  const [newDescription, setNewDescription] = useState("");
-
-  // Per-RFC reviewer-add and comment-add transient input state.
+  // Per-RFC reviewer-add transient input state.
   const [reviewerInputs, setReviewerInputs] = useState<Record<string, string>>({});
-  const [commentInputs, setCommentInputs] = useState<
-    Record<string, { author: string; text: string }>
-  >({});
 
-  const addRfc = () => {
-    const title = newTitle.trim();
-    const author = newAuthor.trim();
-    if (!title || !author) return;
-    const description = newDescription.trim() || undefined;
+  const addRfc = ({ title, author, description }: RfcDraft) => {
     const rfc: Rfc = {
       id: crypto.randomUUID(),
       title,
@@ -146,7 +170,7 @@ export function RfcTrackerClient() {
       openedAt: todayLocalISO(),
       reviewers: [],
       comments: [],
-      description,
+      description: description || undefined,
     };
     setRfcs((prev) => [rfc, ...prev]);
     log(RFC_TRACKER_ACTIONS.RFC_ADDED, {
@@ -154,10 +178,8 @@ export function RfcTrackerClient() {
       title,
       author,
     });
-    setNewTitle("");
-    setNewAuthor("");
-    setNewDescription("");
   };
+  const newRfc = useItemForm({ initial: EMPTY_RFC, validate: validateRfc, onSave: addRfc });
 
   const removeRfc = (id: string) => {
     const rfc = rfcs.find((r) => r.id === id);
@@ -225,11 +247,7 @@ export function RfcTrackerClient() {
     log(RFC_TRACKER_ACTIONS.RFC_UPDATED, { rfcId: id, fields: ["reviewers"] });
   };
 
-  const addComment = (id: string) => {
-    const draft = commentInputs[id] ?? { author: "", text: "" };
-    const author = draft.author.trim();
-    const text = draft.text.trim();
-    if (!author || !text) return;
+  const addComment = (id: string, { author, text }: CommentDraft) => {
     const comment: Comment = {
       id: crypto.randomUUID(),
       author,
@@ -239,10 +257,6 @@ export function RfcTrackerClient() {
     setRfcs((prev) =>
       prev.map((r) => (r.id === id ? { ...r, comments: [...r.comments, comment] } : r))
     );
-    setCommentInputs((prev) => ({
-      ...prev,
-      [id]: { author: "", text: "" },
-    }));
     log(RFC_TRACKER_ACTIONS.RFC_UPDATED, { rfcId: id, fields: ["comments"] });
   };
 
@@ -388,52 +402,51 @@ export function RfcTrackerClient() {
       <Card className="bg-surface border-border mb-4">
         <CardContent className="p-4 space-y-2">
           {/* Disabled until hydration: text typed earlier would be lost. */}
-          <ReadyFieldset className="space-y-2">
-            <div className="grid grid-cols-1 sm:grid-cols-[2fr_1fr_auto] gap-2">
-              <div>
-                <Label htmlFor="rfc-new-title" className="text-xs text-sub">
-                  Title
-                </Label>
-                <Input
-                  id="rfc-new-title"
-                  value={newTitle}
-                  onChange={(e) => setNewTitle(e.target.value)}
-                  placeholder="RFC-0001: Replace polling with SSE"
-                  className="bg-bg border-border"
-                  aria-label="RFC title"
-                />
-              </div>
-              <div>
-                <Label htmlFor="rfc-new-author" className="text-xs text-sub">
-                  Author
-                </Label>
-                <Input
-                  id="rfc-new-author"
-                  value={newAuthor}
-                  onChange={(e) => setNewAuthor(e.target.value)}
-                  placeholder="Jane Doe"
-                  className="bg-bg border-border"
-                  aria-label="RFC author"
-                />
-              </div>
-              <div className="flex items-end">
+          <ReadyFieldset>
+            <form ref={newRfc.formRef} onSubmit={newRfc.submit} noValidate className="space-y-2">
+              <div className="grid grid-cols-1 items-start gap-2 sm:grid-cols-[2fr_1fr_auto]">
+                <Field label="Title" required error={newRfc.errors.title}>
+                  {(props) => (
+                    <Input
+                      {...props}
+                      value={newRfc.draft.title}
+                      onChange={(e) => newRfc.update({ title: e.target.value })}
+                      placeholder="RFC-0001: Replace polling with SSE"
+                      className="bg-bg border-border"
+                      aria-label="RFC title"
+                    />
+                  )}
+                </Field>
+                <Field label="Author" required error={newRfc.errors.author}>
+                  {(props) => (
+                    <Input
+                      {...props}
+                      value={newRfc.draft.author}
+                      onChange={(e) => newRfc.update({ author: e.target.value })}
+                      placeholder="Jane Doe"
+                      className="bg-bg border-border"
+                      aria-label="RFC author"
+                    />
+                  )}
+                </Field>
+                {/* Level with the boxes, also while a message shows under one. */}
                 <Button
-                  onClick={addRfc}
-                  className="gap-2 bg-accent text-bg hover:bg-accent/90 w-full"
+                  type="submit"
+                  className="w-full gap-2 bg-accent text-bg hover:bg-accent/90 sm:mt-5"
                 >
                   <Plus className="w-4 h-4" />
                   New RFC
                 </Button>
               </div>
-            </div>
-            <Textarea
-              value={newDescription}
-              onChange={(e) => setNewDescription(e.target.value)}
-              placeholder="Description / problem statement (optional)..."
-              rows={2}
-              className="bg-bg border-border resize-none text-xs"
-              aria-label="Description"
-            />
+              <Textarea
+                value={newRfc.draft.description}
+                onChange={(e) => newRfc.update({ description: e.target.value })}
+                placeholder="Description / problem statement (optional)..."
+                rows={2}
+                className="bg-bg border-border resize-none text-xs"
+                aria-label="Description"
+              />
+            </form>
           </ReadyFieldset>
         </CardContent>
       </Card>
@@ -447,7 +460,6 @@ export function RfcTrackerClient() {
           {rfcs.map((r) => {
             const ageDays = daysSince(r.openedAt);
             const reviewerInput = reviewerInputs[r.id] ?? "";
-            const commentDraft = commentInputs[r.id] ?? { author: "", text: "" };
             return (
               <Card key={r.id} className="bg-surface border-border">
                 <CardContent className="p-4 space-y-3">
@@ -554,9 +566,9 @@ export function RfcTrackerClient() {
 
                   {/* Comments */}
                   <div>
-                    <Label htmlFor={`rfc-${r.id}-comment`} className="text-xs text-sub mb-1">
+                    <p className="mb-2 text-xs font-medium leading-none text-sub">
                       Comments ({r.comments.length})
-                    </Label>
+                    </p>
                     {r.comments.length > 0 && (
                       <div className="space-y-1.5 mb-2 max-h-48 overflow-y-auto">
                         {r.comments.map((c) => (
@@ -575,49 +587,7 @@ export function RfcTrackerClient() {
                         ))}
                       </div>
                     )}
-                    <div className="flex flex-col sm:flex-row gap-2">
-                      <Input
-                        value={commentDraft.author}
-                        onChange={(e) =>
-                          setCommentInputs((prev) => ({
-                            ...prev,
-                            [r.id]: {
-                              author: e.target.value,
-                              text: commentDraft.text,
-                            },
-                          }))
-                        }
-                        placeholder="Your name"
-                        className="bg-bg border-border h-8 text-xs sm:w-32"
-                        aria-label="Comment author"
-                      />
-                      <Textarea
-                        id={`rfc-${r.id}-comment`}
-                        value={commentDraft.text}
-                        onChange={(e) =>
-                          setCommentInputs((prev) => ({
-                            ...prev,
-                            [r.id]: {
-                              author: commentDraft.author,
-                              text: e.target.value,
-                            },
-                          }))
-                        }
-                        placeholder="Comment..."
-                        rows={2}
-                        className="bg-bg border-border text-xs resize-none flex-1"
-                        aria-label="Comment text"
-                      />
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => addComment(r.id)}
-                        aria-label="Post comment"
-                        className="h-8 self-end"
-                      >
-                        Post
-                      </Button>
-                    </div>
+                    <CommentForm onPost={(c) => addComment(r.id, c)} />
                   </div>
 
                   {/* Decision (only when decided) */}
@@ -661,5 +631,53 @@ export function RfcTrackerClient() {
         </div>
       )}
     </ToolPageWrapper>
+  );
+}
+
+/** An RFC's comment box: whose comment it is, and the words. */
+function CommentForm({ onPost }: { onPost: (comment: CommentDraft) => void }) {
+  const form = useItemForm({ initial: EMPTY_COMMENT, validate: validateComment, onSave: onPost });
+  return (
+    <form
+      ref={form.formRef}
+      onSubmit={form.submit}
+      noValidate
+      className="flex flex-col gap-2 sm:flex-row sm:items-start"
+    >
+      <Field label="Your name" hideLabel error={form.errors.author} className="gap-1 sm:w-32">
+        {(props) => (
+          <Input
+            {...props}
+            value={form.draft.author}
+            onChange={(e) => form.update({ author: e.target.value })}
+            placeholder="Your name"
+            className="bg-bg border-border h-8 text-xs"
+            aria-label="Comment author"
+          />
+        )}
+      </Field>
+      <Field label="Comment" hideLabel error={form.errors.text} className="min-w-0 gap-1 sm:flex-1">
+        {(props) => (
+          <Textarea
+            {...props}
+            value={form.draft.text}
+            onChange={(e) => form.update({ text: e.target.value })}
+            placeholder="Comment..."
+            rows={2}
+            className="bg-bg border-border text-xs resize-none"
+            aria-label="Comment text"
+          />
+        )}
+      </Field>
+      <Button
+        type="submit"
+        size="sm"
+        variant="outline"
+        aria-label="Post comment"
+        className="h-8 self-end"
+      >
+        Post
+      </Button>
+    </form>
   );
 }
