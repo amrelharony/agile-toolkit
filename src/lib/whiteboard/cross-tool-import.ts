@@ -142,6 +142,19 @@ export function importFromRetro(
 }
 
 /**
+ * What an imported story's sticky says. Shared with the live refresh in
+ * canvas-client, which rewrites a sticky only while it still says exactly
+ * this.
+ */
+export function storyStickyText(story: { title: string; points?: number }): string {
+  // Cap sticky content. The peer-validator already enforces a
+  // 50_000-char ceiling on text fields; a runaway Story.title (e.g.
+  // a description pasted into the wrong field) would otherwise be
+  // imported locally but refused to replicate.
+  return (story.title + (story.points ? ` · ${story.points}pt` : "")).slice(0, IMPORT_TEXT_CAP);
+}
+
+/**
  * Import stories on a swimlane: rows = status (backlog/todo/inprogress/review/done).
  *
  * Stories with a status outside the known set fall back to "backlog" so
@@ -225,11 +238,7 @@ export function importFromStories(
   }
   stages.forEach((stage, i) => {
     (buckets[stage] ?? []).forEach((s, j) => {
-      // Cap sticky content. The peer-validator already enforces a
-      // 50_000-char ceiling on text fields; a runaway Story.title (e.g.
-      // a description pasted into the wrong field) would otherwise be
-      // imported locally but refused to replicate.
-      const content = (s.title + (s.points ? ` · ${s.points}pt` : "")).slice(0, 50_000);
+      const content = storyStickyText(s);
       // R10-deferred: reuse existing id when present → upsert replaces
       // the existing sticky instead of stacking a new one.
       // R11-fix: when reusing, bump version off the existing version so
