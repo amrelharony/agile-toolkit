@@ -262,6 +262,21 @@ describe("results", () => {
     ).toBeInTheDocument();
   });
 
+  it("rank: options level on points share a place", () => {
+    const { container } = wrap(
+      <RankResults
+        sheet={RANK_SHEET}
+        revealed={[{ points: 7 }, { points: 7 }, { points: 4 }, { points: 0 }]}
+        ballots={3}
+      />
+    );
+    expect(screen.getByText(/Tied at the top: /)).toBeInTheDocument();
+    const places = Array.from(container.querySelectorAll("ol > li")).map(
+      (li) => li.textContent?.match(/^\d+/)?.[0]
+    );
+    expect(places).toEqual(["1", "1", "3", "4"]);
+  });
+
   it("number: the median always, the spread only when sent", () => {
     const { unmount } = wrap(
       <NumberResults
