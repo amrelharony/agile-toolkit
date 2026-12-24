@@ -922,7 +922,10 @@ describe("the page, for a sprint", () => {
     expect(screen.getByText("Showing the draft that isn't tied to a sprint.")).toBeInTheDocument();
     expect(screen.getByText("Sprint Alpha: 24 of 30 points done.")).toBeInTheDocument();
     expect(screen.getByLabelText("Sprint name")).toHaveValue("Sprint Alpha");
-    fireEvent.click(screen.getByRole("button", { name: "Back to Sprint 12" }));
+    const back = screen.getByRole("button", { name: "Back to Sprint 12" });
+    // A long sprint name wraps instead of widening the page on a phone.
+    expect(back).toHaveClass("max-w-full", "whitespace-normal");
+    fireEvent.click(back);
     expect(screen.getByText(/partly met its goal/)).toBeInTheDocument();
   });
 

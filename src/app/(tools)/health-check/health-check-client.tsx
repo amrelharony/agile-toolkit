@@ -527,7 +527,7 @@ export function HealthCheckClient() {
           }
           contentClassName="space-y-4"
         >
-          <fieldset disabled={preview} className="space-y-4">
+          <fieldset disabled={preview} className="min-w-0 space-y-4">
             <legend className="sr-only">The check in progress</legend>
             <p className="text-xs text-sub" id="health-check-progress">
               {ratedCount} of {dims.length} dimensions rated. Health counts green 1, yellow ½ and
@@ -541,7 +541,7 @@ export function HealthCheckClient() {
 
             <div className="flex flex-wrap items-end gap-4">
               {sprints.length > 0 && (
-                <div className="flex flex-wrap items-end gap-2" data-focus-key="sprint">
+                <div className="flex min-w-0 flex-wrap items-end gap-2" data-focus-key="sprint">
                   <SprintPicker
                     sprints={sprints}
                     // "" rather than undefined keeps the picker controlled, so after

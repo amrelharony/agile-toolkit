@@ -763,7 +763,10 @@ describe("Sprint Goal on the shared sprint", () => {
     undoLast();
     expect(docById("sprint-goal:sprint:s2")?.goal).toBe("Ship saved searches");
 
-    fireEvent.click(screen.getByRole("button", { name: "Set this goal on Sprint 2" }));
+    const set = screen.getByRole("button", { name: "Set this goal on Sprint 2" });
+    // A long sprint name wraps instead of widening the page on a phone.
+    expect(set).toHaveClass("max-w-full", "whitespace-normal");
+    fireEvent.click(set);
     expect(sprintById("s2").goal).toBe("Ship saved searches");
     undoLast();
     expect(sprintById("s2").goal).toBe("Ship search filters");
@@ -839,7 +842,9 @@ describe("Sprint Goal draft", () => {
     });
     renderGoal();
     expect(screen.getByText("Ship guided onboarding")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Use it for Sprint 2" }));
+    const use = screen.getByRole("button", { name: "Use it for Sprint 2" });
+    expect(use).toHaveClass("max-w-full", "whitespace-normal");
+    fireEvent.click(use);
 
     expect(docById(DRAFT_GOAL_ID)).toBeUndefined();
     expect(docById("sprint-goal:sprint:s2")).toMatchObject({
