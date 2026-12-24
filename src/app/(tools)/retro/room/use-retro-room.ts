@@ -98,6 +98,7 @@ import type { RoomExtrasPort } from "@/lib/realtime/use-room-extras";
 import { toast } from "@/lib/utils/toast";
 import { DEFAULT_RETRO_VOTES, retroVotes } from "@/lib/retro/board";
 import { boardTimerLeft } from "@/lib/retro/board-timer";
+import { voteCount } from "@/lib/retro/cards";
 import type { BoardPhase, BoardState, RetroCard } from "../types";
 import {
   applyIntent,
@@ -105,8 +106,10 @@ import {
   createIntentLedger,
   holdsVote,
   ownerOfCard,
+  freeVotes,
   resetAllowances,
   retireIds,
+  spendVotes,
   type IntentLedger,
   type IntentPatch,
   type IntentRejection,
@@ -666,6 +669,8 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
   const boardIdsRef = useRef<Set<string> | null>(null);
   /** Host: cards members deleted through the room since the last board change. */
   const intentDeletedRef = useRef<Set<string>>(new Set());
+  /** Hosting: cards that left the board, with the votes members got back for them. */
+  const freedRef = useRef<{ ids: string[]; freed: Record<string, number> }[]>([]);
   /** Participant: "Delete my card" requests sent since the last snapshot. */
   const deletesSinceSnapRef = useRef(0);
   /** Participant: the host cleared the board since the last settled snapshot. */
@@ -1711,13 +1716,15 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
   }, [signature, isHost, active, touch, scheduleSnapshot]);
 
   // Cards that leave the board (deleted, cleared) can't lend their ids to a new card:
-  // an Undo on this side could bring them back. A board this host's own change
+  // an Undo on this side could bring them back. The members' votes on them are
+  // free to use again, and spent again on that Undo. A board this host's own change
   // empties (Clear Board) gives everyone their votes and card allowance back;
   // one the members' own deletes empty doesn't.
   useEffect(() => {
     if (!isHost || !liveBoard) {
       boardIdsRef.current = null;
       intentDeletedRef.current = new Set();
+      freedRef.current = [];
       return;
     }
     const ids = new Set(liveBoard.cards.map((c) => c.id));
@@ -1727,6 +1734,11 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
     const before = boardIdsRef.current;
     boardIdsRef.current = ids;
     if (!before) return;
+    const back = freedRef.current.filter((f) => f.ids.some((id) => ids.has(id)));
+    if (back.length > 0) {
+      freedRef.current = freedRef.current.filter((f) => !back.includes(f));
+      setLedger(back.reduce((ledger, f) => spendVotes(ledger, f.freed), ledgerRef.current));
+    }
     const gone: string[] = [];
     before.forEach((id) => {
       if (!ids.has(id)) gone.push(id);
@@ -1734,9 +1746,16 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
     if (gone.length === 0) return;
     const retired = retireIds(ledgerRef.current, gone);
     if (ids.size === 0 && gone.some((id) => !byIntent.has(id))) {
+      freedRef.current = [];
       setLedger(resetAllowances(retired));
     } else {
-      ledgerRef.current = retired;
+      const left = liveBoard.cards.reduce((n, c) => n + voteCount(c.votes), 0);
+      const { ledger, freed } = freeVotes(retired, gone, left);
+      if (ledger === retired) ledgerRef.current = retired;
+      else {
+        freedRef.current = [...freedRef.current, { ids: gone, freed }];
+        setLedger(ledger);
+      }
     }
   }, [isHost, liveBoard, setLedger]);
 

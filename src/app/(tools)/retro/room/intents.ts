@@ -186,6 +186,43 @@ export function resetAllowances(ledger: IntentLedger): IntentLedger {
   return { ...ledger, votesUsed: {}, cardsBy: {}, undosBy: {}, voteLocks: {} };
 }
 
+/**
+ * Cards that left the board take no votes with them: each member gets back
+ * the ones they had on `gone`, and `freed` says how many, for `spendVotes`
+ * when an Undo brings the cards back. `left` is the votes on the cards that
+ * stay: nobody can have spent more, which also covers votes a host who took
+ * over knows only as a count. The votes' locks stay, for the same Undo.
+ */
+export function freeVotes(
+  ledger: IntentLedger,
+  gone: readonly string[],
+  left: number
+): { ledger: IntentLedger; freed: Record<string, number> } {
+  const freed: [string, number][] = [];
+  const votesUsed = Object.entries(ledger.votesUsed).map(([member, used]): [string, number] => {
+    const known = gone.reduce((n, id) => n + votesOnCard(ledger, member, id), 0);
+    const back = Math.min(used, Math.max(known, used - left));
+    if (back > 0) freed.push([member, back]);
+    return [member, used - back];
+  });
+  if (freed.length === 0) return { ledger, freed: {} };
+  return {
+    ledger: { ...ledger, votesUsed: Object.fromEntries(votesUsed) },
+    freed: Object.fromEntries(freed),
+  };
+}
+
+/** The ledger with votes that `freeVotes` gave back spent again. */
+export function spendVotes(
+  ledger: IntentLedger,
+  freed: Readonly<Record<string, number>>
+): IntentLedger {
+  const votesUsed = { ...ledger.votesUsed };
+  for (const [member, n] of Object.entries(freed))
+    votesUsed[member] = countOf(votesUsed, member) + n;
+  return { ...ledger, votesUsed };
+}
+
 function withVoteLocks(
   ledger: IntentLedger,
   member: string,

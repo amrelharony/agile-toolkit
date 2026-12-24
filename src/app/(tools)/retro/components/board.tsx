@@ -18,6 +18,8 @@
  * cards each voter ("Me" or a person) voted on, and "Take my vote back" on
  * such a card returns one vote to that voter. The saved board keeps counts
  * only, so after a reload the votes cast before it can't be taken back.
+ * Deleting a card gives everyone the votes on it back, as far as they are
+ * known (`votesFreedBy`).
  *
  * Visitor live room: with NEXT_PUBLIC_VISITOR_ROOMS=1, a visitor (never the
  * owner) can pick "Everyone on their own device" over "One screen" in the
@@ -101,6 +103,8 @@ import {
   voterKey,
   voterNames,
   votesCastBy,
+  votesFreedBy,
+  withVotesSpent,
   withoutCards,
   withoutVotesBy,
 } from "../helpers";
@@ -698,6 +702,12 @@ export function Board({
       const snapshot = state.cards;
       const { removed } = removeCardWithGroup(snapshot, id);
       const cascadedCount = removed.size - 1;
+      // The votes on them are free to use again: with the cards gone there is
+      // no "Take my vote back" to press.
+      const freed = votesFreedBy(state, removed, (who, cardId) => {
+        const given = votesIn(voteRecord, who);
+        return owns(given, cardId) ? given[cardId] : 0;
+      });
       undoable({
         label: `Deleted “${shortText(card.text)}”`,
         description:
@@ -705,17 +715,20 @@ export function Board({
             ? `And ${cascadedCount} card${cascadedCount === 1 ? "" : "s"} grouped under it.`
             : undefined,
         apply: () => {
-          onUpdate((prev) => ({ ...prev, cards: removeCardWithGroup(prev.cards, id).cards }));
+          onUpdate((prev) => ({
+            ...withVotesSpent(prev, freed, -1),
+            cards: removeCardWithGroup(prev.cards, id).cards,
+          }));
           log(RETRO_ACTIONS.CARD_REMOVED, { cardId: id, cascadedCount });
         },
         revert: () =>
           onUpdate((prev) => ({
-            ...prev,
+            ...withVotesSpent(prev, freed, 1),
             cards: restoreRemovedCards(prev.cards, snapshot, removed),
           })),
       });
     },
-    [onUpdate, log, state.cards]
+    [onUpdate, log, state, voteRecord]
   );
 
   const handleGroup = useCallback(

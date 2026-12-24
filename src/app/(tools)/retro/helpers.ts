@@ -8,6 +8,7 @@
 
 import { retroFormats, type RetroFormat } from "@/lib/constants/retro-formats";
 import { retroVotes } from "@/lib/retro/board";
+import { voteCount } from "@/lib/retro/cards";
 import { slug } from "@/lib/retro/custom-format";
 import { isCardDay, isSeismograph } from "@/lib/retro/seismograph-format";
 import { OVERALL_RETRO_FORMAT_ID, boardTeams, teamIn } from "@/lib/retro/overall-format";
@@ -94,6 +95,47 @@ export function voterNames(roster: readonly string[], votesBy?: Record<string, n
 export function withoutVotesBy(board: BoardState): BoardState {
   const next = { ...board };
   delete next.votesBy;
+  return next;
+}
+
+/** Votes to give back or take again, by voter ("" for "Me"). */
+export type FreedVotes = ReadonlyMap<string, number>;
+
+/**
+ * Whose votes go free when the cards in `removed` leave the board. `given`
+ * says what this visit saw a voter put on a card. Votes cast before a
+ * reload aren't known by voter, but nobody can have more votes spent than
+ * the cards that stay hold, so the rest of the difference is theirs too.
+ */
+export function votesFreedBy(
+  board: BoardState,
+  removed: ReadonlySet<string>,
+  given: (voter: string, cardId: string) => number
+): FreedVotes {
+  let left = 0;
+  for (const c of board.cards) if (!removed.has(c.id)) left += voteCount(c.votes);
+  const freed = new Map<string, number>();
+  for (const voter of ["", ...Object.keys(board.votesBy ?? {})]) {
+    const used = voter ? votesCastBy(board.votesBy, voter) : board.userVotes;
+    let known = 0;
+    removed.forEach((id) => (known += given(voter, id)));
+    const back = Math.min(used, Math.max(known, used - left));
+    if (back > 0) freed.set(voter, back);
+  }
+  return freed;
+}
+
+/** `board` with `freed` given back (-1), or spent again (1) by an Undo that brings the cards back. */
+export function withVotesSpent(board: BoardState, freed: FreedVotes, step: 1 | -1): BoardState {
+  if (freed.size === 0) return board;
+  const next = { ...board };
+  freed.forEach((votes, voter) => {
+    if (!voter) next.userVotes = Math.max(0, next.userVotes + step * votes);
+    else {
+      const cast = votesCastBy(next.votesBy, voter) + step * votes;
+      next.votesBy = { ...next.votesBy, [voterKey(next.votesBy, voter)]: Math.max(0, cast) };
+    }
+  });
   return next;
 }
 

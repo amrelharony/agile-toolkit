@@ -5,9 +5,11 @@ import {
   applyIntent,
   applyPatch,
   createIntentLedger,
+  freeVotes,
   ownerOfCard,
   resetAllowances,
   retireIds,
+  spendVotes,
   votesOnCard,
   type IntentContext,
   type IntentLedger,
@@ -616,6 +618,42 @@ describe("the ledger", () => {
     expect(cleared).toMatchObject({ votesUsed: {}, cardsBy: {}, undosBy: {}, voteLocks: {} });
     expect(ownerOfCard(cleared, "keep1")).toBe(ALICE);
     expect(cleared.recent).toEqual(voted.ledger.recent);
+  });
+});
+
+describe("votes on cards that leave the board", () => {
+  const voting = board({ phase: "vote" });
+
+  it("are given back to whoever cast them, and spent again when the card returns", () => {
+    const { ledger, board: b } = run(voting, [
+      vote(ALICE, "c1"),
+      vote(ALICE, "c1"),
+      vote(ALICE, "c2"),
+      vote(BOB, "c2"),
+    ]);
+    const r = freeVotes(ledger, ["c1"], 2);
+    expect(r.freed).toEqual({ [ALICE]: 2 });
+    expect(r.ledger.votesUsed).toEqual({ [ALICE]: 1, [BOB]: 1 });
+    const without = { ...b, cards: b.cards.filter((c) => c.id !== "c1") };
+    const again = run(
+      without,
+      [vote(ALICE, "c2"), vote(ALICE, "c2"), vote(ALICE, "c2")],
+      ctx(),
+      r.ledger
+    );
+    expect(again.reasons).toEqual(["ok", "ok", "vote-budget"]);
+    expect(spendVotes(r.ledger, r.freed).votesUsed).toEqual(ledger.votesUsed);
+    // The card is back with its votes, still theirs to take back.
+    const undone = run(b, [unvote(ALICE, "c1")], ctx(), spendVotes(r.ledger, r.freed));
+    expect(undone.reasons).toEqual(["ok"]);
+  });
+
+  it("are given back as far as the count tells, for a host who took over", () => {
+    const ledger = createIntentLedger({ votesUsed: { [ALICE]: 3, [BOB]: 1 } });
+    // One vote is left on the board, so Alice can have spent one at most.
+    const r = freeVotes(ledger, ["c1"], 1);
+    expect(r.ledger.votesUsed).toEqual({ [ALICE]: 1, [BOB]: 1 });
+    expect(freeVotes(ledger, ["c1"], 3).ledger).toBe(ledger);
   });
 });
 
