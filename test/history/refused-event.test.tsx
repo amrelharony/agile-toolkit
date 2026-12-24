@@ -77,6 +77,13 @@ describe("an event the account refuses", () => {
     useHistoryStore.getState().addEvent(event("e3"));
     await waitFor(() => expect(cloud.held.has("e3")).toBe(true), { timeout: 5_000 });
     expect(cloud.writes).toEqual([1]);
+    expect(useHistoryStore.getState().syncStatus).toBe("error");
+
+    // With the log cleared nothing is held back, so there is no error to show.
+    useHistoryStore.getState().clearAll();
+    useHistoryStore.getState().addEvent(event("e4"));
+    await waitFor(() => expect(cloud.held.has("e4")).toBe(true), { timeout: 5_000 });
+    await waitFor(() => expect(useHistoryStore.getState().syncStatus).toBe("idle"));
   });
 
   it("costs no more than a request's worth of tries when it refuses them all", async () => {

@@ -10,6 +10,12 @@ const PUSH_DEBOUNCE_MS = 800;
 const BACKOFF_BASE_MS = 1000;
 const BACKOFF_MAX_MS = 5 * 60 * 1000; // 5 min cap
 
+/** Whether the log still has an event the database won't take: clearing the log drops them. */
+function holdsRefused(refused: ReadonlySet<string>): boolean {
+  if (refused.size === 0) return false;
+  return useHistoryStore.getState().events.some((e) => refused.has(e.clientEventId));
+}
+
 /**
  * Drives cloud sync for the history store.
  *
@@ -103,7 +109,7 @@ export function HistorySyncProvider({ children }: { children: React.ReactNode })
         // (see nextPullCursor). Unchanged when nothing was pulled.
         const cursor = nextPullCursor(pulled, since);
         if (cursor) setLastSyncAt(cursor);
-        setSyncStatus(refusedRef.current.size > 0 ? "error" : "idle");
+        setSyncStatus(holdsRefused(refusedRef.current) ? "error" : "idle");
         failureCountRef.current = 0;
         backoffUntilRef.current = 0;
       } catch (err) {
@@ -177,7 +183,7 @@ export function HistorySyncProvider({ children }: { children: React.ReactNode })
             }
             failureCountRef.current = 0;
             backoffUntilRef.current = 0;
-            setSyncStatus(refusedRef.current.size > 0 ? "error" : "idle");
+            setSyncStatus(holdsRefused(refusedRef.current) ? "error" : "idle");
           } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
             failureCountRef.current += 1;
