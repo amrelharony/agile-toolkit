@@ -984,6 +984,38 @@ describe("the host's connection drops and comes back in Vote", () => {
     expect(ben.room.votesLeft).toBe(1);
   });
 
+  it("votes of someone whose phone sleeps while the host changes count once, and stay theirs", async () => {
+    const { pat, ana, ben } = await voting();
+    ben.drop();
+    await pass(1_000);
+    // The room hears from the host while he is out.
+    ana.vote("Ben 1");
+    await pass(3_000);
+    pat.drop();
+    await pass(14_000);
+    ben.comeBack();
+    await pass(4_000);
+    const votes = { "Ana 1": 0, "Ben 1": 1, "Pat 1": 2 };
+    expectOneHost(ANA, ana, ben);
+    for (const p of [ana, ben]) expect(p.votes).toEqual(votes);
+    expect(ben.room.votesLeft).toBe(2);
+
+    // Asleep again as the room goes back to her.
+    pat.comeBack();
+    await pass(400);
+    ben.drop();
+    await pass(12_000);
+    ben.comeBack();
+    await pass(6_000);
+    expectOneHost(PAT, pat, ana, ben);
+    for (const p of [pat, ana, ben]) expect(p.votes).toEqual(votes);
+    expect(ben.room.votesLeft).toBe(2);
+    act(() => expect(ben.room.unvote(ben.idOf("Pat 1"))).toBe(true));
+    await pass(3_000);
+    expect(pat.votes).toEqual({ ...votes, "Pat 1": 1 });
+    expect(ben.room.votesLeft).toBe(3);
+  });
+
   it("votes cast as the stand-in goes count under the next one, their own too", async () => {
     const { pat, ana, ben } = await voting();
     const cam = join(CAM);

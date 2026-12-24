@@ -813,7 +813,9 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
         seq: seqRef.current + 1,
         endsAt: endsAtRef.current,
         members,
-        votesUsed: ledgerRef.current.votesUsed,
+        votesUsed: Object.fromEntries(
+          Object.entries(ledgerRef.current.votesUsed).filter(([id]) => !blockedRef.current.has(id))
+        ),
         timer,
         now,
         hideWhileWriting: hideRef.current,

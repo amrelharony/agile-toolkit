@@ -228,7 +228,7 @@ export interface RoomSnapshot {
   ids: string[];
   /** The members the host admits, in the order it seated them. */
   members: RoomMember[];
-  /** Votes each admitted member has spent through the room. */
+  /** Votes each member has spent through the room, also one who is out right now. */
   votesUsed: Record<string, number>;
   /** Votes each person has. */
   votesPerPerson: number;
