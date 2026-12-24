@@ -124,7 +124,21 @@ export async function POST(req: NextRequest) {
   // without surfacing a 409 to the client. The hot path is "send →
   // optimistic store → debounced sync"; we'd rather retry-quietly than
   // make the caller reason about duplicate-id semantics.
-  const { error } = await supabase.from("kudos").upsert(row, { onConflict: "id" });
+  const save = async (kudos: typeof row) =>
+    (await supabase.from("kudos").upsert(kudos, { onConflict: "id" })).error;
+  let error = await save(row);
+  // Written to someone since removed from the squad (a reply to their card),
+  // or a reply to a card since taken off the wall: the database refuses the
+  // row over the id. It goes without it, as the rows that were already here
+  // do when that person or card goes.
+  if (error?.code === "42501" && row.to_profile_id) {
+    row.to_profile_id = null;
+    error = await save(row);
+  }
+  if (error?.code === "23503" && row.reply_to) {
+    row.reply_to = null;
+    error = await save(row);
+  }
   if (error) {
     // Surface the fairness window as a soft 429 so the UI can render a
     // "you've sent a lot to {name} today — pause?" affordance. Other DB
