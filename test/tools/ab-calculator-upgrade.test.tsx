@@ -273,6 +273,33 @@ describe("read the result", () => {
     expect(screen.getByText(/^No clear difference between A and B/)).toHaveClass("text-text");
   });
 
+  it("shows low rates and a small change with the decimals they need (132)", () => {
+    renderPage();
+    plan("0.2", "20", "100000");
+    expect(screen.getByText(/^From 0\.20% to 0\.24%: /)).toBeInTheDocument();
+    const effects = screen.getByRole("table", { name: "The smallest effect you could find" });
+    expect(within(effects).queryByText(/^\+?0\.0 points/)).toBeNull();
+    fireEvent.click(radio("Count the change as", "Points"));
+    type(/^Smallest change worth finding/, "0.04");
+    countsOf("200000", "400", "200000", "480");
+    expect(
+      screen.getByText(
+        /B converted better than A by 0\.04 points \(95% interval \+0\.01 to \+0\.07/
+      )
+    ).toBeInTheDocument();
+    const rates = within(screen.getByRole("table", { name: "Each version's conversion rate" }));
+    expect(rates.getByText("0.20%")).toBeInTheDocument();
+    expect(rates.getByText("0.24%")).toBeInTheDocument();
+    expect(screen.getByText("+0.04 points")).toBeInTheDocument();
+    type(/^Test name/, "Ad clicks");
+    fireEvent.click(screen.getByRole("button", { name: "Save test" }));
+    expect(within(card("Ad clicks")).getByText(/a version to find \+0\.04 points/)).toBeTruthy();
+    const md = testsToMarkdown(tests());
+    expect(md).toContain("- **Plan:** 0.20% today, smallest change worth finding +0.04 points;");
+    expect(md).toContain("| A | 200,000 | 400 | 0.20% (0.18% to 0.22%) |");
+    expect(md).toContain("- **Difference:** +0.04 points (95% interval +0.01 to +0.07)");
+  });
+
   it("warns when the split is off, and says what a typed count needs", () => {
     renderPage();
     countsOf("10000", "1000", "10600", "1100");

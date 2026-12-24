@@ -11,10 +11,12 @@
 import { AlertTriangle } from "lucide-react";
 import {
   analysisPText,
+  liftDigits,
   liftText,
   percentText,
   pointsText,
   rateText,
+  resultDigits,
   splitPText,
   type ConversionAnalysis,
 } from "@/lib/experiments/ab";
@@ -45,6 +47,10 @@ export function ResultView({
     { name: "B", v: r.b },
   ];
   const [dl, dh] = r.differenceInterval;
+  const digits = resultDigits(r);
+  const rate = (fraction: number) => rateText(fraction, digits);
+  const points = (fraction: number) => pointsText(fraction, digits);
+  const lift = (fraction: number) => liftText(fraction, liftDigits(r.lift));
   return (
     <div className={cn("space-y-3", className)}>
       <p
@@ -71,13 +77,13 @@ export function ResultView({
           <li key={name} className="rounded-md border border-border bg-surface p-2.5 text-sm">
             <p className="font-medium text-text">{name}</p>
             <p className="text-text">
-              {rateText(v.rate)}{" "}
+              {rate(v.rate)}{" "}
               <span className="text-sub">
                 ({countText(v.conversions)} of {countText(v.visitors)})
               </span>
             </p>
             <p className="text-xs text-sub">
-              {level} interval {rateText(v.interval[0])} to {rateText(v.interval[1])}
+              {level} interval {rate(v.interval[0])} to {rate(v.interval[1])}
             </p>
           </li>
         ))}
@@ -109,9 +115,9 @@ export function ResultView({
               <td className="py-1.5 pr-3 text-right tabular-nums">{countText(v.visitors)}</td>
               <td className="py-1.5 pr-3 text-right tabular-nums">{countText(v.conversions)}</td>
               <td className="py-1.5 tabular-nums">
-                {rateText(v.rate)}{" "}
+                {rate(v.rate)}{" "}
                 <span className="text-sub">
-                  ({rateText(v.interval[0])} to {rateText(v.interval[1])})
+                  ({rate(v.interval[0])} to {rate(v.interval[1])})
                 </span>
               </td>
             </tr>
@@ -123,9 +129,9 @@ export function ResultView({
         <div className="min-w-0">
           <dt className="text-xs text-sub">Difference, B − A</dt>
           <dd className="break-words text-text">
-            {pointsText(r.difference)} points{" "}
+            {points(r.difference)} points{" "}
             <span className="text-sub">
-              ({level} interval {pointsText(dl)} to {pointsText(dh)})
+              ({level} interval {points(dl)} to {points(dh)})
             </span>
           </dd>
         </div>
@@ -136,9 +142,9 @@ export function ResultView({
               <span className="text-sub">Needs a conversion in each version</span>
             ) : (
               <>
-                {liftText(r.lift)}{" "}
+                {lift(r.lift)}{" "}
                 <span className="text-sub">
-                  ({liftText(r.liftInterval[0])} to {liftText(r.liftInterval[1])})
+                  ({lift(r.liftInterval[0])} to {lift(r.liftInterval[1])})
                 </span>
               </>
             )}
