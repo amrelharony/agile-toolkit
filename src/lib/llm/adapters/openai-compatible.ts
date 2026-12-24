@@ -12,6 +12,9 @@
  *
  * Usage tokens arrive in the final non-[DONE] event when `stream_options:
  * { include_usage: true }` is set, which we always set.
+ *
+ * The last choice carries `finish_reason`, and a failure part way through an
+ * answer arrives as `data: {"error":{...}}`.
  */
 
 import {
@@ -21,6 +24,7 @@ import {
   LlmCallResult,
   LlmNetworkError,
   LlmRateLimitError,
+  LlmStopReason,
   ProviderConfig,
   ProviderId,
 } from "../types";
@@ -63,6 +67,15 @@ function tokenLimitField(modelId: string, maxTokens: number): Record<string, num
     ? { max_completion_tokens: maxTokens }
     : { max_tokens: maxTokens };
 }
+
+/** `finish_reason` values that mean the answer isn't whole. The last three are GLM's. */
+const STOPPED_BY_FINISH_REASON: Record<string, LlmStopReason | undefined> = {
+  length: "limit",
+  content_filter: "declined",
+  model_context_window_exceeded: "limit",
+  sensitive: "declined",
+  network_error: "interrupted",
+};
 
 /**
  * AbortSignal.any() polyfill — older browsers (Safari < 17.5) lack it but
@@ -155,6 +168,11 @@ function createOpenAiCompatible(
 
       let inputTokens = -1;
       let outputTokens = -1;
+      let stopped: LlmStopReason | undefined;
+      let answered = false;
+      let ended = false;
+      // Thrown after the pump: a throw from its callback would leak the reader.
+      let busy: LlmRateLimitError | null = null;
       // OpenAI/GLM stream emit a final `[DONE]` sentinel — once seen we tell
       // the abort signal to terminate the reader cleanly. Throwing inside
       // the callback would leak the reader, so use an explicit AbortController.
@@ -163,6 +181,7 @@ function createOpenAiCompatible(
 
       await pumpSseStream(response, combinedSignal, (ev) => {
         if (ev.data === "[DONE]") {
+          ended = true;
           doneSignal.abort();
           return;
         }
@@ -174,24 +193,41 @@ function createOpenAiCompatible(
         }
         if (!payload || typeof payload !== "object") return;
         const obj = payload as {
-          choices?: Array<{ delta?: { content?: string } }>;
+          choices?: Array<{ delta?: { content?: string }; finish_reason?: string | null }>;
           usage?: { prompt_tokens?: number; completion_tokens?: number };
+          error?: { type?: string; code?: string | number; message?: string };
         };
+        if (obj.error) {
+          stopped = "interrupted";
+          // Worth another try, as long as no text would be lost.
+          if (!answered && /rate_limit|overloaded/.test(`${obj.error.type} ${obj.error.code}`)) {
+            busy = new LlmRateLimitError(null, obj.error.message || `${displayName} rate limited`);
+          }
+        }
         if (obj.usage) {
           if (typeof obj.usage.prompt_tokens === "number") inputTokens = obj.usage.prompt_tokens;
-          if (typeof obj.usage.completion_tokens === "number") outputTokens = obj.usage.completion_tokens;
+          if (typeof obj.usage.completion_tokens === "number")
+            outputTokens = obj.usage.completion_tokens;
         }
         const text = obj.choices?.[0]?.delta?.content;
         if (typeof text === "string" && text.length > 0) {
+          answered = true;
           params.onChunk(text);
         }
+        const reason = obj.choices?.[0]?.finish_reason;
+        if (reason) ended = true;
+        stopped = STOPPED_BY_FINISH_REASON[reason ?? ""] ?? stopped;
       }).catch((err: unknown) => {
         // The `[DONE]` abort is expected — re-throw anything else.
         if (doneSignal.signal.aborted && !params.signal.aborted) return;
         throw err;
       });
 
-      return { inputTokens, outputTokens };
+      if (busy) throw busy;
+      // The stream closed with neither a reason nor [DONE]: it broke off.
+      if (!ended) stopped ??= "interrupted";
+
+      return { inputTokens, outputTokens, ...(stopped ? { stopped } : {}) };
     },
 
     async testKey(cfg: ProviderConfig): Promise<void> {

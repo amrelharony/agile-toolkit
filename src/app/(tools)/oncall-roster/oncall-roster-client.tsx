@@ -49,6 +49,7 @@ import { cusum } from "@/lib/analytics/changepoint";
 import type { CausalAnnotationData } from "@/components/charts/causal-annotation";
 // Which shift a page is credited to: shared with the agent's log_page.
 import { parseLocalDate, rankedOnCall, shiftsOnCallAt } from "@/lib/oncall/shifts";
+import { todayLocalISO } from "@/lib/utils/formatters";
 
 // Recharts loads with the paging chart, not the page.
 const PagingFrequencyChart = dynamic(() => import("./charts").then((m) => m.PagingFrequencyChart), {
@@ -552,6 +553,7 @@ export function OncallRosterClient() {
     [weeklyPageSeries.counts, weeklyPageSeries.weekLabels]
   );
 
+  const promptDay = todayLocalISO(new Date(now));
   const promptConfig = useMemo(
     () => ({
       toolName: "On-Call Roster",
@@ -563,12 +565,13 @@ export function OncallRosterClient() {
           pageCount: pageCountByShift.get(s.id) ?? 0,
           description: s.description,
         })),
+        today: promptDay,
         personStats,
         totalPagesThisMonth: pagesThisMonth,
         topPagedPerson,
       }),
     }),
-    [state.shifts, pageCountByShift, personStats, pagesThisMonth, topPagedPerson]
+    [state.shifts, pageCountByShift, promptDay, personStats, pagesThisMonth, topPagedPerson]
   );
 
   return (

@@ -44,20 +44,22 @@ export function AiCatchupSection({ boardId }: { boardId: string }) {
   );
 
   const [runTrigger, setRunTrigger] = useState(0);
-  const [armedPrompt, setArmedPrompt] = useState<string | null>(null);
+  // The prompt, and the newest event in it: activity goes on while the summary
+  // is written and read, and what came after it is still new.
+  const [armed, setArmed] = useState<{ prompt: string; upTo: number } | null>(null);
 
   const onCatchUp = () => {
     if (!isReady || newEvents.length === 0) return;
     const def = catchUpPrompt(newEvents, lastCatchupAt);
-    setArmedPrompt(def.prompt);
+    setArmed({ prompt: def.prompt, upTo: newEvents[0].at });
     setRunTrigger((n) => n + 1);
   };
 
   const onDismiss = () => {
     // Advance the timestamp and tear down the panel. The user has
     // either read the summary or chosen not to wait for one.
-    markCaughtUp();
-    setArmedPrompt(null);
+    if (armed) markCaughtUp(armed.upTo);
+    setArmed(null);
   };
 
   return (
@@ -96,30 +98,35 @@ export function AiCatchupSection({ boardId }: { boardId: string }) {
               </button>
             </p>
           )}
-          {armedPrompt && (
-            <div className="space-y-2">
-              <AiRunPanel
-                prompt={armedPrompt}
-                toolName="canvas-catchup"
-                runTrigger={runTrigger}
-                compact
-                onResult={() => {
-                  // Successful summary — advance the timestamp so a
-                  // re-open doesn't show the same events. The user
-                  // sees the summary in the run panel until they
-                  // dismiss.
-                  markCaughtUp();
-                }}
-              />
-              <button
-                type="button"
-                onClick={onDismiss}
-                className="text-xs text-sub hover:text-text underline"
-              >
-                Dismiss
-              </button>
-            </div>
-          )}
+        </div>
+      )}
+      {/* Outside the count above: a finished summary brings it to zero, and the
+          summary still has to be read. */}
+      {armed && (
+        <div className="mt-2 space-y-2">
+          <AiRunPanel
+            prompt={armed.prompt}
+            toolName="canvas-catchup"
+            runTrigger={runTrigger}
+            compact
+            onResult={({ cut }) => {
+              // A summary cut short never reached the last events, so
+              // they stay for the next one.
+              if (cut) return;
+              // Successful summary — advance the timestamp so a
+              // re-open doesn't show the same events. The user
+              // sees the summary in the run panel until they
+              // dismiss.
+              markCaughtUp(armed.upTo);
+            }}
+          />
+          <button
+            type="button"
+            onClick={onDismiss}
+            className="text-xs text-sub hover:text-text underline"
+          >
+            Dismiss
+          </button>
         </div>
       )}
     </section>

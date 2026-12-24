@@ -1,5 +1,5 @@
 import type { PromptDefinition } from "./types";
-import { buildPreamble, formatTable } from "./prompt-utils";
+import { buildPreamble, formatTable, latestNote } from "./prompt-utils";
 
 interface IncidentLite {
   title: string;
@@ -35,6 +35,7 @@ export function generateIncidentCommanderPrompts(data: {
         (i.description ?? "—").slice(0, 80),
       ])
   );
+  const recentNote = latestNote(15, data.incidents.length, "incidents");
 
   const sevTable = formatTable(
     ["Severity", "Count (last 30d)"],
@@ -52,7 +53,7 @@ export function generateIncidentCommanderPrompts(data: {
           "Incident Commander",
           `${data.openCount} open incidents. Recovery (start to mitigated or resolved, last 12 months): ${data.recovery}`
         ) +
-        `## Severity distribution\n\n${sevTable}\n\n## Recent incidents\n\n${recentTable}\n\n## Questions\n\n1. Is the team logging timeline entries densely enough to support a future post-mortem?\n2. Are commander and scribe roles consistently assigned, or is there a coverage gap?\n3. Where does response time appear to slip — paging, coordination, or comms?\n4. Recommend three concrete drills for the next quarter.`,
+        `## Severity distribution\n\n${sevTable}\n\n## Recent incidents\n\n${recentTable}${recentNote}\n\n## Questions\n\n1. Is the team logging timeline entries densely enough to support a future post-mortem?\n2. Are commander and scribe roles consistently assigned, or is there a coverage gap?\n3. Where does response time appear to slip — paging, coordination, or comms?\n4. Recommend three concrete drills for the next quarter.`,
     },
     {
       id: "severity-calibration",
@@ -64,7 +65,7 @@ export function generateIncidentCommanderPrompts(data: {
           "Incident Commander",
           "Severity ratings drive paging, comms cadence, and post-mortem requirements. Mis-calibration causes alert fatigue or under-reaction."
         ) +
-        `## Recent incidents\n\n${recentTable}\n\n## Severity counts (last 30d)\n\n${sevTable}\n\n## Questions\n\n1. Looking at the titles and descriptions, do the severity assignments look defensible?\n2. Are sev1/sev2 incidents over- or under-represented vs. industry norms?\n3. Draft a one-paragraph severity matrix for the team to align on.\n4. What proxy signals (customer impact, revenue, MTTD) should be added to the rubric?`,
+        `## Recent incidents\n\n${recentTable}${recentNote}\n\n## Severity counts (last 30d)\n\n${sevTable}\n\n## Questions\n\n1. Looking at the titles and descriptions, do the severity assignments look defensible?\n2. Are sev1/sev2 incidents over- or under-represented vs. industry norms?\n3. Draft a one-paragraph severity matrix for the team to align on.\n4. What proxy signals (customer impact, revenue, MTTD) should be added to the rubric?`,
     },
   ];
 }

@@ -95,14 +95,15 @@ export function HallucinationLogClient() {
   // Stable identity so AiRunPanel doesn't see a fresh function each render.
   // The handler reads no props directly from closures (it only writes to
   // setActual + emits a toast), so stability is essentially free.
-  const handleReproduceResult = useCallback((result: { text: string }) => {
+  const handleReproduceResult = useCallback((result: { text: string; cut?: true }) => {
     const trimmed = result.text.trim();
     if (!trimmed) {
       toast.error("Provider returned an empty response");
       return;
     }
     setActual(trimmed.slice(0, 8000));
-    toast.success("Auto-filled Actual response");
+    if (result.cut) toast.info("Auto-filled Actual response. The answer was cut short.");
+    else toast.success("Auto-filled Actual response");
   }, []);
 
   function add() {

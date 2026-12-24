@@ -35,7 +35,9 @@ vi.mock("@/lib/llm/registry", async (importOriginal) => {
 import AiRunPanel from "@/components/shared/ai-run-panel";
 import { TOOL_AI_ERROR_TEXT } from "@/lib/ai/contract";
 import { PROVIDER_META } from "@/lib/llm/registry";
+import type { LlmStopReason } from "@/lib/llm/types";
 import { useLlmStore } from "@/lib/stores/llm-store";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 
 const enc = new TextEncoder();
 
@@ -102,6 +104,46 @@ describe("AiRunPanel for the owner without a personal key", () => {
     ).toBeInTheDocument();
   });
 
+  it("keeps the text when the connection drops, and says it stopped early", async () => {
+    let sent = false;
+    const body = new ReadableStream<Uint8Array>({
+      pull(c) {
+        if (sent) return c.error(new TypeError("network error"));
+        sent = true;
+        c.enqueue(enc.encode(`data: ${JSON.stringify({ text: "Three themes" })}\n\n`));
+      },
+    });
+    fetchMock.mockImplementation(async () => new Response(body, { status: 200 }));
+    render(<AiRunPanel prompt="Summarise this retro." toolName="Retro" />);
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    expect(
+      await screen.findByText("The answer stopped early. Run it again for the rest.")
+    ).toBeInTheDocument();
+    expect(screen.getByText("Three themes")).toBeInTheDocument();
+  });
+
+  it("says it stopped early when the stream closes before the route's last word", async () => {
+    const half = `data: ${JSON.stringify({ text: "Three themes" })}\n\n`;
+    fetchMock.mockImplementation(async () => new Response(half, { status: 200 }));
+    render(<AiRunPanel prompt="Summarise this retro." toolName="Retro" />);
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    expect(
+      await screen.findByText("The answer stopped early. Run it again for the rest.")
+    ).toBeInTheDocument();
+    expect(screen.getByText("Three themes")).toBeInTheDocument();
+  });
+
+  it("says so when nothing came back", async () => {
+    fetchMock.mockImplementation(async () => textStream([]));
+    const onResult = vi.fn();
+    render(<AiRunPanel prompt="Summarise this retro." toolName="Retro" onResult={onResult} />);
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    expect(
+      await screen.findByText("The AI sent back an empty answer. Run it again.")
+    ).toBeInTheDocument();
+    expect(onResult).not.toHaveBeenCalled();
+  });
+
   it("shows the route's refusal in plain words", async () => {
     fetchMock.mockImplementation(
       async () => new Response(JSON.stringify({ error: "rate_limited" }), { status: 429 })
@@ -148,5 +190,98 @@ describe("AiRunPanel for the owner with a personal key", () => {
         usage: { inputTokens: 10, outputTokens: 4 },
       })
     );
+  });
+});
+
+describe("AiRunPanel with a personal key, when the answer isn't whole", () => {
+  const notice = /cut off at the limit|stopped early|content filter/;
+
+  beforeEach(() => {
+    useWorkspaceStore.setState({ tokenSpend: [] });
+    useLlmStore.setState({
+      activeProvider: "openai",
+      providers: { openai: { apiKey: "placeholder-not-a-key", model: "test-model" } },
+      maxOutputTokens: 1024,
+    });
+  });
+  afterEach(() => useWorkspaceStore.setState({ tokenSpend: [] }));
+
+  function answer(text: string, stopped?: LlmStopReason) {
+    h.adapterCall.mockImplementation(async (params: { onChunk: (t: string) => void }) => {
+      if (text) params.onChunk(text);
+      return { inputTokens: 900, outputTokens: 1024, ...(stopped ? { stopped } : {}) };
+    });
+    const onResult = vi.fn();
+    render(<AiRunPanel prompt="Summarise this retro." toolName="Retro" onResult={onResult} />);
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    return onResult;
+  }
+
+  it("says that the limit cut it off, and which setting raises it", async () => {
+    const onResult = answer("The top risk is", "limit");
+    const said =
+      "The answer was cut off at the limit of 1,024 tokens. Raise Max output tokens per call in AI settings.";
+    expect(await screen.findByText(said)).toBeInTheDocument();
+    expect(screen.getByText("The top risk is")).toBeInTheDocument();
+    expect(screen.getByText(`Response ready. ${said}`)).toHaveAttribute("role", "status");
+    expect(onResult).toHaveBeenCalledWith({
+      text: "The top risk is",
+      usage: { inputTokens: 900, outputTokens: 1024 },
+      cut: true,
+    });
+  });
+
+  it("doesn't send anyone to raise a limit that is as high as it goes", async () => {
+    useLlmStore.setState({ maxOutputTokens: 8192 });
+    answer("The top risk is", "limit");
+    expect(
+      await screen.findByText("The answer was cut off at the limit of 8,192 tokens.")
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the text of an answer the provider broke off", async () => {
+    answer("The top risk is", "interrupted");
+    expect(
+      await screen.findByText("The answer stopped early. Run it again for the rest.")
+    ).toBeInTheDocument();
+    expect(screen.getByText("The top risk is")).toBeInTheDocument();
+  });
+
+  it("keeps the text when the connection drops part way", async () => {
+    h.adapterCall.mockImplementation(async (params: { onChunk: (t: string) => void }) => {
+      params.onChunk("The top risk is");
+      throw new TypeError("network error");
+    });
+    const onResult = vi.fn();
+    render(<AiRunPanel prompt="Summarise this retro." toolName="Retro" onResult={onResult} />);
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    expect(
+      await screen.findByText("The answer stopped early. Run it again for the rest.")
+    ).toBeInTheDocument();
+    expect(screen.getByText("The top risk is")).toBeInTheDocument();
+    expect(onResult).not.toHaveBeenCalled();
+  });
+
+  it("a whole answer has no notice, and isn't marked cut", async () => {
+    const onResult = answer("The top risk is the release.");
+    await waitFor(() => expect(onResult).toHaveBeenCalled());
+    expect(onResult.mock.calls[0][0]).not.toHaveProperty("cut");
+    expect(screen.getByText("Response ready")).toBeInTheDocument();
+    expect(screen.queryByText(notice)).toBeNull();
+  });
+
+  it.each<[LlmStopReason | undefined, string]>([
+    [
+      "limit",
+      "The model used its whole limit of 1,024 tokens before it answered. Raise Max output tokens per call in AI settings.",
+    ],
+    ["declined", "The provider declined to answer this prompt."],
+    ["interrupted", "The provider broke off before it answered. Run it again."],
+    [undefined, "The AI sent back an empty answer. Run it again."],
+  ])("says so when nothing came back (%s), and still records the spend", async (stopped, said) => {
+    const onResult = answer("", stopped);
+    expect(await screen.findByText(said)).toBeInTheDocument();
+    expect(onResult).not.toHaveBeenCalled();
+    expect(useWorkspaceStore.getState().tokenSpend).toHaveLength(1);
   });
 });

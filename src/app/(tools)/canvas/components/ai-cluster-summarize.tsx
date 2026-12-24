@@ -89,7 +89,10 @@ export function AiClusterSummarize({
           toolName="canvas-cluster-summary"
           runTrigger={runTrigger}
           compact
-          onResult={({ text }) => {
+          onResult={({ text, cut }) => {
+            // Half a summary would sit on the board as if it were whole. It
+            // stays in the panel, which says why it stopped.
+            if (cut) return;
             const cleaned = cleanSummary(text);
             if (cleaned) onApplySummary(cluster, cleaned);
           }}

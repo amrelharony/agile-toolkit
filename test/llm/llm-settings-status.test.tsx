@@ -54,3 +54,18 @@ describe("LLM settings status line", () => {
     expect(status().textContent).toBe("");
   });
 });
+
+describe("Max output tokens per call", () => {
+  it("goes back to the saved limit when the box is left empty", () => {
+    act(() => useLlmStore.setState({ maxOutputTokens: 1024 }));
+    render(<LlmSettingsDialog />);
+    const box = screen.getByLabelText("Max output tokens per call");
+    fireEvent.change(box, { target: { value: "" } });
+    fireEvent.blur(box);
+    expect(box).toHaveValue(1024);
+    expect(useLlmStore.getState().maxOutputTokens).toBe(1024);
+    fireEvent.change(box, { target: { value: "2000" } });
+    fireEvent.blur(box);
+    expect(useLlmStore.getState().maxOutputTokens).toBe(2000);
+  });
+});

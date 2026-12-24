@@ -33,10 +33,19 @@ export interface LlmCallParams {
   onChunk: (text: string) => void;
 }
 
+/**
+ * Why an answer ended before the model was done with it: it reached the output
+ * limit, the provider's filter (or the model) declined, or the provider broke
+ * off with an error part way.
+ */
+export type LlmStopReason = "limit" | "declined" | "interrupted";
+
 export interface LlmCallResult {
   /** Best-effort token counts; providers vary. -1 means unknown. */
   inputTokens: number;
   outputTokens: number;
+  /** Set when the answer is not whole. Absent when the model finished it. */
+  stopped?: LlmStopReason;
 }
 
 export interface LlmAdapter {

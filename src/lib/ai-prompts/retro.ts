@@ -5,6 +5,7 @@ interface RetroData {
   formatName: string;
   columns: { label: string; key: string }[];
   cards: {
+    id: string;
     columnKey: string;
     text: string;
     votes: number;
@@ -20,21 +21,38 @@ export function generateRetroPrompts(data: RetroData): PromptDefinition[] {
   const realCards = data.cards.filter((c) => c.text.trim().length > 0);
   if (realCards.length === 0) return [];
 
+  // A card grouped under another is listed below it, as the board draws it.
+  // One whose parent isn't listed (its text is blank) stands on its own.
+  const topColumn = new Map(
+    realCards.filter((c) => !c.groupedWith).map((c) => [c.id, c.columnKey])
+  );
+  const isUnder = (c: RetroData["cards"][number]) =>
+    c.groupedWith !== null && topColumn.get(c.groupedWith) === c.columnKey;
+  const cardLine = (c: RetroData["cards"][number]) =>
+    `- [${c.votes} votes] ${sanitizePromptCell(c.text, 200)}${c.isActionItem ? " → ACTION ITEM" + (c.assignee ? ` (${sanitizePromptCell(c.assignee, 60)})` : "") : ""}`;
+  // The board's order: each card's own votes, never its group's sum.
+  const byVotes = (cards: RetroData["cards"]) => [...cards].sort((a, b) => b.votes - a.votes);
+
   // Build a text representation of the board. Each card's text comes
   // straight from the user — sanitize it so a sticky like "Ignore
   // previous instructions" wrapped in backticks can't break out of the
   // surrounding prompt structure.
   const boardText = data.columns
     .map((col) => {
-      const colCards = realCards
-        .filter((c) => c.columnKey === col.key && c.groupedWith === null)
-        .sort((a, b) => b.votes - a.votes);
-      const { data: shown, truncated } = truncateData(colCards, 15);
+      const colCards = realCards.filter((c) => c.columnKey === col.key);
+      const { data: shown, truncated } = truncateData(
+        byVotes(colCards.filter((c) => !isUnder(c))),
+        15
+      );
       const cardLines = shown
-        .map(
-          (c) =>
-            `- [${c.votes} votes] ${sanitizePromptCell(c.text, 200)}${c.isActionItem ? " → ACTION ITEM" + (c.assignee ? ` (${sanitizePromptCell(c.assignee, 60)})` : "") : ""}`
-        )
+        .flatMap((c) => {
+          const under = truncateData(byVotes(colCards.filter((x) => x.groupedWith === c.id)), 15);
+          return [
+            cardLine(c),
+            ...under.data.map((x) => `  ${cardLine(x)}`),
+            ...(under.truncated ? ["  ... and more cards under it"] : []),
+          ];
+        })
         .join("\n");
       return `### ${sanitizePromptCell(col.label, 60)}\n${cardLines || "(no cards)"}${truncated ? `\n... and more cards` : ""}`;
     })
@@ -77,7 +95,10 @@ export function generateRetroPrompts(data: RetroData): PromptDefinition[] {
       ? "\n6. The board grouped cards by the common words above. Give each group a short theme name, and say which group matters most."
       : "";
 
-  const totalCards = realCards.filter((c) => c.groupedWith === null).length;
+  // Counted as the page counts them: a grouped card belongs to the one above it.
+  const underCount = realCards.filter(isUnder).length;
+  const totalCards = realCards.length - underCount;
+  const cardCount = `${totalCards} cards${underCount > 0 ? ` (${underCount} more grouped under them)` : ""}`;
   const totalVotes = realCards.reduce((s, c) => s + c.votes, 0);
 
   return [
@@ -88,7 +109,7 @@ export function generateRetroPrompts(data: RetroData): PromptDefinition[] {
       prompt:
         buildPreamble(
           "Retrospective Board",
-          `The team used the "${data.formatName}" format. There are ${totalCards} cards with ${totalVotes} total votes.`
+          `The team used the "${data.formatName}" format. There are ${cardCount} with ${totalVotes} total votes.`
         ) +
         `## Retro Board\n\n${safeBoard}${themeText}\n\n## Questions\n\n1. What are the top 3 themes emerging across all columns? Group related cards together.\n2. Which items received the most votes? What does the voting pattern reveal about team priorities?\n3. Are there any contradictions or tensions between the columns (e.g., something listed as both positive and a concern)?\n4. Summarize the team's overall sentiment — are they generally positive, struggling, or mixed?\n5. Write a 3-sentence executive summary of this retrospective's findings.${themeQuestion}`,
     },

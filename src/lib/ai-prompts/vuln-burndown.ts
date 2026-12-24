@@ -1,6 +1,6 @@
 import type { PromptDefinition } from "./types";
 import { fixTimeText, vulnVerdict, type VulnSummary } from "@/lib/vulns/burndown";
-import { buildPreamble, formatTable } from "./prompt-utils";
+import { buildPreamble, cutNote, formatTable } from "./prompt-utils";
 
 interface VulnData {
   cve?: string;
@@ -16,6 +16,7 @@ interface VulnData {
 }
 
 export function generateVulnPrompts(data: {
+  /** In the page's order: the most urgent first. */
   vulns: VulnData[];
   summary: VulnSummary;
   criticalHigh: number;
@@ -50,6 +51,7 @@ export function generateVulnPrompts(data: {
         (v.description ?? "—").slice(0, 80),
       ])
   );
+  const note = cutNote(25, data.vulns.length, "vulnerabilities, the most urgent first");
 
   const { deadlines } = data.summary;
   const fixLine = `${fixTimeText(data.summary.fixTime)}${
@@ -69,7 +71,7 @@ export function generateVulnPrompts(data: {
           "Vulnerability Burn-Down",
           `${vulnVerdict(data.summary)} ${data.criticalHigh} critical+high open. ${fixLine}`
         ) +
-        `## Open vulns\n\n${table}\n\n## Questions\n\n1. List vulns currently in SLA breach and the ones within 25% of their SLA target.\n2. Are breaches concentrated by severity, owner, or component? Surface the pattern.\n3. Suggest one process change that would prevent the next batch of breaches.`,
+        `## Open vulns\n\n${table}${note}\n\n## Questions\n\n1. List vulns currently in SLA breach and the ones within 25% of their SLA target.\n2. Are breaches concentrated by severity, owner, or component? Surface the pattern.\n3. Suggest one process change that would prevent the next batch of breaches.`,
     },
     {
       id: "vuln-triage",
@@ -81,7 +83,7 @@ export function generateVulnPrompts(data: {
           "Vulnerability Burn-Down",
           `${vulnVerdict(data.summary)} ${data.criticalHigh} critical+high open.`
         ) +
-        `## Vulns\n\n${table}\n\n## Questions\n\n1. Recommend a triage queue order: which vulns ship first this sprint and why?\n2. Are any vulns better moved to "accepted" with a documented compensating control?\n3. Estimate weekly throughput needed to clear the backlog in 90 days.`,
+        `## Vulns\n\n${table}${note}\n\n## Questions\n\n1. Recommend a triage queue order: which vulns ship first this sprint and why?\n2. Are any vulns better moved to "accepted" with a documented compensating control?\n3. Estimate weekly throughput needed to clear the backlog in 90 days.`,
     },
   ];
 }

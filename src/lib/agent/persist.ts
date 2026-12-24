@@ -286,13 +286,25 @@ export async function deleteConversation(conversationId: string): Promise<void> 
   await supabase.from("agent_conversations").delete().eq("id", conversationId);
 }
 
-export async function renameConversation(conversationId: string, title: string): Promise<void> {
+/**
+ * Save a thread's name. With `whileNamed`, only while the saved thread still
+ * has that title, so a generated one never replaces a name given meanwhile, in
+ * this tab or another. False when nothing was renamed.
+ */
+export async function renameConversation(
+  conversationId: string,
+  title: string,
+  whileNamed?: string
+): Promise<boolean> {
   const supabase = getAuthBrowserClient();
-  if (!supabase) return;
-  await supabase
+  if (!supabase) return false;
+  let update = supabase
     .from("agent_conversations")
     .update({ title: conversationTitle(title), updated_at: new Date().toISOString() })
     .eq("id", conversationId);
+  if (whileNamed !== undefined) update = update.eq("title", whileNamed);
+  const { data, error } = await update.select("id");
+  return !error && (data ?? []).length > 0;
 }
 
 /** Derive a conversation title from the first user message (trimmed, capped). */

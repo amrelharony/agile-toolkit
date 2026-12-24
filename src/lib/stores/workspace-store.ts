@@ -193,6 +193,7 @@ import { parseKudos } from "@/lib/kudos/parse";
 import { threadsAfterDelete } from "@/lib/whiteboard/comment-pin";
 import { rowsUnlinkedFrom } from "@/lib/prioritization/binding";
 import { readAsyncRounds } from "@/lib/estimation/async-read";
+import { isExampleId } from "@/lib/utils/example-id";
 
 interface WorkspaceActions {
   setTeamName: (name: string) => void;
@@ -3071,7 +3072,8 @@ export function getWorkspaceSnapshot(): Workspace {
 export { selectActiveSprint, selectCompletedSprints } from "./sprint-selectors";
 
 export function selectActiveImpediments(w: Workspace): Impediment[] {
-  return w.impediments.filter((i) => !i.resolvedAt);
+  // Example rows (the tracker's "Load an example") aren't the team's impediments.
+  return w.impediments.filter((i) => !i.resolvedAt && !isExampleId(i.id));
 }
 
 export function selectOpenRisks(w: Workspace): Risk[] {

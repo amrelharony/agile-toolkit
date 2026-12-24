@@ -5,9 +5,13 @@ import {
   PURPOSE_LABEL,
   STATUS_LABEL,
   TYPICAL_LIFETIME_DAYS,
+  compareFlags,
   flagStaleness,
   type FlagSummary,
 } from "@/lib/flags/model";
+
+/** Each table's rows at most. */
+const MAX_ROWS = 20;
 
 /**
  * Prompts for the Feature Flag Tracker. Staleness comes from lib/flags (the
@@ -21,12 +25,17 @@ export function generateFeatureFlagPrompts(data: {
 }): PromptDefinition[] {
   if (data.flags.length === 0) return [];
   const { today, summary: s } = data;
-  const rows = data.flags.map((f) => ({ f, st: flagStaleness(f, today) }));
+  // In the tracker's order, the most overdue first, so a long list is cut at its retired end.
+  const rows = [...data.flags]
+    .sort((a, b) => compareFlags(a, b, today))
+    .map((f) => ({ f, st: flagStaleness(f, today) }));
+  const cutNote = (total: number, what: string) =>
+    total > MAX_ROWS ? `\n(Showing ${MAX_ROWS} of ${total} ${what}, the most overdue first)` : "";
 
-  const flagTable = formatTable(
+  const flagTable = `${formatTable(
     ["Name", "Owner", "Status", "Purpose", "Created", "Remove by", "Age (d)", "Description"],
     rows
-      .slice(0, 20)
+      .slice(0, MAX_ROWS)
       .map(({ f, st }) => [
         f.name,
         f.owner ?? "—",
@@ -37,15 +46,15 @@ export function generateFeatureFlagPrompts(data: {
         st.ageDays ?? "—",
         (f.description ?? "—").slice(0, 60),
       ])
-  );
+  )}${cutNote(rows.length, "flags")}`;
 
   const stale = rows.filter((x) => x.st.stale);
   const staleTable =
     stale.length > 0
-      ? formatTable(
+      ? `${formatTable(
           ["Name", "Owner", "Purpose", "Why stale", "Days over"],
           stale
-            .slice(0, 20)
+            .slice(0, MAX_ROWS)
             .map(({ f, st }) => [
               f.name,
               f.owner ?? "—",
@@ -55,7 +64,7 @@ export function generateFeatureFlagPrompts(data: {
                 : `over ${TYPICAL_LIFETIME_DAYS[f.purpose]} days for its purpose`,
               st.daysOver,
             ])
-        )
+        )}${cutNote(stale.length, "stale flags")}`
       : "_No stale flags._";
 
   return [

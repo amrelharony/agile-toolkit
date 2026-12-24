@@ -1,5 +1,5 @@
 import type { PromptDefinition } from "./types";
-import { buildPreamble, formatTable } from "./prompt-utils";
+import { buildPreamble, formatTable, latestNote } from "./prompt-utils";
 import type { Workspace } from "../stores/workspace-types";
 import { buildWorkspaceContext } from "./cross-tool-context";
 
@@ -60,6 +60,7 @@ export function generateAdkarPrompts(
         (i.description ?? "—").slice(0, 60),
       ])
   );
+  const initiativeNote = latestNote(15, data.initiatives.length, "initiatives");
 
   const lenses = lensLines(data.initiatives);
 
@@ -77,7 +78,7 @@ export function generateAdkarPrompts(
             data.avgDaysPerStage !== null ? data.avgDaysPerStage.toFixed(1) + "d" : "n/a"
           }.`
         ) +
-        `## Per-stage counts\n\n- Awareness: ${data.perStage.awareness}\n- Desire: ${data.perStage.desire}\n- Knowledge: ${data.perStage.knowledge}\n- Ability: ${data.perStage.ability}\n- Reinforcement: ${data.perStage.reinforcement}\n\n## Initiatives\n\n${initiativeTable}${wsContext}\n\n## Questions\n\n1. Which stage has the largest backlog of initiatives — and what does that imply about org-level change capability?\n2. For each initiative still in Awareness or Desire, what specific intervention would unblock it?\n3. Recommend a 30-day plan for the change-management team based on the distribution.`,
+        `## Per-stage counts\n\n- Awareness: ${data.perStage.awareness}\n- Desire: ${data.perStage.desire}\n- Knowledge: ${data.perStage.knowledge}\n- Ability: ${data.perStage.ability}\n- Reinforcement: ${data.perStage.reinforcement}\n\n## Initiatives\n\n${initiativeTable}${initiativeNote}${wsContext}\n\n## Questions\n\n1. Which stage has the largest backlog of initiatives — and what does that imply about org-level change capability?\n2. For each initiative still in Awareness or Desire, what specific intervention would unblock it?\n3. Recommend a 30-day plan for the change-management team based on the distribution.`,
     },
     {
       id: "adkar-reinforcement",
@@ -88,7 +89,7 @@ export function generateAdkarPrompts(
           "ADKAR Change Tracker",
           "Reinforcement is the stage where 60% of change initiatives quietly fail."
         ) +
-        `## Initiatives\n\n${initiativeTable}${wsContext}\n\n## Questions\n\n1. For each initiative in Ability or Reinforcement, list 3 reinforcement tactics (recognition, metrics, rituals, escalation paths).\n2. Which initiatives are at highest risk of regression and why?\n3. Draft a 1-page reinforcement playbook this team can apply across initiatives.`,
+        `## Initiatives\n\n${initiativeTable}${initiativeNote}${wsContext}\n\n## Questions\n\n1. For each initiative in Ability or Reinforcement, list 3 reinforcement tactics (recognition, metrics, rituals, escalation paths).\n2. Which initiatives are at highest risk of regression and why?\n3. Draft a 1-page reinforcement playbook this team can apply across initiatives.`,
     },
     ...(lenses
       ? [
@@ -102,7 +103,7 @@ export function generateAdkarPrompts(
                 "ADKAR Change Tracker",
                 "Each change has a Kotter check (how it is led), the groups' places on the change curve and Lean Change experiments."
               ) +
-              `## Initiatives\n\n${initiativeTable}\n\n## Lenses\n\n${lenses}${wsContext}\n\n## Questions\n\n1. For each change, which group needs attention first, and why?\n2. Which Kotter step not done yet would help most, and what is one small way to start it?\n3. Suggest two small experiments per change, each with what we expect to see and when to look back on it.`,
+              `## Initiatives\n\n${initiativeTable}${initiativeNote}\n\n## Lenses\n\n${lenses}${wsContext}\n\n## Questions\n\n1. For each change, which group needs attention first, and why?\n2. Which Kotter step not done yet would help most, and what is one small way to start it?\n3. Suggest two small experiments per change, each with what we expect to see and when to look back on it.`,
           },
         ]
       : []),

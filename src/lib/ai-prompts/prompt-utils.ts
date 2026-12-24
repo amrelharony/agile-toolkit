@@ -129,6 +129,32 @@ export function truncateData<T>(
 }
 
 /**
+ * The latest entries first, for a log that is cut before it is sent: the
+ * stores add to the end, so a cut from the front keeps the oldest entries.
+ * On the same time (or no readable one) the entry added later counts as newer.
+ */
+export function newestFirst<T>(items: readonly T[], at: (item: T) => string | undefined): T[] {
+  const time = (x: T) => {
+    const t = Date.parse(at(x) ?? "");
+    return Number.isFinite(t) ? t : -Infinity;
+  };
+  return items
+    .map((x, i) => ({ x, i, t: time(x) }))
+    .sort((a, b) => (a.t === b.t ? b.i - a.i : b.t - a.t))
+    .map(({ x }) => x);
+}
+
+/** "(Showing the latest 30 of 34 incidents)" on its own line, or "" when none are left out. */
+export function latestNote(shown: number, total: number, what: string): string {
+  return total > shown ? `\n(Showing the latest ${shown} of ${total} ${what})\n` : "";
+}
+
+/** "(Showing 25 of 34 threats, the open ones first)" on its own line, or "" when none are left out. */
+export function cutNote(max: number, total: number, what: string): string {
+  return total > max ? `\n(Showing ${max} of ${total} ${what})\n` : "";
+}
+
+/**
  * Format an ISO date string to a short human-readable form.
  */
 export function formatDate(iso: string): string {

@@ -1,5 +1,5 @@
 import type { PromptDefinition } from "./types";
-import { buildPreamble, formatTable, sanitizePromptCell } from "./prompt-utils";
+import { buildPreamble, cutNote, formatTable, sanitizePromptCell } from "./prompt-utils";
 import { buildWorkspaceContext } from "./cross-tool-context";
 import type { CharterCheckInResult, Workspace } from "../stores/workspace-types";
 // The agreement's own words (pure, server-safe): a day as the page shows it.
@@ -112,6 +112,7 @@ export function generateWorkingAgreementPrompts(
         ...(anyMarked ? [markWords(r.stillWorking)] : []),
       ])
   );
+  const ruleNote = cutNote(20, data.rules.length, "rules");
   const marksNote = anyMarked
     ? `\n\n_"This round" is the check-in in progress, not saved yet._`
     : "";
@@ -132,7 +133,7 @@ export function generateWorkingAgreementPrompts(
           "Working Agreement Builder",
           `Team "${sanitizePromptCell(meta.teamName ?? "(unnamed)")}": ${charter}. Rules by category: ${catSummary}. ${checkIn}`
         ) +
-        `## Rules\n\n${ruleTable}${marksNote}${context}\n\n## Questions\n\n1. Which categories are under-developed (e.g. no rule covers conflict)?\n2. Are any rules vague or unmeasurable (e.g. "be respectful" with no behavioural anchor)?\n3. Suggest 3-5 missing rules that would round out the charter.\n4. For rules with no \`agreedBy\` names, what would you do to drive explicit commitment?`,
+        `## Rules\n\n${ruleTable}${ruleNote}${marksNote}${context}\n\n## Questions\n\n1. Which categories are under-developed (e.g. no rule covers conflict)?\n2. Are any rules vague or unmeasurable (e.g. "be respectful" with no behavioural anchor)?\n3. Suggest 3-5 missing rules that would round out the charter.\n4. For rules with no \`agreedBy\` names, what would you do to drive explicit commitment?`,
     },
     {
       id: "wa-conflict",
@@ -144,7 +145,7 @@ export function generateWorkingAgreementPrompts(
           "Working Agreement Builder",
           `${charter}. ${checkIn} The team has not yet stress-tested the charter against disagreement.`
         ) +
-        `## Existing Rules\n\n${ruleTable}${marksNote}${context}\n\n## Questions\n\n1. Where is the charter silent on what happens when people disagree (technical decisions, sprint scope, on-call swaps)?\n2. Propose 3 specific conflict-handling rules with a clear escalation path.\n3. Suggest a decision-rights model (consent / consensus / advice) the team could adopt.\n${renegotiate}`,
+        `## Existing Rules\n\n${ruleTable}${ruleNote}${marksNote}${context}\n\n## Questions\n\n1. Where is the charter silent on what happens when people disagree (technical decisions, sprint scope, on-call swaps)?\n2. Propose 3 specific conflict-handling rules with a clear escalation path.\n3. Suggest a decision-rights model (consent / consensus / advice) the team could adopt.\n${renegotiate}`,
     },
   ];
 }
