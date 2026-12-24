@@ -301,6 +301,19 @@ describe("finding and keeping", () => {
     expect(logged("items_kept")).toEqual([{ noteId: "mnote_a", count: 5 }]);
   });
 
+  it("undoes a Keep, but not of what was sent in the meantime", async () => {
+    renderPage();
+    await find();
+    fireEvent.click(screen.getByRole("button", { name: /Keep all/ }));
+    const undoKeep = lastUndo();
+    sendVia(/^Send to… .*CSV/, "Send to Bug Triage");
+    undoKeep();
+    expect(stored()?.items).toEqual([
+      expect.objectContaining({ kind: "bug", status: "sent", sentTo: [expect.anything()] }),
+    ]);
+    expect(ws().bugReports).toHaveLength(1);
+  });
+
   it("finds only the example's new items: the two it keeps are known by their lines", async () => {
     renderPage();
     act(() => seed([]));

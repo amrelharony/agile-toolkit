@@ -259,7 +259,11 @@ export function NotesToActionsClient() {
         record(noteId, NOTES_TO_ACTIONS_ACTIONS.ITEMS_KEPT, { count: kept.length });
       },
       revert: () => {
-        patchNote(noteId, (n) => ({ ...n, items: n.items.filter((i) => !ids.has(i.id)) }));
+        // One sent since stays: taken away, it would be found, kept and sent a second time.
+        patchNote(noteId, (n) => ({
+          ...n,
+          items: n.items.filter((i) => !ids.has(i.id) || i.status === "sent"),
+        }));
       },
     });
     announce(label);
