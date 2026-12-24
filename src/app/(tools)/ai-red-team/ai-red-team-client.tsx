@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/select";
 import { useRequiredBoxes } from "@/hooks/use-required-boxes";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { removeRowWithUndo } from "@/lib/stores/remove-row";
 import type { RedTeamFinding, Workspace } from "@/lib/stores/workspace-types";
 import { generateAIRedTeamPrompts } from "@/lib/ai-prompts/ai-red-team";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
@@ -105,8 +106,12 @@ export function AIRedTeamClient() {
     });
   }
 
-  function remove(id: string) {
-    removeOne(id);
+  function remove({ id, attackVector }: RedTeamFinding) {
+    removeRowWithUndo({
+      name: attackVector,
+      lists: ["redTeamFindings"],
+      remove: () => removeOne(id),
+    });
     log(AI_RED_TEAM_ACTIONS.FINDING_REMOVED, { id });
   }
 
@@ -338,7 +343,7 @@ export function AIRedTeamClient() {
                           </button>
                         )}
                         <button
-                          onClick={() => remove(x.id)}
+                          onClick={() => remove(x)}
                           aria-label={`Remove finding: ${x.attackVector}`}
                           className="min-touch-coarse -m-1 p-1 text-sub hover:text-danger"
                         >

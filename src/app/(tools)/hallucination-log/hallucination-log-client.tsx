@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/select";
 import { useRequiredBoxes } from "@/hooks/use-required-boxes";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { removeRowWithUndo } from "@/lib/stores/remove-row";
 import type { Hallucination, Workspace } from "@/lib/stores/workspace-types";
 import { generateHallucinationLogPrompts } from "@/lib/ai-prompts/hallucination-log";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
@@ -184,8 +185,12 @@ export function HallucinationLogClient() {
     requestAnimationFrame(() => document.getElementById(resolveActionId(id))?.focus());
   }
 
-  function remove(id: string) {
-    removeOne(id);
+  function remove({ id, feature, input }: Hallucination) {
+    removeRowWithUndo({
+      name: feature || input,
+      lists: ["hallucinations"],
+      remove: () => removeOne(id),
+    });
     log(HALLUCINATION_ACTIONS.HALLUCINATION_REMOVED, { id });
   }
 
@@ -533,7 +538,7 @@ export function HallucinationLogClient() {
                         )}
                         <button
                           type="button"
-                          onClick={() => remove(x.id)}
+                          onClick={() => remove(x)}
                           className="text-sub hover:text-danger min-touch-coarse inline-flex items-center justify-center"
                           aria-label={`Remove hallucination: ${x.feature || x.input.slice(0, 40)}`}
                         >

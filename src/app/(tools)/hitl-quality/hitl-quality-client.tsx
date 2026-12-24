@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, type ToggleOption } from "@/components/ui/toggle-group";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { removeRowWithUndo } from "@/lib/stores/remove-row";
 import type { HitlReview, Workspace } from "@/lib/stores/workspace-types";
 import { generateHitlPrompts } from "@/lib/ai-prompts/hitl-quality";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
@@ -135,8 +136,12 @@ export function HitlQualityClient() {
     setAttempt(0);
   }
 
-  function remove(id: string) {
-    removeOne(id);
+  function remove({ id, feature, reviewer }: HitlReview) {
+    removeRowWithUndo({
+      name: feature || (reviewer ? `Review by ${reviewer}` : "Review"),
+      lists: ["hitlReviews"],
+      remove: () => removeOne(id),
+    });
     log(HITL_ACTIONS.REVIEW_REMOVED, { id });
   }
 
@@ -463,7 +468,7 @@ export function HitlQualityClient() {
                       {x.agreedWithModel ? "agreed" : "disagreed"}
                     </span>
                     <button
-                      onClick={() => remove(x.id)}
+                      onClick={() => remove(x)}
                       aria-label="Remove review"
                       className="min-touch-coarse -m-1 p-1 text-sub hover:text-danger"
                     >

@@ -24,6 +24,7 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { DEVEX_ACTIONS } from "@/lib/history/event-actions";
 import { formatDate, todayLocalISO } from "@/lib/utils/formatters";
 import { useShallow } from "zustand/react/shallow";
+import { removeWithUndo } from "@/lib/utils/undoable";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace, DevexResponse } from "@/lib/stores/workspace-types";
 
@@ -157,7 +158,11 @@ export function DevexSurveyClient() {
 
   const removeResponse = (id: string) => {
     const response = state.responses.find((r) => r.id === id);
-    setState((s) => ({ responses: s.responses.filter((x) => x.id !== id) }));
+    removeWithUndo<DevexResponse>({
+      label: `Deleted the response from ${response?.respondent || response?.date || "the list"}`,
+      update: (fn) => setState((s) => ({ responses: fn(s.responses) })),
+      match: (x) => x.id === id,
+    });
     log(DEVEX_ACTIONS.RESPONSE_REMOVED, {
       responseId: id,
       respondent: response?.respondent || "anonymous",

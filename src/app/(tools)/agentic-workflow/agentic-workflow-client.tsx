@@ -22,8 +22,10 @@ import {
 } from "@/components/ui/select";
 import { useRequiredBoxes } from "@/hooks/use-required-boxes";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { removeRowWithUndo } from "@/lib/stores/remove-row";
 import type { AgentNode, AgentWorkflow, Workspace } from "@/lib/stores/workspace-types";
 import { generateAgenticWorkflowPrompts } from "@/lib/ai-prompts/agentic-workflow";
+import { plural } from "@/lib/charts/chart-text";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { AGENTIC_WORKFLOW_ACTIONS } from "@/lib/history/event-actions";
 import { emitSignal } from "@/lib/signals/signal-bus";
@@ -224,9 +226,18 @@ export function AgenticWorkflowClient() {
                   <button
                     type="button"
                     onClick={() => {
-                      removeWf(wf.id);
+                      const open = wf.id === activeWfId;
+                      const steps = nodes.filter((n) => n.workflowId === wf.id).length;
+                      removeRowWithUndo({
+                        name: wf.name,
+                        description: steps > 0 ? `With its ${plural(steps, "step")}.` : undefined,
+                        lists: ["agentWorkflows", "agentNodes"],
+                        remove: () => removeWf(wf.id),
+                        // The one on screen comes back to it.
+                        onUndone: () => open && openWorkflow(wf.id),
+                      });
                       log(AGENTIC_WORKFLOW_ACTIONS.WORKFLOW_REMOVED, { id: wf.id });
-                      if (wf.id === activeWfId) openWorkflow("");
+                      if (open) openWorkflow("");
                     }}
                     className="pr-2 py-1 text-sub hover:text-danger min-touch-coarse inline-flex items-center justify-center"
                     aria-label={`Remove workflow ${wf.name}`}
@@ -351,7 +362,11 @@ export function AgenticWorkflowClient() {
                       <button
                         type="button"
                         onClick={() => {
-                          removeNode(n.id);
+                          removeRowWithUndo({
+                            name: n.label,
+                            lists: ["agentNodes"],
+                            remove: () => removeNode(n.id),
+                          });
                           log(AGENTIC_WORKFLOW_ACTIONS.NODE_REMOVED, { id: n.id });
                           if (testingNodeId === n.id) setTestingNodeId(null);
                         }}
