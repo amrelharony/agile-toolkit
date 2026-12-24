@@ -259,6 +259,7 @@ import { withSessionLogged } from "@/lib/community/model";
 import { readCommunities } from "@/lib/community/read";
 import { productCanvasWriteProblems } from "@/lib/product-canvas/model";
 import { sourceProblem } from "@/lib/ebm/model";
+import { withTimerWritten } from "@/lib/retro/board-timer";
 import { withRetroCardDefaults } from "@/lib/retro/cards";
 import { modelProblemsText, modelWriteProblems } from "@/lib/metrics/model-entry";
 import { metricProblem } from "@/lib/metrics/validate";
@@ -4603,7 +4604,9 @@ defineCrudActions<RetroBoard>({
   // The schema takes any card shape, and a card written without groupedWith
   // (or votes, isActionItem, assignee, discussing) is drawn nowhere on the
   // page while every count holds it: fill the page's defaults on every card.
-  prepare: (next) => withRetroCardDefaults(next),
+  // The timer's fields belong together: written alone, one would leave the
+  // others behind (an end that has passed on a timer started again).
+  prepare: (next, current) => withRetroCardDefaults(withTimerWritten(next, current)),
 });
 
 defineCrudActions<SprintGoal>({
