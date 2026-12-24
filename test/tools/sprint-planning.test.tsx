@@ -32,6 +32,8 @@ vi.mock("@/lib/utils/undoable", () => ({
     a.apply();
   },
 }));
+const notes = vi.hoisted(() => [] as string[]);
+vi.mock("@/lib/utils/undo-note", () => ({ undoNote: (text: string) => notes.push(text) }));
 const router = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({
   useRouter: () => router,
@@ -106,6 +108,7 @@ const story = (id: string) => state().stories.find((s) => s.id === id);
 
 beforeEach(() => {
   logs.length = 0;
+  notes.length = 0;
   undo.last = null;
   router.push.mockClear();
   resetSelectedSprint();
@@ -240,6 +243,18 @@ describe("Sprint Planning", () => {
     state().upsertSprint({ ...s2(), pointsPlanned: 21 });
     undo.last?.revert();
     expect(s2()).toMatchObject({ status: "planned", pointsPlanned: 21 });
+  });
+
+  it("leaves the commitment of a sprint that was closed since", () => {
+    renderPlanning();
+    fireEvent.click(screen.getByRole("button", { name: "Commit 8 points and start" }));
+    const s2 = () => state().sprints.find((s) => s.id === "s2")!;
+    const closed = { ...s2(), status: "completed" as const, pointsCompleted: 8 };
+    state().upsertSprint(closed);
+    undo.last?.revert();
+    // Its velocity and say/do read the points planned: closing recorded them.
+    expect(s2()).toEqual(closed);
+    expect(notes).toEqual(["Not undone: Sprint 2 was closed since."]);
   });
 
   it("names the typed number a capacity target and saves the stories' points (J04)", () => {
