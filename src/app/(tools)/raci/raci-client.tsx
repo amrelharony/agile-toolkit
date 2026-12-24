@@ -35,7 +35,7 @@ import type {
   RaciRole,
   Workspace,
 } from "@/lib/stores/workspace-types";
-import { findRosterMember, nameKey } from "@/lib/team/names";
+import { findRosterMember } from "@/lib/team/names";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { plural } from "@/lib/charts/chart-text";
 import { toast } from "@/lib/utils/toast";
