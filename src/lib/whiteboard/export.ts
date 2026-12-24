@@ -43,11 +43,12 @@ import {
   diagramShapeSvg,
   escapeAttr,
   escapeXml,
+  linesSvg,
   noteWordsSvg,
   shapeWordsSvg,
   tableSvg,
   topicSvg,
-  wrapWords,
+  wrapLines,
 } from "./svg-boxes";
 
 /**
@@ -659,15 +660,18 @@ ${o.label ? `<text x="${x + o.w / 2}" y="${y + 14}" font-size="11" fill="${c.sof
     case "voting": {
       // Render the question + option list. Tallies only shown if revealed.
       const total = Object.keys(o.votes).length;
-      const asked = wrapWords(o.question || "Untitled vote", o.w - 20, 13);
-      const offered = wrapWords(o.options.join(" · "), o.w - 20, 11);
-      const tspans = (lines: string[], step: number) =>
-        lines
-          .map((line, i) => `<tspan x="${x + 10}" dy="${i ? step : 0}">${escapeXml(line)}</tspan>`)
-          .join("");
+      const column = { x: x + 10, w: o.w - 20 };
+      const asked = wrapLines(o.question || "Untitled vote", column.w, 13);
+      const offered = wrapLines(o.options.join(" · "), column.w, 11);
+      const words =
+        linesSvg(asked, column, y + 7, { size: 13, lineHeight: 1.3, fill: c.ink, weight: 600 }) +
+        linesSvg(offered, column, y + 12 + asked.length * 17, {
+          size: 11,
+          lineHeight: 1.35,
+          fill: c.soft,
+        });
       return `<g><rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="${c.ground}" stroke="${c.line}" stroke-width="2" rx="10" />
-<text x="${x + 10}" y="${y + 20}" font-size="13" fill="${c.ink}" font-weight="600">${tspans(asked, 17)}</text>
-<text x="${x + 10}" y="${y + 23 + asked.length * 17}" font-size="11" fill="${c.soft}">${tspans(offered, 15)}</text>
+${words}
 <text x="${x + 10}" y="${y + o.h - 10}" font-size="10" fill="${c.soft}">${total} vote${total === 1 ? "" : "s"}${o.revealed ? "" : " (hidden)"}</text></g>`;
     }
     case "card": {
@@ -679,10 +683,9 @@ ${o.label ? `<text x="${x + o.w / 2}" y="${y + 14}" font-size="11" fill="${c.sof
       chips.push(...(o.tags ?? []).slice(0, 3));
       if (typeof o.points === "number") chips.push(`${o.points}pt`);
       if (o.status) chips.push(o.status.replace("_", " "));
-      const chipText = chips.join(" · ");
       return `<g><rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="${c.card}" stroke="${c.line}" stroke-width="1" rx="6" />
 <rect x="${x}" y="${y}" width="4" height="${o.h}" fill="${cardColor}" />
-${cardWordsSvg(o, x, y, c, chipText)}</g>`;
+${cardWordsSvg(o, x, y, c, chips)}</g>`;
     }
     case "kanban": {
       // Render the frame outline + column dividers + headers.

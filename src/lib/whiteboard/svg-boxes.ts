@@ -100,6 +100,27 @@ export function wrapWords(text: string | undefined, width: number, size: number)
     });
 }
 
+/** A line of words, and whether it reads from the right, as every line of an Arabic paragraph does. */
+interface Line {
+  text: string;
+  fromRight: boolean;
+}
+
+const startsRight = (text: string) => textSide(text) === "right";
+
+/** wrapWords' lines, each reading the way its own paragraph starts. */
+export function wrapLines(text: string | undefined, width: number, size: number): Line[] {
+  return String(text ?? "")
+    .split(/\r\n|\r|\n/)
+    .flatMap((paragraph) => {
+      const fromRight = startsRight(paragraph);
+      return wrapWords(paragraph, width, size).map((line) => ({ text: line, fromRight }));
+    });
+}
+
+/** Words that read from the left whatever they start with: a list of names, say. */
+const fromLeft = (text: string): Line => ({ text, fromRight: false });
+
 interface WordsStyle {
   size: number;
   lineHeight: number;
@@ -107,33 +128,45 @@ interface WordsStyle {
   weight?: number;
 }
 
-/** `lines` down from `top`, from `x` on by `anchor`. */
-function linesSvg(
-  lines: readonly string[],
-  x: number,
+/**
+ * `lines` down from `top` in the column `x` to `x + w`: each from its own
+ * side of it, or all in the middle. SVG takes text as reading from the left
+ * unless told, which puts the words of an Arabic line with an English one
+ * in it in the wrong order.
+ */
+export function linesSvg(
+  lines: readonly Line[],
+  { x, w }: { x: number; w: number },
   top: number,
-  anchor: "start" | "middle" | "end",
-  { size, lineHeight, fill, weight = 400 }: WordsStyle
+  { size, lineHeight, fill, weight = 400 }: WordsStyle,
+  middle = false
 ): string {
-  if (!lines.some((line) => line.trim())) return "";
+  if (!lines.some((line) => line.text.trim())) return "";
   const step = size * lineHeight;
-  const spans = lines
-    .map((line, i) => {
-      // The middle of a line's small letters is about 0.35 em over its foot.
-      const y = top + (i + 0.5) * step + size * 0.35;
-      return `<tspan x="${num(x)}" y="${num(y)}">${escapeXml(line)}</tspan>`;
-    })
-    .join("");
-  return `<text font-size="${num(size)}" font-weight="${weight}" fill="${escapeAttr(fill)}" text-anchor="${anchor}" xml:space="preserve">${spans}</text>`;
+  let out = "";
+  lines.forEach(({ text, fromRight }, i) => {
+    if (i === 0 || lines[i - 1].fromRight !== fromRight) {
+      // Where its text starts, which for one from the right is its right end.
+      const from = `text-anchor="${middle ? "middle" : "start"}"${fromRight ? ` direction="rtl"` : ""}`;
+      out += `${i ? "</text>" : ""}<text font-size="${num(size)}" font-weight="${weight}" fill="${escapeAttr(fill)}" ${from} xml:space="preserve">`;
+    }
+    const at = middle ? x + w / 2 : fromRight ? x + w : x;
+    // The middle of a line's small letters is about 0.35 em over its foot.
+    const y = top + (i + 0.5) * step + size * 0.35;
+    // One broken off its paragraph at a word of the other kind still reads as the paragraph does.
+    const kept = startsRight(text) !== fromRight ? ` style="unicode-bidi:isolate"` : "";
+    out += `<tspan x="${num(at)}" y="${num(y)}"${kept}>${escapeXml(text)}</tspan>`;
+  });
+  return `${out}</text>`;
 }
 
 const num = (v: number) => String(Math.round(v * 100) / 100);
 
 /** `text` in the middle of `box`, wrapped to it; one too long for it runs over top and bottom, as on the board. */
 function centredSvg(text: string, box: Rect, style: WordsStyle): string {
-  const lines = wrapWords(text, box.w, style.size);
+  const lines = wrapLines(text, box.w, style.size);
   const top = box.y + (box.h - lines.length * style.size * style.lineHeight) / 2;
-  return linesSvg(lines, box.x + box.w / 2, top, "middle", style);
+  return linesSvg(lines, box, top, style, true);
 }
 
 const inside = (o: Rect, x: number, y: number, by: number): Rect => ({
@@ -146,13 +179,12 @@ const inside = (o: Rect, x: number, y: number, by: number): Rect => ({
 /** A note's words from its top, in smaller letters when it holds more of them than that. */
 export function noteWordsSvg(o: WhiteboardSticky, x: number, y: number): string {
   const lineHeight = 1.25;
-  const lay = (size: number) =>
-    plainLines(o.content).flatMap((line) => wrapWords(line, Math.max(1, o.w - 20), size));
+  const text = plainLines(o.content).join("\n");
+  const lay = (size: number) => wrapLines(text, Math.max(1, o.w - 20), size);
   let size = 14;
   let lines = lay(size);
   while (size > 4 && lines.length * size * lineHeight > o.h - 20) lines = lay(--size);
-  const fromRight = textSide(o.content) === "right";
-  return linesSvg(lines, fromRight ? x + o.w - 10 : x + 10, y + 10, fromRight ? "end" : "start", {
+  return linesSvg(lines, { x: x + 10, w: o.w - 20 }, y + 10, {
     size,
     lineHeight,
     fill: o.textColor ?? "#0b0f17",
@@ -196,7 +228,7 @@ export function tableSvg(o: WhiteboardTable, x: number, y: number, c: BoxColors)
   const layOut = (scale: number) => {
     const cells = rows.map((row) =>
       row.map((cell, col) =>
-        wrapWords(cell, (widths[col] ?? 0) - CELL_PAD * 2 * scale, CELL_FONT * scale)
+        wrapLines(cell, (widths[col] ?? 0) - CELL_PAD * 2 * scale, CELL_FONT * scale)
       )
     );
     const heights = cells.map(
@@ -230,20 +262,13 @@ export function tableSvg(o: WhiteboardTable, x: number, y: number, c: BoxColors)
         );
       }
       const pad = CELL_PAD * laid.scale;
-      const fromRight = textSide(rows[r][col]) === "right";
       out.push(
-        linesSvg(
-          lines,
-          fromRight ? left + w - pad : left + pad,
-          top + pad,
-          fromRight ? "end" : "start",
-          {
-            size: CELL_FONT * laid.scale,
-            lineHeight: CELL_LINE,
-            fill: own ? readableInk(own) : c.ink,
-            weight: header && r === 0 ? 600 : 400,
-          }
-        )
+        linesSvg(lines, { x: left + pad, w: w - pad * 2 }, top + pad, {
+          size: CELL_FONT * laid.scale,
+          lineHeight: CELL_LINE,
+          fill: own ? readableInk(own) : c.ink,
+          weight: header && r === 0 ? 600 : 400,
+        })
       );
       left += w;
       if (r === 0 && col < row.length - 1) grid.push(`M${num(left)} ${num(y)}v${num(o.h)}`);
@@ -281,12 +306,8 @@ export function topicSvg(
   if (folded) {
     const [cx, cy] = [x + o.w - 3, y + 3];
     s += `<circle cx="${num(cx)}" cy="${num(cy)}" r="11" fill="${c.panel}" stroke="${escapeAttr(border)}" />`;
-    s += linesSvg([String(folded)], cx, cy - 8.4, "middle", {
-      size: 12,
-      lineHeight: 1.4,
-      fill: c.ink,
-      weight: 600,
-    });
+    const count = { size: 12, lineHeight: 1.4, fill: c.ink, weight: 600 };
+    s += linesSvg([fromLeft(String(folded))], { x: cx, w: 0 }, cy - 8.4, count, true);
   }
   return `<g>${s}</g>`;
 }
@@ -301,56 +322,50 @@ export function diagramShapeSvg(
 ): string {
   const kind = diagramKind(o.kind)?.label ?? o.kind;
   const box = inside(o, x, y, 6);
-  const label = o.label ? wrapWords(o.label, box.w, 11) : [];
+  const label = o.label ? wrapLines(o.label, box.w, 11) : [];
   const step = 11 * 1.2;
   const gap = label.length > 0 ? 4 : 0;
   const top = box.y + (box.h - step - gap - label.length * step) / 2;
-  const middle = box.x + box.w / 2;
+  const name = { size: 10, lineHeight: 1.32, fill: tint, weight: 600 };
   return (
     `<g><rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="${escapeAttr(o.fill ?? c.panel)}" stroke="${escapeAttr(tint)}" stroke-width="1.5" rx="8" />` +
-    linesSvg([kind], middle, top, "middle", {
-      size: 10,
-      lineHeight: 1.32,
-      fill: tint,
-      weight: 600,
-    }) +
-    linesSvg(label, middle, top + step + gap, "middle", {
-      size: 11,
-      lineHeight: 1.2,
-      fill: c.ink,
-    }) +
+    linesSvg([fromLeft(kind)], box, top, name, true) +
+    linesSvg(label, box, top + step + gap, { size: 11, lineHeight: 1.2, fill: c.ink }, true) +
     `</g>`
   );
 }
 
 /**
  * A card's title, all of it, up to three lines of what it says, as the
- * board shows them, and `chips` (who has it, its points) along its foot.
+ * board shows them, and `chips` (who has it, its points) along its foot,
+ * the first on the left. A mark after an Arabic one keeps the next one's
+ * number out of it.
  */
 export function cardWordsSvg(
   o: WhiteboardCard,
   x: number,
   y: number,
   c: BoxColors,
-  chips: string
+  chips: readonly string[]
 ): string {
   const width = Math.max(1, o.w - 20);
-  const title = wrapWords(o.title || "Card", width, 13);
-  const foot = chips ? wrapWords(chips, width, 10) : [];
+  const title = wrapLines(o.title || "Card", width, 13);
+  const said = chips
+    .map((chip, i) => (i < chips.length - 1 && startsRight(chip) ? `${chip}\u200e` : chip))
+    .join(" · ");
+  const foot = said ? wrapWords(said, width, 10).map(fromLeft) : [];
   const aboutTop = y + 9 + title.length * 13 * 1.3;
   const footTop = y + o.h - 6 - foot.length * 13;
   const room = Math.floor((footTop - aboutTop) / (11 * 1.3));
   const most = Math.max(1, Math.min(3, room));
-  const lines = o.description ? wrapWords(o.description, width, 11) : [];
-  const about = lines.length > most ? [...lines.slice(0, most - 1), `${lines[most - 1]}…`] : lines;
+  const lines = o.description ? wrapLines(o.description, width, 11) : [];
+  const about = lines.slice(0, most);
+  const cut = about[most - 1];
+  if (cut && lines.length > most) about[most - 1] = { ...cut, text: `${cut.text}…` };
+  const column = { x: x + 10, w: width };
   return (
-    linesSvg(title, x + 10, y + 5, "start", {
-      size: 13,
-      lineHeight: 1.3,
-      fill: c.ink,
-      weight: 600,
-    }) +
-    linesSvg(about, x + 10, aboutTop, "start", { size: 11, lineHeight: 1.3, fill: c.soft }) +
-    linesSvg(foot, x + 10, footTop, "start", { size: 10, lineHeight: 1.3, fill: c.soft })
+    linesSvg(title, column, y + 5, { size: 13, lineHeight: 1.3, fill: c.ink, weight: 600 }) +
+    linesSvg(about, column, aboutTop, { size: 11, lineHeight: 1.3, fill: c.soft }) +
+    linesSvg(foot, column, footTop, { size: 10, lineHeight: 1.3, fill: c.soft })
   );
 }

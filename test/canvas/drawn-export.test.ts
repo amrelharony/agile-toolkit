@@ -222,11 +222,45 @@ describe("what the drawing has of the board", () => {
     expect(Math.max(...lines.map((l) => l.y))).toBeLessThan(360);
   });
 
+  /** Each line of words, the way it reads, and where it starts. */
+  const readingOf = (svg: string) =>
+    Array.from(svg.matchAll(/<text ([^>]*)>(.*?)<\/text>/g)).flatMap(([, look, lines]) =>
+      Array.from(lines.matchAll(/<tspan x="([\d.]+)"[^>]*>([^<]*)</g), ([, x, words]) => [
+        words,
+        look.includes('direction="rtl"') ? "from the right" : "from the left",
+        Number(x),
+      ])
+    );
+
   it("an Arabic cell from the right", () => {
     const rows = [["مرحبا", "Hello"]];
-    const svg = svgOf([tableFixture({ x: 0, y: 0, w: 400, h: 60, rows })]);
-    expect(svg).toMatch(/text-anchor="end"[^>]*><tspan x="234"/);
-    expect(svg).toMatch(/text-anchor="start"[^>]*><tspan x="246"[^>]*>Hello/);
+    expect(readingOf(svgOf([tableFixture({ x: 0, y: 0, w: 400, h: 60, rows })]))).toEqual([
+      ["مرحبا", "from the right", 234],
+      ["Hello", "from the left", 246],
+    ]);
+  });
+
+  it("an Arabic line with English words in it, in the order it is read, and each line on its side", () => {
+    const content = "<p>أضف زر الدفع في صفحة Checkout ثم Safari</p><p>Then ship it.</p>";
+    const svg = svgOf([
+      stickyFixture({ id: "n", x: 0, y: 0, w: 200, h: 200, content }),
+      shapeFixture("rect", { id: "r", x: 300, y: 0, w: 200, h: 100, content: "أضف Login!" }),
+    ]);
+    // The second line starts with an English word, and is still the Arabic one's.
+    expect(readingOf(svg)).toEqual([
+      ["أضف زر الدفع في صفحة", "from the right", 230],
+      ["Checkout ثم Safari", "from the right", 230],
+      ["Then ship it.", "from the left", 50],
+      ["أضف Login!", "from the right", 440],
+    ]);
+    expect(svg).toMatch(/<tspan [^>]*style="unicode-bidi:isolate">Checkout/);
+  });
+
+  it("a card's Arabic name, with the points after it left out of it", () => {
+    const svg = svgOf([
+      cardFixture({ title: "Pay", assignee: "منى", points: 5, status: undefined }),
+    ]);
+    expect(svg).toContain(">@منى\u200e · 5pt<");
   });
 
   it("words with a character no file may hold, and still opens", () => {
