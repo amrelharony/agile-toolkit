@@ -248,6 +248,23 @@ describe("removeWithUndo", () => {
     expect(state.list).toEqual(["a", "b"]);
   });
 
+  it("puts a removed last item back at the end when a new one went on top", () => {
+    const row = (id: string, v = "") => ({ id, v });
+    const { state, update } = listState([row("a"), row("b"), row("c")]);
+    removeWithUndo({ label: "Deleted c", update, match: (x) => x.id === "c" });
+    update((list) => [row("new"), ...list.map((x) => ({ ...x, v: "edited" }))]);
+    toastSpy.mock.calls[0][1].action.onClick();
+    expect(state.list.map((x) => x.id)).toEqual(["new", "a", "b", "c"]);
+  });
+
+  it("holds an item once that is there again already", () => {
+    const { state, update } = listState(["a", "b"]);
+    removeWithUndo({ label: "Deleted b", update, match: (x) => x === "b" });
+    update((list) => [...list, "b"]);
+    toastSpy.mock.calls[0][1].action.onClick();
+    expect(state.list).toEqual(["a", "b"]);
+  });
+
   it("puts a removed last item back at the end when the list has shrunk", () => {
     const { state, update } = listState(["a", "b", "c"]);
     removeWithUndo({ label: "Deleted c", update, match: (x) => x === "c" });

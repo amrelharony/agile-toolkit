@@ -1,3 +1,5 @@
+import { itemKey } from "@/lib/utils/put-back-doc";
+import { putBackList } from "@/lib/utils/put-back-list";
 import { toast } from "@/lib/utils/toast";
 
 export interface UndoableAction {
@@ -125,10 +127,10 @@ export function undoable({
  * Remove the items `match` picks from a list held in state, with Undo.
  *
  * `update` is a functional setter (a useState / usePersisted setter, or a
- * wrapper around a store action). Undo puts each removed item back at its
- * old position in the list as it is then, so an edit made to another item
+ * wrapper around a store action). Undo puts each removed item back beside its
+ * old neighbours in the list as it is then, so an edit made to another item
  * in the meantime survives — restoring a snapshot of the whole list would
- * silently throw that edit away.
+ * silently throw that edit away. One that is there again already stays single.
  *
  *   removeWithUndo({
  *     label: `Deleted “${step.title}”`,
@@ -149,28 +151,19 @@ export function removeWithUndo<T>({
   match: (item: T) => boolean;
   durationMs?: number;
 }) {
-  let removed: { item: T; index: number }[] = [];
+  let was: readonly T[] = [];
+  let left: T[] = [];
   return undoable({
     label,
     description,
     durationMs,
     apply: () =>
       update((list) => {
-        // Reset first: React may run an updater twice (StrictMode).
-        removed = [];
-        const kept: T[] = [];
-        list.forEach((item, index) => {
-          if (match(item)) removed.push({ item, index });
-          else kept.push(item);
-        });
-        return kept;
+        was = list;
+        left = list.filter((item) => !match(item));
+        return left;
       }),
-    revert: () =>
-      update((list) => {
-        const next = [...list];
-        for (const { item, index } of removed) next.splice(Math.min(index, next.length), 0, item);
-        return next;
-      }),
+    revert: () => update((list) => putBackList(list, was, left, itemKey)),
   });
 }
 
