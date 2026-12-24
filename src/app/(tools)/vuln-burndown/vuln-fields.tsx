@@ -6,12 +6,13 @@
  * and the Edit form itself, for a date, a deadline or an owner put right.
  */
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { useStoredBox } from "@/hooks/use-stored-box";
 import { dayNumber } from "@/lib/flow/days";
 import type { Vulnerability } from "@/lib/stores/workspace-types";
 
@@ -97,16 +98,7 @@ export function VulnEditor({
   onCancel: () => void;
 }) {
   const [foundOn, setFoundOn] = useState(vuln.openedAt.slice(0, 10));
-  const savedFix = (vuln.resolvedAt ?? "").slice(0, 10);
-  const [fixedOn, setFixedOn] = useState(savedFix);
-  // The row's Status stamps the day while this is open: a box nobody typed in
-  // follows, or Save writes the first fix's day back over the second's.
-  const shownFix = useRef(savedFix);
-  useEffect(() => {
-    const was = shownFix.current;
-    shownFix.current = savedFix;
-    setFixedOn((day) => (day === was ? savedFix : day));
-  }, [savedFix]);
+  const [fixedOn, setFixedOn] = useStoredBox((vuln.resolvedAt ?? "").slice(0, 10));
   const [sla, setSla] = useState(String(vuln.slaTargetDays));
   const [owner, setOwner] = useState(vuln.owner ?? "");
   const [exploited, setExploited] = useState(vuln.exploited ?? false);

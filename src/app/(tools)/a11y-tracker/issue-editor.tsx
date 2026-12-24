@@ -20,6 +20,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { A11Y_SEVERITIES, issueLabel } from "@/lib/a11y/issues";
 import { WCAG_CRITERIA, criterionHint, criterionText } from "@/lib/a11y/wcag";
+import { useStoredBox } from "@/hooks/use-stored-box";
 import { dayNumber } from "@/lib/flow/days";
 import type { A11yIssue, A11ySeverity } from "@/lib/stores/workspace-types";
 
@@ -104,7 +105,7 @@ export function IssueEditor({
   const [criterion, setCriterion] = useState(issue.wcagCriterion);
   const [severity, setSeverity] = useState<A11ySeverity>(issue.severity);
   const [foundOn, setFoundOn] = useState(issue.openedAt.slice(0, 10));
-  const [fixedOn, setFixedOn] = useState((issue.resolvedAt ?? "").slice(0, 10));
+  const [fixedOn, setFixedOn] = useStoredBox((issue.resolvedAt ?? "").slice(0, 10));
   const [description, setDescription] = useState(issue.description ?? "");
 
   const resolved = issue.status === "resolved";

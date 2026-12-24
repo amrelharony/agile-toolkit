@@ -134,6 +134,17 @@ describe("the page", () => {
     expect(stored()[0].resolvedAt).toBeUndefined();
   });
 
+  it("an open edit shows the day the status stamps, and saves it", () => {
+    seed(issue("Header", { status: "in_progress", resolvedAt: ago(8) }));
+    render(<A11yTrackerClient />);
+    fireEvent.click(screen.getByRole("button", { name: /^Edit Header/ }));
+    setStatus("Resolved");
+    const form = within(screen.getByRole("form", { name: /^Edit Header/ }));
+    expect(form.getByLabelText("Fixed on")).toHaveValue(today);
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+    expect(stored()[0]).toMatchObject({ status: "resolved", resolvedAt: today });
+  });
+
   it("undoing takes back both edits of one issue, not only the last", () => {
     seed(issue("Header", { description: "Grey text" }));
     render(<A11yTrackerClient />);
