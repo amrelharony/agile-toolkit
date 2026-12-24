@@ -484,6 +484,26 @@ describe("Premortem: vote", () => {
     expect(storedCauses()).toEqual(voted);
   });
 
+  it("keeps the votes given since the clear when it is undone", () => {
+    seed(
+      pm({
+        phase: "vote",
+        causes: [cause("a", "Alpha", { votes: 3 }), cause("b", "Bravo", { votes: 2 })],
+      })
+    );
+    renderPremortem();
+    fireEvent.click(screen.getByRole("button", { name: "Clear votes" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Clear votes" })
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Add a vote to “Bravo”" }));
+    undoLast();
+    expect(storedCauses().map((c) => [c.text, c.votes])).toEqual([
+      ["Alpha", 3],
+      ["Bravo", 1],
+    ]);
+  });
+
   it("takes dots per person as optional guidance, against the team's size", () => {
     useWorkspaceStore.setState({
       teamMembers: ["Ana", "Bo", "Cy", "Di"].map(

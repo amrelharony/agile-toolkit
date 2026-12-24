@@ -33,6 +33,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace } from "@/lib/stores/workspace-types";
 import { dockOwnedBy, useDockTimer } from "@/lib/timer/dock-timer";
 import { undoable } from "@/lib/utils/undoable";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
 import { PhaseStepper } from "./components/phase-stepper";
 import {
   ActPanel,
@@ -234,21 +235,31 @@ export function PremortemClient() {
       .filter(({ p }) => isExampleId(p.id));
     const keptId = nanoid(10);
     const { keptId: kept } = withoutExample(state, keptId);
+    let own: Premortem | undefined;
     undoable({
       label: "Cleared the example",
       apply: () => {
-        update((s) => withoutExample(s, keptId).state);
+        update((s) => {
+          const next = withoutExample(s, keptId).state;
+          own = next.premortems.find((p) => p.id === kept);
+          return next;
+        });
         if (kept && selected && isExampleId(selected.id)) select(kept);
       },
       // Each back in its slot, with the user's own causes back inside it
       // (unless something already put it back).
       revert: () => {
         update((s) => {
+          const now = s.premortems.find((p) => p.id === kept);
           const premortems = s.premortems.filter((p) => p.id !== kept);
           for (const { p, index } of removed) {
-            if (!premortems.some((x) => x.id === p.id)) {
-              premortems.splice(Math.min(index, premortems.length), 0, p);
-            }
+            if (premortems.some((x) => x.id === p.id)) continue;
+            // What was written in the user's own part since stays in it.
+            const back =
+              now && own && own.createdAt === p.createdAt
+                ? { ...putBackDoc(now, { ...p, id: now.id }, own), id: p.id }
+                : p;
+            premortems.splice(Math.min(index, premortems.length), 0, back);
           }
           return { ...s, premortems };
         });
@@ -673,7 +684,14 @@ export function PremortemClient() {
                   })
                 }
                 onClearVotes={() => changeSelected((p) => withVotes(p, new Map()))}
-                onRestoreVotes={() => changeSelected((p) => withVotes(p, votesBefore))}
+                // Votes given since the clear stay on their causes.
+                onRestoreVotes={() =>
+                  changeSelected((p) => {
+                    const votes = new Map(votesBefore);
+                    votesById(p).forEach((n, id) => votes.set(id, n));
+                    return withVotes(p, votes);
+                  })
+                }
               />
             )}
             <NextPhase phase={selected.phase} onNext={setPhase} />
