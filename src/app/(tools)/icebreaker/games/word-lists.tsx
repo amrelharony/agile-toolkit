@@ -275,7 +275,8 @@ export function BingoLists() {
    * The Undo of a change to a list's words (`saved` is what it wrote, `was`
    * the list before, null when it started the list): words added since stay,
    * and a list deleted since stays deleted. When too few would be left for a
-   * bingo card, the list stays whole, since a shorter one can't be kept.
+   * bingo card, or more than a list holds, the list stays as it is: a shorter
+   * one can't be kept, and a longer one loses its last words.
    */
   const takeWordsBack = (
     saved: IcebreakerGamesState,
@@ -289,7 +290,7 @@ export function BingoLists() {
     const back = putBackDoc(now, was ?? { ...wrote, words: [] }, wrote);
     if (back.words.length === 0) {
       updateIcebreakerGames((s) => withoutBingoList(s, listId));
-    } else if (back.words.length < L.bingoWordsMin) {
+    } else if (back.words.length < L.bingoWordsMin || back.words.length > L.bingoWords) {
       undoNote(`Not undone: “${now.name}” has changed since.`);
     } else {
       updateIcebreakerGames((s) =>
