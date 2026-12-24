@@ -560,6 +560,24 @@ describe("charts", () => {
     expect(stored()?.archived).toBeUndefined();
   });
 
+  it("keeps a chart open when it is archived with Show archived ticked, and never says to tick it", () => {
+    seed([chart()]);
+    renderPage();
+    fireEvent.click(screen.getByLabelText("Show archived"));
+    fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    expect(stored()?.archived).toBe(true);
+    expect(screen.queryByText(/Tick Show archived/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Chart")).toHaveValue("hill_a");
+    expect(screen.getAllByRole("slider").length).toBeGreaterThan(0);
+    // Deleted, with another archived one left: it says what is left to do.
+    act(() => ws().upsertHillChart(chart({ id: "hill_b", title: "Search", archived: true })));
+    fireEvent.click(screen.getByRole("button", { name: "Delete the hill chart Refunds" }));
+    expect(screen.queryByText(/Tick Show archived/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Pick one under Chart to open it/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Chart"), { target: { value: "hill_b" } });
+    expect(screen.getAllByRole("slider").length).toBeGreaterThan(0);
+  });
+
   it("takes back an archive without the moves made since", () => {
     seed([chart()]);
     renderPage();
