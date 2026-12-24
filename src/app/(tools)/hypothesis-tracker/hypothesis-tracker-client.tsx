@@ -53,6 +53,7 @@ import type {
   Story,
 } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
+import { toast } from "@/lib/utils/toast";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import {
   AB_RESULT_REASON,
@@ -275,10 +276,16 @@ export function HypothesisTrackerClient() {
     const fresh = () => current()?.hypotheses.find((x) => x.id === h.id);
     const prev = fresh();
     if (!prev) return;
+    const reads = (x: Hypothesis) => JSON.stringify([x.actual, x.outcome]);
     // Undo on the row as it is then: a verdict or a note written since stays.
     const takeBack = (saved: Hypothesis) => {
       const now = fresh();
-      if (now) put(resultPutBack(now, prev, saved));
+      if (!now) return;
+      const back = resultPutBack(now, prev, saved);
+      put(back);
+      if (reads(saved) !== reads(prev) && reads(back) === reads(now)) {
+        toast(`Not undone: the result of “${titleOf(now)}” has changed since.`);
+      }
     };
     if (action.kind === "measured-by") {
       put(withMeasuredBy(prev, action.measuredBy));

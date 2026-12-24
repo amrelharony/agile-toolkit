@@ -598,6 +598,7 @@ describe("Buy-a-Feature page: buying at the table", () => {
       fields: { price: 20, raised: 20 },
       status: "decided",
     });
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toBe("Not undone: “Search” was priced again since.");
   });
 
   it("refunds the unfunded features after asking, with Undo", () => {

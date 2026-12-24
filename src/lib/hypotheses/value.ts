@@ -477,7 +477,7 @@ export function abResultUpdate(h: Hypothesis, test: AbTest): AbResultUpdate {
   };
 }
 
-const linesOf = (text: string | undefined) => (text ?? "").split("\n").filter((l) => l.trim());
+const linesOf = (text: string | undefined) => (text ?? "").split("\n");
 
 /**
  * Undo of a recorded result (a metric read, or the A/B result used) on the
@@ -493,8 +493,10 @@ export function resultPutBack(now: Hypothesis, prev: Hypothesis, saved: Hypothes
       linesOf(prev.outcome),
       linesOf(saved.outcome),
       (line) => line.trim()
-    );
-    if (left.length > 0) next.outcome = left.join("\n");
+    )
+      .join("\n")
+      .trim();
+    if (left) next.outcome = left;
     else delete next.outcome;
   }
   return next;

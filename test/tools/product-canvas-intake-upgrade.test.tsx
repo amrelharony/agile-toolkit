@@ -952,6 +952,30 @@ describe("the betting table", () => {
     expect(byId("pcanvas_b")!.bet).toMatchObject({ weeks: 6 });
   });
 
+  it("says so when a cycle's dates changed again before the first change is undone", async () => {
+    seed(...pitches());
+    useProductCanvasPrefs.setState({ lastFormat: "shape-up" });
+    renderPage();
+    const setWeeks = async (weeks: string) => {
+      fireEvent.click(await screen.findByRole("button", { name: "Change Cycle 4's dates" }));
+      const region = screen.getByRole("region", { name: "Cycles" });
+      fireEvent.change(within(region).getByLabelText(/^Weeks/), { target: { value: weeks } });
+      fireEvent.click(within(region).getByRole("button", { name: "Save the dates" }));
+    };
+    await setWeeks("4");
+    const first = toastSpy.mock.calls.at(-1)![1] as { action: { onClick: () => void } };
+    await setWeeks("5");
+    act(() => first.action.onClick());
+    expect(byId("pcanvas_a")!.bet?.weeks).toBe(5);
+    expect(toastSpy.mock.calls.at(-1)![0]).toBe("Not undone: Cycle 4 has changed again since.");
+    // Saved with the same dates, there is nothing to undo, and nothing to say.
+    await setWeeks("5");
+    const calls = toastSpy.mock.calls.length;
+    undoLast();
+    expect(byId("pcanvas_a")!.bet?.weeks).toBe(5);
+    expect(toastSpy.mock.calls).toHaveLength(calls);
+  });
+
   it("opens a straw poll over the pitches on the table, numbered beside their titles", async () => {
     seed(...pitches());
     useProductCanvasPrefs.setState({ lastFormat: "shape-up" });

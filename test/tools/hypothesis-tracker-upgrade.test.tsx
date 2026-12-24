@@ -1228,7 +1228,7 @@ describe("value checks, the A/B line and the kind filter", () => {
       ws().upsertHypothesisTracker({
         id: HYPOTHESIS_TRACKER_ID,
         hypotheses: [
-          { ...used, status: "validated", outcome: `${used.outcome}\nKeep the short form` },
+          { ...used, status: "validated", outcome: `${used.outcome}\n\nKeep the short form` },
         ],
       })
     );
@@ -1236,7 +1236,7 @@ describe("value checks, the A/B line and the kind filter", () => {
     expect(one("h-ab")).not.toHaveProperty("actual");
     expect(one("h-ab")).toMatchObject({
       status: "validated",
-      outcome: "Asked ten shops\nKeep the short form",
+      outcome: "Asked ten shops\n\nKeep the short form",
     });
   });
 
@@ -1272,6 +1272,7 @@ describe("value checks, the A/B line and the kind filter", () => {
     change({ actual: 29 });
     undoLast();
     expect(one("v")?.actual).toBe(29);
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toMatch(/^Not undone: the result of/);
   });
 
   it("adds only the sentence while the A/B test is short of its plan", () => {

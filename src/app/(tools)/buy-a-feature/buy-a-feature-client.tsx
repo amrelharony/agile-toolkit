@@ -404,7 +404,12 @@ export function BuyAFeatureClient({
       apply: () => upsert(repriced.row),
       revert: () => {
         const cur = freshRow(f.id);
-        if (cur) upsert(withPriceBack(cur, prev, repriced.row, nowIso()));
+        if (!cur) return;
+        const back = withPriceBack(cur, prev, repriced.row, nowIso());
+        upsert(back);
+        if (featureLedger(back).price !== featureLedger(prev).price) {
+          toast(`Not undone: “${cur.title}” was priced again since.`);
+        }
       },
     });
   };
