@@ -477,6 +477,30 @@ describe("statistics stay behind their minimum samples", () => {
     );
   });
 
+  it("counts doing more than committed as that, not as a commitment never met", () => {
+    const say = (completed: number[], over: Partial<Sprint> = {}) => {
+      const run = completed.map((p, i) => sprint(i + 1, { pointsCompleted: p }));
+      run[run.length - 1] = { ...run[run.length - 1], ...over };
+      return trendVerdict(sprintTrends({ sprints: run, stories: [] }));
+    };
+    expect(say([36, 40, 36])).toBe(
+      "Over the last 3 sprints the team did more than it committed 3 times and carried over 0 points a sprint."
+    );
+    expect(say([30, 40, 41])).toBe(
+      "Over the last 3 sprints the team met its commitment once, did more than it committed twice and carried over 0 points a sprint."
+    );
+    expect(say([10, 12, 40])).toMatch(
+      /^Over the last 3 sprints the team did more than it committed once, fell short twice and carried over /
+    );
+    // Neither met nor beaten: the only time it says never.
+    expect(say([10, 12, 14])).toMatch(
+      /^Over the last 3 sprints the team never met its commitment /
+    );
+    expect(say([36, 40, 36], { pointsPlanned: 0 })).toBe(
+      "Over the last 3 sprints the team did more than it committed twice (of 2 with one)."
+    );
+  });
+
   it("describes each row and its sources", () => {
     const t = sprintTrends({
       sprints: [sprint(1, { pointsCompleted: 26 })],
