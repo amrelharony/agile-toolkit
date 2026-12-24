@@ -10,6 +10,7 @@ import type { Rect, Vec2 } from "@/lib/geometry/bbox";
 import { fire } from "@/lib/haptics/engine";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { wbId } from "@/lib/whiteboard/clipboard";
+import { withAiText } from "@/lib/whiteboard/ai-actions";
 import { stickyContent } from "@/lib/whiteboard/paste-text";
 import { claimNextZ, claimZRange } from "@/lib/whiteboard/z-order";
 import { useCompactBoard } from "@/hooks/use-compact-board";
@@ -1603,43 +1604,19 @@ export function WhiteboardCanvas({
    * AI text-update landing (translate / rewrite).
    *
    * The LLM returns `{ id: "new text" }`. For each id we look up the
-   * object, decide which text field is its primary content (sticky /
-   * text / shape → content; frame / kanban / timer → label; card →
-   * title; voting → question), and patch ONLY that field. Other
-   * fields untouched. Single snapshot for the whole batch so undo
+   * object and patch ONLY the field its words were read from
+   * (lib/whiteboard/ai-actions: withAiText). Other fields untouched. Single snapshot for the whole batch so undo
    * removes the entire translate / rewrite in one Cmd+Z.
    */
   const onApplyTextUpdates = useCallback(
     (updates: Record<string, string>) => {
       if (readOnly) return;
-      const fieldByType: Record<string, "content" | "label" | "title" | "question" | "text"> = {
-        sticky: "content",
-        text: "content",
-        rect: "content",
-        ellipse: "content",
-        diamond: "content",
-        triangle: "content",
-        frame: "label",
-        kanban: "label",
-        timer: "label",
-        card: "title",
-        voting: "question",
-        mindMapNode: "text",
-        diagramShape: "label",
-      };
       const now = new Date().toISOString();
       const patched: WhiteboardObject[] = [];
       for (const [id, text] of Object.entries(updates)) {
         const obj = objectsById.get(id);
-        if (!obj || obj.locked) continue;
-        const field = fieldByType[obj.type];
-        if (!field) continue;
-        patched.push({
-          ...obj,
-          [field]: text,
-          version: obj.version + 1,
-          updatedAt: now,
-        } as WhiteboardObject);
+        const next = obj && withAiText(obj, text);
+        if (next) patched.push({ ...next, version: next.version + 1, updatedAt: now });
       }
       if (patched.length === 0) return;
       pushSnapshot();

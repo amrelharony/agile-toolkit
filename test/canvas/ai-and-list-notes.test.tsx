@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, renderHook } from "@testing-library/react";
-import { shapeFixture } from "./object-fixtures";
+import { shapeFixture, stickyFixture } from "./object-fixtures";
 import { stubBoardLayout } from "./touch-harness";
 
 vi.mock("@/lib/auth/auth-provider", () => ({
@@ -19,6 +19,7 @@ vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
 interface AiPanel {
   onApplyStickies: (texts: string[]) => void;
   onApplyClusterSummary: (cluster: { bbox: Rect }, text: string) => void;
+  onApplyTextUpdates: (updates: Record<string, string>) => void;
 }
 const ai = vi.hoisted(() => ({ panel: null as unknown }));
 vi.mock("@/app/(tools)/canvas/components/ai-insights-panel", () => ({
@@ -84,6 +85,16 @@ describe("a note made from plain words", () => {
     act(() => panel().onApplyStickies([WORDS]));
     act(() => panel().onApplyClusterSummary({ bbox: { x: 0, y: 0, w: 10, h: 10 } }, WORDS));
     expect(stickies(onBoard())).toEqual([STORED, STORED]);
+  });
+
+  it("shows them all when the AI rewrote it", () => {
+    useWorkspaceStore.setState({
+      whiteboardObjects: [stickyFixture({ id: "s1", boardId: BOARD, content: "<p>Old</p>" })],
+    });
+    openBoard();
+    act(() => useBoardChromeStore.getState().openSheet("ai"));
+    act(() => panel().onApplyTextUpdates({ s1: WORDS }));
+    expect(stickies(onBoard())).toEqual([STORED]);
   });
 
   it("shows them all when imported, a key result's progress still on its own line", () => {

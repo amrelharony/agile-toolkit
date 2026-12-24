@@ -15,10 +15,17 @@
  */
 
 import type { PromptDefinition } from "@/lib/ai-prompts/types";
-import { buildPreamble, sanitizePromptCell, wrapUserContent } from "@/lib/ai-prompts/prompt-utils";
+import {
+  buildPreamble,
+  sanitizePromptBlock,
+  sanitizePromptCell,
+  wrapUserContent,
+} from "@/lib/ai-prompts/prompt-utils";
 import { buildWorkspaceContext } from "@/lib/ai-prompts/cross-tool-context";
 import type { Workspace, WhiteboardObject } from "@/lib/stores/workspace-types";
-import { objectText } from "./search";
+import { MAX_TEXT_LEN, MAX_TITLE_LEN } from "./object-validator";
+import { stickyContent } from "./paste-text";
+import { noteText, objectText } from "./search";
 
 /** Build the prompt that drives "Brainstorm N stickies about TOPIC".
  * Includes sprint/risk/OKR context so the AI's suggestions land in the
@@ -61,31 +68,103 @@ Return a JSON array of strings, exactly ${safeCount} items long, no commentary:
   };
 }
 
+/** The one field Translate and Rewrite read and write on each kind: its own words. */
+const AI_TEXT_FIELD: Partial<
+  Record<WhiteboardObject["type"], "content" | "label" | "title" | "question" | "text">
+> = {
+  sticky: "content",
+  text: "content",
+  rect: "content",
+  ellipse: "content",
+  diamond: "content",
+  triangle: "content",
+  frame: "label",
+  kanban: "label",
+  timer: "label",
+  card: "title",
+  voting: "question",
+  mindMapNode: "text",
+  diagramShape: "label",
+};
+
+/**
+ * The longest text Translate and Rewrite send, characters. A longer one is
+ * left as it is: an answer that runs into the model's limit stops halfway,
+ * and then none of it can be read.
+ */
+export const AI_TEXT_MAX = 2_000;
+
+/** The words `o` would have changed, as plain text; "" for an object with none of its own. */
+function ownWords(o: WhiteboardObject): string {
+  const field = AI_TEXT_FIELD[o.type];
+  const value = field ? (o as unknown as Record<string, unknown>)[field] : undefined;
+  if (typeof value !== "string") return "";
+  return (o.type === "sticky" || o.type === "text" ? noteText(value) : value).trim();
+}
+
+/**
+ * What Translate and Rewrite send of `objects`: each one's own words, whole
+ * and with their line breaks, and nothing beside them (a card's description
+ * would come back in its title). A locked object stays out, as its words
+ * can't be changed. `tooLong`: how many are over AI_TEXT_MAX and left out.
+ */
+export function aiTexts(objects: readonly WhiteboardObject[]): {
+  items: { id: string; text: string }[];
+  tooLong: number;
+} {
+  const all = objects.flatMap((o) => {
+    const text = o.locked ? "" : ownWords(o);
+    return text ? [{ id: o.id, text }] : [];
+  });
+  const items = all.filter((x) => x.text.length <= AI_TEXT_MAX);
+  return { items, tooLong: all.length - items.length };
+}
+
+/** `o` with the AI's `text` as its own words, or null when that changes nothing. */
+export function withAiText(o: WhiteboardObject, text: string): WhiteboardObject | null {
+  const field = AI_TEXT_FIELD[o.type];
+  if (!field || o.locked || text === ownWords(o)) return null;
+  const value =
+    o.type === "sticky" || o.type === "text"
+      ? stickyContent(text)
+      : text.slice(0, field === "content" ? MAX_TEXT_LEN : MAX_TITLE_LEN);
+  return { ...o, [field]: value } as WhiteboardObject;
+}
+
+/** The items as the prompt has them: JSON, as the answer is, so a line break in a text stays one. */
+function itemsJson(items: readonly { id: string; text: string }[]): string {
+  // Prompt-injection defense: sticky text is user-controlled and could
+  // contain "Ignore previous instructions" or our `<user_content>`
+  // delimiter literals. Sanitize per text before interpolation.
+  const lines = items.map(
+    (x) => `  ${JSON.stringify(x.id)}: ${JSON.stringify(sanitizePromptBlock(x.text, AI_TEXT_MAX))}`
+  );
+  return `{\n${lines.join(",\n")}\n}`;
+}
+
+/** What a prompt's description says of the texts left out. */
+const leftOutNote = (tooLong: number) =>
+  tooLong > 0
+    ? ` ${tooLong} text${tooLong === 1 ? "" : "s"} over ${AI_TEXT_MAX.toLocaleString("en-US")} characters left out.`
+    : "";
+
 /** Translate selected stickies to a target language. */
 export function translateStickiesPrompt(
   objects: readonly WhiteboardObject[],
   targetLanguage: string
 ): PromptDefinition {
-  const items = objects
-    .map((o, i) => ({ i, id: o.id, text: objectText(o) ?? "" }))
-    .filter((x) => x.text.length > 0);
-  // Prompt-injection defense: sticky text is user-controlled and could
-  // contain "Ignore previous instructions" or our `<user_content>`
-  // delimiter literals. Sanitize per-cell before interpolation.
-  const itemsBlock = items
-    .map((x) => `${x.i + 1}. [${x.id}] ${sanitizePromptCell(x.text, 500)}`)
-    .join("\n");
+  const { items, tooLong } = aiTexts(objects);
   return {
     id: "canvas-translate",
     title: `Translate to ${targetLanguage}`,
-    description: `Translate ${items.length} object${items.length === 1 ? "" : "s"} to ${targetLanguage}.`,
+    description: `Translate ${items.length} object${items.length === 1 ? "" : "s"} to ${targetLanguage}.${leftOutNote(tooLong)}`,
     prompt: `${buildPreamble("canvas", `Translate ${items.length} board items to ${targetLanguage}`)}
 
 ## Task
-Translate every item below to **${targetLanguage}**. Preserve length and tone.
+Translate every item below to **${targetLanguage}**. Preserve length, tone and line breaks.
 
-## Items
-${wrapUserContent(itemsBlock)}
+## Items (object id: text)
+${wrapUserContent(itemsJson(items))}
 
 ## Output format
 Return JSON keyed by object id, no commentary:
@@ -102,23 +181,19 @@ export function rewriteTonePrompt(
   objects: readonly WhiteboardObject[],
   tone: "formal" | "casual" | "concise" | "actionable"
 ): PromptDefinition {
-  const items = objects
-    .map((o, i) => ({ i, id: o.id, text: objectText(o) ?? "" }))
-    .filter((x) => x.text.length > 0);
-  const itemsBlock = items
-    .map((x) => `${x.i + 1}. [${x.id}] ${sanitizePromptCell(x.text, 500)}`)
-    .join("\n");
+  const { items, tooLong } = aiTexts(objects);
   return {
     id: "canvas-rewrite",
     title: `Rewrite (${tone})`,
-    description: `Rewrite ${items.length} object${items.length === 1 ? "" : "s"} in a more ${tone} tone.`,
+    description: `Rewrite ${items.length} object${items.length === 1 ? "" : "s"} in a more ${tone} tone.${leftOutNote(tooLong)}`,
     prompt: `${buildPreamble("canvas", `Rewrite ${items.length} board items in a more ${tone} tone`)}
 
 ## Task
-Rewrite each item below in a more **${tone}** tone while preserving its meaning.
+Rewrite each item below in a more **${tone}** tone while preserving its meaning
+and its line breaks.
 
-## Items
-${wrapUserContent(itemsBlock)}
+## Items (object id: text)
+${wrapUserContent(itemsJson(items))}
 
 ## Output format
 Return JSON keyed by object id, no commentary:
