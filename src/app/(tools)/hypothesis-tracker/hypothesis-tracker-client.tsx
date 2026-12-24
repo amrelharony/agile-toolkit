@@ -53,7 +53,7 @@ import type {
   Story,
 } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
-import { toast } from "@/lib/utils/toast";
+import { undoNote } from "@/lib/utils/undo-note";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import {
   AB_RESULT_REASON,
@@ -284,7 +284,7 @@ export function HypothesisTrackerClient() {
       const back = resultPutBack(now, prev, saved);
       put(back);
       if (reads(saved) !== reads(prev) && reads(back) === reads(now)) {
-        toast(`Not undone: the result of “${titleOf(now)}” has changed since.`);
+        undoNote(`Not undone: the result of “${titleOf(now)}” has changed since.`);
       }
     };
     if (action.kind === "measured-by") {

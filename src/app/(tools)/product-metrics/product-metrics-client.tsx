@@ -47,7 +47,7 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { PRODUCT_METRICS_ACTIONS } from "@/lib/history/event-actions";
 import { cheer } from "@/lib/celebrate/cheer";
 import { putBack } from "@/lib/utils/put-back";
-import { toast } from "@/lib/utils/toast";
+import { undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import { isExampleId } from "@/lib/utils/example-id";
 import { jsonBytes } from "@/lib/utils/json-bytes";
@@ -334,7 +334,7 @@ export function ProductMetricsClient() {
           .filter((m): m is ProductMetric => m !== undefined)
           .reverse();
         const clash = writeProblem(rows);
-        if (clash) toast(`Not undone. ${clash}`);
+        if (clash) undoNote(`Not undone. ${clash}`);
         else put(rows);
       },
     });
@@ -360,7 +360,7 @@ export function ProductMetricsClient() {
           }),
         ]);
         const taken = [role, aarrr].filter(Boolean).join(" ");
-        if (taken) toast(`“${before.name}” is back, but not in its old place. ${taken}`);
+        if (taken) undoNote(`“${before.name}” is back, but not in its old place. ${taken}`);
       },
     });
     record(PRODUCT_METRICS_ACTIONS.METRIC_REMOVED, metric.id);

@@ -30,7 +30,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { HandoffLink, ParkingLotItem, ParkingLotStatus } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { putBack } from "@/lib/utils/put-back";
-import { toast } from "@/lib/utils/toast";
+import { undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import {
   DESTINATION_ROUTE,
@@ -205,7 +205,7 @@ export function ParkingLotClient() {
       else patchParkingItem(before.id, (x) => putBack(x, before, saved, ["status", "updatedAt"]));
     }
     if (movedOn.length === 0) return;
-    toast.info(
+    undoNote(
       movedOn.length === 1
         ? `“${shortText(movedOn[0].text)}” has moved on since, so it stays as it is`
         : `${movedOn.length} points have moved on since, so they stay as they are`

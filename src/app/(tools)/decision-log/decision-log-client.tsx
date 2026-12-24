@@ -49,7 +49,7 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Decision, DecisionStatus, DecisionTemplate } from "@/lib/stores/workspace-types";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
-import { toast } from "@/lib/utils/toast";
+import { undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import { ConflictNotice, withOldText } from "./conflict-notice";
 import { DecisionCard, type ChangeHow } from "./decision-card";
@@ -224,7 +224,7 @@ export function DecisionLogClient({ template = "adr" }: { template?: DecisionTem
     const now = useWorkspaceStore.getState().decisions.find((d) => d.id === prev.id);
     const back = now && withChangeUndone(now, prev, next);
     if (back) saveDecision(back);
-    else toast.info(`${decisionLabel(now ?? prev)} has moved on since, so it stays as it is`);
+    else undoNote(`${decisionLabel(now ?? prev)} has moved on since, so it stays as it is`);
   };
 
   const change = (prev: Decision, next: Decision, how: ChangeHow) => {

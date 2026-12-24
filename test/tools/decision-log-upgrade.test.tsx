@@ -31,6 +31,9 @@ const signedIn = vi.hoisted(() => ({ value: null as { user: { id: string } } | n
 const cloudRead = vi.hoisted(() => vi.fn(async () => null as Map<string, unknown> | null));
 const logs = vi.hoisted(() => [] as { action: string; payload?: Record<string, unknown> }[]);
 const loggedTool = vi.hoisted(() => ({ id: "" }));
+/** What an Undo said about a change it left alone. */
+const keptNotes = () =>
+  toastSpy.mock.calls.map(([text]) => String(text)).filter((t) => t.includes("moved on since"));
 vi.mock("@/lib/utils/toast", () => ({ toast: toastSpy }));
 vi.mock("@/lib/data/use-legacy-migration-mode", () => ({
   useLegacyMigrationMode: () => migrationMode.value,
@@ -480,7 +483,7 @@ describe("Undo after the record has changed again", () => {
     expect(find("d1")).toEqual(
       rec({ number: 1, options, consequences: "Two racks and an operator to hire." })
     );
-    expect(toastSpy.info).not.toHaveBeenCalled();
+    expect(keptNotes()).toEqual([]);
   });
 
   it("puts a removed option back beside one added since", () => {
@@ -505,13 +508,11 @@ describe("Undo after the record has changed again", () => {
     const reopened = find("d1");
     undoNamed("Decided ADR-0001");
     expect(find("d1")).toEqual(reopened);
-    expect(toastSpy.info).toHaveBeenLastCalledWith(
-      "ADR-0001 has moved on since, so it stays as it is"
-    );
+    expect(keptNotes().at(-1)).toBe("ADR-0001 has moved on since, so it stays as it is");
     fireEvent.click(screen.getByRole("button", { name: /^Delete ADR-0001/ }));
     undoNamed("Reopened ADR-0001");
     expect(find("d1")).toBeUndefined();
-    expect(toastSpy.info).toHaveBeenCalledTimes(2);
+    expect(keptNotes()).toHaveLength(2);
   });
 
   it("keeps what was typed after taking the old page's text", () => {
