@@ -45,6 +45,7 @@ import { DesignSprintClient } from "@/app/(tools)/design-sprint/design-sprint-cl
 import { newDesignSprintPlan } from "@/lib/design-sprint/plan";
 import { HypothesisTrackerClient } from "@/app/(tools)/hypothesis-tracker/hypothesis-tracker-client";
 import { ImpedimentsClient } from "@/app/(tools)/impediments/impediments-client";
+import { MoodTrackerClient } from "@/app/(tools)/mood-tracker/mood-tracker-client";
 import { OneOnOneClient } from "@/app/(tools)/one-on-one/one-on-one-client";
 import { STORAGE_KEY as ONE_ON_ONE_KEY } from "@/app/(tools)/one-on-one/model";
 import { ProductMetricsClient } from "@/app/(tools)/product-metrics/product-metrics-client";
@@ -266,6 +267,28 @@ describe("a page left open past midnight", () => {
     expect(screen.getByText("Day 1 · Map")).toBeInTheDocument();
     expect(box).toBeInTheDocument();
     expect(box).toHaveValue("Call the bank");
+  });
+
+  it("mood tracker: a note not saved yet moves on with the day, a picked day starts clean", async () => {
+    seed({ teamMembers: [{ id: "ana", name: "Ana" }] });
+    await open(MoodTrackerClient);
+    const note = () => screen.getByLabelText("Note for Ana");
+    fireEvent.change(note(), { target: { value: "Long day" } });
+    nextMorning();
+    expect(screen.getByLabelText("Check-ins for")).toHaveValue(NEXT_DAY);
+    expect(note()).toHaveValue("Long day");
+    fireEvent.click(screen.getByRole("button", { name: "Good" }));
+    expect(ws().moodEntries).toMatchObject([{ memberId: "ana", date: NEXT_DAY, note: "Long day" }]);
+
+    // Another day by hand shows that day's note, and today's comes back.
+    const day = screen.getByLabelText("Check-ins for");
+    fireEvent.change(day, { target: { value: "2026-12-31" } });
+    fireEvent.blur(day);
+    expect(note()).toHaveValue("");
+    fireEvent.change(note(), { target: { value: "For the 31st" } });
+    fireEvent.change(day, { target: { value: NEXT_DAY } });
+    fireEvent.blur(day);
+    expect(note()).toHaveValue("Long day");
   });
 
   it("impediments: one logged in the morning was raised that day", async () => {

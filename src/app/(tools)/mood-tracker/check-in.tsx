@@ -54,6 +54,7 @@ export function validateMember(
 function MemberRow({
   member,
   day,
+  today,
   entry,
   readOnly,
   takeFocus,
@@ -64,6 +65,7 @@ function MemberRow({
 }: {
   member: TeamMember;
   day: string;
+  today: string;
   entry: MoodEntry | undefined;
   readOnly: boolean;
   takeFocus: boolean;
@@ -76,7 +78,18 @@ function MemberRow({
   const real = entry && !entry.isPlaceholder ? entry : undefined;
   const [note, setNote] = useState(entry?.note ?? "");
   const groupRef = useRef<HTMLDivElement>(null);
-  useEffect(() => setNote(entry?.note ?? ""), [entry?.note, day]);
+  // The day and note last shown, and the last day shown while it was today.
+  const last = useRef({ day, live: today, saved: entry?.note ?? "" });
+  useEffect(() => {
+    const was = last.current;
+    const saved = entry?.note ?? "";
+    last.current = { day, live: day === today ? day : was.live, saved };
+    // Moved on by the clock at midnight: a note typed and not saved yet stays.
+    const byClock = was.day !== day && was.day === was.live && day === today;
+    if (byClock && !saved && note !== was.saved) return;
+    setNote(saved);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- when another note is shown, not per keystroke
+  }, [entry?.note, day]);
   useEffect(() => {
     if (!takeFocus) return;
     groupRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
@@ -213,9 +226,10 @@ export function CheckInCard({
         <ul className="space-y-2" aria-label={`Check-ins for ${shortDay(day)}`}>
           {members.map((m) => (
             <MemberRow
-              key={`${m.id}:${day}`}
+              key={m.id}
               member={m}
               day={day}
+              today={today}
               entry={checkInFor(entries, m.id, day)}
               readOnly={readOnly}
               takeFocus={focusMemberId === m.id}
