@@ -585,6 +585,24 @@ describe("How we work: STATIK", () => {
     undoLast();
     expect(def()?.cadences).toHaveLength(1);
   });
+
+  it("takes back only its own change to the definition: a later save stays", async () => {
+    renderBoard();
+    await openTab("Design it (STATIK)");
+    fireEvent.click(await screen.findByRole("button", { name: /^7: Cadences/ }));
+    type("Meeting", "Replenishment");
+    type("Minutes", "30");
+    fireEvent.click(screen.getByRole("button", { name: "Add cadence" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove Replenishment" }));
+    act(() =>
+      useWorkspaceStore
+        .getState()
+        .upsertWorkflowDefinition({ ...def()!, wipPolicy: "Two items each" })
+    );
+    undoLast();
+    expect(def()?.cadences).toHaveLength(1);
+    expect(def()?.wipPolicy).toBe("Two items each");
+  });
 });
 
 /* ── Versions ───────────────────────────────────────────────────────── */
