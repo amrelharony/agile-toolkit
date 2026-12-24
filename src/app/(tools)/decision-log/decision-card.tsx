@@ -7,6 +7,7 @@ import {
   ArrowRight,
   CheckCircle2,
   ChevronRight,
+  CircleX,
   History,
   Plus,
   RotateCcw,
@@ -39,9 +40,11 @@ import {
   decisionLabel,
   isDecided,
   optionsOf,
+  refusedReplacement,
   reopen,
   roleHolders,
   supersede,
+  turnDown,
   templateOf,
   type DecideInput,
 } from "@/lib/decisions/model";
@@ -76,6 +79,7 @@ export interface ChangeHow {
 const STATUS_TONE: Readonly<Record<DecisionStatus, string>> = {
   proposed: "border-info/40 text-info",
   accepted: "border-success/40 text-success",
+  rejected: "border-danger/40 text-danger",
   deprecated: "border-border text-sub",
   superseded: "border-border text-sub",
 };
@@ -346,18 +350,22 @@ export function DecisionCard({
 }: DecisionCardProps) {
   const bodyId = useId();
   const titleEdit = useInlineEdit();
-  const [deciding, setDeciding] = useState(false);
+  /** The outcome being written: the decision, or why it is turned down. */
+  const [deciding, setDeciding] = useState<"accept" | "reject" | null>(null);
   const [replacement, setReplacement] = useState("");
   const template = templateOf(d);
   const spec = TEMPLATES[template];
   const label = decisionLabel(d);
-  const issues = decisionIssues(d, today);
+  const issues = decisionIssues(d, today, all);
   const advice = decisionAdvice(d);
   const example = isExampleId(d.id);
   const replaced = supersededRecords(all, d.id);
   const candidates = replacementsFor(all, d);
   const options = optionsOf(d);
   const replacedBy = d.supersededBy ? all.find((x) => x.id === d.supersededBy) : undefined;
+  // One whose replacement was turned down takes another without reopening.
+  const canBeReplaced =
+    d.status === "superseded" ? refusedReplacement(d, all) !== undefined : d.status !== "rejected";
   const save = (next: Decision, how: ChangeHow) => onChange(d, next, how);
   // A lifecycle move unmounts the control that made it (Reopen, Deprecate,
   // the supersede picker, the decide form), so focus goes to the record's
@@ -382,8 +390,13 @@ export function DecisionCard({
     save(next, { label: `Changed the ${spec.deciderLabel}` });
   };
   const recordDecision = (input: DecideInput) => {
-    setDeciding(false);
-    move(decide(d, input), { label: `Decided ${label}`, undo: true, decided: true });
+    const no = deciding === "reject";
+    setDeciding(null);
+    move(no ? turnDown(d, input) : decide(d, input), {
+      label: `${no ? "Turned down" : "Decided"} ${label}`,
+      undo: true,
+      decided: true,
+    });
   };
 
   return (
@@ -621,14 +634,16 @@ export function DecisionCard({
             {d.status === "proposed" ? (
               deciding ? (
                 <DecideForm
+                  key={deciding}
                   decision={d}
+                  rejecting={deciding === "reject"}
                   today={today}
                   roster={roster}
                   offerAddToRoster={!example}
                   onSave={recordDecision}
                   onCancel={() => {
-                    setDeciding(false);
-                    returnTo("decide");
+                    returnTo(deciding === "reject" ? "reject" : "decide");
+                    setDeciding(null);
                   }}
                 />
               ) : (
@@ -656,27 +671,40 @@ export function DecisionCard({
                   ) : (
                     <p className="text-sm text-sub">Not decided yet.</p>
                   )}
-                  <Button
-                    ref={refFor("decide")}
-                    type="button"
-                    size="sm"
-                    className="gap-1"
-                    onClick={() => setDeciding(true)}
-                  >
-                    <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                    Record the decision
-                  </Button>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      ref={refFor("decide")}
+                      type="button"
+                      size="sm"
+                      className="gap-1"
+                      onClick={() => setDeciding("accept")}
+                    >
+                      <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                      Record the decision
+                    </Button>
+                    <Button
+                      ref={refFor("reject")}
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="gap-1"
+                      onClick={() => setDeciding("reject")}
+                    >
+                      <CircleX className="h-4 w-4" aria-hidden="true" />
+                      Turn it down
+                    </Button>
+                  </div>
                 </div>
               )
             ) : (
               <>
                 <TextInPlace
-                  label="What was decided"
+                  label={d.status === "rejected" ? "Why not" : "What was decided"}
                   value={d.decision}
                   onSave={(decision) => save({ ...d, decision }, { label: "Changed the outcome" })}
                 />
                 <div className="grid gap-3 sm:grid-cols-3">
-                  {options.length > 0 && (
+                  {options.length > 0 && d.status !== "rejected" && (
                     <Field label="Option chosen">
                       {(props) => (
                         <select
@@ -794,7 +822,7 @@ export function DecisionCard({
                 Deprecate
               </Button>
             )}
-            {d.status !== "superseded" && candidates.length > 0 && (
+            {canBeReplaced && candidates.length > 0 && (
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <label htmlFor={`${bodyId}-sup`} className="sr-only">
                   The record that replaces {label}

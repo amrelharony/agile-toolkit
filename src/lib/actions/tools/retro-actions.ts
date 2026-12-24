@@ -39,14 +39,17 @@ import type {
 import {
   actionCard,
   collectRetroActions,
-  followThroughByRetro,
+  followThroughCounts,
   quickAddBoard,
+  rateRetros,
   summarizeRetroActions,
   targetDoneIn,
+  targetDoneOnIn,
   withActionDone,
   withActionPatch,
   withAddedAction,
   type RetroAction,
+  type TargetData,
 } from "@/lib/retro/actions";
 import { todayIso } from "@/lib/sprints/series";
 import {
@@ -75,9 +78,17 @@ function listing(
   targetDone?: (link: HandoffLink) => boolean
 ) {
   const all = collectRetroActions(boards, { today: todayIso(), targetDone });
+  const { settled, pending } = rateRetros(boards, { targetDone });
   return {
     ...summarizeRetroActions(all),
-    followThrough: followThroughByRetro(boards, { targetDone }),
+    // As the page rates them: a carried action once, overall retros left
+    // out, and no rate yet for the retro still being followed up.
+    followThrough: [
+      ...settled.map(followThroughCounts),
+      ...(pending
+        ? [{ ...followThroughCounts(pending), rate: null, notRatedYet: true as const }]
+        : []),
+    ],
     actions: all
       .filter((a) => matches(a, status))
       .map((a) => ({
@@ -103,6 +114,17 @@ function boardWithAction(boards: readonly RetroBoard[], cardId: string): RetroBo
   return boards.find((b) => b.cards.some((c) => c.id === cardId && c.isActionItem));
 }
 
+/** A signed-in user's retros, and where their actions may have been sent. */
+async function serverRetrosAndTargets(userId: string) {
+  const [boards, impediments, kanbanBoards, stories] = await Promise.all([
+    serverListEntities<RetroBoard>(userId, KIND_RETRO),
+    serverListEntities<Impediment>(userId, "workspace:impediment"),
+    serverListEntities<KanbanBoard>(userId, "workspace:kanbanBoard"),
+    serverListEntities<Story>(userId, "workspace:story"),
+  ]);
+  return { boards, impediments, kanbanBoards, stories };
+}
+
 // ──────── tool.retro_actions.list ────────
 registry.register({
   id: "tool.retro_actions.list",
@@ -110,7 +132,7 @@ registry.register({
   name: "list",
   category: "read",
   description:
-    "List the team's retro action items across every retro (current board first, then archives newest first). An action is done when marked on the card or when the impediment, Kanban card or story it was sent to is finished (sentTo route impediment, kanban or backlog-story; a deleted story leaves it open). Returns {open, overdue, done, followThrough: {boardId, retroLabel, archivedAt, sprintId?, agreed, done, carried, open, rate | null}[] (past retros, oldest first), actions: {id, boardId, retro, text, assignee, dueDate, done, doneAt, overdue, closedByTarget (done because its impediment, Kanban card or story finished), current (on the current retro), carriedFrom (the action it was carried over from) | null, sourceRef ({tool, id, doc?}: the item another tool sent it from, such as a parked point) | null, sentTo}[]}. Filter with status: open | overdue | done | all (default all).",
+    "List the team's retro action items across every retro (current board first, then archives newest first). An action is done when marked on the card or when the impediment, Kanban card or story it was sent to is finished (sentTo route impediment, kanban or backlog-story; a deleted story leaves it open). Returns {open, overdue, done, followThrough: {boardId, retroLabel, archivedAt, sprintId?, agreed, done, carried, open, rate | null, notRatedYet?}[] (the team's past retros, oldest first, rated as the page does: a carried action counts once, for the retro that agreed it; overall retros left out; notRatedYet: still being followed up; older retros have had longer to get theirs done, so rates that fall over time aren't a team slipping), actions: {id, boardId, retro, text, assignee, dueDate, done, doneAt, overdue, closedByTarget (done because its impediment, Kanban card or story finished), current (on the current retro), carriedFrom (the action it was carried over from) | null, sourceRef ({tool, id, doc?}: the item another tool sent it from, such as a parked point) | null, sentTo}[]}. Filter with status: open | overdue | done | all (default all).",
   paramsSchema: z.object({
     status: z.enum(["open", "overdue", "done", "all"]).optional(),
   }),
@@ -127,13 +149,8 @@ registry.register({
     );
   },
   mcpHandler: async (params, ctx) => {
-    const [boards, impediments, kanbanBoards, stories] = await Promise.all([
-      serverListEntities<RetroBoard>(ctx.userId, KIND_RETRO),
-      serverListEntities<Impediment>(ctx.userId, "workspace:impediment"),
-      serverListEntities<KanbanBoard>(ctx.userId, "workspace:kanbanBoard"),
-      serverListEntities<Story>(ctx.userId, "workspace:story"),
-    ]);
-    return listing(boards, params.status, targetDoneIn({ impediments, kanbanBoards, stories }));
+    const { boards, ...data } = await serverRetrosAndTargets(ctx.userId);
+    return listing(boards, params.status, targetDoneIn(data));
   },
 });
 
@@ -266,7 +283,7 @@ registry.register({
 });
 
 /** The themes as list_themes reports them: each with its retros, a few cards, and came-back. */
-function themesListing(boards: readonly RetroBoard[]) {
+function themesListing(boards: readonly RetroBoard[], data: TargetData) {
   const pastRetros = archivedRetroCount(boards);
   if (pastRetros < RECURRING_MIN_RETROS) {
     return { pastRetros, enough: false, minRetros: RECURRING_MIN_RETROS, themes: [] };
@@ -277,7 +294,10 @@ function themesListing(boards: readonly RetroBoard[]) {
     pastRetros,
     enough: true,
     minRetros: RECURRING_MIN_RETROS,
-    themes: recurringThemes(boards).map((t) => ({
+    themes: recurringThemes(boards, {
+      targetDone: targetDoneIn(data),
+      targetDoneOn: targetDoneOnIn(data),
+    }).map((t) => ({
       name: t.name,
       retros: t.boardIds.map((id) => ({ boardId: id, archivedAt: archivedAt.get(id) ?? null })),
       cardCount: t.cardIds.length,
@@ -304,9 +324,11 @@ registry.register({
   name: "list_themes",
   category: "read",
   description:
-    "Recurring themes across the past (archived) retros, up to 52: words the cards of three or more retros share, most retros first, each card in one theme at most (carried-over copies left out). A theme 'came back after done' when one of its cards is an action marked done and the theme came up again in a retro archived after that. Returns {pastRetros, enough (false below 3 past retros), minRetros, themes: {name, retros: {boardId, archivedAt}[] (oldest first), cardCount, cards: {id, boardId, text}[] (up to 12), cameBackAfterDone: {actionId, actionText, doneAt, boardId} | null}[]}.",
+    "Recurring themes across the past (archived) retros, up to 52: words the cards of three or more retros share, most retros first, each card in one theme at most (carried-over copies left out). A theme 'came back after done' when it was raised again in a retro archived after the last action on it was finished (ticked, finished where it was sent, or done on a carried copy); praise in a good-news column (Glad, Liked, Keep, or a team's own such as Went well) doesn't count. Returns {pastRetros, enough (false below 3 past retros), minRetros, themes: {name, retros: {boardId, archivedAt}[] (oldest first), cardCount, cards: {id, boardId, text}[] (up to 12), cameBackAfterDone: {actionId, actionText, doneAt, boardId} | null}[]}.",
   paramsSchema: z.object({}),
-  handler: async () => themesListing(ws().retroBoards ?? []),
-  mcpHandler: async (_params, ctx) =>
-    themesListing(await serverListEntities<RetroBoard>(ctx.userId, KIND_RETRO)),
+  handler: async () => themesListing(ws().retroBoards ?? [], ws()),
+  mcpHandler: async (_params, ctx) => {
+    const { boards, ...data } = await serverRetrosAndTargets(ctx.userId);
+    return themesListing(boards, data);
+  },
 });

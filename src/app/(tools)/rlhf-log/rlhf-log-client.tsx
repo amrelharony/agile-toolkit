@@ -29,6 +29,9 @@ import { redactRlhfText, rlhfPiiFields } from "@/lib/rlhf/redact";
 import { PROVIDER_META, MODELS_BY_PROVIDER, findModel } from "@/lib/llm/pricing";
 import type { ProviderId } from "@/lib/llm/types";
 import { themed, tint } from "@/lib/utils/theme-color";
+import { cutToFit } from "@/lib/llm/ending";
+import { offeredModels } from "@/lib/llm/registry";
+import { cutText } from "@/lib/utils/cut-text";
 
 // Lazy-load — adapter chunks stay async for users who only log
 // pairs they generated elsewhere.
@@ -47,6 +50,17 @@ const PAIRS_SHOWN = 30;
 interface PairPick {
   provider: ProviderId;
   model: string;
+}
+
+/** A generated response fills the form up to here: the loose budget of a pasted one. */
+const MAX_RESPONSE = 4000;
+
+/** What the form takes of a generated response, and the note about its end. */
+function kept({ text, note }: { text: string; note?: string }) {
+  const whole = text.trim();
+  // Trimmed again, because the note shows only beside this very text, trimmed.
+  const cut = cutText(whole, MAX_RESPONSE).trimEnd();
+  return { text: cut, note: cut === whole ? note : cutToFit(MAX_RESPONSE, note) };
 }
 
 function winnerColor(winner: string): string {
@@ -126,23 +140,35 @@ export function RlhfLogClient() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [configuredKey]);
   const [pairPrompt, setPairPrompt] = useState("");
+  // Why a generated response isn't whole. A cut-off answer loses a comparison
+  // it might have won, so the form below says it under the text, for as long as
+  // that text is the generated one.
+  const [noteA, setNoteA] = useState<{ text: string; note?: string }>({ text: "" });
+  const [noteB, setNoteB] = useState<{ text: string; note?: string }>({ text: "" });
+  const endNotes = [
+    { side: "A", note: noteA.text === a.trim() ? noteA.note : undefined },
+    { side: "B", note: noteB.text === b.trim() ? noteB.note : undefined },
+  ].filter((n) => n.note);
   // Monotonic counter — bumping it fires both panels in lockstep via
   // AiRunPanel's runTrigger prop.
   const [runCounter, setRunCounter] = useState(0);
 
   // onResult handlers — autofill the existing A/B textareas with the
-  // streamed output. Capped at 4000 chars apiece to match the loose
-  // budget the manual flow used.
+  // streamed output, as much of it as `kept` lets through.
   //
   // Stable identities via useCallback so the panels don't see fresh
   // closures every render (their onResult ref pattern handles staleness,
   // but stability is essentially free here and avoids triggering any
   // future logic that might key off identity).
-  const handleResultA = useCallback((r: { text: string }) => {
-    setA(r.text.trim().slice(0, 4000));
+  const handleResultA = useCallback((r: { text: string; note?: string }) => {
+    const response = kept(r);
+    setA(response.text);
+    setNoteA(response);
   }, []);
-  const handleResultB = useCallback((r: { text: string }) => {
-    setB(r.text.trim().slice(0, 4000));
+  const handleResultB = useCallback((r: { text: string; note?: string }) => {
+    const response = kept(r);
+    setB(response.text);
+    setNoteB(response);
   }, []);
 
   // Looking up the apiKey for a given pick — needed because PairPick only
@@ -191,6 +217,8 @@ export function RlhfLogClient() {
     setPrompt("");
     setA("");
     setB("");
+    setNoteA({ text: "" });
+    setNoteB({ text: "" });
     setReason("");
     setReviewer("");
     // The next pair starts with no winner too.
@@ -394,6 +422,11 @@ export function RlhfLogClient() {
               rows={4}
             />
           </div>
+          {endNotes.map((n) => (
+            <p key={n.side} className="mt-1 text-xs text-text">
+              Response {n.side}: {n.note}
+            </p>
+          ))}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-2">
             <div className="min-w-0">
               {/* "" shows the placeholder: no winner is chosen yet. */}
@@ -582,7 +615,7 @@ function PairPicker({
             // have a built-in group component in our wrapper, so we use a
             // disabled header row trick: a non-selectable label that just
             // labels the cluster.
-            MODELS_BY_PROVIDER[p.id].map((m) => (
+            pickable(p.id, p.model).map((m) => (
               <SelectItem key={`${p.id}:${m.id}`} value={`${p.id}:${m.id}`}>
                 <span className="font-mono text-xs text-accent uppercase tracking-wider mr-1">
                   {PROVIDER_META[p.id].name}
@@ -595,6 +628,17 @@ function PairPicker({
       </Select>
     </label>
   );
+}
+
+/**
+ * A provider's offered models, plus the saved one when it isn't among them
+ * (typed by hand, or shut down since): it's picked by default, and without a
+ * row of its own the picker would look empty.
+ */
+function pickable(provider: ProviderId, saved: string): { id: string; label: string }[] {
+  const offered = offeredModels(provider).map(({ id, label }) => ({ id, label }));
+  if (!saved || offered.some((m) => m.id === saved)) return offered;
+  return [...offered, { id: saved, label: findModel(provider, saved)?.label ?? saved }];
 }
 
 function KPI({ label, value }: { label: string; value: string }) {

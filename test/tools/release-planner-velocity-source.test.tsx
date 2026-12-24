@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { DEFAULT_CADENCE } from "@/lib/sprints/cadence";
 import type { Sprint } from "@/lib/stores/workspace-types";
 
 /**
@@ -9,8 +10,8 @@ import type { Sprint } from "@/lib/stores/workspace-types";
  * from the typed list, which stays as an override. Until the user picks,
  * typed numbers are used when there are some and the sprints otherwise (the
  * old starter list counts as nothing typed). A sprint that finished with 0
- * points counts. The start date, until set, is the day after the active
- * sprint ends.
+ * points counts. The start date, until set or once it has passed, is the
+ * first day after the active sprint.
  */
 
 vi.mock("@/components/layout/tool-page-wrapper", () => ({
@@ -89,28 +90,113 @@ describe("velocity source rules", () => {
     ).toEqual([20, 0, 24]);
   });
 
-  it("starts the day after the active sprint ends unless a date is set", () => {
-    expect(effectiveStartDate("", ACTIVE, "2026-10-19")).toEqual({
-      date: "2026-10-26",
+  /** The start on 19 October, a week into Sprint 9, unless told otherwise. */
+  const startOf = (
+    typed: string,
+    sprints: Sprint[],
+    more: Parameters<typeof effectiveStartDate>[2] = {}
+  ) => effectiveStartDate(typed, sprints, { today: "2026-10-19", ...more });
+
+  it("starts after the active sprint unless a date is set", () => {
+    const after = { name: "Sprint 9", endDate: "2026-10-25" };
+    expect(startOf("", [ACTIVE])).toEqual({ date: "2026-10-26", from: "sprint", after });
+    expect(startOf("2027-01-04", [ACTIVE])).toEqual({ date: "2027-01-04", from: "user" });
+    expect(startOf("", [])).toEqual({ date: "2026-10-19", from: "today" });
+    // One that ends on a Friday is followed on the Monday, not the Saturday;
+    // one from Monday to Monday hands that Monday over.
+    const from = (endDate: string) => startOf("", [{ ...ACTIVE, endDate }]);
+    expect(from("2026-10-23")).toMatchObject({ date: "2026-10-26", from: "sprint" });
+    expect(from("2026-10-26")).toMatchObject({ date: "2026-10-26", from: "sprint" });
+    // A Sunday-to-Thursday team starts on the Sunday.
+    const sunday = { ...ACTIVE, startDate: "2026-10-11", endDate: "2026-10-22" };
+    expect(
+      startOf("", [sunday], {
+        cadence: { ...DEFAULT_CADENCE, workingDays: [0, 1, 2, 3, 4] },
+      })
+    ).toMatchObject({ date: "2026-10-25", from: "sprint" });
+    // Placeholder dates can't place the next sprint.
+    const placeholder = { ...ACTIVE, startDate: "2020-01-03", endDate: "" };
+    expect(startOf("", [placeholder])).toEqual({ date: "2026-10-19", from: "today" });
+  });
+
+  it("starts with the sprint the rest of the app forecasts next", () => {
+    // Sprint 10 is planned a week later than the day after Sprint 9.
+    const planned: Sprint = {
+      id: "s10",
+      name: "Sprint 10",
+      startDate: "2026-11-02",
+      endDate: "2026-11-13",
+      pointsPlanned: 0,
+      status: "planned",
+    };
+    expect(startOf("", [ACTIVE, planned])).toEqual({
+      date: "2026-11-02",
+      from: "sprint",
+      with: "Sprint 10",
+    });
+    // Between two sprints: on the team's own weekday, not today.
+    const finished = [done(1, 20, "2026-10-02"), done(2, 22, "2026-10-16")].map((s, i) => ({
+      ...s,
+      startDate: ["2026-09-21", "2026-10-05"][i],
+    }));
+    expect(startOf("", finished, { today: "2026-10-17" })).toEqual({
+      date: "2026-10-19",
       from: "sprint",
     });
-    expect(effectiveStartDate("2027-01-04", ACTIVE, "2026-10-19")).toEqual({
-      date: "2027-01-04",
+  });
+
+  it("lets go of a start that has passed, and says which", () => {
+    // Typed on 4 January, read three weeks later: the dates ran from then.
+    expect(startOf("2027-01-04", [], { today: "2027-01-25" })).toEqual({
+      date: "2027-01-25",
+      from: "today",
+      expired: "2027-01-04",
+    });
+    // Before the running sprint began.
+    expect(startOf("2026-10-05", [ACTIVE])).toMatchObject({
+      date: "2026-10-26",
+      from: "sprint",
+      expired: "2026-10-05",
+    });
+    expect(startOf("2026-10-19", []).from).toBe("user");
+  });
+
+  it("keeps one inside the running sprint only for a scope that stays as typed", () => {
+    // What the sprint has finished is off the backlog already, so its first
+    // week would count twice: gone by, like any other start.
+    expect(startOf("2026-10-12", [ACTIVE])).toMatchObject({
+      date: "2026-10-26",
+      expired: "2026-10-12",
+    });
+    // A number typed for the scope was the whole of it on that day.
+    const typedScope = true;
+    expect(startOf("2026-10-12", [ACTIVE], { typedScope })).toEqual({
+      date: "2026-10-12",
       from: "user",
     });
-    expect(effectiveStartDate("", undefined, "2026-10-19")).toEqual({
-      date: "2026-10-19",
+    // Until the sprint is over.
+    expect(startOf("2026-10-12", [ACTIVE], { typedScope, today: "2026-10-26" })).toMatchObject({
+      date: "2026-10-26",
+      expired: "2026-10-12",
+    });
+  });
+
+  it("starts today once the active sprint is over, closed or not", () => {
+    expect(startOf("", [ACTIVE], { today: "2026-12-23" })).toEqual({
+      date: "2026-12-23",
       from: "today",
     });
-    // Placeholder dates can't place the next sprint.
-    expect(
-      effectiveStartDate("", { ...ACTIVE, startDate: "2020-01-03", endDate: "" }, "2026-10-19")
-    ).toEqual({ date: "2026-10-19", from: "today" });
   });
 });
 
 describe("Release Planner with shared sprints", () => {
+  // Sprint 9 is running.
+  beforeAll(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 9, 19, 9));
+  });
   afterAll(() => {
+    vi.useRealTimers();
     useWorkspaceStore.setState({ sprints: [] });
   });
 
@@ -136,9 +222,9 @@ describe("Release Planner with shared sprints", () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: /Points completed per sprint/ })).toBeNull();
 
-    // No start date set: the day after the active sprint ends.
+    // No start date set: after the active sprint.
     expect(screen.getByLabelText("Start")).toHaveValue("2026-10-26");
-    expect(screen.getByText("The day after Sprint 9 ends.")).toBeInTheDocument();
+    expect(screen.getByText("After Sprint 9, which ends Oct 25, 2026.")).toBeInTheDocument();
 
     // A sprint finished elsewhere joins the sample.
     act(() => useWorkspaceStore.getState().upsertSprint(done(5, 30, "2026-10-01")));
@@ -156,6 +242,6 @@ describe("Release Planner with shared sprints", () => {
     // A date the user picks wins over the sprint's.
     fireEvent.change(screen.getByLabelText("Start"), { target: { value: "2027-01-04" } });
     expect(screen.getByLabelText("Start")).toHaveValue("2027-01-04");
-    expect(screen.queryByText("The day after Sprint 9 ends.")).toBeNull();
+    expect(screen.queryByText(/^After Sprint 9/)).toBeNull();
   });
 });

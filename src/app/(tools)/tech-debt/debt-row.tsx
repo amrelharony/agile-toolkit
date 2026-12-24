@@ -20,10 +20,11 @@ import {
   DEBT_TITLE_MAX,
   isInterestEstimated,
   isOpenDebt,
+  scoreParts,
   type RankedDebt,
 } from "@/lib/tech-debt/model";
 import { cn } from "@/lib/utils";
-import { ageLabel, scoreSum } from "./analysis";
+import { ageLabel } from "./analysis";
 import { parseInterest, raisedDayError, resolvedDayError } from "./debt-form";
 import { DEBT_EFFORT_STEPS, DEBT_IMPACT_STEPS } from "./scales";
 import type { DebtPatch } from "./view";
@@ -246,8 +247,8 @@ function Caption({ children }: { children: string }) {
 /**
  * One debt item, edited in place: its title and description, the area,
  * the two ratings, the interest per sprint, the day it was raised
- * (backdatable), its age in sprints of the team's cadence and the capped
- * score with how it adds up. "Mark resolved" (with Undo) takes a day;
+ * (backdatable), its age in sprints of the team's cadence and its score
+ * with how it is worked out. "Mark resolved" (with Undo) takes a day;
  * "Add to backlog" puts an open item on the backlog as a story, and once
  * that story is done the row says so. Delete has Undo.
  */
@@ -287,7 +288,6 @@ export function DebtRow({
         <span className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md border border-accent/40 bg-accent/10 px-2 font-data text-sm text-text">
           <span className="font-sans text-xs text-sub">Score</span>
           {Math.round(score.total * 10) / 10}
-          {score.capped && <span className="font-sans text-xs text-warning">capped</span>}
         </span>
         <IconButton
           label={`Delete ${name}`}
@@ -301,7 +301,7 @@ export function DebtRow({
         <span>{ageLabel(ageSprints, sprintLengthDays)}</span>
         <span>
           <span className="sr-only">Score: </span>
-          {scoreSum(t, score)}
+          {scoreParts(score)}
         </span>
         {!isInterestEstimated(t) && <span>Interest not estimated</span>}
         {!open && <span className="text-success">Paid down {resolvedDay}</span>}

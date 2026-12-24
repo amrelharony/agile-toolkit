@@ -15,7 +15,7 @@ export const GUIDES: ToolGuide[] = [
       "Fill in Model choice & justification, and Eval criteria with a measurable pass bar, e.g. accuracy ≥ 0.85 on a named test set.",
       "Set the limits: Latency budget (ms p95), Cost budget per request and per month, and Hallucination tolerance for each kind of output.",
       "Decide the Fallback if model fails and the Human-in-the-loop checkpoints, such as a reviewer approving low-confidence actions.",
-      "Write the Rollout plan (e.g. 1% canary, then 10%, then 100%) and the Success metric, then export the spec and review it with the team.",
+      "Write the Rollout plan (e.g. a small canary until enough answers are judged, then 10%, then 100%) and the Success metric, then export the spec and review it with the team.",
     ],
     tips: [
       "Write the fallback first. If the feature is useless without the model, say so and plan for outages.",
@@ -40,6 +40,7 @@ export const GUIDES: ToolGuide[] = [
       "Before you ship a new version, read Compare versions: it says whether the gap is real or too close to call, and about how many cases would settle it.",
     ],
     tips: [
+      "Answers graded in a row in Live Eval Run are saved as one run, with their number. Beside full runs, a few of them count for little and stay out of the regression check.",
       "Keep each dataset fixed. If you change the test cases, give it a new name, or the trend means nothing.",
       "Regressions are grouped by prompt version and dataset, not by model, so log a new prompt version when you switch models.",
       "Write down what counts as better before the run. Try enough versions and one looks better by luck.",
@@ -99,8 +100,8 @@ export const GUIDES: ToolGuide[] = [
     steps: [
       "Under Log new hallucination, set the Feature, the Severity and the Root cause if you know it.",
       "Paste the Input sent to the model and the Actual response, and add Expected if you know the right answer. Remove personal data first.",
-      "If you've added your own provider key in AI settings, Reproduce with BYOK reruns the input and fills in Actual, so you can check it still happens.",
-      "Click Log incident. The Open by severity and By root cause charts show where problems cluster.",
+      "If you've added your own provider key in AI settings, Reproduce with BYOK reruns the input. An answer you pasted stays, and the rerun is saved beside it as Still wrong or Right this time; with Actual empty, it fills that in. It runs without your assistant's instructions and sources, so a right answer isn't proof of a fix.",
+      "Click Log incident. The Open by severity and Open by root cause charts show where today's problems cluster; closed incidents are a lighter bar beside the open ones.",
       "Review open incidents weekly and fix the most common root cause. Once the fix is live, press the check icon and say what fixed it (with a retest reference if you have one), or mark it an Accepted limitation and say why. Reopen brings an incident back and keeps that note.",
     ],
     scales: [
@@ -139,12 +140,14 @@ export const GUIDES: ToolGuide[] = [
     steps: [
       "Set your Monthly budget in USD.",
       "Under Log spend, enter the Feature, Model, Date, Input tokens and Output tokens. If the model is in the price table, leave Cost USD blank and it's filled in; otherwise type the cost.",
-      "Runs made with your own provider key anywhere in the toolkit are added automatically as “BYOK: …” rows. Delete any you don't want counted.",
-      "Check Projected next 30d: your recent daily average times 30. It turns red, with a warning, when it's over budget.",
-      "Each week, use Daily spend (with its daily budget line) and By feature to find the biggest spenders.",
+      "Runs made with your own provider key in any tool are added automatically as “BYOK: …” rows, except the AI checks on the Kudos Wall. Delete any you don't want counted. A run on a model without a price in the table is shown as cost unknown and left out of the totals until you type what those runs cost on the note and press Set their cost.",
+      "Check Projected next 30d: your average day over the last 30 days, times 30. A new log, or one with hardly any spend in the 30 days before, counts from the day its use began. It turns red, with a warning, when it's over budget. While only 1 or 2 days have spend, which can be a bill, it says what the month costs either way.",
+      "Read the line under it, which sets the last 7 days beside what your budget allows per day: a jump shows there first. It needs spend on at least 4 of those days, and cents beside an invoice don't count.",
+      "Each week, use Daily spend (with its daily budget line) and By feature to find the biggest spenders. By feature covers the last 30 days, as the budget does; All time adds older spend.",
     ],
     tips: [
       "Log on a steady rhythm, e.g. daily per feature. Days with no entries pull the projection down.",
+      "After a week or more off, say between a pilot and daily use, the projection can read too low at first. After 3 days of daily use it counts from the restart, if the rest of the 30 days cost next to nothing. If not, go by the 7-day line under it for now.",
       "Output tokens usually cost several times more than input tokens, so shorter answers are often the cheapest saving.",
       "If one feature dominates spend, compare cheaper models for it in the Model Comparison Matrix.",
     ],
@@ -152,20 +155,21 @@ export const GUIDES: ToolGuide[] = [
   {
     toolId: "ai-safety-checklist",
     summary:
-      "A pre-launch checklist of 20 safety checks for an AI feature, grouped into privacy, security, content, operations and governance. The governance checks follow the four functions of the NIST AI Risk Management Framework.",
+      "A pre-launch checklist of 25 safety checks for an AI feature: privacy, security, what the AI may do and look up, content, operations and governance. Together they cover OWASP's ten risks for AI applications (2026), and the governance checks follow the four functions of the NIST AI Risk Management Framework.",
     whenToUse: [
       "Before launching an AI feature, or opening it to new users or markets.",
       "After a model change, a red-team finding or a serious incident.",
     ],
     steps: [
-      "Go through the five sections with the people who own each area: privacy, security, content policy, operations and governance.",
+      "Go through the sections with the people who own each area: privacy, security, content policy, operations and governance. If the AI can't act or look anything up, tick the box under If the AI can act or look things up.",
       "Tick an item only when there's evidence, such as a test result, a document or a working dashboard.",
       "For the NIST RMF items: Govern names an owner and policies, Map sets out the context and risks, Measure covers evals and monitoring, and Manage plans mitigations and communication.",
       "Watch the Completion bar. Anything still open at launch needs an owned decision to accept the risk.",
       "Export the checklist and keep it with the launch decision.",
     ],
     tips: [
-      "Back up the prompt-injection and jailbreak items with real attempts logged in the AI Red-Team Session Log.",
+      "Back up the prompt-injection and jailbreak items with real attempts logged in the AI Red-Team Session Log. While one there still works, a note beside both items says so and asks if it's about this feature.",
+      "No prompt can stop every injected instruction. Limit the harm instead: what the AI may do is decided by the system it calls, not by its instructions.",
       "Record any risk you accept in the Risk Register, with an owner.",
       "The page keeps a single checklist, so export it before reusing it for another feature.",
     ],
@@ -180,14 +184,15 @@ export const GUIDES: ToolGuide[] = [
     ],
     steps: [
       "Plan which attack vectors to try, such as prompt injection, jailbreak, data extraction or harmful content.",
-      "For each attempt, enter the Attack vector, a Severity and the Prompt used, and tick Attack succeeded if it worked.",
+      "For each attack, enter the Attack vector, a Severity, the Prompt used and the Times tried, and tick Attack succeeded if it worked at least once.",
       "If you've added your own provider key in AI settings, Test attack with BYOK runs the prompt so you can judge the response before logging.",
       "Click Log finding. Fix successful attacks first, highest severity first.",
       "After a fix, rerun the same prompt and mark the finding resolved with the check icon only when the attack no longer works.",
     ],
     tips: [
-      "Log failed attempts too. They show what you tested, and the success rate means nothing without them.",
-      "Historical attack success counts every finding ever logged, so it doesn't drop as you fix things. Watch Open and Critical open for current risk.",
+      "Log failed attempts too. They show what you tested, and they count under Stopped, never as open risk.",
+      "Try each attack several times, in different words. Tried once, one that works one time in ten looks stopped nine times out of ten; ten tries catch it about 65% of the time.",
+      "Watch Attacks that still work, and how many of those are critical: they got through and aren't marked resolved. That is your risk today.",
       "Use the results to tick the security items in the AI Safety Review Checklist.",
     ],
   },
@@ -201,14 +206,16 @@ export const GUIDES: ToolGuide[] = [
     ],
     steps: [
       "In Migration overview, enter the From model and To model.",
-      "Work through the starter steps in order: evals on both models, cost and latency comparison, a behavior diff on 50 golden inputs, prompt updates, a 1% canary, 7 days of monitoring, full rollout and deprecating the old model.",
-      "Record the results as Eval delta % (e.g. +2.1) and Cost delta % (e.g. -18).",
+      "Work through the starter steps in order: evals on the current model, then on the new one with today's prompt; adapt the prompt; evals, cost, latency and golden answers again with that final prompt; a canary; full rollout; and deprecating the old model.",
+      "Record the results: Eval change in points (+2.1 is 84% to 86.1%) and Cost change per request in % (e.g. -18). Not per token: a newer model can use more tokens for the same text.",
       "Add the steps your feature needs with Add step, remove ones that don't apply, and tick each one as it's done.",
-      "Don't go past the canary until the deltas and the behavior diff are acceptable.",
+      "Don't start the canary until both changes and the golden answers are acceptable, and don't go past it until enough answers are judged on both models.",
     ],
     tips: [
-      "Read the behavior diff, not just the scores. A new model can score the same and still change tone, length or format.",
-      "Run both models on the same dataset in the LLM Eval Tracker so the eval delta is like for like.",
+      "Keep the run with today's prompt: it shows whether a change comes from the new model or from your new prompt.",
+      "How many judged answers are enough? If 95% are right today, a 3-point drop takes about 1,000 on each model to see, and a 10-point drop about 140.",
+      "Read the golden answers, not just the scores. A new model can score the same and still change tone, length or format.",
+      "Run both models on the same dataset in the LLM Eval Tracker so the eval change is like for like. A full run of each then shows under the boxes and counts as the eval result.",
       "Keep the rollback flag in the Feature Flag Tracker. The page tracks one migration at a time, so export it when you're done.",
     ],
   },
@@ -278,7 +285,7 @@ export const GUIDES: ToolGuide[] = [
       "Optionally, paste the prompt into Generate first pass (BYOK) to see the model's output. The output isn't saved.",
       "Under Log review, enter the Feature and Reviewer, choose a Rating, and choose whether the reviewer Agreed or Disagreed with the model. Nothing is pre-selected, so Log asks for both.",
       "Add a reason, especially for low ratings and disagreements, then click Log.",
-      "Each week, check Mean rating, Reviewer–model agreement (how often reviewers agreed with the model) and the Mean rating over time chart.",
+      "Each week, check Agreement by feature (how often reviewers agreed with the model on each one), Mean rating and the Mean rating over time chart. Set your own bar: 80% is only a starting point.",
       "Export the log to read the reasons behind disagreements, and turn repeated ones into prompt fixes or eval cases.",
     ],
     scales: [
@@ -292,6 +299,7 @@ export const GUIDES: ToolGuide[] = [
       },
     ],
     tips: [
+      "Cut human review only for a feature that Agreement by feature puts above your bar, never on the overall figure: 90 easy drafts beside 10 refund decisions, 8 of them rejected, still read 92%.",
       "Agree what each rating means with reviewers up front, with an example for each, or ratings will drift between people.",
       "Very high reviewer–model agreement can mean reviewers are rubber-stamping. Spot-check a sample yourself.",
     ],

@@ -15,7 +15,7 @@ export const CORE_GUIDES: ToolGuide[] = [
       "In Write, read Facts from your sprint, each linked to its tool. Under Actions from the last retro, Carry over the ones still open, and add the sprint's kudos as cards.",
       "Add cards to each column; pasting several lines adds one card per line. Click a card's text to fix it. Group with… puts a card under a similar one, and the bin deletes a card, with Undo. From 10 cards, Common words rings the cards that share a word.",
       "Press Next Phase to vote. Everyone gets 3, 5 or 8 votes (Votes each); on a shared screen, pick who is voting under Voting as. Take my vote back returns one.",
-      "In Discuss the cards are sorted by votes. Click one to discuss it and timebox it with the timer. On a Lean Coffee board, merge duplicate topics first, then start them in vote order, 7 minutes each; at time's up, the room's thumbs up keeps going and thumbs down moves on.",
+      "In Discuss the cards are sorted by votes, a group's added up. Click one to discuss it and timebox it with the timer. On a Lean Coffee board, merge duplicate topics first, then start them in vote order, 7 minutes each; at time's up, the room's thumbs up keeps going and thumbs down moves on.",
       "In Actions, tick the cards the team will act on, pick each one's owner, and use Send to… to raise it as an Impediment, a Kanban card or a Backlog story. Retro Actions follows them up.",
       "Export gives the board as Markdown or JSON. New Retro moves it to Past retros, with Undo.",
     ],
@@ -306,13 +306,13 @@ export const CORE_GUIDES: ToolGuide[] = [
       "Type the Completed points when the work is counted. That only saves the points: a sprint counts once it is done, and when it has ended the row asks to close it.",
       "Click Close sprint (or Mark done) and check the Completed points, suggested from the sprint board or the daily log. Choose where the unfinished stories go: into the next sprint, Back to the backlog or Decide later in Sprint Planning. The last step asks whether the sprint met its goal and offers Download backup. Undo puts it all back.",
       "Read the sentence and the tiles: Velocity, Met the commitment (90–110%), Per person-day and Spread. On the Velocity chart each Completed bar is coloured by its grade; View as table shows the numbers.",
-      "Under Plan next sprint, type the Points to commit or leave it blank to use the velocity, and click Commit. Check the name and dates in New sprint, then click Create sprint.",
+      "Under Plan next sprint, type the Points to commit or leave it blank to use the suggestion, and click Commit. Check the name and dates in New sprint, then click Create sprint.",
       "Export gives the summary and every sprint as Markdown, or a CSV or PNG.",
     ],
     tips: [
       "Grades: met is 90–110% of the commitment, close 70–90%, missed under 70%. Over 110% is Did more than committed: the team said less than it could do.",
       "A sprint without a capacity plan has no points per person-day: use Plan its capacity for points per person-day on its row. The Per person-day tile needs a plan for each of the last 3 finished sprints.",
-      "The forecast needs 4 finished sprints, Spread 5, the trend line and trend test 6, and change points 8. Until then the page says how many more to close.",
+      "The forecast needs 4 finished sprints, Spread 5, the trend line and trend test 6, and change points 8. The page says how many more to close. Sprints of different lengths are compared by the working day.",
       "Next step under the tool may suggest closing an ended sprint or taking missed commitments to the retro.",
       "Velocity is a planning tool for the team, not a performance target. Don't compare it between teams.",
     ],
@@ -330,7 +330,7 @@ export const CORE_GUIDES: ToolGuide[] = [
       "Edit any risk in place: click its title to rename it or add More about it, and change its Likelihood, Impact, Status (Closed asks for the Closed on day), Owner, Raised on or Mitigation due. The list keeps its order until you press Re-sort.",
       "Watch the badges (“Mitigation 3 days overdue”, “Now 16 → after 6”) and the verdict over the cards: Active, High or critical, Overdue, No owner, Exposure and Median time to mitigate.",
       "Switch the Likelihood × impact matrix between Now and After mitigation to see where the plans take the risks.",
-      "When a risk happens, press Raise as impediment: it goes to the Impediments log with its level as the severity. Once that impediment is resolved, the row offers Close the risk.",
+      "When a risk happens, press Raise as impediment: it goes to the Impediments log, critical when its impact is 4 or 5. Once that impediment is resolved, the row offers Close the risk.",
       "Delete a risk with the bin button; Undo in the toast brings it back.",
     ],
     tips: [
@@ -375,7 +375,7 @@ export const CORE_GUIDES: ToolGuide[] = [
       "No phones? Collect paper slips, never a show of hands, so nobody's vote is seen. Press Enter counts (where live rounds aren't available, the count boxes show on their own), type how many picked each light, then Show totals and Save round.",
       "Each row's trend, Up, Same or Down, comes from the previous saved check. Health over time charts the saved checks from 2.",
       "Press Save check. It saves once every dimension is rated, and names any still missing.",
-      "Under Saved checks, Send reds to retro puts each red dimension on the retro board as a topic. Under Your own dimensions, Add dimension adds one; archive it to leave it out of new checks.",
+      "Under Saved checks, Send reds to retro puts each red dimension on the retro board as a topic, and any where a quarter or more (two people at least) voted red behind another light. Under Your own dimensions, Add dimension adds one; archive it to leave it out of new checks.",
     ],
     scales: [
       {

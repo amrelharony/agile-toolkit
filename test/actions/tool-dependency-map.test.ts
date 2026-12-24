@@ -75,6 +75,24 @@ describe("tool.dependency_map.list_state", () => {
     expect(r.hasCycle).toBe(true);
   });
 
+  it("lists the dates the page asks to check", async () => {
+    useWorkspaceStore.getState().upsertDependencyMap(
+      map({
+        nodes: ["a", "b", "c"].map((id) => ({ id, label: id })),
+        edges: [
+          { id: "e1", from: "a", to: "b", kind: "blocks", due: "2027-03-30" },
+          { id: "e2", from: "b", to: "c", kind: "blocks", due: "2027-03-10" },
+        ],
+      })
+    );
+    const r = (await registry.get("tool.dependency_map.list_state")!.handler({}, ctx())) as {
+      checkDates: unknown[];
+    };
+    expect(r.checkDates).toEqual([
+      { edgeId: "e2", due: "2027-03-10", waitsOnEdgeId: "e1", waitsOnDue: "2027-03-30" },
+    ]);
+  });
+
   it("reads 'needs' in delivery order: 'A blocks B' and 'B needs A' are one direction, not a cycle", async () => {
     useWorkspaceStore.getState().upsertDependencyMap(
       map({

@@ -1,12 +1,12 @@
 import { describe, it, expect } from "vitest";
-import { cusum } from "@/lib/analytics/changepoint";
+import { changePoints } from "@/lib/analytics/changepoint";
 import { changepointMarkers } from "@/app/(tools)/velocity/changepoints";
 
 /**
- * Velocity: CUSUM runs on the finished sprints only, so its changepoint
+ * Velocity: the change-point test runs on the finished sprints only, so its
  * index must be looked up in that same list. It was looked up in the full
  * sprint list, so planned (unfinished) sprints listed before the finished
- * ones pushed every regime-shift marker onto the wrong sprint.
+ * ones pushed every marker onto the wrong sprint.
  */
 
 const sprints = [
@@ -33,23 +33,33 @@ const sprints = [
 const finished = sprints.filter((s) => s.completed > 0);
 
 describe("Velocity changepoint markers", () => {
-  it("anchors each marker to the finished sprint CUSUM flagged", () => {
-    const points = cusum(finished.map((s) => s.completed));
-    expect(points.map((cp) => cp.index)).toEqual([14]);
+  it("anchors each marker to the first finished sprint at the new pace", () => {
+    const points = changePoints(finished.map((s) => s.completed));
+    expect(points.map((cp) => cp.index)).toEqual([10]);
 
-    // The shift to 30 is flagged on the last finished sprint, S15. The old
-    // lookup, sprints[14], landed two rows early on S13.
+    // S11 is the first at 30. The old test marked S15, four sprints late; the
+    // old lookup, sprints[10], would land two rows early on S9.
     const markers = changepointMarkers(finished);
-    expect(markers.map((m) => m.annotation.x)).toEqual(["S15"]);
-    expect(sprints[points[0].index].name).toBe("S13");
+    expect(markers.map((m) => m.annotation.x)).toEqual(["S11"]);
+    expect(markers[0].annotation.detail).toBe(
+      "Completed points a sprint rose from about 10 to 30 at S11."
+    );
+    expect(sprints[points[0].index].name).toBe("S9");
     for (const m of markers) {
       expect(m.annotation.detail).toContain(`at ${m.annotation.x}.`);
     }
   });
 
+  it("says it goes by the working day when the sprints differ in length", () => {
+    const [marker] = changepointMarkers(finished, { perDay: true });
+    expect(marker.annotation.detail).toBe(
+      "Completed points a working day rose from about 10 to 30 at S11."
+    );
+  });
+
   it("has no markers below MIN_SAMPLE.changePoint (8) finished sprints", () => {
     expect(changepointMarkers(finished.slice(0, 3))).toEqual([]);
-    // A jump in the last of seven is still noise, not a regime shift.
+    // A jump in the last of seven is still noise, not a new pace.
     expect(changepointMarkers([...finished.slice(0, 6), { name: "S7", completed: 60 }])).toEqual(
       []
     );

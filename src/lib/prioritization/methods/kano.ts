@@ -118,6 +118,13 @@ export const KANO_RANK: Record<KanoCategory, number> = {
 /** The category and the coefficients show from this many answers. */
 export const KANO_MIN_RESPONSES = MIN_SAMPLE.anonymous;
 
+/**
+ * How many customers to ask before relying on a category: 15 at least of
+ * each kind (https://foldingburritos.com/blog/kano-model/). A feature that
+ * 40% find Attractive reads as something else in 64% of samples of 3.
+ */
+export const KANO_FEW_RESPONSES = 15;
+
 /** How a tie for the most common class is broken. */
 const TIE_ORDER: readonly KanoClass[] = ["M", "O", "A", "I", "R", "Q"];
 
@@ -165,6 +172,51 @@ export function kanoCategory(c: KanoCounts): KanoCategory | null {
   let best: KanoClass | null = null;
   for (const k of TIE_ORDER) if (c[k] > 0 && (best === null || c[k] > c[best])) best = k;
   return best ? KANO_CLASS_CATEGORY[best] : null;
+}
+
+/** How far a category can be relied on. */
+export interface KanoLead {
+  /** Answers in the most common class, and in all. */
+  count: number;
+  n: number;
+  /** The next most common class; null when every answer is in one. */
+  next: { category: KanoCategory; count: number } | null;
+  /**
+   * Whether the lead over it is more than chance: of the answers in either
+   * class, more on one side than an even split gives 1 time in 20.
+   */
+  clear: boolean;
+}
+
+/** The lead of a feature's category over the next one; null without answers. */
+export function kanoLead(c: KanoCounts): KanoLead | null {
+  const [first, second] = TIE_ORDER.filter((k) => c[k] > 0).sort((a, b) => c[b] - c[a]);
+  if (!first) return null;
+  const count = c[first];
+  const next = second ? { category: KANO_CLASS_CATEGORY[second], count: c[second] } : null;
+  const runnerUp = next?.count ?? 0;
+  return {
+    count,
+    n: countTotal(c),
+    next,
+    clear: count - runnerUp >= 1.645 * Math.sqrt(count + runnerUp),
+  };
+}
+
+/**
+ * How far a category can be relied on: "clear" (enough answers, and a lead
+ * that isn't chance), "close" (enough answers, but the next category is
+ * about as common) or "early" (too few answers yet, one person's among
+ * them). Null when it was picked by hand, or nothing is answered.
+ */
+export type KanoStanding = "clear" | "close" | "early";
+
+export function kanoStanding(r: Pick<KanoReading, "counts" | "pair">): KanoStanding | null {
+  if (!r.counts) return r.pair ? "early" : null;
+  const lead = kanoLead(r.counts);
+  if (!lead) return null;
+  if (lead.n < KANO_FEW_RESPONSES) return "early";
+  return lead.clear ? "clear" : "close";
 }
 
 /**
@@ -448,6 +500,7 @@ export const KANO: PrioritizationMethod = {
           ...extra,
           better: coefficients?.better ?? null,
           worse: coefficients?.worse ?? null,
+          standing: kanoStanding(r),
         },
       };
     }
@@ -460,7 +513,7 @@ export const KANO: PrioritizationMethod = {
         sortKey: KANO_RANK[category],
         missing: [],
         warnings: [],
-        extra: { source: "pair", class: cls, n: 1 },
+        extra: { source: "pair", class: cls, n: 1, standing: kanoStanding(r) },
       };
     }
     if (r.picked) {

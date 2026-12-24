@@ -17,9 +17,11 @@ import { ToggleGroup } from "@/components/ui/toggle-group";
 import { useItemForm } from "@/components/shared/item-form";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Sprint, SprintSeries, Story } from "@/lib/stores/workspace-types";
+import { listAnd } from "@/lib/charts/chart-text";
 import { lastBackupText } from "@/lib/data/backup-meta";
 import { downloadBackup, downloadedText } from "@/lib/data/download-backup";
 import { useLastBackupAt } from "@/lib/data/use-last-backup";
+import { DOD_DOC_ID, doneWithoutDod, openCriteria, type DodCriteria } from "@/lib/dod/model";
 import { useFlash } from "@/hooks/use-flash";
 import { unansweredGoal } from "@/app/(tools)/sprint-goal/doc";
 import {
@@ -41,7 +43,10 @@ import {
 import { carryOver, storyProgress } from "@/lib/sprints/progress";
 import { storyPoints } from "@/lib/sprints/plan";
 import { isExampleSprintId } from "@/lib/sprints/example";
-import { endDateFor, hasSyntheticDates, sprintLengthDays, todayIso } from "@/lib/sprints/series";
+import { DEFAULT_CADENCE, type CeremonyCadence } from "@/lib/sprints/cadence";
+import { sprintAfter, teamCycleDays } from "@/lib/sprints/next-sprint";
+import { endDateFor, hasSyntheticDates, todayIso } from "@/lib/sprints/series";
+import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { parseNumber, type FormErrors, type Validation } from "@/lib/utils/form";
 import { cn } from "@/lib/utils";
 import { nextSprintName } from "./sprint-picker";
@@ -57,6 +62,11 @@ export interface CarryOverPlan {
   nextSprint?: Sprint;
   /** "next" with no sprint after this one: the sprint to create for them. */
   newSprint?: Omit<Sprint, "id">;
+  /**
+   * Done stories the team sends back to the backlog because they miss the
+   * Definition of Done. `target` is "later" when nothing was unfinished.
+   */
+  sendBack?: Story[];
 }
 
 /**
@@ -79,24 +89,27 @@ export function nextSprintAfter(sprint: Sprint, sprints: readonly Sprint[]): Spr
 
 /**
  * The sprint "Next sprint" creates when there is none yet: named after the
- * last "Sprint N", starting the day after this one ends (today when it has
- * no dates), planned with nothing committed (Sprint Planning commits it).
+ * last "Sprint N", on the dates New sprint would suggest (`sprintAfter`;
+ * today when this one has none), planned with nothing committed (Sprint
+ * Planning commits it).
  */
 export function newSprintAfter(
   sprint: Sprint,
   sprints: readonly Sprint[],
-  lengthDays: number = sprintLengthDays(sprint),
+  cadence: CeremonyCadence = DEFAULT_CADENCE,
   today: string = todayIso()
 ): Omit<Sprint, "id"> {
-  const startDate = hasSyntheticDates(sprint) ? today : endDateFor(sprint.endDate, 1);
+  const dates = sprintAfter(sprint, sprints, cadence, today);
   return {
     name: nextSprintName(sprints),
-    startDate,
-    endDate: endDateFor(startDate, lengthDays),
+    startDate: dates?.startDate ?? today,
+    endDate: dates?.endDate ?? endDateFor(today, teamCycleDays(sprints, cadence, today)),
     pointsPlanned: 0,
     status: "planned",
   };
 }
+
+const NO_DOD: DodCriteria = { items: [] };
 
 const STORY_STATUS: Record<Story["status"], string> = {
   backlog: "Backlog",
@@ -109,11 +122,14 @@ const STORY_STATUS: Record<Story["status"], string> = {
 interface CloseDraft {
   points: string;
   carry: CarryOverTarget | "";
+  /** Ids of done stories to send back: they miss the Definition of Done. */
+  sendBack: readonly string[];
 }
 
 interface CloseValues {
   points: number;
   carry: CarryOverTarget | null;
+  sendBack: readonly string[];
 }
 
 export interface CloseSprintDialogProps {
@@ -130,9 +146,7 @@ export interface CloseSprintDialogProps {
   stories?: readonly Story[];
   /** Every sprint, to find (or name) the next one. */
   sprints?: readonly Sprint[];
-  /** Length in days of a next sprint created here; defaults to this sprint's. */
-  nextLengthDays?: number;
-  /** `carryOver` is set when the sprint had unfinished stories and `stories` was given. */
+  /** `carryOver` is set when the close moves stories: unfinished ones, or done ones sent back. */
   onConfirm: (pointsCompleted: number, carryOver?: CarryOverPlan) => void;
   /**
    * Record the answer to "Did we meet the sprint goal?" as part of the close
@@ -207,7 +221,10 @@ function ClosedStep({
           {sprint.name} is closed
         </DialogTitle>
         <DialogDescription>
-          {pointsText(sprint.pointsCompleted ?? 0)} done of {fmt(sprint.pointsPlanned)} committed.
+          {pointsText(sprint.pointsCompleted ?? 0)} done
+          {sprint.pointsPlanned > 0
+            ? ` of ${fmt(sprint.pointsPlanned)} committed. `
+            : "; no commitment was recorded. "}
           Velocity, Release Planner and the dashboard now count it.
         </DialogDescription>
       </DialogHeader>
@@ -312,6 +329,11 @@ function ClosedStep({
  * until the user says where they go: into the next sprint (created here if
  * there is none), back to the backlog, or left for Sprint Planning.
  *
+ * Done stories that miss the Definition of Done are named too, each with a
+ * box to send it back to the backlog. They stay done unless it is ticked:
+ * the team decides, the dialog doesn't. Only for a team that ticks the
+ * criteria on its cards.
+ *
  * Closing doesn't shut the dialog: it ends on one finished step
  * (ClosedStep) that asks the goal question when it is still open and offers
  * a backup. "points" mode only adds points and closes on save, as before.
@@ -324,7 +346,6 @@ export function CloseSprintDialog({
   mode,
   stories,
   sprints = [],
-  nextLengthDays,
   onConfirm,
   onGoalOutcome,
 }: CloseSprintDialogProps) {
@@ -352,21 +373,36 @@ export function CloseSprintDialog({
     [closing, stories, sprint]
   );
   const unfinished = left?.stories ?? [];
+  const criteria = useWorkspaceStore((s) =>
+    (s.definitionsOfDone ?? []).find((d) => d.id === DOD_DOC_ID)
+  );
+  const missing = useMemo(
+    () =>
+      closing && stories && criteria
+        ? doneWithoutDod(
+            stories.filter((s) => s.sprintId === sprint.id),
+            criteria
+          )
+        : [],
+    [closing, stories, criteria, sprint.id]
+  );
   const next = useMemo(() => nextSprintAfter(sprint, sprints), [sprint, sprints]);
+  const [cadence] = useCeremonyCadence();
   const created = useMemo(
-    () => (next ? null : newSprintAfter(sprint, sprints, nextLengthDays)),
-    [next, sprint, sprints, nextLengthDays]
+    () => (next ? null : newSprintAfter(sprint, sprints, cadence)),
+    [next, sprint, sprints, cadence]
   );
 
   // The board's done points when it has pointed stories, else the log's.
   const fromBoard = progress !== null && progress.scope > 0;
   const logged = suggestedCompletedPoints(sprint, series);
-  const suggestion = fromBoard ? progress.done : logged.points;
-  const hint = fromBoard
-    ? `From the sprint board: the done stories add up to ${pointsText(progress.done)}. Change it if it's wrong.`
-    : logged.fromDay !== null
-      ? `Suggested from day ${logged.fromDay} of the daily log. Change it if it's wrong.`
-      : "Nothing is logged yet, so enter what the team finished.";
+  /** The points to suggest once the ticked stories are sent back. */
+  const suggestionWithout = (sendBack: readonly string[]) =>
+    fromBoard
+      ? progress.done -
+        missing.reduce((sum, s) => (sendBack.includes(s.id) ? sum + storyPoints(s) : sum), 0)
+      : logged.points;
+  const suggestion = suggestionWithout([]);
 
   const validate = (draft: CloseDraft): Validation<CloseValues, keyof CloseDraft> => {
     const errors: FormErrors<keyof CloseDraft> = {};
@@ -376,15 +412,19 @@ export function CloseSprintDialog({
       errors.carry = `Choose where the unfinished ${unfinished.length === 1 ? "story goes" : "stories go"}.`;
     }
     if (errors.points || errors.carry) return { ok: false, errors };
-    return { ok: true, values: { points: n as number, carry: draft.carry || null } };
+    return {
+      ok: true,
+      values: { points: n as number, carry: draft.carry || null, sendBack: draft.sendBack },
+    };
   };
 
   const form = useItemForm<CloseDraft, CloseValues, keyof CloseDraft>({
-    initial: { points: "", carry: "" },
+    initial: { points: "", carry: "", sendBack: [] },
     validate,
     resetOnSave: false,
-    onSave: ({ points, carry }) => {
-      const plan: CarryOverPlan | undefined =
+    onSave: ({ points, carry, sendBack }) => {
+      const back = missing.filter((s) => sendBack.includes(s.id));
+      const moved: CarryOverPlan | undefined =
         carry && unfinished.length > 0
           ? {
               target: carry,
@@ -393,6 +433,10 @@ export function CloseSprintDialog({
               ...(carry === "next" && !next && created ? { newSprint: created } : {}),
             }
           : undefined;
+      const plan: CarryOverPlan | undefined =
+        back.length > 0
+          ? { ...(moved ?? { target: "later", stories: [] }), sendBack: back }
+          : moved;
       onConfirm(points, plan);
       // Closing a sprint ends on the finished step; adding points just closes.
       if (closing) setStep("closed");
@@ -403,7 +447,7 @@ export function CloseSprintDialog({
   // A fresh suggestion, and no choice, each time it opens.
   useEffect(() => {
     if (!open) return;
-    form.reset({ points: suggestion === null ? "" : fmt(suggestion), carry: "" });
+    form.reset({ points: suggestion === null ? "" : fmt(suggestion), carry: "", sendBack: [] });
     // Only on opening: the suggestion must not overwrite what's being typed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -424,6 +468,29 @@ export function CloseSprintDialog({
     if (form.submit(e)) return;
     const check = validate(form.draft);
     if (!check.ok && check.errors.carry && !check.errors.points) firstChoice.current?.focus();
+  };
+
+  const { sendBack } = form.draft;
+  const boardPoints = suggestionWithout(sendBack);
+  const hint = fromBoard
+    ? `From the sprint board: the done stories add up to ${pointsText(progress.done)}${
+        sendBack.length > 0
+          ? `, ${pointsText(boardPoints ?? 0)} without the ${sendBack.length === 1 ? "one" : sendBack.length} you send back`
+          : ""
+      }. Change it if it's wrong.`
+    : logged.fromDay !== null
+      ? `Suggested from day ${logged.fromDay} of the daily log. Change it if it's wrong.`
+      : "Nothing is logged yet, so enter what the team finished.";
+
+  /** Tick or untick a story to send back; the points follow while they are still the suggestion. */
+  const toggleBack = (id: string, on: boolean) => {
+    const nextIds = on ? [...sendBack, id] : sendBack.filter((x) => x !== id);
+    const untouched = boardPoints !== null && form.draft.points === fmt(boardPoints);
+    const points = suggestionWithout(nextIds);
+    form.update({
+      sendBack: nextIds,
+      ...(untouched && points !== null ? { points: fmt(points) } : {}),
+    });
   };
 
   const carryError = form.errors.carry;
@@ -487,6 +554,47 @@ export function CloseSprintDialog({
               )}
             </Field>
             <p className="text-xs text-sub">Committed: {fmt(sprint.pointsPlanned)} points.</p>
+
+            {missing.length > 0 && (
+              <fieldset className="min-w-0 space-y-2">
+                <legend className="mb-2 text-sm font-medium text-text">
+                  {missing.length === 1
+                    ? "1 done story misses the Definition of Done"
+                    : `${missing.length} done stories miss the Definition of Done`}
+                </legend>
+                <ul
+                  aria-label="Done stories that miss the Definition of Done"
+                  className="max-h-48 divide-y divide-border overflow-y-auto rounded-md border border-border"
+                >
+                  {missing.map((s) => (
+                    <li key={s.id} className="space-y-1 px-3 py-1.5">
+                      <div className="flex items-start justify-between gap-3">
+                        <span className="min-w-0 break-words text-sm text-text">{s.title}</span>
+                        <span className="shrink-0 text-xs text-sub">
+                          {typeof s.points === "number" ? pointsText(storyPoints(s)) : "No points"}
+                        </span>
+                      </div>
+                      <p className="break-words text-xs text-sub">
+                        Still needs{" "}
+                        {listAnd(openCriteria(s, criteria ?? NO_DOD).map((c) => c.label))}.
+                      </p>
+                      <label className="flex w-fit cursor-pointer items-center gap-2 py-0.5 text-xs text-text pointer-coarse:min-h-11">
+                        <input
+                          type="checkbox"
+                          checked={sendBack.includes(s.id)}
+                          onChange={(e) => toggleBack(s.id, e.target.checked)}
+                          className="h-4 w-4 shrink-0 accent-[var(--accent)]"
+                        />
+                        <span>
+                          Back to the backlog<span className="sr-only">: {s.title}</span>
+                        </span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-xs text-sub">They count as done unless you send them back.</p>
+              </fieldset>
+            )}
 
             {unfinished.length > 0 && (
               <fieldset

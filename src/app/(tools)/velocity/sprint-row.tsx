@@ -171,6 +171,13 @@ function SprintMeta({ row, sprint }: { row: VelocityRow; sprint: Sprint }) {
 
 /** The finished sprint's say/do and points per person-day, under its numbers. */
 function Outcome({ row, linkPlans }: { row: VelocityRow; linkPlans: boolean }) {
+  if (row.status === "completed" && !row.finished && row.completed === 0) {
+    return (
+      <p className="col-span-2 text-xs text-sub sm:order-last sm:col-span-4">
+        Closed with no points planned or done, so it doesn&apos;t count in the velocity.
+      </p>
+    );
+  }
   if (!row.finished) return null;
   return (
     <p className="col-span-2 flex flex-wrap gap-x-3 gap-y-1 text-xs sm:order-last sm:col-span-4">

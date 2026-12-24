@@ -6,6 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { retroFormats } from "@/lib/constants/retro-formats";
 import { addDays } from "@/lib/impediments/model";
 import { RETRO_ACTIONS } from "@/lib/history/event-actions";
+import { customFormatFrom } from "@/lib/retro/custom-format";
 import type { RetroFacts } from "@/lib/retro/facts";
 import { goalDocId } from "@/lib/sprints/goal-doc";
 import { todayIso } from "@/lib/sprints/series";
@@ -283,6 +284,35 @@ describe("common words (keyword grouping)", () => {
     expect(["planned", "planning", "plan"].map(stem)).toEqual(["plan", "plan", "plan"]);
     expect(stem("process")).toBe("process");
     expect(stem("status")).toBe("status");
+    // A noun in "-ing" and its plural are one word: they used to split a theme.
+    for (const [one, many] of [
+      ["meeting", "meetings"],
+      ["setting", "settings"],
+      ["warning", "warnings"],
+      ["training", "trainings"],
+      ["string", "strings"],
+      ["thing", "things"],
+      ["ring", "rings"],
+    ]) {
+      expect(stem(many), many).toBe(stem(one));
+    }
+  });
+
+  it("puts cards about a meeting and about meetings in one theme", () => {
+    const themes = keywordThemes(
+      cards([
+        "Too many meetings",
+        "Planning meeting overran",
+        "Meetings without an agenda",
+        "Builds are slow",
+        "Slow reviews",
+        "Staging was down",
+      ])
+    );
+    expect(themes.map((t) => [t.keyword, t.cardIds.length])).toEqual([
+      ["meetings", 3],
+      ["slow", 2],
+    ]);
   });
 
   it("drops stop words, retro filler, numbers and short words", () => {
@@ -701,12 +731,15 @@ describe("the Markdown export", () => {
     expect(at).toBe(2);
     expect(lines.slice(at + 2, at + 5)).toEqual([
       // Three at most, each on one line with its column; ties keep board order.
-      "- **Most votes:** Flaky tests (5 votes, Stop); Pair on reviews (3 votes, Start); Demo on Fridays (3 votes, Continue)",
+      "- **Most votes:** Flaky tests (14 votes, Stop); Pair on reviews (3 votes, Start); Demo on Fridays (3 votes, Continue)",
       "- **Common words:** flaky (1 card), merges (2 cards)",
       "- **Actions:** Pair on reviews (Sam); Write the runbook (no owner yet)",
     ]);
-    // The full record still follows.
+    // The full record still follows, each grouped card with its own votes.
     expect(lines.indexOf("## Start")).toBeGreaterThan(at);
+    expect(md).toContain(
+      "- Flaky tests (14 votes with its group)\n  - Flaky deploys (9 votes)\n- Late merges (1 vote)\n"
+    );
     expect(md).toContain("## Action items\n\n- Pair on reviews — Owner: Sam\n");
   });
 
@@ -1045,6 +1078,17 @@ describe("kudos as appreciation cards", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add 1 kudos as a card in Glad" }));
     expect(current()!.cards.map((c) => c.sourceRef?.id)).toEqual(["k1", "k2"]);
     expect(current()!.cards[1].columnKey).toBe("glad");
+  });
+
+  it("picks a team's own column by its name, wherever it is", () => {
+    const format = customFormatFrom(
+      { name: "Ours", columns: ["To improve", "Went well"] },
+      "custom-ours"
+    );
+    seedBoards(board("retro:current", { sprintId: "s1", format }));
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Add 2 kudos as cards in Went well" }));
+    expect(current()!.cards.map((c) => c.columnKey)).toEqual(["went-well", "went-well"]);
   });
 });
 
@@ -1453,6 +1497,36 @@ describe("the last retro, in the facts and in the panel", () => {
     expect(within(panel()).getByText("Own action")).toBeInTheDocument();
     expect(within(panel()).queryByText("Stop late merges")).toBeNull();
     expect(facts()).toHaveTextContent("0 of 1 action from the last retro done (0%), 1 still open.");
+  });
+
+  it("gives no rate of its own for a retro with actions carried into it", () => {
+    // "2 of 4 actions from the last retro done (50%)" linked to Retro Actions,
+    // which rates that retro 0%: the two done were the retro before's.
+    const before = board("retro:2026-01-05T09:00:00.000Z", {
+      archivedAt: "2026-01-05T09:00:00.000Z",
+      phase: "actions",
+      cards: [
+        card("z1", "start", { text: "Write a runbook", isActionItem: true }),
+        card("z2", "start", { text: "Book a room", isActionItem: true }),
+      ],
+    });
+    const copy = (id: string, from: string) =>
+      card(id, "start", { text: from, isActionItem: true, done: true, carriedFrom: from });
+    const last = lastRetro();
+    const own = [
+      card("n1", "start", { isActionItem: true }),
+      card("n2", "stop", { isActionItem: true }),
+    ];
+    seedBoards(
+      before,
+      { ...last, cards: [...own, copy("y1", "z1"), copy("y2", "z2")] },
+      board("retro:current", { sprintId: "s1", previousRetroId: last.id })
+    );
+    renderPage();
+    expect(facts()).toHaveTextContent(
+      "2 of 4 actions on the last retro's board done, 2 still open. 2 came from an earlier retro, and count there in Retro Actions."
+    );
+    expect(facts()).not.toHaveTextContent("50%");
   });
 
   it("offers no Carry over for an action that got done", () => {

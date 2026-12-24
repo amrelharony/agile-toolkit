@@ -185,8 +185,8 @@ export type ToolCategory =
 /**
  * The statistics a tool runs on its data (documentation only, like
  * ToolSubscription). "trend" is a direction-of-travel test (Mann-Kendall);
- * "anomaly" flags unusual points or shifts (z-scores, CUSUM, control
- * limits); "survival" is Kaplan-Meier time to an event.
+ * "anomaly" flags unusual points or shifts (z-scores, change points,
+ * control limits); "survival" is Kaplan-Meier time to an event.
  */
 export type AnalyticsFeature =
   | "forecast"
@@ -1106,7 +1106,7 @@ export const tools: ToolDefinition[] = [
     code: "D7",
     name: "Technical Debt Tracker",
     description:
-      "Debt items scored by impact × effort plus capped interest per sprint, with each one's age in sprints, a hotspot heatmap, and Add to backlog to schedule the paydown",
+      "Debt items ranked by impact for the effort, with what each one costs a sprint and its age, a hotspot heatmap, and Add to backlog to schedule the paydown",
     category: "Risk & Governance",
     path: "/tech-debt",
     icon: Wrench,
@@ -2082,7 +2082,7 @@ export const tools: ToolDefinition[] = [
     code: "AI7",
     name: "AI Safety Review Checklist",
     description:
-      "Pre-launch checklist: data privacy, jailbreak tests, content-policy mapping, NIST RMF alignment",
+      "Pre-launch checklist: data privacy, injection and jailbreak tests, what the AI may do and look up, content policy, NIST RMF alignment",
     category: "AI / LLM Product Management",
     path: "/ai-safety-checklist",
     icon: ShieldHalf,
@@ -2099,7 +2099,7 @@ export const tools: ToolDefinition[] = [
     code: "AI8",
     name: "Model Upgrade Migration Tracker",
     description:
-      "Checklist + parity-test log when moving GPT-N → N+1 or Claude N → N+1 (eval delta, cost delta, behaviour diff)",
+      "Checklist + parity-test log when moving GPT-N → N+1 or Claude N → N+1 (eval change, cost change, golden answers)",
     category: "AI / LLM Product Management",
     path: "/model-migration",
     icon: Repeat,
@@ -2136,7 +2136,8 @@ export const tools: ToolDefinition[] = [
     shelf: "more",
     code: "AI10",
     name: "AI Red-Team Session Log",
-    description: "Adversarial-prompt session log: attack vector, success rate and resolution",
+    description:
+      "Adversarial-prompt session log: attack vectors, which still work, are fixed or were stopped",
     category: "AI / LLM Product Management",
     path: "/ai-red-team",
     icon: ScanSearch,
@@ -2153,7 +2154,8 @@ export const tools: ToolDefinition[] = [
     shelf: "more",
     code: "AI11",
     name: "Human-in-the-Loop Quality Tracker",
-    description: "Reviewer ratings, reviewer-model agreement and acceptance rate over time",
+    description:
+      "Reviewer ratings over time, and reviewer-model agreement by feature against your team's bar",
     category: "AI / LLM Product Management",
     path: "/hitl-quality",
     icon: Users,
@@ -2307,7 +2309,7 @@ export const tools: ToolDefinition[] = [
     code: "PR6",
     name: "Cost-of-Delay Tracker",
     description:
-      "Order initiatives by CD3, cost of delay per week ÷ duration, in urgency lanes: expedite, fixed date by latest start, standard and intangible; pairs with WSJF",
+      "Order initiatives by CD3, cost of delay per week ÷ duration, in urgency lanes: expedite, fixed date, standard and intangible; pairs with WSJF",
     category: "Prioritization Frameworks",
     path: "/cost-of-delay",
     icon: Clock,

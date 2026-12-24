@@ -11,9 +11,22 @@ import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ToggleGroup } from "@/components/ui/toggle-group";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { TokenSpend, Workspace } from "@/lib/stores/workspace-types";
 import { generateTokenCostPrompts } from "@/lib/ai-prompts/token-cost-tracker";
+import { addSpendNotes } from "@/lib/ai-prompts/token-cost-notes";
+import { isCostUnknown, runsText } from "@/lib/token-cost/spend";
+import {
+  earlyPaceText,
+  fewDaysWithSpend,
+  isOverBudget,
+  projectSpend,
+  recentDailySpend,
+  recentSpendText,
+  rowsInWindow,
+  WINDOW_DAYS,
+} from "@/lib/token-cost/window";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { TOKEN_COST_ACTIONS } from "@/lib/history/event-actions";
 import { todayLocalISO } from "@/lib/utils/formatters";
@@ -22,6 +35,12 @@ import { persist } from "zustand/middleware";
 import { safeJSONStorage } from "@/lib/stores/safe-storage";
 import { MODELS_BY_PROVIDER, estimateCostUsd, formatSignedCostUsd } from "@/lib/llm/pricing";
 import type { ProviderId } from "@/lib/llm/types";
+import { modelStatus } from "@/lib/llm/model-status";
+import { pricesCheckedText } from "@/lib/llm/price-note";
+import { PriceNote } from "@/components/ai/price-note";
+import { PROVIDER_IDS, PROVIDER_META, rowFor } from "@/lib/llm/registry";
+import { answeredInstead, retiredModel } from "@/lib/llm/retired-models";
+import { UnknownCostNote } from "./unknown-cost-note";
 
 // Recharts loads with the chart, not the page; the placeholder fills the
 // chart's fixed-height box while it does.
@@ -43,17 +62,23 @@ const DailySpendChart = dynamic(() => import("./charts").then((m) => m.DailySpen
  * "gpt-4o" (or whichever id contained "gpt-4" first), applying that
  * model's pricing without warning. Require exactly one match —
  * otherwise return null and let the user pick the precise id.
+ *
+ * `on` is the day of use: from the day a vendor passes a retired model's
+ * requests on to another model, the old name costs what the new one does.
  */
-function findModelEverywhere(needle: string): { provider: ProviderId; modelId: string } | null {
+function findModelEverywhere(
+  needle: string,
+  on: string
+): { provider: ProviderId; modelId: string } | null {
   if (!needle.trim()) return null;
   const want = needle.trim().toLowerCase();
-  for (const [provider, models] of Object.entries(MODELS_BY_PROVIDER) as Array<
-    [ProviderId, ReadonlyArray<{ id: string }>]
-  >) {
-    for (const m of models) {
-      if (m.id.toLowerCase() === want) return { provider, modelId: m.id };
-    }
+  // A dated snapshot ("claude-haiku-4-5-20251001") costs what its model does.
+  for (const provider of PROVIDER_IDS) {
+    const row = rowFor(provider, want);
+    if (row) return { provider, modelId: row.id };
   }
+  const retired = findRetired(want);
+  if (retired) return answeredInstead(retired.provider, retired.modelId, on) ? retired : null;
   // Substring fallback — only accept when unambiguous.
   const matches: Array<{ provider: ProviderId; modelId: string }> = [];
   for (const [provider, models] of Object.entries(MODELS_BY_PROVIDER) as Array<
@@ -66,8 +91,54 @@ function findModelEverywhere(needle: string): { provider: ProviderId; modelId: s
   return matches.length === 1 ? matches[0] : null;
 }
 
+/** The provider that used to serve this exact id, when it no longer does. */
+function findRetired(want: string): { provider: ProviderId; modelId: string } | null {
+  for (const provider of PROVIDER_IDS) {
+    if (retiredModel(provider, want)) return { provider, modelId: want };
+  }
+  return null;
+}
+
+/**
+ * The table's cost for tokens typed into the form, or null when it has no
+ * price for the model. They usually add up many requests, so a price that
+ * depends on the length of one prompt can't be told from them:
+ * `promptTokens: 0` takes the ordinary one.
+ */
+function tableCost(
+  model: string,
+  inputTokens: number,
+  outputTokens: number,
+  on: string
+): number | null {
+  const hit = findModelEverywhere(model, on);
+  if (!hit) return null;
+  return estimateCostUsd(hit.provider, hit.modelId, inputTokens, outputTokens, {
+    promptTokens: 0,
+    on,
+  });
+}
+
+/** Why the price table can't cost a model, for the line under the form. */
+function noPriceText(model: string, on: string): string {
+  const listed = findModelEverywhere(model, on);
+  if (listed) {
+    return `${PROVIDER_META[listed.provider].company}'s price page gives no price for ${listed.modelId}, so type the Cost in USD.`;
+  }
+  const retired = findRetired(model.trim().toLowerCase());
+  const status = retired && modelStatus(retired.provider, retired.modelId);
+  return retired && status
+    ? `${status.text} The price table no longer has ${retired.modelId}, so type the Cost in USD.`
+    : `“${model.trim()}” isn't in the price table, so the cost can't be worked out. Type the Cost in USD.`;
+}
+
 /** The spend log table shows this many of the most recent entries. */
 const SPEND_LOG_ROWS = 50;
+
+/** For the table: a cost that isn't known shows as the "—" of a missing one, never as $0. */
+function asShown(x: TokenSpend): TokenSpend {
+  return isCostUnknown(x) ? { ...x, costUsd: NaN } : x;
+}
 
 interface Cfg {
   monthlyBudgetUsd: number;
@@ -156,14 +227,15 @@ export function TokenCostTrackerClient() {
     // table instead of forcing them to type it. Keeps the user-typed
     // override when present (CSV-imported rows, custom-model pricing).
     if (!Number.isFinite(c) || c <= 0) {
-      const hit = findModelEverywhere(model);
       const tokensOk = Number.isFinite(it) && it >= 0 && Number.isFinite(ot) && ot >= 0;
-      if (hit && tokensOk) c = estimateCostUsd(hit.provider, hit.modelId, it, ot);
+      const fromTable = tableCost(model, tokensOk ? it : 0, tokensOk ? ot : 0, date);
+      if (fromTable !== null && tokensOk) c = fromTable;
       else if (!Number.isFinite(c)) {
         return {
-          error: hit
-            ? "Enter the input and output tokens so the cost can be worked out from the price table, or type the Cost in USD."
-            : `“${model.trim()}” isn't in the price table, so the cost can't be worked out. Type the Cost in USD.`,
+          error:
+            fromTable !== null
+              ? "Enter the input and output tokens so the cost can be worked out from the price table, or type the Cost in USD."
+              : noPriceText(model, date),
         };
       }
     }
@@ -203,10 +275,9 @@ export function TokenCostTrackerClient() {
     const it = parseFloat(inputTokens);
     const ot = parseFloat(outputTokens);
     if (!Number.isFinite(it) || !Number.isFinite(ot) || it < 0 || ot < 0) return null;
-    const hit = findModelEverywhere(model);
-    if (!hit) return null;
-    return estimateCostUsd(hit.provider, hit.modelId, it, ot);
-  }, [model, inputTokens, outputTokens]);
+    return tableCost(model, it, ot, date);
+  }, [model, date, inputTokens, outputTokens]);
+  const pricedBy = previewCost !== null ? findModelEverywhere(model, date) : null;
 
   function remove(id: string) {
     removeOne(id);
@@ -224,13 +295,34 @@ export function TokenCostTrackerClient() {
     return Object.values(byDay).sort((a, b) => a.date.localeCompare(b.date));
   }, [list]);
 
+  // By feature covers the days the budget and the projection cover: added up
+  // over all time, a feature that was switched off long ago can lead the list
+  // while the one that breaks the budget sits below it.
+  const [featureSpan, setFeatureSpan] = useState<"window" | "all">("window");
+  const windowRows = useMemo(() => rowsInWindow(list, WINDOW_DAYS), [list]);
+  const hasOlder = list.length > windowRows.length;
+  const allTime = hasOlder && featureSpan === "all";
+  const featureRows = allTime ? list : windowRows;
   const featureBreakdown = useMemo(() => {
     const m: Record<string, number> = {};
-    for (const x of list) m[x.feature] = (m[x.feature] ?? 0) + x.costUsd;
+    for (const x of featureRows) {
+      if (!isCostUnknown(x) && Number.isFinite(x.costUsd)) {
+        m[x.feature] = (m[x.feature] ?? 0) + x.costUsd;
+      }
+    }
     return Object.entries(m)
       .map(([feature, cost]) => ({ feature, cost }))
       .sort((a, b) => b.cost - a.cost);
-  }, [list]);
+  }, [featureRows]);
+
+  // Runs whose cost isn't known: counted beside the amounts, not in them.
+  const unknownByFeature = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const x of featureRows) {
+      if (isCostUnknown(x)) m.set(x.feature, (m.get(x.feature) ?? 0) + 1);
+    }
+    return Array.from(m, ([feature, runs]) => ({ feature, runs })).sort((a, b) => b.runs - a.runs);
+  }, [featureRows]);
 
   // Guard against NaN in totals: a corrupted persisted entry with non-finite
   // costUsd would otherwise poison every downstream KPI and the budget badge.
@@ -255,59 +347,20 @@ export function TokenCostTrackerClient() {
       .filter((x) => x.date >= cutoff && x.date <= today)
       .reduce((s, x) => s + (Number.isFinite(x.costUsd) ? x.costUsd : 0), 0);
   }, [list]);
-  // BUG-T9-token-cost-tracker-5: scale `projected` to a full 30-day
-  // window. The prior `projected = last30Spend` reported raw observed
-  // spend, so a user tracking for only 5 days at $50/day saw projected
-  // = $250 — comfortably under a $1000 monthly budget — even though
-  // the actual annualised burn would be ~$1500. Compute days-observed
-  // from the earliest entry in the window (capped at 30), and
-  // extrapolate per-day-rate × 30. `daysObserved` goes out with it so the
-  // KPI can say what the projection rests on (audit E07 / T090: one day of
-  // spend times 30 looked like a month's evidence).
-  const { projected, daysObserved } = useMemo((): {
-    projected: number;
-    daysObserved: number | null;
-  } => {
-    if (last30Spend === 0) return { projected: 0, daysObserved: null };
-    // BUG-RD3-token-cost-tracker-3a: use the SAME local-day string
-    // filter as `last30Spend` above. The prior code switched to
-    // `Date.parse(x.date)` UTC milliseconds vs `cutoffDate.getTime()`
-    // (a local-now-minus-30d ms), so the two filters disagreed near
-    // the boundary — `dates.length===0` could be true while
-    // `last30Spend>0`, silently returning the un-annualised fallback
-    // and under-reporting projected burn.
-    // BUG-RD3-token-cost-tracker-3b: replace `Math.min(...dates)` with
-    // a reduce. Spreading a large array hits the V8 arg-count cap and
-    // throws `RangeError`, killing the projection memo (and the whole
-    // page) once the user accumulates a few thousand auto-logged rows.
-    const today = todayLocalISO();
-    const cutoffDate = new Date();
-    cutoffDate.setDate(cutoffDate.getDate() - 29);
-    const cutoff = todayLocalISO(cutoffDate);
-    const dateStrings = list
-      .filter((x) => Number.isFinite(x.costUsd) && x.date >= cutoff && x.date <= today)
-      .map((x) => x.date);
-    if (dateStrings.length === 0) return { projected: last30Spend, daysObserved: null };
-    const earliestStr = dateStrings.reduce((min, d) => (d < min ? d : min), dateStrings[0]);
-    // Parse the earliest local date string as a local Date (not UTC), then
-    // compare against local "today" so the day-count is in the user's wall
-    // clock.
-    const [ey, em, ed] = earliestStr.split("-").map(Number);
-    const earliestMs = new Date(ey, em - 1, ed).getTime();
-    // `earliestMs` is local MIDNIGHT of the earliest entry, so the elapsed
-    // span is already a partial day. `Math.ceil` rounded that partial up to 1
-    // and the `+ 1` then added a second day, overstating days-observed by one
-    // at every moment except exactly midnight — which HALVES the projection on
-    // day one. A user who logs $50 today against a $1000 budget should project
-    // $1500 and trip the over-budget banner; instead they saw $750 and no
-    // warning. Inclusive day count is `floor(elapsed) + 1`.
-    const daysObserved = Math.min(
-      30,
-      Math.max(1, Math.floor((Date.now() - earliestMs) / (1000 * 60 * 60 * 24)) + 1)
-    );
-    return { projected: (last30Spend / daysObserved) * 30, daysObserved };
-  }, [last30Spend, list]);
-  const overBudget = projected > cfg.monthlyBudgetUsd;
+  // The average day times 30, so five days at $50 are $1,500 a month and not
+  // $250. The agent and the AI prompt take it from the same function. The KPI
+  // says how many days it rests on (audit E07 / T090: one day of spend times 30
+  // looked like a month's evidence).
+  const projection = useMemo(() => projectSpend(list), [list]);
+  const { projectedUsd: projected, daysCounted } = projection;
+  const overBudget = isOverBudget(projected, cfg.monthlyBudgetUsd);
+  // One or two days of spend can be a bill: times 30 that isn't an overrun yet.
+  const fewDays = useMemo(() => fewDaysWithSpend(list), [list]);
+  const danger =
+    overBudget && (fewDays === null || isOverBudget(projection.spentUsd, cfg.monthlyBudgetUsd));
+  // The projection averages 30 days, so it trails behind a jump. What last
+  // week cost is stated beside it as a fact, not as a second forecast.
+  const recentPerDay = useMemo(() => recentDailySpend(list), [list]);
 
   const workspace = useWorkspaceStore(
     useShallow(
@@ -331,9 +384,13 @@ export function TokenCostTrackerClient() {
   const promptConfig = useMemo(
     () => ({
       toolName: "Token-Cost Tracker",
-      prompts: generateTokenCostPrompts(
-        { items: list, monthlyBudgetUsd: cfg.monthlyBudgetUsd },
-        workspace
+      prompts: addSpendNotes(
+        generateTokenCostPrompts(
+          { items: list, monthlyBudgetUsd: cfg.monthlyBudgetUsd },
+          workspace
+        ),
+        list,
+        cfg.monthlyBudgetUsd
       ),
     }),
     [list, cfg.monthlyBudgetUsd, workspace]
@@ -341,7 +398,14 @@ export function TokenCostTrackerClient() {
 
   const csvData = {
     headers: ["Date", "Feature", "Model", "Input tokens", "Output tokens", "Cost USD"],
-    rows: list.map((x) => [x.date, x.feature, x.model, x.inputTokens, x.outputTokens, x.costUsd]),
+    rows: list.map((x) => [
+      x.date,
+      x.feature,
+      x.model,
+      x.inputTokens,
+      x.outputTokens,
+      isCostUnknown(x) ? "unknown" : x.costUsd,
+    ]),
   };
   // The budget lives in its own settings store, so the bare spend array
   // left it out (audit E07). The JSON carries it beside the entries, the
@@ -365,22 +429,37 @@ export function TokenCostTrackerClient() {
             label="Projected next 30d"
             value={formatSignedCostUsd(projected)}
             note={
-              daysObserved !== null
-                ? `based on ${daysObserved} ${daysObserved === 1 ? "day" : "days"}`
+              projected !== 0
+                ? `based on ${daysCounted} ${daysCounted === 1 ? "day" : "days"}`
                 : undefined
             }
-            tone={overBudget ? "danger" : "default"}
+            tone={danger ? "danger" : "default"}
           />
           <KPI label="Monthly budget" value={formatSignedCostUsd(cfg.monthlyBudgetUsd)} tone="ok" />
         </div>
 
-        {overBudget && (
+        {danger && (
           <div className="rounded border border-danger/30 bg-danger/5 p-3 text-sm text-danger flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4" />
-            Projected spend {formatSignedCostUsd(projected)} exceeds monthly budget{" "}
-            {formatSignedCostUsd(cfg.monthlyBudgetUsd)}.
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            {fewDays === null
+              ? `Projected spend ${formatSignedCostUsd(projected)} exceeds monthly budget ${formatSignedCostUsd(cfg.monthlyBudgetUsd)}.`
+              : earlyPaceText(projection, fewDays, cfg.monthlyBudgetUsd)}
           </div>
         )}
+        {overBudget && !danger && fewDays !== null && (
+          <p className="text-sm text-text">
+            {earlyPaceText(projection, fewDays, cfg.monthlyBudgetUsd)}
+          </p>
+        )}
+
+        {recentPerDay !== null && (
+          <p className="text-sm text-text">{recentSpendText(recentPerDay, cfg.monthlyBudgetUsd)}</p>
+        )}
+
+        <UnknownCostNote
+          rows={windowRows}
+          onSet={(runs, costUsd) => log(TOKEN_COST_ACTIONS.COST_SET, { runs, costUsd })}
+        />
 
         {/* Auto-tracking notice — explains where the "BYOK: ..." rows come
             from. Static, not gated on whether the user has configured a
@@ -389,10 +468,11 @@ export function TokenCostTrackerClient() {
         <div className="rounded border border-accent/20 bg-accent/5 p-3 text-sm text-text flex items-start gap-2">
           <Sparkles className="w-4 h-4 text-accent shrink-0 mt-0.5" />
           <span>
-            <strong>Live auto-tracking is on.</strong> Every BYOK run anywhere in the toolkit
-            appends a <span className="font-mono text-xs">BYOK: …</span> row here automatically —
-            using the provider&apos;s actual usage payload, not an estimate. Remove individual rows
-            below to exclude specific runs from your totals.
+            <strong>Live auto-tracking is on.</strong> Every finished BYOK run in a tool appends a{" "}
+            <span className="font-mono text-xs">BYOK: …</span> row here automatically, except the AI
+            checks on the Kudos Wall. Token counts come from the provider, prices from our table (
+            {pricesCheckedText()}). Rows logged before that day keep the price they had then. Remove
+            individual rows below to exclude specific runs from your totals.
           </span>
         </div>
 
@@ -451,6 +531,9 @@ export function TokenCostTrackerClient() {
               model variants).
             </p>
           )}
+          {pricedBy && (
+            <PriceNote provider={pricedBy.provider} modelId={pricedBy.modelId} className="mt-1" />
+          )}
           {logError && (
             <p id={logErrorId} role="alert" className="mt-2 text-xs text-danger">
               {logError}
@@ -491,13 +574,40 @@ export function TokenCostTrackerClient() {
           </SectionCard>
         )}
 
-        {featureBreakdown.length > 0 && (
-          <SectionCard title="By feature" icon={CircleDollarSign}>
+        {list.length > 0 && (
+          <SectionCard
+            title={allTime ? "By feature, all time" : `By feature, last ${WINDOW_DAYS} days`}
+            icon={CircleDollarSign}
+          >
+            {hasOlder && (
+              <ToggleGroup
+                label="Period for By feature"
+                size="sm"
+                className="mb-3"
+                options={[
+                  { value: "window", label: `Last ${WINDOW_DAYS} days` },
+                  { value: "all", label: "All time" },
+                ]}
+                value={featureSpan}
+                onValueChange={setFeatureSpan}
+              />
+            )}
+            {featureRows.length === 0 && (
+              <p className="text-sm text-sub">
+                No spend was logged in the last {WINDOW_DAYS} days. All time shows the rest.
+              </p>
+            )}
             <ul className="space-y-1 text-sm">
               {featureBreakdown.map((f) => (
                 <li key={f.feature} className="flex justify-between">
                   <span>{f.feature}</span>
                   <span className="font-mono">{formatSignedCostUsd(f.cost)}</span>
+                </li>
+              ))}
+              {unknownByFeature.map((f) => (
+                <li key={`unknown:${f.feature}`} className="flex justify-between gap-3 text-sub">
+                  <span>{f.feature}</span>
+                  <span className="text-right">{runsText(f.runs)}, cost unknown</span>
                 </li>
               ))}
             </ul>
@@ -530,11 +640,20 @@ export function TokenCostTrackerClient() {
                   {[...list]
                     .sort((a, b) => b.date.localeCompare(a.date))
                     .slice(0, SPEND_LOG_ROWS)
+                    .map(asShown)
                     .map((x) => (
                       <tr key={x.id} className="border-t border-border">
                         <td className="p-2 font-mono text-xs">{x.date}</td>
                         <td className="p-2">{x.feature}</td>
-                        <td className="p-2 text-sub">{x.model}</td>
+                        <td className="p-2 text-sub">
+                          {x.model}
+                          {x.requestedModel && (
+                            <span className="block text-xs">asked for {x.requestedModel}</span>
+                          )}
+                          {!Number.isFinite(x.costUsd) && (
+                            <span className="block text-xs">cost unknown</span>
+                          )}
+                        </td>
                         {/* R11-fix: NaN-guard. The add() path validates
                           inputs, but a persisted entry from an older
                           schema or corrupted localStorage can carry

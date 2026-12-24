@@ -29,6 +29,7 @@ import type {
   CapacityPlan,
   HandoffLink,
   Impediment,
+  InterruptItem,
   KanbanBoard,
   RetroBoard,
   Sprint,
@@ -41,12 +42,22 @@ import { SPRINT_PLANNING_ACTIONS } from "@/lib/history/event-actions";
 import type { CeremonyCadence } from "@/lib/sprints/cadence";
 import { forecastContext } from "@/lib/sprints/capacity";
 import { averageVelocity, completedSprints } from "@/lib/sprints/hub-view";
+import { loggedPerSprint, pointsText, storyRoom } from "@/lib/sprints/interrupts";
+import { noVelocityReason, velocity as sharedVelocity } from "@/lib/sprints/metrics";
+import { nextSprint } from "@/lib/sprints/next-sprint";
+import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { sprintHref } from "@/lib/sprints/use-selected-sprint";
 import { todayIso } from "@/lib/sprints/series";
 import { findLink, withLink, withoutLink } from "@/lib/handoffs/registry";
 import { buildBacklogStory } from "@/lib/handoffs/targets/backlog-story";
 import { STORY_ROUTE, actionSourceRef, impedimentSourceRef } from "@/lib/retro/improvement";
-import { backlogOrderText, storyPoints, totalStoryPoints } from "@/lib/sprints/plan";
+import {
+  backlogOrderText,
+  hasBacklogOrder,
+  isFromBacklog,
+  storyPoints,
+  totalStoryPoints,
+} from "@/lib/sprints/plan";
 import {
   currentPokerLog,
   pokerQueueRoute,
@@ -72,6 +83,8 @@ import {
   forecastText,
   hasImprovements,
   importCandidates,
+  importWonts,
+  placedWonts,
   improvementsFor,
   isClosed,
   leftoverGroups,
@@ -86,6 +99,7 @@ import {
   storiesCount,
   storyFromBacklogItem,
   suggestedPoints,
+  velocityRangeText,
   targetError,
   usesReadiness,
   validateStory,
@@ -120,6 +134,8 @@ export interface PlanningData {
   cadence: CeremonyCadence;
   /** The retros, for the last one's open actions. Absent: none to plan in. */
   retroBoards?: readonly RetroBoard[];
+  /** Every logged interrupt: what past sprints took beside their stories. Absent: none. */
+  interruptItems?: readonly InterruptItem[];
   /** The impediments log, for the open ones. Absent: none to plan in. */
   impediments?: readonly Impediment[];
   /** Read for retro actions sent to the Flow board (one in Done is done). */
@@ -142,6 +158,28 @@ const shortTitle = (t: string, max = 40) => {
   const s = t.trim();
   return s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s;
 };
+
+const DECIDE_ORDER_HREF = "/prioritizer?open=decide-order";
+
+/** "“A”, “B” and 3 more" */
+function wontNames(wonts: readonly BacklogItem[]): string {
+  const names = wonts.slice(0, 2).map((b) => `“${shortTitle(b.name)}”`);
+  const more = wonts.length - names.length;
+  return `${names.join(more > 0 ? ", " : " and ")}${more > 0 ? ` and ${more} more` : ""}`;
+}
+
+/** " 1 Won't have (this time) left out: “Confetti”." */
+function wontsText(wonts: readonly BacklogItem[]): string {
+  if (wonts.length === 0) return "";
+  return ` ${wonts.length} Won't have (this time) left out: ${wontNames(wonts)}.`;
+}
+
+/** "“Search filters” is a Won't in MoSCoW, but has a place in the saved order, so it comes in too." */
+function placedWontsText(placed: readonly BacklogItem[]): string {
+  if (placed.length === 0) return "";
+  const one = placed.length === 1;
+  return `${wontNames(placed)} ${one ? "is a Won't" : "are Won'ts"} in MoSCoW, but ${one ? "has" : "have"} a place in the saved order, so ${one ? "it comes" : "they come"} in too.`;
+}
 
 /**
  * The plan itself, top to bottom: the sprint, the team's capacity and
@@ -208,7 +246,21 @@ export function PlanningBoard({
       ),
     [capacityPlans, sprints, sprint.id, velocity, cadence]
   );
-  const suggestion = suggestedPoints(capacity, velocity.average);
+  // What a sprint of this length is likely to finish, with its range.
+  const [teamCadence] = useCeremonyCadence();
+  const recent = useMemo(
+    () => sharedVelocity(sprints.filter((s) => s.id !== sprint.id)),
+    [sprints, sprint.id]
+  );
+  const expected = useMemo(
+    () =>
+      nextSprint(
+        sprints.filter((s) => s.id !== sprint.id),
+        { next: sprint, cadence: teamCadence }
+      ),
+    [sprints, sprint, teamCadence]
+  );
+  const suggestion = suggestedPoints(capacity, expected?.points ?? null);
   const inSprint = useMemo(() => sprintStories(stories, sprint.id), [stories, sprint.id]);
   // In the backlog's decided order as it is now (a story reads its item's live rank).
   const backlog = useMemo(() => backlogStories(stories, backlogItems), [stories, backlogItems]);
@@ -216,10 +268,16 @@ export function PlanningBoard({
     () => leftoverGroups(sprints, stories, sprint.id),
     [sprints, stories, sprint.id]
   );
+  const methodRows = useWorkspaceStore((s) => s.prioritizations);
   const candidates = useMemo(
-    () => importCandidates(backlogItems, stories),
-    [backlogItems, stories]
+    () => importCandidates(backlogItems, stories, methodRows),
+    [backlogItems, stories, methodRows]
   );
+  const wonts = useMemo(
+    () => importWonts(backlogItems, stories, methodRows),
+    [backlogItems, stories, methodRows]
+  );
+  const placed = useMemo(() => placedWonts(candidates, methodRows), [candidates, methodRows]);
   // The last retro's open actions and the open impediments, each with the
   // story it became and where that story is now.
   const improvements = useMemo(
@@ -231,14 +289,30 @@ export function PlanningBoard({
   const targetProblem = targetError(target, targetBad);
   const targetPoints =
     targetProblem !== undefined ? null : typedTarget !== null ? typedTarget : suggestion;
+  // Fill, the buffer's line and the check share one answer to what fits
+  // beside the interrupt buffer. A typed target is taken as it is; one read
+  // from the velocity has the interrupts past sprints logged out already.
+  const logged = useMemo(
+    () => (typedTarget === null ? loggedPerSprint(data.interruptItems ?? [], recent.sprintIds) : 0),
+    [typedTarget, data.interruptItems, recent.sprintIds]
+  );
+  const room = storyRoom(targetPoints, sprint, logged);
   const otherActive = useMemo(
     () => sprints.filter((s) => s.status === "active" && s.id !== sprint.id),
     [sprints, sprint.id]
   );
   const checkReadiness = useMemo(() => usesReadiness(stories), [stories]);
   const warnings = useMemo(
-    () => planWarnings({ sprint, stories: inSprint, targetPoints, otherActive, checkReadiness }),
-    [sprint, inSprint, targetPoints, otherActive, checkReadiness]
+    () =>
+      planWarnings({
+        sprint,
+        stories: inSprint,
+        targetPoints,
+        room: storyRoom(targetPoints, sprint, logged),
+        otherActive,
+        checkReadiness,
+      }),
+    [sprint, inSprint, targetPoints, logged, otherActive, checkReadiness]
   );
   const unsized = useMemo(() => inSprint.filter((s) => storyPoints(s) <= 0), [inSprint]);
   const planned = totalStoryPoints(inSprint);
@@ -666,13 +740,18 @@ export function PlanningBoard({
       toast.error("Set a capacity target first.");
       return;
     }
-    const room = round1(targetPoints - planned);
-    if (room <= 0) {
-      toast.info("The sprint is already at capacity.");
+    const left = round1((room?.room ?? targetPoints) - planned);
+    const kept =
+      room && room.kept > 0 ? `${pointsText(room.kept)} kept for interrupts.` : undefined;
+    if (left <= 0) {
+      toast.info(
+        "The sprint is already at capacity.",
+        kept && planned < targetPoints ? { description: kept } : undefined
+      );
       return;
     }
-    const fill = planFill(backlog, room);
-    const skipped = skippedText(fill);
+    const fill = planFill(backlog, left);
+    const skipped = [kept, skippedText(fill)].filter(Boolean).join(" ") || undefined;
     if (fill.selected.length === 0) {
       toast.info("No sized backlog story fits in the points left.", { description: skipped });
       return;
@@ -711,7 +790,7 @@ export function PlanningBoard({
     undoable({
       label: `${storiesCount(created.length)} imported from the backlog`,
       // The backlog lists them in the shared order (compareBacklogOrder): say which.
-      description: `Ordered ${backlogOrderText(created)}.`,
+      description: `Listed ${backlogOrderText(created)}.${wontsText(wonts)}`,
       apply: () => writer.upsertStories(created),
       revert: () => writer.removeStories(created.map((s) => s.id)),
     });
@@ -786,6 +865,8 @@ export function PlanningBoard({
     onCommitted?.();
   };
 
+  // On a closed sprint it would read as a second forecast of the next one.
+  const spread = closed ? null : velocityRangeText(expected, recent.points);
   const capacityNote = !capacity.plan
     ? "No capacity plan yet"
     : capacity.people === 0
@@ -857,13 +938,18 @@ export function PlanningBoard({
             </p>
             <p className="text-xs text-sub">
               {velocity.average === null
-                ? "No finished sprint yet"
+                ? noVelocityReason(velocity)
                 : `Average of the last ${velocity.count} ${velocity.count === 1 ? "sprint" : "sprints"}`}
               {" · "}
               <Link href="/velocity" className="text-accent hover:underline">
                 Velocity
               </Link>
             </p>
+            {spread && (
+              <p className="mt-1 text-xs text-sub" data-field="velocity-range">
+                {spread}
+              </p>
+            )}
           </div>
           <Field
             label="Capacity target"
@@ -895,7 +981,7 @@ export function PlanningBoard({
           </Field>
         </div>
         <p className="mt-4 text-sm text-text" data-field="forecast">
-          {forecastText(capacity, velocity.average)}
+          {forecastText(capacity, velocity.average, expected)}
         </p>
         {capacity.hint && (
           <p className="mt-2 text-xs text-sub" data-field="forecast-hint">
@@ -906,6 +992,7 @@ export function PlanningBoard({
           sprint={sprint}
           plannedPoints={planned}
           targetPoints={targetPoints}
+          logged={logged}
           disabled={closed}
           example={example}
           onSave={saveBuffer}
@@ -983,6 +1070,15 @@ export function PlanningBoard({
               Import from Jira (CSV)
             </Button>
           </div>
+          {placed.length > 0 && (
+            <p className="text-sm text-sub">
+              {placedWontsText(placed)}{" "}
+              <Link href={DECIDE_ORDER_HREF} className="text-accent hover:underline">
+                Take {placed.length === 1 ? "it" : "them"} out of the order
+              </Link>{" "}
+              to leave {placed.length === 1 ? "it" : "them"} behind.
+            </p>
+          )}
           {pasting && (
             <PasteStories
               initialText={pasting.text}
@@ -1135,12 +1231,24 @@ export function PlanningBoard({
                 · {storiesCount(backlog.length)}, {backlogOrderText(backlog)}
               </span>
             </h3>
+            {/* Decide order places backlog items: it can't order stories typed here. */}
+            {backlog.length > 1 && !hasBacklogOrder(backlog) && backlog.some(isFromBacklog) && (
+              <p className="mb-2 text-sm text-sub">
+                Nothing says yet which matters most, and Fill to capacity takes them in this order.{" "}
+                <Link href={DECIDE_ORDER_HREF} className="text-accent hover:underline">
+                  Decide the order
+                </Link>
+                .
+              </p>
+            )}
             {backlog.length === 0 ? (
               <p className="text-sm text-sub">
                 The backlog is empty.{" "}
                 {candidates.length > 0
                   ? "Import the Prioritizer's backlog above, or add stories."
-                  : "Add stories above, or score ideas in the Backlog Prioritizer first."}
+                  : wonts.length > 0
+                    ? `Nothing is left to import:${wontsText(wonts)} Give one a place in the order to bring it back, or add stories above.`
+                    : "Add stories above, or score ideas in the Backlog Prioritizer first."}
               </p>
             ) : (
               <StoryList

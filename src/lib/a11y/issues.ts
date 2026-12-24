@@ -10,7 +10,7 @@ import { recentFlowText, type FixTime, type RecentFlow } from "@/lib/analytics/b
 import { MIN_SAMPLE, enoughData } from "@/lib/analytics/min-sample";
 import { plural } from "@/lib/charts/chart-text";
 import type { A11yIssue, A11ySeverity } from "@/lib/stores/workspace-types";
-import { findCriterion, type WcagLevel } from "./wcag";
+import { countsForNoLevel, findCriterion, type WcagLevel } from "./wcag";
 
 export const A11Y_SEVERITIES = ["critical", "serious", "moderate", "minor"] as const;
 
@@ -23,7 +23,7 @@ export interface A11ySummary {
   open: number;
   /** Distinct criteria with an open issue, by level. */
   failing: Record<WcagLevel, string[]>;
-  /** Open issues whose criterion isn't one of WCAG 2.2's. */
+  /** Open issues whose text names no WCAG 2.2 criterion, so their level isn't known. */
   noLevel: number;
   fixTime: FixTime;
   recent: RecentFlow;
@@ -38,7 +38,7 @@ export function a11ySummary(issues: readonly A11yIssue[], today: string): A11ySu
   for (const i of open) {
     const c = findCriterion(i.wcagCriterion);
     if (c) failing[c.level].add(c.id);
-    else noLevel++;
+    else if (!countsForNoLevel(i.wcagCriterion)) noLevel++;
   }
   return {
     open: open.length,
@@ -75,14 +75,28 @@ export function byUrgency(today: string): (a: A11yIssue, b: A11yIssue) => number
   };
 }
 
-/** Where the log stands against Level AA, then which way the pile is going. */
+/** The criteria behind the "missed" tile, and the open issues it can't place. */
+export function missedHint(s: A11ySummary): string | undefined {
+  const ids = [...s.failing.A, ...s.failing.AA].join(", ");
+  const unknown = s.noLevel > 0 ? `${s.noLevel} open with no criterion` : "";
+  return [ids, unknown].filter(Boolean).join("; ") || undefined;
+}
+
+/**
+ * Where the log stands against Level AA, then which way the pile is going.
+ * An open issue with no criterion may miss A or AA, so it is never read as
+ * "no open issue at Level A or AA": three issues typed as axe names its
+ * rules ("label", "image-alt", "color-contrast") used to be.
+ */
 export function a11yVerdict(s: A11ySummary): string {
   const a = s.failing.A.length;
   const aa = s.failing.AA.length;
   const level =
     a + aa > 0
       ? `Not at WCAG 2.2 Level AA: ${plural(a + aa, "criterion has", "criteria have")} an open issue (${a} at A, ${aa} at AA). AA needs every one of them met, whatever the severity.`
-      : "No open issue at Level A or AA. That covers what was checked, so it isn't a pass on its own.";
+      : s.noLevel > 0
+        ? `${plural(s.noLevel, "open issue names", "open issues name")} no WCAG 2.2 criterion, so ${s.noLevel === 1 ? "its level isn't" : "their level isn't"} known. Add it with Edit, or type best practice if none applies.`
+        : "No open issue at Level A or AA. That covers what was checked, so it isn't a pass on its own.";
   return `${level} ${recentFlowText(s.recent)}`.trimEnd();
 }
 

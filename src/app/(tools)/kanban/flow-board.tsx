@@ -39,7 +39,7 @@ import {
 } from "@/components/tool-frame/example-data";
 import { nextValue } from "@/lib/analytics/next-value";
 import { xmrLimits } from "@/lib/analytics/control-chart";
-import { cusum } from "@/lib/analytics/changepoint";
+import { changeConfidence, changePoints, changeText } from "@/lib/analytics/changepoint";
 import { mannKendall } from "@/lib/analytics/trend-test";
 import { enoughData, needMore } from "@/lib/analytics/min-sample";
 import { fmt } from "@/lib/charts/chart-text";
@@ -58,9 +58,13 @@ import {
 } from "@/lib/stores/workspace-types";
 import { describedBoard, sleText, stagePolicy } from "@/lib/kanban/workflow-view";
 import { cycleWindow, lastDaysText } from "@/lib/flow/cycle";
+import { cardItems } from "@/lib/flow/items";
+import { lateClause, lateMark, lateNote, lateWork, type LateMark } from "@/lib/kanban/late";
 import { WORK_TYPE_LABEL } from "@/lib/flow/work-types";
 import { withSpellNote, type SpellNote } from "@/lib/flow/block-stamps";
 import { cycleWindowDaysOf } from "@/lib/health-dashboard/settings";
+import { cadenceCalendar } from "@/lib/sprints/cadence";
+import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { cn } from "@/lib/utils";
 import { emit as sonify } from "@/lib/sonification/emit";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
@@ -441,12 +445,23 @@ export function FlowBoard({
   const throughput7 = useMemo(() => throughputLastWeek(state.cards, now), [state.cards, now]);
   // The chart's line and sentence read complete weeks only; this week, still
   // under way, shows apart as "so far".
-  const weeks = useMemo(() => throughputWeeks(state.cards, now), [state.cards, now]);
+  const [cadence] = useCeremonyCadence();
+  const calendar = useMemo(() => cadenceCalendar(cadence), [cadence]);
+  const weeks = useMemo(
+    () => throughputWeeks(state.cards, now, calendar),
+    [state.cards, now, calendar]
+  );
   const series = weeks.complete;
-  const chartText = useMemo(() => throughputChartText(series, weeks.open), [series, weeks.open]);
+  const chartText = useMemo(
+    () => throughputChartText(series, weeks.open, weeks.off),
+    [series, weeks.open, weeks.off]
+  );
   const chartPoints = series.length + (weeks.open ? 1 : 0);
   // The full weeks before this one: what the forecast and the tests read.
-  const statWeeks = useMemo(() => fullWeeks(state.cards, now), [state.cards, now]);
+  const statWeeks = useMemo(
+    () => fullWeeks(state.cards, now, calendar),
+    [state.cards, now, calendar]
+  );
   const statCounts = useMemo(() => statWeeks.map((p) => p.value), [statWeeks]);
   const verdict = flowVerdict(state.cards, state.wipLimits, stats, windowDays);
   const violations = flowBreaches(state.cards, state.wipLimits);
@@ -471,12 +486,26 @@ export function FlowBoard({
   // Policies and the SLE belong to the board the definition describes.
   const workflow = describedBoard(definition) === "flow" ? definition : null;
   const sle = sleText(workflow?.sle);
+  // Cards in work for longer than the SLE, or than 85% of the ones finished
+  // lately took. The oldest is named once nothing is over its limit or
+  // blocked: the averages count finished cards only, so they look fine while
+  // it waits.
+  const items = useMemo(() => cardItems(state.cards, { includeExamples: true }), [state.cards]);
+  const mark = useMemo(
+    () => lateMark(workflow?.sle, items, today, windowDays),
+    [workflow, items, today, windowDays]
+  );
+  const late = useMemo(() => lateWork(items, today, mark), [items, today, mark]);
+  const lateFirst =
+    violations.length === 0 && blockedInFlight === 0 ? lateClause(late, mark, "cards") : null;
 
   return (
     <>
       {hasExampleItems(state.cards) && <ExampleNotice onClear={clearExample} />}
 
-      <p className={cn("text-sm font-medium text-text", sle ? "mb-1" : "mb-3")}>{verdict}</p>
+      <p className={cn("text-sm font-medium text-text", sle ? "mb-1" : "mb-3")}>
+        {lateFirst ? `${lateFirst}: ask what it is waiting for.` : verdict}
+      </p>
       {sle && <p className="mb-3 text-xs font-medium text-sub">{sle}</p>}
 
       <KpiGrid cols={4} gap="lg">
@@ -715,8 +744,7 @@ export function FlowBoard({
                       key={c.id}
                       card={c}
                       now={now}
-                      p85={showP85 ? stats.p85 : null}
-                      windowDays={windowDays}
+                      mark={mark}
                       moveRef={refFor(`move:${c.id}`)}
                       onEdit={(next) => editCard(c.id, next)}
                       onMove={(to) => moveCard(c.id, to)}
@@ -751,8 +779,7 @@ export function FlowBoard({
 function FlowCard({
   card: c,
   now,
-  p85,
-  windowDays,
+  mark,
   moveRef,
   onEdit,
   onMove,
@@ -765,10 +792,8 @@ function FlowCard({
 }: {
   card: KanbanCard;
   now: Date;
-  /** The P85 cycle time once there are enough done cards: older open cards are flagged. */
-  p85: number | null;
-  /** The days that P85 reads. */
-  windowDays: number;
+  /** The SLE, or the P85 cycle time once there are enough done cards: older open cards are flagged. */
+  mark: LateMark | null;
   moveRef: (el: HTMLElement | null) => void;
   onEdit: (next: ItemText) => void;
   onMove: (to: KanbanColumnId) => void;
@@ -782,12 +807,15 @@ function FlowCard({
 }) {
   const label = FLOW_COLUMN_LABEL[c.column] ?? "Backlog";
   const age = daysSince(cardColumnSince(c), now);
-  // Against P85 (start to done), the time in work counts, not the time in
+  // Against the mark (start to done), the time in work counts, not the time in
   // this column: a card that just went from In progress to Review has been
   // in work all along.
   const working = c.column === "in_progress" || c.column === "review";
   const inWork = working ? daysInWork(c, now) : null;
-  const ageing = p85 !== null && inWork !== null && inWork > p85;
+  const lateText =
+    mark !== null && inWork !== null && inWork > mark.days
+      ? lateNote(inWork, mark, "cards")
+      : undefined;
   // An agent's move into Done leaves the flag behind; a done card isn't blocked.
   const blocked = Boolean(c.blocked) && c.column !== "done";
   return (
@@ -812,12 +840,9 @@ function FlowCard({
             <AgeBadge
               days={age}
               column={label}
-              warn={ageing}
-              note={
-                ageing
-                  ? `in work for ${inWork} ${inWork === 1 ? "day" : "days"}, longer than 85% of the cards finished in ${lastDaysText(windowDays)} took`
-                  : undefined
-              }
+              warn={lateText !== undefined}
+              note={lateText}
+              showNote
             />
             {/* Sent here from another tool (a retro action). */}
             <SourceLink sourceRef={c.sourceRef} />
@@ -939,15 +964,15 @@ function FlowAdvanced({
     // Throughput can't be negative: the lower limit stops at 0.
     const limits = xmrLimits(weekly, true);
     const labels = new Set(series.map((p) => p.label));
-    const annotations = cusum(weekly)
+    const annotations = changePoints(weekly)
       .map((cp): CausalAnnotationData | null => {
         const point = series[cp.index];
         if (!point) return null;
         return {
           x: point.label,
-          label: cp.direction === "up" ? "Throughput regime up" : "Throughput regime down",
-          detail: `CUSUM found a ${cp.direction === "up" ? "sustained increase" : "sustained decrease"} in weekly throughput at ${point.label}.`,
-          confidence: cp.cumulativeStat >= 6 ? "strong" : "moderate",
+          label: `Throughput ${cp.direction}`,
+          detail: `Cards finished a week ${changeText(cp)} from ${point.label}.`,
+          confidence: changeConfidence(cp),
         };
       })
       // An annotation off the chart's x-axis would add phantom ticks.
@@ -958,7 +983,7 @@ function FlowAdvanced({
       annotations,
       summary: `Control limits: centre ${fmt(limits.centerLine)}, upper ${fmt(limits.ucl)}, lower ${fmt(limits.lcl)} cards a week; ${
         shifts === 0
-          ? "no lasting shift found"
+          ? "no clear lasting shift found"
           : `${shifts} lasting ${shifts === 1 ? "shift" : "shifts"} found`
       }.`,
     };

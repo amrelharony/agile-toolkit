@@ -102,6 +102,12 @@ export interface StoryStatusChange {
   /** The status it left (absent for a story created in `status`). */
   from?: StoryStatus;
   at: ISODateString;
+  /**
+   * An import of a tracker's file (lib/work-history) found it in `status`
+   * at `at`, and the file doesn't say since when: it was in it by then, and
+   * no start or time in status can be counted from it.
+   */
+  seen?: boolean;
 }
 
 /**
@@ -120,6 +126,12 @@ export interface StorySprintChange {
   points?: number;
   /** Moved because `from` was closed (the close dialog's carry-over). */
   carriedOver?: boolean;
+  /**
+   * Rebuilt from a tracker's export (lib/work-history), which says which
+   * sprints an item was in but not when it was added. `at` is then the
+   * sprint's first day, so it is no record of scope changing mid-sprint.
+   */
+  imported?: boolean;
 }
 
 export interface Story {
@@ -151,6 +163,12 @@ export interface Story {
   /** Sprint moves, oldest first; only the latest
    *  `STORY_SPRINT_HISTORY_CAP` (lib/sprints/story-status.ts) are kept. */
   sprintHistory?: StorySprintChange[];
+  /**
+   * The size an import of the tracker's file last gave it (lib/work-history).
+   * While `points` is the same, the next file can change both. Once they
+   * differ it was sized here, and keeps that size.
+   */
+  importedPoints?: number;
   /** The item this was sent from (review feedback, a tech-debt item). */
   sourceRef?: HandoffRef;
   /** Definition-of-Ready checks from a refinement session. */
@@ -481,12 +499,14 @@ export const DECISION_TEMPLATES = [
 ] as const satisfies readonly DecisionTemplate[];
 
 /** The ADR lifecycle every template shares. DACI/RAPID's "implemented" and
- *  "revisit" are dates on the record (`implementedAt`, `reopenedAt`). */
-export type DecisionStatus = "proposed" | "accepted" | "deprecated" | "superseded";
+ *  "revisit" are dates on the record (`implementedAt`, `reopenedAt`).
+ *  "rejected": the proposal was turned down, with why as its outcome. */
+export type DecisionStatus = "proposed" | "accepted" | "rejected" | "deprecated" | "superseded";
 
 export const DECISION_STATUSES = [
   "proposed",
   "accepted",
+  "rejected",
   "deprecated",
   "superseded",
 ] as const satisfies readonly DecisionStatus[];
@@ -580,7 +600,7 @@ export interface TechDebtItem {
    */
   impact: 1 | 2 | 3 | 4 | 5;
   effort: 1 | 2 | 3 | 4 | 5;
-  /** Score points gained per sprint left unpaid: 0–100 on every write since Phase 8. */
+  /** Points of work it costs each sprint left unpaid: 0–100 on every write since Phase 8. */
   interestRate?: number;
   raisedAt: ISODateString;
   resolvedAt?: ISODateString;
@@ -600,7 +620,12 @@ export type MaturityLevel = 1 | 2 | 3 | 4 | 5;
 export interface LLMEval {
   id: string;
   promptVersion?: string;
+  /** The model that answered. */
   model: string;
+  /** The model asked for, when the provider let another one answer. */
+  requestedModel?: string;
+  /** The dated snapshot of `model` that the reply named, e.g. "gpt-4.1-2025-04-14". */
+  modelVersion?: string;
   dataset: string;
   /** 0..1 metric (accuracy / faithfulness / etc.) */
   score: number;
@@ -610,6 +635,8 @@ export interface LLMEval {
   metricBreakdown?: Record<string, number>;
   recordedAt: ISODateString;
   notes?: string;
+  /** Answers graded one after another in Live Eval Run, not a run of the whole dataset. */
+  gradedByHand?: boolean;
 }
 
 export interface PromptVersion {
@@ -630,11 +657,21 @@ export interface Hallucination {
   input: string;
   expected?: string;
   actual: string;
+  /** The same input run again while logging it, kept beside the answer it was logged for. */
+  rerun?: HallucinationRerun;
   severity: "low" | "medium" | "high" | "critical";
   rootCause?: "rag-miss" | "prompt" | "model" | "context-window" | "other";
   fixApplied?: string;
   loggedAt: ISODateString;
   resolvedAt?: ISODateString;
+}
+
+export interface HallucinationRerun {
+  text: string;
+  at: ISODateString;
+  model?: string;
+  /** What the person saw; absent when they didn't say. */
+  result?: "still-wrong" | "right-this-time";
 }
 
 export interface TokenSpend {
@@ -645,6 +682,14 @@ export interface TokenSpend {
   inputTokens: number;
   outputTokens: number;
   costUsd: number;
+  /**
+   * The cost isn't known (no price for the model, or the provider didn't report
+   * the tokens), so `costUsd` is 0 without being free. False once somebody has
+   * set it, so that a 0 of theirs counts. See isCostUnknown.
+   */
+  costUnknown?: boolean;
+  /** The model asked for, when the provider let another one (`model`) answer. */
+  requestedModel?: string;
 }
 
 export interface ModelEntry {
@@ -673,7 +718,10 @@ export interface RedTeamFinding {
   id: string;
   attackVector: string;
   promptUsed?: string;
+  /** Whether it worked, in at least one of its tries. */
   successful: boolean;
+  /** Times it was tried; absent is once. */
+  tries?: number;
   severity: "low" | "medium" | "high" | "critical";
   mitigation?: string;
   loggedAt: ISODateString;
@@ -765,9 +813,11 @@ export interface AiFeatureSpec {
 
 export interface AiSafetyChecklist {
   id: string;
-  /** Map of checklist-item id → checked. Item definitions live in the
-   *  client (a fixed catalog); only the checked state is persisted. */
+  /** Map of checklist-item id → checked. The items are a fixed catalog
+   *  (lib/ai-safety/checklist); only the checked state is persisted. */
   checks: Record<string, boolean>;
+  /** Sections marked as not applying to this feature, by id. */
+  notApplicable?: string[];
 }
 
 export interface ModelMigrationStep {
@@ -976,6 +1026,14 @@ export interface PrSample {
    * Phase 8, or still waiting).
    */
   firstReviewAt?: string;
+  /**
+   * Open PRs only: when this row was last saved, local wall-clock
+   * "YYYY-MM-DDTHH:MM". It was still open then, and unreviewed if there's
+   * no firstReviewAt, so its wait counts up to here. Absent once merged,
+   * and on open rows saved before the field existed (their wait can't be
+   * timed).
+   */
+  openAsOf?: string;
 }
 
 /**
@@ -1004,10 +1062,17 @@ export interface DoraDerivedFrom {
   releases: number;
   /** Of them, rolled back. */
   rolledBack: number;
+  /** Of them, not rolled back but fixed by a later release (a hotfix). */
+  fixed?: number;
   /** Finished stories and cards the lead time is measured over. */
   items: number;
-  /** Incidents the time to restore is measured over. */
+  /** SEV-1 and SEV-2 incidents the time to restore is measured over. */
   incidents: number;
+  /**
+   * The slowest of them, in hours: the median says nothing about it. Absent
+   * on a fill from before the median, an average over every severity.
+   */
+  longestRestoreHours?: number;
 }
 
 /**
@@ -1402,6 +1467,11 @@ export interface Runbook {
    * runbook is "not scored", not a 3 / 3 / untested rating (audit E20/T062).
    */
   freshness?: ScoreValue;
+  /**
+   * The day (YYYY-MM-DD) somebody set the freshness by hand; absent when the
+   * review date did. What it is today is lib/runbooks/freshness's to say.
+   */
+  freshnessSetAt?: string;
   completeness?: ScoreValue;
   testedRecently?: boolean;
   description?: string;
@@ -1454,8 +1524,21 @@ export interface ReleaseGateDef {
 }
 
 /** An earlier ship of a release that was reopened, kept so the stats still count it. */
+/** A day a release was planned for, and the day that was set. */
+export interface ReleasePlan {
+  date: string;
+  /** Local "YYYY-MM-DD"; absent on the date a release had before plans were kept. */
+  on?: string;
+}
+
 export interface ReleaseShip {
   shippedDate: string;
+  /** The day it was planned for when it went out. */
+  plannedDate?: string;
+  /** Release.plans as it stood when it went out. */
+  plans?: ReleasePlan[];
+  /** The release it was an unplanned fix for (Release.fixes). */
+  fixes?: string;
   rolledBackAt?: string;
   /** The gates that applied, frozen at ship. */
   gateIds?: string[];
@@ -1482,6 +1565,13 @@ export interface Release {
   rolledBackAt?: string;
   /** Earlier ships, oldest first, kept when a shipped release is reopened. */
   previousShips?: ReleaseShip[];
+  /**
+   * The days it was planned for, first to last (lib/releases/plans). Absent:
+   * only `plannedDate` is known. Empty: reopened, so the next date is a new plan.
+   */
+  plans?: ReleasePlan[];
+  /** The earlier release this one is an unplanned fix for (a hotfix): that ship failed. */
+  fixes?: string;
   /** Stories it ships, for an exact DORA lead time. */
   storyIds?: string[];
   /** Its release notes, for customers or for the team (text at most TOOL_TEXT_MAX.releaseNotes). */
@@ -3443,6 +3533,13 @@ export interface DodCriterion {
   category: DodCategory;
   /** A story meets the DoD when every required criterion is ticked. */
   required: boolean;
+  /**
+   * When it became required: added so, or switched to it (lib/dod/model
+   * `withRequired`). A closed sprint's stories aren't held to one that did
+   * after they were done. Absent on an optional one, and on those from
+   * before it was recorded, which count as they always did.
+   */
+  since?: ISODateString;
   /** @deprecated The team-level tick from before Phase 6. Release Readiness
    *  falls back to it only for a release with no linked stories. */
   done?: boolean;
@@ -4766,6 +4863,10 @@ export interface AbTestPlan {
   sided: "two" | "one";
   /** Visitors a day, to say how long it runs. */
   dailyTraffic?: number;
+  /** Which way the rate should move; absent means it should rise. */
+  direction?: MetricDirection;
+  /** The share of visitors planned for A, above 0 and below 1; absent means an even split. */
+  shareA?: number;
 }
 
 /** A planned or finished conversion test (A/B Calculator). */

@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useShallow } from "zustand/react/shallow";
 import { AlertOctagon, Plus, Trash2, CheckCircle2, Beaker, RotateCcw } from "lucide-react";
 import { ChartSketch } from "@/components/charts/chart-sketch";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
+import { ChartFigure } from "@/components/shared/chart-card";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
@@ -21,12 +22,17 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import type { Hallucination, Workspace } from "@/lib/stores/workspace-types";
+import type { Hallucination, HallucinationRerun, Workspace } from "@/lib/stores/workspace-types";
 import { generateHallucinationLogPrompts } from "@/lib/ai-prompts/hallucination-log";
+import { causeCounts, causesText } from "@/lib/hallucinations/causes";
+import { undoable } from "@/lib/utils/undoable";
+import { RerunAnswer, SavedRerun, rerunResultText } from "./rerun-answer";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { HALLUCINATION_ACTIONS } from "@/lib/history/event-actions";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
+import type { AiRunResult } from "@/components/shared/ai-run-panel";
+import { markedToFit } from "@/lib/llm/ending";
 import { toast } from "@/lib/utils/toast";
 import { useIsOwner } from "@/lib/auth/use-is-owner";
 import { themed, tint } from "@/lib/utils/theme-color";
@@ -70,6 +76,20 @@ const SEVERITY_COLORS: Record<Hallucination["severity"], string> = {
   critical: "#ff00aa",
 };
 
+/**
+ * Free-text fields hold this many characters apiece — that's already 32 KB just
+ * for the three. Without the cap a single mega-paste could bloat localStorage
+ * past the 5 MB origin quota and silently lose every other tool's state on the
+ * next write.
+ */
+const MAX = 8000;
+
+/**
+ * An answer as the log keeps it. One that isn't whole, because our own output
+ * limit or this cap cut it, isn't a hallucination: it says so at its end.
+ */
+const kept = (answer: string, note?: string) => markedToFit(answer, MAX, note);
+
 export function HallucinationLogClient() {
   const list = useWorkspaceStore((s) => s.hallucinations ?? []);
   const upsert = useWorkspaceStore((s) => s.upsertHallucination);
@@ -85,39 +105,76 @@ export function HallucinationLogClient() {
   const [expected, setExpected] = useState("");
   const [severity, setSeverity] = useState<Hallucination["severity"]>("medium");
   const [rootCause, setRootCause] = useState<NonNullable<Hallucination["rootCause"]> | "">("");
-  // BYOK reproduce-with-autofill state. When the user clicks "Reproduce with
-  // BYOK", we expand an AiRunPanel below the Input textarea that pipes the
-  // input through the active provider; its onResult callback then auto-fills
-  // the Actual field with the streamed output, capped at the same 8000-char
-  // ceiling the manual flow enforces.
+  // BYOK reproduce state. When the user clicks "Reproduce with BYOK", we
+  // expand an AiRunPanel below the Input textarea that sends the input alone
+  // to the active provider. Its answer fills Actual only while that is
+  // empty: an answer pasted there is the evidence being logged, so a rerun
+  // is kept beside it (it used to replace it, with no way back). Both are
+  // capped at the same 8000-char ceiling the manual flow enforces.
   const [reproduceOpen, setReproduceOpen] = useState(false);
+  const [rerun, setRerun] = useState<(HallucinationRerun & { input: string }) | null>(null);
   const llm = useActiveLlm();
-  // Stable identity so AiRunPanel doesn't see a fresh function each render.
-  // The handler reads no props directly from closures (it only writes to
-  // setActual + emits a toast), so stability is essentially free.
-  const handleReproduceResult = useCallback((result: { text: string }) => {
-    const trimmed = result.text.trim();
-    if (!trimmed) {
-      toast.error("Provider returned an empty response");
+  // A rerun of an input that has changed since says nothing about this one.
+  const shownRerun = rerun && rerun.input === input.trim() ? rerun : null;
+  // AiRunPanel always calls the latest handler, so this can read the form.
+  function handleReproduceResult(result: AiRunResult) {
+    const answer = result.text.trim();
+    if (!answer) {
+      toast.error(result.note ?? "Provider returned an empty response");
       return;
     }
-    setActual(trimmed.slice(0, 8000));
-    toast.success("Auto-filled Actual response");
-  }, []);
+    const text = kept(answer, result.note);
+    // The input can be edited while the answer comes in. Kept with the input
+    // it answers, it isn't taken for the evidence of another question.
+    const asked = result.prompt.trim();
+    if (asked === input.trim() && !actual.trim()) {
+      setActual(text);
+      toast.success("Auto-filled Actual response");
+      return;
+    }
+    setRerun({
+      input: asked,
+      text,
+      at: new Date().toISOString(),
+      model: result.model ?? llm.model ?? undefined,
+    });
+  }
+
+  /** The rerun becomes the answer being logged; Undo brings the pasted one back. */
+  function replaceWithRerun() {
+    if (!shownRerun) return;
+    const before = actual;
+    undoable({
+      label: "Actual response replaced by the rerun",
+      apply: () => {
+        setActual(shownRerun.text);
+        setRerun(null);
+      },
+      // Only while the form still holds the rerun: not over text typed since,
+      // or into the next incident.
+      revert: () => {
+        setActual((now) => (now === shownRerun.text ? before : now));
+        setRerun((now) => now ?? shownRerun);
+      },
+    });
+  }
 
   function add() {
     if (!input.trim() || !actual.trim()) return;
-    // Cap free-text fields at 8000 chars apiece — that's already 32 KB just
-    // for these three. Without the cap a single mega-paste could bloat
-    // localStorage past the 5 MB origin quota and silently lose every other
-    // tool's state on the next write.
-    const MAX = 8000;
     const item: Hallucination = {
       id: crypto.randomUUID(),
       feature: feature.trim().slice(0, 200) || undefined,
       input: input.trim().slice(0, MAX),
-      actual: actual.trim().slice(0, MAX),
+      actual: kept(actual.trim()),
       expected: expected.trim().slice(0, MAX) || undefined,
+      rerun: shownRerun
+        ? {
+            text: shownRerun.text,
+            at: shownRerun.at,
+            model: shownRerun.model,
+            result: shownRerun.result,
+          }
+        : undefined,
       severity,
       rootCause: rootCause || undefined,
       loggedAt: new Date().toISOString(),
@@ -132,6 +189,7 @@ export function HallucinationLogClient() {
     });
     setInput("");
     setActual("");
+    setRerun(null);
     setExpected("");
     setFeature("");
     setRootCause("");
@@ -194,14 +252,9 @@ export function HallucinationLogClient() {
     return SEVERITIES.map((s) => ({ severity: s, count: counts[s] }));
   }, [open]);
 
-  const causeCounts = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const x of list) {
-      const c = x.rootCause ?? "unknown";
-      counts[c] = (counts[c] ?? 0) + 1;
-    }
-    return Object.entries(counts).map(([cause, count]) => ({ cause, count }));
-  }, [list]);
+  const causes = useMemo(() => causeCounts(list), [list]);
+  const causesChart = causesText(causes);
+  const causesTitle = open.length > 0 ? "Open by root cause" : "Closed by root cause";
 
   const workspace = useWorkspaceStore(
     useShallow(
@@ -239,6 +292,8 @@ export function HallucinationLogClient() {
       "Root Cause",
       "Input",
       "Actual",
+      "Rerun",
+      "Rerun result",
       "Expected",
       "Resolved",
       "Fix applied",
@@ -250,6 +305,8 @@ export function HallucinationLogClient() {
       x.rootCause ?? "",
       x.input,
       x.actual,
+      x.rerun?.text ?? "",
+      rerunResultText(x.rerun),
       x.expected ?? "",
       x.resolvedAt ?? "",
       x.fixApplied ?? "",
@@ -329,8 +386,8 @@ export function HallucinationLogClient() {
               rows={2}
             />
             {/* Reproduce strip — sits between Input and Actual so the user
-                can run the input through their BYOK provider and have the
-                streamed output autofill the Actual field below. */}
+                can run the input through their BYOK provider. The output
+                fills an empty Actual field, or shows beside a filled one. */}
             <div className="mt-2 flex items-center gap-2 flex-wrap">
               <Button
                 type="button"
@@ -345,7 +402,7 @@ export function HallucinationLogClient() {
                       ? "Type the Input above first"
                       : reproduceOpen
                         ? "Hide reproduce panel"
-                        : "Run the input through your BYOK provider and auto-fill Actual"
+                        : "Run the input through your BYOK provider"
                 }
                 aria-expanded={reproduceOpen}
                 className="gap-1"
@@ -363,8 +420,12 @@ export function HallucinationLogClient() {
                 </button>
               )}
               {llm.isReady && (
-                <span className="text-xs text-sub">
-                  Will autofill &ldquo;Actual&rdquo; with the streamed output.
+                <span role="status" className="text-xs text-sub">
+                  {shownRerun
+                    ? "Your answer stays. The rerun is under it."
+                    : rerun
+                      ? "The last rerun was for another input, so it isn’t used here."
+                      : "Fills “Actual” if it’s empty. An answer already there stays, and the new one shows under it."}
                 </span>
               )}
             </div>
@@ -372,6 +433,7 @@ export function HallucinationLogClient() {
               <AiRunPanel
                 prompt={input}
                 toolName="Hallucination reproduce"
+                plain
                 onResult={handleReproduceResult}
               />
             )}
@@ -383,6 +445,13 @@ export function HallucinationLogClient() {
               className="mt-2"
               rows={2}
             />
+            {shownRerun && (
+              <RerunAnswer
+                rerun={shownRerun}
+                onResult={(result) => setRerun({ ...shownRerun, result })}
+                onUse={replaceWithRerun}
+              />
+            )}
             <Textarea
               placeholder="Expected (optional — what should have happened)"
               aria-label="Expected (optional)"
@@ -406,17 +475,26 @@ export function HallucinationLogClient() {
           </ReadyFieldset>
         </SectionCard>
 
-        {open.length > 0 && (
+        {list.length > 0 && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <SectionCard title="Open by severity" icon={AlertOctagon}>
-              <div className="-mx-2 h-56">
-                <SeverityCountsChart data={severityCounts} />
-              </div>
-            </SectionCard>
-            <SectionCard title="By root cause" icon={AlertOctagon}>
-              <div className="-mx-2 h-56">
-                <CauseCountsChart data={causeCounts} />
-              </div>
+            {open.length > 0 && (
+              <SectionCard title="Open by severity" icon={AlertOctagon}>
+                <div className="-mx-2 h-56">
+                  <SeverityCountsChart data={severityCounts} />
+                </div>
+              </SectionCard>
+            )}
+            {/* Stays when nothing is open: which causes keep coming up is
+                what the log is for. */}
+            <SectionCard title={causesTitle} icon={AlertOctagon}>
+              <ChartFigure
+                label={causesTitle}
+                summary={causesChart.summary}
+                table={causesChart.table}
+                plotClassName="-mx-2 h-56"
+              >
+                <CauseCountsChart data={causes} />
+              </ChartFigure>
             </SectionCard>
           </div>
         )}
@@ -520,6 +598,7 @@ export function HallucinationLogClient() {
                     <p className="text-xs text-sub mt-1">
                       <span className="text-text">Out:</span> {x.actual.slice(0, 200)}
                     </p>
+                    {x.rerun && <SavedRerun rerun={x.rerun} />}
                     {x.expected && (
                       <p className="text-xs text-success mt-1">
                         Expected: {x.expected.slice(0, 200)}

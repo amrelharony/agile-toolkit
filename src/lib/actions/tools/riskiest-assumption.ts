@@ -134,7 +134,8 @@ function summarize(doc: RiskiestAssumption | null, tracker: HypothesisTracker | 
     assumptions.filter((a) => !isExampleId(a.id)),
     hypotheses
   );
-  const top = ranked[0];
+  // The one to test: none when nothing ranked is in Test first.
+  const top = ranked.find((r) => quadrantOf(r.assumption) === "test-first");
   return {
     exists: doc !== null,
     total: assumptions.length,
@@ -176,7 +177,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise the riskiest-assumption canvas, ranked as the page ranks it. Returns {exists, total, byStatus: {untested, testing, validated, invalidated}, riskiest ({id, statement, riskLevel, evidenceLevel, score} or null), ranking: [{id, statement, rank, score (risk × (6 − evidence), 1..25; ties go to higher risk, then lower evidence, then the order added), riskLevel, evidenceLevel, quadrant ('test-first' | 'monitor' | 'defer' | 'solid'), status, test: {state: 'none'} | {state: 'testing', hypothesisId, status} | {state: 'tested', hypothesisId, result: 'inconclusive'}}], unrated: [{id, statement, status}] (not rated: never ranked), tested: [{id, statement, status, result: 'validated' | 'invalidated'}] (its status, or its linked hypothesis's result, settled it; an inconclusive test stays ranked), assumptions (as stored)}. Example rows (ids starting 'example-') are left out of riskiest, ranking, unrated and tested.",
+    "Summarise the riskiest-assumption canvas, ranked as the page ranks it. Returns {exists, total, byStatus: {untested, testing, validated, invalidated}, riskiest ({id, statement, riskLevel, evidenceLevel, score}: the one to test first; null when nothing is left in 'test-first'), ranking (by quadrant in the order below, then score): [{id, statement, rank, score (risk × (6 − evidence), 1..25; ties go to higher risk, then lower evidence, then the order added), riskLevel, evidenceLevel, quadrant ('test-first' | 'monitor' | 'defer' | 'solid'), status, test: {state: 'none'} | {state: 'testing', hypothesisId, status} | {state: 'tested', hypothesisId, result: 'inconclusive'}}], unrated: [{id, statement, status}] (not rated: never ranked), tested: [{id, statement, status, result: 'validated' | 'invalidated'}] (its status, or its linked hypothesis's result, settled it; an inconclusive test stays ranked), assumptions (as stored)}. Example rows (ids starting 'example-') are left out of riskiest, ranking, unrated and tested.",
   paramsSchema: z.object({}),
   handler: async () => summarize(await browserStore.canvas(), await browserStore.tracker()),
   mcpHandler: async (_params, ctx) => {

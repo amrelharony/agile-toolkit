@@ -55,9 +55,10 @@ import { impedimentStatus } from "@/lib/impediments/model";
 import {
   RETRO_CURRENT_ID,
   collectRetroActions,
-  followThroughByRetro,
   isActionDone,
+  rateRetros,
   targetDoneIn,
+  targetDoneOnIn,
 } from "@/lib/retro/actions";
 import { hasOwnCards } from "@/lib/retro/board";
 import { isOverallRetro } from "@/lib/retro/overall-format";
@@ -97,8 +98,9 @@ import {
 import { NOW_CROWDED, horizonColumns } from "@/lib/roadmap/horizons";
 import { epicRollup, linkedStories } from "@/lib/roadmap/rollup";
 import { RELEASE_DOC_ID } from "@/lib/releases/gates";
+import { linkedStoriesOf } from "@/lib/releases/notes";
 import { releaseNotesSteps } from "@/lib/releases/notes-steps";
-import { isValueCheck, valueCheckSteps } from "@/lib/hypotheses/value-steps";
+import { answeredByTest, isValueCheck, valueCheckSteps } from "@/lib/hypotheses/value-steps";
 import { UNSIZED_BATCH_MIN, unsizedBacklog } from "@/lib/relative-sizing/unsized";
 import { asyncRevealSteps, heldQueueCount } from "@/lib/estimation/async-rounds";
 import { shipEvents, shippedBetween } from "@/lib/releases/model";
@@ -155,9 +157,11 @@ import {
   checksByDate,
   entryShare,
   healthCheckFor,
-  redDimensions,
+  hiddenRedText,
   scoreOf,
+  sendTalkLabel,
   sharePct,
+  talkDimensions,
 } from "@/lib/health-check/score";
 import {
   ANOMALY_DROP,
@@ -178,11 +182,13 @@ import { dueText } from "@/lib/prioritization/methods/eisenhower";
 import {
   MOSCOW_BUCKETS,
   MUST_BUDGET_SHARE,
-  moscowEffort,
+  isSized,
+  moscowSizes,
   mustBudget,
   settledOver,
+  sizeOnBacklog,
 } from "@/lib/prioritization/methods/moscow";
-import { consensusMethods, rankMethodRows } from "@/lib/prioritization/rank";
+import { consensusMethods, isWont, rankMethodRows } from "@/lib/prioritization/rank";
 import { eisRows, taskView } from "@/app/(tools)/eisenhower/model";
 import { isExampleBacklogId } from "@/app/(tools)/prioritizer/example";
 import {
@@ -226,7 +232,7 @@ import { realResponses } from "@/lib/nps/score";
 import { RECENT_DAYS, hypothesisTag, recentResponses } from "@/app/(tools)/nps-csat/tags";
 import { formatMetric, linkedTest, missingFields, suggestVerdict } from "@/lib/hypotheses/model";
 import { missingText } from "@/app/(tools)/hypothesis-tracker/view";
-import { RA_ID, rankAssumptions, ratingOf } from "@/lib/assumptions/model";
+import { RA_ID, quadrantOf, rankAssumptions, ratingOf } from "@/lib/assumptions/model";
 import {
   experimentHypothesisSource,
   nodeTitle,
@@ -249,7 +255,7 @@ import {
   riskLevelOf,
   riskScore,
 } from "@/lib/risks/model";
-import { debtStoryOf, isOpenDebt, rankedDebt } from "@/lib/tech-debt/model";
+import { debtStoryOf, isOpenDebt, rankedDebt, scoreParts } from "@/lib/tech-debt/model";
 import {
   FLAKY_BOARD_ID,
   QUARANTINE_ALERT_DAYS,
@@ -270,6 +276,7 @@ import {
   CODE_REVIEW_LOG_ID,
   SIZE_BANDS,
   formatReviewHours,
+  notHalfText,
   reviewSummary,
   windowMinutes,
   workingBasisLabel,
@@ -732,10 +739,6 @@ const LOW_CONFIDENCE = 50;
 const isRanked = (item: BacklogItem) =>
   typeof item.rank === "number" && Number.isFinite(item.rank) && item.rank > 0;
 
-/** An effort the Must budget counts (mustBudget's rule: a finite number, 0 or more). */
-const isSized = (effort: number | null) =>
-  effort !== null && Number.isFinite(effort) && effort >= 0;
-
 /**
  * Backlog items Sprint Planning can still import, as its importCandidates
  * reads them: named, with no story pulled from them and none of the same
@@ -827,7 +830,7 @@ const decisionRule = rule({
     const records = real(allDecisions(decisions, daci, rapid));
     const titleOf = (d: Decision) => quote(d.title, decisionLabel(d));
     const has = (d: Decision, kind: DecisionIssueKind) =>
-      decisionIssues(d, today).some((i) => i.kind === kind);
+      decisionIssues(d, today, records).some((i) => i.kind === kind);
     const steps: NextStep[] = [];
     // Waiting longest first.
     const stale = records
@@ -842,7 +845,7 @@ const decisionRule = rule({
       steps.push({
         id: "decision-stale",
         label: `Decide on ${titleOf(oldest.d)}: proposed ${plural(oldest.days, "day")} ago`,
-        detail: `${more > 0 ? `${plural(more, "other proposal")} ${be(more)} waiting over two weeks too. ` : ""}An open proposal holds up the work that waits on it: accept it, or record why not.`,
+        detail: `${more > 0 ? `${plural(more, "other proposal")} ${be(more)} waiting over two weeks too. ` : ""}An open proposal holds up the work that waits on it: record the decision, or turn it down with the reason.`,
         href: decisionHref(oldest.d.id),
       });
     }
@@ -854,6 +857,15 @@ const decisionRule = rule({
         detail:
           "It's accepted, but the outcome isn't written down, so nobody can check what was agreed.",
         href: decisionHref(blank.id),
+      });
+    }
+    const orphan = records.find((d) => has(d, "replacement_rejected"));
+    if (orphan) {
+      steps.push({
+        id: "decision-replacement",
+        label: `Reopen ${titleOf(orphan)}, or name its replacement`,
+        detail: "The proposal that replaced it was turned down, so neither is in force.",
+        href: decisionHref(orphan.id),
       });
     }
     const noDecider = records.find((d) => has(d, "no_decider"));
@@ -1350,7 +1362,7 @@ const RULES: Record<string, NextStepRule<object>> = {
             id: "dora-track-releases",
             label: "Track releases to derive the deployment numbers",
             detail:
-              "Deployment frequency and change failure rate come from shipped and rolled-back releases.",
+              "Deployment frequency and change failure rate come from releases shipped, and those rolled back or fixed by a hotfix.",
             href: "/release-readiness",
           },
         ];
@@ -1395,11 +1407,16 @@ const RULES: Record<string, NextStepRule<object>> = {
           doc,
           releaseChecks(r, real(flags), dod, today, linkable)
         ).filter((g) => !g.passed).length;
-        if (open === 0) continue;
+        const undone = linkedStoriesOf(r, linkable).notDone.length;
+        if (open === 0 && undone === 0) continue;
+        const left = [
+          ...(open > 0 ? [`${plural(open, "gate")} still open`] : []),
+          ...(undone > 0 ? [`${plural(undone, "story", "stories")} not done`] : []),
+        ];
         steps.push({
           id: "release-premortem",
           label: `Run a premortem on ${r.name}`,
-          detail: `It's planned for ${r.plannedDate} with ${plural(open, "gate")} still open.`,
+          detail: `It's planned for ${r.plannedDate} with ${left.join(" and ")}.`,
           href: "/premortem",
         });
         break;
@@ -2278,7 +2295,7 @@ const RULES: Record<string, NextStepRule<object>> = {
         steps.push({
           id: "quick-vote-decide",
           label: `Record the decision on “${proposed[0].title}”`,
-          detail: `${plural(proposed.length, "vote")} ${be(proposed.length)} in the Decision Log as proposed. Accept it, or say why not.`,
+          detail: `${plural(proposed.length, "vote")} ${be(proposed.length)} in the Decision Log as proposed. Record the decision, or turn it down with the reason.`,
           href: decisionHref(proposed[0].id),
         });
       }
@@ -2351,11 +2368,18 @@ const RULES: Record<string, NextStepRule<object>> = {
 
   // Recurring themes (tools plan, phase 1) load with the rule.
   "retro-actions": lazyRule(() => import("@/lib/retro/recurring-themes"), {
-    select: (ws) => ({ boards: ws.retroBoards }),
-    steps: ({ boards }, { recurringThemes }) => {
+    select: (ws) => ({
+      boards: ws.retroBoards,
+      impediments: ws.impediments,
+      kanbanBoards: ws.kanbanBoards,
+      stories: ws.stories,
+    }),
+    steps: ({ boards, ...sent }, { recurringThemes }) => {
       const steps: NextStep[] = [];
       const all = boards ?? [];
-      const overdue = collectRetroActions(all, { today: todayIso() }).filter(
+      // Counted as the page counts them: finished where it was sent is done.
+      const targetDone = targetDoneIn(sent);
+      const overdue = collectRetroActions(all, { today: todayIso(), targetDone }).filter(
         (a) => !a.done && a.overdue
       ).length;
       if (overdue > 0) {
@@ -2366,8 +2390,8 @@ const RULES: Record<string, NextStepRule<object>> = {
           href: "/retro",
         });
       }
-      const recent = followThroughByRetro(all)
-        .filter((f) => !isExampleId(f.boardId))
+      const recent = rateRetros(all, { targetDone })
+        .settled.filter((f) => f.agreed > 0 && !isExampleId(f.boardId))
         .slice(-3);
       const agreed = recent.reduce((sum, f) => sum + f.agreed, 0);
       const done = recent.reduce((sum, f) => sum + f.done, 0);
@@ -2379,12 +2403,15 @@ const RULES: Record<string, NextStepRule<object>> = {
           href: "/retro",
         });
       }
-      const back = recurringThemes(all.filter((b) => !isExampleId(b.id))).find((t) => t.cameBack);
+      const back = recurringThemes(
+        all.filter((b) => !isExampleId(b.id)),
+        { targetDone, targetDoneOn: targetDoneOnIn(sent) }
+      ).find((t) => t.cameBack);
       if (back?.cameBack) {
         steps.push({
           id: "retro-actions-came-back",
           label: `Find the root cause of “${clip(back.name)}”`,
-          detail: `It came up again after “${clip(back.cameBack.actionText)}” was marked done.`,
+          detail: `It came up again after “${clip(back.cameBack.actionText)}” was done.`,
           href: "/root-cause",
         });
       }
@@ -2499,7 +2526,7 @@ const RULES: Record<string, NextStepRule<object>> = {
           id: "six-hats-decide",
           label: `Record the decision on “${proposed[0].title}”`,
           detail:
-            "The Blue hat's summary is in the Decision Log as proposed. Accept it, or say why not.",
+            "The Blue hat's summary is in the Decision Log as proposed. Record the decision, or turn it down with the reason.",
           href: decisionHref(proposed[0].id),
         });
       }
@@ -2705,8 +2732,9 @@ const RULES: Record<string, NextStepRule<object>> = {
       }
       // The methods Decide order can use: 2 or more items scored in each.
       const { used } = consensusMethods(backlog, team);
+      // A Won't stays out of the order: it isn't waiting for a place.
       const unordered = backlog.filter(
-        (b) => !isRanked(b) && used.some((m) => m.position.has(b.id))
+        (b) => !isRanked(b) && !isWont(b, team) && used.some((m) => m.position.has(b.id))
       ).length;
       if (unordered > 0) {
         steps.push({
@@ -2779,7 +2807,10 @@ const RULES: Record<string, NextStepRule<object>> = {
       const steps: NextStep[] = [];
       // Decide order ranks a method from 2 scored items.
       const onBacklog = new Set(linked.map((b) => b.id)).size;
-      const unordered = new Set(linked.filter((b) => !isRanked(b)).map((b) => b.id)).size;
+      // A Won't has no place on purpose: Decide order leaves it out.
+      const unordered = new Set(
+        linked.filter((b) => !isRanked(b) && !isWont(b, team)).map((b) => b.id)
+      ).size;
       if (onBacklog >= 2 && unordered > 0) {
         steps.push({
           id: "wsjf-decide-order",
@@ -2804,12 +2835,12 @@ const RULES: Record<string, NextStepRule<object>> = {
     select: (ws) => ({ rows: ws.prioritizations, items: ws.backlogItems }),
     steps: ({ rows, items }) => {
       const { backlog, rows: team } = teamBacklog(items, rows);
-      // The Must budget as the page reads it: a linked item's job size, else the row's effort.
+      // The Must budget as the page reads it.
       const entries = rankMethodRows("moscow", team, backlog).map((r) => {
         const item = linkedItem(r.row, backlog);
         return {
           bucket: toChoice(MOSCOW_BUCKETS, r.result.bucket) ?? null,
-          effort: moscowEffort(readThrough(r.row, item), item),
+          ...moscowSizes(readThrough(r.row, item), item),
           linked: item !== undefined,
         };
       });
@@ -2825,10 +2856,12 @@ const RULES: Record<string, NextStepRule<object>> = {
           href: "/wsjf",
         });
       }
-      const unsized = entries.filter(
-        (e) => e.linked && e.bucket !== null && e.bucket !== "wont" && !isSized(e.effort)
-      ).length;
-      if (unsized > 0) {
+      // Where the plan counts in points, the page itself asks for an effort.
+      const missing = entries.filter(
+        (e) => e.bucket !== null && e.bucket !== "wont" && !isSized(e)
+      );
+      const unsized = missing.filter((e) => e.linked).length;
+      if (unsized > 0 && sizeOnBacklog(budget, missing)) {
         steps.push({
           id: "moscow-size",
           label: "Size the unsized backlog items",
@@ -2853,32 +2886,42 @@ const RULES: Record<string, NextStepRule<object>> = {
       const { backlog, rows: team } = teamBacklog(items, rows);
       const scored = rankMethodRows("cost-of-delay", team).filter((r) => r.result.score !== null);
       const steps: NextStep[] = [];
-      // The fixed-date item that has to start soonest (or should have started),
-      // until a story for it is planned into a sprint or done.
-      const [fixed] = scored
-        .flatMap((r) => {
-          const start = r.result.extra?.latestStart;
-          const due = r.values.fixedDate;
-          return r.result.bucket === "fixed_date" &&
-            typeof start === "string" &&
-            typeof due === "string" &&
-            start <= soon &&
-            !plannedStory(r.row, linkedItem(r.row, backlog), stories, sprints)
-            ? [{ r, start, due }]
-            : [];
-        })
-        .sort((a, b) => a.start.localeCompare(b.start));
+      // The fixed-date item the page puts first of those that have to start
+      // soon (or should have started), until a story for it is planned into a
+      // sprint or done. One whose date has passed goes by its CD3 on the page,
+      // with the rest.
+      const dates = scored.filter(
+        (r) => r.result.bucket === "fixed_date" && r.result.extra?.missed !== true
+      );
+      const [fixed] = dates.flatMap((r) => {
+        // The day that leaves time for the dates after it too, as on the page.
+        const start = r.result.extra?.startBy ?? r.result.extra?.latestStart;
+        const due = r.values.fixedDate;
+        return typeof start === "string" &&
+          typeof due === "string" &&
+          start <= soon &&
+          !plannedStory(r.row, linkedItem(r.row, backlog), stories, sprints)
+          ? [{ r, start, due }]
+          : [];
+      });
       if (fixed) {
         const what = quote(fixed.r.row.title, "A fixed-date item");
         const next = nextPlannedSprint(sprints);
         const into = next?.name ?? "the next sprint";
+        // Earlier than its own weeks ask for: the date after it needs them.
+        const own = fixed.r.result.extra?.latestStart;
+        const after =
+          typeof own === "string" && fixed.start < own
+            ? dates.slice(dates.indexOf(fixed.r) + 1).find((r) => r.result.extra?.late !== true)
+            : undefined;
+        const leave = after ? ` and leave time for ${quote(after.row.title, "the next one")}` : "";
         steps.push({
           id: "cod-fixed-date",
           label: "Plan the fixed-date work now",
           detail:
             fixed.start < today
               ? `${what} should have started by ${dayLabel(fixed.start)} to land by ${dayLabel(fixed.due)}: it's already late. Pull it into ${into}, or agree a new date.`
-              : `${what} must start by ${dayLabel(fixed.start)} to land by ${dayLabel(fixed.due)}. Pull it into ${into}.`,
+              : `${what} must start by ${dayLabel(fixed.start)} to land by ${dayLabel(fixed.due)}${leave}. Pull it into ${into}.`,
           href: sprintHref("/sprint-planning", next?.id),
         });
       }
@@ -2914,7 +2957,9 @@ const RULES: Record<string, NextStepRule<object>> = {
           return item ? [[item.id, item] as const] : [];
         })
       );
-      const toPlan = notPulled(Array.from(onBacklog.values()), stories).length;
+      // Not the Won'ts: Sprint Planning's import leaves them out.
+      const wanted = Array.from(onBacklog.values()).filter((b) => isRanked(b) || !isWont(b, team));
+      const toPlan = notPulled(wanted, stories).length;
       if (toPlan > 0) {
         const next = nextPlannedSprint(sprints);
         steps.push({
@@ -2995,8 +3040,12 @@ const RULES: Record<string, NextStepRule<object>> = {
       // Categories from answers: a legacy one picked by hand says nothing about customers.
       const answered = features.filter((r) => r.result.extra?.source !== "picked");
       const steps: NextStep[] = [];
+      // As firmly as the page says it: from enough answers, with a real lead.
       const mustBe = answered.filter(
-        (r) => r.result.bucket === "must-be" && !linkedItem(r.row, backlog)
+        (r) =>
+          r.result.bucket === "must-be" &&
+          r.result.extra?.standing === "clear" &&
+          !linkedItem(r.row, backlog)
       );
       if (mustBe.length > 0) {
         const n = mustBe.length;
@@ -3262,26 +3311,35 @@ const RULES: Record<string, NextStepRule<object>> = {
       const where = name
         ? `the ${name} check`
         : `the check of ${dayLabel(latest.date) || "an unknown day"}`;
-      const reds = redDimensions(latest, doc).map((d) => ({
-        name: d.name,
+      const talk = talkDimensions(latest, doc).map((d) => ({
+        ...d,
         at: retroTopicAt(scoreOf(latest, d.key)?.sentTo, boards),
       }));
-      const unsent = reds.filter((r) => r.at === null);
-      const onBoard = reds.filter((r) => r.at === "current");
+      const unsent = talk.filter((r) => r.at === null);
+      const onBoard = talk.filter((r) => r.at === "current");
+      // "red dimensions", or "dimensions" once one is there for its votes.
+      const counted = (list: typeof talk) =>
+        plural(list.length, list.some((d) => d.hidden) ? "dimension" : "red dimension");
       if (unsent.length > 0) {
-        // The check's own button: "Send N more" once some of its reds are topics.
-        const button =
-          unsent.length === reds.length ? "Send reds to retro" : `Send ${unsent.length} more`;
+        const red = unsent.filter((d) => !d.hidden);
+        const votes = unsent.flatMap((d) => (d.hidden ? [{ name: d.name, hidden: d.hidden }] : []));
+        const found = [
+          ...(red.length > 0
+            ? [`${listNames(red.map((r) => r.name))} ${red.length === 1 ? "was" : "were"} red`]
+            : []),
+          ...(votes.length > 0 ? [hiddenRedText(votes)] : []),
+        ].join(", and ");
+        // The check's own button: "Send N more" once some of them are topics.
         steps.push({
           id: "health-check-send-reds",
-          label: `Send the ${plural(unsent.length, "red dimension")} to the retro`,
-          detail: `${listNames(unsent.map((r) => r.name))} ${unsent.length === 1 ? "was" : "were"} red in ${where}. “${button}” under Saved checks makes ${unsent.length === 1 ? "it" : "each one"} a topic.`,
+          label: `Send the ${counted(unsent)} to the retro`,
+          detail: `${found} in ${where}. “${sendTalkLabel(talk, unsent.length)}” under Saved checks makes ${unsent.length === 1 ? "it" : "each one"} a topic.`,
           href: "/health-check",
         });
       } else if (onBoard.length > 0) {
         steps.push({
           id: "health-check-discuss-reds",
-          label: `Discuss the ${plural(onBoard.length, "red dimension")} at the retro`,
+          label: `Discuss the ${counted(onBoard)} at the retro`,
           detail: `${listNames(onBoard.map((r) => r.name))} from ${where} ${be(onBoard.length)} on the current retro board as ${onBoard.length === 1 ? "a topic" : "topics"}.`,
           href: "/retro",
         });
@@ -3982,8 +4040,9 @@ const RULES: Record<string, NextStepRule<object>> = {
       canvases: ws.riskiestAssumptions,
       metrics: ws.productMetrics,
       okrs: ws.okrs,
+      tests: ws.abTests,
     }),
-    steps: ({ trackers, canvases, metrics, okrs }) => {
+    steps: ({ trackers, canvases, metrics, okrs, tests }) => {
       const hypotheses = hypothesesOf(trackers);
       if (hypotheses.length === 0) return [];
       const steps: NextStep[] = [];
@@ -4015,12 +4074,14 @@ const RULES: Record<string, NextStepRule<object>> = {
         });
       }
       // Running with a number to hit and nothing measured yet, the oldest
-      // first. A value check gets its own step (valueCheckSteps, below).
+      // first. A value check gets its own step (valueCheckSteps, below), and
+      // an A/B test with its counts in answers a "%" target on the card.
       const waiting = hypotheses
         .filter(
           (h) =>
             h.status === "running" &&
             !isValueCheck(h) &&
+            !answeredByTest(h, tests) &&
             typeof h.target?.value === "number" &&
             Number.isFinite(h.target.value) &&
             suggestVerdict(h) === null
@@ -4051,7 +4112,10 @@ const RULES: Record<string, NextStepRule<object>> = {
       const assumptions = assumptionsOf(canvases);
       if (assumptions.length === 0) return [];
       const hypotheses = hypothesesOf(trackers);
-      const { ranked, unrated } = rankAssumptions(assumptions, hypotheses);
+      const all = rankAssumptions(assumptions, hypotheses);
+      const { unrated } = all;
+      // Only the ones the matrix puts in Test first are waiting for a test.
+      const ranked = all.ranked.filter((r) => quadrantOf(r.assumption) === "test-first");
       const steps: NextStep[] = [];
       // The riskiest one with no test running (a riskier one may be under
       // test): no hypothesis on it, or one only drafted, as the page counts it.
@@ -4071,9 +4135,7 @@ const RULES: Record<string, NextStepRule<object>> = {
           id: "riskiest-assumption-plan",
           label: `Plan the test of ${quote(clip(a.statement), "the untitled assumption")}`,
           detail: `It scores ${next.score} (risk ${ratingOf(a.riskLevel)}, evidence ${ratingOf(a.evidenceLevel)}), ${
-            next.rank === 1
-              ? "the riskiest on the canvas"
-              : "the riskiest whose test hasn't started"
+            next.rank === 1 ? "the riskiest left to test" : "the riskiest whose test hasn't started"
           }, and its hypothesis is only drafted: ${
             missing.length > 0
               ? `give it ${missingText(missing)}, then set it running`
@@ -4088,7 +4150,7 @@ const RULES: Record<string, NextStepRule<object>> = {
           label: `Test ${quote(clip(a.statement), "the untitled assumption")} ${next.rank === 1 ? "first" : "next"}`,
           detail: `It scores ${next.score} (risk ${ratingOf(a.riskLevel)}, evidence ${ratingOf(a.evidenceLevel)}), ${
             next.rank === 1
-              ? "the riskiest on the canvas"
+              ? "the riskiest left to test"
               : "the riskiest with no hypothesis on it yet"
           }. “Test” on its card makes one in the Hypothesis Tracker.`,
           href: "/riskiest-assumption",
@@ -4363,7 +4425,7 @@ const RULES: Record<string, NextStepRule<object>> = {
         steps.push({
           id: "tech-debt-backlog",
           label: "Put the top debt item on the backlog",
-          detail: `${titled ? quote(top.item.title, "") : "The untitled item"} scores ${fmt(top.score.total)}${top.score.capped ? " (interest capped)" : ""}${age}: the highest of the open items. ${
+          detail: `${titled ? quote(top.item.title, "") : "The untitled item"} scores ${fmt(top.score.total)} (${scoreParts(top.score)})${age}: the highest of the open items. ${
             titled
               ? "“Add to backlog” on its row makes a story to pay it down."
               : "Give it a title on its row, then “Add to backlog” makes a story to pay it down."
@@ -4489,13 +4551,22 @@ const RULES: Record<string, NextStepRule<object>> = {
       const summary = reviewSummary(samples, calendar, win);
       const steps: NextStep[] = [];
       // Over a working day to a first review: the window's hours, or 24 when whole days count.
-      const wait = summary.headline.medianFirstReviewWorkingH;
+      // The same when fewer than half have had one and the others have waited that long.
+      const { medianWorkingH: wait, notHalf, longestWaitingWorkingH } = summary.toFirstReview;
       const day = win ? (win.endMinute - win.startMinute) / 60 : 24;
-      if (wait !== null && wait > day) {
+      const slow =
+        wait !== null
+          ? wait > day
+            ? `Half of pull requests wait ${formatReviewHours(wait)} working hours or more for a first review (${workingBasisLabel(calendar, log?.workingWindow)}), over a working day`
+            : null
+          : notHalf && (longestWaitingWorkingH ?? 0) > day
+            ? `${notHalfText(summary.toFirstReview, "review")} (${workingBasisLabel(calendar, log?.workingWindow)}), over a working day`
+            : null;
+      if (slow) {
         steps.push({
           id: "code-review-turnaround",
           label: "Agree a review turnaround",
-          detail: `Half of pull requests wait ${formatReviewHours(wait)} working hours or more for a first review (${workingBasisLabel(calendar, log?.workingWindow)}), over a working day. Agree in the working agreement how soon a review starts.`,
+          detail: `${slow}. Agree in the working agreement how soon a review starts.`,
           href: "/working-agreement",
         });
       }

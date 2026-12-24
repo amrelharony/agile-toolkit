@@ -18,9 +18,49 @@ export const LAST_BACKUP_KEY = "agile-toolkit:backup:last";
  */
 export const LAST_RESTORE_KEY = "agile-toolkit:backup:restored";
 
+/**
+ * How much work was here (workSize, lib/data/backup.ts) when a whole file was
+ * last downloaded or restored. What has been added since is in no file,
+ * whatever the dates say: a retro held an hour after a restore is lost with
+ * the next clean-up although the backup is from today.
+ */
+export const WORK_AT_BACKUP_KEY = "agile-toolkit:backup:work";
+
+/**
+ * What a full store wouldn't take of these notes, kept for this visit: the
+ * backup just downloaded still counts, and the reminder that has spoken
+ * doesn't speak again a minute later. `over` is what was stored then. Once
+ * that has changed (another tab's backup), the store knows better.
+ */
+const unsaved = new Map<string, { value: string; over: string | null }>();
+
+/** One of the backup's own notes, `agile-toolkit:backup:…`. Throws when storage is blocked. */
+export function readBackupNote(key: string, storage: Storage = window.localStorage): string | null {
+  const stored = storage.getItem(key);
+  const kept = unsaved.get(key);
+  return kept && kept.over === stored ? kept.value : stored;
+}
+
+/** Save one of them; null removes it. */
+export function saveBackupNote(
+  key: string,
+  value: string | null,
+  storage: Storage = window.localStorage
+): void {
+  let over: string | null = null;
+  unsaved.delete(key);
+  try {
+    over = storage.getItem(key);
+    if (value === null) storage.removeItem(key);
+    else storage.setItem(key, value);
+  } catch {
+    if (value !== null) unsaved.set(key, { value, over });
+  }
+}
+
 export function readLastBackupAt(): string | null {
   try {
-    return window.localStorage.getItem(LAST_BACKUP_KEY);
+    return readBackupNote(LAST_BACKUP_KEY);
   } catch {
     return null;
   }
@@ -29,10 +69,11 @@ export function readLastBackupAt(): string | null {
 /** Fired on this window when a backup is recorded: a storage event only reaches other tabs. */
 const BACKUP_RECORDED_EVENT = "agile-toolkit:backup-recorded";
 
-/** Remember a backup download (every download path calls this). */
-export function recordBackup(now = new Date()): void {
+/** Remember a backup download (every download path calls this), and how much `work` the file holds. */
+export function recordBackup(now = new Date(), work?: number): void {
   try {
-    window.localStorage.setItem(LAST_BACKUP_KEY, now.toISOString());
+    saveBackupNote(LAST_BACKUP_KEY, now.toISOString());
+    saveBackupNote(WORK_AT_BACKUP_KEY, work === undefined ? null : String(work));
   } catch {
     /* storage blocked — nothing to remember */
   }

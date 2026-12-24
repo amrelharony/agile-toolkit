@@ -32,6 +32,7 @@ vi.mock("@/lib/history/use-history-logger", () => ({
 
 import { KanoModelClient } from "@/app/(tools)/kano-model/kano-model-client";
 import { kanoVerdict } from "@/app/(tools)/kano-model/verdict";
+import { kanoLead } from "@/lib/prioritization/methods/kano";
 import { featureView, kanoRows, shownCoefficients } from "@/app/(tools)/kano-model/model";
 import { applyKanoRound, kanoSurvey } from "@/app/(tools)/kano-model/survey";
 import "@/lib/actions/tools/kano-model";
@@ -295,6 +296,124 @@ describe("Kano fixes: Better and Worse count only what says something", () => {
   });
 });
 
+describe("Kano: the sentence is as firm as the answers", () => {
+  /** Counts as A, O, M, I. */
+  const says = (...features: [string, number, number, number, number][]) =>
+    kanoVerdict(
+      kanoRows(
+        features.map(([t, a, o, m, i]) => feature(t.toLowerCase(), t, counts(a, o, m, i, 0, 0)))
+      )
+    );
+  const FEW =
+    "1 category comes from under 15 answers: ask at least 15 customers before relying on it.";
+
+  it("says what to do first only with enough answers and a clear lead", () => {
+    // All four read "Cover “Cards” first (Must-be)."
+    expect(says(["Cards", 0, 1, 2, 0])).toBe(`“Cards” looks like Must-be so far; ${FEW}`);
+    expect(says(["Cards", 1, 1, 1, 0])).toBe(`“Cards” looks like Must-be so far; ${FEW}`);
+    expect(says(["Cards", 5, 6, 7, 2])).toBe(
+      "“Cards” is only just Must-be (7 of 20 answers; Performance has 6)."
+    );
+    expect(says(["Cards", 4, 6, 28, 2])).toBe("Cover “Cards” first (Must-be).");
+  });
+
+  it("calls a wide lead that few answers can't settle probable, not “only just”", () => {
+    // 10 against 4 read “only just”, as if one more answer could turn it.
+    expect(says(["Cards", 1, 4, 10, 0])).toBe(
+      "“Cards” is probably Must-be (10 of 15 answers; Performance has 4): ask more customers to be sure."
+    );
+    expect(says(["Cards", 1, 6, 9, 0])).toMatch(/^“Cards” is probably Must-be \(9 of 16/);
+    expect(says(["Cards", 1, 7, 9, 0])).toMatch(/^“Cards” is only just Must-be \(9 of 17/);
+  });
+
+  it("puts what is clear before what isn't", () => {
+    expect(says(["A", 1, 3, 20, 1], ["B", 4, 6, 7, 3], ["C", 3, 5, 6, 4], ["D", 0, 1, 3, 0])).toBe(
+      `Cover “A” first (Must-be); “B” is only just Must-be (7 of 20 answers; Performance has 6); 1 more isn't clear yet; “D” looks like Must-be so far; ${FEW}`
+    );
+  });
+
+  it("names a clear Performance feature before a Must-be nobody is sure of", () => {
+    // One answer in five put "Login" first, over forty that agree on "Speed".
+    expect(says(["Login", 0, 1, 2, 0], ["Speed", 4, 30, 4, 2])).toBe(
+      `Invest in “Speed” (Performance); “Login” looks like Must-be so far; ${FEW}`
+    );
+    // A Must-be that is sure leaves it out, as before.
+    expect(says(["Login", 2, 4, 30, 4], ["Speed", 4, 30, 4, 2])).toBe(
+      "Cover “Login” first (Must-be)."
+    );
+    expect(says(["Login", 0, 1, 2, 0], ["Speed", 0, 3, 1, 0])).toMatch(
+      /^“Login” looks like Must-be so far; 2 categories come from under 15 answers/
+    );
+  });
+
+  it("holds Indifferent to the same", () => {
+    expect(says(["Badges", 1, 1, 1, 22])).toBe("Customers don't mind “Badges” either way.");
+    expect(says(["Badges", 0, 1, 0, 2])).toBe(`“Badges” looks like Indifferent so far; ${FEW}`);
+  });
+
+  it("holds Performance and Attractive to the same", () => {
+    expect(says(["Fast", 2, 20, 2, 1])).toBe("Invest in “Fast” (Performance).");
+    expect(says(["Fast", 1, 3, 0, 0])).toBe(`“Fast” looks like Performance so far; ${FEW}`);
+    expect(says(["Dark", 20, 2, 0, 3])).toBe("“Dark” delights (Better 0.88).");
+    expect(says(["Dark", 3, 0, 0, 1])).toBe(`“Dark” may delight (Better 0.75); ${FEW}`);
+    // The one that surely delights, not the one with the best score from four answers.
+    expect(says(["New", 4, 0, 0, 0], ["Dark", 20, 2, 0, 3])).toBe(
+      `“Dark” delights (Better 0.88); ${FEW}`
+    );
+  });
+
+  it("asks for a better question, not more answers, when they contradict", () => {
+    const rows = kanoRows([feature("s", "Sounds", counts(1, 0, 0, 2, 0, 5))]);
+    expect(kanoVerdict(rows)).toBe("“Sounds” got contradictory answers: check the question.");
+  });
+
+  it("tells an agent the same", async () => {
+    const standing = async (c: Partial<Record<"A" | "O" | "M" | "I" | "R" | "Q", number>>) =>
+      (
+        (await registry
+          .get("tool.kano_model.classify")!
+          .handler({ counts: { A: 0, O: 0, M: 0, I: 0, R: 0, Q: 0, ...c } } as never, agent())) as {
+          standing: string | null;
+        }
+      ).standing;
+    expect(await standing({ O: 1, M: 2 })).toBe("early");
+    expect(await standing({ A: 5, O: 6, M: 7, I: 2 })).toBe("close");
+    expect(await standing({ A: 4, O: 6, M: 28, I: 2 })).toBe("clear");
+    expect(await standing({ M: 2 })).toBeNull();
+    useWorkspaceStore.setState({
+      prioritizations: [
+        feature("a", "Cards", counts(4, 6, 28, 2, 0, 0)),
+        feature("b", "Export", { functional: "must", dysfunctional: "dislike" }),
+        feature("c", "Old pick", { category: "must-be" }),
+      ],
+    });
+    const listed = (await registry
+      .get("tool.kano_model.list_items")!
+      .handler({} as never, agent())) as Record<
+      string,
+      { id: string; extra?: { standing?: string } }[]
+    >;
+    expect(
+      Object.fromEntries(listed["must-be"].map((r) => [r.id, r.extra?.standing ?? null]))
+    ).toEqual({ a: "clear", b: "early", c: null });
+  });
+
+  it("measures the lead against the next class, among the answers in either", () => {
+    const lead = (a: number, o: number, m: number, i: number) =>
+      kanoLead({ A: a, O: o, M: m, I: i, R: 0, Q: 0 });
+    expect(lead(0, 3, 9, 3)).toMatchObject({ count: 9, n: 15, clear: true });
+    expect(lead(0, 4, 8, 3)).toMatchObject({
+      count: 8,
+      next: { category: "performance", count: 4 },
+      clear: false,
+    });
+    expect(lead(0, 0, 3, 0)).toMatchObject({ next: null, clear: true });
+    // A tie goes M, O, A, I, as the category does.
+    expect(lead(5, 5, 5, 5)?.next).toEqual({ category: "performance", count: 5 });
+    expect(lead(0, 0, 0, 0)).toBeNull();
+  });
+});
+
 describe("Kano fixes: one person's answers say so", () => {
   it("marks a category from a single pair in the row and the verdict", () => {
     const rows = kanoRows([
@@ -304,7 +423,7 @@ describe("Kano fixes: one person's answers say so", () => {
     expect(featureView(rows.find((r) => r.row.id === "csv")!).fromPair).toBe(true);
     expect(featureView(rows.find((r) => r.row.id === "sso")!).fromPair).toBe(false);
     expect(kanoVerdict(rows)).toBe(
-      "Cover “SSO” and “Export” first (Must-be); 1 category comes from one person's answers: survey customers to confirm it."
+      "“SSO” and “Export” look like Must-be so far; 1 category comes from one person's answers: survey customers to confirm it; 1 category comes from under 15 answers: ask at least 15 customers before relying on it."
     );
     useWorkspaceStore.setState({ prioritizations: rows.map((r) => r.row) });
     renderPage();

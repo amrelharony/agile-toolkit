@@ -346,9 +346,8 @@ describe("the working-day ideal line and the numbers", () => {
     expect(status.scopeVerdict).toMatch(
       /^Day 7 of 14: 13 of 40 points done \(33%\); the scope grew by 7 and lost 5 points since day 0; at this pace the work meets the scope /
     );
-    expect(trendPoints(burn, SPRINT, "remaining").map((p) => p.x)).toEqual([
-      0, 1, 2, 3, 4, 5, 5, 5,
-    ]);
+    // One reading a working day (the weekend's are Friday's), from the plan.
+    expect(trendPoints(burn, SPRINT, "remaining").map((p) => p.x)).toEqual([0, 1, 2, 3, 4, 5]);
   });
 
   it("starts the ideal from the starting scope without a commitment", () => {

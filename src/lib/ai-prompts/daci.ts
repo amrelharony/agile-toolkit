@@ -12,6 +12,7 @@ import {
   partLine,
   statusText,
   waitingText,
+  wholeLog,
   type DecisionRecordsData,
 } from "./decision-log";
 
@@ -59,7 +60,7 @@ export function generateDaciPrompts(
   );
   // Titles and names are user-typed, and the verdict counts them.
   const body = wrapUserContent(
-    `${logSummary(data, today)}\n\n${partLine(data, "daci")}${table}${note}${needsSection(shown, today)}`
+    `${logSummary(data, today)}\n\n${partLine(data, "daci")}${table}${note}${needsSection(shown, today, wholeLog(data))}`
   );
   return [
     {
@@ -69,7 +70,7 @@ export function generateDaciPrompts(
       prompt:
         buildPreamble(
           "DACI Decision Doc",
-          "Each record names a Driver (runs the process), an Approver (the one person who makes the call), Contributors (consulted, no vote) and Informed (told once it's decided). Records share the Decision Log's numbering and its lifecycle: proposed → accepted → deprecated or superseded."
+          "Each record names a Driver (runs the process), an Approver (the one person who makes the call), Contributors (consulted, no vote) and Informed (told once it's decided). Records share the Decision Log's numbering and its lifecycle: proposed → accepted, or rejected with the reason; an accepted one can be deprecated or superseded later."
         ) +
         `${body}\n` +
         context +

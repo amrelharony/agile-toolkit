@@ -601,8 +601,9 @@ describe("deriving a sample", () => {
       incidents: { id: "incidentCommander:current", incidents },
       today: TODAY,
     })!;
+    // Halfway between 2 h and 4 h, the longest kept beside it.
     expect(d.mttrHours).toBe(3);
-    expect(d.derivedFrom.incidents).toBe(2);
+    expect(d.derivedFrom).toMatchObject({ incidents: 2, longestRestoreHours: 4 });
     // Only the sources that gave a number are named.
     expect(provenanceText(d.derivedFrom)).toBe("From 2 incidents.");
   });
@@ -714,7 +715,7 @@ describe("verdict and export", () => {
     expect(six.control).toBeNull();
     const eight = analyseDora(rows(8));
     expect(eight.control).toMatch(/^Deploy frequency's control limits run from/);
-    expect(eight.shifts).toMatch(/CUSUM/);
+    expect(eight.shifts).toMatch(/\(change-point test\)\.$/);
     const ten = analyseDora(rows(10));
     expect(ten.trends?.[0].text).toMatch(/^Deploy frequency: rising .*the better direction\.$/);
     expect(ten.trends?.[1].text).toMatch(/^Lead time: falling .*the better direction\.$/);
@@ -908,6 +909,38 @@ describe("the page", () => {
     ).toEqual(["a", "b"]);
   });
 
+  it("says which incidents a filled time to restore leaves out", () => {
+    const bounds = quarterBounds(LAST_Q)!;
+    const row = (id: string, severity: "sev1" | "sev3", resolvedAt: string) => ({
+      id,
+      title: id,
+      severity,
+      status: "resolved" as const,
+      openedAt: `${bounds.start}T10:00:00`,
+      resolvedAt,
+      timeline: [],
+    });
+    useWorkspaceStore.setState({
+      incidentCommanders: [
+        {
+          id: "incidentCommander:current",
+          incidents: [
+            row("i1", "sev1", `${bounds.start}T12:00:00`),
+            row("i2", "sev3", `${bounds.end}T10:00:00`),
+          ],
+        },
+      ],
+    });
+    renderPage();
+    const form = logForm();
+    fireEvent.change(within(form).getByLabelText(/^Quarter/), { target: { value: LAST_Q } });
+    fireEvent.click(within(form).getByRole("button", { name: /Fill from your data/ }));
+    expect(within(form).getByLabelText(/^Time to restore/)).toHaveValue("2");
+    expect(within(form).getByRole("status")).toHaveTextContent(
+      "Time to restore counts SEV-1 and SEV-2 only: 1 incident at SEV-3 or SEV-4 is left out, as those can wait."
+    );
+  });
+
   it("fills a quarter from the data, saving it as derived with what it came from", () => {
     const q = quarterBounds(LAST_Q)!;
     const mid = (n: number) => {
@@ -946,6 +979,22 @@ describe("the page", () => {
         startedAt: `${mid(i)}T10:00:00`,
         doneAt: `${mid(i + 5)}T10:00:00`,
       })),
+      incidentCommanders: [
+        {
+          id: "incidentCommander:current",
+          incidents: [
+            {
+              id: "i1",
+              title: "A typo in the footer",
+              severity: "sev4",
+              status: "resolved",
+              openedAt: `${mid(10)}T10:00:00`,
+              resolvedAt: `${mid(21)}T10:00:00`,
+              timeline: [],
+            },
+          ],
+        },
+      ],
     });
     renderPage();
     const form = logForm();
@@ -955,7 +1004,16 @@ describe("the page", () => {
       within(form).getByText("From 2 releases (1 rolled back) and 3 finished items.")
     ).toBeInTheDocument();
     expect(within(form).getByLabelText(/^Change failure rate/)).toHaveValue("50");
-    expect(within(form).getByText(`No incident recovered in ${LAST_Q}.`)).toBeInTheDocument();
+    // Said until a hotfix is marked: a team that fixes forward would read 0%.
+    expect(within(form).getByRole("status")).toHaveTextContent(
+      "Only rollbacks count as failures so far: no release is marked as an unplanned fix for an earlier one. Mark one when you ship it, or with its pencil, in Release Readiness."
+    );
+    // It filled in 264 h, from the typo.
+    expect(
+      within(form).getByText(
+        `No SEV-1 or SEV-2 incident recovered in ${LAST_Q} (1 at SEV-3 or SEV-4 not counted).`
+      )
+    ).toBeInTheDocument();
     expect(within(form).getByLabelText(/^Time to restore/)).toHaveValue("");
     fill(form, /^Time to restore/, "1");
     fireEvent.submit(form);
@@ -1330,6 +1388,133 @@ describe("the page, as reviewed", () => {
     });
     // Saved after the quarter ended: no longer partial.
     expect(screen.getByRole("listitem", { name: LAST_Q })).not.toHaveTextContent("Partial quarter");
+  });
+
+  /** One release on the quarter's 30th day, and what the incidents say. */
+  const withRelease = (quarter: string, incidents: Incident[] = []) => {
+    const day = addDays(quarterBounds(quarter)!.start, 30) as string;
+    useWorkspaceStore.setState({
+      releaseReadinesses: [
+        {
+          id: "releaseReadiness:current",
+          releases: [
+            {
+              id: "r1",
+              name: "1",
+              plannedDate: day,
+              status: "shipped",
+              shippedDate: day,
+              gates: {},
+            },
+          ],
+        },
+      ],
+      incidentCommanders: [{ id: "incidentCommander:current", incidents }],
+    });
+  };
+
+  it("clears a number the data no longer gives, and asks for it", () => {
+    const start = quarterBounds(LAST_Q)!.start;
+    withRelease(LAST_Q, [
+      {
+        id: "i1",
+        title: "A typo in the footer",
+        severity: "sev4",
+        status: "resolved",
+        openedAt: `${addDays(start, 10)}T10:00:00`,
+        resolvedAt: `${addDays(start, 21)}T10:00:00`,
+        timeline: [],
+      },
+    ]);
+    // 264 h came from the typo; the 48 h were typed.
+    seed(
+      s("a", LAST_Q, {
+        mttrHours: 264,
+        source: "derived",
+        derivedFrom: { releases: 1, rolledBack: 0, items: 0, incidents: 1 },
+      })
+    );
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: `Edit ${LAST_Q}` }));
+    const row = () => screen.getByRole("listitem", { name: LAST_Q });
+    const editor = row().querySelector("form")!;
+    const restore = () => within(editor).getByLabelText(/^Time to restore/);
+    expect(restore()).toHaveValue("264");
+    fireEvent.click(within(editor).getByRole("button", { name: /Refill from your data/ }));
+    expect(restore()).toHaveValue("");
+    expect(within(editor).getByLabelText(/^Lead time/)).toHaveValue("48");
+    expect(
+      within(editor).getByText(
+        `No SEV-1 or SEV-2 incident recovered in ${LAST_Q} (1 at SEV-3 or SEV-4 not counted).`
+      )
+    ).toBeInTheDocument();
+    fireEvent.submit(editor);
+    expect(
+      within(editor).getByText(
+        "Enter the time to restore in hours (0 or more), or tick Not measured."
+      )
+    ).toBeInTheDocument();
+    expect(stored()[0].mttrHours).toBe(264);
+    // A number typed now stays through another refill.
+    fill(editor, /^Time to restore/, "6");
+    fireEvent.click(within(editor).getByRole("button", { name: /Refill from your data/ }));
+    expect(restore()).toHaveValue("6");
+    fireEvent.submit(editor);
+    // It was saved as 264 h, "Lead time and time to restore typed".
+    expect(stored()[0]).toMatchObject({
+      leadTimeHours: 48,
+      mttrHours: 6,
+      derivedFrom: { releases: 1, incidents: 0 },
+    });
+    expect(row()).toHaveTextContent("From 1 release. Lead time and time to restore typed.");
+  });
+
+  it("doesn't take one quarter's filled numbers along to the next refill of a row", () => {
+    const before = dashQuarter(currentQuarterIndex(NOW) - 2);
+    withRelease(before);
+    seed(s("a", LAST_Q));
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: `Edit ${LAST_Q}` }));
+    const editor = screen.getByRole("listitem", { name: LAST_Q }).querySelector("form")!;
+    const refill = (quarter: string) => {
+      fireEvent.change(quarterOf(editor), { target: { value: quarter } });
+      fireEvent.click(within(editor).getByRole("button", { name: /Refill from your data/ }));
+      return within(editor).getByLabelText<HTMLInputElement>(/^Change failure rate/).value;
+    };
+    // The stored 8% was typed. The 0% is the other quarter's.
+    expect([refill(LAST_Q), refill(before), refill(LAST_Q)]).toEqual(["8", "0", ""]);
+    expect(within(editor).getByLabelText(/^Time to restore/)).toHaveValue("3");
+  });
+
+  it("doesn't take one quarter's filled numbers along to the next fill", () => {
+    const [first, second] = [2, 3].map((n) => dashQuarter(currentQuarterIndex(NOW) - n));
+    withRelease(first);
+    seed(s("a", LAST_Q));
+    renderPage();
+    const form = logForm();
+    const fillFrom = (quarter: string) => {
+      fireEvent.change(quarterOf(form), { target: { value: quarter } });
+      fireEvent.click(within(form).getByRole("button", { name: /Fill from your data/ }));
+    };
+    const rate = () => within(form).getByLabelText(/^Change failure rate/);
+    fillFrom(first);
+    expect(rate()).toHaveValue("0");
+    fill(form, /^Lead time/, "30");
+    fillFrom(second);
+    // Its 0% was kept, to be saved as typed for a quarter with no release.
+    expect(rate()).toHaveValue("");
+    expect(within(form).getByLabelText(/^Lead time/)).toHaveValue("30");
+
+    // Once the form starts afresh, a 0 is the person's own.
+    fillFrom(first);
+    fireEvent.change(quarterOf(form), { target: { value: LAST_Q } });
+    fireEvent.click(
+      within(form).getByRole("button", { name: `Edit ${LAST_Q} with these numbers` })
+    );
+    expect(rate()).toHaveValue("");
+    fill(form, /^Change failure rate/, "0");
+    fillFrom(second);
+    expect(rate()).toHaveValue("0");
   });
 });
 

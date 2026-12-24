@@ -44,6 +44,7 @@ import {
   useExampleReview,
   useLiveReview,
 } from "./use-sprint-review-store";
+import { useMissingDod } from "./use-missing-dod";
 import { reviewVerdict } from "./verdict";
 import { DemoScriptTab } from "./components/demo-script-tab";
 import { FeedbackTab } from "./components/feedback-tab";
@@ -281,7 +282,15 @@ function ReviewScreen({
   );
   const verdict = reviewVerdict({ doc, sprint, facts, numbers });
   const storyTitle = (id: string) => source.stories.find((s) => s.id === id)?.title;
-  const markdown = toMarkdown(doc, { sprint, facts, numbers, backlog, storyTitle });
+  const missingDod = useMissingDod(source).map((m) => m.story.title);
+  const markdown = toMarkdown(doc, {
+    sprint,
+    facts,
+    numbers,
+    backlog,
+    storyTitle,
+    missingDod,
+  });
   const name = sprint?.name ?? doc.sprintName.trim();
 
   // Nothing to show yet: no demo items, feedback or checklist, and no sprint

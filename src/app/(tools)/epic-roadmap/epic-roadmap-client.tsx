@@ -63,12 +63,16 @@ import {
   requestedSpan,
 } from "@/lib/roadmap/quarters";
 import { SCHEDULE_LABEL, rollupLabel, type EpicSchedule } from "@/lib/roadmap/rollup";
+import { quarterOutlook } from "@/lib/roadmap/outlook";
+import { cadenceCalendar } from "@/lib/sprints/cadence";
+import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { RoadmapTimeline } from "./timeline";
 import { HorizonsBoard } from "./horizons-board";
 import { readRoadmapView, useRoadmapView, type RoadmapView } from "./view-store";
 import { useFocusAfter } from "./use-focus-after";
 import {
   byStart,
+  endingStories,
   epicName,
   epicViews,
   fitRange,
@@ -415,7 +419,13 @@ export function EpicRoadmapClient() {
   const viewEnd = columns[columns.length - 1] ?? to;
   const { outside, unplaced: unscheduled } = placementCounts(views, from, viewEnd);
 
-  const verdict = roadmapVerdict(views);
+  // What this quarter's epics still need, and the day the team's pace gets there.
+  const [cadence] = useCeremonyCadence();
+  const outlook = useMemo(
+    () => quarterOutlook(endingStories(views), stories, now, cadenceCalendar(cadence)),
+    [views, stories, now, cadence]
+  );
+  const verdict = roadmapVerdict(views, outlook);
 
   const promptConfig = useMemo(
     () => ({
@@ -503,7 +513,7 @@ export function EpicRoadmapClient() {
                     filename="epic-roadmap"
                     csvData={csvData}
                     jsonData={epics}
-                    markdown={toMarkdown(views, now)}
+                    markdown={toMarkdown(views, now, outlook)}
                     targetRef={exportRef}
                   />
                 </>

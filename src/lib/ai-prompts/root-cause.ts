@@ -6,7 +6,13 @@ import {
   wrapUserContent,
 } from "./prompt-utils";
 import type { RootCauseAnalysis } from "../stores/workspace-types";
-import { ROOT_CAUSE_METHOD_LABEL, paretoRows, whyLines } from "../root-cause/model";
+import {
+  PARETO_MIN_CAUSES,
+  ROOT_CAUSE_METHOD_LABEL,
+  paretoRows,
+  paretoSummary,
+  whyLines,
+} from "../root-cause/model";
 import { describeLoop, findLoops } from "../root-cause/loops";
 
 /** Causes listed in the prompt at most. */
@@ -23,7 +29,8 @@ const MAX_CAUSES = 30;
 export function generateRootCausePrompts(a: RootCauseAnalysis | null): PromptDefinition[] {
   if (!a) return [];
   const whys = whyLines(a.whys);
-  const pareto = paretoRows(a.causes).slice(0, MAX_CAUSES);
+  const ranked = paretoRows(a.causes);
+  const pareto = ranked.slice(0, MAX_CAUSES);
   const loop = a.loop && a.loop.nodes.length > 0 ? a.loop : null;
   const text = new Map((loop?.nodes ?? []).map((n) => [n.id, sanitizePromptCell(n.text, 120)]));
   const loops = loop ? findLoops(loop).loops : [];
@@ -44,6 +51,9 @@ export function generateRootCausePrompts(a: RootCauseAnalysis | null): PromptDef
       : "",
     pareto.length > 0
       ? `Pareto order: ${pareto.map((r) => `${sanitizePromptCell(r.text, 80)} (${Math.round(r.cumulative * 100)}%)`).join("; ")}`
+      : "",
+    ranked.length >= PARETO_MIN_CAUSES
+      ? `What the Pareto chart says: ${sanitizePromptCell(paretoSummary(ranked), 1000)}`
       : "",
     loop
       ? [

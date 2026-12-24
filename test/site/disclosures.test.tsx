@@ -297,6 +297,7 @@ const LEAVES: Record<string, { module: Record<string, unknown>; names: readonly 
     module: hiringLeaf,
     names: [
       "HIRING_CANDIDATES_NOTICE",
+      "HIRING_CHECK_LIMITS_LINE",
       "HIRING_FAIRNESS_NOTE",
       "HIRING_PRACTICE_LINE",
       "HIRING_QUESTIONS_AI_LINE",
@@ -313,6 +314,7 @@ const LEAVES: Record<string, { module: Record<string, unknown>; names: readonly 
       "BEHAVIOURS_AI_LINE",
       "MERIT_POOL_NOTE",
       "MERIT_SLIPS_NOTE",
+      "MERIT_WRITERS_NOTE",
       "PERSON_SORT_NOTE",
       "TEAM_VALUES_KICKOFF_NOTE",
       "VALUES_SORT_NOTE",

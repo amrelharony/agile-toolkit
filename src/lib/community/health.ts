@@ -7,8 +7,10 @@
  *      before them (6 such sessions needed), down a fifth or more;
  *   3. fewer than 2 core members;
  *   4. the oldest open topic has waited over 90 days;
- *   5. a pulse statement fell by PULSE_DROP or more since the pulse before
- *      (both with PULSE_MIN_N answers or more).
+ *   5. a pulse statement is PULSE_DROP or more lower than in the pulse before
+ *      (both with PULSE_MIN_N answers or more). It "fell" only when every
+ *      member answered both times, or when that is more than who happened to
+ *      answer explains; otherwise the line says so.
  * A resting community isn't expected to meet, so it gets no "late" line.
  *
  * Pure and server-safe.
@@ -101,14 +103,19 @@ export function communityHealth(
     }
   }
 
-  // 5. A pulse statement that fell.
+  // 5. A pulse statement that is lower, the clear falls first.
   const [later, earlier] = orderedPulses(c);
   if (later && earlier) {
-    const fell = (pulseMoves(earlier, later) ?? [])
+    const lower = (pulseMoves(earlier, later, c.members?.length ?? 0) ?? [])
       .filter((m) => m.change <= -PULSE_DROP)
-      .sort((a, b) => a.change - b.change);
-    for (const m of fell) {
-      out.push(`“${m.text}” fell from ${m.from} to ${m.to} since the pulse before.`);
+      .sort((a, b) => Number(b.clear) - Number(a.clear) || a.change - b.change);
+    for (const m of lower) {
+      const [then, now] = m.answers;
+      out.push(
+        m.clear
+          ? `“${m.text}” fell from ${m.from} to ${m.to} since the pulse before.`
+          : `“${m.text}” was lower than last time (${m.from}, then ${m.to}). With ${then === now ? `${now} answers each time` : `${then} answers, then ${now}`}, that can be who happened to answer.`
+      );
     }
   }
 

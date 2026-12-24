@@ -7,7 +7,8 @@
  * totals added up on paper), and the page shows each person's points and
  * share from 3 slips, in name order, never ranked: no top badge, no chart,
  * no colours by amount. The slip count shows; who gave whom what never
- * does. An optional pool is split by the points.
+ * does. With fewer slips than people it asks who handed one in, so nobody's
+ * share is bigger for keeping theirs. An optional pool is split by the shares.
  *
  * The round lives in the kit's page state (the shell holds it), so changing
  * tabs keeps it and a reload clears it. Export gives the totals as
@@ -41,11 +42,14 @@ import {
   centsText,
   emptyMeritTally,
   meritMarkdown,
+  meritPool,
   meritResults,
   meritSlipLine,
+  meritSlipNote,
+  meritTickLine,
+  meritWriters,
   poolCents,
   poolProblem,
-  poolSplit,
   shareText,
   slipsText,
   validateMeritRound,
@@ -55,7 +59,11 @@ import {
 } from "@/lib/management-kit/merit";
 import { EMPTY_MERIT, type MeritState } from "@/lib/management-kit/merit-state";
 import { allocationAmount } from "@/lib/realtime/vote-room/allocation";
-import { MERIT_POOL_NOTE, meritTotalsLine } from "@/lib/site/management-kit-disclosure";
+import {
+  MERIT_POOL_NOTE,
+  MERIT_WRITERS_NOTE,
+  meritTotalsLine,
+} from "@/lib/site/management-kit-disclosure";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { creditLine } from "./markdown-parts";
 import { MeritSlips } from "./merit-slips";
@@ -190,6 +198,7 @@ function SetUp({
         mode: "slips",
         tally: emptyMeritTally(round),
         previous: null,
+        writers: [],
         shown: false,
         logged: false,
       })),
@@ -272,22 +281,66 @@ function Results({
   onChange: (update: (s: MeritState) => MeritState) => void;
   slips: number;
 }) {
-  const results = meritResults(round, state.tally ?? emptyMeritTally(round)) ?? [];
+  const results = meritResults(round, state.tally ?? emptyMeritTally(round), state.writers) ?? [];
   const problem = poolProblem(state.pool);
   const cents = poolCents(state.pool);
-  const split =
-    cents !== null && cents > 0
-      ? poolSplit(
-          results.map((r) => r.points),
-          cents
-        )
-      : null;
-  const markdown = meritMarkdown(round, results, slips, cents, creditLine(PRACTICE_NAMES.merit));
+  const note = meritSlipNote(round, slips, state.writers);
+  const waiting = meritWriters(round, slips, state.writers) === null;
+  const split = meritPool(round, results, slips, cents, state.writers);
+  const markdown = meritMarkdown(
+    round,
+    results,
+    slips,
+    cents,
+    creditLine(PRACTICE_NAMES.merit),
+    state.writers
+  );
   return (
     <div className="min-w-0 space-y-4">
       <div className="min-w-0 space-y-2">
         <h3 className="text-sm font-semibold text-text">The totals</h3>
         <p className="text-xs text-sub">{meritTotalsLine(slips, MERIT_MIN_SLIPS)}</p>
+        {note && (
+          <div className="min-w-0 space-y-2 rounded-md border border-border bg-surface-deep p-3">
+            <p className="text-sm text-text">{note}</p>
+            <fieldset className="min-w-0">
+              <legend className="text-sm font-medium text-text">Who handed in a slip?</legend>
+              <div className="mt-1 flex min-w-0 flex-wrap gap-x-3 gap-y-1">
+                {round.recipients.map((name) => (
+                  <label
+                    key={name}
+                    className="inline-flex min-w-0 items-center gap-1.5 text-sm text-text pointer-coarse:min-h-11"
+                  >
+                    <input
+                      type="checkbox"
+                      className="h-4 w-4 shrink-0 accent-[var(--accent)]"
+                      checked={state.writers.includes(name)}
+                      onChange={(e) => {
+                        const on = e.target.checked;
+                        onChange((s) => ({
+                          ...s,
+                          writers: on
+                            ? [...s.writers.filter((w) => w !== name), name]
+                            : s.writers.filter((w) => w !== name),
+                        }));
+                      }}
+                    />
+                    <span className="min-w-0 break-words">{name}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <p className="text-sm text-text" role="status">
+              {meritTickLine(slips, state.writers.length)}
+            </p>
+            {waiting && (
+              <p className="text-sm text-text">
+                Did someone who isn&apos;t on the list hand one in? Start over with them on it.
+              </p>
+            )}
+            <p className="text-xs text-sub">{MERIT_WRITERS_NOTE}</p>
+          </div>
+        )}
         <div className="min-w-0 overflow-x-auto">
           <table className="w-full min-w-0 text-left text-sm">
             <thead className="text-xs text-sub">
@@ -333,7 +386,12 @@ function Results({
         </div>
       </div>
       <div className="min-w-0 max-w-sm space-y-1">
-        <Field label="Split a pool (optional)" error={problem ?? undefined} className="min-w-0">
+        <Field
+          label="Split a pool (optional)"
+          hint={waiting ? "The pool is split once you've ticked who handed in a slip." : undefined}
+          error={problem ?? undefined}
+          className="min-w-0"
+        >
           {(props) => (
             <Input
               {...props}

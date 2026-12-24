@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * WIP control chart: WIP over time with XmR UCL/LCL bands, CUSUM
- * regime-shift markers, Western-Electric out-of-control dots, and the WIP
+ * WIP control chart: WIP over time with XmR UCL/LCL bands, markers for
+ * lasting changes, Western-Electric out-of-control dots, and the WIP
  * limit if there is one. Shown inside Advanced analysis, and only once
  * the series is long enough for the limits to mean something.
  */
@@ -40,16 +40,14 @@ export function WipControlChart({
 }) {
   const titleId = useId();
   const text = useMemo(
-    () => wipChartText(wipSeries, signals, wipLimit, unit),
-    [wipSeries, signals, wipLimit, unit]
+    () => wipChartText(wipSeries, signals, wipLimit, unit, cusumAnnotations),
+    [wipSeries, signals, wipLimit, unit, cusumAnnotations]
   );
   return (
     <section className="space-y-2">
       <h3 id={titleId} className="text-sm font-semibold text-text">
         WIP control chart
-        <span className="ml-1 text-xs font-normal text-sub">
-          · XmR limits + CUSUM regime shifts
-        </span>
+        <span className="ml-1 text-xs font-normal text-sub">· XmR limits + lasting changes</span>
       </h3>
       <ChartFigure
         labelledBy={titleId}

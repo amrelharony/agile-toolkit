@@ -910,7 +910,7 @@ describe("Sprint Planning page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Import from the backlog (2)" }));
     const [label, opts] = toastSpy.mock.calls.at(-1)!;
     expect(label).toBe("2 stories imported from the backlog");
-    expect(opts.description).toBe("Ordered in the backlog's decided order, then by priority.");
+    expect(opts.description).toBe("Listed in the backlog's decided order.");
   });
 
   it("imports an item whose WSJF only a row linked before Phase 7 holds with that score", () => {
@@ -942,11 +942,98 @@ describe("Sprint Planning page", () => {
     expect(pulled?.priorityScore).toBe(13);
   });
 
-  it("says an import of items not ordered yet is by priority", () => {
-    useWorkspaceStore.setState({ backlogItems: [{ id: "i-export", name: "Exports" }] });
+  it("never calls items nobody put in order highest priority first", () => {
+    // The only Must was added last: the import and the heading said "highest priority first".
+    useWorkspaceStore.setState({
+      stories: [],
+      backlogItems: [
+        { id: "i-wish", name: "Wish list", moscow: "could" },
+        { id: "i-pay", name: "Fix failing payments", moscow: "must" },
+      ],
+    });
+    renderPlanning();
+    fireEvent.click(screen.getByRole("button", { name: "Import from the backlog (2)" }));
+    expect(toastSpy.mock.calls.at(-1)![1].description).toBe("Listed in the order they were added.");
+    expect(screen.getByRole("heading", { name: /^Backlog/ })).toHaveTextContent(
+      "2 stories, in the order they were added"
+    );
+    expect(screen.getByRole("link", { name: "Decide the order" })).toHaveAttribute(
+      "href",
+      "/prioritizer?open=decide-order"
+    );
+    const rows = within(screen.getByRole("list", { name: "Backlog" })).getAllByRole("listitem");
+    expect(within(rows[0]).getByText(/No WSJF score/)).toBeInTheDocument();
+  });
+
+  it("sends nobody to Decide order for stories typed here: it can't place them", () => {
+    const typed = (id: string, title: string): Story => ({ id, title, status: "backlog" });
+    useWorkspaceStore.setState({
+      stories: [typed("s1", "Pay with a saved card"), typed("s2", "Reset a password")],
+      backlogItems: [],
+    });
+    renderPlanning();
+    expect(screen.getByRole("heading", { name: /^Backlog/ })).toHaveTextContent(
+      "2 stories, in the order they were added"
+    );
+    // The hint stayed for good: an order saved there never reaches these two.
+    expect(screen.queryByRole("link", { name: "Decide the order" })).toBeNull();
+  });
+
+  it("leaves a Won't out of the import and names it", () => {
+    useWorkspaceStore.setState({
+      stories: [],
+      backlogItems: [
+        { id: "i-confetti", name: "Confetti after checkout", moscow: "wont" },
+        { id: "i-cards", name: "Saved cards", moscow: "should" },
+      ],
+    });
     renderPlanning();
     fireEvent.click(screen.getByRole("button", { name: "Import from the backlog (1)" }));
-    expect(toastSpy.mock.calls.at(-1)![1].description).toBe("Ordered highest priority first.");
+    expect(state().stories.map((s) => s.title)).toEqual(["Saved cards"]);
+    expect(toastSpy.mock.calls.at(-1)![1].description).toBe(
+      "Listed in the order they were added. 1 Won't have (this time) left out: “Confetti after checkout”."
+    );
+  });
+
+  it("names a Won't the import brings in because it has a place in the saved order", () => {
+    // Marked Won't after the order was saved: it came in as the third story, without a word.
+    const search = { id: "i-search", name: "Search filters", rank: 2 };
+    const seed = (moscow: "wont" | "could") =>
+      useWorkspaceStore.setState({
+        stories: [],
+        backlogItems: [
+          { id: "i-pay", name: "Fix failing payments", moscow: "must", rank: 1 },
+          { ...search, moscow },
+        ],
+      });
+    seed("wont");
+    const { unmount } = renderPlanning();
+    expect(
+      screen.getByText(/^“Search filters” is a Won't in MoSCoW, but has a place in the saved order/)
+    ).toHaveTextContent("so it comes in too. Take it out of the order to leave it behind.");
+    expect(screen.getByRole("link", { name: "Take it out of the order" })).toHaveAttribute(
+      "href",
+      "/prioritizer?open=decide-order"
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Import from the backlog (2)" }));
+    // Imported, nothing is left to warn about.
+    expect(screen.queryByText(/is a Won't in MoSCoW/)).toBeNull();
+    unmount();
+    seed("could");
+    renderPlanning();
+    expect(screen.queryByText(/is a Won't in MoSCoW/)).toBeNull();
+  });
+
+  it("says why nothing is left to import when only Won'ts are", () => {
+    useWorkspaceStore.setState({
+      stories: [],
+      backlogItems: [{ id: "i-confetti", name: "Confetti", moscow: "wont" }],
+    });
+    renderPlanning();
+    expect(screen.getByRole("button", { name: "Import from the backlog" })).toBeDisabled();
+    expect(screen.getByText(/Nothing is left to import: 1 Won't have/)).toHaveTextContent(
+      "“Confetti”"
+    );
   });
 
   it("validates the new story inline and saves nothing until it is valid", () => {
@@ -999,6 +1086,34 @@ describe("Sprint Planning page", () => {
     );
     expect(screen.getByText("Odd")).toBeInTheDocument();
   });
+});
+
+describe("a team that doesn't estimate", () => {
+  it("is told its finished sprints had no points, not that it finished none", () => {
+    // Three sprints closed at 0 of 0: "No finished sprint yet".
+    const closed = ["s7", "s8", "s9"].map((id, i) =>
+      sprint(id, {
+        startDate: `2026-0${6 + i}-01`,
+        endDate: `2026-0${6 + i}-12`,
+        pointsCompleted: 0,
+        status: "completed",
+      })
+    );
+    const noVelocity = (sprints: Sprint[]) => {
+      useWorkspaceStore.setState({ sprints: [...sprints, S2], stories: [] });
+      const { container, unmount } = renderPlanning();
+      const tile = container.querySelector('[data-field="velocity"]')!.parentElement!.textContent;
+      unmount();
+      return tile;
+    };
+    expect(noVelocity(closed)).toBe(
+      "Recent velocity—The 3 finished sprints were closed with no points planned or done · Velocity"
+    );
+    expect(noVelocity([])).toBe("Recent velocity—No finished sprints yet · Velocity");
+    expect(noVelocity([...closed, S1])).toMatch(
+      /^Recent velocity30 ptsAverage of the last 1 sprint/
+    );
+  }, 15_000);
 });
 
 describe("the example plan", () => {

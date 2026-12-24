@@ -37,9 +37,11 @@ import {
   RETRO_CURRENT_ID,
   actionCard,
   collectRetroActions,
-  followThroughByRetro,
   quickAddBoard,
+  rateRetros,
+  retroLabel,
   summarizeRetroActions,
+  targetDoneOnIn,
   withActionDone,
   withActionPatch,
   withAddedAction,
@@ -51,10 +53,10 @@ import { ActionRow } from "./action-row";
 import { buildExample, type RetroActionsExample } from "./example";
 import {
   CHART_MIN_RETROS,
+  FOLLOW_THROUGH_NOTE,
   followThroughPoints,
   followThroughText,
   ratedRetros,
-  settleRetros,
   type SprintNameOf,
 } from "./follow-through";
 import { actionsToCsv } from "./csv";
@@ -62,6 +64,7 @@ import { actionsToMarkdown } from "./markdown";
 import { EVERYONE, NO_OWNER, matchesOwner, ownerOptions } from "./owners";
 import { QuickAddForm } from "./quick-add";
 import { retroActionsVerdict } from "./verdict";
+import { isOverallRetro } from "@/lib/retro/overall-format";
 import { archivedRetroCount, recurringThemes } from "@/lib/retro/recurring-themes";
 
 export const TOOL_ID = "retro-actions";
@@ -227,15 +230,18 @@ export function RetroActionsTracker({ onPreviewChange }: NextStepPreviewProps = 
     () => collectRetroActions(boards, { today, targetDone }),
     [boards, today, targetDone]
   );
-  const followThrough = useMemo(
-    () => followThroughByRetro(boards, { targetDone }),
-    [boards, targetDone]
-  );
+  const targetDoneOn = useMemo(() => {
+    const stored = targetDoneOnIn({ impediments, kanbanBoards, stories });
+    return (link: HandoffLink) =>
+      isExampleId(link.targetId) ? example?.doneTargetOn[link.targetId] : stored(link);
+  }, [example, impediments, kanbanBoards, stories]);
+  // Each retro's rate, as Sprint Metrics and the next step read it too.
+  const finished = useMemo(() => ({ targetDone, targetDoneOn }), [targetDone, targetDoneOn]);
+  const { settled, pending } = useMemo(() => rateRetros(boards, finished), [boards, finished]);
   const summary = useMemo(() => summarizeRetroActions(actions), [actions]);
   // The retro being followed up is where a quick-added action goes, and it
   // isn't rated yet: the verdict, chart and export read the others.
   const target = quickAddBoard(boards);
-  const { settled, pending } = settleRetros(followThrough, target);
   const verdict = retroActionsVerdict(summary, settled);
 
   const sprintName: SprintNameOf = (id) =>
@@ -246,10 +252,24 @@ export function RetroActionsTracker({ onPreviewChange }: NextStepPreviewProps = 
   const rated = ratedRetros(settled);
   const inProgress = actions.filter((a) => a.current).length;
   const pendingSprint = pending ? sprintName(pending.sprintId) : undefined;
+  // As many as the list shows under it, a carried one included.
+  const waiting = pending ? actions.filter((a) => a.boardId === pending.boardId).length : 0;
+  // An overall retro's actions are several teams': they never count in this
+  // team's rate, and its own newest retro is still the one waiting.
+  const overallNow = boards.some(
+    (b) => b.id === RETRO_CURRENT_ID && !b.archivedAt && isOverallRetro(b)
+  );
+  const currentNote =
+    inProgress === 0
+      ? null
+      : overallNow
+        ? `The current retro is an overall one: its ${inProgress === 1 ? "action stays" : `${inProgress} actions stay`} out of the team's rate.`
+        : `The current retro (${inProgress === 1 ? "1 action" : `${inProgress} actions`}) isn't rated until the next retro starts.`;
   const pendingNote =
-    pending && pending.agreed > 0
-      ? `The latest retro, ${pendingSprint ? `for ${pendingSprint}` : pending.retroLabel} (${pending.agreed === 1 ? "1 action" : `${pending.agreed} actions`}), isn't rated until the next retro starts.`
+    pending && waiting > 0
+      ? `The latest retro, ${pendingSprint ? `for ${pendingSprint}` : pending.retroLabel} (${waiting === 1 ? "1 action" : `${waiting} actions`}), isn't rated until the ${overallNow ? "team's " : ""}next retro starts.`
       : null;
+  const notRated = [currentNote, overallNow || !currentNote ? pendingNote : null].filter(Boolean);
 
   const owners = ownerOptions(actions, roster);
   // The chosen owner's option, by name key: its spelling can change under
@@ -273,12 +293,11 @@ export function RetroActionsTracker({ onPreviewChange }: NextStepPreviewProps = 
   }
   // Recurring themes across the past retros, named by sprint where there is one.
   const pastCount = archivedRetroCount(boards);
-  const labelById = new Map(followThrough.map((r) => [r.boardId, r.retroLabel]));
-  const retroName = (boardId: string): string =>
-    sprintName(boards.find((b) => b.id === boardId)?.sprintId) ??
-    labelById.get(boardId) ??
-    "a past retro";
-  const themes = useMemo(() => recurringThemes(boards), [boards]);
+  const retroName = (boardId: string): string => {
+    const board = boards.find((b) => b.id === boardId);
+    return sprintName(board?.sprintId) ?? (board ? retroLabel(board) : "a past retro");
+  };
+  const themes = useMemo(() => recurringThemes(boards, finished), [boards, finished]);
   const markdown = actionsToMarkdown(actions, summary, {
     followThrough: settled,
     sprintName,
@@ -289,11 +308,7 @@ export function RetroActionsTracker({ onPreviewChange }: NextStepPreviewProps = 
 
   /* ── Where a quick-added action goes ──────────────────────────────── */
 
-  const targetLabel = !target
-    ? ""
-    : target.archivedAt
-      ? (followThrough.find((r) => r.boardId === target.id)?.retroLabel ?? "the latest retro")
-      : "the current retro";
+  const targetLabel = !target ? "" : target.archivedAt ? retroLabel(target) : "the current retro";
   const targetSprint = target ? sprintName(target.sprintId) : undefined;
   const targetColumn = target ? quickAddColumn(target).label : undefined;
   // The column is named: on the Retro board the action is a card in it.
@@ -603,14 +618,10 @@ export function RetroActionsTracker({ onPreviewChange }: NextStepPreviewProps = 
                 what="the follow-through per retro"
               />
             )}
-            {inProgress > 0 ? (
-              <p className="mt-3 text-xs text-sub">
-                The current retro ({inProgress === 1 ? "1 action" : `${inProgress} actions`})
-                isn&apos;t rated until the next retro starts.
-              </p>
-            ) : (
-              pendingNote && <p className="mt-3 text-xs text-sub">{pendingNote}</p>
+            {rated.length >= CHART_MIN_RETROS && (
+              <p className="mt-3 text-xs text-sub">{FOLLOW_THROUGH_NOTE}</p>
             )}
+            {notRated.length > 0 && <p className="mt-3 text-xs text-sub">{notRated.join(" ")}</p>}
           </SectionCard>
 
           <p className="text-sm text-sub">
@@ -633,6 +644,7 @@ export function RetroActionsTracker({ onPreviewChange }: NextStepPreviewProps = 
           boards={boards}
           themes={themes}
           retroName={retroName}
+          finished={finished}
           preview={preview}
         />
       )}

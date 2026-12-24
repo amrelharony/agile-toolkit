@@ -76,7 +76,7 @@ export interface HandoffSource {
    * outcome or an opportunity. Absent, gone or unable to hold one: the root.
    */
   parentId?: string;
-  /** A risk raised as an impediment keeps its level. Absent or unknown: "medium". */
+  /** A risk that happened brings the severity its impact makes it. Absent or unknown: "medium". */
   severity?: ImpedimentSeverity;
   /*
    * The tools plan's phase 2 (Phase 43).

@@ -13,12 +13,13 @@ import type { HandoffLink } from "@/lib/handoffs/types";
 import type { WeightedMatrix } from "@/lib/stores/workspace-types";
 import {
   SENSITIVITY_LIMIT,
-  TIE_MARGIN,
   changePercent,
   decisionSourceOf,
+  flipWorthSaying,
   formatTotal,
   sendError,
   sensitivityText,
+  tieText,
   type MatrixResult,
 } from "@/lib/weighted/model";
 import { totalsChartText } from "./markdown";
@@ -56,7 +57,7 @@ export function ResultCard({
     total: Math.round((o.total ?? 0) * 100) / 100,
     leader: o.id === result.leaderId,
   }));
-  const flip = result.sensitivity[0];
+  const flip = flipWorthSaying(result);
   const why = sendError(matrix, result);
   const link = liveLink(matrix.sentTo, "decision");
   const decided = link ? getHandoffRoute("decision").isDone?.(link.targetId) === true : false;
@@ -72,11 +73,11 @@ export function ResultCard({
           className="flex items-start gap-2 rounded-md border border-warning/30 bg-warning/5 px-3 py-2 text-sm text-text"
         >
           <Scale className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
-          Too close to call: the top totals are within {Math.round(TIE_MARGIN * 100)}% of each other
-          ({formatTotal(result.tie.gap)} apart). Treat it as a tie and talk it through.
+          Too close to call: {tieText(result)}. Scores are judgements, so treat it as a tie and talk
+          it through.
         </p>
       )}
-      {flip && !result.tie && (
+      {flip && (
         <p className="flex items-start gap-2 rounded-md border border-warning/30 bg-warning/5 px-3 py-2 text-sm text-text">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
           {sensitivityText(flip)} Check that weight before you decide.

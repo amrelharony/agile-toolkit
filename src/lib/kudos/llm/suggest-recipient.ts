@@ -28,9 +28,10 @@
 
 import { getActiveConfig, useLlmStore } from "@/lib/stores/llm-store";
 import { getAdapter } from "@/lib/llm/registry";
+import { THINKING_ROOM_TOKENS } from "@/lib/llm/limits";
 import { registerPredictor, type PredictResult } from "@/lib/predictions/registry";
 
-const MAX_OUTPUT_TOKENS = 500;
+const MAX_OUTPUT_TOKENS = 500 + THINKING_ROOM_TOKENS;
 const HISTORY_EVENT_CAP = 80;
 const PAYLOAD_SUMMARY_CHAR_CAP = 120;
 const CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour

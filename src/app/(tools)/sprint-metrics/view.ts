@@ -12,13 +12,14 @@
 import { NO_VALUE, fmt, plural, type ChartText } from "@/lib/charts/chart-text";
 import { SAY_DO_GRADE_LABEL, type SayDoGrade } from "@/lib/sprints/metrics";
 import { enoughData } from "@/lib/analytics/min-sample";
-import { followThroughByRetro, quickAddBoard } from "@/lib/retro/actions";
+import { rateRetros } from "@/lib/retro/actions";
 import type { HandoffLink, RetroBoard } from "@/lib/stores/workspace-types";
-import { ratedRetros, settleRetros, totals } from "@/app/(tools)/retro-actions/follow-through";
+import { ratedRetros, totals } from "@/app/(tools)/retro-actions/follow-through";
 import {
   CARRY_OVER_SOURCE_LABEL,
   SCOPE_SOURCE_LABEL,
   DEFAULT_TREND_WINDOW,
+  carriedPoints,
   type SprintTrendRow,
   type SprintTrendSummary,
 } from "@/lib/sprints/trends";
@@ -64,7 +65,7 @@ export interface FollowThroughRead {
  * The retros' follow-through over the trend's window: of the actions the
  * last `window` rated retros agreed (all of them for null), how many got
  * done. Rated as Retro Actions rates them: the retro still being followed
- * up isn't counted until the next one starts (settleRetros), and an action
+ * up isn't counted until the next one starts (rateRetros), and an action
  * is done when marked, when its impediment, Kanban card or story finished,
  * or when a carried copy got done. The percentage needs MIN_SAMPLE.average
  * actions behind it.
@@ -74,10 +75,7 @@ export function retroFollowThrough(
   window: number | null,
   targetDone?: (link: HandoffLink) => boolean
 ): FollowThroughRead {
-  const { settled } = settleRetros(
-    followThroughByRetro(boards, { targetDone }),
-    quickAddBoard(boards)
-  );
+  const { settled } = rateRetros(boards, { targetDone });
   const rated = ratedRetros(settled);
   const used = window === null ? rated : rated.slice(-window);
   const { agreed, done } = totals(used);
@@ -146,7 +144,7 @@ export function sayDoChartText(summary: SprintTrendSummary): ChartText {
 
 export interface ChurnPoint {
   name: string;
-  /** Carried-over points; null when nothing says. */
+  /** Carried-over points; null when nothing says, or nobody estimated them. */
   carried: number | null;
   /** Scope added after day 0 (drawn up). */
   added: number;
@@ -158,19 +156,21 @@ export interface ChurnPoint {
 export function churnPoints(summary: Pick<SprintTrendSummary, "rows">): ChurnPoint[] {
   return summary.rows.map((r) => ({
     name: r.sprint.name,
-    carried: r.carryOver.points,
+    carried: carriedPoints(r),
     added: r.scope.source === "none" ? 0 : r.scope.added,
     removed: r.scope.source === "none" ? 0 : -r.scope.removed,
     churnPct: r.scope.churnPct,
   }));
 }
 
-/** "3 stories, 8 points (24%)", "8 points (from the numbers)" or "—". */
+/** "3 stories, 8 points (24%)", "3 stories" without estimates, "8 points (from the numbers)" or "—". */
 export function carryOverText(r: SprintTrendRow): string {
   const c = r.carryOver;
   if (c.points === null) return NO_VALUE;
   const pts = `${fmt(c.points)} ${c.points === 1 ? "point" : "points"}`;
-  const head = c.count === null ? pts : `${plural(c.count, "story", "stories")}, ${pts}`;
+  const stories = c.count === null ? null : plural(c.count, "story", "stories");
+  if (stories !== null && c.points === 0 && c.count !== 0) return stories;
+  const head = stories === null ? pts : `${stories}, ${pts}`;
   return c.pct === null ? head : `${head} (${c.pct}%)`;
 }
 
@@ -188,18 +188,28 @@ export function sourcesText(r: SprintTrendRow): string {
   return carry === scope ? `Both ${carry}` : `Carry-over ${carry}; scope ${scope}`;
 }
 
-/** "1 point a sprint", "2.5 points a sprint": the carry-over's average. */
-export function pointsASprint(points: number): string {
-  const n = fmt(points);
-  return `${n} ${n === "1" ? "point" : "points"} a sprint`;
+/**
+ * The carry-over's average: "1 point a sprint", "2.5 points a sprint", or
+ * "2 stories a sprint" when nobody estimated them. Null when too few say.
+ */
+export function carryOverMeanText({
+  meanPoints,
+  meanStories,
+}: SprintTrendSummary["carryOver"]): string | null {
+  const mean = meanPoints ?? meanStories;
+  if (mean === undefined) return null;
+  const n = fmt(mean);
+  const [one, many] = meanPoints === null ? ["story", "stories"] : ["point", "points"];
+  return `${n} ${n === "1" ? one : many} a sprint`;
 }
 
 export function churnChartText(summary: SprintTrendSummary): ChartText {
   const { carryOver, churn } = summary;
+  const carried = carryOverMeanText(carryOver);
   const parts: string[] = [];
   parts.push(
-    carryOver.meanPoints !== null
-      ? `Carry-over averaged ${pointsASprint(carryOver.meanPoints)} over ${plural(carryOver.count, "sprint")}`
+    carried !== null
+      ? `Carry-over averaged ${carried} over ${plural(carryOver.count, "sprint")}`
       : `${plural(carryOver.count, "sprint")} say what they carried over`
   );
   parts.push(

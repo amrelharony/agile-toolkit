@@ -2,12 +2,14 @@
  * The sentence above a team check's results (the tools plan's P3.1): each
  * check read its own way. Five layers and Team journey walk their ladder
  * from the base; Team stage names the stage that sounds most like the
- * team; Fluency zones lists the fluent and not-yet zones in the model's
- * order (the team picks the zone it needs, so never "first" or "next");
+ * team; Fluency zones lists the fluent, usual and not-yet zones in the
+ * model's order, with the skills that hold a zone back (the team picks the
+ * zone it needs, so never "first" or "next");
  * the Culture check leans to a band; the Manifesto check names its lowest
  * statement; the stakeholders' Zombie Scrum set names its weakest area
  * "from outside"; Levels of conflict names the highest level whose signals
- * show; the rest name their lowest dimension. Scores print as the
+ * show, or the one signal of harm that reaches it; the rest name their
+ * lowest dimension. Scores print as the
  * engine's views print them ("3.25 of 5"), and ties fall to dimension
  * order.
  *
@@ -18,8 +20,8 @@ import { scoreText } from "@/lib/assessments/format";
 import type { DimensionScore, RoundScore } from "@/lib/assessments/score";
 import { ASSESSMENT_NOTHING_TO_READ } from "@/lib/assessments/summary";
 import type { AssessmentInstrument } from "@/lib/assessments/types";
-import { FLUENT_LABEL } from "@/lib/assessments/instruments/team-common";
-import { conflictLevel } from "./conflict";
+import { FLUENT_LABEL, USUAL_LABEL } from "@/lib/assessments/instruments/team-common";
+import { conflictLevel, conflictWarning, inSentence } from "./conflict";
 
 /** Said beside the Culture check's verdict, always. */
 export const CULTURE_BANDS_NOTE = "The bands are a rough guide of ours, not a published cut-off.";
@@ -29,7 +31,7 @@ export interface Verdict {
   text: string;
   /** The dimension the sentence is about, or null when it names none (or several). */
   dimensionId: string | null;
-  /** Said under the sentence (the Culture check's bands note). */
+  /** Said under the sentence (the Culture check's bands note, a conflict's warning signal). */
   note?: string;
 }
 
@@ -48,6 +50,16 @@ const of = (n: number, score: RoundScore) => `${scoreText(n)} of ${scoreText(sco
 function tooFew(missing: readonly DimensionScore[]): string {
   if (missing.length === 0) return "";
   return ` ${andList(missing.map((d) => d.label))} had too few answers to read.`;
+}
+
+/** "One skill holds Delivering back: “Our code stays easy to change as it grows.”", "Two skills hold … back: “…” and “…”" */
+function heldByText(inst: AssessmentInstrument, d: DimensionScore, ids: readonly string[]): string {
+  const texts = ids.map((id) => `“${inst.items.find((i) => i.id === id)?.text ?? ""}”`);
+  const skills =
+    texts.length === 1
+      ? "One skill holds"
+      : `${texts.length === 2 ? "Two" : texts.length} skills hold`;
+  return `${skills} ${d.label} back: ${andList(texts)}`;
 }
 
 /** A ladder walked from its base: the first scored step under `at` is where to start. */
@@ -117,19 +129,28 @@ export function verdictLine(inst: AssessmentInstrument, score: RoundScore): Verd
     }
     case "fluency-zones": {
       const fluent = scored.filter((d) => d.band?.label === FLUENT_LABEL);
-      const notYet = scored.filter((d) => d.band?.label !== FLUENT_LABEL);
+      const usual = scored.filter((d) => d.band?.label === USUAL_LABEL);
+      const notYet = scored.filter((d) => !fluent.includes(d) && !usual.includes(d));
       const missing = score.dimensions.filter((d) => d.score === null);
-      const few =
-        missing.length > 0 ? ` Too few answers: ${missing.map((d) => d.label).join(", ")}.` : "";
-      if (notYet.length === 0 && missing.length === 0) {
-        return { text: "Fluent in all four zones.", dimensionId: null };
-      }
-      if (fluent.length === 0) {
-        return { text: `Not fluent in any zone yet.${few}`, dimensionId: null };
-      }
-      const parts = [`Fluent: ${fluent.map((d) => d.label).join(", ")}.`];
-      if (notYet.length > 0) parts.push(`Not yet: ${notYet.map((d) => d.label).join(", ")}.`);
-      return { text: `${parts.join(" ")}${few}`, dimensionId: null };
+      const names = (ds: readonly DimensionScore[]) => ds.map((d) => d.label).join(", ");
+      const text =
+        fluent.length === score.dimensions.length
+          ? "Fluent in all four zones."
+          : usual.length === score.dimensions.length
+            ? "Usual in all four zones, not yet under pressure."
+            : fluent.length + usual.length === 0
+              ? "Not fluent in any zone yet."
+              : [
+                  fluent.length > 0 ? `Fluent: ${names(fluent)}.` : "",
+                  usual.length > 0 ? `${USUAL_LABEL}: ${names(usual)}.` : "",
+                  notYet.length > 0 ? `Not yet: ${names(notYet)}.` : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ");
+      // A zone whose average is there and one or two skills aren't: say which.
+      const held = scored.flatMap((d) => (d.heldBy ? [heldByText(inst, d, d.heldBy)] : []));
+      const few = missing.length > 0 ? `Too few answers: ${names(missing)}.` : "";
+      return { text: [text, ...held, few].filter(Boolean).join(" "), dimensionId: null };
     }
     case "westrum": {
       if (score.overall?.band) {
@@ -161,9 +182,16 @@ export function verdictLine(inst: AssessmentInstrument, score: RoundScore): Verd
     }
     case "conflict-level": {
       const level = conflictLevel(inst, score);
-      return level
-        ? { text: `Signals reach level ${level.n}: ${level.name}.`, dimensionId: level.id }
-        : { text: "No level shows clear signals.", dimensionId: null };
+      const warning = conflictWarning(inst, score);
+      return {
+        text: level
+          ? level.signal
+            ? `One level ${level.n} signal shows often: ${inSentence(level.signal)}`
+            : `Signals reach level ${level.n}: ${level.name}.`
+          : "No level shows clear signals.",
+        dimensionId: level?.id ?? null,
+        ...(warning ? { note: warning } : {}),
+      };
     }
     case "manifesto": {
       // The lowest statement that shows, ties to the first in dimension order.

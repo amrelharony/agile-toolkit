@@ -194,6 +194,7 @@ import {
   withLegacyLinks,
   type Values,
 } from "@/lib/prioritization/methods";
+import { withSince } from "@/lib/dod/model";
 import { CeremonyCadenceSchema, TimeSchema } from "@/lib/sprints/cadence-schema";
 import { isoDayNumber, parseClockTime, parseWallClock } from "@/lib/sprints/calendar";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
@@ -646,11 +647,18 @@ const StorySchema = z.object({
   blocked: z.boolean().optional().describe("Flagged as blocked; cleared when it is done."),
   statusHistory: z
     .array(
-      z.object({ status: StoryStatusSchema, from: StoryStatusSchema.optional(), at: z.string() })
+      z.object({
+        status: StoryStatusSchema,
+        from: StoryStatusSchema.optional(),
+        at: z.string(),
+        seen: z.boolean().optional(),
+      })
     )
     .max(STORY_STATUS_HISTORY_CAP)
     .optional()
-    .describe("Status changes, oldest first (latest 50). Appended on a status change."),
+    .describe(
+      "Status changes, oldest first (latest 50). Appended on a status change. seen: an import found it in that status at that time, since when isn't known."
+    ),
   createdAt: z.string().optional().describe("When the story was first saved (ISO). Stamped."),
   sprintHistory: z
     .array(
@@ -660,12 +668,19 @@ const StorySchema = z.object({
         at: z.string(),
         points: z.number().optional(),
         carriedOver: z.boolean().optional(),
+        imported: z.boolean().optional(),
       })
     )
     .max(STORY_SPRINT_HISTORY_CAP)
     .optional()
     .describe(
-      "Sprint moves, oldest first (latest 20): {sprintId (joined; absent: back to the backlog), from (left), at, points, carriedOver}. Appended when sprintId changes."
+      "Sprint moves, oldest first (latest 20): {sprintId (joined; absent: back to the backlog), from (left), at, points, carriedOver, imported (rebuilt from a tracker export: at is the sprint's first day)}. Appended when sprintId changes."
+    ),
+  importedPoints: z
+    .number()
+    .optional()
+    .describe(
+      "The size an import of the tracker's file last gave it. A story sized here since (points differs) keeps its own."
     ),
   sourceRef: HandoffRefSchema.optional(),
   readiness: z
@@ -1113,7 +1128,9 @@ const TechDebtSchema = z.object({
   interestRate: z
     .number()
     .optional()
-    .describe("Score points it gains per sprint left unpaid, 0–100 (a write outside is refused)."),
+    .describe(
+      "Points of work it costs each sprint left unpaid, 0–100 (a write outside is refused). Not part of the score."
+    ),
   raisedAt: z.string(),
   resolvedAt: z.string().optional(),
   tags: z.array(z.string()).optional(),
@@ -1121,7 +1138,7 @@ const TechDebtSchema = z.object({
   updatedAt: SavedAt,
 }) as unknown as z.ZodType<TechDebtItem>;
 
-/** The highest interest rate a write sets (score points per sprint). */
+/** The highest interest rate a write sets (points of work per sprint). */
 const INTEREST_RATE_MAX = 100;
 
 /** A tech-debt item's write, judged on the ratings and the rate it sets (see "Bounds a write must meet"). */
@@ -1139,7 +1156,7 @@ function techDebtWriteProblems(
     writes(next, current, "interestRate", patch) &&
     !(Number.isFinite(rate) && rate >= 0 && rate <= INTEREST_RATE_MAX)
   ) {
-    problems.push(`interestRate: from 0 to ${INTEREST_RATE_MAX} score points per sprint.`);
+    problems.push(`interestRate: from 0 to ${INTEREST_RATE_MAX} points of work per sprint.`);
   }
   return problems;
 }
@@ -1347,12 +1364,15 @@ const LLMEvalSchema = z.object({
   id: z.string(),
   promptVersion: z.string().optional(),
   model: z.string(),
+  requestedModel: z.string().optional(),
+  modelVersion: z.string().optional(),
   dataset: z.string(),
   score: z.number(),
   cases: z.number().optional(),
   metricBreakdown: z.record(z.string(), z.number()).optional(),
   recordedAt: z.string(),
   notes: z.string().optional(),
+  gradedByHand: z.boolean().optional(),
 }) as unknown as z.ZodType<LLMEval>;
 
 const PromptVersionSchema = z.object({
@@ -1373,6 +1393,14 @@ const HallucinationSchema = z.object({
   input: z.string(),
   expected: z.string().optional(),
   actual: z.string(),
+  rerun: z
+    .object({
+      text: z.string(),
+      at: z.string(),
+      model: z.string().optional(),
+      result: z.enum(["still-wrong", "right-this-time"]).optional(),
+    })
+    .optional(),
   severity: z.enum(["low", "medium", "high", "critical"]),
   rootCause: z.enum(["rag-miss", "prompt", "model", "context-window", "other"]).optional(),
   fixApplied: z.string().optional(),
@@ -1388,6 +1416,8 @@ const TokenSpendSchema = z.object({
   inputTokens: z.number(),
   outputTokens: z.number(),
   costUsd: z.number(),
+  costUnknown: z.boolean().optional(),
+  requestedModel: z.string().optional(),
 }) as unknown as z.ZodType<TokenSpend>;
 
 const ModelEntrySchema = z.object({
@@ -1426,6 +1456,7 @@ const RedTeamFindingSchema = z.object({
   attackVector: z.string(),
   promptUsed: z.string().optional(),
   successful: z.boolean(),
+  tries: z.number().int().min(1).optional(),
   severity: z.enum(["low", "medium", "high", "critical"]),
   mitigation: z.string().optional(),
   loggedAt: z.string(),
@@ -1698,6 +1729,7 @@ const AiFeatureSpecSchema = z.object({
 const AiSafetyChecklistSchema = z.object({
   id: z.string(),
   checks: z.record(z.string(), z.boolean()),
+  notApplicable: z.array(z.string()).optional(),
 }) as unknown as z.ZodType<AiSafetyChecklist>;
 
 const ModelMigrationSchema = z.object({
@@ -1999,6 +2031,13 @@ const PrSampleSchema = z
       .describe(
         'When the first review landed, local wall-clock "YYYY-MM-DDTHH:MM", between openedAt and mergedAt.'
       ),
+    openAsOf: z
+      .string()
+      .refine((v) => parseWallClock(v) !== null, 'a local time as "YYYY-MM-DDTHH:MM"')
+      .optional()
+      .describe(
+        "Open PRs only: the local wall-clock time it was last known to be open; its wait counts up to here."
+      ),
   })
   .superRefine((s, ctx) => {
     // Only a first review is checked against the other two: rows from
@@ -2095,6 +2134,8 @@ const DoraSampleSchema = z.object({
     .object({
       releases: z.number(),
       rolledBack: z.number(),
+      fixed: z.number().optional(),
+      longestRestoreHours: z.number().optional(),
       items: z.number(),
       incidents: z.number(),
     })
@@ -2941,6 +2982,12 @@ const DodCriterionSchema = z.object({
   description: z.string().optional(),
   category: z.enum(["code", "testing", "docs", "performance", "security", "other"]),
   required: z.boolean().describe("A story meets the DoD when every required criterion is ticked."),
+  since: z.iso
+    .datetime({ offset: true })
+    .optional()
+    .describe(
+      "When it became required. Leave it out: it is stamped. A closed sprint's stories aren't held to a criterion that became required after they were done."
+    ),
   done: z
     .boolean()
     .optional()
@@ -3185,6 +3232,12 @@ const RunbookSchema = z.object({
   lastReviewedAt: z.string().optional(),
   // Absent until scored: a new runbook isn't a 3 / 3 / untested rating.
   freshness: z.number().int().min(1).max(5).optional(),
+  freshnessSetAt: z
+    .string()
+    .optional()
+    .describe(
+      "The day (YYYY-MM-DD) freshness was set by hand; it ages from it, else from lastReviewedAt."
+    ),
   completeness: z.number().int().min(1).max(5).optional(),
   testedRecently: z.boolean().optional(),
   description: z.string().optional(),
@@ -3195,8 +3248,20 @@ const RunbookScorerSchema = z.object({
   runbooks: z.array(RunbookSchema),
 }) as unknown as z.ZodType<RunbookScorer>;
 
+const ReleasePlansSchema = z
+  .array(z.object({ date: z.string(), on: z.string().optional() }))
+  .optional()
+  .describe("The days it was planned for, first to last, each with the day it was set.");
+const ReleaseFixesSchema = z
+  .string()
+  .optional()
+  .describe("The id of the earlier release this one is an unplanned fix for (a hotfix).");
+
 const ReleaseShipSchema = z.object({
   shippedDate: z.string(),
+  plannedDate: z.string().optional(),
+  plans: ReleasePlansSchema,
+  fixes: ReleaseFixesSchema,
   rolledBackAt: z.string().optional(),
   gateIds: z.array(z.string()).optional(),
   gates: z.record(z.string(), z.boolean()).optional(),
@@ -3220,6 +3285,8 @@ const ReleaseSchema = z.object({
   gateIds: z.array(z.string()).optional().describe("Gates that applied, frozen at ship."),
   rolledBackAt: z.string().optional(),
   previousShips: z.array(ReleaseShipSchema).optional(),
+  plans: ReleasePlansSchema,
+  fixes: ReleaseFixesSchema,
   storyIds: z.array(z.string()).optional(),
   releaseNotes: z
     .object({
@@ -3438,6 +3505,7 @@ defineCrudActions<DefinitionOfDone>({
   selectAll: () => ws().definitionsOfDone ?? [],
   upsert: (x) => ws().upsertDefinitionOfDone(x),
   remove: (id) => ws().removeDefinitionOfDone(id),
+  prepare: (next, current) => withSince(next, current, new Date().toISOString()),
 });
 
 defineCrudActions<RaciMatrix>({
@@ -5964,6 +6032,16 @@ const AbTestSchema = z.object({
       power: z.union([z.literal(0.8), z.literal(0.9)]),
       sided: z.enum(["two", "one"]),
       dailyTraffic: z.number().int().positive().optional().describe("Visitors a day."),
+      direction: z
+        .enum(["increase", "decrease"])
+        .optional()
+        .describe("Which way the rate should move; left out, it should rise."),
+      shareA: z
+        .number()
+        .min(0.01)
+        .max(0.99)
+        .optional()
+        .describe("The share of visitors planned for A; left out, an even split."),
     })
     .refine((p) => p.mdeMode === "relative" || p.mde <= 1, {
       message: "an absolute smallest change is a fraction, at most 1",

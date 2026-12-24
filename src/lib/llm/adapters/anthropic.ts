@@ -10,24 +10,40 @@
  *
  * Streaming is SSE with these event kinds we care about:
  *   - `content_block_delta`  →  { delta: { type: "text_delta", text: "..." } }
- *   - `message_delta`        →  { usage: { input_tokens, output_tokens } }
+ *   - `message_delta`        →  { delta: { stop_reason }, usage: { output_tokens } }
  *   - `message_stop`         →  end-of-stream sentinel
  */
 
 import {
+  AnswerEnding,
   LlmAdapter,
   LlmAuthError,
   LlmCallParams,
   LlmCallResult,
+  LlmLimitError,
+  LlmModelError,
   LlmRateLimitError,
   LlmNetworkError,
   ProviderConfig,
 } from "../types";
-import { MODELS_BY_PROVIDER, DEFAULT_MODEL_BY_PROVIDER } from "../pricing";
+import { MODELS_BY_PROVIDER, DEFAULT_MODEL_BY_PROVIDER, outputLimitFor } from "../pricing";
+import { refusesLimit } from "../limits";
 import { pumpSseStream, safeFetch } from "../stream-sse";
 
 const ENDPOINT = "https://api.anthropic.com/v1/messages";
 const API_VERSION = "2023-06-01";
+
+/**
+ * https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons.
+ * A refusal comes as a normal reply, too.
+ */
+const ENDINGS: Readonly<Record<string, AnswerEnding | undefined>> = {
+  end_turn: "finished",
+  stop_sequence: "finished",
+  max_tokens: "cut_off",
+  refusal: "refused",
+  model_context_window_exceeded: "stopped",
+};
 
 function buildHeaders(apiKey: string): HeadersInit {
   return {
@@ -74,16 +90,21 @@ async function readAnthropicErrorMessage(response: Response): Promise<string> {
   }
 }
 
-async function raiseHttpError(response: Response): Promise<never> {
+async function raiseHttpError(
+  response: Response,
+  model: string,
+  outputLimit: number
+): Promise<never> {
   const msg = await readAnthropicErrorMessage(response);
   if (response.status === 401 || response.status === 403) {
     throw new LlmAuthError(msg || "Anthropic rejected the API key");
   }
+  // Our URL is fixed, so a 404 (not_found_error) is always about the model: a
+  // retired one, a mistyped one, or one this key's organization can't use.
+  if (response.status === 404) throw new LlmModelError(model, msg);
+  if (response.status === 400 && refusesLimit(msg)) throw new LlmLimitError(outputLimit, msg);
   if (response.status === 429) {
-    throw new LlmRateLimitError(
-      parseRetryAfter(response.headers),
-      msg || "Anthropic rate limited"
-    );
+    throw new LlmRateLimitError(parseRetryAfter(response.headers), msg || "Anthropic rate limited");
   }
   // 529 = overloaded_error. Treat as a retryable rate-limit rather than a
   // hard network failure so the caller's backoff kicks in.
@@ -106,9 +127,10 @@ export const anthropicAdapter: LlmAdapter = {
     cfg: ProviderConfig,
     maxOutputTokens: number
   ): Promise<LlmCallResult> {
+    const outputLimit = outputLimitFor("anthropic", cfg.model, maxOutputTokens);
     const body = {
       model: cfg.model,
-      max_tokens: maxOutputTokens,
+      max_tokens: outputLimit,
       stream: true,
       ...(params.system ? { system: params.system } : {}),
       messages: [{ role: "user", content: params.prompt }],
@@ -121,10 +143,13 @@ export const anthropicAdapter: LlmAdapter = {
       signal: params.signal,
     });
 
-    if (!response.ok) await raiseHttpError(response);
+    if (!response.ok) await raiseHttpError(response, cfg.model, outputLimit);
 
     let inputTokens = -1;
     let outputTokens = -1;
+    // Until a reason comes, the stream may have closed half way.
+    let ending: AnswerEnding | undefined = "stopped";
+    let model: string | undefined;
 
     await pumpSseStream(response, params.signal, (ev) => {
       // Anthropic sends a final `event: message_stop` whose data line is
@@ -145,15 +170,20 @@ export const anthropicAdapter: LlmAdapter = {
           params.onChunk(delta.text);
         }
       } else if (type === "message_start") {
-        const message = obj.message as { usage?: { input_tokens?: number } } | undefined;
+        const message = obj.message as
+          | { model?: string; usage?: { input_tokens?: number } }
+          | undefined;
+        model = message?.model;
         if (message?.usage?.input_tokens != null) inputTokens = message.usage.input_tokens;
       } else if (type === "message_delta") {
+        const delta = obj.delta as { stop_reason?: string | null } | undefined;
+        if (delta?.stop_reason) ending = ENDINGS[delta.stop_reason];
         const usage = obj.usage as { output_tokens?: number } | undefined;
         if (usage?.output_tokens != null) outputTokens = usage.output_tokens;
       }
     });
 
-    return { inputTokens, outputTokens };
+    return { inputTokens, outputTokens, ending, model };
   },
 
   async testKey(cfg: ProviderConfig): Promise<void> {
@@ -167,7 +197,7 @@ export const anthropicAdapter: LlmAdapter = {
         messages: [{ role: "user", content: "ping" }],
       }),
     });
-    if (!response.ok) await raiseHttpError(response);
+    if (!response.ok) await raiseHttpError(response, cfg.model, 1);
     // Drain the body so the connection can be reused.
     try {
       await response.text();

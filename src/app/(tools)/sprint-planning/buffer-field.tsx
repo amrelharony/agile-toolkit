@@ -26,12 +26,11 @@ import {
   cleanBuffer,
   pointsText,
   sameBuffer,
+  storyRoom,
   validateBufferDraft,
   type BufferDraft,
 } from "@/lib/sprints/interrupts";
 import { sprintHref } from "@/lib/sprints/use-selected-sprint";
-
-const round1 = (n: number) => Math.round(n * 10) / 10;
 
 const SELECT =
   "flex h-11 pointer-fine:md:h-9 w-full rounded-md border border-input bg-card px-3 text-base pointer-fine:md:text-sm text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
@@ -41,20 +40,32 @@ const SELECT =
  * the commitment that leaves for stories: "Keeps 6 points of the 30 for
  * interrupts: plan about 24 points of stories." A share is of the planned
  * points, so the stories that fit a target with it are target / (1 + share).
+ * `logged` is what the velocity's sprints took beside their stories, when
+ * the target is read from it: that much is out of the target already
+ * (lib/sprints/interrupts `storyRoom`, which Fill and the check use too).
  * Null with no buffer.
  */
 export function bufferPlanLine(
   sprint: Pick<Sprint, "interruptBuffer">,
   plannedPoints: number,
-  targetPoints: number | null
+  targetPoints: number | null,
+  logged = 0
 ): string | null {
   const buffer = cleanBuffer(sprint.interruptBuffer);
   if (!buffer) return null;
   const target = targetPoints !== null && targetPoints > 0 ? targetPoints : null;
+  const fits = storyRoom(target, sprint, logged);
+  const beside =
+    fits && logged > 0
+      ? `Recent sprints handled ${pointsText(logged)} of interrupts beside their stories, so the velocity already leaves ${
+          fits.room === target ? "them" : "that much"
+        } out: plan about ${pointsText(fits.room)} of stories.`
+      : null;
   if (buffer.points !== undefined) {
-    return target === null
-      ? `Keeps ${pointsText(buffer.points)} for interrupts.`
-      : `Keeps ${pointsText(buffer.points)} of the ${target} for interrupts: plan about ${pointsText(round1(Math.max(0, target - buffer.points)))} of stories.`;
+    if (target === null || !fits) return `Keeps ${pointsText(buffer.points)} for interrupts.`;
+    return beside
+      ? `Keeps ${pointsText(buffer.points)} for interrupts. ${beside}`
+      : `Keeps ${pointsText(buffer.points)} of the ${target} for interrupts: plan about ${pointsText(fits.room)} of stories.`;
   }
   const pct = buffer.pct ?? 0;
   const planned = Number.isFinite(plannedPoints) && plannedPoints > 0 ? plannedPoints : 0;
@@ -64,15 +75,17 @@ export function bufferPlanLine(
     now !== null
       ? `${pct}% of the ${planned} points planned keeps ${pointsText(now)} for interrupts.`
       : `${pct}% of the points planned is kept for interrupts, once stories are in.`;
-  return target === null
-    ? kept
-    : `${kept} To fit ${target} with it, plan about ${pointsText(round1(target / (1 + pct / 100)))} of stories.`;
+  if (target === null || !fits) return kept;
+  return beside
+    ? `${kept} ${beside}`
+    : `${kept} To fit ${target} with it, plan about ${pointsText(fits.room)} of stories.`;
 }
 
 export function PlanningBuffer({
   sprint,
   plannedPoints,
   targetPoints,
+  logged = 0,
   disabled,
   example,
   onSave,
@@ -82,6 +95,8 @@ export function PlanningBuffer({
   plannedPoints: number;
   /** The capacity target (typed or suggested), or null. */
   targetPoints: number | null;
+  /** Points of interrupts the velocity's sprints took beside their stories, when the target is read from it. */
+  logged?: number;
   /** A closed sprint can't be planned. */
   disabled: boolean;
   example: boolean;
@@ -106,7 +121,7 @@ export function PlanningBuffer({
     if (!sameBuffer(v.values, sprint.interruptBuffer)) onSave(v.values);
   };
 
-  const line = bufferPlanLine(sprint, plannedPoints, targetPoints);
+  const line = bufferPlanLine(sprint, plannedPoints, targetPoints, logged);
   return (
     <div className="mt-4 rounded-lg border border-border bg-surface/40 p-3" data-field="buffer">
       <p className="flex items-center gap-1.5 text-sm font-medium text-text">

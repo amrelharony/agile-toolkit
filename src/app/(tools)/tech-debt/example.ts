@@ -11,12 +11,12 @@ type Row = Omit<TechDebtItem, "id" | "raisedAt" | "resolvedAt"> & {
 /**
  * A payments team's debt, told here with the default 14-day sprints: the
  * page ages it in the team's own sprint length, so with another length
- * the ages (and which items hit the cap) shift. The hand-rolled billing
- * date maths has been piling up interest for months and hits the cap;
- * the payment SDK upgrade is the most painful item and still outranks the
- * copy-pasted form validation, which is old enough to hit the cap too but
- * trivial (the cap is why). The search queries have no interest estimate,
- * and the logging library was paid down last month.
+ * the ages shift. The deploy script comes first: it hurts every sprint
+ * and takes a few days. The payment SDK upgrade is the most painful item
+ * but a bigger job, so the verdict names it apart. The copy-pasted form
+ * validation is the oldest and still last: age doesn't move an item up.
+ * The search queries have no interest estimate, and the logging library
+ * was paid down last month.
  */
 const ROWS: Row[] = [
   {
@@ -57,7 +57,7 @@ const ROWS: Row[] = [
     title: "Unindexed search queries",
     description: "Fine at today's volume; slow once the catalogue doubles.",
     area: "search",
-    impact: 3,
+    impact: 2,
     effort: 1,
     raised: 20,
   },

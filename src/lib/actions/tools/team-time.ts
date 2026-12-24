@@ -580,7 +580,7 @@ registry.register({
   name: "record_answers",
   category: "write",
   requiresConfirmation: false,
-  description: `Record who can make which time on an open Team Time poll, as the facilitator does on the page: for each person (by name), yes, maybe ("if needed") or no per slot id. A Team Time person's answers are kept under the name the page shows (the roster's), and found under the name their row keeps too. Picks left out stay as they are. Refused on a closed poll. Params: pollId, answers: {name, picks: {slotId, answer}[]}[] (up to ${TEAM_TIME_MAX.answers} people). Returns {recorded: true, answeredBy, tallies: {slotId, label, yes, maybe, no}[], bestSlotId} or {recorded: false, reason: 'not_found' | 'closed' | 'unknown_slot' | 'too_many_people'}.`,
+  description: `Record who can make which time on an open Team Time poll, as the facilitator does on the page: for each person (by name), yes, maybe ("if needed") or no per slot id. A Team Time person's answers are kept under the name the page shows (the roster's), and found under the name their row keeps too. Picks left out stay as they are. Refused on a closed poll. Params: pollId, answers: {name, picks: {slotId, answer}[]}[] (up to ${TEAM_TIME_MAX.answers} people). Returns {recorded: true, answeredBy, tallies: {slotId, label, yes, maybe, no}[], bestSlotId (the most who can come, yes or maybe, then the most yes; null when nobody can)} or {recorded: false, reason: 'not_found' | 'closed' | 'unknown_slot' | 'too_many_people'}.`,
   paramsSchema: RecordAnswersParams,
   handler: async (p) => recordAnswers(browserStore, p),
   mcpHandler: async (p, ctx) => recordAnswers(serverStore(ctx.userId), p),

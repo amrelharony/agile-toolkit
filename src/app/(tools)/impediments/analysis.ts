@@ -1,12 +1,12 @@
 /**
  * Impediment Tracker: the statistics behind "Advanced analysis". Each runs
  * only on enough points (lib/analytics/min-sample): a Mann-Kendall trend
- * or a CUSUM shift over three weeks of counts is noise that reads like a
+ * or a change over three weeks of counts is noise that reads like a
  * finding, and the page used to show both as headline chips. Pure.
  */
 
 import { bootstrapQuantile } from "@/lib/analytics/bootstrap";
-import { cusum } from "@/lib/analytics/changepoint";
+import { changePoints, changeText } from "@/lib/analytics/changepoint";
 import { MIN_SAMPLE, enoughData } from "@/lib/analytics/min-sample";
 import { mannKendall } from "@/lib/analytics/trend-test";
 import { fmt, listAnd } from "@/lib/charts/chart-text";
@@ -37,19 +37,15 @@ export function trendSentence(raised: number[]): string {
     : `Fewer impediments are being raised each week (Mann-Kendall p = ${p}).`;
 }
 
-/** "A sustained rise from the week of 5 Oct (CUSUM)." */
+/** "Impediments raised a week rose from about 1 to 4 from the week of 5 Oct." */
 export function shiftSentence(points: readonly WeekPoint[]): string {
-  const found = cusum(points.map((p) => p.raised));
+  const found = changePoints(points.map((p) => p.raised));
   if (found.length === 0)
-    return "No sustained shift in how many impediments are raised each week (CUSUM).";
+    return "No clear lasting change in how many impediments are raised each week (change-point test).";
   const parts = found.map(
-    (c) =>
-      `a sustained ${c.direction === "up" ? "rise" : "drop"} from the week of ${dayLabel(
-        points[c.index]?.start
-      )}`
+    (c) => `${changeText(c)} from the week of ${dayLabel(points[c.index]?.start)}`
   );
-  const text = listAnd(parts);
-  return `${text.charAt(0).toUpperCase()}${text.slice(1)} (CUSUM).`;
+  return `Impediments raised a week ${listAnd(parts)} (change-point test).`;
 }
 
 /** "Median time to resolve: 4 days (95% interval 2–6, over 12 resolved)." */

@@ -219,7 +219,7 @@ export function edgeDraftFrom(e: DependencyEdge): EdgeDraft {
 
 /**
  * Both sides, two different ones, and a type; never a second copy of an
- * edge already drawn (it would count twice in the critical path). A due
+ * edge already drawn (it would count twice in the longest chain). A due
  * date in the past is fine: that's how an overdue dependency is recorded.
  */
 export function validateEdge(

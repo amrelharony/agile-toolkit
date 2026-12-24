@@ -1,5 +1,6 @@
 import { listAnd, plural } from "@/lib/charts/chart-text";
 import { retroVotes } from "@/lib/retro/board";
+import { votesWithGroup } from "@/lib/retro/cards";
 import type { RetroFacts } from "@/lib/retro/facts";
 import { isOverallRetro } from "@/lib/retro/overall-format";
 import { goalClause } from "./facts-text";
@@ -8,11 +9,12 @@ import type { BoardState, RetroCard } from "./types";
 
 const quote = (card: RetroCard) => `“${shortText(card.text)}”`;
 
-/** The top-level cards with the most votes (several on a tie), and that count. */
+/** The top-level cards with the most votes, each with its group's (several on a tie), and that count. */
 function leaders(cards: readonly RetroCard[]): { top: RetroCard[]; votes: number } {
   const tops = cards.filter((c) => c.groupedWith === null);
-  const votes = Math.max(0, ...tops.map((c) => c.votes));
-  return { top: votes > 0 ? tops.filter((c) => c.votes === votes) : [], votes };
+  const votesOf = votesWithGroup(cards);
+  const votes = Math.max(0, ...tops.map(votesOf));
+  return { top: votes > 0 ? tops.filter((c) => votesOf(c) === votes) : [], votes };
 }
 
 /** "“A” and “B”", or "“A”, “B” and 2 more" past three. */

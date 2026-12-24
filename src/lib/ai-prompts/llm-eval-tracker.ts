@@ -1,5 +1,6 @@
 import type { PromptDefinition } from "./types";
 import { buildPreamble, formatTable, sanitizePromptCell } from "./prompt-utils";
+import { buildAiRecordsContext } from "./ai-records-context";
 import type { LLMEval, Workspace } from "../stores/workspace-types";
 import {
   SERIES_BOUNDARY_NOTE,
@@ -9,6 +10,7 @@ import {
 } from "../analytics/eval-regression";
 import { compareEntries, comparisonText, evalEntries } from "../evals/compare";
 import { buildWorkspaceContext } from "./cross-tool-context";
+import { comparableRuns, leftOutText } from "../evals/runs";
 
 interface Data {
   evals: LLMEval[];
@@ -22,24 +24,40 @@ export function generateLLMEvalPrompts(
   if (data.evals.length === 0) return [];
 
   const context = workspace ? buildWorkspaceContext(workspace) : "";
+  // The dataset's name is user text, so it is sanitized as in the table.
+  const leftOutNote = leftOutText(comparableRuns(data.evals).leftOut, (name) =>
+    sanitizePromptCell(name, 80)
+  );
+  // The runs are in the table below, so only what the other tools hold.
+  const records = buildAiRecordsContext(workspace && { ...workspace, llmEvals: undefined });
 
-  const recentRows = [...data.evals]
+  const recent = [...data.evals]
     .sort((a, b) => new Date(b.recordedAt).getTime() - new Date(a.recordedAt).getTime())
-    .slice(0, 20)
-    .map((e) => [
-      e.recordedAt.slice(0, 10),
-      e.model,
-      e.dataset,
-      e.promptVersion ?? "—",
-      `${(e.score * 100).toFixed(1)}%`,
-      e.cases ?? "—",
-    ]);
+    .slice(0, 20);
+  // What a score doesn't say by itself; each only when one of these runs has it.
+  const extras = [
+    { header: "Test cases", of: (e: LLMEval) => e.cases },
+    { header: "Model asked for", of: (e: LLMEval) => e.requestedModel },
+    { header: "Model version", of: (e: LLMEval) => e.modelVersion },
+    { header: "Note", of: (e: LLMEval) => e.notes },
+  ].filter(({ of }) => recent.some(of));
+  const recentRows = recent.map((e) => [
+    e.recordedAt.slice(0, 10),
+    e.model,
+    e.dataset,
+    e.promptVersion ?? "—",
+    `${(e.score * 100).toFixed(1)}%`,
+    ...extras.map(({ of }) => of(e) || "—"),
+  ]);
   // formatTable auto-sanitizes string cells so model/dataset/promptVersion
   // are scrubbed of backticks and `<user_content>` delimiter literals.
-  const evalTable = formatTable(
-    ["Date", "Model", "Dataset", "Prompt v", "Score", "Test cases"],
+  const table = formatTable(
+    ["Date", "Model", "Dataset", "Prompt v", "Score", ...extras.map((x) => x.header)],
     recentRows
   );
+  const evalTable = recent.some((e) => e.notes)
+    ? `${table}\n\nRead the notes before you judge a score: one for an answer that was cut off or blocked says little about the model.`
+    : table;
 
   const regressionLines = data.regressions
     .map((r) => {
@@ -77,7 +95,9 @@ export function generateLLMEvalPrompts(
         (data.regressions.length > 0
           ? `## Detected Regressions\n\n${SERIES_BOUNDARY_NOTE}\n\n${regressionLines}\n\n`
           : `## Detected Regressions\n\n_No statistically significant regressions in the current window._\n\n`) +
+        (leftOutNote ? `${leftOutNote}\n` : "") +
         context +
+        records +
         `\n## Questions\n\n` +
         `1. For each regression, what is the most likely root cause (model upgrade, prompt change, dataset shift, infra change)?\n` +
         `2. Which (model, dataset) pair shows the strongest healthy trend? What's working there that we should replicate?\n` +
@@ -96,6 +116,7 @@ export function generateLLMEvalPrompts(
         ) +
         `## Recent Eval Runs\n\n${evalTable}\n` +
         context +
+        records +
         `\n## Questions\n\n` +
         `1. Looking at the diversity of datasets, where are the gaps in eval coverage?\n` +
         `2. Is the cadence of runs consistent enough to catch regressions within 24h of a deploy?\n` +

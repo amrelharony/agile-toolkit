@@ -15,6 +15,7 @@ import {
 import { normalizeWorkflowDefinition } from "@/lib/kanban/workflow";
 import { registry } from "@/lib/actions/registry";
 import { addDays } from "@/lib/flow";
+import { isoDayNumber } from "@/lib/sprints/calendar";
 import { todayIso } from "@/lib/sprints/series";
 import "@/lib/actions/tools/cycle-time";
 
@@ -64,6 +65,7 @@ import {
   ageingRows,
   boardRows,
   cycleStats,
+  finishedWithoutStart,
   histogram,
   rowsFrom,
   scatterPoints,
@@ -74,7 +76,7 @@ import {
   withinTarget,
 } from "@/app/(tools)/cycle-time/helpers";
 import { analyseCycleTimes } from "@/app/(tools)/cycle-time/analysis";
-import { cycleTimeVerdict } from "@/app/(tools)/cycle-time/verdict";
+import { cycleTimeVerdict, noStartVerdict } from "@/app/(tools)/cycle-time/verdict";
 import { cycleTimeToMarkdown } from "@/app/(tools)/cycle-time/markdown";
 import { buildExample } from "@/app/(tools)/cycle-time/example";
 import { editDateError, validateItem } from "@/app/(tools)/cycle-time/form";
@@ -260,16 +262,54 @@ describe("statistics", () => {
     expect(few.p85Range).toBeNull();
     expect(few.shifts).toEqual([]);
     expect(few.trend).toBeNull();
-    // A sustained jump part way, one item a week: CUSUM marks it at the finish day.
+    // A lasting jump part way, one item a week: marked at the first slow item's finish day.
     const days = [...Array(10).fill(2), ...Array(14).fill(12)] as number[];
     const jump = days.map((d, i) => row(`r${i}`, d, addDays("2026-04-01", i * 7) as string));
     const a = analyseCycleTimes(jump);
     expect(a.p85Range).not.toBeNull();
-    expect(a.shifts.length).toBeGreaterThan(0);
-    expect(typeof a.shifts[0].x).toBe("number");
+    expect(a.shifts).toEqual([
+      {
+        x: isoDayNumber("2026-06-10"),
+        label: "Cycle time up",
+        detail:
+          "Cycle time rose from about 2 to 12 days (median) from the item finished on 2026-06-10.",
+        confidence: "strong",
+      },
+    ]);
     expect(a.weeks).toBe(24);
     expect(a.trend?.trend).toBe("up");
     expect(weeklyMeans(jump)).toHaveLength(24);
+  });
+
+  it("doesn't take one day of closing old tickets for a lasting change", () => {
+    // Two to four days each, one a day; then three stale tickets.
+    const steady = Array.from({ length: 24 }, (_, i) =>
+      row(`r${i}`, 2 + ((i * 7) % 3), addDays("2026-04-01", i) as string)
+    );
+    const stale = (on: (i: number) => string) =>
+      [60, 75, 90].map((d, i) => row(`old${i}`, d, on(i)));
+    const cleanUp = [...steady, ...stale(() => "2026-04-25")];
+    expect(analyseCycleTimes(cleanUp).shifts).toEqual([]);
+    // Part way through, with ordinary items after it, too.
+    const inside = [...steady.slice(0, 14), ...stale(() => "2026-04-14"), ...steady.slice(14)];
+    expect(analyseCycleTimes(inside).shifts).toEqual([]);
+    // Old tickets finishing on three days running are how work goes now.
+    const running = [...steady, ...stale((i) => `2026-04-${25 + i}`)];
+    expect(analyseCycleTimes(running).shifts.map((s) => s.detail)).toEqual([
+      "Cycle time rose from about 3 to 75 days (median) from the item finished on 2026-04-25.",
+    ]);
+  });
+
+  it("says a rise the usual item doesn't show, instead of 'rose days (median)'", () => {
+    // Two in five items got slower; the one in the middle still takes 2 days.
+    const days = [
+      ...Array.from({ length: 40 }, () => 2),
+      ...Array.from({ length: 40 }, (_, i) => (i % 5 < 2 ? 12 : 2)),
+    ];
+    const rows = days.map((d, i) => row(`r${i}`, d, addDays("2026-04-01", i) as string));
+    expect(analyseCycleTimes(rows).shifts.map((s) => s.detail)).toEqual([
+      "Cycle time rose, though the usual item still takes 2 days, from the item finished on 2026-05-11.",
+    ]);
   });
 });
 
@@ -353,6 +393,47 @@ describe("the verdict", () => {
     expect(cycleTimeVerdict(cycleStats([]), [], { pct: 85, days: null })).toBe(
       "No finished items yet."
     );
+  });
+
+  it("doesn't call imported work unfinished when only its start days are missing", () => {
+    // A Jira export has no day work started: 45 finished items read "Nothing finished yet".
+    const imported: Story[] = Array.from({ length: 45 }, (_, i) => ({
+      id: `j${i}`,
+      title: `Item ${i}`,
+      status: "done",
+      doneAt: at(10 + i),
+    }));
+    const all = new Set(["story", "card", "typed"] as const);
+    expect(finishedWithoutStart(imported, [], all)).toBe(45);
+    expect(finishedWithoutStart(imported, [], new Set(["card"] as const))).toBe(0);
+    expect(finishedWithoutStart([{ ...imported[0], startedAt: at(12) }], [], all)).toBe(0);
+    expect(noStartVerdict(0, 45)).toBe(
+      "45 items finished, but nothing says when work on them started, so there are no cycle times yet."
+    );
+    expect(noStartVerdict(0, 1)).toMatch(/^1 item finished, but nothing says when work on it/);
+    // With cycle times to show, or nothing finished at all, the usual sentence stands.
+    expect(noStartVerdict(3, 45)).toBeNull();
+    expect(noStartVerdict(0, 0)).toBeNull();
+    useWorkspaceStore.setState({ stories: imported, kanbanBoards: [] });
+    const { unmount } = renderPage();
+    expect(screen.getByText(/^45 items finished, but nothing says/)).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing finished yet|No finished work yet/)).toBeNull();
+    unmount();
+    // A cycle time from before the period is said to be there, imported work or not.
+    const old: Story = {
+      id: "old",
+      title: "Old",
+      status: "done",
+      startedAt: at(209),
+      doneAt: at(200),
+    };
+    useWorkspaceStore.setState({ stories: [...imported, old], kanbanBoards: [] });
+    renderPage();
+    expect(
+      screen.getByText(
+        "Nothing with a start date finished in the last 90 days. Pick a longer period to read the 1 item finished before that."
+      )
+    ).toBeInTheDocument();
   });
 
   it("exports the summary, the SLE, the ageing items and the items by source", () => {
@@ -584,12 +665,12 @@ describe("Cycle Time page", () => {
     const shifts = [
       {
         detail:
-          "CUSUM detected a sustained increase in cycle time from the item finished on 2026-09-03.",
+          "Cycle time rose from about 3 to 9 days (median) from the item finished on 2026-09-03.",
       },
     ];
     const text = scatterText(scatterPoints(rows), { median: null, p85: null, p95: null }, shifts);
     expect(text.summary).toContain(
-      "Marked on the chart: CUSUM detected a sustained increase in cycle time from the item finished on 2026-09-03."
+      "Marked on the chart: Cycle time rose from about 3 to 9 days (median) from the item finished on 2026-09-03."
     );
     expect(
       scatterText(scatterPoints(rows), { median: null, p85: null, p95: null }).summary

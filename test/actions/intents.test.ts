@@ -136,6 +136,115 @@ describe("intent.plan_sprint", () => {
     expect(a.status).toBe("todo");
   });
 
+  describe("beside what the sprint already holds", () => {
+    type Plan = {
+      selected: { id: string }[];
+      plannedPoints: number;
+      keptForInterrupts: number;
+      pointsLeft: number;
+    };
+    const plan = (capacityPoints: number, commit = false) =>
+      registry
+        .get("intent.plan_sprint")!
+        .handler({ sprintId: "sp1", capacityPoints, commit }, ctx()) as Promise<Plan>;
+    const seed = (planned: number[], over: Partial<Sprint> = {}) =>
+      useWorkspaceStore.setState({
+        sprints: [sprint({ id: "sp1", name: "Sprint 1", status: "active", ...over })],
+        stories: [
+          ...planned.map((points, i) =>
+            story({
+              id: `p${i}`,
+              title: `P${i}`,
+              points,
+              sprintId: "sp1",
+              status: i < 2 ? "done" : "in_progress",
+            })
+          ),
+          ...[8, 8, 8, 5].map((points, i) =>
+            story({ id: `b${i}`, title: `B${i}`, points, priorityScore: 90 - i })
+          ),
+        ],
+      });
+
+    it("plans only the points left: a sprint of 30 that held 20 was given 29 more", async () => {
+      seed([8, 8, 4]);
+      const r = await plan(30);
+      expect(r.selected.map((s) => s.id)).toEqual(["b0"]);
+      expect(r).toMatchObject({ plannedPoints: 20, keptForInterrupts: 0, pointsLeft: 10 });
+    });
+
+    it("keeps the interrupt buffer free, as the page's Fill does", async () => {
+      seed([], { interruptBuffer: { pct: 20 } });
+      const r = await plan(30);
+      // 30 with a fifth of the planned points on top leaves room for 25.
+      expect(r).toMatchObject({ plannedPoints: 0, keptForInterrupts: 5, pointsLeft: 25 });
+      expect(r.selected.map((s) => s.id)).toEqual(["b0", "b1", "b2"]);
+    });
+
+    it("takes the buffer off once when the capacity is the velocity, as the page does", async () => {
+      // Three sprints of 24, each with 6 points of interrupts beside its
+      // stories: the velocity is 24 because of those. The page fills 24; the
+      // agent took the 6 off again and planned 18.
+      seed([], { interruptBuffer: { points: 6 } });
+      const past = [1, 2, 3].map((n) =>
+        sprint({
+          id: `d${n}`,
+          name: `Done ${n}`,
+          startDate: `2025-1${n - 1}-01`,
+          endDate: `2025-1${n - 1}-12`,
+          pointsPlanned: 24,
+          pointsCompleted: 24,
+          status: "completed",
+        })
+      );
+      useWorkspaceStore.setState((s) => ({
+        sprints: [...s.sprints, ...past],
+        interruptItems: past.map((p) => ({
+          id: `i-${p.id}`,
+          sprintId: p.id,
+          title: "Outage",
+          kind: "production",
+          size: 6,
+          emergency: false,
+          loggedAt: "2025-10-02T09:00:00.000Z",
+        })) as never,
+      }));
+      const run = (fromVelocity?: boolean) =>
+        registry.get("intent.plan_sprint")!.handler(
+          {
+            sprintId: "sp1",
+            capacityPoints: 24,
+            ...(fromVelocity === undefined ? {} : { fromVelocity }),
+          },
+          ctx()
+        ) as Promise<Plan & { hint?: string }>;
+      expect(await run(true)).toMatchObject({ keptForInterrupts: 6, pointsLeft: 24 });
+      const typed = await run(false);
+      expect(typed).toMatchObject({ keptForInterrupts: 6, pointsLeft: 18 });
+      expect(typed.hint).toBeUndefined();
+      // Not said either way: the smaller plan, and what would change it.
+      const unsaid = await run();
+      expect(unsaid.pointsLeft).toBe(18);
+      expect(unsaid.hint).toMatch(
+        /^Recent sprints handled 6 points of interrupts .*fromVelocity=true/
+      );
+      useWorkspaceStore.setState({ interruptItems: [] });
+    });
+
+    it("picks nothing for a full sprint, and says why", async () => {
+      seed([13, 13, 8]);
+      expect(await plan(30)).toMatchObject({ selected: [], plannedPoints: 34, pointsLeft: 0 });
+    });
+
+    it("refuses a sprint that is over, whether or not it would write", async () => {
+      seed([], { status: "completed" });
+      await expect(plan(30, true)).rejects.toThrow("Sprint 1 is finished: plan the next sprint");
+      expect(useWorkspaceStore.getState().stories.every((s) => !s.sprintId)).toBe(true);
+      seed([], { status: "cancelled" });
+      await expect(plan(30)).rejects.toThrow("Sprint 1 is cancelled");
+    });
+  });
+
   it("throws for an unknown sprint", async () => {
     await expect(
       registry.get("intent.plan_sprint")!.handler({ sprintId: "nope", capacityPoints: 10 }, ctx())
@@ -227,7 +336,88 @@ describe("intent.log_impediment_from_retro_card", () => {
 });
 
 describe("intent.summarize_workspace", () => {
-  beforeEach(reset);
+  beforeEach(() => {
+    reset();
+    useWorkspaceStore.setState({ sprintSeries: [] });
+  });
+
+  const running = async () =>
+    (
+      (await registry.get("intent.summarize_workspace")!.handler({}, ctx())) as {
+        activeSprint: Record<string, unknown> | null;
+      }
+    ).activeSprint;
+
+  it("reads the points done from the stories, and the sprint that started last", async () => {
+    useWorkspaceStore.setState({
+      sprints: [
+        sprint({
+          id: "s11",
+          name: "Sprint 11",
+          status: "active",
+          startDate: "2026-11-23",
+          endDate: "2026-12-04",
+          pointsPlanned: 30,
+        }),
+        sprint({
+          id: "s12",
+          name: "Sprint 12",
+          status: "active",
+          startDate: "2026-12-07",
+          endDate: "2026-12-18",
+          pointsPlanned: 30,
+        }),
+      ],
+      stories: [
+        story({ id: "a", title: "A", points: 8, sprintId: "s12", status: "done" }),
+        story({ id: "b", title: "B", points: 8, sprintId: "s12", status: "done" }),
+        story({ id: "c", title: "C", points: 4, sprintId: "s12", status: "in_progress" }),
+      ],
+    });
+    // It said "Sprint 11, 30 planned, 0 completed".
+    expect(await running()).toMatchObject({
+      id: "s12",
+      pointsPlanned: 30,
+      pointsInSprint: 20,
+      pointsCompleted: 16,
+    });
+  });
+
+  it("falls back to the daily log, and says null rather than 0 when nothing tells", async () => {
+    const one = sprint({ id: "s1", name: "Sprint 1", status: "active", pointsPlanned: 30 });
+    useWorkspaceStore.setState({ sprints: [one] });
+    expect(await running()).toMatchObject({ pointsInSprint: null, pointsCompleted: null });
+    useWorkspaceStore.setState({
+      sprintSeries: [
+        {
+          id: "s1",
+          days: [
+            { day: 0, remaining: 30 },
+            { day: 3, remaining: 18 },
+          ],
+        } as never,
+      ],
+    });
+    expect(await running()).toMatchObject({ pointsInSprint: null, pointsCompleted: 12 });
+    useWorkspaceStore.setState({ sprints: [] });
+    expect(await running()).toBeNull();
+  });
+
+  it("puts no example blocker among the team's top three", async () => {
+    useWorkspaceStore.setState({
+      impediments: [
+        impediment({ id: "example-i", title: "Example", severity: "critical" }),
+        impediment({ id: "i1", title: "Mine" }),
+      ],
+    });
+    const res = (await registry.get("intent.summarize_workspace")!.handler({}, ctx())) as {
+      topActiveImpediments: { id: string }[];
+      counts: { impediments: number };
+    };
+    expect(res.topActiveImpediments.map((i) => i.id)).toEqual(["i1"]);
+    // The counts stay what each page lists.
+    expect(res.counts.impediments).toBe(2);
+  });
 
   it("rolls up counts, the active sprint, and the top risks/impediments", async () => {
     useWorkspaceStore.setState({

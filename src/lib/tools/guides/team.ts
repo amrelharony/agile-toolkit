@@ -212,8 +212,8 @@ export const GUIDES: ToolGuide[] = [
       "Under Add a new joiner, pick their Name from the team (or type it and choose Add to the team), their Role, an optional Buddy and their Start date (backdating is fine), then click Add onboardee.",
       "Tick a milestone when it's reached. It records today; change Reached on to the day it really happened.",
       "Click a milestone's name to rename it, or change its target days, for that person only. Add a note when something helped or got in the way.",
-      "Check weekly. A milestone is “at risk” once more than half its target time has passed, and “overdue” after the target.",
-      "Read the KPIs: each average shows once 3 people have reached that milestone.",
+      "Check weekly. A milestone is “due soon” in the last fifth of the days from the target before it to its own, and “overdue” after its target.",
+      "Read the KPIs: each average shows once 3 people have reached that milestone. It leaves out anyone still waiting for it, so it says how many there are and how long the longest has waited.",
       "Under Milestone template, rename, retarget, add or remove (with Undo) the milestones new joiners start with, and set KPI to mark which one counts as the First PR or as Productive. Use the built-ins goes back to the six defaults.",
     ],
     scales: [
@@ -359,7 +359,7 @@ export const GUIDES: ToolGuide[] = [
     tips: [
       "Keep the Required list short enough that the team really meets it every time. Add criteria as the team's skills grow.",
       "Click a criterion's words to edit it. Delete has Undo, and the stories keep their ticks; Clear the criteria asks first.",
-      "Every sprint is checked against today's required criteria, so a criterion added later counts against earlier sprints too.",
+      "Every sprint is checked against today's required criteria, so a criterion added later counts against earlier sprints too. A closed sprint's review and board don't count one against stories done before it was added.",
       "The DoD applies to every item; acceptance criteria apply to one story. You need both.",
     ],
   },
@@ -779,6 +779,7 @@ export const GUIDES: ToolGuide[] = [
     tips: [
       "Write who it's for as roles and teams, not names.",
       "Members come from many teams: type a name that isn't on your team list.",
+      "With few answers a pulse can drop just because of who answered. How it's going says when that can be the reason.",
     ],
     timebox: "An hour to start a community; ten minutes after each session.",
   },
@@ -793,7 +794,7 @@ export const GUIDES: ToolGuide[] = [
     ],
     steps: [
       "Plan: name the role, pick a template or start blank, and give each competency a weight and what weak and strong answers look like. Skills nobody on the team has yet are offered as competencies.",
-      "Add questions about real work for each competency: Write a question, Add from the bank, or press Ask Amr for questions or Questions from the bank, then Add the ones you want. Check the questions flags closed, leading or unfair ones; Use takes a rewrite Amr suggests.",
+      "Add questions about real work for each competency: Write a question, Add from the bank, or press Ask Amr for questions or Questions from the bank, then Add the ones you want. Check the questions flags closed, leading or unfair ones, though it can miss some; Use takes a rewrite Amr suggests.",
       "Set the stages, with their interviewers and questions. The first submitted scorecard locks the competencies and questions, so every candidate gets the same; Save a copy to change them.",
       "Candidates: add each one by initials or a code. Each interviewer fills in a scorecard alone, with evidence for every score, and presses Submit.",
       "The debrief opens once everyone has scored, or with Open the debrief anyway. Start where the panel is furthest apart, then record the decision and why.",
@@ -830,7 +831,7 @@ export const GUIDES: ToolGuide[] = [
       "Click Run a live round so everyone picks a level at once on their phone, from 1 (the leader decides) to 7 (the team decides), or hold up fingers and use Enter counts. Talk about the widest spreads first.",
       "Click Agree a level on an area, set the Agreed level and a Check again by date, then use Send to… and Working Agreement rule, so the team can consent to it there.",
       "Motivators: put the ten cards in order, the one that matters most at the top, then mark how a coming change moves each one. Save a sort under a name only if that person agrees. For the team's view, order the cards together live, or click Merge saved sorts once 3 people have saved one.",
-      "Merit Money: everyone splits the same points among their teammates on a paper slip, leaving themselves out. Type each slip and click Add slip. The page shows the totals and saves none of it.",
+      "Merit Money: everyone splits the same points among their teammates on a paper slip, leaving themselves out. Type each slip and click Add slip. If somebody hands none in, tick who did, so no share is bigger for it. The page shows the totals and saves none of it.",
       "Values: sort the cards into Matters most, Matters some and Matters less, and keep your top five. Then make the team's shortlist (Make the shortlist fills it from 3 people's sorts), vote on it live or with Count hands, click Agree these values, then Ask Amr what it looks like or Use the cards' lines, and press Add on the lines you want.",
       "Celebration Grid: pick it as the format in the Retro Board. Its tab here shows where your cards landed.",
     ],

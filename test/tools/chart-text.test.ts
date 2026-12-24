@@ -126,7 +126,13 @@ describe("velocity", () => {
       "Completed points averaged 22 over 3 finished sprints; Sprint 3 completed 26 of 30 committed, and the next sprint is forecast at 27.4."
     );
     expect(velocityChartText([{ name: "Sprint 1", committed: 20, completed: null }]).summary).toBe(
-      "No finished sprints yet; 1 sprint planned."
+      "1 sprint, none finished with points yet."
+    );
+  });
+
+  it("says what a sprint with no commitment completed, not that it was 'of 0'", () => {
+    expect(velocityChartText([{ name: "Sprint 1", committed: 0, completed: 13 }]).summary).toBe(
+      "Completed points averaged 13 over 1 finished sprint; Sprint 1 completed 13 points."
     );
   });
 

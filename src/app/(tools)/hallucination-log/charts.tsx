@@ -2,9 +2,19 @@
 
 // Recharts lives here so the hallucination log loads it only when a chart
 // mounts. Import this module through next/dynamic, never statically.
-import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  CartesianGrid,
+  Legend,
+} from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
 import { useChartMotion } from "@/components/charts/use-chart-motion";
+import type { CauseCount } from "@/lib/hallucinations/causes";
 
 export function SeverityCountsChart({
   data,
@@ -25,16 +35,29 @@ export function SeverityCountsChart({
   );
 }
 
-export function CauseCountsChart({ data }: { data: Array<{ cause: string; count: number }> }) {
+/**
+ * Open incidents by cause, with the closed ones as a second, lighter bar.
+ * ChartFigure hides the plot behind its summary and table, so the SVG mustn't
+ * be a tab stop.
+ */
+export function CauseCountsChart({ data }: { data: CauseCount[] }) {
   const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <BarChart data={data}>
+      <BarChart data={data} accessibilityLayer={false}>
         <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} />
         <XAxis dataKey="cause" stroke={chartTheme.axisColor} fontSize={11} />
-        <YAxis stroke={chartTheme.axisColor} fontSize={11} />
+        <YAxis stroke={chartTheme.axisColor} fontSize={11} allowDecimals={false} />
         <Tooltip contentStyle={chartTheme.tooltipStyle} />
-        <Bar {...chartMotion} dataKey="count" fill={chartTheme.colors.purple} />
+        <Legend wrapperStyle={chartTheme.legendStyle} />
+        <Bar {...chartMotion} dataKey="open" fill={chartTheme.colors.purple} />
+        <Bar
+          {...chartMotion}
+          dataKey="closed"
+          fill={chartTheme.colors.purple}
+          fillOpacity={0.2}
+          stroke={chartTheme.colors.purple}
+        />
       </BarChart>
     </ResponsiveContainer>
   );

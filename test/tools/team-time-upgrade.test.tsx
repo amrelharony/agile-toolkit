@@ -7,6 +7,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   WORKING_AGREEMENT_ID,
   type MeetingAudit,
+  type TeamTimeAnswer,
   type TeamTimePoll,
   type TeamTimeRotation,
   type WorkingAgreement,
@@ -14,7 +15,7 @@ import {
 import { TEAM_TIME_ACTIONS } from "@/lib/history/event-actions";
 import { canonicalZone } from "@/lib/team-time/zones";
 import { VISITOR_AI_CONSENT_KEY, VISITOR_AI_CONSENT_VERSION } from "@/lib/visitor-ai/consent";
-import { london, newYork, tokyo } from "../team-time/fixtures";
+import { london, newYork, person, tokyo } from "../team-time/fixtures";
 
 /**
  * Team Time on workspace.teamTimePeople / teamTimePolls / teamTimeRotations:
@@ -491,6 +492,63 @@ describe("Shared hours", () => {
 });
 
 describe("Find a time", () => {
+  it("marks the time everyone can make over one more people prefer, and none nobody can", async () => {
+    const answers = (picks: [TeamTimeAnswer, TeamTimeAnswer][]) =>
+      picks.map(([a, b], i) => ({ name: `P${i + 1}`, picks: { a, b } }));
+    useWorkspaceStore.setState({
+      teamTimePolls: [
+        poll({
+          answers: answers([
+            ["yes", "yes"],
+            ["yes", "maybe"],
+            ["no", "maybe"],
+          ]),
+        }),
+      ],
+    });
+    await renderPage("find");
+    const times = () =>
+      within(screen.getByRole("list", { name: "Times for Review" })).getAllByRole("listitem");
+    expect(times()[0]).toHaveTextContent("2 yes · 0 if needed · 1 no");
+    expect(times()[0]).not.toHaveTextContent("most can make it");
+    expect(times()[1]).toHaveTextContent("most can make it");
+    expect(times()[1]).toHaveTextContent("1 yes · 2 if needed · 0 no");
+    expect(screen.getByTestId("export-markdown")).toHaveTextContent(
+      "1 yes, 2 if needed, 0 no (best so far)"
+    );
+    act(() => {
+      useWorkspaceStore.setState({ teamTimePolls: [poll({ answers: answers([["no", "no"]]) })] });
+    });
+    expect(screen.queryByText("most can make it")).toBeNull();
+    expect(screen.queryByText("best so far")).toBeNull();
+  });
+
+  it("says most can make the best time only when more than half can", async () => {
+    // Seven people answered: how many can make Tuesday ("a"), and none Wednesday.
+    const show = (can: TeamTimeAnswer[]) =>
+      useWorkspaceStore.setState({
+        teamTimePolls: [
+          poll({
+            answers: Array.from({ length: 7 }, (_, i) => ({
+              name: `P${i + 1}`,
+              picks: { a: can[i] ?? "no", b: "no" as const },
+            })),
+          }),
+        ],
+      });
+    show(["yes"]);
+    await renderPage("find");
+    const first = () =>
+      within(screen.getByRole("list", { name: "Times for Review" })).getAllByRole("listitem")[0];
+    expect(first()).toHaveTextContent("1 yes · 0 if needed · 6 no");
+    expect(first()).toHaveTextContent("best so far");
+    expect(first()).not.toHaveTextContent("most can make it");
+    act(() => show(["yes", "yes", "maybe"]));
+    expect(first()).toHaveTextContent("best so far");
+    act(() => show(["yes", "yes", "maybe", "maybe"]));
+    expect(first()).toHaveTextContent("most can make it");
+  });
+
   it("creates a poll from suggested times", async () => {
     useWorkspaceStore.setState({ teamTimePeople: [london, newYork] });
     await renderPage("find");
@@ -808,6 +866,31 @@ describe("Rotate", () => {
     expect(
       within(card).getByText(/(carries \d+ of \d+ late or night points|calls are shared)/)
     ).toBeInTheDocument();
+  });
+
+  it("names the office that takes every night call, on the page and in the Markdown", async () => {
+    const sydney = (id: string) => person({ id, timeZone: "Australia/Sydney" });
+    useWorkspaceStore.setState({
+      teamTimePeople: [london, person({ id: "Ana", timeZone: "Europe/London" })].concat(
+        sydney("Eli"),
+        sydney("Fay")
+      ),
+      teamTimeRotations: [
+        rotation({
+          options: [
+            { id: "A", weekday: 2, time: "10:00", timeZone: "Europe/London" },
+            { id: "B", weekday: 2, time: "16:00", timeZone: "Europe/London" },
+          ],
+        }),
+      ],
+    });
+    await renderPage("rotate");
+    const said =
+      /Your 2 people in Sydney carry all \d+ late or night points; nobody else has any\. Add a time that suits Sydney\./;
+    const card = screen.getByRole("list", { name: "Rotations" });
+    expect(within(card).getByText(said)).toHaveAttribute("role", "status");
+    expect(within(card).queryByText(/are shared/)).toBeNull();
+    expect(screen.getByTestId("export-markdown")).toHaveTextContent(said);
   });
 
   it("deletes a rotation with Undo", async () => {

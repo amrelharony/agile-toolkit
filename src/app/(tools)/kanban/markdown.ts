@@ -8,6 +8,7 @@ import type {
   Story,
   WorkflowDefinition,
 } from "@/lib/stores/workspace-types";
+import type { HeldSprint } from "@/lib/dod/model";
 import { storyProgress } from "@/lib/sprints/progress";
 import {
   BOARD_NAME,
@@ -19,7 +20,10 @@ import {
   stagePolicy,
   wipColumns,
 } from "@/lib/kanban/workflow-view";
+import { storyItems } from "@/lib/flow/items";
 import { WORK_TYPE_LABEL } from "@/lib/flow/work-types";
+import { lateClause, lateMark, lateWork } from "@/lib/kanban/late";
+import { todayIso } from "@/lib/sprints/series";
 import { cycleTimeDays, FLOW_COLUMNS, isLimited } from "./flow-view";
 import {
   SPRINT_COLUMNS,
@@ -232,14 +236,17 @@ export function sprintBoardMarkdown(
     wipLimits,
     dod = [],
     workflow = null,
+    windowDays,
   }: {
-    sprint: Pick<Sprint, "id" | "name" | "goal">;
+    sprint: Pick<Sprint, "id" | "name" | "goal"> & HeldSprint;
     stories: readonly Story[];
     wipLimits: Partial<Record<KanbanColumnId, number>>;
     /** The team's Definition of Done, so the verdict reads as the board's header does. */
     dod?: readonly DodCriterion[];
     /** The Definition of Workflow, when it describes the Sprint board. */
     workflow?: WorkflowDefinition | null;
+    /** The days of finished work the team's cycle time reads; absent, the usual ones. */
+    windowDays?: number;
   },
   now: Date = new Date()
 ): string {
@@ -247,10 +254,18 @@ export function sprintBoardMarkdown(
   const progress = storyProgress(stories, sprint.id);
   const byColumn = storiesByColumn(stories, sprint.id);
   const breaches = sprintBreaches(byColumn, wipLimits);
-  const dodMissing = doneMissingDod(byColumn.done, { items: dod }).length;
+  const dodMissing = doneMissingDod(byColumn.done, { items: dod }, sprint).length;
   const lines = [title, ""];
   if (sprint.goal?.trim()) lines.push(`**Sprint goal:** ${oneLine(sprint.goal)}`, "");
-  lines.push(sprintBoardVerdict(sprint, progress, breaches, dodMissing));
+  const mark = lateMark(workflow?.sle, storyItems(stories), todayIso(now), windowDays);
+  const late = lateWork(
+    storyItems(stories.filter((s) => s.sprintId === sprint.id)),
+    todayIso(now),
+    mark
+  );
+  lines.push(
+    sprintBoardVerdict(sprint, progress, breaches, dodMissing, lateClause(late, mark, "stories"))
+  );
   const tail = workflow ? workflowMarkdown(workflow, wipLimits) : [];
   if (progress.count === 0) return `${[...lines, ...tail].join("\n")}\n`;
 

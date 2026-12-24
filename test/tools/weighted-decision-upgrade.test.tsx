@@ -10,6 +10,7 @@ import type {
   WeightedOption,
   WhiteboardObject,
 } from "@/lib/stores/workspace-types";
+import { createRng } from "@/lib/utils/random";
 import {
   DEFAULT_MATRIX_NAME,
   DEFAULT_WEIGHTED_MATRIX_ID,
@@ -32,7 +33,7 @@ import { registry } from "@/lib/actions/registry";
  * Weighted Decision Matrix, upgraded (Phase 7): named matrices (rows from
  * before names are the default matrix's); an empty cell is not scored and
  * never 0, so a Total needs every weighted cell and only a complete option
- * can lead; ties within 5% and the weight changes that flip the leader are
+ * can lead; ties and the weight changes that flip the leader are
  * named; rows keep their place while scored; cells save on leaving; Undo
  * on every delete; the result becomes a proposed decision record; and the
  * agent computes the same numbers.
@@ -272,21 +273,128 @@ describe("totals, the leader and ties", () => {
     });
   });
 
-  it("names a tie within 5% of the leader, and copes with huge weights", () => {
+  it("names a tie when scores a point out could close the gap, and copes with huge weights", () => {
     const big = [crit("x", "X", 1000), crit("y", "Y", 1000)];
     const r = matrixResult(M, big, [
       opt("a", "A", { x: 10, y: 10 }),
       opt("b", "B", { x: 10, y: 9.5 }),
     ]);
-    expect(r.tie).toEqual({ ids: ["a", "b"], gap: 500 });
+    expect(r.tie).toEqual({ ids: ["a", "b"], gap: 500, scores: 1 });
     expect(r.verdict).toMatch(
-      /^A and B are too close to call: 500 apart, within 5% of the top total\./
+      /^A and B are too close to call: 500 apart, and one point on one score would close that\./
     );
     const clear = matrixResult(M, big, [
       opt("a", "A", { x: 10, y: 10 }),
       opt("b", "B", { x: 9, y: 9 }),
     ]);
     expect(clear.tie).toBeNull();
+  });
+
+  describe("too close to call", () => {
+    /** Criteria of these weights, and one option per row of scores. */
+    const result = (weights: number[], rows: Record<string, number[]>) =>
+      matrixResult(
+        M,
+        weights.map((w, i) => crit(`c${i}`, `C${i + 1}`, w)),
+        Object.entries(rows).map(([name, scores]) =>
+          opt(name.toLowerCase(), name, Object.fromEntries(scores.map((v, i) => [`c${i}`, v])))
+        )
+      );
+
+    it("doesn't depend on how generously the team scores", () => {
+      // The same differences: a tie at 9s, and "A leads with 20" at 4s, by the old 5% of the top total.
+      const high = result([1, 1, 1, 1, 1], { A: [9, 9, 9, 9, 9], B: [9, 9, 9, 8, 8] });
+      const low = result([1, 1, 1, 1, 1], { A: [4, 4, 4, 4, 4], B: [4, 4, 4, 3, 3] });
+      for (const r of [high, low]) {
+        expect(r.tie).toEqual({ ids: ["a", "b"], gap: 2, scores: 2 });
+        expect(r.verdict).toBe(
+          "A and B are too close to call: 2 apart, and one point on 2 scores would close that."
+        );
+      }
+    });
+
+    it("weighs a heavy criterion's doubt more than a light one's", () => {
+      // One point on Fit (5) would make B the winner, 3 behind: the old rule named A with no warning.
+      const heavy = result([5, 1, 1], { A: [4, 8, 6], B: [4, 5, 6] });
+      expect(heavy.tie).toMatchObject({ gap: 3, scores: 1 });
+      // Never better than A on ten equal criteria, 4 behind: no weights make B win.
+      const ten = result(Array(10).fill(1), {
+        A: Array(10).fill(9),
+        B: [8, 8, 8, 8, 9, 9, 9, 9, 9, 9],
+      });
+      expect(ten.tie).toBeNull();
+      expect(ten.verdict).toBe("A leads with 90; B is 4 behind.");
+    });
+
+    it("keeps the weight that would flip it, which a tie used to hide", () => {
+      const r = result([3, 2], { A: [8, 6], B: [6, 8] });
+      expect(r.verdict).toBe(
+        "A and B are too close to call: 2 apart, and one point on one score would close that. Weighting C1 34% less makes B the winner."
+      );
+      // Equal totals: any change of weight picks a winner, so none is singled out.
+      const level = result([2, 2], { A: [8, 6], B: [6, 8] });
+      expect(level.tie).toMatchObject({ gap: 0, scores: 0 });
+      expect(level.verdict).toBe("A and B are too close to call: their totals are equal.");
+      const three = result([2, 2], { A: [8, 6], B: [6, 8], C: [7, 6] });
+      expect(three.verdict).toBe("A, B and C are too close to call: the top two totals are equal.");
+    });
+
+    it("stays the same when every score or every weight moves together", () => {
+      const rng = createRng(3);
+      const pick = (n: number) => 1 + Math.floor(rng() * n);
+      for (let i = 0; i < 300; i++) {
+        const n = 2 + Math.floor(rng() * 7);
+        const weights = Array.from({ length: n }, () => pick(5));
+        const a = Array.from({ length: n }, () => pick(6));
+        const b = Array.from({ length: n }, () => pick(6));
+        const tied = (r: ReturnType<typeof result>) => (r.tie ? [...r.tie.ids].sort() : null);
+        const base = tied(result(weights, { A: a, B: b }));
+        const up = (row: number[]) => row.map((v) => v + 4);
+        expect(tied(result(weights, { A: up(a), B: up(b) }))).toEqual(base);
+        expect(
+          tied(
+            result(
+              weights.map((w) => w * 7),
+              { A: a, B: b }
+            )
+          )
+        ).toEqual(base);
+      }
+    });
+
+    it("never counts a point past the end of the scale", () => {
+      // On C1 (4) B can't score higher than 10 nor A lower than 1, so the
+      // 4 points have to come from four of the criteria that weigh 1.
+      const r = result([4, 1, 1, 1, 1, 1], {
+        A: [1, 10, 10, 10, 10, 10],
+        B: [10, 2, 2, 2, 2, 2],
+      });
+      expect(r.leaderId).toBe("a");
+      expect(r.tie).toEqual({ ids: ["a", "b"], gap: 4, scores: 4 });
+    });
+
+    it("can always be closed by the scores it counts", () => {
+      const rng = createRng(11);
+      const pick = (n: number) => 1 + Math.floor(rng() * n);
+      let ties = 0;
+      for (let i = 0; i < 2000; i++) {
+        const n = 2 + Math.floor(rng() * 7);
+        const weights = Array.from({ length: n }, () => pick(5));
+        const a = Array.from({ length: n }, () => pick(10));
+        const b = Array.from({ length: n }, () => pick(10));
+        const { tie, leaderId } = result(weights, { A: a, B: b });
+        if (!tie || tie.gap === 0) continue;
+        ties += 1;
+        const [top, next] = leaderId === "a" ? [a, b] : [b, a];
+        const points = weights
+          .flatMap((w, k) => [next[k] < 10 ? w : 0, top[k] > 1 ? w : 0])
+          .sort((x, y) => y - x);
+        const sum = (count: number) => points.slice(0, count).reduce((t, w) => t + w, 0);
+        expect(sum(tie.scores)).toBeGreaterThanOrEqual(tie.gap);
+        expect(sum(tie.scores - 1)).toBeLessThan(tie.gap);
+      }
+      expect(ties).toBeGreaterThan(200);
+    });
   });
 
   it("equal totals share a dense rank", () => {
@@ -709,7 +817,7 @@ describe("review fixes: the result and the record", () => {
     const r = matrixResult(ex.matrix.id, ex.criteria, ex.options);
     expect(r.tie).not.toBeNull();
     expect(recommendationOf(r)).toBe(
-      "Too close to call: Unleash (59) and LaunchDarkly (58) are within 5% of each other. Talk it through."
+      "Too close to call: Unleash (59) and LaunchDarkly (58). 1 apart, and one point on one score would close that. Talk it through."
     );
     expect(decisionSourceOf(ex.matrix, r).decision?.recommendation).toBe(recommendationOf(r));
     // No tie: the leader with its Total.

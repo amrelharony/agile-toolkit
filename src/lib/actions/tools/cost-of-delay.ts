@@ -19,9 +19,9 @@
  * - CD3 = perWeekUsd ÷ durationWeeks, the duration at least half a week;
  *   no duration is Not scored (`score: null`), never a default;
  * - the urgency profile (expedite | fixed_date | standard | intangible)
- *   orders the lanes: expedite first, then fixed date by latest start
- *   (the date it must land by less its duration), then standard by CD3,
- *   then intangible by CD3; a row with no profile yet comes after standard;
+ *   orders the queue: expedite first, then standard by CD3 with each fixed
+ *   date placed where it still lands in time, then intangible by CD3; a row
+ *   with no profile yet comes after standard;
  * - `jobSize` is a deprecated alias of `durationWeeks` for one release;
  *   `weeksDelayed` is the old model's input, kept on the row for
  *   reference and never part of the score.
@@ -197,7 +197,7 @@ registry.register({
   name: "compute_and_rank",
   category: "read",
   description:
-    "Score a batch of initiatives by CD3 and return them in the page's order: expedite first, then fixed date by latest start, then standard by CD3, then intangible by CD3 (a row with no profile comes after standard). Ties share a rank (dense rank); an initiative without a duration has score null and comes last.",
+    "Score a batch of initiatives by CD3 and return them in the page's order, the one to work in one item at a time from today: expedite first, then standard by CD3 while it's done in time for the fixed dates, each fixed date (earliest first) once it has to start, then intangible by CD3 (a row with no profile comes after standard; a fixed date that has passed or can't be made any more goes by CD3 with the standard ones). Ties share a rank (dense rank); an initiative without a duration has score null and comes last.",
   paramsSchema: z.object({
     items: z.array(CostOfDelayItemInputSchema).min(1).max(500),
   }),
@@ -228,7 +228,7 @@ registry.register({
   name: "list_scored",
   category: "read",
   description:
-    "List all prioritization items in the workspace scored by Cost of Delay, in the page's lane order, with the page's numbers. Each item: {id, title, fields, values, score (CD3, or null: a row from before CD3 has no duration and reads 'Not scored: add a duration'), rank, bucket (the lane), missing, warnings, extra: {latestStart, totalCost (the old total, kept for reference)}}. Filtered to framework='cost-of-delay'.",
+    "List all prioritization items in the workspace scored by Cost of Delay, in the page's lane order, with the page's numbers. Each item: {id, title, fields, values, score (CD3, or null: a row from before CD3 has no duration and reads 'Not scored: add a duration'), rank, bucket (the lane), missing, warnings, extra: {latestStart (its date − its duration), startBy (the last day to start for this date and the later ones, one at a time), waits (other work fits in first), doneOn and daysLate (working the list one at a time), missed (its date has passed) or late (its own weeks no longer fit before it; both go by CD3), totalCost (the old total, kept for reference)}}. Filtered to framework='cost-of-delay'.",
   paramsSchema: z.object({}),
   handler: async () => listScored(clientStore()),
   mcpHandler: async (_params, ctx) => listScored(serverStore(ctx.userId)),

@@ -33,7 +33,7 @@ import { HYPOTHESIS_TEXT_MAX, HYPOTHESIS_TRACKER_ID } from "@/lib/hypotheses/mod
 import { CONTEXT_MAX, PARTICIPANT_MAX, QUOTE_TEXT_MAX, UI_ID } from "@/lib/interviews/model";
 import { NODE_TEXT_MAX } from "@/lib/opportunity-tree/model";
 import { ASSUMPTION_STATEMENT_MAX, RA_ID } from "@/lib/assumptions/model";
-import { INTEREST_CAP, INTEREST_RATE_MAX } from "@/lib/tech-debt/model";
+import { INTEREST_RATE_MAX } from "@/lib/tech-debt/model";
 import { QUALITY_COST_KEY } from "@/lib/quality/cost";
 import { PYRAMID_SNAPSHOT_MAX, SHAPE_TOLERANCE, TEST_PYRAMID_ID } from "@/lib/quality/pyramid";
 import { FEW_RUNS, FLAKY_BOARD_ID, QUARANTINE_ALERT_DAYS } from "@/lib/quality/flaky";
@@ -274,9 +274,9 @@ describe("MCP-AGENTS.md: the numbers and ids are the libraries' own", () => {
     );
   });
 
-  it("Tech Debt's cap and rate", () => {
-    expect(DEBT).toContain(`min(${INTEREST_CAP}, interestRate × ageSprints)`);
-    expect(DEBT).toContain(`(0–${INTEREST_RATE_MAX}; 0 when not estimated)`);
+  it("Tech Debt's score and rate", () => {
+    expect(DEBT).toContain("The score is `impact ÷ effort`");
+    expect(DEBT).toContain(`(0–${INTEREST_RATE_MAX}; absent when not estimated)`);
   });
 
   it("the quality tools' stores and thresholds", () => {

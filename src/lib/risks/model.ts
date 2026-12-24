@@ -60,13 +60,18 @@ export const RISK_STATUS_RANK: Readonly<Record<Risk["status"], number>> = {
   closed: 3,
 };
 
-/** A risk raised as an impediment keeps its level as the impediment's severity. */
-export const RISK_LEVEL_SEVERITY: Readonly<Record<RiskLevel, ImpedimentSeverity>> = {
-  low: "low",
-  medium: "medium",
-  high: "high",
-  critical: "critical",
-};
+/**
+ * How bad an impediment a risk is once it has happened: its impact alone.
+ * The level weighs the impact by the odds, and there are none left. A risk
+ * that "Sinks the project" but was rare (1 × 5) was raised as medium, one we
+ * would "miss the goal" over (1 × 4) as low, and the cockpit then said the
+ * sprint goal looked on track. 4 and 5 are critical (on the Impediments page:
+ * blocks the sprint goal or a release), 3 is high, 1 and 2 are low.
+ */
+export function happenedSeverity(r: Pick<RatedRisk, "impact">): ImpedimentSeverity {
+  const impact = scaleOf(r.impact);
+  return impact >= 4 ? "critical" : impact === 3 ? "high" : "low";
+}
 
 /** The longest title the register's form, the hand-off and the agent verbs save. */
 export const RISK_TITLE_MAX = 240;
@@ -422,8 +427,8 @@ export function impedimentLinkOf(r: Pick<Risk, "sentTo">): HandoffLink | undefin
 
 /**
  * What "Raise as impediment" hands over: the title, the description with
- * the mitigation plan under it, the owner, the level as the impediment's
- * severity and the link back. The risk itself is left as it is (its
+ * the mitigation plan under it, the owner, the severity its impact makes
+ * it (happenedSeverity) and the link back. The risk itself is left as it is (its
  * status doesn't change; the page offers to close it once the impediment
  * is resolved).
  */
@@ -438,7 +443,7 @@ export function riskImpedimentSource(r: Risk): HandoffSource {
     title: r.title,
     ...(text ? { description: text } : {}),
     ...(owner ? { owner } : {}),
-    severity: RISK_LEVEL_SEVERITY[riskLevelOf(r)],
+    severity: happenedSeverity(r),
     sourceRef: { tool: "risk-register", id: r.id },
   };
 }

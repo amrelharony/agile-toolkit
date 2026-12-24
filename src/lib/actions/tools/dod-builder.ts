@@ -57,6 +57,7 @@ import {
   normalizeDefinitionOfDone,
   openCriteria,
   requiredCriteria,
+  withRequired,
   withStoryDodCheck,
 } from "@/lib/dod/model";
 
@@ -178,6 +179,7 @@ async function listState(store: DodStore, sprintId: string | undefined) {
       label: c.label,
       category: c.category,
       required: c.required,
+      ...(c.since ? { since: c.since } : {}),
       ...(c.description ? { description: c.description } : {}),
     })),
     requiredCount: requiredCriteria(doc).length,
@@ -196,7 +198,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "The Definition of Done and how many done stories meet it, with the page's numbers. Params: sprintId? (defaults to the active sprint, else the newest). A story meets the DoD when every required criterion is ticked on it (Story.dodChecks), against the criteria as they are today; example rows never count. Returns {exists, source: 'workspace' | 'legacy' (the DoD builder's old copy, not moved into the workspace yet) | null, criteria: {id, label, category, required, description?}[], requiredCount, byCategory, sprint: null | {id, name, status}, adherence: {required, done (done stories in the sprint), meeting, pct (null with no done stories or nothing required), missing: {id, title, sprintId?, open: string[]}[]}, bySprint: {sprintId, name, startDate, endDate, done, meeting, pct}[] (oldest first, sprints with done stories), legacyHistory (team-level tallies from before per-story ticks, read-only), verdict}, or {exists, error: 'unknown_sprint'}.",
+    "The Definition of Done and how many done stories meet it, with the page's numbers. Params: sprintId? (defaults to the active sprint, else the newest). A story meets the DoD when every required criterion is ticked on it (Story.dodChecks), against the criteria as they are today; example rows never count. Returns {exists, source: 'workspace' | 'legacy' (the DoD builder's old copy, not moved into the workspace yet) | null, criteria: {id, label, category, required, since? (when it became required, ISO; absent on older ones), description?}[], requiredCount, byCategory, sprint: null | {id, name, status}, adherence: {required, done (done stories in the sprint), meeting, pct (null with no done stories or nothing required), missing: {id, title, sprintId?, open: string[]}[]}, bySprint: {sprintId, name, startDate, endDate, done, meeting, pct}[] (oldest first, sprints with done stories), legacyHistory (team-level tallies from before per-story ticks, read-only), verdict}, or {exists, error: 'unknown_sprint'}.",
   paramsSchema: z.object({ sprintId: z.string().min(1).optional() }),
   handler: async (params) => listState(browserStore, params.sprintId),
   mcpHandler: async (params, ctx) => listState(serverStore(ctx.userId), params.sprintId),
@@ -215,13 +217,17 @@ async function addCriterion(store: DodStore, params: z.infer<typeof AddParams>) 
   return change(store, (doc) => {
     const dup = doc.items.find((c) => labelKey(c.label) === labelKey(params.label));
     if (dup) return { refuse: { added: false, reason: "duplicate", id: dup.id } };
-    const criterion: DodCriterion = {
-      id: `dod_${nanoid(8)}`,
-      label: params.label,
-      category: params.category,
-      required: params.required,
-      ...(params.description ? { description: params.description } : {}),
-    };
+    const criterion = withRequired(
+      {
+        id: `dod_${nanoid(8)}`,
+        label: params.label,
+        category: params.category,
+        required: false,
+        ...(params.description ? { description: params.description } : {}),
+      },
+      params.required,
+      new Date().toISOString()
+    );
     return {
       doc: { ...doc, items: [...doc.items, criterion] },
       result: { added: true, id: criterion.id, required: criterion.required },
@@ -267,10 +273,11 @@ async function updateCriterion(store: DodStore, params: z.infer<typeof UpdatePar
     ) {
       return { refuse: { updated: false, reason: "duplicate" } };
     }
-    const next: DodCriterion = { ...current };
+    const next: DodCriterion = {
+      ...withRequired(current, params.required ?? current.required, new Date().toISOString()),
+    };
     if (params.label) next.label = params.label;
     if (params.category) next.category = params.category;
-    if (params.required !== undefined) next.required = params.required;
     if (params.description !== undefined) {
       if (params.description) next.description = params.description;
       else delete next.description;
@@ -289,7 +296,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Change a criterion by id (ids are in list_state). Params: id, label?, category?, required?, description? ('' removes it). Making it required counts it against every done story from now on. Returns {updated: true}, or {updated: false, reason: 'not_found' | 'duplicate'}.",
+    "Change a criterion by id (ids are in list_state). Params: id, label?, category?, required?, description? ('' removes it). Making it required counts it against every done story here and in Release Readiness; the review and the board of a closed sprint leave it out for the stories done before. Returns {updated: true}, or {updated: false, reason: 'not_found' | 'duplicate'}.",
   paramsSchema: UpdateParams,
   handler: async (params) => updateCriterion(browserStore, params),
   mcpHandler: async (params, ctx) => updateCriterion(serverStore(ctx.userId), params),

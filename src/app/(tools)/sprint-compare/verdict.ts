@@ -9,6 +9,14 @@ import { DIMENSIONS, type CompareRow, type Dimension } from "./view";
 const fmt = (n: number) => String(Math.round(n * 10) / 10);
 const signed = (n: number) => (n > 0 ? `+${fmt(n)}` : `−${fmt(-n)}`);
 
+/**
+ * The smallest move worth a name, on the 1–10 scale. Two sprints never score
+ * exactly alike: over simulated sprints of a team that didn't change (30 ± 4.5
+ * points), the biggest move was named 92 to 96% of the time, down to "slipped
+ * most on Velocity (−0.3)". From 2 it is 9 to 40%.
+ */
+export const MOVE_MIN = 2;
+
 type Scored = { dim: Dimension; value: number };
 
 function scored(row: Pick<CompareRow, "scores">): Scored[] {
@@ -48,10 +56,14 @@ export function compareVerdict(rows: readonly Pick<CompareRow, "name" | "scores"
   const up = [...moves].sort((a, b) => b.delta - a.delta)[0];
   const down = [...moves].sort((a, b) => a.delta - b.delta)[0];
   const parts: string[] = [];
-  if (up.delta > 0) parts.push(`improved most on ${up.dim} (${signed(up.delta)})`);
-  if (down.delta < 0) parts.push(`slipped most on ${down.dim} (${signed(down.delta)})`);
-  if (parts.length === 0)
+  if (up.delta >= MOVE_MIN) parts.push(`improved most on ${up.dim} (${signed(up.delta)})`);
+  if (down.delta <= -MOVE_MIN) parts.push(`slipped most on ${down.dim} (${signed(down.delta)})`);
+  if (up.delta === 0 && down.delta === 0) {
     return `${last.name} scored the same as ${prev.name} on every shared dimension.`;
+  }
+  if (parts.length === 0) {
+    return `${last.name} scored about the same as ${prev.name}: nothing moved by ${MOVE_MIN} points or more.`;
+  }
   return `Against ${prev.name}, ${last.name} ${parts.join(" and ")}.`;
 }
 

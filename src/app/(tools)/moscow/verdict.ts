@@ -3,9 +3,12 @@ import { formatNumber } from "@/lib/prioritization/methods/fields";
 import {
   MOSCOW_BUCKETS,
   MUST_BUDGET_SHARE,
+  overLimit,
   settledOver,
+  sizeOnBacklog,
   type MoscowBucket,
   type MoscowBudget,
+  type MoscowScale,
 } from "@/lib/prioritization/methods/moscow";
 import type { RankedRow } from "@/lib/prioritization/rank";
 import { plural } from "@/lib/charts/chart-text";
@@ -24,6 +27,13 @@ export const pct = (share: number) => `${Math.round(share * 100)}%`;
 
 /** The limit as words: "about 60%". */
 export const LIMIT_TEXT = `about ${pct(MUST_BUDGET_SHARE)}`;
+
+/** What the efforts are counted in: "(20 of 33 in relative job size; …". */
+const UNIT: Record<MoscowScale, string> = {
+  effort: "points",
+  jobSize: "in relative job size",
+  mixed: "on two scales",
+};
 
 /** The rows counted by bucket, unsorted ones last. */
 export function bucketCounts(rows: readonly RankedRow[]): Record<MoscowBucket | "none", number> {
@@ -49,15 +59,40 @@ function countsText(rows: readonly RankedRow[]): string {
 }
 
 /**
- * "Move about 6 points of Musts down to Should or Could." Rounded up (the
+ * "Move about 6 points of Musts down to Should or Could.", or Musts worth
+ * about 6 in job size when that is what the budget counts. Rounded up (the
  * epsilon absorbs float noise such as 1.0000000000000009), so moving that
  * much does bring the Musts to the limit or under it: 2.4 points over
  * reads 3, never 2.
  */
 export function excessText(budget: MoscowBudget): string {
-  const points = Math.max(1, Math.ceil(budget.excess - 1e-9));
-  return `Move about ${plural(points, "point")} of Musts down to Should or Could.`;
+  const excess = Math.max(1, Math.ceil(budget.excess - 1e-9));
+  switch (budget.scale) {
+    case "jobSize":
+      return `Move Musts worth about ${excess} in job size down to Should or Could.`;
+    case "mixed":
+      // Settled only when the whole plan is Musts, so any amount on two scales is a guess.
+      return `Move Musts worth about ${pct(1 - MUST_BUDGET_SHARE)} of the plan down to Should or Could.`;
+    default:
+      return `Move about ${plural(excess, "point")} of Musts down to Should or Could.`;
+  }
 }
+
+/** Job sizes count, and the typed efforts put the Musts on the other side of the limit. */
+export const scalesDisagree = (
+  budget: MoscowBudget
+): budget is MoscowBudget & { typedShare: number } =>
+  budget.typedShare !== null && overLimit(budget.typedShare) !== budget.over;
+
+/** The share by the typed efforts: "68%", or "68% so far" while an item has no size at all. */
+export const typedShareText = (budget: MoscowBudget & { typedShare: number }): string =>
+  `${pct(budget.typedShare)}${budget.unsized > 0 ? " so far" : ""}`;
+
+/** " By the efforts typed here it's 68%, over the limit.", when the scales disagree. */
+const otherScaleText = (budget: MoscowBudget): string =>
+  scalesDisagree(budget)
+    ? ` By the efforts typed here it's ${typedShareText(budget)}, ${budget.over ? "inside" : "over"} the limit.`
+    : "";
 
 /**
  * The Musts the budget couldn't count: "The Must has no effort yet",
@@ -93,9 +128,20 @@ function noEffortText(budget: MoscowPageBudget): string {
 /**
  * While the share is a ceiling or could go either way, what the unsized
  * items can still do to it, and what to do first: "…, so the share can
- * only fall: size it before moving any Musts down."
+ * only fall: size it before moving any Musts down." In a mix of scales it
+ * asks for the size that fewer items lack, an effort or a job size.
  */
 export function unsettledText(budget: MoscowPageBudget, before: string): string {
+  if (budget.scale === "mixed") {
+    const onBacklog = sizeOnBacklog(budget, []);
+    const n = onBacklog ? budget.noJobSize : budget.byJobSize;
+    const others = budget.unsized > 0 ? `, and ${noEffortText(budget)}` : "";
+    return `${plural(n, "item counts", "items count")} ${
+      onBacklog ? "in points, not by backlog job size" : "by backlog job size, not in points"
+    }${others}, so the share could still rise or fall: give ${n + budget.unsized === 1 ? "it" : "them"} ${
+      onBacklog ? "a job size in the Backlog Prioritizer" : "an effort"
+    } ${before}`;
+  }
   const which =
     budget.bound === "upper" ? "the share can only fall" : "the share could still rise or fall";
   return `${noEffortText(budget)}, so ${which}: size ${budget.unsized === 1 ? "it" : "them"} ${before}`;
@@ -134,23 +180,24 @@ export function moscowVerdict(rows: readonly RankedRow[], items: readonly Backlo
   const share = `${take} ${pct(budget.share)} of the planned effort`;
   if (settledOver(budget)) {
     const more = unsized > 0 ? `, and ${unsizedMustsText(budget, c.must)}` : "";
-    return `${lead} ${share}, over the limit of ${LIMIT_TEXT}${more}. ${excessText(budget)}`;
+    return `${lead} ${share}, over the limit of ${LIMIT_TEXT}${more}. ${excessText(budget)}${otherScaleText(budget)}`;
   }
+  const byEffort = otherScaleText(budget);
   if (budget.over) {
     // A ceiling, or either way: sizing the rest may bring it inside.
     return `${lead} ${share} so far, over the limit of ${LIMIT_TEXT}, but ${unsettledText(
       budget,
       "before moving any Musts down"
-    )}.`;
+    )}.${byEffort}`;
   }
   if (budget.bound === "provisional") {
-    return `${lead} ${share} so far, but ${unsettledText(budget, "before trusting the budget")}.`;
+    return `${lead} ${share} so far, but ${unsettledText(budget, "before trusting the budget")}.${byEffort}`;
   }
   return budget.bound === "lower"
     ? `${lead} ${share}, but ${unsizedMustsText(budget, c.must)}, so the share can only rise: size ${
         unsized === 1 ? "it" : "them"
-      } before trusting the budget.`
-    : `${lead} ${share}, inside the limit of ${LIMIT_TEXT}.`;
+      } before trusting the budget.${byEffort}`
+    : `${lead} ${share}, inside the limit of ${LIMIT_TEXT}.${byEffort}`;
 }
 
 /** The share as words by its bound: "at least 42%", "at most 42%", "42% so far" or "42%". */
@@ -186,5 +233,5 @@ export function budgetLine(budget: MoscowPageBudget, musts: number): string | nu
   return `Musts: ${bound}${pct(share)} of the planned effort${sofar} (${formatNumber(
     budget.mustEffort,
     2
-  )} of ${formatNumber(budget.plannedEffort, 2)} points; limit ${LIMIT_TEXT}${unsized}).`;
+  )} of ${formatNumber(budget.plannedEffort, 2)} ${UNIT[budget.scale ?? "effort"]}; limit ${LIMIT_TEXT}${unsized}).`;
 }

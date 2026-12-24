@@ -217,7 +217,9 @@ export function idFromClaudeName(name: string): string {
 /**
  * Wrapper around Zod 4's built-in `z.toJSONSchema()` that swallows
  * conversion errors (some refinements / transformers aren't JSON-Schema
- * representable) and falls back to a permissive `{}`.
+ * representable) and falls back to an object that takes anything. The
+ * fallback says `type: "object"` because MCP requires it of every tool: one
+ * without it makes the whole list invalid for a client that checks.
  *
  * Returns plain JSON Schema (Draft 2020-12 with `$schema` stripped) so
  * both Anthropic tool-use and MCP can consume it directly.
@@ -233,14 +235,14 @@ export function zodToJsonSchema(schema: ZodType<unknown>): Record<string, unknow
     return json;
   } catch (err) {
     // Surface conversion failures: without this the tool registers with an
-    // empty schema (`{}`) which the API treats as "accepts anything",
+    // schema that says nothing, which the API treats as "accepts anything",
     // turning every validation failure downstream into the misleading
     // "schema violation" — no clue the root cause was the conversion.
     // eslint-disable-next-line no-console
     console.warn(
-      "[registry/zodToJsonSchema] conversion failed, falling back to permissive {}:",
+      "[registry/zodToJsonSchema] conversion failed, falling back to an object of anything:",
       err instanceof Error ? err.message : String(err)
     );
-    return {};
+    return { type: "object" };
   }
 }

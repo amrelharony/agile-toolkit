@@ -33,7 +33,7 @@ import { useStableOrder } from "@/hooks/use-stable-order";
 import { useVisibilityTick } from "@/lib/hooks/use-visibility-tick";
 import { generateNpsCsatPrompts } from "@/lib/ai-prompts/nps-csat";
 import { MIN_SAMPLE, enoughData } from "@/lib/analytics/min-sample";
-import { cusum } from "@/lib/analytics/changepoint";
+import { changePoints, changeText } from "@/lib/analytics/changepoint";
 import { mannKendall } from "@/lib/analytics/trend-test";
 import { NPS_CSAT_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
@@ -61,7 +61,7 @@ import { CHART_MIN_PERIODS, periodTrendText } from "./chart-text";
 import { buildExample } from "./example";
 import { emptyResponse, newResponse, withResponseValues, type ResponseValues } from "./form";
 import { ImportPanel } from "./import-panel";
-import type { ImportRow } from "./import";
+import { NPS_CSV_HEADERS, type ImportRow } from "./import";
 import { toMarkdown } from "./markdown";
 import { ResponseForm } from "./response-form";
 import { DELETE_SELECTOR, ResponseRow, categoryOf } from "./response-row";
@@ -172,8 +172,8 @@ function NpsCsatTracker() {
     .map((p) => p.csat.satisfiedPct as number);
   const mkNps = enoughData(steadyNps.length, "trend") ? mannKendall(steadyNps) : null;
   const mkCsat = enoughData(steadyCsat.length, "trend") ? mannKendall(steadyCsat) : null;
-  const shiftsNps = enoughData(steadyNps.length, "changePoint") ? cusum(steadyNps) : null;
-  const shiftsCsat = enoughData(steadyCsat.length, "changePoint") ? cusum(steadyCsat) : null;
+  const shiftsNps = enoughData(steadyNps.length, "changePoint") ? changePoints(steadyNps) : null;
+  const shiftsCsat = enoughData(steadyCsat.length, "changePoint") ? changePoints(steadyCsat) : null;
 
   const order = useStableOrder(shown, (r) => r.id, newestFirst);
   const listed = order.ordered.slice(0, limit);
@@ -370,7 +370,7 @@ function NpsCsatTracker() {
         <ExportButton
           filename="nps-csat"
           csvData={{
-            headers: ["Date", "Kind", "Score", "Category", "Respondent", "Verbatim", "Tags"],
+            headers: NPS_CSV_HEADERS,
             rows: shown.map((r) => [
               String(r.date ?? "").slice(0, 10),
               r.kind,
@@ -609,8 +609,8 @@ function NpsCsatTracker() {
                         {s.shifts !== null && (
                           <p className="text-xs text-sub">
                             {s.shifts.length === 0
-                              ? "No sustained shift (CUSUM)."
-                              : `CUSUM marks ${s.shifts.length === 1 ? "a sustained shift" : `${s.shifts.length} sustained shifts`}: ${s.shifts.map((c) => `${c.direction === "up" ? "a lift" : "a drop"} at the ${ordinal(c.index + 1)} of those ${by}s`).join(", ")}.`}
+                              ? "No clear lasting shift (change-point test)."
+                              : `It ${s.shifts.map((c) => `${changeText(c)} from the ${ordinal(c.index + 1)} of those ${by}s`).join(", then ")} (change-point test).`}
                           </p>
                         )}
                       </div>

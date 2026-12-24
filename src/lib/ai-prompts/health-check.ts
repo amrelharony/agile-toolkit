@@ -1,7 +1,13 @@
 import type { PromptDefinition } from "./types";
 import { buildPreamble, formatTable, sanitizePromptCell } from "./prompt-utils";
 import { buildWorkspaceContext } from "./cross-tool-context";
-import type { HealthTrafficLight, HealthTrend, Workspace } from "../stores/workspace-types";
+import { hiddenRedText, type HiddenReds } from "../health-check/score";
+import type {
+  HealthTrafficLight,
+  HealthTrend,
+  HealthVotes,
+  Workspace,
+} from "../stores/workspace-types";
 
 /** One rated dimension of the check in progress: a built-in one or one the team added. */
 export interface HealthCheckPromptDimension {
@@ -17,6 +23,9 @@ export interface HealthCheckPromptDimension {
   custom?: boolean;
   /** What the team said about it. */
   note?: string;
+  /** The anonymous totals behind the light, and the red ones it doesn't show. */
+  votes?: HealthVotes;
+  hidden?: HiddenReds | null;
 }
 
 interface HealthCheckData {
@@ -67,12 +76,20 @@ export function generateHealthCheckPrompts(
   const trendText = (d: HealthCheckPromptDimension) =>
     d.trend ? TREND[d.trend] : prevLabel ? `New since ${prevLabel}` : "First check";
   const withNotes = dims.some((d) => d.note?.trim());
+  const withVotes = dims.some((d) => d.votes);
   const table = formatTable(
-    ["Dimension", "Status", "Trend", ...(withNotes ? ["Note"] : [])],
+    [
+      "Dimension",
+      "Status",
+      "Trend",
+      ...(withVotes ? ["Votes (G/Y/R)"] : []),
+      ...(withNotes ? ["Note"] : []),
+    ],
     dims.map((d) => [
       cell(d.name) + (d.custom ? " (team's own)" : ""),
       LIGHT[d.light],
       trendText(d),
+      ...(withVotes ? [d.votes ? `${d.votes.green}/${d.votes.yellow}/${d.votes.red}` : "—"] : []),
       ...(withNotes ? [d.note?.trim() ? cell(d.note, 140) : "—"] : []),
     ])
   );
@@ -80,6 +97,9 @@ export function generateHealthCheckPrompts(
   const reds = dims.filter((d) => d.light === "red").map((d) => d.name);
   const yellows = dims.filter((d) => d.light === "yellow").map((d) => d.name);
   const declining = dims.filter((d) => d.trend === "down").map((d) => d.name);
+  const behind = dims.flatMap((d) => (d.hidden ? [{ name: cell(d.name), hidden: d.hidden }] : []));
+  const behindLine =
+    behind.length > 0 ? `\n🟠 Red votes behind another light: ${hiddenRedText(behind)}` : "";
   const unrated = data.current.unrated ?? [];
   const own = dims.filter((d) => d.custom).length;
   const health = data.current.healthPct;
@@ -102,7 +122,7 @@ export function generateHealthCheckPrompts(
       description: "Prioritize health dimensions and design targeted interventions.",
       prompt:
         buildPreamble("Team Health Check", summary) +
-        `## Current Health Assessment\n\n${table}\n\n🔴 Red dimensions: ${list(reds)}\n🟡 Yellow dimensions: ${list(yellows)}\n📉 Declining dimensions: ${list(declining)}${context}\n\n## Questions\n\n1. Prioritize the health dimensions that need immediate attention. Which should be addressed first and why?\n2. For each red or declining dimension, suggest 2-3 specific interventions.\n3. What root causes might connect multiple unhealthy dimensions?\n4. How can the team leverage their green dimensions to improve weaker areas?\n5. Design a focused 15-minute discussion for the team's next retrospective based on these results.`,
+        `## Current Health Assessment\n\n${table}\n\n🔴 Red dimensions: ${list(reds)}\n🟡 Yellow dimensions: ${list(yellows)}${behindLine}\n📉 Declining dimensions: ${list(declining)}${context}\n\n## Questions\n\n1. Prioritize the health dimensions that need immediate attention. Which should be addressed first and why?\n2. For each red or declining dimension, suggest 2-3 specific interventions.\n3. What root causes might connect multiple unhealthy dimensions?\n4. How can the team leverage their green dimensions to improve weaker areas?\n5. Design a focused 15-minute discussion for the team's next retrospective based on these results.`,
     },
     {
       id: "health-facilitation",

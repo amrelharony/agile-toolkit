@@ -48,9 +48,18 @@ function systemFor(who: string): string {
     `Give at most ${MAX.focusOut} focus areas. Each names a dimension by its id from the list given and one small thing to try next sprint, at most ${MAX.focusText} characters.`,
     "Add a toolId to a focus area only when one of the tools listed fits it, and only an id from that list.",
     `Give up to ${MAX.questionsOut} open questions to talk about, each at most ${MAX.questionText} characters.`,
-    "Read each score through its band: a band says what the score means for that dimension.",
+    "Read each score through its band: a band says what the score means for that dimension. Where a dimension is held back by a statement, its band is lower than its score alone: start with that statement.",
     "Plain words, sentence case, no emoji, no Markdown.",
   ].join(" ");
+}
+
+/** "Held back by: “…”; “…”.": the statements that keep a dimension out of a band its score reaches. */
+function heldText(ids: readonly string[] | undefined, text: Map<string, { text: string }>): string {
+  const held = (ids ?? []).flatMap((id) => {
+    const item = text.get(id);
+    return item ? [`“${oneLine(item.text)}”`] : [];
+  });
+  return held.length > 0 ? `Held back by: ${held.join("; ")}.` : "";
 }
 
 /** The user text: the check, then its scores, statements and changes. */
@@ -80,6 +89,7 @@ function userFor(i: AssessmentSummaryInput): string {
         `- ${d.id}: ${oneLine(label.get(d.id) ?? d.label)}${about ? ` (${oneLine(about)})` : ""}:`,
         d.score === null ? "too few answers to read." : `${fmt(d.score)} ${of}.`,
         d.band ? `Band: ${oneLine(d.band)}.` : "",
+        heldText(d.heldBy, text),
         typeof d.delta === "number"
           ? `Change: ${d.delta === 0 ? "none" : `${d.delta > 0 ? "up" : "down"} ${fmt(Math.abs(d.delta))}`}.`
           : "",

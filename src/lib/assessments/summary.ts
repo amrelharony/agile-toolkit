@@ -26,6 +26,9 @@ export const ASSESSMENT_SUMMARY_MAX = {
   items: 8,
   label: 60,
   band: 40,
+  /** A band's place, and how many statements can hold a dimension back. */
+  level: 9,
+  heldBy: 4,
   next: 200,
   summaryOut: 600,
   focusOut: 3,
@@ -56,6 +59,10 @@ export interface AssessmentSummaryDimension {
   score: number | null;
   /** The band's label. */
   band?: string;
+  /** The band's place, the lowest 0, on a check whose bands need every statement: it orders the dimensions before the score. */
+  level?: number;
+  /** The statements, by id, that keep it out of a band its score reaches. */
+  heldBy?: string[];
   /** The band's small thing to try. */
   next?: string;
   /** The band's tool. */
@@ -114,6 +121,8 @@ export function assessmentSummaryInputFor(
       score: d.score === null ? null : round2(d.score),
     };
     if (band?.label) out.band = cut(band.label, MAX.band);
+    if (d.level !== undefined) out.level = d.level;
+    if (d.heldBy) out.heldBy = d.heldBy.slice(0, MAX.heldBy);
     if (band?.next) out.next = cut(band.next, MAX.next);
     if (band?.toolId && isAssessmentNextTool(band.toolId)) out.toolId = band.toolId;
     if (delta !== undefined) out.delta = delta;
@@ -202,6 +211,22 @@ export function summaryInputProblem(i: unknown): string | null {
     if (!isText(d.band, MAX.band, false) || !isText(d.next, MAX.next, false)) {
       return "A dimension's band is too long.";
     }
+    if (
+      d.level !== undefined &&
+      !(Number.isInteger(d.level) && d.level >= 0 && d.level <= MAX.level)
+    ) {
+      return "A dimension's band has no place.";
+    }
+    if (
+      d.heldBy !== undefined &&
+      !(
+        Array.isArray(d.heldBy) &&
+        d.heldBy.length <= MAX.heldBy &&
+        d.heldBy.every((id) => isText(id, MAX.id))
+      )
+    ) {
+      return "A dimension's weakest statement is malformed.";
+    }
     if (d.toolId !== undefined && !isAssessmentNextTool(d.toolId))
       return "A dimension names an unknown tool.";
     if (d.delta !== undefined && !isNum(d.delta, 2 * MAX.scaleAbs))
@@ -246,8 +271,10 @@ const COMPARED_WITH: Record<AssessmentSummaryCompare, string> = {
  * dimension with their scores and bands (and the biggest change, when
  * compared); a focus line for up to 3 of the lowest dimensions, from their
  * band's small next step and tool; and questions from a fixed set of our
- * own sentences. Throws on an input outside its caps, or one where nothing
- * scores (ASSESSMENT_NOTHING_TO_READ).
+ * own sentences. Where bands need every statement the band decides which is
+ * lowest, then the score: a zone averaging 3.53 that one skill keeps from
+ * "Usual" isn't the strongest. Throws on an input outside its caps, or one
+ * where nothing scores (ASSESSMENT_NOTHING_TO_READ).
  */
 export function assessmentSummaryFallback(i: AssessmentSummaryInput): AssessmentSummaryOutput {
   const problem = summaryInputProblem(i);
@@ -256,18 +283,22 @@ export function assessmentSummaryFallback(i: AssessmentSummaryInput): Assessment
   const scored = i.dimensions.map((d, at) => ({ d, at })).filter(({ d }) => d.score !== null);
   const desc = (d: AssessmentSummaryDimension) =>
     `${d.label} at ${fmt(d.score as number)} ${of}${d.band ? ` (${d.band})` : ""}`;
-  const high = [...scored].sort(
-    (a, b) => (b.d.score as number) - (a.d.score as number) || a.at - b.at
-  );
-  const low = [...scored].sort(
-    (a, b) => (a.d.score as number) - (b.d.score as number) || a.at - b.at
-  );
+  const heldText = ({ heldBy = [] }: AssessmentSummaryDimension) =>
+    heldBy.length === 0
+      ? ""
+      : `, held back by its ${heldBy.length === 1 ? "weakest statement" : `${heldBy.length} weakest statements`}`;
+  const rise = (a: AssessmentSummaryDimension, b: AssessmentSummaryDimension) =>
+    (a.level ?? 0) - (b.level ?? 0) || (a.score as number) - (b.score as number);
+  const high = [...scored].sort((a, b) => rise(b.d, a.d) || a.at - b.at);
+  const low = [...scored].sort((a, b) => rise(a.d, b.d) || a.at - b.at);
 
   const sentences: string[] = [];
   if (scored.length === 1) {
     sentences.push(`${desc(scored[0].d)} is the only area with enough answers to read.`);
   } else {
-    sentences.push(`The strongest area is ${desc(high[0].d)}; the lowest is ${desc(low[0].d)}.`);
+    sentences.push(
+      `The strongest area is ${desc(high[0].d)}; the lowest is ${desc(low[0].d)}${heldText(low[0].d)}.`
+    );
   }
   const moved = scored
     .filter(({ d }) => typeof d.delta === "number" && round2(d.delta) !== 0)

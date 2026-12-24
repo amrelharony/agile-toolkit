@@ -1,6 +1,11 @@
 import type { RetroAction, RetroActionSummary, RetroFollowThrough } from "@/lib/retro/actions";
 import type { RecurringTheme } from "@/lib/retro/recurring-themes";
-import { followThroughText, ratedRetros, type SprintNameOf } from "./follow-through";
+import {
+  FOLLOW_THROUGH_NOTE,
+  followThroughText,
+  ratedRetros,
+  type SprintNameOf,
+} from "./follow-through";
 
 const oneLine = (s: string) => s.replace(/\s*[\r\n]+\s*/g, " ").trim();
 /** A table cell: one line, with pipes escaped so they don't split the cell. */
@@ -9,7 +14,7 @@ const cell = (v: string | number) => oneLine(String(v)).replace(/\|/g, "\\|");
 const noSprint: SprintNameOf = () => undefined;
 
 export interface ActionsMarkdownOptions {
-  /** Past retros' follow-through, oldest first (followThroughByRetro). */
+  /** Past retros' follow-through, oldest first (rateRetros). */
   followThrough?: readonly RetroFollowThrough[];
   sprintName?: SprintNameOf;
   /** The page's one-sentence verdict, quoted under the counts. */
@@ -67,6 +72,8 @@ export function actionsToMarkdown(
       `| ${table.columns.join(" | ")} |`,
       `| ${table.columns.map(() => "---").join(" | ")} |`,
       ...table.rows.map((row) => `| ${row.map(cell).join(" | ")} |`),
+      "",
+      FOLLOW_THROUGH_NOTE,
       ""
     );
   }

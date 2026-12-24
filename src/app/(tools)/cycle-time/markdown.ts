@@ -9,7 +9,7 @@ import {
 import { chanceText } from "./pace-text";
 import type { CycleRow, CycleSource } from "./types";
 import { PERCENTILE_KEYS, SOURCE_LABEL, type CycleStats } from "./helpers";
-import { cycleTimeVerdict, type PeriodRead } from "./verdict";
+import { cycleTimeVerdict, noStartVerdict, type PeriodRead } from "./verdict";
 import { stageMarkdown } from "./stage-text";
 
 /** A table cell: one line, pipes escaped. */
@@ -42,9 +42,12 @@ export function cycleTimeToMarkdown(input: {
   goalDays?: number | null;
   /** Time in each status for the stories and cards shown (lib/flow stageBreakdown). */
   stages?: StageBreakdown;
+  /** Finished items with no start day (finishedWithoutStart). */
+  withoutStart?: number;
 }): string {
   const { today, rows, sources, stats, ageing, sle, stages, paces, goalDays } = input;
   const read: PeriodRead = input.read ?? { period: "all", earlier: 0 };
+  const { withoutStart = 0 } = input;
   const s = stats.summary;
   const lines = [
     `# Cycle time — ${today}`,
@@ -62,7 +65,7 @@ export function cycleTimeToMarkdown(input: {
           }.`
     } Days count the start and the finish, so a same-day item is 1 day.`,
     "",
-    `**${cycleTimeVerdict(stats, ageing, sle, read)}**`,
+    `**${noStartVerdict(stats.summary.count + read.earlier, withoutStart) ?? cycleTimeVerdict(stats, ageing, sle, read)}**`,
     "",
     `- Finished items: ${s.count}`,
     `- Average: ${stats.averageQuoted && s.average !== null ? `${fmt(s.average)} days` : NO_VALUE}`,

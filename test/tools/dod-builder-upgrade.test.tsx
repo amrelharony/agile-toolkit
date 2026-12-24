@@ -436,6 +436,42 @@ describe("the page", () => {
     expect(stored()?.items.map((i) => i.id)).toEqual(["rev", "ci", "doc"]);
   });
 
+  it("notes when each criterion became required, and Undo brings that back", () => {
+    const now = new Date(2026, 9, 22, 9, 0, 0).toISOString();
+    seed({ definitionsOfDone: [DOD] });
+    renderPage();
+    fireEvent.change(screen.getByLabelText(/^Criterion/), { target: { value: "Accessible" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add criterion" }));
+    fireEvent.click(screen.getByLabelText("Required: Docs"));
+    const since = () => stored()?.items.map((i) => i.since);
+    // The two from before it was noted stay as they were.
+    expect(since()).toEqual([undefined, undefined, now, now]);
+
+    vi.setSystemTime(new Date(2026, 9, 29, 9, 0, 0));
+    fireEvent.click(screen.getByRole("button", { name: "Delete “Accessible”" }));
+    undoLast();
+    expect(since()).toEqual([undefined, undefined, now, now]);
+    fireEvent.click(screen.getByLabelText("Required: Docs"));
+    expect(stored()?.items[2]).toEqual(DOD.items[2]);
+    // Required again: from now on.
+    fireEvent.click(screen.getByLabelText("Required: Docs"));
+    expect(since()?.[2]).toBe(new Date(2026, 9, 29, 9, 0, 0).toISOString());
+    // An optional one says nothing.
+    fireEvent.change(screen.getByLabelText(/^Criterion/), { target: { value: "Demo recorded" } });
+    fireEvent.click(screen.getByLabelText(/^Required: every done story/));
+    fireEvent.click(screen.getByRole("button", { name: "Add criterion" }));
+    expect(stored()?.items.at(-1)).not.toHaveProperty("since");
+  });
+
+  it("notes it for the common criteria too, the required ones only", () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Start from common criteria" }));
+    const now = new Date(2026, 9, 22, 9, 0, 0).toISOString();
+    expect(stored()?.items.map((i) => i.since)).toEqual(
+      COMMON_CRITERIA.map((c) => (c.required ? now : undefined))
+    );
+  });
+
   it("reads adherence from the stories of the selected sprint and names what's missing", () => {
     seed({
       definitionsOfDone: [DOD],

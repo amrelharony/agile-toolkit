@@ -29,6 +29,7 @@ import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup } from "@/components/ui/toggle-group";
+import { coverageText } from "@/lib/analytics/min-sample";
 import { fmt, plural } from "@/lib/charts/chart-text";
 import { formatDay } from "@/lib/sprints/release-forecast";
 import {
@@ -44,7 +45,9 @@ import {
 } from "@/lib/sprints/throughput-forecast";
 import type { Epic } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
+import { daysOffLine } from "./describe";
 import { NumberField, inputCls } from "./inputs";
+import { signedPct } from "./plan";
 import type { BacklogScope } from "./scope-source";
 import type { ReleasePlannerConfig } from "./store";
 import {
@@ -55,7 +58,10 @@ import {
   itemsVerdict,
   sampleLine,
   validateFeatureDraft,
+  isUnknown,
+  itemsText,
   type FeatureDraft,
+  type FeatureRow,
   type ForecastMode,
   type ItemsPlan,
   type ItemsSource,
@@ -63,7 +69,7 @@ import {
   type ThroughputSample,
   type ThroughputSource,
 } from "./throughput";
-import { validateItemCount } from "./validate";
+import { validateItemCount, validateScopeChange } from "./validate";
 
 const linkCls = "text-accent underline-offset-2 hover:underline";
 
@@ -102,6 +108,7 @@ export function ItemsCard({
   config,
   source,
   backlog,
+  toWrite,
   onSource,
   onQuiet,
   onCommit,
@@ -110,6 +117,8 @@ export function ItemsCard({
   config: ReleasePlannerConfig;
   source: ItemsSource;
   backlog: BacklogScope;
+  /** Stories the epics on the cut line are sized for and nobody has written yet. */
+  toWrite: number;
   onSource: (v: ItemsSource) => void;
   onQuiet: (updates: Partial<ReleasePlannerConfig>) => void;
   onCommit: (updates: Partial<ReleasePlannerConfig>) => void;
@@ -135,7 +144,7 @@ export function ItemsCard({
           }))}
         />
         {source === "backlog" ? (
-          backlog.stories === 0 ? (
+          backlog.stories + toWrite === 0 ? (
             <p className="text-sm text-sub">
               No open stories yet. Add them in{" "}
               <Link href="/sprint-planning" className={linkCls}>
@@ -148,7 +157,8 @@ export function ItemsCard({
               <span className="font-data text-base text-text">
                 {plural(backlog.stories, "open story", "open stories")}
               </span>
-              , counted whatever their size: an item forecast trusts stories to be about the same
+              {toWrite > 0 && ` and ${fmt(toWrite)} the epics below still have to be split into`},
+              counted whatever their size: an item forecast trusts stories to be about the same
               size.
             </p>
           )
@@ -163,6 +173,17 @@ export function ItemsCard({
             onCommit={(v) => onCommit({ itemsCount: v ?? undefined })}
           />
         )}
+        <NumberField
+          label="Expected scope change"
+          suffix="%"
+          value={config.scopeChangePct}
+          placeholder="0"
+          allowNegative
+          validate={validateScopeChange}
+          onChange={(v) => onQuiet({ scopeChangePct: v })}
+          onCommit={(v) => onCommit({ scopeChangePct: v })}
+          hint="Items get split and new ones turn up: compare how many a finished release had at the start and at the end. Blank counts none."
+        />
       </div>
     </SectionCard>
   );
@@ -293,7 +314,7 @@ export function ThroughputCard({
             <p className="text-xs">
               Finished so far: {plural(finished.stories, "story", "stories")} on the Sprint board,{" "}
               {plural(finished.cards, "card")} on the Flow board. The week in progress counts once
-              it ends.
+              it ends; one the team mostly had off doesn&apos;t.
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <label htmlFor={windowId} className="text-sm text-text">
@@ -375,6 +396,8 @@ export function ItemsResults({ plan, plotRef }: { plan: ItemsPlan; plotRef: Ref<
   const when = f.when;
   const how = f.howMany;
   const typed = plan.sample.source === "typed";
+  const coverage = coverageText(f.weeksUsed, ["week", "weeks"]);
+  const daysOff = daysOffLine(f.daysOff);
   return (
     <SectionCard title="Forecast" icon={Calendar} titleSize="lg">
       <div className="space-y-5" ref={plotRef}>
@@ -395,7 +418,7 @@ export function ItemsResults({ plan, plotRef }: { plan: ItemsPlan; plotRef: Ref<
         {when && (
           <section aria-labelledby={`${headingId}-when`} className="space-y-3">
             <h3 id={`${headingId}-when`} className="text-sm font-semibold text-text">
-              When will {plural(when.items, "item")} be done?
+              When will {itemsText(plan)} be done?
             </h3>
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <StatCard
@@ -425,6 +448,12 @@ export function ItemsResults({ plan, plotRef }: { plan: ItemsPlan; plotRef: Ref<
                 tone={when.chance !== null && when.chance < 0.5 ? "warning" : "default"}
               />
             </div>
+            {coverage && <p className="text-xs text-sub">{coverage}</p>}
+            {!plan.changePct && (
+              <p className="text-xs text-sub">
+                No new or split items are counted. To allow for some, set an Expected scope change.
+              </p>
+            )}
             {when.unfinished > 0 && (
               <p className="text-xs text-sub">
                 {plural(when.unfinished, "run")} didn&apos;t finish within {MAX_WEEKS} weeks.
@@ -463,6 +492,8 @@ export function ItemsResults({ plan, plotRef }: { plan: ItemsPlan; plotRef: Ref<
             </div>
           </section>
         )}
+
+        {daysOff && <p className="text-xs text-sub">{daysOff}</p>}
 
         {f.enough && !when && !how && (
           <p className="text-sm text-sub">
@@ -514,6 +545,8 @@ export function CutLineCard({
   onAdd,
   onMove,
   onRemove,
+  onEstimate,
+  epicSize,
 }: {
   plan: ItemsPlan;
   /** The stored features, in order. */
@@ -522,6 +555,10 @@ export function CutLineCard({
   onAdd: (feature: Omit<ReleaseFeature, "id">) => void;
   onMove: (id: string, direction: -1 | 1) => void;
   onRemove: (feature: ReleaseFeature) => void;
+  /** A size for an epic that has no stories yet; null takes it back. */
+  onEstimate: (id: string, items: number | null) => void;
+  /** What the team's finished epics took, for a starting point. */
+  epicSize: { stories: number; epics: number } | null;
 }) {
   const [draft, setDraft] = useState<FeatureDraft>(EMPTY_FEATURE_DRAFT);
   const [errors, setErrors] = useState<Partial<Record<"name" | "items", string>>>({});
@@ -532,8 +569,14 @@ export function CutLineCard({
   const rows = new Map(plan.features.map((r) => [r.id, r]));
   const dates = new Map((cut?.rows ?? []).map((r) => [r.id, r]));
   const target = cut?.target ?? null;
-  // The line sits above the first feature past the target (those above it all fit).
-  const firstBelow = target ? features.findIndex((f) => dates.get(f.id)?.inByTarget === false) : -1;
+  // The line sits above the first feature that isn't sure to be done by the
+  // target: past it, or after an epic nobody has counted.
+  const firstBelow = target
+    ? features.findIndex((f) => {
+        const at = dates.get(f.id);
+        return at !== undefined && at.inByTarget !== true;
+      })
+    : -1;
 
   const move = (id: string, direction: -1 | 1) => {
     // The same button once it has moved; the other way when that one is now at the end.
@@ -573,14 +616,13 @@ export function CutLineCard({
               const row = rows.get(feature.id);
               const at = dates.get(feature.id);
               const name = row?.name ?? feature.name;
-              const items = row?.items ?? feature.items ?? 0;
               return (
                 <li key={feature.id} className="space-y-2" data-feature={feature.id}>
                   {target && i === firstBelow && <CutMark target={target} />}
                   <div
                     className={cn(
                       "flex flex-wrap items-center gap-2 rounded-lg border border-border p-3",
-                      at?.inByTarget === false ? "bg-card" : "bg-surface-deep"
+                      target && at && at.inByTarget !== true ? "bg-card" : "bg-surface-deep"
                     )}
                   >
                     <div className="min-w-0 flex-1">
@@ -588,19 +630,14 @@ export function CutLineCard({
                         {i + 1}. {name}
                       </p>
                       <p className="text-xs text-sub">
-                        {plural(items, "item")}
-                        {row?.epicId
-                          ? row.epicMissing
-                            ? " · its epic is no longer on the roadmap, so nothing is counted"
-                            : " · open stories in the epic"
+                        {row && countText(row, at?.items ?? row.items, plan.changePct)}
+                        {at && !at.unknown
+                          ? row?.items === 0
+                            ? " · nothing left to count"
+                            : ` · ${at.notBefore ? "not before: " : ""}coin flip ${
+                                at.p50Date ? formatDay(at.p50Date) : "—"
+                              }, commit ${at.p85Date ? formatDay(at.p85Date) : "—"}`
                           : ""}
-                        {at && items === 0
-                          ? " · nothing left to count"
-                          : at
-                            ? ` · coin flip ${at.p50Date ? formatDay(at.p50Date) : "—"}, commit ${
-                                at.p85Date ? formatDay(at.p85Date) : "—"
-                              }`
-                            : ""}
                         {at?.inByTarget === false ? " · below the line" : ""}
                       </p>
                     </div>
@@ -629,6 +666,24 @@ export function CutLineCard({
                         onClick={() => remove(feature, i)}
                       />
                     </div>
+                    {row &&
+                      (isUnknown(row) || row.count === "estimate" || row.count === "part") && (
+                        <NumberField
+                          label={`Stories ${name} may need`}
+                          suffix="stories"
+                          value={feature.items ?? null}
+                          placeholder={`e.g. ${epicSize?.stories ?? 8}`}
+                          validate={validateItemCount}
+                          onChange={() => {}}
+                          onCommit={(v) => onEstimate(feature.id, v)}
+                          hint={
+                            epicSize
+                              ? `Your ${epicSize.epics} finished epics took ${plural(epicSize.stories, "story", "stories")} (the median). Used until this one has that many.`
+                              : "Used until the epic has that many stories."
+                          }
+                          className="basis-full sm:max-w-sm"
+                        />
+                      )}
                   </div>
                 </li>
               );
@@ -715,6 +770,29 @@ export function CutLineCard({
       </div>
     </SectionCard>
   );
+}
+
+/**
+ * A feature's count, and where it comes from: "8 items, 10 with the +30%
+ * change · open stories in the epic". `after` is its share of the change.
+ */
+function countText(row: FeatureRow, after: number, changePct: number | null): string {
+  if (isUnknown(row)) {
+    return "No stories in the epic yet, so it can't be dated, nor can the ones after it";
+  }
+  const unwritten = row.unwritten ?? 0;
+  const items = `${plural(row.items, "item")}${
+    after === row.items ? "" : `, ${fmt(after)} with the ${signedPct(changePct)} change`
+  }`;
+  const from = {
+    typed: "",
+    open: " · open stories in the epic",
+    estimate: " · your estimate, until the epic has that many stories",
+    part: ` · ${plural(row.items - unwritten, "open story", "open stories")}, and ${fmt(unwritten)} more by your estimate`,
+    gone: " · its epic is no longer on the roadmap, so nothing is counted",
+    unsplit: "",
+  }[row.count];
+  return `${items}${from}`;
 }
 
 function CutMark({ target }: { target: string }) {

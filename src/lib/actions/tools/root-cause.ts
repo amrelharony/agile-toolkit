@@ -53,7 +53,9 @@ import {
   analysisStage,
   cleanText,
   newestFirst,
+  PARETO_MIN_CAUSES,
   paretoRows,
+  paretoSummary,
   readAnalysis,
   liveOnBoards,
   rootCauseVerdict,
@@ -144,19 +146,20 @@ function summarize(rows: readonly RootCauseAnalysis[], isLive: LinkIsLive) {
     total: real.length,
     byStage,
     verdict: rootCauseVerdict(real, isLive),
-    analyses: analyses.map((a) => ({
-      id: a.id,
-      example: isExampleId(a.id),
-      title: a.title,
-      problem: a.problem,
-      method: a.method,
-      stage: analysisStage(a, isLive),
-      stageLabel: STAGE_LABEL[analysisStage(a, isLive)],
-      whys: a.whys.map((w) => ({ id: w.id, text: w.text })),
-      causeCount: a.causes.length,
-      pareto: paretoRows(a.causes)
-        .slice(0, 10)
-        .map((r) => ({
+    analyses: analyses.map((a) => {
+      const pareto = paretoRows(a.causes);
+      return {
+        id: a.id,
+        example: isExampleId(a.id),
+        title: a.title,
+        problem: a.problem,
+        method: a.method,
+        stage: analysisStage(a, isLive),
+        stageLabel: STAGE_LABEL[analysisStage(a, isLive)],
+        whys: a.whys.map((w) => ({ id: w.id, text: w.text })),
+        causeCount: a.causes.length,
+        paretoSummary: pareto.length >= PARETO_MIN_CAUSES ? paretoSummary(pareto) : null,
+        pareto: pareto.slice(0, 10).map((r) => ({
           id: r.id,
           text: r.text,
           category: r.category,
@@ -164,15 +167,16 @@ function summarize(rows: readonly RootCauseAnalysis[], isLive: LinkIsLive) {
           cumulativePct: Math.round(r.cumulative * 100),
           vital: r.vital,
         })),
-      rootCause: a.rootCause ?? null,
-      countermeasure: a.countermeasure ?? null,
-      postMortemId: a.postMortemId ?? null,
-      retroBoardId: a.retroBoardId ?? null,
-      sourceRef: a.sourceRef ?? null,
-      sentToRetroActions: sentLink(a, isLive) !== undefined,
-      loop: loopSummary(a.loop),
-      updatedAt: a.updatedAt,
-    })),
+        rootCause: a.rootCause ?? null,
+        countermeasure: a.countermeasure ?? null,
+        postMortemId: a.postMortemId ?? null,
+        retroBoardId: a.retroBoardId ?? null,
+        sourceRef: a.sourceRef ?? null,
+        sentToRetroActions: sentLink(a, isLive) !== undefined,
+        loop: loopSummary(a.loop),
+        updatedAt: a.updatedAt,
+      };
+    }),
   };
 }
 
@@ -183,7 +187,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise the root-cause analyses, newest change first. Returns {total, byStage:{started,'root-cause',countermeasure,sent}, verdict (the page's one line) (total, byStage and verdict leave example analyses out), analyses:{id, example (true for an example analysis from Load example), title, problem, method ('five-whys'|'fishbone'|'causal-loop') (the view it started in; every analysis keeps all three), stage, stageLabel, whys:{id,text}[] (in order; the first answers why the problem happened), causeCount, pareto:{id,text,category,count,cumulativePct,vital}[] (fishbone causes by count, top 10; vital = among the few behind 80%), rootCause|null, countermeasure|null, postMortemId|null, retroBoardId|null, sourceRef|null, sentToRetroActions, loop: null (nothing on its causal loop) | {nodes:{id,text}[], links:{id,from,to,polarity:'same'|'opposite',delay}[], loops:{key, label (R1… reinforcing, B1… balancing; shortest first), kind:'reinforcing'|'balancing', name|null, path (its things in order, back to the first), sentence}[] (the 20 shortest), truncated (true: there may be more loops than listed), busiest:{id,text}|null (the thing in the most loops, from two loops: where acting may change the most)}, updatedAt}[]}. Create, edit or delete an analysis with workspace.root_cause_analysis.*.",
+    "Summarise the root-cause analyses, newest change first. Returns {total, byStage:{started,'root-cause',countermeasure,sent}, verdict (the page's one line) (total, byStage and verdict leave example analyses out), analyses:{id, example (true for an example analysis from Load example), title, problem, method ('five-whys'|'fishbone'|'causal-loop') (the view it started in; every analysis keeps all three), stage, stageLabel, whys:{id,text}[] (in order; the first answers why the problem happened), causeCount, paretoSummary|null (the page's sentence on its Pareto chart, from two counted causes: the few that stand out, or why none do yet), pareto:{id,text,category,count,cumulativePct,vital}[] (fishbone causes by count, top 10; vital = one of the few that stand out; none are when the counts are level or could differ by chance), rootCause|null, countermeasure|null, postMortemId|null, retroBoardId|null, sourceRef|null, sentToRetroActions, loop: null (nothing on its causal loop) | {nodes:{id,text}[], links:{id,from,to,polarity:'same'|'opposite',delay}[], loops:{key, label (R1… reinforcing, B1… balancing; shortest first), kind:'reinforcing'|'balancing', name|null, path (its things in order, back to the first), sentence}[] (the 20 shortest), truncated (true: there may be more loops than listed), busiest:{id,text}|null (the thing in the most loops, from two loops: where acting may change the most)}, updatedAt}[]}. Create, edit or delete an analysis with workspace.root_cause_analysis.*.",
   paramsSchema: z.object({}),
   handler: async () => summarize(await browserStore.list(), liveOnBoards(ws().retroBoards)),
   mcpHandler: async (_params, ctx) => {

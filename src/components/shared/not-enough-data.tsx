@@ -16,6 +16,7 @@ export function NotEnoughData({
   unit,
   action = "Add",
   what,
+  instead,
   className,
 }: {
   have: number;
@@ -27,6 +28,8 @@ export function NotEnoughData({
   action?: string;
   /** What appears once there's enough: "the trend". */
   what: string;
+  /** The whole sentence, when more of the same isn't what brings it. */
+  instead?: string;
   className?: string;
 }) {
   const more = needMore(have, need);
@@ -42,7 +45,7 @@ export function NotEnoughData({
       {/* An empty chart with a pencil about to plot its next point. */}
       <InkArt drawing={NO_DATA} className="-my-1.5 h-8 w-8 shrink-0" pace={700} />
       <span>
-        {action} {more} more {more === 1 ? unit[0] : unit[1]} to see {what}.
+        {instead ?? `${action} ${more} more ${more === 1 ? unit[0] : unit[1]} to see ${what}.`}
       </span>
     </p>
   );

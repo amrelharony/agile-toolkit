@@ -3,6 +3,7 @@ import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { getNextStepRule, type NextStep } from "@/lib/tools/next-steps";
 import type {
+  AbTest,
   Assumption,
   CeremonyCadenceDoc,
   FlakyTest,
@@ -356,6 +357,40 @@ describe("hypothesis-tracker", () => {
     ]);
   });
 
+  it("leaves a rate to its A/B test once the test has visitors, and nothing else to it", () => {
+    const target = { direction: "increase" as const, value: 12, unit: "%", baseline: 10 };
+    const abTest = (visitors: number): AbTest => ({
+      id: "t1",
+      name: "Shorter form",
+      hypothesisId: "h1",
+      plan: {
+        baseline: 0.1,
+        mde: 0.2,
+        mdeMode: "relative",
+        confidence: 0.95,
+        power: 0.8,
+        sided: "two",
+      },
+      variants: [
+        { id: "a", name: "A", visitors, conversions: Math.round(visitors / 10) },
+        { id: "b", name: "B", visitors, conversions: Math.round(visitors / 8) },
+      ],
+      status: "running",
+      createdAt: STAMP,
+      updatedAt: STAMP,
+    });
+    const asks = (h: Partial<Hypothesis>, visitors: number) =>
+      ids("hypothesis-tracker", {
+        hypothesisTrackers: trackers([hypothesis("h1", h)]),
+        abTests: [abTest(visitors)],
+      }).includes("hypothesis-tracker-result");
+    expect(asks({ target }, 5000)).toBe(false);
+    // Planned but not started, or a target in days: a test on it used to end
+    // the reminder for good.
+    expect(asks({ target }, 0)).toBe(true);
+    expect(asks({ target: { direction: "decrease", value: 3, unit: "days" } }, 5000)).toBe(true);
+  });
+
   it("cuts a long statement in a label at a word", () => {
     const believe = "We believe ".concat("that a much simpler onboarding flow ".repeat(5));
     const [s] = steps("hypothesis-tracker", {
@@ -420,10 +455,34 @@ describe("riskiest-assumption", () => {
         id: "riskiest-assumption-test",
         label: "Test “Statement a2” first",
         detail:
-          "It scores 25 (risk 5, evidence 1), the riskiest on the canvas. “Test” on its card makes one in the Hypothesis Tracker.",
+          "It scores 25 (risk 5, evidence 1), the riskiest left to test. “Test” on its card makes one in the Hypothesis Tracker.",
         href: "/riskiest-assumption",
       },
     ]);
+  });
+
+  it("asks for no test once nothing is left in Test first", () => {
+    const ws = {
+      riskiestAssumptions: canvases([
+        assumption("a1", { riskLevel: 4, evidenceLevel: 4 }),
+        assumption("a2", { riskLevel: 1, evidenceLevel: 5 }),
+        assumption("a3", { riskLevel: 5, evidenceLevel: 1, sentTo: [link("hypothesis", "h1")] }),
+      ]),
+      hypothesisTrackers: trackers([hypothesis("h1", { status: "running" })]),
+    };
+    // It used to say "Test “Statement a1” next", which the matrix puts under Monitor.
+    expect(steps("riskiest-assumption", ws)).toEqual([]);
+  });
+
+  it("doesn't call a 9 the riskiest on a canvas with a 10 on it", () => {
+    // 5 and 4 scores 10 but sits in Monitor: there is evidence for it already.
+    const riskiestAssumptions = canvases([
+      assumption("a1", { riskLevel: 5, evidenceLevel: 4 }),
+      assumption("a2", { riskLevel: 3, evidenceLevel: 3 }),
+    ]);
+    expect(
+      step("riskiest-assumption", { riskiestAssumptions }, "riskiest-assumption-test")?.detail
+    ).toContain("It scores 9 (risk 3, evidence 3), the riskiest left to test.");
   });
 
   it("moves on to the next one while the riskiest is under test", () => {
@@ -455,7 +514,7 @@ describe("riskiest-assumption", () => {
         id: "riskiest-assumption-plan",
         label: "Plan the test of “Statement a2”",
         detail:
-          "It scores 25 (risk 5, evidence 1), the riskiest on the canvas, and its hypothesis is only drafted: give it what we'll do and the success metric, then set it running in the Hypothesis Tracker.",
+          "It scores 25 (risk 5, evidence 1), the riskiest left to test, and its hypothesis is only drafted: give it what we'll do and the success metric, then set it running in the Hypothesis Tracker.",
         href: "/hypothesis-tracker",
       },
     ]);
@@ -834,23 +893,23 @@ describe("tech-debt", () => {
         id: "tech-debt-backlog",
         label: "Put the top debt item on the backlog",
         detail:
-          "“Debt d2” scores 19 and is ≈ 3 sprints old (14-day sprints): the highest of the open items. “Add to backlog” on its row makes a story to pay it down.",
+          "“Debt d2” scores 5 (impact 5 ÷ effort 1) and is ≈ 3 sprints old (14-day sprints): the highest of the open items. “Add to backlog” on its row makes a story to pay it down.",
         href: "/tech-debt",
       },
     ]);
-    // A week-long sprint ages it faster, and the interest is capped.
+    // A week-long sprint ages it faster, and its score stays.
     const fast = [debt("d2", { impact: 5, effort: 1, interestRate: 2 })];
     expect(
       step("tech-debt", { techDebt: fast, ceremonyCadences: cadence(7) }, "tech-debt-backlog")
         ?.detail
-    ).toContain("scores 29 (interest capped) and is ≈ 7 sprints old (7-day sprints)");
+    ).toContain("scores 5 (impact 5 ÷ effort 1) and is ≈ 7 sprints old (7-day sprints)");
   });
 
   it("asks to name an untitled top item before it goes on the backlog", () => {
     // Its row disables "Add to backlog" while the title is blank.
     const techDebt = [debt("d1"), debt("d2", { title: "  ", impact: 5, effort: 1 })];
     expect(step("tech-debt", { techDebt }, "tech-debt-backlog")?.detail).toBe(
-      "The untitled item scores 19 and is ≈ 3 sprints old (14-day sprints): the highest of the open items. Give it a title on its row, then “Add to backlog” makes a story to pay it down."
+      "The untitled item scores 5 (impact 5 ÷ effort 1) and is ≈ 3 sprints old (14-day sprints): the highest of the open items. Give it a title on its row, then “Add to backlog” makes a story to pay it down."
     );
   });
 
@@ -1112,6 +1171,38 @@ describe("code-review-metrics", () => {
         codeReviewLogs: logs([sameDay("p1"), sameDay("p2"), sameDay("p3")], window),
       })
     ).toEqual([]);
+  });
+
+  it("agrees one when fewer than half have had a review and the rest wait over a day", () => {
+    const window = { workingWindow: { start: "09:00", end: "17:00" } };
+    const waiting = (id: string, openAsOf: string) =>
+      pr(id, {
+        openedAt: "2026-10-05T09:00",
+        firstReviewAt: undefined,
+        mergedAt: undefined,
+        openAsOf,
+      });
+    const log = (openAsOf: string) => ({
+      codeReviewLogs: logs(
+        [pr("p1"), ...["w1", "w2", "w3"].map((id) => waiting(id, openAsOf))],
+        window
+      ),
+    });
+    expect(
+      step("code-review-metrics", log("2026-10-08T09:00"), "code-review-turnaround")?.detail
+    ).toBe(
+      "1 of 4 pull requests has had a first review, within 2 working hours; the other 3 had waited up to 24 when last saved (Mon–Fri, 09:00–17:00), over a working day. Agree in the working agreement how soon a review starts."
+    );
+    // Within a working day: nothing to agree yet.
+    expect(ids("code-review-metrics", log("2026-10-05T16:00"))).toEqual([]);
+    // The merged one has no first review either: the log doesn't record them.
+    const [merged, ...open] = log("2026-10-08T09:00").codeReviewLogs[0].samples;
+    const unrecorded = logs([{ ...merged, firstReviewAt: undefined }, ...open], window);
+    expect(ids("code-review-metrics", { codeReviewLogs: unrecorded })).toEqual([]);
+    // None has merged: they are waiting.
+    expect(ids("code-review-metrics", { codeReviewLogs: logs(open, window) })).toEqual([
+      "code-review-turnaround",
+    ]);
   });
 
   it("talks about PR size when a large PR merged without a comment", () => {

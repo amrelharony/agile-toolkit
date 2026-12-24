@@ -5,9 +5,9 @@ import { BUILT_IN_TEMPLATES, type Milestone, type Onboardee } from "./model";
 /**
  * Four new joiners at day 5, 20, 45 and 95, each with the built-in
  * milestones and the days they reached them (backdated, as they would be
- * logged): Ana's first commit is overdue and her first PR at risk, Ben and
- * Cleo each have one at risk, and Dev has finished. Three have made a first PR (days 4–6), so its
- * average shows; only Dev is productive yet, so that one waits for more.
+ * logged): Ana's first commit is overdue, Ben and Cleo are on track, and Dev
+ * has finished. Three have made a first PR (days 4–6), so its average shows;
+ * only Dev is productive yet, so that one waits for more.
  * The ramp counts each day only for the people who have reached it: three
  * at day 20, two at day 25, so the curve stops there.
  *

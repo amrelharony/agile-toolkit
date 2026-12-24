@@ -6,9 +6,10 @@
  * Agent surface: tool.ab_calculator.*
  *   1. list_state    — the saved tests as the page reads them: each with its
  *                      plan sized (people a version, days), its result (B
- *                      against A, the interval, p, the split check) and the
- *                      early-look state ("Too early to call" below the
- *                      planned sample).
+ *                      against A, the interval, p, the split check), why it
+ *                      can't be read yet (a split that isn't the planned one,
+ *                      "Too early to call" below the planned sample) and how
+ *                      it stands against the change the plan looks for.
  *   2. sample_size   — the page's plan: people a version, the total, the
  *                      days at the daily traffic, and the smallest effect
  *                      findable in 1 to 4 weeks. Pure.
@@ -42,6 +43,8 @@ import {
   COUNT_MAX,
   PLAN_CONFIDENCES,
   PLAN_POWERS,
+  SHARE_MAX,
+  SHARE_MIN,
   abTests,
   effectTable,
   planResult,
@@ -101,6 +104,8 @@ function analysisOut(a: ConversionAnalysis) {
     z: r4(a.z),
     p: a.p,
     sided: a.sided,
+    direction: a.direction,
+    outcome: a.outcome,
     confidence: a.confidence,
     intervalLevel: r6(a.level),
     significant: a.significant,
@@ -113,6 +118,8 @@ function readingOut(r: ResultReading) {
     ...analysisOut(r.analysis),
     sentence: r.sentence,
     verdict: r.verdict,
+    held: r.held,
+    againstPlan: r.againstPlan,
     early: r.early,
     note: r.note,
     splitWarning: r.splitWarning,
@@ -125,6 +132,7 @@ function planOut(plan: AbTestPlan) {
   return {
     treatment: r6(sized.treatment),
     perVariant: sized.perVariant,
+    ...(sized.needs ? { needs: sized.needs } : {}),
     total: sized.total,
     days: sized.run?.days ?? null,
     weeks: sized.run?.weeks ?? null,
@@ -159,7 +167,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "List the saved A/B tests as the page reads them. Rates are fractions (0.1 is 10%). Returns {total (without the examples), examples, howToRead, tests: each stored row (name, question?, metricName?, metricId?, hypothesisId?, plan {baseline, mde, mdeMode: relative | absolute, confidence, power, sided: two | one, dailyTraffic?}, variants [A, B] {id, name, visitors, conversions}, guardrails?, status: planned | running | done, startedOn?, endedOn?, decision?: ship | keep | rerun, note?) plus example, sized {treatment, perVariant (people each version needs), total, days | null, weeks | null, tooBig} | null, result {a, b (each visitors, conversions, rate, interval), difference (B − A), differenceInterval, lift (B ÷ A − 1) | null, liftInterval | null, z, p, sided, confidence, intervalLevel, significant, split {chiSquare, p, flagged}, sentence, verdict ('Too early to call: …' until the smaller version reaches perVariant), early {planned, smaller, met}, note, splitWarning} | null (no counts yet)}. Never read p as the chance that B is better. Add, edit and delete tests with workspace.ab_test.*.",
+    "List the saved A/B tests as the page reads them. Rates are fractions (0.1 is 10%). Returns {total (without the examples), examples, howToRead, tests: each stored row (name, question?, metricName?, metricId?, hypothesisId?, plan {baseline, mde, mdeMode: relative | absolute, confidence, power, sided: two | one, dailyTraffic?, direction?: decrease (the rate should fall; absent, rise), shareA? (A's planned share of the visitors; absent, half)}, variants [A, B] {id, name, visitors, conversions}, guardrails?, status: planned | running | done, startedOn?, endedOn?, decision?: ship | keep | rerun, note?) plus example, sized {treatment, perVariant (people each version needs), needs? {a, b} (each one's own, with an uneven split), total, days | null, weeks | null, tooBig} | null, result {a, b (each visitors, conversions, rate, interval), difference (B − A), differenceInterval, lift (B ÷ A − 1) | null, liftInterval | null, z, p, sided, direction, outcome: better | worse | unclear (B in that direction), confidence, intervalLevel, significant, split {chiSquare, p, flagged}, sentence, verdict ('Don't read this result yet: …' when the visitors didn't split as planned, else 'Too early to call: …' until the smaller version reaches perVariant), held: split | early | null (why it can't be read yet: name no winner and suggest no decision while it is set), againstPlan (against the smallest change worth finding) | null, early {planned, smaller, met, version?}, note, splitWarning} | null (no counts yet)}. Never read p as the chance that B is better. Add, edit and delete tests with workspace.ab_test.*.",
   paramsSchema: z.object({}),
   handler: async () => listState(browserStore),
   mcpHandler: async (_params, ctx) => listState(serverStore(ctx.userId)),
@@ -200,6 +208,16 @@ const PlanParams = z.object({
     .max(COUNT_MAX)
     .optional()
     .describe("Visitors a day, both versions together."),
+  direction: z
+    .enum(["increase", "decrease"])
+    .optional()
+    .describe("Which way the rate should move (decrease for drop-off or churn). Default increase."),
+  shareA: z
+    .number()
+    .min(SHARE_MIN)
+    .max(SHARE_MAX)
+    .optional()
+    .describe("A's planned share of the visitors, a fraction (0.8 for 80/20). Default half."),
 });
 
 function sampleSize(p: z.infer<typeof PlanParams>): Out {
@@ -209,7 +227,7 @@ function sampleSize(p: z.infer<typeof PlanParams>): Out {
     return {
       ok: false,
       reason: "out_of_range",
-      message: "B's rate with that change is 100% or more: pick a smaller change.",
+      message: `B's rate with that change is ${p.direction === "decrease" ? "0% or below" : "100% or more"}: pick a smaller change.`,
     };
   }
   return {
@@ -230,7 +248,7 @@ registry.register({
   name: "sample_size",
   category: "read",
   description:
-    "Size a conversion A/B test as the page's Plan does (R's power.prop.test: 10% → 12% at 95% two-sided and 80% power needs 3,841 a version). Pure: saves nothing. Returns {ok: true, treatment (B's rate if the change is real), perVariant, total, days | null, weeks | null (whole weeks: run whole weeks), tooBig (over 100 million a version: pick a bigger effect), effects: {weeks, perVariant, absolute (points, a fraction) | null, relative | null}[] (the smallest rise findable in 1 to 4 weeks at dailyTraffic; [] without it)} or {ok: false, reason: 'out_of_range', message}.",
+    "Size a conversion A/B test as the page's Plan does (R's power.prop.test: 10% → 12% at 95% two-sided and 80% power needs 3,841 a version). Pure: saves nothing. Returns {ok: true, treatment (B's rate if the change is real), perVariant (with an uneven shareA the smaller version's, and needs {a, b} each one's own), total, days | null, weeks | null (whole weeks: run whole weeks), tooBig (over 100 million a version: pick a bigger effect), effects: {weeks, perVariant (half of the visitors), absolute (points, a fraction; negative for a fall) | null, relative | null}[] (the smallest change findable in 1 to 4 weeks at dailyTraffic; [] without it)} or {ok: false, reason: 'out_of_range', message}.",
   paramsSchema: PlanParams,
   handler: async (params) => sampleSize(params),
   mcpHandler: async (params) => sampleSize(params),
@@ -249,7 +267,7 @@ const AnalyzeParams = z.object({
   a: CountSchema.describe("The control's visitors and conversions."),
   b: CountSchema.describe("B's visitors and conversions."),
   plan: PlanParams.optional().describe(
-    "The test's plan: its confidence and sides read the result, and its sample decides 'Too early to call'. Without it, 95% two-sided, with a note to decide the sample first next time."
+    "The test's plan: its confidence, sides and direction read the result, its split checks the visitors, and its sample decides 'Too early to call'. Without it, 95% two-sided, with a note to decide the sample first next time."
   ),
 });
 
@@ -264,7 +282,7 @@ registry.register({
   name: "analyze",
   category: "read",
   description:
-    "Read two versions' counts as the page's Read does. Pure: saves nothing. Each rate with a Wilson interval, B − A with Newcombe's interval, the lift with Katz's interval, the pooled z test (one-sided p for 'B is better' on a one-sided plan, whose intervals are two-sided at 1 − 2α), and a chi-square check of the split against even (flagged below p 0.001). Returns {a, b, difference, differenceInterval, lift | null, liftInterval | null, z, p, sided, confidence, intervalLevel, significant, split {chiSquare, p, flagged}, sentence, verdict, early {planned, smaller, met}, note, splitWarning}. The verdict reads 'Too early to call' until the smaller version reaches the plan's sample. Never read p as the chance that B is better.",
+    "Read two versions' counts as the page's Read does. Pure: saves nothing. Each rate with a Wilson interval, B − A with Newcombe's interval, the lift with Katz's interval, the pooled z test (one-sided p for 'B is better' on a one-sided plan, whose intervals are two-sided at 1 − 2α), and a chi-square check of the split against the planned one (even unless the plan has shareA; flagged below p 0.001). Returns {a, b, difference, differenceInterval, lift | null, liftInterval | null, z, p, sided, direction, outcome: better | worse | unclear, confidence, intervalLevel, significant, split {chiSquare, p, flagged}, sentence, verdict, held: split | early | null, againstPlan | null, early {planned, smaller, met, version?}, note, splitWarning}. The verdict reads 'Don't read this result yet' while the split check fails (find the cause; more visitors don't repair it), then 'Too early to call' until the smaller version reaches the plan's sample: name no winner while held is set. Never read p as the chance that B is better.",
   paramsSchema: AnalyzeParams,
   handler: async (params) => analyze(params),
   mcpHandler: async (params) => analyze(params),

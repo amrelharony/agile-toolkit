@@ -232,7 +232,8 @@ export function StartFlow({
           <Step n={3} title="Set the ceremony times">
             <p className="text-sm text-sub">
               Daily at {cadence.dailyTime}, review at {cadence.reviewTime} and retro at{" "}
-              {cadence.retroTime} on the last day. Change them now or later from the cockpit.
+              {cadence.retroTime} on the last working day. Change them now or later from the
+              cockpit.
             </p>
             <Button
               type="button"

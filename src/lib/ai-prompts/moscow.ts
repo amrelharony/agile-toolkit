@@ -2,7 +2,6 @@ import type { PromptDefinition } from "./types";
 import { buildPreamble, sanitizePromptCell, wrapUserContent } from "./prompt-utils";
 import type { BacklogItem, Workspace } from "../stores/workspace-types";
 import { buildWorkspaceContext } from "./cross-tool-context";
-import { formatNumber } from "../prioritization/methods/fields";
 import {
   MOSCOW_BUCKETS,
   MOSCOW_LABEL,
@@ -10,7 +9,7 @@ import {
   MUST_BUDGET_SHARE,
 } from "../prioritization/methods/moscow";
 import type { RankedRow } from "../prioritization/rank";
-import { bucketOf, budgetOf, effortOf } from "@/app/(tools)/moscow/budget";
+import { bucketOf, budgetOf, sizeText, sizesOf } from "@/app/(tools)/moscow/budget";
 import {
   bucketCounts,
   budgetLine,
@@ -20,8 +19,8 @@ import {
 
 /**
  * The scope as the MoSCoW page reads it: its rows, read through to their
- * backlog items (rankMethodRows), and the backlog items, whose job size is
- * a linked row's effort for the Must budget.
+ * backlog items (rankMethodRows), and the backlog items, whose job sizes
+ * the Must budget can count.
  */
 interface MoscowData {
   rows: readonly RankedRow[];
@@ -37,10 +36,9 @@ const NOT_SORTED = "Not sorted yet";
 /**
  * The scope balance prompt over the buckets as the page shows them: no
  * default bucket (a row without one is "Not sorted yet"), each item's
- * effort and where it comes from (the linked item's job size, else the
- * row's own), and the Must budget as the panel states it: the Musts' share
- * of the planned effort (Must + Should + Could) against about 60%, from 3
- * sized items.
+ * effort and its backlog item's job size, and the Must budget as the panel
+ * states it: the Musts' share of the planned effort (Must + Should +
+ * Could) against about 60%, from 3 sized items.
  */
 export function generateMoscowPrompts(
   data: MoscowData,
@@ -52,11 +50,7 @@ export function generateMoscowPrompts(
   const context = workspace ? buildWorkspaceContext(workspace) : "";
 
   const line = (r: RankedRow) => {
-    const { effort, source } = effortOf(r, items);
-    const at =
-      effort === null
-        ? "no effort yet"
-        : `effort ${formatNumber(effort, 2)}${source === "backlog" ? ", the backlog job size" : ""}`;
+    const at = sizeText(sizesOf(r, items), ", ") ?? "no effort yet";
     return `- ${sanitizePromptCell(r.row.title, 120)} (${at})`;
   };
   const groups = [

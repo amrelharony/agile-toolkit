@@ -7,14 +7,16 @@ import {
   draftLight,
   draftShare,
   entryShare,
+  hiddenReds,
   isSplit,
+  moveSince,
   previousSavedCheck,
   scoreOf,
   sharePct,
   storedLight,
-  trendSince,
   votesTotal,
   type CheckOptions,
+  type HealthMove,
 } from "@/lib/health-check/score";
 import { todayLocalISO } from "@/lib/utils/formatters";
 
@@ -37,6 +39,15 @@ const LIGHT: Record<HealthTrafficLight, string> = {
   red: "🔴 Red",
 };
 const TREND: Record<HealthTrend, string> = { up: "↑ Up", same: "→ Same", down: "↓ Down" };
+const VOTES_TREND: Record<HealthTrend, string> = {
+  up: "↑ Votes up",
+  same: "→ Same",
+  down: "↓ Votes down",
+};
+
+/** A move as its row says it. */
+const moveText = (m: HealthMove): string =>
+  m.votesOnly ? VOTES_TREND[m.trend] : `${TREND[m.trend]}${m.slight ? " (a vote or two)" : ""}`;
 
 /** History columns kept in a pasted table. */
 const MAX_HISTORY = 6;
@@ -89,16 +100,16 @@ export function toMarkdown(
       const v = score?.votes;
       const votes =
         v && votesTotal(v) > 0
-          ? `${v.green}/${v.yellow}/${v.red}${isSplit(v) ? " (split)" : ""}`
+          ? `${v.green}/${v.yellow}/${v.red}${light && hiddenReds(score) ? " (talk about it)" : isSplit(v) ? " (split)" : ""}`
           : "—";
       // As the page says it: nothing to compare against is never "same".
-      const since = prev ? trendSince(prev, d.key, light) : null;
+      const since = moveSince(prev, d.key, light, v);
       const trend = !light
         ? "—"
         : !prev
           ? "First check"
           : since
-            ? TREND[since]
+            ? moveText(since)
             : `New since ${cell(checkLabel(prev))}`;
       lines.push(
         `| ${cell(d.name)} | ${light ? LIGHT[light] : "Not rated"} | ${trend} | ${votes} | ${cell(score?.note) || "—"} |`

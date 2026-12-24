@@ -13,7 +13,7 @@ const node = (key: string, label: string, team: string): DependencyNode => ({
 /**
  * A checkout release across five teams. Checkout waits on the Payments API,
  * whose refund endpoint is already late, and Payments waits on Fraud
- * scoring, which is at risk: the critical path runs Fraud scoring →
+ * scoring, which is at risk: the longest chain runs Fraud scoring →
  * Payments API → Checkout → Mobile app, and Checkout's link is due before
  * the one it waits on. The design-system dependency is done; Analytics only
  * needs to hear about changes. Dates are relative to `now`, so the example

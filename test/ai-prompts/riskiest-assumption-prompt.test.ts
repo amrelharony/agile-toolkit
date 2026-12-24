@@ -73,7 +73,7 @@ describe("generateRiskiestAssumptionPrompts", () => {
       "Not rated yet, so not ranked: “Half-rated” (needs evidence)."
     );
     expect(ranking.prompt).toContain(
-      "6 assumptions logged: 3 ranked, 1 not rated, 2 tested. 2 ranked with risk 4 or 5 and no test yet."
+      "6 assumptions logged: 3 ranked, 1 not rated, 2 tested. 3 in Test first, 2 of them with risk 4 or 5 and no test yet."
     );
   });
 
@@ -83,7 +83,7 @@ describe("generateRiskiestAssumptionPrompts", () => {
       hypotheses: [{ id: "h3", status: "drafted" }],
     });
     expect(p.prompt).toContain(
-      "1 ranked with risk 4 or 5 and no test yet (1 of them with a drafted hypothesis awaiting a test plan)."
+      "1 in Test first, 1 of them with risk 4 or 5 and no test yet (1 of them with a drafted hypothesis awaiting a test plan)."
     );
   });
 

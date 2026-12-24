@@ -6,7 +6,7 @@
  *   - `predictability` how often the latest pointed sprints met their
  *                     commitment, from the graded say/do;
  *   - `sayDoRatio`    completed vs committed, graded rather than pass/fail;
- *   - `projectFinish` where a least-squares trend reaches a target;
+ *   - `projectFinish` where the pace so far, from today, reaches a target;
  *   - `percentile`    one method (nearest rank);
  *   - `completionPct` done as a share of the current scope;
  *   - `gap`           remaining minus ideal: positive means behind.
@@ -22,20 +22,22 @@
  * carries forward), so a missed day doesn't read as a sudden drop.
  */
 
+import { needMore } from "@/lib/analytics/min-sample";
 import type { Sprint, SprintSeries } from "@/lib/stores/workspace-types";
 import { isoDayNumber, type WorkingCalendar } from "./calendar";
 import {
   averageRating,
   completedAt,
-  dayForWorkingDay,
+  dayEntry,
   elapsedWorkingDays,
+  finishDayFor,
   idealRemainingAt,
   lastLoggedDay,
   loggedDayCount,
   remainingAt,
   scopeAt,
   sprintLengthDays,
-  sprintWorkingDays,
+  usesWorkingDays,
 } from "./series";
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
@@ -73,6 +75,122 @@ export function fitLine(ys: readonly number[]): { slope: number; intercept: numb
   return fitPoints(ys.map((y, x) => ({ x, y })));
 }
 
+/** A pace is stalled once nothing has moved for this many days, and for half the days so far. */
+const STALL_DAYS = 3;
+
+/**
+ * How long nothing has moved toward `target`, when that is long enough to
+ * call the pace stalled: at least three days, and at least half of the days
+ * read. Null when it hasn't stalled, is already there, or never moved.
+ *
+ * A straight line through 40, 4, 3, 3, 3, 3, 3, 3, 3 still slopes down, so
+ * a projection from it named a finish for work nobody had finished any of
+ * in six days.
+ */
+export function stalledFor(
+  values: readonly number[] | readonly Point[],
+  { target = 0 }: { target?: number } = {}
+): number | null {
+  const points = toPoints(values);
+  if (points.length < 2) return null;
+  const last = points[points.length - 1];
+  const away = (p: Point) => Math.abs(p.y - target);
+  if (away(last) === 0) return null;
+  let moved = -1;
+  for (let i = 1; i < points.length; i++) {
+    if (away(points[i]) < away(points[i - 1])) moved = i;
+  }
+  if (moved < 0) return null;
+  const still = last.x - points[moved].x;
+  return still >= STALL_DAYS && still >= (last.x - points[0].x) / 2 ? round1(still) : null;
+}
+
+/**
+ * Why a burn with work left names no finish day: too few days read, nothing
+ * finished yet or lately, or a log nobody has kept up.
+ */
+export interface NoProjection {
+  why: "early" | "stalled" | "unstarted" | "stale";
+  /**
+   * Early: days still to read. Stalled: days since anything was finished.
+   * Unstarted: days so far. Stale: days since the last number.
+   */
+  days: number;
+  /** The days are the team's working days. */
+  workingDays: boolean;
+}
+
+/**
+ * Whether it is too soon to name a finish day, or the pace has stalled.
+ *
+ * Too soon: fewer days behind us than a forecast takes anywhere else in the
+ * app (MIN_SAMPLE.forecast). A line through one day's burn named day 5, or day
+ * 64; over simulated sprints one through the first two days was right about
+ * "inside or late" no more often than always giving the commoner answer.
+ */
+export function noProjectionYet(
+  points: readonly Point[],
+  { target = 0, workingDays = false }: { target?: number; workingDays?: boolean } = {}
+): NoProjection | null {
+  // Four readings a day apart are three days behind us, however many of
+  // them were logged.
+  const span = points.length < 2 ? 0 : points[points.length - 1].x - points[0].x;
+  const early = Math.ceil(needMore(span + 1, "forecast"));
+  if (early > 0) return { why: "early", days: early, workingDays };
+  const still = stalledFor(points, { target });
+  if (still !== null) return { why: "stalled", days: Math.floor(still), workingDays };
+  const away = (p: Point) => Math.abs(p.y - target);
+  const moved = points.some((p, i) => i > 0 && away(p) < away(points[i - 1]));
+  return moved ? null : { why: "unstarted", days: Math.floor(span), workingDays };
+}
+
+/** A missing finish day in words: a tile's value and hint, and how a sentence ends. */
+export function noProjectionWords(n: NoProjection): {
+  value: string;
+  hint: string;
+  clause: string;
+  /** It says something about the work, not about the readings. */
+  warn: boolean;
+} {
+  const unit = `${n.workingDays ? "working " : ""}${n.days === 1 ? "day" : "days"}`;
+  switch (n.why) {
+    case "early":
+      return {
+        value: "Too early to say",
+        hint: `Needs ${n.days} more ${unit}`,
+        clause: `it's too early to project a finish (${n.days} more ${unit} to go)`,
+        warn: false,
+      };
+    case "stale":
+      return {
+        value: "Log is behind",
+        hint: `Nothing logged for ${n.days} ${unit}`,
+        clause: `nothing has been logged for ${n.days} ${unit}, so log where it stands today to project a finish`,
+        warn: false,
+      };
+    case "unstarted":
+      return {
+        value: "Nothing finished yet",
+        hint: `${n.days} ${unit} in`,
+        clause: `nothing has been finished yet, so there's no pace to project from`,
+        warn: true,
+      };
+    default:
+      return {
+        value: "Stalled",
+        hint: `Nothing finished for ${n.days} ${unit}`,
+        clause: `nothing has been finished for ${n.days} ${unit}, so there's no pace to project from`,
+        warn: true,
+      };
+  }
+}
+
+/** The projection's tile once a sprint is over with work left: there is nothing to project. */
+export function endedWords(left: number): { value: string; hint: string } {
+  const n = round1(left);
+  return { value: "Not finished", hint: `${n} ${n === 1 ? "point" : "points"} left at the end` };
+}
+
 function toPoints(values: readonly number[] | readonly Point[]): Point[] {
   const points = (values as readonly (number | Point)[]).map((v, i) =>
     typeof v === "number" ? { x: i, y: v } : v
@@ -102,20 +220,78 @@ const ceil1 = (n: number) => Math.ceil(n * 10 - 1e-9) / 10;
  */
 export function projectFinish(
   values: readonly number[] | readonly Point[],
-  { target = 0 }: { target?: number } = {}
+  { target = 0, from }: { target?: number; from?: Point } = {}
 ): number | null {
   const points = toPoints(values);
   if (points.length < 2) return null;
   const first = points[0].y;
-  const last = points[points.length - 1];
+  const last = from ?? points[points.length - 1];
   const down = first > target;
   if (down ? last.y <= target : first < target ? last.y >= target : last.y === target) {
     return last.x;
   }
-  const { slope, intercept } = fitPoints(points);
+  if (stalledFor(from ? [...points, from] : points, { target }) !== null) return null;
+  const { slope } = fitPoints(points);
+  // The pace carried on from the latest reading (`from`, when it is not one
+  // of the days the pace is read off), not along the fitted line: that line
+  // can meet the target before today while points are still left.
+  // Today is used up as far as a day's work was done in it, so an ordinary
+  // day leaves the finish where it was instead of bringing it a day closer.
+  const closed = points[points.length - 1];
+  const today = from && from.x === closed.x ? (down ? closed.y - from.y : from.y - closed.y) : 0;
+  const used = slope === 0 ? 0 : Math.min(1, Math.max(0, today) / Math.abs(slope));
+  const intercept = last.y - slope * (last.x + used);
   if (slope === 0 || !Number.isFinite(slope)) return null;
   if (first === target || (down ? slope > 0 : slope < 0)) return null;
   return ceil1((target - intercept) / slope);
+}
+
+/**
+ * The scope a past day counts with in the pace: today's (`now`), or what the
+ * `plan` still held that day, if that is more.
+ *
+ * Points added since are more to do, not slower work, so every day counts
+ * them. Points cut from the plan, and not put back, are out of the way like
+ * points done. In 7,000 simulated two-week sprints the day named this way
+ * was on the right side of the last day on 4 to 12 more mornings in every
+ * hundred than with all of the scope's moves read as pace, wherever points
+ * were added, and on as many elsewhere. With cuts left out of the pace too,
+ * it was right less often after a cut.
+ */
+export function paceScope(scope: number, plan: number, now: number): number {
+  return Math.max(now, Math.min(plan, scope));
+}
+
+/** Where a sprint stood at the end of a day, in points; null where nobody recorded it. */
+export interface DayReading {
+  remaining: number | null;
+  done: number | null;
+  scope: number | null;
+  /** `done` was typed on Burnup, not worked out from the points left. */
+  doneTyped?: boolean;
+}
+
+/**
+ * Whether a log's pace starts from the plan. Not when the first points left
+ * (`typed`, not worked out from the points done) are above it, with nothing
+ * to say how much was done by then: the work grew before anyone logged it,
+ * or no commitment is recorded. Counted in, 40 points planned, 45 left on
+ * the first evening and 4 done every day after read "day 43", not day 16.
+ */
+export function startsFromPlan(first: DayReading, typed: boolean, planned: number): boolean {
+  const left = first.remaining ?? 0;
+  return !typed || left <= planned || left < (first.scope ?? 0);
+}
+
+/**
+ * The points done as the pace reads them: below 0 while a log has more left
+ * than its scope. They read 0 there whatever was finished, and "nothing has
+ * been finished yet" was said of points left that went from 36 to 16. A 0
+ * that was typed is what it says.
+ */
+export function doneForPace({ remaining, done, scope, doneTyped }: DayReading): number | null {
+  if (doneTyped || done !== 0 || remaining === null || scope === null) return done;
+  return Math.min(0, round1(scope - remaining));
 }
 
 /* ── Single numbers ──────────────────────────────────────────────────── */
@@ -220,6 +396,19 @@ export interface Velocity {
   points: number[];
   /** Their ids, oldest first. */
   sprintIds: string[];
+  /** With no average: how many sprints were closed with no points planned or done, if any. */
+  unpointed?: number;
+}
+
+/**
+ * Why there is no velocity, for wherever one would stand: a team that doesn't
+ * estimate has finished sprints, only none with points.
+ */
+export function noVelocityReason({ unpointed = 0 }: Pick<Velocity, "unpointed">): string {
+  if (unpointed === 0) return "No finished sprints yet";
+  return `${
+    unpointed === 1 ? "The finished sprint was" : `The ${unpointed} finished sprints were`
+  } closed with no points planned or done`;
 }
 
 function sortDay(s: Sprint, by: "endDate" | "startDate"): number {
@@ -243,12 +432,32 @@ export function sprintsByEndDate<T extends Sprint>(
     .map(({ s }) => s);
 }
 
-/** A finished sprint with a completed number: one velocity counts. */
-function isFinished(s: Sprint): boolean {
+/**
+ * A finished sprint: closed, with a completed number, 0 included. What the
+ * team carried over or changed mid-sprint is read from every one of them,
+ * also from those of a team that doesn't estimate and closes each at 0 of 0.
+ */
+export function isClosedSprint(s: Pick<Sprint, "status" | "pointsCompleted">): boolean {
   return (
     s.status === "completed" &&
     typeof s.pointsCompleted === "number" &&
     Number.isFinite(s.pointsCompleted)
+  );
+}
+
+/**
+ * A finished sprint velocity counts: one with a completed number. One closed
+ * with nothing planned and nothing done (a shutdown week, a placeholder, a
+ * team that doesn't estimate) says nothing about pace, so it isn't a 0:
+ * counted, a single one pulled a steady 30 down to 20, and a team without
+ * estimates was told to expect 0 points. 20 planned and 0 done is a real 0.
+ */
+export function countsForVelocity(
+  s: Pick<Sprint, "status" | "pointsPlanned" | "pointsCompleted">
+): boolean {
+  return (
+    isClosedSprint(s) &&
+    (s.pointsCompleted !== 0 || (Number.isFinite(s.pointsPlanned) && s.pointsPlanned > 0))
   );
 }
 
@@ -259,7 +468,23 @@ function isFinished(s: Sprint): boolean {
  * per-person rate, so trends and the health dashboard leave it out.
  */
 export function isPointedSprint(s: Sprint): boolean {
-  return isFinished(s) && Number.isFinite(s.pointsPlanned) && s.pointsPlanned > 0;
+  return countsForVelocity(s) && Number.isFinite(s.pointsPlanned) && s.pointsPlanned > 0;
+}
+
+/** Under this share of its commitment, a sprint fell well short of it. */
+export const SHORT_OF_PLAN = 0.85;
+
+/**
+ * The last three pointed sprints, when each of them finished under 85% of
+ * its commitment; null otherwise. One rule for the alert that says so and
+ * for the Team Dashboard's Predictability light, which was green beside it.
+ */
+export function threeShortSprints(sprints: readonly Sprint[]): Sprint[] | null {
+  const last3 = sprintsByEndDate(sprints.filter(isPointedSprint)).slice(-3);
+  return last3.length === 3 &&
+    last3.every((s) => (s.pointsCompleted as number) / s.pointsPlanned < SHORT_OF_PLAN)
+    ? last3
+    : null;
 }
 
 function windowOf(requested: number | undefined, fallback: number): number {
@@ -277,14 +502,16 @@ function windowOf(requested: number | undefined, fallback: number): number {
 export function velocity(sprints: readonly Sprint[], options: VelocityOptions = {}): Velocity {
   const { window: requested = DEFAULT_VELOCITY_WINDOW, by = "endDate" } = options;
   const window = windowOf(requested, DEFAULT_VELOCITY_WINDOW);
-  const finished = sprintsByEndDate(sprints.filter(isFinished), by);
+  const finished = sprintsByEndDate(sprints.filter(countsForVelocity), by);
   const used = window === Number.POSITIVE_INFINITY ? finished : finished.slice(-window);
   const points = used.map((s) => s.pointsCompleted as number);
+  const unpointed = finished.length === 0 ? sprints.filter(isClosedSprint).length : 0;
   return {
     average: points.length === 0 ? null : round1(points.reduce((a, b) => a + b, 0) / points.length),
     count: points.length,
     points,
     sprintIds: used.map((s) => s.id),
+    ...(unpointed > 0 ? { unpointed } : {}),
   };
 }
 
@@ -299,7 +526,7 @@ export function rollingVelocity(
   by: "endDate" | "startDate" = "endDate"
 ): { sprintId: string; average: number }[] {
   const w = windowOf(window, DEFAULT_VELOCITY_WINDOW);
-  const finished = sprintsByEndDate(sprints.filter(isFinished), by);
+  const finished = sprintsByEndDate(sprints.filter(countsForVelocity), by);
   return finished.map((s, i) => {
     const used = finished.slice(w === Number.POSITIVE_INFINITY ? 0 : Math.max(0, i - w + 1), i + 1);
     const sum = used.reduce((a, x) => a + (x.pointsCompleted as number), 0);
@@ -318,9 +545,21 @@ export interface SprintSayDo extends SayDo {
   endDate: string;
 }
 
+/**
+ * How far from its commitment a sprint can land while the plan still told
+ * the team what to expect: 70–130% of it. A steady team's velocity varies by
+ * 15–20% from sprint to sprint, and its plan with it, so about half its
+ * sprints land outside 90–110%.
+ */
+export const NEAR_PLAN = 0.3;
+
 export interface Predictability {
   /** % of the window's pointed sprints that met their commitment (90–110%); null with none. */
   pct: number | null;
+  /** % of them that landed within NEAR_PLAN of it (70–130%); null with none. */
+  nearPct: number | null;
+  /** Everything they completed ÷ everything they committed, as a %; null with none. */
+  totalPct: number | null;
   /** Mean say/do % across them; null with none. */
   meanSayDoPct: number | null;
   /** Pointed sprints it looked at. */
@@ -332,7 +571,8 @@ export interface Predictability {
 
 /**
  * How predictable the team is: of the latest `window` pointed sprints
- * (default 6), how many met their commitment, with the graded say/do of
+ * (default 6), how many met their commitment, how many landed near it, and
+ * how much of it all they delivered together, with the graded say/do of
  * each. Unpointed sprints are left out (see `isPointedSprint`). Quote a
  * trend in it only from MIN_SAMPLE.trend sprints.
  */
@@ -345,15 +585,24 @@ export function predictability(
   const used = w === Number.POSITIVE_INFINITY ? pointed : pointed.slice(-w);
   const byGrade: Record<SayDoGrade, number> = { met: 0, close: 0, missed: 0, over: 0 };
   const rows: SprintSayDo[] = [];
+  let near = 0;
+  let committed = 0;
+  let completed = 0;
   for (const s of used) {
     const sd = sayDoRatio(s.pointsPlanned, s.pointsCompleted);
     if (!sd) continue;
     byGrade[sd.grade]++;
+    // 7 of 10 is 70% exactly, which 1 - 0.7 isn't in binary.
+    if (Math.abs(sd.ratio - 1) <= NEAR_PLAN + 1e-9) near++;
+    committed += s.pointsPlanned;
+    completed += sd.ratio * s.pointsPlanned;
     rows.push({ ...sd, sprintId: s.id, name: s.name, endDate: s.endDate });
   }
   const count = rows.length;
   return {
     pct: count === 0 ? null : Math.round((byGrade.met / count) * 100),
+    nearPct: count === 0 ? null : Math.round((near / count) * 100),
+    totalPct: count === 0 ? null : Math.round((completed / committed) * 100),
     meanSayDoPct: count === 0 ? null : Math.round(rows.reduce((a, r) => a + r.pct, 0) / count),
     count,
     byGrade,
@@ -406,8 +655,10 @@ export interface SprintStatus {
   /** Remaining minus ideal (positive: behind). */
   gap: number | null;
   onTrack: boolean | null;
-  /** Day the remaining trend reaches 0, or null if it isn't going down. */
+  /** Day the last of the work is done on at this pace; null if it isn't going down, or the sprint is closed. */
   projectedFinishDay: number | null;
+  /** Why there is no finish day while points are left, when there is a reason to give. */
+  noProjection: NoProjection | null;
   willFinishOnTime: boolean | null;
   averageRating: number | null;
 }
@@ -432,6 +683,7 @@ export function sprintStatus(
   let idealRemaining: number | null = null;
   let behind: number | null = null;
   let projectedFinishDay: number | null = null;
+  let noProjection: NoProjection | null = null;
   let willFinishOnTime: boolean | null = null;
   let remaining: number | null = null;
   let done: number | null = null;
@@ -442,12 +694,48 @@ export function sprintStatus(
     // runs from the plan on day 0 to 0 on day lengthDays.
     idealRemaining = idealRemainingAt(sprint, committed, lastDay, calendar);
     behind = gap(remaining, idealRemaining);
-    const finish = projectFinish(
-      dense.remaining.map((y, d) => ({ x: elapsedWorkingDays(sprint, d, calendar), y }))
-    );
-    if (finish !== null) {
-      projectedFinishDay = calendar ? dayForWorkingDay(sprint, finish, calendar) : finish;
-      willFinishOnTime = finish <= sprintWorkingDays(sprint, calendar);
+    // One reading a working day, and only real ones: neither a weekend nor a
+    // day nobody logged is a day without progress. Each is the end of its
+    // day, with the plan before the first (lib/sprints/burn trendPoints),
+    // and what is left counts today's scope (its paceLeft).
+    const plan = scopeAt(sprint, series, 0);
+    const counted = (scope: number) => paceScope(scope, plan, scopeNow);
+    const leftBy = new Map<number, number>();
+    const doneBy = new Map<number, number>();
+    for (let d = 0; d <= lastDay; d++) {
+      const x = elapsedWorkingDays(sprint, d + 1, calendar);
+      const y = remainingAt(sprint, series, d);
+      const scope = scopeAt(sprint, series, d);
+      if (y === null) continue;
+      const entry = dayEntry(series, d);
+      const doneTyped = entry?.completed != null;
+      const at = { remaining: y, done: completedAt(sprint, series, d), scope, doneTyped };
+      const typed = entry?.remaining != null;
+      if (leftBy.size === 0 && startsFromPlan(at, typed, committed)) {
+        leftBy.set(0, counted(plan));
+        doneBy.set(0, 0);
+      }
+      leftBy.set(x, round1(y + counted(scope) - scope));
+      doneBy.set(x, doneForPace(at) ?? 0);
+    }
+    const pointsOf = (by: Map<number, number>) => Array.from(by, ([x, y]) => ({ x, y }));
+    if (remaining <= 0) {
+      projectedFinishDay = lastDay;
+      willFinishOnTime = lastDay <= lengthDays;
+    } else if (sprint.status === "completed" || sprint.status === "cancelled") {
+      // Over: there is nothing left to project.
+      willFinishOnTime = sprint.status === "completed" ? false : null;
+    } else {
+      // Off the points done, so scope added along the way is not a stall.
+      noProjection = noProjectionYet(pointsOf(doneBy), {
+        target: Math.max(scopeNow, done + 1),
+        workingDays: usesWorkingDays(sprint, calendar),
+      });
+      const finish = noProjection ? null : projectFinish(pointsOf(leftBy));
+      if (finish !== null) {
+        projectedFinishDay = finishDayFor(sprint, finish, calendar);
+        willFinishOnTime = projectedFinishDay <= lengthDays;
+      }
     }
   }
 
@@ -465,6 +753,7 @@ export function sprintStatus(
     gap: behind,
     onTrack: behind === null ? null : behind <= 0,
     projectedFinishDay,
+    noProjection,
     willFinishOnTime,
     averageRating: averageRating(series),
   };

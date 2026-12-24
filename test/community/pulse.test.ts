@@ -113,10 +113,31 @@ describe("saving and reading pulses", () => {
   it("compares two pulses only when both had 3 answers", () => {
     const before = { ...pulse("a", "2026-09-01", [0, 1, 2, 2, 2]) };
     const after = { ...pulse("b", "2026-11-01", [0, 2, 3, 1, 1]) };
-    const moves = pulseMoves(before, after);
-    expect(moves?.[0]).toMatchObject({ from: 3.7, to: 3.1, change: -0.6 });
-    expect(pulseMoves({ ...before, responses: 2 }, after)).toBeNull();
+    const moves = pulseMoves(before, after, 12);
+    expect(moves?.[0]).toMatchObject({
+      from: 3.7,
+      to: 3.1,
+      change: -0.6,
+      answers: [7, 7],
+      clear: false,
+    });
+    expect(pulseMoves({ ...before, responses: 2 }, after, 12)).toBeNull();
     expect(orderedPulses({ pulses: [before, after] }).map((p) => p.id)).toEqual(["b", "a"]);
+  });
+
+  it("calls a move clear, up or down, only past what who answered explains", () => {
+    const clear = (a: number[], b: number[], members = 12) =>
+      pulseMoves(pulse("a", "2026-09-01", a), pulse("b", "2026-11-01", b), members)![0].clear;
+    expect(clear([0, 0, 0, 7, 0], [0, 0, 7, 0, 0])).toBe(true);
+    expect(clear([0, 0, 7, 0, 0], [0, 0, 0, 7, 0])).toBe(true);
+    expect(clear([0, 0, 0, 3, 0], [0, 0, 3, 0, 0])).toBe(false);
+    expect(clear([0, 1, 2, 2, 2], [1, 3, 2, 1, 0])).toBe(true);
+    expect(clear([0, 1, 2, 2, 2], [0, 1, 2, 2, 2])).toBe(false);
+    // All seven members answered both times: whatever moved, they moved it.
+    expect(clear([0, 1, 2, 2, 2], [0, 2, 3, 1, 1])).toBe(false);
+    expect(clear([0, 1, 2, 2, 2], [0, 2, 3, 1, 1], 7)).toBe(true);
+    // No members listed: nothing says that everyone answered.
+    expect(clear([0, 1, 2, 2, 2], [0, 2, 3, 1, 1], 0)).toBe(false);
   });
 
   it("keeps the cap, dropping the oldest, and Undo brings it back", () => {

@@ -13,6 +13,8 @@ interface ReleaseLite {
   gatesTotal: number;
   /** The open gates by label (the team's own names). */
   openGates: string[];
+  /** Its linked stories, "8 of 10 done"; null with none linked. */
+  stories?: string | null;
   description?: string;
 }
 
@@ -31,7 +33,16 @@ export function generateReleaseReadinessPrompts(data: {
   const { stats } = data;
 
   const releaseTable = formatTable(
-    ["Release", "Status", "Planned", "Shipped", "Rolled back", "Gates passed", "Open gates"],
+    [
+      "Release",
+      "Status",
+      "Planned",
+      "Shipped",
+      "Rolled back",
+      "Stories",
+      "Gates passed",
+      "Open gates",
+    ],
     data.releases
       .slice(0, 12)
       .map((r) => [
@@ -40,6 +51,7 @@ export function generateReleaseReadinessPrompts(data: {
         r.plannedDate,
         r.shippedDate ?? "—",
         r.rolledBackAt ?? "—",
+        r.stories ?? "—",
         `${r.gatesPassed} / ${r.gatesTotal}`,
         r.openGates.length > 0 ? r.openGates.join(", ").slice(0, 80) : "—",
       ])
@@ -55,7 +67,7 @@ export function generateReleaseReadinessPrompts(data: {
       ? "Nothing has shipped yet."
       : stats.shipped < MIN_SAMPLE.average || stats.pct === null
         ? `${stats.shipped} ship(s) so far: too few to quote an on-time rate.`
-        : `${stats.pct.toFixed(0)}% of ${stats.shipped} ships went out on or before their planned date; ${stats.rolledBack} of them rolled back.`;
+        : `${stats.pct.toFixed(0)}% of ${stats.shipped} ships went out on or before their planned date; ${stats.rolledBack} of them rolled back${stats.fixed > 0 ? ` and ${stats.fixed} needed a hotfix` : ""}.${stats.moved > 0 ? ` The planned date moved on ${stats.moved}: ${stats.onTimeFirst} of ${stats.shipped} went out by the first date planned.` : ""}`;
 
   const gatesOpenText =
     stats.avgGatesOpen === null || stats.shipped < MIN_SAMPLE.average

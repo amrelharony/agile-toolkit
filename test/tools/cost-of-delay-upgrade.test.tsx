@@ -45,7 +45,7 @@ import { COD_TOOL, CostOfDelayClient } from "@/app/(tools)/cost-of-delay/cost-of
 import { buildExample } from "@/app/(tools)/cost-of-delay/example";
 import { toMarkdown } from "@/app/(tools)/cost-of-delay/markdown";
 import { codVerdict } from "@/app/(tools)/cost-of-delay/verdict";
-import { codGroups } from "@/app/(tools)/cost-of-delay/lanes";
+import { codGroups, fixedDateStart, startText } from "@/app/(tools)/cost-of-delay/lanes";
 import { rankMethodRows } from "@/lib/prioritization/rank";
 import { frameworkScores } from "@/lib/prioritization/scores";
 import { registry } from "@/lib/actions/registry";
@@ -172,7 +172,7 @@ describe("Cost of Delay form", () => {
 });
 
 describe("Cost of Delay lanes", () => {
-  it("orders expedite, fixed date by latest start, standard by CD3, no profile, intangible, then unscored", () => {
+  it("orders expedite, fixed date by its day, standard by CD3, no profile, intangible, then unscored", () => {
     const list = [
       scored("i", 50000, 1, "intangible"),
       scored("s1", 1000, 1, "standard"),
@@ -193,8 +193,201 @@ describe("Cost of Delay lanes", () => {
       ["unscored", ["old"]],
     ]);
     expect(codVerdict(rankMethodRows("cost-of-delay", list), TODAY)).toBe(
-      "Expedite “Item e” now. “Item f-soon” must start by 2 Nov to land by 30 Nov. Of the rest, do “Item s2” first (CD3 9,000). 1 initiative has no urgency profile yet. 1 initiative not scored yet: add a duration."
+      // The expedite takes until 3 Nov, a day past the date's latest start.
+      "Expedite “Item e” now. “Item f-soon” must start by 2 Nov to land by 30 Nov. One at a time, “Item f-soon” would land on 1 Dec, 1 day after its date: work on two at once, or agree a new date. Of the rest, do “Item s2” first (CD3 9,000). 1 initiative has no urgency profile yet. 1 initiative not scored yet: add a duration."
     );
+  });
+
+  /** The queue as the page numbers it, with each fixed date's line. */
+  const queue = (list: PrioritizationItem[]) => {
+    const ranked = rankMethodRows("cost-of-delay", list);
+    return {
+      order: ranked.map((r) => r.row.id),
+      ranks: ranked.map((r) => r.rank),
+      says: codVerdict(ranked, TODAY),
+      line: (id: string) => {
+        const start = fixedDateStart(ranked.find((r) => r.row.id === id)!, TODAY);
+        return start && startText(start, TODAY);
+      },
+    };
+  };
+
+  it("does the work that fits in before a date that is far off", () => {
+    // The certificate, due in a year, went first: two weeks' wait for the
+    // checkout fix, $100,000, to start 50 weeks early.
+    const q = queue([
+      scored("certificate", 5000, 2, "fixed_date", "2027-10-25"),
+      scored("checkout", 50000, 2, "standard"),
+    ]);
+    expect(q.order).toEqual(["checkout", "certificate"]);
+    expect(q.ranks).toEqual([1, 2]);
+    expect(q.line("certificate")).toBe("Later: start by 11 Oct 2027 to land by 25 Oct 2027");
+    expect(q.says).toBe(
+      "Do first: “Item checkout” (CD3 25,000). “Item certificate” can wait: start it by 11 Oct 2027 to land by 25 Oct 2027."
+    );
+  });
+
+  it("takes the date before the work that would make it late", () => {
+    // Two weeks fit in before 10 Nov, two weeks and a half don't.
+    const date = scored("date", 1000, 4, "fixed_date", "2026-12-08");
+    expect(queue([date, scored("s", 90000, 2, "standard")]).order).toEqual(["s", "date"]);
+    const tight = queue([date, scored("s", 90000, 2.5, "standard")]);
+    expect(tight.order).toEqual(["date", "s"]);
+    expect(tight.line("date")).toBe("Start by 10 Nov to land by 8 Dec");
+    // The top of the standard work decides: a smaller one doesn't jump it.
+    const three = [date, scored("s", 90000, 2.5, "standard"), scored("small", 1000, 1, "standard")];
+    expect(queue(three).order).toEqual(["date", "s", "small"]);
+  });
+
+  it("names a date that can't be met one after the other", () => {
+    const q = queue([
+      scored("tax", 1000, 4, "fixed_date", "2026-12-08"),
+      scored("access", 1000, 4, "fixed_date", "2026-12-15"),
+    ]);
+    // Each had a start of its own ahead of it, and nothing said both were off.
+    expect(q.line("tax")).toBe("Start by 10 Nov to land by 8 Dec");
+    expect(q.line("access")).toBe(
+      "Start by 17 Nov to land by 15 Dec. One at a time it would land on 22 Dec, 7 days late"
+    );
+    expect(q.says).toBe(
+      "“Item tax” must start by 10 Nov to land by 8 Dec. One at a time, “Item access” would land on 22 Dec, 7 days after its date: work on two at once, or agree a new date."
+    );
+  });
+
+  it("starts a date early enough for the ones after it", () => {
+    // On its own the first could wait until 29 Dec; the second needs all of January.
+    const q = queue([
+      scored("first", 1000, 2, "fixed_date", "2027-01-12"),
+      scored("second", 1000, 4, "fixed_date", "2027-01-19"),
+    ]);
+    expect(q.order).toEqual(["first", "second"]);
+    expect(q.line("first")).toBe(
+      "Start by 8 Dec to land by 12 Jan 2027 and leave time for the next date"
+    );
+    expect(q.line("second")).toBe("Start by 22 Dec to land by 19 Jan 2027");
+    // Without the reason the day looks three weeks too early for two weeks' work.
+    expect(q.says).toBe(
+      "“Item first” must start by 8 Dec to land by 12 Jan 2027 and leave time for “Item second”."
+    );
+    // Work that would fit before the first alone doesn't fit before both.
+    const s = scored("s", 9000, 7, "standard");
+    expect(queue([s, scored("first", 1000, 2, "fixed_date", "2027-01-12")]).order[0]).toBe("s");
+    const both = queue([
+      s,
+      scored("first", 1000, 2, "fixed_date", "2027-01-12"),
+      scored("second", 1000, 4, "fixed_date", "2027-01-19"),
+    ]);
+    expect(both.order).toEqual(["first", "second", "s"]);
+  });
+
+  it("does the quick win first when two dates further on clash anyway", () => {
+    // The two dates can't both be met whatever goes first, and are far off. The
+    // $50,000 a week fix came last, after 46 weeks: about $2.3M of waiting.
+    const q = queue([
+      scored("rule-a", 5000, 20, "fixed_date", "2027-08-03"),
+      scored("rule-b", 5000, 26, "fixed_date", "2027-08-31"),
+      scored("checkout", 50000, 2, "standard"),
+    ]);
+    expect(q.order).toEqual(["checkout", "rule-a", "rule-b"]);
+    // Work worth less than the date it would hold up further waits, as before.
+    expect(
+      queue([
+        scored("rule-a", 5000, 20, "fixed_date", "2027-08-03"),
+        scored("rule-b", 5000, 26, "fixed_date", "2027-08-31"),
+        scored("tidy", 100, 2, "standard"),
+      ]).order
+    ).toEqual(["rule-a", "rule-b", "tidy"]);
+    // And a date that can still be met is never given up for it: A has a week
+    // to spare, not two, so the fix waits until both are done.
+    expect(
+      queue([
+        scored("rule-a", 5000, 20, "fixed_date", "2027-03-23"),
+        scored("rule-b", 5000, 26, "fixed_date", "2027-09-20"),
+        scored("checkout", 50000, 2, "standard"),
+      ]).order
+    ).toEqual(["rule-a", "rule-b", "checkout"]);
+  });
+
+  it("orders an item whose date has passed by its CD3", () => {
+    const q = queue([
+      scored("old", 500, 2, "fixed_date", "2026-06-01"),
+      scored("checkout", 50000, 2, "standard"),
+      scored("tidy", 100, 2, "standard"),
+    ]);
+    expect(q.order).toEqual(["checkout", "old", "tidy"]);
+    expect(q.line("old")).toBe("Missed its date, 1 Jun: it goes by CD3");
+    expect(q.says).toBe("Do first: “Item checkout” (CD3 25,000).");
+  });
+
+  it("orders a date that can't be made any more by its CD3, so it doesn't take the next one down too", () => {
+    // Four weeks of work and five days to go: late whatever is done. It went
+    // first, and the page said the rule couldn't be made one at a time either.
+    const lost = scored("launch", 1000, 4, "fixed_date", "2026-11-09");
+    const rule = scored("rule", 50000, 3, "fixed_date", "2026-12-14");
+    const q = queue([lost, rule]);
+    expect(q.order).toEqual(["rule", "launch"]);
+    expect(q.says).toBe(
+      "“Item rule” must start by 23 Nov to land by 14 Dec. Of the rest, do “Item launch” first (CD3 250). “Item launch” is late: it had to start by 12 Oct to land by 9 Nov."
+    );
+    expect(q.line("rule")).toBe("Start by 23 Nov to land by 14 Dec");
+    expect(q.line("launch")).toBe(
+      "Late: it had to start by 12 Oct to land by 9 Nov, so it goes by CD3"
+    );
+    // Worth more than the standard work, it still goes before it; worth less, after.
+    const s = scored("s", 9000, 1, "standard");
+    const dear = queue([scored("launch", 90000, 4, "fixed_date", "2026-11-09"), s]);
+    expect(dear.order).toEqual(["launch", "s"]);
+    expect(dear.says).toBe(
+      "Do first: “Item launch” (CD3 22,500). “Item launch” is late: it had to start by 12 Oct to land by 9 Nov."
+    );
+    expect(queue([lost, s]).order).toEqual(["s", "launch"]);
+    // Just in time today is not late, and still goes first.
+    const now = scored("now", 500, 2, "fixed_date", "2026-11-10");
+    expect(queue([now, scored("checkout", 50000, 2, "standard")]).order).toEqual([
+      "now",
+      "checkout",
+    ]);
+    // A day less, and it is.
+    const missed = scored("now", 500, 2, "fixed_date", "2026-11-09");
+    expect(queue([missed, scored("checkout", 50000, 2, "standard")]).order).toEqual([
+      "checkout",
+      "now",
+    ]);
+  });
+
+  it("names the late date that comes first, and counts the others", () => {
+    const late = (id: string, perWeek: number) =>
+      scored(id, perWeek, 4, "fixed_date", "2026-11-09");
+    const s = scored("s", 90000, 1, "standard");
+    expect(queue([late("a", 1000), late("b", 8000), s]).says).toBe(
+      "Do first: “Item s” (CD3 90,000). “Item b” is late: it had to start by 12 Oct to land by 9 Nov, and “Item a” is late too."
+    );
+    expect(queue([late("a", 1000), late("b", 8000), late("c", 500), s]).says).toMatch(
+      /“Item b” is late: .+, and 2 more are late too\.$/
+    );
+  });
+
+  it("of two that are late whatever is done, starts with the one that costs more", () => {
+    const soon = scored("soon", 5000, 5, "fixed_date", "2026-11-20");
+    const penalty = scored("penalty", 16000, 0.5, "fixed_date", "2026-10-20");
+    expect(queue([soon, penalty]).order).toEqual(["penalty", "soon"]);
+    // Standard work that costs more goes first as well.
+    expect(queue([soon, scored("s", 90000, 1, "standard")]).order).toEqual(["s", "soon"]);
+  });
+
+  it("numbers the rows on the page in the order to work them", () => {
+    useWorkspaceStore.setState({
+      prioritizations: [
+        scored("certificate", 5000, 2, "fixed_date", "2027-10-25"),
+        scored("checkout", 50000, 2, "standard"),
+      ],
+    });
+    render(<CostOfDelayClient />);
+    expect(
+      within(lane(/^Fixed date/)).getByText("Later: start by 11 Oct 2027 to land by 25 Oct 2027")
+    ).toHaveClass("text-sub");
+    expect(within(lane(/^Fixed date/)).getByLabelText("Rank 2")).toBeInTheDocument();
+    expect(within(lane(/^Standard/)).getByLabelText("Rank 1")).toBeInTheDocument();
   });
 
   it("announces an edit that moves a row to another lane, and keeps focus on the row", async () => {
@@ -225,7 +418,7 @@ describe("Cost of Delay lanes", () => {
     });
     render(<CostOfDelayClient />);
     const late = within(lane(/Fixed date/)).getByText(
-      "Late: it had to start by 13 Oct to land by 10 Nov"
+      "Late: it had to start by 13 Oct to land by 10 Nov, so it goes by CD3"
     );
     expect(late).toHaveClass("text-danger");
     expect(

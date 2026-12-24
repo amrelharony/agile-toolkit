@@ -807,6 +807,21 @@ describe("the week", () => {
     expect(screen.queryByText(/nothing leaves it/)).not.toBeInTheDocument();
   });
 
+  it("sums up a week with no blockers without a blocker in it", () => {
+    seed([
+      note("a", MONDAY, { body: "Daily Scrum: no blockers today, quick and focused." }),
+      note("b", MONDAY, { body: "No blockers again. Everyone spoke." }),
+      note("c", MONDAY, { body: "Nothing blocked, the board moved." }),
+    ]);
+    renderPage();
+    openWeek();
+    fireEvent.click(screen.getByRole("button", { name: "Sum up this week" }));
+    const read = screen.getByTestId("weekly-review");
+    expect(read).toHaveTextContent("No theme came up in more than one note.");
+    expect(within(read).queryByRole("link", { name: "Impediment Tracker" })).toBeNull();
+    expect(read).not.toHaveTextContent(/blockers/);
+  });
+
   it("makes each tool to try a touch-sized link", () => {
     seed(WEEK);
     renderPage();

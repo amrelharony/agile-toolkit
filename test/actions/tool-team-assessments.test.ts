@@ -254,6 +254,23 @@ describe("tool.team_assessments.get_instrument", () => {
     expect(out.scoring).toMatch(/first one under 3.5/);
   });
 
+  const scoring = async (instrument: string) =>
+    (await run<{ scoring: string }>("get_instrument", { instrument })).scoring;
+
+  it("says that one sign of harm is enough for the top levels, as log_conflict_view reads it", async () => {
+    // It said "the highest one whose signals score 2 or more" alone.
+    const harm = "one signal of removing or harming someone";
+    expect(await scoring("conflict-level")).toContain(harm);
+    expect(registry.get("tool.team_assessments.list_state")!.description).toContain(harm);
+  });
+
+  it("says how a check whose bands need more than an average is read", async () => {
+    expect(await scoring("fluency-zones")).toBe(
+      "Each dimension's score is the mean of its statements (reverse-scored ones turned round), but its band needs every statement: one more than a single person's step short keeps it a band lower, and is where to start. Else start with the lowest band."
+    );
+    expect(await scoring("zombie-scrum")).toMatch(/; the lowest is where to start\.$/);
+  });
+
   it("says a sensitive check is counted from paper only, as log_round does", async () => {
     const sensitive = await run<{ sensitive: boolean }>("get_instrument", {
       instrument: "five-layers",
@@ -292,7 +309,7 @@ describe("tool.team_assessments.log_round", () => {
       date: todayLocalISO(),
     });
     expect(row.counts["focusing-1"]).toBeUndefined();
-    expect(out.verdict).toBe("Fluent in all four zones.");
+    expect(out.verdict).toBe("Usual in all four zones, not yet under pressure.");
   });
 
   it("refuses counts the count entry refuses", async () => {

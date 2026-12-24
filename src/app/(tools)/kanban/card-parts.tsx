@@ -206,18 +206,21 @@ export function BlockedToggle({
 /**
  * How long a card has sat in its column: "3d", or "—" when nothing says.
  * Screen readers hear it in full. `warn` tints a card that has waited long,
- * and `note` says why in words.
+ * and `note` says why in words, on screen too with `showNote`: a colour
+ * alone tells nobody what is wrong.
  */
 export function AgeBadge({
   days,
   column,
   warn = false,
   note,
+  showNote = false,
 }: {
   days: number | null;
   column: string;
   warn?: boolean;
   note?: string;
+  showNote?: boolean;
 }) {
   const base =
     days === null
@@ -228,12 +231,16 @@ export function AgeBadge({
     <span
       title={full}
       className={cn(
-        "inline-flex shrink-0 items-center gap-1 font-data text-xs",
+        "inline-flex items-center gap-1 font-data text-xs",
+        note && showNote ? "min-w-0" : "shrink-0",
         warn ? "text-warning" : "text-sub"
       )}
     >
-      <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-      <span aria-hidden="true">{days === null ? "—" : `${days}d`}</span>
+      <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <span aria-hidden="true">
+        {days === null ? "—" : `${days}d`}
+        {note && showNote && <span className="font-sans"> · {note}</span>}
+      </span>
       <span className="sr-only">{full}</span>
     </span>
   );
