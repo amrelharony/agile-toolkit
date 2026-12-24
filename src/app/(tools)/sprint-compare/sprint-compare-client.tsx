@@ -38,6 +38,7 @@ import { updateSeries } from "@/lib/sprints/store";
 import { sprintHref, useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { parseNumber } from "@/lib/utils/form";
 import { undoable } from "@/lib/utils/undoable";
+import { stillSaved } from "@/lib/utils/still-saved";
 import { cn } from "@/lib/utils";
 import { buildExample, type CompareExample } from "./example";
 import { MAX_PINS, defaultPins, readPins, clearPins, useComparePins, writePins } from "./pins";
@@ -418,7 +419,10 @@ export function SprintCompareClient() {
     undoable({
       label: "Showing the newest finished sprints",
       apply: () => clearPins(),
-      revert: () => writePins(before),
+      // Pinned or unpinned again since: that comparison stays.
+      revert: () => {
+        if (stillSaved(readPins(), null, "the comparison")) writePins(before);
+      },
     });
     log(SPRINT_COMPARE_ACTIONS.COMPARE_RESET, { sprintIds: pins });
   };
