@@ -9,7 +9,7 @@
  *   value, as the touch_sync_updated_at trigger does (migration 0005);
  * - an insert that meets an existing primary key answers code 23505 and
  *   inserts none of its rows, as one INSERT statement does;
- * - it supports what server-store sends: select (columns), eq, gt, in,
+ * - it supports what server-store sends: select (columns), eq, gt, in, not,
  *   order, limit, maybeSingle, insert, update, upsert and delete, each
  *   optionally followed by select. An `in` list matches what PostgREST would read from
  *   it as postgrest-js sends it (inListAsRead);
@@ -30,7 +30,7 @@
 export type Row = Record<string, unknown>;
 
 type Verb = "select" | "insert" | "update" | "upsert" | "delete";
-type Filter = { op: "eq" | "gt" | "in"; col: string; value: unknown };
+type Filter = { op: "eq" | "gt" | "in" | "not"; col: string; value: unknown };
 
 export interface Statement {
   table: string;
@@ -188,7 +188,9 @@ export class FakeSyncTables {
           ? row[f.col] === f.value
           : f.op === "gt"
             ? String(row[f.col]) > String(f.value)
-            : (f.value as unknown[]).includes(row[f.col])
+            : f.op === "not"
+              ? (row[f.col] ?? null) !== null
+              : (f.value as unknown[]).includes(row[f.col])
       );
     const project = (rows: Row[]) =>
       s.columns && s.columns !== "*"
@@ -294,6 +296,11 @@ class Query implements PromiseLike<{ data: unknown; error: unknown }> {
   }
   gt(col: string, value: unknown) {
     this.filters.push({ op: "gt", col, value });
+    return this;
+  }
+  /** Only `not(col, "is", null)`. */
+  not(col: string, op: "is", value: null) {
+    this.filters.push({ op: "not", col, value });
     return this;
   }
   in(col: string, values: unknown[]) {

@@ -5,6 +5,8 @@
  *   GET  /api/kudos?limit=&before=      — paginated wall fetch newest-first
  *   GET  /api/kudos?to_profile_id=&limit=
  *                                       — header-beacon "last N received by me"
+ *   GET  /api/kudos?guests=1&limit=     — cards squad guests sent, without the
+ *                                       ones the owner took off the wall
  *
  * The workspace store is the optimistic source on the hot path; this
  * endpoint is the truth-after-network. A fresh tab on another device
@@ -20,6 +22,10 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const MAX_BODY_BYTES = 65_536;
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
+/** The wall's cards in the account's synced copy (workspace-store). */
+const WALL_KIND = "workspace:kudos";
+/** Ids in one `in` list, to keep the request's URL short. */
+const IDS_PER_READ = 100;
 
 function kudosToRow(k: Kudos, ownerId: string): Record<string, unknown> {
   return {
@@ -138,6 +144,7 @@ export async function GET(req: NextRequest) {
   }
 
   const url = new URL(req.url);
+  const guestsOnly = url.searchParams.get("guests") === "1";
   const limitParam = url.searchParams.get("limit");
   const beforeParam = url.searchParams.get("before");
   const toProfileParam = url.searchParams.get("to_profile_id");
@@ -185,6 +192,10 @@ export async function GET(req: NextRequest) {
     query = query.eq("to_profile_id", toProfileParam);
   }
 
+  // Only the guest route sets a squad. A guest who has left the squad since
+  // has no from_profile_id any more, but their cards keep this.
+  if (guestsOnly) query = query.not("squad_id", "is", null);
+
   const { data, error } = await query;
   if (error) {
     // eslint-disable-next-line no-console
@@ -196,7 +207,36 @@ export async function GET(req: NextRequest) {
   // wall component can render without an intermediate mapping. Field
   // names are intentionally camelCase here — the Supabase row is the
   // only snake_case surface and it's confined to this file.
-  const rows = (data ?? []) as unknown as ReadonlyArray<Record<string, unknown>>;
+  let rows = (data ?? []) as unknown as ReadonlyArray<Record<string, unknown>>;
+
+  if (guestsOnly) {
+    // A card removed before removing also deleted its row here is still in
+    // this table. The wall's own copy remembers that it was removed.
+    // (An `in` list can't carry an id with a quote or a backslash in it, and
+    // no page of ours makes one.)
+    rows = rows.filter((r) => !/["\\]/.test(r.id as string));
+    const removed = new Set<unknown>();
+    for (let i = 0; i < rows.length; i += IDS_PER_READ) {
+      const { data: gone, error: goneError } = await supabase
+        .from("user_entities")
+        .select("entity_id")
+        .eq("user_id", user.id)
+        .eq("kind", WALL_KIND)
+        .eq("deleted", true)
+        .in(
+          "entity_id",
+          rows.slice(i, i + IDS_PER_READ).map((r) => r.id as string)
+        );
+      if (goneError) {
+        // eslint-disable-next-line no-console
+        console.error("[kudos GET] supabase error", goneError.code, goneError.message);
+        return Response.json({ error: "server_error" }, { status: 500 });
+      }
+      for (const g of gone ?? []) removed.add((g as { entity_id: string }).entity_id);
+    }
+    rows = rows.filter((r) => !removed.has(r.id));
+  }
+
   const kudos = rows.map((r) => ({
     id: r.id as string,
     version: r.version as 1 | 2,

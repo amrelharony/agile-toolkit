@@ -52,6 +52,23 @@ interface SquadProfileSummary {
   color: string;
 }
 
+/** Why the server didn't take the kudos, in words for its sender. */
+function refusal(code: string | undefined, toName: string): string {
+  switch (code) {
+    case "fairness_window_exceeded":
+      return `That's five kudos to ${toName} in a day, the most one person can send. Try this one tomorrow.`;
+    case "rate_limited":
+      return "That's a lot of kudos at once. Wait a minute, then send this one again.";
+    case "no_active_invite":
+    case "unauthenticated":
+      return "Not sent: your invite to this wall has ended. Ask for a new one.";
+    case "role_forbidden":
+      return "Not sent: your invite now only lets you read this wall.";
+    default:
+      return "Couldn't send your kudos. Check your connection and try again.";
+  }
+}
+
 export function GuestKudosClient({ role, profile, roomKey }: Props) {
   const isViewer = role === "viewer";
   // Guest mode:
@@ -128,6 +145,23 @@ export function GuestKudosClient({ role, profile, roomKey }: Props) {
   );
 
   const handleSubmit = async (kudos: Kudos) => {
+    // Save it first: the owner's wall loads what was sent while it was
+    // closed from here. A card the server refuses isn't shown as sent; the
+    // form says why and keeps the words.
+    let res: Response | null = null;
+    try {
+      res = await fetch("/api/guest/kudos", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(kudos),
+      });
+    } catch {
+      // Offline: no answer to read.
+    }
+    if (!res?.ok) {
+      const body = (await res?.json().catch(() => null)) as { error?: string } | null | undefined;
+      throw new Error(refusal(body?.error, kudos.toName));
+    }
     room.sendKudos(kudos);
     log(KUDOS_ACTIONS.KUDOS_SENT, {
       kudosId: kudos.id,
@@ -141,22 +175,6 @@ export function GuestKudosClient({ role, profile, roomKey }: Props) {
     // share the same emit surface as the owner so the audible/tactile
     // affordance is identical regardless of role.
     emit("kudos", "sent");
-    // Persist guest-authored kudos to the owner's cloud via the
-    // service-role-backed guest endpoint. Without this, a guest's
-    // recognition relies on the owner being online to mirror via
-    // realtime — once the broadcast TTL expires the row is lost.
-    // POST is fire-and-forget: the realtime broadcast above already
-    // covers the live-wall case, and the owner's backfill will pick
-    // up any rows that landed cloud-side too.
-    try {
-      await fetch("/api/guest/kudos", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(kudos),
-      });
-    } catch {
-      // Network failure is non-fatal — the broadcast still went out.
-    }
   };
 
   // On white, like the printed cards and the owner's download.

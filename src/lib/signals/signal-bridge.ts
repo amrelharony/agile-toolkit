@@ -32,6 +32,21 @@ let installed = false;
 let unsubscribeStore: (() => void) | null = null;
 let unsubscribeCache: (() => void) | null = null;
 
+/**
+ * Make a workspace change that isn't news: rows that were added elsewhere,
+ * maybe days ago. The store tells the bridge while `change` runs, so the
+ * bridge takes the new rows as its baseline and signals nothing for them.
+ */
+let quiet = false;
+export function withoutSignals(change: () => void): void {
+  quiet = true;
+  try {
+    change();
+  } finally {
+    quiet = false;
+  }
+}
+
 export function installSignalBridge(): void {
   if (installed) return;
   installed = true;
@@ -78,7 +93,7 @@ export function installSignalBridge(): void {
       prev = next;
       return;
     }
-    diffAndEmit(prev, next);
+    if (!quiet) diffAndEmit(prev, next);
     prev = next;
   });
 }
