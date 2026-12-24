@@ -8,7 +8,8 @@ import { Fragment, type ReactNode } from "react";
  * and `1.` lists (nested by two spaces), `- [ ]` / `- [x]` checklists, GFM
  * tables (with `<br>` inside cells), `>` quotes, `---` rules, and inline
  * **bold**, *italic*, `code` and [links](https://…) to http(s) or relative
- * URLs. Anything else is shown as text.
+ * URLs. A mark a tool escaped (`\_`) is that character. Anything else is
+ * shown as text.
  */
 
 type Block =
@@ -155,26 +156,53 @@ function safeHref(href: string): string | null {
   return null;
 }
 
+/*
+ * The inline marks. The exports write people's text as it was typed, so a mark
+ * inside a word is the word's own: user_id, checkout_v2_rollout, 2*3. Only one
+ * at a word's edge opens or closes bold or italics, and what is between may
+ * hold others ("_(owner: team_id)_"). The tools that do escape the marks put a
+ * backslash before one, which is dropped here.
+ *
+ * Built with the constructor, like the canvas mention regexes: the Unicode
+ * flag needs a newer compile target than ours. The length keeps a link full
+ * of opening marks from holding up the page.
+ */
+const WORD = String.raw`\p{L}\p{M}\p{N}_*`;
+const emphasis = (mark: string) =>
+  String.raw`(?<![${WORD}])${mark}(?!\s|${mark})(.{1,2000}?)(?<![\s\\])${mark}(?![${WORD}])`;
+const INLINE_RE = new RegExp(
+  [
+    String.raw`\\([\\\x60*_[\]#<>|-])`,
+    "`([^`]+)`",
+    String.raw`\[((?:\\.|[^\]\\]){1,2000})\]\(([^)\s]+)\)`,
+    String.raw`<br\s*\/?>`,
+    emphasis(String.raw`\*\*`),
+    emphasis(String.raw`\*`),
+    emphasis("_"),
+  ].join("|"),
+  "gu"
+);
+
 /** Inline formatting: **bold**, *italic*, `code`, [text](url), <br>. */
 export function renderInline(text: string, keyPrefix = "i"): ReactNode[] {
   const out: ReactNode[] = [];
-  const re =
-    /(\*\*([^*]+)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)|<br\s*\/?>|\*([^*\s][^*]*)\*|_([^_\s][^_]*)_)/g;
+  // Its own copy: the inside of a mark is read by this function too.
+  const re = new RegExp(INLINE_RE);
   let last = 0;
   let m: RegExpExecArray | null;
   let n = 0;
   while ((m = re.exec(text))) {
     if (m.index > last) out.push(text.slice(last, m.index));
     const key = `${keyPrefix}-${n++}`;
-    if (m[2] !== undefined) out.push(<strong key={key}>{m[2]}</strong>);
-    else if (m[3] !== undefined)
+    if (m[1] !== undefined) out.push(m[1]);
+    else if (m[2] !== undefined)
       out.push(
         <code key={key} className="rounded bg-surface px-1 font-mono text-xs">
-          {m[3]}
+          {m[2]}
         </code>
       );
-    else if (m[4] !== undefined) {
-      const href = safeHref(m[5]);
+    else if (m[3] !== undefined) {
+      const href = safeHref(m[4]);
       out.push(
         href ? (
           <a
@@ -183,14 +211,15 @@ export function renderInline(text: string, keyPrefix = "i"): ReactNode[] {
             className="text-accent underline-offset-2 hover:underline"
             rel="noopener noreferrer"
           >
-            {m[4]}
+            {renderInline(m[3], key)}
           </a>
         ) : (
-          <Fragment key={key}>{m[4]}</Fragment>
+          <Fragment key={key}>{renderInline(m[3], key)}</Fragment>
         )
       );
     } else if (m[0].startsWith("<br")) out.push(<br key={key} />);
-    else out.push(<em key={key}>{m[6] ?? m[7]}</em>);
+    else if (m[5] !== undefined) out.push(<strong key={key}>{renderInline(m[5], key)}</strong>);
+    else out.push(<em key={key}>{renderInline(m[6] ?? m[7], key)}</em>);
     last = re.lastIndex;
   }
   if (last < text.length) out.push(text.slice(last));

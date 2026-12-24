@@ -99,6 +99,75 @@ describe("MarkdownView", () => {
     expect(wrapper).toHaveClass("overflow-x-auto", "break-normal");
   });
 
+  const text = (markdown: string) => {
+    const { container, unmount } = render(<MarkdownView markdown={markdown} />);
+    const shown = container.textContent;
+    const italic = Array.from(container.querySelectorAll("em"), (el) => el.textContent);
+    const bold = Array.from(container.querySelectorAll("strong"), (el) => el.textContent);
+    unmount();
+    return { shown, italic, bold };
+  };
+
+  it.each([
+    "Rename user_id to team_id",
+    "checkout_v2_rollout",
+    "Set NEXT_PUBLIC_API_URL",
+    "https://x.test/a_b_c",
+    "MAX_RETRY_COUNT too low",
+    "Support 2*3 and 4*5 layouts",
+    "2*3*4",
+    "2**8 and 2**16 seats",
+    "people * days * focus",
+    "_id and _rev stay",
+    "__init__ and __main__",
+    "نقل user_id إلى team_id",
+    "الفريق_أ والفريق_ب",
+  ])("shows a name's own underscores and stars: %s", (words) => {
+    for (const md of [words, `- ${words}`, `# ${words}`]) {
+      expect(text(md)).toEqual({ shown: words, italic: [], bold: [] });
+    }
+    const { container } = render(<MarkdownView markdown={`| A |\n|---|\n| ${words} |`} />);
+    expect(container.querySelector("td")).toHaveTextContent(words);
+    expect(container.querySelector("em, strong")).toBeNull();
+  });
+
+  it("keeps the exports' own bold and italics, with such names inside them", () => {
+    expect(text("_yes_, *no* and **so**.")).toEqual({
+      shown: "yes, no and so.",
+      italic: ["yes", "no"],
+      bold: ["so"],
+    });
+    expect(text('**Do first: "Support 2*3 and 4*5" at 3.00.** Then _(owner: team_id)_')).toEqual({
+      shown: 'Do first: "Support 2*3 and 4*5" at 3.00. Then (owner: team_id)',
+      italic: ["(owner: team_id)"],
+      bold: ['Do first: "Support 2*3 and 4*5" at 3.00.'],
+    });
+    expect(text("_Credit (https://x.test/a_b_c)_").italic).toEqual([
+      "Credit (https://x.test/a_b_c)",
+    ]);
+    expect(text("**_both_**")).toEqual({ shown: "both", italic: ["both"], bold: ["both"] });
+    expect(text("**المالك:** سارة").bold).toEqual(["المالك:"]);
+  });
+
+  it("shows a mark that a tool escaped as the character it is", () => {
+    // The Notebook, Team Time, Quiz and Card Decks escape every mark; the
+    // Hiring Kit only one that opens a line.
+    expect(text("Rename order\\_id \\[draft\\] to new\\_id")).toEqual({
+      shown: "Rename order_id [draft] to new_id",
+      italic: [],
+      bold: [],
+    });
+    expect(text("**2\\*3 grid\\*:** a \\<br\\> tag, C\\\\D")).toEqual({
+      shown: "2*3 grid*: a <br> tag, C\\D",
+      italic: [],
+      bold: ["2*3 grid*:"],
+    });
+    expect(text("\\# Not a heading").shown).toBe("# Not a heading");
+    // Not an escape: a pattern or a path typed as it is, and code.
+    expect(text("Match \\d+\\.csv in C:\\temp").shown).toBe("Match \\d+\\.csv in C:\\temp");
+    expect(text("Run `a\\_b`").shown).toBe("Run a\\_b");
+  });
+
   it("never renders HTML or unsafe links from the snapshot", () => {
     const { container } = render(
       <MarkdownView markdown={'<img src=x onerror="alert(1)"> and [x](javascript:alert(1))'} />
