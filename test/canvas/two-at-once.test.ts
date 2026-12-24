@@ -134,12 +134,13 @@ describe("recent edits", () => {
 
   it("know an old value that comes back with its fields in another order", () => {
     const recent = createRecentEdits();
-    const crop = { x: 0.1, y: 0.1, w: 0.5, h: 0.5 };
+    const crop = { x: 0.1, y: 0.1, w: 0.5, h: 0.5, r: 1.5 };
     const picture = imageFixture({ id: "i", boardId: BOARD, version: 1, crop });
     const mine = { ...picture, crop: { ...crop, w: 0.8 }, version: 2 };
     recent.note(picture, mine, 0);
-    // A teammate whose copy came from the account (jsonb: h, w, x, y) drags the picture.
-    const theirs = { ...picture, crop: { h: 0.5, w: 0.5, x: 0.1, y: 0.1 }, x: 50, version: 5 };
+    // A teammate whose copy came from the account (jsonb: h, r, w, x, y) drags the picture.
+    const theirCrop = { h: 0.5, r: 1.5, w: 0.5, x: 0.1, y: 0.1 };
+    const theirs = { ...picture, crop: theirCrop, x: 50, version: 5 };
     expect(recent.keep(theirs, mine, 1)).toMatchObject({ crop: mine.crop, x: 50 });
   });
 

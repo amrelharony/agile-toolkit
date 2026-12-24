@@ -108,10 +108,10 @@ describe("what a stamp isn't", () => {
       id: "i",
       boardId: BOARD,
       version: 2,
-      crop: { x: 0.1, y: 0.1, w: 0.5, h: 0.5 },
+      crop: { x: 0.1, y: 0.1, w: 0.5, h: 0.5, r: 1.5 },
     });
     // Sam's copy came from the account, which lists fields in its own order.
-    const crop = { h: 0.5, w: 0.5, x: 0.1, y: 0.1 };
+    const crop = { h: 0.5, r: 1.5, w: 0.5, x: 0.1, y: 0.1 };
     expect(isLiveChange(mine, { ...mine, crop, version: 3, stamps: sam })).toBe(true);
   });
 
