@@ -42,7 +42,7 @@ import { unitAfter } from "@/lib/utils/unit-after";
 import { cleanLine, cleanText } from "@/lib/root-cause/model";
 import { isActionDone, targetDoneIn } from "@/lib/retro/actions";
 import { carriedLine } from "@/lib/retro/carried";
-import { krProgress } from "@/lib/okrs/progress";
+import { krProgress, progressPercent } from "@/lib/okrs/progress";
 import { isIsoDate } from "@/lib/sprints/calendar";
 import { localDay } from "@/lib/sprints/series";
 import { isExampleId } from "@/lib/utils/example-id";
@@ -796,7 +796,8 @@ export function openExperiments(item: Improvement): ImprovementStep[] {
  * How far it has come towards the target, 0–100: OKR progress
  * (lib/okrs/progress krProgress) from where things stood (`current`) to
  * the target, read at the latest reading (no reading: where things stood).
- * It handles lower-is-better and a starting point equal to the target.
+ * It handles lower-is-better and a starting point equal to the target, and
+ * reads 100 only once the target is reached (progressPercent).
  * Null unless both numbers are set.
  */
 export function progressToTarget(item: Improvement): number | null {
@@ -804,7 +805,7 @@ export function progressToTarget(item: Improvement): number | null {
   const target = item.target.value;
   if (!finite(baseline) || !finite(target)) return null;
   const now = latestReading(item)?.value ?? baseline;
-  return Math.round(krProgress({ baseline, current: now, target }) * 100);
+  return progressPercent(krProgress({ baseline, current: now, target }));
 }
 
 const fmtValue = (n: number) => String(Math.round(n * 100) / 100);
@@ -1051,7 +1052,9 @@ export function improveVerdict(items: readonly Improvement[], ctx: VerdictContex
   const pcts = active.map(progressToTarget).filter((p): p is number => p !== null);
   const under = `${count(active.length, "improvement")} under way`;
   if (pcts.length === 0) return `${under}: give each a number to see how far it has come.`;
-  const mean = Math.round(pcts.reduce((s, p) => s + p, 0) / pcts.length);
+  const average = pcts.reduce((s, p) => s + p, 0) / pcts.length;
+  // 100% and 99% average 99.5: not there yet, so never "100%".
+  const mean = average < 100 ? Math.min(99, Math.round(average)) : 100;
   if (active.length === 1) return `${under}, ${mean}% of the way to target.`;
   // A plain mean: 60% on one target and 55% on another read 58%, however
   // different the targets are.

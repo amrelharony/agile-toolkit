@@ -550,6 +550,17 @@ describe("progress towards the target", () => {
     expect(progressToTarget({ ...up, readings: [{ id: "r", date: TODAY, value: 12 }] })).toBe(100);
   });
 
+  it("never reads 100% while the target isn't reached", () => {
+    const down = improvement({
+      current: { text: "", value: 300 },
+      target: { text: "", value: 5 },
+      readings: [{ id: "r", date: TODAY, value: 6 }],
+    });
+    // 294 of 295: 99.7%, which rounds to 100.
+    expect(progressToTarget(down)).toBe(99);
+    expect(progressToTarget({ ...down, readings: [{ id: "r", date: TODAY, value: 5 }] })).toBe(100);
+  });
+
   it("holds a number when the start equals the target, and is null without both numbers", () => {
     const hold = improvement({ current: { text: "", value: 5 }, target: { text: "", value: 5 } });
     expect(progressToTarget(hold)).toBe(100);
@@ -720,6 +731,10 @@ describe("verdicts", () => {
     );
     expect(improveVerdict([at("improve_a", 60)], ctx)).toBe(
       "1 improvement under way, 60% of the way to target."
+    );
+    // 99.5 on average: one of the two isn't there yet, so it never reads 100%.
+    expect(improveVerdict([at("improve_a", 100), at("improve_b", 99)], ctx)).toMatch(
+      /, 99% of the way to target on average/
     );
   });
 
