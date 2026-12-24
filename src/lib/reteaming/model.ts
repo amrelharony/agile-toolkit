@@ -242,6 +242,14 @@ export function normalizeReteaming(raw: unknown): Reteaming | null {
     ...(status === "done" && typeof raw.appliedAt === "string" && raw.appliedAt
       ? { appliedAt: raw.appliedAt }
       : {}),
+    ...(status === "done" && isRow(raw.dayMoved) && isDay(raw.dayMoved.to)
+      ? {
+          dayMoved: {
+            ...(isDay(raw.dayMoved.from) ? { from: raw.dayMoved.from } : {}),
+            to: raw.dayMoved.to,
+          },
+        }
+      : {}),
     ...(isDay(raw.checkInOn) ? { checkInOn: raw.checkInOn } : {}),
     ...(sentTo ? { sentTo } : {}),
     createdAt: typeof raw.createdAt === "string" ? raw.createdAt : "",
@@ -666,7 +674,9 @@ export function doneDateProblem(date: string | undefined, today: string): string
  * The change with its new status, or why not. Done takes `date` (or the
  * change's own day, or today) and refuses a day after today; it sets the
  * check-in day (28 days on) unless one is set. Leaving done drops the
- * team map stamp.
+ * team map stamp and takes back what done worked out: the day it moved (while
+ * it's still that day) and its own check-in. So picking Done by mistake, or
+ * passing it with the arrow keys on the way to Dropped, keeps the plan.
  */
 export function withStatus(
   r: Reteaming,
@@ -680,17 +690,29 @@ export function withStatus(
     // A day still to come was the plan: it happened today.
     const planned = date ?? r.date;
     const when = planned && (!today || planned <= today) ? planned : today;
+    // Done again, on another day: the plan it had before done stays noted.
+    const was = r.status === "done" ? r.dayMoved : r.date ? { from: r.date } : {};
     return {
       reteaming: {
         ...r,
         status,
         ...(when ? { date: when } : {}),
+        ...(was && when && when !== r.date ? { dayMoved: { ...was, to: when } } : {}),
         ...(r.checkInOn || !when ? {} : { checkInOn: addDays(when, CHECK_IN_DAYS) }),
       },
     };
   }
-  const next: Reteaming = { ...r, status, ...(date ? { date } : {}) };
+  const next: Reteaming = { ...r, status };
   delete next.appliedAt;
+  delete next.dayMoved;
+  if (r.status === "done") {
+    if (r.date && r.checkInOn === addDays(r.date, CHECK_IN_DAYS)) delete next.checkInOn;
+    if (r.dayMoved && r.dayMoved.to === r.date) {
+      if (r.dayMoved.from) next.date = r.dayMoved.from;
+      else delete next.date;
+    }
+  }
+  if (date) next.date = date;
   return { reteaming: next };
 }
 

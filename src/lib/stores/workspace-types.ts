@@ -7011,6 +7011,8 @@ export interface Reteaming {
   notes?: string;
   /** When it was applied to the team map. */
   appliedAt?: ISODateString;
+  /** While done: the day it had before (none: no day) and the day done gave it, so leaving done can put it back. */
+  dayMoved?: { from?: string; to: string };
   /** A day to check in; by default 28 days after `date`. */
   checkInOn?: string;
   /** The decision it was recorded as. */

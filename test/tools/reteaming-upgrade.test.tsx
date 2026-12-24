@@ -548,6 +548,21 @@ describe("the status, the map and the decision", () => {
     expect(cheers).toEqual([["reteaming", "done"]]);
   });
 
+  // Finding 208: each arrow key press on the closed box is a change of status.
+  it("keeps the planned day and check-in when the status passes through done", () => {
+    seed(change());
+    renderPage();
+    const status = screen.getByLabelText("Status");
+    fireEvent.change(status, { target: { value: "done" } });
+    fireEvent.change(status, { target: { value: "dropped" } });
+    fireEvent.change(status, { target: { value: "planned" } });
+    const { updatedAt: _now, ...rest } = byId("reteam_1");
+    void _now;
+    const { updatedAt: _was, ...before } = change();
+    void _was;
+    expect(rest).toEqual(before);
+  });
+
   it("applies a done change to the team map, and one Undo puts every team back", async () => {
     useWorkspaceStore.setState({
       orgTeams: [team({ id: "orgteam_1", name: "Payments", members: ["Ana", "Sam"] })],
