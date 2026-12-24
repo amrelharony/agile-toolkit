@@ -20,17 +20,16 @@ import type {
 import { STICKY_PALETTE } from "./templates";
 import { treeLayout, gridLayout } from "./layout";
 import { wbId } from "./clipboard";
+import { stickyContent } from "./paste-text";
 import { krPercent } from "@/lib/okrs/progress";
 
 const now = () => new Date().toISOString();
 const id = () => wbId();
 
-/** Hard cap on imported text content. The peer-validator enforces
- * MAX_TEXT_LEN (50 000) on text fields; anything larger gets imported
- * locally but is rejected the moment realtime tries to replicate it.
- * Capping at import time keeps local + remote behaviour consistent and
- * guarantees a uniform user experience. */
-const IMPORT_TEXT_CAP = 50_000;
+/** Hard cap on an imported OKR's title. Every sticky's text is capped by
+ * stickyContent too: the peer-validator enforces MAX_TEXT_LEN (50 000) on
+ * text fields, and anything larger would be imported locally but rejected
+ * the moment realtime tries to replicate it. */
 const IMPORT_TITLE_CAP = 2_000;
 
 /**
@@ -123,12 +122,12 @@ export function importFromRetro(
         w: 180,
         h: 140,
         z: z(),
-        // Cap title to IMPORT_TEXT_CAP. The peer-validator's 50k
-        // ceiling rejects oversized text at replication; truncating
+        // Capped by stickyContent. The peer-validator's 50k ceiling
+        // rejects oversized text at replication; truncating
         // here keeps local and remote behaviour consistent. A retro
         // card whose title is the entire transcript shouldn't blow up
         // every other user's board.
-        content: (c.title ?? "").slice(0, IMPORT_TEXT_CAP),
+        content: stickyContent(c.title ?? ""),
         color: f.color,
         version: 1,
         updatedAt: now(),
@@ -229,7 +228,7 @@ export function importFromStories(
       // 50_000-char ceiling on text fields; a runaway Story.title (e.g.
       // a description pasted into the wrong field) would otherwise be
       // imported locally but refused to replicate.
-      const content = (s.title + (s.points ? ` · ${s.points}pt` : "")).slice(0, 50_000);
+      const content = stickyContent(s.title + (s.points ? ` · ${s.points}pt` : ""));
       // R10-deferred: reuse existing id when present → upsert replaces
       // the existing sticky instead of stacking a new one.
       // R11-fix: when reusing, bump version off the existing version so
@@ -321,7 +320,7 @@ export function importFromRisks(
       h: cell - 20,
       z: z(),
       // Cap title — matches the importFromRetro/Stories truncation.
-      content: (r.title ?? "").slice(0, IMPORT_TEXT_CAP),
+      content: stickyContent(r.title ?? ""),
       color: r.status === "closed" ? "#9ca3af" : "#fde68a",
       // R11-fix: bump off existing version so peer LWW accepts the update.
       version: reuseEntry ? reuseEntry.version + 1 : 1,
@@ -404,7 +403,7 @@ export function importFromOkrs(
       w: n.w,
       h: n.h,
       z: z(),
-      content: labels[n.id],
+      content: stickyContent(labels[n.id]),
       color: isObjective ? "#a5f3fc" : "#bef264",
       fontSize: isObjective ? 16 : 14,
       // R11-fix: bump off existing version so peer LWW accepts the update.

@@ -10,6 +10,7 @@ import type { Rect, Vec2 } from "@/lib/geometry/bbox";
 import { fire } from "@/lib/haptics/engine";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { wbId } from "@/lib/whiteboard/clipboard";
+import { stickyContent } from "@/lib/whiteboard/paste-text";
 import { claimNextZ, claimZRange } from "@/lib/whiteboard/z-order";
 import { useCompactBoard } from "@/hooks/use-compact-board";
 import { STICKY_DEFAULT } from "../constants";
@@ -1571,7 +1572,7 @@ export function WhiteboardCanvas({
             w: STICKY_DEFAULT.w,
             h: STICKY_DEFAULT.h,
           },
-          { content: text, style }
+          { content: stickyContent(text), style }
         )
       );
       pushSnapshot();
@@ -1825,7 +1826,7 @@ export function WhiteboardCanvas({
       const sticky = makeSticky(
         { boardId, z, author: canvasAuthor() },
         { x: cx - w / 2, y: cy - h / 2, w, h },
-        { content: text, style: selectToolStyles(useCanvasStore.getState()).sticky }
+        { content: stickyContent(text), style: selectToolStyles(useCanvasStore.getState()).sticky }
       );
       pushSnapshot();
       upsertMany([sticky]);

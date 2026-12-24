@@ -37,6 +37,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
+import { stickyContent } from "@/lib/whiteboard/paste-text";
 import { selectToolStyles, useCanvasStore } from "../use-canvas-store";
 import { pushBoardSnapshot } from "../use-undo-stack";
 import { canvasAuthor } from "../lib/canvas-author";
@@ -245,7 +246,10 @@ export function useVoiceInput({
         makeSticky(
           { boardId, z: maxZ + 1, author: canvasAuthor() },
           centredRect({ x, y }, { w: 220, h: 180 }),
-          { content: trimmed, style: selectToolStyles(useCanvasStore.getState()).sticky }
+          {
+            content: stickyContent(trimmed),
+            style: selectToolStyles(useCanvasStore.getState()).sticky,
+          }
         ),
         (objects ?? []).filter((o) => o.boardId === boardId)
       );

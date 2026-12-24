@@ -24,6 +24,7 @@ import { resolveShareToken } from "@/lib/whiteboard/share-link";
 import { useOwnerState } from "@/lib/auth/use-is-owner";
 import { toast } from "@/lib/utils/toast";
 import { wbId } from "@/lib/whiteboard/clipboard";
+import { stickyContent } from "@/lib/whiteboard/paste-text";
 import { emitSignal, subscribeSignals } from "@/lib/signals/signal-bus";
 import type { WhiteboardCard, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { useCanvasStore } from "./use-canvas-store";
@@ -474,7 +475,7 @@ export function CanvasClient() {
               if (s.type !== "sticky" || s.sourceRef?.entityId !== entityId) continue;
               updates.push({
                 ...s,
-                content: newContent,
+                content: stickyContent(newContent),
                 version: s.version + 1,
                 updatedAt: now,
               });
