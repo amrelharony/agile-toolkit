@@ -8,13 +8,16 @@
  * Its age is counted in sprints of the team's cadence (calendar days ÷
  * sprintLengthDays, default 14) and its score is
  *
- *     impact × 4 − effort + min(INTEREST_CAP, interestRate × ageSprints)
+ *     impact ÷ effort
  *
- * with impact and effort on the 1–5 scale (a stored value off it is read
- * rounded and clamped, one that isn't a number as 3, as the old page's
- * hotspot matrix read it) and the interest per sprint 0 when not
- * estimated. The cap keeps an old trivial item from outranking a fresh
- * critical one (the old score grew with days without bound).
+ * with both on the 1–5 scale (a stored value off it is read rounded and
+ * clamped, one that isn't a number as 3, as the old page's hotspot matrix
+ * read it): how much relief the work of paying it down buys, the order
+ * the sprint signals (lib/analytics/anti-patterns) and the page's grid
+ * already used. It was impact × 4 − effort plus interest × age, where the
+ * effort hardly counted (a rewrite rated 5 and 5 tied a one-day fix rated
+ * 4 and 1) and an item moved up only for getting older. The age and the
+ * interest a sprint are shown beside the score, and only break ties.
  *
  * Pure and server-safe: only types, lib/utils/example-id, the sprint
  * calendar, the risk scale and lib/analytics' sample sizes and survival
@@ -31,9 +34,6 @@ import {
 import { isExampleId } from "@/lib/utils/example-id";
 import { isIsoDate, isoDayNumber } from "@/lib/sprints/calendar";
 import { linksOf, sprintLengthOr, toScale } from "@/lib/risks/model";
-
-/** The most the interest term can add to a score (about half the top base of 19). */
-export const INTEREST_CAP = 10;
 
 /** The highest interest per sprint a write sets (the workspace schema's bound too). */
 export const INTEREST_RATE_MAX = 100;
@@ -54,7 +54,7 @@ export const isOpenDebt = (t: Pick<TechDebtItem, "resolvedAt">): boolean => !t.r
 /** A stored 1–5 rating as the score reads it: on the scale, and 3 when it isn't a number. */
 export const debtScale = (v: unknown): number => toScale(v) ?? 3;
 
-/** The interest per sprint the score counts: a finite rate from 0, else 0 (not estimated). */
+/** What it costs the team a sprint, in points of work: a finite rate from 0, else 0 (not estimated). */
 export function interestOf(t: Pick<TechDebtItem, "interestRate">): number {
   const r = t.interestRate;
   return typeof r === "number" && Number.isFinite(r) ? Math.max(0, r) : 0;
@@ -101,30 +101,21 @@ export function debtAgeSprints(
 }
 
 export interface DebtScore {
-  /** impact × 4 − effort, each on the 1–5 scale: −1 to 19. */
-  base: number;
-  /** min(INTEREST_CAP, interest per sprint × age in sprints); 0 when not estimated or the age is unknown. */
-  interest: number;
-  /** Whether the cap cut the interest term. */
-  capped: boolean;
-  /** base + interest. */
+  /** The two ratings it is worked out from, on the 1–5 scale. */
+  impact: number;
+  effort: number;
+  /** impact ÷ effort: 0.2 to 5. */
   total: number;
 }
 
 /**
- * The item's score at `ageSprints` (null, an unknown age, adds no
- * interest). Takes any numbers, so a hypothetical item (the agent's
- * compute_priority) scores the same way as a stored one.
+ * The item's score. Takes any numbers, so a hypothetical item (the
+ * agent's compute_priority) scores the same way as a stored one.
  */
-export function debtScore(
-  t: { impact: number; effort: number; interestRate?: number },
-  ageSprints: number | null
-): DebtScore {
-  const base = debtScale(t.impact) * 4 - debtScale(t.effort);
-  const age = typeof ageSprints === "number" && ageSprints > 0 ? ageSprints : 0;
-  const raw = interestOf(t) * age;
-  const interest = Math.min(INTEREST_CAP, raw);
-  return { base, interest, capped: raw > INTEREST_CAP, total: base + interest };
+export function debtScore(t: { impact: number; effort: number }): DebtScore {
+  const impact = debtScale(t.impact);
+  const effort = debtScale(t.effort);
+  return { impact, effort, total: impact / effort };
 }
 
 /** An item with the numbers it is ranked by. */
@@ -137,22 +128,29 @@ export interface RankedDebt {
 
 /** The item's age and score on `today` with the team's sprint length. */
 export function rankDebt(item: TechDebtItem, sprintLengthDays: number, today: string): RankedDebt {
-  const ageSprints = debtAgeSprints(item, sprintLengthDays, today);
   return {
     item,
     ageDays: debtAgeDays(item, today),
-    ageSprints,
-    score: debtScore(item, ageSprints),
+    ageSprints: debtAgeSprints(item, sprintLengthDays, today),
+    score: debtScore(item),
   };
 }
 
-/** Open before resolved, then the highest total, then the oldest, then by title. */
+/**
+ * Open before resolved, then the highest score, then the higher impact,
+ * then what it costs a sprint, then the oldest, then by title.
+ */
 export function compareDebt(a: RankedDebt, b: RankedDebt): number {
   const open = Number(isOpenDebt(b.item)) - Number(isOpenDebt(a.item));
   if (open) return open;
   const total = b.score.total - a.score.total;
   if (total) return total;
-  const age = (b.ageSprints ?? -1) - (a.ageSprints ?? -1);
+  const impact = b.score.impact - a.score.impact;
+  if (impact) return impact;
+  const interest = interestOf(b.item) - interestOf(a.item);
+  if (interest) return interest;
+  // By days: equal items a few days apart swapped places as each one's sprint count went up.
+  const age = (b.ageDays ?? -1) - (a.ageDays ?? -1);
   if (age) return age;
   return (a.item.title ?? "").localeCompare(b.item.title ?? "");
 }
@@ -173,6 +171,21 @@ export function rankedDebt(
   today: string
 ): RankedDebt[] {
   return items.map((t) => rankDebt(t, sprintLengthDays, today)).sort(compareDebt);
+}
+
+/**
+ * The most painful open item, when it isn't the one on top: the first of
+ * those with the highest impact, if that is higher than the top one's. It
+ * is always a bigger job than the top one, or it would be on top. Null
+ * when the top one is as painful as any. `ranked` in the page's order.
+ */
+export function mostPainfulDebt(ranked: readonly RankedDebt[]): RankedDebt | null {
+  const open = ranked.filter((r) => isOpenDebt(r.item));
+  let worst: RankedDebt | null = null;
+  for (const r of open) {
+    if (r.score.impact > (worst ?? open[0]).score.impact) worst = r;
+  }
+  return worst;
 }
 
 /** The newest link the item was put on the backlog through, if any. */
@@ -269,6 +282,10 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 /** A number for a sentence: whole, or one decimal. */
 const num = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
+/** "impact 4 ÷ effort 2": how a score is worked out. */
+export const scoreParts = (score: DebtScore): string =>
+  `impact ${score.impact} ÷ effort ${score.effort}`;
+
 /** A title for a sentence: trimmed, one line, cut at 60. */
 function quote(title: string): string {
   const t = (title ?? "").replace(/\s+/g, " ").trim() || "Untitled item";
@@ -276,10 +293,12 @@ function quote(title: string): string {
 }
 
 /**
- * One sentence on the debt, examples left out unless included: how many
- * items are open and what they cost a sprint, then the top one by score
- * and its age, e.g. '7 open items cost about 4.5 points a sprint; the top
- * one, “Flaky deploy script”, is 6 sprints old.'
+ * The debt in words, examples left out unless included: how many items
+ * are open and what they cost a sprint, then the top one, its age and its
+ * score, and the most painful one when that is a bigger job, e.g. '7 open
+ * items cost about 4.5 points a sprint; the top one, “Flaky deploy
+ * script”, is 6 sprints old and scores 2 (impact 4 ÷ effort 2). The most
+ * painful, “Rewrite billing” (impact 5), is a bigger job (effort 5).'
  */
 export function debtVerdict(
   items: readonly TechDebtItem[],
@@ -295,7 +314,9 @@ export function debtVerdict(
       ? "The one debt item logged is paid down."
       : `All ${s.resolved} debt items are paid down.`;
   }
-  const top = rankedDebt(real, sprintLengthDays, today)[0];
+  const ranked = rankedDebt(real, sprintLengthDays, today);
+  const top = ranked[0];
+  const worst = mostPainfulDebt(ranked);
   const cost =
     s.unestimated === s.open
       ? `${plural(s.open, "open item")}, none with an interest estimate`
@@ -310,9 +331,12 @@ export function debtVerdict(
       : top.ageSprints === 0
         ? "was raised this sprint and "
         : `is ${plural(top.ageSprints, "sprint")} old and `;
-  return `${cost}; the top one, ${quote(top.item.title)}, ${age}scores ${num(top.score.total)}${
-    top.score.capped ? " (interest capped)" : ""
-  }.`;
+  const painful = worst
+    ? ` The most painful, ${quote(worst.item.title)} (impact ${worst.score.impact}), is a bigger job (effort ${worst.score.effort}).`
+    : "";
+  return `${cost}; the top one, ${quote(top.item.title)}, ${age}scores ${num(
+    top.score.total
+  )} (${scoreParts(top.score)}).${painful}`;
 }
 
 /* ── Time to pay down ──────────────────────────────────────────────────── */

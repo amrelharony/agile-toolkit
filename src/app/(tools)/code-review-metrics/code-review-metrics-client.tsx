@@ -28,13 +28,17 @@ import { xmrLimits } from "@/lib/analytics/control-chart";
 import { enoughData } from "@/lib/analytics/min-sample";
 import { periodLabel } from "@/lib/analytics/periods";
 import { mannKendall } from "@/lib/analytics/trend-test";
-import { plural } from "@/lib/charts/chart-text";
+import { listAnd, plural } from "@/lib/charts/chart-text";
 import { CODE_REVIEW_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import {
   CODE_REVIEW_LOG_ID,
   formatReviewHours,
+  isOpen,
   newSampleId,
+  nowWallClock,
+  openFor,
+  prKey,
   reviewSummary,
   reviewTimes,
   reviewVerdict,
@@ -61,9 +65,11 @@ import {
   bandChartText,
   hoursText,
   importBasisText,
-  moreToSee,
+  p85Hint,
   scatterText,
   stateText,
+  waitHint,
+  waitingText,
   weeklyChartText,
   whenText,
   type ScatterPoint,
@@ -161,14 +167,14 @@ function neighbourPr(id: string): string | null {
 const finite = (xs: readonly (number | null)[]) =>
   xs.filter((x): x is number => typeof x === "number" && Number.isFinite(x));
 
-const MERGED: [string, string] = ["merged PR", "merged PRs"];
-
 const prName = (s: PrSample) =>
   s.prNumber ? `PR ${s.prNumber}` : `the PR opened ${whenText(s.openedAt)}`;
 
 interface Row {
   sample: PrSample;
   times: ReviewTimes;
+  /** An open PR's working hours so far, up to when it was last saved; null when it can't be timed. */
+  openH: number | null;
 }
 
 export function CodeReviewMetricsClient() {
@@ -212,9 +218,17 @@ export function CodeReviewMetricsClient() {
   // The rows a CSV check found ready, to say what their working hours count.
   const [importReady, setImportReady] = useState<readonly PrSample[] | null>(null);
 
-  const summary = useMemo(() => reviewSummary(samples, calendar, win), [samples, calendar, win]);
+  const summary = useMemo(
+    () => reviewSummary(samples, calendar, win, nowWallClock()),
+    [samples, calendar, win]
+  );
   const rows: Row[] = useMemo(
-    () => samples.map((sample) => ({ sample, times: reviewTimes(sample, calendar, win) })),
+    () =>
+      samples.map((sample) => ({
+        sample,
+        times: reviewTimes(sample, calendar, win),
+        openH: openFor(sample, calendar, win)?.workingH ?? null,
+      })),
     [samples, calendar, win]
   );
   const verdict = reviewVerdict(summary);
@@ -231,7 +245,7 @@ export function CodeReviewMetricsClient() {
 
   function add(draft: SampleDraftText) {
     // datetime-local values are this browser's wall-clock already.
-    const sample = sampleFromDraft(draft, newId());
+    const sample = sampleFromDraft(draft, newId(), { now: nowWallClock() });
     write((d) => ({ ...d, samples: [...d.samples, sample] }));
     log(CODE_REVIEW_ACTIONS.PR_LOGGED, {
       sampleId: sample.id,
@@ -244,13 +258,15 @@ export function CodeReviewMetricsClient() {
   }
 
   function save(s: PrSample, draft: SampleDraftText) {
-    const next = sampleFromDraft(draft, s.id);
+    // Saving an open PR as it is says it is still open now (openAsOf).
+    const next = sampleFromDraft(draft, s.id, { now: nowWallClock() });
     const keys = [...Object.keys(s), ...Object.keys(next)] as (keyof PrSample)[];
     const fields = keys.filter((k, i) => keys.indexOf(k) === i && next[k] !== s[k]);
     closeEditor(s.id);
     if (fields.length === 0) return;
     write((d) => ({ ...d, samples: d.samples.map((x) => (x.id === s.id ? next : x)) }));
-    log(CODE_REVIEW_ACTIONS.PR_UPDATED, { sampleId: s.id, fields });
+    const typed = fields.filter((f) => f !== "openAsOf");
+    if (typed.length > 0) log(CODE_REVIEW_ACTIONS.PR_UPDATED, { sampleId: s.id, fields: typed });
     announce(`Saved ${prName(next)}`);
   }
 
@@ -274,34 +290,93 @@ export function CodeReviewMetricsClient() {
     announce(`Deleted ${prName(s)}`);
   }
 
-  function importRows(checked: PrSample[], skipped: number) {
+  function importRows(checked: PrSample[], skipped: number, closed: PrSample[]) {
     // The rows were checked against the log at "Check rows". A PR number
     // logged since (by the form, an Undo or an agent's add_sample) is
     // dropped here, as the form and add_sample refuse it, so an import never
-    // stores a second copy of one.
-    const logged = new Set(
-      samplesOf(preview ? example : storedLog())
-        .map((s) => (s.prNumber ?? "").trim())
-        .filter((n) => n !== "")
-    );
-    const added = checked.filter((s) => !logged.has((s.prNumber ?? "").trim()));
-    const late = checked.length - added.length;
-    if (added.length === 0) {
+    // stores a second copy of one. A row with a logged PR's id brings it up
+    // to date, unless it has been merged since; so are the ones to take out.
+    const current = samplesOf(preview ? example : storedLog());
+    const logged = new Set(current.map((s) => prKey(s.prNumber)).filter((n) => n !== ""));
+    const before = new Map(current.map((s) => [s.id, s]));
+    const stillOpen = (s: PrSample) => {
+      const was = before.get(s.id);
+      return was !== undefined && isOpen(was);
+    };
+    const updated = checked.filter(stillOpen);
+    const added = checked.filter((s) => !before.has(s.id) && !logged.has(prKey(s.prNumber)));
+    // Where each one was, for Undo.
+    const removed = closed
+      .filter(stillOpen)
+      .map((s) => ({
+        was: before.get(s.id) as PrSample,
+        at: current.findIndex((x) => x.id === s.id),
+      }))
+      .sort((a, b) => a.at - b.at);
+    const late = checked.length + closed.length - added.length - updated.length - removed.length;
+    if (added.length + updated.length + removed.length === 0) {
       announce(`Nothing imported: ${plural(late, "row was", "rows were")} logged since the check`);
       return;
     }
     const lateNote = late > 0 ? `${plural(late, "row")} skipped, logged since the check` : "";
     const ids = new Set(added.map((s) => s.id));
+    const fresh = new Map(updated.map((s) => [s.id, s]));
+    const gone = new Set(removed.map((r) => r.was.id));
+    if (editingId !== null && gone.has(editingId)) setEditingId(null);
+    const n = updated.length;
+    const steps = [
+      ...(added.length > 0 ? [`imported ${plural(added.length, "pull request")}`] : []),
+      ...(n > 0
+        ? [
+            added.length > 0
+              ? `updated ${n} open ${n === 1 ? "one" : "ones"}`
+              : `updated ${plural(n, "open pull request")}`,
+          ]
+        : []),
+      ...(removed.length > 0
+        ? [
+            added.length + n > 0
+              ? `took out ${removed.length} closed without merging`
+              : `took out ${plural(removed.length, "pull request")} closed without merging`,
+          ]
+        : []),
+    ];
+    const said = listAnd(steps);
+    const done = `${said[0].toUpperCase()}${said.slice(1)}`;
     undoable({
-      label: `Imported ${plural(added.length, "pull request")}`,
+      label: done,
       description: lateNote || undefined,
       apply: () => {
-        write((d) => ({ ...d, samples: [...d.samples, ...added] }));
-        log(CODE_REVIEW_ACTIONS.PRS_IMPORTED, { added: added.length, skipped: skipped + late });
+        write((d) => ({
+          ...d,
+          samples: [
+            ...d.samples.filter((s) => !gone.has(s.id)).map((s) => fresh.get(s.id) ?? s),
+            ...added,
+          ],
+        }));
+        log(CODE_REVIEW_ACTIONS.PRS_IMPORTED, {
+          added: added.length,
+          ...(updated.length > 0 ? { updated: updated.length } : {}),
+          ...(removed.length > 0 ? { removed: removed.length } : {}),
+          skipped: skipped + late,
+        });
       },
-      revert: () => write((d) => ({ ...d, samples: d.samples.filter((s) => !ids.has(s.id)) })),
+      // An updated PR goes back to what it was, unless it has changed again
+      // since; one taken out goes back to its place.
+      revert: () =>
+        write((d) => {
+          const samples = d.samples
+            .filter((s) => !ids.has(s.id))
+            .map((s) => (fresh.get(s.id) === s ? (before.get(s.id) as PrSample) : s));
+          for (const { was, at } of removed) {
+            if (!samples.some((s) => s.id === was.id)) {
+              samples.splice(Math.min(at, samples.length), 0, was);
+            }
+          }
+          return { ...d, samples };
+        }),
     });
-    announce(`Imported ${plural(added.length, "pull request")}${lateNote ? `; ${lateNote}` : ""}`);
+    announce(`${done}${lateNote ? `; ${lateNote}` : ""}`);
   }
 
   function setWindow(next: CodeReviewWorkingWindow | null) {
@@ -363,13 +438,15 @@ export function CodeReviewMetricsClient() {
       "Hours to first review (working)",
       "Cycle hours (working)",
       "Cycle hours (elapsed)",
+      "Open as of",
+      "Open so far (working)",
       "Reviewer Count",
       "Comment Count",
       "Lines Changed",
       "Description",
       "Working hours basis",
     ],
-    rows: rows.map(({ sample: s, times: t }) => [
+    rows: rows.map(({ sample: s, times: t, openH }) => [
       s.prNumber ?? "",
       s.author,
       s.openedAt,
@@ -378,6 +455,8 @@ export function CodeReviewMetricsClient() {
       t.toFirstReviewWorkingH === null ? "" : formatReviewHours(t.toFirstReviewWorkingH),
       t.cycleWorkingH === null ? "" : formatReviewHours(t.cycleWorkingH),
       t.cycleH === null ? "" : formatReviewHours(t.cycleH),
+      openH === null ? "" : (s.openAsOf ?? ""),
+      openH === null ? "" : formatReviewHours(openH),
       s.reviewerCount,
       s.commentCount,
       s.linesChanged,
@@ -468,7 +547,7 @@ export function CodeReviewMetricsClient() {
       sortValue: (r) => r.times.cycleWorkingH,
       cell: (r) => (
         <span className={r.times.status === "invalid" ? "text-warning" : "font-data"}>
-          {stateText(r.times)}
+          {stateText(r.times, r.openH)}
         </span>
       ),
     },
@@ -515,10 +594,7 @@ export function CodeReviewMetricsClient() {
     },
   ];
 
-  const medianHint = (count: number, elapsed: number | null, unit: [string, string]) =>
-    enoughData(count, "average")
-      ? `${hoursText(elapsed)} elapsed · ${plural(count, "PR")}`
-      : moreToSee(count, "average", unit);
+  const waiting = waitingText(summary);
 
   return (
     <ToolPageWrapper
@@ -591,10 +667,7 @@ export function CodeReviewMetricsClient() {
                   icon={Clock}
                   label="Median time to first review"
                   value={hoursText(h.medianFirstReviewWorkingH)}
-                  hint={medianHint(summary.firstReview.count, h.medianFirstReviewH, [
-                    "PR with a first review",
-                    "PRs with a first review",
-                  ])}
+                  hint={waitHint(summary.toFirstReview, "review")}
                   valueClassName="text-accent"
                 />
                 <StatCard
@@ -602,7 +675,7 @@ export function CodeReviewMetricsClient() {
                   icon={Clock}
                   label="Median cycle time"
                   value={hoursText(h.medianCycleWorkingH)}
-                  hint={medianHint(summary.cycle.count, h.medianCycleH, MERGED)}
+                  hint={waitHint(summary.toMerge, "merge")}
                   valueClassName="text-accent"
                 />
                 <StatCard
@@ -610,11 +683,7 @@ export function CodeReviewMetricsClient() {
                   icon={Clock}
                   label="P85 cycle time"
                   value={hoursText(h.p85CycleWorkingH)}
-                  hint={
-                    enoughData(summary.cycle.count, "distribution")
-                      ? "85% merge within this"
-                      : moreToSee(summary.cycle.count, "distribution", MERGED)
-                  }
+                  hint={p85Hint(summary.toMerge)}
                 />
                 <StatCard
                   variant="compact"
@@ -622,7 +691,7 @@ export function CodeReviewMetricsClient() {
                   label="Still open"
                   value={summary.open}
                   hint={
-                    summary.awaitingReview > 0
+                    summary.awaitingReview
                       ? `${summary.awaitingReview} awaiting a first review`
                       : `${summary.merged} merged`
                   }
@@ -632,6 +701,7 @@ export function CodeReviewMetricsClient() {
                 In working hours: {basis}.
                 {summary.invalid > 0 &&
                   ` ${plural(summary.invalid, "PR")} with dates out of order ${summary.invalid === 1 ? "is" : "are"} counted but not timed: edit ${summary.invalid === 1 ? "it" : "them"} below.`}
+                {waiting && ` ${waiting}`}
               </p>
             </div>
 
@@ -757,10 +827,11 @@ export function CodeReviewMetricsClient() {
             <AdvancedAnalysis>
               {intervals ? (
                 <p className="text-sm text-text">
-                  Bootstrap 95% intervals over {plural(cycles.length, "merged PR")}: the median
-                  cycle lies between {hoursText(intervals.p50.lower)} and{" "}
-                  {hoursText(intervals.p50.upper)} of working time, and P85 between{" "}
-                  {hoursText(intervals.p85.lower)} and {hoursText(intervals.p85.upper)}.
+                  Bootstrap 95% intervals over {plural(cycles.length, "merged PR")}
+                  {summary.open > 0 && " alone, without the open ones"}: the median cycle lies
+                  between {hoursText(intervals.p50.lower)} and {hoursText(intervals.p50.upper)} of
+                  working time, and P85 between {hoursText(intervals.p85.lower)} and{" "}
+                  {hoursText(intervals.p85.upper)}.
                 </p>
               ) : (
                 <NotEnoughData

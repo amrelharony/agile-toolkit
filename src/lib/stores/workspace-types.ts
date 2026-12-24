@@ -598,7 +598,7 @@ export interface TechDebtItem {
    */
   impact: 1 | 2 | 3 | 4 | 5;
   effort: 1 | 2 | 3 | 4 | 5;
-  /** Score points gained per sprint left unpaid: 0–100 on every write since Phase 8. */
+  /** Points of work it costs each sprint left unpaid: 0–100 on every write since Phase 8. */
   interestRate?: number;
   raisedAt: ISODateString;
   resolvedAt?: ISODateString;
@@ -994,6 +994,14 @@ export interface PrSample {
    * Phase 8, or still waiting).
    */
   firstReviewAt?: string;
+  /**
+   * Open PRs only: when this row was last saved, local wall-clock
+   * "YYYY-MM-DDTHH:MM". It was still open then, and unreviewed if there's
+   * no firstReviewAt, so its wait counts up to here. Absent once merged,
+   * and on open rows saved before the field existed (their wait can't be
+   * timed).
+   */
+  openAsOf?: string;
 }
 
 /**
@@ -1022,10 +1030,17 @@ export interface DoraDerivedFrom {
   releases: number;
   /** Of them, rolled back. */
   rolledBack: number;
+  /** Of them, not rolled back but fixed by a later release (a hotfix). */
+  fixed?: number;
   /** Finished stories and cards the lead time is measured over. */
   items: number;
-  /** Incidents the time to restore is measured over. */
+  /** SEV-1 and SEV-2 incidents the time to restore is measured over. */
   incidents: number;
+  /**
+   * The slowest of them, in hours: the median says nothing about it. Absent
+   * on a fill from before the median, an average over every severity.
+   */
+  longestRestoreHours?: number;
 }
 
 /**
@@ -1472,8 +1487,21 @@ export interface ReleaseGateDef {
 }
 
 /** An earlier ship of a release that was reopened, kept so the stats still count it. */
+/** A day a release was planned for, and the day that was set. */
+export interface ReleasePlan {
+  date: string;
+  /** Local "YYYY-MM-DD"; absent on the date a release had before plans were kept. */
+  on?: string;
+}
+
 export interface ReleaseShip {
   shippedDate: string;
+  /** The day it was planned for when it went out. */
+  plannedDate?: string;
+  /** Release.plans as it stood when it went out. */
+  plans?: ReleasePlan[];
+  /** The release it was an unplanned fix for (Release.fixes). */
+  fixes?: string;
   rolledBackAt?: string;
   /** The gates that applied, frozen at ship. */
   gateIds?: string[];
@@ -1500,6 +1528,13 @@ export interface Release {
   rolledBackAt?: string;
   /** Earlier ships, oldest first, kept when a shipped release is reopened. */
   previousShips?: ReleaseShip[];
+  /**
+   * The days it was planned for, first to last (lib/releases/plans). Absent:
+   * only `plannedDate` is known. Empty: reopened, so the next date is a new plan.
+   */
+  plans?: ReleasePlan[];
+  /** The earlier release this one is an unplanned fix for (a hotfix): that ship failed. */
+  fixes?: string;
   /** Stories it ships, for an exact DORA lead time. */
   storyIds?: string[];
   /** Its release notes, for customers or for the team (text at most TOOL_TEXT_MAX.releaseNotes). */

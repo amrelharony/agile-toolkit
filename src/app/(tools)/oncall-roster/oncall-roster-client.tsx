@@ -42,13 +42,27 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { ONCALL_ACTIONS } from "@/lib/history/event-actions";
 import { generateOncallRosterPrompts } from "@/lib/ai-prompts/oncall-roster";
 import { SmartInput } from "@/components/shared/smart-input";
+import {
+  MIN_PAGES_TO_JUDGE,
+  RATE_WEEKS,
+  RECENT_WEEKS,
+  hasDates,
+  rotaLoad,
+  teamWeeksText,
+  unclearText,
+  type LoadBand,
+  type PersonLoad,
+  type RotaLoad,
+} from "@/lib/oncall/load";
+import { todayIso as localDate } from "@/lib/sprints/series";
+import { plural } from "@/lib/charts/chart-text";
 import { usePredictedDefault } from "@/lib/predictions/use-predicted-default";
 import { enoughData } from "@/lib/analytics/min-sample";
 import { mannKendall } from "@/lib/analytics/trend-test";
 import { changeConfidence, changePoints, changeText } from "@/lib/analytics/changepoint";
 import type { CausalAnnotationData } from "@/components/charts/causal-annotation";
 // Which shift a page is credited to: shared with the agent's log_page.
-import { parseLocalDate, rankedOnCall, shiftsOnCallAt } from "@/lib/oncall/shifts";
+import { rankedOnCall, shiftsOnCallAt } from "@/lib/oncall/shifts";
 
 // Recharts loads with the paging chart, not the page.
 const PagingFrequencyChart = dynamic(() => import("./charts").then((m) => m.PagingFrequencyChart), {
@@ -152,33 +166,37 @@ function burnoutTone(count: number): "default" | "warning" | "danger" {
 }
 
 /**
- * Colour for a paging rate in pages per 7 days on call. The thresholds were
- * applied to raw per-shift counts, so 4 pages read the same on a 1-day and
- * a 14-day shift; they now apply to a rate normalized to a one-week shift.
+ * Colours for a load's band (lib/oncall/load.ts). No colour for a planned
+ * shift, or for a rate that rests on one or two pages.
  */
-function burnoutClasses(pagesPerWeek: number): string {
-  if (pagesPerWeek > 5) return "border-danger/40 bg-danger/10 text-danger";
-  if (pagesPerWeek >= 3) return "border-warning/40 bg-warning/10 text-warning";
-  return "border-success/40 bg-success/10 text-success";
+function burnoutClasses(band: LoadBand | null): string {
+  if (band === "risk") return "border-danger/40 bg-danger/10 text-danger";
+  if (band === "heavy") return "border-warning/40 bg-warning/10 text-warning";
+  if (band === "light") return "border-success/40 bg-success/10 text-success";
+  return "border-border bg-surface text-text";
 }
 
 /**
- * Calendar days a shift has been on call: start to end inclusive, or start
- * to today while it's still running (its pages so far cover only those days).
- * At least 1, so a shift that hasn't started can't divide by zero.
+ * What stands under the team's rate: whose it is and over which weeks, or
+ * why there is none, then what the team got lately and expected.
  */
-function shiftDaysOnCall(shift: OncallShift, now: number): number {
-  const start = parseLocalDate(shift.startDate);
-  const today = new Date(now);
-  today.setHours(0, 0, 0, 0);
-  const end = Math.min(parseLocalDate(shift.endDate), today.getTime());
-  if (!Number.isFinite(start) || !Number.isFinite(end)) return 1;
-  // Round, not floor: a DST change makes one day 23 or 25 hours long.
-  return Math.max(1, Math.round((end - start) / 86_400_000) + 1);
+function teamHint({ team, weekly, planned }: RotaLoad, expected: number | undefined): string {
+  if (team.days === 0) return planned > 0 ? "no shift has started yet" : "no shifts yet";
+  const own =
+    team.per7Days === null
+      ? `no shift in the last ${RATE_WEEKS} weeks`
+      : team.band === "unclear"
+        ? unclearText({ pages: team.recentPages, days: team.recentDays })
+        : `each person, over the last ${RATE_WEEKS} weeks`;
+  if (weekly === null) return own;
+  const wanted = expected === undefined ? "" : `, ${expected} a week expected`;
+  return `${own}; the team got ${teamWeeksText(weekly)}${wanted}`;
 }
 
-function pagesPerWeek(pages: number, days: number): number {
-  return (pages * 7) / Math.max(1, days);
+/** "4", "4 and 2 planned" or "2 planned". */
+function shiftsText({ shifts, planned }: PersonLoad): string {
+  if (planned === 0) return String(shifts);
+  return shifts > 0 ? `${shifts} and ${planned} planned` : `${planned} planned`;
 }
 
 interface ShiftDraft {
@@ -337,6 +355,7 @@ export function OncallRosterClient() {
   const removeShift = (id: string) => {
     const shift = state.shifts.find((s) => s.id === id);
     setState((s) => ({
+      ...s,
       shifts: s.shifts.filter((x) => x.id !== id),
       // Cascade remove pages tied to this shift to keep counts honest.
       pages: s.pages.filter((p) => p.shiftId !== id),
@@ -388,12 +407,12 @@ export function OncallRosterClient() {
     [state.shifts]
   );
 
-  // Page count per shift (used by burnout heatmap).
-  const pageCountByShift = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const p of state.pages) m.set(p.shiftId, (m.get(p.shiftId) ?? 0) + 1);
-    return m;
-  }, [state.pages]);
+  // Every rate on the page: over the days served, planned shifts left out.
+  const load = useMemo(
+    () => rotaLoad(state.shifts, state.pages, localDate(new Date(now))),
+    [state.shifts, state.pages, now]
+  );
+  const { team } = load;
 
   const pagesThisMonth = useMemo(() => {
     // Strict 30-day rolling window — avoids `setMonth(-1)` quirks around
@@ -402,42 +421,13 @@ export function OncallRosterClient() {
     return state.pages.filter((p) => new Date(p.ts).getTime() >= cutoffMs).length;
   }, [state.pages, now]);
 
-  const avgPagesPerShift = useMemo(() => {
-    if (state.shifts.length === 0) return 0;
-    return state.pages.length / state.shifts.length;
-  }, [state.pages.length, state.shifts.length]);
+  const personStats = useMemo(
+    () => load.people.map((p) => ({ ...p, totalPages: p.pages })),
+    [load.people]
+  );
 
-  // Per-person aggregates.
-  const personStats = useMemo(() => {
-    const map = new Map<
-      string,
-      { person: string; totalPages: number; shifts: number; daysOnCall: number }
-    >();
-    for (const s of state.shifts) {
-      const cur = map.get(s.person) ?? {
-        person: s.person,
-        totalPages: 0,
-        shifts: 0,
-        daysOnCall: 0,
-      };
-      cur.shifts += 1;
-      cur.totalPages += pageCountByShift.get(s.id) ?? 0;
-      cur.daysOnCall += shiftDaysOnCall(s, now);
-      map.set(s.person, cur);
-    }
-    return Array.from(map.values())
-      .map((p) => ({
-        ...p,
-        pagesPerShift: p.shifts > 0 ? p.totalPages / p.shifts : 0,
-        pagesPerWeek: pagesPerWeek(p.totalPages, p.daysOnCall),
-      }))
-      .sort((a, b) => b.totalPages - a.totalPages);
-  }, [state.shifts, pageCountByShift, now]);
-
-  // Nobody is top-paged until someone has been paged (audit T060: with every
-  // count at 0, the first person in the roster was named).
-  const topPagedPerson =
-    personStats[0] && personStats[0].totalPages > 0 ? personStats[0].person : null;
+  const topPaged = personStats[0]?.totalPages > 0 ? personStats[0] : null;
+  const topPagedPerson = topPaged?.person ?? null;
 
   // ── Tier-2: weekly paging trend + lasting changes ─────────────────
   // Bucket pages into the most recent 26 calendar weeks: 25 full weeks
@@ -560,15 +550,19 @@ export function OncallRosterClient() {
           person: s.person,
           startDate: s.startDate,
           endDate: s.endDate,
-          pageCount: pageCountByShift.get(s.id) ?? 0,
+          pageCount: load.byShift[s.id].pages,
+          started: load.byShift[s.id].started,
           description: s.description,
         })),
-        personStats,
+        people: load.people,
+        team,
+        expectedPagesPerWeek: state.expectedPagesPerWeek,
+        weekly: load.weekly,
         totalPagesThisMonth: pagesThisMonth,
         topPagedPerson,
       }),
     }),
-    [state.shifts, pageCountByShift, personStats, pagesThisMonth, topPagedPerson]
+    [state.shifts, state.expectedPagesPerWeek, load, team, pagesThisMonth, topPagedPerson]
   );
 
   return (
@@ -588,7 +582,7 @@ export function OncallRosterClient() {
               s.person,
               s.startDate,
               s.endDate,
-              pageCountByShift.get(s.id) ?? 0,
+              load.byShift[s.id].pages,
               s.description ?? "",
             ]),
           }}
@@ -615,16 +609,17 @@ export function OncallRosterClient() {
         <StatCard
           variant="compact"
           icon={AlertTriangle}
-          label="Avg pages / shift"
-          value={avgPagesPerShift.toFixed(1)}
-          tone={avgPagesPerShift > 5 ? "danger" : avgPagesPerShift >= 3 ? "warning" : "default"}
+          label="Pages per 7 days on call"
+          value={team.per7Days === null || team.band === "unclear" ? "—" : team.per7Days.toFixed(1)}
+          hint={teamHint(load, state.expectedPagesPerWeek)}
+          tone={team.band === "risk" ? "danger" : team.band === "heavy" ? "warning" : "default"}
         />
         <StatCard
           variant="compact"
           icon={Flame}
           label="Top-paged person"
           value={topPagedPerson ?? "—"}
-          hint={topPagedPerson ? `${personStats[0].totalPages} pages` : "no pages logged"}
+          hint={topPaged ? plural(topPaged.totalPages, "page") : "no pages logged"}
         />
       </KpiGrid>
 
@@ -644,8 +639,9 @@ export function OncallRosterClient() {
             </div>
           </ReadyFieldset>
           <p className="text-xs text-sub max-w-prose">
-            The team&apos;s expected paging load. Used as a baseline for the capacity-planning
-            conversation; the predictor seeds a default if you haven&apos;t set one.
+            The team&apos;s expected paging load. The Pages per 7 days on call tile sets it beside
+            what the team got in the last {RECENT_WEEKS} weeks, a baseline for the capacity-planning
+            conversation.
           </p>
         </div>
       </SectionCard>
@@ -846,17 +842,17 @@ export function OncallRosterClient() {
         >
           <p className="text-xs text-sub mb-3">
             Each shift is colored by pages per 7 days on call, so short and long shifts compare
-            fairly. Green &lt; 3 · amber 3-5 · red &gt; 5.
+            fairly. Green &lt; 3 · amber 3-5 · red &gt; 5. Planned shifts have no color, and amber
+            and red need at least {MIN_PAGES_TO_JUDGE} pages.
           </p>
           <div className="space-y-2">
             {sortedShifts.map((s) => {
-              const count = pageCountByShift.get(s.id) ?? 0;
-              const rate = pagesPerWeek(count, shiftDaysOnCall(s, now));
+              const own = load.byShift[s.id];
               return (
                 <div
                   key={s.id}
                   data-testid={`shift-${s.id}`}
-                  className={`p-3 rounded-md border ${burnoutClasses(rate)} flex items-start gap-3`}
+                  className={`p-3 rounded-md border ${burnoutClasses(own.band)} flex items-start gap-3`}
                 >
                   <div className="flex-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2 mb-0.5">
@@ -880,9 +876,25 @@ export function OncallRosterClient() {
                     )}
                   </div>
                   <div className="text-right shrink-0">
-                    <div className="font-data text-lg leading-tight">{count}</div>
-                    <div className="text-xs uppercase tracking-wider opacity-70">pages</div>
-                    <div className="text-xs font-data opacity-70">{rate.toFixed(1)} / 7 days</div>
+                    {(own.started || own.pages > 0) && (
+                      <>
+                        <div className="font-data text-lg leading-tight">{own.pages}</div>
+                        <div className="text-xs uppercase tracking-wider opacity-70">pages</div>
+                      </>
+                    )}
+                    {!own.started ? (
+                      <div className="text-xs text-sub">
+                        {hasDates(s) ? "Planned" : "Check the dates"}
+                      </div>
+                    ) : own.band === "unclear" ? (
+                      <div className="text-xs text-sub">
+                        in {own.days} {own.days === 1 ? "day" : "days"}, too few to judge
+                      </div>
+                    ) : (
+                      <div className="text-xs font-data opacity-70">
+                        {own.per7Days?.toFixed(1)} / 7 days
+                      </div>
+                    )}
                   </div>
                   <Button
                     variant="ghost"
@@ -908,23 +920,37 @@ export function OncallRosterClient() {
                 <tr className="text-left text-sub border-b border-border">
                   <th className="py-2 pr-3">Person</th>
                   <th className="py-2 pr-3">Shifts</th>
+                  <th className="py-2 pr-3">Days on call</th>
                   <th className="py-2 pr-3">Pages</th>
                   <th className="py-2 pr-3">Pages / shift</th>
-                  <th className="py-2 pr-3">Pages / 7 days</th>
+                  <th className="py-2 pr-3">Pages / 7 days, last {RATE_WEEKS} weeks</th>
                 </tr>
               </thead>
               <tbody>
                 {personStats.map((p) => (
                   <tr key={p.person} className="border-b border-border">
                     <td className="py-2 pr-3 text-text">{p.person}</td>
-                    <td className="py-2 pr-3 font-data">{p.shifts}</td>
+                    <td className="py-2 pr-3 font-data">{shiftsText(p)}</td>
+                    <td className="py-2 pr-3 font-data">{p.days > 0 ? p.days : "—"}</td>
+                    <td className="py-2 pr-3 font-data">{p.shifts > 0 ? p.totalPages : "—"}</td>
                     <td className="py-2 pr-3 font-data">
-                      <Badge variant="outline" className={burnoutClasses(p.pagesPerWeek)}>
-                        {p.totalPages}
-                      </Badge>
+                      {p.shifts > 0 ? (p.totalPages / p.shifts).toFixed(2) : "—"}
                     </td>
-                    <td className="py-2 pr-3 font-data">{p.pagesPerShift.toFixed(2)}</td>
-                    <td className="py-2 pr-3 font-data">{p.pagesPerWeek.toFixed(2)}</td>
+                    <td className="py-2 pr-3 font-data">
+                      {p.shifts === 0 ? (
+                        "—"
+                      ) : p.per7Days === null || p.band === "unclear" ? (
+                        <span className="font-sans text-sub">
+                          {p.per7Days === null
+                            ? `No shift in the last ${RATE_WEEKS} weeks`
+                            : "Too few to judge"}
+                        </span>
+                      ) : (
+                        <Badge variant="outline" className={burnoutClasses(p.band)}>
+                          {p.per7Days.toFixed(2)}
+                        </Badge>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>

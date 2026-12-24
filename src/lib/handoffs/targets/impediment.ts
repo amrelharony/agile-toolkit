@@ -17,14 +17,14 @@ function sourceKind(tool: string): Impediment["source"] {
   return tool === "retro" || tool === "standup" ? tool : "manual";
 }
 
-/** The source's severity when it is one the entity knows (a risk keeps its level), else medium. */
+/** The source's severity when it is one the entity knows (a risk brings the one its impact makes it), else medium. */
 function severityOf(src: HandoffSource): Impediment["severity"] {
   return src.severity && IMPEDIMENT_SEVERITIES.includes(src.severity) ? src.severity : "medium";
 }
 
 /**
  * The impediment a send adds. Severity is required on the entity: a risk
- * raised as an impediment keeps its level (HandoffSource.severity), and
+ * raised as an impediment brings its own (HandoffSource.severity), and
  * any other send starts at medium (the tool shows it, to change); there is
  * no category until someone picks one.
  */

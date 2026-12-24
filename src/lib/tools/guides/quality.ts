@@ -5,15 +5,15 @@ export const GUIDES: ToolGuide[] = [
   {
     toolId: "tech-debt",
     summary:
-      "A technical debt register lists the shortcuts that slow the team. Each item is scored by impact, effort and the interest it gains every sprint it stays, shows its age in sprints, and the top ones go on the backlog.",
+      "A technical debt register lists the shortcuts that slow the team. Each item is scored by how much relief it gives for the work, shows what it costs a sprint and how old it is, and the top ones go on the backlog.",
     whenToUse: [
       "When the team keeps saying “we should fix that” but nothing gets scheduled.",
       "Before sprint or quarterly planning, to choose which debt to pay down.",
       "When you need to show stakeholders which debt costs the team most and how long it has been left.",
     ],
     steps: [
-      "Press New debt, name it, give an Area if it helps group hotspots, and pick Impact and Effort (1–5); nothing is saved until both are rated. Interest per sprint is optional: blank means not estimated. Set Raised on (backdate it if it's older) and press Add debt (or Enter).",
-      "Each row shows its age in sprints of your cadence (“≈ 4 sprints (14-day sprints)”) and its score, the sum spelled out. The interest part stops at 10 and is marked capped, so an old small item never outranks a fresh painful one.",
+      "Press New debt, name it, give an Area if it helps group hotspots, and pick Impact and Effort (1–5); nothing is saved until both are rated. Interest per sprint (the work it costs each sprint) is optional: blank means not estimated. Set Raised on (backdate it if it's older) and press Add debt (or Enter).",
+      "Each row shows its age in sprints of your cadence (“≈ 4 sprints (14-day sprints)”) and its score, impact ÷ effort, so a painful item that takes days comes before a rewrite. Age and interest only break ties. If the most painful item is a bigger job, the verdict says so.",
       "Edit in place: click the title to rename it or add a description, or change the Area, Impact, Effort, Interest per sprint or Raised on. The list keeps its order until you press Re-sort.",
       "Press Add to backlog to put an open item on the backlog as an unestimated story. The row then says On the backlog, and “Its backlog story is done” once the story is done.",
       "Press Mark resolved when it's paid down; change the Paid down on day if it was earlier, or press Reopen.",
@@ -39,8 +39,8 @@ export const GUIDES: ToolGuide[] = [
     ],
     tips: [
       "Write each item as the problem it causes (“deploys take 40 minutes because…”), not just the code smell.",
-      "Set your sprint length in the ceremony cadence: ages and scores use it. Advanced analysis shows how long debt takes to pay down once 5 items are paid down.",
-      "Items from the old Tech Debt page move in once. A value edited in both places is offered once with Keep or Use this instead.",
+      "Ages use the sprint length in your ceremony cadence. Advanced analysis shows how long debt takes to pay down once 5 items are.",
+      "Items from the old Tech Debt page move in once. One edited in both places offers Keep or Use this instead.",
     ],
   },
   {
@@ -160,11 +160,12 @@ export const GUIDES: ToolGuide[] = [
       "Set Expected pages per week as the team's agreed baseline load.",
       "Each time someone is paged, use Log a page: pick the Severity and note what fired. The page goes to the shift covering today; when shifts overlap, pick who took it (the newest shift is preselected).",
       "Read the Rotation calendar (burnout heatmap): each shift is colored by its pages per 7 days on call, so a short shift and a long one compare fairly.",
-      "Each month, review Per-person paging stats and the Paging frequency by week chart, then rebalance shifts or fix noisy alerts.",
+      "Each month, review Per-person paging stats and the Paging frequency by week chart, then rebalance shifts or fix noisy alerts. The rates for each person and the team cover the last 12 weeks.",
     ],
     tips: [
       "Log pages when they happen. The tool can only assign a page to the shift covering today.",
       "Note false positives in the page description. They're the cheapest pages to remove.",
+      "Planned shifts have no color and count in no average, and amber or red needs 3 pages. The limits are our own rule of thumb: agree what your team can sustain.",
       "Every alert should point to a runbook; the Runbook Maturity Scorer shows which need work.",
     ],
     scales: [
@@ -308,14 +309,15 @@ export const GUIDES: ToolGuide[] = [
     ],
     steps: [
       "In Log a pull request, enter the Author (from your team), when it was Opened, First review and Merged (both optional), and the Reviewers, Review comments and Lines changed. Press Add PR; times can't be in the future or out of order.",
-      "Or paste rows into Import from CSV and press Check rows: rows with errors are listed by line, and PR numbers already logged are skipped. Press Import to add the rest (Undo in the toast).",
+      "Or paste rows into Import from CSV and press Check rows: rows with errors are listed by line, and merged PRs already logged are skipped. Press Import to add the rest (Undo in the toast). Paste a fresh export each week: it also updates the PRs logged as open.",
       "In Working hours, set Day starts and Day ends and press Save working hours to count only those hours of each working day; leave them blank for whole days, or press Count whole days instead to go back. Working days and holidays come from the ceremony cadence.",
-      "Read the verdict and the cards: Median time to first review and Median cycle time show from 3 PRs, P85 cycle time from 5. The basis is printed under the cards.",
+      "Read the verdict and the cards: Median time to first review and Median cycle time show from 3 PRs, P85 cycle time from 5. Open PRs count too, as waiting up to when each was last saved; while fewer than half are reviewed or merged you see how many are, and the longest wait.",
       "Review flow by PR size compares small, medium and large PRs and flags large ones merged with no comment. The weekly median line draws once two weeks have three merges each.",
       "Edit or delete a PR in the Logged pull requests table. Intervals, control limits and the trend test are in Advanced analysis.",
     ],
     tips: [
       "Look at P85, not just the median. The slow tail is where people wait.",
+      "Delete a PR closed without merging, or it counts as waiting for good. An import with mergedAt and closedAt columns does it for you.",
       "PRs over 400 lines usually wait longer and get fewer comments; splitting them speeds review.",
       "The view is the team's and never ranks authors: numbers used to rate people get gamed.",
     ],

@@ -4,6 +4,8 @@ import type { CodeReviewWorkingWindow, PrSample } from "../stores/workspace-type
 import { DEFAULT_CALENDAR, type WorkingCalendar } from "../sprints/calendar";
 import { MIN_SAMPLE } from "../analytics/min-sample";
 import {
+  nowWallClock,
+  openFor,
   reviewSummary,
   reviewTimes,
   reviewVerdict,
@@ -12,12 +14,15 @@ import {
   windowMinutes,
   workingBasisLabel,
   type ReviewTimes,
+  type ReviewWait,
 } from "../quality/review";
 import type { ChartTable } from "../charts/chart-text";
 import {
   bandChartText,
   hoursText,
   stateText,
+  waitHint,
+  waitingText,
   weeklyChartText,
 } from "@/app/(tools)/code-review-metrics/view";
 
@@ -31,6 +36,8 @@ interface ReviewData {
   samples: readonly PrSample[];
   calendar?: WorkingCalendar;
   workingWindow?: CodeReviewWorkingWindow | null;
+  /** Wall-clock; now when left out. */
+  now?: string;
 }
 
 /** The PR table lists the latest this many; the weekly table the latest this many weeks. */
@@ -45,11 +52,21 @@ const tableOf = (t: ChartTable) =>
     t.rows.map((r) => r.map(String))
   );
 
-/** A PR's wait for its first review: working hours, "Waiting" while open with none, else "—". */
-function firstReviewText(s: PrSample, t: ReviewTimes): string {
+/**
+ * A PR's wait for its first review: working hours, "Waiting" (and how long)
+ * while open with none, else "—". "—" too when the log records no first
+ * review at all (`recorded` false): it may well have had one.
+ */
+function firstReviewText(
+  s: PrSample,
+  t: ReviewTimes,
+  openH: number | null,
+  recorded: boolean
+): string {
   if (t.reviewOutOfOrder) return "Out of order";
   if (t.toFirstReviewWorkingH !== null) return hoursText(t.toFirstReviewWorkingH);
-  return t.status === "open" && !(s.firstReviewAt ?? "").trim() ? "Waiting" : "—";
+  if (!recorded || t.status !== "open" || (s.firstReviewAt ?? "").trim()) return "—";
+  return openH === null ? "Waiting" : `Waiting ${hoursText(openH)} so far`;
 }
 
 /**
@@ -64,33 +81,40 @@ export function generateCodeReviewPrompts(data: ReviewData): PromptDefinition[] 
   if (samples.length === 0) return [];
   const calendar = data.calendar ?? DEFAULT_CALENDAR;
   const window = windowMinutes(data.workingWindow);
-  const summary = reviewSummary(samples, calendar, window);
+  const summary = reviewSummary(samples, calendar, window, data.now ?? nowWallClock());
   const h = summary.headline;
   const basis = workingBasisLabel(calendar, data.workingWindow);
   const verdict = reviewVerdict(summary);
 
-  const counts = `${plural(summary.total, "pull request")}: ${summary.merged} merged, ${summary.open} open (${summary.awaitingReview} still waiting for a first review)${
+  const recorded = summary.awaitingReview !== null;
+  const awaiting = recorded
+    ? `${summary.awaitingReview} still waiting for a first review`
+    : "no first review is recorded for any, so waiting times can't be told";
+  const counts = `${plural(summary.total, "pull request")}: ${summary.merged} merged, ${summary.open} open (${awaiting})${
     summary.invalid > 0 ? `, ${summary.invalid} with dates out of order (not timed)` : ""
   }.`;
-  /** "6 h working (8 h elapsed)", or "—" with the PRs it needs. */
-  const pair = (working: number | null, elapsed: number | null, need: string) =>
-    working === null && elapsed === null
-      ? `— (needs ${need})`
-      : `${hoursText(working)} working (${hoursText(elapsed)} elapsed)`;
+  /** "6 h working (8 h elapsed)", "—" with how many got there while fewer than half have, or the PRs it needs. */
+  const pair = (w: ReviewWait, what: "review" | "merge", need: string) =>
+    w.medianWorkingH === null
+      ? `— (${w.notHalf ? waitHint(w, what) : `needs ${need}`})`
+      : `${hoursText(w.medianWorkingH)} working (${hoursText(w.medianH)} elapsed)`;
   const p85 =
-    h.p85CycleWorkingH === null
-      ? `— (needs ${MIN_SAMPLE.distribution} merged PRs)`
-      : `${hoursText(h.p85CycleWorkingH)} working`;
+    h.p85CycleWorkingH !== null
+      ? `${hoursText(h.p85CycleWorkingH)} working`
+      : summary.toMerge.reached < MIN_SAMPLE.distribution
+        ? `— (needs ${MIN_SAMPLE.distribution} merged PRs)`
+        : "— (fewer than 85% have merged so far)";
   const medians = `Median time to first review: ${pair(
-    h.medianFirstReviewWorkingH,
-    h.medianFirstReviewH,
+    summary.toFirstReview,
+    "review",
     `${MIN_SAMPLE.average} PRs with a first review`
   )}. Median cycle, opened to merged: ${pair(
-    h.medianCycleWorkingH,
-    h.medianCycleH,
+    summary.toMerge,
+    "merge",
     `${MIN_SAMPLE.average} merged PRs`
   )}. P85 cycle: ${p85}.`;
-  const context = `Working hours count ${basis}. ${counts} ${medians}`;
+  const waiting = waitingText(summary);
+  const context = `Working hours count ${basis}. ${counts} ${medians}${waiting ? ` ${waiting}` : ""}`;
 
   const bands = bandChartText(summary.bySize);
   const sizeBlock = `## By PR size\n\n${tableOf(bands.table)}\n\n${bands.summary} Large PRs (over ${
@@ -123,13 +147,14 @@ export function generateCodeReviewPrompts(data: ReviewData): PromptDefinition[] 
     ],
     samples.slice(-MAX_PRS).map((s) => {
       const t = reviewTimes(s, calendar, window);
+      const openH = openFor(s, calendar, window)?.workingH ?? null;
       const band = sizeBandOf(s.linesChanged);
       return [
         s.prNumber ?? "—",
         band ? (SIZE_BANDS.find((b) => b.id === band)?.label ?? "—") : "—",
         s.linesChanged,
-        firstReviewText(s, t),
-        t.status === "merged" ? hoursText(t.cycleWorkingH) : stateText(t),
+        firstReviewText(s, t, openH, recorded),
+        t.status === "merged" ? hoursText(t.cycleWorkingH) : stateText(t, openH),
         s.reviewerCount,
         s.commentCount,
         (s.description ?? "").slice(0, 60) || "—",
@@ -140,7 +165,7 @@ export function generateCodeReviewPrompts(data: ReviewData): PromptDefinition[] 
     samples.length > MAX_PRS ? `\n(Showing the latest ${MAX_PRS} of ${samples.length} PRs)` : "";
   // PR numbers and descriptions are user-typed; authors are left out (the page reads flow, not people).
   const body = wrapUserContent(
-    `Verdict: ${sanitizePromptCell(verdict, 400)}\n\n${sizeBlock}${weekBlock}\n\n## Pull requests\n\n${prs}${more}`
+    `Verdict: ${sanitizePromptCell(verdict, 600)}\n\n${sizeBlock}${weekBlock}\n\n## Pull requests\n\n${prs}${more}`
   );
 
   return [

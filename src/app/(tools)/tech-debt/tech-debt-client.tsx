@@ -37,7 +37,6 @@ import type { Story, TechDebtItem } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import type { TechDebtConflict } from "@/lib/tech-debt/legacy";
 import {
-  INTEREST_CAP,
   debtComparator,
   debtStoryOf,
   debtSummary,
@@ -117,9 +116,9 @@ const EFFORTS = [1, 2, 3, 4, 5] as const;
  * anti-patterns, the predictor and the next steps read. Items are added
  * through a form that saves nothing until the debt is named and rated,
  * edited in place, kept in a stable order while edited (Re-sort catches
- * up), aged in sprints of the team's cadence, scored with the interest
- * term capped, put on the backlog as a story, resolved on a day (with
- * Undo), and deleted with Undo. The old page's own storage moves in once
+ * up), aged in sprints of the team's cadence, ranked by impact for the
+ * effort, put on the backlog as a story, resolved on a day (with Undo),
+ * and deleted with Undo. The old page's own storage moves in once
  * (useLegacyDebt).
  */
 export function TechDebtClient() {
@@ -164,7 +163,7 @@ export function TechDebtClient() {
   const survival = useMemo(() => timeToResolve(counted, today), [counted, today]);
   const chart = useMemo(() => survivalChartText(survival), [survival]);
 
-  // Open first, then score, then age. An edit doesn't move a row out from
+  // Open first, then score (compareDebt). An edit doesn't move a row out from
   // under the cursor; "Re-sort" catches the order up.
   const comparator = useMemo(() => debtComparator(len, today), [len, today]);
   const { ordered, isStale, resort } = useStableOrder(records, keyOf, comparator);
@@ -370,7 +369,7 @@ export function TechDebtClient() {
     <ToolPageWrapper
       toolId={TOOL_ID}
       title="Technical Debt Tracker"
-      description={`Register tech debt with impact × effort and the interest it gains each sprint, and rank it by score: impact × 4 − effort, plus interest (per sprint × sprints open, at most ${INTEREST_CAP}). Find the hotspots and put the top items on the backlog.`}
+      description="Register tech debt with its impact and effort, and rank it by score: impact ÷ effort. See what it costs each sprint and how long it has been left, find the hotspots, and put the top items on the backlog."
       category="Risk & Governance"
       nextStep={{ preview: hasExample }}
     >

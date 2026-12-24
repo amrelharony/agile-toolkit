@@ -1128,7 +1128,9 @@ const TechDebtSchema = z.object({
   interestRate: z
     .number()
     .optional()
-    .describe("Score points it gains per sprint left unpaid, 0–100 (a write outside is refused)."),
+    .describe(
+      "Points of work it costs each sprint left unpaid, 0–100 (a write outside is refused). Not part of the score."
+    ),
   raisedAt: z.string(),
   resolvedAt: z.string().optional(),
   tags: z.array(z.string()).optional(),
@@ -1136,7 +1138,7 @@ const TechDebtSchema = z.object({
   updatedAt: SavedAt,
 }) as unknown as z.ZodType<TechDebtItem>;
 
-/** The highest interest rate a write sets (score points per sprint). */
+/** The highest interest rate a write sets (points of work per sprint). */
 const INTEREST_RATE_MAX = 100;
 
 /** A tech-debt item's write, judged on the ratings and the rate it sets (see "Bounds a write must meet"). */
@@ -1154,7 +1156,7 @@ function techDebtWriteProblems(
     writes(next, current, "interestRate", patch) &&
     !(Number.isFinite(rate) && rate >= 0 && rate <= INTEREST_RATE_MAX)
   ) {
-    problems.push(`interestRate: from 0 to ${INTEREST_RATE_MAX} score points per sprint.`);
+    problems.push(`interestRate: from 0 to ${INTEREST_RATE_MAX} points of work per sprint.`);
   }
   return problems;
 }
@@ -2014,6 +2016,13 @@ const PrSampleSchema = z
       .describe(
         'When the first review landed, local wall-clock "YYYY-MM-DDTHH:MM", between openedAt and mergedAt.'
       ),
+    openAsOf: z
+      .string()
+      .refine((v) => parseWallClock(v) !== null, 'a local time as "YYYY-MM-DDTHH:MM"')
+      .optional()
+      .describe(
+        "Open PRs only: the local wall-clock time it was last known to be open; its wait counts up to here."
+      ),
   })
   .superRefine((s, ctx) => {
     // Only a first review is checked against the other two: rows from
@@ -2110,6 +2119,8 @@ const DoraSampleSchema = z.object({
     .object({
       releases: z.number(),
       rolledBack: z.number(),
+      fixed: z.number().optional(),
+      longestRestoreHours: z.number().optional(),
       items: z.number(),
       incidents: z.number(),
     })
@@ -3216,8 +3227,20 @@ const RunbookScorerSchema = z.object({
   runbooks: z.array(RunbookSchema),
 }) as unknown as z.ZodType<RunbookScorer>;
 
+const ReleasePlansSchema = z
+  .array(z.object({ date: z.string(), on: z.string().optional() }))
+  .optional()
+  .describe("The days it was planned for, first to last, each with the day it was set.");
+const ReleaseFixesSchema = z
+  .string()
+  .optional()
+  .describe("The id of the earlier release this one is an unplanned fix for (a hotfix).");
+
 const ReleaseShipSchema = z.object({
   shippedDate: z.string(),
+  plannedDate: z.string().optional(),
+  plans: ReleasePlansSchema,
+  fixes: ReleaseFixesSchema,
   rolledBackAt: z.string().optional(),
   gateIds: z.array(z.string()).optional(),
   gates: z.record(z.string(), z.boolean()).optional(),
@@ -3241,6 +3264,8 @@ const ReleaseSchema = z.object({
   gateIds: z.array(z.string()).optional().describe("Gates that applied, frozen at ship."),
   rolledBackAt: z.string().optional(),
   previousShips: z.array(ReleaseShipSchema).optional(),
+  plans: ReleasePlansSchema,
+  fixes: ReleaseFixesSchema,
   storyIds: z.array(z.string()).optional(),
   releaseNotes: z
     .object({

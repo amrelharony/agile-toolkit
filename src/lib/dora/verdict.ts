@@ -13,7 +13,14 @@ import {
   type DoraBand,
   type DoraMetric,
 } from "./bands";
-import { latestSample, measuredValue, sampleBands, weakestMetrics } from "./samples";
+import {
+  failureCount,
+  failureSwingOf,
+  latestSample,
+  measuredValue,
+  sampleBands,
+  weakestMetrics,
+} from "./samples";
 
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
@@ -26,6 +33,14 @@ const COUNT = ["", "one", "two", "three", "four"];
 
 const nameOf = (m: DoraMetric) => lower(DORA_METRIC_LABEL[m]);
 
+/** Why a metric with a value has no band: what its filled number stands on. */
+function tooFew(s: DoraSample, m: DoraMetric): string {
+  const c = failureCount(s);
+  return m === "changeFailRate" && c
+    ? `${nameOf(m)} has no band (${c.failed} of ${c.releases} release${c.releases === 1 ? "" : "s"} failed, and ${failureSwingOf(s)})`
+    : `${nameOf(m)} has too few incidents for a band (${s.derivedFrom?.incidents ?? 0})`;
+}
+
 /** "is" or "are", for a list of `n` metrics. */
 const isAre = (n: number) => (n === 1 ? "is" : "are");
 
@@ -33,6 +48,7 @@ const isAre = (n: number) => (n === 1 ? "is" : "are");
  *   "2026-Q3: lead time is the weakest (Medium, 5 days); the other three are High or better."
  *   "2026-Q3: all four metrics are Elite."
  *   "2026-Q3: deploy frequency is the weakest (High, 2 a week); lead time and change failure rate are Elite; time to restore is not measured."
+ *   "2026-Q3: lead time is the weakest (High, 3 days); deploy frequency is Elite; change failure rate has no band (1 of 6 releases failed, and one fewer would make it Elite); ..."
  *   "No quarters logged yet."
  *
  * A metric not measured has no band, so it is never called Elite (or
@@ -45,12 +61,21 @@ export function doraVerdict(samples: readonly DoraSample[]): string {
   if (!latest) return "No quarters logged yet.";
   const bands = sampleBands(latest);
   const { metrics, band } = weakestMetrics(latest);
-  const unmeasured = DORA_METRICS.filter((m) => bands[m] === null);
-  if (!band || metrics.length === 0) return `${latest.quarter}: no metric is measured.`;
-  const notMeasured =
-    unmeasured.length > 0
-      ? `; ${listAnd(unmeasured.map(nameOf))} ${isAre(unmeasured.length)} not measured`
-      : "";
+  const unmeasured = DORA_METRICS.filter((m) => measuredValue(latest, m) === null);
+  const few = DORA_METRICS.filter((m) => bands[m] === null && !unmeasured.includes(m));
+  const notMeasured = [
+    ...few.map((m) => tooFew(latest, m)),
+    ...(unmeasured.length > 0
+      ? [`${listAnd(unmeasured.map(nameOf))} ${isAre(unmeasured.length)} not measured`]
+      : []),
+  ]
+    .map((s) => `; ${s}`)
+    .join("");
+  if (!band || metrics.length === 0) {
+    return few.length > 0
+      ? `${latest.quarter}: ${notMeasured.slice(2)}.`
+      : `${latest.quarter}: no metric is measured.`;
+  }
   const banded = DORA_METRICS.filter((m) => bands[m] !== null);
   if (metrics.length === banded.length) {
     return banded.length === 4
@@ -63,12 +88,11 @@ export function doraVerdict(samples: readonly DoraSample[]): string {
     "Elite"
   );
   const level = otherWorst === "Elite" ? "Elite" : `${otherWorst} or better`;
-  const rest =
-    unmeasured.length > 0
-      ? `${listAnd(others.map(nameOf))} ${isAre(others.length)} ${level}`
-      : others.length === 1
-        ? `the other is ${level}`
-        : `the other ${COUNT[others.length]} are ${level}`;
+  const rest = notMeasured
+    ? `${listAnd(others.map(nameOf))} ${isAre(others.length)} ${level}`
+    : others.length === 1
+      ? `the other is ${level}`
+      : `the other ${COUNT[others.length]} are ${level}`;
   const names = metrics.map(nameOf);
   const weakest =
     metrics.length === 1

@@ -19,7 +19,7 @@ import {
   formatMetric,
   type DoraMetric,
 } from "@/lib/dora/bands";
-import { plotted, type DoraTrendRow } from "./chart-text";
+import { comparedRows, plotted, type DoraTrendRow } from "./chart-text";
 
 export interface DoraAnalysis {
   quarters: number;
@@ -53,9 +53,9 @@ function trendText(metric: DoraMetric, series: number[], quarters: number): stri
   }.`;
 }
 
-/** A metric's measured values, oldest first: quarters that didn't measure it are left out. */
+/** A metric's values that compare, oldest first: quarters that didn't measure it are left out. */
 const measuredSeries = (rows: readonly DoraTrendRow[], m: DoraMetric) =>
-  rows.map((r) => plotted(r, m)).filter((v): v is number => v !== null);
+  comparedRows(rows, m).map((r) => plotted(r, m) as number);
 
 export function analyseDora(rows: readonly DoraTrendRow[]): DoraAnalysis {
   const n = rows.length;

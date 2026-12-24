@@ -561,7 +561,7 @@ describe("the list", () => {
 });
 
 describe("raise as impediment", () => {
-  it("creates the impediment with the risk's level, owner and link; Undo takes both back", () => {
+  it("creates the impediment as severe as the risk's impact, with its owner and link; Undo takes both back", () => {
     seed([
       risk({
         id: "a",

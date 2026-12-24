@@ -218,7 +218,7 @@ describe("hand-off routes", () => {
     expect(getHandoffRoute("impediment").isDone?.(link.targetId)).toBe(true);
   });
 
-  it("impediment: a risk raised as one keeps its level as the severity; an unknown one is medium", () => {
+  it("impediment: a risk raised as one keeps the severity it was sent with; an unknown one is medium", () => {
     const critical = sendHandoff(
       "impediment",
       src({ severity: "critical", sourceRef: { tool: "risk-register", id: "r1" } }),

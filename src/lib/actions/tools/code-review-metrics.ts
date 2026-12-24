@@ -43,8 +43,11 @@ import {
   REVIEW_AUTHOR_MAX,
   REVIEW_DESCRIPTION_MAX,
   REVIEW_PR_NUMBER_MAX,
+  earliestWallClock,
   latestWallClock,
   newSampleId,
+  nowWallClock,
+  prKey,
   reviewSummary,
   reviewVerdict,
   sampleErrorMessage,
@@ -53,6 +56,7 @@ import {
   windowMinutes,
   workingBasisLabel,
   workingWindowError,
+  type ReviewWait,
   type SampleDraft,
 } from "@/lib/quality/review";
 
@@ -70,6 +74,8 @@ interface ReviewStore {
   putDoc(doc: CodeReviewLog): Promise<void>;
   /** The team's working days and holidays, which working hours count. */
   calendar(): Promise<WorkingCalendar>;
+  /** The wall-clock time an open PR saved now is known to be open: here, or everywhere. */
+  now(): string;
 }
 
 const browserStore: ReviewStore = {
@@ -79,6 +85,7 @@ const browserStore: ReviewStore = {
     cadenceCalendar(
       normalizeCadence((ws().ceremonyCadences ?? []).find((d) => d.id === CEREMONY_CADENCE_ID))
     ),
+  now: () => nowWallClock(),
 };
 
 function serverStore(userId: string): ReviewStore {
@@ -95,6 +102,8 @@ function serverStore(userId: string): ReviewStore {
           await serverGetEntity<CeremonyCadenceDoc>(userId, KIND_CADENCE, CEREMONY_CADENCE_ID)
         )
       ),
+    // The person's zone isn't known here: a wait is counted short, never long.
+    now: () => earliestWallClock(),
   };
 }
 
@@ -111,8 +120,16 @@ async function listState(store: ReviewStore) {
   const calendar = await store.calendar();
   const samples = samplesOf(doc);
   const window = doc?.workingWindow;
-  const s = reviewSummary(samples, calendar, windowMinutes(window));
+  const s = reviewSummary(samples, calendar, windowMinutes(window), nowWallClock());
   const h = s.headline;
+  const progress = (w: ReviewWait) => ({
+    reached: w.reached,
+    waiting: w.waiting,
+    untimed: w.untimed,
+    fewerThanHalf: w.notHalf,
+    longestReachedWorkingHours: round1OrNull(w.longestReachedWorkingH),
+    longestWaitingWorkingHours: round1OrNull(w.longestWaitingWorkingH),
+  });
   return {
     exists: doc !== null,
     total: s.total,
@@ -126,6 +143,11 @@ async function listState(store: ReviewStore) {
     medianFirstReviewHours: round1OrNull(h.medianFirstReviewH),
     p85CycleWorkingHours: round1OrNull(h.p85CycleWorkingH),
     p85FirstReviewWorkingHours: round1OrNull(h.p85FirstReviewWorkingH),
+    firstReview: progress(s.toFirstReview),
+    merge: progress(s.toMerge),
+    mergedWithoutReviewCount: s.mergedWithoutReview,
+    openAsOf: s.asOf,
+    staleOpenCount: s.stale?.count ?? 0,
     workingBasis: {
       label: workingBasisLabel(calendar, window),
       workingDays: [...calendar.workingDays],
@@ -165,7 +187,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise code-review metrics. Times are wall-clock as written; working hours count the team's working days (the ceremony cadence, holidays excluded) within the log's working window, else whole working days. Returns {exists, total, mergedCount, openCount, invalidCount (dates unreadable or merged before opened; total = merged + open + invalid), awaitingReviewCount, medianCycleWorkingHours, medianFirstReviewWorkingHours, medianCycleHours (elapsed), medianFirstReviewHours (elapsed) — each a nearest-rank median, null below 3 PRs —, p85CycleWorkingHours, p85FirstReviewWorkingHours (null below 5), workingBasis: {label, workingDays (0 = Sunday), holidays (count), window: {start, end} | null}, bySize: {band ('small' ≤100 | 'medium' 101-400 | 'large' >400 lines), label, n, merged, medianCycleWorkingHours, medianFirstReviewWorkingHours, medianComments (each null below 3)}[], largeNoComments (large PRs merged with 0 comments), weekly: {week ('2026-W42'), n, medianCycleWorkingHours (null below 3 merges that week)}[] (by merge week, quiet weeks included), verdict, avgCycleTimeHours (mean elapsed hours over merged PRs, null without), avgReviewers, avgComments, avgLinesChanged (means over every PR, null when empty), samples}.",
+    "Summarise code-review metrics. Times are wall-clock as written; working hours count the team's working days (the ceremony cadence, holidays excluded) within the log's working window, else whole working days. Returns {exists, total, mergedCount, openCount, invalidCount (dates unreadable or merged before opened; total = merged + open + invalid), awaitingReviewCount (null: PRs merged, but none has a first review recorded, so waits can't be told), medianCycleWorkingHours, medianFirstReviewWorkingHours, medianCycleHours (elapsed), medianFirstReviewHours (elapsed) — by when half of the PRs got there, open ones counted as longer than they've waited (Kaplan-Meier; the nearest-rank median with none open), null below 3 that did or while fewer than half have —, p85CycleWorkingHours, p85FirstReviewWorkingHours (null below 5, or while fewer than 85% have), firstReview and merge: {reached, waiting, untimed (open, saved before openAsOf existed: not counted), fewerThanHalf (no median for that reason: quote reached and the longest wait), longestReachedWorkingHours, longestWaitingWorkingHours}, mergedWithoutReviewCount (merged with no first review recorded: not in that median), openAsOf (the latest an open PR was saved, which its wait counts up to; null with none), staleOpenCount (open PRs last saved more than a working day ago: the medians know them only up to then, so check whether each is still open and send update_sample, or remove_sample for one closed without merging), workingBasis: {label, workingDays (0 = Sunday), holidays (count), window: {start, end} | null}, bySize: {band ('small' ≤100 | 'medium' 101-400 | 'large' >400 lines), label, n, merged, medianCycleWorkingHours, medianFirstReviewWorkingHours, medianComments (each null below 3, or while fewer than half got there)}[], largeNoComments (large PRs merged with 0 comments), weekly: {week ('2026-W42'), n, medianCycleWorkingHours (null below 3 merges that week)}[] (by merge week, quiet weeks included), verdict, avgCycleTimeHours (mean elapsed hours over merged PRs, null without), avgReviewers, avgComments, avgLinesChanged (means over every PR, null when empty), samples}.",
   paramsSchema: z.object({}),
   handler: async () => listState(browserStore),
   mcpHandler: async (_params, ctx) => listState(serverStore(ctx.userId)),
@@ -198,10 +220,10 @@ async function addSample(store: ReviewStore, params: z.infer<typeof AddParams>) 
   const message = sampleErrorMessage(errors);
   if (message) return { added: false as const, reason: "invalid" as const, message, errors };
   const doc = await store.getDoc();
-  const prNumber = params.prNumber?.trim();
-  const dup = prNumber ? samplesOf(doc).find((s) => (s.prNumber ?? "").trim() === prNumber) : null;
+  const key = prKey(params.prNumber);
+  const dup = key ? samplesOf(doc).find((s) => prKey(s.prNumber) === key) : null;
   if (dup) return { added: false as const, reason: "duplicate" as const, id: dup.id };
-  const sample: PrSample = sampleFromDraft(params, newSampleId());
+  const sample: PrSample = sampleFromDraft(params, newSampleId(), { now: store.now() });
   await store.putDoc({
     ...(doc ?? {}),
     id: CODE_REVIEW_LOG_ID,
@@ -217,7 +239,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Record a pull request. Times are local wall-clock 'YYYY-MM-DDTHH:MM' (a bare date is its midnight; a zone suffix is dropped), in the order openedAt ≤ firstReviewAt ≤ mergedAt, none in the future. firstReviewAt enables time to first review, mergedAt cycle time. commentCount is the review depth; linesChanged sets the size band. A prNumber already logged is refused. Creates the log if absent. Returns {added: true, id}, or {added: false, reason: 'invalid', message (names each field), errors} | {added: false, reason: 'duplicate', id}.",
+    "Record a pull request. Times are local wall-clock 'YYYY-MM-DDTHH:MM' (a bare date is its midnight; a zone suffix is dropped), in the order openedAt ≤ firstReviewAt ≤ mergedAt, none in the future. firstReviewAt enables time to first review, mergedAt cycle time. commentCount is the review depth; linesChanged sets the size band. A PR without mergedAt is open, and counts as waiting up to now: use update_sample when it is reviewed or merges, and leave out one closed without merging. A prNumber already logged ('#412' is '412') is refused. Creates the log if absent. Returns {added: true, id}, or {added: false, reason: 'invalid', message (names each field), errors} | {added: false, reason: 'duplicate', id}.",
   paramsSchema: AddParams,
   handler: async (params) => addSample(browserStore, params),
   mcpHandler: async (params, ctx) => addSample(serverStore(ctx.userId), params),
@@ -299,16 +321,15 @@ async function updateSample(store: ReviewStore, params: z.infer<typeof UpdatePar
   const draft: SampleDraft = { ...draftOf(current), ...patch };
   // The page's edit-in-place: the merged draft checked as a new PR is (the
   // server doesn't know the person's zone, so only a time in the future in
-  // every zone is refused), and a PR number another PR holds refused.
+  // every zone is refused), and a new PR number another PR holds refused.
   const errors = sampleErrors(draft, latestWallClock());
   const message = sampleErrorMessage(errors);
   if (message) return { updated: false as const, reason: "invalid" as const, message, errors };
-  const prNumber = (draft.prNumber ?? "").trim();
-  const dup = prNumber
-    ? samples.find((s) => s.id !== current.id && (s.prNumber ?? "").trim() === prNumber)
-    : null;
+  const key = prKey(draft.prNumber);
+  const dup =
+    key && key !== prKey(current.prNumber) ? samples.find((s) => prKey(s.prNumber) === key) : null;
   if (dup) return { updated: false as const, reason: "duplicate" as const, id: dup.id };
-  const next: PrSample = sampleFromDraft(draft, current.id);
+  const next: PrSample = sampleFromDraft(draft, current.id, { now: store.now() });
   const keys = [...Object.keys(current), ...Object.keys(next)] as (keyof PrSample)[];
   const fields = keys.filter((k, i) => keys.indexOf(k) === i && next[k] !== current[k]);
   if (fields.length > 0) {
@@ -327,7 +348,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Edit a logged pull request in place, as the page's Edit does: the PR keeps its id. patch holds the fields to change (add_sample's, as local wall-clock 'YYYY-MM-DDTHH:MM'); null or blank clears firstReviewAt, mergedAt, prNumber or description. The PR as patched must still read as add_sample requires (openedAt ≤ firstReviewAt ≤ mergedAt, none in the future, whole counts), and a prNumber another logged PR holds is refused. Returns {updated: true, id, fields (the stored fields that changed; [] when nothing did, and nothing is written)}, or {updated: false, reason: 'not_found'} | {updated: false, reason: 'invalid', message (names each field), errors} | {updated: false, reason: 'duplicate', id (the PR that holds the number)}.",
+    "Edit a logged pull request in place, as the page's Edit does: the PR keeps its id. patch holds the fields to change (add_sample's, as local wall-clock 'YYYY-MM-DDTHH:MM'); null or blank clears firstReviewAt, mergedAt, prNumber or description. The PR as patched must still read as add_sample requires (openedAt ≤ firstReviewAt ≤ mergedAt, none in the future, whole counts), and a prNumber another logged PR holds is refused. A PR still open is stamped as open now (openAsOf), which its wait counts up to, so an empty patch says it is still waiting. Returns {updated: true, id, fields (the stored fields that changed, openAsOf among them; [] when nothing did, and nothing is written)}, or {updated: false, reason: 'not_found'} | {updated: false, reason: 'invalid', message (names each field), errors} | {updated: false, reason: 'duplicate', id (the PR that holds the number)}.",
   paramsSchema: UpdateParams,
   handler: async (params) => updateSample(browserStore, params),
   mcpHandler: async (params, ctx) => updateSample(serverStore(ctx.userId), params),

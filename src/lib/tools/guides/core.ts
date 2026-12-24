@@ -330,7 +330,7 @@ export const CORE_GUIDES: ToolGuide[] = [
       "Edit any risk in place: click its title to rename it or add More about it, and change its Likelihood, Impact, Status (Closed asks for the Closed on day), Owner, Raised on or Mitigation due. The list keeps its order until you press Re-sort.",
       "Watch the badges (“Mitigation 3 days overdue”, “Now 16 → after 6”) and the verdict over the cards: Active, High or critical, Overdue, No owner, Exposure and Median time to mitigate.",
       "Switch the Likelihood × impact matrix between Now and After mitigation to see where the plans take the risks.",
-      "When a risk happens, press Raise as impediment: it goes to the Impediments log with its level as the severity. Once that impediment is resolved, the row offers Close the risk.",
+      "When a risk happens, press Raise as impediment: it goes to the Impediments log, critical when its impact is 4 or 5. Once that impediment is resolved, the row offers Close the risk.",
       "Delete a risk with the bin button; Undo in the toast brings it back.",
     ],
     tips: [

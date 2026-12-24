@@ -45,9 +45,9 @@ export interface DebtMarkdownOptions {
  * The debt as Markdown, for a planning thread or an architecture review:
  * the verdict and what the open debt costs a sprint, then every item in
  * the page's order (open first, then score, then age) with its area,
- * ratings, interest, age in sprints of the team's cadence, score (the cap
- * named), whether it is on the backlog, and its status. Ages and scores
- * are lib/tech-debt/model's. While the team has items of its own the
+ * ratings, interest, age in sprints of the team's cadence, score, whether
+ * it is on the backlog, and its status. Ages and scores are
+ * lib/tech-debt/model's. While the team has items of its own the
  * example's are left out, as every number leaves them out, and the
  * counts line says how many.
  */
@@ -88,7 +88,7 @@ export function toMarkdown(
     "",
     verdict,
     "",
-    `${total} ${total === 1 ? "item" : "items"}: ${s.open} open, ${s.resolved} paid down.${cost} Ages are in ${basis}.${leftOut}`,
+    `${total} ${total === 1 ? "item" : "items"}: ${s.open} open, ${s.resolved} paid down.${cost} Ages are in ${basis}. Score is impact ÷ effort.${leftOut}`,
     "",
     "## Items in order",
     "",
@@ -100,7 +100,7 @@ export function toMarkdown(
         t.impact
       )} | ${debtScale(t.effort)} | ${
         isInterestEstimated(t) ? fmt(t.interestRate as number) : "Not estimated"
-      } | ${ageSprints ?? ""} | ${fmt(score.total)}${score.capped ? " (capped)" : ""} | ${
+      } | ${ageSprints ?? ""} | ${fmt(score.total)} | ${
         backlog === "done" ? "Story done" : backlog === "sent" ? "On the backlog" : ""
       } | ${isOpenDebt(t) ? "Open" : `Paid down ${(t.resolvedAt ?? "").slice(0, 10)}`} |`;
     }),
