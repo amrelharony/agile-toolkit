@@ -5,14 +5,16 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { isExampleId } from "@/components/tool-frame/example-data";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { RetroBoard, RetroCard, Sprint, TeamMember } from "@/lib/stores/workspace-types";
-import { retroFormats } from "@/lib/constants/retro-formats";
+import { OVERALL_RETRO_FORMAT, retroFormats } from "@/lib/constants/retro-formats";
+import { blankRetroBoard } from "@/lib/retro/board";
 import {
   RETRO_CURRENT_ID,
   collectRetroActions,
   followThroughByRetro,
+  rateRetros,
   summarizeRetroActions,
   type RetroAction,
-  type RetroFollowThrough,
+  type RatedRetro,
 } from "@/lib/retro/actions";
 import { RETRO_CARD_MAX } from "@/lib/retro/board";
 import { NO_VALUE } from "@/lib/charts/chart-text";
@@ -265,15 +267,18 @@ describe("owners, matched by name key", () => {
 
 const ft = (
   boardId: string,
-  counts: Pick<RetroFollowThrough, "agreed" | "done" | "carried">,
-  extra: Partial<RetroFollowThrough> = {}
-): RetroFollowThrough => ({
+  counts: Pick<RatedRetro, "agreed" | "done" | "carried">,
+  extra: Partial<RatedRetro> = {}
+): RatedRetro => ({
   boardId,
   retroLabel: `Retro ${boardId}`,
   archivedAt: "2026-10-05T10:00:00.000Z",
   ...counts,
   open: counts.agreed - counts.done - counts.carried,
   rate: counts.agreed > 0 ? counts.done / counts.agreed : null,
+  // Each done on the day the retro closed, unless a test says when.
+  doneAfter: Array.from({ length: counts.done }, () => 0),
+  undated: 0,
   ...extra,
 });
 const noSprint = () => undefined;
@@ -323,10 +328,10 @@ describe("follow-through per retro, as text", () => {
       ft(`r${i}`, { agreed: 1000, done: i === 0 ? 100 : 900, carried: 0 })
     );
     expect(followThroughText(many, noSprint).summary).toBe(
-      "Share of each retro's actions done, oldest first: from 10% to 90% across 12 retros. 10000 of 12000 actions done in these 12 retros."
+      "Between 10% and 90% of a retro's actions done so far, across 12 retros. 10000 of 12000 actions done in these 12 retros."
     );
-    // A first-to-last range reads as a trend: below MIN_SAMPLE.trend (6)
-    // retros, every rate is listed instead.
+    // Below MIN_SAMPLE.trend (6) retros every rate is listed. Above it, never
+    // the first and the last: an older retro has had longer.
     const rates = [1, 2, 3, 4, 5, 6].map((done, i) =>
       ft(`t${i}`, { agreed: 10, done, carried: 0 })
     );
@@ -334,7 +339,14 @@ describe("follow-through per retro, as text", () => {
       "Share of each retro's actions done, oldest first: 10%, 20%, 30%, 40% and 50%. 15 of 50 actions done in these 5 retros."
     );
     expect(followThroughText(rates, noSprint).summary).toBe(
-      "Share of each retro's actions done, oldest first: from 10% to 60% across 6 retros. 21 of 60 actions done in these 6 retros."
+      "Between 10% and 60% of a retro's actions done so far, across 6 retros. 21 of 60 actions done in these 6 retros."
+    );
+    expect(followThroughText([...rates].reverse(), noSprint).summary).toBe(
+      followThroughText(rates, noSprint).summary
+    );
+    const same = rates.map((r) => ({ ...r, done: 5, open: 5, rate: 0.5 }));
+    expect(followThroughText(same, noSprint).summary).toBe(
+      "50% of each retro's actions done so far, across 6 retros. 30 of 60 actions done in these 6 retros."
     );
     // Audit V3 T022: the total names its window, the retros charted, never "overall".
     expect(
@@ -409,13 +421,13 @@ describe("the verdict", () => {
     const low = [1, 1, 1].map((_, i) => ft(`p${i}`, { agreed: 5, done: 2, carried: 0 }));
     const high = [1, 1, 1].map((_, i) => ft(`n${i}`, { agreed: 5, done: 4, carried: 0 }));
     expect(retroActionsVerdict(summary(3, 0, 12), [...low, ...high])).toBe(
-      "3 actions open; the last 3 retros got 12 of 15 actions done (80%), up from 40% in the 3 before."
+      "3 actions open; the last 3 retros got 12 of 15 actions done (80%), up from 40% at the same point in the 3 before."
     );
     expect(retroActionsVerdict(summary(3, 0, 6), [...high, ...low])).toBe(
-      "3 actions open; the last 3 retros got 6 of 15 actions done (40%), down from 80% in the 3 before."
+      "3 actions open; the last 3 retros got 6 of 15 actions done (40%), down from 80% at the same point in the 3 before."
     );
     expect(retroActionsVerdict(summary(3, 0, 6), [...low, ...low])).toBe(
-      "3 actions open; the last 3 retros got 6 of 15 actions done (40%), about the same as the 3 before."
+      "3 actions open; the last 3 retros got 6 of 15 actions done (40%); the 3 before had 6 of 15 at the same point."
     );
     // Five rated retros: no trend wording, however different they look.
     expect(retroActionsVerdict(summary(3, 0, 12), [...low.slice(1), ...high])).toBe(
@@ -435,13 +447,24 @@ describe("the example", () => {
     }
     const targetDone = (l: { targetId: string }) => ex.doneTargets.has(l.targetId);
     const rows = followThroughByRetro(ex.boards, { targetDone });
+    // Each board as it stands, carried copies too.
     expect(rows.map((r) => [r.agreed, r.done, r.carried, r.open])).toEqual([
       [4, 3, 0, 1],
-      [4, 3, 1, 0],
+      [5, 4, 1, 0],
       [4, 1, 0, 3],
     ]);
+    // Rated: the copies count for the retro that agreed them, and the newest isn't rated yet.
+    const rated = rateRetros(ex.boards, {
+      targetDone,
+      targetDoneOn: (l) => ex.doneTargetOn[l.targetId],
+    });
+    expect(rated.settled.map((r) => [r.agreed, r.done, r.carried, r.open, r.undated])).toEqual([
+      [4, 3, 0, 1, 0],
+      [4, 3, 1, 0, 0],
+    ]);
+    expect(rated.pending).toMatchObject({ agreed: 3, done: 1, carried: 0, open: 2 });
     const actions = collectRetroActions(ex.boards, { today: "2026-10-22", targetDone });
-    expect(summarizeRetroActions(actions)).toEqual({ open: 4, overdue: 1, done: 6 });
+    expect(summarizeRetroActions(actions)).toEqual({ open: 4, overdue: 1, done: 7 });
     // The carried originals give way to their copies.
     expect(actions.filter((a) => a.text === "Rotate the release captain each sprint")).toHaveLength(
       1
@@ -1155,6 +1178,22 @@ describe("follow-through on the page", () => {
     const md = screen.getByTestId("export-markdown").textContent ?? "";
     expect(md).toContain("| 2 | 1 | 0 | 1 | 50% |");
     expect(md).not.toContain("| Sprint 14 |");
+  });
+
+  it("says an overall retro's actions never count here, and which retro is waiting", () => {
+    const overallNow: RetroBoard = {
+      ...blankRetroBoard(OVERALL_RETRO_FORMAT, { teams: ["Checkout", "Payments"] }),
+      id: RETRO_CURRENT_ID,
+      cards: [card("o1", "One release calendar"), card("o2", "Share the staging sandbox")],
+    };
+    seed([BEFORE, LAST, overallNow]);
+    renderPage();
+    // It said "The current retro (2 actions) isn't rated until the next retro starts".
+    expect(
+      screen.getByText(
+        "The current retro is an overall one: its 2 actions stay out of the team's rate. The latest retro, for Sprint 14 (3 actions), isn't rated until the team's next retro starts."
+      )
+    ).toBeInTheDocument();
   });
 
   it("names the sprint a past retro looked back on in its heading", () => {

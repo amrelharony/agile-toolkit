@@ -2,7 +2,7 @@
 
 /**
  * Recurring themes across the past retros (up to 52): what came up in three
- * or more of them, and what came back after its action was marked done.
+ * or more of them, and what came back after its last action was done.
  * The words the cards share make the themes without AI; Ask Amr names them
  * by meaning instead, read against the boards the same way (three retros
  * or more, real cards only). Below three past retros there's nothing to
@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { retroActionsThemesTask } from "@/lib/ai/tasks/retro-actions.lite";
 import type { AiSource } from "@/lib/ai/task-types";
 import type { RetroBoard } from "@/lib/stores/workspace-types";
+import { timeOf, type FollowThroughOptions } from "@/lib/retro/actions";
 import {
   RECURRING_MIN_RETROS,
   archivedCards,
@@ -28,9 +29,9 @@ import {
   type RecurringTheme,
 } from "@/lib/retro/recurring-themes";
 
-/** "3 Nov" for a done date. */
+/** "3 Nov" for a done date: a day alone (an impediment's) is that day wherever it's read. */
 function dayOf(iso: string): string {
-  const d = new Date(iso);
+  const d = new Date(timeOf(iso));
   return Number.isFinite(d.getTime())
     ? d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })
     : iso.slice(0, 10);
@@ -40,13 +41,16 @@ export function RecurringThemesPanel({
   boards,
   themes: keywordThemes,
   retroName,
+  finished,
   preview = false,
 }: {
   boards: readonly RetroBoard[];
-  /** The shared-word themes (`recurringThemes(boards)`), which the page's export holds too. */
+  /** The shared-word themes (`recurringThemes`), which the page's export holds too. */
   themes: readonly RecurringTheme[];
   /** A retro's name for the list: its sprint, else its format and date. */
   retroName: (boardId: string) => string;
+  /** How an action sent to another tool ended there, for Amr's themes. */
+  finished: FollowThroughOptions;
   /** The page shows its example: no AI on it. */
   preview?: boolean;
 }) {
@@ -105,7 +109,7 @@ export function RecurringThemesPanel({
               variant="outline"
               onResult={(data, meta) => {
                 const ids = asked.current?.ids ?? themesInput(boards).ids;
-                const found = themesFromAi(boards, ids, data.themes);
+                const found = themesFromAi(boards, ids, data.themes, finished);
                 setAi({
                   themes: found,
                   source: meta.source,
@@ -132,7 +136,7 @@ export function RecurringThemesPanel({
                   `Words the cards share across your last ${count} retros (${ai.reason ? "Amr wasn't available" : "without AI"}).`
               : `Words the cards share across your last ${count} retros, kept where they come up in ${RECURRING_MIN_RETROS} or more.`}
             {cameBack > 0 &&
-              ` ${cameBack} came back after an action on ${cameBack === 1 ? "it" : "them"} was marked done.`}
+              ` ${cameBack} came back after the last action on ${cameBack === 1 ? "it" : "them"} was done.`}
           </p>
           {/* Only Amr's themes have shared words to switch to: without AI both are the same. */}
           {ai && ai.source === "ai" && (

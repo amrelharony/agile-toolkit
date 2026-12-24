@@ -5,7 +5,7 @@ export const GUIDES: ToolGuide[] = [
   {
     toolId: "retro-actions",
     summary:
-      "Retro Actions follows up every action your retros agreed, this one and the past ones, until it's really done, shows whether the team does what it agrees, and finds the problems that keep coming back.",
+      "Retro Actions follows up every action your retros agreed until it's really done, shows whether the team does what it agrees, and finds the problems that keep coming back.",
     whenToUse: [
       "Between retros, to chase the actions the team agreed and keep them visible.",
       "Before the next retro, to see which actions are still open and carry them over.",
@@ -22,8 +22,8 @@ export const GUIDES: ToolGuide[] = [
     ],
     tips: [
       "If follow-through stays under half, agree fewer actions, each with an owner, at the next retro.",
-      "A retro isn't rated until the next one starts, so its actions have time to get done. The chart needs two past retros with actions.",
-      "On an empty page, Load an example shows a checkout team's last three retros. Nothing in it is saved, and Clear example removes it.",
+      "A retro is rated once the next one starts. A carried action counts once, where it was agreed, and overall retros aren't rated. The chart needs two past retros with actions.",
+      "On an empty page, Load an example shows a checkout team's last three retros. Nothing in it is saved.",
       "The Sprint Cockpit's retro card shows how many actions are open and overdue.",
     ],
     timebox: "Five minutes a week, and the first five minutes of every retro.",
@@ -456,7 +456,7 @@ export const GUIDES: ToolGuide[] = [
       "For 5 Whys, ask why it happened and write the answer, then ask why again, usually about five times. Under each answer, check Is this really why? If fixing it wouldn't stop the line above, try another answer.",
       "For a fishbone, add causes under people, process, tools, environment, measurement or your own categories (rename one to change it, or remove an empty one), and count how often each one happens.",
       "For a causal loop, add the things that go up or down, then arrows: + when both move the same way, − when they move opposite ways. Arrows that lead back to the start make a loop: R feeds itself, B holds itself back.",
-      "The Pareto chart puts the causes in order of their count and names the few behind most of the problem.",
+      "The Pareto chart puts the causes in order of their count and names the few behind most of the problem, or says why none stand out yet.",
       "Mark a why, a cause or a thing on the loop as the root cause and write a countermeasure. Send to Retro Actions makes it an action someone owns; under Post-mortem, link the analysis to the incident it came from. Plan and check it in Improve carries it on.",
       "Ask Amr suggests the next why, a category for each cause, the arrows for a loop, or countermeasures with a check of whether each worked. You pick what fits; nothing is added on its own.",
     ],

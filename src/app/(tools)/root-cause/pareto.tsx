@@ -2,8 +2,8 @@
 
 /**
  * The Pareto chart of the fishbone's counts: the causes most first, with
- * the running share, and the "vital few" behind about 80% of them named in
- * a sentence. A table of the same numbers is one press away, and below two
+ * the running share, and the "vital few" named in a sentence, or why no few
+ * stand out (lib/root-cause/pareto). A table of the same numbers is one press away, and below two
  * counted causes there is no order to show yet.
  */
 
@@ -12,9 +12,9 @@ import { ChartFigure } from "@/components/shared/chart-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
 import type { RootCauseCause } from "@/lib/stores/workspace-types";
 import {
-  PARETO_CUTOFF,
   PARETO_MIN_CAUSES,
   paretoRows,
+  paretoSummary,
   type ParetoRow,
 } from "@/lib/root-cause/model";
 import type { ChartText } from "@/lib/charts/chart-text";
@@ -29,20 +29,10 @@ const pct = (share: number) => `${Math.round(share * 100)}%`;
 /** The chart's sentence and table, from the rows. */
 export function paretoText(rows: readonly ParetoRow[]): ChartText {
   const vital = rows.filter((r) => r.vital);
-  const covered = vital.length > 0 ? vital[vital.length - 1].cumulative : 0;
-  const names = vital.map((r) => `“${r.text}”`);
-  const list =
-    names.length <= 1
-      ? (names[0] ?? "")
-      : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-  const summary =
-    vital.length === 0
-      ? "No cause has a count yet."
-      : vital.length === rows.length
-        ? `The counts are spread out: no few causes stand out, so weigh them all (${rows.length} causes).`
-        : `${vital.length === 1 ? "One cause" : `${vital.length} of ${rows.length} causes`} account for ${pct(covered)} of the counts: ${list}.`;
+  const held =
+    vital.length > 0 ? ` (the vital few hold ${pct(vital[vital.length - 1].cumulative)})` : "";
   return {
-    summary,
+    summary: paretoSummary(rows),
     table: {
       columns: ["Cause", "Category", "How often", "Running share", "Vital few"],
       rows: rows.map((r) => [
@@ -52,7 +42,7 @@ export function paretoText(rows: readonly ParetoRow[]): ChartText {
         pct(r.cumulative),
         r.vital ? "Yes" : "No",
       ]),
-      caption: `Causes by how often they happened, with the running share (the vital few reach ${pct(PARETO_CUTOFF)})`,
+      caption: `Causes by how often they happened, with the running share${held}`,
     },
   };
 }

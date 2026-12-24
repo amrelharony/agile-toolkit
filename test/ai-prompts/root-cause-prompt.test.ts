@@ -25,8 +25,11 @@ describe("generateRootCausePrompts", () => {
     expect(challenge.prompt).toContain("1. A database migration failed in production.");
     expect(challenge.prompt).toContain("Countermeasure agreed:");
     const fishbone = generateRootCausePrompts(checkout)[1].prompt;
-    expect(fishbone).toContain("- Measurement | No alert on the checkout error rate | 6");
-    expect(fishbone).toContain("Pareto order: No alert on the checkout error rate (35%)");
+    expect(fishbone).toContain("- Measurement | No alert on the checkout error rate | 9");
+    expect(fishbone).toContain("Pareto order: No alert on the checkout error rate (47%)");
+    expect(fishbone).toContain(
+      "What the Pareto chart says: 3 of 6 causes account for 84% of the counts:"
+    );
   });
 
   it("adds a read of the causal loop last, only for an analysis with things on it", () => {

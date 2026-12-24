@@ -55,9 +55,10 @@ import { impedimentStatus } from "@/lib/impediments/model";
 import {
   RETRO_CURRENT_ID,
   collectRetroActions,
-  followThroughByRetro,
   isActionDone,
+  rateRetros,
   targetDoneIn,
+  targetDoneOnIn,
 } from "@/lib/retro/actions";
 import { hasOwnCards } from "@/lib/retro/board";
 import { isOverallRetro } from "@/lib/retro/overall-format";
@@ -2360,11 +2361,18 @@ const RULES: Record<string, NextStepRule<object>> = {
 
   // Recurring themes (tools plan, phase 1) load with the rule.
   "retro-actions": lazyRule(() => import("@/lib/retro/recurring-themes"), {
-    select: (ws) => ({ boards: ws.retroBoards }),
-    steps: ({ boards }, { recurringThemes }) => {
+    select: (ws) => ({
+      boards: ws.retroBoards,
+      impediments: ws.impediments,
+      kanbanBoards: ws.kanbanBoards,
+      stories: ws.stories,
+    }),
+    steps: ({ boards, ...sent }, { recurringThemes }) => {
       const steps: NextStep[] = [];
       const all = boards ?? [];
-      const overdue = collectRetroActions(all, { today: todayIso() }).filter(
+      // Counted as the page counts them: finished where it was sent is done.
+      const targetDone = targetDoneIn(sent);
+      const overdue = collectRetroActions(all, { today: todayIso(), targetDone }).filter(
         (a) => !a.done && a.overdue
       ).length;
       if (overdue > 0) {
@@ -2375,8 +2383,8 @@ const RULES: Record<string, NextStepRule<object>> = {
           href: "/retro",
         });
       }
-      const recent = followThroughByRetro(all)
-        .filter((f) => !isExampleId(f.boardId))
+      const recent = rateRetros(all, { targetDone })
+        .settled.filter((f) => f.agreed > 0 && !isExampleId(f.boardId))
         .slice(-3);
       const agreed = recent.reduce((sum, f) => sum + f.agreed, 0);
       const done = recent.reduce((sum, f) => sum + f.done, 0);
@@ -2388,12 +2396,15 @@ const RULES: Record<string, NextStepRule<object>> = {
           href: "/retro",
         });
       }
-      const back = recurringThemes(all.filter((b) => !isExampleId(b.id))).find((t) => t.cameBack);
+      const back = recurringThemes(
+        all.filter((b) => !isExampleId(b.id)),
+        { targetDone, targetDoneOn: targetDoneOnIn(sent) }
+      ).find((t) => t.cameBack);
       if (back?.cameBack) {
         steps.push({
           id: "retro-actions-came-back",
           label: `Find the root cause of “${clip(back.name)}”`,
-          detail: `It came up again after “${clip(back.cameBack.actionText)}” was marked done.`,
+          detail: `It came up again after “${clip(back.cameBack.actionText)}” was done.`,
           href: "/root-cause",
         });
       }

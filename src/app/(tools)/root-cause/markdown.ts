@@ -1,11 +1,13 @@
 import type { RootCauseAnalysis } from "@/lib/stores/workspace-types";
 import {
+  PARETO_MIN_CAUSES,
   ROOT_CAUSE_METHOD_LABEL,
   STAGE_LABEL,
   analysisStage,
   categoriesOf,
   causesIn,
   paretoRows,
+  paretoSummary,
 } from "@/lib/root-cause/model";
 import { LOOPS_TRUNCATED_NOTE, describeLoop, findLoops, loopName } from "@/lib/root-cause/loops";
 
@@ -89,6 +91,7 @@ export function analysisToMarkdown(
       lines.push(
         "### Pareto",
         "",
+        ...(rows.length >= PARETO_MIN_CAUSES ? [oneLine(paretoSummary(rows)), ""] : []),
         "| Cause | Category | Count | Cumulative |",
         "| --- | --- | --- | --- |",
         ...rows.map(
