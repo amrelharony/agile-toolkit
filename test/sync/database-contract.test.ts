@@ -15,6 +15,7 @@ import ts from "typescript";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { SERVER_WRITABLE_BLOB_KEYS, kindFromToolId } from "@/lib/actions/server-store";
 import { tools } from "@/lib/constants/tools";
+import { ENTITY_ID_MAX, ENTITY_PAYLOAD_MAX_BYTES } from "@/lib/sync/entity-adapter";
 
 const ROOT = path.resolve(__dirname, "../..");
 const SRC = path.join(ROOT, "src");
@@ -221,5 +222,15 @@ describe("the keys stores sync under", () => {
 
   it("and so are the ones MCP may write to", () => {
     expect(Array.from(SERVER_WRITABLE_BLOB_KEYS).filter((key) => !fits(rule)(key))).toEqual([]);
+  });
+});
+
+describe("the limits on one entity", () => {
+  it("are the ones the code sorts a refused batch by", () => {
+    const table = /create table if not exists public\.user_entities \(([\s\S]+?)\n\);/.exec(
+      sql
+    )![1];
+    expect(table).toContain(`check (char_length(entity_id) between 1 and ${ENTITY_ID_MAX})`);
+    expect(table).toContain(`check (octet_length(payload::text) <= ${ENTITY_PAYLOAD_MAX_BYTES})`);
   });
 });

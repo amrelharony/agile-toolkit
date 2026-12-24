@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { jsonbBytes } from "@/lib/utils/json-bytes";
 
 /**
  * A stand-in for the owner's account that refuses what Postgres refuses, and
@@ -29,7 +30,7 @@ function refusalOf(table: string, row: SentRow, takesColons: boolean) {
   }
   const check = (name: string) =>
     refusal("23514", `new row for relation "${table}" violates check constraint "${name}"`);
-  const size = new TextEncoder().encode(JSON.stringify(row.payload)).length;
+  const size = jsonbBytes(JSON.stringify(row.payload));
   if (table === "user_entities") {
     if (!takesColons && row.kind?.includes(":")) return check("user_entities_kind_check");
     if ((row.entity_id ?? "").length > 64) return check("user_entities_entity_id_check");
