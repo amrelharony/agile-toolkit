@@ -121,7 +121,8 @@ describe("phone band variables", () => {
   it("a top band publishes its height and its edge below the header", () => {
     expect(phoneBandVars("top", 120)).toEqual({
       "--amr-band-top": "120px",
-      "--amr-band-top-edge": "calc(var(--header-h, 56px) + 120px)",
+      // The header's end, wherever the app's notices have pushed it.
+      "--amr-band-top-edge": "calc(var(--below-header, var(--header-h, 56px)) + 120px)",
     });
   });
 

@@ -23,6 +23,7 @@ vi.mock("@/components/agent/mascot/mascot-sprite", () => ({
 import { MascotAssistant } from "@/components/agent/mascot/mascot-assistant";
 import { useAgentStore } from "@/lib/agent/store";
 import { useMascotStore } from "@/lib/agent/mascot/store";
+import { cssPx } from "../layout/css-px";
 
 /** A phone (the max-width query matches) or a desktop (nothing does). */
 function stubScreen(phone: boolean) {
@@ -75,6 +76,12 @@ for (const s of [
       // With or without the 56px fallback the Amr placement fix adds.
       expect(placed.style.top).toMatch(/var\(--header-h(?:,\s*56px)?\)/);
       expect(placed.style.bottom).toBe("");
+      // Where the app's notices have pushed the header, he goes too, as far
+      // below it as without one: he stood over it, his head under the notice.
+      const top = (vars: Record<string, string>) =>
+        cssPx(placed.style.top, { vars: { "--header-h": "56px", ...vars } });
+      expect(top({ "--below-header": "233px" }) - top({})).toBe(233 - 56);
+      expect(top({})).toBeGreaterThanOrEqual(56);
     });
   });
 }

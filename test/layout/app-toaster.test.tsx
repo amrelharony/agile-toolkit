@@ -38,6 +38,7 @@ import {
   type AmrCorner,
 } from "@/components/agent/mascot/amr-geometry";
 import { AMR_TOAST_ROOM_VAR, AMR_TOAST_TOP_VAR } from "@/lib/layout/amr-sheet";
+import { cssPx } from "./css-px";
 
 const read = (file: string) => readFileSync(join(process.cwd(), file), "utf8");
 
@@ -61,8 +62,13 @@ describe("toasterLayout in Amr's phone sheet", () => {
     expect(l.swipeDirections).toEqual(["top", "left", "right"]);
     // From the notch down, unless the compact sheet has published its own top.
     expect(SHEET_OFFSET).toMatchObject({
-      top: `var(${AMR_TOAST_TOP_VAR}, max(8px, env(safe-area-inset-top, 0px)))`,
+      top: `var(${AMR_TOAST_TOP_VAR}, calc(var(--header-top, 0px) + max(8px, env(safe-area-inset-top, 0px))))`,
     });
+    // Which is where it was with no notice above the header, and under one.
+    const { top } = SHEET_OFFSET as { top: string };
+    expect(cssPx(top)).toBe(8);
+    expect(cssPx(top, { env: { "safe-area-inset-top": 47 } })).toBe(47);
+    expect(cssPx(top, { vars: { "--header-top": "177px" } })).toBe(185);
     expect(l.style).toBeUndefined();
   });
 
