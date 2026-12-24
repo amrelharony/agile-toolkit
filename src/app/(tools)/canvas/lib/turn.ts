@@ -1,3 +1,4 @@
+import { normalizedRect, rotateRect, type Rect } from "@/lib/geometry/bbox";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 
 /**
@@ -24,3 +25,6 @@ export const canTurn = (o: Pick<WhiteboardObject, "type">): boolean => !DRAWN_ST
 /** The angle `o` is drawn at, degrees. */
 export const drawnTurn = (o: Pick<WhiteboardObject, "type" | "rotation">): number =>
   canTurn(o) ? (o.rotation ?? 0) : 0;
+
+/** The board box around `o` as it's drawn: a turned one's corners reach out of its own box. */
+export const drawnRect = (o: WhiteboardObject): Rect => rotateRect(normalizedRect(o), drawnTurn(o));

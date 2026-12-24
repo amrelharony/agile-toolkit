@@ -1,6 +1,6 @@
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
-import { normalizedRect, rectUnion, rotateRect, type Rect } from "@/lib/geometry/bbox";
-import { drawnTurn } from "./turn";
+import { normalizedRect, rectUnion, type Rect } from "@/lib/geometry/bbox";
+import { drawnRect, drawnTurn } from "./turn";
 
 /** The least a side of the box is, in board px: a straight line has none. */
 const MIN_SIDE = 1;
@@ -53,7 +53,7 @@ export function turnedFrame(selected: readonly WhiteboardObject[], frame: Rect):
   if (!selected.some(drawnTurn)) return frame;
   return selected
     .filter((o) => o.type !== "connector")
-    .map((o) => rotateRect(normalizedRect(o), drawnTurn(o)))
+    .map(drawnRect)
     .reduce(rectUnion);
 }
 

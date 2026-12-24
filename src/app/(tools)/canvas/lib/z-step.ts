@@ -1,5 +1,6 @@
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
-import { aabbIntersect, normalizedRect } from "@/lib/geometry/bbox";
+import { aabbIntersect } from "@/lib/geometry/bbox";
+import { drawnRect } from "./turn";
 
 /**
  * Bring forward / Send backward: each selected object one step up (1) or
@@ -31,7 +32,7 @@ export function stepZ(
 ): Map<string, number> {
   const z = new Map(objects.map((o) => [o.id, o.z]));
   const at = new Map(objects.map((o, i) => [o.id, i]));
-  const rects = new Map(objects.map((o) => [o.id, normalizedRect(o)]));
+  const rects = new Map(objects.map((o) => [o.id, drawnRect(o)]));
   const overlaps = (a: string, b: string) => aabbIntersect(rects.get(a)!, rects.get(b)!);
   // Bottom to top, as they draw: by z, then by board order.
   const stack = () =>
