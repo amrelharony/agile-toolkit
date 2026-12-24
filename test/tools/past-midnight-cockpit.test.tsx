@@ -26,7 +26,9 @@ vi.stubGlobal(
   }
 );
 
+import { BurndownClient } from "@/app/(tools)/burndown/burndown-client";
 import { SprintCockpit } from "@/app/(tools)/sprint/cockpit";
+import { useSprintMigrationStore } from "@/lib/sprints/migration-status";
 import { NewSprintDialog } from "@/components/sprints/new-sprint-dialog";
 
 const render = (ui: ReactElement) => rtlRender(ui, { wrapper: TooltipProvider });
@@ -64,6 +66,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date(2026, 9, 22, 8, 0, 0)); // Thu 22 Oct: day 7 of Sprint 2
   resetSelectedSprint();
   window.localStorage.clear();
+  useSprintMigrationStore.setState({ status: "done" });
   window.history.replaceState(null, "", "/sprint");
   useWorkspaceStore.setState({
     sprints: [SPRINT],
@@ -127,6 +130,37 @@ describe("the cockpit left open past midnight", () => {
     // And the next morning.
     wakeAt(23, 8);
     expect(next).toHaveTextContent("Daily Scrum · Today 09:30");
+  });
+});
+
+describe("a sprint without dates, its form left open past midnight", () => {
+  const first = () => screen.getByLabelText(/^First day/);
+  const last = () => screen.getByLabelText(/^Last day/);
+  function openForm() {
+    useWorkspaceStore.setState({
+      sprints: [{ ...SPRINT, id: "v1", startDate: "2020-01-03", endDate: "", status: "planned" }],
+      sprintSeries: [],
+    });
+    render(<BurndownClient />);
+  }
+
+  it("suggests dates from the new day", () => {
+    openForm();
+    expect([first(), last()].map((b) => (b as HTMLInputElement).value)).toEqual([
+      "2026-10-22",
+      "2026-11-05",
+    ]);
+    wakeAt(23, 9);
+    expect(first()).toHaveValue("2026-10-23");
+    expect(last()).toHaveValue("2026-11-06");
+  });
+
+  it("keeps the last day once a first day is picked by hand", () => {
+    openForm();
+    fireEvent.change(first(), { target: { value: "2026-10-20" } });
+    wakeAt(23, 9);
+    expect(first()).toHaveValue("2026-10-20");
+    expect(last()).toHaveValue("2026-11-05");
   });
 });
 
