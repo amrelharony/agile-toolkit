@@ -32,6 +32,7 @@ import {
 } from "@/lib/comics/story-input";
 import { THEME_LABELS } from "@/lib/comics/themes";
 import { cn } from "@/lib/utils";
+import { latinCommas } from "@/lib/utils/typed-list";
 import { ArtJobRow, PanelEditor, PickImages } from "./panel-editor";
 import { createArtUploader, errorMessage, panelForSave, portalApi } from "./portal-api";
 import { useArtQueue } from "./use-art-queue";
@@ -112,7 +113,7 @@ function fillBlanks(typed: Form, server: Form): Form {
 }
 
 function castList(cast: string): string[] {
-  return cast
+  return latinCommas(cast)
     .split(",")
     .map((name) => name.trim())
     .filter(Boolean)

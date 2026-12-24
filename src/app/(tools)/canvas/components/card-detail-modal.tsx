@@ -28,6 +28,7 @@ import { X, User, Calendar, Hash, Activity, Tag } from "lucide-react";
 import type { WhiteboardCard, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
+import { latinCommas } from "@/lib/utils/typed-list";
 import { BOARD_Z } from "../lib/layers";
 
 interface Props {
@@ -200,7 +201,7 @@ export function CardDetailModal({ card, onPatch, onClose, linkNote, statusChoice
     // Variation Selector-16 (U+FE0F) — the last is critical because
     // pasted emoji often carries a trailing VS16 that hashes differently
     // from a typed emoji.
-    const cleanTags = tagsInput
+    const cleanTags = latinCommas(tagsInput)
       .split(",")
       .map((t) =>
         t

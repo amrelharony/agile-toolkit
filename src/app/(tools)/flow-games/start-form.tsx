@@ -8,6 +8,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import type { Validation } from "@/lib/utils/form";
+import { latinCommas } from "@/lib/utils/typed-list";
 import {
   FLOW_GAMES_BUILT,
   FLOW_GAME_CARDS,
@@ -93,7 +94,7 @@ const seated = (game: FlowGameId) => FLOW_GAME_CARDS[game].playerWord !== null;
 
 /** The team names typed, one per comma, blanks left out. */
 export const splitTeamNames = (s: string) =>
-  s
+  latinCommas(s)
     .split(",")
     .map((t) => t.replace(/\s+/g, " ").trim())
     .filter(Boolean);

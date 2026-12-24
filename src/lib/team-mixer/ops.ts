@@ -12,6 +12,7 @@ import type { TeamMember } from "@/lib/stores/workspace-types";
 import { findRosterMember } from "@/lib/team/names";
 import { createRng } from "@/lib/utils/random";
 import type { FormErrors, Validation } from "@/lib/utils/form";
+import { latinCommas } from "@/lib/utils/typed-list";
 import { cafeProblem, planCafe } from "./cafe";
 import { mixGroups, mixProblem, reportGroups } from "./mix";
 import {
@@ -262,7 +263,7 @@ export function addPeople(
 
 /** Names from pasted text: one per line, or separated by commas or semicolons. */
 export function parseNames(text: string): string[] {
-  return text
+  return latinCommas(text)
     .split(/[\n\r,;]+/)
     .map((s) => s.replace(/^[\s\-*•\d.)]+/, "").trim())
     .filter(Boolean);

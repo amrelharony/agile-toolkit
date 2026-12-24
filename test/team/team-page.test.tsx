@@ -93,6 +93,11 @@ describe("Team page — add", () => {
     });
     expect(screen.getByRole("list", { name: "Team members" })).toHaveTextContent("Ana");
 
+    fireEvent.change(field("Name"), { target: { value: "منى" } });
+    fireEvent.change(field("Skills"), { target: { value: "تصميم، اختبار" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add member" }));
+    expect(roster()[1]).toMatchObject({ skills: ["تصميم", "اختبار"] });
+
     // Cleared and focused for the next person.
     expect(field("Name")).toHaveValue("");
     expect(field("Name")).toHaveFocus();

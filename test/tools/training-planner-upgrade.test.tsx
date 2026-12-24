@@ -659,6 +659,16 @@ describe("the outline and the module draft, without AI", () => {
     expect(screen.getByRole("button", { name: /^Add: Two/ })).toBeInTheDocument();
   });
 
+  it("splits a part's materials on the Arabic comma too", async () => {
+    seed(plan({ modules: [mod("a", [5, 10, 20, 5])] }));
+    renderPage();
+    await screen.findByRole("heading", { name: "Scrum basics" });
+    const box = screen.getAllByRole("textbox", { name: /^Materials for/ })[0];
+    fireEvent.change(box, { target: { value: "ورق لاصق، مؤقت" } });
+    fireEvent.blur(box);
+    expect(stored().modules[0].parts[0].materials).toEqual(["ورق لاصق", "مؤقت"]);
+  });
+
   it("drafts a module's empty parts; Use one, then Undo", async () => {
     seed(
       plan({

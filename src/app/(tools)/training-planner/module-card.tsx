@@ -56,6 +56,7 @@ import {
 } from "@/lib/training/model";
 import { FOUR_C_LABEL, FOUR_C_MEANING } from "@/lib/training/parts";
 import { undoable } from "@/lib/utils/undoable";
+import { latinCommas } from "@/lib/utils/typed-list";
 import { cn } from "@/lib/utils";
 import type { PlanHandle, PlanWrite } from "./plan-handle";
 
@@ -489,7 +490,7 @@ function PartCard({
     setError(onChange({ activity: next }));
   };
   const commitMaterials = () => {
-    const list = materials
+    const list = latinCommas(materials)
       .split(/[,;\n]/)
       .map((m) => m.replace(/\s+/g, " ").trim().slice(0, TRAINING_MATERIAL_MAX))
       .filter(Boolean)

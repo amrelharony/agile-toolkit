@@ -19,6 +19,7 @@ import {
   type NotebookEntry,
 } from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";
+import { latinCommas } from "@/lib/utils/typed-list";
 import type { HandoffSource } from "@/lib/handoffs/types";
 
 /** The tool's registry id, and the `sourceRef.tool` a sent note carries. */
@@ -95,7 +96,7 @@ export function normTags(tags: readonly unknown[]): string[] {
 }
 
 /** "Blockers,  UX , blockers" → ["blockers", "ux"]. */
-export const parseTags = (input: string): string[] => normTags(input.split(","));
+export const parseTags = (input: string): string[] => normTags(latinCommas(input).split(","));
 
 /** Whether a note is a kept weekly summary. */
 export const isSummaryNote = (e: Pick<NotebookEntry, "tags">): boolean =>
