@@ -139,7 +139,12 @@ export function SprintCockpit({ compact = false, onPreviewChange }: SprintCockpi
   // the goal check never freeze at the time the page was loaded. The day only
   // changes at midnight, so the data is gathered again then, not every minute.
   const moveClock = useCallback(() => setNow(new Date()), []);
-  useEffect(() => subscribeToday(moveClock), [moveClock]);
+  useEffect(() => {
+    const minute = (at: Date) => Math.floor(at.getTime() / 60_000);
+    return subscribeToday(() =>
+      setNow((was) => (minute(was) === minute(new Date()) ? was : new Date()))
+    );
+  }, []);
   const [creating, setCreating] = useState(false);
   const [example, setExample] = useState<CockpitExample | null>(null);
   useNextStepPreview(example !== null, onPreviewChange);

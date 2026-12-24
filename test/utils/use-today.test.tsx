@@ -46,6 +46,15 @@ describe.each([
     expect(result.current).toBe("2027-01-01");
   });
 
+  it("notices within seconds when a laptop wakes with the page on screen", () => {
+    const { result } = renderHook(() => useDay());
+    vi.setSystemTime(MORNING);
+    act(() => {
+      vi.advanceTimersByTime(10_000);
+    });
+    expect(result.current).toBe("2027-01-01");
+  });
+
   it.each(["visibilitychange", "focus", "pageshow"] as const)(
     "catches up at once when a tab that slept is opened again (%s)",
     (event) => {

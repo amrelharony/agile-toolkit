@@ -4,11 +4,13 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { todayLocalISO } from "@/lib/utils/formatters";
 
 /**
- * Asks for the day again every minute, and at once when somebody comes back
- * to the page: a phone stops the timers of a tab that sleeps.
+ * Asks for the day again every ten seconds, and at once when somebody comes
+ * back to the page: a phone stops the timers of a tab that sleeps. A laptop
+ * that wakes with the page still on screen tells the page nothing, so the
+ * ten seconds are all that stands between its owner and yesterday's day.
  */
 export function subscribeToday(onChange: () => void): () => void {
-  const id = window.setInterval(onChange, 60_000);
+  const id = window.setInterval(onChange, 10_000);
   document.addEventListener("visibilitychange", onChange);
   window.addEventListener("focus", onChange);
   window.addEventListener("pageshow", onChange);

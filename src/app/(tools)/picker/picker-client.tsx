@@ -334,7 +334,7 @@ export function PickerClient() {
 
   /** The writes for giving `person` the role now: a turn in the history and a recent pick. */
   const roleTurn = (role: PickerRole, person: string, at: string) => ({
-    // Read as it is written: the page notices a new day up to a minute late.
+    // Read as it is written: the page can notice a new day a few seconds late.
     turn: { id: crypto.randomUUID(), roleId: role.id, person, at, day: todayLocalISO() },
     pick: {
       id: crypto.randomUUID(),
