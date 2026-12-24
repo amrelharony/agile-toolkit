@@ -25,6 +25,7 @@ import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { generateHillChartPrompts } from "@/lib/ai-prompts/hill-chart";
 import { hillChartUpdateNoteTask, updateNoteInput } from "@/lib/ai/tasks/hill-chart.lite";
+import { useToday } from "@/hooks/use-today";
 import type { UpdateNoteOutput } from "@/lib/ai/tasks/hill-chart.lite";
 import type { AiSource } from "@/lib/ai/task-types";
 import { cheer } from "@/lib/celebrate/cheer";
@@ -141,9 +142,11 @@ export function HillChartClient() {
   const announce = useAnnounce();
 
   const charts = useMemo(() => readHillCharts(raw), [raw]);
-  // "Now" moves on with each write, so days since a move stay true without a ticking clock.
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- `raw` is the trigger, on purpose.
-  const now = useMemo(() => new Date(), [raw]);
+  // "Now" moves on with each write and each new day, so days since a move, and
+  // whether today has a check-in, stay true without a ticking clock.
+  const day = useToday();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `raw` and `day` are the triggers, on purpose.
+  const now = useMemo(() => new Date(), [raw, day]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showArchived, setShowArchived] = useState(false);
   const [creating, setCreating] = useState(false);
