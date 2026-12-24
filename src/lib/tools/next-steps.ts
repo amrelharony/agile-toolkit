@@ -26,7 +26,7 @@ import {
 import { velocity } from "@/lib/sprints/metrics";
 import { carryOver } from "@/lib/sprints/progress";
 import { JIRA_SOURCE_TOOL } from "@/lib/jira/csv-export";
-import { todayIso } from "@/lib/sprints/series";
+import { localDay, todayIso } from "@/lib/sprints/series";
 import { pickDefaultSprint, sprintHref } from "@/lib/sprints/use-selected-sprint";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { estimateKind, estimatePoints, sliceCards } from "@/lib/story-map/points";
@@ -285,10 +285,11 @@ import type {
   FlakyTest,
   FlakyTestBoard,
   HandoffLink,
-  KanbanCard,
   Hypothesis,
   HypothesisTracker,
+  KanbanCard,
   PrioritizationItem,
+  Release,
   RetroBoard,
   RiskiestAssumption,
   TestPyramid,
@@ -1367,8 +1368,9 @@ const RULES: Record<string, NextStepRule<object>> = {
       flags: ws.featureFlags,
       dods: ws.definitionsOfDone,
       stories: ws.stories,
+      boards: ws.retroBoards,
     }),
-    steps: ({ readiness, flags, dods, stories }) => {
+    steps: ({ readiness, flags, dods, stories, boards }) => {
       const doc = (readiness ?? []).find((d) => d.id === RELEASE_DOC_ID);
       const releases = real(doc?.releases);
       const today = todayIso();
@@ -1378,14 +1380,33 @@ const RULES: Record<string, NextStepRule<object>> = {
       const linkable = real(stories);
       const steps: NextStep[] = [];
       const since = addDays(today, -ROLLBACK_LEAD_DAYS) ?? today;
+      const sentTo = (b: RetroBoard, r: Release) =>
+        (b.cards ?? []).some(
+          (c) => c.sourceRef?.tool === "release-readiness" && c.sourceRef.id === r.id
+        );
+      const onBoard = (r: Release) =>
+        (boards ?? []).some((b) => b.id === RETRO_CURRENT_ID && !b.archivedAt && sentTo(b, r));
+      // A retro archived before the rollback talked about an earlier one: a
+      // release can be reopened, shipped and rolled back again.
+      const discussed = (r: Release) =>
+        !onBoard(r) &&
+        (boards ?? []).some(
+          (b) =>
+            b.archivedAt && (localDay(b.archivedAt) ?? "") >= (r.rolledBackAt ?? "") && sentTo(b, r)
+        );
       const rolledBack = releases
         .filter((r) => r.status === "rolled_back" && r.rolledBackAt && r.rolledBackAt >= since)
+        .filter((r) => !discussed(r))
         .sort((a, b) => (b.rolledBackAt ?? "").localeCompare(a.rolledBackAt ?? ""))[0];
       if (rolledBack) {
         steps.push({
           id: "release-rollback-retro",
           label: `Talk about the ${rolledBack.name} rollback at the retro`,
-          detail: `It was rolled back on ${rolledBack.rolledBackAt}. Send it as a retro topic from its card.`,
+          detail: `It was rolled back on ${rolledBack.rolledBackAt}. ${
+            onBoard(rolledBack)
+              ? "It's on the current retro board as a topic."
+              : "Send it as a retro topic from its card."
+          }`,
           href: "/retro",
         });
       }
