@@ -155,7 +155,8 @@ export function CycleTimeClient() {
   // The example lives here only: nothing in it reaches the boards or the store.
   const [example, setExample] = useState<CycleTimeExample | null>(null);
   const preview = example !== null;
-  const resetSnapshot = useRef<WorkItem[]>([]);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let cleared: WorkItem[] = [];
   const addRef = useRef<HTMLDivElement>(null);
   const pctId = useId();
   const periodId = useId();
@@ -938,13 +939,13 @@ export function CycleTimeClient() {
                     confirmLabel="Clear typed items"
                     doneLabel="Cleared the typed items"
                     onReset={() => {
-                      resetSnapshot.current = useCycleTimeStore.getState().items;
+                      cleared = useCycleTimeStore.getState().items;
                       reset();
                       log(CYCLE_TIME_ACTIONS.CYCLE_TIME_RESET, {
-                        items: resetSnapshot.current.length,
+                        items: cleared.length,
                       });
                     }}
-                    onUndo={() => restoreItems(resetSnapshot.current)}
+                    onUndo={() => restoreItems(cleared)}
                   />
                 ) : undefined
               }

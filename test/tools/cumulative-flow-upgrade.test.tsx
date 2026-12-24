@@ -746,6 +746,35 @@ describe("typed snapshots", () => {
     expect(useCFDStore.getState().wipLimit).toBe(4);
   });
 
+  it("brings each clear's own snapshots back when they were cleared twice", () => {
+    useCFDStore.setState({
+      source: "typed",
+      columns: DEFAULT_COLUMNS,
+      entries: [entry("a", "2026-10-01", [5, 2, 1, 3]), entry("b", "2026-10-02", [4, 2, 1, 4])],
+    });
+    renderPage();
+    const clear = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Clear snapshots" }));
+      fireEvent.click(
+        within(screen.getByRole("dialog")).getByRole("button", { name: "Clear snapshots" })
+      );
+      const toast = toastSpy.mock.calls[toastSpy.mock.calls.length - 1];
+      return (toast[1] as { action: { onClick: () => void } }).action.onClick;
+    };
+    const undoFirst = clear();
+    act(() => useCFDStore.setState({ entries: [entry("c", "2026-10-03", [1, 1, 1, 1])] }));
+    const undoSecond = clear();
+    act(() => undoFirst());
+    expect(useCFDStore.getState().entries.map((e) => e.id)).toEqual(["a", "b"]);
+    act(() => undoSecond());
+    expect(
+      useCFDStore
+        .getState()
+        .entries.map((e) => e.id)
+        .sort()
+    ).toEqual(["a", "b", "c"]);
+  });
+
   it("adds a column before Done, and a removed column comes back with its counts", async () => {
     useCFDStore.setState({ source: "typed", entries: [entry("a", "2026-10-01", [5, 2, 1, 3])] });
     renderPage();

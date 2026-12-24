@@ -654,6 +654,28 @@ describe("the page", () => {
     expect(stored()?.history.map((h) => h.id)).toEqual(["a", "b"]);
   });
 
+  it("brings each Clear history's own checks back when it was cleared twice", () => {
+    seed(doc({ history: [entry("a", "2026-10-01"), entry("b", "2026-10-15")] }));
+    renderPage();
+    const clear = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+      fireEvent.click(
+        within(screen.getByRole("dialog")).getByRole("button", { name: "Clear history" })
+      );
+    };
+    clear();
+    act(() => seed(doc({ history: [entry("c", "2026-10-29")] })));
+    clear();
+    undo("Cleared 2 saved health checks");
+    expect(stored()?.history.map((h) => h.id)).toEqual(["a", "b"]);
+    undo("Cleared 1 saved health check");
+    expect(
+      stored()
+        ?.history.map((h) => h.id)
+        .sort()
+    ).toEqual(["a", "b", "c"]);
+  });
+
   it("keeps a green light given since when Clear history is undone", () => {
     const [first, second] = D;
     seed(

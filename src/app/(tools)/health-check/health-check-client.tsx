@@ -362,8 +362,9 @@ export function HealthCheckClient() {
     });
   };
 
-  // For the reset's Undo: the doc as it was when Clear all was confirmed.
-  const beforeReset = useRef<HealthCheck | null>(null);
+  // For the reset's Undo: the doc as it was when Clear all was confirmed. Not a
+  // ref: a clear made after this one would write over it.
+  let beforeReset: HealthCheck | null = null;
 
   /* ── Exports and prompts ────────────────────────────────────────────── */
 
@@ -747,7 +748,7 @@ export function HealthCheckClient() {
                 variant="danger-ghost"
                 onReset={() => {
                   const before = peekDoc();
-                  beforeReset.current = before;
+                  beforeReset = before;
                   write(() => ({
                     ...emptyHealthCheck(),
                     ...(before.customDimensions
@@ -757,7 +758,7 @@ export function HealthCheckClient() {
                   log(HEALTH_CHECK_ACTIONS.HEALTH_CHECK_RESET, { checks: before.history.length });
                 }}
                 onUndo={() => {
-                  const before = beforeReset.current;
+                  const before = beforeReset;
                   if (!before) return;
                   // A check saved or a light given since the clear stays.
                   const empty = {

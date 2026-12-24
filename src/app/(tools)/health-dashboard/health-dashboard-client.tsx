@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import {
   Activity,
@@ -167,9 +167,10 @@ export function HealthDashboardClient() {
 
   // The form follows the stored settings itself (an Undo, the agent, another
   // device), so nothing here remounts it and takes the keyboard focus away.
-  const before = useRef<{ was: HealthDashboardConfig | null; saved: HealthDashboardConfig } | null>(
-    null
-  );
+
+  // What a reset took, for its Undo. Not a ref: a reset made after this one
+  // would write over it.
+  let before: { was: HealthDashboardConfig | null; saved: HealthDashboardConfig } | null = null;
 
   const saveSettings = (next: HealthSettings) => {
     const prev = config ?? null;
@@ -192,15 +193,14 @@ export function HealthDashboardClient() {
 
   const resetSettings = () => {
     const defaults = configFor(settingsOf(null), new Date().toISOString());
-    before.current = { was: config ?? null, saved: defaults };
+    before = { was: config ?? null, saved: defaults };
     writeConfig(defaults);
     log(HEALTH_DASHBOARD_ACTIONS.THRESHOLDS_UPDATED, { reset: true });
     announce("Reset the thresholds to the defaults.");
   };
 
   const undoReset = () => {
-    if (before.current) takeBack(before.current.was, before.current.saved);
-    before.current = null;
+    if (before) takeBack(before.was, before.saved);
   };
 
   const promptConfig = useMemo(
