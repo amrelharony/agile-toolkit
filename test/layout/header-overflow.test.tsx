@@ -10,6 +10,9 @@
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import postcss from "postcss";
+import tailwindcss from "tailwindcss";
+import config from "../../tailwind.config";
 
 const h = vi.hoisted(() => ({ owner: false }));
 
@@ -156,7 +159,7 @@ describe("the header's right cluster", () => {
     expect(classesOf(cluster)).not.toContain("shrink-0");
   });
 
-  it("keeps help, theme, kudos and the account menu on screen at every width", () => {
+  it("keeps help, theme, kudos and the account menu on screen at every phone width", () => {
     render(<Header onOpenSearch={() => {}} />);
     for (const name of [
       "Ask Amr: find a tool or get help",
@@ -401,6 +404,65 @@ describe("the bar on a 320 px phone", () => {
     expect(classesOf(title ?? null)).toEqual(
       expect.arrayContaining(["flex-1", "min-w-0", "overflow-hidden"])
     );
+  });
+});
+
+/*
+ * A phone zoomed in or with its text enlarged to 200% leaves the bar about
+ * 11rem. Its buttons can't shrink, so the right cluster spilled leftwards over
+ * the menu and the search, and a tap on those opened Kudos and Amr. Checked on
+ * phone emulation at 180, 206 and 412 px (200% text); here the arithmetic.
+ */
+describe("the bar at 200% zoom or text on a phone", () => {
+  const TOUCH_REM = 2.75;
+
+  /** The bar's own width, in rem, at and under which `el` is not shown. */
+  function goneAt(el: Element): number {
+    const widths = chainToHeader(el)
+      .flatMap(classesOf)
+      .map((c) => /^\[@container_\(max-width:([\d.]+)rem\)\]:hidden$/.exec(c)?.[1])
+      .filter((w): w is string => w !== undefined);
+    return Math.max(0, ...widths.map(Number));
+  }
+
+  it("always has room for the menu and the search, whichever buttons are left", () => {
+    const { container } = render(<Header onOpenSearch={() => {}} onOpenSidebar={() => {}} />);
+    const header = container.querySelector("header")!;
+    expect(classesOf(header)).toContain("@container");
+    const button = (name: string | RegExp) => screen.getByRole("button", { name });
+    const gone = {
+      kudos: goneAt(button("Kudos beacon")),
+      theme: goneAt(button(/^Switch to /)),
+      amr: goneAt(button("Ask Amr: find a tool or get help")),
+    };
+    expect(gone.kudos).toBeGreaterThan(gone.theme);
+    expect(gone.theme).toBeGreaterThan(gone.amr);
+    for (const name of ["Open navigation", "Open search", "Visitor menu"]) {
+      expect(goneAt(button(name)), name).toBe(0);
+    }
+    // Just wider than each step, everything still shown fits side by side
+    // (below 440 px the bar has no gaps, editorial.css).
+    expect(gone.kudos).toBeGreaterThanOrEqual(6 * TOUCH_REM);
+    expect(gone.theme).toBeGreaterThanOrEqual(5 * TOUCH_REM);
+    expect(gone.amr).toBeGreaterThanOrEqual(4 * TOUCH_REM);
+    // At normal size even a 320 px phone, less its 12 px gutters, has them all.
+    expect(gone.kudos).toBeLessThan((320 - 24) / 16);
+  });
+
+  it("emits the rule for each step", async () => {
+    // A `max-[…rem]:` variant would emit nothing here: the breakpoints are px.
+    const { css } = await postcss([
+      tailwindcss({
+        ...config,
+        content: [
+          { raw: '<i class="flex [@container_(max-width:11rem)]:hidden">', extension: "html" },
+        ],
+        corePlugins: { ...(config.corePlugins as object), preflight: false },
+      }),
+    ]).process("@tailwind utilities;", { from: undefined });
+    expect(css).toMatch(/@container \(max-width: ?11rem\)\s*\{[^{]*\{\s*display: none/);
+    // After the plain utility, so it wins.
+    expect(css.indexOf("display: flex")).toBeLessThan(css.indexOf("display: none"));
   });
 });
 

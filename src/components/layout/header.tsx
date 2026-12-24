@@ -208,6 +208,8 @@ export function Header({ onOpenSearch, onOpenSidebar }: HeaderProps) {
         // Mobile-first: tight 8 px gap on the smallest phones, growing as the
         // viewport widens.
         "flex items-center gap-1 xs:gap-2",
+        // The right cluster measures this bar to see which buttons fit.
+        "@container",
         // Side gutters scale 12 → 16 → 24 px to match the .container-tool
         // rhythm, and never drop below the notch or rounded corner's safe
         // area. A bare `pr-safe` beat `px-3` (0 on most phones), so the
@@ -363,7 +365,16 @@ export function Header({ onOpenSearch, onOpenSidebar }: HeaderProps) {
                      pushed help, theme, the account menu and Amr off it.
           - xl+:     the full XpBar (with the achievements count) and the
                      extras inline.
-          Hidden buttons remain reachable from the user menu. The XpBar
+          - very narrow bar (a phone zoomed in, or with its text enlarged,
+                     to 150% or more): Kudos goes first, then theme, then
+                     Amr's button. They can't shrink, so the cluster would
+                     spill leftwards over the menu and the search, and a tap
+                     on those would open Kudos and Amr. The widths are rems
+                     of the bar itself (a container query), so both zoom and
+                     larger text count.
+          Hidden buttons remain reachable: from the user menu (theme under
+          Appearance), Kudos from the navigation, Amr from his own button on
+          the page. The XpBar
           was previously gated at `xs` (375px) but the ~110px pill plus
           search + agent + theme + menu pushed the right edge off-screen
           on iPhone-mini-class viewports; bumping to `sm` keeps it
@@ -406,7 +417,11 @@ export function Header({ onOpenSearch, onOpenSidebar }: HeaderProps) {
             owner switched "Header beacon" off in kudos settings, which
             until now was an inert toggle (the FlyingCard simply falls
             back to its other anchors when the beacon is hidden). */}
-        {beaconHeader && <KudosHeaderBeacon />}
+        {beaconHeader && (
+          <div className="flex [@container_(max-width:16.5rem)]:hidden">
+            <KudosHeaderBeacon />
+          </div>
+        )}
         {/* Agent chat button. Visible from xs+ — keyboard users can also
             hit ⌘J / Ctrl J to toggle (matches ChatGPT / Claude.ai). It and
             the theme button are 36×36 for a mouse, 44×44 on touch. */}
@@ -416,7 +431,7 @@ export function Header({ onOpenSearch, onOpenSidebar }: HeaderProps) {
           // press while the panel is open brings focus into it instead.
           onClick={(e) => openAgent({ via: e.detail === 0 ? "keyboard" : "pointer" })}
           data-no-sound="true"
-          className="pointer-coarse:min-h-11 pointer-coarse:min-w-11 w-9 h-9 rounded-lg flex items-center justify-center text-sub hover:text-accent hover:bg-accent/5 transition-all duration-fast"
+          className="[@container_(max-width:11rem)]:hidden pointer-coarse:min-h-11 pointer-coarse:min-w-11 w-9 h-9 rounded-lg flex items-center justify-center text-sub hover:text-accent hover:bg-accent/5 transition-all duration-fast"
           // A visitor's opens the same panel as Amr's own "Ask Amr" button, so
           // it says so, and what the panel is for (it opens on the tool finder).
           aria-label={isOwner ? "Open agent chat" : VISITOR_AMR_OPENER}
@@ -435,7 +450,7 @@ export function Header({ onOpenSearch, onOpenSidebar }: HeaderProps) {
         <button
           onClick={cycleTheme}
           data-no-sound="true"
-          className="pointer-coarse:min-h-11 pointer-coarse:min-w-11 w-9 h-9 rounded-lg flex items-center justify-center text-sub hover:text-accent hover:bg-accent/5 transition-all duration-fast"
+          className="[@container_(max-width:13.75rem)]:hidden pointer-coarse:min-h-11 pointer-coarse:min-w-11 w-9 h-9 rounded-lg flex items-center justify-center text-sub hover:text-accent hover:bg-accent/5 transition-all duration-fast"
           // R9: WCAG 3.2.4 — tell the user what mode they'd switch TO.
           // The previous label only said the current mode, leaving SR
           // and cognitively-impaired users guessing what the click does.
