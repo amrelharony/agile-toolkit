@@ -227,6 +227,17 @@ describe("rankMethodRows", () => {
       ["bank", 1, 4.8],
       ["audit", 1, 4.8],
     ]);
+    // Both are 150, but an effort of 1.1 has no exact float.
+    const typed = rankMethodRows("rice", [
+      row("a", { reach: 55, impact: 3, confidence: 100, effort: 1.1 }),
+      row("b", { reach: 25, impact: 3, confidence: 100, effort: 0.5 }),
+      row("c", { reach: 24, impact: 3, confidence: 100, effort: 0.5 }),
+    ]);
+    expect(typed.map((r) => [r.row.id, r.rank])).toEqual([
+      ["a", 1],
+      ["b", 1],
+      ["c", 2],
+    ]);
   });
 
   it("reads a linked row through to its item", () => {

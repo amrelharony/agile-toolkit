@@ -231,7 +231,9 @@ export const RICE: PrioritizationMethod = {
     return {
       score,
       bucket: null,
-      sortKey: score,
+      // Typed decimals (an effort of 1.1) leave float noise in the last digits:
+      // two equal scores still tie.
+      sortKey: Number(score.toPrecision(12)),
       missing: [],
       warnings: below
         ? [`Effort ${values.effort} is below the 0.5 minimum and counts as 0.5. Edit it.`]
