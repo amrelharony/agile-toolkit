@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useId, useRef, useCallback, useMemo } from "react";
+import { useEffect, useId, useRef, useCallback, useMemo, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { ArrowRight, BookOpen, Check, Share2 } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { ResetButton } from "@/components/shared/reset-button";
@@ -64,6 +65,7 @@ import { ReferenceStoriesField } from "./reference-stories";
 import { isScaleAtDefaults, restoreScale, withScaleReset, type ScaleMaps } from "./scale-reset";
 import { useEstimationGuideStore } from "./store";
 import { SizeCheckCard } from "./size-check-card";
+import { replacesOwnWords, type SharedGuide } from "./shared-guide";
 import { ThreePointCard } from "./three-point-card";
 import { guideCoverage, guideVerdict } from "./verdict";
 
@@ -95,6 +97,52 @@ function decodeSharedState(encoded: string): unknown {
     if (k === "__proto__" || k === "constructor" || k === "prototype") return undefined;
     return v;
   });
+}
+
+/**
+ * What a share link holds, checked field by field: a crafted payload could
+ * otherwise set `selectedScale` to a function or array. Pinned reference
+ * stories are never shared: they are ids in the sender's workspace, which
+ * mean nothing in anyone else's. Throws when the link can't be read.
+ */
+function readSharedGuide(shared: string): SharedGuide {
+  // Bound the inbound payload — a 1MB base64 blob in the URL is hostile
+  // input, not a legitimate share. The decoded JSON is then bounded
+  // implicitly because base64 is ~33% larger than raw.
+  if (shared.length > 100_000) throw new Error("Too long for a shared guide");
+  // Links made before the state was escaped carry a bare "+", which the
+  // address reads as a space.
+  const decoded = decodeSharedState(shared.replace(/ /g, "+"));
+  const isMap = (v: unknown) => !!v && typeof v === "object" && !Array.isArray(v);
+  if (!isMap(decoded)) throw new Error("Not a guide");
+  const d = decoded as Record<string, unknown>;
+  const guide: SharedGuide = {
+    // Links made before per-scale keys carry bare values ("8").
+    examples: isMap(d.examples) ? migrateExamples(d.examples) : {},
+  };
+  if (typeof d.selectedScale === "string") guide.selectedScale = d.selectedScale;
+  if (isMap(d.descriptions)) guide.descriptions = migrateDescriptions(d.descriptions);
+  // Any one field makes a guide: descriptions or examples alone are a valid share.
+  if (!guide.selectedScale && !guide.descriptions && !isMap(d.examples)) {
+    throw new Error("Not a guide");
+  }
+  return guide;
+}
+
+/** Replace the saved guide with a shared one. Pins aren't in the link, so Undo leaves them alone. */
+function loadSharedGuide(guide: SharedGuide, kind: "undo" | "success") {
+  const { selectedScale, descriptions, examples } = useEstimationGuideStore.getState();
+  undoable({
+    label: "Loaded shared estimation guide",
+    kind,
+    apply: () => useEstimationGuideStore.setState(guide),
+    revert: () => useEstimationGuideStore.setState({ selectedScale, descriptions, examples }),
+  });
+}
+
+/** Take the shared state out of the address, so a refresh doesn't load it again. */
+function clearSharedLink() {
+  window.history.replaceState({}, "", window.location.pathname);
 }
 
 /** A name short enough for a one-line toast. */
@@ -158,6 +206,8 @@ export function EstimationGuideClient() {
   const scaleRef = useRef<HTMLButtonElement>(null);
   const uid = useId();
   const { log } = useHistoryLogger("estimation-guide");
+  /** A guide from a share link that would replace the visitor's own words, until they answer. */
+  const [sharedGuide, setSharedGuide] = useState<SharedGuide | null>(null);
 
   // Hydrate persisted store on mount, then apply any URL-shared state so the
   // URL payload wins over the locally-persisted state. Running these in
@@ -180,50 +230,25 @@ export function EstimationGuideClient() {
       const params = new URLSearchParams(window.location.search);
       const shared = params.get("state");
       if (!shared) return;
-      // Bound the inbound payload — a 1MB base64 blob in the URL is hostile
-      // input, not a legitimate share. The decoded JSON is then bounded
-      // implicitly because base64 is ~33% larger than raw.
-      if (shared.length > 100_000) return;
+      let guide: SharedGuide;
       try {
-        const decoded = decodeSharedState(shared);
-        if (!decoded || typeof decoded !== "object") return;
-        const d = decoded as Record<string, unknown>;
-        // Validate every field's type before adopting — a crafted payload
-        // could otherwise set `selectedScale` to a function or array.
-        // Pinned reference stories are never shared: they are ids in the
-        // sender's workspace, which mean nothing in anyone else's.
-        const patch: Partial<{
-          selectedScale: string;
-          descriptions: Record<string, string>;
-          examples: Record<string, string>;
-        }> = {};
-        if (typeof d.selectedScale === "string") patch.selectedScale = d.selectedScale;
-        if (
-          d.descriptions &&
-          typeof d.descriptions === "object" &&
-          !Array.isArray(d.descriptions)
-        ) {
-          // Links made before per-scale keys carry bare values ("8").
-          patch.descriptions = migrateDescriptions(d.descriptions);
-        }
-        if (d.examples && typeof d.examples === "object" && !Array.isArray(d.examples)) {
-          patch.examples = migrateExamples(d.examples);
-        } else {
-          patch.examples = {};
-        }
-        // BUG-T3-estimation-guide-1: apply the patch if ANY field is
-        // present, not only when selectedScale is set. Sharing just
-        // descriptions/examples (a perfectly valid use case — "calibrate
-        // my Fibonacci notes") previously silently dropped on load.
-        if (patch.selectedScale || patch.descriptions || patch.examples) {
-          useEstimationGuideStore.setState(patch);
-        }
-        // Clean up URL without reload
-        window.history.replaceState({}, "", window.location.pathname);
-        toast.success("Loaded shared estimation guide");
+        guide = readSharedGuide(shared);
       } catch {
-        // Invalid shared state - ignore
+        clearSharedLink();
+        toast.error("Can't open this shared guide", {
+          description:
+            "The link is damaged or incomplete. Ask for it again. Your own guide is as it was.",
+        });
+        return;
       }
+      // A teammate's guide never takes the place of words of your own
+      // without asking, as with the other share links (/s).
+      if (replacesOwnWords(useEstimationGuideStore.getState(), guide)) {
+        setSharedGuide(guide);
+        return;
+      }
+      loadSharedGuide(guide, "success");
+      clearSharedLink();
     });
   }, []);
 
@@ -380,7 +405,8 @@ export function EstimationGuideClient() {
     };
     try {
       const encoded = encodeSharedState(payload);
-      const url = `${window.location.origin}${window.location.pathname}?state=${encoded}`;
+      // Escaped: base64 holds "+", which the address reads as a space.
+      const url = `${window.location.origin}${window.location.pathname}?state=${encodeURIComponent(encoded)}`;
       navigator.clipboard.writeText(url).then(
         () => flash("Share link copied"),
         () => toast.error("Failed to copy share link")
@@ -688,6 +714,21 @@ export function EstimationGuideClient() {
           </Link>
         </aside>
       )}
+
+      <ConfirmDialog
+        open={sharedGuide !== null}
+        onOpenChange={(open) => {
+          if (open) return;
+          clearSharedLink();
+          setSharedGuide(null);
+        }}
+        title="Replace your Estimation Guide?"
+        description="This link holds someone's whole guide. Its card meanings and team examples would replace yours on every scale. Your pinned reference stories stay."
+        confirmLabel="Replace"
+        onConfirm={() => {
+          if (sharedGuide) loadSharedGuide(sharedGuide, "undo");
+        }}
+      />
     </ToolPageWrapper>
   );
 }

@@ -196,6 +196,7 @@ import {
 } from "@/lib/prioritization/methods";
 import { CeremonyCadenceSchema, TimeSchema } from "@/lib/sprints/cadence-schema";
 import { isoDayNumber, parseClockTime, parseWallClock } from "@/lib/sprints/calendar";
+import { withStartMoved } from "@/lib/sprints/series";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { MATURITY_ID } from "@/lib/maturity/assessment";
 import { SKILLS_MATRIX_ID } from "@/lib/skills/coverage";
@@ -266,6 +267,7 @@ import {
   STORY_SPRINT_HISTORY_CAP,
   STORY_STATUS_HISTORY_CAP,
   stampStoryWrite,
+  withSprintRemoved,
 } from "@/lib/sprints/story-status";
 import { cleanCardFlowFields, stampBoardBlocks } from "@/lib/flow/block-stamps";
 import {
@@ -474,6 +476,10 @@ const SprintDaySchema = z.object({
 const SprintSeriesSchema = z.object({
   id: z.string(),
   days: z.array(SprintDaySchema).optional(),
+  earlierDays: z
+    .array(SprintDaySchema)
+    .optional()
+    .describe("Readings from before the first day (day -1 is the day before it)."),
   ratings: z.record(z.string(), z.number()).optional(),
   migratedFrom: z.array(z.string()).optional(),
   updatedAt: z.string().optional(),
@@ -1162,6 +1168,34 @@ defineCrudActions<Sprint>({
   upsert: (s) => ws().upsertSprint(s),
   remove: (id) => ws().removeSprint(id),
   generateId: () => `sprint_${nanoid(8)}`,
+  updateNote: "Moving startDate keeps the daily log's readings on their own dates.",
+  // As the store's upsertSprint does in the tab.
+  beforeWrite: async (next, current, { userId }) => {
+    if (!userId || !current) return;
+    const kind = "workspace:sprintSeries";
+    const series = await serverGetEntity<SprintSeries>(userId, kind, next.id);
+    const moved = series && withStartMoved(series, current, next);
+    if (moved && moved !== series) await serverUpsertEntity(userId, kind, moved);
+  },
+  // What removeSprint does in the tab, on the user's rows (canvas links are
+  // cleared in the tab only, as for every delete).
+  cascade: {
+    describe:
+      "Its unfinished stories go back to the backlog (done ones stay done) and its daily log goes with it.",
+    server: async (userId, id) => {
+      const stories = await serverListEntities<Story>(userId, "workspace:story");
+      const at = new Date().toISOString();
+      await serverBulkUpsertEntities(
+        userId,
+        "workspace:story",
+        stories.filter((s) => s.sprintId === id).map((s) => withSprintRemoved(s, at))
+      );
+      if (await serverGetEntity<SprintSeries>(userId, "workspace:sprintSeries", id)) {
+        await serverDeleteEntity(userId, "workspace:sprintSeries", id);
+      }
+      await serverDeleteEntity(userId, "workspace:sprint", id);
+    },
+  },
 });
 
 // A sprint's daily log and ratings. No `generateId`: the id must be the
@@ -1333,6 +1367,22 @@ defineCrudActions<TeamMember>({
   upsert: (m) => ws().upsertTeamMember(m),
   remove: (id) => ws().removeTeamMember(id),
   generateId: () => `member_${nanoid(8)}`,
+  // What removeTeamMember does in the tab, on the user's rows (canvas cards
+  // are cleared in the tab only, as for every delete).
+  cascade: {
+    describe: "Stories, OKRs and impediments whose owner is this id are left without one.",
+    server: async (userId, id) => {
+      for (const kind of ["workspace:story", "workspace:okr", "workspace:impediment"]) {
+        const owned = await serverListEntities<Story | Okr | Impediment>(userId, kind);
+        await serverBulkUpsertEntities(
+          userId,
+          kind,
+          owned.filter((x) => x.owner === id).map((x) => ({ ...x, owner: undefined }))
+        );
+      }
+      await serverDeleteEntity(userId, "workspace:teamMember", id);
+    },
+  },
 });
 
 /* ────────────────────────────────────────────────────────────────────
@@ -1627,6 +1677,16 @@ defineCrudActions<AgentWorkflow>({
   upsert: (x) => ws().upsertAgentWorkflow(x),
   remove: (id) => ws().removeAgentWorkflow(id),
   generateId: () => `agentWorkflow_${nanoid(8)}`,
+  cascade: {
+    describe: "Its nodes go with it.",
+    server: async (userId, id) => {
+      const nodes = await serverListEntities<AgentNode>(userId, "workspace:agentNode");
+      for (const n of nodes) {
+        if (n.workflowId === id) await serverDeleteEntity(userId, "workspace:agentNode", n.id);
+      }
+      await serverDeleteEntity(userId, "workspace:agentWorkflow", id);
+    },
+  },
 });
 
 defineCrudActions<AgentNode>({
@@ -1637,6 +1697,20 @@ defineCrudActions<AgentNode>({
   upsert: (x) => ws().upsertAgentNode(x),
   remove: (id) => ws().removeAgentNode(id),
   generateId: () => `agentNode_${nanoid(8)}`,
+  cascade: {
+    describe: "Links to it from other nodes (next) go too.",
+    server: async (userId, id) => {
+      const nodes = await serverListEntities<AgentNode>(userId, "workspace:agentNode");
+      await serverBulkUpsertEntities(
+        userId,
+        "workspace:agentNode",
+        nodes
+          .filter((n) => n.id !== id && n.next?.includes(id))
+          .map((n) => ({ ...n, next: n.next?.filter((x) => x !== id) }))
+      );
+      await serverDeleteEntity(userId, "workspace:agentNode", id);
+    },
+  },
 });
 
 defineCrudActions<HitlReview>({

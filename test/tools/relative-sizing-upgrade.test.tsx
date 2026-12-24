@@ -71,6 +71,7 @@ import { queuedStoryIds } from "@/lib/estimation/queue-for-poker";
 import { bucketsFor, newBoard } from "@/lib/relative-sizing/model";
 import {
   RELATIVE_SIZING_INITIAL,
+  SIZING_LIMITS,
   type RelativeSizingState,
   type SizingBoard,
 } from "@/lib/relative-sizing/state";
@@ -182,6 +183,32 @@ describe("an empty page", () => {
     expect(state().boards).toEqual([]);
     act(() => lastUndo().revert());
     expect(state().boards).toHaveLength(1);
+  });
+
+  it("brings back only the example on Undo: a board started since stays, and stays open", async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Load an example" }));
+    const example = theBoard().id;
+    fireEvent.click(screen.getByRole("button", { name: /Clear example/ }));
+    const cleared = lastUndo();
+    act(() =>
+      useRelativeSizing.setState({ boards: [board({ id: "mine" })], activeBoardId: "mine" })
+    );
+    act(() => cleared.revert());
+    expect(state().boards.map((b) => b.id)).toEqual([example, "mine"]);
+    expect(state().activeBoardId).toBe("mine");
+    expect(state().rounds).toHaveLength(1);
+  });
+
+  it("never pushes one of your boards out to bring the example back", async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Load an example" }));
+    fireEvent.click(screen.getByRole("button", { name: /Clear example/ }));
+    const cleared = lastUndo();
+    const mine = Array.from({ length: SIZING_LIMITS.boards }, (_, i) => board({ id: `mine${i}` }));
+    act(() => useRelativeSizing.setState({ boards: mine, activeBoardId: "mine0" }));
+    act(() => cleared.revert());
+    expect(state().boards.map((b) => b.id)).toEqual(mine.map((b) => b.id));
   });
 
   it("starts a board from the backlog's unsized stories", async () => {
@@ -486,6 +513,38 @@ describe("a round counted by hand", () => {
     });
     act(() => lastUndo().revert());
     expect(item("c1").bucketId).toBeNull();
+    expect(state().rounds).toHaveLength(0);
+  });
+
+  it("Undo takes back only what the round placed, not the cards moved after it", async () => {
+    seedBoard();
+    renderPage();
+    await screen.findByRole("heading", { name: "Checkout" });
+    const count = (title: string, label: string, n: string) =>
+      fireEvent.change(
+        within(screen.getByRole("group", { name: new RegExp(title) })).getByRole("spinbutton", {
+          name: label,
+        }),
+        { target: { value: n } }
+      );
+    count("Story a", "8", "5");
+    count("Story b", "5", "5");
+    fireEvent.click(screen.getByRole("button", { name: "Show totals" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Save round" }));
+    const saved = lastUndo();
+    expect(item("c1").bucketId).toBe("b5");
+    // While the toast is up: a card the round placed, and one it never asked about.
+    moveTo("Story b", "13");
+    moveTo("Typed one", "3");
+    const [movedB, movedTyped] = [item("c2").bucketId, item("c3").bucketId];
+    act(() => saved.revert());
+    expect(item("c1")).toMatchObject({ bucketId: null, moves: 0 });
+    expect(item("c1").room).toBeUndefined();
+    expect(item("c2")).toMatchObject({ bucketId: movedB, moves: 1 });
+    expect(item("c2").room).toBeUndefined();
+    expect(item("c3").bucketId).toBe(movedTyped);
+    expect(movedB).not.toBeNull();
+    expect(movedTyped).not.toBeNull();
     expect(state().rounds).toHaveLength(0);
   });
 });

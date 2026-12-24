@@ -74,6 +74,7 @@ import {
   improvementsFor,
   isClosed,
   leftoverGroups,
+  leftoverTitle,
   notRefinedText,
   planFill,
   planLine,
@@ -523,7 +524,9 @@ export function PlanningBoard({
     refocus.current = { fallbackId: sprintHeadingId };
     undoable({
       label: `Carried ${storiesCount(before.length)} over to ${sprint.name}`,
-      description: `${pointsCount(group.points)} left over from ${group.sprint.name}`,
+      description: group.sprint
+        ? `${pointsCount(group.points)} left over from ${group.sprint.name}`
+        : `${pointsCount(group.points)} that were in no sprint`,
       apply: () => {
         for (const s of before) moveIn(s);
       },
@@ -531,7 +534,7 @@ export function PlanningBoard({
     });
     log(SPRINT_PLANNING_ACTIONS.STORIES_CARRIED_OVER, {
       sprintId: sprint.id,
-      fromSprintId: group.sprint.id,
+      fromSprintId: group.sprint?.id,
       count: before.length,
     });
   };
@@ -540,7 +543,7 @@ export function PlanningBoard({
     const before = group.stories.map(fresh);
     refocus.current = { fallbackId: backlogHeadingId };
     undoable({
-      label: `Moved ${storiesCount(before.length)} from ${group.sprint.name} back to the backlog`,
+      label: `Moved ${storiesCount(before.length)}${group.sprint ? ` from ${group.sprint.name}` : ""} back to the backlog`,
       description: `${pointsCount(group.points)}, ready to plan again`,
       apply: () => {
         for (const s of before) placeStory(writer, s.id, undefined, "backlog");
@@ -548,7 +551,7 @@ export function PlanningBoard({
       revert: () => restoreStories(writer, before),
     });
     log(SPRINT_PLANNING_ACTIONS.STORIES_RETURNED, {
-      fromSprintId: group.sprint.id,
+      fromSprintId: group.sprint?.id,
       count: before.length,
     });
   };
@@ -1088,7 +1091,7 @@ export function PlanningBoard({
 
           {leftovers.map((group) => (
             <LeftoverSection
-              key={group.sprint.id}
+              key={group.sprint?.id ?? "none"}
               group={group}
               canCarry={!closed}
               planning={sprint}
@@ -1096,11 +1099,11 @@ export function PlanningBoard({
               onSendBack={() => sendGroupBack(group)}
             >
               <StoryList
-                label={`Left over from ${group.sprint.name}`}
-                listKey={`leftover-${group.sprint.id}`}
+                label={leftoverTitle(group)}
+                listKey={`leftover-${group.sprint?.id ?? "none"}`}
                 stories={group.stories}
                 checked={false}
-                onToggle={tickIn(`leftover-${group.sprint.id}`)}
+                onToggle={tickIn(`leftover-${group.sprint?.id ?? "none"}`)}
                 onPoints={setPoints}
                 onRename={rename}
                 onDetails={saveDetails}
@@ -1231,7 +1234,7 @@ export function PlanningBoard({
   );
 }
 
-/** One closed sprint's unfinished stories, with the two ways to settle them. */
+/** One closed sprint's unfinished stories (or those in no sprint), with the two ways to settle them. */
 function LeftoverSection({
   group,
   planning,
@@ -1250,19 +1253,21 @@ function LeftoverSection({
 }) {
   return (
     <section
-      aria-label={`Left over from ${group.sprint.name}`}
+      aria-label={leftoverTitle(group)}
       className="rounded-lg border border-warning/40 bg-warning/5 p-3"
     >
       <h3 className="flex items-center gap-1.5 text-sm font-semibold text-text">
         <History className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
-        Left over from {group.sprint.name}
+        {leftoverTitle(group)}
         <span className="font-normal text-sub">
           · {storiesCount(group.stories.length)}, {pointsCount(group.points)}
         </span>
       </h3>
       <p className="mt-1 text-xs text-sub">
-        Not done when {group.sprint.name} closed, so they are in neither {planning.name} nor the
-        backlog until you move them.
+        {group.sprint
+          ? `Not done when ${group.sprint.name} closed, so they are`
+          : "Planned or started, but their sprint was removed or they never had one, so they are"}{" "}
+        in neither {planning.name} nor the backlog until you move them.
       </p>
       <div className="mt-2 flex flex-wrap gap-2">
         {canCarry && (

@@ -114,10 +114,26 @@ export function isClosed(sprint: Pick<Sprint, "status">): boolean {
 }
 
 export interface LeftoverGroup {
-  sprint: Sprint;
-  /** The closed sprint's stories that aren't done, in stored order. */
+  /** The closed sprint they are from. None: they are in no sprint at all (`strayStories`). */
+  sprint?: Sprint;
+  /** The stories that aren't done, in stored order. */
   stories: Story[];
   points: number;
+}
+
+/**
+ * Unfinished stories that no sprint and no backlog list shows: planned or
+ * started but in no sprint, or in a sprint that is no longer stored.
+ * Removing a sprint used to leave its stories like this (and an agent's
+ * delete kept the dead sprint's id on them), so people still have some.
+ * Shown to be settled here, never rewritten on their own: a story an agent
+ * tracks without sprints looks the same, and the backlog clears its start.
+ */
+export function strayStories(sprints: readonly Sprint[], stories: readonly Story[]): Story[] {
+  const known = new Set(sprints.map((s) => s.id));
+  return stories.filter(
+    (s) => s.status !== "done" && (s.sprintId ? !known.has(s.sprintId) : s.status !== "backlog")
+  );
 }
 
 /**
@@ -125,17 +141,26 @@ export interface LeftoverGroup {
  * stories pointing at it, so they showed in neither the sprint being
  * planned nor the backlog; here each closed sprint with open stories gets
  * a group, newest first, until they are carried over or sent back. The
- * sprint being planned is never its own leftover.
+ * sprint being planned is never its own leftover. Stories in no sprint at
+ * all come last, in a group of their own.
  */
 export function leftoverGroups(
   sprints: readonly Sprint[],
   stories: readonly Story[],
   planningId?: string
 ): LeftoverGroup[] {
-  return sprintsNewestFirst(sprints)
-    .filter((s) => isClosed(s) && s.id !== planningId)
-    .map((sprint) => ({ sprint, ...carryOver(sprint, stories) }))
-    .filter((g) => g.stories.length > 0);
+  const strays = strayStories(sprints, stories);
+  return [
+    ...sprintsNewestFirst(sprints)
+      .filter((s) => isClosed(s) && s.id !== planningId)
+      .map((sprint) => ({ sprint, ...carryOver(sprint, stories) })),
+    { stories: strays, points: totalStoryPoints(strays) },
+  ].filter((g) => g.stories.length > 0);
+}
+
+/** The group's heading: "Left over from Sprint 4", or "In no sprint". */
+export function leftoverTitle(group: Pick<LeftoverGroup, "sprint">): string {
+  return group.sprint ? `Left over from ${group.sprint.name}` : "In no sprint";
 }
 
 /** "Carry over 2 stories (8 points)" */

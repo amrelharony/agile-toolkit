@@ -1,13 +1,15 @@
 /**
  * Removing a sprint from a sprint tool, then Undo, puts back everything the
  * removal took: the sprint, its series, and the story and canvas links that
- * `removeSprint` cleared. The story writers return the story as the store
- * saved it, after its own stamps and cleaning.
+ * `removeSprint` cleared. Its unfinished stories go back to the backlog in
+ * the meantime. The story writers return the story as the store saved it,
+ * after its own stamps and cleaning.
  */
 
 import { beforeEach, describe, expect, it } from "vitest";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import type { Sprint } from "@/lib/stores/workspace-types";
+import type { Sprint, Story } from "@/lib/stores/workspace-types";
+import { backlogStories } from "@/app/(tools)/sprint-planning/view";
 import {
   removeSprintWithSeries,
   setStoryBlocked,
@@ -65,6 +67,89 @@ describe("removeSprintWithSeries", () => {
     expect(state.whiteboardObjects?.[0].sourceRef).toEqual({
       tool: "sprint",
       entityId: "sprint_1",
+    });
+  });
+
+  describe("with work under way", () => {
+    const FLOW: Story[] = [
+      { id: "todo", title: "To do", status: "todo", sprintId: "sprint_1", points: 5 },
+      {
+        id: "wip",
+        title: "In progress",
+        status: "in_progress",
+        sprintId: "sprint_1",
+        points: 3,
+        startedAt: "2026-10-06T09:00:00.000Z",
+        createdAt: "2026-10-01T09:00:00.000Z",
+        statusHistory: [{ status: "in_progress", from: "todo", at: "2026-10-06T09:00:00.000Z" }],
+        sprintHistory: [{ sprintId: "sprint_1", at: "2026-10-05T09:00:00.000Z", points: 3 }],
+      },
+      {
+        id: "review",
+        title: "Review",
+        status: "review",
+        sprintId: "sprint_1",
+        startedAt: "2026-10-07T09:00:00.000Z",
+      },
+      {
+        id: "done",
+        title: "Done",
+        status: "done",
+        sprintId: "sprint_1",
+        startedAt: "2026-10-06T09:00:00.000Z",
+        doneAt: "2026-10-08T09:00:00.000Z",
+      },
+      { id: "waiting", title: "Never planned", status: "backlog" },
+    ];
+    const stories = () => useWorkspaceStore.getState().stories;
+    const byId = (id: string) => stories().find((s) => s.id === id);
+    beforeEach(() => useWorkspaceStore.setState({ stories: FLOW.map((s) => ({ ...s })) }));
+
+    it("sends the unfinished stories back to the backlog, where they can be planned again", () => {
+      removeSprintWithSeries("sprint_1");
+      expect(stories().map((s) => [s.id, s.status, s.sprintId])).toEqual([
+        ["todo", "backlog", undefined],
+        ["wip", "backlog", undefined],
+        ["review", "backlog", undefined],
+        ["done", "done", undefined],
+        ["waiting", "backlog", undefined],
+      ]);
+      expect(backlogStories(stories()).map((s) => s.id)).toEqual([
+        "todo",
+        "wip",
+        "review",
+        "waiting",
+      ]);
+      expect(byId("wip")?.statusHistory?.at(-1)).toMatchObject({
+        from: "in_progress",
+        status: "backlog",
+      });
+      expect(byId("done")?.doneAt).toBe("2026-10-08T09:00:00.000Z");
+    });
+
+    it("Undo puts every story back as it was, start times and history included", () => {
+      const undo = removeSprintWithSeries("sprint_1")!;
+      undo();
+      // The store stamps a creation time on a row saved without one.
+      expect(stories()).toEqual(FLOW.map((s) => ({ createdAt: byId(s.id)?.createdAt, ...s })));
+    });
+
+    it("Undo keeps an edit made since, and leaves a story planned again where it is", () => {
+      const undo = removeSprintWithSeries("sprint_1")!;
+      const ws = useWorkspaceStore.getState();
+      ws.upsertStory({ ...byId("wip")!, title: "Renamed since" });
+      setStorySprint("todo", "sprint_9");
+      setStoryStatus("review", "todo");
+      undo();
+      expect(byId("wip")).toMatchObject({
+        title: "Renamed since",
+        status: "in_progress",
+        sprintId: "sprint_1",
+        startedAt: "2026-10-06T09:00:00.000Z",
+      });
+      expect(byId("todo")?.sprintId).toBe("sprint_9");
+      expect(byId("review")).toMatchObject({ status: "todo" });
+      expect(byId("review")?.sprintId).toBeUndefined();
     });
   });
 

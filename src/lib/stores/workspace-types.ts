@@ -65,6 +65,13 @@ export interface SprintDay {
 export interface SprintSeries {
   id: string;
   days?: SprintDay[];
+  /**
+   * Readings from dates before the sprint's first day, numbered back from it
+   * (-1 is the day before): what a first day moved later leaves outside the
+   * sprint. Kept so that moving it back brings them back; no chart shows
+   * them, but the last scope among them is what the sprint starts with.
+   */
+  earlierDays?: SprintDay[];
   /** Sprint Comparison scores (1-10), keyed by dimension label. */
   ratings?: Record<string, number>;
   /** The old per-tool storage keys this row was built from (migration audit). */

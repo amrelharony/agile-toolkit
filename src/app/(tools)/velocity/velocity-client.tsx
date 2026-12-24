@@ -36,6 +36,7 @@ import { DEFAULT_VELOCITY_WINDOW, fitLine } from "@/lib/sprints/metrics";
 import { fmt, points } from "@/lib/sprints/hub-view";
 import { useSprintMigrationStatus } from "@/lib/sprints/migration-status";
 import { seriesFor } from "@/lib/sprints/series";
+import { carryOver } from "@/lib/sprints/progress";
 import { removeSprintWithSeries, updateSprint } from "@/lib/sprints/store";
 import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
@@ -147,15 +148,22 @@ export function VelocityClient() {
     const label = name
       ? `Removed “${name}” from every sprint tool`
       : "Removed a sprint from every sprint tool";
+    // Said here, so nobody looks for the sprint's open work in vain.
+    const open = carryOver(sprint, useWorkspaceStore.getState().stories).stories.length;
+    const description =
+      open > 0
+        ? `${open} unfinished ${open === 1 ? "story" : "stories"} went back to the backlog.`
+        : undefined;
     undoable({
       label,
+      description,
       apply: () => {
         restore = removeSprintWithSeries(sprint.id);
         log(VELOCITY_ACTIONS.SPRINT_REMOVED, { sprintId: sprint.id, name: sprint.name });
       },
       revert: () => restore?.(),
     });
-    announce(label);
+    announce(description ? `${label}. ${description}` : label);
   };
 
   const closing = closingId ? ownSprints.find((s) => s.id === closingId) : undefined;

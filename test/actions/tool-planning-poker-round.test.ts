@@ -164,3 +164,39 @@ describe("tool.planning_poker round — guards", () => {
     expect((await call<{ active: boolean }>("get_round", {})).active).toBe(false);
   });
 });
+
+describe("tool.planning_poker round — nobody played a size", () => {
+  const play = async (cards: string[]) => {
+    await call("start_round", { storyTitle: "Search" });
+    for (const [i, card] of Array.from(cards.entries()))
+      await call("cast_vote", { participant: `P${i}`, card });
+    return call<{ consensus: { suggestion: string | null } }>("reveal", {});
+  };
+  const logged = () =>
+    useWorkspaceStore
+      .getState()
+      .pokerEstimationLogs.flatMap((l) => l.estimates.map((e) => e.finalEstimate));
+
+  it.each([[["?", "?"]], [["☕"]], [["∞", "?"]]])(
+    "refuses to save %j as the estimate and keeps the round open",
+    async (cards) => {
+      const revealed = await play(cards);
+      // An agent reads the suggestion as the card to accept.
+      expect(revealed.consensus.suggestion).toBeNull();
+      expect(await call("commit_round", {})).toEqual({
+        committed: false,
+        reason: "no_consensus_pass_finalEstimate",
+      });
+      expect(logged()).toEqual([]);
+      expect(await call("get_round", {})).toMatchObject({ active: true, revealed: true });
+      // The team talked it through, or wants the "?" kept: said out loud, it saves.
+      expect(await call("commit_round", { finalEstimate: "?" })).toMatchObject({ committed: true });
+      expect(logged()).toEqual(["?"]);
+    }
+  );
+
+  it("still commits the one size played beside a “?”", async () => {
+    await play(["?", "5"]);
+    expect(await call("commit_round", {})).toMatchObject({ committed: true, finalEstimate: "5" });
+  });
+});

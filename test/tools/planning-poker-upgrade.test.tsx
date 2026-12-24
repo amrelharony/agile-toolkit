@@ -208,6 +208,23 @@ describe("consensus, counted in cards on the deck", () => {
     });
   });
 
+  it("shows the median of decimal cards as people write it", () => {
+    // The line under "Median", which read 0.15000000000000002.
+    const median = (scale: string[], ...votes: string[]) => {
+      const page = render(
+        <Harness initial={makeSession({ scale, revealed: true, participants: seats(...votes) })} />
+      );
+      const text = screen.getByText("Median").nextElementSibling?.textContent;
+      page.unmount();
+      return text;
+    };
+    expect(median(["0.1", "0.2", "0.5", "1"], "0.1", "0.2")).toBe("0.15");
+    expect(median(["0.7", "1.4", "2.1"], "0.7", "1.4")).toBe("1.05");
+    // A card itself is never rounded, and whole and half medians read as before.
+    expect(median(["0.125", "1"], "0.125")).toBe("0.125");
+    expect(median(FIB, "5", "8")).toBe("6.5");
+  });
+
   it("gives T-shirt decks a verdict too", () => {
     expect(consensusOf(["M", "M"], TSHIRT).level).toBe("agree");
     expect(consensusOf(["S", "M", "M"], TSHIRT)).toMatchObject({ level: "close", suggested: "M" });
