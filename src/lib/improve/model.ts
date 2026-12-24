@@ -23,6 +23,7 @@ import {
   TOOL_LIST_MAX,
   TOOL_TEXT_MAX,
   type HandoffLink,
+  type Impediment,
   type Improvement,
   type ImprovementCondition,
   type ImprovementMethod,
@@ -32,6 +33,7 @@ import {
   type ImprovementStatus,
   type ImprovementStep,
   type ImprovementStepStatus,
+  type KanbanBoard,
   type KataObstacleStatus,
   type RetroBoard,
   type RootCauseAnalysis,
@@ -831,6 +833,14 @@ export function composeCondition(c: ImprovementCondition, dateWord: "by" | "on" 
 
 /* ── When a step is done ────────────────────────────────────────────── */
 
+/** Where a sent step can be done: the workspace's own rows. */
+export interface StepDoneSources {
+  boards: readonly RetroBoard[] | undefined;
+  stories: readonly Story[] | undefined;
+  impediments?: readonly Impediment[];
+  kanbanBoards?: readonly KanbanBoard[];
+}
+
 /** Whether a step is done, and the day it was (when known). */
 export type StepDone = (step: ImprovementStep) => { done: boolean; day?: string };
 
@@ -838,26 +848,34 @@ export type StepDone = (step: ImprovementStep) => { done: boolean; day?: string 
  * When a step is done, read from the workspace: its own status says done
  * (the day: its doneAt); or the action it was sent to Retro Actions as is
  * done, or a copy of it carried onto a later retro (each read with
- * isActionDone, so an action whose own hand-off target finished counts too;
- * the day: that card's doneAt); or the backlog story it was sent as is done
- * (the day: the story's doneAt). A story that was deleted is never done, nor
- * a card with no copy left, so the step reads as open again. Days are the
- * person's local days.
+ * isActionDone, so an action whose own hand-off target finished, an
+ * impediment and a Kanban card included, counts too, as in Retro Actions;
+ * the day: that card's doneAt, else the day the target finished); or the
+ * backlog story it was sent as is done (the day: the story's doneAt). A
+ * story that was deleted is never done, nor a card with no copy left, so
+ * the step reads as open again. Days are the person's local days.
  */
-export function stepDoneIn(data: {
-  boards: readonly RetroBoard[] | undefined;
-  stories: readonly Story[] | undefined;
-}): StepDone {
+export function stepDoneIn(data: StepDoneSources): StepDone {
   const boards: readonly RetroBoard[] = Array.isArray(data.boards) ? data.boards : [];
   const stories = Array.isArray(data.stories) ? data.stories : [];
-  const targetDone = targetDoneIn({ stories });
+  const impediments = Array.isArray(data.impediments) ? data.impediments : [];
+  const kanbanBoards = Array.isArray(data.kanbanBoards) ? data.kanbanBoards : [];
+  const targetDone = targetDoneIn({ stories, impediments, kanbanBoards });
+  /** When what an action was sent on to was finished. */
+  const doneAt = (link: HandoffLink | undefined): string | undefined => {
+    const id = link?.targetId;
+    if (link?.route === "impediment") return impediments.find((i) => i.id === id)?.resolvedAt;
+    if (link?.route === "backlog-story") return stories.find((s) => s.id === id)?.doneAt;
+    return kanbanBoards.flatMap((b) => b.cards).find((c) => c.id === id)?.completedAt;
+  };
   const day = (at: string | undefined) => localDay(at) ?? undefined;
   return (step) => {
     if (step.status === "done") return compact({ done: true, day: day(step.doneAt) });
     for (const link of step.sentTo ?? []) {
       if (link.route === "retro-action") {
         const done = carriedLine(boards, link.targetId).find((c) => isActionDone(c, targetDone));
-        if (done) return compact({ done: true, day: day(done.doneAt) });
+        const there = done?.sentTo?.find(targetDone);
+        if (done) return compact({ done: true, day: day(done.doneAt ?? doneAt(there)) });
       } else if (link.route === "backlog-story") {
         const story = stories.find((s) => s.id === link.targetId && s.status === "done");
         if (story) return compact({ done: true, day: day(story.doneAt) });
@@ -1072,10 +1090,8 @@ export function improveVerdict(items: readonly Improvement[], ctx: VerdictContex
 /* ── Next steps ─────────────────────────────────────────────────────── */
 
 /** What the rule reads from the workspace. */
-export interface ImproveStepsInput {
+export interface ImproveStepsInput extends StepDoneSources {
   items: readonly Improvement[] | undefined;
-  boards: readonly RetroBoard[] | undefined;
-  stories: readonly Story[];
 }
 
 const clip = (s: string, max = 48) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
@@ -1092,7 +1108,7 @@ export function improveSteps(s: ImproveStepsInput, today: string): NextStep[] {
   const items = newestFirst(readImprovements(s.items)).filter(
     (i) => !isExampleId(i.id) && isActive(i)
   );
-  const done = stepDoneIn({ boards: s.boards, stories: s.stories });
+  const done = stepDoneIn(s);
   const steps: NextStep[] = [];
   const kata = items.filter((i) => i.method === "kata");
 

@@ -339,5 +339,31 @@ describe("tool.maturity — the server handlers", () => {
     expect(sent.sent).toBe(true);
     const stored = rows.get(`workspace:retroBoard/${board.id}`) as RetroBoard;
     expect(stored.cards.map((c) => c.sourceRef?.id)).toEqual(["agile-culture:3"]);
+
+    // Sent on from Retro Actions and resolved there: done, over MCP and in the tab.
+    const impediment = { id: "i1", title: "No time", resolvedAt: "2026-11-10T09:00:00.000Z" };
+    const sentTo = [{ route: "impediment" as const, targetId: "i1", at: "" }];
+    const sentOn = { ...stored, cards: stored.cards.map((c) => ({ ...c, sentTo })) };
+    const done = async (path: "handler" | "mcpHandler") =>
+      (
+        await run<{ roadmap: { key: string; retroCards: { done: boolean }[] }[] }>(
+          "list_state",
+          {},
+          path
+        )
+      ).roadmap
+        .find((s) => s.key === "agile-culture:3")
+        ?.retroCards.map((c) => c.done);
+    rows.set(`workspace:retroBoard/${board.id}`, sentOn);
+    expect(await done("mcpHandler")).toEqual([false]);
+    rows.set("workspace:impediment/i1", impediment);
+    expect(await done("mcpHandler")).toEqual([true]);
+    useWorkspaceStore.setState({
+      maturityAssessments: [rows.get(`${MATURITY_KIND}/${MATURITY_ID}`) as MaturityAssessment],
+      retroBoards: [sentOn],
+      impediments: [impediment] as never,
+    });
+    expect(await done("handler")).toEqual([true]);
+    useWorkspaceStore.setState({ impediments: [] });
   });
 });

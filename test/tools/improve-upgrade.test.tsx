@@ -699,6 +699,37 @@ describe("an A3", () => {
     ).toBeInTheDocument();
   });
 
+  it("reads a countermeasure done once the impediment its action went on to is resolved", () => {
+    useWorkspaceStore.setState({
+      improvements: [
+        a3({
+          steps: [
+            step("s1", {
+              text: "Automate checks",
+              sentTo: [{ route: "retro-action", targetId: "card_1", at: T0 }],
+            }),
+          ],
+        }),
+      ],
+      retroBoards: [
+        {
+          id: RETRO_BOARD_ID,
+          cards: [
+            {
+              id: "card_1",
+              isActionItem: true,
+              sentTo: [{ route: "impediment", targetId: "imp_1", at: T0 }],
+            },
+          ],
+        },
+      ] as unknown as RetroBoard[],
+      impediments: [{ id: "imp_1", title: "No runner", resolvedAt: T0 }] as never,
+    });
+    renderPage();
+    expect(screen.getByText("Done in Retro Actions")).toBeInTheDocument();
+    useWorkspaceStore.setState({ impediments: [] });
+  });
+
   it("links an analysis, uses its root cause with Undo, and offers Unlink once it is deleted", () => {
     useWorkspaceStore.setState({
       improvements: [a3()],

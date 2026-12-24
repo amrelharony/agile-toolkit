@@ -24,6 +24,8 @@ const h = vi.hoisted(() => ({
     ],
   },
   dispatch: vi.fn(),
+  /** What the page's AI prompts say, by prompt id. */
+  prompts: new Map<string, string>(),
 }));
 
 vi.mock("@/lib/history/use-history-logger", () => ({
@@ -32,7 +34,12 @@ vi.mock("@/lib/history/use-history-logger", () => ({
 vi.mock("@/components/layout/tool-page-wrapper", () => ({
   ToolPageWrapper: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
-vi.mock("@/components/shared/ai-prompt-generator", () => ({ AiPromptGenerator: () => null }));
+vi.mock("@/components/shared/ai-prompt-generator", () => ({
+  AiPromptGenerator: ({ config }: { config: { prompts: { id: string; prompt: string }[] } }) => {
+    for (const p of config.prompts) h.prompts.set(p.id, p.prompt);
+    return null;
+  },
+}));
 vi.mock("@/components/shared/export-button", () => ({ ExportButton: () => null }));
 vi.mock("@/components/collab/session-share-button", () => ({ SessionShareButton: () => null }));
 vi.mock("@/lib/sonification/emit", () => ({ emit: () => undefined }));
@@ -112,6 +119,14 @@ describe("the beacon's under-recognized teammates", () => {
     expect(list).toHaveTextContent("Nadia FouadClosed 3 impediments, no kudos");
     expect(list).not.toHaveTextContent(NADIA);
     expect(list).not.toHaveTextContent("left-the-squad");
+  });
+
+  it("are named in the AI prompt too, not by their profile ids", async () => {
+    await openBeacon();
+    const prompt = h.prompts.get("kudos-under-recognised");
+    expect(prompt).toContain("## Under-recognized teammates\n- Nadia Fouad\n");
+    expect(prompt).not.toContain(NADIA);
+    expect(prompt).not.toContain("left-the-squad");
   });
 
   it("are picked in the form by Send, which goes on to the message", async () => {

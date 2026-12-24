@@ -2395,12 +2395,19 @@ const RULES: Record<string, NextStepRule<object>> = {
 
   // Recurring themes (tools plan, phase 1) load with the rule.
   "retro-actions": lazyRule(() => import("@/lib/retro/recurring-themes"), {
-    select: (ws) => ({ boards: ws.retroBoards }),
-    steps: ({ boards }, { recurringThemes }) => {
+    select: (ws) => ({
+      boards: ws.retroBoards,
+      impediments: ws.impediments,
+      kanbanBoards: ws.kanbanBoards,
+      stories: ws.stories,
+    }),
+    steps: ({ boards, ...targets }, { recurringThemes }) => {
       const steps: NextStep[] = [];
       const all = boards ?? [];
-      const overdue = collectRetroActions(all, { today: todayIso() }).filter(
-        (a) => !a.done && a.overdue
+      // Finished where it was sent on to is done, as the page counts it.
+      const targetDone = targetDoneIn(targets);
+      const overdue = collectRetroActions(all, { today: todayIso(), targetDone }).filter(
+        (a) => a.overdue
       ).length;
       if (overdue > 0) {
         steps.push({
@@ -2410,7 +2417,7 @@ const RULES: Record<string, NextStepRule<object>> = {
           href: "/retro",
         });
       }
-      const recent = followThroughByRetro(all)
+      const recent = followThroughByRetro(all, { targetDone })
         .filter((f) => !isExampleId(f.boardId))
         .slice(-3);
       const agreed = recent.reduce((sum, f) => sum + f.agreed, 0);
@@ -2506,14 +2513,22 @@ const RULES: Record<string, NextStepRule<object>> = {
 
   // Points on to Retro Actions. Nothing in this file ever points at a VIP tool.
   "squad-session": rule({
-    select: (ws) => ({ boards: ws.retroBoards }),
-    steps: ({ boards }) => {
-      // An archived board keeps its cards' ids, so each card counts once.
+    select: (ws) => ({
+      boards: ws.retroBoards,
+      impediments: ws.impediments,
+      kanbanBoards: ws.kanbanBoards,
+      stories: ws.stories,
+    }),
+    steps: ({ boards, ...targets }) => {
+      // As Retro Actions counts them: one carried onto a later retro counts
+      // once, by its copy, and one finished where it was sent on to is done.
       const open = new Set(
-        (boards ?? [])
-          .flatMap((b) => b.cards)
-          .filter((c) => c.isActionItem && !c.done && c.sourceRef?.tool === "squad-session")
-          .map((c) => c.id)
+        collectRetroActions(boards ?? [], {
+          today: todayIso(),
+          targetDone: targetDoneIn(targets),
+        })
+          .filter((a) => !a.done && a.sourceRef?.tool === "squad-session")
+          .map((a) => a.id)
       );
       if (open.size === 0) return [];
       return [
@@ -3789,8 +3804,14 @@ const RULES: Record<string, NextStepRule<object>> = {
   }),
 
   maturity: rule({
-    select: (ws) => ({ docs: ws.maturityAssessments, boards: ws.retroBoards }),
-    steps: ({ docs, boards }) => {
+    select: (ws) => ({
+      docs: ws.maturityAssessments,
+      boards: ws.retroBoards,
+      impediments: ws.impediments,
+      kanbanBoards: ws.kanbanBoards,
+      stories: ws.stories,
+    }),
+    steps: ({ docs, boards, ...targets }) => {
       const stored = (docs ?? []).find((d) => d.id === MATURITY_ID);
       const doc = stored && { ...stored, history: real(stored.history) };
       const latest = latestAssessment(doc);
@@ -3798,7 +3819,9 @@ const RULES: Record<string, NextStepRule<object>> = {
       const steps: NextStep[] = [];
       const roadmap = roadmapFor(latest, targetOf(doc)).map((step) => ({
         step,
-        cards: roadmapCards(boards, step.key).filter((c) => !isExampleId(c.id)),
+        cards: roadmapCards(boards, step.key, targetDoneIn(targets)).filter(
+          (c) => !isExampleId(c.id)
+        ),
       }));
       const open = roadmap.filter((r) => r.cards.length > 0 && !r.cards.some((c) => c.done));
       if (open.length > 0) {
@@ -4651,7 +4674,13 @@ const RULES: Record<string, NextStepRule<object>> = {
     steps: (s, m) => m.flowInsightsSteps(s),
   }),
   improve: lazyRule(() => import("@/lib/improve/model"), {
-    select: (ws) => ({ items: ws.improvements, boards: ws.retroBoards, stories: ws.stories }),
+    select: (ws) => ({
+      items: ws.improvements,
+      boards: ws.retroBoards,
+      stories: ws.stories,
+      impediments: ws.impediments,
+      kanbanBoards: ws.kanbanBoards,
+    }),
     steps: (s, m) => m.improveSteps(s, todayIso()),
   }),
   kickoff: lazyRule(() => import("@/lib/kickoff/next-step"), {

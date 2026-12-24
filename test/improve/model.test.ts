@@ -15,6 +15,7 @@ import {
   TOOL_TEXT_MAX,
   type Improvement,
   type ImprovementStep,
+  type KanbanBoard,
   type RetroBoard,
   type RetroCard,
   type RootCauseAnalysis,
@@ -51,6 +52,7 @@ import {
   withoutStep,
   withStepAt,
   type A3GapId,
+  type StepDoneSources,
 } from "@/lib/improve/model";
 import { COACH_STEPS, coachStepsFor, withCoaching, withoutCoaching } from "@/lib/improve/coaching";
 import { IMPROVEMENT } from "../stores/phase43-fixtures";
@@ -443,7 +445,31 @@ describe("when a step is done", () => {
     const boards = [
       board("retro:current", [card({ id: "c1", sentTo: [sent("backlog-story", "st1")] })]),
     ];
-    expect(stepDoneIn({ boards, stories })(viaCard).done).toBe(true);
+    expect(stepDoneIn({ boards, stories })(viaCard)).toEqual({ done: true, day: "2026-11-17" });
+  });
+
+  it("is done, on that day, when its action was finished as an impediment or a Kanban card", () => {
+    const s = step({ id: "s1", sentTo: [sent("retro-action", "c1")] });
+    const via = (route: "impediment" | "kanban") => [
+      board("retro:current", [
+        card({ id: "c1", sentTo: [{ ...sent("retro-action", "t1"), route }] }),
+      ]),
+    ];
+    const at = "2026-11-18T12:00:00.000Z";
+    const impediment = { id: "t1", title: "No runner", severity: "high" as const, raisedAt: NOW };
+    const read = (sources: Partial<StepDoneSources>) =>
+      stepDoneIn({ boards: [], stories: [], ...sources })(s);
+    expect(read({ boards: via("impediment"), impediments: [impediment] })).toEqual({ done: false });
+    expect(
+      read({ boards: via("impediment"), impediments: [{ ...impediment, resolvedAt: at }] })
+    ).toEqual({ done: true, day: "2026-11-18" });
+    const flow = (column: string) =>
+      [{ id: "flow", cards: [{ id: "t1", column, completedAt: at }] }] as unknown as KanbanBoard[];
+    expect(read({ boards: via("kanban"), kanbanBoards: flow("review") })).toEqual({ done: false });
+    expect(read({ boards: via("kanban"), kanbanBoards: flow("done") })).toEqual({
+      done: true,
+      day: "2026-11-18",
+    });
   });
 });
 

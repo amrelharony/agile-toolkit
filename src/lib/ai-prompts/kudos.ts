@@ -4,7 +4,6 @@ import { buildWorkspaceContext } from "./cross-tool-context";
 import type { Workspace } from "../stores/workspace-types";
 import { selectActiveSprint } from "../stores/sprint-selectors";
 import { allDecisions } from "../decisions/model";
-import { getLastFairnessResult } from "../kudos/llm/fairness";
 import { krProgress, krProgressText, lastCheckIn, quarterPace } from "../okrs/progress";
 import { isoDayNumber } from "../sprints/calendar";
 import { localDay } from "../sprints/series";
@@ -66,8 +65,15 @@ function currentKeyResults(w: Workspace, today: string): string[] {
  * suggestions reference real events ("Thanks for closing impediment X")
  * rather than generic platitudes. Guest-mode (when no workspace is
  * available) gets only the generic templates.
+ *
+ * `underRecognized`: the names of the people the page's fairness check
+ * found. The check answers with squad profile ids, which say nothing to the
+ * AI or to the reader, so the page looks the names up.
  */
-export function generateKudosPrompts(workspace?: Workspace | null): PromptDefinition[] {
+export function generateKudosPrompts(
+  workspace?: Workspace | null,
+  underRecognized: readonly string[] = []
+): PromptDefinition[] {
   const context = workspace ? buildWorkspaceContext(workspace) : "";
   const today = todayLocalISO();
 
@@ -122,19 +128,11 @@ export function generateKudosPrompts(workspace?: Workspace | null): PromptDefini
       ]
     : [];
 
-  // Phase 3 — LLM intelligence templates. Both lean on data the fairness +
-  // history layers produce; they degrade gracefully when those layers are
-  // empty (no AI configured, no recent activity) by referring to the
-  // teammates / signals as placeholders.
-  const fairness = getLastFairnessResult();
-  const topUnderRecognised = fairness
-    ? fairness.underRecognised.slice(0, 3).map((u) => u.profileId)
-    : [];
-  const fairnessRefs =
-    topUnderRecognised.length > 0
-      ? `\n## Under-recognized teammates (top ${topUnderRecognised.length})\n` +
-        topUnderRecognised.map((id) => `- ${sanitizePromptCell(id, 64)}`).join("\n")
-      : "";
+  // Phase 3 — LLM intelligence templates. Both lean on data the fairness
+  // check and the workspace hold; with none (no AI configured, no recent
+  // activity) they ask for a placeholder.
+  const flagged = underRecognized.slice(0, 3).map((name) => sanitizePromptCell(name, 64));
+  const fairnessRefs = section("Under-recognized teammates", flagged);
 
   const winsRefs = workspace
     ? [
@@ -183,7 +181,7 @@ export function generateKudosPrompts(workspace?: Workspace | null): PromptDefini
           "Kudos",
           "Help the user write kudos for teammates flagged as under-recognized by the fairness analyzer."
         ) +
-        `${context}${fairnessRefs}\n\n## What I want\n\nWrite 3 short kudos messages (25-50 words each) aimed at the under-recognized profile ids above. Each should:\n  • Reference a specific recent contribution if context allows\n  • Sound warm and personal, not corporate\n  • Avoid generic praise ("great job") in favor of named impact\n\nIf no under-recognized teammates were flagged, write 3 generic but specific templates the user can adapt.\n\nReturn just the messages, separated by a blank line.`,
+        `${context}${fairnessRefs}\n\n## What I want\n\n${flagged.length > 0 ? "Write 3 short kudos messages (25-50 words each) for the under-recognized teammates above, each to one of them by name." : "Write 3 short kudos messages (25-50 words each) the user can adapt (nobody is flagged right now, so leave a [placeholder] for the name)."} Each should:\n  • Reference a specific recent contribution if context allows\n  • Sound warm and personal, not corporate\n  • Avoid generic praise ("great job") in favor of named impact\n\nReturn just the messages, separated by a blank line.`,
     },
     {
       id: "kudos-this-weeks-wins",

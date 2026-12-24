@@ -246,11 +246,6 @@ export function KudosClient() {
     ]
   );
 
-  const promptConfig = useMemo(
-    () => ({ toolName: "Kudos", prompts: generateKudosPrompts(workspace) }),
-    [workspace]
-  );
-
   // ── Phase 3: LLM intelligence wiring ─────────────────────────────────
   //
   // Owner-only. Guests never run any of this — they don't have the
@@ -394,6 +389,14 @@ export function KudosClient() {
     }
     return null;
   }, [fairness, recipients]);
+
+  // The prompts name the people the check found, as the beacon's list does.
+  const promptConfig = useMemo(() => {
+    const names = (fairness?.underRecognised ?? []).flatMap(
+      (u) => recipients.find((r) => r.profileId === u.profileId)?.displayName ?? []
+    );
+    return { toolName: "Kudos", prompts: generateKudosPrompts(workspace, names) };
+  }, [workspace, fairness, recipients]);
 
   // Map the fairness target to its score so we can stamp
   // `fairnessScoreAtSend` when the sender picks an under-recognized
