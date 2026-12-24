@@ -17,6 +17,7 @@
  */
 
 import type { BoardState, RetroCard } from "@/app/(tools)/retro/types";
+import { votesWithGroup } from "./cards";
 
 export const LEAN_COFFEE_FORMAT_ID = "lean-coffee";
 
@@ -58,13 +59,14 @@ export interface LeanTopic {
 /** Every topic on the board: top-level cards that aren't action items, with their groups. */
 export function leanTopics(cards: readonly RetroCard[]): LeanTopic[] {
   const out: LeanTopic[] = [];
+  const votesOf = votesWithGroup(cards);
   cards.forEach((c, index) => {
     if (c.groupedWith !== null || c.isActionItem || !c.text.trim()) return;
     const group = cards.filter((g) => g.groupedWith === c.id);
     out.push({
       id: c.id,
       text: c.text,
-      votes: Math.max(0, c.votes) + group.reduce((s, g) => s + Math.max(0, g.votes), 0),
+      votes: votesOf(c),
       columnKey: c.columnKey,
       groupIds: group.map((g) => g.id),
       index,

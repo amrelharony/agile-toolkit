@@ -12,6 +12,7 @@ import {
   themesFromAi,
   themesInput,
 } from "@/lib/retro/recurring-themes";
+import { customFormatFrom } from "@/lib/retro/custom-format";
 import { buildExample } from "@/app/(tools)/retro-actions/example";
 
 /**
@@ -85,15 +86,25 @@ describe("across the boards", () => {
     expect(archivedRetroCount(boards)).toBe(2);
   });
 
-  it("finds the example's two themes, and that flaky tests came back after done", () => {
-    const { boards } = buildExample(NOW);
-    const themes = recurringThemes(boards);
+  it("finds the example's two themes, and that both came back after done", () => {
+    const { boards, doneTargets, doneTargetOn } = buildExample(NOW);
+    const themes = recurringThemes(boards, {
+      targetDone: (l) => doneTargets.has(l.targetId),
+      targetDoneOn: (l) => doneTargetOn[l.targetId],
+    });
     expect(themes.map((t) => t.name).sort()).toEqual(["flaky", "staging"]);
     const flaky = themes.find((t) => t.name === "flaky")!;
     expect(flaky.boardIds).toHaveLength(3);
     expect(flaky.cameBack).toMatchObject({ actionText: "Pair on the flaky checkout UI tests" });
-    // Staging's action was closed by its impediment, with no done day: not "came back".
-    expect(themes.find((t) => t.name === "staging")!.cameBack).toBeNull();
+    // Staging's action was finished by its impediment nine days ago, and the
+    // retro six days later waited for staging again.
+    expect(themes.find((t) => t.name === "staging")!.cameBack).toMatchObject({
+      actionText: "Get the staging sandbox fixed",
+      doneAt: "2026-11-03",
+      boardId: boards[2].id,
+    });
+    // Not told where it was sent, the action reads as open: nothing to come back from.
+    expect(recurringThemes(boards).find((t) => t.name === "staging")!.cameBack).toBeNull();
   });
 
   it("says a theme came back only for a retro archived after the action was done", () => {
@@ -133,6 +144,164 @@ describe("across the boards", () => {
     expect(recurringThemes(again).find((t) => t.name === "staging")!.cameBack).toMatchObject({
       actionId: "a2",
       boardId: "retro:B",
+    });
+  });
+
+  describe("whether it came back", () => {
+    const raised = (id: string, day: string, text: string, columnKey = "stop") =>
+      past(id, day, [card(`${id}-c`, text, { columnKey })]);
+    const act = (id: string, text: string, over: Partial<RetroCard> = {}) =>
+      card(id, text, { isActionItem: true, ...over });
+    const ticked = (day: string) => ({ done: true, doneAt: `${day}T12:00:00.000Z` });
+
+    it("isn't said for thanks in a good-news column", () => {
+      const boards = [
+        raised("r1", "2026-10-02", "Flaky tests blocked the merge"),
+        past("r2", "2026-10-16", [
+          card("again", "Flaky tests again", { columnKey: "stop" }),
+          act("pair", "Pair on the flaky tests", ticked("2026-10-20")),
+        ]),
+        raised("r3", "2026-10-30", "No flaky tests this sprint, well done", "glad"),
+      ];
+      const flaky = recurringThemes(boards)[0];
+      expect(flaky.cameBack).toBeNull();
+      // The card still belongs to the theme.
+      expect(flaky).toMatchObject({ boardIds: ["r1", "r2", "r3"] });
+      expect(flaky.cardIds).toContain("r3-c");
+      // The same words as a problem, or as an action wherever it was filed, are a return.
+      const problem = [...boards.slice(0, 2), raised("r3", "2026-10-30", "Flaky tests are back")];
+      expect(recurringThemes(problem)[0].cameBack).toMatchObject({ actionId: "pair" });
+      const filed = [
+        ...boards.slice(0, 2),
+        past("r3", "2026-10-30", [
+          act("fix", "Quarantine the flaky tests", { columnKey: "liked" }),
+        ]),
+      ];
+      expect(recurringThemes(filed)[0].cameBack).toMatchObject({ actionId: "pair", boardId: "r3" });
+      // Starfish's More Of asks for what is missing: the problem is back.
+      const more = [
+        ...boards.slice(0, 2),
+        raised("r3", "2026-10-30", "More time to fix the flaky tests", "more-of"),
+      ];
+      expect(recurringThemes(more)[0].cameBack).toMatchObject({ actionId: "pair", boardId: "r3" });
+      const keep = [...boards.slice(0, 2), raised("r3", "2026-10-30", "No flaky tests", "keep")];
+      expect(recurringThemes(keep)[0].cameBack).toBeNull();
+      // A column whose name doesn't say could hold either: it counts, as before.
+      const custom = [
+        ...boards.slice(0, 2),
+        raised("r3", "2026-10-30", "Flaky tests are back", "column-7"),
+      ];
+      expect(recurringThemes(custom)[0].cameBack).not.toBeNull();
+    });
+
+    it("isn't said for thanks in a team's own column for good news", () => {
+      const cameBack = (columns: string[], columnKey: string, over: Partial<RetroCard> = {}) => {
+        const format = customFormatFrom({ name: "Ours", columns }, "custom-ours");
+        const boards = [
+          past("r1", "2026-10-01", [
+            card("a", "Flaky pipeline blocked the release", { columnKey: "to-improve" }),
+          ]),
+          past("r2", "2026-10-15", [
+            card("b", "Pipeline is flaky again", { columnKey: "to-improve" }),
+            act("fix", "Quarantine the flaky pipeline tests", {
+              columnKey: "to-improve",
+              ...ticked("2026-10-21"),
+            }),
+          ]),
+          past("r3", "2026-10-29", [
+            card("c", "Pipeline was green all sprint, thank you Sam", { columnKey, ...over }),
+          ]),
+        ].map((b) => ({ ...b, format }));
+        const [theme] = recurringThemes(boards);
+        expect(theme).toMatchObject({ name: "pipeline", boardIds: ["r1", "r2", "r3"] });
+        return theme.cameBack;
+      };
+      const ours = ["Went well", "To improve", "Ideas"];
+      expect(cameBack(ours, "went-well")).toBeNull();
+      // The same card where problems go, or as an action, is a return.
+      const back = { actionId: "fix", boardId: "r3" };
+      expect(cameBack(ours, "to-improve")).toMatchObject(back);
+      expect(cameBack(ours, "ideas")).toMatchObject(back);
+      expect(cameBack(ours, "went-well", { isActionItem: true })).toMatchObject(back);
+      // So is one under a name that only mentions going well.
+      const mixed = ["What didn't go well", "Went well / Didn't", "To improve"];
+      expect(cameBack(mixed, "what-didn-t-go-well")).toMatchObject(back);
+      expect(cameBack(mixed, "went-well-didn-t")).toMatchObject(back);
+    });
+
+    const link = { route: "impediment" as const, targetId: "imp", at: "2026-10-16" };
+    const staging = (over: Partial<RetroCard>, extra: RetroCard[] = []) => [
+      past("r1", "2026-10-02", [card("down", "Staging was down", { columnKey: "stop" })]),
+      past("r2", "2026-10-16", [act("fix", "Get the staging sandbox fixed", over)]),
+      past("r3", "2026-10-30", [
+        card("wait", "Waited two days for staging", { columnKey: "stop" }),
+        ...extra,
+      ]),
+    ];
+    const resolved = (day: string) => ({
+      targetDone: () => true,
+      targetDoneOn: () => day,
+    });
+
+    it("is said when the action was finished where it was sent", () => {
+      const boards = staging({ sentTo: [link] });
+      expect(recurringThemes(boards, resolved("2026-10-22"))[0].cameBack).toMatchObject({
+        actionId: "fix",
+        doneAt: "2026-10-22",
+        boardId: "r3",
+      });
+      // Resolved on the retro's own day: which came first isn't known.
+      expect(recurringThemes(boards, resolved("2026-10-30"))[0].cameBack).toBeNull();
+      // Finished, but no day was kept.
+      expect(recurringThemes(boards, { targetDone: () => true })[0].cameBack).toBeNull();
+      // Still open there.
+      expect(recurringThemes(boards)[0].cameBack).toBeNull();
+    });
+
+    it("is said when a carried copy got done, from the retro that copy was on", () => {
+      const copy = act("copy", "Get the staging sandbox fixed", {
+        carriedFrom: "fix",
+        ...ticked("2026-11-02"),
+      });
+      const boards = staging({}, [copy]);
+      // The copy's own retro raised it too: that is the theme being dealt with.
+      expect(recurringThemes(boards)[0].cameBack).toBeNull();
+      const again = [...boards, raised("r4", "2026-11-13", "Staging down on demo day")];
+      expect(recurringThemes(again)[0].cameBack).toMatchObject({
+        actionId: "fix",
+        doneAt: "2026-11-02T12:00:00.000Z",
+        boardId: "r4",
+      });
+    });
+
+    it("stops being said once a later action held", () => {
+      const boards = [
+        past("r1", "2026-01-09", [
+          card("p1", "Deploys broke checkout", { columnKey: "stop" }),
+          act("a1", "Freeze deploys on Friday", ticked("2026-01-12")),
+        ]),
+        raised("r2", "2026-01-23", "Deploys took an hour"),
+        past("r3", "2026-02-06", [
+          card("p3", "Deploys failed twice", { columnKey: "stop" }),
+          act("a3", "Add a smoke test after deploys", ticked("2026-02-12")),
+        ]),
+      ];
+      const quiet = Array.from({ length: 6 }, (_, i) =>
+        raised(`q${i}`, `2026-0${3 + i}-06`, ["ants", "bees", "cats", "dogs", "eels", "fish"][i])
+      );
+      expect(recurringThemes([...boards, ...quiet])[0]).toMatchObject({
+        name: "deploys",
+        cameBack: null,
+      });
+      // Before the second action it had come back after the first.
+      const open = boards.map((b) => ({
+        ...b,
+        cards: b.cards.map((c) => (c.id === "a3" ? { ...c, done: false, doneAt: undefined } : c)),
+      }));
+      expect(recurringThemes(open)[0].cameBack).toMatchObject({ actionId: "a1", boardId: "r2" });
+      // And it comes back again if the smoke test didn't hold.
+      const back = [...boards, ...quiet, raised("r9", "2026-10-06", "Deploys broke search")];
+      expect(recurringThemes(back)[0].cameBack).toMatchObject({ actionId: "a3", boardId: "r9" });
     });
   });
 

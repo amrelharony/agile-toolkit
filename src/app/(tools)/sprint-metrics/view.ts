@@ -12,9 +12,9 @@
 import { NO_VALUE, fmt, plural, type ChartText } from "@/lib/charts/chart-text";
 import { SAY_DO_GRADE_LABEL, type SayDoGrade } from "@/lib/sprints/metrics";
 import { enoughData } from "@/lib/analytics/min-sample";
-import { followThroughByRetro, quickAddBoard } from "@/lib/retro/actions";
+import { rateRetros } from "@/lib/retro/actions";
 import type { HandoffLink, RetroBoard } from "@/lib/stores/workspace-types";
-import { ratedRetros, settleRetros, totals } from "@/app/(tools)/retro-actions/follow-through";
+import { ratedRetros, totals } from "@/app/(tools)/retro-actions/follow-through";
 import {
   CARRY_OVER_SOURCE_LABEL,
   SCOPE_SOURCE_LABEL,
@@ -64,7 +64,7 @@ export interface FollowThroughRead {
  * The retros' follow-through over the trend's window: of the actions the
  * last `window` rated retros agreed (all of them for null), how many got
  * done. Rated as Retro Actions rates them: the retro still being followed
- * up isn't counted until the next one starts (settleRetros), and an action
+ * up isn't counted until the next one starts (rateRetros), and an action
  * is done when marked, when its impediment, Kanban card or story finished,
  * or when a carried copy got done. The percentage needs MIN_SAMPLE.average
  * actions behind it.
@@ -74,10 +74,7 @@ export function retroFollowThrough(
   window: number | null,
   targetDone?: (link: HandoffLink) => boolean
 ): FollowThroughRead {
-  const { settled } = settleRetros(
-    followThroughByRetro(boards, { targetDone }),
-    quickAddBoard(boards)
-  );
+  const { settled } = rateRetros(boards, { targetDone });
   const rated = ratedRetros(settled);
   const used = window === null ? rated : rated.slice(-window);
   const { agreed, done } = totals(used);

@@ -120,9 +120,9 @@ describe("tool.root_cause.list_state", () => {
         title: "Checkout errors noticed late",
         method: "fishbone",
         causes: [
-          { id: "c1", category: "Measurement", text: "No alert", count: 6 },
-          { id: "c2", category: "Process", text: "Tickets once a day", count: 3 },
-          { id: "c3", category: "Tools", text: "Split logs", count: 1 },
+          { id: "c1", category: "Measurement", text: "No alert", count: 12 },
+          { id: "c2", category: "Process", text: "Tickets once a day", count: 6 },
+          { id: "c3", category: "Tools", text: "Split logs", count: 2 },
         ],
         updatedAt: "2026-11-05T09:00:00.000Z",
         sentTo: [{ route: "retro-action", targetId: "card-9", at: "2026-11-05T09:00:00.000Z" }],
@@ -140,6 +140,7 @@ describe("tool.root_cause.list_state", () => {
         stage: string;
         whys: { text: string }[];
         pareto: { id: string; cumulativePct: number; vital: boolean }[];
+        paretoSummary: string | null;
         sentToRetroActions: boolean;
         rootCause: string | null;
       }[];
@@ -154,6 +155,9 @@ describe("tool.root_cause.list_state", () => {
     expect(fresh.pareto.map((p) => p.id)).toEqual(["c1", "c2", "c3"]);
     expect(fresh.pareto[0]).toMatchObject({ cumulativePct: 60, vital: true });
     expect(fresh.pareto[2].vital).toBe(false);
+    expect(fresh.pareto[1].vital).toBe(false);
+    expect(fresh.paretoSummary).toBe("One cause accounts for 60% of the counts: “No alert”.");
+    expect(old.paretoSummary).toBeNull();
     expect(old).toMatchObject({ stage: "root-cause", rootCause: "Staging data is tiny." });
     expect(old.whys.map((w) => w.text)).toEqual(["A migration failed."]);
   });

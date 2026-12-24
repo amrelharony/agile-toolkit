@@ -11,6 +11,7 @@
 
 import { useMemo, useRef } from "react";
 import type { RoomTimer } from "@/lib/realtime/room-timer";
+import { votesWithGroup } from "@/lib/retro/cards";
 import { PHASES, type BoardState, type RetroCard } from "../types";
 import type { RoomPoll } from "./protocol";
 import { shownTotals, thumbsHiddenLine, thumbsVerdict } from "./thumbs-vote-card";
@@ -91,10 +92,12 @@ export function RetroBigScreenRound({
     n: board.cards.filter((c) => c.columnKey === col.key && c.groupedWith === null).length,
   }));
   const later = board.phase === "discuss" || board.phase === "actions";
+  // As the board ranks them: a card's votes with its group's.
+  const votesOf = votesWithGroup(board.cards);
   const top: RetroCard[] = later
     ? board.cards
         .filter((c) => c.groupedWith === null)
-        .sort((a, b) => b.votes - a.votes)
+        .sort((a, b) => votesOf(b) - votesOf(a))
         .slice(0, TOP_CARDS)
     : [];
   return (
@@ -111,7 +114,7 @@ export function RetroBigScreenRound({
             >
               <span className="min-w-0 break-words text-2xl">{c.text}</span>
               <span className="shrink-0 font-data text-2xl text-sub">
-                {c.votes} {c.votes === 1 ? "vote" : "votes"}
+                {votesOf(c)} {votesOf(c) === 1 ? "vote" : "votes"}
               </span>
             </li>
           ))}

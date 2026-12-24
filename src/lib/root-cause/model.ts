@@ -28,6 +28,14 @@ import {
 import { hashSeed } from "@/lib/utils/random";
 import { readLoop } from "./loop-read";
 
+export {
+  PARETO_CUTOFF,
+  PARETO_MIN_CAUSES,
+  paretoRows,
+  paretoSummary,
+  type ParetoRow,
+} from "./pareto";
+
 /** Every analysis id starts with this, as the workspace CRUD makes them. */
 export const ROOT_CAUSE_ID_PREFIX = "rca_";
 
@@ -50,9 +58,6 @@ export const DEFAULT_CATEGORIES = [
 
 /** "About five" whys: the ladder says so once it has this many. */
 export const WHYS_TYPICAL = 5;
-
-/** The share of all counts the Pareto chart's "vital few" cover. */
-export const PARETO_CUTOFF = 0.8;
 
 /** A cause's count goes up to this (a whole number). */
 export const CAUSE_COUNT_MAX = 9999;
@@ -268,53 +273,6 @@ export function causesIn(causes: readonly RootCauseCause[], category: string): R
   const key = category.trim().toLowerCase();
   return causes.filter((c) => c.category.trim().toLowerCase() === key);
 }
-
-/* ── Pareto ─────────────────────────────────────────────────────────── */
-
-export interface ParetoRow {
-  id: string;
-  text: string;
-  category: string;
-  count: number;
-  /** This cause's share of all counts, 0–1. */
-  share: number;
-  /** The running share up to and including this cause, 0–1. */
-  cumulative: number;
-  /** Among the few causes behind PARETO_CUTOFF of the counts. */
-  vital: boolean;
-}
-
-/**
- * The causes with a count, most first (ties keep the fishbone's order),
- * each with its share and the running share. A cause is one of the "vital
- * few" while the share before it is under 80%, so the cause that crosses
- * the line is one of them too.
- */
-export function paretoRows(causes: readonly RootCauseCause[]): ParetoRow[] {
-  const counted = causes
-    .map((c, i) => ({ c, i }))
-    .filter(({ c }) => c.count > 0)
-    .sort((x, y) => y.c.count - x.c.count || x.i - y.i);
-  const total = counted.reduce((sum, { c }) => sum + c.count, 0);
-  if (total === 0) return [];
-  let running = 0;
-  return counted.map(({ c }) => {
-    const before = running;
-    running += c.count;
-    return {
-      id: c.id,
-      text: c.text,
-      category: c.category,
-      count: c.count,
-      share: c.count / total,
-      cumulative: running / total,
-      vital: before / total < PARETO_CUTOFF,
-    };
-  });
-}
-
-/** Counted causes before the Pareto chart says anything: two, or there's no order to show. */
-export const PARETO_MIN_CAUSES = 2;
 
 /* ── Where an analysis stands ──────────────────────────────────────── */
 

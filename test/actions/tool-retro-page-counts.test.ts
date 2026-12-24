@@ -64,6 +64,7 @@ type State = Record<string, unknown> & {
   undrawn: { id: string; text: string; columnKey: string }[];
   byColumn: { columnKey: string; label: string | null; count: number; grouped: number }[];
   topVoted: {
+    groupVotes: number;
     id: string;
     votes: number;
     label: string | null;
@@ -192,12 +193,19 @@ describe("tool.retro.list_state: the cards as the page counts them", () => {
       ],
     });
     const r = await listState();
+    // A leads with its group's 7, as the page's verdict says.
     expect(
-      r.topVoted.map(({ id, votes, groupedWith, drawn }) => [id, votes, groupedWith, drawn])
+      r.topVoted.map(({ id, votes, groupVotes, groupedWith, drawn }) => [
+        id,
+        votes,
+        groupVotes,
+        groupedWith,
+        drawn,
+      ])
     ).toEqual([
-      ["lost", 5, null, false],
-      ["B", 4, "A", true],
-      ["A", 3, null, true],
+      ["A", 3, 7, null, true],
+      ["lost", 5, 5, null, false],
+      ["B", 4, 4, "A", true],
     ]);
   });
 

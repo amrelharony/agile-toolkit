@@ -216,7 +216,7 @@ describe("the Pareto sentence", () => {
     const [, checkout] = buildExample();
     const text = paretoText(paretoRows(checkout.causes));
     expect(text.summary).toBe(
-      "4 of 6 causes account for 88% of the counts: “No alert on the checkout error rate”, “Support tickets reach the team only once a day”, “The dashboard shows yesterday's numbers” and “The on-call engineer was new and not onboarded”."
+      "3 of 6 causes account for 84% of the counts: “No alert on the checkout error rate”, “Support tickets reach the team only once a day” and “The dashboard shows yesterday's numbers”."
     );
     expect(text.table.columns).toEqual([
       "Cause",
@@ -228,10 +228,13 @@ describe("the Pareto sentence", () => {
     expect(text.table.rows[0]).toEqual([
       "No alert on the checkout error rate",
       "Measurement",
-      6,
-      "35%",
+      9,
+      "47%",
       "Yes",
     ]);
+    expect(text.table.caption).toBe(
+      "Causes by how often they happened, with the running share (the vital few hold 84%)"
+    );
   });
 
   it("says when no few causes stand out", () => {
@@ -239,7 +242,11 @@ describe("the Pareto sentence", () => {
       { id: "a", category: "Tools", text: "A", count: 1 },
       { id: "b", category: "Tools", text: "B", count: 1 },
     ]);
-    expect(paretoText(even).summary).toMatch(/spread out/);
+    expect(paretoText(even).summary).toBe(
+      "No cause stands out: both are level. Count how often each one happens to rank them."
+    );
+    expect(paretoText(even).table.rows.map((r) => r[4])).toEqual(["No", "No"]);
+    expect(paretoText(even).table.caption).not.toContain("vital few");
   });
 });
 
@@ -254,9 +261,12 @@ describe("the Markdown", () => {
     expect(md).toContain("## Releases rolled back the same day");
     expect(md).toContain("1. Why? A database migration failed in production.");
     expect(md).toContain("**Measurement**");
-    expect(md).toContain("- No alert on the checkout error rate (6)");
+    expect(md).toContain("- No alert on the checkout error rate (9)");
     expect(md).toContain(
-      "| No alert on the checkout error rate (vital few) | Measurement | 6 | 35% |"
+      "### Pareto\n\n3 of 6 causes account for 84% of the counts: “No alert on the checkout error rate”"
+    );
+    expect(md).toContain(
+      "| No alert on the checkout error rate (vital few) | Measurement | 9 | 47% |"
     );
     expect(md).toContain(
       "**Root cause:** Nobody owns keeping staging's data close to production's."
@@ -908,7 +918,7 @@ describe("Fishbone", () => {
       );
     });
     expect(screen.getByRole("heading", { name: /Pareto/ })).toBeInTheDocument();
-    expect(screen.getByText(/One cause account for 80% of the counts/)).toBeInTheDocument();
+    expect(screen.getByText(/One cause accounts for 80% of the counts/)).toBeInTheDocument();
   });
 });
 

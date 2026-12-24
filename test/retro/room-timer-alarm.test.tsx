@@ -247,12 +247,12 @@ describe("the Retro big screen", () => {
     expect(screen.queryByText(/Pair more|Secret one|Long standups/)).toBeNull();
   });
 
-  it("from Discuss on, lists everyone's top cards by votes (cards hide only in Write), leaving out grouped ones", () => {
+  it("from Discuss on, lists everyone's top cards by votes (cards hide only in Write), a group's added to its top card", () => {
     const board = makeBoard({
       phase: "discuss",
       cards: [
         card("a", "start", { text: "Pair more", votes: 2 }),
-        card("b", "stop", { text: "Secret one", votes: 9 }),
+        card("b", "stop", { text: "Secret one", votes: 8 }),
         card("c", "stop", { text: "Long standups", votes: 5 }),
         card("d", "start", { text: "Merged in", votes: 7, groupedWith: "a" }),
       ],
@@ -262,7 +262,7 @@ describe("the Retro big screen", () => {
       .getAllByRole("listitem")
       .map((li) => li.textContent);
     // "Secret one" was a participant's, hidden while people wrote: it shows now.
-    expect(top).toEqual(["Secret one9 votes", "Long standups5 votes", "Pair more2 votes"]);
+    expect(top).toEqual(["Pair more9 votes", "Secret one8 votes", "Long standups5 votes"]);
   });
 
   describe("a Lean Coffee thumbs vote", () => {

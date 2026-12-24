@@ -8,6 +8,7 @@
 
 import { retroFormats, type RetroFormat } from "@/lib/constants/retro-formats";
 import { retroVotes } from "@/lib/retro/board";
+import { votesWithGroup } from "@/lib/retro/cards";
 import { slug } from "@/lib/retro/custom-format";
 import { isCardDay, isSeismograph } from "@/lib/retro/seismograph-format";
 import { OVERALL_RETRO_FORMAT_ID, boardTeams, teamIn } from "@/lib/retro/overall-format";
@@ -46,8 +47,10 @@ export function columnGridClass(count: number): string {
           : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5";
 }
 
-export function sortedByVotes(cards: RetroCard[]) {
-  return [...cards].sort((a, b) => b.votes - a.votes);
+/** Most votes first, a card's group counted with it; equal votes keep the board's order. */
+export function sortedByVotes(cards: readonly RetroCard[], board: readonly RetroCard[] = cards) {
+  const votes = votesWithGroup(board);
+  return [...cards].sort((a, b) => votes(b) - votes(a));
 }
 
 // ── Facilitator mode: per-person votes ──────────────────────────────
