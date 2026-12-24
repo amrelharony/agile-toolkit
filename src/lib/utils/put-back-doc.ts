@@ -31,10 +31,12 @@ const byPlace = (list: readonly unknown[]) => {
 export function putBackDoc<T>(now: T, was: T, saved: T): T {
   if (sameStored(now, saved)) return was;
   if (sameStored(was, saved)) return now;
-  if (Array.isArray(now) && Array.isArray(was) && (saved === undefined || Array.isArray(saved))) {
+  // A list that wasn't there, before the change or after it, counts as empty.
+  if (Array.isArray(now) && [was, saved].every((x) => x === undefined || Array.isArray(x))) {
+    const had = (was ?? []) as unknown[];
     const left = (saved ?? []) as unknown[];
-    if (left.length > 0 && [now, was, left].some(byPlace)) return now;
-    const old = new Map(was.map((x) => [keyOf(x), x]));
+    if (left.length > 0 && [now, had, left].some(byPlace)) return now;
+    const old = new Map(had.map((x) => [keyOf(x), x]));
     const written = new Map(left.map((x) => [keyOf(x), x]));
     // An item both had goes the same way, field by field; then the list itself.
     const items = now.map((x) => {
@@ -43,7 +45,8 @@ export function putBackDoc<T>(now: T, was: T, saved: T): T {
         ? putBackDoc(x, old.get(key), written.get(key))
         : (x as unknown);
     });
-    return putBackList<unknown>(items, was, left, keyOf) as T;
+    const back = putBackList<unknown>(items, had, left, keyOf);
+    return (was === undefined && back.length === 0 ? was : back) as T;
   }
   if (isRecord(now) && isRecord(was) && isRecord(saved)) {
     const out: Record<string, unknown> = { ...now };
