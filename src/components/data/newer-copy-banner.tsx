@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useMounted } from "@/hooks/use-mounted";
 import { discardNewerCopy, newerCopyText, useNewerCopy } from "@/lib/stores/newer-copy";
 import { undoable } from "@/lib/utils/undoable";
+import { todayLocalISO } from "@/lib/utils/formatters";
 
 /**
  * Shown when this browser has a copy saved by a newer version of the app
@@ -27,8 +28,10 @@ export function NewerCopyBanner() {
   const download = () => {
     const text = newerCopyText(found.key);
     if (text === null) return;
-    const day = new Date().toISOString().slice(0, 10);
-    saveAs(new Blob([text], { type: "application/json" }), `agile-toolkit-newer-copy-${day}.json`);
+    saveAs(
+      new Blob([text], { type: "application/json" }),
+      `agile-toolkit-newer-copy-${todayLocalISO()}.json`
+    );
   };
 
   const discard = () => {
