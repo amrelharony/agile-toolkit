@@ -41,6 +41,7 @@ import { useNotificationPrefsStore } from "@/lib/stores/notification-prefs-store
 import { useVDnaStore } from "@/lib/stores/vdna-store";
 import { PHONE_MEDIA_QUERY } from "@/lib/layout/breakpoints";
 import type { InboxInput } from "@/lib/notify/inbox";
+import { cssPx } from "../layout/css-px";
 
 beforeAll(() => {
   vi.stubGlobal(
@@ -143,11 +144,35 @@ describe("ActivityPanel", () => {
     const bottom = "var(--amr-band-bottom, env(safe-area-inset-bottom, 0px))";
     expect(sheet.style.bottom).toBe(bottom);
     expect(screen.getByTestId("activity-overlay").style.bottom).toBe(bottom);
-    expect(sheet.className).toContain(
-      "max-h-[min(80dvh,calc(100dvh-var(--amr-band-top,0px)-var(--amr-band-bottom,0px)-1rem))]"
-    );
+    const tall = (vars: Record<string, string>, vh = 667) =>
+      cssPx(sheet.style.maxHeight, { vh, vars });
+    // 80% of the screen, or what Amr's bands leave of it.
+    expect(tall({})).toBeCloseTo(533.6);
+    expect(tall({ "--amr-band-bottom": "200px" })).toBe(667 - 200 - 16);
+    // Below the app's notices and the header they push down.
+    expect(tall({ "--below-header": "390px" })).toBe(667 - 390 - 16);
+    // But for the 9rem it keeps where they leave less, on any screen it has.
+    expect(tall({ "--below-header": "600px" })).toBe(144);
+    expect(tall({ "--below-header": "260px", "--amr-band-bottom": "250px" }, 375)).toBe(109);
     fireEvent.click(screen.getByRole("button", { name: "Close Activity" }));
     expect(useInboxStore.getState().items[0].read).toBe(true);
+  });
+
+  it("on larger screens hangs from where the header ends, and follows it", () => {
+    add({ title: "A" });
+    render(<ActivityPanel />);
+    openPanel();
+    const line = screen.getByTestId("activity-anchor");
+    // From the screen's top down to there: a popover is placed again when what
+    // it hangs from changes size, not when a point only moves.
+    expect(line).toHaveClass("fixed", "top-0", "w-0");
+    const end = (vars: Record<string, string>, vh = 768) =>
+      cssPx(line.style.height, { vh, vars: { "--header-h": "56px", ...vars } });
+    expect(end({})).toBe(56);
+    expect(end({ "--amr-band-top": "101px" })).toBe(56 + 101);
+    expect(end({ "--below-header": "222px" })).toBe(222);
+    // Large text's notices leave the panel a readable part of the screen.
+    expect(end({ "--below-header": "700px" })).toBe(768 - 144);
   });
 
   it("keeps rows unread while it stays open; Mark all read works", () => {

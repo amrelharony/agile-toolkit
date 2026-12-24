@@ -6,6 +6,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { isComicRoute } from "@/lib/comics/entry";
 import { PHONE_MEDIA_QUERY } from "@/lib/layout/breakpoints";
 import { AMR_TOAST_ROOM_VAR, AMR_TOAST_TOP_VAR } from "@/lib/layout/amr-sheet";
+import { BELOW_HEADER, HEADER_TOP_VAR } from "@/lib/layout/shell-notices";
 import {
   useMascotStore,
   type MascotPanelLayout,
@@ -46,19 +47,20 @@ export const PHONE_OFFSET: Offset = {
 export const DESKTOP_OFFSET: Offset = { bottom: `max(24px, ${OVER_BOARD_CHROME})`, ...SIDES };
 
 /**
- * /comics: at the top, below the header and Amr's top band. `--header-h`
- * already counts the notch (the header's row plus the top safe area), so the
- * inset is not added again.
+ * /comics: at the top, below the header, wherever the app's notices have
+ * pushed it, and Amr's top band. `--header-h` already counts the notch (the
+ * header's row plus the top safe area), so the inset is not added again.
  */
 export const COMICS_OFFSET: Offset = {
-  top: "calc(8px + var(--header-h, 56px) + var(--amr-band-top, 0px))",
+  top: `calc(8px + ${BELOW_HEADER} + var(--amr-band-top, 0px))`,
   ...SIDES,
 };
 
 /**
  * Amr's chat open as the phone's full-height sheet, which fills the screen
  * from just under the header: the stack goes over the site header, from the
- * notch down (8 px without one). A toast there is one row no taller than the
+ * notch down (8 px without one), and never over a notice above it, which can
+ * have pushed the header down. A toast there is one row no taller than the
  * header's 56 px row (globals.css "AMR SHEET" trims its padding around a
  * 44 px Undo), so it ends above the sheet's own header. Compact (a keyboard
  * up, or little room), the sheet itself starts over the site header, so the
@@ -67,7 +69,7 @@ export const COMICS_OFFSET: Offset = {
  * pan down to the field moves it too).
  */
 export const SHEET_OFFSET: Offset = {
-  top: `var(${AMR_TOAST_TOP_VAR}, max(8px, env(safe-area-inset-top, 0px)))`,
+  top: `var(${AMR_TOAST_TOP_VAR}, calc(var(${HEADER_TOP_VAR}, 0px) + max(8px, env(safe-area-inset-top, 0px))))`,
   ...SIDES,
 };
 

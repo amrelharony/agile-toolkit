@@ -223,8 +223,11 @@ export function Header({ onOpenSearch, onOpenSidebar }: HeaderProps) {
         // inset out of the row, so with a top inset the buttons spilled over
         // the status bar and the page.
         "min-h-[var(--header-h)] pt-safe",
-        "sticky top-0 z-header",
-        "transition-all duration-default ease-spring",
+        // Under the notices that stay at the top of the screen (shell-notices).
+        // Only its colours change slowly: easing its place too, it stood over
+        // the storage warning as that came up.
+        "sticky top-[var(--shell-stuck-h,0px)] z-header",
+        "transition-colors duration-default ease-spring",
         scrolled ? "bg-card border-b border-border" : "bg-transparent border-b border-transparent"
       )}
     >

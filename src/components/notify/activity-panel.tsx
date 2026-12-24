@@ -22,6 +22,7 @@ import { ReturningContent, returnFocusTo } from "@/components/ui/dialog";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { PHONE_MEDIA_QUERY } from "@/lib/layout/breakpoints";
 import { closeAmrSheet } from "@/lib/layout/amr-sheet";
+import { BELOW_HEADER, BELOW_HEADER_VAR } from "@/lib/layout/shell-notices";
 import { useActivityUiStore } from "@/lib/stores/activity-ui-store";
 import { useInboxStore } from "@/lib/notify/inbox-store";
 import { groupInbox, type InboxGroup, type InboxItem } from "@/lib/notify/inbox";
@@ -42,6 +43,28 @@ import { visibleInboxItems } from "./activity-dot";
  * Save-Data, docked at the top) fall back to the inset alone.
  */
 const SHEET_BOTTOM = "var(--amr-band-bottom, env(safe-area-inset-bottom, 0px))";
+
+/**
+ * What the panel keeps of the screen where the app's notices, in large text or
+ * a short window, leave it less: only then does it stand over the header.
+ */
+const LEAST_H = "9rem";
+
+/** Phones: between Amr's bands, 1rem short of the top one. */
+const SHEET_ROOM = "100dvh - var(--amr-band-top, 0px) - var(--amr-band-bottom, 0px) - 1rem";
+/**
+ * Phones: the sheet's height at most. While the app's notices are up it stays
+ * below them, and below the header they push down the screen.
+ */
+const SHEET_MAX_H = `min(80dvh, calc(${SHEET_ROOM} - min(var(${BELOW_HEADER_VAR}, 0px), max(0px, ${SHEET_ROOM} - ${LEAST_H}))))`;
+
+/**
+ * Larger screens: the popover hangs from the end of a line this tall, down the
+ * screen from its top to under the header. A line and not a point, as the
+ * header moves with the app's notices: the popover is placed again when the
+ * line's size changes, and nothing would tell it that a point had moved.
+ */
+const UNDER_HEADER = `calc(min(${BELOW_HEADER}, max(var(--header-h, 56px), 100dvh - ${LEAST_H})) + var(--amr-band-top, 0px))`;
 
 const GROUP_LABEL: Record<InboxGroup, string> = {
   today: "Today",
@@ -163,8 +186,8 @@ export function ActivityPanel() {
             fallbackFocus={whatOpensActivity}
             data-testid="activity-sheet"
             aria-describedby={undefined}
-            className="fixed inset-x-0 z-modal flex max-h-[min(80dvh,calc(100dvh-var(--amr-band-top,0px)-var(--amr-band-bottom,0px)-1rem))] flex-col rounded-t-xl border-t border-border bg-bg shadow-lg outline-none pl-safe pr-safe data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom motion-reduce:animate-none"
-            style={{ bottom: SHEET_BOTTOM }}
+            className="fixed inset-x-0 z-modal flex flex-col rounded-t-xl border-t border-border bg-bg shadow-lg outline-none pl-safe pr-safe data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom motion-reduce:animate-none"
+            style={{ bottom: SHEET_BOTTOM, maxHeight: SHEET_MAX_H }}
           >
             <div className="flex items-center gap-2 px-4 pt-3 pb-2 border-b border-border">
               <DialogPrimitive.Title className="text-base font-semibold text-text flex-1">
@@ -191,7 +214,9 @@ export function ActivityPanel() {
       <PopoverAnchor asChild>
         <span
           aria-hidden="true"
-          className="pointer-events-none fixed right-4 top-[calc(var(--header-h,56px)+var(--amr-band-top,0px))] h-0 w-0"
+          data-testid="activity-anchor"
+          className="pointer-events-none fixed right-4 top-0 w-0"
+          style={{ height: UNDER_HEADER }}
         />
       </PopoverAnchor>
       <PopoverContent

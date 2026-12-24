@@ -30,6 +30,11 @@ const WORDS = "flex min-w-0 flex-1 basis-72 items-center gap-3";
  * (lib/sync/restore-account.ts). The Your data dialog said so once, and
  * then only when opened again: an owner who closed it and kept working lost
  * those changes on the reload, or sent them over the restore.
+ *
+ * It stays at the top of the screen as the page scrolls, and the header sticks
+ * under it (layout/shell-notices), so someone halfway down a page sees it too.
+ * On paper of its own, as the page passes behind it; and a third of the screen
+ * at most, scrolling in it, so large text leaves a page to work on.
  */
 export function StorageHealthBanner() {
   const writeFailed = useStorageHealth((s) => s.writeFailed);
@@ -44,7 +49,7 @@ export function StorageHealthBanner() {
   };
 
   return (
-    <div className="sticky top-0 z-[60]">
+    <div className="sticky top-0 z-[60] max-h-[33vh] shrink-0 overflow-y-auto bg-bg">
       {held && (
         <div role="alert" className={ROW}>
           <div className={WORDS}>

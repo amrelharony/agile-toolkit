@@ -217,7 +217,7 @@ import { PANEL_SUBTITLE, PanelChrome, PanelIconButton } from "./panel-chrome";
 import { AmrPanelContext, type AmrPanelContextValue } from "./panel-context";
 import { Narration } from "@/components/agent/comic/comic-parts";
 import { PHONE_MEDIA_QUERY } from "@/lib/layout/breakpoints";
-import { SHELL_NOTICE_EVENT, SHELL_NOTICE_VAR } from "@/lib/layout/shell-notices";
+import { BELOW_HEADER, SHELL_NOTICE_EVENT, SHELL_NOTICE_VAR } from "@/lib/layout/shell-notices";
 import {
   AMR_SHEET_ATTR,
   AMR_SHEET_CLOSE_EVENT,
@@ -393,13 +393,13 @@ function phoneBandHeight(c: Corner, figure: boolean, boxH: number): number {
 
 /**
  * Offset from his edge, on every screen: a top corner hangs from the header's
- * bottom (the header publishes its height, top safe area included, as
- * --header-h), a bottom one stands clear of the home indicator. Never from the
- * screen's top: the sticky header stacks above him, so there it hid his head
- * and its buttons took the taps meant for him.
+ * bottom (--header-h, top safe area included, or where the app's notices have
+ * pushed it: BELOW_HEADER), a bottom one stands clear of the home indicator.
+ * Never from the screen's top: the sticky header stacks above him, so there it
+ * hid his head and its buttons took the taps meant for him.
  */
 function edgeOffset(c: Corner, px: number): string {
-  const edge = c.startsWith("top") ? "var(--header-h, 56px)" : "env(safe-area-inset-bottom, 0px)";
+  const edge = c.startsWith("top") ? BELOW_HEADER : "env(safe-area-inset-bottom, 0px)";
   return `calc(${px}px + ${edge})`;
 }
 
@@ -650,7 +650,7 @@ export function phoneBandVars(side: "top" | "bottom", height: number): Record<st
   return side === "top"
     ? {
         "--amr-band-top": `${height}px`,
-        "--amr-band-top-edge": `calc(var(--header-h, 56px) + ${height}px)`,
+        "--amr-band-top-edge": `calc(${BELOW_HEADER} + ${height}px)`,
       }
     : { "--amr-band-bottom": `calc(${height}px + env(safe-area-inset-bottom, 0px))` };
 }

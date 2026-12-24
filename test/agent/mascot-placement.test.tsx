@@ -115,6 +115,8 @@ function cssPx(
     .replace(/env\([^)]*\)/g, "0px")
     .replace(/var\(--shell-notice-h, 0px\)/g, `${notices}px`)
     .replace(/var\(--header-h, 56px\)/g, `${(HEADER_H / 16) * rem}px`)
+    // On a page: where the header ends with no notice up.
+    .replace(/var\(--below-header, ([\d.]+px)\)/g, "$1")
     .replace(/(\d+(?:\.\d+)?)rem/g, (_, n: string) => `${Number(n) * rem}px`)
     .replace(/100%/g, `${screenH}px`)
     .replace(/(\d+(?:\.\d+)?)vh/g, (_, n: string) => `${(Number(n) * screenH) / 100}px`)

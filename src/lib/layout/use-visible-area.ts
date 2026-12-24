@@ -202,9 +202,10 @@ export function readSafeArea(probe: Element | null | undefined): SafeArea {
  * The site header's bottom edge, px from the layout viewport's top: measured,
  * since a notice above it, or a page scrolled past it, moves it. The notices'
  * own (components/layout/shell-notices, the first of them: above the header)
- * where that is lower: a phone's canvas has no header under them, and one that
- * sticks to the top of the screen can end below the header, which is drawn
- * over it. 0 without either, or once they're out of sight above.
+ * where that is lower: a phone's canvas has no header under them. 0 without
+ * either, or once they're out of sight above. The notice under the header
+ * doesn't count: Amr's phone sheet opens over it. For what stays clear of it
+ * too, see readHeaderPlace (BELOW_HEADER, in CSS).
  */
 export function readHeaderBottom(): number {
   const header = document.querySelector("[data-chrome='header']")?.getBoundingClientRect();
