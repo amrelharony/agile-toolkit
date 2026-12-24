@@ -217,6 +217,18 @@ describe("rankMethodRows", () => {
     ]);
   });
 
+  it("ranks two rows with the same RICE score as a tie", () => {
+    // Both are exactly 4.8: 15 × 2 × 80% ÷ 5 and 12 × 2 × 80% ÷ 4.
+    const ranked = rankMethodRows("rice", [
+      row("bank", { reach: 15, impact: 2, confidence: 80, effort: 5 }),
+      row("audit", { reach: 12, impact: 2, confidence: 80, effort: 4 }),
+    ]);
+    expect(ranked.map((r) => [r.row.id, r.rank, r.result.score])).toEqual([
+      ["bank", 1, 4.8],
+      ["audit", 1, 4.8],
+    ]);
+  });
+
   it("reads a linked row through to its item", () => {
     const rows = [
       row("linked", { reach: 1, impact: 1, confidence: 100, effort: 1 }, { backlogItemId: "b" }),

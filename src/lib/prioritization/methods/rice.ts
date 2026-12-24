@@ -155,10 +155,12 @@ export const reachPerQuarter = (reach: number, period: ReachPeriod): number =>
  * × confidence% ÷ effort, effort at least 0.5 and confidence held to 0–100%.
  */
 export function riceScore(v: RiceValues): number {
-  const confidence = Math.min(100, Math.max(0, v.confidence)) / 100;
+  const confidence = Math.min(100, Math.max(0, v.confidence));
+  // One division, at the end: 0.8 has no exact float, so dividing the
+  // percentage first scored two equal rows 4.8 and 4.800000000000001.
   return (
     (reachPerQuarter(v.reach, v.reachPeriod) * Math.max(0, v.impact) * confidence) /
-    Math.max(RICE_EFFORT_MIN, v.effort)
+    (100 * Math.max(RICE_EFFORT_MIN, v.effort))
   );
 }
 
