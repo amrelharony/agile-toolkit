@@ -10,7 +10,7 @@
  * dismissing them puts focus back on the button that asked.
  */
 
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { FileText, NotebookPen, Plus } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { AiButton, AiSuggestions } from "@/components/ai";
@@ -62,6 +62,7 @@ export function NoteForm({
   stored,
   knownTags,
   submitLabel,
+  onDraft,
   onSave,
   onCancel,
   resetOnSave = true,
@@ -74,6 +75,8 @@ export function NoteForm({
   /** The notebook's tags, most used first, for Amr to reuse. */
   knownTags: readonly string[];
   submitLabel: string;
+  /** What the form holds, each time it changes, for a page that keeps it. */
+  onDraft?: (draft: NoteDraft) => void;
   onSave: (values: NoteValues) => void;
   onCancel?: () => void;
   resetOnSave?: boolean;
@@ -90,6 +93,9 @@ export function NoteForm({
     resetOnSave,
   });
   const { draft, update, errors } = form;
+  const onDraftRef = useRef(onDraft);
+  onDraftRef.current = onDraft;
+  useEffect(() => onDraftRef.current?.(draft), [draft]);
   useDraftDay(form, stored ? null : "date", today);
   const tools = pickableTools(draft.linkedTool || stored?.linkedTool);
   const blank = !draft.body.trim();
