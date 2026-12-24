@@ -130,9 +130,9 @@ describe("a thumb on the wire", () => {
     expect(res).toEqual({ ok: false, reason: "not-board" });
   });
 
-  it("speaks revision 2 of version 2", () => {
+  it("speaks revision 3 of version 2", () => {
     expect(V).toBe(2);
-    expect(RETRO_ROOM_REVISION).toBe(2);
+    expect(RETRO_ROOM_REVISION).toBe(3);
   });
 });
 

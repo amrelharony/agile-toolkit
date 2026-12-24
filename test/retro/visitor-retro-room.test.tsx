@@ -10,6 +10,7 @@ import type { BoardState, RetroCard } from "@/app/(tools)/retro/types";
 import { lockOf, type RoomSnapshot } from "@/app/(tools)/retro/room/protocol";
 import { toRoomSnapshot } from "@/app/(tools)/retro/room/snapshot";
 import { exportToMarkdown } from "@/lib/utils/export";
+import { toast } from "@/lib/utils/toast";
 import { fakeRealtime, type FakeMember } from "./fake-realtime";
 
 /**
@@ -39,7 +40,9 @@ vi.mock("@/lib/utils/export", async (importOriginal) => ({
   exportToMarkdown: vi.fn(),
 }));
 vi.mock("@/lib/sonification/emit", () => ({ emit: () => {}, emitRtEvent: () => {} }));
-vi.mock("@/lib/utils/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("@/lib/utils/toast", () => ({
+  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
+}));
 vi.mock("@/lib/utils/undoable", () => ({
   undoable: (a: { label: string; apply: () => void; revert: () => void }) => {
     h.undo = a;
@@ -74,7 +77,10 @@ vi.mock("framer-motion", async () => {
 });
 
 import { Board } from "@/app/(tools)/retro/components/board";
-import { VisitorRetroRoom } from "@/app/(tools)/retro/room/visitor-retro-room";
+import {
+  HOST_LEFT_CARDS_LOST,
+  VisitorRetroRoom,
+} from "@/app/(tools)/retro/room/visitor-retro-room";
 
 const logger: HistoryLogger = { log: () => {}, toolRunId: "test-run" };
 const VISITOR = { status: "anonymous", user: null };
@@ -772,6 +778,69 @@ describe("VisitorRetroRoom (participant)", () => {
       const latest = ch.sent("retro:state").at(-1) as RoomSnapshot;
       expect(latest).toMatchObject({ by: ME.id, hostId: ME.id, phase: "vote" });
       expect(useWorkspaceStore.getState().retroBoards).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("gives the room back to the host whose connection returned, and says so", () => {
+    vi.useFakeTimers({
+      toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"],
+    });
+    const other: FakeMember = {
+      id: "other_0000000000",
+      name: "Olu",
+      joinedAt: "2026-10-19T08:59:00Z", // earlier than me: Olu takes over
+    };
+    const back = { ...HOST, joinedAt: "2026-10-19T09:30:00Z" };
+    const said = () => screen.getByTestId("live-polite");
+    /** The host leaves; whoever joined first of the rest hosts. */
+    const hostGone = (others: FakeMember[]) => {
+      const view = render(
+        <LiveAnnouncerProvider>
+          <VisitorRetroRoom code={CODE} identity={identity} onLeave={() => {}} />
+        </LiveAnnouncerProvider>
+      );
+      const ch = fakeRealtime.last();
+      act(() => {
+        ch.connect();
+        ch.setPresence([HOST, ...others, ME]);
+      });
+      act(() => ch.deliver("retro:state", hostSnapshot(makeBoard(), 1, { hide: true })));
+      act(() => ch.setPresence([...others, ME]));
+      act(() => vi.advanceTimersByTime(10_000));
+      return { ...view, ch };
+    };
+    try {
+      // This person hosted meanwhile: the host tools go again.
+      const mine = hostGone([]);
+      expect(screen.getByText("The host left, so you are hosting this room now.")).toBeVisible();
+      act(() => mine.ch.setPresence([back, ME]));
+      act(() => mine.ch.deliver("retro:back", { v: 2, by: HOST.id }));
+      expect(mine.ch.sent("retro:handover")).toHaveLength(1);
+      expect(screen.getByText("Hosted by Hana. You are Pat.")).toBeVisible();
+      expect(screen.queryByRole("button", { name: /next phase/i })).toBeNull();
+      expect(toast.info).toHaveBeenCalledWith("Hana is back and hosts the room again");
+      mine.unmount();
+
+      // Someone else did: the notice about lost cards goes, and it is said.
+      fakeRealtime.reset();
+      const theirs = hostGone([other]);
+      act(() =>
+        theirs.ch.deliver(
+          "retro:state",
+          hostSnapshot(makeBoard({ cards: [] }), 2, { hide: true, by: other })
+        )
+      );
+      expect(screen.getByText(HOST_LEFT_CARDS_LOST)).toBeInTheDocument();
+      act(() => theirs.ch.setPresence([other, back, ME]));
+      act(() =>
+        theirs.ch.deliver("retro:state", hostSnapshot(makeBoard(), 3, { hide: true, by: back }))
+      );
+      act(() => vi.advanceTimersByTime(1_000));
+      expect(screen.queryByText(HOST_LEFT_CARDS_LOST)).toBeNull();
+      expect(screen.getByText("Hosted by Hana. You are Pat.")).toBeVisible();
+      expect(said()).toHaveTextContent("Hana is back and hosts the room again.");
     } finally {
       vi.useRealTimers();
     }

@@ -11,6 +11,10 @@
  *                                        member join, 30 s keepalive)
  *   host → everyone      "retro:kick"    KickMessage  (soft removal)
  *   host → everyone      "retro:end"     EndMessage
+ *   host → everyone      "retro:back"    AskMessage   (its connection was
+ *                                        down: whoever hosted, hand it over)
+ *   anyone → host        "retro:handover" HandOver    (host-return.ts)
+ *   participant → all    "retro:wait"    AskMessage   (it has no board yet)
  *
  * Version 2 hides cards while people write: with the host's "Hide cards
  * while writing" on (the default), a Write-phase snapshot carries a count
@@ -41,9 +45,15 @@
  * vote, the thumb intent itself goes to every peer with the sender's id in
  * clear: the app never shows it, but it isn't sealed (see thumbs.ts).
  *
- * No message the host sends says who wrote a card or cast a vote. Who owns
- * what is a host-side record in memory (`intents.ts`), never shared or
- * saved. A card added through the room takes its add request's id as its
+ * Revision 3 lets the person who started the room come back to it after
+ * someone else hosted (use-retro-room.ts, host-return.ts). It is additive
+ * too: a stand-in's snapshot names the `founder`, and three events carry the
+ * asking and the hand-over. A tab on an earlier build ignores all of it and
+ * stays with the stand-in.
+ *
+ * No snapshot says who wrote a card or cast a vote. Who owns what is a
+ * host-side record in memory (`intents.ts`), never saved, and it leaves the
+ * host's tab only in a hand-over, which says no more than the requests did. A card added through the room takes its add request's id as its
  * card id: a random id the sender made, which is how the sender finds its
  * own card later. While cards are hidden the snapshot also lists the cards'
  * ids, sorted (no text, column or author), so each tab can tell whether its
@@ -73,6 +83,9 @@ export const RETRO_ROOM_EVENTS = {
   state: "retro:state",
   kick: "retro:kick",
   end: "retro:end",
+  back: "retro:back",
+  handOver: "retro:handover",
+  wait: "retro:wait",
 } as const;
 
 export const RETRO_ROOM_PROTOCOL_VERSION = 2 as const;
@@ -107,8 +120,8 @@ export const MAX_COLUMN_LABEL_CHARS = 200;
 export const MAX_FORMAT_NAME_CHARS = 200;
 /** Most votes a snapshot may give each person. */
 export const MAX_VOTES_PER_PERSON = 20;
-/** The revision of version 2 this build speaks (2: the thumbs vote). */
-export const RETRO_ROOM_REVISION = 2 as const;
+/** The revision of version 2 this build speaks (2: the thumbs vote, 3: the host comes back). */
+export const RETRO_ROOM_REVISION = 3 as const;
 /** A thumbs vote's topic, as the room shares it. */
 export const MAX_POLL_TOPIC_CHARS = 500;
 
@@ -221,6 +234,14 @@ export interface RoomSnapshot {
   votesPerPerson: number;
   /** Revision 2: the thumbs vote the host is running, if any. */
   poll?: RoomPoll;
+  /** Revision 3: from a stand-in only, the id of the host who started the room. */
+  founder?: string;
+}
+
+/** Revision 3: "I'm back, hand me the room" and "I'm waiting for a board". */
+export interface AskMessage {
+  v: typeof RETRO_ROOM_PROTOCOL_VERSION;
+  by: string;
 }
 
 /** Whether a snapshot hides the cards: Write, with the host's hiding on. */
@@ -283,6 +304,12 @@ export function otherVersionSender(raw: unknown): string | null {
   const m = obj(raw);
   if (!m || typeof m.v !== "number" || m.v === RETRO_ROOM_PROTOCOL_VERSION) return null;
   return isVisitorMemberId(m.by) ? m.by : null;
+}
+
+/** Who asks (`AskMessage`), or null. */
+export function readAskMessage(raw: unknown): string | null {
+  const m = obj(raw);
+  return m && m.v === RETRO_ROOM_PROTOCOL_VERSION && isVisitorMemberId(m.by) ? m.by : null;
 }
 
 /** A well-formed intent envelope, or null. Text is still raw: the reducer cleans it. */

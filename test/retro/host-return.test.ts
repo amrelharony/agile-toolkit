@@ -1,0 +1,201 @@
+import { describe, expect, it } from "vitest";
+import { retroFormats } from "@/lib/constants/retro-formats";
+import { VISITOR_LIMITS } from "@/lib/realtime/visitor-rooms";
+import type { BoardState, RetroCard } from "@/app/(tools)/retro/types";
+import { createIntentLedger, retireIds } from "@/app/(tools)/retro/room/intents";
+import { lockOf } from "@/app/(tools)/retro/room/protocol";
+import { toRoomSnapshot } from "@/app/(tools)/retro/room/snapshot";
+import {
+  applyReturn,
+  inParts,
+  planReturn,
+  readHandOver,
+  type HandOver,
+} from "@/app/(tools)/retro/room/host-return";
+
+/** The hand-over to a host who comes back to their own room, and what their board makes of it. */
+
+const PAT = "pathost000000001";
+const ANA = "ana0000000000001";
+const BEN = "ben0000000000001";
+
+function card(id: string, over: Partial<RetroCard> = {}): RetroCard {
+  return {
+    id,
+    columnKey: "start",
+    text: `Card ${id}`,
+    votes: 0,
+    groupedWith: null,
+    isActionItem: false,
+    assignee: "",
+    discussing: false,
+    ...over,
+  };
+}
+
+function board(cards: RetroCard[], over: Partial<BoardState> = {}): BoardState {
+  return {
+    format: retroFormats[0],
+    phase: "write",
+    cards,
+    userVotes: 0,
+    timerSeconds: 300,
+    timerRunning: false,
+    discussingIndex: 0,
+    ...over,
+  };
+}
+
+/** What Ana hands Pat, through the wire. */
+function handed(cards: RetroCard[], over: Partial<HandOver> = {}): HandOver {
+  const members = [ANA, BEN].map((id) => ({ id, name: id.slice(0, 3) }));
+  return JSON.parse(
+    JSON.stringify({
+      v: 2,
+      to: PAT,
+      whole: true,
+      state: toRoomSnapshot(board(cards), {
+        by: ANA,
+        seq: 9,
+        endsAt: Date.now() + 1_000_000,
+        members,
+        votesUsed: {},
+        timer: { running: false, remaining: 300 },
+        now: Date.now(),
+        hideWhileWriting: false,
+        votesPerPerson: 3,
+      }),
+      cards: cards.map((c) => ({ id: c.id, by: BEN, lock: lockOf(`key_${c.id}_0123456789`) })),
+      votes: [],
+      before: { phase: "write", texts: [], votes: [], spent: [] },
+      ...over,
+    } satisfies HandOver)
+  ) as HandOver;
+}
+
+const context = () => ({
+  selfId: PAT,
+  waiting: true,
+  counted: new Set<string>(),
+  votesPerPerson: 3,
+});
+
+describe("reading a hand-over", () => {
+  it("reads its own, and refuses anything out of shape", () => {
+    const good = handed([card("b1")]);
+    expect(readHandOver(good)).toEqual(good);
+    const bad: unknown[] = [
+      null,
+      "x",
+      { ...good, v: 1 },
+      { ...good, to: "nobody!" },
+      { ...good, whole: "yes" },
+      { ...good, state: { ...good.state, hostId: BEN } },
+      { ...good, state: { ...good.state, cards: [card("b1", { text: "\u202Eevil" })] } },
+      // Someone's card, or a vote, that isn't in it.
+      { ...good, cards: [{ id: "b2", by: BEN, lock: null }] },
+      { ...good, cards: [{ id: "b1", by: "x", lock: null }] },
+      { ...good, cards: [{ id: "b1", by: BEN, lock: "short" }] },
+      { ...good, votes: [{ cardId: "b2", by: BEN, lock: lockOf("a_key_0123456789") }] },
+      { ...good, before: {} },
+      { ...good, before: { ...good.before, votes: [["b1", -1]] } },
+      { ...good, before: { ...good.before, texts: [["__proto__", "x"]] } },
+      { ...good, before: { ...good.before, spent: [[BEN, 99]] } },
+    ];
+    for (const raw of bad) expect(readHandOver(raw)).toBeNull();
+  });
+
+  it("goes in parts when it is too big for one message, with no card left out", () => {
+    const cards = Array.from({ length: 200 }, (_, i) =>
+      card(`big_${i}`, { text: `${i} ${"word ".repeat(94)}`.trim() })
+    );
+    const parts = inParts(handed(cards));
+    expect(parts.length).toBeGreaterThan(1);
+    for (const p of parts) {
+      expect(JSON.stringify(p).length).toBeLessThanOrEqual(VISITOR_LIMITS.maxPayloadChars);
+      expect(readHandOver(p)).not.toBeNull();
+    }
+    let mine = board([]);
+    let ledger = createIntentLedger();
+    const ctx = context();
+    for (const p of parts) {
+      const back = planReturn(mine, ledger, p, ctx);
+      mine = applyReturn(mine, back.plan);
+      ledger = back.ledger;
+    }
+    expect(mine.cards.map((c) => c.id)).toEqual(cards.map((c) => c.id));
+  });
+});
+
+describe("the host's board and the room's become one", () => {
+  it("adds what it lacks, keeps what it has, and says whose the new cards are", () => {
+    const mine = board([card("p1"), card("b1", { groupedWith: "p1" })]);
+    const h = handed([card("b1"), card("b2", { groupedWith: "b1" })]);
+    const { plan, ledger } = planReturn(mine, createIntentLedger(), h, context());
+    const joined = applyReturn(mine, plan);
+    expect(joined.cards.map((c) => [c.id, c.groupedWith])).toEqual([
+      ["p1", null],
+      ["b1", "p1"],
+      ["b2", null],
+    ]);
+    expect(ledger.ownerOf).toEqual({ b2: BEN });
+    expect(ledger.cardLocks).toEqual({ b2: h.cards[1].lock });
+    expect(ledger.cardsBy).toEqual({ [BEN]: 1 });
+    // The same again changes nothing.
+    const again = planReturn(joined, ledger, h, context());
+    expect(applyReturn(joined, again.plan).cards).toEqual(joined.cards);
+  });
+
+  it("never names the host as the sender of a card: its screen would show it", () => {
+    const h = handed([card("b2")], { cards: [{ id: "b2", by: PAT, lock: null }] });
+    const { ledger } = planReturn(board([]), createIntentLedger(), h, context());
+    expect(ledger.ownerOf).toEqual({ b2: ANA });
+  });
+
+  it("leaves a card the host took off the board off it", () => {
+    const ledger = retireIds(createIntentLedger(), ["b1"]);
+    const { plan } = planReturn(board([]), ledger, handed([card("b1"), card("b2")]), context());
+    expect(plan.add.map((c) => c.id)).toEqual(["b2"]);
+  });
+
+  it("puts a card of a column the host has dropped meanwhile where it can be seen", () => {
+    const h = handed([card("b1", { columnKey: "gone" })]);
+    const { plan } = planReturn(board([]), createIntentLedger(), h, context());
+    expect(plan.add.map((c) => c.columnKey)).toEqual([retroFormats[0].columns[0].key]);
+  });
+
+  it("adds the votes cast meanwhile once, whoever hands them over again", () => {
+    const mine = board([card("p1", { votes: 2 })], { phase: "vote" });
+    // The room had one vote on it when Pat was last heard, and has three now.
+    const h = handed([card("p1", { votes: 3 })], {
+      before: { phase: "vote", texts: [], votes: [["p1", 1]], spent: [[BEN, 1]] },
+    });
+    h.state.votesUsed = { [BEN]: 3 };
+    const ctx = context();
+    const start = { ...createIntentLedger(), votesUsed: { [BEN]: 1 } };
+    const { plan, ledger } = planReturn(mine, start, h, ctx);
+    const joined = applyReturn(mine, plan);
+    expect(joined.cards[0].votes).toBe(4);
+    expect(ledger.votesUsed).toEqual({ [BEN]: 3 });
+    const again = planReturn(joined, ledger, h, ctx);
+    expect(applyReturn(joined, again.plan).cards[0].votes).toBe(4);
+    expect(again.ledger.votesUsed).toEqual({ [BEN]: 3 });
+  });
+
+  it("takes the bigger count from someone who joined after the host had gone", () => {
+    const mine = board([card("p1", { votes: 2 }), card("p2", { votes: 1 })], { phase: "vote" });
+    const h = handed([card("p1", { votes: 3 }), card("p2")], { before: null });
+    const { plan } = planReturn(mine, createIntentLedger(), h, context());
+    expect(applyReturn(mine, plan).cards.map((c) => c.votes)).toEqual([3, 1]);
+  });
+
+  it("only cards come late: the phase stays where the host has gone on to", () => {
+    const mine = board([], { phase: "vote", timerSeconds: 60 });
+    const { plan } = planReturn(mine, createIntentLedger(), handed([card("b1")]), {
+      ...context(),
+      waiting: false,
+    });
+    expect(applyReturn(mine, plan)).toMatchObject({ phase: "vote", timerSeconds: 60 });
+    expect(plan.add).toHaveLength(1);
+  });
+});

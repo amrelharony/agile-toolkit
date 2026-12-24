@@ -29,6 +29,9 @@
  * listed under the notice and an "Add again" button for each. A card added
  * again leaves the list, and focus moves to the next one's button, or to
  * the notice once none is left.
+ *
+ * Once the host's connection is back the room is theirs again: they get what
+ * was done meanwhile, this screen follows them, and says so.
  */
 
 import { useEffect, useMemo, useRef, useState, type JSX } from "react";
@@ -109,6 +112,9 @@ export const HOST_LEFT_CARDS_LOST =
 /** The same moment, for the member who now hosts (its own cards came with it). */
 export const HOST_LEFT_CARDS_LOST_HOSTING =
   "The host left. Cards the others wrote were not shared, so they need to add them again. Yours are still here.";
+/** The host is back, and some of this person's cards never reached their board. */
+export const HOST_BACK_CARDS_LOST =
+  "The host is back, but these cards of yours didn't reach them; add them again.";
 
 function addCardError(result: AddCardResult): string | null {
   switch (result) {
@@ -185,7 +191,8 @@ function ParticipantRoom({ code, identity, onLeave }: VisitorRetroRoomProps) {
   const [confirmEnd, setConfirmEnd] = useState(false);
   const countdown = useRoomCountdown(room.timer);
 
-  const { status, isHost, promoted, hostId, hostName, endReason, votesPerPerson } = room;
+  const { status, isHost, promoted, hostId, hostName, founderHosts, endReason, votesPerPerson } =
+    room;
   // What this screen shows: while cards are hidden, only this person's own.
   const shownCards = room.shownCards;
   const board: BoardState | null = useMemo(
@@ -257,10 +264,14 @@ function ParticipantRoom({ code, identity, onLeave }: VisitorRetroRoomProps) {
     if (prev === null || hostId === null || prev === hostId) return;
     if (hostId === room.selfId) {
       announce("The host left. You are hosting the room now.");
+    } else if (founderHosts) {
+      // The person who just hosted reads it in a toast, which is announced too.
+      if (prev !== room.selfId)
+        announce(`${hostName ?? "The host"} is back and hosts the room again.`);
     } else {
       announce(hostName ? `The host left. ${hostName} is hosting now.` : "The host changed.");
     }
-  }, [hostId, hostName, room.selfId, announce]);
+  }, [hostId, hostName, founderHosts, room.selfId, announce]);
 
   // ── Actions ──────────────────────────────────────────────────────
   // One toast id: a pasted list that fails line after line shows one message.
@@ -495,7 +506,7 @@ function ParticipantRoom({ code, identity, onLeave }: VisitorRetroRoomProps) {
 
           {active && room.cardsLost && board.phase === "write" && (
             <section
-              aria-label="The host left"
+              aria-label={founderHosts ? "Cards to add again" : "The host left"}
               className="space-y-2 rounded-md border border-warning/60 bg-warning/10 px-3 py-2"
             >
               <p
@@ -504,7 +515,11 @@ function ParticipantRoom({ code, identity, onLeave }: VisitorRetroRoomProps) {
                 tabIndex={-1}
                 className="text-sm text-text outline-none"
               >
-                {hosting ? HOST_LEFT_CARDS_LOST_HOSTING : HOST_LEFT_CARDS_LOST}
+                {hosting
+                  ? HOST_LEFT_CARDS_LOST_HOSTING
+                  : founderHosts
+                    ? HOST_BACK_CARDS_LOST
+                    : HOST_LEFT_CARDS_LOST}
               </p>
               {!hosting && room.unsharedCards.length > 0 && (
                 <ul aria-label="Your cards from before" className="space-y-1.5">

@@ -86,6 +86,8 @@ export interface SnapshotMeta {
   votesPerPerson: number;
   /** Revision 2: the thumbs vote running, as the room shares it (`toRoomPoll`). */
   poll?: RoomPoll | null;
+  /** Revision 3: a stand-in names the host who started the room. */
+  founder?: string | null;
 }
 
 function toRoomCard(c: RetroCard): RoomCard | null {
@@ -180,6 +182,7 @@ export function toRoomSnapshot(board: BoardState, meta: SnapshotMeta): RoomSnaps
     votesUsed,
     votesPerPerson: budget,
     ...(meta.poll ? { poll: meta.poll } : {}),
+    ...(meta.founder ? { founder: meta.founder } : {}),
   };
 }
 
@@ -391,6 +394,8 @@ export function readRoomSnapshot(raw: unknown): RoomSnapshot | null {
     votesUsed,
     votesPerPerson: budget,
     ...(poll ? { poll } : {}),
+    // Revision 3: absent from the host who started the room.
+    ...(isVisitorMemberId(s.founder) && s.founder !== s.by ? { founder: s.founder } : {}),
   };
 }
 
