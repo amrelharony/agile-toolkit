@@ -284,6 +284,46 @@ describe("a role written first", () => {
   });
 });
 
+describe('two people joined by an Arabic "and", written on the second name', () => {
+  const said = (label: string, text: string) => withoutName(text, label, "P1");
+
+  it("leaves neither name in the anonymised copy, as in English", () => {
+    expect(said("Sara and Mona", "Sara said so, and Mona agreed.")).toBe(
+      "P1 said so, and P1 agreed."
+    );
+    expect(said("سارة ومنى", "قالت سارة ووافقت منى")).toBe("قالت P1 ووافقت P1");
+    expect(said("سارة أحمد ومنى علي، مديرة المنتج", "منى علي هنا، وسارة أحمد أيضًا")).toBe(
+      "P1 هنا، وP1 أيضًا"
+    );
+    expect(said("سارة ومها ونور", "نور ومها وسارة")).toBe("P1 وP1 وP1");
+    expect(said("م. سارة ود. منى", "منى وسارة")).toBe("P1 وP1");
+    const log = [iv("i1", "سارة ومنى", [q("q1", ["منى", "الدفع"])])];
+    expect(anonymiseInterviews(log)[0].quotes[0].tags).toEqual(["participant 1", "الدفع"]);
+  });
+
+  it("reads a role after the and as a role, so the name behind it goes", () => {
+    expect(said("مدير ومصمم أحمد", "أحمد قال إنه بطيء")).toBe("P1 قال إنه بطيء");
+  });
+
+  it("takes no everyday word for part of a name that begins with a waw", () => {
+    // Waly and Wagdy: without the first letter, "to" and "serious".
+    expect(said("محمد والي", "ذهب محمد إلى المكتب")).toBe("ذهب P1 إلى المكتب");
+    expect(said("محمد وجدي", "قال محمد إن الأمر جدي")).toBe("قال P1 إن الأمر جدي");
+  });
+
+  it("renames each to the one in their place", () => {
+    const renamed = (from: string, participant: string, text: string) =>
+      renameMentions(iv("i", participant, [q("q", [], text)]), from).interview.quotes[0].text;
+    expect(renamed("سارة ومنى", "Customer 3", "منى سألت سارة")).toBe("Customer 3 سألت Customer 3");
+    expect(renamed("سارة ومنى", "سارة وهدى", "منى سألت سارة")).toBe("هدى سألت سارة");
+    // One dropped from the label stays as typed, as "Dana Lee, Acme" cut to "Dana Lee" does.
+    expect(renamed("سارة ومنى", "سارة", "منى سألت سارة")).toBe("منى سألت سارة");
+    expect(renamed("محمد وليد", "كريم سالم", "محمد وليد هنا. محمد قال")).toBe(
+      "كريم سالم هنا. كريم قال"
+    );
+  });
+});
+
 describe("anonymised tags", () => {
   const log = [
     iv("n", "Nora Orbit", [q("q1", ["exports", "Nora Orbit", "channel@example.com", "sam"])], {

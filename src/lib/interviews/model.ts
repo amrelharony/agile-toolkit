@@ -238,6 +238,29 @@ interface NameRun {
   lower: boolean;
   /** Where they work, not who they are (WHERE_WORDS). */
   where: boolean;
+  /** Each name on its own, where an Arabic "and" may join two (AND_WORD). */
+  apart: string[];
+}
+
+/**
+ * Arabic writes "and" on the word after it: "سارة ومنى" is Sara and Mona. It
+ * can be a name of its own too ("سارة وهبة", Sara Wahba), so both are read.
+ */
+const AND_WORD = new RegExp("^و\\p{L}{2,}", "u");
+/** Names that begin with "و" and leave no name without it. As roleWord spells them. */
+const NOT_AND = new Set(
+  `وليد وائل والي ولي وجدي وجيه وجيهه وحيد وحيده وسيم وديع وديعه وفيق وفيقه واصف واثق ورد ورده
+  وداد وفاء ولاء وئام وصال وهيب وضاح وعد وجدان وسيله وهدان وهبي وثاب`.split(/\s+/)
+);
+
+/** The names in `words` read as joined by "and": none when nothing joins them. */
+function namesApart(words: readonly string[]): string[] {
+  const names: string[][] = [[]];
+  words.forEach((word, at) => {
+    if (at > 0 && AND_WORD.test(word) && !NOT_AND.has(roleWord(word))) names.push([word.slice(1)]);
+    else names[names.length - 1].push(word);
+  });
+  return names.length > 1 ? names.map((n) => n.join(" ")) : [];
 }
 
 /** What is left of a part of a label once its roles are out ("Engineering Manager": nothing). */
@@ -249,13 +272,17 @@ function nameRuns(part: string): NameRun[] {
   const end = (next = false) => {
     const text = words.join(" ");
     if (new RegExp("\\p{L}", "u").test(text)) {
-      runs.push({ text, part, lower: startsLower(text), where });
+      runs.push({ text, part, lower: startsLower(text), where, apart: namesApart(words) });
     }
     words = [];
     where = next;
   };
   for (const word of part.split(" ")) {
-    const w = roleWord(word);
+    const alone = roleWord(word);
+    // "And a designer" (ومصمم), "and Dr." (ود.): a role, whatever stands on it.
+    const joined =
+      AND_WORD.test(word) || word.endsWith(".") ? roleWord(word.replace(/^و/, "")) : "";
+    const w = ROLE_WORDS.has(joined) ? joined : alone;
     if (WHERE_WORDS.has(w)) end(true);
     else if (ROLE_WORDS.has(w) || BETWEEN_WORDS.has(w)) end();
     else words.push(word);
@@ -263,7 +290,7 @@ function nameRuns(part: string): NameRun[] {
   end();
   // A numbered label is what the person goes by: "Customer 3".
   if (runs.length === 0 && /\d/.test(part)) {
-    runs.push({ text: part, part, lower: startsLower(part), where: false });
+    runs.push({ text: part, part, lower: startsLower(part), where: false, apart: [] });
   }
   return runs;
 }
@@ -287,6 +314,8 @@ interface PersonForms {
   /** The part of the label the name stands in: "Engineering Manager Dana Lee". */
   part: string;
   firsts: string[];
+  /** The people in `name` when its "و" is an "and" (see AND_WORD), else none. */
+  apart: Pick<PersonForms, "name" | "firsts">[];
 }
 
 /** A name's first word, and its first two where the first is half a name. */
@@ -323,16 +352,25 @@ function nameForms(participant: string | undefined): NameForms | null {
   return {
     label,
     bare,
-    people: people.map((r) => ({ name: r.text, part: r.part, firsts: firstWords(r.text) })),
+    people: people.map((r) => ({
+      name: r.text,
+      part: r.part,
+      firsts: firstWords(r.text),
+      apart: r.apart.map((name) => ({ name, firsts: firstWords(name) })),
+    })),
   };
 }
 
-const asTyped = (name: string): PersonForms => ({ name, part: name, firsts: [] });
+const asTyped = (name: string): PersonForms => ({ name, part: name, firsts: [], apart: [] });
+
+/** A person's names when "و" joins two, then every first word. */
+const apartNames = (p: PersonForms) => p.apart.map((a) => a.name);
+const firstNames = (p: PersonForms) => [...p.firsts, ...p.apart.flatMap((a) => a.firsts)];
 
 const formList = (f: NameForms) => [
   f.label,
   f.bare,
-  ...f.people.flatMap((p) => [p.name, p.part, ...p.firsts]),
+  ...f.people.flatMap((p) => [p.name, p.part, ...apartNames(p), ...firstNames(p)]),
 ];
 
 /** A name as typed in text, and what it becomes (null: it stays as typed). */
@@ -457,6 +495,20 @@ function renameSwaps(old: NameForms, now: NameForms): NameSwap[] {
     ...pairs.map(({ from, to }) => ({ from: from.part, to: to.part })),
     ...pairs.flatMap(({ from, to }) =>
       from.firsts.map((first) => ({ from: first, to: to.firsts[0] ?? to.name }))
+    ),
+    // Of two people an Arabic "and" joins, each becomes the one in their place;
+    // one just dropped from the label stays as typed.
+    ...pairs.flatMap(({ from, to }) =>
+      from.apart.flatMap((who, n) => {
+        const next = to.apart[n] ?? (apartNames(from).includes(to.name) ? null : to);
+        return [
+          { from: who.name, to: next && next.name },
+          ...who.firsts.map((first) => ({
+            from: first,
+            to: next && (next.firsts[0] ?? next.name),
+          })),
+        ];
+      })
     ),
   ];
 }
@@ -674,8 +726,8 @@ export function anonymiseLog(interviews: readonly Interview[]): AnonymisedLog {
     [
       (f: NameForms) => [f.label],
       (f: NameForms) => [f.bare],
-      (f: NameForms) => f.people.flatMap((p) => [p.name, p.part]),
-      (f: NameForms) => f.people.flatMap((p) => p.firsts),
+      (f: NameForms) => f.people.flatMap((p) => [p.name, p.part, ...apartNames(p)]),
+      (f: NameForms) => f.people.flatMap(firstNames),
     ].flatMap((read) =>
       people.flatMap(({ forms, to }) => read(forms).map((from) => ({ from, to })))
     ),
