@@ -199,15 +199,17 @@ export function VulnBurndownClient() {
       label: `Updated “${vulnLabel(before)}”`,
       kind: "success",
       apply: () => update(before.id, patch),
-      revert: () => putBack(before),
+      revert: () => putBack(before, patch),
     });
     closeEdit(before.id);
     log(VULN_ACTIONS.VULN_UPDATED, { vulnId: before.id, fields: Object.keys(patch) });
   };
 
-  /** The item exactly as it was; gone when it has been removed since. */
-  const putBack = (before: Vuln) =>
-    setState((s) => ({ vulns: s.vulns.map((v) => (v.id === before.id ? before : v)) }));
+  /** Takes one change back, and leaves what was changed since as it is. */
+  const putBack = (before: Vuln, patch: Partial<Vuln>) => {
+    const changed = (Object.keys(patch) as (keyof Vuln)[]).filter((k) => patch[k] !== before[k]);
+    update(before.id, Object.fromEntries(changed.map((k) => [k, before[k]])));
+  };
 
   // Resolved is stamped with today, also the second time: a vulnerability
   // fixed, found open again and fixed for good took until now, and keeping
@@ -216,12 +218,13 @@ export function VulnBurndownClient() {
   const setStatus = (id: string, status: Status) => {
     const prev = state.vulns.find((v) => v.id === id);
     if (!prev || prev.status === status) return;
-    const next = { ...prev, status, resolvedAt: status === "resolved" ? today : prev.resolvedAt };
+    const patch = { status, resolvedAt: status === "resolved" ? today : prev.resolvedAt };
+    const next = { ...prev, ...patch };
     undoable({
       label: `“${vulnLabel(prev)}” is now ${STATUS_OPTIONS.find((o) => o.value === status)?.label.toLowerCase()}`,
       kind: "success",
-      apply: () => update(id, { status, resolvedAt: next.resolvedAt }),
-      revert: () => putBack(prev),
+      apply: () => update(id, patch),
+      revert: () => putBack(prev, patch),
     });
     if (status === "resolved") {
       log(VULN_ACTIONS.VULN_RESOLVED, {
