@@ -46,6 +46,8 @@ import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { PRODUCT_METRICS_ACTIONS } from "@/lib/history/event-actions";
 import { cheer } from "@/lib/celebrate/cheer";
+import { putBack } from "@/lib/utils/put-back";
+import { toast } from "@/lib/utils/toast";
 import { undoable } from "@/lib/utils/undoable";
 import { isExampleId } from "@/lib/utils/example-id";
 import { jsonBytes } from "@/lib/utils/json-bytes";
@@ -78,6 +80,7 @@ import {
   validateFunnelPeriod,
   withReading,
   withReadings,
+  withReadingsPutBack,
   withoutReading,
   type FunnelDraft,
   type FunnelField,
@@ -116,6 +119,11 @@ const store = () => useWorkspaceStore.getState();
 const current = () => store().productMetrics ?? [];
 const put = (rows: readonly ProductMetric[]) => {
   for (const r of rows) store().upsertProductMetric(r);
+};
+/** Undo of a change to a metric's readings; what was done to it since stays. */
+const putReadingsBack = (before: ProductMetric, saved: ProductMetric) => {
+  const now = current().find((m) => m.id === before.id);
+  if (now) put([withReadingsPutBack(now, before, saved)]);
 };
 const replaceIn = (list: readonly ProductMetric[], row: ProductMetric) =>
   list.some((m) => m.id === row.id) ? list.map((m) => (m.id === row.id ? row : m)) : [...list, row];
@@ -282,7 +290,7 @@ export function ProductMetricsClient() {
     undoable({
       label: `Added ${kept} ${kept === 1 ? "reading" : "readings"} to “${metric.name}”`,
       apply: () => put([next]),
-      revert: () => put([before]),
+      revert: () => putReadingsBack(before, next),
     });
     record(PRODUCT_METRICS_ACTIONS.READINGS_IMPORTED, metric.id, { readings: kept, metrics: 1 });
     done(`Added ${kept} ${kept === 1 ? "reading" : "readings"}.`);
@@ -292,10 +300,11 @@ export function ProductMetricsClient() {
   const removeReading = (metric: ProductMetric, reading: MetricReading) => {
     const before = current().find((m) => m.id === metric.id);
     if (!before) return;
+    const next = withoutReading(before, reading.id, new Date().toISOString());
     undoable({
       label: `Deleted the reading for ${reading.date}`,
-      apply: () => put([withoutReading(before, reading.id, new Date().toISOString())]),
-      revert: () => put([before]),
+      apply: () => put([next]),
+      revert: () => putReadingsBack(before, next),
     });
     record(PRODUCT_METRICS_ACTIONS.READING_REMOVED, metric.id, { date: reading.date });
   };
@@ -312,8 +321,20 @@ export function ProductMetricsClient() {
     undoable({
       label: `“${metric.name}” is the North Star`,
       apply: () => put(writes),
-      // The new North Star loses its role first, so the old one can take it back.
-      revert: () => put([...before].reverse()),
+      revert: () => {
+        // The new North Star loses its role first, so the old one can take it
+        // back; with another North Star set since, neither changes.
+        const rows = writes
+          .map((w, i) => {
+            const now = current().find((m) => m.id === w.id);
+            return now && putBack(now, before[i], w);
+          })
+          .filter((m): m is ProductMetric => m !== undefined)
+          .reverse();
+        const clash = writeProblem(rows);
+        if (clash) toast(`Not undone. ${clash}`);
+        else put(rows);
+      },
     });
     record(PRODUCT_METRICS_ACTIONS.NORTH_STAR_SET, metric.id);
     if (!isExampleId(metric.id)) cheer(TOOL_ID, "milestone");
@@ -372,7 +393,7 @@ export function ProductMetricsClient() {
     undoable({
       label: `Added the funnel period of ${values.date}`,
       apply: () => put(writes),
-      revert: () => put(before),
+      revert: () => writes.forEach((w, i) => putReadingsBack(before[i], w)),
     });
     log(PRODUCT_METRICS_ACTIONS.FUNNEL_PERIOD_ADDED, { date: values.date, stages: stages.length });
     done(`Added the period of ${values.date}.`);

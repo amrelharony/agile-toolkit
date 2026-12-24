@@ -40,6 +40,7 @@ import {
   validateReading,
   withReading,
   withReadings,
+  withReadingsPutBack,
   READING_TOO_OLD,
   readingsLeftOutText,
 } from "@/lib/product-metrics/model";
@@ -104,6 +105,24 @@ describe("readings", () => {
     }
     expect(m.readings).toHaveLength(READINGS_MAX);
     expect(m.readings[0].value).toBe(3);
+  });
+
+  it("takes an import back: its readings go, those it wrote over return", () => {
+    const was = metric({ readings: [r("2026-10-01", 1), r("2026-10-08", 2)] });
+    const saved = withReadings(
+      was,
+      [r("2026-10-08", 20, "i1"), r("2026-10-15", 30, "i2")],
+      "2026-11-20T10:01:00.000Z"
+    ).metric;
+    expect(withReadingsPutBack(saved, was, saved)).toEqual(was);
+    // One added since stays, and the metric's own later changes with it.
+    const later = {
+      ...withReading(saved, r("2026-10-22", 40, "mine"), "2026-11-20T10:02:00.000Z").metric,
+      name: "Teams a week",
+    };
+    const back = withReadingsPutBack(later, was, saved);
+    expect(back.readings.map((x) => x.value)).toEqual([1, 2, 40]);
+    expect(back).toMatchObject({ name: "Teams a week", updatedAt: later.updatedAt });
   });
 
   it("says when a new reading is older than every one kept, so it was dropped", () => {

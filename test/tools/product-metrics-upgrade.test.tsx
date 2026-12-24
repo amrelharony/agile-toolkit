@@ -607,6 +607,84 @@ describe("a metric that goes while its form is open", () => {
   });
 });
 
+describe("Undo with something done since", () => {
+  const readings = [
+    { id: "r1", date: "2026-10-01", value: 9 },
+    { id: "r2", date: "2026-10-08", value: 99 },
+  ];
+  /** An earlier toast's Undo, by the start of its label. */
+  const undoOf = (label: string) => {
+    const call = toastSpy.mock.calls.find(([text]) => String(text).startsWith(label));
+    const opts = call?.[1] as { action: { onClick: () => void } };
+    act(() => opts.action.onClick());
+  };
+  const values = (i = 0) => metrics()[i].readings.map((r) => [r.date, r.value]);
+  const patch = (over: Partial<ProductMetric>) =>
+    act(() =>
+      useWorkspaceStore.getState().upsertProductMetric({
+        ...metrics()[0],
+        ...over,
+        updatedAt: "2026-11-02T00:00:00.000Z",
+      })
+    );
+
+  it("brings a deleted reading back beside the one added since", async () => {
+    seed([metric({ role: "north-star", readings })]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Reading for “Weekly teams”" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete the reading for 2026-10-08" }));
+    patch({
+      name: "Teams a week",
+      readings: [readings[0], { id: "r3", date: "2026-10-15", value: 14 }],
+    });
+    undoOf("Deleted the reading");
+    expect(values()).toEqual([
+      ["2026-10-01", 9],
+      ["2026-10-08", 99],
+      ["2026-10-15", 14],
+    ]);
+    expect(metrics()[0].name).toBe("Teams a week");
+  });
+
+  it("leaves the day's new reading in place of the deleted one", async () => {
+    seed([metric({ role: "north-star", readings })]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Reading for “Weekly teams”" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete the reading for 2026-10-08" }));
+    patch({ readings: [readings[0], { id: "r3", date: "2026-10-08", value: 11 }] });
+    undoOf("Deleted the reading");
+    expect(values()).toEqual([
+      ["2026-10-01", 9],
+      ["2026-10-08", 11],
+    ]);
+  });
+
+  it("never leaves two North Stars", async () => {
+    seed([
+      metric({ role: "north-star" }),
+      metric({ id: "metric_b", name: "Repeat teams" }),
+      metric({ id: "metric_c", name: "Paying teams" }),
+    ]);
+    renderPage();
+    view("All metrics");
+    const star = async (name: string) =>
+      fireEvent.click(
+        await screen.findByRole("button", { name: `Set “${name}” as the North Star` })
+      );
+    await star("Repeat teams");
+    await star("Paying teams");
+    undoOf("“Repeat teams” is the North Star");
+    const stars = () =>
+      metrics()
+        .filter((m) => m.role === "north-star")
+        .map((m) => m.name);
+    expect(stars()).toEqual(["Paying teams"]);
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toMatch(/^Not undone\./);
+    undoOf("“Paying teams” is the North Star");
+    expect(stars()).toEqual(["Repeat teams"]);
+  });
+});
+
 describe("Ask Amr, without AI", () => {
   it("needs the product first, then suggests templates to add with Undo", async () => {
     seed([metric({ id: "metric_x", name: "Something" })]);
