@@ -71,6 +71,7 @@ PUBLIC = ROOT / "public" / "mascot"
 CONTEXT_SPEC = ROOT / "docs" / "mascot" / "context-sheets.json"
 COMPANION_SPEC = ROOT / "docs" / "mascot" / "companion-scenes.json"
 EXPANSION_SPEC = ROOT / "docs" / "mascot" / "expansion-sheets.json"
+REACTION_SPEC = ROOT / "docs" / "mascot" / "reaction-sheets.json"
 PATCHES = ROOT / "docs" / "mascot" / "refined-patches.json"
 MANIFEST = ROOT / "src" / "components" / "agent" / "mascot" / "mascot-packs.ts"
 
@@ -292,12 +293,12 @@ def keep_missing(found: list[str]) -> dict:
 
 
 def baked_scenes() -> dict:
-    """The companion and expansion scene packs as they ship: {pack: (its manifest entry,
-    its frame ids)}. scripts/build-mascot-scenes.py and build-mascot-expansion.py build
-    them; here they are only kept, files and all, so no correction below ever reads a
+    """The companion and expansion scene packs and the drawn reactions as they ship:
+    {pack: (its manifest entry, its frame ids)}. scripts/build-mascot-scenes.py,
+    build-mascot-expansion.py and build-mascot-reactions.py build them; here they are only kept, files and all, so no correction below ever reads a
     colleague or a prop beside him as his skin or clothes."""
     names = []
-    for spec in (COMPANION_SPEC, EXPANSION_SPEC):
+    for spec in (COMPANION_SPEC, EXPANSION_SPEC, REACTION_SPEC):
         if spec.exists():
             names += [s["pack"] for s in json.loads(spec.read_text(encoding="utf-8"))["sheets"]]
     shipped, baked = shipped_packs(), {}
@@ -733,10 +734,11 @@ def sheet_groups() -> dict[str, list[str]]:
     return groups
 
 
-def match_skin(frames, ref) -> tuple[list[str], dict]:
-    """Returns the notes, and each sheet's shift (for the previews' stances)."""
+def match_skin(frames, ref, groups: dict[str, list[str]] | None = None, alone: bool = False) -> tuple[list[str], dict]:
+    """Returns the notes, and each sheet's shift (for the previews' stances). `groups`
+    is the frames by sheet (sheet_groups unless given); `alone`, nothing in his hands."""
     notes, deltas = [], {}
-    for sheet, fids in sheet_groups().items():
+    for sheet, fids in (sheet_groups() if groups is None else groups).items():
         segs = {f: heads.segment(frames[f][2]) for f in fids}
         labs = [lab for lab in (heads.skin_lab(segs[f], ref) for f in fids) if lab is not None]
         if not labs:
@@ -747,7 +749,7 @@ def match_skin(frames, ref) -> tuple[list[str], dict]:
         notes.append(f"skin: {sheet} moved L {delta[0]:+.1f} a {delta[1]:+.1f} b {delta[2]:+.1f}"
                      f" (was {heads.de2000(ref['lab'], sheet_lab):.1f} from live)")
         for f in fids:
-            w = heads.skin_weights(frames[f][2], sheet_lab, segs[f])
+            w = heads.skin_weights(frames[f][2], sheet_lab, segs[f], alone)
             frames[f] = {k: heads.shift_lab(frames[f][k], w, delta) for k in SCALES}
     return notes, deltas
 
