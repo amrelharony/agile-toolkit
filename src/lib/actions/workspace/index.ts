@@ -181,6 +181,7 @@ import {
 } from "@/lib/stores/workspace-types";
 import {
   serverBulkUpsertEntities,
+  serverDeleteContents,
   serverDeleteEntity,
   serverGetEntity,
   serverListEntities,
@@ -5354,6 +5355,14 @@ function boardSession(next: Whiteboard): Whiteboard {
   return out;
 }
 
+/** What goes with a board, each naming it in `boardId`: what removeWhiteboard drops in the tab. */
+const WHITEBOARD_CONTENT_KINDS = [
+  "workspace:whiteboardObject",
+  "workspace:whiteboardCommentThread",
+  "workspace:whiteboardGroup",
+  "workspace:whiteboardActivity",
+];
+
 defineCrudActions<Whiteboard>({
   toolId: "workspace.whiteboard",
   entityName: "whiteboard",
@@ -5365,6 +5374,14 @@ defineCrudActions<Whiteboard>({
   // A board id names its Realtime channels (tool:canvas:room:<id>), so it
   // must not be guessable: nanoid's full 21 characters (~126 bits).
   generateId: () => `wb_${nanoid()}`,
+  cascade: {
+    describe:
+      "Also deletes everything on it: its objects, comment threads, groups and activity log. There is no undo.",
+    server: async (userId, id) => {
+      await serverDeleteEntity(userId, "workspace:whiteboard", id);
+      await serverDeleteContents(userId, WHITEBOARD_CONTENT_KINDS, "boardId", id);
+    },
+  },
 });
 
 /* ────────────────────────────────────────────────────────────────────

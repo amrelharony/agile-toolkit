@@ -9,7 +9,8 @@
  *   value, as the touch_sync_updated_at trigger does (migration 0005);
  * - an insert that meets an existing primary key answers code 23505 and
  *   inserts none of its rows, as one INSERT statement does;
- * - it supports what server-store sends: select (columns), eq, gt, in, not,
+ * - it supports what server-store sends: select (columns), eq (also of a
+ *   text inside a JSON column, `payload->>boardId`), gt, in, not,
  *   order, limit, maybeSingle, insert, update, upsert and delete, each
  *   optionally followed by select. An `in` list matches what PostgREST would read from
  *   it as postgrest-js sends it (inListAsRead);
@@ -88,6 +89,14 @@ export function inListAsRead(values: readonly unknown[]): string[] {
     i = end + 1;
   }
   return out;
+}
+
+/** A column's value, or a text inside a JSON column (`payload->>boardId`), null when it isn't there. */
+function valueOf(row: Row, col: string): unknown {
+  const [column, key] = col.split("->>");
+  if (key === undefined) return row[col];
+  const inside = (row[column] as Row | null | undefined)?.[key];
+  return inside === undefined || inside === null ? null : String(inside);
 }
 
 const copy = <T>(v: T): T => (v === undefined ? v : (JSON.parse(JSON.stringify(v)) as T));
@@ -185,7 +194,7 @@ export class FakeSyncTables {
     const matches = (row: Row) =>
       s.filters.every((f) =>
         f.op === "eq"
-          ? row[f.col] === f.value
+          ? valueOf(row, f.col) === f.value
           : f.op === "gt"
             ? String(row[f.col]) > String(f.value)
             : f.op === "not"
