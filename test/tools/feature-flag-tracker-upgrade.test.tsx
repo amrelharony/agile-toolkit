@@ -70,6 +70,7 @@ import {
   createdPerWeek,
   creationTrend,
   flagSurvival,
+  survivalChartText,
   trendSentence,
 } from "@/app/(tools)/feature-flag-tracker/analysis";
 import { dayLabel, stalenessText } from "@/app/(tools)/feature-flag-tracker/text";
@@ -524,6 +525,27 @@ describe("analysis", () => {
     expect(flagSurvival(undated, TODAY)).toBeNull();
   });
 
+  it("gives an interval that holds the median it is written behind, live flags counted in both", () => {
+    // The example said "within 48 days (95% interval 18–34 days)".
+    const ex = buildExample(TODAY);
+    const sets = [ex, ...ex.map((_, drop) => ex.filter((_f, i) => i !== drop))];
+    for (const flags of sets) {
+      const s = flagSurvival(flags, TODAY)!;
+      if (!s.ci) continue;
+      expect(s.ci.lower).toBeLessThanOrEqual(s.median!);
+      expect(s.ci.upper).toBeGreaterThanOrEqual(s.median!);
+    }
+    // Live flags leave the example's upper end open: no interval, not a wrong one.
+    expect(survivalChartText(flagSurvival(ex, TODAY)!).summary).toContain(
+      "Half the flags were retired within 48 days. "
+    );
+    const retired = flagSurvival(
+      ex.filter((f) => f.status === "retired"),
+      TODAY
+    )!;
+    expect(retired).toMatchObject({ median: 30, ci: { lower: expect.any(Number) } });
+  });
+
   it("reads a creation trend only from six weeks, three of them with flags", () => {
     const weekly = (weeks: number) =>
       Array.from({ length: weeks }, (_, i) => flag({ id: `w${i}`, createdAt: on(-7 * i) }));
@@ -619,6 +641,25 @@ describe("the page", () => {
     undo("Retired “checkout_v2”");
     expect(stored()[0]).toMatchObject({ status: "on", owner: "Priya" });
     expect(stored()[0].retiredAt).toBeUndefined();
+  });
+
+  it("takes back a retiring in the example too, and keeps an edit made since", () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    const name = "checkout_v2_rollout";
+    const retired = () => screen.getByText(/^\d+ retired in all$/).textContent;
+    const before = retired();
+    fireEvent.click(within(card(name)).getByRole("button", { name: `Retire ${name}` }));
+    fireEvent.click(within(card(name)).getByRole("button", { name: "Retire flag" }));
+    expect(retired()).not.toBe(before);
+    fireEvent.click(within(card(name)).getByRole("button", { name: `Edit ${name}` }));
+    const editor = within(screen.getByRole("group", { name: `Edit ${name}` }));
+    fireEvent.change(editor.getByLabelText(/^Owner/), { target: { value: "Noor" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    undo(`Retired “${name}”`);
+    expect(retired()).toBe(before);
+    expect(within(card(name)).getByText(/Noor/)).toBeTruthy();
+    expect(stored()).toHaveLength(0);
   });
 
   it("edits every field in place, the created day included", () => {

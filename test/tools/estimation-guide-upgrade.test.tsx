@@ -242,6 +242,16 @@ describe("resetting one scale", () => {
     expect(back.examples["Linear:2"]).toBe("Typed after");
     expect(back.referenceStoryIds).toEqual({ "Fibonacci:5": ["s5"], "Linear:5": ["l5"] });
   });
+
+  it("Undo keeps a card written on since the reset", () => {
+    const before = edited();
+    const reset = withScaleReset(before, FIB);
+    const since = { ...reset, examples: { ...reset.examples, "Fibonacci:3": "Typed after" } };
+    const back = restoreScale(since, before, FIB);
+    expect(back.examples["Fibonacci:3"]).toBe("Typed after");
+    expect(back.descriptions["Fibonacci:8"]).toBe("Our 8");
+    expect(back.referenceStoryIds["Fibonacci:5"]).toEqual(["s5"]);
+  });
 });
 
 // ─── Example (logic) ─────────────────────────────────────────────────────

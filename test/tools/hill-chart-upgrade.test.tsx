@@ -483,6 +483,19 @@ describe("check-ins", () => {
     expect(stored()?.checkIns.at(-1)?.note).toBe("First");
   });
 
+  it("asks for the new day's check-in on a page left open overnight", () => {
+    vi.useFakeTimers({ now: new Date(2026, 9, 5, 23, 55) });
+    seed([chart()]);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Check in" }));
+    expect(screen.getByRole("button", { name: "Check in again" })).toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(10 * 60_000);
+    });
+    expect(screen.getByRole("button", { name: "Check in" })).toBeInTheDocument();
+    expect(screen.queryByText(/You checked in today/)).toBeNull();
+  });
+
   it("keeps each chart's note to itself", () => {
     seed([chart(), chart({ id: "hill_b", title: "Search", createdAt: ago(30) })]);
     renderPage();
