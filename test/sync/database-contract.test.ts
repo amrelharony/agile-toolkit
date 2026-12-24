@@ -196,9 +196,9 @@ describe("the kinds the workspace syncs under", () => {
     const written = new Set<string>();
     for (const file of sourceFiles(SRC)) {
       const text = readFileSync(file, "utf8");
-      for (const [, kind] of text.matchAll(/"(workspace:[^"\s]+)"/g)) written.add(kind);
+      for (const [, kind] of Array.from(text.matchAll(/"(workspace:[^"\s]+)"/g))) written.add(kind);
       // An action set's kind comes from its name (server-store.ts).
-      for (const [, tool] of text.matchAll(/toolId: "(workspace\.[^"]+)"/g)) {
+      for (const [, tool] of Array.from(text.matchAll(/toolId: "(workspace\.[^"]+)"/g))) {
         written.add(kindFromToolId(tool));
       }
     }
