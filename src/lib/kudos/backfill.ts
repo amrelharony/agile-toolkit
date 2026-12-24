@@ -15,6 +15,7 @@
 
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { isExampleId } from "@/lib/utils/example-id";
+import { resetOnLocalDataReplaced } from "@/lib/utils/local-data-resets";
 
 const BACKFILL_SESSION_KEY = "agile-toolkit:kudos:backfilled";
 const POST_TIMEOUT_MS = 8_000;
@@ -107,6 +108,10 @@ export function resetKudosBackfillLatch(): void {
     /* storage blocked: there is no latch to clear */
   }
 }
+
+// A restored backup can hold a kudos removed since it was made. Its row went
+// with it, so the page the restore reloads has to post it again.
+resetOnLocalDataReplaced(resetKudosBackfillLatch);
 
 /** Test-only: clear the per-session backfill latch. */
 export function __resetKudosBackfill(): void {
