@@ -596,7 +596,8 @@ describe("accepting an estimate after Reveal", () => {
     act(() => revert());
     expect(ws().stories[0].points).toBe(13);
     expect(h.toast).toHaveBeenLastCalledWith(
-      "Not undone: “Refund a payment” was given other points since."
+      "Not undone: “Refund a payment” was given other points since.",
+      { kind: "warning" }
     );
   });
 });

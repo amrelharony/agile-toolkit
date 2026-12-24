@@ -53,7 +53,8 @@ import {
 import { useTeamRoster } from "@/lib/team/use-team-roster";
 import { nameKey } from "@/lib/team/names";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
-import { putBackDoc, sameDoc } from "@/lib/utils/put-back-doc";
+import { sameStored } from "@/lib/utils/put-back";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
 import { undoNote } from "@/lib/utils/undo-note";
 import { CafeCard } from "./cafe-card";
 import { buildExample } from "./example";
@@ -89,7 +90,7 @@ function undoRound(
 ) {
   const now = was && roundNow(was.id);
   if (!was || !saved || !now) return;
-  if (sameDoc(now, saved)) {
+  if (sameStored(now, saved)) {
     updateRounds((list) => list.map((r) => (r.id === was.id ? was : r)));
   } else if (now.groups.length !== saved.groups.length || !own(now, was, saved)) {
     undoNote("Not undone: the groups have changed again since.");

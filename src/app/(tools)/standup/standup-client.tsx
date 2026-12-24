@@ -41,7 +41,7 @@ import { nameKey } from "@/lib/team/names";
 import { standupPlaces } from "@/lib/team-time/sun";
 import { findRosterMember, useTeamRoster } from "@/lib/team/use-team-roster";
 import { copyToClipboard } from "@/lib/utils/export";
-import { sameDoc } from "@/lib/utils/put-back-doc";
+import { sameStored } from "@/lib/utils/put-back";
 import { toast } from "@/lib/utils/toast";
 import { undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
@@ -311,7 +311,7 @@ export function StandupClient({ mode = "live" }: { mode?: StandupMode }) {
       revert: () => {
         const st = useWorkspaceStore.getState();
         const now = (st.standupEntries ?? []).find((e) => e.id === entry.id);
-        if (now && !before && !sameDoc(now, posted)) {
+        if (now && !before && !sameStored(now, posted)) {
           undoNote(`Not undone: ${shortName(entry.member)}'s update has changed since.`);
           return;
         }

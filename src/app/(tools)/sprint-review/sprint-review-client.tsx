@@ -26,7 +26,8 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { SprintReview } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { undoable } from "@/lib/utils/undoable";
-import { putBackDoc, sameDoc } from "@/lib/utils/put-back-doc";
+import { sameStored } from "@/lib/utils/put-back";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
 import {
   blankReview,
   demoMinutes,
@@ -171,7 +172,7 @@ function LiveReview({
         if (!now) return;
         // What was added to the review since stays.
         const back = putBackDoc(now, before ?? blankReview(target), next);
-        if (before || !sameDoc(back, blankReview(target))) upsert(back);
+        if (before || !sameStored(back, blankReview(target))) upsert(back);
         else removeReview(next.id);
       },
     });

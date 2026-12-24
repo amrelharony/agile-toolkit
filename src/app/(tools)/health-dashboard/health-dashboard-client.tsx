@@ -29,7 +29,7 @@ import type { HealthDashboardConfig } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { undoable } from "@/lib/utils/undoable";
 import { putBack } from "@/lib/utils/put-back";
-import { sameDoc } from "@/lib/utils/put-back-doc";
+import { sameStored } from "@/lib/utils/put-back";
 import { undoNote } from "@/lib/utils/undo-note";
 import { cn } from "@/lib/utils";
 import {
@@ -89,7 +89,7 @@ function takeBack(was: HealthDashboardConfig | null, saved: HealthDashboardConfi
   const now = (useWorkspaceStore.getState().healthDashboards ?? []).find(
     (c) => c.id === HEALTH_DASHBOARD_ID
   );
-  if (!now || sameDoc(now, saved)) return writeConfig(was);
+  if (!now || sameStored(now, saved)) return writeConfig(was);
   const old = was ?? configFor(settingsOf(null), saved.updatedAt ?? "");
   // A KPI's two numbers go back together, so they always fit each other.
   const thresholds = putBack(now.thresholds ?? {}, old.thresholds ?? {}, saved.thresholds ?? {});

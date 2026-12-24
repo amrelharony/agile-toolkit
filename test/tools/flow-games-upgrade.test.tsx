@@ -456,7 +456,9 @@ describe("the penny game", () => {
     expect(since).toHaveLength(1);
     act(() => revert());
     expect(penny()).toMatchObject({ coins: 30, real: since });
-    expect(toastSpy).toHaveBeenCalledWith("Not undone: the game changed again since.");
+    expect(toastSpy).toHaveBeenCalledWith("Not undone: the game changed again since.", {
+      kind: "warning",
+    });
     toastSpy.mockClear();
   });
 
@@ -539,7 +541,8 @@ describe("the penny game", () => {
     const real = (runById(id(1)) as Extract<FlowGameRun, { game: "penny" }>).play.real;
     expect(real).toEqual([{ batch: 20, allDoneSeconds: 5 }]);
     expect(toastSpy).toHaveBeenCalledWith(
-      "Not undone: the times for batches of 20 changed again since."
+      "Not undone: the times for batches of 20 changed again since.",
+      { kind: "warning" }
     );
     toastSpy.mockClear();
   });

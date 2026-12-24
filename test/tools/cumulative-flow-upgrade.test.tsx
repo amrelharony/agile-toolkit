@@ -632,7 +632,8 @@ describe("typed snapshots", () => {
     expect(dates.filter((d) => d === "2026-10-01")).toHaveLength(1);
     expect(useCFDStore.getState().entries.find((e) => e.id === "a")).toBeUndefined();
     expect(toastSpy).toHaveBeenLastCalledWith(
-      "Kept the snapshot typed for 2026-10-01 since: one date has one snapshot."
+      "Kept the snapshot typed for 2026-10-01 since: one date has one snapshot.",
+      { kind: "warning" }
     );
     // Without a clash it goes back in its place, and a second restore is a no-op.
     const z = entry("z", "2026-10-09", [1, 1, 1, 1]);

@@ -1,17 +1,8 @@
+import { sameStored } from "@/lib/utils/put-back";
 import { putBackList } from "@/lib/utils/put-back-list";
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
-/** JSON.stringify's replacer: every record with its keys in one order. */
-const keysInOrder = (_key: string, v: unknown) =>
-  isRecord(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v;
-/**
- * The same document, whatever order its keys are in: one that comes back from
- * the owner's account lists them in another order than the page wrote.
- */
-export const sameDoc = (a: unknown, b: unknown) =>
-  JSON.stringify(a) === JSON.stringify(b) ||
-  JSON.stringify(a, keysInOrder) === JSON.stringify(b, keysInOrder);
 
 /** What tells a record in a list apart: its id, else its name. */
 const nameOf = (item: Record<string, unknown>) =>
@@ -38,8 +29,8 @@ const byPlace = (list: readonly unknown[]) => {
  *   onUndo: () => write(putBackDoc(read(), was, saved)),
  */
 export function putBackDoc<T>(now: T, was: T, saved: T): T {
-  if (sameDoc(now, saved)) return was;
-  if (sameDoc(was, saved)) return now;
+  if (sameStored(now, saved)) return was;
+  if (sameStored(was, saved)) return now;
   if (Array.isArray(now) && Array.isArray(was) && (saved === undefined || Array.isArray(saved))) {
     const left = (saved ?? []) as unknown[];
     if (left.length > 0 && [now, was, left].some(byPlace)) return now;

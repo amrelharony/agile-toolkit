@@ -1,4 +1,4 @@
-import { sameDoc } from "@/lib/utils/put-back-doc";
+import { sameStored } from "@/lib/utils/put-back";
 import { undoNote } from "@/lib/utils/undo-note";
 
 /**
@@ -12,7 +12,7 @@ import { undoNote } from "@/lib/utils/undo-note";
  *   },
  */
 export function stillSaved(now: unknown, saved: unknown, what: string): boolean {
-  if (sameDoc(now ?? null, saved ?? null)) return true;
+  if (sameStored(now ?? null, saved ?? null)) return true;
   undoNote(`Not undone: ${what} changed again since.`);
   return false;
 }

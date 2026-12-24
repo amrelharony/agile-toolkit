@@ -107,6 +107,8 @@ describe("stillSaved", () => {
 
   it("says what stays when it was changed again since", () => {
     expect(stillSaved(5, 3, "the vote")).toBe(false);
-    expect(toastSpy).toHaveBeenCalledWith("Not undone: the vote changed again since.");
+    expect(toastSpy).toHaveBeenCalledWith("Not undone: the vote changed again since.", {
+      kind: "warning",
+    });
   });
 });

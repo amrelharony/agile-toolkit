@@ -8,7 +8,8 @@
 
 import type { OrgTeam } from "@/lib/stores/workspace-types";
 import { nameKey } from "@/lib/team/names";
-import { putBackDoc, sameDoc } from "@/lib/utils/put-back-doc";
+import { sameStored } from "@/lib/utils/put-back";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
 
 const holds = (team: OrgTeam | undefined, who: string) =>
   (team?.members ?? []).some((m) => nameKey(m) === who);
@@ -37,7 +38,7 @@ export function mapChangeUndone(
     const team = here.get(written.id);
     if (!team) continue;
     const old = was.get(written.id);
-    if (!old && sameDoc(team, written)) {
+    if (!old && sameStored(team, written)) {
       remove.push(team.id);
       continue;
     }

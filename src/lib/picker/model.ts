@@ -16,7 +16,8 @@ import { nameKey } from "@/lib/team/names";
 import { exampleId } from "@/lib/utils/example-id";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { weightedPick, type Rng } from "@/lib/utils/random";
-import { putBackDoc, sameDoc } from "@/lib/utils/put-back-doc";
+import { sameStored } from "@/lib/utils/put-back";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
 import { PEOPLE_MAX, PERSON_NAME_MAX, rosterNames } from "./people";
 
 // ── Limits ───────────────────────────────────────────────────────────
@@ -458,7 +459,7 @@ export function withResetUndone(now: PickerState, was: PickerState): PickerState
   const untouched =
     now.source === PICKER_INITIAL.source &&
     now.parked.length === 0 &&
-    sameDoc(now.progress, PICKER_INITIAL.progress);
+    sameStored(now.progress, PICKER_INITIAL.progress);
   const wheel = untouched
     ? { source: was.source, progress: was.progress, parked: was.parked }
     : {

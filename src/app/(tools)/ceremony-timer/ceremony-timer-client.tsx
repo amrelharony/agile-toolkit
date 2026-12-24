@@ -24,7 +24,7 @@ import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { findRosterMember, nameKey } from "@/lib/team/use-team-roster";
 import { useDockTimer, useRingsOwnAlarm } from "@/lib/timer/dock-timer";
-import { sameDoc } from "@/lib/utils/put-back-doc";
+import { sameStored } from "@/lib/utils/put-back";
 import { toast } from "@/lib/utils/toast";
 import { undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
@@ -565,7 +565,7 @@ export function CeremonyTimerClient() {
     // Edited again since the reset: those edits stay.
     const s = useTimerSettings.getState();
     const now = { rows: rowsNow(id), layout: normalizeLayouts(s.layouts)[id] };
-    if (resetTo.current && !sameDoc(now, resetTo.current)) {
+    if (resetTo.current && !sameStored(now, resetTo.current)) {
       undoNote("Not undone: this agenda has been edited since.");
       return;
     }

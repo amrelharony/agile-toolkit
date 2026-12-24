@@ -56,7 +56,8 @@ import { todayIso } from "@/lib/sprints/series";
 import { undoable } from "@/lib/utils/undoable";
 import { toast } from "@/lib/utils/toast";
 import { undoNote } from "@/lib/utils/undo-note";
-import { putBackDoc, sameDoc } from "@/lib/utils/put-back-doc";
+import { sameStored } from "@/lib/utils/put-back";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
 import { allocationRoundFrom, roundDayProblem } from "@/lib/hundred-dollar/allocation";
 import {
   applyAllocationRound,
@@ -380,7 +381,7 @@ export function BuyAFeatureClient({
       for (const was of rows) {
         const row = live.get(was.id);
         if (!row) continue;
-        if (sameDoc(row, saved.get(was.id))) upsert(was);
+        if (sameStored(row, saved.get(was.id))) upsert(was);
         else if (featureLedger(row).raised > 0) kept++;
         else upsert(withRaised(row, featureLedger(was).raised, nowIso()));
       }

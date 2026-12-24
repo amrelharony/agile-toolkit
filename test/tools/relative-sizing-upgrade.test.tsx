@@ -469,7 +469,9 @@ describe("more of the board", () => {
     act(() => lastUndo().revert());
     expect(storyById("a")?.points).toBeUndefined();
     expect(storyById("b")?.points).toBe(13);
-    expect(toastSpy).toHaveBeenCalledWith("Not undone for 1 story: given other points since.");
+    expect(toastSpy).toHaveBeenCalledWith("Not undone for 1 story: given other points since.", {
+      kind: "warning",
+    });
     toastSpy.mockClear();
   });
 
