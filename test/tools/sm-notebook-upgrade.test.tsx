@@ -922,6 +922,28 @@ describe("the week", () => {
     expect(stored().filter((e) => e.tags.includes(SUMMARY_TAG))).toHaveLength(1);
   });
 
+  it("keeps a read not kept yet, as changed, through a look at the Notes tab", () => {
+    seed(WEEK);
+    renderPage();
+    openWeek();
+    fireEvent.click(screen.getByRole("button", { name: "Sum up this week" }));
+    const review = () => within(screen.getByTestId("weekly-review"));
+    fireEvent.change(review().getByLabelText("Summary", { exact: false }), {
+      target: { value: "A week of waiting." },
+    });
+    fireEvent.click(review().getAllByRole("checkbox")[0]);
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Notes" }), { button: 0 });
+    openWeek();
+    expect(review().getByLabelText("Summary", { exact: false })).toHaveValue("A week of waiting.");
+    expect(review().getAllByRole("checkbox")[0]).not.toBeChecked();
+
+    // Dismissed, it stays away.
+    fireEvent.click(review().getByRole("button", { name: "Dismiss" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Notes" }), { button: 0 });
+    openWeek();
+    expect(screen.queryByTestId("weekly-review")).not.toBeInTheDocument();
+  });
+
   it("asks for a note first when the week has none", () => {
     seed([note("prev", LAST_MONDAY)]);
     renderPage();
