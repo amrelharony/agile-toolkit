@@ -449,10 +449,20 @@ export function withProgress(state: PickerState, progress: PickerProgress): Pick
 }
 
 /**
+ * A source's round before a reset, with the turns taken since counted in. One
+ * that has gone all the way round since then stays as it is.
+ */
+function withTurnsSince(was: PickerProgress | undefined, now: PickerProgress): PickerProgress {
+  if (!was || now.round > 1) return now;
+  const both = (k: "drawn" | "removed") => Array.from(new Set([...was[k], ...now[k]]));
+  return { ...was, drawn: both("drawn"), removed: both("removed"), last: now.last ?? was.last };
+}
+
+/**
  * A reset taken back: `was` as it was before it, over what was picked, typed
- * or saved since (`now`). The wheel comes back to its source and round only
- * while nobody has spun or switched it since; if they have, the old rounds
- * wait with the parked ones.
+ * or saved since (`now`). The wheel comes back to its source only while nobody
+ * has spun or switched it since; if they have, it stays where it is, with the
+ * turns taken before the reset, and the other sources' rounds are parked.
  */
 export function withResetUndone(now: PickerState, was: PickerState): PickerState {
   const back = putBackDoc(now, was, { ...PICKER_INITIAL, utcOffset: now.utcOffset });
@@ -460,17 +470,25 @@ export function withResetUndone(now: PickerState, was: PickerState): PickerState
     now.source === PICKER_INITIAL.source &&
     now.parked.length === 0 &&
     sameStored(now.progress, PICKER_INITIAL.progress);
+  const rounds = [was.progress, ...was.parked];
+  const counted = (p: PickerProgress) =>
+    withTurnsSince(
+      rounds.find((r) => r.source === p.source),
+      p
+    );
   const wheel = untouched
     ? { source: was.source, progress: was.progress, parked: was.parked }
     : {
         source: now.source,
-        progress: now.progress,
-        parked: [...now.parked, was.progress, ...was.parked],
+        progress: counted(now.progress),
+        parked: [...now.parked.map(counted), ...rounds],
       };
   const ids = new Set(now.recent.map((r) => r.id));
   return {
     ...back,
     ...wheel,
+    // Who was away on another day isn't away today.
+    away: now.away.day && now.away.day !== was.away.day ? now.away : back.away,
     // Newest first.
     recent: [...now.recent, ...was.recent.filter((r) => !ids.has(r.id))],
   };

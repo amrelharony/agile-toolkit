@@ -64,7 +64,12 @@ import {
 import { toMarkdown } from "@/app/(tools)/picker/markdown";
 import { quickVoteHref } from "@/app/(tools)/picker/names-panel";
 import { readPollLink } from "@/lib/quick-vote/link";
-import { PICKER_INITIAL, normalizePickerState, sourceEntries } from "@/lib/picker/model";
+import {
+  PICKER_INITIAL,
+  normalizePickerState,
+  sourceEntries,
+  withResetUndone,
+} from "@/lib/picker/model";
 import { readPicker, updatePicker, usePickerStore } from "@/lib/picker/store";
 import { PICKER_ACTIONS } from "@/lib/history/event-actions";
 import { parseWheelFrame } from "@/lib/realtime/show-room/frames/picker";
@@ -887,9 +892,38 @@ describe("history, example, export and reset", () => {
     expect(readPicker().recent.map((r) => r.result)).toEqual([name, "Heads"]);
     expect(readPicker().progress.drawn).toEqual([name.toLowerCase()]);
   });
+
+  it("keeps the round as it was, and who was picked since, when the reset is undone", async () => {
+    const progress = {
+      source: "team",
+      drawn: ["amina", "ben"],
+      removed: ["ben"],
+      round: 2,
+      last: "ben",
+    };
+    usePickerStore.setState({ progress });
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Reset the Picker" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reset Picker" }));
+    fireEvent.click(spinButton());
+    const key = result().textContent!.toLowerCase();
+    undoOf("Reset the Picker")();
+    const now = readPicker().progress;
+    expect([...now.drawn].sort()).toEqual(Array.from(new Set(["amina", "ben", key])).sort());
+    expect(now).toMatchObject({ source: "team", removed: ["ben"], round: 2, last: key });
+  });
 });
 
 describe("pure parts", () => {
+  it("keeps today's away list its own when a reset from the day before is undone", () => {
+    const was = { ...PICKER_INITIAL, away: { day: "2026-12-23", keys: ["ben"] } };
+    const now = { ...PICKER_INITIAL, away: { day: "2026-12-24", keys: ["amina"] } };
+    expect(withResetUndone(now, was).away).toEqual(now.away);
+    expect(withResetUndone(PICKER_INITIAL, was).away).toEqual(was.away);
+    const same = { ...was, away: { day: "2026-12-24", keys: ["ben"] } };
+    expect(withResetUndone(now, same).away.keys.sort()).toEqual(["amina", "ben"]);
+  });
+
   it("checks a list: name, two names, the caps, a name already used", () => {
     const lists = [{ id: "l1", name: "Topics", entries: [], updatedAt: "" }];
     expect(validateListDraft({ name: "topics", names: "A\nB" }, lists)).toMatchObject({
