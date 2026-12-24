@@ -25,9 +25,8 @@ export function generateModelCardPrompts(
   // say which one it means.
   const ids = modelCardShortIds(data.items);
   // The latest five, in the order the page lists them.
-  const latest = newestFirst(data.items, (c) => c.updatedAt)
-    .slice(0, 5)
-    .reverse();
+  const recent = new Set(newestFirst(data.items, (c) => c.updatedAt).slice(0, 5));
+  const latest = data.items.filter((c) => recent.has(c));
   const body = wrapUserContent(
     latest
       .map(
