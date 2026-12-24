@@ -190,6 +190,7 @@ function ShapeLabelEditor({
   return (
     <input
       type="text"
+      dir="auto"
       aria-label="Diagram shape label"
       autoFocus
       defaultValue={initial}

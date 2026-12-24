@@ -1,4 +1,5 @@
 import { sanitizeRichHtml } from "@/lib/utils/safe-html";
+import { textSide } from "@/lib/whiteboard/text-side";
 
 /**
  * A board's rich text, sanitised once per string.
@@ -58,3 +59,7 @@ export function cleanRichHtml(html: string): string {
 export function richHtmlCacheSize(): number {
   return cache.size;
 }
+
+/** The direction a list or a quote runs in, for its `dir`: its first words' own. */
+export const wordsDir = (text: string): "ltr" | "rtl" =>
+  textSide(text) === "right" ? "rtl" : "ltr";

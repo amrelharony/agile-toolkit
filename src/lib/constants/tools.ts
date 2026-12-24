@@ -2563,7 +2563,7 @@ export const tools: ToolDefinition[] = [
       // promise. Real retro-tool signals can be added back here when
       // the retro tool starts emitting them.
       {
-        kinds: ["story.statusChanged", "risk.opened", "okr.kr.updated", "decision.recorded"],
+        kinds: ["story.statusChanged", "okr.kr.updated"],
         reason: "imported cross-tool entities can update the board live",
       },
     ],

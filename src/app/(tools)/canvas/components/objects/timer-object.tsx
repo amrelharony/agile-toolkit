@@ -23,7 +23,7 @@
  * A double-click on it edits its label (onDoubleClick, then `editing`).
  */
 
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useState } from "react";
 import { AlarmClockPlus, Play, Pause, RotateCcw, Timer as TimerIcon } from "lucide-react";
 import type { Rect } from "@/lib/geometry/bbox";
 import type { WhiteboardTimer } from "@/lib/stores/workspace-types";
@@ -118,9 +118,12 @@ function TimerObjectImpl({
   // for one frame, which is acceptable for a timer that's about to
   // show its real remaining time anyway.
   const [now, setNow] = useState(0);
-  useEffect(() => {
+  // Read again as it starts, resumes or gains a minute, before it paints:
+  // `now` stands still while the timer does, and the first tick is 250 ms
+  // off, so it showed its length plus the time since it was last read.
+  useLayoutEffect(() => {
     setNow(Date.now());
-  }, []);
+  }, [o.running, o.startedAt]);
   // R5: pause the tick when the tab is hidden so we don't burn CPU,
   // and catch up the display the moment it becomes visible again.
   // Extracted into useVisibilityTick — same contract as ceremony-timer.

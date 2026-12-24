@@ -21,6 +21,7 @@ import { normalizedRect } from "@/lib/geometry/bbox";
 import type { WhiteboardLine, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { endFields, isLine, stuckEnd, type Spot, type StuckEnd } from "@/lib/whiteboard/stuck-line";
 import { toLocalPoint } from "./board-hit-test";
+import { drawnTurn } from "./turn";
 import { lineEndAt } from "./line-ends";
 
 /** How far outside an object an end still sticks to it, and how near the middle of a side pulls it there (screen px). */
@@ -59,7 +60,7 @@ export function spotPoint(host: WhiteboardObject, [u, v]: Spot): Vec2 {
   const r = normalizedRect(host);
   const dx = (u - 0.5) * r.w;
   const dy = (v - 0.5) * r.h;
-  const rad = ((host.rotation ?? 0) * Math.PI) / 180;
+  const rad = (drawnTurn(host) * Math.PI) / 180;
   const cos = Math.cos(rad);
   const sin = Math.sin(rad);
   return {

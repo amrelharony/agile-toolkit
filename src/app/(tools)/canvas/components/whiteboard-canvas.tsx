@@ -5,7 +5,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import type { WhiteboardObject, WhiteboardVoting } from "@/lib/stores/workspace-types";
 import { rafThrottle } from "@/lib/utils/throttle";
-import { normalizedRect, rectUnion, worldToScreen } from "@/lib/geometry/bbox";
+import { aabbIntersect, normalizedRect, rectUnion, worldToScreen } from "@/lib/geometry/bbox";
 import type { Rect, Vec2 } from "@/lib/geometry/bbox";
 import { fire } from "@/lib/haptics/engine";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
@@ -226,6 +226,7 @@ import { useTypeAfterPlacing } from "../hooks/use-type-after-placing";
 import { useDropEmptyThreads } from "../hooks/use-drop-empty-threads";
 import { startCommentThread } from "../lib/comment-drafts";
 import { selectionFrame, turnedFrame } from "../lib/selection-box";
+import { canTurn, drawnRect, drawnTurn } from "../lib/turn";
 import type { LineEnd } from "../lib/line-ends";
 import { bendCursor, connectorPath } from "../lib/connector-bend";
 import { withStuckEnds } from "../lib/stuck-ends";
@@ -1054,6 +1055,11 @@ export function WhiteboardCanvas({
   }, [closeCrop]);
   const boxSelected =
     !lineSelected && selection.some((id) => objectsById.get(id)?.type !== "connector");
+  // No rotate knob over what is always drawn straight (lib/turn).
+  const turnable = selection.some((id) => {
+    const o = objectsById.get(id);
+    return !!o && canTurn(o);
+  });
   // The stage's chrome (top bars, tag row, tool rail) paints over the
   // board, so the selection's bars and the cursor-chat field keep out of
   // its reach: measured while they're up.
@@ -3433,6 +3439,9 @@ export function WhiteboardCanvas({
     return sortedObjects.filter((o) => {
       if (selectionSet.has(o.id)) return true;
       if (editingObjectId === o.id) return true;
+      // A turned one by the box round its corners: a long bar turned on its
+      // side reaches far out of its own. Few are, so only these allocate.
+      if (drawnTurn(o)) return aabbIntersect(drawnRect(o), vw);
       // AABB intersection vs viewport. Inline min/max normalisation
       // (allocation-free — this runs per object per camera tick):
       // line/arrow carry SIGNED w/h, and treating them as extents
@@ -3632,13 +3641,11 @@ export function WhiteboardCanvas({
             showResizeHandles={selection.length >= 1}
             handles={shownHandles}
             knobUnder={knobUnder}
-            turned={onlySelected?.rotation ?? 0}
+            turned={onlySelected ? drawnTurn(onlySelected) : 0}
             onHandlePointerDown={onHandlePress}
-            onRotateStart={onRotatePress}
+            onRotateStart={turnable ? onRotatePress : undefined}
             onRotateByDelta={onRotateByDelta}
-            currentRotationDeg={
-              selection.length === 1 ? (objectsById.get(selection[0])?.rotation ?? 0) : 0
-            }
+            currentRotationDeg={onlySelected ? drawnTurn(onlySelected) : 0}
             isCoarse={inputClass.isCoarse}
           />
         )}

@@ -153,6 +153,11 @@ export function TableObject({
   }, [boardEditing, editing]);
 
   const commitCell = (row: number, col: number, text: string) => {
+    // A cell opened and left as it was is no change: each took an undo step
+    // that did nothing, and a new version over a teammate's edit elsewhere.
+    // A table with a short row still gets its missing cells (below), or the
+    // next one along isn't there to move to.
+    if (rows[row]?.[col] === text && rows.every((r) => r.length >= numCols)) return;
     const nextRows = rows.map((r) => r.slice());
     if (!nextRows[row]) nextRows[row] = [];
     nextRows[row][col] = text;
@@ -605,7 +610,7 @@ function CellBase({
         borderRight: `1px solid ${borderColor}`,
         borderBottom: `1px solid ${borderColor}`,
         verticalAlign: "top",
-        textAlign: "left",
+        textAlign: "start",
         fontWeight: headerStyle ? 600 : 400,
         background:
           color ?? (headerStyle ? "var(--wb-head, rgba(30, 41, 59, 0.7))" : "transparent"),
@@ -729,6 +734,7 @@ function CellEditor({
   return (
     <input
       ref={ref}
+      dir="auto"
       aria-label={label}
       defaultValue={initial}
       onChange={(e) => {

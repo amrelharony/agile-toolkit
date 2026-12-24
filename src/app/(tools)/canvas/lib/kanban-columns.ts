@@ -55,9 +55,31 @@ export function columnLabel(k: WhiteboardKanbanFrame, i: number): string {
 }
 
 /**
- * The topmost kanban whose box holds `at`, or null. Rotated ones are left
- * out (their box isn't what's drawn), and with `plainOnly` so are Sprint
- * boards.
+ * What a card's tag says for its status: the name of its column as the
+ * header reads, on the kanban it stands in (a Jira import's card has no
+ * frameId, and the bar's Column chip goes by the same), or, out of its box
+ * mid-drag, the one its frameId names; else the key as words. The key
+ * itself never changes: it is made from the first name, and "column" for
+ * one in Arabic.
+ */
+export function cardStatusLabel(
+  card: WhiteboardCard,
+  objects: readonly WhiteboardObject[]
+): string | undefined {
+  const key = card.status;
+  if (!key) return undefined;
+  const own = objects.find((o) => o.id === card.frameId);
+  for (const k of [kanbanAt(objects, centreOf(card)), own]) {
+    const i = k?.type === "kanban" ? k.columns.indexOf(key) : -1;
+    if (k?.type === "kanban" && i >= 0 && columnLabel(k, i)) return columnLabel(k, i);
+  }
+  return key.replace(/_/g, " ");
+}
+
+/**
+ * The topmost kanban whose box holds `at`, or null. With `plainOnly`
+ * Sprint boards are left out. A kanban is always drawn straight, whatever
+ * angle it has saved (lib/turn), so its box is what's drawn.
  */
 export function kanbanAt(
   objects: readonly WhiteboardObject[],
@@ -66,7 +88,7 @@ export function kanbanAt(
 ): WhiteboardKanbanFrame | null {
   let top: WhiteboardKanbanFrame | null = null;
   for (const o of objects) {
-    if (o.type !== "kanban" || (o.rotation && o.rotation !== 0)) continue;
+    if (o.type !== "kanban") continue;
     if (opts.plainOnly && !isPlainKanban(o)) continue;
     if (at.x < o.x || at.x > o.x + o.w || at.y < o.y || at.y > o.y + o.h) continue;
     if (top === null || o.z > top.z) top = o;

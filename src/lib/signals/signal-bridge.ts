@@ -297,6 +297,7 @@ function diffAndEmit(prev: Workspace, next: Workspace): void {
             krId: kr.id,
             current: kr.current,
             target: kr.target,
+            previousTitle: b.title,
           });
         }
       }
@@ -357,6 +358,10 @@ function diffAndEmit(prev: Workspace, next: Workspace): void {
           to: after.status,
           titleChanged,
           pointsChanged,
+          // What a copy of the story (a note on the Canvas) said before, so
+          // it can tell its own old text from words the person wrote.
+          previousTitle: before.title,
+          previousPoints: before.points,
         });
       }
     },

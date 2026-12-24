@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useEditor, EditorContent } from "@tiptap/react";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import StarterKit from "@tiptap/starter-kit";
 // NOTE: do NOT import @tiptap/extension-link here — StarterKit v3 bundles
 // it. Importing separately *and* listing it in `extensions` produced a
@@ -20,6 +21,7 @@ import {
 } from "../hooks/use-edit-session";
 import { useDraftSource } from "../hooks/use-edit-draft";
 import { isBlankText } from "../lib/fresh-edits";
+import { wordsDir } from "../lib/rich-html";
 
 /**
  * Rich-text inline editor for sticky / text objects. Wraps Tiptap's
@@ -224,6 +226,20 @@ export function TiptapInlineEditor({
         ...(ownFont ? { "data-own-font": "" } : {}),
         ...(shownPlaceholder ? { "aria-placeholder": shownPlaceholder } : {}),
         ...(keysHint ? { "aria-description": keysHint } : {}),
+      },
+      // Bullets, numbers and a quote's bar on the side their words start, as
+      // RichContent draws them. Only drawn: the text itself says none of it.
+      decorations(state) {
+        const sided: Decoration[] = [];
+        state.doc.descendants((node, pos) => {
+          const list = ["bulletList", "orderedList"].includes(node.type.name);
+          if (list || node.type.name === "blockquote") {
+            const dir = wordsDir(node.textContent);
+            sided.push(Decoration.node(pos, pos + node.nodeSize, { dir }));
+          }
+          return !list;
+        });
+        return DecorationSet.create(state.doc, sided);
       },
       // A space typed at a link's end ends it: what follows isn't linked.
       handleTextInput(view, from, to, text) {
@@ -477,7 +493,7 @@ export function TiptapInlineEditor({
         fontFamily: "ui-sans-serif, system-ui, sans-serif",
         fontSize: fit.fontSize,
         fontWeight: fontWeight ?? 400,
-        textAlign: align ?? "left",
+        textAlign: align ?? "start",
         // One that widens has nothing to scroll: a bar would flash up in the
         // frame between a letter and the box's new width.
         overflow: maxWidth === undefined ? "auto" : "visible",

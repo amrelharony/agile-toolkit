@@ -65,6 +65,7 @@ import { privateFields } from "@/lib/whiteboard/object-author";
 import { isBlankText } from "../lib/fresh-edits";
 import { makeSticky } from "../lib/create-object";
 import { contentRects } from "../lib/selection-box";
+import { canTurn } from "../lib/turn";
 import { lineEndAt, withLineEnd, type LineEnd } from "../lib/line-ends";
 import { bentBy, connectorPath, withBend } from "../lib/connector-bend";
 import { nextStickyRect } from "../lib/next-sticky";
@@ -1332,7 +1333,7 @@ export function useObjectInteractions(params: {
     (deltaDeg: number) => {
       const objs = selection
         .map((id) => objectsById.get(id))
-        .filter((o): o is WhiteboardObject => !!o && !o.locked);
+        .filter((o): o is WhiteboardObject => !!o && !o.locked && canTurn(o));
       if (objs.length === 0) return;
       pushSnapshot();
       const updates: WhiteboardObject[] = [];
@@ -1368,7 +1369,9 @@ export function useObjectInteractions(params: {
       const objs = selection
         .map((id) => objectsById.get(id))
         .filter((o): o is WhiteboardObject => !!o && !o.locked && o.type !== "connector");
-      if (objs.length === 0) return;
+      // What is always drawn straight (lib/turn) stays as it is.
+      const turning = objs.filter(canTurn);
+      if (turning.length === 0) return;
       // Union centre in world coords.
       let minX = Infinity,
         minY = Infinity,
@@ -1376,7 +1379,7 @@ export function useObjectInteractions(params: {
         maxY = -Infinity;
       const initialRotations: Record<string, number> = {};
       for (const o of objs) {
-        initialRotations[o.id] = o.rotation ?? 0;
+        if (canTurn(o)) initialRotations[o.id] = o.rotation ?? 0;
         if (o.x < minX) minX = o.x;
         if (o.y < minY) minY = o.y;
         if (o.x + o.w > maxX) maxX = o.x + o.w;
@@ -1393,7 +1396,7 @@ export function useObjectInteractions(params: {
         initialRotations,
         step: createGestureStep({
           press: e,
-          ids: objs.map((o) => o.id),
+          ids: turning.map((o) => o.id),
           pushSnapshot,
           discardSnapshot,
           upsertMany,

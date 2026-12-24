@@ -300,7 +300,7 @@ function VotingObjectImpl({
                   fontSize: isPicture(opt) ? 20 : 14,
                   lineHeight: 1.2,
                   fontWeight: row ? 500 : 700,
-                  textAlign: "left",
+                  textAlign: "start",
                   cursor: "pointer",
                   display: "flex",
                   alignItems: "center",

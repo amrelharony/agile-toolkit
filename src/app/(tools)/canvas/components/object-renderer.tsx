@@ -117,6 +117,8 @@ interface ObjectRendererProps {
    */
   dotsMine?: number;
   dotsCount?: number;
+  /** A card's column's name, for its tag: a string, worked out upstream too. */
+  statusLabel?: string;
 }
 
 /**
@@ -156,6 +158,7 @@ function ObjectRendererImpl({
   erasing = false,
   dotsMine,
   dotsCount,
+  statusLabel,
 }: ObjectRendererProps) {
   const handle = (e: React.PointerEvent) => onPointerDown?.(e, o.id);
   const use = (patch: Partial<WhiteboardObject>, change?: ClockChange) =>
@@ -292,6 +295,7 @@ function ObjectRendererImpl({
       return (
         <CardObject
           object={o as WhiteboardCard}
+          statusLabel={statusLabel}
           selected={selected}
           editing={editing ?? false}
           onPointerDown={handle}
