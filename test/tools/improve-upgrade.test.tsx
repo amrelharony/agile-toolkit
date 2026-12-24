@@ -92,6 +92,7 @@ import { isoDayNumber, isoFromDayNumber } from "@/lib/sprints/calendar";
 import { todayIso } from "@/lib/sprints/series";
 import { isExampleId } from "@/lib/utils/example-id";
 import { loadSendToMenuItems } from "@/components/handoff/send-to-menu";
+import { CAIRO_NEW_YEAR, inZone } from "../utils/in-zone";
 
 // Send to…'s items load the first time a menu shows them: load them once, so
 // every menu in these tests opens with its items.
@@ -1222,6 +1223,17 @@ describe("a Kata", () => {
     lastUndo().revert();
     expect(byId("improve_k")!.target).toEqual(kata().target);
     expect(byId("improve_k")!.pastTargets).toBeUndefined();
+  });
+
+  // Where we are is dated by the reader's day, so the day it was reached is too.
+  it("dates a target reached after midnight by the reader's own day", async () => {
+    await inZone("Africa/Cairo", () => {
+      const item = kata({ pastTargets: [{ text: "Release weekly", reachedAt: CAIRO_NEW_YEAR }] });
+      useWorkspaceStore.setState({ improvements: [item] });
+      renderPage();
+      expect(screen.getByText("reached 2027-01-01")).toBeInTheDocument();
+      expect(improveToMarkdown([item])).toContain("- Release weekly (reached 2027-01-01)");
+    });
   });
 });
 

@@ -41,6 +41,7 @@ import {
 } from "@/lib/improve/model";
 import { todayIso } from "@/lib/sprints/series";
 import { TOOL_LIST_MAX, TOOL_TEXT_MAX, type Improvement } from "@/lib/stores/workspace-types";
+import { savedDay } from "@/lib/utils/formatters";
 import { CoachWalk } from "./coach-walk";
 import { ConditionFields, FieldLabel, ItemStatusSelect, PersonField } from "./fields";
 import { ObstacleList } from "./obstacle-list";
@@ -294,7 +295,7 @@ export function KataView({
                     <span className="min-w-0 flex-1 break-words text-text">
                       {composeCondition(t) || "A target with no words"}
                     </span>
-                    <span className="text-xs text-sub">reached {t.reachedAt.slice(0, 10)}</span>
+                    <span className="text-xs text-sub">reached {savedDay(t.reachedAt)}</span>
                     <Button
                       id={`${ids}-past-${i}`}
                       type="button"

@@ -15,6 +15,7 @@ import {
   valueText,
   type StepDone,
 } from "@/lib/improve/model";
+import { savedDay } from "@/lib/utils/formatters";
 
 /** A table cell: one line, pipes escaped. */
 const cell = (s: string | undefined) =>
@@ -98,7 +99,7 @@ function kata(item: Improvement, done: StepDone): string[] {
       ? [
           "",
           "Past targets:",
-          ...past.map((t) => `- ${condition(t, "by")} (reached ${t.reachedAt.slice(0, 10)})`),
+          ...past.map((t) => `- ${condition(t, "by")} (reached ${savedDay(t.reachedAt)})`),
         ]
       : []),
     "",
