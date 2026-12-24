@@ -1,5 +1,13 @@
 import { beforeAll, beforeEach, afterEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import type { ReactNode } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
@@ -95,6 +103,8 @@ vi.stubGlobal(
 );
 
 import { KanbanClient } from "@/app/(tools)/kanban/kanban-client";
+import { useWorkflow } from "@/app/(tools)/kanban/workflow/use-workflow";
+import { mergeWorkflow } from "@/lib/kanban/workflow";
 
 const LIMITS = { backlog: 0, ready: 5, in_progress: 3, review: 2, done: 0 };
 const DAY = 24 * 60 * 60 * 1000;
@@ -602,6 +612,73 @@ describe("How we work: STATIK", () => {
     undoLast();
     expect(def()?.cadences).toHaveLength(1);
     expect(def()?.wipPolicy).toBe("Two items each");
+  });
+
+  it("takes back the first of two cadences added in a row, and keeps the second", async () => {
+    seed({ defs: [{ id: WORKFLOW_DEFINITION_ID, workItem: "A request" }] });
+    renderBoard();
+    await openTab("Design it (STATIK)");
+    fireEvent.click(await screen.findByRole("button", { name: /^7: Cadences/ }));
+    const add = (name: string) => {
+      type("Meeting", name);
+      fireEvent.click(screen.getByRole("button", { name: "Add cadence" }));
+    };
+    act(() => add("Replenishment"));
+    const first = lastToast()[1];
+    act(() => add("Daily look"));
+    act(() => first.action.onClick());
+    expect(def()?.cadences?.map((c) => c.name)).toEqual(["Daily look"]);
+    expect(def()?.workItem).toBe("A request");
+  });
+
+  it("takes back one stage's policy when another stage's was saved after it", async () => {
+    seed({
+      defs: [
+        {
+          id: WORKFLOW_DEFINITION_ID,
+          board: "flow",
+          policies: [
+            { stage: "ready", enter: "Sized" },
+            { stage: "review", enter: "Tests pass" },
+          ],
+          sle: { pct: 85, days: 10 },
+        },
+      ],
+    });
+    const { result } = renderHook(() => useWorkflow());
+    const policy = (stage: string, enter: string) =>
+      act(() => {
+        result.current.save(
+          (cur) =>
+            mergeWorkflow(cur, {
+              policies: cur!.policies!.map((p) => (p.stage === stage ? { ...p, enter } : p)),
+            }),
+          `Saved ${stage}`
+        );
+      });
+    policy("ready", "Sized and small");
+    const first = lastToast()[1];
+    policy("review", "Tests pass, demo recorded");
+    act(() => first.action.onClick());
+    expect(def()?.policies).toEqual([
+      { stage: "ready", enter: "Sized" },
+      { stage: "review", enter: "Tests pass, demo recorded" },
+    ]);
+  });
+
+  it("never mixes two service levels on Undo, and says when nothing went back", () => {
+    seed({ defs: [{ id: WORKFLOW_DEFINITION_ID, sle: { pct: 85, days: 10 } }] });
+    const { result } = renderHook(() => useWorkflow());
+    const sle = (pct: 85 | 90, days: number) =>
+      act(() => {
+        result.current.save((cur) => mergeWorkflow(cur, { sle: { pct, days } }), "Saved");
+      });
+    sle(90, 12);
+    const first = lastToast()[1];
+    sle(90, 14);
+    act(() => first.action.onClick());
+    expect(def()?.sle).toEqual({ pct: 90, days: 14 });
+    expect(lastToast()[0]).toBe("Not undone: the definition changed again since.");
   });
 });
 
