@@ -125,6 +125,7 @@ import { cutText } from "@/lib/utils/cut-text";
 import { isExampleId } from "@/lib/utils/example-id";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { undoable } from "@/lib/utils/undoable";
+import { stillSaved } from "@/lib/utils/still-saved";
 import { RULE_TEXT_MAX } from "@/lib/working-agreement/model";
 import { LIVE_PICKER_REASON, SELECT_CLASS, uniqueNames } from "./fields";
 import type { DocRequest } from "./management-kit-client";
@@ -1113,12 +1114,16 @@ function Agree({
               label: "Back to draft",
               apply: () => write(set.id, (s, now) => backToDraft(s, now)),
               revert: () =>
-                write(set.id, (s, now) => ({
-                  ...s,
-                  agreed: before.agreed.filter((id) => s.shortlist.includes(id)),
-                  ...(before.agreedAt ? { agreedAt: before.agreedAt } : {}),
-                  updatedAt: now,
-                })),
+                write(set.id, (s, now) => {
+                  // Agreed on again since: the newer agreement stays.
+                  if (!stillSaved(s.agreed, [], "the team's values")) return s;
+                  return {
+                    ...s,
+                    agreed: before.agreed.filter((id) => s.shortlist.includes(id)),
+                    ...(before.agreedAt ? { agreedAt: before.agreedAt } : {}),
+                    updatedAt: now,
+                  };
+                }),
             });
             focusLater("[data-agree]");
           }}
