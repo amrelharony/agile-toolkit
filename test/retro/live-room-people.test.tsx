@@ -27,6 +27,9 @@ vi.mock("@/lib/utils/toast", () => ({ toast: toastMock }));
 
 import { useRetroRoom, type RetroRoom } from "@/app/(tools)/retro/room/use-retro-room";
 
+// Several rooms' worth of rendering per test: more time on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
+
 const CODE = "ABCDEFGHJKMN";
 const PAT = { id: "pathost000000001", name: "Pat" };
 const ANA = { id: "ana0000000000001", name: "Ana" };

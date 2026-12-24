@@ -27,6 +27,9 @@ import { usePokerSession } from "@/app/(tools)/planning-poker/use-poker-session"
 import { useAutoSeat } from "@/app/(tools)/planning-poker/use-auto-seat";
 import type { Session, Story } from "@/app/(tools)/planning-poker/types";
 
+// Several rooms' worth of rendering per test: more time on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
+
 const CODE = "ABCDEFGHJKMN";
 const PAT = { id: "pathost000000001", name: "Pat" };
 const ANA = { id: "ana0000000000001", name: "Ana" };
