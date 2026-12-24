@@ -194,6 +194,24 @@ describe("starting a session with several teams", () => {
     );
   });
 
+  it("starts with a team typed but not added yet, in the team map's spelling, once", async () => {
+    useWorkspaceStore.setState({ orgTeams: [ORG_TEAM, OTHER_ORG_TEAM] });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Refine with several teams" }));
+    const start = await screen.findByRole("button", { name: "Start the session" });
+    const form = start.closest("form")!;
+    fireEvent.click(within(form).getByRole("checkbox", { name: "Payments" }));
+    const typed = within(form).getByLabelText("Add a team");
+    // One already ticked is still one team.
+    fireEvent.change(typed, { target: { value: "payments" } });
+    fireEvent.click(start);
+    expect(within(form).getByText("Pick at least two teams.")).toBeInTheDocument();
+    expect(sessions()).toEqual([]);
+    fireEvent.change(typed, { target: { value: OTHER_ORG_TEAM.name.toUpperCase() } });
+    fireEvent.click(start);
+    expect(sessions()).toMatchObject([{ teams: ["Payments", OTHER_ORG_TEAM.name] }]);
+  });
+
   it("refuses to start a second when one opened meanwhile", async () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Refine with several teams" }));

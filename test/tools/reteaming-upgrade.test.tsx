@@ -219,6 +219,17 @@ describe("starting a change", () => {
     expect(rows()).toEqual([]);
   });
 
+  it("starts with a team typed but not added yet", () => {
+    useWorkspaceStore.setState({ orgTeams: [team({ id: "orgteam_1", name: "Payments" })] });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: /^Grow and split/ }));
+    fireEvent.change(screen.getByLabelText(/^Title/), { target: { value: "Payments grows" } });
+    fireEvent.click(screen.getByRole("button", { name: "Payments" }));
+    fireEvent.change(screen.getByLabelText("Another team"), { target: { value: " Cards " } });
+    fireEvent.click(screen.getByRole("button", { name: "Start planning" }));
+    expect(rows()).toMatchObject([{ teams: ["Payments", "Cards"] }]);
+  });
+
   it("starts with the pattern's checklist, from a known team and a typed one", () => {
     useWorkspaceStore.setState({ orgTeams: [team({ id: "orgteam_1", name: "Payments" })] });
     renderPage();
