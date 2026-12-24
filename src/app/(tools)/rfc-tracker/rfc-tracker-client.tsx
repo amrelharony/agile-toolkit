@@ -82,7 +82,8 @@ function daysSince(iso: string): number {
   const opened = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime();
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  return Math.max(0, Math.floor((today - opened) / (1000 * 60 * 60 * 24)));
+  // Rounded: across a clock change the midnights are an hour off whole days.
+  return Math.max(0, Math.round((today - opened) / (1000 * 60 * 60 * 24)));
 }
 
 /**
