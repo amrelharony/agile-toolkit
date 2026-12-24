@@ -122,6 +122,49 @@ describe("a mouse on a table", () => {
     expect(now()).toMatchObject({ x: 100, y: 100 });
   });
 
+  it("saves nothing for cells opened and left as they were: one undo step for one change", () => {
+    const edit = renderBoard();
+    const tab = () => fireEvent.keyDown(field(), { key: "Tab" });
+    click(1, 0);
+    click(1, 0);
+    // Through three cells and out, nothing typed.
+    tab();
+    tab();
+    fireEvent.keyDown(field(), { key: "Escape" });
+    expect(now()).toEqual(table);
+
+    click(1, 0);
+    fireEvent.change(field(), { target: { value: "Sara" } });
+    tab();
+    tab();
+    tab();
+    tab();
+    expect(now().rows[1]).toEqual(["Sara", "2"]);
+    expect(now().version).toBe(table.version + 1);
+    fireEvent.keyDown(screen.queryByRole("textbox", { name: /column \d$/ }) ?? board(), {
+      key: "Escape",
+    });
+    act(() => edit().undo());
+    expect(now().rows).toEqual(ROWS);
+  });
+
+  it("fills out a short row once, so Tab has the next cell to go to", () => {
+    act(() =>
+      useWorkspaceStore.setState({
+        whiteboardObjects: [{ ...table, rows: [["A", "B"], ["1"], ["3", "4"]] }],
+      })
+    );
+    renderBoard();
+    click(1, 0);
+    click(1, 0);
+    fireEvent.keyDown(field(), { key: "Tab" });
+    expect(field()).toHaveAccessibleName("Row 1, column 2");
+    fireEvent.keyDown(field(), { key: "Tab" });
+    fireEvent.keyDown(field(), { key: "Escape" });
+    expect(now().rows[1]).toEqual(["1", ""]);
+    expect(now().version).toBe(table.version + 1);
+  });
+
   it("opens nothing with Shift, which takes it out of the selection", () => {
     renderBoard();
     click(1, 1);
