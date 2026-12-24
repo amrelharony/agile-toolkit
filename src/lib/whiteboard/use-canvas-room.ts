@@ -36,6 +36,9 @@
  *   8. Pictures (lib/whiteboard/picture-wire): a board goes out in
  *      messages a live room carries, its pictures after its notes, and a
  *      picture that only moved goes without itself (`moved`).
+ *   9. Deletions (lib/whiteboard/deleted-objects): remembered while the
+ *      page is open, so a teammate who was away when one happened is told
+ *      of it when back, rather than bringing the object back for everyone.
  *
  * Uses `useRoom`'s primitive event channel — we don't use its built-in
  * `setState` / state-sync at all (that's the full-state pattern we're
@@ -54,11 +57,13 @@ import {
   detectDrift,
   mergeInbound,
   outgoingPatches,
+  removalPatches,
   type Differ,
   type WhiteboardHeartbeat,
   type WhiteboardPatch,
   type WhiteboardRequest,
 } from "./diff-sync";
+import { createDeletedObjects, tombstone, type DeletedObjects } from "./deleted-objects";
 import { isValidObject, MAX_ID_LEN, MAX_COORD, MAX_VERSION } from "./object-validator";
 import { activityForWire, forWire, guardInbound } from "./private-writing";
 import { readPrivateStash } from "./private-stash";
@@ -419,6 +424,11 @@ export function useCanvasRoom({
   if (differRef.current === null) differRef.current = createDiffer();
   // What this client just changed, until its teammates have surely seen it.
   const [recentEdits] = useState(createRecentEdits);
+  // What was deleted from this board, for a teammate who was away then: kept
+  // for each board opened, as they may still be away when this one is again.
+  const [deletedByBoard] = useState(() => new Map<string, DeletedObjects>());
+  const deleted = deletedByBoard.get(boardId) ?? createDeletedObjects();
+  deletedByBoard.set(boardId, deleted);
 
   // Stash the latest room in a ref so the effect doesn't have to
   // depend on it. `useRoom` returns a NEW object every render — passing
@@ -547,6 +557,32 @@ export function useCanvasRoom({
         later += PICTURE_GAP_MS;
       }
     };
+    /** Tells the room again of the deletions of `ids` (every one known, to a joiner). */
+    const sendRemovals = (ids?: readonly string[], joiner?: string) => {
+      const here = new Set(boardSlice(boardId).map((o) => o.id));
+      const gone = deleted.tombstones(ids).filter((o) => !here.has(o.id));
+      for (const patch of removalPatches(gone, roomRef.current.userId)) {
+        if (joiner !== undefined) patch.for = joiner;
+        roomRef.current.broadcast("whiteboard:patch", patch);
+      }
+    };
+    // A peer back from being away still has what was deleted meanwhile: one
+    // of the others says so, after a random moment, as for a drift request.
+    const leftOver = new Set<string>();
+    let leftOverTimer: ReturnType<typeof setTimeout> | null = null;
+    const removeAgain = (ids: readonly string[]) => {
+      for (const id of ids) leftOver.add(id);
+      if (leftOver.size === 0 || leftOverTimer !== null) return;
+      leftOverTimer = setTimeout(
+        () => {
+          leftOverTimer = null;
+          const still = Array.from(leftOver);
+          leftOver.clear();
+          sendRemovals(still);
+        },
+        Math.floor(Math.random() * DRIFT_REQUEST_JITTER_MS)
+      );
+    };
     const holdAnswer = (requester: string, part: AnswerPart) => {
       const key = answerKey(requester, part);
       const timer = answerTimers.get(key);
@@ -576,6 +612,9 @@ export function useCanvasRoom({
       const at = new Date().toISOString();
       const wire = forWire(list, me);
       sendRuns(wire, { removed: [], by: me, at, for: requester });
+      // One coming back may hold what was deleted while it was away, and a
+      // viewer sends no heartbeat to show it.
+      sendRemovals(undefined, requester);
     };
     const scheduleAnswer = (requester: string, part: AnswerPart) => {
       const key = answerKey(requester, part);
@@ -635,8 +674,9 @@ export function useCanvasRoom({
       const before = (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
         (o) => o.boardId === boardId
       );
-      const merge = mergeInbound(before, batch, priorBallots);
+      const merge = mergeInbound(before, batch, priorBallots, deleted);
       const toRemove = merge.removed;
+      if (!readOnly) removeAgain(merge.leftOver);
       // My private notes keep their words here, a teammate's keep none
       // (lib/whiteboard/private-writing): a guest's own come from its
       // stash after a reload.
@@ -747,7 +787,11 @@ export function useCanvasRoom({
       const removed = patch.removed;
       if (upserted.length === 0 && removed.length === 0) return;
       if (upserted.length > 0) markSynced();
-      if (patch.for === me) askForBallots(upserted.filter((o) => o.type === "voting"));
+      if (patch.for === me && removed.length === 0) {
+        askForBallots(upserted.filter((o) => o.type === "voting"));
+      }
+      // Someone else has just told whoever still had these.
+      for (const id of removed) leftOver.delete(id);
       // A peer claimed these ids — if we have pending requests for any
       // of them, the upcoming patch makes the request redundant.
       for (const o of upserted) pendingDriftIds.delete(o.id);
@@ -920,6 +964,7 @@ export function useCanvasRoom({
       offActivity();
       if (driftTimer !== null) clearTimeout(driftTimer);
       if (ballotTimer !== null) clearTimeout(ballotTimer);
+      if (leftOverTimer !== null) clearTimeout(leftOverTimer);
       answerTimers.forEach((timer) => clearTimeout(timer));
       answerTimers.clear();
       pictureTimers.forEach((timer) => clearTimeout(timer));
@@ -938,7 +983,7 @@ export function useCanvasRoom({
     // NOTE: we intentionally omit `room` from the dep list — it's a new
     // object every render. We read through roomRef.current instead.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [roomId, room.isLocalOnly, boardId, upsertMany, removeMany, askRoom, markSynced]);
+  }, [roomId, room.isLocalOnly, boardId, upsertMany, removeMany, askRoom, markSynced, deleted]);
 
   // Spotlight auto-clear: when `remoteFocus.expiresAt` passes, drop
   // the local state so the overlay disappears even if no follow-up
@@ -1061,8 +1106,22 @@ export function useCanvasRoom({
       const state = useWorkspaceStore.getState();
       const list = (state.whiteboardObjects ?? []).filter((o) => o.boardId === boardId);
       const me = roomRef.current.userId;
+      // Deleted, and put back from an older copy (an earlier version of the
+      // board, a live board's card made again): it goes on from the version
+      // it was deleted at, or a teammate would take it for a leftover. In a
+      // moment of its own: the store is still telling of the change.
+      if (deleted.lifted(list).length > 0) {
+        pendingTimer = setTimeout(() => {
+          pendingTimer = null;
+          const lifted = deleted.lifted(boardSlice(boardId));
+          if (lifted.length > 0) upsertMany(lifted);
+          else sendNow();
+        }, 0);
+        return;
+      }
       const result = differRef.current?.diff(list, me);
       if (!result || result.empty) return;
+      for (const copy of result.removedCopies) deleted.note(tombstone(copy, result.value.at));
       // A removal rides with its tombstones, so it sticks on every peer
       // (diff-sync's outgoingPatches); a big one in a few patches. My
       // private notes go with no words, their tombstones too.

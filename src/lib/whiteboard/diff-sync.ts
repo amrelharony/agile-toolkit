@@ -37,6 +37,7 @@
  */
 
 import type { WhiteboardObject, WhiteboardVoting } from "@/lib/stores/workspace-types";
+import { tombstone, type DeletedObjects } from "./deleted-objects";
 import { MAX_VERSION } from "./object-validator";
 import { WIRE_CHARS, weight, type MovedPicture } from "./picture-wire";
 import { mergeStamps, withStamps } from "./stamps";
@@ -271,40 +272,6 @@ export const MAX_PATCH_ITEMS = 5_000;
 export const REMOVAL_CHUNK = 2_000;
 
 /**
- * A removed object's last copy, one version on and written now: sent in
- * the removal's own patch, it makes the sender the object's last writer
- * on every receiver, whose ownership check then takes the removal. It
- * goes in the same breath as it comes, so nobody sees it: it carries no
- * picture, drawing, table or words, whose weight could keep the whole
- * message from arriving.
- */
-function tombstone(copy: WhiteboardObject, at: string): WhiteboardObject {
-  const last = { ...copy, version: Math.min(copy.version + 1, MAX_VERSION), updatedAt: at };
-  if ("content" in last && last.content) last.content = "";
-  switch (last.type) {
-    case "image":
-      last.src = "";
-      break;
-    case "freehand":
-      last.points = [];
-      delete last.pressures;
-      break;
-    case "table":
-      last.rows = [];
-      delete last.columnFractions;
-      delete last.cellColors;
-      break;
-    case "card":
-      delete last.description;
-      break;
-    case "mindMapNode":
-      last.text = "";
-      break;
-  }
-  return last;
-}
-
-/**
  * What to broadcast for a local change (`patch`, from Differ.diff): as it
  * is when it removes nothing. A removal goes with its tombstones (the
  * baseline's `removedCopies`, one version on) in the same patch, so a
@@ -319,14 +286,34 @@ export function outgoingPatches(
   removedCopies: readonly WhiteboardObject[]
 ): WhiteboardPatch[] {
   if (patch.removed.length === 0) return [patch];
-  const copyById = new Map(removedCopies.map((o) => [o.id, o]));
+  return withTombstones(
+    patch,
+    removedCopies.map((o) => tombstone(o, patch.at))
+  );
+}
+
+/** Tells a peer that was away of deletions it missed: the removal of each of `tombstones`, again. */
+export function removalPatches(
+  tombstones: readonly WhiteboardObject[],
+  by: string
+): WhiteboardPatch[] {
+  if (tombstones.length === 0) return [];
+  const removed = tombstones.map((o) => o.id);
+  return withTombstones({ upserted: [], removed, by, at: new Date().toISOString() }, tombstones);
+}
+
+/** `patch` in messages a room carries, each removal with its tombstone beside it. */
+function withTombstones(
+  patch: WhiteboardPatch,
+  tombstones: readonly WhiteboardObject[]
+): WhiteboardPatch[] {
+  const lastById = new Map(tombstones.map((o) => [o.id, o]));
   const out: WhiteboardPatch[] = [];
   const { moved, ...rest } = patch;
   let next: WhiteboardPatch = { ...patch, upserted: patch.upserted.slice(), removed: [] };
   let size = patch.upserted.reduce((n, o) => n + weight(o), JSON.stringify(moved ?? []).length);
   for (const id of patch.removed) {
-    const copy = copyById.get(id);
-    const last = copy ? tombstone(copy, patch.at) : null;
+    const last = lastById.get(id);
     const w = id.length + 3 + (last ? weight(last) : 0);
     const full =
       next.removed.length >= REMOVAL_CHUNK ||
@@ -532,6 +519,8 @@ export interface InboundMerge {
   upserted: WhiteboardObject[];
   /** The ids gone. */
   removed: string[];
+  /** The ids a peer still had from before they were deleted, passed by (deleted-objects). */
+  leftOver: string[];
 }
 
 /**
@@ -541,17 +530,23 @@ export interface InboundMerge {
  * ballots there, merged over any it held before, as each patch lands. A
  * later patch in the same batch may need them: a "New round" and its
  * undo queued together (a tab in the background holds every frame's
- * patches) bring back what the first cleared.
+ * patches) bring back what the first cleared. `deleted` is what this
+ * client knows is gone: a copy left over from before is passed by, and
+ * the removals the batch brings join it.
  */
 export function mergeInbound(
   local: readonly WhiteboardObject[],
   batch: readonly WhiteboardPatch[],
-  priorBallots?: Map<string, Record<string, string>>
+  priorBallots?: Map<string, Record<string, string>>,
+  deleted?: DeletedObjects
 ): InboundMerge {
   let merged: WhiteboardObject[] = local.slice();
-  for (const patch of batch) {
+  const leftOver: string[] = [];
+  for (const sent of batch) {
+    const patch = deleted ? withoutLeftOver(merged, sent, deleted, leftOver) : sent;
     const next = applyPatch(merged, patch, { priorBallots });
     if (priorBallots) rememberBallots(merged, next, patch, priorBallots);
+    if (deleted) rememberRemovals(merged, next, patch, deleted);
     merged = next;
   }
   const localById = new Map(local.map((o) => [o.id, o]));
@@ -568,7 +563,42 @@ export function mergeInbound(
     if (was !== o) upserted.push(o);
   }
   const removed = local.filter((o) => !kept.has(o.id)).map((o) => o.id);
-  return { merged, upserted, removed };
+  return { merged, upserted, removed, leftOver };
+}
+
+/**
+ * `patch` without the copies left over from before their object was
+ * deleted here, whose ids go in `leftOver`. A removal's own tombstone is
+ * no such copy: it goes with it.
+ */
+function withoutLeftOver(
+  board: readonly WhiteboardObject[],
+  patch: WhiteboardPatch,
+  deleted: DeletedObjects,
+  leftOver: string[]
+): WhiteboardPatch {
+  const old = new Set(patch.upserted.filter((o) => deleted.isLeftOver(o)).map((o) => o.id));
+  if (old.size === 0) return patch;
+  for (const o of board) old.delete(o.id);
+  for (const id of patch.removed) old.delete(id);
+  if (old.size === 0) return patch;
+  old.forEach((id) => leftOver.push(id));
+  return { ...patch, upserted: patch.upserted.filter((o) => !old.has(o.id)) };
+}
+
+/** What `patch` removed (`before` → `after`), and what it says is gone that wasn't here. */
+function rememberRemovals(
+  before: readonly WhiteboardObject[],
+  after: readonly WhiteboardObject[],
+  patch: WhiteboardPatch,
+  deleted: DeletedObjects
+): void {
+  if (patch.removed.length === 0) return;
+  const gone = new Set(patch.removed);
+  // Kept: a teammate's newer edit the deletion hadn't seen.
+  for (const o of after) gone.delete(o.id);
+  for (const o of before) if (gone.has(o.id)) deleted.note(tombstone(o, patch.at));
+  for (const o of patch.upserted) if (gone.has(o.id)) deleted.note(o);
 }
 
 /** The ballots of each vote `patch` moved to a later round (`before` → `after`), kept in `prior`. */
