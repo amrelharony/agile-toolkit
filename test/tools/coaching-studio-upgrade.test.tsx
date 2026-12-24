@@ -222,6 +222,23 @@ describe("the page, the empty state and the example", () => {
     expect(logs).toEqual([]);
   });
 
+  it("gives focus to the shown tab's own button after Clear example, not a hidden tab's", async () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: /Load an example/ }));
+    await waitFor(() => expect(sessions()).toHaveLength(2));
+    openTab("Agreements");
+    fireEvent.click(screen.getByRole("button", { name: /Clear example/ }));
+    // Sessions is still in the page, hidden, with the same button in its empty state.
+    expect(screen.getAllByText("Load an example")).toHaveLength(2);
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole("tabpanel", { name: "Agreements" })).getByRole("button", {
+          name: "Load an example",
+        })
+      ).toHaveFocus()
+    );
+  });
+
   it("builds an example of made-up people, with every id an example's", () => {
     const ex = buildExample(new Date("2026-12-01T12:00:00Z"));
     const all = [...ex.sessions, ...ex.agreements, ...ex.readings, ...ex.plans];
