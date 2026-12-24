@@ -61,6 +61,7 @@ import { EXAMPLE_ON_MAP, addDays, normalizeReteaming } from "@/lib/reteaming/mod
 import { patternOf } from "@/lib/reteaming/patterns";
 import { exampleId } from "@/lib/utils/example-id";
 import { todayLocalISO } from "@/lib/utils/formatters";
+import { CAIRO_NEW_YEAR, inZone } from "../utils/in-zone";
 
 beforeAll(async () => {
   await loadSendToMenuItems();
@@ -191,6 +192,14 @@ describe("the empty state and the example", () => {
     expect(screen.getByText("Example changes aren't sent anywhere.")).toBeInTheDocument();
     // Already applied in the example: it says so.
     expect(screen.getByText(/^Applied to the team map on/)).toBeInTheDocument();
+  });
+
+  it("says the day it was applied on the reader's clock", async () => {
+    await inZone("Africa/Cairo", () => {
+      seed(change({ status: "done", date: "2027-01-01", appliedAt: CAIRO_NEW_YEAR }));
+      renderPage();
+      expect(screen.getByText("Applied to the team map on 1 Jan 2027.")).toBeInTheDocument();
+    });
   });
 
   it("builds a split the page can suggest, half its checklist done", () => {

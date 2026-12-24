@@ -52,6 +52,7 @@ import {
   type ReteamingStatus,
 } from "@/lib/stores/workspace-types";
 import { undoable } from "@/lib/utils/undoable";
+import { savedDay } from "@/lib/utils/formatters";
 import { ChecklistCard } from "./checklist-card";
 import { DetailsForm, type DetailsValues } from "./details-form";
 import { SELECT_CLASS } from "./fields";
@@ -342,7 +343,7 @@ export function ReteamingView({
             </h3>
             {r.appliedAt ? (
               <p className="text-sm text-sub">
-                Applied to the team map on {dayLabel(r.appliedAt.slice(0, 10))}.
+                Applied to the team map on {dayLabel(savedDay(r.appliedAt))}.
               </p>
             ) : (
               <>
