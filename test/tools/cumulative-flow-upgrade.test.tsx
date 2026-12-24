@@ -746,6 +746,44 @@ describe("typed snapshots", () => {
     expect(useCFDStore.getState().wipLimit).toBe(4);
   });
 
+  it("says which dates kept the snapshot typed since when the clear is undone", () => {
+    const clearThen = (since: Partial<ReturnType<typeof useCFDStore.getState>>) => {
+      useCFDStore.setState({
+        source: "typed",
+        columns: DEFAULT_COLUMNS,
+        entries: [entry("a", "2026-10-01", [5, 2, 1, 3]), entry("b", "2026-10-02", [4, 2, 1, 4])],
+        wipLimit: 4,
+      });
+      const { unmount } = renderPage();
+      fireEvent.click(screen.getByRole("button", { name: "Clear snapshots" }));
+      fireEvent.click(
+        within(screen.getByRole("dialog")).getByRole("button", { name: "Clear snapshots" })
+      );
+      const undo = toastSpy.mock.calls.at(-1)![1].action.onClick as () => void;
+      act(() => useCFDStore.setState(since));
+      toastSpy.mockClear();
+      act(() => undo());
+      unmount();
+      return toastSpy.mock.calls.map((c) => c[0]);
+    };
+    expect(clearThen({ entries: [entry("c", "2026-10-02", [1, 1, 1, 1])] })).toEqual([
+      "Kept the snapshot typed for 2026-10-02 since: one date has one snapshot.",
+    ]);
+    expect(useCFDStore.getState().entries.map((e) => e.id)).toEqual(["a", "c"]);
+    expect(
+      clearThen({
+        entries: [entry("c", "2026-10-01", [1, 1, 1, 1]), entry("d", "2026-10-02", [1, 1, 1, 1])],
+      })
+    ).toEqual(["Kept the snapshots typed for 2 dates since: one date has one snapshot."]);
+    expect(clearThen({ entries: [], wipLimit: 6 })).toEqual(["Kept the WIP limit set since."]);
+    expect(useCFDStore.getState().wipLimit).toBe(6);
+    // Nothing in the way: everything is back, and there is nothing to say.
+    expect(
+      clearThen({ entries: [entry("e", "2026-10-03", [1, 1, 1, 1])], wipLimit: null })
+    ).toEqual([]);
+    expect(useCFDStore.getState().entries).toHaveLength(3);
+  });
+
   it("brings each clear's own snapshots back when they were cleared twice", () => {
     useCFDStore.setState({
       source: "typed",

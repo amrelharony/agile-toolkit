@@ -68,8 +68,15 @@ export interface CFDStore extends TypedSnapshotState {
   setWipLimit: (limit: number | null) => void;
   /** Clears the snapshots and the WIP limit; the columns stay. */
   reset: () => void;
-  /** Put the typed snapshots back as they were (Undo of a reset). */
-  restore: (state: Pick<TypedSnapshotState, "entries" | "wipLimit">) => void;
+  /**
+   * Put the typed snapshots back as they were (Undo of a reset). What was
+   * typed since stays: gives the dates that kept their newer snapshot, and
+   * whether a newer WIP limit was kept.
+   */
+  restore: (state: Pick<TypedSnapshotState, "entries" | "wipLimit">) => {
+    dates: string[];
+    limit: boolean;
+  };
 }
 
 export interface WipSeriesPoint {
