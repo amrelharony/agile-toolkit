@@ -174,10 +174,13 @@ function EntryFields({
 /** Log an entry; the date follows the meeting on screen until changed. */
 export function EntryAddForm({
   meetingDate,
+  picked,
   teams,
   onAdd,
 }: {
   meetingDate: string;
+  /** The meeting somebody picked or started, null while the page shows the latest. */
+  picked: string | null;
   teams: readonly string[];
   onAdd: (v: EntryValues) => void;
 }) {
@@ -187,6 +190,11 @@ export function EntryAddForm({
     onSave: onAdd,
   });
   useDraftDay(form, "meetingDate", meetingDate);
+  // Picking a meeting takes the form along, a date changed by hand included.
+  const { update } = form;
+  useEffect(() => {
+    if (picked) update({ meetingDate: picked });
+  }, [picked, update]);
   // Disabled until hydration: text typed earlier would be lost.
   return (
     <ReadyFieldset>

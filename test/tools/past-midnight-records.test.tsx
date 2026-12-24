@@ -51,6 +51,7 @@ import { STORAGE_KEY as ONE_ON_ONE_KEY } from "@/app/(tools)/one-on-one/model";
 import { ProductMetricsClient } from "@/app/(tools)/product-metrics/product-metrics-client";
 import { ReleasePlannerClient } from "@/app/(tools)/release-planner/release-planner-client";
 import { RiskRegisterClient } from "@/app/(tools)/risk-register/risk-register-client";
+import { ScrumOfScrumsClient } from "@/app/(tools)/scrum-of-scrums/scrum-of-scrums-client";
 import { SkillsMatrixClient } from "@/app/(tools)/skills-matrix/skills-matrix-client";
 import { StakeholderMapClient } from "@/app/(tools)/stakeholder-map/stakeholder-map-client";
 import { STORAGE_KEY as STAKEHOLDER_KEY } from "@/app/(tools)/stakeholder-map/model";
@@ -289,6 +290,16 @@ describe("a page left open past midnight", () => {
     fireEvent.change(day, { target: { value: NEXT_DAY } });
     fireEvent.blur(day);
     expect(note()).toHaveValue("Long day");
+  });
+
+  it("scrum of scrums: a date typed by hand stays, until another meeting is started", async () => {
+    await open(ScrumOfScrumsClient);
+    const entryDay = screen.getByLabelText(/^Meeting date/);
+    fireEvent.change(entryDay, { target: { value: "2026-12-28" } });
+    nextMorning();
+    expect(entryDay).toHaveValue("2026-12-28");
+    fireEvent.click(screen.getByRole("button", { name: "Start a meeting" }));
+    expect(entryDay).toHaveValue(NEXT_DAY);
   });
 
   it("impediments: one logged in the morning was raised that day", async () => {

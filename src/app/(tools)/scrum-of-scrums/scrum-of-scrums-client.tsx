@@ -472,7 +472,7 @@ export function ScrumOfScrumsClient() {
         </SectionCard>
 
         <SectionCard title="Log an entry" icon={GitBranch}>
-          <EntryAddForm meetingDate={selected} teams={teams} onAdd={add} />
+          <EntryAddForm meetingDate={selected} picked={picked} teams={teams} onAdd={add} />
         </SectionCard>
 
         {entries.length === 0 ? (
