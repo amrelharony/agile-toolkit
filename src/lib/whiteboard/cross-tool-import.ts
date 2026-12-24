@@ -150,9 +150,13 @@ export function importFromRetro(
  */
 /**
  * Build a fast (tool, entityId) → existing-id lookup so repeated imports
- * can REUSE the existing sticky/card id rather than minting fresh ids
+ * can REUSE the existing sticky's id rather than minting fresh ids
  * (which previously stacked a second set of stickies on every re-import,
  * leaving 2×, 3×, … the originals).
+ *
+ * Stickies only, which is all these importers make. A card linked to the
+ * same story is someone's card, or a Sprint board's or Story map's own:
+ * writing the sticky over it lost the card, or the sticky.
  *
  * Pass the current board's whiteboardObjects in via `existing`.
  */
@@ -168,7 +172,7 @@ function buildReuseMap(
   const m = new Map<string, { id: string; version: number }>();
   if (!existing) return m;
   for (const o of existing) {
-    if (o.sourceRef?.tool === tool && o.sourceRef.entityId) {
+    if (o.type === "sticky" && o.sourceRef?.tool === tool && o.sourceRef.entityId) {
       m.set(o.sourceRef.entityId, { id: o.id, version: o.version });
     }
   }

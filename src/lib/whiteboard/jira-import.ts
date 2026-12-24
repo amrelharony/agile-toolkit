@@ -119,10 +119,11 @@ export function issuesToCards(
   // `version: existing.version + 1`. Without the bump, peer LWW
   // rejects the re-imported state (incoming v=1 vs peer's v=N) so
   // re-imports replicate locally but never reach peers.
+  // Cards only: a note linked to the same issue isn't written over.
   const reuse = new Map<string, { id: string; version: number }>();
   if (existing) {
     for (const o of existing) {
-      if (o.sourceRef?.tool === JIRA_SOURCE_TOOL && o.sourceRef.entityId) {
+      if (o.type === "card" && o.sourceRef?.tool === JIRA_SOURCE_TOOL && o.sourceRef.entityId) {
         reuse.set(o.sourceRef.entityId, { id: o.id, version: o.version });
       }
     }
