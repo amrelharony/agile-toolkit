@@ -35,6 +35,7 @@ import { addDays } from "@/lib/flow/days";
 import { doneOn } from "@/lib/flow/items";
 import { epicRollup, linkedStories } from "@/lib/roadmap/rollup";
 import { EPIC_ROADMAP_ID } from "@/lib/roadmap/epic-source";
+import { resultDigits } from "@/lib/experiments/ab";
 import { testSummary, tooEarlyText } from "@/lib/experiments/model";
 import { isExampleId } from "@/lib/utils/example-id";
 import type { FormErrors, Validation } from "@/lib/utils/form";
@@ -438,7 +439,11 @@ export type AbResultUpdate =
     }
   | { ok: false; reason: "no_result" | "already_used" | "too_long" };
 
-const round2 = (n: number) => Math.round(n * 100) / 100;
+/** A rate as a percentage: two decimals, and a low one's own (0.034%, never 0.03%), as its sentence. */
+const ratePct = (rate: number, digits: number) => {
+  const f = 10 ** Math.max(2, digits);
+  return Math.round(rate * 100 * f) / f;
+};
 
 /**
  * The hypothesis with its A/B test's result: the result sentence added to
@@ -465,7 +470,8 @@ export function abResultUpdate(h: Hypothesis, test: AbTest): AbResultUpdate {
   const ready =
     s.result.early.met && s.result.analysis.significant && h.target?.unit?.trim() === "%";
   const next: Hypothesis = { ...h, outcome };
-  if (ready) next.actual = round2(s.result.analysis.b.rate * 100);
+  const { analysis } = s.result;
+  if (ready) next.actual = ratePct(analysis.b.rate, resultDigits(analysis));
   return {
     ok: true,
     next,
