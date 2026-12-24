@@ -157,6 +157,26 @@ describe("whoever moves the first day", () => {
     expect(sprint()).toEqual({ ...SPRINT, endDate: "2027-01-08" });
   });
 
+  it("Undo of an earlier move leaves a first day moved again since", () => {
+    moveSprintDates("s1", "2026-12-22", SPRINT.endDate);
+    const first = undo.last!;
+    moveSprintDates("s1", "2026-12-23", SPRINT.endDate);
+    first.revert();
+    expect(sprint()).toEqual({ ...SPRINT, startDate: "2026-12-23" });
+    // Both days moved, then the first one again: only the last day goes back.
+    moveSprintDates("s1", "2026-12-24", "2027-01-08");
+    const both = undo.last!;
+    moveSprintDates("s1", "2026-12-25", "2027-01-08");
+    both.revert();
+    expect(sprint()).toEqual({ ...SPRINT, startDate: "2026-12-25" });
+    // Unless that would end the sprint before it starts.
+    moveSprintDates("s1", "2027-01-04", "2027-01-15");
+    const later = undo.last!;
+    moveSprintDates("s1", "2027-01-05", "2027-01-15");
+    later.revert();
+    expect(sprint()).toMatchObject({ startDate: "2027-01-05", endDate: "2027-01-15" });
+  });
+
   it("keeps the points done when the first day moves past a scope change", () => {
     const log: SprintSeries = {
       id: "s1",
