@@ -262,6 +262,21 @@ describe("votes and take-backs", () => {
     expect(wallView(res.wall).round!.posts![0].votes).toBe(0);
   });
 
+  it("takes back a vote that never arrived, and keeps it taken back when it comes after all", () => {
+    const { wall, id } = post(open(), A, "Stop status meetings");
+    let res = apply(wall, B, { t: "unvote", r: RID, pid: id, key: KEY_B });
+    expect(res.ok).toBe(true);
+    res = apply(res.wall, B, { t: "vote", r: RID, pid: id, lock: lockOf(KEY_B) });
+    expect(res).toMatchObject({ ok: false, why: "already" });
+    expect(wallView(res.wall).round!.posts![0].votes).toBe(0);
+    // Asked again, nothing changes, and a new upvote counts.
+    res = apply(res.wall, B, { t: "unvote", r: RID, pid: id, key: KEY_B });
+    expect(res.ok).toBe(true);
+    res = apply(res.wall, B, { t: "vote", r: RID, pid: id, lock: lockOf("keyB2_0123456789abc") });
+    expect(res.ok).toBe(true);
+    expect(wallView(res.wall).round!.posts![0].votes).toBe(1);
+  });
+
   it("takes a post back only with the key behind its lock", () => {
     const { wall, id } = post(open(), A, "Mine");
     expect(apply(wall, A, { t: "withdraw", r: RID, pid: id, key: KEY_B })).toMatchObject({

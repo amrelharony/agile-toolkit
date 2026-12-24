@@ -395,6 +395,23 @@ describe("useRetroRoom: a participant's own cards and votes", () => {
     expect(result.current.shownCards?.map((c) => c.text)).toEqual(["Card c1", "Card c2"]);
   });
 
+  it("sends pasted Arabic without the direction mark nobody can see", () => {
+    const { result, ch } = joined(snap(HOST.id, board()));
+    let res = "";
+    act(() => {
+      res = result.current.addCard("start", "نريد اجتماعات أقل\u200F");
+    });
+    expect(res).toBe("sent");
+    expect((ch.sent("retro:intent") as Intent[])[0].intent).toMatchObject({
+      t: "card:add",
+      text: "نريد اجتماعات أقل",
+    });
+    act(() => {
+      res = result.current.addCard("start", "\u200F ");
+    });
+    expect(res).toBe("bad-text");
+  });
+
   it("marks its own cards on a board the host doesn't hide", () => {
     const { result, ch } = joined(snap(HOST.id));
     act(() => {

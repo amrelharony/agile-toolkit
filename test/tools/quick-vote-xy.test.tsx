@@ -188,6 +188,29 @@ describe("2×2 and XY plot", () => {
     expect(qv().draft).toMatchObject({ acrossText: "Is it worth it?", upText: XY_AXES[2].up });
   });
 
+  it("keeps what was typed after the change that Undo takes back", async () => {
+    useWorkspaceStore.setState({
+      backlogItems: [{ id: "bi1", name: "Search filters" }] as never,
+    });
+    await renderPage();
+    pickFormat("2×2 and XY plot");
+    const items = screen.getByLabelText(/^Items to place/);
+    fireEvent.change(items, { target: { value: "Dark mode" } });
+    fireEvent.click(screen.getByRole("button", { name: "Use the backlog" }));
+    fireEvent.change(items, { target: { value: "Search filters\nOn-call rota" } });
+    undo("Filled the items from the backlog");
+    expect(items).toHaveValue("Dark mode\nOn-call rota");
+
+    const across = screen.getByLabelText(/^Across: the first question/);
+    const up = screen.getByLabelText(/^Up: the second question/);
+    fireEvent.change(across, { target: { value: "Is it worth it?" } });
+    fireEvent.change(up, { target: { value: "Can we do it?" } });
+    fireEvent.click(radio("Ready-made questions", "Value and effort"));
+    fireEvent.change(up, { target: { value: "How soon?" } });
+    undo("Asked about value and effort in place of your questions");
+    expect(qv().draft).toMatchObject({ acrossText: "Is it worth it?", upText: "How soon?" });
+  });
+
   it("fills the items from the backlog or the retro board, with Undo", async () => {
     useWorkspaceStore.setState({
       backlogItems: [

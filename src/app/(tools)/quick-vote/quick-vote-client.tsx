@@ -72,7 +72,7 @@ import { buildExample, type QuickVoteExample } from "./example";
 import { toMarkdown } from "./markdown";
 import { composerSources, savedFromRound } from "./model";
 import { DELETE_FORMAT_SELECTOR, PresetPicker } from "./preset-picker";
-import { RoundComposer, addToList, type OwnPicture } from "./round-composer";
+import { RoundComposer, addToList, undoListChange, type OwnPicture } from "./round-composer";
 import { RunRound } from "./run-round";
 import { DELETE_RESULT_SELECTOR, ResultsList } from "./results-list";
 import { SaveFormatForm } from "./save-format-form";
@@ -307,7 +307,14 @@ export function QuickVoteClient() {
       label,
       kind: "success",
       apply: () => setDraft({ ...freshDraft(before), optionsText: text }),
-      revert: () => setDraft({ ...freshDraft(before), optionsText: before.optionsText }),
+      // The notices of two adds can be open at once, and the host may have typed since.
+      revert: () => {
+        const cur = freshDraft(before);
+        setDraft({
+          ...cur,
+          optionsText: undoListChange(cur.optionsText, before.optionsText, text),
+        });
+      },
     });
   };
 
@@ -337,7 +344,13 @@ export function QuickVoteClient() {
       kind: "success",
       id: "quick-vote-items",
       apply: () => setDraft({ ...freshDraft(before), itemsText: text }),
-      revert: () => setDraft({ ...freshDraft(before), itemsText: before.itemsText }),
+      revert: () => {
+        const cur = freshDraft(before);
+        setDraft({
+          ...cur,
+          itemsText: undoListChange(cur.itemsText, before.itemsText, text, ITEM_MAX),
+        });
+      },
     });
   };
 
@@ -361,8 +374,17 @@ export function QuickVoteClient() {
         label: `Asked about ${axes.name.toLowerCase()} in place of your questions`,
         id: "quick-vote-axes",
         apply: () => setDraft({ ...freshDraft(before), acrossText: axes.across, upText: axes.up }),
-        revert: () =>
-          setDraft({ ...freshDraft(before), acrossText: before.acrossText, upText: before.upText }),
+        // A question typed over the ready-made one since then stays.
+        revert: () => {
+          const cur = freshDraft(before);
+          const ready = xyAxesOf(cur.acrossText, cur.upText) !== undefined;
+          setDraft({
+            ...cur,
+            acrossText:
+              ready || cur.acrossText === axes.across ? before.acrossText : cur.acrossText,
+            upText: ready || cur.upText === axes.up ? before.upText : cur.upText,
+          });
+        },
       });
       // The Undo toast says what changed.
       return;

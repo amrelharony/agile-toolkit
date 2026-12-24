@@ -377,6 +377,11 @@ export function rankStanding<T extends { points: number }>(options: readonly T[]
     .map(({ x }) => x);
 }
 
+/** An option's place, 1 for first: options level on points share one (1, 1, 3). */
+export function sharedPlace(points: number, options: readonly { points: number }[]): number {
+  return 1 + options.filter((o) => o.points > points).length;
+}
+
 /** The round as Markdown: one row per option, most points first. */
 export function rankRoundMarkdown(r: RankRoundResult): string {
   const how = r.source === "live" ? "ranked anonymously in a live round" : "entered by hand";
@@ -390,10 +395,10 @@ export function rankRoundMarkdown(r: RankRoundResult): string {
     "| Place | Option | Points | Average place |",
     "| ---: | --- | ---: | ---: |",
   ];
-  rankStanding(r.options).forEach((x, i) => {
+  rankStanding(r.options).forEach((x) => {
     const avg = averagePlace(x.points, r.ballots, n);
     lines.push(
-      `| ${i + 1} | ${mdCell(x.text)} | ${x.points} | ${avg === null ? "—" : String(Math.round(avg * 10) / 10)} |`
+      `| ${sharedPlace(x.points, r.options)} | ${mdCell(x.text)} | ${x.points} | ${avg === null ? "—" : String(Math.round(avg * 10) / 10)} |`
     );
   });
   return `${lines.join("\n")}\n`;

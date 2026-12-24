@@ -15,7 +15,10 @@ import type { QuizBoardRow } from "@/lib/realtime/quiz-room/protocol";
 
 export interface QuizBoardProps {
   rows: readonly QuizBoardRow[];
-  /** How many rows to show (10 by default; the final podium shows 3). */
+  /**
+   * How many places to show (10 by default; the final podium shows 3).
+   * Players level on points share a place, so more rows can show.
+   */
   top?: number;
   /** The viewer's member id: their row says "you". */
   selfId?: string;
@@ -45,7 +48,8 @@ export function QuizBoard({
   className,
 }: QuizBoardProps) {
   const Heading = headingLevel === 3 ? "h3" : "h2";
-  const shown = rows.slice(0, Math.max(1, top));
+  // By place, not by row: nobody level with someone on the board is left off it.
+  const shown = rows.filter((r, i) => i === 0 || r.rank <= top);
   const lg = size === "lg";
   return (
     <section className={cn("min-w-0 space-y-2", className)}>

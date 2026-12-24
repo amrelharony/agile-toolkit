@@ -68,6 +68,17 @@
  *    (`cardsLost`). A new host knows nothing of who added or voted on what
  *    before it took over.
  *
+ * The room stays its founder's: the host who started it. Once their
+ * connection is back they ask for it (`retro:back`) and send nothing for 3 s;
+ * whoever hosted meanwhile hands over everything they have, cards that are
+ * hidden included, and is a participant again. The founder's board, the one
+ * saved in their browser, takes it all in (host-return.ts), and everyone
+ * follows the founder's next snapshot. Every tab remembers what it added,
+ * deleted and voted under each host, so its cards are its own again, and a
+ * card the founder's board still lacks is handed over by the tab that wrote
+ * it. Two stand-ins who meet (the first one's connection dropped as well)
+ * settle it the same way: the one coming back hands over and follows.
+ *
  * Nothing opens before the caller mounts this hook, which happens only after
  * the consent dialog. A terminal status (ended, expired, kicked, full, left,
  * unavailable) drops the room code, so `useRoom` closes the channel.
@@ -81,7 +92,7 @@ import {
   hostMissingLongEnough,
   HOST_MIGRATION_DELAY_MS,
 } from "@/lib/realtime/host-election";
-import { cleanText, isWithinJsonSize } from "@/lib/realtime/sanitize";
+import { isWithinJsonSize, shareableText } from "@/lib/realtime/sanitize";
 import { VISITOR_LIMITS, type VisitorIdentity } from "@/lib/realtime/visitor-rooms";
 import type { RoomExtrasPort } from "@/lib/realtime/use-room-extras";
 import { toast } from "@/lib/utils/toast";
@@ -91,6 +102,7 @@ import {
   applyIntent,
   applyPatch,
   createIntentLedger,
+  holdsVote,
   ownerOfCard,
   resetAllowances,
   retireIds,
@@ -99,6 +111,16 @@ import {
   type IntentRejection,
 } from "./intents";
 import {
+  applyReturn,
+  beforeOf,
+  inParts,
+  planReturn,
+  readHandOver,
+  type HandOver,
+  type HandedCard,
+  type HandedVote,
+} from "./host-return";
+import {
   BOARD_CARD_CAP,
   IDLE_GRACE_MS,
   MEMBER_CARD_CAP,
@@ -106,6 +128,7 @@ import {
   RETRO_ROOM_PROTOCOL_VERSION,
   SNAPSHOT_THROTTLE_MS,
   cardsHidden,
+  readAskMessage,
   readEndMessage,
   readIntentEnv,
   readKickMessage,
@@ -118,7 +141,13 @@ import {
   type RoomSnapshot,
   type ThumbChoice,
 } from "./protocol";
-import { boardFromSnapshot, readRoomSnapshot, roomSignature, toRoomSnapshot } from "./snapshot";
+import {
+  boardFromSnapshot,
+  readRoomSnapshot,
+  roomSignature,
+  toRoomSnapshot,
+  type SnapshotMeta,
+} from "./snapshot";
 import { hideCards, hiddenTotal } from "./hidden";
 import {
   applyThumb,
@@ -144,6 +173,20 @@ export const BOARD_TOO_BIG_TO_REVEAL = `This board will be too big to share when
  * answered it, so the snapshot wins over what the participant remembers.
  */
 export const SETTLE_MS = 2_000;
+
+/** A founder whose connection was down asks for the room this often, this many times... */
+const BACK_ASK_MS = 1_000;
+/** ...then goes on from its own board. */
+const BACK_ASKS = 3;
+/** A hand-over goes out again after this long without the host's board holding it, 3 times in all. */
+const HAND_OVER_RETRY_MS = 3_000;
+const HAND_OVER_TRIES = 3;
+/** A participant still without a board says so this often. */
+const WAIT_ASK_MS = 4_000;
+/** A stand-in back from a drop gives way to whoever hosts now, if it hears from them this soon. */
+const GIVE_WAY_MS = VISITOR_LIMITS.keepaliveMs + 5_000;
+/** Requests a returning founder keeps until the room is handed over. */
+const HELD_INTENTS = 200;
 
 export type RetroRoomRole = "host" | "participant";
 
@@ -202,6 +245,71 @@ interface HeldCard extends OwnCard {
 interface HeldVote {
   cardId: string;
   key: string;
+  /** Its request's id: sent again, a host that counted it knows it. */
+  iid: string;
+}
+
+/** What this tab did under the hosts before the present one, keys included. */
+interface Stash {
+  cards: HeldCard[];
+  /** Deleted by this tab; the founder may still have them. */
+  deleted: HeldCard[];
+  votes: HeldVote[];
+}
+
+const NO_STASH: Stash = { cards: [], deleted: [], votes: [] };
+
+/** A hand-over on its way: kept until the host's board holds its cards. */
+interface Owed {
+  message: HandOver;
+  /** The cards the host is waiting for (the ones it can't have). */
+  ids: string[];
+  tries: number;
+  timer: ReturnType<typeof setTimeout> | null;
+}
+
+/** Cards of all lists, each once: the first list that has it wins. */
+function joinHeld(...lists: readonly (readonly HeldCard[])[]): HeldCard[] {
+  const byId = new Map<string, HeldCard>();
+  for (const list of lists) for (const c of list) if (!byId.has(c.id)) byId.set(c.id, c);
+  return Array.from(byId.values());
+}
+
+/** Votes of both lists, each once. */
+function joinVotes(first: readonly HeldVote[], second: readonly HeldVote[]): HeldVote[] {
+  const keys = new Set(first.map((v) => v.key));
+  return [...first, ...second.filter((v) => !keys.has(v.key))];
+}
+
+/** The request that adds `c`, the same one each time: a host takes it once. */
+const addIntent = (c: HeldCard): RetroIntent => ({
+  t: "card:add",
+  iid: c.id,
+  columnKey: c.columnKey,
+  text: c.text,
+  lock: lockOf(c.key),
+});
+
+/** The request that casts `v`, the same one each time. */
+const voteIntent = (v: HeldVote): RetroIntent => ({
+  t: "vote",
+  iid: v.iid,
+  cardId: v.cardId,
+  lock: lockOf(v.key),
+});
+
+/**
+ * The votes of `held` (oldest first) beyond the `counted` ones: cast, but
+ * never heard by a host whose connection was going. A count at the budget may
+ * be capped (see `reconcile`), so it says nothing.
+ */
+function unheard(held: readonly HeldVote[], counted: number, budget: number): HeldVote[] {
+  return counted < budget ? held.slice(counted) : [];
+}
+
+/** The ids of every card a snapshot stands for: a hidden one lists them. */
+function idsIn(snap: RoomSnapshot): Set<string> {
+  return new Set(cardsHidden(snap) ? snap.ids : snap.cards.map((c) => c.id));
 }
 
 /** A new random key for a card or a vote. */
@@ -294,6 +402,8 @@ export interface RetroRoom {
   /** Who this client takes as host (itself when hosting). */
   hostId: string | null;
   hostName: string | null;
+  /** The host is the person who started the room (true again once they are back). */
+  founderHosts: boolean;
   /**
    * Host: `hostBoard`. Participant: the last snapshot, in memory (no cards
    * while the host hides them). Null before the first one.
@@ -323,7 +433,11 @@ export interface RetroRoom {
   ownIds: ReadonlySet<string>;
   /** Votes this client cast through the room, per card, as far as it knows. */
   myVotes: Readonly<Record<string, number>>;
-  /** The host left during Write while cards were hidden, so the cards written so far were lost. */
+  /**
+   * The host left during Write while cards were hidden, so the cards written so
+   * far were lost. With `founderHosts`: some of this tab's cards didn't reach
+   * the host who came back.
+   */
   cardsLost: boolean;
   /**
    * Participant, still connecting: the host's state came in another protocol
@@ -383,8 +497,8 @@ export interface RetroRoom {
   setTimerSeconds: (seconds: number) => void;
   /**
    * Promoted host: change a card's text on the in-memory board. False when
-   * this client doesn't host it, the card has gone, or the text is empty or
-   * has hidden characters. The starting host edits through its own Board.
+   * this client doesn't host it, the card has gone, or the text is empty.
+   * The starting host edits through its own Board.
    */
   editCard: (cardId: string, text: string) => boolean;
   /**
@@ -483,12 +597,14 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
   const [ledgerVersion, setLedgerVersion] = useState(0);
   const [ownCards, setOwnCardsState] = useState<HeldCard[]>([]);
   const [myVoteList, setMyVoteListState] = useState<HeldVote[]>([]);
-  const [unsharedCards, setUnsharedState] = useState<OwnCard[]>([]);
+  const [unsharedCards, setUnsharedState] = useState<HeldCard[]>([]);
   /** Participant: own cards whose delete is on its way, until a settled snapshot says how it went. */
   const [deleting, setDeletingState] = useState<HeldCard[]>([]);
   const [cardsLost, setCardsLost] = useState(false);
   /** Participant: the host's state is of another protocol version (a tab on another build). */
   const [otherVersion, setOtherVersion] = useState(false);
+  /** Participant: a host whose page was loaded again. It is here, but hosts no more. */
+  const [hostGone, setHostGone] = useState<string | null>(null);
   /** Hosting: bumped when the thumbs vote (in a ref) changes, so its view re-renders. */
   const [pollVersion, setPollVersion] = useState(0);
   /** Participant: this tab's thumb on the host's current vote. */
@@ -539,10 +655,12 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
   const myVotesRef = useRef<HeldVote[]>([]);
   /** Participant: votes it asked to take back, until a settled snapshot says how it went. */
   const undoingRef = useRef<HeldVote[]>([]);
-  const unsharedRef = useRef<OwnCard[]>([]);
+  const unsharedRef = useRef<HeldCard[]>([]);
   const deletingRef = useRef<HeldCard[]>([]);
   /** `addCard`, for the reconcile that re-adds a card undone before its delete settled. */
   const addCardRef = useRef<((columnKey: string, text: string) => AddCardResult) | null>(null);
+  /** `send`, for what is asked again of a new host, or of one who is back. */
+  const sendRef = useRef<((intent: RetroIntent) => void) | null>(null);
   /** Host: the card ids on its board at the last change, to notice cards that leave it. */
   const boardIdsRef = useRef<Set<string> | null>(null);
   /** Host: cards members deleted through the room since the last board change. */
@@ -555,6 +673,30 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
   const pollRef = useRef<ThumbPoll | null>(null);
   /** Participant: its own thumb, with its key. */
   const myThumbRef = useRef<HeldThumb | null>(null);
+  /** Whose room it is: the host who started it (the first one heard, or the one a stand-in names). */
+  const founderRef = useRef<string | null>(role === "host" ? selfId : null);
+  /** The room as the founder last sent it, to tell what changed after. */
+  const founderViewRef = useRef<RoomView | null>(null);
+  const formerHostsRef = useRef<Set<string>>(new Set());
+  const stashRef = useRef<Stash>(NO_STASH);
+  /** This tab stood in as host and has given the room up since the last snapshot. */
+  const gaveUpRef = useRef(false);
+  const owedRef = useRef<Owed | null>(null);
+  /** The connection: up at least once, down now, back since; and a founder's was ever down. */
+  const wasLiveRef = useRef(false);
+  const downRef = useRef(false);
+  const backAtRef = useRef(0);
+  const wasAwayRef = useRef(false);
+  /** Founder: running while it waits for the room. */
+  const holdRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const heldIntentsRef = useRef<unknown[]>([]);
+  const countedRef = useRef<Set<string>>(new Set());
+  /** Stand-in: the locks of its own votes from before it hosted. */
+  const carriedLocksRef = useRef<Set<string>>(new Set());
+  /** Participant: its host, or this tab, was out of the room, so its last requests may not have arrived. */
+  const mayHaveMissedRef = useRef(false);
+  const hostGoneRef = useRef<string | null>(null);
+  hostGoneRef.current = hostGone;
 
   const setPoll = useCallback((next: ThumbPoll | null) => {
     if (next === pollRef.current) return;
@@ -575,7 +717,7 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
     myVotesRef.current = next;
     setMyVoteListState(next);
   }, []);
-  const setUnshared = useCallback((next: OwnCard[]) => {
+  const setUnshared = useCallback((next: HeldCard[]) => {
     unsharedRef.current = next;
     setUnsharedState(next);
   }, []);
@@ -638,40 +780,52 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
 
   // ── Host: snapshots ──────────────────────────────────────────────
 
+  /** What this host's snapshot says besides the board. */
+  const snapshotMeta = useCallback(
+    (board: BoardState): SnapshotMeta => {
+      const r = roomRef.current;
+      const now = Date.now();
+      const v = viewRef.current;
+      const timer =
+        role === "host" || !v
+          ? { running: board.timerRunning, remaining: board.timerSeconds }
+          : { running: v.timer.running, remaining: timerRemaining(v.timer, now) };
+      const members: RoomMember[] = [];
+      const seen = new Set<string>();
+      const self = r.members.find((m) => m.id === selfId);
+      members.push({ id: selfId, name: self?.name ?? identity.name });
+      seen.add(selfId);
+      for (const m of r.members) {
+        if (seen.has(m.id) || blockedRef.current.has(m.id)) continue;
+        seen.add(m.id);
+        members.push({ id: m.id, name: m.name });
+      }
+      return {
+        by: selfId,
+        seq: seqRef.current + 1,
+        endsAt: endsAtRef.current,
+        members,
+        votesUsed: ledgerRef.current.votesUsed,
+        timer,
+        now,
+        hideWhileWriting: hideRef.current,
+        votesPerPerson: budget(),
+        poll: pollRef.current ? toRoomPoll(pollRef.current) : null,
+        founder: founderRef.current !== selfId ? founderRef.current : null,
+      };
+    },
+    [budget, identity.name, role, selfId]
+  );
+
   const sendSnapshot = useCallback(() => {
     if (!isHostRef.current || !activeRef.current) return;
+    // A founder just back sends nothing until it has the room's cards.
+    if (holdRef.current !== null) return;
     const r = roomRef.current;
     if (!r.isConnected) return;
     const board = hostedBoard();
     if (!board) return;
-    const now = Date.now();
-    const v = viewRef.current;
-    const timer =
-      role === "host" || !v
-        ? { running: board.timerRunning, remaining: board.timerSeconds }
-        : { running: v.timer.running, remaining: timerRemaining(v.timer, now) };
-    const members: RoomMember[] = [];
-    const seen = new Set<string>();
-    const self = r.members.find((m) => m.id === selfId);
-    members.push({ id: selfId, name: self?.name ?? identity.name });
-    seen.add(selfId);
-    for (const m of r.members) {
-      if (seen.has(m.id) || blockedRef.current.has(m.id)) continue;
-      seen.add(m.id);
-      members.push({ id: m.id, name: m.name });
-    }
-    const meta = {
-      by: selfId,
-      seq: seqRef.current + 1,
-      endsAt: endsAtRef.current,
-      members,
-      votesUsed: ledgerRef.current.votesUsed,
-      timer,
-      now,
-      hideWhileWriting: hideRef.current,
-      votesPerPerson: budget(),
-      poll: pollRef.current ? toRoomPoll(pollRef.current) : null,
-    };
+    const meta = snapshotMeta(board);
     const snap = toRoomSnapshot(board, meta);
     // Participants refuse anything bigger, so don't spend the quota sending it.
     const fits = (s: RoomSnapshot) =>
@@ -693,9 +847,9 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
       sizeWarnedRef.current = false;
     }
     seqRef.current = snap.seq;
-    lastSentRef.current = now;
+    lastSentRef.current = meta.now;
     r.broadcast(RETRO_ROOM_EVENTS.state, snap);
-  }, [budget, hostedBoard, identity.name, role, selfId]);
+  }, [hostedBoard, snapshotMeta]);
 
   /** Send soon: at once if the last snapshot is 500 ms old, else when it will be. */
   const scheduleSnapshot = useCallback(() => {
@@ -729,6 +883,203 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
       setStatus(reason === "expired" ? "expired" : "ended");
     },
     [selfId]
+  );
+
+  // ── The founder comes back ───────────────────────────────────────
+
+  const dropOwed = useCallback(() => {
+    const timer = owedRef.current?.timer;
+    if (timer) clearTimeout(timer);
+    owedRef.current = null;
+  }, []);
+  useEffect(() => dropOwed, [dropOwed]);
+
+  /** Another host now: what this tab did under the last one is kept aside. */
+  const stashAway = useCallback(() => {
+    const stash = stashRef.current;
+    stashRef.current = {
+      cards: joinHeld(ownCardsRef.current, stash.cards),
+      deleted: joinHeld(deletingRef.current, stash.deleted),
+      votes: joinVotes(stash.votes, myVotesRef.current),
+    };
+  }, []);
+
+  /**
+   * The room for `to`: everything this tab has of it, or with `only`, those
+   * cards of its own. While the last host hid the cards a tab that didn't
+   * host has only its own.
+   */
+  const handOverFor = useCallback(
+    (to: string, only: readonly HeldCard[] | null): HandOver | null => {
+      const v = viewRef.current;
+      if (!v) return null;
+      const hosted = isHostRef.current;
+      const mine = hosted ? stashRef.current.cards : ownCardsRef.current;
+      const cards = only
+        ? only.map(ownToCard)
+        : v.counts !== null
+          ? mine.map(ownToCard)
+          : v.board.cards;
+      const board: BoardState = { ...v.board, cards: cards.slice(0, BOARD_CARD_CAP) };
+      const meta: SnapshotMeta = hosted
+        ? snapshotMeta(board)
+        : {
+            by: selfId,
+            seq: v.seq,
+            endsAt: v.endsAt,
+            members: v.members,
+            votesUsed: v.votesUsed,
+            timer: { running: v.timer.running, remaining: timerRemaining(v.timer) },
+            now: Date.now(),
+            hideWhileWriting: false,
+            votesPerPerson: v.votesPerPerson,
+          };
+      const state = toRoomSnapshot(board, { ...meta, hideWhileWriting: false, poll: null });
+      const ledger = ledgerRef.current;
+      const senders: HandedCard[] = [];
+      const votes: HandedVote[] = [];
+      const own = new Map((only ?? mine).map((c) => [c.id, c]));
+      for (const c of state.cards) {
+        const held = own.get(c.id);
+        if (held) senders.push({ id: c.id, by: selfId, lock: lockOf(held.key) });
+        else if (hosted) {
+          const by = ownerOfCard(ledger, c.id);
+          const lock = Object.entries(ledger.cardLocks).find(([id]) => id === c.id)?.[1] ?? null;
+          if (by) senders.push({ id: c.id, by, lock });
+        }
+      }
+      if (!only) {
+        const ids = new Set(state.cards.map((c) => c.id));
+        const add = (by: string, cardId: string, lock: string) => {
+          if (ids.has(cardId)) votes.push({ cardId, by, lock });
+        };
+        if (hosted) {
+          for (const [by, onCards] of Object.entries(ledger.voteLocks)) {
+            for (const [cardId, locks] of Object.entries(onCards)) {
+              for (const l of locks) if (!carriedLocksRef.current.has(l)) add(by, cardId, l);
+            }
+          }
+        } else {
+          for (const mv of myVotesRef.current) add(selfId, mv.cardId, lockOf(mv.key));
+        }
+      }
+      const last = founderViewRef.current;
+      return {
+        v: RETRO_ROOM_PROTOCOL_VERSION,
+        to,
+        whole: only === null,
+        state,
+        cards: senders,
+        votes,
+        before:
+          only === null && last !== null
+            ? beforeOf(state, last, new Map(mine.map((c) => [c.id, c.text])))
+            : null,
+      };
+    },
+    [selfId, snapshotMeta]
+  );
+
+  /** Send what the host is owed, again until its board holds it or `HAND_OVER_TRIES` have gone. */
+  const sendOwed = useCallback(() => {
+    const owed = owedRef.current;
+    if (!owed || !activeRef.current) return;
+    if (owed.timer !== null) clearTimeout(owed.timer);
+    owed.timer = null;
+    const { isConnected, members } = roomRef.current;
+    if (!isConnected || !members.some((m) => m.id === owed.message.to)) {
+      // One of the two is out of the room again before it had everything: kept
+      // for when they are back, or for whoever hosts instead.
+      owed.timer = setTimeout(sendOwed, HAND_OVER_RETRY_MS);
+      return;
+    }
+    if (owed.tries >= HAND_OVER_TRIES) {
+      owedRef.current = null;
+      // What the host's board shows did arrive, through this tab or another one.
+      const v = viewRef.current;
+      const there = v?.ids ?? new Set(v?.board.cards.map((c) => c.id));
+      const missing = new Set(owed.ids.filter((id) => !there.has(id)));
+      const own = ownCardsRef.current.filter((c) => missing.has(c.id));
+      if (own.length > 0 && viewRef.current?.board.phase !== "write") {
+        toast.error("The host didn't get all your cards", {
+          description: `Tell them: ${own.map((c) => `“${c.text}”`).join(", ")}`,
+        });
+      } else if (own.length > 0) {
+        // Listed again, with "Add again".
+        setOwnCards(ownCardsRef.current.filter((c) => !missing.has(c.id)));
+        setUnshared(joinHeld(unsharedRef.current, own));
+        setCardsLost(true);
+      }
+      const others = missing.size - own.length;
+      if (others > 0) {
+        toast.error(
+          `${others} ${others === 1 ? "card" : "cards"} from while you hosted didn't reach the host. Ask everyone to check theirs.`
+        );
+      }
+      return;
+    }
+    owed.tries += 1;
+    for (const part of inParts(owed.message)) {
+      roomRef.current.broadcast(RETRO_ROOM_EVENTS.handOver, part);
+    }
+    lastIntentAtRef.current = Date.now();
+    owed.timer = setTimeout(sendOwed, HAND_OVER_RETRY_MS);
+  }, [setOwnCards, setUnshared]);
+
+  /** Hand `to` the room, or with `only`, this tab's cards that `to` lacks. */
+  const handOver = useCallback(
+    (to: string, only: readonly HeldCard[] | null) => {
+      const message = handOverFor(to, only);
+      if (!message) return;
+      dropOwed();
+      // A card the founder had, and has no more, is one the founder took off the board.
+      const last = to === founderRef.current ? founderViewRef.current : null;
+      const knew = last ? (last.ids ?? new Set(last.board.cards.map((c) => c.id))) : NO_IDS;
+      const ids = message.state.cards.map((c) => c.id).filter((id) => !knew.has(id));
+      owedRef.current = { message, ids, tries: 0, timer: null };
+      sendOwed();
+    },
+    [dropOwed, handOverFor, sendOwed]
+  );
+
+  /** This stand-in's turn is over: `to` hosts (the founder, or a second stand-in). */
+  const giveUpRoom = useCallback(
+    (to: string) => {
+      const v = viewRef.current;
+      const board = hostedBoard();
+      if (!v || !board) return;
+      handOver(to, null);
+      const shared = toRoomSnapshot(board, snapshotMeta(board));
+      const hidden = cardsHidden(shared);
+      const text = new Map(board.cards.map((c) => [c.id, c.text]));
+      setOwnCards(stashRef.current.cards.map((c) => ({ ...c, text: text.get(c.id) ?? c.text })));
+      setMyVotes(stashRef.current.votes);
+      const name = roomRef.current.members.find((m) => m.id === to)?.name ?? "The host";
+      gaveUpRef.current = true;
+      isHostRef.current = false;
+      trustedRef.current = to;
+      missingSinceRef.current = null;
+      setPromoted(false);
+      setHostId(to);
+      setPoll(null);
+      setIdlePrompt(false);
+      setCardsLost(false);
+      // Until the host's snapshot is here: what a participant sees of this board.
+      updateView((cur) => ({
+        ...cur,
+        board: hidden ? { ...cur.board, cards: [] } : cur.board,
+        counts: hidden ? shared.counts : null,
+        ids: hidden ? new Set(shared.ids) : null,
+        votesUsed: shared.votesUsed,
+      }));
+      setLedger(createIntentLedger());
+      toast.info(
+        to === founderRef.current
+          ? `${name} is back and hosts the room again`
+          : `${name} hosts the room now`
+      );
+    },
+    [handOver, hostedBoard, setLedger, setMyVotes, setOwnCards, setPoll, snapshotMeta, updateView]
   );
 
   // ── Inbound ──────────────────────────────────────────────────────
@@ -773,6 +1124,8 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
       const readd: HeldCard[] = [];
       for (const c of [...own, ...refused]) {
         if (ids.has(c.id)) keep.push(c.revive ? { ...c, revive: false } : c);
+        // Still on its way to a host who came back.
+        else if (owedRef.current?.ids.includes(c.id)) keep.push(c);
         // Undone before its delete settled, and the delete went through: add it again.
         else if (c.revive) readd.push(c);
         // Otherwise it never landed (or was lost): the host's board wins.
@@ -798,6 +1151,105 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
       if (votes.length !== mine.length || votes.some((v, i) => v !== mine[i])) setMyVotes(votes);
     },
     [selfId, setDeleting, setMyVotes, setOwnCards]
+  );
+
+  /** Votes the last host never heard go to this one. */
+  const castAgain = useCallback(
+    (snap: RoomSnapshot, held: readonly HeldVote[]) => {
+      if (snap.phase !== "vote") return [];
+      const mine = Object.entries(snap.votesUsed).find(([id]) => id === selfId)?.[1] ?? 0;
+      const again = unheard(held, mine, snap.votesPerPerson);
+      for (const v of again) sendRef.current?.(voteIntent(v));
+      setPendingVotes(again.length);
+      return again;
+    },
+    [selfId]
+  );
+
+  /**
+   * The same host, heard again after a gap: a card, a delete, a vote or a
+   * take-back from meanwhile may never have arrived, so it is asked again,
+   * each as it was, and a host who did get it changes nothing. `knew`: the
+   * cards the host had when it was last heard.
+   */
+  const askAgain = useCallback(
+    (snap: RoomSnapshot, knew: ReadonlySet<string>) => {
+      if (!snap.members.some((m) => m.id === selfId)) {
+        // It doesn't see this tab in the room yet: nothing is settled, ask later.
+        lastIntentAtRef.current = Date.now();
+        return;
+      }
+      mayHaveMissedRef.current = false;
+      const there = idsIn(snap);
+      const lacking = ownCardsRef.current.filter(
+        (c) => !c.revive && !there.has(c.id) && !knew.has(c.id)
+      );
+      if (snap.phase === "write") {
+        for (const c of lacking) sendRef.current?.(addIntent(c));
+        for (const c of deletingRef.current) {
+          if (!there.has(c.id)) continue;
+          sendRef.current?.({ t: "card:delete", iid: nanoid(12), cardId: c.id, key: c.key });
+        }
+      } else if (lacking.length > 0 && owedRef.current === null) {
+        // The room has moved on: a host who was away still takes them this way.
+        handOver(snap.by, lacking);
+      }
+      if (snap.phase !== "vote") return;
+      const used = Object.entries(snap.votesUsed).find(([id]) => id === selfId)?.[1] ?? 0;
+      const undone = undoingRef.current.filter((v) => there.has(v.cardId));
+      for (const v of undone) {
+        sendRef.current?.({ t: "vote:undo", iid: nanoid(12), cardId: v.cardId, key: v.key });
+      }
+      const counted = Math.max(0, used - undone.length);
+      const votes = myVotesRef.current.filter((v) => there.has(v.cardId));
+      const missed = unheard(votes, counted, snap.votesPerPerson).length;
+      // Which of them it missed can't be told from the count.
+      if (missed > 0) for (const v of votes) sendRef.current?.(voteIntent(v));
+      setPendingVotes(counted + missed - used);
+    },
+    [handOver, selfId]
+  );
+
+  /**
+   * A host who has this tab's cards again: the founder is back (or this tab
+   * stood in, and handed over what it had). What it wrote, deleted and voted
+   * under each host is its own again. `knew`: the cards that host had when it
+   * was last heard.
+   */
+  const regain = useCallback(
+    (snap: RoomSnapshot, knew: ReadonlySet<string>) => {
+      const there = idsIn(snap);
+      const stash = stashRef.current;
+      const kept = new Set(ownCardsRef.current.map((c) => c.id));
+      const deleted = joinHeld(deletingRef.current, stash.deleted).filter((c) => !kept.has(c.id));
+      const gone = new Set(deleted.map((c) => c.id));
+      const own = joinHeld(ownCardsRef.current, unsharedRef.current, stash.cards)
+        .filter((c) => !gone.has(c.id))
+        .map((c) => (c.revive ? { ...c, revive: false } : c));
+      // The founder had it and doesn't now: taken off the board, not lost.
+      const lacking = own.filter((c) => !there.has(c.id) && !knew.has(c.id));
+      setOwnCards(own.filter((c) => there.has(c.id) || !knew.has(c.id)));
+      setUnshared([]);
+      setCardsLost(false);
+      const votes = joinVotes(stash.votes, myVotesRef.current).filter((v) => there.has(v.cardId));
+      setMyVotes(votes);
+      castAgain(snap, votes);
+      // What it deleted is said again to the founder too, once they are back.
+      const byFounder = snap.hostId === founderRef.current;
+      stashRef.current = byFounder ? NO_STASH : { ...NO_STASH, deleted: stash.deleted };
+      undoingRef.current = [];
+      sentCardsRef.current = own.length;
+      clearedRef.current = false;
+      const again = snap.phase === "write" ? deleted.filter((c) => there.has(c.id)) : [];
+      setDeleting(again);
+      for (const c of again) {
+        sendRef.current?.({ t: "card:delete", iid: nanoid(12), cardId: c.id, key: c.key });
+      }
+      if (lacking.length > 0 && owedRef.current?.message.to !== snap.by) {
+        handOver(snap.by, lacking);
+      }
+    },
+    [castAgain, handOver, setDeleting, setMyVotes, setOwnCards, setUnshared]
   );
 
   const applySnapshot = useCallback(
@@ -830,42 +1282,83 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
       };
       viewRef.current = next;
       setView(next);
+      founderRef.current ??= snap.founder ?? snap.hostId;
+      const byFounder = snap.hostId === founderRef.current;
       // A thumb belongs to one vote: a new vote, or none, starts this tab afresh.
-      if (myThumbRef.current && myThumbRef.current.pollId !== snap.poll?.id) setMyThumb(null);
+      // The founder's own vote may go on once they are back, so a stand-in ends nothing.
+      if (myThumbRef.current && myThumbRef.current.pollId !== snap.poll?.id && byFounder) {
+        setMyThumb(null);
+      }
       setHostId(snap.hostId);
+      setHostGone((id) => (id === snap.hostId ? null : id));
       setPendingVotes(0);
       setOtherVersion(false);
-      if (prev && prev.hostId !== snap.hostId) {
+      const last = founderViewRef.current;
+      if (byFounder) founderViewRef.current = next;
+      if (prev && prev.hostId !== snap.hostId) formerHostsRef.current.add(prev.hostId);
+      // The host's board holds what it was owed: done.
+      const there = idsIn(snap);
+      if (
+        owedRef.current?.message.to === snap.by &&
+        owedRef.current.ids.every((id) => there.has(id))
+      )
+        dropOwed();
+      if (prev && prev.hostId !== snap.hostId && (byFounder || gaveUpRef.current)) {
+        const knew = byFounder ? last : null;
+        regain(snap, knew?.ids ?? new Set(knew?.board.cards.map((c) => c.id)));
+      } else if (prev && prev.hostId !== snap.hostId) {
+        stashAway();
         // A new host knows nothing of who added or voted on what before it.
         // If cards were hidden, it never had them either: keep this tab's
         // text so the person can add those cards again. Nothing to say if
         // nobody had written a card.
         if (prev.counts !== null && snap.phase === "write") {
-          const lost = [
-            ...unsharedRef.current,
-            ...ownCardsRef.current.map(({ id, columnKey, text }) => ({ id, columnKey, text })),
-          ];
+          const lost = joinHeld(unsharedRef.current, ownCardsRef.current);
           if (hiddenTotal(prev.counts) > 0 || lost.length > 0) {
             setUnshared(lost);
             setCardsLost(true);
           }
         }
-        setOwnCards([]);
+        // The rest is on the new host's board, but for what the last one never heard.
+        const again =
+          prev.counts === null && snap.phase === "write"
+            ? ownCardsRef.current.filter((c) => !there.has(c.id))
+            : [];
+        for (const c of again) sendRef.current?.(addIntent(c));
+        setOwnCards(again);
         setDeleting([]);
-        setMyVotes([]);
+        const held = myVotesRef.current.filter((v) => there.has(v.cardId));
+        setMyVotes(castAgain(snap, held));
         undoingRef.current = [];
-        sentCardsRef.current = 0;
+        sentCardsRef.current = again.length;
         clearedRef.current = false;
       } else {
+        if (mayHaveMissedRef.current) {
+          askAgain(snap, prev?.ids ?? new Set(prev?.board.cards.map((c) => c.id)));
+        }
         reconcile(snap, before, ownDeletes);
       }
+      if (prev?.hostId !== snap.hostId) mayHaveMissedRef.current = false;
+      gaveUpRef.current = false;
       if (snap.phase !== "write") {
         setCardsLost(false);
         if (unsharedRef.current.length > 0) setUnshared([]);
       }
       setStatus((s) => (s === "connecting" ? "live" : s));
     },
-    [reconcile, setDeleting, setMyThumb, setMyVotes, setOwnCards, setUnshared]
+    [
+      askAgain,
+      castAgain,
+      dropOwed,
+      reconcile,
+      regain,
+      setDeleting,
+      setMyThumb,
+      setMyVotes,
+      setOwnCards,
+      setUnshared,
+      stashAway,
+    ]
   );
 
   /**
@@ -878,9 +1371,11 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
     const trusted = trustedRef.current;
     if (trusted === null) return present(by);
     if (by === trusted) return present(by);
+    // The founder is back in the room: it is theirs again.
+    if (by === founderRef.current) return present(by);
     // The host has gone: accept the member every peer elects without waiting
     // for this client's own migration timer, so everyone converges at once.
-    if (!present(trusted)) {
+    if (!present(trusted) || hostGoneRef.current === trusted) {
       const elected = electNewHost(members, trusted);
       if (elected && elected.id === by) {
         trustedRef.current = by;
@@ -890,16 +1385,21 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
     return false;
   }, []);
 
-  /** Control messages (end, kick) count only from the trusted host while it is present. */
+  /**
+   * Control messages (end, kick) count only from the trusted host while it is
+   * present, or from the founder just back (for a stand-in too).
+   */
   const fromPresentHost = useCallback(
     (by: string): boolean =>
-      by === trustedRef.current && roomRef.current.members.some((m) => m.id === by),
-    []
+      by !== selfId &&
+      (by === founderRef.current || (by === trustedRef.current && !isHostRef.current)) &&
+      roomRef.current.members.some((m) => m.id === by),
+    [selfId]
   );
 
-  useEffect(() => {
-    const r = roomRef.current;
-    const offIntent = r.subscribeToEvent(RETRO_ROOM_EVENTS.intent, (raw) => {
+  /** One request to this host, decided by the reducer against its latest board. */
+  const takeIntent = useCallback(
+    (raw: unknown) => {
       if (!isHostRef.current || !activeRef.current) return;
       const env = readIntentEnv(raw);
       if (!env || env.by === selfId) return;
@@ -924,17 +1424,123 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
         removed: blockedRef.current,
         votesPerPerson: budget(),
       });
-      if (!res.ok) return;
+      if (!res.ok) {
+        // The room may be a phase (or a card) ahead of a founder just back:
+        // asked again once the room is handed over.
+        if (holdRef.current !== null && heldIntentsRef.current.length < HELD_INTENTS) {
+          heldIntentsRef.current.push(raw);
+        }
+        return;
+      }
       setLedger(res.ledger);
       commitPatch(res.patch, res.board);
       touch();
       scheduleSnapshot();
+    },
+    [budget, commitPatch, hostedBoard, scheduleSnapshot, selfId, setLedger, setPoll, touch]
+  );
+
+  /** The founder has the room's cards, or has waited long enough for them. */
+  const endHold = useCallback(() => {
+    if (holdRef.current !== null) clearInterval(holdRef.current);
+    holdRef.current = null;
+    const held = heldIntentsRef.current;
+    heldIntentsRef.current = [];
+    for (const raw of held) {
+      const env = readIntentEnv(raw);
+      const vote = env?.intent.t === "vote" ? env.intent : null;
+      // A vote the stand-in counted came with the hand-over.
+      if (env && vote && holdsVote(ledgerRef.current, env.by, vote.cardId, vote.lock)) continue;
+      takeIntent(raw);
+    }
+  }, [takeIntent]);
+
+  /** The room, or some of someone's cards, handed to this host. */
+  const takeHandOver = useCallback(
+    (raw: unknown) => {
+      if (!isHostRef.current || !activeRef.current) return;
+      const handed = readHandOver(raw);
+      const by = handed?.state.by;
+      if (!handed || !by || handed.to !== selfId || by === selfId) return;
+      if (blockedRef.current.has(by)) return;
+      if (!roomRef.current.members.some((m) => m.id === by)) return;
+      // Only a host who was away is handed anything, or a stand-in by the one before it.
+      if (role === "host" ? !wasAwayRef.current : !formerHostsRef.current.has(by)) return;
+      const board = hostedBoard();
+      if (!board) return;
+      const waiting = holdRef.current !== null;
+      // A second stand-in went on from the first one's snapshot: only cards are new.
+      const { plan, ledger } = planReturn(
+        board,
+        ledgerRef.current,
+        role === "host" ? handed : { ...handed, whole: false },
+        { selfId, waiting, counted: countedRef.current, votesPerPerson: budget() }
+      );
+      // The ledger first: it says which of the new cards this screen hides.
+      setLedger(ledger);
+      if (role === "host") {
+        hostBoardRef.current = applyReturn(board, plan);
+        onHostUpdateRef.current?.((prev) => applyReturn(prev, plan));
+      } else {
+        updateView((v) => ({ ...v, board: applyReturn(v.board, plan) }));
+      }
+      touch();
+      if (waiting && handed.whole) {
+        endHold();
+        // A warning, so it shows here at once: other toasts wait while a ceremony is on.
+        toast.warning("You're hosting again", {
+          description: "What the room did while you were away is kept.",
+        });
+      }
+      scheduleSnapshot();
+    },
+    [budget, endHold, hostedBoard, role, scheduleSnapshot, selfId, setLedger, touch, updateView]
+  );
+
+  /** The founder asks for the room back: whoever has it hands it over. */
+  const answerFounder = useCallback(
+    (raw: unknown) => {
+      const by = readAskMessage(raw);
+      if (role === "host" || !activeRef.current || by === null || by === selfId) return;
+      const { members } = roomRef.current;
+      if (by !== founderRef.current || !members.some((m) => m.id === by)) return;
+      // Nobody may have been hosting for a moment, whoever hosts next.
+      mayHaveMissedRef.current = true;
+      if (isHostRef.current) {
+        giveUpRoom(by);
+        return;
+      }
+      if (owedRef.current?.message.to === by) {
+        // Asked again: the hand-over got lost, and they are listening now.
+        owedRef.current.tries = 0;
+        sendOwed();
+        return;
+      }
+      // The stand-in has gone too: the next in line hands over what it knows.
+      const trusted = trustedRef.current;
+      if (trusted === by || trusted === null || members.some((m) => m.id === trusted)) return;
+      if (electNewHost(members, by)?.id === selfId) handOver(by, null);
+    },
+    [giveUpRoom, handOver, role, selfId, sendOwed]
+  );
+
+  useEffect(() => {
+    const r = roomRef.current;
+    const offIntent = r.subscribeToEvent(RETRO_ROOM_EVENTS.intent, takeIntent);
+    const offHandOver = r.subscribeToEvent(RETRO_ROOM_EVENTS.handOver, takeHandOver);
+    const offBack = r.subscribeToEvent(RETRO_ROOM_EVENTS.back, answerFounder);
+    const offWait = r.subscribeToEvent(RETRO_ROOM_EVENTS.wait, (raw) => {
+      // The host this tab follows has no board: its page was loaded again.
+      const by = readAskMessage(raw);
+      if (isHostRef.current || by === null || by !== trustedRef.current) return;
+      setHostGone(by);
     });
     const offState = r.subscribeToEvent(RETRO_ROOM_EVENTS.state, (raw) => {
-      // The host's own board is the only truth: inbound state is never applied.
-      if (isHostRef.current || !activeRef.current) return;
+      // The founder's own board is the only truth: inbound state is never applied.
+      if (role === "host" || !activeRef.current) return;
       const snap = readRoomSnapshot(raw);
       if (!snap) {
+        if (isHostRef.current) return;
         // Refused on its version, once per message: say why the board never comes,
         // while this tab still waits for a host and the sender is in the room.
         const by = otherVersionSender(raw);
@@ -949,21 +1555,30 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
         return;
       }
       if (snap.by === selfId) return;
-      if (!trusts(snap.by)) {
-        if (trustedRef.current === null) pendingSnapRef.current = snap;
+      const founder = snap.by === founderRef.current;
+      if (isHostRef.current) {
+        // A stand-in gives way to the founder, and after a drop of its own to
+        // whoever hosts now. Nobody else's state counts.
+        const givesWay = founder || Date.now() - backAtRef.current < GIVE_WAY_MS;
+        if (!givesWay) return;
+        if (roomRef.current.members.some((m) => m.id === snap.by)) giveUpRoom(snap.by);
+        else if (founder) pendingSnapRef.current = snap;
+        if (isHostRef.current) return;
+      } else if (!trusts(snap.by)) {
+        if (trustedRef.current === null || founder) pendingSnapRef.current = snap;
         return;
       }
       applySnapshot(snap);
     });
     const offKick = r.subscribeToEvent(RETRO_ROOM_EVENTS.kick, (raw) => {
-      if (isHostRef.current || !activeRef.current) return;
+      if (role === "host" || !activeRef.current) return;
       const msg = readKickMessage(raw);
       if (!msg || msg.id !== selfId || !fromPresentHost(msg.by)) return;
       activeRef.current = false;
       setStatus("kicked");
     });
     const offEnd = r.subscribeToEvent(RETRO_ROOM_EVENTS.end, (raw) => {
-      if (isHostRef.current || !activeRef.current) return;
+      if (role === "host" || !activeRef.current) return;
       const msg = readEndMessage(raw);
       if (!msg || !fromPresentHost(msg.by)) return;
       activeRef.current = false;
@@ -972,30 +1587,90 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
     });
     return () => {
       offIntent();
+      offHandOver();
+      offBack();
+      offWait();
       offState();
       offKick();
       offEnd();
     };
   }, [
+    answerFounder,
     applySnapshot,
-    budget,
-    commitPatch,
     fromPresentHost,
-    hostedBoard,
-    scheduleSnapshot,
+    giveUpRoom,
+    role,
     selfId,
-    setLedger,
-    setPoll,
-    touch,
+    takeHandOver,
+    takeIntent,
     trusts,
   ]);
 
-  // A first snapshot that beat the sender's presence entry: apply it once it shows up.
+  // A first snapshot (or the first of a founder who is back) that beat the
+  // sender's presence entry: apply it once it shows up.
   useEffect(() => {
     const pending = pendingSnapRef.current;
-    if (!pending || isHost || trustedRef.current !== null) return;
-    if (room.members.some((m) => m.id === pending.by)) applySnapshot(pending);
-  }, [room.members, isHost, applySnapshot]);
+    if (!pending || role === "host") return;
+    if (trustedRef.current !== null && pending.by !== founderRef.current) return;
+    if (!room.members.some((m) => m.id === pending.by)) return;
+    if (isHostRef.current) giveUpRoom(pending.by);
+    applySnapshot(pending);
+  }, [room.members, role, applySnapshot, giveUpRoom]);
+
+  // The connection went, or is back. Someone may have hosted meanwhile, so the
+  // founder asks for the room and waits a moment before sending its own board.
+  // (Before the effects below, which would send it at once.)
+  useEffect(() => {
+    if (!active) return;
+    if (!room.isConnected) {
+      if (wasLiveRef.current) downRef.current = true;
+      // How long the host has been away can't be told from in here.
+      missingSinceRef.current = null;
+      return;
+    }
+    wasLiveRef.current = true;
+    if (!downRef.current) return;
+    downRef.current = false;
+    backAtRef.current = Date.now();
+    mayHaveMissedRef.current = true;
+    if (role !== "host") return;
+    wasAwayRef.current = true;
+    countedRef.current = new Set();
+    const ask = () =>
+      roomRef.current.broadcast(RETRO_ROOM_EVENTS.back, {
+        v: RETRO_ROOM_PROTOCOL_VERSION,
+        by: selfId,
+      });
+    let asks = 1;
+    holdRef.current = setInterval(() => {
+      if (asks < BACK_ASKS) {
+        asks += 1;
+        ask();
+        return;
+      }
+      endHold();
+      scheduleSnapshot();
+    }, BACK_ASK_MS);
+    ask();
+    return () => {
+      if (holdRef.current !== null) clearInterval(holdRef.current);
+      holdRef.current = null;
+    };
+  }, [active, room.isConnected, role, selfId, endHold, scheduleSnapshot]);
+
+  // No board yet. Everyone else hears it, and if this tab is the host they
+  // follow (its page was loaded again, from the link), someone takes over.
+  const waiting = role === "participant" && status === "connecting" && room.isConnected;
+  useEffect(() => {
+    if (!waiting) return;
+    const id = setInterval(() => {
+      roomRef.current.broadcast(RETRO_ROOM_EVENTS.wait, {
+        v: RETRO_ROOM_PROTOCOL_VERSION,
+        by: selfId,
+      });
+    }, WAIT_ASK_MS);
+    return () => clearInterval(id);
+  }, [waiting, selfId]);
 
   // ── Status from the channel ──────────────────────────────────────
 
@@ -1140,15 +1815,18 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
     if (isHost || !active || !room.isConnected) return;
     const trusted = trustedRef.current;
     if (!trusted || room.members.length === 0) return;
-    if (room.members.some((m) => m.id === trusted)) {
+    const missing = (members: readonly PresenceMember[]) =>
+      hostGone === trusted || !members.some((m) => m.id === trusted);
+    if (!missing(room.members)) {
       missingSinceRef.current = null;
       return;
     }
     if (missingSinceRef.current === null) missingSinceRef.current = Date.now();
+    mayHaveMissedRef.current = true;
     const wait = Math.max(0, HOST_MIGRATION_DELAY_MS - (Date.now() - missingSinceRef.current));
     const t = setTimeout(() => {
       const members = roomRef.current.members;
-      if (trustedRef.current !== trusted || members.some((m) => m.id === trusted)) return;
+      if (trustedRef.current !== trusted || !missing(members)) return;
       if (!hostMissingLongEnough(missingSinceRef.current, Date.now())) return;
       const next = electNewHost(members, trusted);
       if (!next) return;
@@ -1159,10 +1837,15 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
       // Elected: continue from the last snapshot, in memory only.
       const v = viewRef.current;
       if (!v) return;
+      formerHostsRef.current.add(trusted);
+      stashAway();
+      // Cards an earlier host took with it, not added again yet, are its own too.
+      const own = joinHeld(ownCardsRef.current, unsharedRef.current);
+      stashRef.current = { ...stashRef.current, cards: joinHeld(own, stashRef.current.cards) };
       // The old host hid the cards and took them with it: start again from this tab's own.
       const lost = v.counts !== null;
       // Others wrote cards, now gone, if the old host held more than this tab's own.
-      const counted = [...ownCardsRef.current, ...deletingRef.current].filter(
+      const counted = [...own, ...deletingRef.current].filter(
         (c) => v.ids?.has(c.id) ?? false
       ).length;
       const othersLost = lost && hiddenTotal(v.counts) > counted;
@@ -1171,7 +1854,7 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
         const keys = new Set(board.format.columns.map((c) => c.key));
         board = {
           ...board,
-          cards: ownCardsRef.current
+          cards: own
             .filter((c) => keys.has(c.columnKey))
             .slice(0, BOARD_CARD_CAP)
             .map(ownToCard),
@@ -1192,30 +1875,72 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
       const onBoard = new Set(board.cards.map((c) => c.id));
       const ownerOf: Record<string, string> = {};
       let mine = 0;
-      for (const c of ownCardsRef.current) {
+      for (const c of own) {
         if (!onBoard.has(c.id)) continue;
         ownerOf[c.id] = selfId;
         mine += 1;
       }
       // Its own votes keep their locks: lost cards took everyone's votes with them.
       const myLocks = new Map<string, string[]>();
+      const votes = lost ? [] : myVotesRef.current.filter((mv) => onBoard.has(mv.cardId));
+      const counts = Object.entries(v.votesUsed).find(([id]) => id === selfId)?.[1] ?? 0;
+      const late = unheard(votes, counts, v.votesPerPerson);
       if (!lost) {
-        for (const mv of myVotesRef.current) {
-          if (!onBoard.has(mv.cardId)) continue;
+        for (const mv of votes) {
+          if (late.includes(mv)) continue;
           myLocks.set(mv.cardId, [...(myLocks.get(mv.cardId) ?? []), lockOf(mv.key)]);
         }
       }
-      const seeded = createIntentLedger({
-        // Lost cards took their votes with them: everyone's come back.
-        votesUsed: lost ? {} : v.votesUsed,
-        votesPerPerson: v.votesPerPerson,
-      });
-      setLedger({
+      const seeded = retireIds(
+        createIntentLedger({
+          // Lost cards took their votes with them: everyone's come back.
+          votesUsed: lost ? {} : v.votesUsed,
+          votesPerPerson: v.votesPerPerson,
+        }),
+        // What this tab deleted stays deleted, also when an earlier stand-in still has it.
+        stashRef.current.deleted.map((c) => c.id).filter((id) => !onBoard.has(id))
+      );
+      let ledger: IntentLedger = {
         ...seeded,
         ownerOf,
         cardsBy: mine > 0 ? { [selfId]: mine } : {},
         voteLocks: myLocks.size > 0 ? { [selfId]: Object.fromEntries(myLocks) } : {},
-      });
+      };
+      carriedLocksRef.current = new Set(Array.from(myLocks.values()).flat());
+      // What the old host never heard from this tab: now its own to take.
+      const mineLate = [
+        ...own.filter((c) => !lost && !onBoard.has(c.id)).map(addIntent),
+        ...late.map(voteIntent),
+      ];
+      for (const intent of mineLate) {
+        const env: IntentEnv = { v: RETRO_ROOM_PROTOCOL_VERSION, by: selfId, intent };
+        const res = applyIntent(board, ledger, env, {
+          admitted: new Set([selfId]),
+          removed: new Set(),
+          votesPerPerson: v.votesPerPerson,
+          local: true,
+        });
+        if (res.ok) ({ board, ledger } = res);
+      }
+      // It hosted before, and the last host never got all of what it handed over.
+      const owed = owedRef.current?.message;
+      dropOwed();
+      if (owed) {
+        const back = planReturn(
+          board,
+          ledger,
+          { ...owed, whole: false },
+          {
+            selfId,
+            waiting: false,
+            counted: new Set(),
+            votesPerPerson: v.votesPerPerson,
+          }
+        );
+        board = applyReturn(board, back.plan);
+        ledger = back.ledger;
+      }
+      setLedger(ledger);
       endsAtRef.current = v.endsAt;
       seqRef.current = v.seq;
       blockedRef.current = new Set();
@@ -1224,10 +1949,12 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
       setHide(v.hideWhileWriting);
       // The old host's thumbs vote went with it: nobody's thumb is known here.
       setPoll(null);
-      setMyThumb(null);
+      backAtRef.current = 0;
+      gaveUpRef.current = false;
       updateView((cur) => ({ ...cur, board, hostId: selfId, counts: null, ids: null, poll: null }));
       setOwnCards([]);
       setDeleting([]);
+      setUnshared([]);
       setMyVotes([]);
       undoingRef.current = [];
       setPendingVotes(0);
@@ -1239,15 +1966,18 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
   }, [
     room.members,
     room.isConnected,
+    hostGone,
     isHost,
     active,
     selfId,
+    dropOwed,
     setDeleting,
     setLedger,
-    setMyThumb,
     setMyVotes,
     setOwnCards,
     setPoll,
+    setUnshared,
+    stashAway,
     updateView,
   ]);
 
@@ -1293,6 +2023,8 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
     [selfId]
   );
 
+  sendRef.current = send;
+
   /** The participant's view, if it may act in `phase` (has a seat). */
   const seatedView = useCallback(
     (phase: BoardPhase): RoomView | null => {
@@ -1303,19 +2035,28 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
     [selfId]
   );
 
-  const addCard = useCallback(
-    (columnKey: string, text: string): AddCardResult => {
+  const addHeld = useCallback(
+    (columnKey: string, text: string, again: HeldCard | null): AddCardResult => {
       if (!activeRef.current) return "closed";
-      const clean = cleanText(text, VISITOR_LIMITS.maxTextChars);
-      if (clean === null) return "bad-text";
+      // The person's own words: hidden direction marks (common in copied Arabic)
+      // are taken out, not refused.
+      const clean = shareableText(text, VISITOR_LIMITS.maxTextChars);
+      if (clean === "") return "bad-text";
       // The request's id becomes the card's id: this tab's handle on its own card.
       // The key stays here; its lock goes with the card, so only this tab can delete it.
-      const iid = nanoid(12);
-      const key = newKey();
-      const intent: RetroIntent = { t: "card:add", iid, columnKey, text: clean, lock: lockOf(key) };
+      // A card added again keeps both: a host who still has it knows it's the same one.
+      const card: HeldCard = {
+        id: again?.id ?? nanoid(12),
+        columnKey,
+        text: clean,
+        key: again?.key ?? newKey(),
+      };
+      const intent = addIntent(card);
       if (isHostRef.current) {
         const res = applyOwn(intent);
-        return res.ok ? "added" : rejectionToResult(res.reason);
+        if (!res.ok) return rejectionToResult(res.reason);
+        stashRef.current = { ...stashRef.current, cards: [...stashRef.current.cards, card] };
+        return "added";
       }
       const v = viewRef.current;
       if (!v) return "closed";
@@ -1325,10 +2066,14 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
       if (v.board.cards.length + sumCounts(v.counts) >= BOARD_CARD_CAP) return "board-full";
       send(intent);
       sentCardsRef.current += 1;
-      setOwnCards([...ownCardsRef.current, { id: iid, columnKey, text: clean, key }]);
+      setOwnCards([...ownCardsRef.current, card]);
       return "sent";
     },
     [applyOwn, selfId, send, setOwnCards]
+  );
+  const addCard = useCallback(
+    (columnKey: string, text: string) => addHeld(columnKey, text, null),
+    [addHeld]
   );
 
   addCardRef.current = addCard;
@@ -1337,24 +2082,38 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
     (id: string): AddCardResult => {
       const c = unsharedRef.current.find((u) => u.id === id);
       if (!c) return "closed";
-      const res = addCard(c.columnKey, c.text);
+      const res = addHeld(c.columnKey, c.text, c);
       if (res === "sent" || res === "added") {
         setUnshared(unsharedRef.current.filter((u) => u.id !== id));
       }
       return res;
     },
-    [addCard, setUnshared]
+    [addHeld, setUnshared]
   );
 
   const deleteCard = useCallback(
     (cardId: string): boolean => {
       if (!activeRef.current || role === "host") return false;
+      // Under a stand-in: the founder may have the card as well, and hears of it once back.
+      const forFounder = (c: HeldCard) => {
+        if (trustedRef.current === founderRef.current) return;
+        const { cards, deleted, votes } = stashRef.current;
+        stashRef.current = {
+          cards: cards.filter((x) => x.id !== c.id),
+          deleted: joinHeld([c], deleted),
+          votes,
+        };
+      };
       if (isHostRef.current) {
-        return applyOwn({ t: "card:delete", iid: nanoid(12), cardId, key: newKey() }).ok;
+        const held = stashRef.current.cards.find((c) => c.id === cardId);
+        const { ok } = applyOwn({ t: "card:delete", iid: nanoid(12), cardId, key: newKey() });
+        if (ok && held) forFounder(held);
+        return ok;
       }
       if (!seatedView("write")) return false;
       const own = ownCardsRef.current.find((c) => c.id === cardId);
       if (!own) return false;
+      forFounder(own);
       send({ t: "card:delete", iid: nanoid(12), cardId, key: own.key });
       deletesSinceSnapRef.current += 1;
       // Off the screen at once, but kept until a settled snapshot shows how the delete went.
@@ -1385,26 +2144,39 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
   const vote = useCallback(
     (cardId: string): boolean => {
       if (!activeRef.current) return false;
-      const key = newKey();
-      const intent: RetroIntent = { t: "vote", iid: nanoid(12), cardId, lock: lockOf(key) };
-      if (isHostRef.current) return applyOwn(intent).ok;
+      const held: HeldVote = { cardId, key: newKey(), iid: nanoid(12) };
+      const intent = voteIntent(held);
+      if (isHostRef.current) {
+        const { ok } = applyOwn(intent);
+        const { votes } = stashRef.current;
+        if (ok && role !== "host") {
+          stashRef.current = { ...stashRef.current, votes: [...votes, held] };
+        }
+        return ok;
+      }
       const v = seatedView("vote");
       if (!v || !v.board.cards.some((c) => c.id === cardId)) return false;
       const used = (v.votesUsed[selfId] ?? 0) + pendingVotes;
       if (used >= v.votesPerPerson) return false;
       send(intent);
-      setMyVotes([...myVotesRef.current, { cardId, key }]);
+      setMyVotes([...myVotesRef.current, held]);
       setPendingVotes((n) => n + 1);
       return true;
     },
-    [applyOwn, pendingVotes, seatedView, selfId, send, setMyVotes]
+    [applyOwn, pendingVotes, role, seatedView, selfId, send, setMyVotes]
   );
 
   const unvote = useCallback(
     (cardId: string): boolean => {
       if (!activeRef.current || role === "host") return false;
       if (isHostRef.current) {
-        return applyOwn({ t: "vote:undo", iid: nanoid(12), cardId, key: newKey() }).ok;
+        const { ok } = applyOwn({ t: "vote:undo", iid: nanoid(12), cardId, key: newKey() });
+        const { votes } = stashRef.current;
+        const last = votes.map((mv) => mv.cardId).lastIndexOf(cardId);
+        if (ok && last >= 0) {
+          stashRef.current = { ...stashRef.current, votes: votes.filter((_, i) => i !== last) };
+        }
+        return ok;
       }
       if (!seatedView("vote")) return false;
       const list = myVotesRef.current;
@@ -1559,8 +2331,8 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
   const editCard = useCallback(
     (cardId: string, text: string): boolean => {
       if (role === "host" || !isHostRef.current || !activeRef.current) return false;
-      const clean = cleanText(text, VISITOR_LIMITS.maxTextChars);
-      if (clean === null) return false;
+      const clean = shareableText(text, VISITOR_LIMITS.maxTextChars);
+      if (clean === "") return false;
       if (!viewRef.current?.board.cards.some((c) => c.id === cardId)) return false;
       updateView((v) => ({
         ...v,
@@ -1680,6 +2452,7 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
     selfId,
     hostId,
     hostName,
+    founderHosts: hostId !== null && hostId === founderRef.current,
     board,
     shownCards: shown.cards,
     hiddenCounts: shown.counts,

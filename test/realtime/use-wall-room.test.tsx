@@ -8,7 +8,9 @@ import {
   intentCiphertextChars,
   lockOf,
   padIntent,
+  readIntent,
   wallStateInput,
+  type IntentEnvelope,
   type WallIntent,
   type WallStateBody,
 } from "@/lib/realtime/wall-room/protocol";
@@ -35,6 +37,7 @@ vi.mock("@/lib/realtime/supabase-client", async () => {
 vi.mock("@/lib/sonification/emit", () => ({ emit: () => {}, emitRtEvent: () => {} }));
 vi.mock("@/lib/utils/toast", () => ({ toast: toastMock }));
 
+import { emptyMemo, readScoreMemo, writeScoreMemo } from "@/lib/realtime/wall-room/memo";
 import { useWallRoom } from "@/lib/realtime/wall-room/use-wall-room";
 import { WallRoomHost } from "@/components/collab/wall-room/wall-room-host";
 
@@ -384,6 +387,43 @@ describe("useWallRoom: participant", () => {
     expect(res).toBe("not-yours");
   });
 
+  it("posts pasted Arabic without the direction mark nobody can see", async () => {
+    const { result } = renderHook(() =>
+      useWallRoom({
+        role: "participant",
+        tool: "audience-wall",
+        code: CODE,
+        identity: ident(A),
+        hostFingerprint: keys.fingerprint,
+        crypto,
+      })
+    );
+    const ch = fakeRealtime.last();
+    act(() => {
+      ch.connect();
+      ch.setPresence([HOST, A]);
+    });
+    await flush();
+    await deliver(ch, WALL_ROOM_EVENTS.state, await hostState());
+    let res = "";
+    // Nothing but marks is still nothing.
+    await act(async () => {
+      res = await result.current.post(" \u200F ");
+    });
+    expect(res).toBe("empty");
+    // The marks don't count toward the 280 either.
+    const text = "م".repeat(WALL_LIMITS.maxPostChars);
+    await act(async () => {
+      res = await result.current.post(`${text}م\u200F`);
+    });
+    expect(res).toBe("too-long");
+    await act(async () => {
+      res = await result.current.post(`${text}\u200F`);
+    });
+    expect(res).toBe("sent");
+    expect(result.current.mine.map((p) => p.text)).toEqual([text]);
+  });
+
   it("gives up after three resends and says the post wasn't confirmed", async () => {
     const { result } = renderHook(() =>
       useWallRoom({
@@ -415,6 +455,190 @@ describe("useWallRoom: participant", () => {
     expect(result.current.mine[0].status).toBe("unconfirmed");
   });
 
+  // ── After a refresh, and when a take-back is refused ───────────────
+
+  const OPEN_WALL = {
+    id: "round_000001",
+    prompt: "Questions?",
+    open: true,
+    mode: "live" as const,
+    revealed: false,
+  };
+  const theirs = (votes: number) => ({
+    id: "pid_00000001",
+    text: "Fewer meetings?",
+    votes,
+    merged: [],
+  });
+
+  /** A's tab in the room: a second call is the same tab after a refresh. */
+  async function openTab(posts: { id: string; text: string; votes: number; merged: string[] }[]) {
+    const view = renderHook(() =>
+      useWallRoom({
+        role: "participant",
+        tool: "audience-wall",
+        code: CODE,
+        identity: ident(A),
+        hostFingerprint: keys.fingerprint,
+        crypto,
+      })
+    );
+    const ch = fakeRealtime.last();
+    act(() => {
+      ch.connect();
+      ch.setPresence([HOST, A]);
+    });
+    await flush();
+    const round = (list: typeof posts) => ({ ...OPEN_WALL, count: list.length, posts: list });
+    /** The host's next state: the posts it has, and its answers. */
+    const answer = async (list: typeof posts, over: Partial<WallStateBody> = {}) =>
+      deliver(ch, WALL_ROOM_EVENTS.state, await hostState({ round: round(list), ...over }));
+    await answer(posts);
+    /** The last request sent, as the host reads it. */
+    const last = async () => {
+      const env = (ch.sent(WALL_ROOM_EVENTS.intent) as IntentEnvelope[]).at(-1)!;
+      const plain = await crypto.open(keys, env, intentAad(env.by, env.iid));
+      return { iid: env.iid, intent: readIntent(plain!) as WallIntent };
+    };
+    return { ...view, ch, answer, last };
+  }
+
+  it("still shows its upvote after a refresh, and can take it back", async () => {
+    const before = await openTab([theirs(0)]);
+    await act(async () => {
+      await before.result.current.vote("pid_00000001");
+    });
+    const voted = await before.last();
+    await before.answer([theirs(1)], { acks: [voted.iid] });
+    before.unmount();
+
+    const after = await openTab([theirs(1)]);
+    expect(Array.from(after.result.current.myVotes)).toEqual(["pid_00000001"]);
+    await act(async () => {
+      expect(await after.result.current.unvote("pid_00000001")).toBe("sent");
+    });
+    const back = await after.last();
+    // The key behind the vote's lock: the host takes the vote back.
+    expect(back.intent.t).toBe("unvote");
+    expect(lockOf((back.intent as Extract<WallIntent, { t: "unvote" }>).key)).toBe(
+      (voted.intent as Extract<WallIntent, { t: "vote" }>).lock
+    );
+    await after.answer([theirs(0)], { acks: [back.iid] });
+    expect(after.result.current.myVotes.size).toBe(0);
+    after.unmount();
+
+    // Taken back for good: another refresh doesn't bring it back.
+    const again = await openTab([theirs(0)]);
+    expect(again.result.current.myVotes.size).toBe(0);
+  });
+
+  it("doesn't show an upvote as cast after a refresh when the host never confirmed it", async () => {
+    const before = await openTab([theirs(0)]);
+    await act(async () => {
+      await before.result.current.vote("pid_00000001");
+    });
+    const lost = (await before.last()).intent as Extract<WallIntent, { t: "vote" }>;
+    before.unmount();
+
+    // The host doesn't count it, so the button offers the upvote again.
+    const after = await openTab([theirs(0)]);
+    expect(after.result.current.myVotes.size).toBe(0);
+    await act(async () => {
+      expect(await after.result.current.vote("pid_00000001")).toBe("sent");
+    });
+    // With the same key: had the first one arrived, this one could still take it back.
+    const again = await after.last();
+    expect((again.intent as Extract<WallIntent, { t: "vote" }>).lock).toBe(lost.lock);
+    await after.answer([theirs(1)], { nacks: [{ iid: again.iid, why: "already" }] });
+    expect(after.result.current.myVotes.has("pid_00000001")).toBe(true);
+    after.unmount();
+    const last = await openTab([theirs(1)]);
+    expect(last.result.current.myVotes.has("pid_00000001")).toBe(true);
+  });
+
+  it("an upvote given again right after its take-back is a new one, with its own key", async () => {
+    const { result, answer, last } = await openTab([theirs(0)]);
+    const vote = async () => {
+      await act(async () => {
+        await result.current.vote("pid_00000001");
+      });
+      const sent = await last();
+      return { iid: sent.iid, lock: (sent.intent as Extract<WallIntent, { t: "vote" }>).lock };
+    };
+    const undo = async () => {
+      await act(async () => {
+        await result.current.unvote("pid_00000001");
+      });
+      return (await last()).iid;
+    };
+    // Before the host has answered anything, and once it has the vote.
+    const first = await vote();
+    const back = await undo();
+    const second = await vote();
+    expect(second.lock).not.toBe(first.lock);
+    await answer([theirs(1)], { acks: [first.iid, back, second.iid] });
+    const backAgain = await undo();
+    const third = await vote();
+    expect(third.lock).not.toBe(second.lock);
+    await answer([theirs(1)], { acks: [backAgain, third.iid] });
+    expect(result.current.myVotes.has("pid_00000001")).toBe(true);
+  });
+
+  it("shows the upvote again when the host refuses to take it back, or never answers", async () => {
+    const { result, answer, last } = await openTab([theirs(0)]);
+    await act(async () => {
+      await result.current.vote("pid_00000001");
+    });
+    await answer([theirs(1)], { acks: [(await last()).iid] });
+    await act(async () => {
+      await result.current.unvote("pid_00000001");
+    });
+    expect(result.current.myVotes.size).toBe(0);
+    await answer([theirs(1)], { nacks: [{ iid: (await last()).iid, why: "not-yours" }] });
+    // The host still counts it, and the button says so.
+    expect(result.current.myVotes.has("pid_00000001")).toBe(true);
+
+    await act(async () => {
+      await result.current.unvote("pid_00000001");
+    });
+    await tick(2_000);
+    await tick(4_000);
+    await tick(8_000);
+    expect(result.current.myVotes.has("pid_00000001")).toBe(true);
+
+    // The post has gone: no vote is left to show.
+    await act(async () => {
+      await result.current.unvote("pid_00000001");
+    });
+    await answer([], { nacks: [{ iid: (await last()).iid, why: "gone" }] });
+    expect(result.current.myVotes.size).toBe(0);
+  });
+
+  it("knows its own post on the wall after a refresh, and can take it back", async () => {
+    const before = await openTab([theirs(0)]);
+    await act(async () => {
+      await before.result.current.post("More pairing");
+    });
+    const sent = await before.last();
+    const posted = sent.intent as Extract<WallIntent, { t: "post" }>;
+    const own = { id: posted.pid, text: "More pairing", votes: 0, merged: [] };
+    await before.answer([theirs(0), own], { acks: [sent.iid] });
+    before.unmount();
+
+    const after = await openTab([theirs(0), own]);
+    expect(after.result.current.mine).toEqual([
+      { id: posted.pid, text: "More pairing", status: "posted" },
+    ]);
+    await act(async () => {
+      expect(await after.result.current.withdraw(posted.pid)).toBe("sent");
+    });
+    const back = await after.last();
+    expect(back.intent).toMatchObject({ t: "withdraw", pid: posted.pid });
+    expect(lockOf((back.intent as Extract<WallIntent, { t: "withdraw" }>).key)).toBe(posted.lock);
+    await after.answer([theirs(0)], { acks: [back.iid] });
+    expect(after.result.current.mine).toEqual([]);
+  });
+
   it("shows a refusal from the host once", async () => {
     const { result } = renderHook(() =>
       useWallRoom({
@@ -443,6 +667,26 @@ describe("useWallRoom: participant", () => {
       await hostState({ nacks: [{ iid: env.iid, why: "closed" }] })
     );
     expect(result.current.lastRefusal).toBe("closed");
+  });
+});
+
+describe("the tab's memo of a round", () => {
+  it("holds an upvote on every post of a full round, and still reads a memo from before votes were kept", () => {
+    const id = (i: number) => `pid_${String(i).padStart(8, "0")}`;
+    const memo = emptyMemo("round_000001");
+    for (let i = 0; i < WALL_LIMITS.maxPostsPerRound; i++) {
+      memo.votes[id(i)] = { key: "k".repeat(21), counted: true };
+    }
+    for (let i = 0; i < WALL_LIMITS.maxPostsPerMember; i++) {
+      memo.mine.push(id(1_000 + i));
+      memo.posts[id(1_000 + i)] = { key: "p".repeat(21), together: true };
+    }
+    writeScoreMemo(CODE, A.id, memo);
+    expect(readScoreMemo(CODE, A.id)).toEqual(memo);
+
+    const old = { round: "round_000001", mine: [id(1)], scores: {} };
+    window.sessionStorage.setItem(window.sessionStorage.key(0)!, JSON.stringify(old));
+    expect(readScoreMemo(CODE, A.id)).toEqual({ ...old, votes: {}, posts: {} });
   });
 });
 

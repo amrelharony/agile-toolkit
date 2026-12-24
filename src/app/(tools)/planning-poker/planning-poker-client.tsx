@@ -61,6 +61,7 @@ import type { SimilarSource } from "@/components/stories/similar-stories";
 import { estimateCards } from "@/lib/estimation/consensus";
 import { toMarkdown } from "./markdown";
 import { pokerCsv, sessionTicketKeys } from "./csv";
+import { castVotes } from "./rounds";
 import { generateRoomCode } from "./room-code";
 import { signalGamification } from "@/lib/gamification/signal";
 import {
@@ -694,7 +695,7 @@ export function PlanningPokerClient() {
             description: s.description,
             votes:
               idx === session.currentStoryIdx && session.revealed
-                ? session.participants.map((p) => p.vote).filter((v): v is string => v !== null)
+                ? castVotes(session.participants)
                 : [],
             finalEstimate: s.finalEstimate,
           })),

@@ -742,3 +742,31 @@ export function addToList(
   }
   return lines.join("\n");
 }
+
+/**
+ * A list box after Undo of the change that turned `before` into `after`.
+ * Still as the change left it: `before`, exactly. Edited since: only what the
+ * change did is taken back. The lines it added go, the lines it replaced come
+ * back, and lines added or typed after it stay as they are.
+ */
+export function undoListChange(
+  current: string,
+  before: string,
+  after: string,
+  lineMax: number = OPTION_MAX
+): string {
+  if (current === after) return before;
+  const keys = (text: string) => new Set(parseLines(text, lineMax).map((l) => l.toLowerCase()));
+  const had = keys(before);
+  const has = keys(after);
+  const kept = current.split(/\r?\n/).filter((raw) => {
+    const key = parseLines(raw, lineMax)[0]?.toLowerCase();
+    return key === undefined || had.has(key) || !has.has(key);
+  });
+  const now = keys(kept.join("\n"));
+  const back = parseLines(before, lineMax).filter((l) => {
+    const key = l.toLowerCase();
+    return !has.has(key) && !now.has(key);
+  });
+  return [...back, ...kept].join("\n");
+}

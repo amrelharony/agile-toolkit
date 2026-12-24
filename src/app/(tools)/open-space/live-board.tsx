@@ -12,12 +12,13 @@
  *   becomes a session, Going its upvotes + 1 (the wall refuses an upvote
  *   on your own post, and the proposer is going). The page keeps which post
  *   (its id and its text key) made which session in memory only, for this
- *   round, never stored.
+ *   round, never stored. A post whose session was merged or deleted since
+ *   isn't new.
  * - "Update Going from the board": those sessions' Going from the posts'
  *   upvotes now. A post merged away or hidden keeps its session's Going.
  * - Save round (again once the round changed): the posts not on the agenda yet are added.
- *   A saved round has no post ids, so the posts this round collected are
- *   matched by their text key: their sessions refresh their Going, and a
+ *   A saved round has no post ids, so the posts this round collected (with
+ *   the button, or by an earlier save) are matched by their text key: their sessions refresh their Going, and a
  *   post whose session the host merged or deleted is never added again. A
  *   session typed by hand keeps its Going. With no room for one new post,
  *   it is refused, and the round stays unsaved.
@@ -70,7 +71,10 @@ export interface LiveBoardState {
   end: () => Promise<void>;
 }
 
-/** Which post made which session, for one round: by the post's id, and by its text key. */
+/**
+ * Which post made which session, for one round: by the post's id (the Add
+ * button's; a saved round has no ids), and by its text key.
+ */
 interface PostMap {
   round: string | null;
   ids: Map<string, string>;
@@ -138,7 +142,8 @@ export function LiveBoard({
       return false;
     }
     const map = mapRef.current;
-    const collected = map.round === result.roundId ? map.keys : new Map<string, string>();
+    const mine = map.round === result.roundId;
+    const collected = mine ? map.keys : new Map<string, string>();
     const { sessions, added, updated, left } = sessionsFromRound(cur, result.posts, collected);
     // Not one new post fits: refuse, even with Going to refresh (Update Going
     // from the board still does that), so the round stays unsaved and New
@@ -163,6 +168,13 @@ export function LiveBoard({
       setNote(w.message ?? "The posts couldn't be added.");
       return false;
     }
+    // These posts are collected now, as with the Add button: saving again
+    // refreshes their sessions' Going, and never brings a deleted one back.
+    const saved = sessions
+      .filter((s) => added.includes(s.id))
+      .map((s) => [lineKey(s.text), s.id] as const);
+    if (mine) for (const [key, id] of saved) map.keys.set(key, id);
+    changed();
     if (added.length > 0) {
       handle.log(OPEN_SPACE_ACTIONS.SESSIONS_COLLECTED, { eventId: cur.id, count: added.length });
     }
@@ -177,6 +189,8 @@ export function LiveBoard({
     );
     return () => {
       handle.write(undoOf(added, going));
+      for (const [key, id] of saved) if (map.keys.get(key) === id) map.keys.delete(key);
+      changed();
     };
   };
 
@@ -286,13 +300,14 @@ function BoardControls({
     [mapRef]
   );
 
-  const ids = mapRef.current.round === roundId ? mapRef.current.ids : new Map<string, string>();
+  const { ids, keys: collected } =
+    mapRef.current.round === roundId ? mapRef.current : emptyMap(roundId);
   const posts = (room.round?.posts ?? []).filter((p) => !p.hidden);
   const keys = new Set(handle.event.sessions.map((s) => lineKey(s.text)));
   const fresh = posts.filter((p) => {
     if (ids.has(p.id)) return false;
     const key = lineKey(titleFromPost(p));
-    if (!key || keys.has(key)) return false;
+    if (!key || keys.has(key) || collected.has(key)) return false;
     keys.add(key);
     return true;
   });

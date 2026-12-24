@@ -281,6 +281,44 @@ describe("picking a format", () => {
     expect(qv().draft?.optionsText).toBe("Yes");
   });
 
+  it("takes back only the option its Undo names, whatever was added or typed after it", async () => {
+    await renderPage();
+    pickFormat("Poll");
+    fireEvent.change(screen.getByLabelText(/^Question/), {
+      target: { value: "Should we keep the Friday demo?" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Suggest options" }));
+    const list = within(screen.getByTestId("ai-suggestions"));
+    fireEvent.click(list.getByRole("button", { name: "Add: Yes" }));
+    fireEvent.click(list.getByRole("button", { name: "Add: No" }));
+    const box = screen.getByLabelText(/Options, one per line/);
+    fireEvent.change(box, {
+      target: { value: "Yes\nNo\nOnly in even weeks\nOnly for customers" },
+    });
+    undo("Added the option “Yes”");
+    expect(box).toHaveValue("No\nOnly in even weeks\nOnly for customers");
+    undo("Added the option “No”");
+    expect(box).toHaveValue("Only in even weeks\nOnly for customers");
+  });
+
+  it("puts back the options a fill replaced, and keeps a line typed after it", async () => {
+    useWorkspaceStore.setState({
+      backlogItems: [
+        { id: "b1", name: "Search" },
+        { id: "b2", name: "Exports" },
+      ] as never,
+    });
+    await renderPage();
+    pickFormat("Dot voting");
+    const box = screen.getByLabelText(/Options, one per line/);
+    fireEvent.change(box, { target: { value: "Pair more\nSearch" } });
+    fireEvent.click(screen.getByRole("button", { name: "Use the backlog" }));
+    expect(box).toHaveValue("Search\nExports");
+    fireEvent.change(box, { target: { value: "Search\nExports\nDark mode" } });
+    undo("Filled the options from the backlog");
+    expect(box).toHaveValue("Pair more\nSearch\nDark mode");
+  });
+
   it("offers no blank placeholders for a question the rules can't read, and says why", async () => {
     await renderPage();
     pickFormat("Poll");

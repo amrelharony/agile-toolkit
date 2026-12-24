@@ -148,6 +148,16 @@ export function votesOnCard(ledger: IntentLedger, member: string, cardId: string
   return voteLocksOn(ledger, member, cardId).length;
 }
 
+/** Whether the vote `member` cast on `cardId` with `lock` is counted. */
+export function holdsVote(
+  ledger: IntentLedger,
+  member: string,
+  cardId: string,
+  lock: string
+): boolean {
+  return voteLocksOn(ledger, member, cardId).includes(lock);
+}
+
 /** Who added `cardId` through the room, or null. */
 export function ownerOfCard(ledger: IntentLedger, cardId: string): string | null {
   return has(ledger.ownerOf, cardId) ? ledger.ownerOf[cardId] : null;
