@@ -71,6 +71,7 @@ import {
   splitTitle,
   storyLink,
   storyWritePlan,
+  storyWriteTakenBack,
   touched,
   validateMapDraft,
   withCardRestored,
@@ -470,13 +471,9 @@ export function ExampleMappingClient() {
         `“${shortText(target.title)}” already has these rules and examples${plan.notSent.length > 0 ? `; ${plural(plan.notSent.length, "example", "examples")} didn't fit its 20 scenarios` : ""}.`
       );
     }
-    const before = {
-      criteria: target.acceptanceCriteria,
-      gwt: target.gwt,
-      refined: target.refinedAt,
-    };
     const sentBefore = map.sentAt;
-    let stamp: string | undefined;
+    const sentNow = nowIso();
+    let sent: Story | undefined;
     const lines = plan.rules + plan.examples;
     const label = `Sent ${plural(plan.rules, "rule", "rules")} and ${plural(plan.examples, "example", "examples")} to “${shortText(target.title, 40)}”`;
     undoable({
@@ -485,24 +482,22 @@ export function ExampleMappingClient() {
       apply: () => {
         const store = useWorkspaceStore.getState();
         store.upsertStory(plan.next);
-        stamp = findStory(target.id)?.refinedAt;
-        patchMap(map.id, (m) => touched(m, { sentAt: nowIso() }, nowIso()));
+        sent = findStory(target.id) ?? undefined;
+        patchMap(map.id, (m) => touched(m, { sentAt: sentNow }, nowIso()));
         record(map.id, EXAMPLE_MAPPING_ACTIONS.SENT_TO_STORY, { storyId: target.id, lines });
       },
       revert: () => {
         const cur = findStory(target.id);
-        if (cur) {
-          const restored: Story = { ...cur };
-          if (before.criteria === undefined) delete restored.acceptanceCriteria;
-          else restored.acceptanceCriteria = before.criteria;
-          if (before.gwt === undefined) delete restored.gwt;
-          else restored.gwt = before.gwt;
+        if (cur && sent) {
+          const restored = storyWriteTakenBack(cur, target, sent);
           useWorkspaceStore
             .getState()
-            .upsertStory(withRefinedPutBack(restored, stamp, before.refined));
+            .upsertStory(withRefinedPutBack(restored, sent.refinedAt, target.refinedAt));
         }
         patchMap(map.id, (m) => {
           const next = touched(m, {}, nowIso());
+          // Sent again since: that send still stands.
+          if (m.sentAt !== sentNow) return next;
           if (sentBefore) next.sentAt = sentBefore;
           else delete next.sentAt;
           return next;

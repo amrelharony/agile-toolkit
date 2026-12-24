@@ -485,6 +485,41 @@ describe("sending", () => {
     expect(stored()!.sentAt).toBeUndefined();
   });
 
+  it("keeps what was written on the story since, when a send is undone", () => {
+    useWorkspaceStore.setState({
+      stories: [story({ acceptanceCriteria: "- Charged once" })],
+      exampleMaps: [{ ...twoRules(), storyId: "st1" }],
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Send to the story" }));
+    const s = storyById("st1")!;
+    const mine = { id: "mine", given: "no card", when: "they pay", then: "cash is offered" };
+    act(() =>
+      ws().upsertStory({
+        ...s,
+        acceptanceCriteria: `${s.acceptanceCriteria}\n- A receipt is sent`,
+        gwt: [...s.gwt!, mine],
+      })
+    );
+    act(() => lastUndo().revert());
+    expect(storyById("st1")!.acceptanceCriteria).toBe("- Charged once\n- A receipt is sent");
+    expect(storyById("st1")!.gwt).toEqual([mine]);
+
+    // A story that had no criteria before the send.
+    act(() => useWorkspaceStore.setState({ stories: [story()] }));
+    fireEvent.click(screen.getByRole("button", { name: "Send to the story" }));
+    const bare = storyById("st1")!;
+    act(() =>
+      ws().upsertStory({
+        ...bare,
+        acceptanceCriteria: `${bare.acceptanceCriteria}\n- A receipt is sent`,
+      })
+    );
+    act(() => lastUndo().revert());
+    expect(storyById("st1")!.acceptanceCriteria).toBe("- A receipt is sent");
+    expect(storyById("st1")!.gwt).toBeUndefined();
+  });
+
   it("a second send says the story has them, not that an example didn't fit", () => {
     useWorkspaceStore.setState({
       stories: [story()],
