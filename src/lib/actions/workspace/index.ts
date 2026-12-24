@@ -4620,7 +4620,7 @@ defineCrudActions<RetroBoard>({
   // page while every count holds it: fill the page's defaults on every card.
   // The timer's fields belong together: written alone, one would leave the
   // others behind (an end that has passed on a timer started again).
-  prepare: (next, current) => withRetroCardDefaults(withTimerWritten(next, current)),
+  prepare: (next, current, patch) => withRetroCardDefaults(withTimerWritten(next, current, patch)),
 });
 
 defineCrudActions<SprintGoal>({

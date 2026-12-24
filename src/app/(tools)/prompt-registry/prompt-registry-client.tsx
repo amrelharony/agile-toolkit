@@ -241,14 +241,16 @@ export function PromptRegistryClient() {
       description="Versioned prompt catalog with draft → review → production → deprecated lifecycle and per-version notes."
     >
       <div ref={exportRef} className="space-y-6">
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <KPI label="Total" value={String(list.length)} />
-          <KPI label="In production" value={String(inProd.length)} tone="ok" />
-          <KPI label="Drafts/Review" value={String(drafts.length)} />
-          <KPI
-            label="Deprecated"
-            value={String(list.filter((p) => p.status === "deprecated").length)}
-          />
+        <div className="@container">
+          <div className="grid grid-cols-2 @xl:grid-cols-4 gap-3">
+            <KPI label="Total" value={String(list.length)} />
+            <KPI label="In production" value={String(inProd.length)} tone="ok" />
+            <KPI label="Drafts/Review" value={String(drafts.length)} />
+            <KPI
+              label="Deprecated"
+              value={String(list.filter((p) => p.status === "deprecated").length)}
+            />
+          </div>
         </div>
 
         <SectionCard title="Draft new prompt version" icon={Plus} gateUntilHydrated>

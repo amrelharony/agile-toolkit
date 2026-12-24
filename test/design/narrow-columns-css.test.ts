@@ -55,6 +55,54 @@ const LAYOUTS: [name: string, file: string, columns: string, byScreen: RegExp][]
     "@lg:grid-cols-5",
     /[" ]sm:grid-cols-5/,
   ],
+  [
+    "a teammate's row in the Capacity Planner",
+    "app/(tools)/capacity-planner/member-row.tsx",
+    "@xl:grid-cols-[1.2fr_1fr_0.6fr_0.6fr_0.5fr_auto]",
+    /[" ]md:/,
+  ],
+  [
+    "the row that adds a teammate",
+    "app/(tools)/capacity-planner/member-row.tsx",
+    "@xl:grid-cols-[1.2fr_1fr_0.6fr_0.6fr]",
+    /[" ]md:/,
+  ],
+  [
+    "a kudos theme's cards",
+    "app/(tools)/kudos/components/card-picker.tsx",
+    "@[22rem]:grid-cols-2",
+    /[" ]sm:grid-cols-2/,
+  ],
+  [
+    "the Cumulative Flow figures",
+    "app/(tools)/cumulative-flow/cfd-client.tsx",
+    "@xl:grid-cols-4",
+    /[" ]sm:grid-cols-4/,
+  ],
+  [
+    "the Impediments figures",
+    "app/(tools)/impediments/impediments-client.tsx",
+    "@xl:grid-cols-4",
+    /[" ]sm:grid-cols-4/,
+  ],
+  [
+    "the LLM Eval figures",
+    "app/(tools)/llm-eval-tracker/llm-eval-tracker-client.tsx",
+    "@xl:grid-cols-4",
+    /[" ]sm:grid-cols-4/,
+  ],
+  [
+    "the Token-Cost figures",
+    "app/(tools)/token-cost-tracker/token-cost-tracker-client.tsx",
+    "@xl:grid-cols-4",
+    /[" ]sm:grid-cols-4/,
+  ],
+  [
+    "the Prompt Registry figures",
+    "app/(tools)/prompt-registry/prompt-registry-client.tsx",
+    "@xl:grid-cols-4",
+    /[" ]sm:grid-cols-4/,
+  ],
 ];
 
 describe("columns in a narrow page", () => {
@@ -72,6 +120,13 @@ describe("columns in a narrow page", () => {
         .find((l) => l.includes(columns))!;
       expect(line, file).not.toMatch(/[" ](sm|md|lg|xl):grid-cols/);
     }
+  });
+
+  it("lays out every tool's row of figures by the room it has", () => {
+    const code = src("components/shared/kpi-grid.tsx");
+    expect(code).toContain('cn("@container"');
+    expect(code).toContain('"@xl:grid-cols-4"');
+    expect(code).not.toMatch(/"(sm|md|lg|xl):grid-cols/);
   });
 
   it("wraps a Kanban card's two menus when its column can't hold both", () => {

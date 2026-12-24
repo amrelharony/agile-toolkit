@@ -441,57 +441,61 @@ export function CFDClient() {
                   {verdict}
                 </p>
 
-                <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                  <StatCard
-                    label={
-                      view.source === "typed" ? "Items (latest snapshot)" : "Items on the board"
-                    }
-                    value={latest ? latest.total : "—"}
-                    accent
-                  />
-                  <StatCard
-                    label="Work in progress"
-                    value={latest?.wip ?? "—"}
-                    unit={
-                      latest?.wip == null
-                        ? // Only when there's no column to count it in; with no snapshot
-                          // yet, the line under the tiles says what's missing.
-                          view.source === "typed" && !hasActiveStage
-                          ? "add a middle column"
+                <div className="@container">
+                  <div className="grid grid-cols-2 gap-4 @xl:grid-cols-4">
+                    <StatCard
+                      label={
+                        view.source === "typed" ? "Items (latest snapshot)" : "Items on the board"
+                      }
+                      value={latest ? latest.total : "—"}
+                      accent
+                    />
+                    <StatCard
+                      label="Work in progress"
+                      value={latest?.wip ?? "—"}
+                      unit={
+                        latest?.wip == null
+                          ? // Only when there's no column to count it in; with no snapshot
+                            // yet, the line under the tiles says what's missing.
+                            view.source === "typed" && !hasActiveStage
+                            ? "add a middle column"
+                            : undefined
+                          : limit !== null
+                            ? `of ${limit} allowed`
+                            : undefined
+                      }
+                      warning={overLimit}
+                    />
+                    <StatCard
+                      label="Throughput"
+                      value={
+                        metrics.throughputPerDay === null ? "—" : fmt(metrics.throughputPerDay, 2)
+                      }
+                      unit={
+                        metrics.throughputPerDay === null ? undefined : `${itemNoun(view)} a day`
+                      }
+                    />
+                    <StatCard
+                      label="Lead time (Little's Law)"
+                      value={metrics.littles ? `≈ ${fmt(metrics.littles.leadTimeDays)}` : "—"}
+                      unit={
+                        metrics.littles
+                          ? fmt(metrics.littles.leadTimeDays) === "1"
+                            ? "day"
+                            : "days"
                           : undefined
-                        : limit !== null
-                          ? `of ${limit} allowed`
+                      }
+                      footer={
+                        leadLines.length > 0
+                          ? leadLines.map((line) => (
+                              <span key={line} className="block">
+                                {line}
+                              </span>
+                            ))
                           : undefined
-                    }
-                    warning={overLimit}
-                  />
-                  <StatCard
-                    label="Throughput"
-                    value={
-                      metrics.throughputPerDay === null ? "—" : fmt(metrics.throughputPerDay, 2)
-                    }
-                    unit={metrics.throughputPerDay === null ? undefined : `${itemNoun(view)} a day`}
-                  />
-                  <StatCard
-                    label="Lead time (Little's Law)"
-                    value={metrics.littles ? `≈ ${fmt(metrics.littles.leadTimeDays)}` : "—"}
-                    unit={
-                      metrics.littles
-                        ? fmt(metrics.littles.leadTimeDays) === "1"
-                          ? "day"
-                          : "days"
-                        : undefined
-                    }
-                    footer={
-                      leadLines.length > 0
-                        ? leadLines.map((line) => (
-                            <span key={line} className="block">
-                              {line}
-                            </span>
-                          ))
-                        : undefined
-                    }
-                  />
+                      }
+                    />
+                  </div>
                 </div>
                 {!metrics.enough && view.days.length > 0 && (
                   <NotEnoughData

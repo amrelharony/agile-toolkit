@@ -368,20 +368,26 @@ export function TokenCostTrackerClient() {
         {/* Every amount on the page goes through formatSignedCostUsd:
             sub-cent spend keeps its digits (audit E07 / T090), and a
             negative row (a refund or credit) keeps its sign. */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <KPI label="Total spend" value={formatSignedCostUsd(totalSpend)} />
-          <KPI label="Last 30d" value={formatSignedCostUsd(last30Spend)} />
-          <KPI
-            label="Projected next 30d"
-            value={formatSignedCostUsd(projected)}
-            note={
-              daysObserved !== null
-                ? `based on ${daysObserved} ${daysObserved === 1 ? "day" : "days"}`
-                : undefined
-            }
-            tone={overBudget ? "danger" : "default"}
-          />
-          <KPI label="Monthly budget" value={formatSignedCostUsd(cfg.monthlyBudgetUsd)} tone="ok" />
+        <div className="@container">
+          <div className="grid grid-cols-2 @xl:grid-cols-4 gap-3">
+            <KPI label="Total spend" value={formatSignedCostUsd(totalSpend)} />
+            <KPI label="Last 30d" value={formatSignedCostUsd(last30Spend)} />
+            <KPI
+              label="Projected next 30d"
+              value={formatSignedCostUsd(projected)}
+              note={
+                daysObserved !== null
+                  ? `based on ${daysObserved} ${daysObserved === 1 ? "day" : "days"}`
+                  : undefined
+              }
+              tone={overBudget ? "danger" : "default"}
+            />
+            <KPI
+              label="Monthly budget"
+              value={formatSignedCostUsd(cfg.monthlyBudgetUsd)}
+              tone="ok"
+            />
+          </div>
         </div>
 
         {overBudget && (

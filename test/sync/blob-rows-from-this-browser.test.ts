@@ -978,6 +978,88 @@ describe("an edit made with no connection, and the page closed before it got thr
     expect(cloudHosts()).toEqual(["Ann"]);
   });
 
+  it("is merged too when the tool is edited again before the account was reached", async () => {
+    const a = await thenOffline();
+    edit(a, "Two");
+    await closedOffline(a);
+    phoneSaves({ title: "One", hosts: ["Ann", "Bo", "Cy"] });
+
+    // Loaded with still no connection, and edited there: the push then runs
+    // before any pull has seen the phone's row.
+    cloud.offline = true;
+    const b = await openTab();
+    edit(b, "Three");
+    await b.sync.flushAllNow();
+    cloud.offline = false;
+    await b.sync.flushAllNow();
+    expect(title(b)).toBe("Three");
+    expect(hosts()).toEqual(["Ann", "Bo", "Cy"]);
+    expect(cloudTitle()).toBe("Three");
+    expect(cloudHosts()).toEqual(["Ann", "Bo", "Cy"]);
+  });
+
+  it("is merged too when the tool is edited while the first pull is out", async () => {
+    const a = await thenOffline();
+    edit(a, "Two");
+    await closedOffline(a);
+    phoneSaves({ title: "One", hosts: ["Ann", "Bo", "Cy"] });
+
+    const slow = gate();
+    const b = await openTab({ fake: fakeSupabase({ select: slow.promise }) });
+    edit(b, "Three");
+    slow.release();
+    await settle();
+    await b.sync.flushAllNow();
+    expect(cloudTitle()).toBe("Three");
+    expect(cloudHosts()).toEqual(["Ann", "Bo", "Cy"]);
+  });
+
+  it("CONTROL: edited again over this browser's own last copy, a name taken off stays off", async () => {
+    const a = await thenOffline();
+    setHosts(a, ["Ann"]);
+    await closedOffline(a);
+
+    cloud.offline = true;
+    const b = await openTab();
+    edit(b, "Three");
+    await b.sync.flushAllNow();
+    cloud.offline = false;
+    await b.sync.flushAllNow();
+    expect(cloudTitle()).toBe("Three");
+    expect(cloudHosts()).toEqual(["Ann"]);
+  });
+
+  it("goes up as the connection returns to a page loaded without one, with no row in the account", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const a = await openTab();
+    cloud.offline = true;
+    edit(a, "First");
+    await closedOffline(a);
+
+    cloud.offline = true;
+    await openTab();
+    cloud.offline = false;
+    // Back to the page: it looks at the account again, and nothing is edited.
+    window.dispatchEvent(new Event("focus"));
+    await vi.waitFor(() => expect(cloud.rows.has(KEY)).toBe(true), { timeout: 3000 });
+    expect(cloudTitle()).toBe("First");
+  });
+
+  it("so does an edit made while sync was off", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const a = await openTab();
+    a.sync.stop();
+    edit(a, "Signed out");
+    close(a);
+
+    cloud.offline = true;
+    await openTab();
+    cloud.offline = false;
+    window.dispatchEvent(new Event("focus"));
+    await vi.waitFor(() => expect(cloud.rows.has(KEY)).toBe(true), { timeout: 3000 });
+    expect(cloudTitle()).toBe("Signed out");
+  });
+
   it("CONTROL: one that gets through on a later try leaves nothing to merge", async () => {
     const a = await thenOffline();
     edit(a, "Two");

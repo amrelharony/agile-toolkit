@@ -485,27 +485,31 @@ export function ImpedimentsClient() {
           </>
         ) : (
           <>
-            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <Stat term="Open" value={summary.open} tone="text-accent" />
-              <Stat term="Escalated" value={summary.escalated} tone="text-warning" />
-              <Stat
-                term="Overdue"
-                value={summary.overdue}
-                tone={summary.overdue > 0 ? "text-danger" : "text-text"}
-              />
-              <Stat
-                term="Average time to resolve"
-                value={
-                  enoughData(took.length, "average") ? avgDaysText(summary.avgResolutionDays) : "—"
-                }
-                note={
-                  enoughData(took.length, "average")
-                    ? `Over ${took.length} resolved`
-                    : `Shows once ${MIN_SAMPLE.average} are resolved`
-                }
-                tone="text-success"
-              />
-            </dl>
+            <div className="@container">
+              <dl className="grid grid-cols-2 gap-3 @xl:grid-cols-4">
+                <Stat term="Open" value={summary.open} tone="text-accent" />
+                <Stat term="Escalated" value={summary.escalated} tone="text-warning" />
+                <Stat
+                  term="Overdue"
+                  value={summary.overdue}
+                  tone={summary.overdue > 0 ? "text-danger" : "text-text"}
+                />
+                <Stat
+                  term="Average time to resolve"
+                  value={
+                    enoughData(took.length, "average")
+                      ? avgDaysText(summary.avgResolutionDays)
+                      : "—"
+                  }
+                  note={
+                    enoughData(took.length, "average")
+                      ? `Over ${took.length} resolved`
+                      : `Shows once ${MIN_SAMPLE.average} are resolved`
+                  }
+                  tone="text-success"
+                />
+              </dl>
+            </div>
 
             <SectionCard
               title={`Impediments (${list.length})`}
