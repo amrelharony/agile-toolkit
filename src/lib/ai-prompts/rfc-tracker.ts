@@ -29,31 +29,24 @@ export function generateRfcTrackerPrompts(
   const wsContext = workspace ? buildWorkspaceContext(workspace) : "";
 
   const rfcTable = formatTable(
-    [
-      "Title",
-      "Author",
-      "Status",
-      "Opened",
-      "Reviewers",
-      "Comments",
-      "Description",
-    ],
-    data.rfcs.slice(0, 15).map((r) => [
-      r.title,
-      r.author,
-      r.status,
-      r.openedAt,
-      r.reviewers.length,
-      r.commentCount,
-      (r.description ?? "—").slice(0, 60),
-    ])
+    ["Title", "Author", "Status", "Opened", "Reviewers", "Comments", "Description"],
+    data.rfcs
+      .slice(0, 15)
+      .map((r) => [
+        r.title,
+        r.author,
+        r.status,
+        r.openedAt,
+        r.reviewers.length,
+        r.commentCount,
+        (r.description ?? "—").slice(0, 60),
+      ])
   );
   const rfcNote = latestNote(15, data.rfcs.length, "RFCs");
 
   const stale = data.rfcs.filter((r) => {
     if (r.status === "decided" || r.status === "withdrawn") return false;
-    const ageDays =
-      (Date.now() - new Date(r.openedAt).getTime()) / (1000 * 60 * 60 * 24);
+    const ageDays = (Date.now() - new Date(r.openedAt).getTime()) / (1000 * 60 * 60 * 24);
     return ageDays > 14;
   });
 
@@ -69,17 +62,14 @@ export function generateRfcTrackerPrompts(
     {
       id: "rfc-clarity",
       title: "RFC clarity check",
-      description:
-        "Critique active RFCs for clarity, framing, and missing trade-offs.",
+      description: "Critique active RFCs for clarity, framing, and missing trade-offs.",
       prompt:
         buildPreamble(
           "RFC Tracker",
           `${data.drafts} draft, ${data.inReview} in review, ${
             data.decidedThisMonth
           } decided this month. Avg time-to-decide ${
-            data.avgTimeToDecide !== null
-              ? data.avgTimeToDecide.toFixed(1) + "d"
-              : "n/a"
+            data.avgTimeToDecide !== null ? data.avgTimeToDecide.toFixed(1) + "d" : "n/a"
           }.`
         ) +
         `## RFCs\n\n${rfcTable}${rfcNote}${wsContext}\n\n## Questions\n\n1. Which RFC titles are vague or framed as solutions instead of problems?\n2. Are reviewers and comment counts proportionate to the scope of the change?\n3. Recommend 3 prompts each author should answer before opening the next RFC.`,
@@ -87,8 +77,7 @@ export function generateRfcTrackerPrompts(
     {
       id: "rfc-stale",
       title: "Stale-RFC triage",
-      description:
-        "Identify open RFCs that have stalled and propose how to unblock each one.",
+      description: "Identify open RFCs that have stalled and propose how to unblock each one.",
       prompt:
         buildPreamble(
           "RFC Tracker",

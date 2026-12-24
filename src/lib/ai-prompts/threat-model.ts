@@ -43,8 +43,8 @@ export function generateThreatModelPrompts(
   const matrixHeader = ["Service", ...stride];
   const matrixRows = services.map((svc) => [
     svc,
-    ...stride.map((cat) =>
-      data.threats.filter((t) => t.service === svc && t.category === cat).length
+    ...stride.map(
+      (cat) => data.threats.filter((t) => t.service === svc && t.category === cat).length
     ),
   ]);
   const matrixTable = formatTable(matrixHeader, matrixRows);
@@ -83,8 +83,7 @@ export function generateThreatModelPrompts(
     {
       id: "threat-model-prioritization",
       title: "Mitigation Prioritization",
-      description:
-        "Sequence open mitigation work by severity, exploitability, and STRIDE class.",
+      description: "Sequence open mitigation work by severity, exploitability, and STRIDE class.",
       prompt:
         buildPreamble(
           "Threat Model Registry",

@@ -22,22 +22,17 @@ export function generatePostMortemPrompts(data: {
   if (data.postmortems.length === 0) return [];
 
   const pmTable = formatTable(
-    [
-      "Title",
-      "Status",
-      "Incident date",
-      "Factors #",
-      "Actions (open / total)",
-      "Summary",
-    ],
-    data.postmortems.slice(0, 12).map((p) => [
-      p.title,
-      p.status,
-      p.incidentDate,
-      p.contributingFactors.length,
-      `${p.openActionCount} / ${p.actionCount}`,
-      (p.summary ?? p.description ?? "—").slice(0, 80),
-    ])
+    ["Title", "Status", "Incident date", "Factors #", "Actions (open / total)", "Summary"],
+    data.postmortems
+      .slice(0, 12)
+      .map((p) => [
+        p.title,
+        p.status,
+        p.incidentDate,
+        p.contributingFactors.length,
+        `${p.openActionCount} / ${p.actionCount}`,
+        (p.summary ?? p.description ?? "—").slice(0, 80),
+      ])
   );
   const pmNote = latestNote(12, data.postmortems.length, "post-mortems");
 
