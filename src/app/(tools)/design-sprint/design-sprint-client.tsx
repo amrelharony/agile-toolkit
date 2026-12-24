@@ -46,6 +46,7 @@ import type {
 } from "@/lib/stores/workspace-types";
 import type { WorkingCalendar } from "@/lib/sprints/calendar";
 import { todayLocalISO } from "@/lib/utils/formatters";
+import { undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import { DayPanel, type RecordEvent } from "./day-panel";
 import {
@@ -86,6 +87,13 @@ const DESCRIPTION =
 const CATEGORY = "Workshops & Facilitation";
 
 const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** Undo of a clear or a reset: never over a sprint started since, and says so. */
+function putPlanBack(plan: DesignSprintPlan) {
+  const since = readPlan();
+  if (!since) writePlanRaw(plan);
+  else if (since.id !== plan.id) undoNote(`Not undone: “${since.name}” was started since.`);
+}
 
 /** Whether a box under `el` holds words nobody has saved yet, or an item open for editing. */
 const holdsWords = (el: HTMLElement | null) =>
@@ -269,10 +277,7 @@ function SprintView({
         onCleared();
         writePlanRaw(null);
       },
-      // Never over a sprint started since.
-      revert: () => {
-        if (!readPlan()) writePlanRaw(captured);
-      },
+      revert: () => putPlanBack(captured),
     });
   }
 
@@ -386,8 +391,7 @@ function SprintView({
             record(DESIGN_SPRINT_ACTIONS.SPRINT_RESET, { name: plan.name });
           }}
           onUndo={() => {
-            // Never over a sprint started since.
-            if (resetCopy.current && !readPlan()) writePlanRaw(resetCopy.current);
+            if (resetCopy.current) putPlanBack(resetCopy.current);
           }}
         />
       </ActionRow>
