@@ -104,6 +104,9 @@ describe("extractByRules", () => {
     expect(one("Ana to email billing@acme.com")).toMatchObject({ kind: "action", owner: "Ana" });
     expect(one("Email billing@acme.com, @Sam")).toMatchObject({ kind: "action", owner: "Sam" });
     expect(one("The support@example.com inbox is broken").kind).toBe("bug");
+    // Its last sign before the @ can be a dash or an underscore.
+    expect(one("Access requests go to a.b_-@example.com")).toBeUndefined();
+    expect(one("Access requests go to دعم@example.com")).toBeUndefined();
   });
 
   it.each([
@@ -115,6 +118,9 @@ describe("extractByRules", () => {
     "Review it (@Sam)",
     "“@Sam” reviews it",
     "Review:@Sam",
+    "Review the copy -@Sam",
+    "Review the copy --@Sam",
+    "_@Sam_ to review the copy",
   ])("still names the owner in “%s”", (line) => {
     expect(extractByRules({ notes: line, date: FRI })[0]).toMatchObject({
       kind: "action",
