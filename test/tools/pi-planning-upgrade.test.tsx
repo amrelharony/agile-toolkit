@@ -981,6 +981,21 @@ describe("PI Planning, after review", () => {
     expect(screen.getByRole("dialog")).toHaveTextContent("Cut the PI to 1 iteration?");
   });
 
+  it("keeps iterations added since the cut, and the items in them, when it is undone", () => {
+    seedBoard(board({ iterations: 2, items: [item("late", { iteration: 1 })] }));
+    renderBoard();
+    const count = () => screen.getByLabelText(/^Iterations in the PI/);
+    fireEvent.change(count(), { target: { value: "1" } });
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Remove iterations" })
+    );
+    const back = lastToast()[1];
+    fireEvent.change(count(), { target: { value: "4" } });
+    expect(count()).toHaveValue("4");
+    act(() => back.action.onClick());
+    expect(count()).toHaveValue("4");
+  });
+
   it("puts focus back on an objective's Edit button after cancelling", () => {
     seedBoard(
       board({ objectives: [{ id: "o1", teamId: "t1", title: "Guest checkout", committed: true }] })

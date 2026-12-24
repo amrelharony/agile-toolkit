@@ -19,7 +19,7 @@
 
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { BacklogItem, PrioritizationItem } from "@/lib/stores/workspace-types";
-import { toast } from "@/lib/utils/toast";
+import { undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import {
   applyItemPatch,
@@ -437,7 +437,7 @@ export function removeBacklogItemWithUndo(id: string, onRemoved?: () => void): v
           rank !== undefined && (ws().backlogItems ?? []).some((other) => other.rank === rank);
         ws().upsertBacklogItem(taken ? unranked : item);
         if (taken) {
-          toast(
+          undoNote(
             `“${shortName(item.name)}” is back, not ordered yet: another item has its place now.`
           );
         }

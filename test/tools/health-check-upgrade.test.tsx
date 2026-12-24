@@ -642,6 +642,28 @@ describe("the page", () => {
     expect(stored()?.history).toHaveLength(1);
   });
 
+  it("keeps a check saved since when Clear history is undone", () => {
+    seed(doc({ history: [entry("a", "2026-10-01")] }));
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Clear history" })
+    );
+    act(() => seed({ ...stored()!, history: [entry("b", "2026-10-08")] }));
+    undo("Cleared 1 saved health check");
+    expect(stored()?.history.map((h) => h.id)).toEqual(["a", "b"]);
+  });
+
+  it("keeps a check saved since when Clear example is undone", () => {
+    seed(doc({ history: [entry("example-hc-1", "2026-10-01")] }));
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Clear example" }));
+    expect(stored()?.history).toEqual([]);
+    act(() => seed({ ...stored()!, history: [entry("b", "2026-10-08")] }));
+    undo("Cleared the example");
+    expect(stored()?.history.map((h) => h.id)).toEqual(["example-hc-1", "b"]);
+  });
+
   it("shows the example as a read-only preview that never reaches the workspace", () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Load an example" }));

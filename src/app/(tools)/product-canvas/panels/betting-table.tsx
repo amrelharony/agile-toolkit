@@ -31,7 +31,7 @@ import {
 import { WEEKS_MAX } from "@/lib/product-canvas/fields";
 import { canvasPoll } from "@/lib/product-canvas/poll";
 import type { ProductCanvas } from "@/lib/stores/workspace-types";
-import { toast } from "@/lib/utils/toast";
+import { undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import { BetControls, type BetWriter } from "./bet-controls";
 
@@ -76,7 +76,7 @@ function CycleDates({ cycle, writer }: { cycle: Cycle; writer: BetWriter }) {
         writer.put(back);
         const moved = start.trim() !== cycle.start || Number(weeks) !== cycle.weeks;
         if (back.length === 0 && moved) {
-          toast(`Not undone: ${cycle.name} has changed again since.`);
+          undoNote(`Not undone: ${cycle.name} has changed again since.`);
         }
       },
     });

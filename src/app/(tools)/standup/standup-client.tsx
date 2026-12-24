@@ -41,9 +41,12 @@ import { nameKey } from "@/lib/team/names";
 import { standupPlaces } from "@/lib/team-time/sun";
 import { findRosterMember, useTeamRoster } from "@/lib/team/use-team-roster";
 import { copyToClipboard } from "@/lib/utils/export";
+import { sameDoc } from "@/lib/utils/put-back-doc";
 import { toast } from "@/lib/utils/toast";
+import { undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import { usePersistedLocal } from "@/lib/utils/use-persisted";
+import { putBack } from "@/lib/utils/put-back";
 import { BoardWalk } from "./board-walk";
 import { type EntryCardActions, type LinksUpdate } from "./entry-card";
 import { EntryForm, useEntryForm, type HandoffOffer, type YesterdaySuggestion } from "./entry-form";
@@ -295,19 +298,27 @@ export function StandupClient({ mode = "live" }: { mode?: StandupMode }) {
     const before = (s.standupEntries ?? []).find((e) => e.id === entry.id);
     const extraEntries = (s.standupEntries ?? []).filter((e) => ids.has(e.id));
     const extraUpdates = (s.asyncUpdates ?? []).filter((u) => ids.has(u.id));
+    let posted: StandupEntry | undefined;
     undoable({
       label: `Replaced ${extras.length + 1} updates from ${shortName(entry.member)} with one`,
       apply: () => {
         const st = useWorkspaceStore.getState();
         st.upsertStandupEntry(entry);
+        posted = (useWorkspaceStore.getState().standupEntries ?? []).find((e) => e.id === entry.id);
         for (const e of extraEntries) st.removeStandupEntry(e.id);
         for (const u of extraUpdates) st.removeAsyncUpdate(u.id);
       },
       revert: () => {
         const st = useWorkspaceStore.getState();
-        // An old async update replaced under its own id shows again.
-        if (before) st.upsertStandupEntry(before);
-        else st.removeStandupEntry(entry.id);
+        const now = (st.standupEntries ?? []).find((e) => e.id === entry.id);
+        if (now && !before && !sameDoc(now, posted)) {
+          undoNote(`Not undone: ${shortName(entry.member)}'s update has changed since.`);
+          return;
+        }
+        // An old async update replaced under its own id shows again; what was
+        // changed on the update since stays.
+        if (!before) st.removeStandupEntry(entry.id);
+        else if (now && posted) st.upsertStandupEntry(putBack(now, before, posted));
         for (const e of extraEntries) st.upsertStandupEntry(e);
         for (const u of extraUpdates) st.upsertAsyncUpdate(u);
       },
@@ -418,7 +429,7 @@ export function StandupClient({ mode = "live" }: { mode?: StandupMode }) {
       revert: () => {
         // One entry per person per day: a post made since the delete wins.
         if (currentEntries().some((e) => dayKey(e) === dayKey(entry) && !sameDay.has(e.id))) {
-          toast(
+          undoNote(
             `${shortName(entry.member)} posted again since, so the deleted update wasn't put back`
           );
           return;

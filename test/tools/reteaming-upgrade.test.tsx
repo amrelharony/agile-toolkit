@@ -654,6 +654,50 @@ describe("the status, the map and the decision", () => {
     expect(byId("reteam_1").appliedAt).toBeUndefined();
   });
 
+  it("puts back the moves only: a member added, a type chosen and a person moved since stay", async () => {
+    useWorkspaceStore.setState({
+      orgTeams: [
+        team({ id: "orgteam_1", name: "Payments", members: ["Ana", "Sam", "Lea"] }),
+        team({ id: "orgteam_2", name: "Mobile", members: ["Kim"] }),
+      ],
+    });
+    seed(
+      change({
+        status: "done",
+        date: TODAY,
+        people: [
+          { id: "p1", label: "Ana", from: "Payments", to: "Cards" },
+          { id: "p2", label: "Sam", from: "Payments", to: "Payments" },
+          { id: "p3", label: "Lea", from: "Payments", to: "Cards" },
+        ],
+      })
+    );
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Apply to the team map" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Apply to the team map?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Apply to the team map" }));
+    // In the seconds after: Payments gets Omar and a type, and Lea goes on to Mobile.
+    const named = (name: string) => (ws().orgTeams ?? []).find((t) => t.name === name)!;
+    act(() => {
+      ws().upsertOrgTeam({
+        ...named("Payments"),
+        type: "platform",
+        members: [...(named("Payments").members ?? []), "Omar"],
+      });
+      ws().upsertOrgTeam({ ...named("Cards"), members: ["Ana"] });
+      ws().upsertOrgTeam({ ...named("Mobile"), members: ["Kim", "Lea"] });
+    });
+    undo("Applied the change to the team map");
+    expect(named("Payments").type).toBe("platform");
+    expect([...(named("Payments").members ?? [])].sort()).toEqual(["Ana", "Omar", "Sam"]);
+    expect(named("Mobile").members).toEqual(["Kim", "Lea"]);
+    // Ana is back in Payments, so in one team only.
+    expect((ws().orgTeams ?? []).filter((t) => t.members?.includes("Ana"))).toHaveLength(1);
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toBe(
+      "Undone, but for the teams and people changed again since."
+    );
+  });
+
   // T164: Apply changed the team map in one click, without showing the moves first.
   it("lists the moves before applying, and Cancel changes nothing", async () => {
     const teams = [team({ id: "orgteam_1", name: "Payments", members: ["Ana", "Sam", "Kim"] })];

@@ -13,7 +13,7 @@
  */
 
 import { useState } from "react";
-import { toast } from "@/lib/utils/toast";
+import { undoNote } from "@/lib/utils/undo-note";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -102,7 +102,7 @@ export function placePitch(
         const now = writer.world().find((c) => c.id === pitch.id);
         if (!now) return;
         const back = putBack(now, pitch, next, ["bet", "updatedAt"]);
-        if (back === now) toast("Not undone: this pitch was moved again since.");
+        if (back === now) undoNote("Not undone: this pitch was moved again since.");
         else writer.put([back]);
       },
     });

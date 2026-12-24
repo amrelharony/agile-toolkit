@@ -740,6 +740,21 @@ describe("1:1 page", () => {
     expect(storedCadence()).toEqual({ raj: 14 });
   });
 
+  it("keeps a 1:1 started since when Clear all is undone", async () => {
+    seed([meeting("m1", "Raj", 9)], { raj: 14 });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Clear 1:1s" }));
+    const opts = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+    fireEvent.change(screen.getByLabelText(/^Manager/), { target: { value: "Mona" } });
+    fireEvent.change(screen.getByLabelText(/^Report/), { target: { value: "Omar" } });
+    fireEvent.click(screen.getByRole("button", { name: "Start meeting" }));
+    expect(stored().map((m) => m.report)).toEqual(["Omar"]);
+    act(() => opts.action.onClick());
+    expect(stored().map((m) => m.report)).toEqual(["Raj", "Omar"]);
+    expect(storedCadence()).toEqual({ raj: 14 });
+  });
+
   it("shows an example in memory only, and exports what's on screen", () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Load an example" }));

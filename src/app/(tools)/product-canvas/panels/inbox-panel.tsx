@@ -15,7 +15,7 @@
 
 import Link from "@/components/motion/transition-link";
 import { Merge, Vote } from "lucide-react";
-import { toast } from "@/lib/utils/toast";
+import { undoNote } from "@/lib/utils/undo-note";
 import { Button } from "@/components/ui/button";
 import { PRODUCT_CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import { IDEA_STATUS_LABEL, possibleDuplicates } from "@/lib/product-canvas/fields";
@@ -110,7 +110,7 @@ export function InboxPanel({
       revert: () => {
         const u = undoMerge(worldNow(), was, m);
         if (u.ok) writer.put(u.canvases);
-        else toast(`Not undone. ${u.message}`);
+        else undoNote(`Not undone. ${u.message}`);
       },
     });
   };

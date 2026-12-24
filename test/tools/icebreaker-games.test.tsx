@@ -243,6 +243,19 @@ describe("Play it here", () => {
     undo("Ended Team Spectrum");
     expect(tab()).toMatchObject({ game: "spectrum", activityId: "q-11", mode: "one-screen" });
   });
+
+  it("leaves a game started since on when an ended one is undone", async () => {
+    await mount();
+    await play("q-5");
+    fireEvent.click(screen.getByRole("button", { name: "Play on this screen" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Next" }, LONG));
+    await play("q-11");
+    fireEvent.click(screen.getByRole("button", { name: "Play on this screen" }));
+    await screen.findByRole("heading", { name: / or .*\?$/ }, LONG);
+    undo("Ended Would You Rather");
+    expect(tab()).toMatchObject({ game: "spectrum", mode: "one-screen" });
+    expect(toastSpy.mock.calls.at(-1)![0]).toBe("Not undone: another game has started since.");
+  });
 });
 
 describe("Would You Rather", () => {
@@ -949,6 +962,30 @@ describe("Agile Jargon Bingo", () => {
     onlyUndoToasts();
   });
 
+  it("keeps a word added to a bingo list since when an edit of its words is undone", async () => {
+    await mount();
+    await play("ag-6");
+    const nine = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+    fireEvent.change(screen.getByLabelText("New list's name"), { target: { value: "Retro" } });
+    fireEvent.change(screen.getByLabelText("Its words, one per line"), {
+      target: { value: nine.join("\n") },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add list" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit the words of Retro" }));
+    fireEvent.change(screen.getByLabelText("The words of Retro, one per line"), {
+      target: { value: [...nine.slice(1), "ten"].join("\n") },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save words" }));
+    const words = () => useIcebreakerGames.getState().bingoLists[0].words;
+    act(() =>
+      useIcebreakerGames.setState((s) => ({
+        bingoLists: s.bingoLists.map((l) => ({ ...l, words: [...l.words, "since"] })),
+      }))
+    );
+    undo("Changed the words of Retro");
+    expect([...words()].sort()).toEqual([...nine, "since"].sort());
+  });
+
   it("suggests bingo words without AI into a new list named after the theme, with Undo", async () => {
     await mount();
     await play("ag-6");
@@ -976,6 +1013,29 @@ describe("Agile Jargon Bingo", () => {
     ]);
     undo(`Added ${made.words.length} words to Remote calls`);
     expect(useIcebreakerGames.getState().bingoLists).toEqual([]);
+  });
+
+  it("keeps the team's own word in a list the suggestions started, on Undo", async () => {
+    await mount();
+    await play("ag-6");
+    fireEvent.change(screen.getByLabelText("A theme for new bingo words"), {
+      target: { value: "remote calls" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Suggest without AI" }));
+    const list = await screen.findByRole("region", { name: "Suggested for Remote calls" }, LONG);
+    fireEvent.click(within(list).getByRole("button", { name: /^Add all \d+$/ }));
+    const [made] = useIcebreakerGames.getState().bingoLists;
+    act(() =>
+      useIcebreakerGames.setState((s) => ({
+        bingoLists: s.bingoLists.map((l) => ({ ...l, words: [...l.words, "Our own word"] })),
+      }))
+    );
+    undo(`Added ${made.words.length} words to Remote calls`);
+    // One word is no bingo list, so taking the rest away would take this one too.
+    expect(useIcebreakerGames.getState().bingoLists.map((l) => l.words)).toEqual([
+      [...made.words, "Our own word"],
+    ]);
+    expect(toastSpy.mock.calls.at(-1)![0]).toBe("Not undone: “Remote calls” has changed since.");
   });
 
   it("puts suggestions into a list already named after the theme, and Undo keeps that list", async () => {

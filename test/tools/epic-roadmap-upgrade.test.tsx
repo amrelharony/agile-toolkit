@@ -340,6 +340,27 @@ describe("Epic Roadmap stories", () => {
     expect(stories().find((s) => s.id === "s3")?.epicId).toBe("e1");
   });
 
+  it("leaves a story linked again since where it is on Undo", () => {
+    renderRoadmap();
+    fireEvent.click(screen.getByRole("button", { name: /^Stories \(0\) in Onboarding/ }));
+    fireEvent.change(screen.getByLabelText(/^Link a story/), { target: { value: "s1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Link story" }));
+    const put = (epicId: string) =>
+      act(() => {
+        const s1 = stories().find((s) => s.id === "s1")!;
+        useWorkspaceStore.getState().upsertStory({ ...s1, epicId });
+      });
+    put("e2");
+    undoLast();
+    expect(stories().find((s) => s.id === "s1")?.epicId).toBe("e2");
+
+    put("e1");
+    fireEvent.click(screen.getByRole("button", { name: "Unlink Story s1" }));
+    put("e2");
+    undoLast();
+    expect(stories().find((s) => s.id === "s1")?.epicId).toBe("e2");
+  });
+
   it("queues the epic's unestimated stories for Planning Poker, with Undo", () => {
     useWorkspaceStore.setState({
       stories: [

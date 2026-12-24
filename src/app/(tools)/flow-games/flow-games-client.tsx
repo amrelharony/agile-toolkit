@@ -61,6 +61,7 @@ import {
   type DebtSprint,
   type FlowGameRun,
   type FlowGamesState,
+  type PennyPlay,
 } from "@/lib/flow-games/state";
 import {
   flowGamesReady,
@@ -74,6 +75,7 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import type { HandoffLink } from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";
 import { undoable } from "@/lib/utils/undoable";
+import { stillSaved } from "@/lib/utils/still-saved";
 import type { FbDayResult } from "./featureban-view";
 import { toMarkdown } from "./markdown";
 import { RunView, type RunActions } from "./run-view";
@@ -308,6 +310,9 @@ export function FlowGamesClient() {
           const dry = planPennySettings(flowGamesState(), r.id, settings, nowIso());
           if (!dry.ok) return dry.reason;
           const previous = fresh.play;
+          // Whether the simulation was shown is no reason to keep the newer play.
+          const playKey = (play: PennyPlay) => ({ ...play, simulated: false });
+          let put = playKey(previous);
           let why: string | null = null;
           let saved = false;
           undoable({
@@ -319,9 +324,14 @@ export function FlowGamesClient() {
               const a = apply((s) => planPennySettings(s, r.id, settings, nowIso()));
               saved = a.ok;
               why = a.ok ? null : a.reason;
+              const now = freshRun(r.id);
+              if (now?.game === "penny") put = playKey(now.play);
             },
             revert: () => {
               if (!saved) return;
+              // Set or timed again since: the newer play stays.
+              const now = freshRun(r.id);
+              if (now?.game === "penny" && !stillSaved(playKey(now.play), put, "the game")) return;
               const b = apply((s) => planRestorePennyPlay(s, r.id, previous, nowIso()));
               if (!b.ok) setStatus(b.reason);
             },
@@ -384,6 +394,10 @@ export function FlowGamesClient() {
             },
             revert: () => {
               if (!saved) return;
+              const now = freshRun(r.id);
+              const times =
+                now?.game === "penny" && now.play.real.find((x) => x.batch === v.real.batch);
+              if (!stillSaved(times, v.real, `the times for batches of ${v.real.batch}`)) return;
               const b = apply((s) =>
                 planRecordRound(s, r.id, { game: "penny", real: before }, nowIso())
               );

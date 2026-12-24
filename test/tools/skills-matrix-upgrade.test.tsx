@@ -970,6 +970,24 @@ describe("the page", () => {
     expect(stored()).toEqual(before);
   });
 
+  it("keeps a skill added since when the reset is undone", async () => {
+    const before = doc({ grid: { k8s: { member_ana: 3 } } });
+    seed(before);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Reset matrix" }));
+    act(() =>
+      ws().upsertSkillsMatrix({
+        ...stored()!,
+        skills: [{ id: "new", name: "Added since" }],
+        grid: { new: { member_ana: 1 } },
+      })
+    );
+    undoLast();
+    expect(stored()!.skills.map((s) => s.id)).toEqual([...before.skills.map((s) => s.id), "new"]);
+    expect(stored()!.grid).toEqual({ k8s: { member_ana: 3 }, new: { member_ana: 1 } });
+  });
+
   it("shows the example without touching the workspace, and clears it", async () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Load an example" }));

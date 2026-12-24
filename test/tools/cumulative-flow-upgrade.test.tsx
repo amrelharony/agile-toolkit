@@ -722,6 +722,29 @@ describe("typed snapshots", () => {
     expect(useCFDStore.getState().wipLimit).toBe(4);
   });
 
+  it("keeps a snapshot and a column name typed since when the clear is undone", () => {
+    useCFDStore.setState({
+      source: "typed",
+      columns: DEFAULT_COLUMNS,
+      entries: [entry("a", "2026-10-01", [5, 2, 1, 3]), entry("b", "2026-10-02", [4, 2, 1, 4])],
+      wipLimit: 4,
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Clear snapshots" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Clear snapshots" })
+    );
+    act(() => {
+      useCFDStore.getState().renameColumn(DEFAULT_COLUMNS[0].id, "Queue");
+      useCFDStore.setState({ entries: [entry("c", "2026-10-02", [1, 1, 1, 1])] });
+    });
+    undoLast();
+    expect(useCFDStore.getState().columns[0].name).toBe("Queue");
+    // One date has one snapshot: the one typed since stays.
+    expect(useCFDStore.getState().entries.map((e) => e.id)).toEqual(["a", "c"]);
+    expect(useCFDStore.getState().wipLimit).toBe(4);
+  });
+
   it("adds a column before Done, and a removed column comes back with its counts", async () => {
     useCFDStore.setState({ source: "typed", entries: [entry("a", "2026-10-01", [5, 2, 1, 3])] });
     renderPage();

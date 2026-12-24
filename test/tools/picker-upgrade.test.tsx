@@ -65,7 +65,7 @@ import { toMarkdown } from "@/app/(tools)/picker/markdown";
 import { quickVoteHref } from "@/app/(tools)/picker/names-panel";
 import { readPollLink } from "@/lib/quick-vote/link";
 import { PICKER_INITIAL, normalizePickerState, sourceEntries } from "@/lib/picker/model";
-import { readPicker, usePickerStore } from "@/lib/picker/store";
+import { readPicker, updatePicker, usePickerStore } from "@/lib/picker/store";
 import { PICKER_ACTIONS } from "@/lib/history/event-actions";
 import { parseWheelFrame } from "@/lib/realtime/show-room/frames/picker";
 import { SPIN_MS } from "@/lib/picker/wheel";
@@ -256,6 +256,33 @@ describe("the wheel", () => {
     expect(readPicker().progress.removed).toEqual([]);
     undoOf("Put everyone back on the wheel")();
     expect(readPicker().progress.removed).toEqual([name.toLowerCase()]);
+  });
+
+  it("keeps a name picked since off the wheel when Put back is undone", async () => {
+    await mount();
+    fireEvent.click(screen.getByRole("switch", { name: "Take a name off after it's picked" }));
+    fireEvent.click(spinButton());
+    const name = result().textContent!;
+    fireEvent.click(screen.getByRole("button", { name: `Put ${name} back` }));
+    act(
+      () =>
+        void updatePicker((s) => ({ ...s, progress: { ...s.progress, removed: ["someone else"] } }))
+    );
+    undoOf("Put everyone back on the wheel")();
+    expect(readPicker().progress.removed).toEqual([name.toLowerCase(), "someone else"]);
+  });
+
+  it("counts the turns taken since when Start the round again is undone", async () => {
+    await mount();
+    fireEvent.click(spinButton());
+    const name = result().textContent!;
+    fireEvent.click(screen.getByRole("button", { name: "Start the round again" }));
+    act(
+      () =>
+        void updatePicker((s) => ({ ...s, progress: { ...s.progress, drawn: ["someone else"] } }))
+    );
+    undoOf("Started the round again")();
+    expect(readPicker().progress.drawn).toEqual([name.toLowerCase(), "someone else"]);
   });
 
   it("weighs a name up and down, between 1 and 5, and says the new weight", async () => {
@@ -722,6 +749,34 @@ describe("team and sprint names", () => {
     expect(readPicker().lists[0].entries.map((e) => e.name)).toEqual(["Nile", "Rhine"]);
     expect(readPicker().source).toBe("team");
   });
+
+  it("keeps the list as edited since when Spin the shortlist is undone", async () => {
+    const at = "2026-11-01T00:00:00Z";
+    usePickerStore.setState({
+      shortlist: ["Nile", "Amazon"],
+      lists: [
+        {
+          id: "l1",
+          name: "Name shortlist",
+          entries: [{ name: "Rhine", weight: 1 }],
+          updatedAt: at,
+        },
+      ],
+    });
+    await mount();
+    tab("Names");
+    fireEvent.click(screen.getByRole("button", { name: "Spin the shortlist" }));
+    act(
+      () =>
+        void updatePicker((s) => ({
+          ...s,
+          lists: s.lists.map((l) => ({ ...l, entries: [{ name: "Volga", weight: 1 }] })),
+        }))
+    );
+    undoOf("Put the shortlist on “Name shortlist”")();
+    expect(readPicker().lists[0].entries.map((e) => e.name)).toEqual(["Volga"]);
+    expect(toastSpy.mock.calls.at(-1)![0]).toBe("Not undone: “Name shortlist” has changed since.");
+  });
 });
 
 describe("the live room", () => {
@@ -812,6 +867,25 @@ describe("history, example, export and reset", () => {
     expect(logSpy).toHaveBeenCalledWith(PICKER_ACTIONS.PICKER_RESET, {});
     undoOf("Reset the Picker")();
     expect(readPicker().shortlist).toEqual(["Nile"]);
+  });
+
+  it("keeps what was picked and shortlisted since when the reset is undone", async () => {
+    usePickerStore.setState({
+      shortlist: ["Nile"],
+      recent: [
+        { id: "old", kind: "coin", result: "Heads", detail: "", at: "2026-11-01T00:00:00Z" },
+      ],
+    });
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Reset the Picker" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reset Picker" }));
+    fireEvent.click(spinButton());
+    const name = result().textContent!;
+    act(() => void updatePicker((s) => ({ ...s, shortlist: ["Amazon"] })));
+    undoOf("Reset the Picker")();
+    expect(readPicker().shortlist).toEqual(["Nile", "Amazon"]);
+    expect(readPicker().recent.map((r) => r.result)).toEqual([name, "Heads"]);
+    expect(readPicker().progress.drawn).toEqual([name.toLowerCase()]);
   });
 });
 

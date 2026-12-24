@@ -11,6 +11,8 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { WORKFLOW_DEFINITION_ID, type WorkflowDefinition } from "@/lib/stores/workspace-types";
 import { undoable } from "@/lib/utils/undoable";
+import { stillSaved } from "@/lib/utils/still-saved";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
 
 const storedDefinition = () =>
   (useWorkspaceStore.getState().workflowDefinitions ?? []).find(
@@ -69,12 +71,22 @@ export function useWorkflow(): WorkflowController {
         upsert(next);
         return next;
       }
+      let saved: WorkflowDefinition | null = null;
       undoable({
         label,
-        apply: () => upsert(next),
+        apply: () => {
+          upsert(next);
+          saved = storedDefinition();
+        },
+        // Only what this save wrote goes back: a later save (another toast) stays.
         revert: () => {
-          if (before) useWorkspaceStore.getState().upsertWorkflowDefinition(before);
-          else useWorkspaceStore.getState().removeWorkflowDefinition(WORKFLOW_DEFINITION_ID);
+          const ws = useWorkspaceStore.getState();
+          const now = storedDefinition();
+          if (!now) return;
+          if (before) ws.upsertWorkflowDefinition(putBackDoc(now, before, saved ?? next));
+          else if (stillSaved(now, saved ?? next, "the definition")) {
+            ws.removeWorkflowDefinition(WORKFLOW_DEFINITION_ID);
+          }
         },
       });
       return next;

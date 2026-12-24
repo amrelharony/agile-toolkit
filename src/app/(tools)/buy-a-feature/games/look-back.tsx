@@ -162,6 +162,7 @@ export function LookBack({ handle }: { handle: GameHandle }) {
   const group = (name: string) => {
     if (pickedNow.length === 0) return "Pick the answers that go in this theme first.";
     let themeId: string | undefined;
+    let saved: LookBackTheme[] = [];
     const before = handle.read();
     const refused = writeWithUndo(handle, {
       label: `Grouped ${plural(pickedNow.length, "answer")} as “${short(name, 30)}”`,
@@ -169,18 +170,28 @@ export function LookBack({ handle }: { handle: GameHandle }) {
       apply: (g) => {
         const r = groupAsTheme(g, name, pickedNow);
         themeId = r.themeId;
+        saved = (r.game.themes ?? []) as LookBackTheme[];
         return r.refused ?? r.game;
       },
-      // The new theme goes, and the themes its answers left come back as they were.
+      // The new theme goes and its answers go back to the themes they left. A
+      // name given to one of those since stays, and so does an answer moved again.
       revert: (g) => {
         const without = themeId ? removeThemes(g, [themeId]) : g;
+        const all = (without.themes ?? []) as LookBackTheme[];
         const lost = ((before?.themes ?? []) as LookBackTheme[])
           .map((t, index) => ({ theme: t, index }))
           .filter(({ theme }) => theme.answerIds.some((id) => pickedNow.includes(id)));
-        const kept = new Set(lost.map((x) => x.theme.id));
+        const taken = new Set(all.flatMap((t) => t.answerIds));
+        const themes = all.map((t) => {
+          const was = lost.find((x) => x.theme.id === t.id)?.theme.answerIds;
+          const back = was?.filter((id) => pickedNow.includes(id) && !taken.has(id)) ?? [];
+          if (!was || back.length === 0) return t;
+          const mine = was.filter((id) => t.answerIds.includes(id) || back.includes(id));
+          return { ...t, answerIds: [...mine, ...t.answerIds.filter((id) => !was.includes(id))] };
+        });
         return restoreThemes(
-          { ...without, themes: (without.themes ?? []).filter((t) => !kept.has(t.id)) },
-          lost
+          { ...without, themes },
+          lost.filter((x) => !saved.some((t) => t.id === x.theme.id))
         );
       },
     });

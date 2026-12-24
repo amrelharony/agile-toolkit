@@ -68,7 +68,7 @@ import {
   type Story,
 } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
-import { toast } from "@/lib/utils/toast";
+import { undoNote } from "@/lib/utils/undo-note";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { buildExample } from "./example";
 import { ChartFields, SELECT_CLASS, ScopeFields, type LinkOption } from "./fields";
@@ -397,7 +397,7 @@ export function HillChartClient() {
         if (!current) return;
         const mine = current.checkIns.find((k) => k.at === at.toISOString());
         if (!mine) {
-          toast("Not undone: this chart was checked in again since.");
+          undoNote("Not undone: this chart was checked in again since.");
           return;
         }
         patchChart(c.id, (x) => {

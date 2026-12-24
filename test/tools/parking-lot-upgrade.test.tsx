@@ -27,6 +27,9 @@ const toastSpy = vi.hoisted(() =>
 );
 const logs = vi.hoisted(() => [] as { action: string; payload?: Record<string, unknown> }[]);
 const cheers = vi.hoisted(() => [] as unknown[][]);
+/** What an Undo said about a change it left alone. */
+const keptNotes = () =>
+  toastSpy.mock.calls.map(([text]) => String(text)).filter((t) => t.includes("moved on since"));
 vi.mock("@/lib/utils/toast", () => ({ toast: toastSpy }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/parking-lot",
@@ -254,7 +257,7 @@ describe("Undo after the point has changed again", () => {
     undoNamed(/^Marked “Who owns/);
     expect(point("p1")).toEqual(sent);
     expect(ws().stories).toHaveLength(1);
-    expect(toastSpy.info).toHaveBeenCalledWith(
+    expect(keptNotes().at(-1)).toBe(
       "“Who owns the release checklist?” has moved on since, so it stays as it is"
     );
   });
@@ -270,7 +273,7 @@ describe("Undo after the point has changed again", () => {
     fireEvent.click(within(row).getByRole("button", { name: "Save" }));
     undoNamed(/^Marked “Who owns/);
     expect(point("p1")).toMatchObject({ status: "open", text: "Who owns releases now?" });
-    expect(toastSpy.info).not.toHaveBeenCalled();
+    expect(keptNotes()).toEqual([]);
   });
 
   it("doesn't bring back a point deleted since", async () => {
@@ -279,7 +282,7 @@ describe("Undo after the point has changed again", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Delete: Who owns/ }));
     undoNamed(/^Marked “Who owns/);
     expect(points()).toEqual([]);
-    expect(toastSpy.info).toHaveBeenCalledTimes(1);
+    expect(keptNotes()).toHaveLength(1);
   });
 
   it("reopens the dropped points of Accept all that nobody touched since", async () => {
@@ -297,7 +300,7 @@ describe("Undo after the point has changed again", () => {
     act(() => ws().upsertParkingLotItem({ ...point("p2")!, status: "discussed" }));
     undoNamed(/^Dropped 2 points/);
     expect(points().map((i) => i.status)).toEqual(["open", "discussed"]);
-    expect(toastSpy.info).toHaveBeenCalledWith(
+    expect(keptNotes().at(-1)).toBe(
       "“Nevermind this one” has moved on since, so it stays as it is"
     );
   });

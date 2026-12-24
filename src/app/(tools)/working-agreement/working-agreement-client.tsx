@@ -57,6 +57,7 @@ import {
 import { plural } from "@/lib/charts/chart-text";
 import { toast } from "@/lib/utils/toast";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
 import {
   WA_ID,
   adherencePhrase,
@@ -858,7 +859,8 @@ export function WorkingAgreementClient() {
               }}
               onUndo={() => {
                 const snapshot = resetSnapshot.current;
-                if (snapshot) writeStore(() => snapshot);
+                // What was added since the clear stays.
+                if (snapshot) writeStore((d) => putBackDoc(d, snapshot, emptyAgreement()));
               }}
             />
           </div>

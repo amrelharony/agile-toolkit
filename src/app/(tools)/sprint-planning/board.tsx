@@ -62,6 +62,8 @@ import { leftOutMessage, splitPastedLines } from "@/lib/utils/paste-lines";
 import { undoable } from "@/lib/utils/undoable";
 import { createRefinedMarks, withRefinedPutBack } from "@/lib/sprints/story-status";
 import { toast } from "@/lib/utils/toast";
+import { undoNote } from "@/lib/utils/undo-note";
+import { putBack } from "@/lib/utils/put-back";
 import {
   EMPTY_STORY_DRAFT,
   PASTE_STORIES_CAP,
@@ -104,7 +106,7 @@ import { PasteStories } from "./paste-stories";
 import { JiraImport } from "./jira-import";
 import { jiraImportToast, jiraStories, type JiraImportPreview } from "./jira";
 import { StoryList, focusAfterMove, type FocusTarget } from "./story-list";
-import { placeStory, restoreStories, type PlanningWriter } from "./writer";
+import { placeStory, undoOfMove, type PlanningWriter } from "./writer";
 import { PlanningBuffer } from "./buffer-field";
 import { ProductGoalLine, useActiveProductGoal } from "@/components/product-goal/product-goal-line";
 import { useToday } from "@/hooks/use-today";
@@ -292,13 +294,17 @@ export function PlanningBoard({
     if (story.status === "done") return false;
     const before = fresh(story);
     const apply = () => placeStory(writer, story.id, undefined, "backlog");
+    let undoMove = () => {};
     if (story.status === "in_progress" || story.status === "review") {
       // Work had started: going back to the backlog clears its start time.
       undoable({
         label: `Moved “${shortTitle(story.title)}” back to the backlog`,
         description: "Work on it had started; Undo puts it back as it was.",
-        apply,
-        revert: () => restoreStories(writer, [before]),
+        apply: () => {
+          apply();
+          undoMove = undoOfMove(writer, [before]);
+        },
+        revert: () => undoMove(),
       });
       return true;
     }
@@ -452,7 +458,8 @@ export function PlanningBoard({
    * here (matched by ticket key) take its points, in one write with one
    * Undo for the lot. Undo removes the new stories and puts each changed
    * story's points back as they were (with the refinedAt from before them,
-   * unless it was refined since), leaving anything else done to it since.
+   * unless it was refined since), leaving anything else done to it since:
+   * points set again since stay.
    */
   const importJira = (preview: JiraImportPreview) => {
     const created = jiraStories(preview.add, () => `story_${nanoid(8)}`);
@@ -481,7 +488,8 @@ export function PlanningBoard({
         const now = new Map(writer.stories().map((s) => [s.id, s]));
         const back = changes.flatMap((c) => {
           const story = now.get(c.storyId);
-          if (!story) return [];
+          // Points set again since stay.
+          if (!story || story.points !== c.to) return [];
           const next: Story = { ...story };
           if (c.from === undefined) delete next.points;
           else next.points = c.from;
@@ -521,6 +529,7 @@ export function PlanningBoard({
   const carryGroup = (group: LeftoverGroup) => {
     if (closed) return;
     const before = group.stories.map(fresh);
+    let undoMove = () => {};
     refocus.current = { fallbackId: sprintHeadingId };
     undoable({
       label: `Carried ${storiesCount(before.length)} over to ${sprint.name}`,
@@ -529,8 +538,9 @@ export function PlanningBoard({
         : `${pointsCount(group.points)} that were in no sprint`,
       apply: () => {
         for (const s of before) moveIn(s);
+        undoMove = undoOfMove(writer, before);
       },
-      revert: () => restoreStories(writer, before),
+      revert: () => undoMove(),
     });
     log(SPRINT_PLANNING_ACTIONS.STORIES_CARRIED_OVER, {
       sprintId: sprint.id,
@@ -541,14 +551,16 @@ export function PlanningBoard({
 
   const sendGroupBack = (group: LeftoverGroup) => {
     const before = group.stories.map(fresh);
+    let undoMove = () => {};
     refocus.current = { fallbackId: backlogHeadingId };
     undoable({
       label: `Moved ${storiesCount(before.length)}${group.sprint ? ` from ${group.sprint.name}` : ""} back to the backlog`,
       description: `${pointsCount(group.points)}, ready to plan again`,
       apply: () => {
         for (const s of before) placeStory(writer, s.id, undefined, "backlog");
+        undoMove = undoOfMove(writer, before);
       },
-      revert: () => restoreStories(writer, before),
+      revert: () => undoMove(),
     });
     log(SPRINT_PLANNING_ACTIONS.STORIES_RETURNED, {
       fromSprintId: group.sprint?.id,
@@ -561,11 +573,15 @@ export function PlanningBoard({
   /** A row's story that waits in the backlog goes into the sprint; Undo puts it back. */
   const planWaiting = (story: Story, description: string) => {
     const before = fresh(story);
+    let undoMove = () => {};
     undoable({
       label: `Added “${shortTitle(story.title)}” to ${sprint.name}`,
       description,
-      apply: () => moveIn(before),
-      revert: () => restoreStories(writer, [before]),
+      apply: () => {
+        moveIn(before);
+        undoMove = undoOfMove(writer, [before]);
+      },
+      revert: () => undoMove(),
     });
   };
 
@@ -681,6 +697,7 @@ export function PlanningBoard({
       return;
     }
     const before = fill.selected.map(fresh);
+    let undoMove = () => {};
     undoable({
       label: `${storiesCount(before.length)} added to ${sprint.name}`,
       description: [
@@ -692,8 +709,9 @@ export function PlanningBoard({
         .join(" "),
       apply: () => {
         for (const s of before) moveIn(s);
+        undoMove = undoOfMove(writer, before);
       },
-      revert: () => restoreStories(writer, before),
+      revert: () => undoMove(),
     });
     log(SPRINT_PLANNING_ACTIONS.FILLED_TO_CAPACITY, {
       sprintId: sprint.id,
@@ -765,20 +783,28 @@ export function PlanningBoard({
     // Starting a closed sprint again would take it out of velocity (only
     // completed sprints count); the button isn't offered, this is the guard.
     if (closed) return;
-    const prev = { pointsPlanned: sprint.pointsPlanned, status: sprint.status };
     const starting = sprint.status !== "active";
+    const patch = {
+      pointsPlanned: planned,
+      ...(starting ? { status: "active" as const } : {}),
+    };
     undoable({
       label: starting ? `${sprint.name} started` : `${sprint.name} updated`,
       description: `${fmt(planned)} points committed`,
-      apply: () => {
-        writer.updateSprint(sprint.id, {
-          pointsPlanned: planned,
-          ...(starting ? { status: "active" as const } : {}),
-        });
-      },
+      apply: () => writer.updateSprint(sprint.id, patch),
+      // Committed, closed or reopened again since: that stays.
       revert: () => {
-        writer.updateSprint(sprint.id, prev);
+        const now = writer.sprint(sprint.id);
+        if (!now) return;
+        const saved = { ...sprint, ...patch };
+        const { pointsPlanned, status } = putBack(now, sprint, saved, ["pointsPlanned", "status"]);
+        writer.updateSprint(sprint.id, { pointsPlanned, status });
+        if (now.pointsPlanned !== saved.pointsPlanned || now.status !== saved.status) {
+          undoNote(`Kept what was changed on ${now.name} since.`);
+        }
       },
+      // The page moves on to the cockpit, and the Undo goes with it.
+      keepOnNavigate: Boolean(onCommitted),
     });
     log(SPRINT_PLANNING_ACTIONS.SPRINT_COMMITTED, {
       sprintId: sprint.id,

@@ -35,6 +35,7 @@ import {
 import { addToRoster, useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { toast } from "@/lib/utils/toast";
 import { undoable } from "@/lib/utils/undoable";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
 import {
   SKILLS_MATRIX_ID,
   coverageCounts,
@@ -346,7 +347,12 @@ export function SkillsMatrixTool({ onPreviewChange }: NextStepPreviewProps = {})
   };
   const undoReset = () => {
     const before = resetBefore.current;
-    if (before) useWorkspaceStore.getState().upsertSkillsMatrix(before);
+    if (!before) return;
+    // What was added since the reset stays.
+    const { skillsMatrices, upsertSkillsMatrix } = useWorkspaceStore.getState();
+    const empty = emptySkillsMatrix(SKILLS_MATRIX_ID);
+    const now = (skillsMatrices ?? []).find((d) => d.id === SKILLS_MATRIX_ID) ?? empty;
+    upsertSkillsMatrix(putBackDoc(now, before, empty));
   };
 
   const loadExample = () => setExample(buildExample());

@@ -78,4 +78,28 @@ describe("Premortem undo", () => {
     expect(storedTexts()).toEqual(["Unclear goal", "Scope creep", "No tests"]);
     expect(shownTexts()).toEqual(["Unclear goal", "Scope creep", "No tests"]);
   });
+
+  it("keeps a cause written in the user's own part since when Clear example is undone", () => {
+    localStorage.removeItem(KEY);
+    render(
+      <TooltipProvider>
+        <PremortemClient />
+      </TooltipProvider>
+    );
+    const write = (text: string) => {
+      fireEvent.click(screen.getByRole("button", { name: /Step 1 of 4: Write/ }));
+      const field = screen.getByLabelText(/A reason it failed/);
+      fireEvent.change(field, { target: { value: text } });
+      fireEvent.submit(field.closest("form")!);
+    };
+    fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    write("Nobody owned the rollout");
+    const before = storedTexts();
+    fireEvent.click(screen.getByRole("button", { name: "Clear example" }));
+    const { revert } = undo.last!;
+    write("The vendor went quiet");
+    expect(storedTexts()).toEqual(["Nobody owned the rollout", "The vendor went quiet"]);
+    act(() => revert());
+    expect([...storedTexts()].sort()).toEqual([...before, "The vendor went quiet"].sort());
+  });
 });

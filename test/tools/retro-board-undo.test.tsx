@@ -78,10 +78,13 @@ function makeBoard(overrides: Partial<BoardState> = {}): BoardState {
 let latest: BoardState;
 /** Group a card under another, as another edit of the board would. */
 let groupUnder: (id: string, parent: string) => void;
+/** Any other edit of the board. */
+let update: (change: (prev: BoardState) => BoardState) => void;
 
 function Harness({ initial }: { initial: BoardState }) {
   const [state, setState] = useState(initial);
   latest = state;
+  update = (change) => setState(change);
   groupUnder = (id, parent) =>
     setState((prev) => ({
       ...prev,
@@ -208,5 +211,24 @@ describe("Retro Clear Board undo", () => {
     expect(latest.cards).toEqual(initial.cards);
     expect(latest).toMatchObject({ phase: "vote", userVotes: 2 });
     expect(screen.getByText("1 votes remaining")).toBeInTheDocument();
+  });
+
+  it("adds the votes given since the clear to the ones it brings back", () => {
+    const initial = makeBoard({ phase: "vote", userVotes: 2 });
+    render(<Harness initial={initial} />);
+    fireEvent.click(screen.getByRole("button", { name: /Clear Board/ }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Clear board" })
+    );
+    act(() =>
+      update((b) => ({
+        ...b,
+        cards: [{ ...initial.cards[0], id: "new", text: "Since", votes: 1 }],
+        userVotes: 1,
+      }))
+    );
+    act(() => undo.last!.revert());
+    expect(latest.cards.map((c) => c.id)).toEqual([...initial.cards.map((c) => c.id), "new"]);
+    expect(latest.userVotes).toBe(3);
   });
 });

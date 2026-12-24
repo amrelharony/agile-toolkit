@@ -355,8 +355,10 @@ export function CycleTimeClient() {
         setSleTargetDays(days);
       },
       revert: () => {
-        setTargetPct(prevPct);
-        setSleTargetDays(prevDays);
+        // One of the two set again since stays.
+        const now = useCycleTimeStore.getState();
+        if (now.targetPct === pct) setTargetPct(prevPct);
+        if (now.sleTargetDays === days) setSleTargetDays(prevDays);
       },
     });
     setTargetDraft(null);

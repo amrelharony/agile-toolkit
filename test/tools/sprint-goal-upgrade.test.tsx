@@ -772,6 +772,34 @@ describe("Sprint Goal on the shared sprint", () => {
     expect(sprintById("s2").goal).toBe("Ship search filters");
   });
 
+  it("leaves a goal worded again since alone, on both sides, when the pick is undone", () => {
+    useWorkspaceStore.setState({
+      sprintGoals: [
+        goalDoc("sprint-goal:sprint:s2", { sprintId: "s2", goal: "Ship saved searches" }),
+      ],
+    });
+    renderGoal();
+    const banner = screen.getByText("Sprint 2's goal doesn't match this one.").parentElement!;
+    fireEvent.click(within(banner).getByRole("button", { name: "Use the sprint's goal here" }));
+    act(() =>
+      useWorkspaceStore.getState().upsertSprintGoal({
+        ...docById("sprint-goal:sprint:s2")!,
+        goal: "Ship search filters on phones",
+      })
+    );
+    undoLast();
+    expect(docById("sprint-goal:sprint:s2")?.goal).toBe("Ship search filters on phones");
+
+    fireEvent.click(screen.getByRole("button", { name: "Set this goal on Sprint 2" }));
+    act(() =>
+      useWorkspaceStore.setState((s) => ({
+        sprints: s.sprints.map((x) => (x.id === "s2" ? { ...x, goal: "Worded in Planning" } : x)),
+      }))
+    );
+    undoLast();
+    expect(sprintById("s2").goal).toBe("Worded in Planning");
+  });
+
   it("offers a goal written here to a sprint that has none", () => {
     useWorkspaceStore.setState({
       sprints: [sprint("s2", { status: "active" })],
@@ -858,6 +886,24 @@ describe("Sprint Goal draft", () => {
     expect(docById(DRAFT_GOAL_ID)).toEqual(legacyDraft);
     expect(docById("sprint-goal:sprint:s2")).toBeUndefined();
     expect(sprintById("s2").goal).toBeUndefined();
+  });
+
+  it("keeps the goal worded again on the sprint since when the move is undone", () => {
+    useWorkspaceStore.setState({
+      sprints: [sprint("s2", { status: "active" })],
+      sprintGoals: [legacyDraft],
+    });
+    renderGoal();
+    fireEvent.click(screen.getByRole("button", { name: "Use it for Sprint 2" }));
+    const moved = docById("sprint-goal:sprint:s2")!;
+    act(() =>
+      useWorkspaceStore
+        .getState()
+        .upsertSprintGoal({ ...moved, goal: "Ship guided onboarding on phones" })
+    );
+    undoLast();
+    expect(docById("sprint-goal:sprint:s2")?.goal).toBe("Ship guided onboarding on phones");
+    expect(sprintById("s2").goal).toBe("Ship guided onboarding");
   });
 
   it("asks before replacing a goal set only in Sprint Planning, and keeps it on the sprint", () => {

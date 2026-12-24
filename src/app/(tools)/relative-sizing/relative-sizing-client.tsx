@@ -74,6 +74,7 @@ import type { Story } from "@/lib/stores/workspace-types";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { undoable } from "@/lib/utils/undoable";
 import { latinCommas } from "@/lib/utils/typed-list";
+import { undoNote } from "@/lib/utils/undo-note";
 import { DockTimebox } from "../example-mapping/timebox";
 import { BucketPoints } from "./bucket-points";
 import { buildExample } from "./example";
@@ -542,16 +543,25 @@ export function RelativeSizingClient() {
       revert: () => {
         const store = useWorkspaceStore.getState();
         const back: Story[] = [];
+        let kept = 0;
         for (const w of plan.writes) {
           const cur = freshStory(w.storyId);
           const prev = before.get(w.storyId);
           if (!cur || !prev) continue;
+          // Estimated again since: those points stay.
+          if (cur.points !== w.points) {
+            kept++;
+            continue;
+          }
           const restored: Story = { ...cur };
           if (prev.points === undefined) delete restored.points;
           else restored.points = prev.points;
           back.push(withRefinedPutBack(restored, stamps.get(w.storyId), prev.refinedAt));
         }
         store.bulkUpsertStories(back);
+        if (kept > 0) {
+          undoNote(`Not undone for ${plural(kept, "story", "stories")}: given other points since.`);
+        }
         writeBoard(b.id, (cur) => {
           const next = { ...cur, updatedAt: nowIso() };
           if (appliedBefore) next.appliedAt = appliedBefore;

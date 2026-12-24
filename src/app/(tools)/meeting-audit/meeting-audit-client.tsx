@@ -33,6 +33,9 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { MeetingAudit, MeetingVerdict } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { undoable } from "@/lib/utils/undoable";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { putBack } from "@/lib/utils/put-back";
+import { undoNote } from "@/lib/utils/undo-note";
 import {
   auditSummary,
   auditVerdict,
@@ -114,7 +117,7 @@ export function MeetingAuditClient() {
   const newRef = useRef<HTMLButtonElement>(null);
   /** Holds "Suggest changes" and its list: focus goes back to the button on Dismiss. */
   const aiRef = useRef<HTMLDivElement>(null);
-  const resetSnapshot = useRef<MeetingAudit[]>([]);
+  const resetSnapshot = useRef<{ was: MeetingAudit; cleared: MeetingAudit }[]>([]);
 
   const audits = useMemo(() => meetingAudits(raw), [raw]);
   // The costliest first; a rating or an edit doesn't move a card from under
@@ -241,6 +244,7 @@ export function MeetingAuditClient() {
       return;
     }
     const first = prevs.get(todo[0].meetingId)!;
+    const written = new Map<string, MeetingAudit>();
     const label =
       todo.length === 1
         ? `Added “${todo[0].change}” to ${shortName(first.meeting)}`
@@ -267,27 +271,43 @@ export function MeetingAuditClient() {
             if (!isExampleId(current.id)) verdictGiven = true;
           }
         }
+        prevs.forEach((_, id) => {
+          const saved = findAudit(id);
+          if (saved) written.set(id, saved);
+        });
         // The last meeting may get its verdict from a change: the same cheer as setVerdict's.
         if (verdictGiven) cheerIfAllDecided();
       },
+      // Only what the changes wrote goes back: a cost, a rating or a note
+      // changed since stays.
       revert: () => {
-        prevs.forEach((p) => saveAudit(p));
+        let kept = false;
+        prevs.forEach((prev, id) => {
+          const now = findAudit(id);
+          const saved = written.get(id);
+          if (!now || !saved) return;
+          const back = putBack(now, prev, saved);
+          if (back.notes !== prev.notes || back.verdict !== prev.verdict) kept = true;
+          if (back !== now) saveAudit(back);
+        });
+        if (kept) undoNote("Not undone: the notes or the verdict have changed since.");
       },
     });
     announce(label);
   };
 
   const newRound = () => {
+    const at = nowIso();
     resetSnapshot.current = counted
       .map((a) => findAudit(a.id))
-      .filter((a): a is MeetingAudit => Boolean(a));
-    const at = nowIso();
-    for (const a of resetSnapshot.current) {
-      const next: MeetingAudit = { ...a, ratings: {}, updatedAt: at };
-      delete next.verdict;
-      saveAudit(next);
-    }
-    const own = resetSnapshot.current.filter((a) => !isExampleId(a.id)).length;
+      .filter((a): a is MeetingAudit => Boolean(a))
+      .map((was) => {
+        const cleared: MeetingAudit = { ...was, ratings: {}, updatedAt: at };
+        delete cleared.verdict;
+        return { was, cleared };
+      });
+    for (const { cleared } of resetSnapshot.current) saveAudit(cleared);
+    const own = resetSnapshot.current.filter(({ was }) => !isExampleId(was.id)).length;
     if (own > 0) log(MEETING_AUDIT_ACTIONS.AUDIT_RESET, { count: own });
     setSuggestions(null);
     // "Start a new round" goes with the ratings (and its dialog with it): the
@@ -295,7 +315,11 @@ export function MeetingAuditClient() {
     focusSoon(ordered[0]?.id ?? null, newRef.current);
   };
   const undoNewRound = () => {
-    resetSnapshot.current.forEach(saveAudit);
+    // A rating given in the new round stays, and a meeting deleted since stays deleted.
+    for (const { was, cleared } of resetSnapshot.current) {
+      const now = findAudit(was.id);
+      if (now) saveAudit(putBackDoc(now, was, cleared));
+    }
     resetSnapshot.current = [];
   };
 

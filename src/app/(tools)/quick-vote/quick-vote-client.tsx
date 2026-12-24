@@ -21,6 +21,7 @@ import { QUICK_VOTE_ACTIONS } from "@/lib/history/event-actions";
 import { cheer } from "@/lib/celebrate/cheer";
 import { generateQuickVotePrompts } from "@/lib/ai-prompts/quick-vote";
 import { putBack } from "@/lib/utils/put-back";
+import { stillSaved } from "@/lib/utils/still-saved";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { focusAfterRemoval } from "@/app/(tools)/sprint-goal/focus";
 import { toast } from "@/lib/utils/toast";
@@ -241,7 +242,20 @@ export function QuickVoteClient() {
       setDraft(next);
       return;
     }
-    undoable({ label, apply: () => setDraft(next), revert: () => setDraft(before) });
+    let put = next;
+    undoable({
+      label,
+      apply: () => {
+        setDraft(next);
+        put = freshDraft(next);
+      },
+      revert: () => {
+        // The new round changed by hand since: that work stays.
+        const now = freshDraft(put);
+        if (draftEdited(now, baseOf(now)) && !stillSaved(now, put, "the round")) return;
+        setDraft(before);
+      },
+    });
   };
 
   const pick = (p: QuickVotePreset) => {

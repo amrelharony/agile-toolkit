@@ -23,7 +23,9 @@ vi.mock("@/components/shared/export-button", () => ({
     <pre data-testid="export-markdown">{markdown}</pre>
   ),
 }));
-const undo = vi.hoisted(() => ({ last: null as null | { revert: () => void } }));
+const undo = vi.hoisted(() => ({
+  last: null as null | { revert: () => void; keepOnNavigate?: boolean },
+}));
 vi.mock("@/lib/utils/undoable", () => ({
   undoable: (a: { apply: () => void; revert: () => void }) => {
     undo.last = a;
@@ -226,6 +228,18 @@ describe("Sprint Planning", () => {
       status: "planned",
       pointsPlanned: 0,
     });
+  });
+
+  it("keeps its Undo when the cockpit opens, and takes back only what is still as committed", () => {
+    renderPlanning();
+    fireEvent.click(screen.getByRole("button", { name: "Commit 8 points and start" }));
+    // The page moves on at once, and a plain Undo toast goes with the page it is on.
+    expect(router.push).toHaveBeenCalledWith("/sprint");
+    expect(undo.last?.keepOnNavigate).toBe(true);
+    const s2 = () => state().sprints.find((s) => s.id === "s2")!;
+    state().upsertSprint({ ...s2(), pointsPlanned: 21 });
+    undo.last?.revert();
+    expect(s2()).toMatchObject({ status: "planned", pointsPlanned: 21 });
   });
 
   it("names the typed number a capacity target and saves the stories' points (J04)", () => {

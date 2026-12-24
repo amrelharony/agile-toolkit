@@ -30,7 +30,7 @@ import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { parseNumber } from "@/lib/utils/form";
 import { undoable } from "@/lib/utils/undoable";
-import { toast } from "@/lib/utils/toast";
+import { undoNote } from "@/lib/utils/undo-note";
 import { cn } from "@/lib/utils";
 import { DEFAULT_FLOW_RANGE, FLOW_RANGES, type FlowRangeDays } from "./constants";
 import { useCFDStore } from "./use-cfd-store";
@@ -148,7 +148,7 @@ export function CFDClient() {
   // The example lives here only: nothing in it reaches the workspace.
   const [example, setExample] = useState<CfdExample | null>(null);
   const preview = example !== null;
-  const resetSnapshot = useRef<TypedSnapshotState | null>(null);
+  const resetSnapshot = useRef<Pick<TypedSnapshotState, "entries" | "wipLimit"> | null>(null);
   const snapshotFormRef = useRef<HTMLDivElement>(null);
   const flowTitleId = useId();
 
@@ -217,7 +217,7 @@ export function CFDClient() {
       // date during the Undo window stays, and this one doesn't come back.
       revert: () => {
         if (!restoreEntry(entry, index)) {
-          toast(`Kept the snapshot typed for ${entry.date} since: one date has one snapshot.`);
+          undoNote(`Kept the snapshot typed for ${entry.date} since: one date has one snapshot.`);
           announce(`Not restored: ${entry.date} already has a snapshot`);
         }
       },
@@ -536,11 +536,7 @@ export function CFDClient() {
                           doneLabel="Cleared the typed snapshots"
                           onReset={() => {
                             const s = useCFDStore.getState();
-                            resetSnapshot.current = {
-                              columns: s.columns,
-                              entries: s.entries,
-                              wipLimit: s.wipLimit,
-                            };
+                            resetSnapshot.current = { entries: s.entries, wipLimit: s.wipLimit };
                             reset();
                             log(CFD_ACTIONS.CFD_RESET, { entries: s.entries.length });
                           }}

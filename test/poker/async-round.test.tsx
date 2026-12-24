@@ -18,6 +18,7 @@ import type { HandoffLink, PokerAsyncRound, StoryMap } from "@/lib/stores/worksp
 const h = vi.hoisted(() => ({
   auth: null as Partial<AuthContextValue> | null,
   log: vi.fn(),
+  toast: vi.fn(),
   undos: [] as { label: string; apply: () => void; revert: () => void }[],
 }));
 
@@ -36,7 +37,12 @@ vi.mock("@/lib/history/use-history-logger", () => ({
 }));
 vi.mock("@/lib/sonification/emit", () => ({ emit: () => {} }));
 vi.mock("@/lib/utils/toast", () => ({
-  toast: { success: vi.fn(), info: vi.fn(), error: vi.fn(), message: vi.fn() },
+  toast: Object.assign(h.toast, {
+    success: vi.fn(),
+    info: vi.fn(),
+    error: vi.fn(),
+    message: vi.fn(),
+  }),
 }));
 vi.mock("@/lib/utils/undoable", () => ({
   undoable: (a: { label: string; apply: () => void; revert: () => void }) => {
@@ -564,6 +570,35 @@ describe("accepting an estimate after Reveal", () => {
     expect(ws().stories).toEqual([]);
     expect(rounds()[0].stories[1].finalEstimate).toBeUndefined();
   });
+
+  it("keeps points given to the story since when the agreed card is undone", () => {
+    const r = round({
+      status: "revealed",
+      stories: [{ id: "s2", title: "Refund a payment" }],
+      replies: [reply("a", "Ana", ["8", "8"]), reply("b", "Bo", ["8", "8"])],
+    });
+    useWorkspaceStore.setState({
+      pokerAsyncRounds: [r],
+      stories: [
+        {
+          id: "st",
+          title: "Refund a payment",
+          status: "backlog",
+          sourceRef: { tool: "planning-poker", id: "s2" },
+        },
+      ],
+    });
+    render(<AsyncRoundsPanel hostName="Priya" />);
+    fireEvent.click(within(article()).getByRole("button", { name: "Accept 8" }));
+    expect(ws().stories[0].points).toBe(8);
+    const { revert } = h.undos.at(-1)!;
+    act(() => ws().upsertStory({ ...ws().stories[0], points: 13 }));
+    act(() => revert());
+    expect(ws().stories[0].points).toBe(13);
+    expect(h.toast).toHaveBeenLastCalledWith(
+      "Not undone: “Refund a payment” was given other points since."
+    );
+  });
 });
 
 describe("talking about it live", () => {
@@ -756,6 +791,33 @@ describe("closing and deleting", () => {
       estimated: 0,
     });
     act(() => h.undos.at(-1)!.revert());
+    expect(rounds()[0].replies[0].name).toBe("Ana");
+  });
+
+  it("leaves a round deleted since the close deleted, on Undo", () => {
+    const r = round({ status: "revealed", replies: [reply("a", "Ana", ["3", "8"])] });
+    useWorkspaceStore.setState({ pokerAsyncRounds: [r] });
+    render(<AsyncRoundsPanel hostName="Priya" />);
+    fireEvent.click(within(article()).getByRole("button", { name: "Close the round" }));
+    const { revert } = h.undos.at(-1)!;
+    act(() => useWorkspaceStore.setState({ pokerAsyncRounds: [] }));
+    act(() => revert());
+    expect(rounds()).toEqual([]);
+  });
+
+  it("keeps what was renamed on the round since when the close is undone", () => {
+    const r = round({ status: "revealed", replies: [reply("a", "Ana", ["3", "8"])] });
+    useWorkspaceStore.setState({ pokerAsyncRounds: [r] });
+    render(<AsyncRoundsPanel hostName="Priya" />);
+    fireEvent.click(within(article()).getByRole("button", { name: "Close the round" }));
+    const { revert } = h.undos.at(-1)!;
+    act(() =>
+      useWorkspaceStore.setState({
+        pokerAsyncRounds: [{ ...rounds()[0], title: "Checkout, week 2" }],
+      })
+    );
+    act(() => revert());
+    expect(rounds()[0]).toMatchObject({ title: "Checkout, week 2", status: "revealed" });
     expect(rounds()[0].replies[0].name).toBe("Ana");
   });
 

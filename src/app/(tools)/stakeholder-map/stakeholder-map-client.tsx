@@ -20,6 +20,7 @@ import { useStableOrder } from "@/hooks/use-stable-order";
 import { useToday } from "@/hooks/use-today";
 import { usePersisted } from "@/lib/utils/use-persisted";
 import { removeWithUndo } from "@/lib/utils/undoable";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { STAKEHOLDER_MAP_ACTIONS } from "@/lib/history/event-actions";
 import { generateStakeholderMapPrompts } from "@/lib/ai-prompts/stakeholder-map";
@@ -170,7 +171,9 @@ export function StakeholderMapClient() {
     setSelectedId(null);
     log(STAKEHOLDER_MAP_ACTIONS.STAKEHOLDER_RESET, { stakeholders: stakeholders.length });
   };
-  const undoReset = () => setStored(resetSnapshot.current ?? []);
+  // Someone added since the clear stays.
+  const undoReset = () =>
+    setStored((now: unknown) => putBackDoc(now, resetSnapshot.current ?? [], []));
 
   /* ── Numbers ──────────────────────────────────────────────────────── */
 

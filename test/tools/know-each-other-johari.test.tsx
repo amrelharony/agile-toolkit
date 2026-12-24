@@ -159,6 +159,24 @@ describe("own words", () => {
     expect(windowOf("know_maya")).toBeUndefined();
   });
 
+  it("leaves words picked again since alone when the first save is undone", async () => {
+    await renderJohari();
+    fireEvent.click(screen.getByRole("button", { name: "Hand the screen to Maya" }));
+    pick(screen.getByRole("group", { name: "Pick up to 4 words that fit you, Maya" }), "Fair");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save my words" }));
+    });
+    const maya = row("know_maya")!;
+    act(() =>
+      ws().upsertKnowProfile({
+        ...maya,
+        windows: maya.windows!.map((w) => ({ ...w, self: ["honest", "funny"] })),
+      })
+    );
+    undoLast();
+    expect(windowOf("know_maya")?.self).toEqual(["honest", "funny"]);
+  });
+
   it("cancels back to its button", async () => {
     await renderJohari();
     fireEvent.click(screen.getByRole("button", { name: "Hand the screen to Maya" }));
@@ -429,6 +447,26 @@ describe("counts from paper", () => {
       self: ["fair"],
       peers: { people: 3, counts: { honest: 3 } },
     });
+  });
+
+  it("leaves the team's words counted again since alone when older counts are undone", async () => {
+    await renderJohari();
+    choose("Enter counts from paper");
+    fireEvent.change(screen.getByLabelText("People who took part"), { target: { value: "4" } });
+    fireEvent.change(screen.getByLabelText("Fair"), { target: { value: "4" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save counts" }));
+    });
+    const maya = row("know_maya")!;
+    const newer = { counts: { funny: 5 }, people: 5, how: "pass" as const, at: AT };
+    act(() =>
+      ws().upsertKnowProfile({
+        ...maya,
+        windows: maya.windows!.map((w) => ({ ...w, peers: newer })),
+      })
+    );
+    undoLast();
+    expect(windowOf("know_maya")?.peers).toEqual(newer);
   });
 
   it("asks before typed counts are dropped", async () => {

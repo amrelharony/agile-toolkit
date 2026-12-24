@@ -17,6 +17,7 @@ import { gameOfActivity, type IcebreakerGame } from "@/lib/icebreaker/games";
 import { withRound, type GameMode, type GameSession } from "@/lib/icebreaker/session";
 import type { QuizGame } from "@/lib/quiz/game";
 import { undoable } from "@/lib/utils/undoable";
+import { undoNote } from "@/lib/utils/undo-note";
 import {
   openGameSession,
   setGameSession,
@@ -190,7 +191,12 @@ export function GamePanel({
           label: `Ended ${activity.name}`,
           id: endedToastId(was),
           apply,
-          revert: () => setGameSession(was),
+          // Another game played since stays on.
+          revert: () => {
+            const now = useIcebreakerGameTab.getState().session;
+            if (now && holdsWork(now)) undoNote("Not undone: another game has started since.");
+            else setGameSession(was);
+          },
         });
       } else {
         apply();

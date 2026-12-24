@@ -876,6 +876,23 @@ describe("the prompt list", () => {
     expect(knowSettings().manualPrompts).toHaveLength(9);
   });
 
+  it("keeps a prompt added after Use the starter list when that is undone", async () => {
+    await renderPage();
+    await manualsLoaded();
+    fireEvent.click(screen.getByRole("button", { name: "Use the starter list" }));
+    const back = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+    fireEvent.change(screen.getByLabelText("New prompt: label"), {
+      target: { value: "Focus time" },
+    });
+    fireEvent.change(screen.getByLabelText("New prompt: question"), {
+      target: { value: "When should people hold off?" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add prompt to the list" }));
+    act(() => back.action.onClick());
+    expect(knowSettings().manualPrompts).toHaveLength(9);
+    expect(knowSettings().manualPrompts.map((p) => p.label)).toContain("Focus time");
+  });
+
   it("keeps the newer prompt when a removed one can't come back, saying why", async () => {
     const extra = [
       { id: "extra-one", label: "Extra one", text: "One?" },

@@ -264,6 +264,20 @@ describe("Walking Skeleton path", () => {
     expect(state().goal).toBe("Buy one item");
     expect(texts()).toHaveLength(3);
   });
+
+  it("keeps a step added since the clear when the clear is undone", () => {
+    renderSkeleton();
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Clear skeleton" })
+    );
+    const undoClear = toastSpy.mock.calls.at(-1)![1].action.onClick;
+    act(() => void state().add("Added since", "ui"));
+    act(() => undoClear());
+    expect(state().goal).toBe("Buy one item");
+    expect(texts()).toHaveLength(4);
+    expect(texts()).toContain("Added since");
+  });
 });
 
 describe("Walking Skeleton: send steps to the backlog", () => {

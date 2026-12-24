@@ -493,6 +493,19 @@ describe("Onboarding page", () => {
     expect(stored().map((p) => p.id)).toEqual(["Ana", "Ben"]);
   });
 
+  it("keeps someone added since when Clear all is undone", async () => {
+    seed([person("Ana", 2, [])]);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Remove everyone" }));
+    const opts = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: "Omar" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add onboardee" }));
+    expect(stored().map((p) => p.name)).toEqual(["Omar"]);
+    act(() => opts.action.onClick());
+    expect(stored().map((p) => p.name)).toEqual(["Ana", "Omar"]);
+  });
+
   it("edits the template: add, mark one milestone, remove with Undo, back to the built-ins", async () => {
     renderPage();
     const template = screen.getByRole("list", { name: "Milestone template" });
@@ -518,6 +531,27 @@ describe("Onboarding page", () => {
     expect(storedTemplates()).toBeNull();
     undoLast();
     expect(storedTemplates()).toHaveLength(7);
+  });
+
+  it("keeps a milestone added to the built-ins since when Use the built-ins is undone", async () => {
+    renderPage();
+    const add = (name: string) => {
+      fireEvent.change(screen.getByLabelText("Milestone"), { target: { value: name } });
+      fireEvent.change(screen.getByLabelText("Target (days)"), { target: { value: "21" } });
+      fireEvent.click(screen.getByRole("button", { name: "Add milestone" }));
+    };
+    add("On-call shadow");
+    fireEvent.click(screen.getByRole("button", { name: "Use the built-ins" }));
+    fireEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Use the built-ins" })
+    );
+    const opts = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+    add("Meet the customers");
+    act(() => opts.action.onClick());
+    const names = storedTemplates()!.map((t) => t.name);
+    expect(names).toContain("On-call shadow");
+    expect(names).toContain("Meet the customers");
+    expect(names).toHaveLength(8);
   });
 
   it("shows an example in memory only, gated averages and the reached-only ramp", async () => {

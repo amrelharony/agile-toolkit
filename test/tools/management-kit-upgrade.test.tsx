@@ -1736,6 +1736,24 @@ describe("values", () => {
     expect(storedSet()).not.toHaveProperty("counts");
   });
 
+  it("leaves a vote saved over the hands since alone on Undo", async () => {
+    useWorkspaceStore.setState({ teamValueSets: [valueSet()] });
+    await renderPage({ boards: false });
+    await openTab("Values", /^My values/);
+    const form = await screen.findByRole("form", { name: "Count hands" });
+    fireEvent.change(within(form).getByLabelText("Openness"), { target: { value: "3" } });
+    fireEvent.change(within(form).getByLabelText("People there"), { target: { value: "4" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Save the hands" }));
+    const { counts: _c, ...rest } = storedSet()!;
+    void _c;
+    const vote = { points: { openness: 1, focus: 9, courage: 2, fun: 0 }, ballots: 5 };
+    act(() =>
+      useWorkspaceStore.getState().upsertTeamValueSet({ ...rest, ...vote, source: "room" })
+    );
+    undoLast();
+    expect(storedSet()).toMatchObject({ ...vote, source: "room" });
+  });
+
   it("agrees values with the top three checked, logs the milestone with a cheer, and goes back to draft with Undo", async () => {
     useWorkspaceStore.setState({
       teamValueSets: [
@@ -1766,6 +1784,20 @@ describe("values", () => {
     expect(lastToastId()).toBe("mk-values-agree-tvs_a");
     undoLast();
     expect(storedSet()?.agreed).toEqual(["focus", "courage"]);
+  });
+
+  it("leaves values agreed again since alone when Back to draft is undone", async () => {
+    useWorkspaceStore.setState({
+      teamValueSets: [valueSet({ agreed: ["focus", "courage"] })],
+    });
+    await renderPage({ boards: false });
+    await openTab("Values", /^My values/);
+    fireEvent.click(await screen.findByRole("button", { name: "Back to draft" }));
+    act(() =>
+      useWorkspaceStore.getState().upsertTeamValueSet({ ...storedSet()!, agreed: ["fun"] })
+    );
+    undoLast();
+    expect(storedSet()?.agreed).toEqual(["fun"]);
   });
 
   it("drafts lines without AI, adding nothing until accepted, and a line to fill in can't be sent", async () => {

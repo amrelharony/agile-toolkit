@@ -57,6 +57,7 @@ import { cn } from "@/lib/utils";
 import { cutText } from "@/lib/utils/cut-text";
 import { isExampleId } from "@/lib/utils/example-id";
 import { undoable } from "@/lib/utils/undoable";
+import { stillSaved } from "@/lib/utils/still-saved";
 import { SELECT_CLASS, shortDay } from "./fields";
 import { JohariCounts } from "./johari-counts";
 import { JohariPass, pickedIds } from "./johari-pass";
@@ -435,13 +436,20 @@ function JohariFor({
       return "kept";
     }
     const was = windowOf(before, setId)?.self ?? [];
+    let saved = picks;
     undoable({
       id: `know-self-${subjectId}-${setId}-${Date.now()}`,
       label: `Saved ${name}'s own words`,
       apply: () => {
         handle.write(subjectId, (cur, now) => withSelfWords(cur, setId, picks, now));
+        const cur = handle.read(subjectId);
+        saved = (cur && windowOf(cur, setId)?.self) ?? [];
       },
       revert: () => {
+        const cur = handle.read(subjectId);
+        // Picked again since: the newer words stay. Their order says nothing.
+        const own = cur ? (windowOf(cur, setId)?.self ?? []) : saved;
+        if (!stillSaved([...own].sort(), [...saved].sort(), `${name}'s own words`)) return;
         handle.write(subjectId, (cur, now) => withSelfWords(cur, setId, was, now));
       },
     });
@@ -457,6 +465,7 @@ function JohariFor({
     const before = handle.read(subjectId);
     if (!before) return KNOW_GONE;
     const was = windowOf(before, setId)?.peers;
+    let saved = was;
     undoable({
       id: `know-window-${subjectId}-${setId}-${Date.now()}`,
       label: `Saved the team's words for ${name}`,
@@ -464,8 +473,14 @@ function JohariFor({
         handle.write(subjectId, (cur, now) =>
           withPeers(cur, setId, peersOf(totals, how, now), now)
         );
+        const cur = handle.read(subjectId);
+        saved = cur ? windowOf(cur, setId)?.peers : undefined;
       },
       revert: () => {
+        const cur = handle.read(subjectId);
+        // Counted again since: the newer totals stay.
+        const totals = cur ? windowOf(cur, setId)?.peers : saved;
+        if (!stillSaved(totals, saved, `the team's words for ${name}`)) return;
         handle.write(subjectId, (cur, now) => {
           const self = windowOf(cur, setId)?.self;
           return withWindow(

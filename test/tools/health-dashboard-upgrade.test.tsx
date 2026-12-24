@@ -721,6 +721,28 @@ describe("the page", () => {
     expect(config()?.thresholds).toEqual({ "open-impediments": { green: 1, amber: 3 } });
   });
 
+  it("keeps a threshold saved since when the reset or an older save is undone", () => {
+    const mine = { "open-impediments": { green: 1, amber: 3 } };
+    const later = { "sprint-predictability": { green: 95, amber: 80 } };
+    useWorkspaceStore.setState({
+      impediments: [{ id: "1", title: "a", severity: "low", raisedAt: ago(1) }],
+      healthDashboards: [{ id: HEALTH_DASHBOARD_ID, thresholds: mine }],
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Reset thresholds" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Reset thresholds" })
+    );
+    act(() =>
+      useWorkspaceStore
+        .getState()
+        .upsertHealthDashboard({ ...config()!, thresholds: later, updatedAt: "x" })
+    );
+    undoLast();
+    expect(config()?.thresholds).toEqual({ ...mine, ...later });
+    expect(lastToast()[0]).toBe("Kept what was saved since. The rest is back as it was.");
+  });
+
   it("follows an agent's write to the settings without a refresh", () => {
     useWorkspaceStore.setState({
       impediments: [{ id: "1", title: "a", severity: "low", raisedAt: ago(1) }],

@@ -40,6 +40,7 @@ import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster"
 import { plural } from "@/lib/charts/chart-text";
 import { toast } from "@/lib/utils/toast";
 import { undoable } from "@/lib/utils/undoable";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
 import {
   RACI_ID,
   RACI_LETTERS,
@@ -656,7 +657,8 @@ export function RACIClient() {
             }}
             onUndo={() => {
               const snapshot = resetSnapshot.current;
-              if (snapshot) writeStore(() => snapshot);
+              // What was added since the clear stays.
+              if (snapshot) writeStore((d) => putBackDoc(d, snapshot, emptyRaci()));
             }}
           />
         </div>

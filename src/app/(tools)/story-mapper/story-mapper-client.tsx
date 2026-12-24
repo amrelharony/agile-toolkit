@@ -536,10 +536,11 @@ function updateSentStory(cardId: string): boolean {
         ? useWorkspaceStore.getState().stories.find((st) => st.id === before.id)
         : undefined;
       if (cur) {
-        // Only what the update wrote goes back: a later edit to the rest stays.
+        // Only what the update wrote goes back: a later edit to the rest stays,
+        // and so does a later title or estimate.
         const restored: Story = { ...cur };
-        if (wrote.title) restored.title = before.title;
-        if (wrote.points) {
+        if (wrote.title && cur.title === story.title) restored.title = before.title;
+        if (wrote.points && cur.points === story.points) {
           if (before.points === undefined) delete restored.points;
           else restored.points = before.points;
         }

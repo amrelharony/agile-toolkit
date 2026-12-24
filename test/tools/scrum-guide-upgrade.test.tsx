@@ -490,6 +490,28 @@ describe("Patterns", () => {
     expect(markOf("yesterdays-weather")).toBeUndefined();
   });
 
+  it("leaves a pattern marked again since alone when the suggestion is undone", async () => {
+    renderPage();
+    await openPatterns();
+    fireEvent.change(screen.getByLabelText("What keeps happening?"), {
+      target: { value: "We plan more than we finish" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Find without AI" }));
+    const found = await screen.findByRole("region", { name: "Patterns that may fit" });
+    fireEvent.click(
+      within(found).getByRole("button", { name: "Mark as trying: Yesterday's Weather" })
+    );
+    act(() => {
+      const log = patternLog()!;
+      useWorkspaceStore.getState().upsertScrumPatternLog({
+        ...log,
+        marks: log.marks.map((m) => ({ ...m, status: "using" as const })),
+      });
+    });
+    undo("Marked Yesterday's Weather as trying");
+    expect(markOf("yesterdays-weather")).toMatchObject({ status: "using" });
+  });
+
   it("says a marked suggestion once (its Undo toast), and why one already marked leaves", async () => {
     const polite = () => screen.getByTestId("live-polite");
     const settle = () =>

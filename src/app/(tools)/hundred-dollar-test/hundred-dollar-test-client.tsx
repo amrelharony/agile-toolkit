@@ -28,6 +28,7 @@ import { HUNDRED_DOLLAR_ACTIONS } from "@/lib/history/event-actions";
 import { todayIso } from "@/lib/sprints/series";
 import { undoable } from "@/lib/utils/undoable";
 import { toast } from "@/lib/utils/toast";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
 import {
   HUNDRED_FRAMEWORK,
   allocationOf,
@@ -87,7 +88,7 @@ export function HundredDollarTestClient() {
   const [allocNote, setAllocNote] = useState<{ id: string; text: string } | null>(null);
   const [pickedRound, setPickedRound] = useState<string | null>(null);
   // For Clear all amounts' Undo: the rows as they were.
-  const beforeReset = useRef<PrioritizationItem[]>([]);
+  const beforeReset = useRef<{ row: PrioritizationItem; cleared: PrioritizationItem }[]>([]);
   const today = useClientToday();
   // The day a team round is saved under: today unless picked (paper splits collected earlier).
   const [roundDay, setRoundDay] = useDayPick(today);
@@ -326,19 +327,26 @@ export function HundredDollarTestClient() {
                 doneLabel="Cleared the agreed split"
                 disabled={preview || split.given === 0}
                 onReset={() => {
-                  const before = freshRows();
-                  beforeReset.current = before;
                   const now = new Date().toISOString();
-                  for (const row of before) {
-                    if (allocationOf(row) !== null) {
-                      ws().upsertPrioritization(withoutAllocation(row, now));
-                    }
+                  const before = freshRows();
+                  beforeReset.current = before
+                    .filter((row) => allocationOf(row) !== null)
+                    .map((row) => ({ row, cleared: withoutAllocation(row, now) }));
+                  for (const { cleared } of beforeReset.current) {
+                    ws().upsertPrioritization(cleared);
                   }
                   setAllocNote(null);
                   log(HUNDRED_DOLLAR_ACTIONS.TEST_RESET, { items: before.length });
                 }}
                 onUndo={() => {
-                  for (const row of beforeReset.current) ws().upsertPrioritization(row);
+                  // Only the amounts come back: a rename since stays, so does an
+                  // amount typed since, and an item deleted since stays deleted.
+                  const live = new Map(freshRows().map((r) => [r.id, r]));
+                  for (const { row, cleared } of beforeReset.current) {
+                    const now = live.get(row.id);
+                    if (!now || allocationOf(now) !== null) continue;
+                    ws().upsertPrioritization(putBackDoc(now, row, cleared));
+                  }
                 }}
               />
             }

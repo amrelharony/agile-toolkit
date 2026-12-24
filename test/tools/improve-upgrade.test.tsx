@@ -734,6 +734,22 @@ describe("an A3", () => {
     expect(byId("improve_a3")!.rootCauseId).toBeUndefined();
   });
 
+  it("keeps words written over the root cause since, on Undo", () => {
+    useWorkspaceStore.setState({
+      improvements: [a3({ rootCauseId: "rca_1" })],
+      rootCauseAnalyses: [analysis({ id: "rca_1", title: "Slow", rootCause: "A manual pass" })],
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Use this" }));
+    act(() =>
+      useWorkspaceStore
+        .getState()
+        .upsertImprovement({ ...byId("improve_a3")!, analysis: "A manual pass, every Friday" })
+    );
+    act(() => lastUndo().revert());
+    expect(byId("improve_a3")!.analysis).toBe("A manual pass, every Friday");
+  });
+
   it("opens a Root Cause analysis of it, linked in the same write, and one Undo clears both", () => {
     useWorkspaceStore.setState({ improvements: [a3({ background: "Customers wait a week." })] });
     renderPage();
@@ -1223,6 +1239,21 @@ describe("a Kata", () => {
     lastUndo().revert();
     expect(byId("improve_k")!.target).toEqual(kata().target);
     expect(byId("improve_k")!.pastTargets).toBeUndefined();
+  });
+
+  it("leaves the next target alone when Reached it is undone after it was set", () => {
+    useWorkspaceStore.setState({ improvements: [kata()] });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Reached it" }));
+    const item = byId("improve_k")!;
+    act(() =>
+      useWorkspaceStore
+        .getState()
+        .upsertImprovement({ ...item, target: { ...item.target!, text: "Within an hour" } })
+    );
+    act(() => lastUndo().revert());
+    expect(byId("improve_k")!.target?.text).toBe("Within an hour");
+    expect(byId("improve_k")!.pastTargets).toHaveLength(1);
   });
 
   // Where we are is dated by the reader's day, so the day it was reached is too.

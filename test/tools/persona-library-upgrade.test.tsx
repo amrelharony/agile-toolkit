@@ -755,6 +755,38 @@ describe("drafting a persona", () => {
     expect(stored()).toEqual([]);
   });
 
+  it("keeps what was typed after the draft when the draft is undone", async () => {
+    h.canned = {
+      name: "Noor",
+      role: "Drafted role",
+      summary: "A drafted summary.",
+      goals: ["Drafted goal"],
+      pains: [],
+      behaviours: [],
+      quote: "A drafted quote.",
+      tags: ["drafted"],
+    };
+    renderPage();
+    await screen.findByLabelText(/^Name/);
+    fireEvent.click(screen.getByText("Draft from notes"));
+    fireEvent.change(screen.getByLabelText("Research notes"), {
+      target: { value: "Plenty of notes about the people we build for." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Draft without AI" }));
+    await screen.findByText(/Drafted without AI\./);
+    type(/^Role/, "Warehouse lead");
+    fireEvent.change(screen.getByLabelText("Add a goal"), { target: { value: "My goal" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add goal" }));
+    undoToast("Drafted a persona into the form");
+    expect(screen.getByLabelText(/^Role/)).toHaveValue("Warehouse lead");
+    expect(screen.getByLabelText("Quote")).toHaveValue("");
+    expect(
+      within(screen.getByRole("list", { name: "Goals" }))
+        .getAllByRole("listitem")
+        .map((g) => g.textContent)
+    ).toEqual(["My goal"]);
+  });
+
   it("drafts from picked interviews: participants renamed, no dates, interviews linked", async () => {
     seed([], { userInterviewLogs: [LOG] });
     renderPage();

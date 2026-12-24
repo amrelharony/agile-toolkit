@@ -216,6 +216,23 @@ describe("the table", () => {
     expect(readCardDecks().rounds.retro).toHaveLength(2);
   });
 
+  it("keeps a card dealt since the shuffle on the table when the shuffle is undone", async () => {
+    await mount();
+    click(button("Deal a card"));
+    click(button("Deal a card"));
+    click(button("Shuffle"));
+    vi.spyOn(Math, "random").mockReturnValue(0.99);
+    click(button("Deal a card"));
+    const [since] = readCardDecks().rounds.retro[0];
+    expect(dealt()).toHaveLength(1);
+    const shown = dealt()[0];
+    await undoOf("Shuffled Retro prompts: 2 cards back in the deck")();
+    expect(dealt()).toEqual([shown]);
+    const round = readCardDecks().rounds.retro;
+    expect(round.at(-1)).toEqual([since]);
+    expect(new Set(round.flat()).size).toBe(3);
+  });
+
   it("says a fresh deck is already shuffled, without an Undo", async () => {
     await mount();
     click(button("Shuffle"));
@@ -502,6 +519,18 @@ describe("the team's own decks", () => {
     expect(dealt()).toEqual(["First question?"]);
   });
 
+  it("leaves the deck picked since on the table when a deleted deck comes back", async () => {
+    useCardDecks.setState({ decks: [OWN], deckId: "deck_own", rounds: { deck_own: [["c1"]] } });
+    await mount();
+    click(button("Delete Offsite"));
+    click(screen.getByRole("radio", { name: "Story splitting" }));
+    const picked = readCardDecks().deckId;
+    await undoOf("Deleted Offsite")();
+    expect(readCardDecks().decks.map((d) => d.id)).toEqual(["deck_own"]);
+    expect(readCardDecks().rounds.deck_own).toEqual([["c1"]]);
+    expect(readCardDecks().deckId).toBe(picked);
+  });
+
   it("puts a removed card back as dealt this round when Undo comes before another deal", async () => {
     useCardDecks.setState({ decks: [OWN], deckId: "deck_own", rounds: { deck_own: [["c1"]] } });
     await mount();
@@ -690,6 +719,18 @@ describe("Ask Amr: a card for the mood", () => {
     );
     await undoOf("Dealt the card Amr picked")();
     expect(readCardDecks().rounds.retro).toBeUndefined();
+  });
+
+  it("takes back only the card it dealt: a card dealt since stays dealt", async () => {
+    await mount();
+    click(button("Pick a card for the mood"));
+    click(within(screen.getByTestId("ai-suggestions")).getByRole("button", { name: /^Deal: / }));
+    const [picked] = readCardDecks().rounds.retro[0];
+    click(button("Deal a card"));
+    const since = readCardDecks().rounds.retro.at(-1);
+    await undoOf("Dealt the card Amr picked")();
+    expect(readCardDecks().rounds.retro).toEqual([since]);
+    expect(since).not.toContain(picked);
   });
 
   it("picks a gentle card for a low mood", async () => {

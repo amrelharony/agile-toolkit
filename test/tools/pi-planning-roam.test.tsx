@@ -306,6 +306,22 @@ describe("Risks: ROAM", () => {
     expect(stored().items[1]).not.toHaveProperty("roam");
   });
 
+  it("leaves a risk given another ROAM since alone when the suggestion is undone", async () => {
+    seedBoard(board({ items: [risk("Search might be slower")] }));
+    renderBoard();
+    fireEvent.click(screen.getByRole("button", { name: "Suggest from keywords" }));
+    const list = await screen.findByRole("region", { name: "ROAM to check" });
+    fireEvent.click(
+      within(list).getByRole("button", { name: "Set: Search might be slower: Accepted" })
+    );
+    fireEvent.change(screen.getByLabelText("ROAM status for Search might be slower"), {
+      target: { value: "mitigated" },
+    });
+    expect(stored().items[0].roam).toBe("mitigated");
+    undoLast();
+    expect(stored().items[0].roam).toBe("mitigated");
+  });
+
   it("says how to start when the board has no risks", () => {
     seedBoard(board());
     renderBoard();

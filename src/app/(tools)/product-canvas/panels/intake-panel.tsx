@@ -19,7 +19,7 @@
  */
 
 import { useState } from "react";
-import { toast } from "@/lib/utils/toast";
+import { undoNote } from "@/lib/utils/undo-note";
 import { Merge, Plus } from "lucide-react";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
 import { SectionCard } from "@/components/shared/section-card";
@@ -100,7 +100,7 @@ export function IntakePanel({ handle }: { handle: CanvasHandle }) {
   };
 
   const putUndo = (u: MergeUndo) =>
-    u.ok ? put(u.canvases) : void toast(`Not undone. ${u.message}`);
+    u.ok ? put(u.canvases) : void undoNote(`Not undone. ${u.message}`);
 
   const merge = () => {
     const all = world();

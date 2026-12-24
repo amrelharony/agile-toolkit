@@ -62,6 +62,7 @@ import type {
 } from "@/lib/stores/workspace-types";
 import type { FormErrors, Validation } from "@/lib/utils/form";
 import { undoable } from "@/lib/utils/undoable";
+import { stillSaved } from "@/lib/utils/still-saved";
 import { OPEN_SPACE_GONE, type OpenSpaceHandle } from "./event-handle";
 
 /** The tool an action's hand-off links back to. */
@@ -558,6 +559,8 @@ export function ProceedingsPanel({ handle }: { handle: OpenSpaceHandle }) {
         if (!w.ok && w.message) setNote(w.message);
       },
       revert: () => {
+        const now = handle.read();
+        if (!now || !stillSaved(now.proceedings, text, "the summary")) return;
         handle.write((ev) => {
           const { proceedings: _now, ...rest } = ev;
           void _now;

@@ -44,6 +44,7 @@ import { sendHandoffBatch } from "@/lib/handoffs/send";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { toast } from "@/lib/utils/toast";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
 import type { VoteRoundResult } from "@/lib/realtime/vote-room/aggregate";
 import {
   HEALTH_CHECK_ID,
@@ -347,12 +348,16 @@ export function HealthCheckClient() {
 
   const clearLegacyExamples = () => {
     const prevDoc = peekDoc();
+    const cleared = { ...prevDoc, history: prevDoc.history.filter((h) => !isExampleId(h.id)) };
     undoable({
       label: "Cleared the example",
       apply: () => {
         write((d) => ({ ...d, history: d.history.filter((h) => !isExampleId(h.id)) }));
       },
-      revert: () => useWorkspaceStore.getState().upsertHealthCheck(prevDoc),
+      // A check saved or a light given since stays.
+      revert: () => {
+        write((d) => putBackDoc(d, prevDoc, cleared));
+      },
     });
   };
 
@@ -751,9 +756,16 @@ export function HealthCheckClient() {
                   log(HEALTH_CHECK_ACTIONS.HEALTH_CHECK_RESET, { checks: before.history.length });
                 }}
                 onUndo={() => {
-                  if (beforeReset.current) {
-                    useWorkspaceStore.getState().upsertHealthCheck(beforeReset.current);
-                  }
+                  const before = beforeReset.current;
+                  if (!before) return;
+                  // A check saved or a light given since the clear stays.
+                  const empty = {
+                    ...emptyHealthCheck(),
+                    ...(before.customDimensions
+                      ? { customDimensions: before.customDimensions }
+                      : {}),
+                  };
+                  write((d) => putBackDoc(d, before, normalizeHealthCheck(empty)));
                 }}
               />
             }

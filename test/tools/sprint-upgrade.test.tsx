@@ -1256,6 +1256,21 @@ describe("closeSprint", () => {
     expect(story("c")?.sprintId).toBe("s2");
   });
 
+  it("undoes a close and keeps what was changed since on the stories and the sprints", () => {
+    const newSprint = newSprintAfter(S2, [S1, S2], 10);
+    const done = closeSprint("s2", 13, plan("next", { newSprint }))!;
+    const next = done.created!.id;
+    state().upsertStory({ ...story("c")!, title: "Renamed since", points: 21 });
+    state().upsertStory({ id: "new", title: "Planned since", status: "todo", sprintId: next });
+    state().upsertSprint({ ...state().sprints.find((s) => s.id === "s2")!, goal: "Typed since" });
+    done.revert();
+    expect(story("c")).toMatchObject({ sprintId: "s2", title: "Renamed since", points: 21 });
+    expect(state().sprints.find((s) => s.id === "s2")).toEqual({ ...S2, goal: "Typed since" });
+    // The new sprint holds a story planned into it since: it stays.
+    expect(state().sprints.map((s) => s.id)).toContain(next);
+    expect(story("new")?.sprintId).toBe(next);
+  });
+
   it("a backlog story carried into the next sprint becomes to do", () => {
     const withBacklog = { ...plan("next", { nextSprint: S3 }) };
     withBacklog.stories = [

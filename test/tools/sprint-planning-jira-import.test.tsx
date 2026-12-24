@@ -238,6 +238,19 @@ describe("importing a Jira export", () => {
     expect(ids()).toHaveLength(count);
   });
 
+  it("keeps points typed since when a points import is undone", () => {
+    renderPlanning();
+    open();
+    paste(ALL_FIELDS_EXPORT);
+    fireEvent.click(within(panel()).getByRole("button", { name: "Import 4 stories" }));
+    open();
+    paste(ALL_FIELDS_EXPORT.replace(',"Short, with a comma",,3,', ',"Short, with a comma",,8,'));
+    fireEvent.click(within(panel()).getByRole("button", { name: "Update points on 1 story" }));
+    act(() => state().upsertStory({ ...byKey("PAY-13")!, points: 5 }));
+    undoLast();
+    expect(byKey("PAY-13")?.points).toBe(5);
+  });
+
   it("fills in the site an earlier import linked to", () => {
     useWorkspaceStore.setState({
       stories: [

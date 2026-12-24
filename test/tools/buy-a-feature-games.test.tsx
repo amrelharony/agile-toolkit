@@ -631,6 +631,30 @@ describe("the future look-back", () => {
     expect(game("pgame_f")?.themes).toHaveLength(1);
   });
 
+  it("keeps a new name of the theme the answers left when the grouping is undone", async () => {
+    lookBack(["Paid in seconds", "Checkout took seconds", "Shop with flatmates"]);
+    const g = game("pgame_f") as ProductGame;
+    ws().upsertProductGame({ ...g, themes: [{ id: "t1", name: "Pay", answerIds: ["a1", "a2"] }] });
+    renderPage();
+    await openTab("Future look-back", "Future look-back: App");
+    type("Theme name", "Speed");
+    fireEvent.click(screen.getByRole("checkbox", { name: /Checkout took seconds/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Shop with flatmates/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Group as a theme" }));
+    const now = game("pgame_f") as ProductGame;
+    expect(now.themes).toHaveLength(2);
+    act(() =>
+      ws().upsertProductGame({
+        ...now,
+        themes: now.themes!.map((t) => (t.id === "t1" ? { ...t, name: "Paying" } : t)),
+      })
+    );
+    undo("Grouped 2 answers as “Speed”");
+    expect(game("pgame_f")?.themes).toEqual([
+      { id: "t1", name: "Paying", answerIds: ["a1", "a2"] },
+    ]);
+  });
+
   it("Keep all counts only the themes that went in, and keeps the ones the cap left out", async () => {
     // Six themes already, and four pairs of answers that share a word each.
     const themed = ["One", "Two", "Three", "Four", "Five", "Six"];

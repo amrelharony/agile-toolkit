@@ -893,4 +893,16 @@ describe("the page, after review", () => {
       )
     ).toBeInTheDocument();
   });
+
+  it("keeps a rule added since the clear when the clear is undone", () => {
+    seed({ rules: [rule("r1", "One")], checkIns: [round("c1", "2026-09-01", { r1: "working" })] });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Clear the charter" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear charter" }));
+    expect(stored().rules).toEqual([]);
+    act(() => seed({ rules: [rule("r2", "Two")] }));
+    undoLast();
+    expect(stored().rules.map((r) => r.id)).toEqual(["r1", "r2"]);
+    expect(stored().checkIns?.map((c) => c.id)).toEqual(["c1"]);
+  });
 });

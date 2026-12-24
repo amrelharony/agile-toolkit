@@ -16,6 +16,7 @@ import { nameKey } from "@/lib/team/names";
 import { exampleId } from "@/lib/utils/example-id";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { weightedPick, type Rng } from "@/lib/utils/random";
+import { putBackDoc, sameDoc } from "@/lib/utils/put-back-doc";
 import { PEOPLE_MAX, PERSON_NAME_MAX, rosterNames } from "./people";
 
 // ── Limits ───────────────────────────────────────────────────────────
@@ -444,6 +445,34 @@ export function normalizePickerState(raw: unknown): PickerState {
  */
 export function withProgress(state: PickerState, progress: PickerProgress): PickerState {
   return { ...state, progress, parked: [state.progress, ...state.parked] };
+}
+
+/**
+ * A reset taken back: `was` as it was before it, over what was picked, typed
+ * or saved since (`now`). The wheel comes back to its source and round only
+ * while nobody has spun or switched it since; if they have, the old rounds
+ * wait with the parked ones.
+ */
+export function withResetUndone(now: PickerState, was: PickerState): PickerState {
+  const back = putBackDoc(now, was, { ...PICKER_INITIAL, utcOffset: now.utcOffset });
+  const untouched =
+    now.source === PICKER_INITIAL.source &&
+    now.parked.length === 0 &&
+    sameDoc(now.progress, PICKER_INITIAL.progress);
+  const wheel = untouched
+    ? { source: was.source, progress: was.progress, parked: was.parked }
+    : {
+        source: now.source,
+        progress: now.progress,
+        parked: [...now.parked, was.progress, ...was.parked],
+      };
+  const ids = new Set(now.recent.map((r) => r.id));
+  return {
+    ...back,
+    ...wheel,
+    // Newest first.
+    recent: [...now.recent, ...was.recent.filter((r) => !ids.has(r.id))],
+  };
 }
 
 /** The progress kept for `source`: the wheel's, a parked one, or a fresh one. */

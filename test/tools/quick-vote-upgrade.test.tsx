@@ -450,6 +450,18 @@ describe("picking a format", () => {
     );
   });
 
+  it("keeps the new round's question typed since when the format is undone", async () => {
+    await renderPage();
+    pickFormat("Poll");
+    fireEvent.change(screen.getByLabelText(/Options, one per line/), {
+      target: { value: "Meeting room\nCafe" },
+    });
+    pickFormat("Roman vote");
+    fireEvent.change(screen.getByLabelText(/^Question/), { target: { value: "Ship on Sunday?" } });
+    undo("Set up Roman vote in place of your round");
+    expect(qv().draft).toMatchObject({ presetId: "roman", question: "Ship on Sunday?" });
+  });
+
   it("switches an untouched round without an Undo to offer", async () => {
     await renderPage();
     pickFormat("Roman vote");

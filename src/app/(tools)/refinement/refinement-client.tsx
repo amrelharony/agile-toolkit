@@ -51,6 +51,8 @@ import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { cn } from "@/lib/utils";
 import { putBack } from "@/lib/utils/put-back";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { stillSaved } from "@/lib/utils/still-saved";
 import { PassRateAdvanced } from "./advanced";
 import { CriteriaList } from "./criteria-list";
 import { EarlierChecks, type BacklogMatch } from "./earlier-checks";
@@ -117,6 +119,24 @@ type ResetSnapshot = Pick<
   RefinementStore,
   "criteria" | "history" | "storyName" | "storyDescription" | "currentChecks"
 >;
+
+/** What "Reset checklist" writes over: these fields of the store. */
+const resetFields = (s: RefinementStore): ResetSnapshot => ({
+  criteria: s.criteria,
+  history: s.history,
+  storyName: s.storyName,
+  storyDescription: s.storyDescription,
+  currentChecks: s.currentChecks,
+});
+
+/** The same fields as the reset leaves them. */
+const PRISTINE_CHECKLIST: ResetSnapshot = {
+  criteria: DEFAULT_CRITERIA,
+  history: [],
+  storyName: "",
+  storyDescription: "",
+  currentChecks: {},
+};
 
 /** A story as it is now: example stories live in this tool's store, the rest in the workspace. */
 function findStory(id: string): Story | undefined {
@@ -346,6 +366,7 @@ export function RefinementClient() {
     if (!current) return;
     const before = current.readiness;
     const wasReady = before?.ready === true;
+    let saved = before;
     const { metCount, totalCriteria } = checkCounts(checked, criteria);
     undoable({
       label:
@@ -355,11 +376,16 @@ export function RefinementClient() {
             ? `“${current.title}” is no longer ready`
             : `Saved the checks on “${current.title}”`,
       description: `${metCount} of ${totalCriteria} criteria met`,
-      apply: () => putStory(withReadiness(current, checked, ready)),
+      apply: () => {
+        putStory(withReadiness(current, checked, ready));
+        saved = findStory(current.id)?.readiness;
+      },
       // Only the readiness goes back: points estimated meanwhile stay.
       revert: () => {
         const now = findStory(current.id);
         if (!now) return;
+        // Checked again since: that check stays.
+        if (!stillSaved(now.readiness, saved, `the check of “${now.title}”`)) return;
         const restored: Story = { ...now };
         if (before) restored.readiness = before;
         else delete restored.readiness;
@@ -761,18 +787,23 @@ export function RefinementClient() {
                 disabled={pristine}
                 onReset={() => {
                   const s = useRefinementStore.getState();
-                  snapshot.current = {
-                    criteria: s.criteria,
-                    history: s.history,
-                    storyName: s.storyName,
-                    storyDescription: s.storyDescription,
-                    currentChecks: s.currentChecks,
-                  };
+                  snapshot.current = resetFields(s);
                   s.reset();
                   log(REFINEMENT_ACTIONS.REFINEMENT_RESET, {});
                 }}
                 onUndo={() => {
-                  if (snapshot.current) useRefinementStore.setState(snapshot.current);
+                  const was = snapshot.current;
+                  if (!was) return;
+                  // What was ticked, added or saved since the reset stays;
+                  // its checks go above the ones that come back.
+                  useRefinementStore.setState((s) => {
+                    const now = resetFields(s);
+                    const kept = new Set(s.history.map((h) => h.id));
+                    return {
+                      ...putBackDoc(now, was, PRISTINE_CHECKLIST),
+                      history: [...s.history, ...was.history.filter((h) => !kept.has(h.id))],
+                    };
+                  });
                 }}
               />
             </>

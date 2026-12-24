@@ -51,7 +51,7 @@ import type {
 } from "@/lib/stores/workspace-types";
 import { TOOL_LIST_MAX, TOOL_TEXT_MAX } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
-import { toast } from "@/lib/utils/toast";
+import { undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import { CountsFields } from "./counts-fields";
 import { DetailsFields } from "./details-fields";
@@ -369,7 +369,9 @@ export function AbCalculatorClient() {
     const back = checksPutBack(now, prev, saved);
     if (back) saveTest(back);
     else
-      toast(`Not undone: “${now.name}” has ${TOOL_LIST_MAX.abGuardrails} other guardrails by now.`);
+      undoNote(
+        `Not undone: “${now.name}” has ${TOOL_LIST_MAX.abGuardrails} other guardrails by now.`
+      );
   };
 
   /** Accepted checks: guardrails join the test's (at most three), risks its note; with Undo. */

@@ -21,6 +21,7 @@ import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/exampl
 import { useToday } from "@/hooks/use-today";
 import { usePersisted } from "@/lib/utils/use-persisted";
 import { removeWithUndo } from "@/lib/utils/undoable";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { ONBOARDING_TRACKER_ACTIONS } from "@/lib/history/event-actions";
@@ -241,14 +242,22 @@ export function OnboardingTrackerClient() {
     setStored([]);
     log(ONBOARDING_TRACKER_ACTIONS.ONBOARDING_RESET, { people: onboardees.length });
   };
-  const undoReset = () => setStored(resetSnapshot.current ?? []);
+  // Someone added since the clear stays.
+  const undoReset = () =>
+    setStored((now: unknown) => putBackDoc(now, resetSnapshot.current ?? [], []));
 
   const templateSnapshot = useRef<unknown>(null);
   const restoreBuiltIns = () => {
     templateSnapshot.current = storedTemplates;
     setStoredTemplates(null);
   };
-  const undoRestoreBuiltIns = () => setStoredTemplates(templateSnapshot.current);
+  // A milestone added to the built-ins since stays, beside the ones that come back.
+  const undoRestoreBuiltIns = () =>
+    setStoredTemplates((now: unknown) =>
+      now === null
+        ? templateSnapshot.current
+        : putBackDoc(templatesOf(now), templatesOf(templateSnapshot.current), templatesOf(null))
+    );
 
   /* ── Numbers ──────────────────────────────────────────────────────── */
 

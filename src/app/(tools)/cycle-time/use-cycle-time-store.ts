@@ -99,7 +99,11 @@ export const useCycleTimeStore = create<CycleTimeStore>()(
 
       reset: () => set({ items: [] }),
 
-      restoreItems: (items) => set({ items }),
+      restoreItems: (items) =>
+        set((s) => {
+          const here = new Set(s.items.map((i) => i.id));
+          return { items: [...items.filter((i) => !here.has(i.id)), ...s.items] };
+        }),
     }),
     {
       name: "agile-toolkit:cycle-time",

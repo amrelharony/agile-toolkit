@@ -478,6 +478,18 @@ describe("the page", () => {
     await waitFor(() => expect(ws().maturityLevel).toBeUndefined());
   });
 
+  it("keeps a score given to the next assessment when the save is undone", () => {
+    renderPage();
+    for (const d of MATURITY_DIMENSIONS) score(d.name, "3 Defined");
+    fireEvent.click(screen.getByRole("button", { name: "Save assessment" }));
+    const opts = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+    score("Technical Excellence", "1 Initial");
+    act(() => opts.action.onClick());
+    expect(stored()?.history).toEqual([]);
+    expect(stored()?.scores["technical-excellence"]).toBe(1);
+    expect(stored()?.scores["agile-culture"]).toBe(3);
+  });
+
   it("starts a new draft from the last assessment only when asked", () => {
     seed(doc([entry("a", "2026-09-01", all(2))]));
     renderPage();
@@ -486,6 +498,21 @@ describe("the page", () => {
     expect(stored()?.scores).toEqual(all(2));
     undoLast();
     expect(stored()?.scores).toEqual({});
+  });
+
+  it("keeps a score given since when the copied draft is undone", () => {
+    seed(doc([entry("a", "2026-09-01", all(2))]));
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Start from the last assessment" }));
+    const [first] = Object.keys(all(2));
+    act(() => {
+      const d = useWorkspaceStore.getState().maturityAssessments![0];
+      useWorkspaceStore
+        .getState()
+        .upsertMaturityAssessment({ ...d, scores: { ...d.scores, [first]: 4 } });
+    });
+    undoLast();
+    expect(stored()?.scores).toEqual({ [first]: 4 });
   });
 
   it("charts the trend from two assessments and names what changed", () => {
@@ -587,6 +614,21 @@ describe("the page", () => {
     undoLast();
     expect(stored()).toEqual(before);
     await waitFor(() => expect(ws().maturityLevel).toBe(4));
+  });
+
+  it("keeps a score given since when the reset is undone", async () => {
+    const before = doc([entry("a", "2026-05-01", all(4))]);
+    seed(before);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Reset assessment" }));
+    const undo = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+    score("Technical Excellence", "2 Developing");
+    const given = stored()!.scores;
+    expect(Object.keys(given)).toEqual(["technical-excellence"]);
+    act(() => undo.action.onClick());
+    expect(stored()!.scores).toMatchObject(given);
+    expect(stored()!.history!.map((e) => e.id)).toEqual(["a"]);
   });
 
   it("sends a roadmap step to Retro Actions, linked back, with Undo", () => {
