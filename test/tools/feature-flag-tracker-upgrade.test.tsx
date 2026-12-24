@@ -604,6 +604,23 @@ describe("the page", () => {
     expect(stored()[0].retiredAt).toBeUndefined();
   });
 
+  it("keeps the edit saved after a flag was retired when the retiring is undone", () => {
+    seed(flag());
+    renderPage();
+    fireEvent.click(
+      within(card("checkout_v2")).getByRole("button", { name: "Retire checkout_v2" })
+    );
+    fireEvent.click(within(card("checkout_v2")).getByRole("button", { name: "Retire flag" }));
+    fireEvent.click(within(card("checkout_v2")).getByRole("button", { name: "Edit checkout_v2" }));
+    const editor = within(screen.getByRole("group", { name: "Edit checkout_v2" }));
+    fireEvent.change(editor.getByLabelText(/^Owner/), { target: { value: "Priya" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(stored()[0]).toMatchObject({ status: "retired", owner: "Priya" });
+    undo("Retired “checkout_v2”");
+    expect(stored()[0]).toMatchObject({ status: "on", owner: "Priya" });
+    expect(stored()[0].retiredAt).toBeUndefined();
+  });
+
   it("edits every field in place, the created day included", () => {
     seed(flag());
     renderPage();
