@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import type { AuthContextValue } from "@/lib/auth/types";
@@ -104,6 +104,12 @@ vi.mock("framer-motion", async () => {
 
 import { PlanningPokerClient } from "@/app/(tools)/planning-poker/planning-poker-client";
 import { LOCAL_SESSION_KEY, QUEUED_IDS_KEY } from "@/app/(tools)/planning-poker/local-session";
+import { collectBackup } from "@/lib/data/backup";
+import {
+  reportStorageWriteSuccess,
+  unsavedStorageValues,
+  useStorageHealth,
+} from "@/lib/stores/storage-health";
 import type { Session } from "@/app/(tools)/planning-poker/types";
 
 const owner = { id: "owner-1", email: "owner@example.com" } as AuthContextValue["user"];
@@ -113,6 +119,8 @@ beforeEach(() => {
   h.auth = null;
   h.client.channel.mockClear();
   window.localStorage.clear();
+  // Each test is a page of its own: nothing is held from the one before.
+  Array.from(unsavedStorageValues().keys()).forEach(reportStorageWriteSuccess);
 });
 
 function addStory(title: string) {
@@ -281,5 +289,49 @@ describe("Planning Poker in two tabs", () => {
     full.mockRestore();
     otherTabSets(LOCAL_SESSION_KEY, JSON.stringify(withStory(before, "There")));
     expect(screen.getAllByText("Only here").length).toBeGreaterThan(0);
+  });
+});
+
+/** The banner's promise (storage-health): lost on a close or a reload, not on a trip to another tool. */
+describe("Planning Poker with the storage full", () => {
+  let page: ReturnType<typeof render>;
+  let full: { mockRestore: () => void };
+  const titles = () =>
+    (JSON.parse(localStorage.getItem(LOCAL_SESSION_KEY)!) as Session).stories.map((s) => s.title);
+  const anotherToolAndBack = () => {
+    page.unmount();
+    page = render(<PlanningPokerClient />);
+  };
+
+  beforeEach(() => {
+    h.auth = { status: "anonymous", user: null };
+    page = render(<PlanningPokerClient />);
+    fireEvent.click(screen.getByRole("button", { name: "Start Session" }));
+    addStory("Checkout flow");
+    full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    addStory("Didn't fit");
+  });
+  afterEach(() => full.mockRestore());
+
+  it("warns, and still holds the story after a trip to another tool", () => {
+    expect(titles()).toEqual(["Checkout flow"]);
+    expect(useStorageHealth.getState().writeFailed).toBe(true);
+    expect(collectBackup().keys[LOCAL_SESSION_KEY]).toContain("Didn't fit");
+    anotherToolAndBack();
+    expect(screen.getAllByText("Didn't fit").length).toBeGreaterThan(0);
+
+    // Room again: the next change saves it all, and the warning goes.
+    full.mockRestore();
+    addStory("Last");
+    expect(titles()).toEqual(["Checkout flow", "Didn't fit", "Last"]);
+    expect(useStorageHealth.getState().writeFailed).toBe(false);
+  });
+
+  it("doesn't bring the session back once it is left", () => {
+    confirmLeave();
+    anotherToolAndBack();
+    expect(screen.getByRole("button", { name: "Start Session" })).toBeInTheDocument();
   });
 });
