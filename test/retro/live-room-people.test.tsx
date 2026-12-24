@@ -887,6 +887,67 @@ describe("the host's connection drops and comes back in Vote", () => {
     expect(ben.room.myVotes).toEqual({});
   });
 
+  it.each(["as the host goes", "under the stand-in"])(
+    "a vote cast %s and taken back stays taken back when the host returns",
+    async (when) => {
+      const { pat, ana, ben } = await voting();
+      pat.drop();
+      if (when === "as the host goes") ben.vote("Ana 1");
+      await pass(14_000);
+      if (when === "under the stand-in") ben.vote("Ana 1");
+      await pass(4_000);
+      expect(ana.votes).toEqual({ "Ana 1": 1, "Ben 1": 0, "Pat 1": 2 });
+      act(() => expect(ben.room.unvote(ben.idOf("Ana 1"))).toBe(true));
+      await pass(4_000);
+      ana.vote("Ben 1");
+      await pass(4_000);
+      // The vote from before still counts, and is not this one.
+      expect(ben.room.myVotes).toEqual({});
+      expect(ben.room.votesLeft).toBe(2);
+      ben.vote("Ben 1");
+      await pass(4_000);
+      pat.comeBack();
+      await pass(8_000);
+      const votes = { "Ana 1": 0, "Ben 1": 2, "Pat 1": 2 };
+      for (const p of [pat, ana, ben]) expect(p.votes).toEqual(votes);
+      expect(ben.room.myVotes).toEqual({ [ben.idOf("Pat 1")]: 1, [ben.idOf("Ben 1")]: 1 });
+      expect(ben.room.votesLeft).toBe(1);
+    }
+  );
+
+  it("a vote cast while one's own connection is down reaches the stand-in", async () => {
+    const { pat, ana, ben } = await voting();
+    pat.drop();
+    await pass(14_000);
+    ben.drop();
+    ben.vote("Ana 1");
+    await pass(4_000);
+    ben.comeBack();
+    await pass(4_000);
+    const votes = { "Ana 1": 1, "Ben 1": 0, "Pat 1": 2 };
+    for (const p of [ana, ben]) expect(p.votes).toEqual(votes);
+    expect(ben.room.votesLeft).toBe(1);
+  });
+
+  it("votes cast as the stand-in goes count under the next one, their own too", async () => {
+    const { pat, ana, ben } = await voting();
+    const cam = join(CAM);
+    await pass(3_000);
+    cam.vote("Pat 1");
+    pat.drop();
+    await pass(14_000);
+    expectOneHost(ANA, ana, ben, cam);
+    ana.drop();
+    ben.vote("Ana 1");
+    cam.vote("Ana 1");
+    await pass(14_000);
+    expectOneHost(BEN, ben, cam);
+    for (const p of [ben, cam]) {
+      expect(p.votes).toEqual({ "Ana 1": 2, "Ben 1": 0, "Pat 1": 3 });
+      expect(p.room.votesLeft).toBe(1);
+    }
+  });
+
   it("a vote cast as the room changes hands counts once", async () => {
     const { pat, ana, ben } = await voting();
     pat.drop();

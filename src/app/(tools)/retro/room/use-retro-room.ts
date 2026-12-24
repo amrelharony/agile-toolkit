@@ -911,6 +911,15 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
   }, []);
 
   /**
+   * The votes this tab cast under the hosts before this one, on cards still
+   * there: a stand-in counts them too, on top of the ones cast under it.
+   */
+  const earlierVotes = useCallback((there: ReadonlySet<string>): HeldVote[] => {
+    const now = new Set(myVotesRef.current.map((v) => v.key));
+    return stashRef.current.votes.filter((v) => there.has(v.cardId) && !now.has(v.key));
+  }, []);
+
+  /**
    * The room for `to`: everything this tab has of it, or with `only`, those
    * cards of its own. While the last host hid the cards a tab that didn't
    * host has only its own.
@@ -1150,9 +1159,10 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
 
       const mine = myVotesRef.current;
       let votes = mine.filter((v) => ids.has(v.cardId));
-      const confirmed = Object.prototype.hasOwnProperty.call(snap.votesUsed, selfId)
+      const used = Object.prototype.hasOwnProperty.call(snap.votesUsed, selfId)
         ? snap.votesUsed[selfId]
         : 0;
+      const confirmed = Math.max(0, used - earlierVotes(ids).length);
       // The host counts more votes than this tab remembers: take-backs it refused, newest first.
       const undone = undoingRef.current.filter((v) => ids.has(v.cardId));
       undoingRef.current = [];
@@ -1160,12 +1170,12 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
       // Fewer than this tab remembers: votes that never landed. A count at the
       // budget may be capped (the host lowered Votes each after they were
       // cast), so the votes on the cards stay this tab's to take back.
-      if (votes.length > confirmed && confirmed < snap.votesPerPerson) {
+      if (votes.length > confirmed && used < snap.votesPerPerson) {
         votes = votes.slice(0, confirmed);
       }
       if (votes.length !== mine.length || votes.some((v, i) => v !== mine[i])) setMyVotes(votes);
     },
-    [selfId, setDeleting, setMyVotes, setOwnCards]
+    [earlierVotes, selfId, setDeleting, setMyVotes, setOwnCards]
   );
 
   /** Votes the last host never heard go to this one. */
@@ -1217,12 +1227,13 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
       }
       const counted = Math.max(0, used - undone.length);
       const votes = myVotesRef.current.filter((v) => there.has(v.cardId));
-      const missed = unheard(votes, counted, snap.votesPerPerson).length;
+      const cast = [...earlierVotes(there), ...votes];
+      const missed = unheard(cast, counted, snap.votesPerPerson).length;
       // Which of them it missed can't be told from the count.
       if (missed > 0) for (const v of votes) sendRef.current?.(voteIntent(v));
       setPendingVotes(counted + missed - used);
     },
-    [handOver, selfId]
+    [earlierVotes, handOver, selfId]
   );
 
   /**
@@ -1342,7 +1353,8 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
         for (const c of again) sendRef.current?.(addIntent(c));
         setOwnCards(again);
         setDeleting([]);
-        const held = myVotesRef.current.filter((v) => there.has(v.cardId));
+        // Its count is of all of them, whichever host they were cast under.
+        const held = stashRef.current.votes.filter((v) => there.has(v.cardId));
         setMyVotes(castAgain(snap, held));
         undoingRef.current = [];
         sentCardsRef.current = again.length;
@@ -1913,7 +1925,11 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
       const myLocks = new Map<string, string[]>();
       const votes = lost ? [] : myVotesRef.current.filter((mv) => onBoard.has(mv.cardId));
       const counts = Object.entries(v.votesUsed).find(([id]) => id === selfId)?.[1] ?? 0;
-      const late = unheard(votes, counts, v.votesPerPerson);
+      const late = unheard(
+        [...(lost ? [] : earlierVotes(onBoard)), ...votes],
+        counts,
+        v.votesPerPerson
+      );
       if (!lost) {
         for (const mv of votes) {
           if (late.includes(mv)) continue;
@@ -2000,6 +2016,7 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
     active,
     selfId,
     dropOwed,
+    earlierVotes,
     setDeleting,
     setLedger,
     setMyVotes,
@@ -2215,6 +2232,8 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
       send({ t: "vote:undo", iid: nanoid(12), cardId, key: list[at].key });
       // Kept aside until a settled snapshot shows the host took it back.
       undoingRef.current = [...undoingRef.current, list[at]];
+      const { votes } = stashRef.current;
+      stashRef.current = { ...stashRef.current, votes: votes.filter((v) => v !== list[at]) };
       setMyVotes([...list.slice(0, at), ...list.slice(at + 1)]);
       setPendingVotes((n) => n - 1);
       return true;
