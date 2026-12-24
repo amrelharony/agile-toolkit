@@ -110,6 +110,31 @@ describe("a sticky made from a story", () => {
     expect(object<WhiteboardSticky>("note").content).toBe("Sign in · 8pt");
   });
 
+  it("follows a rename when an earlier version of the site wrote it, or the editor saved it", async () => {
+    const same = (id: string, content: string) => imported(story(), { id, content });
+    await open(
+      [
+        same("raw", 'R&D "beta" page · 3pt'),
+        same("retyped", '<p>R&amp;D "beta" page · 3pt</p>'),
+        same("bold", '<p><strong>R&amp;D "beta" page · 3pt</strong></p>'),
+        same("longer", '<p>R&amp;D "beta" page · 3pt</p><p>Ask Sara</p>'),
+      ],
+      [story({ title: 'R&D "beta" page' })]
+    );
+    await changeStory({ title: "Sign in" });
+    expect(object<WhiteboardSticky>("raw").content).toBe("Sign in · 3pt");
+    expect(object<WhiteboardSticky>("retyped").content).toBe("Sign in · 3pt");
+    // Somebody's own work on it stays.
+    expect(object<WhiteboardSticky>("bold").content).toMatch(/^<p><strong>R/);
+    expect(object<WhiteboardSticky>("longer").content).toContain("Ask Sara");
+  });
+
+  it("follows one an earlier version of the site gave '0pt'", async () => {
+    await open([imported(story(), { content: "Login page · 0pt" })], [story({ points: 0 })]);
+    await changeStory({ title: "Sign in" });
+    expect(object<WhiteboardSticky>("note").content).toBe("Sign in");
+  });
+
   it("is left alone by a status change: no new version to send", async () => {
     await open([imported(story())], [story()]);
     await changeStory({ status: "done" });
