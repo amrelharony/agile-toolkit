@@ -463,6 +463,33 @@ describe("Goal met? on the page", () => {
     expect(within(question()!).getByText("Partly met")).toBeInTheDocument();
   });
 
+  it("leaves an answer recorded again since alone when a change or a clear is undone", () => {
+    useWorkspaceStore.setState({
+      sprints: [sprint("s2", { goal: "Ship search filters" })],
+      sprintGoals: [
+        goalDoc(S2_DOC, { sprintId: "s2", goal: "Ship search filters", outcome: answer() }),
+      ],
+    });
+    renderGoal();
+    const answerAgain = (note: string) =>
+      act(() =>
+        useWorkspaceStore
+          .getState()
+          .upsertSprintGoal({ ...docById(S2_DOC)!, outcome: { ...answer(), note } })
+      );
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    pick("Met");
+    save();
+    answerAgain("Said again");
+    undoLast();
+    expect(docById(S2_DOC)?.outcome?.note).toBe("Said again");
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear answer" }));
+    answerAgain("And again");
+    undoLast();
+    expect(docById(S2_DOC)?.outcome?.note).toBe("And again");
+  });
+
   it("cancels a change without writing", async () => {
     const stored = goalDoc(S2_DOC, {
       sprintId: "s2",
