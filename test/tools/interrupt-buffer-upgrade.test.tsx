@@ -69,6 +69,7 @@ import { INTERRUPT_BUFFER_ACTIONS } from "@/lib/history/event-actions";
 import { BufferForm } from "@/app/(tools)/interrupt-buffer/parts";
 import { PlanningBuffer } from "@/app/(tools)/sprint-planning/buffer-field";
 import { BUFFER_FORM_TEXT } from "@/lib/sprints/interrupts";
+import { CAIRO_NEW_YEAR, NEW_YORK_EVENING, inZone } from "../utils/in-zone";
 
 const sprint = (over: Partial<Sprint> = {}): Sprint => ({
   id: "s1",
@@ -430,6 +431,24 @@ describe("over the buffer", () => {
     fireEvent.click(within(panel).getByRole("button", { name: "Start the Emergency Procedure" }));
     await waitFor(() => expect(within(panel).getByLabelText(/Stop and look/)).toHaveFocus());
     expect(within(panel).queryByRole("button", { name: /Start the Emergency/ })).toBeNull();
+  });
+
+  it("dates what was logged, resolved and started by the reader's own day", async () => {
+    const page = async (at: string, day: string) => {
+      const late = item({ size: 3, loggedAt: at, resolvedAt: at });
+      seed([sprint({ interruptBuffer: { points: 2 } })], [late]);
+      useInterruptBufferPrefs.setState({ emergencies: { s1: { startedAt: at, done: [] } } });
+      const { unmount } = renderPage();
+      expect(
+        await screen.findByText(new RegExp(`logged ${day} · resolved ${day}$`))
+      ).toBeInTheDocument();
+      expect(screen.getByText(new RegExp(`^Started ${day}\\.`))).toBeInTheDocument();
+      const md = screen.getByTestId("export-markdown").textContent ?? "";
+      expect(md).toContain(`| ${day} | Checkout fails for one bank | Bug | 3 |  | ${day} |`);
+      unmount();
+    };
+    await inZone("Africa/Cairo", () => page(CAIRO_NEW_YEAR, "2027-01-01"));
+    await inZone("America/New_York", () => page(NEW_YORK_EVENING, "2026-12-24"));
   });
 
   it("shows the share used as a bar, and says when it is nearly used up", async () => {

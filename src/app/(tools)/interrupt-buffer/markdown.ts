@@ -11,6 +11,7 @@ import {
   type BufferHistoryRow,
   type InterruptBufferStatus,
 } from "@/lib/sprints/interrupts";
+import { savedDay } from "@/lib/utils/formatters";
 
 const cell = (v: unknown) =>
   String(v ?? "")
@@ -54,9 +55,9 @@ export function toMarkdown({
     );
     for (const i of items) {
       lines.push(
-        `| ${i.loggedAt.slice(0, 10)} | ${cell(i.title)} | ${INTERRUPT_KIND_LABEL[i.kind] ?? cell(i.kind)} | ${
+        `| ${savedDay(i.loggedAt)} | ${cell(i.title)} | ${INTERRUPT_KIND_LABEL[i.kind] ?? cell(i.kind)} | ${
           interruptSize(i) > 0 || i.size === 0 ? interruptSize(i) : "—"
-        } | ${i.emergency ? "Yes" : ""} | ${i.resolvedAt ? i.resolvedAt.slice(0, 10) : "Open"} |`
+        } | ${i.emergency ? "Yes" : ""} | ${i.resolvedAt ? savedDay(i.resolvedAt) : "Open"} |`
       );
     }
   }

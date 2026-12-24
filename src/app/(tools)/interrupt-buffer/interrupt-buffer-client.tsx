@@ -57,6 +57,7 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { INTERRUPT_BUFFER_ACTIONS } from "@/lib/history/event-actions";
 import { undoable } from "@/lib/utils/undoable";
 import { isExampleId } from "@/lib/utils/example-id";
+import { savedDay } from "@/lib/utils/formatters";
 import type { AiSource } from "@/lib/ai/task-types";
 import { CLASSIFY_MAX, interruptClassifyTask } from "@/lib/ai/tasks/interrupt-buffer.lite";
 import {
@@ -632,8 +633,8 @@ export function BufferBoard({
                             : "no size"}
                           {item.emergency && " · emergency"}
                           {" · logged "}
-                          {item.loggedAt.slice(0, 10)}
-                          {item.resolvedAt && ` · resolved ${item.resolvedAt.slice(0, 10)}`}
+                          {savedDay(item.loggedAt)}
+                          {item.resolvedAt && ` · resolved ${savedDay(item.resolvedAt)}`}
                         </p>
                         {/* Sent from another tool (a bug fixed now): a link back to it. */}
                         <SourceLink sourceRef={item.sourceRef} />
