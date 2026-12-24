@@ -22,6 +22,8 @@ const LOAD_LIMIT = 200;
  * beacon or pay XP today. It isn't posted back either: it came from there.
  */
 async function loadGuestCards(signal: AbortSignal): Promise<void> {
+  const wallIds = () => new Set((useWorkspaceStore.getState().kudos ?? []).map((k) => k.id));
+  const before = wallIds();
   let rows: unknown;
   try {
     const res = await fetch(`/api/kudos?guests=1&limit=${LOAD_LIMIT}`, {
@@ -36,13 +38,14 @@ async function loadGuestCards(signal: AbortSignal): Promise<void> {
   if (signal.aborted || !Array.isArray(rows)) return;
 
   const wall = useWorkspaceStore.getState().kudos ?? [];
-  const onWall = new Set(wall.map((k) => k.id));
+  const onWall = wallIds();
   const missing: Kudos[] = [];
   for (const row of rows) {
     const parsed = parseKudos(row);
     if (!parsed.ok) continue;
     const { id, sentAt } = parsed.kudos;
-    if (onWall.has(id) || isKudosRemovalPending(id)) continue;
+    // `before`: on the wall when this was asked and removed since.
+    if (onWall.has(id) || before.has(id) || isKudosRemovalPending(id)) continue;
     // The database writes "+00:00"; the wall's own cards end in "Z".
     missing.push({ ...parsed.kudos, sentAt: new Date(sentAt).toISOString() });
   }

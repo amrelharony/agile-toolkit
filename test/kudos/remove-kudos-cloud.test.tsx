@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import type { NextRequest } from "next/server";
 import { registry } from "@/lib/actions/registry";
 import { runInWriteUnit } from "@/lib/mcp/write-unit-runner";
 import { makeContext } from "@/lib/actions/context";
@@ -19,7 +20,7 @@ import "@/lib/actions/tools/kudos";
  * A kudos the assistant removes has two copies: the workspace's, which the
  * wall shows, and a row in the kudos table, which the header's Recent kudos
  * reads. Removing it used to leave the row, so the header went on showing a
- * card sent to the wrong person. The removal handler, the queue, the route
+ * card sent to the wrong person. The removal handler, the queue, the routes
  * and the header are the real ones, over an in-memory table.
  */
 
@@ -35,6 +36,7 @@ vi.mock("@/lib/auth/require-user", async () => {
 vi.mock("@/lib/auth/use-is-owner", () => ({ useIsOwner: () => true }));
 
 import { DELETE } from "@/app/api/kudos/[id]/route";
+import { GET } from "@/app/api/kudos/route";
 import { KudosHeaderBeacon } from "@/lib/kudos/beacon/header-beacon";
 
 const U = "u1";
@@ -49,7 +51,28 @@ const kudos = (id: string, over: Partial<Kudos> = {}): Kudos => ({
   ...over,
 });
 const inTable = (id: string, over: Record<string, unknown> = {}) =>
-  fakeDb.write("kudos", { id, owner_id: U, reply_to: null, ...over });
+  fakeDb.write("kudos", {
+    id,
+    owner_id: U,
+    theme: "open-thank-you",
+    to_name: "Sara",
+    from_name: "Mia",
+    message: `Card ${id}`,
+    sent_at: "2026-12-01T09:00:00+00:00",
+    version: 2,
+    reactions: [],
+    reply_to: null,
+    ...over,
+  });
+/** What the account's synced copy of the wall keeps of a removed card. */
+const removedFromWall = (id: string) =>
+  fakeDb.write("user_entities", {
+    user_id: U,
+    kind: "workspace:kudos",
+    entity_id: id,
+    payload: {},
+    deleted: true,
+  });
 
 const remove = (id: string) =>
   registry
@@ -96,9 +119,7 @@ beforeEach(() => {
       if (method === "DELETE") {
         return DELETE({} as never, { params: { id: decodeURIComponent(url.split("/").pop()!) } });
       }
-      return Response.json({
-        kudos: ["kud_a"].filter((id) => fakeDb.kudos(id)).map((id) => kudos(id)),
-      });
+      return GET({ url: `http://localhost${url}` } as NextRequest);
     })
   );
 });
@@ -161,6 +182,28 @@ describe("removing a kudos through the assistant", () => {
     expect(fakeDb.kudos("kud_a")).toBeUndefined();
   });
 
+  it("isn't forgotten when another tab hears of it and saves its own queue", async () => {
+    // A tab with nothing waiting: it only listens and saves.
+    const heard: Array<(e: { data: string }) => void> = [];
+    vi.stubGlobal(
+      "BroadcastChannel",
+      class {
+        set onmessage(fn: (e: { data: string }) => void) {
+          heard.push(fn);
+        }
+        postMessage() {}
+        close() {}
+      }
+    );
+    installKudosCloudSync();
+    const waiting = JSON.stringify([
+      { kudos: kudos("kud_a"), attempt: 1, notBefore: 0, remove: true },
+    ]);
+    localStorage.setItem("agile-toolkit:kudos:pending-sync", waiting);
+    heard[0]({ data: "kud_a" });
+    expect(localStorage.getItem("agile-toolkit:kudos:pending-sync")).toBe(waiting);
+  });
+
   it("sends nothing for a visitor, or for an example", async () => {
     useWorkspaceStore.setState({ kudos: [kudos("kud_a")] });
     expect(await remove("kud_a")).toEqual({ removed: true });
@@ -169,6 +212,28 @@ describe("removing a kudos through the assistant", () => {
     expect(await remove("example-kudos-1")).toEqual({ removed: true });
     await wait(300);
     expect(requests).toEqual([]);
+  });
+});
+
+describe("the header's Recent kudos", () => {
+  const open = async () => {
+    render(<KudosHeaderBeacon />);
+    fireEvent.click(screen.getByRole("button", { name: "Kudos beacon" }));
+    const list = await screen.findByRole("list");
+    return Array.from(list.querySelectorAll("p"), (p) => p.textContent);
+  };
+
+  it("leaves out a card that is off the wall though its row is still in the table", async () => {
+    // Removed before removing deleted the row, or posted again from the copy
+    // another device still had.
+    // Newest first by id too: the fake table sorts by that alone.
+    for (let n = 1; n <= 9; n++) {
+      inTable(`kud_${n}`, { sent_at: `2026-12-0${10 - n}T09:00:00+00:00` });
+    }
+    removedFromWall("kud_1");
+    removedFromWall("kud_3");
+    const kept = ["kud_2", "kud_4", "kud_5", "kud_6", "kud_7"];
+    expect(await open()).toEqual(kept.map((id) => `Card ${id}`));
   });
 });
 

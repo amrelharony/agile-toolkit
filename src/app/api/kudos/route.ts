@@ -5,8 +5,10 @@
  *   GET  /api/kudos?limit=&before=      — paginated wall fetch newest-first
  *   GET  /api/kudos?to_profile_id=&limit=
  *                                       — header-beacon "last N received by me"
- *   GET  /api/kudos?guests=1&limit=     — cards squad guests sent, without the
- *                                       ones the owner took off the wall
+ *   GET  /api/kudos?guests=1&limit=     — cards squad guests sent
+ *
+ * No read lists a card the owner took off the wall, even where its row here
+ * outlived it.
  *
  * The workspace store is the optimistic source on the hot path; this
  * endpoint is the truth-after-network. A fresh tab on another device
@@ -22,6 +24,8 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const MAX_BODY_BYTES = 65_536;
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
+/** Read past the limit, so a few removed cards left here don't shorten the answer. */
+const SPARE_ROWS = 20;
 /** The wall's cards in the account's synced copy (workspace-store). */
 const WALL_KIND = "workspace:kudos";
 /** Ids in one `in` list, to keep the request's URL short. */
@@ -172,7 +176,7 @@ export async function GET(req: NextRequest) {
     // share the same `sent_at`.
     .order("sent_at", { ascending: false })
     .order("id", { ascending: false })
-    .limit(limit);
+    .limit(Math.min(limit + SPARE_ROWS, MAX_LIMIT));
 
   if (beforeParam) {
     // Cursor: only return rows strictly older than `before` (ISO).
@@ -209,33 +213,32 @@ export async function GET(req: NextRequest) {
   // only snake_case surface and it's confined to this file.
   let rows = (data ?? []) as unknown as ReadonlyArray<Record<string, unknown>>;
 
-  if (guestsOnly) {
-    // A card removed before removing also deleted its row here is still in
-    // this table. The wall's own copy remembers that it was removed.
-    // (An `in` list can't carry an id with a quote or a backslash in it, and
-    // no page of ours makes one.)
-    rows = rows.filter((r) => !/["\\]/.test(r.id as string));
-    const removed = new Set<unknown>();
-    for (let i = 0; i < rows.length; i += IDS_PER_READ) {
-      const { data: gone, error: goneError } = await supabase
-        .from("user_entities")
-        .select("entity_id")
-        .eq("user_id", user.id)
-        .eq("kind", WALL_KIND)
-        .eq("deleted", true)
-        .in(
-          "entity_id",
-          rows.slice(i, i + IDS_PER_READ).map((r) => r.id as string)
-        );
-      if (goneError) {
-        // eslint-disable-next-line no-console
-        console.error("[kudos GET] supabase error", goneError.code, goneError.message);
-        return Response.json({ error: "server_error" }, { status: 500 });
-      }
-      for (const g of gone ?? []) removed.add((g as { entity_id: string }).entity_id);
+  // A card can be off the wall with its row still here: removed before
+  // removing deleted the row too, or removed on one device and posted again
+  // from another's old copy. The wall's synced copy remembers the removal.
+  // (An `in` list can't carry an id with a quote or a backslash in it, and
+  // no page of ours makes one.)
+  rows = rows.filter((r) => !/["\\]/.test(r.id as string));
+  const removed = new Set<unknown>();
+  for (let i = 0; i < rows.length; i += IDS_PER_READ) {
+    const { data: gone, error: goneError } = await supabase
+      .from("user_entities")
+      .select("entity_id")
+      .eq("user_id", user.id)
+      .eq("kind", WALL_KIND)
+      .eq("deleted", true)
+      .in(
+        "entity_id",
+        rows.slice(i, i + IDS_PER_READ).map((r) => r.id as string)
+      );
+    if (goneError) {
+      // eslint-disable-next-line no-console
+      console.error("[kudos GET] supabase error", goneError.code, goneError.message);
+      return Response.json({ error: "server_error" }, { status: 500 });
     }
-    rows = rows.filter((r) => !removed.has(r.id));
+    for (const g of gone ?? []) removed.add((g as { entity_id: string }).entity_id);
   }
+  rows = rows.filter((r) => !removed.has(r.id)).slice(0, limit);
 
   const kudos = rows.map((r) => ({
     id: r.id as string,

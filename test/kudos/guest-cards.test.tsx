@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { NextRequest } from "next/server";
 import { installSignalBridge, uninstallSignalBridge } from "@/lib/signals/signal-bridge";
 import { __resetSignalBus, subscribeSignals } from "@/lib/signals/signal-bus";
@@ -67,6 +67,8 @@ const mine = (id: string, day: number): Kudos => ({
 });
 
 const wall = () => (useWorkspaceStore.getState().kudos ?? []).map((k) => k.id);
+/** Waits for the wall to hold these: loading takes a few turns, more on a busy machine. */
+const wallIs = (ids: string[]) => waitFor(() => expect(wall()).toEqual(ids));
 const wait = (ms = 30) => act(() => new Promise<void>((r) => setTimeout(r, ms)));
 let requests: string[];
 let ready: Promise<void>;
@@ -112,8 +114,7 @@ describe("the owner's wall", () => {
     fakeDb.write("kudos", row("kud_left", 5, { from_profile_id: null }));
     fakeDb.write("kudos", row("kud_mine", 3, { squad_id: null, from_profile_id: null }));
     render(<KudosOwnerBridge />);
-    await wait();
-    expect(wall()).toEqual(["kud_early", "kud_mine", "kud_late", "kud_left"]);
+    await wallIs(["kud_early", "kud_mine", "kud_late", "kud_left"]);
     expect(useWorkspaceStore.getState().kudos![0]).toMatchObject({
       fromName: "Omar",
       fromProfileId: OMAR,
@@ -127,13 +128,17 @@ describe("the owner's wall", () => {
     subscribeSignals(["kudos.sent", "kudos.received"], (s) => heard.push(s.kind));
     fakeDb.write("kudos", row("kud_a", 2));
     render(<KudosOwnerBridge />);
-    await wait(60);
-    expect(wall()).toEqual(["kud_a"]);
+    await wallIs(["kud_a"]);
+    await wait();
     expect(heard).toEqual([]);
     expect(requests.filter((r) => !r.startsWith("GET"))).toEqual([]);
     // One that arrives live still counts.
     act(() =>
-      useWorkspaceStore.getState().upsertKudos({ ...mine("kud_b", 5), fromProfileId: OMAR })
+      useWorkspaceStore.getState().upsertKudos({
+        ...mine("kud_b", 5),
+        fromProfileId: OMAR,
+        sentAt: new Date().toISOString(),
+      })
     );
     await wait();
     expect(heard).toEqual(["kudos.sent", "kudos.received"]);
@@ -154,8 +159,23 @@ describe("the owner's wall", () => {
     removeKudosFromCloud({ ...mine("kud_removed_here", 3), fromProfileId: OMAR });
     fakeDb.write("kudos", row("kud_kept", 4));
     render(<KudosOwnerBridge />);
+    await wallIs(["kud_kept"]);
+  });
+
+  it("leaves out a card removed while it was asking", async () => {
+    useWorkspaceStore.setState({ kudos: [{ ...mine("kud_a", 2), fromProfileId: OMAR }] });
+    const answer = Response.json({ kudos: [{ ...mine("kud_a", 2), fromProfileId: OMAR }] });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        useWorkspaceStore.getState().removeKudos("kud_a");
+        return answer;
+      })
+    );
+    render(<KudosOwnerBridge />);
+    await wallIs([]);
     await wait();
-    expect(wall()).toEqual(["kud_kept"]);
+    expect(wall()).toEqual([]);
   });
 
   it("asks again on coming back to the tab, and on coming to /kudos", async () => {
@@ -164,13 +184,11 @@ describe("the owner's wall", () => {
     await wait();
     fakeDb.write("kudos", row("kud_a", 2));
     act(() => void document.dispatchEvent(new Event("visibilitychange")));
-    await wait();
-    expect(wall()).toEqual(["kud_a"]);
+    await wallIs(["kud_a"]);
     fakeDb.write("kudos", row("kud_b", 3));
     h.path = "/kudos";
     view.rerender(<KudosOwnerBridge />);
-    await wait();
-    expect(wall()).toEqual(["kud_a", "kud_b"]);
+    await wallIs(["kud_a", "kud_b"]);
   });
 
   it("waits until the account's own copy is read, and stops when the owner signs out", async () => {
@@ -190,13 +208,13 @@ describe("the owner's wall", () => {
 });
 
 describe("a guest's send", () => {
-  let answer: () => Response | Promise<Response>;
+  let answer: (kudos: Kudos) => Response | Promise<Response>;
   const send = async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (url: string) =>
+      vi.fn(async (url: string, init?: RequestInit) =>
         url === "/api/guest/kudos"
-          ? answer()
+          ? answer(JSON.parse(String(init!.body)) as Kudos)
           : Response.json({ profiles: [{ id: "p-sara", displayName: "Sara", color: "#123456" }] })
       )
     );

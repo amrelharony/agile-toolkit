@@ -269,10 +269,9 @@ export function installKudosCloudSync(): void {
     broadcastChannel = new BroadcastChannel("agile-toolkit:kudos:cloud-sync");
     broadcastChannel.onmessage = (e) => {
       const id = typeof e.data === "string" ? e.data : null;
-      if (id && !isKudosRemovalPending(id)) {
-        pending.delete(id);
-        persist();
-      }
+      // Saved only when it changes: every tab saves its queue under one key,
+      // and a needless save here would wipe a removal another tab has waiting.
+      if (id && !isKudosRemovalPending(id) && pending.delete(id)) persist();
     };
   }
 

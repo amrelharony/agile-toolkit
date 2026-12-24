@@ -68,6 +68,19 @@ describe("kudos/backfill — session latch", () => {
     expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 
+  it("skips a card removed while the others were going out", async () => {
+    const cards = Array.from({ length: 6 }, (_, i) => freshKudos({ id: `kud_${i}` }));
+    useWorkspaceStore.setState({ kudos: cards });
+    // Four go out at once, newest first; the oldest is removed meanwhile.
+    fetchSpy.mockImplementation(async () => {
+      useWorkspaceStore.setState({ kudos: cards.slice(1) });
+      return { ok: true, status: 200 };
+    });
+    await runKudosBackfillIfNeeded();
+    const posted = fetchSpy.mock.calls.map(([, init]) => JSON.parse(init.body).id);
+    expect(posted).toEqual(["kud_5", "kud_4", "kud_3", "kud_2", "kud_1"]);
+  });
+
   it("latches when at least one post succeeds", async () => {
     fetchSpy
       .mockResolvedValueOnce({ ok: false, status: 500 })
