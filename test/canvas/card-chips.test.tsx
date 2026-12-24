@@ -265,7 +265,10 @@ describe("the tag on a card in a kanban", () => {
     exportSvg({ id: BOARD, name: "Retro" } as never, [kanban, ...cards]);
     click.mockRestore();
     const svg = decodeURIComponent(href.slice(href.indexOf(",") + 1));
-    const tags = Array.from(svg.matchAll(/font-size="10"[^>]*>([^<]*)<\/text>/g), (m) => m[1]);
+    const tags = Array.from(
+      svg.matchAll(/font-size="10"[^>]*>(?:<tspan [^>]*>)?([^<]*)</g),
+      (m) => m[1]
+    );
     expect(tags).toEqual(
       expect.arrayContaining([
         "Ideas",

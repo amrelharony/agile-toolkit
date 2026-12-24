@@ -6,6 +6,8 @@ import { Languages, Wand2, ListTodo } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
 import {
+  AI_TEXT_MAX,
+  aiTexts,
   translateStickiesPrompt,
   rewriteTonePrompt,
   extractActionItemsPrompt,
@@ -99,24 +101,29 @@ export function AiSelectionActions({
     return objects.filter((o) => ids.has(o.id));
   }, [objects, selection]);
 
+  // What of it Translate and Rewrite can change.
+  const words = useMemo(() => aiTexts(selectedObjects), [selectedObjects]);
+
   const [language, setLanguage] = useState("Spanish");
   const [tone, setTone] = useState<Tone>("concise");
   const [armed, setArmed] = useState<"translate" | "rewrite" | "extract" | null>(null);
   const [armedPrompt, setArmedPrompt] = useState<string | null>(null);
   const [runTrigger, setRunTrigger] = useState(0);
+  const [unread, setUnread] = useState(false);
 
   const armRun = (action: "translate" | "rewrite" | "extract", prompt: string) => {
     setArmed(action);
     setArmedPrompt(prompt);
+    setUnread(false);
     setRunTrigger((n) => n + 1);
   };
 
   const onTranslate = () => {
-    if (!isReady || selectedObjects.length === 0) return;
+    if (!isReady || words.items.length === 0) return;
     armRun("translate", translateStickiesPrompt(selectedObjects, language).prompt);
   };
   const onRewrite = () => {
-    if (!isReady || selectedObjects.length === 0) return;
+    if (!isReady || words.items.length === 0) return;
     armRun("rewrite", rewriteTonePrompt(selectedObjects, tone).prompt);
   };
   const onExtract = () => {
@@ -182,7 +189,7 @@ export function AiSelectionActions({
         <Button
           size="sm"
           onClick={onTranslate}
-          disabled={!isReady || selectedObjects.length === 0}
+          disabled={!isReady || words.items.length === 0}
           className="text-xs font-mono uppercase bg-accent/15 hover:bg-accent/20 text-accent border border-accent/40 disabled:opacity-40"
         >
           Translate
@@ -208,12 +215,25 @@ export function AiSelectionActions({
         <Button
           size="sm"
           onClick={onRewrite}
-          disabled={!isReady || selectedObjects.length === 0}
+          disabled={!isReady || words.items.length === 0}
           className="text-xs font-mono uppercase bg-accent/15 hover:bg-accent/20 text-accent border border-accent/40 disabled:opacity-40"
         >
           Rewrite
         </Button>
       </div>
+
+      {isReady && selection.length > 0 && words.tooLong > 0 && (
+        <p className="text-xs text-sub">
+          {words.tooLong === 1
+            ? `1 text is over ${AI_TEXT_MAX.toLocaleString("en-US")} characters. Translate and Rewrite leave it as it is.`
+            : `${words.tooLong} texts are over ${AI_TEXT_MAX.toLocaleString("en-US")} characters. Translate and Rewrite leave them as they are.`}
+        </p>
+      )}
+      {isReady && selection.length > 0 && words.items.length === 0 && words.tooLong === 0 && (
+        <p className="text-xs text-sub">
+          Nothing selected has words that Translate or Rewrite can change.
+        </p>
+      )}
 
       {/* Extract action items */}
       <Button
@@ -236,6 +256,7 @@ export function AiSelectionActions({
             onResult={({ text }) => {
               if (armed === "translate" || armed === "rewrite") {
                 const parsed = extractJson<Record<string, string>>(text, "{");
+                setUnread(!parsed);
                 if (parsed && typeof parsed === "object") {
                   // Only keep entries where both key + value are
                   // non-empty strings. Defends against malformed
@@ -277,6 +298,12 @@ export function AiSelectionActions({
               }
             }}
           />
+          {unread && (
+            <p role="status" className="text-xs text-warning">
+              The answer couldn&apos;t be read, so nothing changed. It may have run out of room: try
+              fewer texts, or raise the max output tokens in the AI settings.
+            </p>
+          )}
           <button
             type="button"
             onClick={() => {

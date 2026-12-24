@@ -13,15 +13,7 @@ import { editorFontFit } from "../../lib/touch-text";
 import { DRAG_SLOP_PX, pastDragSlop } from "../../lib/gesture-constants";
 import { drawsOverObjects, isSweepTool } from "../../lib/tool-catalog";
 import { cellColor, tableFractions } from "../../lib/table-edit";
-import { contrastRatio } from "@/lib/whiteboard/color-contrast";
-
-/** The table's text on a coloured cell: dark on a light one, light on a dark one. */
-const DARK_INK = "#0b0f17";
-const LIGHT_INK = "#f8fafc";
-const readableInk = (color: string) =>
-  (contrastRatio(DARK_INK, color) ?? 1) >= (contrastRatio(LIGHT_INK, color) ?? 1)
-    ? DARK_INK
-    : LIGHT_INK;
+import { readableInk } from "@/lib/whiteboard/table-look";
 
 /** The table's text size, px: its cells', and their editor's. */
 const TABLE_FONT_PX = 12;

@@ -13,6 +13,7 @@ import {
   exportSvg,
   type CaptureOptions,
 } from "@/lib/whiteboard/export";
+import { leftOutOfDrawing } from "@/lib/whiteboard/drawing-gaps";
 import { orderedFrames } from "@/lib/whiteboard/frame-order";
 import type { PdfPage } from "@/lib/whiteboard/pdf-file";
 import type {
@@ -29,6 +30,7 @@ import {
   type ExportArea,
   type ExportScope,
 } from "../lib/export-area";
+import { placeNames } from "../lib/board-list";
 import { sayBoardNote } from "../lib/board-note";
 import { screenBox } from "../lib/handle-subset";
 import { useCanvasStore } from "../use-canvas-store";
@@ -48,6 +50,12 @@ export function fileName(raw: string, ext: string): string {
   // eslint-disable-next-line no-control-regex
   const safe = raw.replace(/[\\/:*?"<>|\x00-\x1f]/g, "_").trim();
   return `${(safe || "canvas").slice(0, 100)}.${ext}`;
+}
+
+/** Says what of `taken` a drawn format leaves out, if anything. */
+function sayLeftOut(taken: readonly WhiteboardObject[]): void {
+  const note = leftOutOfDrawing(taken);
+  if (note) sayBoardNote(note);
 }
 
 /** The DOM once React has moved the board and the browser has laid it out. */
@@ -191,11 +199,14 @@ export function useBoardExport(params: {
         });
       }
       case "svg":
-        return exportSvg(board, taken, name("svg"));
+        exportSvg(board, taken, name("svg"));
+        return sayLeftOut(taken);
       case "csv":
-        return exportCsv(taken, name("csv"));
+        // From the whole board: a selection is still in its frame, taken or not.
+        return exportCsv(taken, placeNames(objects), name("csv"));
       case "pptx":
-        return exportPptx(board, taken, name("html"));
+        exportPptx(board, taken, name("html"));
+        return sayLeftOut(taken);
       case "json":
         return exportJson(board, taken, comments, name("json"));
     }
