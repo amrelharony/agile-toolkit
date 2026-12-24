@@ -208,25 +208,38 @@ export function placeStory(
  * then puts each story back where it was (its sprint, its status and the
  * stamps that go with them) and leaves what was changed on it since: a new
  * title, points, criteria. A story moved again since stays where it is, and
- * a message says so; one deleted since stays deleted.
+ * so does one whose old sprint was removed since (put back in it, no sprint
+ * and no backlog would show it); a message says so. One deleted since stays
+ * deleted.
  */
 export function undoOfMove(writer: PlanningWriter, before: readonly Story[]): () => void {
   const byId = () => new Map(writer.stories().map((s) => [s.id, s]));
   const saved = byId();
+  const hadSprint = new Set(before.map((s) => s.sprintId).filter((id) => id && writer.sprint(id)));
   return () => {
     const now = byId();
     const back: Story[] = [];
     let moved = 0;
+    let homeless = 0;
     for (const was of before) {
       const story = now.get(was.id);
       const left = saved.get(was.id);
       if (!story || !left) continue;
       if (story.sprintId !== left.sprintId || story.status !== left.status) moved++;
+      else if (was.sprintId && hadSprint.has(was.sprintId) && !writer.sprint(was.sprintId))
+        homeless++;
       else back.push(putBack(story, was, left));
     }
     if (back.length > 0) writer.upsertStories(back);
     if (moved > 0) {
       undoNote(`Not undone for ${moved} ${moved === 1 ? "story" : "stories"}: moved again since.`);
+    }
+    if (homeless > 0) {
+      undoNote(
+        homeless === 1
+          ? "Not undone for 1 story: the sprint it was in was removed since."
+          : `Not undone for ${homeless} stories: the sprint they were in was removed since.`
+      );
     }
   };
 }

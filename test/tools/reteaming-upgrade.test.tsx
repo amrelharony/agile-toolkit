@@ -698,6 +698,42 @@ describe("the status, the map and the decision", () => {
     );
   });
 
+  it("keeps everyone on the map when the team they came from was deleted since", async () => {
+    useWorkspaceStore.setState({
+      orgTeams: [
+        team({ id: "orgteam_1", name: "Payments", members: ["Ana", "Sam"] }),
+        team({ id: "orgteam_2", name: "Mobile", members: ["Kim", "Lea"] }),
+      ],
+    });
+    seed(
+      change({
+        status: "done",
+        date: TODAY,
+        teams: ["Payments", "Mobile", "Wallet"],
+        people: [
+          { id: "p1", label: "Ana", from: "Payments", to: "Wallet" },
+          { id: "p2", label: "Sam", from: "Payments", to: "Mobile" },
+          { id: "p3", label: "Lea", from: "Mobile", to: "Wallet" },
+          { id: "p4", label: "Omar", to: "Mobile" },
+        ],
+      })
+    );
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Apply to the team map" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Apply to the team map?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Apply to the team map" }));
+    // Payments is empty now, so it is deleted on Team Types.
+    act(() => ws().removeOrgTeam("orgteam_1"));
+    undo("Applied the change to the team map");
+    expect((ws().orgTeams ?? []).map((t) => [t.name, t.members])).toEqual([
+      ["Mobile", ["Kim", "Lea", "Sam"]],
+      ["Wallet", ["Ana"]],
+    ]);
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toBe(
+      "Undone, but for the teams and people changed again since."
+    );
+  });
+
   // T164: Apply changed the team map in one click, without showing the moves first.
   it("lists the moves before applying, and Cancel changes nothing", async () => {
     const teams = [team({ id: "orgteam_1", name: "Payments", members: ["Ana", "Sam", "Kim"] })];

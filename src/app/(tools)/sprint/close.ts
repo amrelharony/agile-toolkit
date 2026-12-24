@@ -18,8 +18,7 @@ import type { CarryOverPlan } from "@/components/sprints/close-sprint-dialog";
 import { liveWriter, placeStory, undoOfMove } from "@/app/(tools)/sprint-planning/writer";
 import { viewGoal } from "@/app/(tools)/sprint-goal/doc";
 import { withOutcome, withoutOutcome, type OutcomeValues } from "@/app/(tools)/sprint-goal/outcome";
-import { putBack } from "@/lib/utils/put-back";
-import { sameStored } from "@/lib/utils/put-back";
+import { putBack, sameStored } from "@/lib/utils/put-back";
 import { undoNote } from "@/lib/utils/undo-note";
 
 export interface ClosedSprint {
@@ -157,10 +156,15 @@ export function closeSprint(
         const doc = (now.sprintGoals ?? []).find((d) => d.id === docId);
         // A document made only to hold the answer goes with it, unless it was
         // edited since (the Sprint Goal page): then, like one that was there,
-        // it keeps the edits and gets its earlier answer back.
-        const untouched = doc && JSON.stringify(doc) === JSON.stringify(answered.written);
-        if (doc && !answered.existed && untouched) now.removeSprintGoal(docId);
-        else if (doc) now.upsertSprintGoal(withoutOutcome(doc, answered.before));
+        // it keeps the edits and gets its earlier answer back. An answer
+        // given since (another tab, an agent) stays.
+        if (doc && !answered.existed && sameStored(doc, answered.written)) {
+          now.removeSprintGoal(docId);
+        } else if (doc && sameStored(doc.outcome, answered.written.outcome)) {
+          now.upsertSprintGoal(withoutOutcome(doc, answered.before));
+        } else if (doc) {
+          undoNote(`Kept the answer on ${before.name}'s goal: it changed again since.`);
+        }
       }
       // The next sprint this close made goes, unless it was planned into since.
       const next = stored(created?.id);

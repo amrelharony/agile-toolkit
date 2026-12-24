@@ -50,6 +50,7 @@ import { exportToICS } from "@/lib/utils/export";
 import type { FormErrors } from "@/lib/utils/form";
 import { undoable } from "@/lib/utils/undoable";
 import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { undoNote } from "@/lib/utils/undo-note";
 import type { TeamTimeCtx } from "./context";
 import { SELECT_CLASS } from "./fields";
 
@@ -406,8 +407,30 @@ function PollCard({
   };
 
   /** An Undo here: only what the change did goes back, so an answer given since stays. */
-  const takeBack = (prev: TeamTimePoll, saved: TeamTimePoll) =>
-    ctx.writer.patch("polls", poll.id, (now) => putBackDoc(now, prev, saved));
+  const takeBack = (prev: TeamTimePoll, saved: TeamTimePoll) => {
+    let choiceKept = false;
+    ctx.writer.patch("polls", poll.id, (now) => {
+      const has = (p: TeamTimePoll, name: string) => p.answers.some((a) => a.name === name);
+      // Someone whose only answers went with the change, and who answered again
+      // since, still has a row: it takes the old answers in beside the new.
+      const emptied = prev.answers
+        .filter((a) => has(now, a.name) && !has(saved, a.name))
+        .map((a) => ({ name: a.name, picks: {} }));
+      const back = putBackDoc(now, prev, { ...saved, answers: [...saved.answers, ...emptied] });
+      if (now.status === saved.status && now.chosenSlotId === saved.chosenSlotId) return back;
+      // Closed, and on which time, is one choice: a newer one stays whole.
+      choiceKept =
+        saved.chosenSlotId !== prev.chosenSlotId && now.chosenSlotId !== prev.chosenSlotId;
+      const { chosenSlotId: _old, ...rest } = back;
+      void _old;
+      return {
+        ...rest,
+        status: now.status,
+        ...(now.chosenSlotId ? { chosenSlotId: now.chosenSlotId } : {}),
+      };
+    });
+    if (choiceKept) undoNote("Not undone: the chosen time changed again since.");
+  };
 
   const fill = () => {
     const prev = poll;
