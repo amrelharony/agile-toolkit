@@ -317,6 +317,21 @@ export function HolidayEngine() {
     } as ISourceOptions;
   }, [theme, moodProfile.particleSpeed, windMultiplier]);
 
+  // One element per set of options. Particles starts over whenever it renders
+  // again, so a new one on every render had all the dots jump each time Amr's
+  // chat opened or closed, and each minute as the weather badge ticks.
+  const particles = useMemo(
+    () =>
+      theme && particleOptions ? (
+        <Particles
+          id={`holiday-particles-${theme.id}`}
+          options={particleOptions}
+          className="h-full w-full"
+        />
+      ) : null,
+    [theme, particleOptions]
+  );
+
   // ------------------------------------------------------------------------
   // SVG overlay + GSAP animation
   // ------------------------------------------------------------------------
@@ -393,8 +408,7 @@ export function HolidayEngine() {
 
   if (!theme) return null;
 
-  const showParticles =
-    particleOptions && particlesReady && !prefersReducedMotion() && !isSaveData();
+  const showParticles = particles && particlesReady && !prefersReducedMotion() && !isSaveData();
 
   const dismissKey = windowKey(theme.id, theme.window);
   const isPreview = !!previewParam || !!previewThemeId;
@@ -432,11 +446,7 @@ export function HolidayEngine() {
           aria-hidden="true"
           data-holiday-canvas={theme.id}
         >
-          <Particles
-            id={`holiday-particles-${theme.id}`}
-            options={particleOptions}
-            className="h-full w-full"
-          />
+          {particles}
         </div>
       ) : null}
 

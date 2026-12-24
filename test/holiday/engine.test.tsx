@@ -1,8 +1,13 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
+import { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-/** Every html object the overlay is rendered with, in order. */
-const h = vi.hoisted(() => ({ overlayHtml: [] as unknown[] }));
+const h = vi.hoisted(() => ({
+  /** Every html object the overlay is rendered with, in order. */
+  overlayHtml: [] as unknown[],
+  /** How often the drifting dots were started, by the id of their layer. */
+  dotsStarted: [] as string[],
+}));
 
 /** Note what each <div data-holiday-overlay> is handed, and render it as usual. */
 function watched<T extends object>(runtime: T): T {
@@ -22,6 +27,17 @@ function watched<T extends object>(runtime: T): T {
 vi.mock("react/jsx-runtime", async (original) => watched(await original<object>()));
 vi.mock("react/jsx-dev-runtime", async (original) => watched(await original<object>()));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
+// The real one starts over in an effect on its props object, so whenever it
+// renders again. jsdom has no canvas to draw the dots on.
+vi.mock("@tsparticles/react", () => ({
+  initParticlesEngine: async () => {},
+  default: function Particles(props: { id: string }) {
+    useEffect(() => {
+      h.dotsStarted.push(props.id);
+    }, [props]);
+    return <div data-testid="dots" />;
+  },
+}));
 
 import { HolidayEngine } from "@/lib/holiday/engine";
 import { useHolidayStore } from "@/lib/stores/holiday-store";
@@ -37,6 +53,7 @@ async function onHoliday(when: string) {
 
 beforeEach(() => {
   h.overlayHtml = [];
+  h.dotsStarted = [];
   localStorage.clear();
   useHolidayStore.setState({ enabled: true, dismissedWindows: {}, previewThemeId: null });
   useMascotStore.getState().reset();
@@ -65,6 +82,23 @@ describe("the holiday artwork", () => {
     act(() => useHolidayStore.getState().setPreview("ramadan"));
     await screen.findByRole("button", { name: "Dismiss Ramadan theme" });
     expect(new Set(h.overlayHtml).size).toBe(2);
+  });
+});
+
+describe("the drifting dots", () => {
+  it("drift on while Amr's chat opens and closes and the page renders", async () => {
+    const page = await onHoliday("2027-02-20T21:00:00+02:00");
+    await screen.findByTestId("dots");
+    expect(h.dotsStarted).toEqual(["holiday-particles-ramadan"]);
+    act(() => useMascotStore.getState().setPanel("sheet"));
+    act(() => useMascotStore.getState().setPanel(null));
+    act(() => useMascotStore.getState().setCorner("topLeft"));
+    page.rerender(<HolidayEngine />);
+    expect(h.dotsStarted).toHaveLength(1);
+
+    act(() => useHolidayStore.getState().setPreview("halloween"));
+    await screen.findByRole("button", { name: "Dismiss Halloween theme" });
+    expect(h.dotsStarted).toEqual(["holiday-particles-ramadan", "holiday-particles-halloween"]);
   });
 });
 
