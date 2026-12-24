@@ -13,6 +13,9 @@
  *  - `value` is the committed value (parent state)
  *  - local `draft` mirrors the user's typing
  *  - `onCommit(next)` fires on blur (or Enter for single-line inputs)
+ *  - Back, a reload or a tab that takes the field away counts as a blur
+ *    too, once, for every field that saves this way
+ *    (hooks/use-save-typing-on-leave)
  *  - external `value` changes re-sync the draft (so cross-tab updates
  *    aren't clobbered by a stale local draft)
  */
