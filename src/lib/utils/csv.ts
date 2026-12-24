@@ -14,6 +14,18 @@
  * `sniffDelimiter` tells which. Pure; server-safe.
  */
 
+// Cells starting with these characters are interpreted by Excel/Sheets as
+// formulas — including =CMD, =HYPERLINK, =WEBSERVICE, and the leading-tab /
+// leading-CR escapes that some imports flag-check. Prefix with `'` to defang.
+const FORMULA_PREFIX = /^[=+\-@\t\r]/;
+/** "-35.00": a number written as text can't be a formula, and has to add up. */
+const NEGATIVE_NUMBER = /^-\d+(?:\.\d+)?$/;
+
+/** A text cell as a CSV export writes it: one a spreadsheet would run gets a leading `'`. */
+export function guardFormula(text: string): string {
+  return FORMULA_PREFIX.test(text) && !NEGATIVE_NUMBER.test(text) ? `'${text}` : text;
+}
+
 /** One parsed row and the 1-based line of the input it starts on, for "Row 3: …" errors. */
 export interface CsvRow {
   line: number;

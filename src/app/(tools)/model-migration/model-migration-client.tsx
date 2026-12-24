@@ -155,7 +155,7 @@ export function ModelMigrationClient() {
   // says to export it when you're done), so the JSON is the whole migration:
   // both models, both deltas as typed and the steps in order. The CSV stays
   // the checklist and is labelled and named as one; the deltas stay out of it
-  // because the CSV formula guard would turn "-18" into "'-18".
+  // because the CSV formula guard would turn a typed "+2.1" into "'+2.1".
   const migrationJson: ModelMigration = {
     id: MIGRATION_ID,
     fromModel,

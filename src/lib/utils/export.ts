@@ -1,5 +1,6 @@
 import { saveAs } from "file-saver";
 import { THEME_COLORS } from "@/lib/theme/boot-script";
+import { guardFormula } from "./csv";
 import { BLANK_IMAGE, keepInExport } from "./export-skip";
 
 /**
@@ -13,11 +14,6 @@ function sanitizeFilename(name: string): string {
   const cleaned = name.replace(/[\/\\:*?"<>|\x00-\x1f\x7f]/g, "_");
   return cleaned.replace(/^\.+/, "").slice(0, 200) || "export";
 }
-
-// Cells starting with these characters are interpreted by Excel/Sheets as
-// formulas — including =CMD, =HYPERLINK, =WEBSERVICE, and the leading-tab /
-// leading-CR escapes that some imports flag-check. Prefix with `'` to defang.
-const FORMULA_PREFIX = /^[=+\-@\t\r]/;
 
 // Forward completed exports into the gamification engine. The engine's
 // counter allowlist, xpForEvent, the `export-master` achievement, and the
@@ -52,12 +48,12 @@ export function exportToCSV(headers: string[], rows: (string | number)[][], file
     // "null" / "undefined" into the exported file, which then contaminates
     // downstream analysis tools.
     if (cell === null || cell === undefined) return "";
-    let str = String(cell);
-    // CSV formula-injection defence: any cell starting with a formula-trigger
+    // CSV formula-injection defence: text starting with a formula-trigger
     // character gets a leading single-quote so Excel/Sheets renders it as
     // literal text. Without this, a user-supplied story title like
-    // `=cmd|'/C calc'!A0` becomes RCE when the CSV opens.
-    if (FORMULA_PREFIX.test(str)) str = `'${str}`;
+    // `=cmd|'/C calc'!A0` becomes RCE when the CSV opens. A number can't be
+    // one, and with the quote a spreadsheet leaves it out of sums.
+    const str = Number.isFinite(cell) ? String(cell) : guardFormula(String(cell));
     return str.includes(",") ||
       str.includes('"') ||
       str.includes("\n") ||

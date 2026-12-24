@@ -14,6 +14,7 @@
 import { cropWindow, isImageCrop } from "./image-crop";
 import { stampsLine } from "./stamps";
 import { THEME_COLORS } from "@/lib/theme/boot-script";
+import { guardFormula } from "@/lib/utils/csv";
 import { BLANK_IMAGE } from "@/lib/utils/export-skip";
 import { objectText } from "./search";
 import type {
@@ -365,7 +366,7 @@ export function exportCsv(
         // before every CR (e.g. a Windows-pasted "\r\n" cell). Only guard
         // actual content lines.
         if (part === "\r\n" || part === "\r" || part === "\n") return part;
-        return /^[=+\-@\t\r]/.test(part) ? `'${part}` : part;
+        return guardFormula(part);
       })
       .join("");
     return `"${guarded.replace(/"/g, '""')}"`;
