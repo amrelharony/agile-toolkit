@@ -71,6 +71,11 @@ import {
 import { FIGURE_BOTTOM, FIGURE_TOP, SHEET } from "@/components/agent/mascot/engine/figure-metrics";
 import { COMPACT_HIDDEN, COMPACT_LOG, DOCK_END } from "@/components/agent/mascot/panel-context";
 import { listConversations } from "@/lib/agent/persist";
+import {
+  SHELL_NOTICES_ATTR,
+  SHELL_NOTICE_EVENT,
+  SHELL_NOTICE_VAR,
+} from "@/lib/layout/shell-notices";
 import { VISIBLE_GAP } from "@/lib/layout/use-visible-area";
 import { useAgentStore } from "@/lib/agent/store";
 import { useMascotStore } from "@/lib/agent/mascot/store";
@@ -403,7 +408,7 @@ describe("compact mode", () => {
     await frames();
     expect(dialog()).toHaveAttribute("data-amr-layout", "float");
     expect(dialog()).not.toHaveAttribute("data-amr-compact");
-    expect(amr()).not.toHaveAttribute("data-amr-compact");
+    expect(amr()).not.toHaveAttribute("data-amr-lifted");
   });
 
   /** Neither the element nor any ancestor in the panel waits while compact. */
@@ -463,23 +468,20 @@ describe("compact mode", () => {
   });
 });
 
-// ── The compact panel's layer ────────────────────────────────────────────
+// ── The panel's layer ────────────────────────────────────────────────────
+
+/** Both take the site header's layer, by the mark on them, or neither does: Amr still above the panel. */
+function expectLifted(lifted: boolean) {
+  for (const el of [dialog(), amr()]) {
+    expect(el.className).toContain("data-[amr-lifted]:z-header");
+    expect(el.className).toContain("z-50");
+    expect(el.hasAttribute("data-amr-lifted")).toBe(lifted);
+  }
+  // He comes after the panel in the page: at the same layer, he is drawn over it.
+  expect(dialog().compareDocumentPosition(amr()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+}
 
 describe("the compact panel over the site header", () => {
-  /** The class that lifts an element to the header's layer while it is marked compact. */
-  const LIFT = "data-[amr-compact]:z-header";
-
-  /** Both are lifted while compact, and only then: Amr still above the panel. */
-  function expectLifted(lifted: boolean) {
-    for (const el of [dialog(), amr()]) {
-      expect(el.className).toContain(LIFT);
-      expect(el.className).toContain("z-50");
-      expect(el.hasAttribute("data-amr-compact")).toBe(lifted);
-    }
-    // He comes after the panel in the page: at the same layer, he is drawn over it.
-    expect(dialog().compareDocumentPosition(amr()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  }
-
   it("takes the header's layer in the sheet while the keyboard is up, with Amr, and gives it back", async () => {
     screenAt(375, 667);
     const box = await openChat();
@@ -498,7 +500,7 @@ describe("the compact panel over the site header", () => {
     keyboard(300);
     await frames();
     act(() => useAgentStore.getState().closeSheet());
-    expect(amr()).not.toHaveAttribute("data-amr-compact");
+    expect(amr()).not.toHaveAttribute("data-amr-lifted");
   });
 
   it("takes it down the side of a landscape phone, keyboard or none", async () => {
@@ -795,6 +797,83 @@ describe("docked Amr and the keyboard", () => {
       });
     }
   }
+});
+
+// ── The app's notices ────────────────────────────────────────────────────
+
+describe("the app's notices over the panel", () => {
+  const html = document.documentElement;
+  afterEach(() => html.style.removeProperty(SHELL_NOTICE_VAR));
+
+  /** What stands above the page (layout/shell-notices), ending `bottom` px down the screen. */
+  function notices(bottom: number): HTMLElement {
+    const el = document.createElement("div");
+    el.setAttribute(SHELL_NOTICES_ATTR, "");
+    vi.spyOn(el, "getBoundingClientRect").mockReturnValue({
+      top: 0,
+      bottom,
+      height: bottom,
+    } as DOMRect);
+    document.body.prepend(el);
+    html.style.setProperty(SHELL_NOTICE_VAR, `${bottom}px`);
+    return el;
+  }
+  const changed = async () => {
+    act(() => {
+      document.dispatchEvent(new Event(SHELL_NOTICE_EVENT));
+    });
+    await frames();
+  };
+
+  it("starts under a notice on a phone's canvas, which has no header, so the notice never covers Close", async () => {
+    screenAt(375, 667, { header: 0 });
+    notices(177);
+    await openChat();
+    expect(panelBox().top).toBe(177 + VISIBLE_GAP);
+  });
+
+  it("moves down for one that comes while he's talking, and back up once it's closed", async () => {
+    screenAt(375, 667, { header: 0 });
+    await openChat();
+    expect(panelBox().top).toBe(VISIBLE_GAP);
+    const warning = notices(177);
+    await changed();
+    expect(panelBox().top).toBe(177 + VISIBLE_GAP);
+    expect(dialog()).not.toHaveAttribute("data-amr-compact");
+    warning.remove();
+    html.style.removeProperty(SHELL_NOTICE_VAR);
+    await changed();
+    expect(panelBox().top).toBe(VISIBLE_GAP);
+  });
+
+  // At the top of a page, or on the canvas, a notice holds the header down
+  // over the panel: over Close from a top corner, beside a short window's side
+  // panel, and with large text.
+  it.each([
+    ["the floating card", 1366, 650, "float"],
+    ["the side panel", 853, 480, "side"],
+    ["the sheet", 375, 667, "sheet"],
+  ])("keeps %s over the header one holds down, and only while it's up", async (_, w, h, layout) => {
+    screenAt(w, h);
+    await openChat();
+    expect(dialog()).toHaveAttribute("data-amr-layout", layout);
+    expectLifted(false);
+    const warning = notices(61);
+    await changed();
+    expectLifted(true);
+    expect(dialog()).not.toHaveAttribute("data-amr-compact");
+    warning.remove();
+    html.style.removeProperty(SHELL_NOTICE_VAR);
+    await changed();
+    expectLifted(false);
+  });
+
+  it("opens over it where one is already up", async () => {
+    screenAt(1366, 650);
+    notices(61);
+    await openChat();
+    expectLifted(true);
+  });
 });
 
 // ── The listener ─────────────────────────────────────────────────────────

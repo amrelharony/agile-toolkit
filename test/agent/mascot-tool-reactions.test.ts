@@ -188,7 +188,7 @@ describe("installToolReactions", () => {
     beforeEach(() => __resetCelebrationReactionsForTests());
 
     it("skips an action that lands just after a cheer", async () => {
-      expect(reactToMoment({ rarity: "rare" })).toBe("cheer");
+      expect(reactToMoment({ rarity: "rare" })).toBe("praise");
       useMascotStore.getState().dequeueReaction();
       useHistoryStore.getState().addEvent(event("sprint_completed"));
       await settle();

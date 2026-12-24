@@ -10,7 +10,7 @@
  */
 
 import type { MascotDrag, MascotHold, MascotReaction } from "@/lib/agent/mascot/store";
-import { FRAMES, type PackId } from "../mascot-packs";
+import { FRAMES, PACKS, type PackId } from "../mascot-packs";
 import {
   ACT_CLIPS,
   HOLD_CLIPS,
@@ -21,6 +21,16 @@ import {
   type Clip,
   type PoseHold,
 } from "./clips";
+import {
+  ACT_UPGRADES,
+  AHEAD,
+  HOLD_UPGRADES,
+  MICRO_UPGRADES,
+  STAND_INS,
+  type DrawnReaction,
+  type NewReaction,
+} from "./reaction-clips";
+import type { MicroName } from "./reactions";
 import { HOLD_SCENES, SCENES } from "./scenes";
 
 /** The sheet's cell and the figure's rows live in figure-metrics.ts (no imports). */
@@ -122,7 +132,7 @@ type ReactionDef =
   | { pose: "idle"; anim: "spin" | "wiggle"; seconds: number };
 
 type SceneReaction = `scene:${string}`;
-type BaseReaction = Exclude<MascotReaction, keyof typeof ACT_CLIPS | SceneReaction>;
+type BaseReaction = Exclude<MascotReaction, keyof typeof ACT_CLIPS | SceneReaction | NewReaction>;
 
 /** Each live-sheet reaction as a pose. Spin turns through the look rows; wiggle shakes idle. */
 const REACTIONS: Record<BaseReaction, ReactionDef> = {
@@ -159,20 +169,124 @@ export function shippedScene(name: string): Clip | undefined {
 }
 
 /**
- * The clip a reaction plays, or undefined when it plays a live-sheet row. A
- * scene whose sheet hasn't shipped has neither, and plays nothing.
+ * The reaction that plays for this one today: itself, or for a reaction that came
+ * with the reaction sheets its stand-in, null when it has none (reaction-clips.ts).
+ */
+export function standIn(reaction: MascotReaction): MascotReaction | null {
+  return reaction in STAND_INS ? STAND_INS[reaction as NewReaction] : reaction;
+}
+
+/**
+ * The clip a reaction plays today, or undefined when it plays a live-sheet row.
+ * A scene whose sheet hasn't shipped, and a new reaction with no stand-in, have
+ * neither, and play nothing. Its drawn version, if any, is actVersion's to pick.
  */
 export function actClip(reaction: MascotReaction): Clip | undefined {
   if (isScene(reaction)) return shippedScene(reaction.slice("scene:".length));
-  return ACT_CLIPS[reaction as keyof typeof ACT_CLIPS];
+  const today = standIn(reaction);
+  return today === null ? undefined : ACT_CLIPS[today as keyof typeof ACT_CLIPS];
 }
 
-/** How long a reaction holds the stage. `speed` is the mood's playback rate. */
-export function reactionSeconds(reaction: MascotReaction, speed = 1): number {
-  const c = actClip(reaction);
+/** The live-sheet row a reaction plays when it has no clip; undefined when it has neither. */
+function liveRow(reaction: MascotReaction): ReactionDef | undefined {
+  if (isScene(reaction)) return undefined;
+  const today = standIn(reaction);
+  return today === null ? undefined : REACTIONS[today as BaseReaction];
+}
+
+/** A clip's drawn version, once every frame of it has shipped. */
+const shippedUpgrade = (c: Clip | undefined): Clip | undefined =>
+  c && clipShipped(c) ? c : undefined;
+
+/** Whether a reaction plays anything at all: today's version, or its own shipped art. */
+export function reactionPlays(reaction: MascotReaction): boolean {
+  return (
+    !!actClip(reaction) ||
+    !!liveRow(reaction) ||
+    !!shippedUpgrade(ACT_UPGRADES[reaction as DrawnReaction])
+  );
+}
+
+export interface VersionInput {
+  reducedMotion: boolean;
+  /** Which packs have loaded. */
+  ready: (pack: PackId) => boolean;
+  /** Which packs couldn't be fetched. */
+  failed?: (pack: PackId) => boolean;
+  /** The connection is slow or saving data: nothing is fetched just to look better. */
+  frugal?: boolean;
+}
+
+/** A version picked: its clip (undefined: a live-sheet row), and packs to fetch for next time. */
+export interface Version {
+  clip: Clip | undefined;
+  want: PackId[];
+}
+
+/**
+ * Today's version or the drawn one. The drawn one plays when its packs are in.
+ * Until then today's plays, whole, while the drawn one is fetched for the next
+ * time; only when today's isn't loaded either (or there is none) is the drawn one
+ * worth waiting for, and not once its fetch has failed. Reduced motion keeps today's
+ * still, so it costs no download.
+ */
+function pick(
+  today: Clip | undefined,
+  todayPlays: boolean,
+  upgrade: Clip | undefined,
+  { reducedMotion, ready, failed, frugal }: VersionInput
+): Version {
+  const next = shippedUpgrade(upgrade);
+  if (!next || (reducedMotion && todayPlays)) return { clip: today, want: [] };
+  const missing = clipPacks(next).filter((p) => !ready(p));
+  if (!missing.length) return { clip: next, want: [] };
+  if (!todayPlays) return { clip: next, want: [] };
+  if (frugal) return { clip: today, want: [] };
+  if (!today || clipPacks(today).every(ready) || (failed && missing.some(failed)))
+    return { clip: today, want: missing };
+  return { clip: next, want: [] };
+}
+
+/**
+ * Which version of a reaction to play, picked once as it starts. A new reaction
+ * whose own sheet isn't in yet gets its stand-in's drawn version, if that one is.
+ */
+export function actVersion(reaction: MascotReaction, input: VersionInput): Version {
+  const today = actClip(reaction);
+  const upgrade =
+    shippedUpgrade(ACT_UPGRADES[reaction as DrawnReaction]) ??
+    ACT_UPGRADES[standIn(reaction) as DrawnReaction];
+  return pick(today, !!today || !!liveRow(reaction), upgrade, input);
+}
+
+/** Which version of a held pose to show, picked once as it starts. */
+export function holdVersion(hold: PoseHold, input: VersionInput): Version {
+  return pick(HOLD_CLIPS[hold], true, HOLD_UPGRADES[hold], input);
+}
+
+/** An idle quirk's own face, once it has shipped and loaded; else its live-sheet row plays. */
+export function microVersion(name: MicroName, ready: (pack: PackId) => boolean): Clip | undefined {
+  const c = shippedUpgrade(MICRO_UPGRADES[name]);
+  return c && clipPacks(c).every(ready) ? c : undefined;
+}
+
+export type AheadMoment = keyof typeof AHEAD;
+
+/** The reaction sheets worth fetching ahead of this moment, of those that have shipped. */
+export function ahead(moment: AheadMoment): PackId[] {
+  const sheets: readonly string[] = AHEAD[moment];
+  return sheets.filter((p): p is PackId => p in PACKS);
+}
+
+/**
+ * How long a reaction holds the stage. `speed` is the mood's playback rate, and
+ * `version` the clip picked for it when that isn't today's (actVersion).
+ */
+export function reactionSeconds(reaction: MascotReaction, speed = 1, version?: Clip): number {
+  const c = version ?? actClip(reaction);
   if (c) return clipMs(c) / 1000;
-  if (isScene(reaction)) return 0;
-  const def = REACTIONS[reaction as BaseReaction];
+  const def = liveRow(reaction);
+  if (!def) return 0;
   if ("seconds" in def) return def.seconds;
   return def.loops * loopSeconds(def.pose, speed);
 }
@@ -233,7 +347,13 @@ export interface ShotInput {
   /** Poses held right now. */
   holds?: readonly MascotHold[];
   reaction: MascotReaction | null;
+  /** The version picked for the reaction (actVersion), when it plays a clip. */
+  act?: Clip;
+  /** The version picked for a held pose (holdVersion); today's when left out. */
+  held?: (hold: PoseHold) => Clip | undefined;
   micro: SpritePose | null;
+  /** The micro-expression's own drawing, over its live-sheet row. */
+  microClip?: Clip;
   talking: boolean;
   look: number | null;
   reducedMotion: boolean;
@@ -304,13 +424,17 @@ function clipShot(c: Clip, input: ShotInput, fallback: SpritePose = c.fallback):
 export function chooseShot(input: ShotInput): Shot {
   const { drag, reaction, micro, talking, look, reducedMotion, speed } = input;
   const holds = input.holds ?? [];
+  const holdClip = (h: PoseHold) => input.held?.(h) ?? HOLD_CLIPS[h];
   if (drag) return clipShot(LIFTED_CLIP, input, drag.vx < 0 ? "running-left" : "running-right");
   const top = HOLDS_OVER_REACTIONS.find((h) => holds.includes(h));
-  if (top) return clipShot(HOLD_CLIPS[top], input);
-  if (reaction && !(isScene(reaction) && !actClip(reaction))) {
-    const c = reaction === "stroll" && input.stroll ? input.stroll : actClip(reaction);
-    if (c) return clipShot(c, input);
-    const def = REACTIONS[reaction as BaseReaction];
+  if (top) return clipShot(holdClip(top), input);
+  const act =
+    reaction === "stroll" && input.stroll
+      ? input.stroll
+      : (input.act ?? (reaction ? actClip(reaction) : undefined));
+  if (reaction && act) return clipShot(act, input);
+  const def = reaction ? liveRow(reaction) : undefined;
+  if (def) {
     if ("anim" in def && !reducedMotion) {
       const seconds = def.seconds;
       return { key: def.anim, row: POSES.idle.row, col: 0, anim: def.anim, frames: 1, seconds };
@@ -318,11 +442,12 @@ export function chooseShot(input: ShotInput): Shot {
     return poseShot(def.pose, reducedMotion, speed);
   }
   const phone = PHONE_HOLDS.find((h) => holds.includes(h));
-  if (phone) return clipShot(HOLD_CLIPS[phone], input);
+  if (phone) return clipShot(holdClip(phone), input);
   const deciding = heldScene(holds, "decision");
   if (deciding) return heldShot(clipShot(deciding.clip, input), deciding.hold);
   const held = PAGE_HOLDS.find((h) => holds.includes(h));
-  if (held) return clipShot(HOLD_CLIPS[held], input);
+  if (held) return clipShot(holdClip(held), input);
+  if (micro && input.microClip) return clipShot(input.microClip, input);
   if (micro) return poseShot(micro, reducedMotion, speed);
   if (talking) return clipShot(TALK_CLIP, input);
   const calm = heldScene(holds, "calm");

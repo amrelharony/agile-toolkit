@@ -20,7 +20,9 @@
  *     note (an answer cut short, every tool round used),
  *   • holds out the two options and waits while a visitor's confirm card (its verb or Not now)
  *     waits for them (companion.ts; the owner's card has a third choice),
- *   • bows when he's thanked.
+ *   • bows when he's thanked, and says "gladly" the next time,
+ *   • keeps you company through a long wait, and lights up when the words come
+ *     (drawn-moments.ts, once those sheets have shipped).
  *
  * A reply and a thank-you also move his mood. The owner's are counted in what he
  * remembers between visits; a visitor's are not (see feelChat).
@@ -43,6 +45,7 @@ import type { ChatNoticeKind } from "@/lib/agent/client";
 import { useAgentStore, type AgentNotice } from "@/lib/agent/store";
 import type { ChatMessage } from "@/lib/agent/types";
 import { awaitDecision, isDeclined, noteTrouble } from "./companion";
+import { createAnswerWait } from "./drawn-moments";
 import { feel, getMind } from "./mind";
 import { useMascotStore } from "./store";
 import { analyzeSentiment } from "./sentiment";
@@ -188,10 +191,13 @@ export function useMascotChatReactions(): void {
      * replies it wrote, oldest first.
      */
     let turn: { profile: AgentStoreState["chatProfile"]; replies: string[] } | null = null;
+    // The live turn has nothing to say or ask yet (the model is working, or a tool is).
+    const wait = createAnswerWait();
+    let thanked = 0;
     const wrote = (id: string) => {
       if (turn && turn.replies[turn.replies.length - 1] !== id) turn.replies.push(id);
     };
-    return useAgentStore.subscribe((s, prev) => {
+    const unsubscribe = useAgentStore.subscribe((s, prev) => {
       const mascot = useMascotStore.getState();
       const added = s.messages === prev.messages ? null : appendedOne(s, prev);
 
@@ -232,10 +238,14 @@ export function useMascotChatReactions(): void {
         }
       }
 
+      const speaking = isSpeaking(s);
+      if (speaking) wait.answered();
+      else wait.quiet(s.streaming && s.pendingToolUse === null);
+
       if (s.messages === prev.messages) return;
 
       // Every write of his words is a beat of his mouth.
-      if (isSpeaking(s)) mascot.pulseSpeech();
+      if (speaking) mascot.pulseSpeech();
 
       if (!added) return;
       // A result the live turn just added: a nod, or a head-shake on an error.
@@ -245,12 +255,17 @@ export function useMascotChatReactions(): void {
         );
         if (failed) noteTrouble();
         mascot.queueReaction(failed ? "headShake" : "nod");
+        wait.sign();
       }
-      // Thanked: a polite bow.
+      // Thanked: a polite bow, then "gladly", in turn.
       if (added.role === "user" && isThanks(textOf(added))) {
         feelChat("thanked");
-        mascot.queueReaction("bow");
+        mascot.queueReaction(thanked++ % 2 ? "gladly" : "bow");
       }
     });
+    return () => {
+      unsubscribe();
+      wait.dispose();
+    };
   }, []);
 }

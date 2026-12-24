@@ -63,6 +63,31 @@ describe("the presenting soundboard", () => {
     expect(cheers.calls).toEqual([["facilitator-timers", "result", { sound: true }]]);
   });
 
+  it("stands in the room under the storage banner, clear of Exit, never off the foot of the screen", () => {
+    useFacilitatorSettings.setState({ soundboardWhilePresenting: true });
+    render(<SoundboardDock />);
+    const toggle = screen.getByRole("button", { name: "Open the soundboard" });
+    const dock = toggle.closest("[data-soundboard-dock]")!;
+    // Down to the foot from where the banner ends (the Exit button's own limit).
+    expect(dock).toHaveClass("fixed", "bottom-0", "top-[min(var(--shell-notice-h,0px),50vh)]");
+    // What doesn't fit there goes over its top: a column that fills from the foot.
+    expect(dock).toHaveClass("flex", "flex-col-reverse");
+    const box = dock.firstElementChild!;
+    expect(box).toHaveClass("my-auto");
+    expect(box).toContainElement(toggle);
+    // The room itself takes no press from the slide under it.
+    expect(dock).toHaveClass("pointer-events-none");
+    expect(box).toHaveClass("pointer-events-auto");
+    // Open on a screen shorter than all of it (a small phone on its side), it
+    // is the sounds that scroll: the button that closes them stays.
+    fireEvent.click(toggle);
+    expect(box).toHaveClass("max-h-[100dvh]");
+    expect(toggle).toHaveClass("shrink-0");
+    const sounds = document.getElementById(toggle.getAttribute("aria-controls")!)!;
+    expect(sounds.parentElement).toBe(box);
+    expect(sounds).toHaveClass("overflow-y-auto");
+  });
+
   it("comes with Present mode, when it is on", async () => {
     useFacilitatorSettings.setState({ soundboardWhilePresenting: true });
     render(<PresentationController />);

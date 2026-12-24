@@ -696,7 +696,7 @@ describe("<MascotSprite /> with the packs", () => {
   it("stands in a live-sheet pose for a clip whose pack isn't in yet, and fetches it", () => {
     const { container, images } = mountLoaded();
     const before = images.length;
-    act(() => useMascotStore.getState().queueReaction("bow"));
+    act(() => useMascotStore.getState().queueReaction("highFive"));
     expect(shotOf(container)).toMatch(/^waving/);
     expect(images.length).toBe(before + 1);
     expect(images.at(-1)!.src).toMatch(/amr-social\./);

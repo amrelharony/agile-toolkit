@@ -6,6 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { PANEL_EDGES } from "@/app/(tools)/canvas/components/canvas-sheet";
 import {
   ShortcutsSheet,
   filterShortcuts,
@@ -101,7 +102,10 @@ describe("ShortcutsSheet", () => {
     render(<ShortcutsSheet />);
     open();
     const sheet = screen.getByTestId("shortcuts-sheet");
-    expect(sheet).toHaveClass("right-3", "bottom-[4.25rem]");
+    // Its edges clear the bars, whose heights it says (canvas-sheet.test).
+    expect(sheet).toHaveClass("right-3", "[--bar-above:4.5rem]", "[--bar-below:4.25rem]");
+    expect(sheet.style.top).toBe(PANEL_EDGES.top);
+    expect(sheet.style.bottom).toBe(PANEL_EDGES.bottom);
     expect(sheet).not.toHaveClass("left-3");
   });
 });

@@ -10,6 +10,11 @@ import { useHeldUntilReload } from "@/lib/sync/use-held-until-reload";
 
 const ROW =
   "flex flex-wrap items-center gap-3 border-b border-warning/40 bg-warning/10 px-4 py-2.5 text-sm text-text backdrop-blur";
+/**
+ * The icon and the words. With less room than the basis beside the buttons (a
+ * phone), they take the whole line, and the buttons go under them together.
+ */
+const WORDS = "flex min-w-0 flex-1 basis-72 items-center gap-3";
 
 /**
  * Shown when the browser stops saving (storage full or blocked). The work
@@ -48,10 +53,12 @@ export function StorageHealthBanner() {
     <div className="sticky top-0 z-[60]">
       {held && (
         <div role="alert" className={ROW}>
-          <AlertTriangle className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
-          <p className="min-w-0 flex-1">
-            <span className="font-semibold">{PAGE_SYNC_HELD}</span> {RESTORE_HELD}
-          </p>
+          <div className={WORDS}>
+            <AlertTriangle className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+            <p className="min-w-0 flex-1">
+              <span className="font-semibold">{PAGE_SYNC_HELD}</span> {RESTORE_HELD}
+            </p>
+          </div>
           {/* No dismiss: the page stays this way until it reloads. */}
           <Button
             type="button"
@@ -66,25 +73,29 @@ export function StorageHealthBanner() {
       )}
       {notSaving && (
         <div role="alert" className={ROW}>
-          <AlertTriangle className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
-          <p className="min-w-0 flex-1">
-            <span className="font-semibold">This browser stopped saving your work.</span> Its
-            storage is full or blocked, so changes will be lost when you close or reload the page.
-            Download a backup now, then free up space or use another browser.
-          </p>
-          <Button type="button" size="sm" onClick={download} className="gap-1.5">
-            <Download aria-hidden="true" />
-            Download backup
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            onClick={dismiss}
-            aria-label="Dismiss storage warning"
-          >
-            <X aria-hidden="true" />
-          </Button>
+          <div className={WORDS}>
+            <AlertTriangle className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+            <p className="min-w-0 flex-1">
+              <span className="font-semibold">This browser stopped saving your work.</span> Its
+              storage is full or blocked, so changes will be lost when you close or reload the page.
+              Download a backup now, then free up space or use another browser.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="button" size="sm" onClick={download} className="gap-1.5">
+              <Download aria-hidden="true" />
+              Download backup
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={dismiss}
+              aria-label="Dismiss storage warning"
+            >
+              <X aria-hidden="true" />
+            </Button>
+          </div>
         </div>
       )}
       {refused && (

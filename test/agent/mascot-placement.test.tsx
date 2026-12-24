@@ -100,14 +100,22 @@ const HEADER_H = 56;
 
 /**
  * jsdom has no layout, so the panel's CSS offsets are worked out here for a
- * given screen: 100% and vh against its height, the header at 56 px, the home
- * indicator's inset as given and the other safe areas at 0.
+ * given screen: 100% and vh against its height, the header at 3.5rem (56 px at
+ * the usual text size, `rem` 16), the home indicator's inset and the app's
+ * notices as given, and the other safe areas at 0.
  */
-function cssPx(expr: string, screenH: number, insetBottom = 0): number {
+function cssPx(
+  expr: string,
+  screenH: number,
+  insetBottom = 0,
+  { notices = 0, rem = 16 }: { notices?: number; rem?: number } = {}
+): number {
   const js = expr
     .replace(/env\(\s*safe-area-inset-bottom[^)]*\)/g, `${insetBottom}px`)
     .replace(/env\([^)]*\)/g, "0px")
-    .replace(/var\(--header-h, 56px\)/g, `${HEADER_H}px`)
+    .replace(/var\(--shell-notice-h, 0px\)/g, `${notices}px`)
+    .replace(/var\(--header-h, 56px\)/g, `${(HEADER_H / 16) * rem}px`)
+    .replace(/(\d+(?:\.\d+)?)rem/g, (_, n: string) => `${Number(n) * rem}px`)
     .replace(/100%/g, `${screenH}px`)
     .replace(/(\d+(?:\.\d+)?)vh/g, (_, n: string) => `${(Number(n) * screenH) / 100}px`)
     .replace(/(\d+(?:\.\d+)?(?:e-?\d+)?)px/g, "$1")
@@ -181,17 +189,18 @@ function panelBox(
   style: CSSProperties,
   screenH: number,
   insetBottom = 0,
-  size: PanelSizeName = "normal"
+  size: PanelSizeName = "normal",
+  page: { notices?: number; rem?: number } = {}
 ) {
   const height = Math.min(
-    cssPx(PANEL_SIZE[size].height, screenH, insetBottom),
-    cssPx(String(style.maxHeight), screenH, insetBottom)
+    cssPx(PANEL_SIZE[size].height, screenH, insetBottom, page),
+    cssPx(String(style.maxHeight), screenH, insetBottom, page)
   );
   if (style.bottom !== undefined) {
-    const bottom = screenH - cssPx(String(style.bottom), screenH, insetBottom);
+    const bottom = screenH - cssPx(String(style.bottom), screenH, insetBottom, page);
     return { top: bottom - height, bottom, height };
   }
-  const top = cssPx(String(style.top), screenH, insetBottom);
+  const top = cssPx(String(style.top), screenH, insetBottom, page);
   return { top, bottom: top + height, height };
 }
 
@@ -348,6 +357,44 @@ describe("his panel stays on screen when he has stepped aside", () => {
     expect(lifted.bottom).toBeCloseTo(home.bottom - 144);
     expect(lifted.top).toBeCloseTo(HEADER_H + 8);
     expect(lifted.height).toBeLessThan(home.height);
+  });
+
+  it("stays below the header where the app's notices push it to, which covered its Close in a short window", () => {
+    // 1366x650: under a 61 px notice the header ends at 117 px, and the box began at 76.
+    for (const size of ["normal", "large"] as PanelSizeName[]) {
+      for (const notices of [61, 122]) {
+        for (const lift of [0, 48, 144]) {
+          const pos = panelPos("bottomRight", true, 143, lift, size);
+          const box = panelBox(pos, 650, 0, size, { notices });
+          const where = `${size}, ${notices} px of notices, lift ${lift}`;
+          expect(box.top, where).toBeGreaterThanOrEqual(notices + HEADER_H + 8 - 0.01);
+          expect(box.bottom, where).toBeLessThanOrEqual(650);
+          expect(box.height, where).toBeGreaterThanOrEqual(160 - 0.01);
+        }
+      }
+    }
+  });
+
+  it("keeps a chat to use when large text makes the notices fill half the screen", () => {
+    // Twice the text (a 112 px header): one notice is 209 to 289 px tall, both
+    // 530, and the panel was down to its title row, or off the screen's bottom.
+    for (const [screenH, floor] of [
+      [650, 320],
+      [800, 320],
+      // Too short for that with no notice at all: what it had then.
+      [540, 288],
+    ]) {
+      const alone = panelBox(panelPos("bottomRight", true, 143), screenH, 0, "normal", { rem: 32 });
+      for (const notices of [209, 289, 530]) {
+        const page = { notices, rem: 32 };
+        const box = panelBox(panelPos("bottomRight", true, 143), screenH, 0, "normal", page);
+        const where = `${screenH} px tall, ${notices} px of notices`;
+        expect(box.height, where).toBeGreaterThanOrEqual(floor - 0.5);
+        // Where he is, as ever, and all of it on the screen.
+        expect(box.bottom, where).toBeCloseTo(alone.bottom);
+        expect(box.top, where).toBeGreaterThanOrEqual(0);
+      }
+    }
   });
 
   it("is unchanged on a desktop and on phones at home", () => {

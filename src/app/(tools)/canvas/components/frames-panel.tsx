@@ -291,7 +291,7 @@ function FrameRow({
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       className={cn(
-        "rounded-lg border border-transparent bg-surface p-1 hover:border-border",
+        "rounded-lg border border-transparent bg-surface p-1 @container hover:border-border",
         isDragging && "relative z-10 border-accent shadow-lg"
       )}
     >
@@ -340,7 +340,12 @@ function FrameRow({
             title={`Go to ${name}`}
             className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md p-1 text-left hover:bg-surface-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
-            <FrameThumbnail frame={frame} members={members} className="h-10 w-16 shrink-0" />
+            {/* In a narrow sheet the name has its room: it had none. */}
+            <FrameThumbnail
+              frame={frame}
+              members={members}
+              className="h-10 w-16 shrink-0 [@container_(max-width:16.99rem)]:hidden"
+            />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-medium text-text">
                 <span className="mr-1.5 font-mono text-xs text-sub">{index + 1}</span>

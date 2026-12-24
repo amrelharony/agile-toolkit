@@ -9,6 +9,7 @@ import {
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
@@ -19,6 +20,7 @@ import { useBodyScrollLock } from "@/hooks/use-body-scroll-lock";
 import { useSwipeToClose } from "@/hooks/use-swipe-to-close";
 import { AMR_SHEET_ATTR, closeAmrSheet } from "@/lib/layout/amr-sheet";
 import { AMR_PASS_ATTR } from "@/components/agent/mascot/mascot-nudge";
+import { SHELL_NOTICE_VAR } from "@/lib/layout/shell-notices";
 import { useCloseWatcher } from "@/lib/layout/use-close-watcher";
 import { keyboardHeight } from "@/lib/layout/use-visible-area";
 import {
@@ -58,18 +60,50 @@ export const SIDE_SHEET_SELECTOR = ["panel", "right"]
 
 /**
  * The sheet's edges on a compact board: under the status bar (a compact
- * board has the page to itself: --header-h is only that there) and down to
- * the home indicator, or the keyboard if that is higher. Amr's bands are
- * nothing there (globals.css), as he's a button on the dock.
+ * board has the page to itself: --header-h is only that there), and under
+ * the app's notices while there are any, and down to the home indicator, or
+ * the keyboard if that is higher. Amr's bands are nothing there
+ * (globals.css), as he's a button on the dock.
  */
-export const SHEET_TOP = "calc(var(--header-h, 56px) + var(--amr-band-top, 0px))";
+export const SHEET_TOP =
+  "calc(var(--shell-notice-h, 0px) + var(--header-h, 56px) + var(--amr-band-top, 0px))";
 export const SHEET_BOTTOM = "var(--amr-band-bottom, env(safe-area-inset-bottom, 0px))";
 
-/** A side sheet's width at each size: at most this, and this share of the screen. */
-const SIDE_SHEET_WIDTH: Readonly<Record<CanvasSheetSize, string>> = {
-  full: "min(28rem, 70vw)",
-  half: "min(22rem, 50vw)",
+/**
+ * A side sheet's width at each size: at most this, and this share of the
+ * screen. A share of a screen held upright cuts their rows off (they open
+ * from the side there where the app's notices, or a split screen, leave the
+ * board wider than it is tall). So a half one has 17.5rem where the dock's
+ * column still shows beside it, and a full one 20rem, the whole of a small
+ * phone's width: the Board menu's zoom row is that wide. Exported for tests.
+ */
+export const SIDE_SHEET_WIDTH: Readonly<Record<CanvasSheetSize, string>> = {
+  full: "min(28rem, max(70vw, min(20rem, 100vw)))",
+  half: "min(22rem, max(50vw, min(17.5rem, 100vw - 4rem)))",
   peek: "min(18rem, 45vw)",
+};
+
+const NOTICES = "var(--shell-notice-h, 0px)";
+/** Where a panel's room starts: under the app's notices and the site's header. */
+const PANEL_FROM = `${NOTICES} + var(--header-h, 3.5rem)`;
+
+/**
+ * A panel's gap to one end of its room, `bar` to clear the board's bar there.
+ * With a notice up in a short window, or at a large text size, that left the
+ * panel its title and nothing under it. So where it would be under 10rem tall
+ * the gap closes, by no more than the notices take, down to 0.5rem, and the
+ * panel stands over the bar: over the top one first. `other` is the gap at the
+ * other end by then. (Under a notice slimmer than the bar the top one is still
+ * more than that, and the panel a little under 10rem.)
+ */
+function panelGap(bar: string, other: string): string {
+  return `max(0.5rem, ${bar} - ${NOTICES}, min(${bar}, 100% - (${PANEL_FROM}) - ${other} - 10rem))`;
+}
+
+/** The panel's top and bottom (PLACEMENT_CLASS has the bars' heights). Exported for tests. */
+export const PANEL_EDGES: Readonly<{ top: string; bottom: string }> = {
+  top: `calc(${PANEL_FROM} + ${panelGap("var(--bar-above)", "var(--bar-below)")})`,
+  bottom: panelGap("var(--bar-below)", "0.5rem"),
 };
 
 /** The sheet's bottom edge with `kb` px of keyboard up. */
@@ -159,8 +193,8 @@ function sheetStyle(
   placement: CanvasSheetPlacement,
   size: CanvasSheetSize,
   kb: number
-): CSSProperties | undefined {
-  if (placement === "panel") return undefined;
+): CSSProperties {
+  if (placement === "panel") return PANEL_EDGES;
   const bottom = sheetBottom(kb);
   if (placement === "bottom") {
     const room = `calc(100dvh - ${SHEET_TOP} - ${bottom})`;
@@ -177,9 +211,10 @@ const PLACEMENT_CLASS: Record<CanvasSheetPlacement, string> = {
     "rounded-t-xl border-t border-border pl-safe pr-safe motion-safe:animate-in motion-safe:slide-in-from-bottom",
   right:
     "rounded-l-xl border-l border-y border-border pr-safe motion-safe:animate-in motion-safe:slide-in-from-right",
-  // On wider screens, down the right between the top bars and the bottom one.
+  // On wider screens, down the right between the top bars and the bottom one
+  // (PANEL_EDGES), which are taller for a finger.
   panel:
-    "right-3 top-[calc(var(--header-h,3.5rem)+4.5rem)] bottom-[4.25rem] pointer-coarse:top-[calc(var(--header-h,3.5rem)+5rem)] pointer-coarse:bottom-[4.75rem] w-[min(20rem,calc(100vw-1.5rem))] rounded-lg border border-border pr-safe pb-safe motion-safe:animate-in motion-safe:fade-in-0",
+    "right-3 [--bar-above:4.5rem] [--bar-below:4.25rem] pointer-coarse:[--bar-above:5rem] pointer-coarse:[--bar-below:4.75rem] w-[min(20rem,calc(100vw-1.5rem))] rounded-lg border border-border pr-safe pb-safe motion-safe:animate-in motion-safe:fade-in-0",
 };
 
 const SWIPE: Record<Exclude<CanvasSheetPlacement, "panel">, "down" | "right"> = {
@@ -243,6 +278,73 @@ function useKeyboardInset(active: boolean): number {
   return kb;
 }
 
+/**
+ * The least a body takes over a pinned footer, rem: its own padding (p-3), less
+ * the footer's, which may go under the sheet's edge. With less, the feet of the
+ * footer's buttons do too. With the keyboard up they may, so a reply typed in
+ * the footer keeps them in view.
+ */
+const BODY_LEAST_REM = 0.75;
+/**
+ * And while the app's notices take some of the sheet's room: a line of it too.
+ * A version's picture was seen through a strip less than that.
+ */
+const BODY_LEAST_UNDER_NOTICES_REM = 2.5;
+
+/**
+ * Whether the sheet has room for its footer pinned under a body `leastRem`
+ * tall (more under the app's notices, unless it asks for none). Where it hasn't (a panel in a short window, or large text), the
+ * footer's buttons were below the screen and nothing scrolled to them: the two
+ * scroll as one there. True until there is a layout to measure.
+ */
+function useFooterFits(
+  scrollRef: RefObject<HTMLElement>,
+  footerRef: RefObject<HTMLElement>,
+  active: boolean,
+  leastRem: number
+): boolean {
+  const [fits, setFits] = useState(true);
+  useIsomorphicLayoutEffect(() => {
+    const scroll = scrollRef.current;
+    const footer = footerRef.current;
+    if (!active || !scroll || !footer) {
+      setFits(true);
+      return;
+    }
+    const read = () => {
+      const root = getComputedStyle(document.documentElement);
+      const rem = parseFloat(root.fontSize) || 16;
+      const noticed = leastRem > 0 && parseFloat(root.getPropertyValue(SHELL_NOTICE_VAR)) > 0;
+      const least = noticed ? BODY_LEAST_UNDER_NOTICES_REM : leastRem;
+      const room = scroll.clientHeight;
+      setFits(room === 0 || room - footer.offsetHeight >= least * rem);
+    };
+    read();
+    if (typeof ResizeObserver !== "function") return;
+    const sizes = new ResizeObserver(read);
+    sizes.observe(scroll);
+    sizes.observe(footer);
+    return () => sizes.disconnect();
+  }, [scrollRef, footerRef, active, leastRem]);
+  return fits;
+}
+
+/**
+ * Keeps a sheet's place when its other box takes over the scrolling (below):
+ * that one starts at its top, so a row just ticked, or gone back to, went out
+ * of sight.
+ */
+function useKeepsPlace(scroller: RefObject<HTMLElement>) {
+  const last = useRef(scroller);
+  // Read before the change reaches the page: a box that no longer scrolls is
+  // at its top.
+  const place = last.current === scroller ? null : (last.current.current?.scrollTop ?? null);
+  useIsomorphicLayoutEffect(() => {
+    last.current = scroller;
+    if (place !== null && scroller.current) scroller.current.scrollTop = place;
+  }, [scroller, place]);
+}
+
 export interface CanvasSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -272,7 +374,7 @@ export interface CanvasSheetProps {
   children: ReactNode;
   /** Move focus into the sheet as it opens (default). False leaves it where it is. */
   autoFocus?: boolean;
-  /** Classes for the panel on wider screens (its width, top and bottom). */
+  /** Classes for the panel on wider screens (its width). */
   panelClassName?: string;
   /**
    * Inline styles for the panel on wider screens, for a place measured
@@ -365,9 +467,20 @@ export function CanvasSheet({
   const modal = placement !== "panel" && size !== "peek" && modalProp !== false;
   const kb = useKeyboardInset(open && placement !== "panel");
   const side = placement === "right";
-  // A side sheet's footer stays in view while there's room for it; with
-  // the keyboard up there isn't, and it scrolls with the body.
-  const footerPinned = !side || kb === 0;
+  // The footer stays in view while there's room for it (useFooterFits). On a
+  // side sheet with the keyboard up there isn't. There it scrolls with the body.
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const footerRef = useRef<HTMLDivElement>(null);
+  const footerFits = useFooterFits(
+    scrollRef,
+    footerRef,
+    open && !!footer,
+    kb > 0 ? 0 : BODY_LEAST_REM
+  );
+  const footerPinned = footerFits && (!side || kb === 0);
+  const scrollsAsOne = side || !footerFits;
+  useKeepsPlace(scrollsAsOne ? scrollRef : bodyRef);
   const titleId = useId();
   const descriptionId = useId();
 
@@ -417,8 +530,9 @@ export function CanvasSheet({
   // opened by itself and was never used leaves focus be as it goes.
   const hadFocusRef = useRef(false);
 
-  // The keyboard up on a side sheet: its footer stops being pinned, so the
-  // field being typed in is brought back into the sheet's view.
+  // Its footer stops being pinned (the keyboard up on a side sheet, or no
+  // room for it), so the field being typed in is brought back into the
+  // sheet's view.
   useEffect(() => {
     if (footerPinned) return;
     const active = document.activeElement;
@@ -610,32 +724,43 @@ export function CanvasSheet({
         </p>
       )}
       {/* The body scrolls, under its footer. On a side sheet (a landscape
-          phone, short, and shorter with the keyboard up) the body and the
-          footer scroll as one, the footer pinned at the bottom (over the
-          body's own pinned headings) while it
-          fits: a reply field and its buttons can always be reached. One
-          shape at every placement, so turning the phone keeps both. */}
+          phone, short, and shorter with the keyboard up), and in any with no
+          room for both, the body and the footer scroll as one, the footer
+          pinned at the bottom (over the body's own pinned headings) while it
+          fits: a reply field and its buttons can always be reached. One shape
+          at every placement, so turning the phone keeps both. */}
       <div
+        ref={scrollRef}
         data-sheet-scroll=""
         className={cn(
           "flex min-h-0 flex-1 flex-col",
-          side && "overflow-y-auto overscroll-contain-strict"
+          scrollsAsOne && "overflow-y-auto overscroll-contain-strict"
         )}
       >
         <div
+          ref={bodyRef}
           data-sheet-body=""
           className={cn(
             "flex-1",
-            !side && "min-h-0 overflow-y-auto overscroll-contain-strict",
+            !scrollsAsOne && "min-h-0 overflow-y-auto overscroll-contain-strict",
             bodyClassName
           )}
         >
           {children}
         </div>
         {footer && (
+          // What hangs over the footer (a thread's list of teammates) hangs
+          // from this box. Not where the footer scrolls with a panel's or a
+          // bottom sheet's body: that would cut it off, so it hangs from the
+          // sheet's own foot. A side sheet is short, and can scroll to it.
           <div
+            ref={footerRef}
             data-sheet-footer=""
-            className={cn("shrink-0", side && footerPinned && "sticky bottom-0 z-20 bg-surface")}
+            className={cn(
+              "shrink-0",
+              (side || footerPinned) && "relative",
+              side && footerPinned && "sticky bottom-0 z-20 bg-surface"
+            )}
           >
             {footer}
           </div>

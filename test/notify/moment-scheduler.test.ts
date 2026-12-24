@@ -228,7 +228,7 @@ describe("playing a moment", () => {
     advance(RETRY_MIN_MS);
     expect(current()).toMatchObject({ title: "Level 8", kind: "level-up", rarity: "rare" });
     expect(heard).toHaveLength(1);
-    expect(useMascotStore.getState().reactionQueue).toEqual(["cheer"]);
+    expect(useMascotStore.getState().reactionQueue).toEqual(["praise"]);
     expect(rows()[0].momentShown).toBe(true);
     expect(useMomentStore.getState()).toMatchObject({
       pending: [],
@@ -291,7 +291,7 @@ describe("playing a moment", () => {
     __resetCelebrationReactionsForTests();
     installCelebrationReactions();
     previewMoment();
-    expect(useMascotStore.getState().reactionQueue).toEqual(["cheer"]);
+    expect(useMascotStore.getState().reactionQueue).toEqual(["praise"]);
     expect(isCheerRecent()).toBe(true);
   });
 

@@ -112,7 +112,7 @@ export function CommentDrawer({ thread, onClose }: Props) {
   // option is exposed through aria-activedescendant (WCAG 4.1.2).
   const mentionListId = useId();
   // Two-step inline delete: first click arms the confirm state and
-  // restyles the button red ("Confirm delete"); a second click within
+  // restyles the button red ("Confirm"); a second click within
   // 3 s actually removes the thread. Avoids the native `confirm()`
   // dialog, which blocks the JS thread, can be suppressed by browsers
   // after repeated use, and looks jarringly different from the rest of
@@ -139,7 +139,16 @@ export function CommentDrawer({ thread, onClose }: Props) {
   const openedNewRef = useRef(isNew);
   useEffect(() => {
     if (!openedNewRef.current) return;
-    const t = window.setTimeout(() => fieldRef.current?.focus({ preventScroll: true }), 0);
+    const t = window.setTimeout(() => {
+      const field = fieldRef.current;
+      field?.focus({ preventScroll: true });
+      // In a short window the sheet scrolls to its footer (canvas-sheet), and
+      // the field was below its edge: on to it, and the buttons that fit.
+      const scroll = field?.closest("[data-sheet-scroll]");
+      if (scroll && scroll.scrollHeight > scroll.clientHeight) {
+        field?.closest("[data-sheet-footer]")?.scrollIntoView?.({ block: "nearest" });
+      }
+    }, 0);
     return () => window.clearTimeout(t);
   }, []);
 
@@ -243,14 +252,15 @@ export function CommentDrawer({ thread, onClose }: Props) {
       }}
       size="half"
       title={
-        <>
+        // They wrap: in a narrow sheet the badge ran under "All comments".
+        <span className="flex flex-wrap items-center gap-x-2">
           Thread
           {thread.resolved && (
             <span className="text-xs uppercase font-bold text-success bg-success/10 px-1.5 py-0.5 rounded">
               resolved
             </span>
           )}
-        </>
+        </span>
       }
       label={`Comment thread${thread.resolved ? " (resolved)" : ""}`}
       closeLabel="Close thread"
@@ -272,10 +282,11 @@ export function CommentDrawer({ thread, onClose }: Props) {
       bodyClassName="p-3 space-y-3"
       data-testid="comment-drawer"
       footer={
-        <div className="p-3 border-t border-border space-y-2 relative">
+        <div className="p-3 border-t border-border space-y-2">
           {/* @mention autocomplete dropdown. Triggered when the user's
             caret is right after `@<letters>` AND the prefix matches
-            at least one team member. */}
+            at least one team member. It hangs from the sheet's footer, or
+            its foot (CanvasSheet), so nothing here is positioned. */}
           <MentionAutocomplete
             id={mentionListId}
             filtered={mentionFiltered}
@@ -368,7 +379,7 @@ export function CommentDrawer({ thread, onClose }: Props) {
             placeholder={`${isNew ? "Comment" : "Reply"}… (use @name to mention. Cmd+Enter to send)`}
             className="w-full h-16 bg-surface-deep border border-border rounded p-2 text-xs text-text resize-none focus:outline-none focus:border-accent"
           />
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={sendReply}
@@ -390,13 +401,16 @@ export function CommentDrawer({ thread, onClose }: Props) {
               type="button"
               onClick={deleteThread}
               aria-pressed={confirmDelete}
+              // One word on the button: with two the row wrapped in a narrow
+              // sheet, and the button moved out from under the finger.
+              aria-label={confirmDelete ? "Confirm delete" : undefined}
               className={`ml-auto text-xs transition-colors ${
                 confirmDelete
                   ? "text-danger bg-danger/15 border border-danger/40 px-2 py-1 rounded font-semibold"
                   : "text-sub hover:text-danger"
               }`}
             >
-              {confirmDelete ? "Confirm delete" : "Delete"}
+              {confirmDelete ? "Confirm" : "Delete"}
             </button>
           </div>
         </div>

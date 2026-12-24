@@ -30,6 +30,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
 import { latinCommas } from "@/lib/utils/typed-list";
 import { BOARD_Z } from "../lib/layers";
+import { DIALOG_MAX_H, HEADER_END } from "./board-dialog-frame";
 
 interface Props {
   card: WhiteboardCard;
@@ -255,10 +256,12 @@ export function CardDetailModal({ card, onPatch, onClose, linkNote, statusChoice
 
   return (
     // Backdrop: clicking outside the panel closes (Esc does the same from
-    // the keyboard). The dialog role sits on the panel itself.
+    // the keyboard). The dialog role sits on the panel itself. It starts
+    // below the site's top bar, which stacks above it.
     <div
       role="presentation"
       className={`fixed inset-0 ${BOARD_Z.cardDetail} flex items-center justify-center bg-bg/80 backdrop-blur-sm p-3`}
+      style={{ top: HEADER_END }}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -268,7 +271,8 @@ export function CardDetailModal({ card, onPatch, onClose, linkNote, statusChoice
         aria-modal="true"
         aria-label="Card details"
         ref={dialogRef}
-        className="relative bg-surface border border-border rounded-xl w-[min(32rem,calc(100vw-1.5rem))] max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain-strict"
+        className="relative bg-surface border border-border rounded-xl w-[min(32rem,calc(100vw-1.5rem))] overflow-y-auto overscroll-contain-strict"
+        style={{ maxHeight: DIALOG_MAX_H }}
       >
         <div className="flex items-center justify-between p-4 border-b border-border">
           <div className="flex items-center gap-2">

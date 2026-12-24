@@ -41,8 +41,11 @@ import { Header } from "@/components/layout/header";
 import { AMR_PANEL_ID, AMR_VISITOR_PURPOSE } from "@/components/agent/mascot/panel-ids";
 import { LAUNCHER_LABEL } from "@/components/agent/mascot/panel-parts";
 import { useAgentStore } from "@/lib/agent/store";
+import { OWNER_SEEN_KEY } from "@/lib/auth/use-is-owner";
 import { getSectionForTool } from "@/lib/constants/sections";
 import { getToolById } from "@/lib/constants/tools";
+import { SHELL_NOTICES_ATTR } from "@/lib/layout/shell-notices";
+import { useOwnerSyncGateStore } from "@/lib/sync/owner-sync-gate";
 import { VIP_TITLE } from "@/lib/vip/constants";
 
 const ROOT = path.resolve(__dirname, "../..");
@@ -360,5 +363,44 @@ describe("the bar's middle crumb on a tool (from lg)", () => {
     const crumb = screen.getByText("Retrospect & improve");
     expect(classesOf(crumb)).toEqual(expect.arrayContaining(["truncate", "max-w-[14rem]"]));
     expect(classesOf(crumb.closest("li"))).toContain("lg:list-item");
+  });
+});
+
+describe("the notice under the bar", () => {
+  beforeEach(() => {
+    localStorage.setItem(OWNER_SEEN_KEY, "1");
+    sessionStorage.clear();
+  });
+  afterEach(() => {
+    localStorage.removeItem(OWNER_SEEN_KEY);
+    act(() => useOwnerSyncGateStore.setState({ decision: "unchecked", promptOpen: false }));
+  });
+
+  /**
+   * Counted with the app's notices above the header (layout/shell-notices): on
+   * the canvas it pushed the board, and its bottom bar off the screen, and
+   * every press on the board landed that much too low.
+   */
+  function expectCounted(container: HTMLElement, words: RegExp) {
+    const notice = screen.getByText(words).closest("[role='status']")!;
+    const around = notice.parentElement!;
+    expect(around).toHaveAttribute(SHELL_NOTICES_ATTR);
+    expect(container.querySelector("header")!.nextElementSibling).toBe(around);
+    // Off the shared screen while presenting (globals.css).
+    expect(notice).toHaveAttribute("data-chrome");
+  }
+
+  it("has its room on the canvas when it says the owner is signed out", () => {
+    const { container } = render(<Header onOpenSearch={() => {}} />);
+    expectCounted(container, /^Signed out/);
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(container.querySelector(`[${SHELL_NOTICES_ATTR}]`)).toBeEmptyDOMElement();
+  });
+
+  it("has it when it says sync is paused", () => {
+    h.owner = true;
+    act(() => useOwnerSyncGateStore.setState({ decision: "pending", promptOpen: false }));
+    const { container } = render(<Header onOpenSearch={() => {}} />);
+    expectCounted(container, /^Cloud sync is paused/);
   });
 });

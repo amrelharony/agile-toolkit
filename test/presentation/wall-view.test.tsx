@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 
@@ -16,6 +18,7 @@ import {
   PresentationController,
   usePresentation,
 } from "@/components/presentation/presentation-mode";
+import { PRESENTING_LAYER_ATTR } from "@/components/presentation/presenting-layer";
 
 const NOW = Date.parse("2026-11-12T10:00:00Z");
 
@@ -125,6 +128,43 @@ describe("WallViewButton", () => {
     fireEvent.click(screen.getByRole("button", { name: /Exit presentation/ }));
     expect(page).not.toHaveAttribute("inert");
     expect(opener).toHaveFocus();
+  });
+
+  it("covers the app's notices and Amr's open chat, and keeps its corner for Exit", () => {
+    render(
+      <>
+        <WallViewButton title="Sprint 42">
+          <p>Tiles</p>
+        </WallViewButton>
+        <PresentationController />
+      </>
+    );
+    const root = document.documentElement;
+    expect(root).not.toHaveAttribute(PRESENTING_LAYER_ATTR);
+    fireEvent.click(screen.getByRole("button", { name: "Wall mode" }));
+    expect(root).toHaveAttribute(PRESENTING_LAYER_ATTR);
+    const exit = screen.getByRole("button", { name: /Exit presentation/ });
+    const wall = document.querySelector("[data-wall-view]")!;
+    const css = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8").replace(
+      /\s+/g,
+      " "
+    );
+    // Exit stands under a notice; this one is behind the wall.
+    expect(exit.className).toContain("var(--shell-notice-h,0px)");
+    expect(css).toContain(`html[${PRESENTING_LAYER_ATTR}] { --shell-notice-h: 0px !important; }`);
+    // A notice lifts the chat over the site's header (z-header, 100): not over
+    // the wall, nor, as the floating card, over Exit and the soundboard.
+    const presentingCard = `html[data-presenting="true"]:has([data-amr-layout="float"])`;
+    const under = `:is(html[${PRESENTING_LAYER_ATTR}], ${presentingCard}) [data-amr-lifted] { z-index: `;
+    const parts = css.replace(/\( /g, "(").replace(/ \)/g, ")").split(under);
+    expect(parts).toHaveLength(2);
+    const lifted = parseInt(parts[1], 10);
+    const z = (el: Element) => Number(/(?:^|\s)z-\[(\d+)\]/.exec(el.className)?.[1]);
+    expect(lifted).toBeLessThan(z(wall));
+    expect(z(wall)).toBeLessThan(z(exit));
+
+    fireEvent.click(exit);
+    expect(root).not.toHaveAttribute(PRESENTING_LAYER_ATTR);
   });
 
   it("scrolls below lg instead of cutting the content off", () => {

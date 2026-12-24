@@ -116,6 +116,9 @@ def slots() -> dict:
     for s in json.loads((docs / "expansion-sheets.json").read_text(encoding="utf-8"))["sheets"]:
         for i, sl in enumerate(s["slots"]):
             where[sl["id"]] = (s["id"], i + 1)
+    for s in json.loads((docs / "reaction-sheets.json").read_text(encoding="utf-8"))["sheets"]:
+        for i, sl in enumerate(s["slots"]):
+            where[sl["id"]] = (s["id"], i + 1)
     return where
 
 

@@ -21,7 +21,7 @@ import { useMascotStore, type MascotReaction } from "@/lib/agent/mascot/store";
 import { noteTrouble } from "@/lib/agent/mascot/companion";
 import type { PackId } from "../mascot-packs";
 import { COMPANION_SCENES, sceneReaction } from "./scenes";
-import { clipPacks, shippedScene } from "./sprite-poses";
+import { clipPacks, shippedScene, type AheadMoment } from "./sprite-poses";
 import { createDirector } from "./director";
 import { createIdleLadder, firstMorningVisit, type IdleLadder } from "./idle";
 import { installContextSenses } from "./interactions/context";
@@ -45,6 +45,8 @@ export interface SensesOptions {
   figure: () => HTMLElement | null;
   /** Load packs ahead of need. */
   want(packs: PackId[]): void;
+  /** Load the drawn reactions of a moment that's about to come. */
+  ahead?(moment: AheadMoment): void;
   /** Where the phone's pose is kept for the sprite's tick (see sensors.ts). */
   motion?: MotionFrame;
   gyroBusy?: () => boolean;
@@ -59,9 +61,12 @@ const HELLO_MS = 1600;
 /** His own figure, panel and bubble: a tap there is answered by him. */
 const HIS_OWN = "[data-mascot-hit], [data-agent-sheet-root], [data-amr-bubble]";
 
-/** How he greets someone he knows: a wave, or a cheer on the third and seventh day running. */
+/**
+ * How he greets someone he knows: open arms after days away, a wave the next day,
+ * or a cheer on the third and seventh day running.
+ */
 export function helloFor(arrival: ReturnType<typeof takeArrival>): MascotReaction | null {
-  if (arrival.kind === "back") return "wave";
+  if (arrival.kind === "back") return "welcome";
   if (arrival.kind !== "next-day") return null;
   return arrival.streak === 3 || arrival.streak === 7 ? "cheer" : "wave";
 }
@@ -115,7 +120,7 @@ export function installSenses(opts: SensesOptions): () => void {
 
   const disposePage = installPageSenses({
     act: (r) => {
-      if (r === "downcast") noteTrouble(); // the connection dropped
+      if (r === "offline") noteTrouble(); // the connection dropped
       if (r === "attentive" || r === "consider" || r === "concerned") {
         const m = mascot();
         if (!m.talking && !m.drag && !m.holds.length && !useAgentStore.getState().streaming)
@@ -293,6 +298,7 @@ export function installSenses(opts: SensesOptions): () => void {
   // Someone he knows: a wave when they're back, a cheer on a run of days.
   const arrival = takeArrival();
   const hello = helloFor(arrival);
+  if (hello === "welcome") opts.ahead?.("hello");
   const helloTimer = hello
     ? setTimeout(() => {
         if (!director.allow("hello", 60_000, true)) return;

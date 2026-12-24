@@ -75,6 +75,18 @@ describe("the Frames panel", () => {
     expect(screen.getByTitle("Go to Intro")).toHaveTextContent("Empty");
   });
 
+  it("shows a slide where a row has room for it and the name, or the name alone", () => {
+    panel();
+    const row = screen.getByTitle("Go to Plan").closest("li")!;
+    // On a phone held upright the sheet at the board's side is 17.5rem: beside
+    // a slide and the row's buttons, 27 px were left for the name.
+    expect(row).toHaveClass("@container");
+    const slide = row.querySelector("[data-frame-thumbnail]");
+    expect(slide).toHaveClass("[@container_(max-width:16.99rem)]:hidden");
+    // And a browser that knows no container queries shows it.
+    expect(slide).not.toHaveClass("hidden");
+  });
+
   it("goes to a frame, and stays open", () => {
     panel();
     fireEvent.click(screen.getByTitle("Go to Plan"));

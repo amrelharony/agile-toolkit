@@ -40,6 +40,7 @@ import {
   platformShortcut,
 } from "@/components/agent/mascot/panel-ids";
 import { closeAmrSheet } from "@/lib/layout/amr-sheet";
+import { ShellNotices } from "@/components/layout/shell-notices";
 import { XpBar } from "@/components/gamification/xp-bar";
 import { useNotificationPrefsStore } from "@/lib/stores/notification-prefs-store";
 import { useVDnaStore } from "@/lib/stores/vdna-store";
@@ -479,7 +480,9 @@ export function Header({ onOpenSearch, onOpenSidebar }: HeaderProps) {
   return (
     <>
       {bar}
-      <SharedBrowserNotice />
+      <ShellNotices>
+        <SharedBrowserNotice />
+      </ShellNotices>
       <VisitorDataMergeDialog />
     </>
   );
@@ -613,6 +616,7 @@ const NOTICE_DISMISSED_KEY = "agile-toolkit:signed-out-notice-dismissed";
  *    session lapsed): changes stay local until they sign back in;
  *  - the owner closed the "work created while signed out" dialog without
  *    answering: cloud sync stays paused until they do.
+ * `data-chrome`: it waits while presenting, off the shared screen.
  */
 function SharedBrowserNotice() {
   const { status, error } = useAuth();
@@ -647,7 +651,7 @@ function SharedBrowserNotice() {
 
   if (syncPending && !promptOpen) {
     return (
-      <div role="status" className={noticeClass}>
+      <div role="status" data-chrome="sync-notice" className={noticeClass}>
         <CloudOff className="w-3.5 h-3.5 shrink-0 text-accent" aria-hidden="true" />
         <span className="flex-1 min-w-0">
           Cloud sync is paused until you choose what to do with work created while signed out.
@@ -670,7 +674,7 @@ function SharedBrowserNotice() {
   if (!signedOut || !ownerSeen || dismissed) return null;
 
   return (
-    <div role="status" className={noticeClass}>
+    <div role="status" data-chrome="sync-notice" className={noticeClass}>
       <CloudOff className="w-3.5 h-3.5 shrink-0 text-accent" aria-hidden="true" />
       <span className="flex-1 min-w-0">Signed out — changes stay on this device.</span>
       <Link
