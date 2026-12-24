@@ -2,9 +2,16 @@
 
 import { useEffect } from "react";
 import { flushSync } from "react-dom";
+import { resetOnLocalDataReplaced } from "@/lib/utils/local-data-resets";
 
 /** Where the cursor is, or what was typed in, until it is left. */
 let held: Element | null = null;
+
+// This browser's data was cleared or a backup put in its place, and the page
+// reloads: words saved now would write the old data over the new.
+resetOnLocalDataReplaced(() => {
+  held = null;
+});
 
 /**
  * Tells the field being typed in that it was left, which saves it (see

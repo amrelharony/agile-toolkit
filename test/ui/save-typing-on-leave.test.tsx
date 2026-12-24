@@ -35,6 +35,7 @@ import { BlurInput, BlurTextarea } from "@/components/shared/blur-fields";
 import { EditableName } from "@/components/shared/editable-name";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { forgetLocalDataInMemory } from "@/lib/utils/local-data-resets";
 import { usePersisted } from "@/lib/utils/use-persisted";
 
 const field = (name: string | RegExp) => screen.getByRole("textbox", { name });
@@ -183,6 +184,22 @@ describe("text still being typed", () => {
     leaving.Back();
     expect(onCommit).not.toHaveBeenCalled();
   });
+
+  it.each(["restored", "cleared"] as const)(
+    "isn't written over data another tab %s, as this one reloads to take it",
+    (why) => {
+      const onCommit = vi.fn();
+      render(
+        <DocumentBody>
+          <BlurInput value="Old" onCommit={onCommit} aria-label="Line" />
+        </DocumentBody>
+      );
+      type(field("Line"), "Old words");
+      forgetLocalDataInMemory(why);
+      leaving["a reload"]();
+      expect(onCommit).not.toHaveBeenCalled();
+    }
+  );
 
   it("waits while the page only comes back into view", () => {
     const onCommit = vi.fn();
