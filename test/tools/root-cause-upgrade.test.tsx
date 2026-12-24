@@ -828,6 +828,27 @@ describe("Fishbone", () => {
     expect(stored()[0].causes[0].category).toBe("Other");
   });
 
+  it("leaves a cause moved again since where it is on Undo", () => {
+    ws().upsertRootCauseAnalysis(
+      analysis({
+        id: "rca_1",
+        method: "fishbone",
+        causes: [{ id: "c1", category: "Other", text: "No alert on the error rate", count: 1 }],
+      })
+    );
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Sort without AI" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Move: Move “No alert on the error rate” to Measurement" })
+    );
+    const [a] = stored();
+    act(() =>
+      ws().upsertRootCauseAnalysis({ ...a, causes: [{ ...a.causes[0], category: "People" }] })
+    );
+    act(() => lastUndo().revert());
+    expect(stored()[0].causes[0].category).toBe("People");
+  });
+
   it("offers only moves into the board's own categories, in its spelling, one per cause", () => {
     ws().upsertRootCauseAnalysis(
       analysis({
@@ -970,6 +991,21 @@ describe("the outcome", () => {
     expect(countermeasureText(first)).toBe(stored()[0].countermeasure);
     act(() => lastUndo().revert());
     expect(stored()[0].countermeasure).toBeUndefined();
+  });
+
+  it("keeps a countermeasure written over the suggestion since, on Undo", () => {
+    ws().upsertRootCauseAnalysis(
+      analysis({ id: "rca_1", rootCause: "No owner for staging data." })
+    );
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Suggest countermeasures without AI" }));
+    const [first] = fallbackCountermeasures("No owner for staging data.");
+    fireEvent.click(screen.getByRole("button", { name: `Use: ${first.text}` }));
+    act(() =>
+      ws().upsertRootCauseAnalysis({ ...stored()[0], countermeasure: "Sam owns it from Monday" })
+    );
+    act(() => lastUndo().revert());
+    expect(stored()[0].countermeasure).toBe("Sam owns it from Monday");
   });
 
   it("names its two no-AI buttons apart, and Dismiss puts focus back on the one that asked", () => {
