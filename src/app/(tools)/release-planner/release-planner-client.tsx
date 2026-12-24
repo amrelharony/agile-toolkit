@@ -395,8 +395,12 @@ export function ReleasePlannerClient() {
     setHeld(null);
   };
 
+  // Reset and Load example leave the slice a link named: a refresh must not
+  // bring it back over them, or over what is typed next. (Undo of a reset
+  // needs no link: the restored settings hold the slice.)
   const loadExample = () => {
     updateConfig(withExample(useReleasePlannerStore.getState().config));
+    syncSliceParam(null);
     restart();
   };
   const clearExample = () => {
@@ -407,6 +411,7 @@ export function ReleasePlannerClient() {
   const reset = () => {
     snapshot.current = useReleasePlannerStore.getState().config;
     resetRaw();
+    syncSliceParam(null);
     restart();
     log(RELEASE_PLANNER_ACTIONS.RELEASE_RESET, {});
   };
