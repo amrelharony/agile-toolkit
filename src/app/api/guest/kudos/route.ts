@@ -88,9 +88,6 @@ export async function POST(req: NextRequest) {
   if (k.toProfileId && !UUID_RE.test(k.toProfileId)) {
     return Response.json({ error: "invalid_to_profile_id" }, { status: 400 });
   }
-  if (k.llmDedupGroup && !UUID_RE.test(k.llmDedupGroup)) {
-    return Response.json({ error: "invalid_llm_dedup_group" }, { status: 400 });
-  }
 
   // Override the from-identity from the verified cookie so a guest
   // cannot author kudos as another guest by tampering with the
@@ -140,7 +137,8 @@ export async function POST(req: NextRequest) {
     version: k.version ?? 2,
     sentiment: k.sentiment ?? null,
     fairness_score_at_send: k.fairnessScoreAtSend ?? null,
-    llm_dedup_group: k.llmDedupGroup ?? null,
+    // Saved only when it fits the uuid column; see /api/kudos/route.ts.
+    llm_dedup_group: k.llmDedupGroup && UUID_RE.test(k.llmDedupGroup) ? k.llmDedupGroup : null,
     reply_to: k.replyTo ?? null,
     // `reactions` is intentionally NOT taken from the payload. Reactions
     // are appended exclusively through the cap-enforcing, idempotent

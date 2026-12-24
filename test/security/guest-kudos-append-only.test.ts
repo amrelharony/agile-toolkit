@@ -112,6 +112,14 @@ describe("guest kudos append-only write", () => {
     expect(h.inserts[1].episode).toBeNull();
   });
 
+  it("saves a kudos marked as a repeat, without a group its uuid column can't hold", async () => {
+    const res = await POST(
+      req({ ...kudosBody("kud_repeat"), llmDedupGroup: "kud_003eb0357f6b428e" }) as never
+    );
+    expect(res.status).toBe(200);
+    expect(h.inserts[0]).toMatchObject({ id: "kud_repeat", llm_dedup_group: null });
+  });
+
   it("REFUSES to overwrite a kudos owned by another profile (the IDOR)", async () => {
     h.existingKudos = { from_profile_id: "some-other-guest" };
     const res = await POST(req(kudosBody("kud_victim")) as never);

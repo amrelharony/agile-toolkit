@@ -49,7 +49,11 @@ function kudosToRow(k: Kudos, ownerId: string): Record<string, unknown> {
     version: k.version ?? 1,
     sentiment: k.sentiment ?? null,
     fairness_score_at_send: k.fairnessScoreAtSend ?? null,
-    llm_dedup_group: k.llmDedupGroup ?? null,
+    // A near-duplicate's group is the id of another kudos (`kud_…`), but the
+    // column is a uuid (migration 0016) and Postgres would refuse the whole
+    // row. Until it is text the row goes without the group: the wall stacks
+    // from the workspace's own copy.
+    llm_dedup_group: k.llmDedupGroup && UUID_RE.test(k.llmDedupGroup) ? k.llmDedupGroup : null,
     reply_to: k.replyTo ?? null,
     // `reactions` is intentionally NOT included. Reactions are appended
     // exclusively through the cap-enforcing, idempotent `kudos_add_reaction`
@@ -102,9 +106,6 @@ export async function POST(req: NextRequest) {
   }
   if (k.fromProfileId && !UUID_RE.test(k.fromProfileId)) {
     return Response.json({ error: "invalid_from_profile_id" }, { status: 400 });
-  }
-  if (k.llmDedupGroup && !UUID_RE.test(k.llmDedupGroup)) {
-    return Response.json({ error: "invalid_llm_dedup_group" }, { status: 400 });
   }
 
   const row = kudosToRow(parsed.kudos, user.id);

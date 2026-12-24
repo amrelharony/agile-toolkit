@@ -486,10 +486,11 @@ export function KudosClient() {
     const stamped: Kudos = { ...kudos };
     if (sentiment) stamped.sentiment = sentiment;
     if (dup?.isDup && dup.dupId) {
-      // Reuse the existing dupId as the group key so the wall stacks
-      // this card with the prior near-duplicate. A future row that the
-      // model maps to the SAME prior joins the same group.
-      stamped.llmDedupGroup = dup.dupId;
+      // The first card's id is the group key, so the wall stacks this card
+      // with it. A match that is a repeat itself hands on its own group:
+      // its id would start a second stack.
+      const matched = recentForPair.find((k) => k.id === dup.dupId);
+      stamped.llmDedupGroup = matched?.llmDedupGroup ?? dup.dupId;
     }
     // Stamp fairness score at send time if the recipient was flagged.
     // Frozen on send so the audit log captures the signal that prompted
