@@ -101,34 +101,41 @@ export function NodeCard({
         )}
       >
         <div className="flex items-start gap-2">
-          <span
-            className={cn("shrink-0 rounded px-1.5 py-0.5 font-data text-xs uppercase", tone.chip)}
-          >
-            {KIND_LABEL[kind]}
-          </span>
-          <div className="min-w-0 flex-1">
-            <h3 id={titleId} className="break-words text-sm font-medium text-text">
-              {title}
-              {node.target && kind === "opportunity" && (
-                <span className="ml-2 inline-flex items-center gap-1 rounded-full border border-accent/40 bg-accent/10 px-2 py-0.5 align-middle text-xs font-normal text-accent">
-                  <Target className="h-3 w-3" aria-hidden="true" />
-                  Target opportunity
-                </span>
+          {/* The text goes under the kind when it would have less than 10rem
+              beside it: deep in the tree on a phone it had 23 px. */}
+          <div className="flex min-w-0 flex-1 flex-wrap items-start gap-x-2 gap-y-1">
+            <span
+              className={cn(
+                "shrink-0 rounded px-1.5 py-0.5 font-data text-xs uppercase",
+                tone.chip
               )}
-            </h3>
-            {node.description && (
-              <p className="mt-0.5 whitespace-pre-line break-words text-xs text-sub">
-                {node.description}
-              </p>
-            )}
-            {node.evidence && (
-              <p className="mt-0.5 break-words text-xs text-sub">
-                <span className="text-text">Evidence: </span>
-                {node.evidence}
-              </p>
-            )}
-            {/* Raised from another tool: an interview quote. */}
-            <SourceLink sourceRef={node.sourceRef} className="mt-1" />
+            >
+              {KIND_LABEL[kind]}
+            </span>
+            <div className="min-w-0 flex-1 basis-40">
+              <h3 id={titleId} className="break-words text-sm font-medium text-text">
+                {title}
+                {node.target && kind === "opportunity" && (
+                  <span className="ml-2 inline-flex items-center gap-1 rounded-full border border-accent/40 bg-accent/10 px-2 py-0.5 align-middle text-xs font-normal text-accent">
+                    <Target className="h-3 w-3" aria-hidden="true" />
+                    Target opportunity
+                  </span>
+                )}
+              </h3>
+              {node.description && (
+                <p className="mt-0.5 whitespace-pre-line break-words text-xs text-sub">
+                  {node.description}
+                </p>
+              )}
+              {node.evidence && (
+                <p className="mt-0.5 break-words text-xs text-sub">
+                  <span className="text-text">Evidence: </span>
+                  {node.evidence}
+                </p>
+              )}
+              {/* Raised from another tool: an interview quote. */}
+              <SourceLink sourceRef={node.sourceRef} className="mt-1" />
+            </div>
           </div>
           <div className="flex shrink-0 items-center">
             <IconButton

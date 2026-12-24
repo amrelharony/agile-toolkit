@@ -171,7 +171,9 @@ export function Readings({ item, actions }: { item: Improvement; actions: ItemAc
             >
               <span className="font-mono text-xs text-sub">{r.date}</span>
               <span className="font-medium text-text">{valueText({ value: r.value, unit })}</span>
-              {r.note && <span className="min-w-0 flex-1 break-words text-sub">{r.note}</span>}
+              {r.note && (
+                <span className="min-w-0 flex-1 basis-32 break-words text-sub">{r.note}</span>
+              )}
               <Button
                 id={deleteId(r.id)}
                 type="button"

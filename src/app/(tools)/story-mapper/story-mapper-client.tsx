@@ -961,14 +961,16 @@ function DraggableCard({
         />
       </button>
 
-      <div className="pl-5 pr-8 [@media(pointer:coarse)]:pl-7">
+      <div className="pl-5 pr-8 [@media(pointer:coarse)]:pl-7 [@media(pointer:coarse)]:pr-0">
         {/* Color dot + title */}
         <div className="flex items-start gap-1.5">
           <span
             className={cn("mt-1 flex-shrink-0 w-2 h-2 rounded-full", color.dot)}
             aria-hidden="true"
           />
-          <span className="font-medium text-text leading-snug line-clamp-2">{card.title}</span>
+          <span className="min-w-0 font-medium text-text leading-snug line-clamp-2">
+            {card.title}
+          </span>
         </div>
         {card.description && (
           <p className="mt-1 text-xs text-sub line-clamp-2 pl-3.5">{card.description}</p>
@@ -977,8 +979,10 @@ function DraggableCard({
         <SentDrift card={card} log={log} />
       </div>
 
-      {/* Action buttons (top-right) — always visible on coarse pointers. */}
-      <div className="absolute top-1 right-1 flex gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(pointer:coarse)]:opacity-100 transition-opacity">
+      {/* Action buttons: top-right on hover with a mouse. On touch they always
+          show, 44 px each, so they get a row of their own: over the card they
+          covered its title. */}
+      <div className="absolute top-1 right-1 flex gap-0.5 [@media(pointer:coarse)]:static [@media(pointer:coarse)]:justify-end opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(pointer:coarse)]:opacity-100 transition-opacity">
         <button
           type="button"
           data-card-edit={card.id}
@@ -1139,7 +1143,7 @@ function StaticCard({ card }: { card: StoryCard }) {
           className={cn("mt-1 flex-shrink-0 w-2 h-2 rounded-full", color.dot)}
           aria-hidden="true"
         />
-        <span className="font-medium text-text leading-snug">{card.title}</span>
+        <span className="min-w-0 font-medium text-text leading-snug">{card.title}</span>
       </div>
     </div>
   );
