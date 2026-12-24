@@ -1146,6 +1146,30 @@ describe("the host's connection drops and comes back in Vote", () => {
     expect(pat.votes).toEqual({ "Ana 1": 2, "Ben 1": 1, "Pat 1": 1 });
   });
 
+  it("a vote handed over by someone who can't tell whose it is counts once", async () => {
+    const { pat, ana, ben } = await voting();
+    const cam = join(CAM);
+    await pass(3_000);
+    pat.drop();
+    await pass(14_000);
+    expectOneHost(ANA, ana, ben, cam);
+    cam.vote("Ana 1");
+    cam.vote("Ben 1");
+    await pass(3_000);
+    act(() => expect(cam.room.unvote(cam.idOf("Ana 1"))).toBe(true));
+    await pass(3_000);
+    // The stand-in goes, and the next in line hands over what the room showed.
+    ana.drop();
+    await pass(1_000);
+    pat.comeBack();
+    await pass(8_000);
+    expectOneHost(PAT, pat, ben, cam);
+    for (const p of [pat, ben, cam]) {
+      expect(p.votes).toEqual({ "Ana 1": 0, "Ben 1": 1, "Pat 1": 2 });
+    }
+    expect(cam.room.votesLeft).toBe(2);
+  });
+
   it("everyone's votes count once under a host whose page was loaded again", async () => {
     const { pat, ana, ben } = await voting();
     pat.unmount();
