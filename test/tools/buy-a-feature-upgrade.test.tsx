@@ -639,6 +639,49 @@ describe("Buy-a-Feature page: buying at the table", () => {
     expect(roundsInStore()).toHaveLength(1);
   });
 
+  it("gives the money back on Undo over what was changed since: a new price and title stay", () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Refund unfunded features" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Refund them" })
+    );
+    const b = rowsInStore().find((r) => r.id === "b")!;
+    act(() =>
+      useWorkspaceStore.getState().upsertPrioritization({
+        ...b,
+        title: "Exports to Excel",
+        fields: { ...b.fields, price: 50 },
+      })
+    );
+    act(() => undo("Refunded 1 unfunded feature"));
+    const after = rowsInStore().find((r) => r.id === "b")!;
+    expect(after.title).toBe("Exports to Excel");
+    expect(featureLedger(after)).toMatchObject({ price: 50, raised: 10 });
+  });
+
+  it("leaves money raised since, a deleted feature and a new budget alone when a reset is undone", () => {
+    useWorkspaceStore.setState({
+      prioritizations: [feature("a", "Search", 60, 20), ...ROWS().slice(1)],
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Reset game" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Reset game" }));
+    act(() => {
+      const ws = useWorkspaceStore.getState();
+      const a = rowsInStore().find((r) => r.id === "a")!;
+      ws.upsertPrioritization({ ...a, score: 5, fields: { ...a.fields, raised: 5 } });
+      ws.removePrioritization("b");
+      ws.upsertBuyAFeatureGame({ ...gameInStore()!, budgetPerPlayer: 25 });
+    });
+    act(() => undo("Reset the game"));
+    expect(raisedOf("a")).toBe(5);
+    expect(rowsInStore().map((r) => r.id)).not.toContain("b");
+    expect(gameInStore()?.budgetPerPlayer).toBe(25);
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toBe(
+      "Not undone for 1 feature: raised money again since."
+    );
+  });
+
   it("shows a legacy over-funded row at its price, and a price of 0 as Not priced", () => {
     useWorkspaceStore.setState({
       prioritizations: [feature("x", "Old", 50, 80), feature("y", "Free", 0, 0), ...ROWS()],

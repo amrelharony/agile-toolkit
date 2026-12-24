@@ -55,6 +55,8 @@ import { useTeamRoster } from "@/lib/team/use-team-roster";
 import { todayIso } from "@/lib/sprints/series";
 import { undoable } from "@/lib/utils/undoable";
 import { toast } from "@/lib/utils/toast";
+import { undoNote } from "@/lib/utils/undo-note";
+import { putBackDoc, sameDoc } from "@/lib/utils/put-back-doc";
 import { allocationRoundFrom, roundDayProblem } from "@/lib/hundred-dollar/allocation";
 import {
   applyAllocationRound,
@@ -364,6 +366,32 @@ export function BuyAFeatureClient({
 
   const upsert = (row: PrioritizationItem) => ws().upsertPrioritization(row);
 
+  /**
+   * The Undo of a refund; call it right after `rows`' money went back to the
+   * pool. Each feature gets its money again, over what was changed on it
+   * since (its title, its price). One that raised money since keeps that, and
+   * one deleted since stays deleted.
+   */
+  const undoOfRefund = (rows: readonly PrioritizationItem[]) => {
+    const saved = new Map(freshRows().map((r) => [r.id, r]));
+    return () => {
+      const live = new Map(freshRows().map((r) => [r.id, r]));
+      let kept = 0;
+      for (const was of rows) {
+        const row = live.get(was.id);
+        if (!row) continue;
+        if (sameDoc(row, saved.get(was.id))) upsert(was);
+        else if (featureLedger(row).raised > 0) kept++;
+        else upsert(withRaised(row, featureLedger(was).raised, nowIso()));
+      }
+      if (kept > 0) {
+        undoNote(
+          `Not undone for ${kept} ${kept === 1 ? "feature" : "features"}: raised money again since.`
+        );
+      }
+    };
+  };
+
   const writeGame = (
     patch: Partial<Pick<BuyAFeatureGame, "players" | "budgetPerPlayer" | "unit">>
   ) => {
@@ -408,7 +436,7 @@ export function BuyAFeatureClient({
         const back = withPriceBack(cur, prev, repriced.row, nowIso());
         upsert(back);
         if (featureLedger(back).price !== featureLedger(prev).price) {
-          toast(`Not undone: “${cur.title}” was priced again since.`);
+          undoNote(`Not undone: “${cur.title}” was priced again since.`);
         }
       },
     });
@@ -806,7 +834,7 @@ export function BuyAFeatureClient({
                       const before = rowsNow.filter((r) => refunds.has(r.id));
                       const now = nowIso();
                       for (const r of before) upsert(withRaised(r, 0, now));
-                      return () => before.forEach(upsert);
+                      return undoOfRefund(before);
                     }}
                   />
                   <UndoableReset
@@ -828,7 +856,9 @@ export function BuyAFeatureClient({
                       };
                       const now = nowIso();
                       for (const r of before.rows) upsert(withRaised(r, 0, now));
+                      const undoRefund = undoOfRefund(before.rows);
                       if (before.game) writeGame({ budgetPerPlayer: undefined });
+                      const cleared = freshGame();
                       for (const r of before.rounds) ws().removeAllocationRound(r.id);
                       setLastRound(null);
                       held.release();
@@ -837,8 +867,12 @@ export function BuyAFeatureClient({
                         rounds: before.rounds.length,
                       });
                       return () => {
-                        before.rows.forEach(upsert);
-                        if (before.game) ws().upsertBuyAFeatureGame(before.game);
+                        undoRefund();
+                        // A budget typed for the new game stays.
+                        const game = freshGame();
+                        if (game && before.game && cleared) {
+                          ws().upsertBuyAFeatureGame(putBackDoc(game, before.game, cleared));
+                        }
                         before.rounds.forEach((r) => ws().upsertAllocationRound(r));
                       };
                     }}
