@@ -10,6 +10,7 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 const wire = vi.hoisted(() => ({ room: null as unknown }));
 vi.mock("@/lib/realtime/use-room", () => ({ useRoom: () => wire.room }));
 
+import { LAST_RESTORE_KEY } from "@/lib/data/backup-meta";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import type { WhiteboardPatch } from "@/lib/whiteboard/diff-sync";
@@ -45,7 +46,7 @@ const upsert = (o: WhiteboardObject) =>
 function mount(
   channel: FakeChannel,
   start: readonly WhiteboardObject[],
-  opts: { readOnly?: boolean } = {}
+  opts: { readOnly?: boolean; join?: boolean } = {}
 ) {
   wire.room = fakeRoom(channel, "me");
   act(() => useWorkspaceStore.setState({ whiteboardObjects: structuredClone(start.slice()) }));
@@ -336,6 +337,47 @@ describe("deleted, then back on the board", () => {
     await pass(channel, 11_000);
     expect(ids(mine())).toEqual(["a", "keep"]);
     expect(ids(sam.objects)).toEqual(["a", "keep"]);
+  });
+});
+
+describe("deleted, then put back by a backup restored here", () => {
+  const board = [
+    note("a", { version: 2, updatedAt: "2026-12-01T08:00:00.000Z" }),
+    note("keep", { updatedAt: "2026-12-01T08:00:00.000Z" }),
+  ];
+  /** The page reloaded after the restore, on `board`, sam's page open since the deletion. */
+  async function restore(opts: { join?: boolean } = {}) {
+    const channel = new FakeChannel();
+    const sam = new Peer("sam", channel, "new", board);
+    sam.remove("a");
+    channel.deliver();
+    await vi.advanceTimersByTimeAsync(60_000);
+    localStorage.setItem(LAST_RESTORE_KEY, new Date().toISOString());
+    mount(channel, board, opts);
+    await pass(channel, 25_000);
+    return { channel, sam };
+  }
+  afterEach(() => localStorage.removeItem(LAST_RESTORE_KEY));
+
+  it("a teammate whose page remembers the deletion gets it back too", async () => {
+    const { channel, sam } = await restore();
+    expect(ids(mine())).toEqual(["a", "keep"]);
+    expect(ids(sam.objects)).toEqual(["a", "keep"]);
+    // And that is the end of it.
+    const sent = channel.patches.length;
+    await pass(channel, 25_000);
+    expect(channel.patches.length).toBe(sent);
+    // Deleted after the restore, it goes, and stays gone.
+    sam.remove("a");
+    await pass(channel, 25_000);
+    expect(ids(mine())).toEqual(["keep"]);
+    expect(ids(sam.objects)).toEqual(["keep"]);
+  });
+
+  it("a guest's own restore brings nothing back on a board of somebody else's", async () => {
+    const { sam } = await restore({ join: true });
+    expect(ids(mine())).toEqual(["keep"]);
+    expect(ids(sam.objects)).toEqual(["keep"]);
   });
 });
 

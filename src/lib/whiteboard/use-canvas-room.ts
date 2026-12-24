@@ -46,6 +46,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { readLastRestoreAt } from "@/lib/data/backup-meta";
 import { useRoom } from "@/lib/realtime/use-room";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardActivityEvent, WhiteboardObject } from "@/lib/stores/workspace-types";
@@ -54,6 +55,7 @@ import {
   buildHeartbeat,
   bumpVersion,
   createDiffer,
+  deletedBefore,
   detectDrift,
   mergeInbound,
   outgoingPatches,
@@ -693,6 +695,16 @@ export function useCanvasRoom({
       flushRaf = null;
       if (inboundQueue.length === 0) return;
       const batch = inboundQueue.splice(0, inboundQueue.length);
+      // What a backup restored here brought back stays, though a teammate's
+      // open page remembers its deletion: it goes on from the version it was
+      // deleted at, which tells everyone it is back. A guest's old copy of
+      // somebody else's board doesn't.
+      const restoredAt = joinRef.current || readOnly ? null : readLastRestoreAt();
+      const back = restoredAt ? deletedBefore(boardSlice(boardId), batch, restoredAt) : [];
+      if (back.length > 0) {
+        for (const last of back) deleted.note(last);
+        upsertMany(deleted.lifted(boardSlice(boardId)));
+      }
       // Snapshot the live list ONCE and fold every queued patch into it.
       // The per-patch board-filter + boardId guard already ran on
       // ingest; here we just apply the merge. Each patch keeps its own

@@ -537,6 +537,22 @@ function withoutChangedSince(
   };
 }
 
+/**
+ * The deletions `batch` tells of again that `local` still has the object
+ * of, and that were made before `at`: a backup restored here then put
+ * those objects back, with the version and time they had.
+ */
+export function deletedBefore(
+  local: readonly WhiteboardObject[],
+  batch: readonly WhiteboardPatch[],
+  at: string
+): WhiteboardObject[] {
+  const last = batch.flatMap((p) => (p.again ? p.upserted : [])).filter((o) => o.updatedAt < at);
+  if (last.length === 0) return last;
+  const here = new Set(local.map((o) => o.id));
+  return last.filter((o) => here.has(o.id));
+}
+
 /** What a batch of peers' patches does to a board. */
 export interface InboundMerge {
   /** The board after every patch. */
