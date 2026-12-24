@@ -7,8 +7,9 @@ Turn Amr's returned reaction sheets (R01-R20) into sprite packs.
 
 The sheets are docs/mascot/reaction-sheets.json, drawn from AMR-REACTIONS-CHATGPT.md.
 They can come back a few at a time and in any order: the folder's sheets are built,
-every other pack stays as it ships. A file is found by its spec name, or by its code
-(R07.png, "R07 heel taps (2).png"), as long as only one file has it.
+every other pack stays as it ships. A file is found by the code in its name (R07.png,
+"R07 heel taps (2).png"). Two files with one code stop the run, as nothing here can tell
+which draft is the good one, and images with no code are listed at the end.
 
 --record takes new sheets in: it writes each one's sha256 into the spec. Without it a
 file has to be the one recorded, so a rebuild can't pick up another draft.
@@ -17,7 +18,8 @@ What is put right, and what is sent back:
   size     1536 x 1024. Another size with the same 3:2 shape is resampled to it.
   alpha    a real alpha channel, its faint haze (8 or less) cleared and its almost
            solid pixels (248 or more) made solid. With none, a flat magenta (#FF00FF)
-           ground is keyed out. A painted checkerboard or any other ground is refused.
+           ground is keyed out. A faint even film is taken off. A painted checkerboard,
+           any other ground, a stronger haze or a wide shadow is refused.
   slots    eight figures, none touching a slot's edge, or the sheet is refused.
   scale    his head, measured in every slot against the live sprite's. Each row is
            brought to it, as image models draw a second row smaller; a slot still more
@@ -48,7 +50,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
@@ -77,6 +79,10 @@ SCALE_NEAR = 0.06  # a row this close to that keeps the sheet's own scale
 SCALE_FAR = 0.25  # further off than this isn't a scale slip: the sheet is redrawn
 SLOT_OFF = 0.13  # a slot this far from its row's head size is reported
 HAZE, SOLID = 8, 248
+FILM = 0.015  # of the empty ground: more than this left see-through is a film, not a crumb
+FAINT = 48  # a film no stronger than this is taken off; a stronger one is part of the drawing
+SHADOW = 4  # source px that something faint may reach below his shoes
+IMAGES = {".png", ".webp", ".jpg", ".jpeg"}
 
 
 def spec() -> dict:
@@ -87,12 +93,17 @@ class Refused(Exception):
     """A sheet that has to be drawn again, and why."""
 
 
-def find(folder: Path, sheet: dict) -> Path | None:
-    exact = folder / sheet["file"]
-    if exact.exists():
-        return exact
+def images(folder: Path) -> list[Path]:
+    """Every image in the folder, but not what a Mac adds to a zip."""
+    return sorted(p for p in folder.rglob("*") if p.suffix.lower() in IMAGES and p.is_file()
+                  and not p.name.startswith(".") and "__MACOSX" not in p.relative_to(folder).parts)
+
+
+def find(files: list[Path], sheet: dict, record: bool) -> Path | None:
     code = re.compile(rf"(?<![A-Za-z0-9]){sheet['id']}(?![0-9])", re.I)
-    hits = sorted(p for p in folder.rglob("*.png") if code.search(p.name))
+    hits = [p for p in files if p.suffix.lower() == ".png" and code.search(p.name)]
+    if len(hits) > 1 and not record:  # a rebuild knows which one it is
+        hits = [p for p in hits if scenes.sha256(p) == sheet["sha256"]][:1] or hits
     if len(hits) > 1:
         raise SystemExit(f"{sheet['id']}: {len(hits)} files could be it ({', '.join(p.name for p in hits)}); keep one")
     return hits[0] if hits else None
@@ -114,10 +125,19 @@ def key_magenta(rgb: np.ndarray) -> np.ndarray | None:
     # Nothing he wears is magenta: how far red and blue both rise over green is the
     # ground's share of a pixel.
     share = np.clip((np.minimum(px[..., 0], px[..., 2]) - px[..., 1]) / (min(r, b) - g), 0, 1)
-    share[share < 0.06] = 0
-    alpha = 1 - share
+    # Neither end is exact: his own colours lean a little, and no ground is quite flat.
+    alpha = 1 - np.clip((share - 0.06) / 0.76, 0, 1)
+    share = np.minimum(share, 1 - alpha)
     own = np.where(alpha[..., None] > 0.02, (px - share[..., None] * ground) / np.maximum(alpha[..., None], 0.02), 0)
     return np.dstack([np.clip(own, 0, 255), alpha * 255]).round().astype(np.uint8)
+
+
+def film(alpha: np.ndarray) -> tuple[float, int]:
+    """How much of the ground, clear of the figures, isn't empty (0 on a clean sheet),
+    and how strong what's there is."""
+    solid = Image.fromarray(((alpha >= 128) * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(17))
+    left = alpha[np.array(solid) == 0]
+    return (float((left > 0).mean()), int(np.percentile(left, 99.5))) if left.size else (0.0, 0)
 
 
 def prepared(path: Path) -> tuple[np.ndarray, list[str]]:
@@ -141,6 +161,13 @@ def prepared(path: Path) -> tuple[np.ndarray, list[str]]:
     a = rgba[..., 3]
     a[a >= SOLID] = 255
     a[a <= HAZE] = 0
+    left, strength = film(a)
+    if left > FILM and strength <= FAINT:
+        a[...] = np.clip((a.astype(float) - strength) * 255 / (255 - strength), 0, 255).round()
+        notes.append(f"a faint film taken off its background ({left:.0%} of it)")
+        left = film(a)[0]
+    if left > FILM:
+        raise Refused(f"its background isn't clear: something see-through, a shadow or a haze, covers {left:.0%} of it")
     rgba[a == 0] = 0
     return rgba, notes
 
@@ -188,18 +215,19 @@ def row_scales(sheet: dict, slots, scale: float) -> tuple[list[float], list[str]
         return [scale * v for v in sheet["scale"] for _ in range(4)], [f"rows scaled as the spec says, {sheet['scale']}"]
     sizes = head_sizes(slots, scale)
     out, notes = [], []
-    known = [v for v in sizes if v]
-    if len(known) < 2:
-        return [scale] * SLOTS, ["his head couldn't be measured: check the scale by eye"]
-    for r in range(2):
+    for r, name in enumerate(("top", "bottom")):
         row = sizes[r * 4:r * 4 + 4]
         own = [v for v in row if v]
-        size = float(np.median(own if len(own) >= 2 else known))
+        if len(own) < 2:  # the other row can't speak for this one
+            notes.append(f"{name} row: too few heads could be measured, check its scale by eye")
+            out += [scale] * 4
+            continue
+        size = float(np.median(own))
         if abs(size - 1) > SCALE_FAR:
-            raise Refused(f"the {'top' if r == 0 else 'bottom'} row is drawn at {size:.2f} of his size")
+            raise Refused(f"the {name} row is drawn at {size:.2f} of his size")
         fix = 1 / size if abs(size - 1) > SCALE_NEAR else 1.0
         if fix != 1:
-            notes.append(f"{'top' if r == 0 else 'bottom'} row scaled by {fix:.3f}")
+            notes.append(f"{name} row scaled by {fix:.3f}")
         for i, v in enumerate(row):
             if v and abs(v / size - 1) > SLOT_OFF:
                 notes.append(f"REDRAW? slot {r * 4 + i + 1}: his head is {v / size:.2f} of the row's")
@@ -226,6 +254,10 @@ def build_sheet(sheet: dict, rgba: np.ndarray, stance: int) -> tuple[dict, list[
         fy = first_floor if place == "sheet" else scenes.amr_place(slots[i][..., 3], stance)[1]
         cell = {k: packs.register(Image.fromarray(slots[i]), scales[i], ax, fy, k) for k in packs.SCALES}
         edges = packs.overflow(cell[1])
+        him = scenes.amr_mask(slots[i][..., 3])
+        shoes = np.nonzero((him & (slots[i][..., 3] > 200)).any(1))[0]
+        if np.nonzero(him.any(1))[0][-1] - shoes[-1] > SHADOW:
+            notes.append(f"REDRAW? slot {i + 1} has something faint under his feet, a shadow perhaps: he'd stand above the floor")
         if edges:
             notes.append(f"REDRAW? slot {i + 1} passes the sprite cell's {', '.join(edges)} edge and is cut there")
         frames[slot["id"]] = cell
@@ -310,11 +342,12 @@ def main() -> None:
     folder = expansion.folder_arg(args, ("--preview",))
     record = "--record" in args
     doc = spec()
-    built, refused = {}, []
+    built, refused, files, used = {}, [], images(folder), set()
     for sheet in doc["sheets"]:
-        path = find(folder, sheet)
+        path = find(files, sheet, record)
         if path is None:
             continue
+        used.add(path)
         got = scenes.sha256(path)
         if not record and got != sheet["sha256"]:
             raise SystemExit(f"{sheet['id']}: {path.name} isn't the sheet on record; take a new one in with --record")
@@ -324,11 +357,16 @@ def main() -> None:
         except Refused as why:
             refused.append(f"{sheet['id']}: {path.name}: {why}")
             continue
+        if "scale" in sheet and sheet["sha256"] not in (None, got):
+            more.append("CHECK that scale: it was set for the drawing this one replaces")
         sheet["sha256"] = got
         built[sheet["pack"]] = frames
-        print(f"{sheet['id']} {sheet['title']}: " + ("; ".join(notes + more) or "as drawn"))
+        print(f"{sheet['id']} {sheet['title']} ({path.name}): " + ("; ".join(notes + more) or "as drawn"))
     for line in refused:
         print("REFUSED", line)
+    stray = [p.name for p in files if p not in used]
+    if stray:
+        print(f"NOT USED, no sheet's code in the name or not a PNG: {', '.join(stray)} (name it like R07.png)")
     if not built:
         raise SystemExit("no sheet was built")
     write_packs(built)
