@@ -121,7 +121,8 @@ export interface GoalCheck {
   hint: string;
   /**
    * true: it looks met; false: it looks missing; null: only the team can
-   * say (no vision written, or none of its words can be compared).
+   * say (no vision written, or none of its words can be compared; a goal in
+   * a script the outcome words don't cover).
    */
   met: boolean | null;
 }
@@ -151,6 +152,8 @@ const STOP_WORDS = new Set(
 // Built at run time: the `u` flag is beyond the TypeScript target.
 /** Accents, vowel marks and hamzas, once NFKD has set them apart from their letters. */
 const MARKS = new RegExp("\\p{M}+", "gu");
+/** A letter outside the Latin script, such as an Arabic one: the outcome words are English. */
+const OTHER_SCRIPT = new RegExp("(?!\\p{Script=Latin})\\p{L}", "u");
 /** What separates words, in any script. */
 const NOT_WORD = new RegExp("[^\\p{L}\\p{N}]+", "u");
 /** "the" in Arabic, with what is written onto it: العملاء, للعملاء and والعملاء are one word. */
@@ -170,7 +173,8 @@ function keywords(text: string): Set<string> {
 
 /**
  * The check list, in our own words, with a reading of each from the text:
- *   - outcome-shaped: says what changes for someone, not what gets built;
+ *   - outcome-shaped: says what changes for someone, not what gets built
+ *     (OUTCOME_WORDS, English only: a goal in Arabic is left to the team);
  *   - measurable: a measure line has a number to check in it
  *     (MEASURE_NUMBER), or the statement has a hint of one (MEASURE_HINT):
  *     a measure in words alone, such as "More customers" or "None", says
@@ -186,8 +190,10 @@ export function goalChecks(
 ): GoalCheck[] {
   const statement = goal.statement.replace(/\s+/g, " ").trim();
   const measures = (goal.measures ?? []).filter((m) => m.trim());
-  const outcome =
+  let outcome: boolean | null =
     statement.length > 0 && !OUTPUT_START.test(statement) && OUTCOME_WORDS.test(statement);
+  // No English outcome word says nothing about a goal written in Arabic.
+  if (!outcome && !OUTPUT_START.test(statement) && OTHER_SCRIPT.test(statement)) outcome = null;
   const numbered = measures.some((m) => MEASURE_NUMBER.test(latinDigits(m)));
   const measurable = numbered || MEASURE_HINT.test(latinDigits(statement));
   const joins = (statement.match(/\band\b|;|\s\+\s|,\s*(?:and\s+)?(?:also|plus)\b/gi) ?? []).length;

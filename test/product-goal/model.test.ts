@@ -168,6 +168,16 @@ describe("the check list", () => {
     expect(check("Customers can pay by phone", "  ").hint).toMatch(/^Write the product vision/);
   });
 
+  it("leaves an Arabic goal's outcome to the team, never calling it missing", () => {
+    expect(met("المتاجر تقبل الدفع بالهاتف خلال عشر ثوان").outcome).toBeNull();
+    // A brand in Latin letters doesn't make it English.
+    expect(met("متاجر Shopify تقبل الدفع بالهاتف").outcome).toBeNull();
+    // An English list of things to build still reads as one, whatever it names.
+    expect(met("Build the متجر app").outcome).toBe(false);
+    expect(met("The payments app").outcome).toBe(false);
+    expect(met("").outcome).toBe(false);
+  });
+
   it("reads a number in Arabic digits as one", () => {
     expect(met("المتاجر تقبل الدفع", ["٧٠٪ من المتاجر"]).measurable).toBe(true);
     expect(met("المتاجر تقبل الدفع", ["متاجر أكثر"]).measurable).toBe(false);
