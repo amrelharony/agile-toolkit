@@ -302,10 +302,7 @@ export function CanvasWorldLayer(props: {
 
   // A card's tag names its column, which the kanban has: its own string, as
   // above, so a column renamed draws only the cards in it again.
-  const kanbans = useMemo(
-    () => new Map(objects.filter((o) => o.type === "kanban").map((o) => [o.id, o])),
-    [objects]
-  );
+  const kanbans = useMemo(() => objects.filter((o) => o.type === "kanban"), [objects]);
   const cardProps = (o: WhiteboardObject) =>
     o.type === "card" ? { statusLabel: cardStatusLabel(o, kanbans) } : undefined;
 

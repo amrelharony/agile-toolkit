@@ -55,19 +55,25 @@ export function columnLabel(k: WhiteboardKanbanFrame, i: number): string {
 }
 
 /**
- * What a card's tag says for its status: the name of its column on the
- * kanban that has it (`byId` finds that by the card's frameId), as the
- * header reads, else the key as words. The key itself never changes: it is
- * made from the first name, and "column" for one in Arabic.
+ * What a card's tag says for its status: the name of its column as the
+ * header reads, on the kanban it stands in (a Jira import's card has no
+ * frameId, and the bar's Column chip goes by the same), or, out of its box
+ * mid-drag, the one its frameId names; else the key as words. The key
+ * itself never changes: it is made from the first name, and "column" for
+ * one in Arabic.
  */
 export function cardStatusLabel(
-  card: Pick<WhiteboardCard, "status" | "frameId">,
-  byId: ReadonlyMap<string, WhiteboardObject>
+  card: WhiteboardCard,
+  objects: readonly WhiteboardObject[]
 ): string | undefined {
-  if (!card.status) return undefined;
-  const k = card.frameId ? byId.get(card.frameId) : undefined;
-  const i = k?.type === "kanban" ? k.columns.indexOf(card.status) : -1;
-  return k?.type === "kanban" && i >= 0 ? columnLabel(k, i) : card.status.replace(/_/g, " ");
+  const key = card.status;
+  if (!key) return undefined;
+  const own = objects.find((o) => o.id === card.frameId);
+  for (const k of [kanbanAt(objects, centreOf(card)), own]) {
+    const i = k?.type === "kanban" ? k.columns.indexOf(key) : -1;
+    if (k?.type === "kanban" && i >= 0 && columnLabel(k, i)) return columnLabel(k, i);
+  }
+  return key.replace(/_/g, " ");
 }
 
 /**

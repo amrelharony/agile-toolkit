@@ -226,6 +226,23 @@ describe("the tag on a card in a kanban", () => {
     expect(text("ideas")).toBe("LoginBacklog");
   });
 
+  it("goes by the kanban it stands in, for an imported card and a copied kanban's", () => {
+    // A Jira import's card has a status and no frameId. A copy of a kanban
+    // has names of its own from then on, whatever its cards' frameId says.
+    const copy = { ...kanban, id: "k2", y: 410, columnLabels: ["Next", "doing", "Hold", "تم"] };
+    renderBoard(
+      [
+        kanban,
+        copy,
+        { ...inColumn("imported", "column"), frameId: undefined, x: 620, y: 40 },
+        { ...inColumn("copied", "column"), x: 620, y: 450 },
+      ],
+      []
+    );
+    expect(text("imported")).toBe("Loginمراجعة");
+    expect(text("copied")).toBe("Loginتم");
+  });
+
   it("says the same in an SVG export", () => {
     let href = "";
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (

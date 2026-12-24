@@ -651,7 +651,7 @@ ${o.label ? `<text x="${x + o.w / 2}" y="${y + 14}" font-size="11" fill="${c.sof
       const chips: string[] = [];
       if (o.assignee) chips.push(`@${o.assignee}`);
       if (typeof o.points === "number") chips.push(`${o.points}pt`);
-      const column = cardStatusLabel(o, byId);
+      const column = cardStatusLabel(o, Array.from(byId.values()));
       if (column) chips.push(column);
       const chipText = chips.join(" · ");
       return `<g><rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="${c.card}" stroke="${c.line}" stroke-width="1" rx="6" />
