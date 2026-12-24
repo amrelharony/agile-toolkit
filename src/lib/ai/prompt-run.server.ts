@@ -151,6 +151,7 @@ export async function runPromptStream(args: PromptRunArgs): Promise<PromptRunRes
     async start(out) {
       let usage: AiUsage | undefined;
       let finish: string | null = null;
+      let ended = false;
       let broken = false;
       let gone = false;
       const push = (chunk: Uint8Array) => {
@@ -163,7 +164,10 @@ export async function runPromptStream(args: PromptRunArgs): Promise<PromptRunRes
       };
       try {
         await pumpSseStream(upstream, controller.signal, ({ data }) => {
-          if (data === "[DONE]") return;
+          if (data === "[DONE]") {
+            ended = true;
+            return;
+          }
           let payload: Record<string, unknown>;
           try {
             payload = JSON.parse(data) as Record<string, unknown>;
@@ -194,7 +198,7 @@ export async function runPromptStream(args: PromptRunArgs): Promise<PromptRunRes
       }
       const ending = deadlineHit
         ? "time_limit"
-        : broken || stalled || finish === "content_filter"
+        : broken || stalled || finish === "content_filter" || (!ended && finish === null)
           ? "cut"
           : finish === "length"
             ? "length"

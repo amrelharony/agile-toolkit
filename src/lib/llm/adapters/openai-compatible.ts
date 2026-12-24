@@ -170,6 +170,7 @@ function createOpenAiCompatible(
       let outputTokens = -1;
       let stopped: LlmStopReason | undefined;
       let answered = false;
+      let ended = false;
       // Thrown after the pump: a throw from its callback would leak the reader.
       let busy: LlmRateLimitError | null = null;
       // OpenAI/GLM stream emit a final `[DONE]` sentinel — once seen we tell
@@ -180,6 +181,7 @@ function createOpenAiCompatible(
 
       await pumpSseStream(response, combinedSignal, (ev) => {
         if (ev.data === "[DONE]") {
+          ended = true;
           doneSignal.abort();
           return;
         }
@@ -212,7 +214,9 @@ function createOpenAiCompatible(
           answered = true;
           params.onChunk(text);
         }
-        stopped = STOPPED_BY_FINISH_REASON[obj.choices?.[0]?.finish_reason ?? ""] ?? stopped;
+        const reason = obj.choices?.[0]?.finish_reason;
+        if (reason) ended = true;
+        stopped = STOPPED_BY_FINISH_REASON[reason ?? ""] ?? stopped;
       }).catch((err: unknown) => {
         // The `[DONE]` abort is expected — re-throw anything else.
         if (doneSignal.signal.aborted && !params.signal.aborted) return;
@@ -220,6 +224,8 @@ function createOpenAiCompatible(
       });
 
       if (busy) throw busy;
+      // The stream closed with neither a reason nor [DONE]: it broke off.
+      if (!ended) stopped ??= "interrupted";
 
       return { inputTokens, outputTokens, ...(stopped ? { stopped } : {}) };
     },

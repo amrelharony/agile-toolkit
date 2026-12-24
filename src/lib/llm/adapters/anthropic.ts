@@ -126,12 +126,11 @@ export const anthropicAdapter: LlmAdapter = {
     let outputTokens = -1;
     let stopped: LlmStopReason | undefined;
     let answered = false;
+    let ended = false;
     // Thrown after the pump: a throw from its callback would leak the reader.
     let busy: LlmRateLimitError | null = null;
 
     await pumpSseStream(response, params.signal, (ev) => {
-      // Anthropic sends a final `event: message_stop` whose data line is
-      // `{"type":"message_stop"}` — we just rely on stream close.
       let payload: unknown;
       try {
         payload = JSON.parse(ev.data);
@@ -155,11 +154,14 @@ export const anthropicAdapter: LlmAdapter = {
         const usage = obj.usage as { output_tokens?: number } | undefined;
         if (usage?.output_tokens != null) outputTokens = usage.output_tokens;
         const reason = (obj.delta as { stop_reason?: string } | undefined)?.stop_reason;
+        if (reason) ended = true;
         if (reason === "max_tokens" || reason === "model_context_window_exceeded") {
           stopped = "limit";
         } else if (reason === "refusal") {
           stopped = "declined";
         }
+      } else if (type === "message_stop") {
+        ended = true;
       } else if (type === "error") {
         stopped = "interrupted";
         const error = obj.error as { type?: string; message?: string } | undefined;
@@ -170,6 +172,8 @@ export const anthropicAdapter: LlmAdapter = {
       }
     });
     if (busy) throw busy;
+    // The stream closed without a word on why: it broke off.
+    if (!ended) stopped ??= "interrupted";
 
     return { inputTokens, outputTokens, ...(stopped ? { stopped } : {}) };
   },

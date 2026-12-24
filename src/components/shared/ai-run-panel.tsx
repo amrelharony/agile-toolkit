@@ -184,7 +184,9 @@ export default function AiRunPanel({
         throw new Error(toolAiErrorText(code));
       }
       let ending: string | null = null;
+      let ended = false;
       await pumpSseStream(res, controller.signal, ({ data }) => {
+        if (data === "[DONE]") ended = true;
         const event = parsePromptRunEvent(data);
         if (!event) return;
         if ("error" in event) {
@@ -199,6 +201,8 @@ export default function AiRunPanel({
         setText((prev) => prev + event.text);
       });
       setTotalMs(Math.round(performance.now() - startedAt));
+      // The route's last word is always [DONE]: without it, the stream broke off.
+      if (!ended) ending ??= "cut";
       if (accumulated.trim() === "") {
         throw new Error(ending ? toolAiErrorText("upstream_error") : noAnswerText(undefined, 0));
       }

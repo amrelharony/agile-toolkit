@@ -157,6 +157,7 @@ export const geminiAdapter: LlmAdapter = {
     let outputTokens = -1;
     let stopped: LlmStopReason | undefined;
     let answered = false;
+    let ended = false;
     // Thrown after the pump: a throw from its callback would leak the reader.
     let busy: LlmRateLimitError | null = null;
 
@@ -186,7 +187,9 @@ export const geminiAdapter: LlmAdapter = {
         }
       }
       if (obj.promptFeedback?.blockReason) stopped = "declined";
-      stopped = stoppedBy(obj.candidates?.[0]?.finishReason) ?? stopped;
+      const reason = obj.candidates?.[0]?.finishReason;
+      if (reason) ended = true;
+      stopped = stoppedBy(reason) ?? stopped;
       const text = geminiPartsText(obj.candidates?.[0]?.content?.parts);
       if (text.length > 0) {
         answered = true;
@@ -203,6 +206,8 @@ export const geminiAdapter: LlmAdapter = {
     });
 
     if (busy) throw busy;
+    // The stream closed without a word on why: it broke off.
+    if (!ended) stopped ??= "interrupted";
 
     return { inputTokens, outputTokens, ...(stopped ? { stopped } : {}) };
   },

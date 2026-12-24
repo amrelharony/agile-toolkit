@@ -122,6 +122,17 @@ describe("AiRunPanel for the owner without a personal key", () => {
     expect(screen.getByText("Three themes")).toBeInTheDocument();
   });
 
+  it("says it stopped early when the stream closes before the route's last word", async () => {
+    const half = `data: ${JSON.stringify({ text: "Three themes" })}\n\n`;
+    fetchMock.mockImplementation(async () => new Response(half, { status: 200 }));
+    render(<AiRunPanel prompt="Summarise this retro." toolName="Retro" />);
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    expect(
+      await screen.findByText("The answer stopped early. Run it again for the rest.")
+    ).toBeInTheDocument();
+    expect(screen.getByText("Three themes")).toBeInTheDocument();
+  });
+
   it("says so when nothing came back", async () => {
     fetchMock.mockImplementation(async () => textStream([]));
     const onResult = vi.fn();

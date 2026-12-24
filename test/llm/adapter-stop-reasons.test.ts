@@ -141,3 +141,26 @@ describe("Gemini", () => {
     await expect(run(geminiAdapter)).rejects.toMatchObject({ code: "rate_limit" });
   });
 });
+
+// A gateway or a proxy between can end a broken stream as if it were whole:
+// the bytes stop, and nothing raises an error.
+describe("a stream that closes with no word on why", () => {
+  it.each<[string, LlmAdapter, unknown]>([
+    ["Claude", anthropicAdapter, claudeText],
+    ["OpenAI", openaiAdapter, chat("The top risk is")],
+    ["GLM", glmAdapter, chat("The top risk is")],
+    ["Gemini", geminiAdapter, gemini("The top risk is")],
+  ])("%s: the answer broke off", async (_name, adapter, half) => {
+    reply([half]);
+    expect(await run(adapter)).toMatchObject({ text: "The top risk is", stopped: "interrupted" });
+  });
+
+  it("either end marker is enough", async () => {
+    reply([claudeText, { type: "message_stop" }]);
+    expect((await run(anthropicAdapter)).stopped).toBeUndefined();
+    reply([chat("The top risk is")], true);
+    expect((await run(openaiAdapter)).stopped).toBeUndefined();
+    reply([chat("The top risk is", "stop")]);
+    expect((await run(openaiAdapter)).stopped).toBeUndefined();
+  });
+});
