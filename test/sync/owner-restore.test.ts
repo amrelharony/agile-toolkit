@@ -80,11 +80,12 @@
  * user_entities pair that stamps updated_at like the 0005 trigger.
  */
 
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 // Constants only: every store and sync module is imported per page load below.
 import { emptyWorkspace } from "@/lib/stores/workspace-types";
+import { jsonbBytes } from "@/lib/utils/json-bytes";
 
 const OWNER = "owner-1";
 const WS_KEY = "agile-toolkit:workspace";
@@ -159,11 +160,29 @@ function makeCloud() {
       const filters: Record<string, unknown> = {};
       let gtId: string | null = null;
       let upserting: Record<string, unknown>[] | null = null;
-      const run = (): { data: unknown[] | null; error: { message: string } | null } => {
+      let ids: string[] = [];
+      let deleting = false;
+      const run = (): {
+        data: unknown[] | null;
+        error: { message: string; code?: string } | null;
+      } => {
+        if (deleting) {
+          if (failing.has(table)) return { data: null, error: { message: "offline" } };
+          for (const id of ids) {
+            const key = `${filters.kind}|${id}`;
+            if (userEntities.get(key)?.deleted === filters.deleted) userEntities.delete(key);
+          }
+          return { data: null, error: null };
+        }
         if (upserting) {
           const rows = upserting;
           upserting = null;
           if (failing.has(table)) return { data: null, error: { message: "offline" } };
+          // The 0005 checks on a payload's size: one row over it, and none is taken.
+          const max = table === "user_state" ? 1_048_576 : 524_288;
+          if (rows.some((r) => jsonbBytes(JSON.stringify(r.payload)) > max)) {
+            return { data: null, error: { code: "23514", message: "too big" } };
+          }
           if (rows.some((r) => failingKinds.has(r.kind as string))) {
             return { data: null, error: { message: "refused" } };
           }
@@ -224,6 +243,14 @@ function makeCloud() {
         select: () => b,
         eq: (k: string, v: unknown) => {
           filters[k] = v;
+          return b;
+        },
+        in: (_k: string, v: string[]) => {
+          ids = v;
+          return b;
+        },
+        delete: () => {
+          deleting = true;
           return b;
         },
         order: () => b,
@@ -1554,5 +1581,59 @@ describe("after a whole restore, another tab of this browser saves its copies fr
     expect(cloud.liveStories()).toEqual(BACKUP_THREE);
     expect(after.stories).toEqual(BACKUP_THREE);
     expect(after.storyWrites).toEqual([]);
+  });
+});
+
+describe("what the account refuses for its size", () => {
+  /** Over the 1 MB a tool's saved state may take. */
+  const BIG_NOTE = "ن".repeat(600_000);
+
+  /** A page load with the notes tool open and sync started. */
+  async function open(cloud: ReturnType<typeof makeCloud>) {
+    const page = await loadPage();
+    const hook = renderHook(() => page.usePersisted<string[]>(TOOL, []));
+    await startSync(page, cloud.client());
+    const close = () => {
+      window.dispatchEvent(new Event("pagehide"));
+      page.syncEngine.stop();
+      hook.unmount();
+    };
+    return { page, hook, close };
+  }
+
+  beforeEach(() => {
+    localStorage.clear();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("leaves a tool's changes here through a reload, next to another device's", async () => {
+    const cloud = makeCloud();
+    localStorage.setItem(TOOL, JSON.stringify(["old note"]));
+    cloud.putState(TOOL, ["old note"]);
+    const first = await open(cloud);
+    act(() => first.hook.result.current[1](["old note", BIG_NOTE]));
+    await act(async () => first.page.syncEngine.flushAllNow());
+    expect(cloud.userState.get(TOOL)?.payload).toEqual(["old note"]);
+
+    // The phone saves the tool, and this page is loaded again.
+    first.close();
+    cloud.putState(TOOL, ["old note", "from the phone"]);
+    const second = await open(cloud);
+    const both = ["old note", BIG_NOTE, "from the phone"];
+    expect(second.hook.result.current[0]).toEqual(both);
+    expect(stored(TOOL)).toEqual(both);
+
+    // Made to fit, it goes up, and later loads take the account's copy as usual.
+    act(() => second.hook.result.current[1](["old note", "short", "from the phone"]));
+    await act(async () => second.page.syncEngine.flushAllNow());
+    second.close();
+    expect(cloud.userState.get(TOOL)?.payload).toEqual(["old note", "short", "from the phone"]);
+    cloud.putState(TOOL, ["only this"]);
+    const third = await open(cloud);
+    expect(third.hook.result.current[0]).toEqual(["only this"]);
+    third.close();
   });
 });
