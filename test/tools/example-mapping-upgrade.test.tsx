@@ -459,6 +459,21 @@ describe("sending", () => {
     expect(stored()!.sentAt).toBeUndefined();
   });
 
+  it("a second send says the story has them, not that an example didn't fit", () => {
+    useWorkspaceStore.setState({
+      stories: [story()],
+      exampleMaps: [{ ...twoRules(), storyId: "st1" }],
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Send to the story" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send to the story" }));
+    expect(storyById("st1")!.gwt).toHaveLength(1);
+    const said = screen.getAllByRole("status").map((el) => el.textContent ?? "");
+    expect(said.filter((t) => /already has these rules/.test(t))).toEqual([
+      expect.stringMatching(/already has these rules and examples\.$/),
+    ]);
+  });
+
   it("records a send when the story already has everything, so the next step moves on", () => {
     // Rules that came from the story's own criteria, and one-line examples only.
     useWorkspaceStore.setState({

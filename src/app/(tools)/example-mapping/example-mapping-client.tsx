@@ -510,7 +510,7 @@ export function ExampleMappingClient() {
       },
     });
     say(
-      `${label}.${plan.notSent.length > 0 ? ` ${plural(plan.notSent.length, "example wasn't", "examples weren't")} sent: already there, or past the story's 20 scenarios.` : ""}`
+      `${label}.${plan.notSent.length > 0 ? ` ${plural(plan.notSent.length, "example wasn't", "examples weren't")} sent: the story already has its 20 scenarios.` : ""}`
     );
     cheer(TOOL_ID, "done");
   };

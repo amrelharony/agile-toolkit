@@ -822,7 +822,7 @@ export type StoryWritePlan =
       rules: number;
       /** Examples added as Given/When/Then. */
       examples: number;
-      /** Structured examples left out: already on the story, or past its 20 scenarios. */
+      /** Structured examples left out: past the story's 20 scenarios. */
       notSent: string[];
       /** Nothing new to add. */
       unchanged: boolean;
@@ -863,7 +863,8 @@ export function storyWritePlan(story: Story, map: ExampleMap): StoryWritePlan {
     if (!isStructured(e)) continue;
     const row = { given: e.given as string, when: e.when as string, then: e.then as string };
     const sentence = gwtSentence(row).toLowerCase();
-    if (sentences.has(sentence) || gwt.length + rows.length >= STORY_GWT_MAX) {
+    if (sentences.has(sentence)) continue;
+    if (gwt.length + rows.length >= STORY_GWT_MAX) {
       notSent.push(e.id);
       continue;
     }
