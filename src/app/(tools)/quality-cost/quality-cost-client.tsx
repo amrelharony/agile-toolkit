@@ -39,6 +39,7 @@ import {
   costPeriodErrors,
   failureShareTrend,
   failureShareVerdict,
+  isHighShare,
   legacyCosts,
   newQualityCostPeriodId,
   normalizeQualityCostState,
@@ -60,7 +61,6 @@ import {
   amountText,
   distributionText,
   failureShareChartText,
-  isHighShare,
   money,
   periodRows,
   sharePct,
@@ -507,7 +507,7 @@ export function QualityCostClient() {
                     }
                     tone={
                       shownBreakdown.failureShare !== null &&
-                      shownBreakdown.failureShare <= FAILURE_SHARE_HIGH
+                      !isHighShare(shownBreakdown.failureShare)
                         ? "success"
                         : "default"
                     }

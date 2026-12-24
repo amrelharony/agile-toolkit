@@ -11,7 +11,6 @@ import {
   COST_CATEGORIES,
   COST_CATEGORY_LABEL,
   FAILURE_CATEGORIES,
-  FAILURE_SHARE_HIGH,
   costBreakdown,
   type CostBreakdown,
   type CostCategory,
@@ -69,9 +68,6 @@ export interface PeriodRow {
 export function periodRows(periods: readonly QualityCostPeriod[]): PeriodRow[] {
   return periods.map((period) => ({ period, breakdown: costBreakdown(period.costs) }));
 }
-
-/** Whether the failure share reads as high (the old page's "> 30%" danger tone). */
-export const isHighShare = (share: number | null) => share !== null && share > FAILURE_SHARE_HIGH;
 
 /**
  * The failure-share line: one point per logged quarter (a quarter without
