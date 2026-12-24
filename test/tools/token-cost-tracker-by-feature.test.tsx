@@ -221,7 +221,7 @@ describe("the AI prompt", () => {
   it("says that a first invoice can be the month's bill", () => {
     show(days(3, 3, 600, "Chat"), "1000");
     expect(last30InPrompt()).toContain(
-      "If the next 30 days go like the last 4, they cost $4500.00, over the $1000.00 budget. Only 1 day has spend, though: if that was a monthly bill, the month costs $600.00."
+      "If the next 30 days go like the last 4, they cost $4500.00, over the $1000.00 budget. That pace comes mostly from 1 day, though: if that was a monthly bill, the month has cost $600.00 so far."
     );
   });
 

@@ -366,6 +366,18 @@ describe("one or two days of spend in a new log", () => {
     expect(few([row(5, 0.002), row(4, 0.002), row(1, 600)])).toBe(1);
   });
 
+  it("are use, and no bill, when the run panel logged most of them", () => {
+    const run = { feature: "BYOK: Retro" };
+    expect(few([row(0, 40, run)])).toBeNull();
+    expect(few([row(1, 100, run), row(0, 100, run)])).toBeNull();
+    expect(few([row(0, 600), row(0, 5, run)])).toBe(1);
+  });
+
+  it("are none when nothing was spent", () => {
+    expect(few([row(0, 0)])).toBeNull();
+    expect(few([row(3, -20)])).toBeNull();
+  });
+
   it("are nothing new once the log is older than the 30 days", () => {
     expect(few([row(2, 600), row(32, 600)])).toBeNull();
     expect(few([row(29, 600)])).toBeNull();
@@ -377,13 +389,17 @@ describe("one or two days of spend in a new log", () => {
     const text = (rows: TokenSpend[], budget: number) =>
       earlyPaceText(projectSpend(rows, TODAY), few(rows)!, budget);
     expect(text([row(0, 600)], 1000)).toBe(
-      "If the next 30 days go like today, they cost $18000.00, over the $1000.00 budget. Only 1 day has spend, though: if that was a monthly bill, the month costs $600.00."
+      "If the next 30 days go like today, they cost $18000.00, over the $1000.00 budget. That pace comes mostly from 1 day, though: if that was a monthly bill, the month has cost $600.00 so far."
     );
     expect(text([row(3, 600)], 1000)).toBe(
-      "If the next 30 days go like the last 4, they cost $4500.00, over the $1000.00 budget. Only 1 day has spend, though: if that was a monthly bill, the month costs $600.00."
+      "If the next 30 days go like the last 4, they cost $4500.00, over the $1000.00 budget. That pace comes mostly from 1 day, though: if that was a monthly bill, the month has cost $600.00 so far."
     );
     expect(text(days(0, 1, 300), 1000)).toBe(
-      "If the next 30 days go like the last 2, they cost $9000.00, over the $1000.00 budget. Only 2 days have spend, though: if those were monthly bills, the month costs $600.00."
+      "If the next 30 days go like the last 2, they cost $9000.00, over the $1000.00 budget. That pace comes mostly from 2 days, though: if those were monthly bills, the month has cost $600.00 so far."
+    );
+    // Small daily spend beside the bill: 11 days have spend, and the month goes on.
+    expect(text([row(10, 600), ...days(0, 9, 5)], 700)).toMatch(
+      /That pace comes mostly from 1 day, though: .* the month has cost \$650\.00 so far\.$/
     );
     // The bill alone is over the budget: no "if" about that.
     expect(text([row(0, 600)], 500)).toBe(

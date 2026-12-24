@@ -73,7 +73,7 @@ describe("Token-Cost Tracker: the projection", () => {
     expect(projected()).toBe("$4500.00");
     expect(warning()).toBeNull();
     expect(screen.getByText(/^If the next 30 days go like the last 4/)).toHaveTextContent(
-      "Only 1 day has spend, though: if that was a monthly bill, the month costs $600.00."
+      "That pace comes mostly from 1 day, though: if that was a monthly bill, the month has cost $600.00 so far."
     );
     expect(screen.getByText("Projected next 30d").nextElementSibling).not.toHaveClass(
       "text-danger"

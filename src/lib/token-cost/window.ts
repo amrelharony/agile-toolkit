@@ -11,7 +11,7 @@ import { formatCostUsd } from "@/lib/llm/pricing";
 import { isoDayNumber, isoFromDayNumber } from "@/lib/sprints/calendar";
 import type { TokenSpend } from "@/lib/stores/workspace-types";
 import { todayLocalISO } from "@/lib/utils/formatters";
-import { isCostUnknown } from "./spend";
+import { isCostUnknown, RUN_PREFIX } from "./spend";
 
 export const WINDOW_DAYS = 30;
 const RECENT_DAYS = 7;
@@ -154,11 +154,12 @@ export function projectSpend(
 }
 
 /**
- * How many days have spend when the projection of a new log rests on fewer than
- * three of them, and null when it rests on more, or on all 30 days. One or two
- * can be a bill and not daily use: a $600 invoice typed the day it came is $600
- * that month, and $18,000 times 30. Nothing in the log tells the two apart yet,
- * so whoever shows the projection says both (earlyPaceText).
+ * How many days hold nearly all the spend when the projection of a new log
+ * rests on fewer than three of them, and null when it rests on more, on all 30
+ * days, or on nothing spent. One or two can be a bill and not daily use: a $600
+ * invoice typed the day it came is $600 that month, and $18,000 times 30. The
+ * run panel's own rows are surely use. For typed ones nothing in the log tells
+ * the two apart yet, so whoever shows the projection says both (earlyPaceText).
  */
 export function fewDaysWithSpend(
   rows: readonly TokenSpend[],
@@ -167,10 +168,13 @@ export function fewDaysWithSpend(
   const first = firstDayCounted(rows, today);
   if (first === null || first <= windowStart(WINDOW_DAYS, today)) return null;
   const daysCounted = isoDayNumber(today)! - isoDayNumber(first)! + 1;
-  const days = costPerDay(rowsInWindow(rows, daysCounted, today));
+  const counted = rowsInWindow(rows, daysCounted, today);
+  const runs = costOf(counted.filter((x) => x.feature.startsWith(RUN_PREFIX)));
+  if (runs * 2 > costOf(counted)) return null;
+  const days = costPerDay(counted);
   const perDay = days.reduce((sum, d) => sum + d.cost, 0) / daysCounted;
   const real = days.filter((d) => isRealSpend(d.cost, perDay)).length;
-  return real < DAILY_MIN_DAYS ? real : null;
+  return real > 0 && real < DAILY_MIN_DAYS ? real : null;
 }
 
 /**
@@ -222,9 +226,9 @@ export function earlyPaceText(
   const pace = daysCounted === 1 ? "today" : `the last ${daysCounted}`;
   const bill =
     daysWithSpend === 1
-      ? "Only 1 day has spend, though: if that was a monthly bill"
-      : `Only ${daysWithSpend} days have spend, though: if those were monthly bills`;
-  return `If the next ${WINDOW_DAYS} days go like ${pace}, they cost ${formatCostUsd(projectedUsd)}, over the ${budget} budget. ${bill}, the month costs ${spent}.`;
+      ? "That pace comes mostly from 1 day, though: if that was a monthly bill"
+      : `That pace comes mostly from ${daysWithSpend} days, though: if those were monthly bills`;
+  return `If the next ${WINDOW_DAYS} days go like ${pace}, they cost ${formatCostUsd(projectedUsd)}, over the ${budget} budget. ${bill}, the month has cost ${spent} so far.`;
 }
 
 /**
