@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
@@ -92,6 +92,21 @@ describe("snapshot links end to end", () => {
     };
     options.action.onClick();
     expect(card()).toBe("My own story");
+  });
+
+  it("shows a typed backslash, and drops only the ones a tool's export adds", async () => {
+    const open = async (tool: string, markdown: string) => {
+      const { url } = await buildSnapshotUrl("https://agile.example", tool, undefined, {
+        markdown,
+      });
+      await openLink(url);
+      const shown = (await screen.findByRole("article")).textContent;
+      cleanup();
+      return shown;
+    };
+    // The Quiz escapes people's text; WSJF writes it as it was typed.
+    expect(await open("quiz", "- Rename order\\_id")).toContain("Rename order_id");
+    expect(await open("wsjf", "- Move \\\\files\\teams")).toContain("Move \\\\files\\teams");
   });
 
   it("explains a missing or damaged link instead of failing", async () => {

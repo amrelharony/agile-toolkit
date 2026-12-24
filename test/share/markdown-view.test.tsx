@@ -1,6 +1,9 @@
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { render, screen, within } from "@testing-library/react";
-import { MarkdownView, parseMarkdown } from "@/components/share/markdown-view";
+import { ESCAPING_TOOLS, MarkdownView, parseMarkdown } from "@/components/share/markdown-view";
+import { getToolById } from "@/lib/constants/tools";
 
 const md = `# Retro — 18 Oct 2026 (Start / Stop / Continue)
 
@@ -99,8 +102,8 @@ describe("MarkdownView", () => {
     expect(wrapper).toHaveClass("overflow-x-auto", "break-normal");
   });
 
-  const text = (markdown: string) => {
-    const { container, unmount } = render(<MarkdownView markdown={markdown} />);
+  const text = (markdown: string, escaped = false) => {
+    const { container, unmount } = render(<MarkdownView markdown={markdown} escaped={escaped} />);
     const shown = container.textContent;
     const italic = Array.from(container.querySelectorAll("em"), (el) => el.textContent);
     const bold = Array.from(container.querySelectorAll("strong"), (el) => el.textContent);
@@ -122,6 +125,16 @@ describe("MarkdownView", () => {
     "__init__ and __main__",
     "نقل user_id إلى team_id",
     "الفريق_أ والفريق_ب",
+    // Paths, patterns and footnote marks.
+    "GET /users/*/orders/*",
+    "src/*.ts, lib/*.ts",
+    "src/**/*.ts and lib/**/*.ts",
+    "(.*) to (.*)",
+    "_.map(_.x)",
+    "Login (*) or guest (*)",
+    // A backslash somebody typed.
+    "Move \\\\fileserver\\teams to the cloud",
+    "C:\\Users\\_tmp and \\[a-z\\]",
   ])("shows a name's own underscores and stars: %s", (words) => {
     for (const md of [words, `- ${words}`, `# ${words}`]) {
       expect(text(md)).toEqual({ shown: words, italic: [], bold: [] });
@@ -150,22 +163,40 @@ describe("MarkdownView", () => {
   });
 
   it("shows a mark that a tool escaped as the character it is", () => {
-    // The Notebook, Team Time, Quiz and Card Decks escape every mark; the
-    // Hiring Kit only one that opens a line.
-    expect(text("Rename order\\_id \\[draft\\] to new\\_id")).toEqual({
+    // The Notebook, Team Time, Quiz, Card Decks and Audience Wall escape every
+    // mark; the Hiring Kit only one that opens a line.
+    expect(text("Rename order\\_id \\[draft\\] to new\\_id", true)).toEqual({
       shown: "Rename order_id [draft] to new_id",
       italic: [],
       bold: [],
     });
-    expect(text("**2\\*3 grid\\*:** a \\<br\\> tag, C\\\\D")).toEqual({
+    expect(text("**2\\*3 grid\\*:** a \\<br\\> tag, C\\\\D", true)).toEqual({
       shown: "2*3 grid*: a <br> tag, C\\D",
       italic: [],
       bold: ["2*3 grid*:"],
     });
-    expect(text("\\# Not a heading").shown).toBe("# Not a heading");
+    expect(text("- one\n  - two\\_b", true).shown).toBe("onetwo_b");
+    expect(text("\\# Not a heading", true).shown).toBe("# Not a heading");
     // Not an escape: a pattern or a path typed as it is, and code.
-    expect(text("Match \\d+\\.csv in C:\\temp").shown).toBe("Match \\d+\\.csv in C:\\temp");
-    expect(text("Run `a\\_b`").shown).toBe("Run a\\_b");
+    expect(text("Match \\d+\\.csv in C:\\temp", true).shown).toBe("Match \\d+\\.csv in C:\\temp");
+    expect(text("Run `a\\_b`", true).shown).toBe("Run a\\_b");
+    // Every tool escapes a "|", also outside a table.
+    expect(text("- Yes \\| No").shown).toBe("Yes | No");
+  });
+
+  it("knows which tools escape the marks", () => {
+    const TOOLS = path.resolve(__dirname, "../../src/app/(tools)");
+    const LIB = path.resolve(__dirname, "../../src/lib");
+    // The backslash those tools' markdown.ts puts before a mark other than "|".
+    const escapes = (file: string) => {
+      const source = existsSync(file) ? readFileSync(file, "utf8") : "";
+      return /replace\(\/[^\n]*[*#][^\n]*, "\\\\\$1"\)/.test(source);
+    };
+    const found = readdirSync(TOOLS).filter((id) =>
+      [TOOLS, LIB].some((dir) => escapes(path.join(dir, id, "markdown.ts")))
+    );
+    expect(found.sort()).toEqual(Array.from(ESCAPING_TOOLS));
+    for (const id of found) expect(getToolById(id)?.path, id).toBe(`/${id}`);
   });
 
   it("shows a code fence as its own lines, without the fence", () => {
