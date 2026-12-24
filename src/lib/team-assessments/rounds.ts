@@ -23,6 +23,7 @@ import { roundDateProblem, roundsFor, type AssessmentSaveMeta } from "@/lib/asse
 import { scoreRound, type RoundScore } from "@/lib/assessments/score";
 import { assessmentSummaryInputFor, type AssessmentSummaryInput } from "@/lib/assessments/summary";
 import type { AssessmentInstrument } from "@/lib/assessments/types";
+import { linkedCardIds } from "@/lib/retro/carried";
 import type { AssessmentRound, HandoffLink, HandoffRouteId } from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";
 import {
@@ -293,8 +294,8 @@ export function addedLinks(
 
 /** Where a round's sends can land: a retro card (topic or action) or an impediment. */
 export interface LinkTargets {
-  /** Every card on every retro board, by id. */
-  cards: ReadonlyMap<string, { done?: boolean; sentTo?: HandoffLink[] }>;
+  /** Every card on every retro board, and every one a copy was carried over from (linkedCardIds). */
+  cards: ReadonlySet<string>;
   /** Every impediment, by id. */
   impediments: ReadonlyMap<string, unknown>;
 }
@@ -307,15 +308,7 @@ export function linkTargetsOf(data: {
   boards?: readonly unknown[] | null;
   impediments?: readonly unknown[] | null;
 }): LinkTargets {
-  const cards = new Map<string, { done?: boolean; sentTo?: HandoffLink[] }>();
-  for (const b of Array.isArray(data.boards) ? data.boards : []) {
-    if (!isRecord(b) || !Array.isArray(b.cards)) continue;
-    for (const c of b.cards) {
-      if (isRecord(c) && typeof c.id === "string" && !cards.has(c.id)) {
-        cards.set(c.id, c as { done?: boolean; sentTo?: HandoffLink[] });
-      }
-    }
-  }
+  const cards = linkedCardIds(data.boards as Parameters<typeof linkedCardIds>[0]);
   const impediments = new Map<string, unknown>();
   for (const i of Array.isArray(data.impediments) ? data.impediments : []) {
     if (isRecord(i) && typeof i.id === "string") impediments.set(i.id, i);

@@ -16,6 +16,7 @@
  * or sent.
  */
 
+import { linkedCardIds } from "@/lib/retro/carried";
 import {
   ENTITY_ROW_MAX_BYTES,
   SCRUM_PATTERN_LOG_ID,
@@ -24,7 +25,6 @@ import {
   TOOL_TEXT_MAX,
   type HandoffLink,
   type RetroBoard,
-  type RetroCard,
   type ScrumPatternLog,
   type ScrumPatternMark,
   type ScrumPatternStatus,
@@ -325,25 +325,13 @@ export function retroLinkOf(mark: ScrumPatternMark | undefined): HandoffLink | u
   return (mark?.sentTo ?? []).find((l) => l.route === PATTERN_SEND_ROUTE);
 }
 
-/** The card a link points to, on any board (an archived retro keeps its cards' ids). */
-export function retroCardOf(
-  link: HandoffLink | undefined,
-  boards: readonly RetroBoard[] | undefined
-): RetroCard | undefined {
-  if (!link) return undefined;
-  for (const board of boards ?? []) {
-    const card = (board.cards ?? []).find((c) => c.id === link.targetId);
-    if (card) return card;
-  }
-  return undefined;
-}
-
-/** Whether the mark was sent to Retro Actions and that card is still there. */
+/** Whether the mark was sent to Retro Actions and that card, or a copy on a later retro, is still there. */
 export function sentToRetro(
   mark: ScrumPatternMark | undefined,
   boards: readonly RetroBoard[] | undefined
 ): boolean {
-  return Boolean(retroCardOf(retroLinkOf(mark), boards));
+  const link = retroLinkOf(mark);
+  return link !== undefined && linkedCardIds(boards).has(link.targetId);
 }
 
 const ENTRY_BY_ID = new Map<string, ScrumPatternEntry>(SCRUM_PATTERNS_INDEX.map((p) => [p.id, p]));

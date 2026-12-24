@@ -218,6 +218,12 @@ describe("sends", () => {
     expect(liveRoutes(undefined, targets)).toEqual([]);
   });
 
+  it("counts an action sent while a copy of it is open on a later retro", () => {
+    // The retro it was first sent to was deleted: the Send button follows the copy too.
+    const targets = linkTargetsOf({ boards: [{ cards: [{ id: "c2", carriedFrom: "c1" }] }] });
+    expect(liveRoutes([link("retro-action", "c1")], targets)).toEqual(["retro-action"]);
+  });
+
   it("finds the links a send added", () => {
     const a = link("retro-topic", "c1");
     const b = link("impediment", "i1");
