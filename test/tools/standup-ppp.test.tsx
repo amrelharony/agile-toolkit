@@ -452,6 +452,31 @@ describe("the digest summary", () => {
     expect(stored()).toHaveLength(2);
   });
 
+  it("copies no blocker under a summary that says none are open", async () => {
+    useWorkspaceStore.setState({
+      standupEntries: [
+        entry("a", "Ana", { blockers: "Needs a DBA review", blockerResolved: true }),
+        entry("b", "Bo"),
+      ],
+    });
+    renderStandup();
+    fireEvent.click(await screen.findByRole("button", { name: "Summarise" }));
+    expect(await screen.findByText("2 updates posted; no blockers open")).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Copy digest with summary" }));
+    });
+    const copied = clip.copy.mock.calls.at(-1)?.[0] ?? "";
+    expect(copied).toContain("Nobody is blocked today.");
+    expect(copied).not.toContain("## Blockers");
+    expect(copied).toContain("Needs a DBA review (resolved)");
+    expect(history.log).toHaveBeenCalledWith("digest_summarised", {
+      date: TODAY,
+      source: "rules",
+      updateCount: 2,
+      blockerCount: 0,
+    });
+  });
+
   it("marks the summary out of date once the updates change, and copies only a fresh one", async () => {
     useWorkspaceStore.setState({
       standupEntries: [

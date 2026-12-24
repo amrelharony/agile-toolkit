@@ -9,7 +9,7 @@
  *      (and returns a "No updates posted" stub for an empty day)
  */
 
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 
 // The MCP path talks to the server store: an in-memory row per kind + id.
 const rows = vi.hoisted(() => new Map<string, unknown>());
@@ -99,6 +99,41 @@ describe("tool.async_standup.list_state", () => {
     expect(r.byDate[0].date).toBe(TODAY);
     expect(r.byDate[0].count).toBe(2);
     expect(r.byDate.find((d) => d.date === "2026-01-01")?.count).toBe(1);
+  });
+});
+
+describe("a blocker marked resolved", () => {
+  afterEach(() => useWorkspaceStore.setState({ standupEntries: [] }));
+
+  it("isn't counted as a blocker by list_state or digest", async () => {
+    useWorkspaceStore.setState({
+      asyncUpdates: [],
+      standupEntries: [
+        {
+          id: "e1",
+          member: "Bo",
+          date: TODAY,
+          yesterday: "",
+          today: "Write tests",
+          blockers: "Waiting for the VPN",
+          blockerResolved: true,
+          mode: "async",
+          timestamp: 1,
+        },
+      ],
+    });
+    const state = (await registry.get("tool.async_standup.list_state")!.handler({}, ctx())) as {
+      todaysCount: number;
+      todaysBlockers: unknown[];
+    };
+    expect(state).toMatchObject({ todaysCount: 1, todaysBlockers: [] });
+    const digest = (await registry.get("tool.async_standup.digest")!.handler({}, ctx())) as {
+      markdown: string;
+      blockerCount: number;
+    };
+    expect(digest.blockerCount).toBe(0);
+    expect(digest.markdown).not.toContain("## Blockers");
+    expect(digest.markdown).toContain("Waiting for the VPN (resolved)");
   });
 });
 

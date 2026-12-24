@@ -38,7 +38,7 @@ import {
   HANDOFF_MAX,
   allStandupEntries,
   entryFor,
-  hasBlocker,
+  hasOpenBlocker,
   postedEntry,
   standupDigest,
   standupMode,
@@ -108,7 +108,7 @@ const asyncOnly = (entries: StandupEntry[]) => entries.filter((e) => standupMode
  *  Shared by the browser + MCP paths so both return an identical shape. */
 function listState(items: StandupEntry[], today: string) {
   const todays = items.filter((u) => u.date === today);
-  const todaysBlockers = todays.filter(hasBlocker);
+  const todaysBlockers = todays.filter(hasOpenBlocker);
   const counts = new Map<string, number>();
   for (const u of items) counts.set(u.date, (counts.get(u.date) ?? 0) + 1);
   const byDate = Array.from(counts.entries())
@@ -123,7 +123,7 @@ function digest(items: StandupEntry[], date: string, places: StandupPlaces) {
     date,
     markdown: standupDigest(items, date, { places }),
     updateCount: day.length,
-    blockerCount: day.filter(hasBlocker).length,
+    blockerCount: day.filter(hasOpenBlocker).length,
     handoffCount: day.filter((u) => (u.handoff ?? "").trim()).length,
   };
 }
@@ -196,7 +196,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise async standup activity (async-mode standup entries, older async updates included). Returns {total, today (YYYY-MM-DD; over MCP the server's (UTC) day), todaysCount, todaysBlockers: StandupEntry[], byDate: {date, count}[] (newest day first)}.",
+    "Summarise async standup activity (async-mode standup entries, older async updates included). Returns {total, today (YYYY-MM-DD; over MCP the server's (UTC) day), todaysCount, todaysBlockers: StandupEntry[] (still open), byDate: {date, count}[] (newest day first)}.",
   paramsSchema: z.object({}),
   handler: async () => listState(asyncOnly(await browserStore.list()), browserStore.today()),
   mcpHandler: async (_params, ctx) => {
@@ -212,7 +212,7 @@ registry.register({
   name: "digest",
   category: "read",
   description:
-    "Render a grouped-by-member markdown digest of one day's standup updates (default today; over MCP the server's (UTC) day), blockers first: by default every entry of the day, live and async, as the page's digest (one per person per day); mode narrows it. Progress/Plans/Problems updates print under those words (the blockers heading reads Problems when every update is one); a blocker with a DRI ends ' (DRI: name)'; '## Hand-overs' lists each hand-over from the poster's place to the next one east to west; and with Team Time's places known, people follow the order the day reaches them. Returns {date, markdown, updateCount, blockerCount, handoffCount}.",
+    "Render a grouped-by-member markdown digest of one day's standup updates (default today; over MCP the server's (UTC) day), blockers first: by default every entry of the day, live and async, as the page's digest (one per person per day); mode narrows it. Progress/Plans/Problems updates print under those words (the blockers heading reads Problems when every update is one); a blocker with a DRI ends ' (DRI: name)', and one marked resolved is left out of the heading and ends ' (resolved)' under its person; '## Hand-overs' lists each hand-over from the poster's place to the next one east to west; and with Team Time's places known, people follow the order the day reaches them. Returns {date, markdown, updateCount, blockerCount (still open), handoffCount}.",
   paramsSchema: z.object({
     date: z
       .string()

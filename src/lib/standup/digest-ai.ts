@@ -275,7 +275,7 @@ export function digestFallback(input: DigestInput): DigestOutput {
   if (blocked.length > 0) {
     parts.push(`Blocked today: ${listAnd(blocked.map((e) => e.member))}.`);
   } else {
-    parts.push("Nobody raised a blocker today.");
+    parts.push("Nobody is blocked today.");
   }
   const oldest = input.olderBlockers[0];
   if (oldest) {
