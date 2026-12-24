@@ -30,6 +30,8 @@ import { registry } from "../registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverListEntities, serverGetEntity, serverUpsertEntity } from "../server-store";
 import type { SosEntry } from "@/lib/stores/workspace-types";
+import { isoDayNumber } from "@/lib/sprints/calendar";
+import { todayLocalISO } from "@/lib/utils/formatters";
 
 /** Server-side entity kind. Matches kindFromToolId("workspace.sos_entry")
  *  used by the auto-generated CRUD, and the browser sync engine's
@@ -39,22 +41,23 @@ const KIND_SOS = "workspace:sosEntry";
 
 const ws = () => useWorkspaceStore.getState();
 
-/** Whole-day age of an entry from its meetingDate (UTC-midnight diff).
- *  Returns null on a malformed date so callers skip it rather than bucket
- *  a NaN into the stale-blocker filter. */
-function ageDays(e: SosEntry): number | null {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(e.meetingDate ?? "");
-  if (!m) return null;
-  const meeting = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-  const now = new Date();
-  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-  return Math.max(0, Math.floor((today - meeting) / 86_400_000));
+/** Server-side "today" (UTC): an MCP agent has no locale. The browser
+ *  handlers use the person's own day, as the page does. */
+const todayUTC = () => new Date().toISOString().slice(0, 10);
+
+/** Whole-day age of an entry on `today`, from its meetingDate. Returns null
+ *  on a malformed date so callers skip it rather than bucket a NaN into the
+ *  stale-blocker filter. */
+function ageDays(e: SosEntry, today: string): number | null {
+  const meeting = isoDayNumber(e.meetingDate);
+  const now = isoDayNumber(today);
+  return meeting === null || now === null ? null : Math.max(0, now - meeting);
 }
 
 /** Build the {total, byKind, byStatus, staleBlockers, items} response.
  *  Shared by the browser and MCP paths so both return an identical shape —
  *  drift would mean an agent gets different shapes from chat vs MCP. */
-function summarize(items: SosEntry[]) {
+function summarize(items: SosEntry[], today: string) {
   const byKind: Record<SosEntry["kind"], number> = {
     blocker: 0,
     dependency: 0,
@@ -67,7 +70,7 @@ function summarize(items: SosEntry[]) {
     if (e.kind in byKind) byKind[e.kind] += 1;
     if (e.status in byStatus) byStatus[e.status] += 1;
     if (e.kind === "blocker" && e.status === "open") {
-      const age = ageDays(e);
+      const age = ageDays(e, today);
       if (age !== null && age >= 3) staleBlockers.push(e);
     }
   }
@@ -86,10 +89,10 @@ registry.register({
   description:
     "List all Scrum of Scrums entries with a summary. Returns {total, byKind: {blocker, dependency, decision, update}, byStatus: {open, resolved}, staleBlockers: SosEntry[] (open blockers ≥3 days old), items: SosEntry[]}.",
   paramsSchema: z.object({}),
-  handler: async () => summarize(ws().sosEntries ?? []),
+  handler: async () => summarize(ws().sosEntries ?? [], todayLocalISO()),
   mcpHandler: async (_params, ctx) => {
     const items = await serverListEntities<SosEntry>(ctx.userId, KIND_SOS);
-    return summarize(items);
+    return summarize(items, todayUTC());
   },
 });
 
@@ -118,7 +121,7 @@ registry.register({
     ws().upsertSosEntry({
       ...current,
       status: "resolved",
-      resolvedAt: params.resolvedAt ?? new Date().toISOString().slice(0, 10),
+      resolvedAt: params.resolvedAt ?? todayLocalISO(),
     });
     return { updated: true };
   },
@@ -129,7 +132,7 @@ registry.register({
     await serverUpsertEntity<SosEntry>(ctx.userId, KIND_SOS, {
       ...current,
       status: "resolved",
-      resolvedAt: params.resolvedAt ?? new Date().toISOString().slice(0, 10),
+      resolvedAt: params.resolvedAt ?? todayUTC(),
     });
     return { updated: true };
   },

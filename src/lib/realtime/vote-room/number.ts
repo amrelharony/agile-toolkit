@@ -27,6 +27,7 @@
  * no browser globals.
  */
 
+import { savedDay } from "@/lib/utils/formatters";
 import { isWithinJsonSize, shareableText } from "../sanitize";
 import {
   PER_ROUND_STATE_VERSION,
@@ -560,7 +561,7 @@ export function numberRoundMarkdown(r: NumberRoundResult): string {
   const lines = [
     `# ${mdCell(r.title)}`,
     "",
-    `${r.ballots} ${r.ballots === 1 ? "person" : "people"} ${how}, ${r.closedAt.slice(0, 10)}, ` +
+    `${r.ballots} ${r.ballots === 1 ? "person" : "people"} ${how}, ${savedDay(r.closedAt)}, ` +
       `from ${amount(r.min)} to ${amount(r.max)}.`,
     "",
     `Median: ${amount(r.median)}.`,

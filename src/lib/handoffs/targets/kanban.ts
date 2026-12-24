@@ -3,7 +3,7 @@
  *
  * Appends to the board singleton (`KANBAN_BOARD_ID`) the same card
  * `tool.kanban.add_card` makes with its defaults (backlog column, standard
- * class, date-only createdAt), plus `sourceRef`. The board is read fresh
+ * class, in Backlog since now), plus `sourceRef`. The board is read fresh
  * right before the write, so a card added a moment ago isn't dropped.
  */
 
@@ -29,16 +29,16 @@ function currentBoard(): KanbanBoard | undefined {
 export function buildKanbanCard(src: HandoffSource, id = crypto.randomUUID()): KanbanCard {
   // Same caps as the board's own add form.
   const description = (src.description ?? "").trim().slice(0, 4000);
-  const today = new Date().toISOString().slice(0, 10);
-  // The shape tool.kanban.add_card makes: in Backlog since today.
+  const now = new Date().toISOString();
+  // The shape tool.kanban.add_card makes: in Backlog since now.
   return {
     id,
     title: src.title.trim().slice(0, 240),
     ...(description ? { description } : {}),
     column: "backlog",
     class: "standard",
-    createdAt: today,
-    columnSince: today,
+    createdAt: now,
+    columnSince: now,
     sourceRef: src.sourceRef,
   };
 }

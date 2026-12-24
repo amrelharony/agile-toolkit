@@ -21,6 +21,7 @@ import {
   splitTitles,
   storyFlags,
 } from "@/lib/backlog/health";
+import { CAIRO_NEW_YEAR, NEW_YORK_EVENING, inZone } from "../utils/in-zone";
 
 const TODAY = "2026-11-12";
 
@@ -101,20 +102,36 @@ describe("per-story flags", () => {
     expect(
       lastTouched(
         story({
-          createdAt: "2026-06-01T00:00:00Z",
-          statusHistory: [{ status: "backlog", at: "2026-09-10T00:00:00Z" }],
-          readiness: { checked: [], ready: false, updatedAt: "2026-10-02T00:00:00Z" },
+          createdAt: "2026-06-01T12:00:00Z",
+          statusHistory: [{ status: "backlog", at: "2026-09-10T12:00:00Z" }],
+          readiness: { checked: [], ready: false, updatedAt: "2026-10-02T12:00:00Z" },
         })
       )
     ).toBe("2026-10-02");
     expect(lastTouched(story({ createdAt: undefined }))).toBeNull();
   });
 
+  it.each([
+    ["Africa/Cairo", CAIRO_NEW_YEAR, "2027-01-01"],
+    ["America/New_York", NEW_YORK_EVENING, "2026-12-24"],
+  ])("gives the day it was touched on the clock in %s", (zone, at, day) =>
+    inZone(zone, () => {
+      expect(lastTouched(story({ readiness: { checked: [], ready: false, updatedAt: at } }))).toBe(
+        day
+      );
+      // Added this evening in New York is new today, not added tomorrow.
+      const { checks } = backlogHealth([story({ createdAt: at })], { today: day });
+      expect(checks.find((c) => c.id === "emergent")?.reasons).toContain(
+        "1 story joined in the last 30 days."
+      );
+    })
+  );
+
   it("counts a recent refinement, so a story created long ago is not stale", () => {
     const flags = (s: Story, top = true) => storyFlags(s, { top, today: TODAY }).map((f) => f.id);
     const old = story({ createdAt: "2026-06-01T00:00:00.000Z" });
     expect(flags(old, false)).toEqual(["stale"]);
-    const refined = { ...old, refinedAt: "2026-10-20T00:00:00.000Z" };
+    const refined = { ...old, refinedAt: "2026-10-20T12:00:00.000Z" };
     expect(lastTouched(refined)).toBe("2026-10-20");
     expect(flags(refined, false)).toEqual([]);
     expect(storyFlags(old, { top: false, today: TODAY })[0].reason).toMatch(

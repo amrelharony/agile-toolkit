@@ -30,7 +30,7 @@ import { useActiveLlm } from "@/lib/llm/use-active-llm";
 import { toast } from "@/lib/utils/toast";
 import { useIsOwner } from "@/lib/auth/use-is-owner";
 import { themed, tint } from "@/lib/utils/theme-color";
-import { formatDate } from "@/lib/utils/formatters";
+import { formatDate, savedDay } from "@/lib/utils/formatters";
 import { cutText } from "@/lib/utils/cut-text";
 import { ResolveDialog, resolveActionId } from "./resolve-dialog";
 
@@ -245,7 +245,7 @@ export function HallucinationLogClient() {
       "Fix applied",
     ],
     rows: list.map((x) => [
-      x.loggedAt.slice(0, 10),
+      savedDay(x.loggedAt),
       x.feature ?? "",
       x.severity,
       x.rootCause ?? "",

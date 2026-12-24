@@ -22,6 +22,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { readDevexSurvey, type DevexRound } from "@/lib/devex/rounds";
 import { serverGetEntity, serverUpsertEntity } from "../server-store";
 import type { DevexSurvey, DevexResponse } from "@/lib/stores/workspace-types";
+import { todayLocalISO } from "@/lib/utils/formatters";
 
 const KIND_DEVEX = "workspace:devexSurvey";
 // MUST match DX_ID in devex-survey-client.tsx.
@@ -104,13 +105,14 @@ registry.register({
   }),
   handler: async (params) => {
     const base = browserDoc() ?? emptyDoc();
-    const response = newResponse(params);
+    const response = newResponse(params, todayLocalISO());
     ws().upsertDevexSurvey({ ...base, id: DX_ID, responses: [...base.responses, response] });
     return { added: true, id: response.id };
   },
   mcpHandler: async (params, ctx) => {
     const base = (await serverGetEntity<DevexSurvey>(ctx.userId, KIND_DEVEX, DX_ID)) ?? emptyDoc();
-    const response = newResponse(params);
+    // The server's (UTC) day: an MCP agent has no locale.
+    const response = newResponse(params, new Date().toISOString().slice(0, 10));
     await serverUpsertEntity<DevexSurvey>(ctx.userId, KIND_DEVEX, {
       ...base,
       id: DX_ID,
@@ -120,18 +122,21 @@ registry.register({
   },
 });
 
-function newResponse(params: {
-  flowState: number;
-  feedbackLoops: number;
-  cognitiveLoad: number;
-  respondent?: string;
-  date?: string;
-  comments?: string;
-}): DevexResponse {
+function newResponse(
+  params: {
+    flowState: number;
+    feedbackLoops: number;
+    cognitiveLoad: number;
+    respondent?: string;
+    date?: string;
+    comments?: string;
+  },
+  today: string
+): DevexResponse {
   return {
     id: crypto.randomUUID(),
     respondent: params.respondent ?? "",
-    date: params.date ?? new Date().toISOString().slice(0, 10),
+    date: params.date ?? today,
     flowState: params.flowState,
     feedbackLoops: params.feedbackLoops,
     cognitiveLoad: params.cognitiveLoad,

@@ -148,7 +148,11 @@ export async function POST(req: NextRequest) {
     return refuse(reason === "disabled" ? 503 : 429, reason, quota);
   }
 
-  const system = await buildVisitorSystemPrompt({ toolId: body.toolId, query: body.lastUserText });
+  const system = await buildVisitorSystemPrompt({
+    toolId: body.toolId,
+    query: body.lastUserText,
+    today: body.today,
+  });
   const forward = buildUpstreamBody(
     {
       messages: [{ role: "system", content: system }, ...body.messages],

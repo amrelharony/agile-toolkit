@@ -395,6 +395,8 @@ describe("Undo", () => {
 
 describe("Kanban card shape", () => {
   it("matches what tool.kanban.add_card makes, plus sourceRef", async () => {
+    // Both stamp the full time: one clock for the two cards.
+    vi.useFakeTimers({ now: new Date("2026-11-12T09:00:00.000Z"), toFake: ["Date"] });
     const added = (await registry
       .get("tool.kanban.add_card")!
       .handler({ title: "From the agent", description: "d" }, {
@@ -422,6 +424,7 @@ describe("Kanban card shape", () => {
     expect("startedAt" in rest || "completedAt" in rest).toBe(false);
     // Appended after the agent's card: nothing on the board was dropped.
     expect(kanbanCards().map((c) => c.id)).toEqual([added.id, link.targetId]);
+    vi.useRealTimers();
   });
 });
 

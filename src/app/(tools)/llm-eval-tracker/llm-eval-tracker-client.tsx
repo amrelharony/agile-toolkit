@@ -31,6 +31,7 @@ import { LLM_EVAL_ACTIONS } from "@/lib/history/event-actions";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
 import { toast } from "@/lib/utils/toast";
+import { savedDay } from "@/lib/utils/formatters";
 import { rangeText, VersionCompare } from "./version-compare";
 
 // Lazy-loaded — the BYOK adapter chunks should never land in the eager
@@ -250,7 +251,7 @@ export function LLMEvalTrackerClient() {
     return sorted.map((e, i) => {
       const point: Record<string, string | number> = {
         idx: i + 1,
-        date: e.recordedAt.slice(0, 10),
+        date: savedDay(e.recordedAt),
       };
       const k = keyByName.get(e.dataset);
       if (k) point[k] = e.score;
@@ -290,7 +291,7 @@ export function LLMEvalTrackerClient() {
   const csvData = {
     headers: ["Date", "Model", "Dataset", "Prompt Version", "Score", "Test Cases"],
     rows: evals.map((e) => [
-      e.recordedAt.slice(0, 10),
+      savedDay(e.recordedAt),
       e.model,
       e.dataset,
       e.promptVersion ?? "",
@@ -560,7 +561,7 @@ export function LLMEvalTrackerClient() {
                     )
                     .map((e) => (
                       <tr key={e.id} className="border-t border-border">
-                        <td className="p-2 font-mono text-xs">{e.recordedAt.slice(0, 10)}</td>
+                        <td className="p-2 font-mono text-xs">{savedDay(e.recordedAt)}</td>
                         <td className="p-2">{e.model}</td>
                         <td className="p-2 text-sub">{e.dataset}</td>
                         <td className="p-2 font-mono text-xs">{e.promptVersion ?? "—"}</td>

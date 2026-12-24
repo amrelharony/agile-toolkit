@@ -71,6 +71,7 @@ import {
 import { parseVisitorBody } from "@/lib/visitor-ai/request";
 import { parseVisitorQuota } from "@/lib/agent/rate-limit";
 import { useAgentStore } from "@/lib/agent/store";
+import { todayLocalISO } from "@/lib/utils/formatters";
 import {
   VISITOR_AI_PATH,
   VISITOR_FALLBACK_CODES,
@@ -82,6 +83,7 @@ import {
 } from "@/lib/visitor-ai/contract";
 import { timeLimitTail } from "@/lib/visitor-ai/time-limit";
 import type { ChatMessage } from "@/lib/agent/types";
+import { CAIRO_NEW_YEAR, NEW_YORK_EVENING, inZone } from "../utils/in-zone";
 
 registry.register({
   id: "tool.zorblax.read_state",
@@ -258,7 +260,7 @@ describe("the visitor's requests", () => {
     const body = posts()[0];
     expect(Object.keys(body).sort()).toEqual(["context", "messages"]);
     expect(body.messages).toEqual([{ role: "user", content: "How do I run a retro?" }]);
-    expect(body.context).toEqual({ toolId: "retro" });
+    expect(body.context).toEqual({ toolId: "retro", today: todayLocalISO() });
 
     const s = useAgentStore.getState();
     expect(s.chatProfile).toBe("visitor");
@@ -305,8 +307,26 @@ describe("the visitor's requests", () => {
       "tool_zorblax_read_state",
     ]);
     expect(body.tools?.length).toBeLessThanOrEqual(VISITOR_LIMITS.maxTools);
-    expect(body.context).toEqual({});
+    expect(body.context).toEqual({ today: todayLocalISO() });
   });
+
+  it.each([
+    ["Africa/Cairo", CAIRO_NEW_YEAR, "2027-01-01"],
+    ["America/New_York", NEW_YORK_EVENING, "2026-12-24"],
+  ])("says what day it is for a visitor in %s, and the route believes it", (zone, now, day) =>
+    inZone(zone, async () => {
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date(now) });
+      try {
+        queue.push(textTurn("ok"));
+        await askVisitor("log a sale for today");
+        expect(posts()[0].context).toEqual({ today: day });
+        const parsed = parseVisitorBody(posts()[0]);
+        expect(parsed.ok && parsed.body.today).toBe(day);
+      } finally {
+        vi.useRealTimers();
+      }
+    })
+  );
 
   it("cuts a long message to VISITOR_LIMITS.userChars", async () => {
     queue.push(textTurn("ok"));

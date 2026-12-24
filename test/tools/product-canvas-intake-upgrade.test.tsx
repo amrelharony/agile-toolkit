@@ -55,6 +55,7 @@ vi.mock("@/lib/auth/auth-provider", () => ({ useAuthOptional: () => null }));
 import { ProductCanvasClient } from "@/app/(tools)/product-canvas/product-canvas-client";
 import { buildExample } from "@/app/(tools)/product-canvas/example";
 import { useProductCanvasPrefs } from "@/app/(tools)/product-canvas/store";
+import { canvasToMarkdown } from "@/app/(tools)/product-canvas/markdown";
 import { useProductGoalPrefs } from "@/app/(tools)/product-goal/store";
 import { PRODUCT_CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import { readCanvas } from "@/lib/product-canvas/model";
@@ -63,6 +64,7 @@ import { readPollLink } from "@/lib/quick-vote/link";
 import { todayIso } from "@/lib/sprints/series";
 import { addDays } from "@/lib/flow/days";
 import { loadSendToMenuItems } from "@/components/handoff/send-to-menu";
+import { CAIRO_NEW_YEAR, inZone } from "../utils/in-zone";
 
 // Send to…'s items load the first time a menu shows them: load them once, so
 // every menu in these tests opens with its items.
@@ -541,6 +543,18 @@ describe("the idea inbox", () => {
 });
 
 describe("the business case", () => {
+  it("dates the verdict by the reader's own day, on the page and in the Markdown", async () => {
+    await inZone("Africa/Cairo", async () => {
+      const decided = bizCase("pcanvas_case", {
+        decision: { verdict: "go", decidedAt: CAIRO_NEW_YEAR },
+      });
+      seed(decided);
+      renderPage();
+      expect(await screen.findByText("Decided on 2027-01-01.")).toBeInTheDocument();
+      expect(canvasToMarkdown(decided)).toContain("Decision: Go (2027-01-01).");
+    });
+  });
+
   it("cheers a go and logs it as the milestone; any other verdict is logged as decided", async () => {
     seed(bizCase("pcanvas_case"));
     renderPage();

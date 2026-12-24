@@ -51,6 +51,7 @@ import {
   unlink,
 } from "@/app/(tools)/dependency-map/link";
 import { dayFrom, dayLabel } from "@/app/(tools)/dependency-map/format";
+import { CAIRO_NEW_YEAR, inZone } from "../utils/in-zone";
 
 const TODAY = "2026-10-23";
 
@@ -490,6 +491,17 @@ describe("Dependency Map page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reopen Checkout needs Payments" }));
     expect(map().edges[0]).toMatchObject({ status: "open" });
     expect(map().edges[0].resolvedAt).toBeUndefined();
+  });
+
+  it("gives the day a dependency was resolved on the reader's clock", async () => {
+    await inZone("Africa/Cairo", () => {
+      seed(
+        [n("a", "Checkout"), n("b", "Payments")],
+        [e("1", "a", "b", "needs", { status: "resolved", resolvedAt: CAIRO_NEW_YEAR })]
+      );
+      renderMap();
+      expect(screen.getByText("Resolved 1 Jan 2027")).toBeInTheDocument();
+    });
   });
 
   it("filters by status and overdue", () => {

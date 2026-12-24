@@ -14,6 +14,7 @@
 
 import "server-only";
 import { getToolById } from "@/lib/constants/tools";
+import { isIsoDate, isoDayNumber } from "@/lib/sprints/calendar";
 import { isVipHidden } from "@/lib/tools/catalog";
 import {
   VISITOR_LIMITS,
@@ -81,6 +82,8 @@ export interface ParsedVisitorBody {
   tools: VisitorWireTool[];
   /** The page's tool, when it is a known tool every visitor can open; else null. */
   toolId: string | null;
+  /** The visitor's own day (YYYY-MM-DD), when it can be one right now; else null. */
+  today: string | null;
   /** The visitor's latest message, for picking related tools. */
   lastUserText: string;
   /** The request starts with a new visitor message (a turn), not a tool round. */
@@ -234,6 +237,19 @@ function parseToolId(context: unknown): string | null {
   return tool.id;
 }
 
+/**
+ * The visitor's own day, kept only when it is today somewhere on Earth: no
+ * clock is more than a day away from the server's UTC one. A day that isn't
+ * (a wrong clock) is dropped, never refused.
+ */
+function parseToday(context: unknown): string | null {
+  if (!isRecord(context) || typeof context.today !== "string") return null;
+  const today = context.today;
+  if (today.length !== 10 || !isIsoDate(today)) return null;
+  const utcDay = isoDayNumber(new Date().toISOString())!;
+  return Math.abs(isoDayNumber(today)! - utcDay) <= 1 ? today : null;
+}
+
 function parse(raw: unknown): VisitorBodyResult {
   if (!isRecord(raw) || !Array.isArray(raw.messages)) fail();
 
@@ -303,6 +319,7 @@ function parse(raw: unknown): VisitorBodyResult {
       messages,
       tools,
       toolId: parseToolId(raw.context),
+      today: parseToday(raw.context),
       lastUserText: (messages[lastUser] as { content: string }).content,
       newTurn: last.role === "user",
     },

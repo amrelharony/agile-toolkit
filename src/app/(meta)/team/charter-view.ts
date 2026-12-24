@@ -35,6 +35,7 @@ import {
 import { dorCheckHistory } from "@/app/(tools)/refinement/session";
 import type { StorySave } from "@/app/(tools)/refinement/store";
 import type { DodDoc } from "@/app/(tools)/dod-builder/summary";
+import { savedDay } from "@/lib/utils/formatters";
 
 export interface DorDoc {
   criteria: { id: string; label: string; description?: string }[];
@@ -289,7 +290,7 @@ function agreementLines(
   const publishedAt = agreement.meta?.publishedAt;
   const published =
     typeof version === "number" && version > 0 && publishedAt
-      ? `Version ${version}, published ${publishedAt.slice(0, 10)}`
+      ? `Version ${version}, published ${savedDay(publishedAt)}`
       : "Not published yet";
   const last = lastCheckIn(agreement);
   let checkIn = "";

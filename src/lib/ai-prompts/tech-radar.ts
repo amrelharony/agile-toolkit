@@ -2,6 +2,7 @@ import type { PromptDefinition } from "./types";
 import { buildPreamble, formatTable, latestNote, newestFirst } from "./prompt-utils";
 import type { Workspace } from "../stores/workspace-types";
 import { buildWorkspaceContext } from "./cross-tool-context";
+import { savedDay } from "@/lib/utils/formatters";
 
 type Ring = "adopt" | "trial" | "assess" | "hold";
 type Quadrant = "languages_frameworks" | "tools" | "platforms" | "techniques";
@@ -44,7 +45,7 @@ export function generateTechRadarPrompts(
       b.name,
       b.ring,
       QUADRANT_LABEL[b.quadrant],
-      b.movedAt.slice(0, 10),
+      savedDay(b.movedAt),
       (b.description ?? "—").slice(0, 80),
     ])
   )}${latestNote(latest.length, data.blips.length, "blips, the last moved first")}`;

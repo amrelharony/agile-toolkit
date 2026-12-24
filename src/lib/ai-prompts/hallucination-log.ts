@@ -2,6 +2,7 @@ import type { PromptDefinition } from "./types";
 import { buildPreamble, formatTable, latestNote, newestFirst } from "./prompt-utils";
 import type { Hallucination, Workspace } from "../stores/workspace-types";
 import { buildWorkspaceContext } from "./cross-tool-context";
+import { savedDay } from "@/lib/utils/formatters";
 
 interface Data {
   items: Hallucination[];
@@ -22,7 +23,7 @@ export function generateHallucinationLogPrompts(
   // 60 chars so a single noisy log line doesn't dominate.
   const recent = newestFirst(data.items, (x) => x.loggedAt).slice(0, 30);
   const rows = recent.map((x) => [
-    x.loggedAt.slice(0, 10),
+    savedDay(x.loggedAt),
     x.severity,
     x.rootCause ?? "—",
     x.feature ?? "—",

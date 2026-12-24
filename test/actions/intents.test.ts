@@ -10,10 +10,11 @@
  * module once, exactly as production loads them.
  */
 
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { registry } from "@/lib/actions/registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Sprint, Story, Risk, Impediment, Okr } from "@/lib/stores/workspace-types";
+import { CAIRO_NEW_YEAR, NEW_YORK_EVENING, inZone } from "../utils/in-zone";
 
 import "@/lib/actions/intents/plan-sprint";
 import "@/lib/actions/intents/start-retro";
@@ -216,6 +217,23 @@ describe("intent.log_impediment_from_retro_card", () => {
     expect(imp.severity).toBe("medium");
     expect(imp.source).toBe("retro");
   });
+
+  it.each([
+    ["Africa/Cairo", CAIRO_NEW_YEAR, "2027-01-01"],
+    ["America/New_York", NEW_YORK_EVENING, "2026-12-24"],
+  ])("is raised on today's date in %s", (zone, now, day) =>
+    inZone(zone, async () => {
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date(now) });
+      try {
+        await registry
+          .get("intent.log_impediment_from_retro_card")!
+          .handler({ text: "Flaky CI blocks merges" }, ctx());
+        expect(useWorkspaceStore.getState().impediments[0].raisedAt).toBe(day);
+      } finally {
+        vi.useRealTimers();
+      }
+    })
+  );
 
   it("honors an explicit severity", async () => {
     const res = (await registry

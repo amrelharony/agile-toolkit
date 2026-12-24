@@ -28,6 +28,7 @@ import type { BacklogItem, Story, StoryGwt } from "@/lib/stores/workspace-types"
 import { compareBacklogOrder, storyPoints, withLiveBacklogRank } from "@/lib/sprints/plan";
 import { SPLIT_PATTERNS, type SplitPattern } from "@/app/(tools)/refinement/invest";
 import { isExampleId } from "@/lib/utils/example-id";
+import { savedDay } from "@/lib/utils/formatters";
 
 /** How many stories count as "the top of the backlog". */
 export const DEEP_TOP_N = 10;
@@ -130,7 +131,7 @@ export function backlogForHealth(
 export function lastTouched(story: Story): string | null {
   const dates: string[] = [];
   const push = (v: unknown) => {
-    if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v)) dates.push(v.slice(0, 10));
+    if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v)) dates.push(savedDay(v));
   };
   push(story.createdAt);
   for (const h of story.statusHistory ?? []) push(h.at);
@@ -395,7 +396,7 @@ function emergentCheck(
     return d !== null && d <= staleWeeks * 7;
   }).length;
   const recent = stories.filter((s) => {
-    const created = typeof s.story.createdAt === "string" ? s.story.createdAt.slice(0, 10) : null;
+    const created = typeof s.story.createdAt === "string" ? savedDay(s.story.createdAt) : null;
     const d = created ? daysBetween(created, today) : null;
     return d !== null && d >= 0 && d <= RECENT_DAYS;
   }).length;

@@ -2,6 +2,7 @@ import type { PromptDefinition } from "./types";
 import { buildPreamble, formatTable, latestNote, newestFirst } from "./prompt-utils";
 import type { RedTeamFinding, Workspace } from "../stores/workspace-types";
 import { buildWorkspaceContext } from "./cross-tool-context";
+import { savedDay } from "@/lib/utils/formatters";
 
 export function generateAIRedTeamPrompts(
   data: { items: RedTeamFinding[] },
@@ -11,7 +12,7 @@ export function generateAIRedTeamPrompts(
   const context = workspace ? buildWorkspaceContext(workspace) : "";
   const latest = newestFirst(data.items, (x) => x.loggedAt).slice(0, 25);
   const rows = latest.map((x) => [
-    x.loggedAt.slice(0, 10),
+    savedDay(x.loggedAt),
     x.attackVector,
     x.severity,
     x.successful ? "yes" : "no",

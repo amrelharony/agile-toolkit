@@ -20,6 +20,7 @@
  * no browser globals.
  */
 
+import { savedDay } from "@/lib/utils/formatters";
 import { isWithinJsonSize, shareableText } from "../sanitize";
 import {
   PER_ROUND_STATE_VERSION,
@@ -389,7 +390,7 @@ export function rankRoundMarkdown(r: RankRoundResult): string {
   const lines = [
     `# ${mdCell(r.title)}`,
     "",
-    `${r.ballots} ${r.ballots === 1 ? "person" : "people"} ${how}, ${r.closedAt.slice(0, 10)}. ` +
+    `${r.ballots} ${r.ballots === 1 ? "person" : "people"} ${how}, ${savedDay(r.closedAt)}. ` +
       `Points: ${n - 1} for each first place down to 0 for each last.`,
     "",
     "| Place | Option | Points | Average place |",

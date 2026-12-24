@@ -20,6 +20,8 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { registry } from "@/lib/actions/registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { SosEntry } from "@/lib/stores/workspace-types";
+import { addDays } from "@/lib/flow/days";
+import { todayLocalISO } from "@/lib/utils/formatters";
 
 // Side-effect import — registers the actions on the singleton.
 import "@/lib/actions/tools/scrum-of-scrums";
@@ -37,9 +39,9 @@ function ctx() {
   };
 }
 
-/** Date string N whole days before today (UTC), YYYY-MM-DD. */
+/** The local day N whole days before today, YYYY-MM-DD, as the page has it. */
 function daysAgo(n: number): string {
-  return new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+  return addDays(todayLocalISO(), -n) as string;
 }
 
 /** Build a fully-formed SosEntry. Required: id / meetingDate / team /

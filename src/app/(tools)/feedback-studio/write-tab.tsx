@@ -53,7 +53,7 @@ import {
 import type { TeamMember } from "@/lib/stores/workspace-types";
 import { findRosterMember } from "@/lib/team/names";
 import { cn } from "@/lib/utils";
-import { todayLocalISO } from "@/lib/utils/formatters";
+import { savedDay, todayLocalISO } from "@/lib/utils/formatters";
 import { undoable } from "@/lib/utils/undoable";
 import { Chip, Panel } from "./fields";
 import { dayLabel } from "./markdown";
@@ -95,7 +95,7 @@ const short = (t: string, max = 40) => (t.length > max ? `${t.slice(0, max - 1).
 
 /** Each note's name for its buttons ("the note for Lee"), unique on the page. */
 export function noteNames(notes: readonly FeedbackNote[]): Map<string, string> {
-  const day = (n: FeedbackNote) => (n.createdAt ? dayLabel(n.createdAt.slice(0, 10)) : "");
+  const day = (n: FeedbackNote) => (n.createdAt ? dayLabel(savedDay(n.createdAt)) : "");
   const base = (n: FeedbackNote) =>
     n.for
       ? `the note for ${short(n.for)}`
