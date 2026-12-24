@@ -25,7 +25,11 @@
  */
 
 import { createJSONStorage } from "zustand/middleware";
-import { reportStorageWriteFailure, reportStorageWriteSuccess } from "./storage-health";
+import {
+  latestStoredValue,
+  reportStorageWriteFailure,
+  reportStorageWriteSuccess,
+} from "./storage-health";
 
 // R8: log every blocked-storage warning AT MOST ONCE per label. iOS
 // Safari Private Browsing throws on every read/write, and zustand's
@@ -47,7 +51,7 @@ export function safeJSONStorage(label: string) {
     return {
       getItem: (k: string) => {
         try {
-          return localStorage.getItem(k);
+          return latestStoredValue(k);
         } catch (err) {
           warnOnce(label, "localStorage.getItem blocked — starting with defaults.", err);
           return null;

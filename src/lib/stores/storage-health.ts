@@ -66,3 +66,16 @@ export function reportStorageWriteSuccess(key: string): void {
 export function unsavedStorageValues(): ReadonlyMap<string, string | null> {
   return unsaved;
 }
+
+/**
+ * What a store opening again should read: the value this page couldn't save,
+ * when there is one, else the browser's own copy (null when it has none).
+ * The banner says such work is lost on a close or a reload; reading the older
+ * copy again as a page opened lost it on a trip to another tool and back, and
+ * the next edit then dropped it from the backup too. Throws when the browser
+ * blocks its storage, as localStorage does.
+ */
+export function latestStoredValue(key: string): string | null {
+  const held = unsaved.get(key);
+  return held !== undefined ? held : window.localStorage.getItem(key);
+}

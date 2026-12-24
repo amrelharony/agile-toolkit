@@ -4,7 +4,12 @@ import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 
 import { syncEngine } from "./engine";
 import { registerBlobStore } from "./register";
 import { recordUnsyncedBlob } from "./unsynced-blobs";
-import { reportStorageWriteFailure, reportStorageWriteSuccess } from "@/lib/stores/storage-health";
+import {
+  latestStoredValue,
+  reportStorageWriteFailure,
+  reportStorageWriteSuccess,
+  unsavedStorageValues,
+} from "@/lib/stores/storage-health";
 
 /**
  * Drop-in replacement for `usePersisted` that ALSO opts the key into
@@ -168,9 +173,11 @@ export function useCloudPersisted<T>(key: string, initial: T): [T, Dispatch<SetS
       setHydratedKey(key);
     };
     try {
-      const raw = localStorage.getItem(key);
+      const raw = latestStoredValue(key);
       if (raw !== null) {
-        if (raw.length > 5 * 1024 * 1024) {
+        // Not a value held because it was too big to save: that one is the
+        // work itself, and removing the key would lose the saved copy too.
+        if (raw.length > 5 * 1024 * 1024 && !unsavedStorageValues().has(key)) {
           localStorage.removeItem(key);
           hydrate(initialRef.current);
         } else {

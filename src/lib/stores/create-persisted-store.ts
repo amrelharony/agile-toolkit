@@ -1,7 +1,11 @@
 import { create, type StateCreator } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { otherTabsFollower, type OtherTabsFollower } from "./follow-other-tabs";
-import { reportStorageWriteFailure, reportStorageWriteSuccess } from "./storage-health";
+import {
+  latestStoredValue,
+  reportStorageWriteFailure,
+  reportStorageWriteSuccess,
+} from "./storage-health";
 
 export interface PersistedStoreActions {
   exportJSON: () => string;
@@ -273,7 +277,9 @@ export function createPersistedStore<T extends object>(
           return {
             getItem: (k: string) => {
               try {
-                return localStorage.getItem(k);
+                // Many tools read their store each time they open: a save
+                // that failed is still the one to read (storage-health.ts).
+                return latestStoredValue(k);
               } catch (err) {
                 // eslint-disable-next-line no-console
                 console.warn(

@@ -2,7 +2,12 @@
 
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { useCloudPersisted } from "@/lib/sync/use-cloud-persisted";
-import { reportStorageWriteFailure, reportStorageWriteSuccess } from "@/lib/stores/storage-health";
+import {
+  latestStoredValue,
+  reportStorageWriteFailure,
+  reportStorageWriteSuccess,
+  unsavedStorageValues,
+} from "@/lib/stores/storage-health";
 
 /**
  * Persists state to localStorage under `key` AND mirrors to Supabase
@@ -35,10 +40,11 @@ export function usePersistedLocal<T>(key: string, initial: T): [T, Dispatch<SetS
     if (typeof window === "undefined") return;
     let cancelled = false;
     try {
-      const raw = localStorage.getItem(key);
+      const raw = latestStoredValue(key);
       if (raw !== null) {
-        // Cap read size so a malicious or corrupted slot can't freeze parse.
-        if (raw.length > 5 * 1024 * 1024) {
+        // Cap read size so a malicious or corrupted slot can't freeze parse
+        // (a value this page couldn't save is neither).
+        if (raw.length > 5 * 1024 * 1024 && !unsavedStorageValues().has(key)) {
           localStorage.removeItem(key);
           if (!cancelled) {
             setState(initialRef.current);
