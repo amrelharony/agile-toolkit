@@ -529,6 +529,19 @@ describe("the page", () => {
     undoLast();
     expect(stored().cells).toEqual({ x: { a: ["A"] } });
   });
+
+  it("keeps what was added since the clear when the clear is undone", () => {
+    seed(matrix(["a"], ["x"], { x: { a: ["A"] } }));
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Clear the matrix" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear matrix" }));
+    const later = matrix(["b"], ["y"], { y: { b: ["R"] } });
+    act(() => seed(later));
+    undoLast();
+    expect(stored().roles.map((r) => r.id)).toEqual(["a", "b"]);
+    expect(stored().activities.map((a) => a.id)).toEqual(["x", "y"]);
+    expect(stored().cells).toEqual({ x: { a: ["A"] }, y: { b: ["R"] } });
+  });
 });
 
 describe("the page, after review", () => {
