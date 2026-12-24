@@ -360,6 +360,32 @@ describe("cards", () => {
     fireEvent.click(screen.getByRole("button", { name: "Make it a rule: How long is a session?" }));
     expect(stored()!.rules.map((r) => r.text)).toEqual(["Twelve hours"]);
   });
+
+  it("opens the answer box on the answer the card shows, whoever wrote it", () => {
+    const question = { id: "q1", text: "How long is a session?" };
+    useWorkspaceStore.setState({
+      exampleMaps: [map({ questions: [{ ...question, status: "open" }] })],
+    });
+    renderPage();
+    // Another tab, or the assistant, answers it while this page is open.
+    const elsewhere = (answer: string) =>
+      act(() => {
+        useWorkspaceStore.setState({
+          exampleMaps: [map({ questions: [{ ...question, status: "answered", answer }] })],
+        });
+      });
+    const change = () =>
+      fireEvent.click(screen.getByRole("button", { name: /^Change the answer/ }));
+    elsewhere("Twelve hours, says Legal");
+    change();
+    expect(screen.getByLabelText(/^Answer/)).toHaveValue("Twelve hours, says Legal");
+    // Saved here, then changed elsewhere: the newer one, not our own old draft.
+    type("Answer", "Ten hours");
+    fireEvent.click(screen.getByRole("button", { name: "Save the answer" }));
+    elsewhere("Eight hours");
+    change();
+    expect(screen.getByLabelText(/^Answer/)).toHaveValue("Eight hours");
+  });
 });
 
 describe("the timebox", () => {

@@ -512,7 +512,17 @@ export function QuestionCard({
         </ItemForm>
       ) : (
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={() => setAnswering(true)}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              // From the answer the card shows now: another tab or the
+              // assistant may have written it since this card first rendered.
+              form.reset();
+              setAnswering(true);
+            }}
+          >
             <Pencil aria-hidden="true" />
             {question.answer ? "Change the answer" : "Answer it"}
             <span className="sr-only">: {question.text}</span>
