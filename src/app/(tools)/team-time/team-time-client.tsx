@@ -37,6 +37,7 @@ import { scheduleNoteInput } from "@/lib/team-time/note";
 import { canonicalZone, zoneLabel } from "@/lib/team-time/zones";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { undoable } from "@/lib/utils/undoable";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
 import type { TeamTimeCtx } from "./context";
 import { buildTeamTimeExample, type TeamTimeExample } from "./example";
 import { SELECT_CLASS } from "./fields";
@@ -303,11 +304,12 @@ export function TeamTimeClient() {
               onUndo={() => {
                 const was = resetSnapshot.current;
                 if (!was) return;
-                useWorkspaceStore.setState({
-                  teamTimePeople: was.people,
-                  teamTimePolls: was.polls,
-                  teamTimeRotations: was.rotations,
-                });
+                // Someone set up, or a poll started, since the clear stays.
+                useWorkspaceStore.setState((s) => ({
+                  teamTimePeople: putBackDoc(s.teamTimePeople ?? [], was.people, []),
+                  teamTimePolls: putBackDoc(s.teamTimePolls ?? [], was.polls, []),
+                  teamTimeRotations: putBackDoc(s.teamTimeRotations ?? [], was.rotations, []),
+                }));
                 resetSnapshot.current = null;
               }}
             />

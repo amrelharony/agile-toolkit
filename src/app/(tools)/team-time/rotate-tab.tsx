@@ -32,6 +32,8 @@ import {
 import { localClock, zoneLabel } from "@/lib/team-time/zones";
 import type { FormErrors } from "@/lib/utils/form";
 import { undoable } from "@/lib/utils/undoable";
+import { putBackList } from "@/lib/utils/put-back-list";
+import { putBack } from "@/lib/utils/put-back";
 import type { TeamTimeCtx } from "./context";
 import { SELECT_CLASS, WEEK_ORDER, ZonePicker } from "./fields";
 
@@ -551,19 +553,17 @@ function RotationCard({
   const mark = (skipped: boolean) => {
     if (!first) return;
     const prev = r;
+    const next = withHeld(
+      r,
+      { date: first.date, optionId: first.optionId },
+      skipped,
+      new Date().toISOString()
+    );
     const label = `${skipped ? "Skipped" : "Marked held"}: ${r.meeting} on ${localDateTimeText(ctx.zone, Date.parse(first.start))}`;
     undoable({
       label,
       apply: () => {
-        ctx.writer.put(
-          "rotations",
-          withHeld(
-            r,
-            { date: first.date, optionId: first.optionId },
-            skipped,
-            new Date().toISOString()
-          )
-        );
+        ctx.writer.put("rotations", next);
         if (skipped) ctx.record(TEAM_TIME_ACTIONS.OCCURRENCE_SKIPPED, { rotationId: r.id });
         else
           ctx.record(TEAM_TIME_ACTIONS.OCCURRENCE_HELD, {
@@ -571,7 +571,12 @@ function RotationCard({
             optionId: first.optionId,
           });
       },
-      revert: () => ctx.writer.put("rotations", prev),
+      // Another meeting marked since keeps its mark, and an edited rotation its edit.
+      revert: () =>
+        ctx.writer.patch("rotations", r.id, (now) => ({
+          ...putBack(now, prev, next),
+          held: putBackList(now.held, prev.held, next.held, (h) => `${h.date} ${h.optionId}`),
+        })),
     });
     ctx.announce(label);
   };
