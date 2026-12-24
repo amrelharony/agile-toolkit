@@ -41,6 +41,7 @@ import {
   impedimentDueDate,
   impedimentStatus,
   impedimentSummary,
+  sortImpediments,
   withImpedimentStatus,
   type ImpedimentStatus,
 } from "@/lib/impediments/model";
@@ -373,7 +374,8 @@ export function ImpedimentsClient() {
     () => ({
       toolName: "Impediment Tracker",
       prompts: generateImpedimentPrompts({
-        impediments: list.map((i) => ({
+        // What is in the way now first: the prompts list the first 20.
+        impediments: sortImpediments(list, today).map((i) => ({
           title: titleOf(i),
           description: i.description ?? "",
           category: categoryLabel(i.category),
@@ -386,7 +388,7 @@ export function ImpedimentsClient() {
         })),
       }),
     }),
-    [list]
+    [list, today]
   );
 
   const csvData = {
