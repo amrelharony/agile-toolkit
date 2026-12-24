@@ -4,7 +4,9 @@ import { useState } from "react";
 import dynamic from "next/dynamic";
 import { Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { withEndingMark } from "@/lib/llm/ending";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
+import { cutText } from "@/lib/utils/cut-text";
 import { summarizeClusterPrompt } from "@/lib/whiteboard/ai-actions";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import type { ClusterResult } from "@/lib/whiteboard/cluster-bridge";
@@ -36,7 +38,7 @@ function cleanSummary(text: string): string | null {
   s = s.replace(/^[-*•]\s+/, "");
   s = s.trim();
   if (!s) return null;
-  if (s.length > 500) s = s.slice(0, 500);
+  if (s.length > 500) s = `${cutText(s, 499)}…`;
   return s;
 }
 
@@ -89,9 +91,10 @@ export function AiClusterSummarize({
           toolName="canvas-cluster-summary"
           runTrigger={runTrigger}
           compact
-          onResult={({ text }) => {
+          onResult={({ text, note }) => {
             const cleaned = cleanSummary(text);
-            if (cleaned) onApplySummary(cluster, cleaned);
+            // Everyone on the board reads the sticky, only this person the panel.
+            if (cleaned) onApplySummary(cluster, withEndingMark(cleaned, note, true));
           }}
         />
       )}

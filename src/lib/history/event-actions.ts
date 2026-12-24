@@ -941,6 +941,7 @@ export const HALLUCINATION_ACTIONS = {
 export const TOKEN_COST_ACTIONS = {
   SPEND_LOGGED: "spend_logged",
   SPEND_REMOVED: "spend_removed",
+  COST_SET: "cost_set",
   BUDGET_UPDATED: "budget_updated",
   COST_RESET: "cost_reset",
 } as const;

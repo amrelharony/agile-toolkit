@@ -238,7 +238,11 @@ registry.register({
   description:
     "Append a new LLM eval entry to the workspace. Returns {id} of the created row. recordedAt defaults to now if omitted.",
   paramsSchema: z.object({
-    model: z.string().min(1).max(200).describe("Model identifier (e.g. gpt-5, claude-opus-4-7)"),
+    model: z
+      .string()
+      .min(1)
+      .max(200)
+      .describe("Model identifier (e.g. gpt-6-luna, claude-opus-5-6)"),
     dataset: z
       .string()
       .min(1)
