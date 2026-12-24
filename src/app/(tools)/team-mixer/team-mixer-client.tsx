@@ -55,7 +55,7 @@ import { nameKey } from "@/lib/team/names";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { sameStored } from "@/lib/utils/put-back";
 import { putBackDoc } from "@/lib/utils/put-back-doc";
-import { undoNote } from "@/lib/utils/undo-note";
+import { keptNote, undoNote } from "@/lib/utils/undo-note";
 import { CafeCard } from "./cafe-card";
 import { buildExample } from "./example";
 import { HistoryCard } from "./history-card";
@@ -349,11 +349,24 @@ export function TeamMixerClient() {
     if (!was) return;
     // People added and rounds mixed since the reset stay, numbered on from
     // the ones that come back.
-    updateMixer((s) => ({
-      ...putBackDoc(s, was, MIXER_INITIAL),
-      seriesSeed: was.seriesSeed || s.seriesSeed,
-      seriesRound: was.seriesRound + s.seriesRound,
-    }));
+    let kept = false;
+    const stays = () => {
+      kept = true;
+    };
+    updateMixer((s) => {
+      const back = putBackDoc({ ...s, seriesSeed: 0, seriesRound: 0 }, was, MIXER_INITIAL, stays);
+      // Hosts are told apart by their table: one named since keeps the table.
+      const tables = Math.max(was.hosts.length, s.hosts.length);
+      const hosts = Array.from({ length: tables }, (_, t) => s.hosts[t] || was.hosts[t] || "");
+      if (was.hosts.some((h, t) => h !== "" && h !== hosts[t])) stays();
+      return {
+        ...back,
+        hosts,
+        seriesSeed: was.seriesSeed || s.seriesSeed,
+        seriesRound: was.seriesRound + s.seriesRound,
+      };
+    });
+    if (kept) keptNote("the settings")();
   };
 
   // ── Export and prompts ────────────────────────────────────

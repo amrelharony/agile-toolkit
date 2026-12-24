@@ -1011,6 +1011,36 @@ describe("export, reset and prompts", () => {
     undoOf("Reset Team Mixer")();
     expect(state().people).toHaveLength(7);
     expect(state().people.at(-1)?.name).toBe("Added since");
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^(Kept|Not undone)/), {
+      kind: "warning",
+    });
+  });
+
+  it("gives each table its host back beside one named since, and says what stays", async () => {
+    seed(SIX, { rounds: [], title: "Retro", hosts: ["Ana", "Ben"] });
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Reset Team Mixer" }));
+    act(() => updateMixer((s) => ({ ...s, title: "Planning", hosts: ["", "Cleo"] })));
+    undoOf("Reset Team Mixer")();
+    expect(state().people).toHaveLength(6);
+    expect(state().title).toBe("Planning");
+    expect(state().hosts).toEqual(["Ana", "Cleo"]);
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on the settings since.", {
+      kind: "warning",
+    });
+
+    // The host of a table named again stays too.
+    seed(SIX, { rounds: [], hosts: ["Ana", "Ben"] });
+    fireEvent.click(await screen.findByRole("button", { name: "Reset" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Reset Team Mixer" }));
+    act(() => updateMixer((s) => ({ ...s, hosts: ["Cleo"] })));
+    toastSpy.mock.calls.splice(0, toastSpy.mock.calls.length - 1);
+    undoOf("Reset Team Mixer")();
+    expect(state().hosts).toEqual(["Cleo", "Ben"]);
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on the settings since.", {
+      kind: "warning",
+    });
   });
 
   it("builds copyable prompts that never carry a name", () => {
