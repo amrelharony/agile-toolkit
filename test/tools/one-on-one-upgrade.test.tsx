@@ -249,6 +249,8 @@ describe("Done, overdue and addressed", () => {
     // Removed and added again under the same name (a new id): still the same pair.
     const again = [mia, { id: "m-new", name: "Sam" }];
     expect(priorMeeting(list, next({ reportMemberId: "m-new" }), again)?.id).toBe("held");
+    // The old name typed from habit, with nobody of that name on the team now.
+    expect(priorMeeting(list, next({ reportMemberId: undefined }), team)?.id).toBe("held");
     // A 1:1 from before the ids is found by name.
     const old = [{ ...list[0], managerMemberId: undefined, reportMemberId: undefined }];
     expect(priorMeeting(old, next({}), [mia, { id: "m-sam", name: "Sam" }])?.id).toBe("held");
