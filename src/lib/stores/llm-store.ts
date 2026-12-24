@@ -47,6 +47,9 @@ interface LlmActions {
   clearAll: () => void;
 }
 
+/** The highest the output limit goes. */
+export const MAX_OUTPUT_TOKENS = 8192;
+
 const initial: LlmState = {
   storageMode: "session",
   activeProvider: null,
@@ -227,7 +230,7 @@ export const useLlmStore = create<LlmState & LlmActions>()(
 
       setMaxOutputTokens: (n) => {
         if (!Number.isFinite(n)) return;
-        set({ maxOutputTokens: Math.max(64, Math.min(8192, Math.floor(n))) });
+        set({ maxOutputTokens: Math.max(64, Math.min(MAX_OUTPUT_TOKENS, Math.floor(n))) });
       },
 
       clearAll: () => {

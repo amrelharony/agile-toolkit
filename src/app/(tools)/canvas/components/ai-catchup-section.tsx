@@ -103,7 +103,10 @@ export function AiCatchupSection({ boardId }: { boardId: string }) {
                 toolName="canvas-catchup"
                 runTrigger={runTrigger}
                 compact
-                onResult={() => {
+                onResult={({ cut }) => {
+                  // A summary cut short never reached the last events, so
+                  // they stay for the next one.
+                  if (cut) return;
                   // Successful summary — advance the timestamp so a
                   // re-open doesn't show the same events. The user
                   // sees the summary in the run panel until they
