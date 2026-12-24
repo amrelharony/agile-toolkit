@@ -1734,14 +1734,14 @@ describe("flow board", () => {
     renderBoard();
     expect(
       screen.getByText(
-        "1 day in Review, in work for 10 days, longer than 85% of the cards finished in the last 90 days took"
+        "1 day in Review, 10 days in work, longer than 85% of the cards finished in the last 90 days took (6 days)"
       )
     ).toBeInTheDocument();
     expect(screen.getByText("2 days in In progress")).toBeInTheDocument();
     expect(screen.getByText("5 days in In progress")).toBeInTheDocument();
     expect(
       screen.getByText(
-        "6 days in Review, in work for 7 days, longer than 85% of the cards finished in the last 90 days took"
+        "6 days in Review, 7 days in work, longer than 85% of the cards finished in the last 90 days took (6 days)"
       )
     ).toBeInTheDocument();
   });
@@ -1845,7 +1845,7 @@ describe("flow board", () => {
     expect(tile("85% within").getByText("7d")).toBeInTheDocument();
     expect(
       screen.getByText(
-        /in Review, in work for 9 days, longer than 85% of the cards finished in the last 90 days took/
+        /in Review, 9 days in work, longer than 85% of the cards finished in the last 90 days took \(7 days\)/
       )
     ).toBeInTheDocument();
 

@@ -309,9 +309,26 @@ export function changedStages(
 const days = (n: number) => `${fmt(n)} ${n === 1 ? "day" : "days"}`;
 const pct = (n: number) => `${fmt(n, 0)}%`;
 
+/** Below this %C/A a stage passes on more rework than the page calls normal (its red line). */
+export const LOW_ACCURACY = 60;
+
 /**
- * One sentence on a map: how much of the lead time is waiting, and where
- * work waits longest.
+ * The stage whose work the next one can use as it is least often, when that
+ * is under LOW_ACCURACY: " 50% of what Build passes on needs rework." A low
+ * figure for the whole map isn't one: five stages at 90% already make 59%.
+ */
+function reworkText(stages: readonly ValueStreamStage[]): string {
+  const worst = rows(stages).reduce<ValueStreamStage | null>(
+    (low, s) => (!low || accuracyOf(s) < accuracyOf(low) ? s : low),
+    null
+  );
+  if (!worst || accuracyOf(worst) >= LOW_ACCURACY) return "";
+  return ` ${pct(100 - accuracyOf(worst))} of what ${worst.name.trim() || "an unnamed stage"} passes on needs rework.`;
+}
+
+/**
+ * What a map says first: how much of the lead time is waiting, where work
+ * waits longest, and a stage that passes on mostly rework.
  *
  *   "Waiting is 75% of the 20-day lead time; Code review waits longest (6 days)."
  */
@@ -327,8 +344,10 @@ export function vsmVerdict(stages: readonly ValueStreamStage[]): string {
     waiting <= 0 ? `Nothing waits in the ${lead}` : `Waiting is ${pct(waiting)} of the ${lead}`;
   const b = bottleneck(list);
   if (b)
-    return `${head}; ${b.stage.name.trim() || "An unnamed stage"} waits longest (${days(b.waitDays)}).`;
-  return list.length === 1 ? `${head}; map the next stage to see where work waits.` : `${head}.`;
+    return `${head}; ${b.stage.name.trim() || "An unnamed stage"} waits longest (${days(b.waitDays)}).${reworkText(list)}`;
+  return list.length === 1
+    ? `${head}; map the next stage to see where work waits.`
+    : `${head}.${reworkText(list)}`;
 }
 
 /**
@@ -346,10 +365,20 @@ export function headlineVerdict(
   return vsmVerdict(current);
 }
 
+/** Points the share right first time falls by before it is said: the %C/A are estimates. */
+const CA_DROP = 5;
+
 /**
  * One sentence comparing the maps, or null without a future map.
  *
  *   "The future state cuts lead time from 20 to 12 days and lifts flow efficiency from 25% to 42%."
+ *
+ * When less work would get through right first time it says that too, with a
+ * "but" after good news: dropping a test stage and rushing the build looks
+ * faster on its own. The figure is every stage's share multiplied, so a
+ * stage more lowers it and a stage less lifts it by itself, however good the
+ * work is. That is why a better figure isn't claimed, and a worse one only
+ * when the future map has no more stages than today's.
  */
 export function comparisonVerdict(comparison: StateComparison | null): string | null {
   if (!comparison) return null;
@@ -360,12 +389,23 @@ export function comparisonVerdict(comparison: StateComparison | null): string | 
       : b.totalLead > a.totalLead
         ? `lengthens lead time from ${fmt(a.totalLead)} to ${days(b.totalLead)}`
         : `keeps lead time at ${days(a.totalLead)}`;
-  if (a.flowEfficiency === null || b.flowEfficiency === null) return `The future state ${lead}.`;
+  const { rolledCA: was } = a;
+  const { rolledCA: willBe } = b;
+  const rework =
+    was !== null && willBe !== null && b.stageCount <= a.stageCount && was - willBe >= CA_DROP
+      ? `only ${pct(willBe)} of work would pass every stage right first time, down from ${pct(was)}`
+      : "";
+  const longer = b.totalLead > a.totalLead;
+  const worse = (afterBadNews: boolean) => rework && `, ${afterBadNews ? "and" : "but"} ${rework}`;
+  if (a.flowEfficiency === null || b.flowEfficiency === null)
+    return `The future state ${lead}${worse(longer)}.`;
+  const lift = Math.round(b.flowEfficiency) - Math.round(a.flowEfficiency);
   const fe =
-    Math.round(b.flowEfficiency) > Math.round(a.flowEfficiency)
+    lift > 0
       ? `lifts flow efficiency from ${pct(a.flowEfficiency)} to ${pct(b.flowEfficiency)}`
-      : Math.round(b.flowEfficiency) < Math.round(a.flowEfficiency)
+      : lift < 0
         ? `lowers flow efficiency from ${pct(a.flowEfficiency)} to ${pct(b.flowEfficiency)}`
         : `keeps flow efficiency at ${pct(a.flowEfficiency)}`;
-  return `The future state ${lead} and ${fe}.`;
+  const badNews = (longer && lift <= 0) || (lift < 0 && b.totalLead >= a.totalLead);
+  return `The future state ${lead} and ${fe}${worse(badNews)}.`;
 }

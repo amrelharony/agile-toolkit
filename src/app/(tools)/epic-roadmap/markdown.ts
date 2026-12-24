@@ -1,3 +1,4 @@
+import type { QuarterOutlook } from "@/lib/roadmap/outlook";
 import { normalizeQuarter } from "@/lib/roadmap/quarters";
 import { SCHEDULE_LABEL, rollupLabel } from "@/lib/roadmap/rollup";
 import {
@@ -24,7 +25,11 @@ function md(v: unknown): string {
 const orDash = (s: string | undefined) => (s && s.trim() ? md(s) : "—");
 
 /** The roadmap as a Markdown table, earliest start first, for a planning doc or a stakeholder update. */
-export function toMarkdown(views: readonly EpicView[], now: Date = new Date()): string {
+export function toMarkdown(
+  views: readonly EpicView[],
+  now: Date = new Date(),
+  outlook: QuarterOutlook | null = null
+): string {
   const title = `# Epic Roadmap — ${mdDate(now)}`;
   if (views.length === 0) return `${title}\n\nNo epics on the roadmap yet.\n`;
 
@@ -46,7 +51,7 @@ export function toMarkdown(views: readonly EpicView[], now: Date = new Date()): 
           } |`
       ),
     "",
-    `**${roadmapVerdict(views)}**`,
+    `**${roadmapVerdict(views, outlook)}**`,
     "",
     ...horizonsMarkdown(views, now),
   ];

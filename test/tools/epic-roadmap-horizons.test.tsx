@@ -3,7 +3,13 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import type { ReactNode } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import type { Epic, StrategyMap } from "@/lib/stores/workspace-types";
+import {
+  CEREMONY_CADENCE_ID,
+  type Epic,
+  type Story,
+  type StrategyMap,
+} from "@/lib/stores/workspace-types";
+import { DEFAULT_CADENCE } from "@/lib/sprints/cadence";
 
 /**
  * The Epic Roadmap's Now, Next, Later board (tools plan, phase 2, N25):
@@ -116,6 +122,7 @@ beforeEach(() => {
     teamMembers: [],
     pokerEstimationLogs: [],
     strategyMaps: [MAP],
+    ceremonyCadences: [],
   });
 });
 afterEach(() => {
@@ -252,6 +259,53 @@ describe("the board", () => {
 });
 
 describe("links, Markdown and the prompt", () => {
+  it("says what this quarter's epic still needs, on the page and in the export", () => {
+    useWorkspaceStore.setState({
+      stories: [
+        { id: "s1", title: "Refund by card", status: "todo", epicId: "now" },
+        { id: "s2", title: "Refund by bank", status: "done", epicId: "now" },
+      ],
+    });
+    setEpics([epic("now", "Refund button", "2026 Q4", "2026 Q4")]);
+    renderRoadmap();
+    // 23 November to 31 December 2026, Monday to Friday.
+    const says =
+      "“Refund button” ends this quarter at 50%: 1 story left and 29 working days to go.";
+    expect(screen.getByText(says)).toBeInTheDocument();
+    expect(screen.getByTestId("export-markdown")).toHaveTextContent(says);
+  });
+
+  it("reads the pace from the weeks the team worked, on the page and in the export", () => {
+    // Four stories done a week, and none in the two weeks they were closed.
+    const holidays = ["10-26", "10-27", "10-28", "10-29", "10-30"]
+      .concat(["11-02", "11-03", "11-04", "11-05", "11-06"])
+      .map((d) => `2026-${d}`);
+    const left = Array.from({ length: 22 }, (_, i) => ({ id: `o${i}`, status: "todo" as const }));
+    const done = [1, 2, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].flatMap((week) =>
+      Array.from({ length: 4 }, (_, i) => ({
+        id: `d${week}-${i}`,
+        status: "done" as const,
+        doneAt: new Date(2026, 10, 25 - 7 * week, 12).toISOString(),
+      }))
+    );
+    const stories: Story[] = [
+      ...left.map((s) => ({ ...s, title: s.id, epicId: "now" })),
+      ...done.map((s) => ({ ...s, title: s.id })),
+    ];
+    useWorkspaceStore.setState({
+      stories,
+      ceremonyCadences: [{ id: CEREMONY_CADENCE_ID, ...DEFAULT_CADENCE, holidays }],
+    });
+    setEpics([epic("now", "Refund button", "2026 Q4", "2026 Q4")]);
+    renderRoadmap();
+    // With the closure read as two weeks without a finish, "they take until about 8 Jan 2027".
+    const says =
+      "“Refund button” ends this quarter at 0%: 22 stories left and 29 working days to go.";
+    expect(screen.getByText(says)).toBeInTheDocument();
+    expect(screen.getByTestId("export-markdown")).toHaveTextContent(says);
+    expect(screen.getByTestId("export-markdown")).not.toHaveTextContent(/At the team's pace/);
+  });
+
   it("?epic=<id> focuses that epic's row, or its card on the board", async () => {
     window.history.replaceState(null, "", "/epic-roadmap?epic=refunds");
     const { unmount } = renderRoadmap();

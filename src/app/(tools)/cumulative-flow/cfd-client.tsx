@@ -26,6 +26,8 @@ import { CFD_ACTIONS } from "@/lib/history/event-actions";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { KANBAN_BOARD_ID, type Story } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
+import { cadenceCalendar } from "@/lib/sprints/cadence";
+import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { todayIso } from "@/lib/sprints/series";
 import { parseNumber } from "@/lib/utils/form";
@@ -175,9 +177,14 @@ export function CFDClient() {
   const limit = source === "typed" ? wipLimit : source && !preview ? boardWipLimit(board) : null;
   const hasActiveStage = view?.workflow.stages.some((s) => s.kind === "active") ?? false;
   const sprintName = preview ? example?.sprint.name : selected?.name;
-  const verdict = view && metrics ? cfdVerdict(view, metrics) : "";
+  // The team's working days: a weekend without a finish is no stall.
+  const [cadence] = useCeremonyCadence();
+  const calendar = useMemo(() => cadenceCalendar(cadence), [cadence]);
+  const verdict = view && metrics ? cfdVerdict(view, metrics, { calendar, today }) : "";
   const markdown =
-    view && metrics ? cfdToMarkdown(view, metrics, { today, sprintName, wipLimit: limit }) : "";
+    view && metrics
+      ? cfdToMarkdown(view, metrics, { today, sprintName, wipLimit: limit, calendar })
+      : "";
   const unit = source === "typed" ? SNAPSHOTS : DAYS;
   const nothing =
     !preview &&

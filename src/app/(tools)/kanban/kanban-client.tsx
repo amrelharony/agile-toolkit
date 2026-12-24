@@ -170,6 +170,7 @@ export function KanbanClient() {
     return selected ? { sprint: selected, stories } : null;
   }, [view, exampleStore, exampleState, selected, stories]);
 
+  const teamDays = useWorkspaceStore((s) => cycleWindowDaysOf(s.healthDashboards));
   const exportProps = useMemo(() => {
     if (view === "flow") {
       return {
@@ -221,6 +222,7 @@ export function KanbanClient() {
           wipLimits: exampleStore ? DEFAULT_WIP_LIMITS : board.wipLimits,
           dod: exampleStore ? EXAMPLE_DOD : dod.items,
           workflow: describedBoard(definition) === "sprint" ? definition : null,
+          windowDays: boardWindowDays(all, teamDays),
         },
         now
       ),
@@ -237,9 +239,8 @@ export function KanbanClient() {
         ]),
       },
     };
-  }, [view, board, sprintOnScreen, exampleStore, dod.items, definition]);
+  }, [view, board, sprintOnScreen, exampleStore, dod.items, definition, teamDays]);
 
-  const teamDays = useWorkspaceStore((s) => cycleWindowDaysOf(s.healthDashboards));
   // The board's own clock: past midnight its tiles and this prompt move on together.
   const today = useToday();
   const promptConfig = useMemo(() => {

@@ -6,6 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { isExampleId } from "@/components/tool-frame/example-data";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
+  CEREMONY_CADENCE_ID,
   KANBAN_BOARD_ID,
   type KanbanCard,
   type Sprint,
@@ -14,6 +15,8 @@ import {
 } from "@/lib/stores/workspace-types";
 import { registry } from "@/lib/actions/registry";
 import { addDays } from "@/lib/flow";
+import { DEFAULT_CADENCE } from "@/lib/sprints/cadence";
+import type { WorkingCalendar } from "@/lib/sprints/calendar";
 import { todayIso } from "@/lib/sprints/series";
 import { resetSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { STORY_STATUS_HISTORY_CAP } from "@/lib/sprints/story-status";
@@ -463,6 +466,157 @@ describe("the verdict", () => {
     expect(cfdVerdict(v, cfdMetrics(v))).toBe(
       "Review grew from 1 to 4 stories over 8 days while 4 were finished: finish reviews before starting more."
     );
+  });
+
+  /** Snapshots of To Do, In Progress, Review and Done, a day apart. */
+  const typed = (...rows: [number, number, number, number][]) =>
+    typedView(
+      DEFAULT_COLUMNS,
+      rows.map((c, i) => entry(`d${i}`, `2026-10-${String(i + 1).padStart(2, "0")}`, c))
+    );
+  const says = (v: ReturnType<typeof typedView>) => cfdVerdict(v, cfdMetrics(v));
+
+  it("doesn't call the start of a sprint a pile-up", () => {
+    // Four items pulled into an empty stage. It used to read "In Progress grew
+    // from 0 to 4 items over 4 snapshots ... finish what's in progress before
+    // starting more", every morning of the first week.
+    const start = typed([20, 0, 0, 0], [18, 2, 0, 0], [16, 4, 0, 0], [15, 4, 0, 1]);
+    expect(says(start)).toMatch(/^About 0\.33 items finished a day/);
+  });
+
+  it("still names a stage that keeps filling after the start", () => {
+    // Weekly counts: 12 items started, 2 finished. Any climb from nothing was let off.
+    expect(says(typed([20, 0, 0, 0], [12, 7, 0, 1], [6, 12, 0, 2]))).toBe(
+      "In Progress grew from 7 to 12 items over 2 snapshots while 1 was finished: finish what's in progress before starting more."
+    );
+  });
+
+  it("names a band that outgrows where it stood, by half as much again and 3 items", () => {
+    const grew = (from: number, to: number) =>
+      says(typed([20, 5, from, 0], [19, 5, from, 1], [18, 5, to, 2], [17, 5, to, 3]));
+    expect(grew(2, 6)).toBe(
+      "In Review grew from 2 to 6 items over 4 snapshots while 3 were finished: finish reviews before starting more."
+    );
+    expect(grew(2, 5)).toMatch(/^In Review grew from 2 to 5/);
+    expect(grew(8, 12)).toMatch(/^In Review grew from 8 to 12/);
+    // A review or two more than last week is how a small team works.
+    expect(grew(1, 3)).toMatch(/^About 1 items finished a day/);
+    expect(grew(8, 11)).toMatch(/^About 1 items finished a day/);
+    // Reviews that queue up from none are a pile-up too, from the fourth.
+    expect(grew(0, 4)).toMatch(/^In Review grew from 0 to 4/);
+    expect(grew(0, 3)).toMatch(/^About 1 items finished a day/);
+  });
+
+  describe("on a board, a stall is counted in the team's working days", () => {
+    // Monday 5 October 2026 to Monday the 19th.
+    const sprint: Sprint = { ...SPRINT, startDate: "2026-10-05", endDate: "2026-10-19" };
+    const on = (date: string) => new Date(`${date}T12:00:00`).toISOString();
+    const moved = (id: string, started: string, done?: string): Story => ({
+      id,
+      title: id,
+      status: done ? "done" : "in_progress",
+      sprintId: sprint.id,
+      statusHistory: [
+        { status: "todo", from: "backlog", at: on("2026-10-05") },
+        { status: "in_progress", from: "todo", at: on(started) },
+        ...(done ? [{ status: "done" as const, from: "in_progress" as const, at: on(done) }] : []),
+      ],
+      startedAt: on(started),
+      ...(done ? { doneAt: on(done) } : {}),
+    });
+    const read = (stories: Story[], today: string, calendar?: WorkingCalendar) => {
+      const v = sprintView(stories, sprint, today);
+      return cfdVerdict(v, cfdMetrics(v), { today, calendar });
+    };
+    it("reads the start of a sprint from its first two working days", () => {
+      const started = (...days: string[]) => days.map((d, i) => moved(`s${i}`, d));
+      const mon = "2026-10-05";
+      const tue = "2026-10-06";
+      // One person starts on Monday, the other three on Tuesday, a story each. It read
+      // "In progress grew from 1 to 4 stories … finish what's in progress before starting more".
+      expect(read(started(mon, tue, tue, tue), "2026-10-07")).not.toMatch(/grew/);
+      expect(read(started(tue, tue, tue, tue), "2026-10-07")).not.toMatch(/grew/);
+      // Nobody before Wednesday: the same.
+      const wed = started("2026-10-07", "2026-10-07", "2026-10-07", "2026-10-07");
+      expect(read(wed, "2026-10-08")).not.toMatch(/grew/);
+      // Six on Tuesday and four more on Wednesday is a pile-up, and said that evening.
+      const pile = [...Array<string>(6).fill(tue), ...Array<string>(4).fill("2026-10-07")];
+      expect(read(started(...pile), "2026-10-07")).toBe(
+        "In progress grew from 6 to 10 stories over 2 days while 0 were finished: finish what's in progress before starting more."
+      );
+      // A holiday isn't one of the two days: Tuesday off, the rest start on Wednesday.
+      const off = { workingDays: [1, 2, 3, 4, 5], holidays: [tue] };
+      const late = started(mon, "2026-10-07", "2026-10-07", "2026-10-07");
+      expect(read(late, "2026-10-08", off)).not.toMatch(/grew/);
+      expect(read(late, "2026-10-08")).toMatch(/^In progress grew from 1 to 4/);
+    });
+
+    // One story finished each day, Tuesday to Friday, and two in progress.
+    const steady = [
+      moved("a", "2026-10-05", "2026-10-06"),
+      moved("b", "2026-10-05", "2026-10-07"),
+      moved("c", "2026-10-06", "2026-10-08"),
+      moved("d", "2026-10-07", "2026-10-09"),
+      moved("e", "2026-10-08"),
+      moved("f", "2026-10-09"),
+    ];
+
+    it("doesn't call the weekend a stall on Monday", () => {
+      // It read "Nothing was finished in the last 3 days while 2 stories are in progress".
+      expect(read(steady, "2026-10-12")).toMatch(/^About 0\.57 stories finished a day/);
+    });
+
+    it("leaves today out until it ends, and says how long it has been", () => {
+      // Nothing finished on Monday, Tuesday or Wednesday.
+      expect(read(steady, "2026-10-14")).not.toMatch(/Nothing was finished/);
+      expect(read(steady, "2026-10-15")).toBe(
+        "Nothing was finished in the last 3 working days while 2 stories are in progress: swarm on the oldest before starting more."
+      );
+      expect(read(steady, "2026-10-16")).toMatch(
+        /^Nothing was finished in the last 4 working days/
+      );
+      // One finished today ends it.
+      const finished = steady.map((s) =>
+        s.id === "e" ? moved("e", "2026-10-08", "2026-10-15") : s
+      );
+      expect(read(finished, "2026-10-15")).not.toMatch(/Nothing was finished/);
+    });
+
+    it("is read by the page and its export in the team's own week, up to yesterday", () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      try {
+        // Wednesday morning: Monday and Tuesday are over, today isn't.
+        vi.setSystemTime(new Date("2026-10-14T09:00:00"));
+        useWorkspaceStore.setState({ sprints: [sprint], stories: steady, ceremonyCadences: [] });
+        const { unmount } = renderPage();
+        expect(screen.queryByText(/Nothing was finished/)).not.toBeInTheDocument();
+        expect(screen.getByTestId("export-markdown")).not.toHaveTextContent(/Nothing was finished/);
+        unmount();
+        // Sunday to Thursday, Sunday is one of them.
+        useWorkspaceStore.setState({
+          ceremonyCadences: [
+            { id: CEREMONY_CADENCE_ID, ...DEFAULT_CADENCE, workingDays: [0, 1, 2, 3, 4] },
+          ],
+        });
+        renderPage();
+        const stall = /Nothing was finished in the last 3 working days while 2 stories/;
+        expect(screen.getByText(stall, { selector: "p" })).toBeInTheDocument();
+        expect(screen.getByTestId("export-markdown")).toHaveTextContent(stall);
+      } finally {
+        vi.useRealTimers();
+        useWorkspaceStore.setState({ ceremonyCadences: [] });
+      }
+    });
+
+    it("goes by the team's own week and holidays", () => {
+      const sundayToThursday = { workingDays: [0, 1, 2, 3, 4], holidays: [] };
+      // Sunday, Monday and Tuesday are behind them on Wednesday.
+      expect(read(steady, "2026-10-14", sundayToThursday)).toMatch(
+        /^Nothing was finished in the last 3 working days/
+      );
+      const holiday = { workingDays: [1, 2, 3, 4, 5], holidays: ["2026-10-13"] };
+      expect(read(steady, "2026-10-15", holiday)).not.toMatch(/Nothing was finished/);
+    });
   });
 
   it("calls a stall, steady flow, and too few days", () => {
