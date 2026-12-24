@@ -18,7 +18,7 @@ function watched<T extends object>(runtime: T): T {
       if (props?.["data-holiday-overlay"]) h.overlayHtml.push(props.dangerouslySetInnerHTML);
       return make(...args);
     };
-  const out: Record<string, unknown> = { ...runtime };
+  const out = { ...runtime } as Record<string, unknown>;
   for (const name of ["jsx", "jsxs", "jsxDEV"]) {
     if (typeof out[name] === "function") out[name] = note(out[name] as () => unknown);
   }
