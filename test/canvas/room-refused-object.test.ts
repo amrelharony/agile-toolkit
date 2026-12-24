@@ -1,7 +1,8 @@
 /**
  * One object a shared board can't hold (a table of 501 rows, imported
  * before the Import window cut them) no longer keeps the rest of the board
- * from a guest: it stays behind on its own.
+ * from a guest: it stays behind on its own. A line drawn level with the pen
+ * is one they can hold, and goes with the rest.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook } from "@testing-library/react";
@@ -14,7 +15,8 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import type { WhiteboardHeartbeat, WhiteboardPatch } from "@/lib/whiteboard/diff-sync";
 import { isValidObject } from "@/lib/whiteboard/object-validator";
 import { useCanvasRoom } from "@/lib/whiteboard/use-canvas-room";
-import { stickyFixture, tableFixture } from "./object-fixtures";
+import { straightStroke } from "@/app/(tools)/canvas/lib/straight-stroke";
+import { freehandFixture, stickyFixture, tableFixture } from "./object-fixtures";
 import { FakeChannel, fakeRoom } from "./room-harness";
 
 const BOARD = "board-refused";
@@ -98,5 +100,45 @@ describe("an object no shared board takes", () => {
     expect(gone.removed).toEqual(["big"]);
     expect(gone.upserted.every(isValidObject)).toBe(true);
     expect(ids(gone.upserted)).toEqual(["big"]);
+  });
+});
+
+describe("a pen stroke held straight and level, which has no height", () => {
+  const underline = straightStroke(freehandFixture({ id: "u", boardId: BOARD, points: [0, 40] }), {
+    x: 200,
+    y: 40,
+  });
+
+  it("goes to a guest with the board, and as it's drawn, brought back and deleted", async () => {
+    expect(underline).toMatchObject({ w: 200, h: 0 });
+    const { channel } = mount([note("n1"), underline]);
+    // What an old build takes: a message with every object in it valid.
+    const sent = () =>
+      channel.patches.splice(0).map(({ patch }) => {
+        expect(patch.upserted.every(isValidObject)).toBe(true);
+        return { upserted: ids(patch.upserted), removed: patch.removed };
+      });
+    channel.send("guest", "whiteboard:request", { ids: ["n1", "u"], by: "guest" });
+    channel.deliver();
+    expect(sent()).toEqual([{ upserted: ["n1", "u"], removed: [] }]);
+
+    const { upsertWhiteboardObject, removeWhiteboardObjects } = useWorkspaceStore.getState();
+    const step = async (change: () => void) => {
+      act(change);
+      await act(() => new Promise((r) => setTimeout(r, 120)));
+      return sent();
+    };
+    expect(await step(() => upsertWhiteboardObject({ ...underline, id: "u2" }))).toEqual([
+      { upserted: ["u2"], removed: [] },
+    ]);
+    expect(await step(() => removeWhiteboardObjects(["u"]))).toEqual([
+      { upserted: ["u"], removed: ["u"] },
+    ]);
+    // An undo of that.
+    expect(await step(() => upsertWhiteboardObject({ ...underline, version: 2 }))).toEqual([
+      { upserted: ["u"], removed: [] },
+    ]);
+    // Nothing changes on the board it was drawn on.
+    expect(mine().find((o) => o.id === "u")).toMatchObject({ h: 0 });
   });
 });

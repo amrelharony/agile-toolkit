@@ -19,14 +19,14 @@
  * Pure: no React, no store.
  */
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
-import { MAX_VERSION } from "./object-validator";
+import { MAX_VERSION, neverFlat } from "./object-validator";
 
 /** Most deletions kept: the oldest go first. */
 const MOST_KEPT = 2_000;
 
 /** `o` with nothing heavy or readable in it: no picture, drawing, table or words. */
 function emptied(o: WhiteboardObject): WhiteboardObject {
-  const out = { ...o };
+  const out = { ...neverFlat(o) };
   if ("content" in out && out.content) out.content = "";
   switch (out.type) {
     case "image":

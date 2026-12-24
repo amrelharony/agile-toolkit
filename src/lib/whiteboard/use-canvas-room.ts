@@ -64,7 +64,7 @@ import {
   type WhiteboardRequest,
 } from "./diff-sync";
 import { createDeletedObjects, tombstone, type DeletedObjects } from "./deleted-objects";
-import { isValidObject, MAX_ID_LEN, MAX_COORD, MAX_VERSION } from "./object-validator";
+import { isValidObject, neverFlat, MAX_ID_LEN, MAX_COORD, MAX_VERSION } from "./object-validator";
 import { activityForWire, forWire, guardInbound } from "./private-writing";
 import { readPrivateStash } from "./private-stash";
 import { boardChanges, noteRemoteChange } from "./remote-changes";
@@ -176,6 +176,14 @@ function readPatch(raw: unknown): WhiteboardPatch | null {
   const patch: WhiteboardPatch = { ...rest, upserted: upserted.filter(isValidObject) };
   if (moved !== undefined) patch.moved = moved.filter(isValidMove);
   return patch;
+}
+
+/**
+ * What of `objects` goes out. One no board would take (readPatch) stays
+ * here: an old build refuses the whole message it comes in.
+ */
+function sendable(objects: readonly WhiteboardObject[]): WhiteboardObject[] {
+  return objects.map(neverFlat).filter(isValidObject);
 }
 
 /** A picture that moved, without itself (picture-wire). */
@@ -553,9 +561,7 @@ export function useCanvasRoom({
       rest: Omit<WhiteboardPatch, "upserted">
     ) => {
       let later = 0;
-      // An object no board would take (readPatch) stays here: an old build
-      // refuses the whole message it comes in.
-      for (const run of wireRuns(objects.filter(isValidObject), JOIN_CHUNK)) {
+      for (const run of wireRuns(sendable(objects), JOIN_CHUNK)) {
         const send = () => {
           const patch: WhiteboardPatch = { ...rest, upserted: run.objects };
           roomRef.current.broadcast("whiteboard:patch", patch);
@@ -1152,11 +1158,7 @@ export function useCanvasRoom({
       }
       // A picture that only moved goes without itself, and several new ones
       // in a message each (picture-wire).
-      // What no board would take isn't sent (readPatch).
-      const { whole, moved } = partMoved(
-        result.value.upserted.filter(isValidObject),
-        result.replaced
-      );
+      const { whole, moved } = partMoved(sendable(result.value.upserted), result.replaced);
       if (whole.length + moved.length + result.value.removed.length === 0) return;
       const [first, ...more] = wireRuns(forWire(whole, me), MAX_PATCH_ITEMS);
       const change: WhiteboardPatch = { ...result.value, upserted: first?.objects ?? [] };
@@ -1213,8 +1215,8 @@ export function useCanvasRoom({
     const tick = () => {
       if (stopped) return;
       if (typeof document !== "undefined" && document.hidden) return;
-      // What no board would take (readPatch) isn't listed: they'd ask for it for ever.
-      const list = boardSlice(boardId).filter(isValidObject);
+      // What isn't sent isn't listed: they'd ask for it for ever.
+      const list = sendable(boardSlice(boardId));
       // Versions only, but through the wire's one way out all the same.
       const me = roomRef.current.userId;
       roomRef.current.broadcast("whiteboard:heartbeat", buildHeartbeat(forWire(list, me), me));
