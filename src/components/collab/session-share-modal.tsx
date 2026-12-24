@@ -194,7 +194,7 @@ export function SessionShareContent({ toolId, entityId }: ContentProps) {
         throw new Error(j.error ?? `Failed: ${res.status}`);
       }
       if (j.existed) {
-        toast.info("This invite already exists");
+        toast.info("This invite already exists. To change its role or expiry, revoke it first.");
       } else {
         toast.success("Invite created");
         signalGamification("invite-created", { toolId });
