@@ -45,7 +45,13 @@ export function buildExample(now: Date = new Date()): DoraSample[] {
       mttrHours: 2,
       description: "Filled from the release log, the boards and the incident log.",
       source: "derived",
-      derivedFrom: { releases: 104, rolledBack: 6, items: 58, incidents: 3 },
+      derivedFrom: {
+        releases: 104,
+        rolledBack: 6,
+        items: 58,
+        incidents: 3,
+        longestRestoreHours: 5,
+      },
     },
   ];
   return rows.map((row, i) => {

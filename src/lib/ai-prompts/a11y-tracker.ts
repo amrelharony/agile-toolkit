@@ -29,7 +29,7 @@ export function generateA11yPrompts(data: {
       .map((i) => [
         i.component,
         i.wcagCriterion,
-        i.level ?? "none",
+        i.level ?? "not known",
         i.severity,
         i.status,
         i.ageDays,

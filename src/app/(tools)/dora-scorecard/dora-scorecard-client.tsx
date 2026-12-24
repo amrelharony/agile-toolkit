@@ -63,6 +63,8 @@ import {
   DORA_DOC_ID,
   latestSample,
   measuredValue,
+  metricDetail,
+  restoreIsAverage,
   sampleBands,
   sortSamples,
   usableSamples,
@@ -143,6 +145,8 @@ const trendRow = (s: DoraSample): DoraTrendRow => {
     leadTimeHours: measuredValue(s, "leadTimeHours"),
     changeFailRatePct: rate === null ? null : rate * 100,
     mttrHours: measuredValue(s, "mttrHours"),
+    bands: sampleBands(s),
+    ...(restoreIsAverage(s) ? { restoreIsAverage: true } : {}),
   };
 };
 
@@ -427,7 +431,7 @@ export function DoraScorecardClient() {
                   icon={ICON[m]}
                   label={DORA_METRIC_LABEL[m]}
                   value={formatMetric(m, measuredValue(latest, m))}
-                  hint={band ? `${band} · ${latest.quarter}` : latest.quarter}
+                  hint={[band, metricDetail(latest, m), latest.quarter].filter(Boolean).join(" · ")}
                   tone={band ? TONE[band] : "default"}
                 />
               );

@@ -16,10 +16,17 @@
  *     weekdays, minus its holidays), clipped to the log's working window
  *     when one is set; whole working days otherwise. Elapsed hours count
  *     every hour.
- *   - The headline is a median (nearest rank, lib/sprints/metrics
- *     percentile through lib/flow/cycle cycleSummary, as Cycle Time and
- *     DORA use), quoted from MIN_SAMPLE.average PRs; P85 from
- *     MIN_SAMPLE.distribution. Below those it is null, never a mean.
+ *   - The headline is a median, quoted from MIN_SAMPLE.average PRs; P85
+ *     from MIN_SAMPLE.distribution. Below those it is null, never a mean.
+ *   - Pull requests still waiting count too. A median over only the ones
+ *     that got there says "2 hours" while eight others wait a week, since
+ *     the slow ones are missing until they are done. Each open PR counts
+ *     as "longer than this", up to when it was last saved (openAsOf), on
+ *     the Kaplan-Meier curve (lib/analytics/survival; NIST calls such
+ *     times censored: https://www.itl.nist.gov/div898/handbook/apr/section1/apr131.htm).
+ *     With nobody waiting it is the nearest-rank median, as Cycle Time and
+ *     DORA use. While fewer than half got there it has no median: the
+ *     counts and the longest wait are said instead.
  *   - The view is the team's, by PR size: no ranking of authors.
  *   - A row whose dates can't be read or merge before they open (possible
  *     before Phase 8) is "invalid": counted, never timed, never "open".
@@ -39,6 +46,7 @@ import {
 import { cycleSummary, type CycleSummary } from "@/lib/flow/cycle";
 import { percentile } from "@/lib/sprints/metrics";
 import { enoughData, needMore } from "@/lib/analytics/min-sample";
+import { kaplanMeier, survivalQuantile } from "@/lib/analytics/survival";
 import { bucketByPeriod } from "@/lib/analytics/periods";
 import { headerKey, parseCsvRows, sniffDelimiter } from "@/lib/utils/csv";
 import { parseNumber, type FormErrors } from "@/lib/utils/form";
@@ -76,6 +84,14 @@ export function sizeBandOf(lines: number): SizeBandId | null {
 /** An author as stored: trimmed, without the leading "@" people type. */
 export function cleanAuthor(author: string): string {
   return author.trim().replace(/^@+/, "").trim();
+}
+
+/**
+ * A PR number as two are compared: "#412" and "412" are one PR, whichever
+ * the form or an export wrote. "" without one.
+ */
+export function prKey(prNumber: string | null | undefined): string {
+  return (prNumber ?? "").trim().replace(/^[#\s]+/, "");
 }
 
 /**
@@ -142,6 +158,15 @@ export function latestWallClock(now: Date = new Date()): string {
     d.getUTCHours(),
     d.getUTCMinutes()
   );
+}
+
+/**
+ * The earliest wall-clock time anyone could be writing as "now": UTC − 12
+ * hours, the furthest-behind zone. An agent on the server stamps an open
+ * PR with it: it was open at least this long wherever the person is.
+ */
+export function earliestWallClock(now: Date = new Date()): string {
+  return latestWallClock(new Date(now.getTime() - 26 * 3_600_000));
 }
 
 const ZONE_SUFFIX = /(?:Z|[+-]\d{2}(?::?\d{2})?)$/i;
@@ -225,6 +250,22 @@ export function reviewTimes(
   };
 }
 
+/**
+ * How long an open PR is known to have been open: from its opening to when
+ * its row was last saved (openAsOf), in elapsed and working hours. Null for
+ * a merged or unreadable one, and for an open one with no openAsOf.
+ */
+export function openFor(
+  s: PrSample,
+  calendar: WorkingCalendar = DEFAULT_CALENDAR,
+  window?: WorkingWindowMinutes
+): { elapsedH: number; workingH: number } | null {
+  if (!s.openAsOf || reviewTimes(s, calendar, window).status !== "open") return null;
+  const elapsedH = elapsedHours(s.openedAt, s.openAsOf);
+  const workingH = workingHoursBetween(s.openedAt, s.openAsOf, calendar, window);
+  return elapsedH === null || workingH === null ? null : { elapsedH, workingH };
+}
+
 /** A median or P85 worth quoting: null below MIN_SAMPLE.average (median) or .distribution (P85). */
 const quoted = (value: number | null, n: number, kind: "average" | "distribution") =>
   enoughData(n, kind) ? value : null;
@@ -232,15 +273,85 @@ const quoted = (value: number | null, n: number, kind: "average" | "distribution
 const finite = (xs: readonly (number | null)[]) =>
   xs.filter((x): x is number => typeof x === "number" && Number.isFinite(x));
 
+/** How far pull requests got towards one thing: a first review, or the merge. */
+export interface ReviewWait {
+  /** The ones that got there. */
+  reached: number;
+  /** Open ones that haven't, timed up to when each was last saved. */
+  waiting: number;
+  /** Open ones that haven't and can't be timed: saved before openAsOf existed. Left out. */
+  untimed: number;
+  /** By when half got there, counting the waiting ones; null below MIN_SAMPLE.average or `notHalf`. */
+  medianWorkingH: number | null;
+  medianH: number | null;
+  p85WorkingH: number | null;
+  /** Enough to go on, but fewer than half got there: there is no median, and that is the finding. */
+  notHalf: boolean;
+  /** The longest working hours one took to get there, and one has waited. */
+  longestReachedWorkingH: number | null;
+  longestWaitingWorkingH: number | null;
+}
+
+/** One PR on its way: the hours it took, the hours it has waited so far, or neither (it can't be timed). */
+interface Progress {
+  took: { elapsedH: number | null; workingH: number | null } | null;
+  openFor: { elapsedH: number; workingH: number } | null;
+}
+
+/** The longest of `xs`, or null with none. */
+const longest = (xs: readonly number[]) =>
+  xs.length === 0 ? null : xs.reduce((a, b) => Math.max(a, b));
+
+/** The time by which a share `q` got there, the waiting ones counted as longer than they've waited. */
+function byWhen(took: readonly number[], waited: readonly number[], q: number): number | null {
+  return survivalQuantile(
+    kaplanMeier([
+      ...took.map((duration) => ({ duration, event: true })),
+      ...waited.map((duration) => ({ duration, event: false })),
+    ]),
+    q
+  );
+}
+
+function reviewWait(prs: readonly Progress[]): ReviewWait {
+  const took = finite(prs.map((p) => p.took?.workingH ?? null));
+  const tookElapsed = finite(prs.map((p) => p.took?.elapsedH ?? null));
+  const waits = prs.flatMap((p) => (!p.took && p.openFor ? [p.openFor] : []));
+  const waited = waits.map((w) => w.workingH);
+  const median = byWhen(took, waited, 0.5);
+  return {
+    reached: took.length,
+    waiting: waits.length,
+    untimed: prs.filter((p) => !p.took && !p.openFor).length,
+    medianWorkingH: quoted(median, took.length, "average"),
+    medianH: quoted(
+      byWhen(
+        tookElapsed,
+        waits.map((w) => w.elapsedH),
+        0.5
+      ),
+      tookElapsed.length,
+      "average"
+    ),
+    p85WorkingH: quoted(byWhen(took, waited, 0.85), took.length, "distribution"),
+    notHalf: median === null && enoughData(took.length + waits.length, "average"),
+    longestReachedWorkingH: longest(took),
+    longestWaitingWorkingH: longest(waited),
+  };
+}
+
 export interface ReviewBand {
   band: SizeBandId;
   label: string;
   /** Valid PRs in the band (merged or open). */
   n: number;
   merged: number;
-  /** Medians, each from MIN_SAMPLE.average values (else null). */
+  /** Medians as the headline's, open PRs counted too, each from MIN_SAMPLE.average values (else null). */
   medianCycleWorkingH: number | null;
   medianFirstReviewWorkingH: number | null;
+  /** Enough PRs, but fewer than half merged, or had a first review: why that median is null. */
+  cycleNotHalf: boolean;
+  firstReviewNotHalf: boolean;
   medianComments: number | null;
 }
 
@@ -250,8 +361,25 @@ export interface ReviewSummary {
   merged: number;
   open: number;
   invalid: number;
-  /** Open PRs with no first review recorded. */
-  awaitingReview: number;
+  /**
+   * Open PRs with no first review recorded. Null when PRs have merged and
+   * none in the log has a first review: the log doesn't record them (an
+   * export without that column, say), so who waits for one can't be told.
+   */
+  awaitingReview: number | null;
+  /** Merged PRs with no first review recorded: left out of that median. */
+  mergedWithoutReview: number;
+  /** The latest time an open PR was last saved: what the waits count up to. Null with none. */
+  asOf: string | null;
+  /**
+   * Open PRs last saved more than a working day before now, and the day the
+   * latest of them was. One logged as it opened and left at that has waited
+   * for a minute as far as the medians know. Null with none, or no `now`.
+   */
+  stale: { count: number; latest: string; oneDay: boolean } | null;
+  /** Opened → first review, and opened → merged, over the open PRs too. */
+  toFirstReview: ReviewWait;
+  toMerge: ReviewWait;
   /** Working hours, opened → merged, over merged PRs (unquoted: gate with `headline`). */
   cycle: CycleSummary;
   /** Elapsed hours, opened → merged. */
@@ -259,7 +387,11 @@ export interface ReviewSummary {
   /** Working hours, opened → first review, over PRs with one recorded. */
   firstReview: CycleSummary;
   firstReviewElapsed: CycleSummary;
-  /** The quoted numbers: medians from MIN_SAMPLE.average PRs, P85 from .distribution; else null. */
+  /**
+   * The quoted numbers, off toFirstReview and toMerge: medians from
+   * MIN_SAMPLE.average PRs, P85 from .distribution; null below those, or
+   * while fewer than that share got there.
+   */
   headline: {
     medianCycleWorkingH: number | null;
     medianFirstReviewWorkingH: number | null;
@@ -280,31 +412,93 @@ export interface ReviewSummary {
   weekly: { week: string; n: number; medianCycleWorkingH: number | null }[];
 }
 
-/** Everything the page's KPIs, the team view and the agent's list_state report. */
+/** The open PRs' stamps older than a working day at `now`, as ReviewSummary.stale. */
+function staleOpen(
+  stamps: readonly string[],
+  now: string | undefined,
+  calendar: WorkingCalendar,
+  window: WorkingWindowMinutes | undefined
+): ReviewSummary["stale"] {
+  if (!now) return null;
+  const workingDay = window ? (window.endMinute - window.startMinute) / 60 : 24;
+  const days = stamps
+    .filter((at) => (workingHoursBetween(at, now, calendar, window) ?? 0) > workingDay)
+    .map((at) => at.slice(0, 10))
+    .sort();
+  if (days.length === 0) return null;
+  const latest = days[days.length - 1];
+  return { count: days.length, latest, oneDay: days[0] === latest };
+}
+
+/**
+ * Everything the page's KPIs, the team view and the agent's list_state
+ * report. With `now` (wall-clock), it also counts the open PRs whose last
+ * save is too old to go by.
+ */
 export function reviewSummary(
   samples: readonly PrSample[],
   calendar: WorkingCalendar = DEFAULT_CALENDAR,
-  window?: WorkingWindowMinutes
+  window?: WorkingWindowMinutes,
+  now?: string
 ): ReviewSummary {
-  const rows = samples.map((s) => ({ s, t: reviewTimes(s, calendar, window) }));
+  const rows = samples.map((s) => ({
+    s,
+    t: reviewTimes(s, calendar, window),
+    open: openFor(s, calendar, window),
+  }));
+  type Row = (typeof rows)[number];
   const valid = rows.filter((r) => r.t.status !== "invalid");
   const merged = rows.filter((r) => r.t.status === "merged");
   const cycle = cycleSummary(finite(merged.map((r) => r.t.cycleWorkingH)));
   const cycleElapsed = cycleSummary(finite(merged.map((r) => r.t.cycleH)));
   const firstReview = cycleSummary(finite(valid.map((r) => r.t.toFirstReviewWorkingH)));
   const firstReviewElapsed = cycleSummary(finite(valid.map((r) => r.t.toFirstReviewH)));
+  // A merge ends the wait for a review: one with none recorded isn't waiting
+  // for it, so it is left out. So is an open PR whose review date is out of
+  // order: it had one, but when can't be told.
+  const hasReview = (r: Row) => (r.s.firstReviewAt ?? "").trim() !== "";
+  // PRs merged and no review anywhere: nobody is said to wait (see awaitingReview).
+  const recorded = merged.length === 0 || rows.some(hasReview);
+  const awaitsReview = (r: Row) => recorded && r.t.status === "open" && !hasReview(r);
+  const firstReviews = (xs: readonly Row[]) =>
+    reviewWait(
+      xs
+        .filter((r) => r.t.toFirstReviewWorkingH !== null || awaitsReview(r))
+        .map((r) => ({
+          took:
+            r.t.toFirstReviewWorkingH === null
+              ? null
+              : { elapsedH: r.t.toFirstReviewH, workingH: r.t.toFirstReviewWorkingH },
+          openFor: r.open,
+        }))
+    );
+  const merges = (xs: readonly Row[]) =>
+    reviewWait(
+      xs.map((r) => ({
+        took:
+          r.t.cycleWorkingH === null ? null : { elapsedH: r.t.cycleH, workingH: r.t.cycleWorkingH },
+        openFor: r.open,
+      }))
+    );
+  const toFirstReview = firstReviews(valid);
+  const toMerge = merges(valid);
+  const stamps = rows
+    .filter((r) => r.open !== null)
+    .map((r) => toWallClock(r.s.openAsOf) as string);
   const bySize = SIZE_BANDS.map((b): ReviewBand => {
     const inBand = valid.filter((r) => sizeBandOf(r.s.linesChanged) === b.id);
-    const cycles = finite(inBand.map((r) => r.t.cycleWorkingH));
-    const reviews = finite(inBand.map((r) => r.t.toFirstReviewWorkingH));
+    const cycles = merges(inBand);
+    const reviews = firstReviews(inBand);
     const comments = finite(inBand.map((r) => r.s.commentCount));
     return {
       band: b.id,
       label: b.label,
       n: inBand.length,
       merged: inBand.filter((r) => r.t.status === "merged").length,
-      medianCycleWorkingH: quoted(percentile(cycles, 50), cycles.length, "average"),
-      medianFirstReviewWorkingH: quoted(percentile(reviews, 50), reviews.length, "average"),
+      medianCycleWorkingH: cycles.medianWorkingH,
+      medianFirstReviewWorkingH: reviews.medianWorkingH,
+      cycleNotHalf: cycles.notHalf,
+      firstReviewNotHalf: reviews.notHalf,
       medianComments: quoted(percentile(comments, 50), comments.length, "average"),
     };
   });
@@ -313,19 +507,23 @@ export function reviewSummary(
     merged: merged.length,
     open: rows.filter((r) => r.t.status === "open").length,
     invalid: rows.length - valid.length,
-    awaitingReview: valid.filter((r) => r.t.status === "open" && !(r.s.firstReviewAt ?? "").trim())
-      .length,
+    awaitingReview: recorded ? valid.filter(awaitsReview).length : null,
+    mergedWithoutReview: merged.filter((r) => !hasReview(r)).length,
+    asOf: stamps.reduce<string | null>((a, b) => (a === null || b > a ? b : a), null),
+    stale: staleOpen(stamps, now, calendar, window),
+    toFirstReview,
+    toMerge,
     cycle,
     cycleElapsed,
     firstReview,
     firstReviewElapsed,
     headline: {
-      medianCycleWorkingH: quoted(cycle.median, cycle.count, "average"),
-      medianFirstReviewWorkingH: quoted(firstReview.median, firstReview.count, "average"),
-      medianCycleH: quoted(cycleElapsed.median, cycleElapsed.count, "average"),
-      medianFirstReviewH: quoted(firstReviewElapsed.median, firstReviewElapsed.count, "average"),
-      p85CycleWorkingH: quoted(cycle.p85, cycle.count, "distribution"),
-      p85FirstReviewWorkingH: quoted(firstReview.p85, firstReview.count, "distribution"),
+      medianCycleWorkingH: toMerge.medianWorkingH,
+      medianFirstReviewWorkingH: toFirstReview.medianWorkingH,
+      medianCycleH: toMerge.medianH,
+      medianFirstReviewH: toFirstReview.medianH,
+      p85CycleWorkingH: toMerge.p85WorkingH,
+      p85FirstReviewWorkingH: toFirstReview.p85WorkingH,
     },
     bySize,
     largeNoComments: merged.filter(
@@ -381,23 +579,94 @@ export function workingBasisLabel(
 /** Hours with one decimal at most ("3.5", "9"). */
 export const formatReviewHours = (h: number) => String(Math.round(h * 10) / 10);
 
+/** "3.5 working hours", "1 working hour". */
+const workingHours = (h: number) =>
+  `${formatReviewHours(h)} working hour${formatReviewHours(h) === "1" ? "" : "s"}`;
+
+const pulls = (n: number) => `${n} pull request${n === 1 ? "" : "s"}`;
+
+/**
+ * Where a median can't be: how many got there, and how long the others
+ * have waited. "6 of 14 pull requests have had a first review, all within 2
+ * working hours; the other 8 had waited up to 48 when last saved."
+ */
+export function notHalfText(w: ReviewWait, what: "review" | "merge"): string {
+  const all = w.reached + w.waiting;
+  const longestWait = w.longestWaitingWorkingH ?? 0;
+  if (w.reached === 0) {
+    const waited = workingHours(longestWait);
+    return what === "review"
+      ? `None of ${pulls(all)} has had a first review; the longest had waited ${waited} when last saved`
+      : `None of ${pulls(all)} has merged; the longest had been open ${waited} when last saved`;
+  }
+  const waited = formatReviewHours(longestWait);
+  const have = w.reached === 1 ? "has" : "have";
+  const took = `${w.reached === 1 ? "" : "all "}within ${workingHours(w.longestReachedWorkingH ?? 0)}`;
+  const rest = `the other ${w.waiting}`;
+  return what === "review"
+    ? `${w.reached} of ${pulls(all)} ${have} had a first review, ${took}; ${rest} had waited up to ${waited} when last saved`
+    : `${w.reached} of ${pulls(all)} ${have} merged, ${took}; ${rest} had been open up to ${waited} when last saved`;
+}
+
+const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+
+/** "15 Dec" for a "YYYY-MM-DD". */
+const shortDay = (day: string) =>
+  `${Number(day.slice(8, 10))} ${MONTHS[Number(day.slice(5, 7)) - 1]}`;
+
+/**
+ * The open PRs the numbers don't know enough about, and what to do: those
+ * that can't be timed (saved before openAsOf) and those last saved more
+ * than a working day ago. "" with neither.
+ */
+function notUpToDate({ toMerge: { untimed }, stale }: ReviewSummary): string {
+  const open = (n: number, first: boolean) => (first ? `${n} open ${n === 1 ? "one" : "ones"}` : n);
+  const parts: string[] = [];
+  if (untimed > 0)
+    parts.push(`${open(untimed, true)} ${untimed === 1 ? "isn't" : "aren't"} counted yet`);
+  if (stale) {
+    const day = `${shortDay(stale.latest)}${stale.oneDay ? "" : " or earlier"}`;
+    parts.push(
+      `${open(stale.count, untimed === 0)} ${stale.count === 1 ? "was" : "were"} last saved on ${day} and ${stale.count === 1 ? "counts" : "count"} only up to then`
+    );
+  }
+  if (parts.length === 0) return "";
+  const fix = untimed + (stale?.count ?? 0) === 1 ? "edit and save it" : "edit and save each";
+  return ` ${parts.join(", and ")}: ${fix}, or import a fresh export.`;
+}
+
+/** What the verdict says when the log has no first reviews to go by, and how to add them. */
+const NO_REVIEW_RECORDED =
+  " No first review is recorded, so waiting times can't be told: edit a PR to add one, or import new PRs with a firstReviewAt column.";
+
 /**
  * The verdict, e.g. "Half of pull requests get a first review within 3.5
  * working hours and merge within 9; large ones take 3× longer to merge."
+ * While fewer than half have had a first review (or merged), how many have
+ * and how long the rest have waited. It says so when no first review is
+ * recorded, and names open ones that aren't up to date (notUpToDate).
  */
 export function reviewVerdict(summary: ReviewSummary): string {
   const { medianCycleWorkingH: cycle, medianFirstReviewWorkingH: review } = summary.headline;
   if (summary.total === 0) return "No pull requests logged yet.";
+  const note = `${summary.awaitingReview === null ? NO_REVIEW_RECORDED : ""}${notUpToDate(summary)}`;
+  if (summary.toFirstReview.notHalf) {
+    const merge = cycle === null ? "" : `. Half merge within ${workingHours(cycle)}`;
+    return `${notHalfText(summary.toFirstReview, "review")}${merge}.${note}`;
+  }
+  if (review === null && summary.toMerge.notHalf) {
+    return `${notHalfText(summary.toMerge, "merge")}.${note}`;
+  }
   if (cycle === null && review === null) {
     const more = needMore(summary.merged, "average");
     return `Log ${more} more merged pull request${more === 1 ? "" : "s"} to see the typical review time.`;
   }
   const head =
     review !== null && cycle !== null
-      ? `Half of pull requests get a first review within ${formatReviewHours(review)} working hours and merge within ${formatReviewHours(cycle)}`
+      ? `Half of pull requests get a first review within ${workingHours(review)} and merge within ${formatReviewHours(cycle)}`
       : review !== null
-        ? `Half of pull requests get a first review within ${formatReviewHours(review)} working hours`
-        : `Half of pull requests merge within ${formatReviewHours(cycle as number)} working hours`;
+        ? `Half of pull requests get a first review within ${workingHours(review)}`
+        : `Half of pull requests merge within ${workingHours(cycle as number)}`;
   const small = summary.bySize.find((b) => b.band === "small")?.medianCycleWorkingH ?? null;
   const large = summary.bySize.find((b) => b.band === "large")?.medianCycleWorkingH ?? null;
   const ratio = small !== null && large !== null && small > 0 ? large / small : null;
@@ -405,7 +674,8 @@ export function reviewVerdict(summary: ReviewSummary): string {
     ratio !== null && ratio >= 1.5
       ? `; large ones take ${formatReviewHours(ratio)}× longer to merge than small ones`
       : "";
-  return `${head}${tail}.`;
+  const merges = summary.toMerge.notHalf ? ` ${notHalfText(summary.toMerge, "merge")}.` : "";
+  return `${head}${tail}.${merges}${note}`;
 }
 
 /* ── Drafts ────────────────────────────────────────────────────────────── */
@@ -464,8 +734,9 @@ const COUNT_FIELDS = [
  * import and the agent: an author; an openedAt; firstReviewAt and mergedAt
  * optional, in the order opened ≤ first review ≤ merged, none after `now`
  * (a wall-clock "YYYY-MM-DDTHH:MM"); whole counts of 0 or more. With
- * `existing`, a PR number one of those samples holds (other than
- * `editingId`, the one being edited) is an error too: the page's form. The
+ * `existing`, a PR number one of those samples holds (prKey) is an error
+ * too: the page's form. The number the one being edited (`editingId`) has
+ * already is left alone, so a PR logged twice can still be corrected. The
  * agent leaves it out and answers a duplicate with the PR that holds it.
  */
 export function sampleErrors(
@@ -480,9 +751,11 @@ export function sampleErrors(
     errors.author = `Keep the author to ${REVIEW_AUTHOR_MAX} characters.`;
   }
   const pr = (draft.prNumber ?? "").trim();
+  const key = prKey(pr);
+  const own = prKey(existing.find((s) => s.id === editingId)?.prNumber);
   if (pr.length > REVIEW_PR_NUMBER_MAX) {
     errors.prNumber = `Keep the PR number to ${REVIEW_PR_NUMBER_MAX} characters.`;
-  } else if (pr && existing.some((s) => s.id !== editingId && (s.prNumber ?? "").trim() === pr)) {
+  } else if (key && key !== own && existing.some((s) => prKey(s.prNumber) === key)) {
     errors.prNumber = `Already logged: PR ${pr}.`;
   }
   if ((draft.description ?? "").trim().length > REVIEW_DESCRIPTION_MAX) {
@@ -530,12 +803,14 @@ export function sampleErrors(
 /**
  * A checked draft as the sample to store: the author without "@", times as
  * wall-clock (`localize` as toWallClock), blank optional fields left out.
- * Call it only once sampleErrors found nothing.
+ * An open one is stamped with `now` (wall-clock), the time it was last known
+ * to be open, never before what it records. Call it only once sampleErrors
+ * found nothing.
  */
 export function sampleFromDraft(
   draft: SampleDraft,
   id: string,
-  { localize = false }: { localize?: boolean } = {}
+  { localize = false, now }: { localize?: boolean; now?: string } = {}
 ): PrSample {
   const opt = (v: string | null | undefined) => {
     const t = (v ?? "").trim();
@@ -545,16 +820,22 @@ export function sampleFromDraft(
   const mergedAt = toWallClock(opt(draft.mergedAt), { localize }) ?? undefined;
   const prNumber = opt(draft.prNumber);
   const description = opt(draft.description);
+  const openedAt = toWallClock(draft.openedAt, { localize }) as string;
+  const stamp = mergedAt ? null : toWallClock(now);
+  // Wall-clock values of one format: text order is time order.
+  const openAsOf =
+    stamp && [stamp, openedAt, firstReviewAt ?? ""].reduce((a, b) => (b > a ? b : a));
   return {
     id,
     author: cleanAuthor(draft.author ?? ""),
-    openedAt: toWallClock(draft.openedAt, { localize }) as string,
+    openedAt,
     reviewerCount: Number(parseNumber(draft.reviewerCount ?? undefined)),
     commentCount: Number(parseNumber(draft.commentCount ?? undefined)),
     linesChanged: Number(parseNumber(draft.linesChanged ?? undefined)),
     ...(prNumber ? { prNumber } : {}),
     ...(firstReviewAt ? { firstReviewAt } : {}),
     ...(mergedAt ? { mergedAt } : {}),
+    ...(openAsOf ? { openAsOf } : {}),
     ...(description ? { description } : {}),
   };
 }
@@ -600,15 +881,51 @@ const POSITIONAL: readonly SampleField[] = [
   "firstReviewAt",
 ];
 
+/** GitHub's and GitLab's columns for a PR closed, merged or not: when, or whether (true or false). */
+const CLOSED_COLUMNS = ["closedat", "closed"];
+/** The page's own CSV: when an open PR was last known to be open. */
+const OPEN_AS_OF_COLUMN = "openasof";
+
 export interface ReviewCsvResult {
-  /** The rows that passed, ready to store. */
+  /**
+   * The rows that passed, ready to store. One for a PR logged as open keeps
+   * that PR's id: it replaces the row (`updates` counts them).
+   */
   samples: PrSample[];
+  /** How many of `samples` bring an open logged PR up to date. */
+  updates: number;
+  /** Rows left out because the PR was closed without merging (saysClosed, and its mergedAt is blank). */
+  closed: number;
+  /**
+   * PRs logged as open that the file says were closed without merging. The
+   * import takes them out: left in the log, each would wait for good.
+   */
+  removals: PrSample[];
   /** One per row that didn't (by its line in the file), or for the file as a whole (row 0 / the header's line). */
   errors: { row: number; message: string }[];
-  /** Rows skipped because their PR number is logged already or came earlier in the file. */
+  /** Rows skipped because their PR number is logged as merged already or came earlier in the file. */
   duplicates: { row: number; prNumber: string }[];
   /** Data rows past REVIEW_IMPORT_MAX that weren't read. */
   notRead: number;
+}
+
+/**
+ * Whether a closedAt or closed cell says the PR was closed: "true", or a
+ * time that can be right, from its opening (`openedAt`, or that day for a
+ * date alone) to `latest`. "false", "-" or a date out of order doesn't.
+ */
+function saysClosed(
+  cell: string | undefined,
+  openedAt: string,
+  latest: string,
+  localize: boolean
+): boolean {
+  const text = (cell ?? "").trim();
+  if (text.toLowerCase() === "true") return true;
+  // Wall-clock values of one format: text order is time order.
+  const at = toWallClock(text, { localize });
+  const from = text.length === 10 ? openedAt.slice(0, 10) : openedAt;
+  return at !== null && at >= from && at <= latest;
 }
 
 /**
@@ -616,10 +933,13 @@ export interface ReviewCsvResult {
  * With a header row the columns go by name (any order; "Opened at",
  * "opened_at" and "openedAt" all match); without one, by position. A row
  * is imported only when it passes sampleErrors: a blank number is an
- * error, never 0, and dates must read and be in order. Options: `existing`
- * samples whose PR numbers are skipped as duplicates, `now` (wall-clock)
- * to refuse future times, `localize` zone-suffixed times (true in the
- * browser), `newId` for the ids.
+ * error, never 0, and dates must read and be in order. Pasting an export
+ * again brings the open PRs up to date: a row whose PR (prKey) is logged as
+ * open replaces it, keeping its id and what the row leaves blank; one logged
+ * as merged is skipped. The page's own CSV brings nothing newer: its "Open as
+ * of" column is the stamp then. Options: `existing` samples, `now`
+ * (wall-clock) to refuse future times and to stamp the open PRs, `localize`
+ * zone-suffixed times (true in the browser), `newId` for the ids.
  */
 export function parseReviewCsv(
   csv: string,
@@ -635,7 +955,15 @@ export function parseReviewCsv(
     newId?: () => string;
   } = {}
 ): ReviewCsvResult {
-  const result: ReviewCsvResult = { samples: [], errors: [], duplicates: [], notRead: 0 };
+  const result: ReviewCsvResult = {
+    samples: [],
+    updates: 0,
+    closed: 0,
+    removals: [],
+    errors: [],
+    duplicates: [],
+    notRead: 0,
+  };
   const rows = parseCsvRows(csv ?? "", sniffDelimiter(csv ?? ""));
   if (rows.length === 0) return result;
   const keys = rows[0].cells.map(headerKey);
@@ -659,7 +987,23 @@ export function parseReviewCsv(
   }
   const body = hasHeader ? rows.slice(1) : rows;
   result.notRead = Math.max(0, body.length - REVIEW_IMPORT_MAX);
-  const seen = new Set(existing.map((s) => (s.prNumber ?? "").trim()).filter((n) => n !== ""));
+  // Without a mergedAt column a merged PR would read as closed without merging.
+  const closedAt =
+    hasHeader && index.mergedAt !== undefined
+      ? keys.flatMap((key, k) => (CLOSED_COLUMNS.includes(key) ? [k] : []))
+      : [];
+  const asOfAt = hasHeader ? keys.indexOf(OPEN_AS_OF_COLUMN) : -1;
+  // A log can hold "#412" open and "412" merged: the open one comes last, so
+  // it is the one a row brings up to date.
+  const logged = new Map(
+    [...existing]
+      .sort((a, b) => Number(isOpen(a)) - Number(isOpen(b)))
+      .flatMap((s): [string, PrSample][] => {
+        const key = prKey(s.prNumber);
+        return key ? [[key, s]] : [];
+      })
+  );
+  const seen = new Set<string>();
   // Far in the future by default, so nothing is refused for being after "now".
   const latest = now ?? "9999-12-31T23:59";
   for (const row of body.slice(0, REVIEW_IMPORT_MAX)) {
@@ -698,13 +1042,66 @@ export function parseReviewCsv(
       continue;
     }
     const prNumber = (draft.prNumber ?? "").trim();
-    if (prNumber && seen.has(prNumber)) {
+    const key = prKey(prNumber);
+    const before = key ? logged.get(key) : undefined;
+    if (key && (seen.has(key) || (before && !isOpen(before)))) {
       result.duplicates.push({ row: row.line, prNumber });
       continue;
     }
-    if (prNumber) seen.add(prNumber);
+    if (key) seen.add(key);
+    const openedAt = toWallClock(draft.openedAt) as string;
+    if (
+      !draft.mergedAt &&
+      closedAt.some((k) => saysClosed(row.cells[k], openedAt, latest, localize))
+    ) {
+      if (before) result.removals.push(before);
+      else result.closed += 1;
+      continue;
+    }
+    const written = asOfAt < 0 ? null : toWallClock(row.cells[asOfAt], { localize });
+    const asOf = written !== null && written <= latest ? written : now;
     // Already localised above: the zone is gone, so this keeps the times.
-    result.samples.push(sampleFromDraft(draft, newId()));
+    if (!before) {
+      result.samples.push(sampleFromDraft(draft, newId(), { now: asOf }));
+      continue;
+    }
+    const next = updatedSample(before, draft, latest, asOf);
+    if (sameSample(before, next)) {
+      result.duplicates.push({ row: row.line, prNumber });
+      continue;
+    }
+    result.updates += 1;
+    result.samples.push(next);
   }
   return result;
+}
+
+const sameSample = (a: PrSample, b: PrSample) =>
+  ([...Object.keys(a), ...Object.keys(b)] as (keyof PrSample)[]).every((k) => a[k] === b[k]);
+
+/** Whether a stored PR is still open: no merge recorded. */
+export const isOpen = (s: PrSample) => (s.mergedAt ?? "").trim() === "";
+
+/**
+ * An open logged PR brought up to date by an import row known as of `asOf`:
+ * what the row leaves blank stays, and so do its number as typed and a later
+ * stamp it has already.
+ */
+function updatedSample(
+  before: PrSample,
+  row: SampleDraft,
+  latest: string,
+  asOf: string | undefined
+): PrSample {
+  const had = toWallClock(before.openAsOf);
+  const now = had !== null && (!asOf || had > asOf) ? had : asOf;
+  const fresh: SampleDraft = { ...row, prNumber: before.prNumber };
+  const kept: SampleDraft = {
+    ...fresh,
+    firstReviewAt: row.firstReviewAt || before.firstReviewAt,
+    description: row.description || before.description,
+  };
+  // A review logged by hand that doesn't fit the row's own dates gives way to the row.
+  const fits = Object.keys(sampleErrors(kept, latest)).length === 0;
+  return sampleFromDraft(fits ? kept : fresh, before.id, { now });
 }

@@ -97,6 +97,7 @@ import {
 import { NOW_CROWDED, horizonColumns } from "@/lib/roadmap/horizons";
 import { epicRollup, linkedStories } from "@/lib/roadmap/rollup";
 import { RELEASE_DOC_ID } from "@/lib/releases/gates";
+import { linkedStoriesOf } from "@/lib/releases/notes";
 import { releaseNotesSteps } from "@/lib/releases/notes-steps";
 import { isValueCheck, valueCheckSteps } from "@/lib/hypotheses/value-steps";
 import { UNSIZED_BATCH_MIN, unsizedBacklog } from "@/lib/relative-sizing/unsized";
@@ -249,7 +250,7 @@ import {
   riskLevelOf,
   riskScore,
 } from "@/lib/risks/model";
-import { debtStoryOf, isOpenDebt, rankedDebt } from "@/lib/tech-debt/model";
+import { debtStoryOf, isOpenDebt, rankedDebt, scoreParts } from "@/lib/tech-debt/model";
 import {
   FLAKY_BOARD_ID,
   QUARANTINE_ALERT_DAYS,
@@ -270,6 +271,7 @@ import {
   CODE_REVIEW_LOG_ID,
   SIZE_BANDS,
   formatReviewHours,
+  notHalfText,
   reviewSummary,
   windowMinutes,
   workingBasisLabel,
@@ -1350,7 +1352,7 @@ const RULES: Record<string, NextStepRule<object>> = {
             id: "dora-track-releases",
             label: "Track releases to derive the deployment numbers",
             detail:
-              "Deployment frequency and change failure rate come from shipped and rolled-back releases.",
+              "Deployment frequency and change failure rate come from releases shipped, and those rolled back or fixed by a hotfix.",
             href: "/release-readiness",
           },
         ];
@@ -1395,11 +1397,16 @@ const RULES: Record<string, NextStepRule<object>> = {
           doc,
           releaseChecks(r, real(flags), dod, today, linkable)
         ).filter((g) => !g.passed).length;
-        if (open === 0) continue;
+        const undone = linkedStoriesOf(r, linkable).notDone.length;
+        if (open === 0 && undone === 0) continue;
+        const left = [
+          ...(open > 0 ? [`${plural(open, "gate")} still open`] : []),
+          ...(undone > 0 ? [`${plural(undone, "story", "stories")} not done`] : []),
+        ];
         steps.push({
           id: "release-premortem",
           label: `Run a premortem on ${r.name}`,
-          detail: `It's planned for ${r.plannedDate} with ${plural(open, "gate")} still open.`,
+          detail: `It's planned for ${r.plannedDate} with ${left.join(" and ")}.`,
           href: "/premortem",
         });
         break;
@@ -4363,7 +4370,7 @@ const RULES: Record<string, NextStepRule<object>> = {
         steps.push({
           id: "tech-debt-backlog",
           label: "Put the top debt item on the backlog",
-          detail: `${titled ? quote(top.item.title, "") : "The untitled item"} scores ${fmt(top.score.total)}${top.score.capped ? " (interest capped)" : ""}${age}: the highest of the open items. ${
+          detail: `${titled ? quote(top.item.title, "") : "The untitled item"} scores ${fmt(top.score.total)} (${scoreParts(top.score)})${age}: the highest of the open items. ${
             titled
               ? "“Add to backlog” on its row makes a story to pay it down."
               : "Give it a title on its row, then “Add to backlog” makes a story to pay it down."
@@ -4489,13 +4496,22 @@ const RULES: Record<string, NextStepRule<object>> = {
       const summary = reviewSummary(samples, calendar, win);
       const steps: NextStep[] = [];
       // Over a working day to a first review: the window's hours, or 24 when whole days count.
-      const wait = summary.headline.medianFirstReviewWorkingH;
+      // The same when fewer than half have had one and the others have waited that long.
+      const { medianWorkingH: wait, notHalf, longestWaitingWorkingH } = summary.toFirstReview;
       const day = win ? (win.endMinute - win.startMinute) / 60 : 24;
-      if (wait !== null && wait > day) {
+      const slow =
+        wait !== null
+          ? wait > day
+            ? `Half of pull requests wait ${formatReviewHours(wait)} working hours or more for a first review (${workingBasisLabel(calendar, log?.workingWindow)}), over a working day`
+            : null
+          : notHalf && (longestWaitingWorkingH ?? 0) > day
+            ? `${notHalfText(summary.toFirstReview, "review")} (${workingBasisLabel(calendar, log?.workingWindow)}), over a working day`
+            : null;
+      if (slow) {
         steps.push({
           id: "code-review-turnaround",
           label: "Agree a review turnaround",
-          detail: `Half of pull requests wait ${formatReviewHours(wait)} working hours or more for a first review (${workingBasisLabel(calendar, log?.workingWindow)}), over a working day. Agree in the working agreement how soon a review starts.`,
+          detail: `${slow}. Agree in the working agreement how soon a review starts.`,
           href: "/working-agreement",
         });
       }

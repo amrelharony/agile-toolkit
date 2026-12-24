@@ -18,7 +18,7 @@
  *   5. set_owner          — who owns it, with the roster's spelling.
  *   6. delete             — remove a risk (final for an agent).
  *   7. raise_impediment   — the risk happened: raise it as an impediment
- *                           (its level becomes the severity) and link it.
+ *                           (its impact sets the severity) and link it.
  * Backing CRUD: workspace.risk.{create,list,update,delete} (defineCrudActions
  * in workspace/index.ts; every write there stamps updatedAt too, an update
  * merges into the risk as listed here, and a delete of a row still in the
@@ -688,7 +688,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "The risk happened: raise an active risk as an impediment, as the page's 'Raise as impediment' does. The impediment gets the title, the description with the mitigation plan, the owner, the risk's level as its severity (low | medium | high | critical) and a link back (sourceRef risk-register); the risk records the link (sentTo) and keeps its status. Once the impediment is resolved, list_state shows impediment.resolved: then close the risk with set_status. Params: id. Returns {raised: true, impedimentId, severity} or {raised: false, reason: 'not_found' | 'example' | 'not_active' | 'untitled' | 'already_raised', impedimentId?}.",
+    "The risk happened: raise an active risk as an impediment, as the page's 'Raise as impediment' does. The impediment gets the title, the description with the mitigation plan, the owner, the severity its impact makes it (4-5 critical, 3 high, 1-2 low, whatever the odds were) and a link back (sourceRef risk-register); the risk records the link (sentTo) and keeps its status. Once the impediment is resolved, list_state shows impediment.resolved: then close the risk with set_status. Params: id. Returns {raised: true, impedimentId, severity} or {raised: false, reason: 'not_found' | 'example' | 'not_active' | 'untitled' | 'already_raised', impedimentId?}.",
   paramsSchema: z.object({ id: z.string().min(1) }),
   handler: async (params) => raiseImpediment(browserRiskStore, params.id),
   mcpHandler: async (params, ctx) => raiseImpediment(serverRiskStore(ctx.userId), params.id),

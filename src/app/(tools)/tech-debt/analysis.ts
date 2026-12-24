@@ -11,16 +11,14 @@
 import { bootstrapQuantile } from "@/lib/analytics/bootstrap";
 import { enoughData } from "@/lib/analytics/min-sample";
 import { kaplanMeier } from "@/lib/analytics/survival";
-import { fmt, type ChartText } from "@/lib/charts/chart-text";
+import type { ChartText } from "@/lib/charts/chart-text";
 import type { TechDebtItem } from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";
 import {
-  INTEREST_CAP,
   debtPayDownObservations,
   debtScale,
   debtTimeToResolve,
   isOpenDebt,
-  type DebtScore,
 } from "@/lib/tech-debt/model";
 
 /**
@@ -44,24 +42,17 @@ export function countedDebt(records: readonly TechDebtItem[]): TechDebtItem[] {
  */
 export const exportedDebt = countedDebt;
 
-/* ── Age and score on a row ────────────────────────────────────────────── */
+/* ── The age on a row ──────────────────────────────────────────────────── */
 
 /**
- * "≈ 4 sprints (14-day sprints)": the age the score counts, in whole
- * sprints of the team's cadence, with the length it divides by.
+ * "≈ 4 sprints (14-day sprints)": the age in whole sprints of the team's
+ * cadence, with the length it divides by.
  */
 export function ageLabel(ageSprints: number | null, sprintLengthDays: number): string {
   const basis = `(${sprintLengthDays}-day sprints)`;
   if (ageSprints === null) return "Age unknown: no raised day";
   if (ageSprints === 0) return `Under a sprint old ${basis}`;
   return `≈ ${ageSprints} ${ageSprints === 1 ? "sprint" : "sprints"} ${basis}`;
-}
-
-/** "4 × 4 − 2 + 10 interest (capped at 10)": how the score adds up. */
-export function scoreSum(item: Pick<TechDebtItem, "impact" | "effort">, score: DebtScore): string {
-  const base = `${debtScale(item.impact)} × 4 − ${debtScale(item.effort)}`;
-  if (score.interest === 0) return base;
-  return `${base} + ${fmt(score.interest)} interest${score.capped ? ` (capped at ${INTEREST_CAP})` : ""}`;
 }
 
 /* ── The hotspot matrix ────────────────────────────────────────────────── */
