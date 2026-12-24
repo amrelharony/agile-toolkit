@@ -160,6 +160,14 @@ describe("OODA Loop: a cycle's start is in the reader's own time", () => {
     });
   });
 
+  it("shows a start Amr saved as a plain day without inventing a time", async () => {
+    await inZone("Africa/Cairo", () => {
+      useWorkspaceStore.setState({ oodaCycles: [cycle({ startedAt: "2026-12-25" })] });
+      render(<OodaLoopClient />);
+      expect(screen.getByText("2026-12-25")).toBeInTheDocument();
+    });
+  });
+
   it("shows no start for a cycle that has none", () => {
     useWorkspaceStore.setState({
       oodaCycles: [cycle({ startedAt: undefined as unknown as string })],

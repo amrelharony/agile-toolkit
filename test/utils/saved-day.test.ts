@@ -23,6 +23,12 @@ describe("savedDay and savedTime", () => {
     });
   });
 
+  it("gives a plain day no clock time, for it names none", async () => {
+    await inZone("Africa/Cairo", () => {
+      expect(savedTime("2026-12-25")).toBe("");
+    });
+  });
+
   it("never prints NaN for a time it can't read", () => {
     expect(savedDay("junk")).toBe("junk");
     expect(savedDay("")).toBe("");

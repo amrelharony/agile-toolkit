@@ -86,8 +86,12 @@ export function savedDay(iso: string): string {
   return Number.isNaN(d.getTime()) ? iso.slice(0, 10) : todayLocalISO(d);
 }
 
-/** The clock time of a saved time, HH:mm in the viewer's own time zone; "" when unreadable. */
+/**
+ * The clock time of a saved time, HH:mm in the viewer's own time zone; ""
+ * when unreadable, and for a plain YYYY-MM-DD day, which names no time.
+ */
 export function savedTime(iso: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return "";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
