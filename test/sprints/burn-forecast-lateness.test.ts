@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Sprint } from "@/lib/stores/workspace-types";
+import type { Sprint, SprintSeries } from "@/lib/stores/workspace-types";
 import { exampleBurndown } from "@/app/(tools)/burndown/example";
 import { burndownTiles } from "@/app/(tools)/burndown/tiles";
 import { burnSeries, burnStatus, trendPoints } from "@/lib/sprints/burn";
@@ -8,11 +8,10 @@ import { projectFinish, sprintStatus } from "@/lib/sprints/metrics";
 import { seriesFor, sprintWorkingDays } from "@/lib/sprints/series";
 
 /**
- * A projection is judged late or on time on where the trend really crosses,
+ * A projection is judged late or on time on where the pace really crosses,
  * not on that crossing rounded to a tenth (audit V3 T014's remaining note,
- * J06). On the built-in example (15 Dec 2026) the points left reach 0 at
- * 10.03 of 10 working days: rounded to 10.0 it read "finishes on the last
- * day", though the trend runs past the end.
+ * J06): a crossing at 10.03 of 10 working days, rounded to 10.0, read
+ * "finishes on the last day", though the work runs past the end.
  */
 
 const TODAY = "2026-12-15";
@@ -32,6 +31,38 @@ function rawCrossing(points: { x: number; y: number }[], target: number): number
   return (target - (my - slope * mx)) / slope;
 }
 
+/** Ten calendar days at 3 points a day from 30.1: 0.1 is left when the last one ends. */
+const SPRINT: Sprint = {
+  id: "h",
+  name: "Hub",
+  startDate: "2026-11-02",
+  endDate: "2026-11-12",
+  pointsPlanned: 30,
+  status: "active",
+};
+const LOG: SprintSeries = {
+  id: "h",
+  days: Array.from({ length: 11 }, (_, d) => ({ day: d, remaining: 30.1 - 3 * d })),
+};
+
+describe("a pace that runs just past the last day", () => {
+  const burn = burnSeries({ sprint: SPRINT, series: LOG, stories: [], today: "2026-11-12" });
+  const status = burnStatus(burn, SPRINT);
+
+  it("is late", () => {
+    expect(status.willFinishOnTime).toBe(false);
+    expect(status.willMeetOnTime).toBe(false);
+  });
+
+  it("names a day after the last one, in the verdict and the tile", () => {
+    expect(status.projectedFinishDay).toBeGreaterThan(burn.lengthDays);
+    expect(status.verdict).toMatch(/finishes on day 11, 1 day late\.$/);
+    const tile = burndownTiles(SPRINT, burn, status).find((t) => t.id === "finish")!;
+    expect(tile.tone).toBe("warning");
+    expect(tile.hint).toMatch(/after the last day/);
+  });
+});
+
 describe("the built-in example's projected finish", () => {
   const ex = exampleBurndown(TODAY);
   const sprint = ex.current;
@@ -43,27 +74,21 @@ describe("the built-in example's projected finish", () => {
     today: TODAY,
   });
   const status = burnStatus(burn, sprint);
-  const raw = rawCrossing(trendPoints(burn, sprint, "remaining"), 0);
-  const total = sprintWorkingDays(sprint, DEFAULT_CALENDAR);
 
-  it("is late when the trend crosses after the last working day, however little", () => {
-    expect(raw).toBeGreaterThan(total);
-    expect(raw).toBeLessThan(total + 0.05); // the window rounding to a tenth hid
-    expect(status.willFinishOnTime).toBe(false);
-  });
-
-  it("names a day after the last one, in the verdict and the tile", () => {
-    expect(status.projectedFinishDay).toBeGreaterThan(burn.lengthDays);
-    expect(status.verdict).not.toMatch(/finishes on the last day/);
-    expect(status.verdict).toMatch(/finishes on day \d+, \d+ days? late/);
-    const tile = burndownTiles(sprint, burn, status).find((t) => t.id === "finish")!;
-    expect(tile.tone).toBe("warning");
-    expect(tile.hint).toMatch(/after the last day/);
-  });
-
-  it("leaves Burnup's day, which the trend reaches well inside the sprint", () => {
-    expect(status.projectedMeetDay).toBe(12);
-    expect(status.willMeetOnTime).toBe(true);
+  it("is the day Burnup names, inside the sprint", () => {
+    // 8 points joined and 5 left. Read as pace, they put the points left past
+    // the last working day, and Burndown said "late" of what Burnup had on day 12.
+    const total = sprintWorkingDays(sprint, DEFAULT_CALENDAR);
+    expect(rawCrossing(trendPoints(burn, sprint, "remaining"), 0)).toBeGreaterThan(total);
+    expect(status).toMatchObject({
+      projectedFinishDay: 12,
+      projectedMeetDay: 12,
+      willFinishOnTime: true,
+      willMeetOnTime: true,
+    });
+    expect(burndownTiles(sprint, burn, status).find((t) => t.id === "finish")?.tone).toBe(
+      "default"
+    );
   });
 });
 
@@ -81,7 +106,8 @@ describe("projectFinish", () => {
 
   it("keeps a crossing that falls on a tenth (or a whole day) where it is", () => {
     expect(projectFinish([40, 30, 20])).toBe(4);
-    expect(projectFinish([40, 37, 37, 35, 31])).toBe(20);
+    // 2 a day, carried on from the 31 left now.
+    expect(projectFinish([40, 37, 37, 35, 31])).toBe(19.5);
     // 0.1 steps carry float noise (0.30000000000000004): still 3.3, not 3.4.
     expect(projectFinish([3.3, 2.2, 1.1])).toBe(3);
     expect(projectFinish([0, 1.1], { target: 3.63 })).toBe(3.3);
@@ -90,17 +116,7 @@ describe("projectFinish", () => {
 
 describe("the hub's sprintStatus", () => {
   it("is late too when the remaining trend crosses just after the last day", () => {
-    // Ten calendar days, no calendar: 30.1 → 0.1 over days 0 … 10 crosses at 10.03.
-    const sprint: Sprint = {
-      id: "h",
-      name: "Hub",
-      startDate: "2026-11-02",
-      endDate: "2026-11-12",
-      pointsPlanned: 30,
-      status: "active",
-    };
-    const days = Array.from({ length: 11 }, (_, d) => ({ day: d, remaining: 30.1 - 3 * d }));
-    const s = sprintStatus(sprint, { id: "h", days });
+    const s = sprintStatus(SPRINT, LOG);
     expect(s.projectedFinishDay).toBeGreaterThan(10);
     expect(s.willFinishOnTime).toBe(false);
   });

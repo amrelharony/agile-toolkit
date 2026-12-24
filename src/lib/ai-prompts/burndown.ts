@@ -55,7 +55,11 @@ export function generateBurndownPrompts(data: BurndownData): PromptDefinition[] 
   const currentVariance = lastEntry ? variance(lastEntry) : 0;
 
   const context = [
-    `Sprint: ${data.config.sprintDays} days, ${data.config.totalPoints} story points planned`,
+    `Sprint: ${data.config.sprintDays} days, ${
+      data.config.totalPoints > 0
+        ? `${data.config.totalPoints} story points planned`
+        : "no commitment recorded"
+    }`,
     `Start Date: ${data.config.sprintStartDate}`,
     `Latest data: Day ${lastEntry?.day ?? 0}, ${lastEntry?.remaining ?? "N/A"} pts remaining`,
     `Current variance from ideal: ${currentVariance > 0 ? "+" : ""}${currentVariance} pts (positive: behind)`,

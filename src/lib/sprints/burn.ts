@@ -45,9 +45,16 @@ import { countWorkingDays, isoDayNumber, isWorkingDay, type WorkingCalendar } fr
 import { fmt, points } from "./hub-view";
 import {
   completionPct,
+  doneForPace,
   gap as gapOf,
   gapLabel as gapLabelOf,
+  noProjectionWords,
+  noProjectionYet,
+  paceScope,
   projectFinish,
+  startsFromPlan,
+  type DayReading,
+  type NoProjection,
   type Point,
 } from "./metrics";
 import { storyPoints } from "./plan";
@@ -57,8 +64,8 @@ import {
   dayDate,
   dayEntry,
   dayForDate,
-  dayForWorkingDay,
   elapsedWorkingDays,
+  finishDayFor,
   hasSyntheticDates,
   idealLine,
   idealRemainingAt,
@@ -113,6 +120,8 @@ export interface BurnDay {
   gap: number | null;
   /** Points done by the end of the day; null on a day not reached or not logged. */
   done: number | null;
+  /** `done` was typed on Burnup, not worked out from the points left. */
+  doneTyped?: boolean;
   /** Points in scope that day; null on a day the board hasn't reached. */
   scope: number | null;
   /** Points that joined the scope that day (0 on day 0: that is the starting scope). */
@@ -721,6 +730,7 @@ function fromLog(
       remaining,
       gap: remaining === null ? null : gapOf(remaining, ideal[day] ?? 0),
       done: log.done === null ? null : round1(log.done),
+      ...(dayEntry(series, day)?.completed != null ? { doneTyped: true } : {}),
       scope: round1(scope),
       added: Math.max(0, step),
       removed: Math.max(0, -step),
@@ -769,16 +779,36 @@ export interface BurnStatus {
   completionPct: number | null;
   /** The calendar day the points left reach 0 at this pace (may be past the end). */
   projectedFinishDay: number | null;
-  /** The calendar day the done points reach the current scope at this pace (Burnup's). */
+  /** The same day in Burnup's words: when the points done reach the current scope. */
   projectedMeetDay: number | null;
   /** The finish falls on or before the last day; null without a projection. */
   willFinishOnTime: boolean | null;
   willMeetOnTime: boolean | null;
   /**
+   * The finish is projected one working day past the end: over simulated
+   * sprints that came true about half the time, where a longer overrun in
+   * the second half did in three of four or more.
+   */
+  closeCall: boolean;
+  /**
    * The pace can't be read: every pointed story is done but open stories
    * have no points, so "nothing left" isn't true.
    */
   cantTell: boolean;
+  /**
+   * Why neither day is projected while work is left: too few days read,
+   * nothing finished yet or lately, or a log that is behind. Null with a
+   * projection, and once the sprint is over.
+   */
+  noProjection: NoProjection | null;
+  /**
+   * No day is named, yet the pace the sprint had ends more than a working day
+   * after the last one: its average since day 0, idle days and all, for work
+   * that stopped, or the pace up to the last number of a log that is behind.
+   */
+  headedLate: boolean;
+  /** The sprint is closed, cancelled or past its last day: whether it finishes in time is settled. */
+  settled: boolean;
   /** One sentence on the pace: the burndown's. */
   verdict: string;
   /** One sentence on done against the scope and how the scope moved: the burnup's. */
@@ -786,20 +816,73 @@ export interface BurnStatus {
 }
 
 /**
- * The trend samples of `pick` for days 0 … lastDay, at each day's place on
- * the working-day axis. A log day without a reading carries the one before
- * it forward (a missed day isn't a drop), as sprintStatus reads the log.
+ * What was left on a day, as the pace counts it, from the points left or the
+ * points done (`by`): against today's scope, not that day's (./metrics
+ * paceScope). Only what was done, or cut from the plan, is pace. Points added
+ * since are more to do. In the points left they are also days that went
+ * backwards: 8 points added on day 3 put a team that finishes 4 every day,
+ * and does it all by day 11, at "day 17, 4 days late" the next morning, while
+ * Burnup said day 11.
  */
-export function trendPoints(burn: BurnSeries, sprint: Sprint, pick: "remaining" | "done"): Point[] {
+export function paceLeft(
+  burn: Pick<BurnSeries, "initialScope" | "scopeNow">,
+  d: DayReading,
+  by: "remaining" | "done"
+): number | null {
+  const y = by === "done" ? doneForPace(d) : d.remaining;
+  if (y === null || d.scope === null) return null;
+  const scope = paceScope(d.scope, burn.initialScope, burn.scopeNow);
+  return round1(by === "done" ? scope - y : y + scope - d.scope);
+}
+
+/** Whether the pace starts from the plan: not when a log starts above it (./metrics startsFromPlan). */
+export function paceFromPlan(burn: Pick<BurnSeries, "days" | "committed">): boolean {
+  const first = burn.days.find((d) => d.from === "typed" || d.from === "derived");
+  return !first || startsFromPlan(first, first.from === "typed", burn.committed);
+}
+
+/**
+ * The readings a pace is taken from: what `pick` stood at after each whole
+ * working day so far, oldest first, starting from the plan (paceFromPlan).
+ * One reading a working day, so a weekend is not two more days without
+ * progress, and only real ones: a day nobody logged says nothing about the
+ * pace.
+ *
+ * Both sources give the end of a day: the pages ask for the log "at the end
+ * of each day", so day 0's number has the first day's work in it. Read as
+ * what a day starts with, every finish came out a day early, and a team
+ * that would miss by one was told each evening that it finishes on the last
+ * day. Today is not one of them while the sprint runs off the board: it
+ * isn't over. `now` is where it stands, for the pace to carry on from.
+ *
+ * Read as days without progress, the weekend and the morning of today told
+ * a team that finishes the same amount every working day, the last of it
+ * on the last day, that it would be late: every morning of the sprint.
+ */
+export function trendPoints(
+  burn: BurnSeries,
+  sprint: Sprint,
+  pick: "remaining" | "done" | ((d: DayReading) => number | null)
+): Point[] & { now?: Point } {
   if (burn.lastDay === null) return [];
+  const read = typeof pick === "function" ? pick : (d: DayReading) => d[pick];
   const cal = burn.calendar;
-  const out: Point[] = [];
-  let carry: number | null = null;
+  const board = burn.source === "stories";
+  const today = burn.phase === "running" ? burn.todayDay : null;
+  const plan = burn.initialScope;
+  const byDay = new Map<number, number>();
+  if (paceFromPlan(burn)) byDay.set(0, read({ remaining: plan, done: 0, scope: plan }) ?? plan);
+  let now: Point | undefined;
   for (let d = 0; d <= burn.lastDay; d++) {
-    const v = burn.days[d]?.[pick];
-    if (typeof v === "number") carry = v;
-    if (carry !== null) out.push({ x: elapsedWorkingDays(sprint, d, cal), y: carry });
+    // Day 0 of a log that starts later holds the plan (logDay), not a reading.
+    const day = burn.days[d]?.from === "plan" ? undefined : burn.days[d];
+    const y = day ? read(day) : null;
+    if (y === null) continue;
+    if (board && d === today) now = { x: elapsedWorkingDays(sprint, d, cal), y };
+    else byDay.set(elapsedWorkingDays(sprint, d + 1, cal), y);
   }
+  const out: Point[] & { now?: Point } = Array.from(byDay, ([x, y]) => ({ x, y }));
+  if (now) out.now = now;
   return out;
 }
 
@@ -819,6 +902,42 @@ const notCounting = (n: number) =>
 type StatusNumbers = Omit<BurnStatus, "verdict" | "scopeVerdict">;
 
 /**
+ * A log this many working days behind says nothing about today, whatever day
+ * its pace named. One kept every second or third working day never gets there.
+ */
+const STALE_DAYS = 3;
+
+/** Working days over since the last number on the log; none on the board, which keeps itself. */
+function missedDays(burn: BurnSeries, sprint: Sprint): number {
+  if (burn.source !== "log" || burn.lastDay === null || burn.todayDay === null) return 0;
+  const cal = burn.calendar;
+  return (
+    elapsedWorkingDays(sprint, burn.todayDay, cal) -
+    elapsedWorkingDays(sprint, burn.lastDay + 1, cal)
+  );
+}
+
+/** Why there is no finish day while work is left, read off the points done. */
+function noFinishYet(burn: BurnSeries, sprint: Sprint, cantTell: boolean): NoProjection | null {
+  if (cantTell || burn.done === null || burn.remaining === null || burn.remaining <= 0) return null;
+  const read = trendPoints(burn, sprint, doneForPace);
+  // Against what is in the sprint now, so work added late is not a stall.
+  return noProjectionYet(read.now ? [...read, read.now] : read, {
+    target: Math.max(burn.scopeNow, burn.done + 1),
+    workingDays: burn.onWorkingDays,
+  });
+}
+
+/** Stopped work has no recent pace left to judge it by: its average since day 0 does. */
+function lateOnAverage(burn: BurnSeries, sprint: Sprint): boolean {
+  const read = trendPoints(burn, sprint, "done");
+  const over = read[read.length - 1].x;
+  const pace = (burn.done ?? 0) / over;
+  const end = elapsedWorkingDays(sprint, burn.lengthDays + 1, burn.calendar);
+  return pace <= 0 || Math.ceil(over + (burn.remaining ?? 0) / pace - 1e-9) - end > 1;
+}
+
+/**
  * Where the sprint stands against its burn: the gap, the % done, the
  * projections and the verdicts, on the calendar the burn was built with.
  */
@@ -835,6 +954,8 @@ export function burnStatus(burn: BurnSeries, sprint: Sprint): BurnStatus {
       ? (burn.days[at as number]?.gap ?? gapOf(left, idealRaw))
       : null;
   const cantTell = burn.source === "stories" && burn.unpointedOpen > 0 && (left ?? 0) <= 0;
+  const settled =
+    burn.phase === "over" || sprint.status === "completed" || sprint.status === "cancelled";
 
   const numbers: StatusNumbers = {
     idealRemaining: idealRaw === null ? null : round1(idealRaw),
@@ -845,35 +966,72 @@ export function burnStatus(burn: BurnSeries, sprint: Sprint): BurnStatus {
     projectedMeetDay: null,
     willFinishOnTime: null,
     willMeetOnTime: null,
+    closeCall: false,
     cantTell,
+    noProjection: settled ? null : noFinishYet(burn, sprint, cantTell),
+    headedLate: false,
+    settled,
   };
+  if (numbers.noProjection?.why === "stalled") {
+    numbers.headedLate = lateOnAverage(burn, sprint);
+  }
   if (at !== null && left !== null && !cantTell) {
-    const total = sprintWorkingDays(sprint, cal);
+    // The day the last of the work is done on.
+    const dayOf = (t: number) => finishDayFor(sprint, t, cal);
+    const finishAt = (by: "remaining" | "done") => {
+      const read = trendPoints(burn, sprint, (d) => paceLeft(burn, d, by));
+      return projectFinish(read, { from: read.now });
+    };
     if (left <= 0) {
       numbers.projectedFinishDay = at;
       numbers.willFinishOnTime = at <= length;
+    } else if (settled) {
+      numbers.willFinishOnTime = sprint.status === "cancelled" ? null : false;
     } else {
-      // Rounded up to a tenth, so "on time" is judged as on the unrounded
-      // crossing: one just past the last working day is late.
-      const finish = projectFinish(trendPoints(burn, sprint, "remaining"));
-      if (finish !== null) {
-        numbers.projectedFinishDay = dayForWorkingDay(sprint, finish, cal);
-        numbers.willFinishOnTime = finish <= total;
+      const finish = finishAt("remaining");
+      if (finish !== null && !numbers.noProjection) {
+        numbers.projectedFinishDay = dayOf(finish);
+        numbers.willFinishOnTime = numbers.projectedFinishDay <= length;
+        numbers.closeCall =
+          !numbers.willFinishOnTime &&
+          Math.ceil(finish) - elapsedWorkingDays(sprint, length + 1, cal) <= 1;
       }
     }
     if (burn.done !== null && burn.scopeNow > 0) {
       if (burn.done >= burn.scopeNow) {
         numbers.projectedMeetDay = at;
         numbers.willMeetOnTime = at <= length;
+      } else if (settled) {
+        numbers.willMeetOnTime = sprint.status === "cancelled" ? null : false;
       } else {
-        const meet = projectFinish(trendPoints(burn, sprint, "done"), {
-          target: burn.scopeNow,
-        });
-        if (meet !== null) {
-          numbers.projectedMeetDay = dayForWorkingDay(sprint, meet, cal);
-          numbers.willMeetOnTime = meet <= total;
+        const meet = finishAt("done");
+        if (meet !== null && !numbers.noProjection) {
+          numbers.projectedMeetDay = dayOf(meet);
+          numbers.willMeetOnTime = numbers.projectedMeetDay <= length;
         }
       }
+    }
+    // A log nobody has kept up: the pace it had can end before today, and
+    // then the day it names has passed with work still left. Work it last
+    // showed as stopped stays that: silence is no better news.
+    const missed = missedDays(burn, sprint);
+    const why = numbers.noProjection?.why;
+    const passed = [numbers.projectedFinishDay, numbers.projectedMeetDay].some(
+      (d) => d !== null && d < (burn.todayDay ?? 0)
+    );
+    if (
+      !settled &&
+      left > 0 &&
+      missed > 0 &&
+      (passed || why === "early" || (!why && missed >= STALE_DAYS))
+    ) {
+      numbers.headedLate = numbers.willFinishOnTime === false && !numbers.closeCall;
+      numbers.noProjection = { why: "stale", days: missed, workingDays: burn.onWorkingDays };
+      numbers.projectedFinishDay = null;
+      numbers.projectedMeetDay = null;
+      numbers.willFinishOnTime = null;
+      numbers.willMeetOnTime = null;
+      numbers.closeCall = false;
     }
   }
   return {
@@ -900,7 +1058,11 @@ function leadIn(
   if (burn.phase === "before") {
     const planned = burn.source === "stories" ? burn.scopeNow : burn.committed;
     const days = plural(-(burn.todayAt as number), "day");
-    return { sentence: `${name} starts in ${days} with ${points(planned)} planned.` };
+    return {
+      sentence: `${name} starts in ${days} with ${
+        planned > 0 ? `${points(planned)} planned` : "no commitment recorded"
+      }.`,
+    };
   }
   const when =
     burn.phase === "running"
@@ -940,10 +1102,13 @@ function paceVerdict(burn: BurnSeries, sprint: Sprint, s: StatusNumbers): string
   }
   if (left <= 0) return `${lead}: all ${points(burn.scopeNow)} done.`;
   const pace = s.gapLabel ? `, ${lower(s.gapLabel)}` : "";
-  const finish =
-    s.projectedFinishDay === null
-      ? "; there's no trend to project a finish from yet"
-      : `; at this pace it finishes ${whenLine(s.projectedFinishDay, burn.lengthDays)}`;
+  const finish = s.settled
+    ? ""
+    : s.noProjection
+      ? `; ${noProjectionWords(s.noProjection).clause}`
+      : s.projectedFinishDay === null
+        ? "; there's no trend to project a finish from yet"
+        : `; at this pace it finishes ${whenLine(s.projectedFinishDay, burn.lengthDays)}`;
   return `${lead}: ${fmt(done)} of ${points(burn.scopeNow)} done${pace}${notCounting(
     burn.unpointedOpen
   )}${finish}.`;
@@ -968,9 +1133,13 @@ function scopeVerdict(burn: BurnSeries, sprint: Sprint, s: StatusNumbers): strin
     ? "; what's left can't be told while open stories have no points"
     : burn.scopeNow > 0 && done >= burn.scopeNow
       ? "; the work has met the scope"
-      : s.projectedMeetDay === null
-        ? "; there's no trend to project from yet"
-        : `; at this pace the work meets the scope ${whenLine(s.projectedMeetDay, burn.lengthDays)}`;
+      : s.settled
+        ? ""
+        : s.noProjection
+          ? `; ${noProjectionWords(s.noProjection).clause}`
+          : s.projectedMeetDay === null
+            ? "; there's no trend to project from yet"
+            : `; at this pace the work meets the scope ${whenLine(s.projectedMeetDay, burn.lengthDays)}`;
   return `${lead}: ${fmt(done)} of ${points(burn.scopeNow)} done${pct}${notCounting(
     burn.unpointedOpen
   )}; ${churnLine(burn)}${meet}.`;
@@ -983,13 +1152,12 @@ function scopeVerdict(burn: BurnSeries, sprint: Sprint, s: StatusNumbers): strin
  * the chart shows no projection (no trend yet, can't tell, or the work is
  * already done).
  *
- * The two charts read the same days but project different lines, so once
- * the scope has moved they name different days (audit V3 T014, J06):
- * Burndown (`"finish"`) carries on the trend of the points left to 0, and
- * the scope's moves so far are in that trend; Burnup (`"meet"`) carries on
- * the trend of the points done until it meets today's scope, held as it
- * is. With the scope unchanged the two agree, so only a sprint whose scope
- * moved is told the other chart's day can differ.
+ * Burndown (`"finish"`) counts down to 0 and Burnup (`"meet"`) up to today's
+ * scope, at the same pace from the same reading (`paceLeft`), so they name
+ * the same day. They named different ones once the scope had moved, and each
+ * said the other's could differ (audit V3 T014, J06); the goal check only
+ * said "At risk". Now that takes a log typed on both pages with numbers that
+ * contradict each other, and then the note says so.
  */
 export function forecastNote(
   burn: BurnSeries,
@@ -1002,8 +1170,6 @@ export function forecastNote(
       ? status.projectedFinishDay !== null && burn.remaining > 0
       : status.projectedMeetDay !== null && burn.done < burn.scopeNow;
   if (!projected) return null;
-  const each = burn.onWorkingDays ? "each working day" : "each day";
-  const moved = burn.scopeAdded > 0 || burn.scopeRemoved > 0;
   // The scope Burnup holds is the last reading's: on the typed log that may
   // be an earlier day than today, so it names that day (as the verdict does).
   const readOn = burn.phase === "running" ? burn.todayDay : burn.lengthDays;
@@ -1011,14 +1177,22 @@ export function forecastNote(
     burn.lastDay !== null && readOn !== null && burn.lastDay < readOn
       ? `the scope of ${points(burn.scopeNow)} logged on day ${burn.lastDay}`
       : `the current scope of ${points(burn.scopeNow)}`;
-  if (kind === "finish") {
-    return `a straight line fitted to the points left on ${each} so far, carried on to 0. Any scope added or removed is part of that line, so it assumes the scope keeps moving as it has so far.${
-      moved ? ` Burnup holds ${scope} fixed instead, so its day can differ.` : ""
-    }`;
-  }
-  return `a straight line fitted to the points done on ${each} so far, carried on until it meets ${scope}. It assumes no more scope is added or removed.${
-    moved
-      ? " Burndown counts the scope's moves so far in its line instead, so its day can differ."
+  const to =
+    kind === "finish" ? "what is left now down to 0" : `what is done now until it meets ${scope}`;
+  const cut = burn.scopeNow < burn.initialScope;
+  const [own, other] =
+    kind === "finish"
+      ? [status.projectedFinishDay, status.projectedMeetDay]
+      : [status.projectedMeetDay, status.projectedFinishDay];
+  return `the pace of the points done on ${
+    burn.onWorkingDays ? "each working day" : "each day"
+  } so far (a straight line fitted to them), carried on from ${to}. It assumes no more scope is added${
+    cut ? "" : " or removed"
+  }.${burn.scopeAdded > 0 ? " Points added since day 0 are more work, not a slower pace." : ""}${
+    cut ? " Points cut from the plan count in the pace, like points done." : ""
+  }${
+    other !== null && other !== own
+      ? ` ${kind === "finish" ? "Burnup" : "Burndown"} says day ${Math.ceil(other)}: the points left and done in the log don't add up to its scope.`
       : ""
   }`;
 }
@@ -1071,6 +1245,7 @@ export interface BurnReport {
   willFinishOnTime: boolean | null;
   projectedMeetDay: number | null;
   willMeetOnTime: boolean | null;
+  noProjection: NoProjection | null;
   cantTell: boolean;
   unpointedOpen: number;
   caveats: string[];
@@ -1127,6 +1302,7 @@ export function burnReport(input: BurnInput): BurnReport {
     willFinishOnTime: s.willFinishOnTime,
     projectedMeetDay: s.projectedMeetDay,
     willMeetOnTime: s.willMeetOnTime,
+    noProjection: s.noProjection,
     cantTell: s.cantTell,
     unpointedOpen: burn.unpointedOpen,
     caveats: burnCaveats(burn, input.sprint),
