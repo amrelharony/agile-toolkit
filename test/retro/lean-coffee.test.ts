@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { retroFormats } from "@/lib/constants/retro-formats";
+import { retroVerdict } from "@/app/(tools)/retro/verdict";
 import type { BoardState, RetroCard } from "@/app/(tools)/retro/types";
 import {
   LEAN_COFFEE_COLUMNS,
@@ -140,6 +141,45 @@ describe("running a topic", () => {
     expect(withTopicStarted(b, "x", 60)).toBe(b);
     expect(withTopicStarted(b, "nope", 60)).toBe(b);
     expect(withTopicDone(b, "nope")).toBe(b);
+  });
+});
+
+describe("the sentence above the columns", () => {
+  const cards = [
+    card("flaky", { text: "Flaky tests", votes: 2 }),
+    card("ci", { text: "CI is red", votes: 3, groupedWith: "flaky" }),
+    card("long", { text: "Long stand-ups", votes: 3 }),
+  ];
+
+  it("names the topic the runner takes next, its group's votes counted", () => {
+    expect(retroVerdict(board(cards))).toBe("Discuss “Flaky tests” first (5 votes).");
+    expect(retroVerdict(board(cards, { phase: "vote" }))).toBe(
+      "8 votes cast; “Flaky tests” leads with 5."
+    );
+    // On a tie, the one the runner's button starts.
+    const tie = [card("a", { votes: 3 }), card("b", { votes: 3 })];
+    expect(retroVerdict(board(tie))).toBe("Discuss “Topic a” first (3 votes).");
+  });
+
+  it("follows the runner from topic to topic", () => {
+    const first = withTopicStarted(board(cards), "flaky", 420);
+    expect(retroVerdict(first)).toBe("Now discussing “Flaky tests”.");
+    const between = withTopicDone(first, "flaky");
+    expect(retroVerdict(between)).toBe("Discuss “Long stand-ups” next (3 votes).");
+    const done = withTopicDone(withTopicStarted(between, "long", 420), "long");
+    expect(retroVerdict(done)).toBe("Every topic has been discussed.");
+  });
+
+  it("says so when nobody voted, and when there is nothing to take", () => {
+    expect(retroVerdict(board([card("a"), card("b")]))).toBe(
+      "Nobody voted, so discuss the cards in the order the team picks."
+    );
+    const voted = card("d", { votes: 2, columnKey: LEAN_COFFEE_COLUMNS.done });
+    expect(retroVerdict(board([voted, card("a")]))).toBe("Discuss “Topic a” next.");
+    expect(retroVerdict(board([card("x", { isActionItem: true })]))).toBe(
+      "No topics to discuss yet."
+    );
+    expect(retroVerdict(board([]))).toBe("No cards to discuss.");
   });
 });
 

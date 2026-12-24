@@ -391,6 +391,23 @@ describe("the Retro big screen", () => {
     expect(top).toEqual(["Secret one9 votes", "Long standups5 votes", "Pair more2 votes"]);
   });
 
+  it("on a Lean Coffee board, lists the topics as its runner orders them, groups' votes counted", () => {
+    const board = makeBoard({
+      format: retroFormats.find((f) => f.id === "lean-coffee")!,
+      phase: "discuss",
+      cards: [
+        card("a", "to-discuss", { text: "Flaky tests", votes: 2 }),
+        card("b", "to-discuss", { text: "CI is red", votes: 3, groupedWith: "a" }),
+        card("c", "to-discuss", { text: "Long stand-ups", votes: 3 }),
+      ],
+    });
+    render(<RetroBigScreenRound board={board} />);
+    const top = within(screen.getByRole("list", { name: "Top cards" }))
+      .getAllByRole("listitem")
+      .map((li) => li.textContent);
+    expect(top).toEqual(["Flaky tests5 votes", "Long stand-ups3 votes"]);
+  });
+
   describe("a Lean Coffee thumbs vote", () => {
     const board = makeBoard({ phase: "discuss" });
     const vote = { id: "poll_0000000001", topic: "Standups" };

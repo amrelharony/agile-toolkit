@@ -77,11 +77,14 @@ export function leanTopics(cards: readonly RetroCard[]): LeanTopic[] {
 /** Most votes first; equal votes keep the board's order. */
 const byVotes = (a: LeanTopic, b: LeanTopic) => b.votes - a.votes || a.index - b.index;
 
+/** Every topic in the order the votes put them, wherever it stands. */
+export function topicsByVotes(cards: readonly RetroCard[]): LeanTopic[] {
+  return leanTopics(cards).sort(byVotes);
+}
+
 /** The topics still to discuss, in the order they'll be taken. */
 export function topicQueue(cards: readonly RetroCard[]): LeanTopic[] {
-  return leanTopics(cards)
-    .filter((t) => t.columnKey === LEAN_COFFEE_COLUMNS.todo)
-    .sort(byVotes);
+  return topicsByVotes(cards).filter((t) => t.columnKey === LEAN_COFFEE_COLUMNS.todo);
 }
 
 /** The topic being discussed: the first one in Discussing, else null. */
