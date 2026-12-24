@@ -235,6 +235,8 @@ import {
 import { strategyMapProblems } from "@/lib/strategy-map/rules";
 import { SCRUM_PATTERN_IDS } from "@/lib/scrum-patterns/ids";
 import { hiringPlanLockProblem } from "@/lib/hiring/lock";
+import { mapWithEntry } from "@/lib/dependencies/sos-entry";
+import { DEPENDENCY_MAP_ID, currentDependencyMap } from "@/lib/handoffs/targets/dependency";
 import { latencyBudgetProblem } from "@/lib/ai-feature-spec/latency";
 import { linkConfirmLine, teamRemoval } from "@/lib/team-topologies/model";
 import { delegationBoardProblems, teamValueSetProblems } from "@/lib/management-kit/rows";
@@ -4448,6 +4450,22 @@ defineCrudActions<SosEntry>({
   upsert: (x) => ws().upsertSosEntry(x),
   remove: (id) => ws().removeSosEntry(id),
   generateId: () => `sos_${nanoid(8)}`,
+  updateNote:
+    "Resolving or reopening a dependency does the same to its edge on the Dependency Map, as the page does.",
+  beforeWrite: async (next, current, { userId }) => {
+    if (!current || current.kind !== "dependency" || current.status === next.status) return;
+    const kind = "workspace:dependencyMap";
+    const map = mapWithEntry(
+      userId
+        ? await serverGetEntity<DependencyMap>(userId, kind, DEPENDENCY_MAP_ID)
+        : currentDependencyMap(),
+      current,
+      next.status === "resolved"
+    );
+    if (!map) return;
+    if (userId) await serverUpsertEntity<DependencyMap>(userId, kind, map);
+    else ws().upsertDependencyMap(map);
+  },
 });
 
 defineCrudActions<AsyncUpdate>({
