@@ -26,6 +26,14 @@ export function estimateCards(deck: readonly string[]): string[] {
   return Array.from(new Set(deck.filter(isEstimateCard)));
 }
 
+/**
+ * A number worked out from decimal cards without the noise a float carries:
+ * the middle of 0.1 and 0.2 is 0.15, not 0.15000000000000002.
+ */
+export function tidyNumber(n: number): number {
+  return Number(n.toFixed(10));
+}
+
 export type ConsensusLevel = "agree" | "close" | "spread";
 
 export interface Consensus {

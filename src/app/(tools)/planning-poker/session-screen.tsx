@@ -52,6 +52,7 @@ import {
   consensusLabel,
   consensusOf,
   consensusVerdictParts,
+  tidyNumber,
   type Consensus,
   type ConsensusLevel,
 } from "@/lib/estimation/consensus";
@@ -207,7 +208,8 @@ function calcStats(votes: string[]): {
   const sorted = [...nums].sort((a, b) => a - b);
   const average = nums.reduce((a, b) => a + b, 0) / nums.length;
   const mid = Math.floor(sorted.length / 2);
-  const median = sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
+  const median =
+    sorted.length % 2 === 0 ? tidyNumber((sorted[mid - 1] + sorted[mid]) / 2) : sorted[mid];
   const freq: Record<string, number> = {};
   for (const v of votes) freq[v] = (freq[v] ?? 0) + 1;
   let topCount = 0;

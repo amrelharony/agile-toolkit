@@ -89,6 +89,7 @@ import {
   consensusVerdict,
   estimateCards,
   isEstimateCard,
+  tidyNumber,
 } from "@/lib/estimation/consensus";
 import {
   THREE_POINT_MAX,
@@ -208,10 +209,11 @@ function computeConsensus(votes: string[], scale?: ScaleType, deck?: string[]) {
     return { average: null, median: null, mode, spread: null, ...positions };
   }
   const sorted = [...nums].sort((a, b) => a - b);
-  const average = nums.reduce((a, b) => a + b, 0) / nums.length;
+  const average = tidyNumber(nums.reduce((a, b) => a + b, 0) / nums.length);
   const mid = Math.floor(sorted.length / 2);
-  const median = sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
-  const spread = sorted[sorted.length - 1] - sorted[0];
+  const median =
+    sorted.length % 2 === 0 ? tidyNumber((sorted[mid - 1] + sorted[mid]) / 2) : sorted[mid];
+  const spread = tidyNumber(sorted[sorted.length - 1] - sorted[0]);
   return { average, median, mode, spread, ...positions };
 }
 
