@@ -40,6 +40,7 @@ import {
   mapHasExample,
   placements,
   realTeams,
+  withDoneBack,
   withStatus,
 } from "@/lib/reteaming/model";
 import { RETEAMING_CREDIT, patternOf } from "@/lib/reteaming/patterns";
@@ -95,21 +96,30 @@ export function ReteamingView({
   const map = realTeams(orgTeams);
 
   /* ── Status ────────────────────────────────────────────────────── */
+  /**
+   * The change as it was done, for the day its status left Done: an arrow key
+   * pressed by mistake and pressed back finds the day it happened, and the
+   * team map stamp (or the change would ask to be applied a second time).
+   */
+  const slipped = useRef<{ was: Reteaming; left: Reteaming; day: string } | null>(null);
   const setStatus = (status: ReteamingStatus) => {
     if (status === r.status) return;
     let problem: string | null = null;
+    const was = handle.read();
     const w = write((cur) => {
       const next = withStatus(cur, status, today);
       if ("problem" in next) {
         problem = next.problem;
         return null;
       }
-      return next.reteaming;
+      const slip = status === "done" && slipped.current?.day === today ? slipped.current : null;
+      return (slip && withDoneBack(cur, slip.was, slip.left)) ?? next.reteaming;
     });
     if (!w.ok) {
       setNote(problem ?? w.message);
       return;
     }
+    if (was?.status === "done") slipped.current = { was, left: w.reteaming, day: today };
     setNote(null);
     log(RETEAMING_ACTIONS.STATUS_SET, { status });
     if (status === "done") {
@@ -223,6 +233,8 @@ export function ReteamingView({
       revert: () => {
         for (const t of was) ws().upsertOrgTeam(t);
         for (const t of added) ws().removeOrgTeam(t.id);
+        // Nor does the mark come back with a status that slipped since.
+        if (slipped.current?.was.appliedAt === appliedAt) slipped.current = null;
         // Only the applied mark goes back; edits to the change since stay.
         write((cur) => {
           if (cur.appliedAt !== appliedAt) return null;

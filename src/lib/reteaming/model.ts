@@ -716,6 +716,25 @@ export function withStatus(
   return { reteaming: next };
 }
 
+/**
+ * For a change that slipped out of done and is done again (the arrow keys
+ * change the status at each press): `r` with the day it happened, its check-in
+ * and its team map stamp from `was`, as it was done. Null when its days, teams
+ * or people aren't as they were when it left done (`left`): then it's a new plan.
+ */
+export function withDoneBack(r: Reteaming, was: Reteaming, left: Reteaming): Reteaming | null {
+  const plan = (x: Reteaming) => JSON.stringify([x.date, x.checkInOn, x.teams, x.people]);
+  if (plan(r) !== plan(left)) return null;
+  return {
+    ...r,
+    status: "done",
+    ...(was.date ? { date: was.date } : {}),
+    ...(was.dayMoved ? { dayMoved: was.dayMoved } : {}),
+    ...(was.checkInOn ? { checkInOn: was.checkInOn } : {}),
+    ...(was.appliedAt ? { appliedAt: was.appliedAt } : {}),
+  };
+}
+
 /* ── Starting one ─────────────────────────────────────────────────── */
 
 export interface ReteamingDraft {
