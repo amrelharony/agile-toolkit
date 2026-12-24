@@ -82,7 +82,10 @@ export function withRemovedBack(
   const slices = withRowsBack(
     map.slices,
     // Emptied first: its cards go back through the check below.
-    slicesBack.map(({ row, index }) => ({ row: { ...row, cards: {} }, index }))
+    slicesBack.map(({ row, index }) => ({
+      row: { ...row, cards: {} as StoryMapSlice["cards"] },
+      index,
+    }))
   ).map((sl) => ({
     ...sl,
     cards: {
