@@ -94,6 +94,10 @@ const updateDeckCards = (deckId: string, fn: (list: readonly DeckCard[]) => Deck
     ),
   }));
 
+/** A deck's deals this round, as saved now. */
+const roundNow = (deckId: string): string[][] =>
+  normalizeCardDecks(useCardDecks.getState()).rounds[deckId] ?? [];
+
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 const DECK_CAP_NOTE = `You have ${CARD_DECK_LIMITS.decks} decks of your own, the most Card Decks keeps. Delete one first, or put the cards into one of your decks.`;
@@ -228,7 +232,15 @@ export function CardDecksClient() {
     undoable({
       label: `Shuffled ${deck.name}: ${plural(dealt, "card")} back in the deck`,
       apply: () => setRound(deck.id, []),
-      revert: () => setRound(deck.id, before),
+      // Cards dealt since the shuffle stay dealt, after the ones that come back.
+      revert: () => {
+        const now = roundNow(deck.id);
+        const since = new Set(dealtIds(now));
+        const back = before
+          .map((d) => d.filter((id) => !since.has(id)))
+          .filter((d) => d.length > 0);
+        setRound(deck.id, [...back, ...now].slice(-CARD_DECK_LIMITS.deals));
+      },
     });
     setStatus(
       `Shuffled. All ${plural(activeCards(deck, marks).length, "card")} can be dealt again.`
@@ -336,9 +348,13 @@ export function CardDecksClient() {
       "new-deck",
       "own-heading"
     );
+    let movedTo: string | null = null;
     undoable({
       label: `Deleted ${d.name}`,
-      apply: () => updateDecks((list) => list.filter((x) => x.id !== d.id)),
+      apply: () => {
+        updateDecks((list) => list.filter((x) => x.id !== d.id));
+        movedTo = normalizeCardDecks(useCardDecks.getState()).deckId;
+      },
       revert: () =>
         updateCardDecks((s) => {
           if (s.decks.some((x) => x.id === d.id)) return {};
@@ -347,7 +363,8 @@ export function CardDecksClient() {
           return {
             decks,
             ...(savedRound ? { rounds: { ...s.rounds, [d.id]: savedRound } } : {}),
-            ...(wasOnTable ? { deckId: d.id } : {}),
+            // Another deck picked since stays on the table.
+            ...(wasOnTable && normalizeCardDecks(s).deckId === movedTo ? { deckId: d.id } : {}),
           };
         }),
     });
@@ -504,13 +521,19 @@ export function CardDecksClient() {
       setStatus("That card can't be dealt any more. Ask again.");
       return;
     }
-    const before = round.map((d) => [...d]);
     const deckId = deck.id;
     undoable({
       kind: "success",
       label: "Dealt the card Amr picked",
       apply: () => setRound(deckId, result.round),
-      revert: () => setRound(deckId, before),
+      // Only that card goes back into the deck; a deal made since stays.
+      revert: () =>
+        setRound(
+          deckId,
+          roundNow(deckId)
+            .map((d) => d.filter((id) => id !== cardId))
+            .filter((d) => d.length > 0)
+        ),
     });
     setStatus(`Dealt the card for the mood from ${deck.name}.`);
     log(CARD_DECKS_ACTIONS.CARD_DEALT, { deckId, count: 1, forRoom: false, picked: true });
