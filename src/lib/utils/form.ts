@@ -57,14 +57,25 @@ export function hasErrors(errors: FormErrors): boolean {
   return Object.values(errors).some(Boolean);
 }
 
+/** Room for the page's header (56 px) and for the message beside a box. */
+const EDGE_ROOM = 96;
+
 /**
  * Move focus to the first invalid control under `root`: an input marked
- * aria-invalid, or the checked/first option of a scale with an error.
+ * aria-invalid, or the checked/first option of a scale with an error. Focus
+ * alone leaves a box that is half off the screen, or under the page's
+ * header, where it is, so on a phone the box and its message stayed unseen;
+ * one that close to the edge is brought to the middle.
  */
 export function focusFirstInvalid(root: HTMLElement | null): void {
-  root
-    ?.querySelector<HTMLElement>(
-      '[aria-invalid="true"], [data-scale-invalid="true"] [role="radio"][tabindex="0"]'
-    )
-    ?.focus();
+  const el = root?.querySelector<HTMLElement>(
+    '[aria-invalid="true"], [data-scale-invalid="true"] [role="radio"][tabindex="0"]'
+  );
+  if (!el) return;
+  el.focus();
+  const { top, bottom } = el.getBoundingClientRect();
+  if (top < EDGE_ROOM || bottom > window.innerHeight - EDGE_ROOM) {
+    // jsdom has no scrollIntoView.
+    el.scrollIntoView?.({ block: "center" });
+  }
 }
