@@ -298,8 +298,10 @@ describe("points at one length", () => {
       { points: 30, days: 10 },
       { points: 15, days: 5 },
     ];
+    // Each keeps its own working days as its weight: the short one counts half.
     expect(pointsAtLength(sprints, 10)).toEqual({
       points: [30, 30, 30],
+      weights: [10, 10, 5],
       at: { days: 10, shortest: 5, longest: 10 },
     });
     // The same history for one-week sprints.
