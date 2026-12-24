@@ -59,7 +59,7 @@ import {
   isActionDone,
   targetDoneIn,
 } from "@/lib/retro/actions";
-import { hasOwnCards } from "@/lib/retro/board";
+import { hasOwnCards, retroFor } from "@/lib/retro/board";
 import { isOverallRetro } from "@/lib/retro/overall-format";
 import { LS_DOC_ID } from "@/lib/liberating-structures/doc";
 import { KANBAN_BOARD_ID, STORY_MAP_ID } from "@/lib/stores/workspace-types";
@@ -2211,8 +2211,9 @@ const RULES: Record<string, NextStepRule<object>> = {
       reviews: ws.sprintReviews,
       stories: ws.stories,
       goals: ws.sprintGoals,
+      boards: ws.retroBoards,
     }),
-    steps: ({ sprints, reviews, stories, goals }) => {
+    steps: ({ sprints, reviews, stories, goals, boards }) => {
       const steps: NextStep[] = [];
       // The latest sprint whose review has something in it.
       const reviewed = real(sprints)
@@ -2231,7 +2232,8 @@ const RULES: Record<string, NextStepRule<object>> = {
           href: sprintHref("/sprint-goal", asked.id),
         });
       }
-      if (reviewed) {
+      // Not once that sprint's retro has been held, as the cockpit reads it.
+      if (reviewed && !retroFor(boards ?? [], reviewed, sprints ?? [], todayIso()).archived) {
         steps.push({
           id: "review-retro",
           label: `Hold the retrospective for ${reviewed.name}`,

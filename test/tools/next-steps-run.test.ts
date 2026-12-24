@@ -4,12 +4,15 @@ import type {
   Impediment,
   KanbanCard,
   ParkingLotItem,
+  RetroBoard,
   Sprint,
   SprintReview,
   Story,
   Workspace,
 } from "@/lib/stores/workspace-types";
 import { blankReview } from "@/lib/sprints/review-doc";
+import { blankRetroBoard } from "@/lib/retro/board";
+import { retroFormats } from "@/lib/constants/retro-formats";
 
 /**
  * Next steps for the Run-the-sprint tools (Phase 3): each reads the
@@ -258,6 +261,38 @@ describe("sprint-review", () => {
     });
     const answered = { ...goal, outcome: { met: "met" as const, decidedAt: "2026-10-16" } };
     expect(ids("sprint-review", { ...ws, sprintGoals: [answered] })).toEqual(["review-retro"]);
+  });
+
+  it("stops asking for the retro once that sprint's retro was held", () => {
+    const s1 = sprint({ id: "s1", name: "Sprint 1", status: "completed", endDate: "2026-10-16" });
+    const review: SprintReview = {
+      ...blankReview(s1),
+      feedbackItems: [{ id: "f", stakeholder: "Dana", feedback: "Nice", category: "positive" }],
+    };
+    const retro = (over: Partial<RetroBoard>): RetroBoard => ({
+      ...blankRetroBoard(retroFormats[0]),
+      id: "retro-1",
+      cards: [
+        {
+          id: "c",
+          columnKey: "start",
+          text: "Pairing",
+          votes: 0,
+          groupedWith: null,
+          isActionItem: false,
+          assignee: "",
+          discussing: false,
+        },
+      ],
+      ...over,
+    });
+    const ws = { sprints: [s1, sprint()], sprintReviews: [review], stories: [] };
+    const held = retro({ sprintId: "s1", archivedAt: "2026-10-16T15:00:00.000Z" });
+    expect(ids("sprint-review", { ...ws, retroBoards: [held] })).toEqual([]);
+    // Another sprint's retro, or this one's board still open, isn't it.
+    const other = retro({ sprintId: "s0", archivedAt: "2026-10-02T15:00:00.000Z" });
+    const open = retro({ id: "retro:current", sprintId: "s1" });
+    expect(ids("sprint-review", { ...ws, retroBoards: [other, open] })).toEqual(["review-retro"]);
   });
 
   it("leads to the retro once a review has content, and to refinement for its stories", () => {
