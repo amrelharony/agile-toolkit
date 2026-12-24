@@ -52,8 +52,11 @@ import { DevexSurveyClient } from "@/app/(tools)/devex-survey/devex-survey-clien
 import { EbmDashboardClient } from "@/app/(tools)/ebm-dashboard/ebm-dashboard-client";
 import { FeatureFlagTrackerClient } from "@/app/(tools)/feature-flag-tracker/feature-flag-tracker-client";
 import { HypothesisTrackerClient } from "@/app/(tools)/hypothesis-tracker/hypothesis-tracker-client";
+import { IceBreakerClient } from "@/app/(tools)/icebreaker/icebreaker-client";
+import { useIcebreakerSession } from "@/app/(tools)/icebreaker/store";
 import { ImpedimentsClient } from "@/app/(tools)/impediments/impediments-client";
 import { MaturityClient } from "@/app/(tools)/maturity/maturity-client";
+import { NotesToActionsClient } from "@/app/(tools)/notes-to-actions/notes-to-actions-client";
 import { NpsCsatClient } from "@/app/(tools)/nps-csat/nps-csat-client";
 import { OncallRosterClient } from "@/app/(tools)/oncall-roster/oncall-roster-client";
 import { OneOnOneClient } from "@/app/(tools)/one-on-one/one-on-one-client";
@@ -66,7 +69,9 @@ import { SloBuilderClient } from "@/app/(tools)/slo-builder/slo-builder-client";
 import { SmNotebookClient } from "@/app/(tools)/sm-notebook/sm-notebook-client";
 import { StandupClient } from "@/app/(tools)/standup/standup-client";
 import { TechDebtClient } from "@/app/(tools)/tech-debt/tech-debt-client";
+import { TestPyramidClient } from "@/app/(tools)/test-pyramid/test-pyramid-client";
 import { TokenCostTrackerClient } from "@/app/(tools)/token-cost-tracker/token-cost-tracker-client";
+import { TrainingPlannerClient } from "@/app/(tools)/training-planner/training-planner-client";
 import { UserInterviewsClient } from "@/app/(tools)/user-interviews/user-interviews-client";
 import { VulnBurndownClient } from "@/app/(tools)/vuln-burndown/vuln-burndown-client";
 import { WorkingAgreementClient } from "@/app/(tools)/working-agreement/working-agreement-client";
@@ -92,6 +97,21 @@ const SLO = {
 const AGREEMENT = {
   id: "workingAgreement:current",
   rules: [{ id: "r1", category: "work", text: "Pair on hard things", agreedBy: [] }],
+};
+const TRAINING = {
+  id: "trainingPlan:1",
+  title: "Kubernetes basics",
+  objectives: [],
+  modules: [],
+  createdAt: "2026-12-01T09:00:00.000Z",
+  updatedAt: "2026-12-01T09:00:00.000Z",
+};
+const PYRAMID = {
+  id: "testPyramid:current",
+  unit: 70,
+  integration: 20,
+  e2e: 10,
+  updatedOn: "2026-12-20",
 };
 
 interface Page {
@@ -124,6 +144,12 @@ const PAGES: Record<string, Page> = {
     opener: /^New hypothesis/,
     capped: true,
   },
+  icebreaker: {
+    Tool: IceBreakerClient,
+    box: /^Used on/,
+    opener: /^Mark as used/,
+    capped: true,
+  },
   impediments: {
     Tool: ImpedimentsClient,
     box: /^Raised on/,
@@ -131,6 +157,7 @@ const PAGES: Record<string, Page> = {
     capped: true,
   },
   maturity: { Tool: MaturityClient, box: /^Taken on/, capped: true },
+  "notes-to-actions": { Tool: NotesToActionsClient, box: /^Day/ },
   "nps-csat": { Tool: NpsCsatClient, box: /^Day/, capped: true },
   "oncall-roster, start": { Tool: OncallRosterClient, box: /^Start date/ },
   "oncall-roster, end": { Tool: OncallRosterClient, box: /^End date/ },
@@ -156,7 +183,20 @@ const PAGES: Record<string, Page> = {
   "sm-notebook": { Tool: SmNotebookClient, box: /^Day/, capped: true },
   standup: { Tool: StandupClient, box: /^Day/ },
   "tech-debt": { Tool: TechDebtClient, box: /^Raised on/, opener: /^New debt/, capped: true },
+  "test-pyramid": {
+    Tool: TestPyramidClient,
+    box: /^Counts as of/,
+    seed: { testPyramids: [PYRAMID] },
+    capped: true,
+  },
   "token-cost-tracker": { Tool: TokenCostTrackerClient, box: /^Date/ },
+  "training-planner": {
+    Tool: TrainingPlannerClient,
+    box: /^Day it ran/,
+    opener: /^Log a session/,
+    seed: { trainingPlans: [TRAINING] },
+    capped: true,
+  },
   "user-interviews": {
     Tool: UserInterviewsClient,
     box: /^Interviewed on/,
@@ -192,6 +232,8 @@ beforeEach(() => {
   useWorkspaceStore.setState(start, true);
   // The snapshot form shows with this source alone.
   useCFDStore.setState({ source: "typed" });
+  // A warm-up picked, which Mark as used dates.
+  useIcebreakerSession.setState({ selectedId: "q-1", runningId: null });
 });
 afterEach(() => {
   cleanup();

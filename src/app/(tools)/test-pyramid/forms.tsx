@@ -6,6 +6,7 @@ import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useDraftDay } from "@/hooks/use-today";
 import {
   PYRAMID_NOTE_MAX,
   TEST_LAYERS,
@@ -230,6 +231,7 @@ export function SnapshotForm({
     onSave,
   });
   const { draft, update, errors } = form;
+  useDraftDay(form, "takenOn", today);
   return (
     <ItemForm form={form} submitLabel="Take snapshot" submitIcon={<Camera aria-hidden="true" />}>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-[12rem_1fr]">
