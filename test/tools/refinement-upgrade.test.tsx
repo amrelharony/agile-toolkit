@@ -611,6 +611,19 @@ describe("walking the backlog", () => {
     expect(wsStory("b")?.readiness).toMatchObject({ checked: ["c1"], ready: false });
   });
 
+  it("leaves a story checked again since alone on Undo", () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: /Partly checked/ }));
+    fireEvent.click(within(panel()).getByRole("checkbox", { name: C[1].label }));
+    fireEvent.click(within(panel()).getByRole("button", { name: "Mark ready" }));
+    const { undo } = lastUndo();
+    const b = wsStory("b")!;
+    const newer = { ...b.readiness!, checked: ["c1", "c2", "c3"] };
+    act(() => useWorkspaceStore.getState().upsertStory({ ...b, readiness: newer }));
+    undo();
+    expect(wsStory("b")?.readiness).toEqual(newer);
+  });
+
   it("re-checking a story updates its readiness instead of adding a row", () => {
     useWorkspaceStore
       .getState()
@@ -773,6 +786,28 @@ describe("the Definition of Ready", () => {
     lastUndo().undo();
     expect(useRefinementStore.getState().criteria).toEqual(C);
     expect(useRefinementStore.getState().history.map((h) => h.id)).toEqual(["h1"]);
+  });
+
+  it("keeps a check saved and a criterion added since when the reset is undone", () => {
+    useRefinementStore.setState({ history: [save("h1")] });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Reset checklist" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Reset checklist" })
+    );
+    act(() =>
+      useRefinementStore.setState((s) => ({
+        history: [save("h2")],
+        criteria: [...s.criteria, { id: "new", label: "Added since" }],
+      }))
+    );
+    lastUndo().undo();
+    // Newest first, as a check saves.
+    expect(useRefinementStore.getState().history.map((h) => h.id)).toEqual(["h2", "h1"]);
+    expect(useRefinementStore.getState().criteria.map((c) => c.id)).toEqual([
+      ...C.map((c) => c.id),
+      "new",
+    ]);
   });
 
   it("has nothing to reset on the defaults", () => {
