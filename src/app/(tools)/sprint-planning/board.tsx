@@ -46,7 +46,13 @@ import { todayIso } from "@/lib/sprints/series";
 import { findLink, withLink, withoutLink } from "@/lib/handoffs/registry";
 import { buildBacklogStory } from "@/lib/handoffs/targets/backlog-story";
 import { STORY_ROUTE, actionSourceRef, impedimentSourceRef } from "@/lib/retro/improvement";
-import { backlogOrderText, storyPoints, totalStoryPoints } from "@/lib/sprints/plan";
+import {
+  backlogOrderText,
+  hasBacklogOrder,
+  isFromBacklog,
+  storyPoints,
+  totalStoryPoints,
+} from "@/lib/sprints/plan";
 import {
   currentPokerLog,
   pokerQueueRoute,
@@ -72,6 +78,8 @@ import {
   forecastText,
   hasImprovements,
   importCandidates,
+  importWonts,
+  placedWonts,
   improvementsFor,
   isClosed,
   leftoverGroups,
@@ -142,6 +150,28 @@ const shortTitle = (t: string, max = 40) => {
   const s = t.trim();
   return s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s;
 };
+
+const DECIDE_ORDER_HREF = "/prioritizer?open=decide-order";
+
+/** "“A”, “B” and 3 more" */
+function wontNames(wonts: readonly BacklogItem[]): string {
+  const names = wonts.slice(0, 2).map((b) => `“${shortTitle(b.name)}”`);
+  const more = wonts.length - names.length;
+  return `${names.join(more > 0 ? ", " : " and ")}${more > 0 ? ` and ${more} more` : ""}`;
+}
+
+/** " 1 Won't have (this time) left out: “Confetti”." */
+function wontsText(wonts: readonly BacklogItem[]): string {
+  if (wonts.length === 0) return "";
+  return ` ${wonts.length} Won't have (this time) left out: ${wontNames(wonts)}.`;
+}
+
+/** "“Search filters” is a Won't in MoSCoW, but has a place in the saved order, so it comes in too." */
+function placedWontsText(placed: readonly BacklogItem[]): string {
+  if (placed.length === 0) return "";
+  const one = placed.length === 1;
+  return `${wontNames(placed)} ${one ? "is a Won't" : "are Won'ts"} in MoSCoW, but ${one ? "has" : "have"} a place in the saved order, so ${one ? "it comes" : "they come"} in too.`;
+}
 
 /**
  * The plan itself, top to bottom: the sprint, the team's capacity and
@@ -216,10 +246,16 @@ export function PlanningBoard({
     () => leftoverGroups(sprints, stories, sprint.id),
     [sprints, stories, sprint.id]
   );
+  const methodRows = useWorkspaceStore((s) => s.prioritizations);
   const candidates = useMemo(
-    () => importCandidates(backlogItems, stories),
-    [backlogItems, stories]
+    () => importCandidates(backlogItems, stories, methodRows),
+    [backlogItems, stories, methodRows]
   );
+  const wonts = useMemo(
+    () => importWonts(backlogItems, stories, methodRows),
+    [backlogItems, stories, methodRows]
+  );
+  const placed = useMemo(() => placedWonts(candidates, methodRows), [candidates, methodRows]);
   // The last retro's open actions and the open impediments, each with the
   // story it became and where that story is now.
   const improvements = useMemo(
@@ -711,7 +747,7 @@ export function PlanningBoard({
     undoable({
       label: `${storiesCount(created.length)} imported from the backlog`,
       // The backlog lists them in the shared order (compareBacklogOrder): say which.
-      description: `Ordered ${backlogOrderText(created)}.`,
+      description: `Listed ${backlogOrderText(created)}.${wontsText(wonts)}`,
       apply: () => writer.upsertStories(created),
       revert: () => writer.removeStories(created.map((s) => s.id)),
     });
@@ -983,6 +1019,15 @@ export function PlanningBoard({
               Import from Jira (CSV)
             </Button>
           </div>
+          {placed.length > 0 && (
+            <p className="text-sm text-sub">
+              {placedWontsText(placed)}{" "}
+              <Link href={DECIDE_ORDER_HREF} className="text-accent hover:underline">
+                Take {placed.length === 1 ? "it" : "them"} out of the order
+              </Link>{" "}
+              to leave {placed.length === 1 ? "it" : "them"} behind.
+            </p>
+          )}
           {pasting && (
             <PasteStories
               initialText={pasting.text}
@@ -1135,12 +1180,24 @@ export function PlanningBoard({
                 · {storiesCount(backlog.length)}, {backlogOrderText(backlog)}
               </span>
             </h3>
+            {/* Decide order places backlog items: it can't order stories typed here. */}
+            {backlog.length > 1 && !hasBacklogOrder(backlog) && backlog.some(isFromBacklog) && (
+              <p className="mb-2 text-sm text-sub">
+                Nothing says yet which matters most, and Fill to capacity takes them in this order.{" "}
+                <Link href={DECIDE_ORDER_HREF} className="text-accent hover:underline">
+                  Decide the order
+                </Link>
+                .
+              </p>
+            )}
             {backlog.length === 0 ? (
               <p className="text-sm text-sub">
                 The backlog is empty.{" "}
                 {candidates.length > 0
                   ? "Import the Prioritizer's backlog above, or add stories."
-                  : "Add stories above, or score ideas in the Backlog Prioritizer first."}
+                  : wonts.length > 0
+                    ? `Nothing is left to import:${wontsText(wonts)} Give one a place in the order to bring it back, or add stories above.`
+                    : "Add stories above, or score ideas in the Backlog Prioritizer first."}
               </p>
             ) : (
               <StoryList

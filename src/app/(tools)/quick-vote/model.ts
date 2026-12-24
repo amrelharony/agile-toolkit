@@ -36,6 +36,7 @@ import {
   normalizeRoundResult,
   pairRoundLine,
   presetForKind,
+  rankLeaders,
   resultKind,
   resultSummary,
   scaleMean,
@@ -156,9 +157,8 @@ export function resultHeadline(saved: SavedResult): string {
       return block ? `${block} · ${top}` : `${top[0].toUpperCase()}${top.slice(1)}`;
     }
     case "rank": {
-      const k = r as StoredRankResult;
-      const best = k.options.reduce((a, b) => (b.points > a.points ? b : a));
-      return `First: ${best.text}`;
+      const first = rankLeaders(r as StoredRankResult);
+      return `${first.length === 1 ? "First" : "Tied first"}: ${first.join(", ")}`;
     }
     case "number": {
       const n = r as StoredNumberResult;
@@ -183,34 +183,109 @@ export function resultTitle(saved: SavedResult): string {
 }
 
 /**
- * What "Send to" hands over: the question with its headline as the title,
- * the summary as the description; a choice or rank round's options in
- * order, its leader as the recommendation, for a decision record. A grid
- * round sends no options: an order of its items means nothing when one of
- * its scales is a cost.
+ * Formats whose answers are the options themselves, so a decision can weigh
+ * them. Every other format asks how people feel about one question: "Fully
+ * in favour" and "I block this" are answers to it, not things to choose
+ * between.
  */
-export function resultHandoff(saved: SavedResult): HandoffSource {
-  const r = saved.result;
-  const src: HandoffSource = {
-    title: resultTitle(saved),
-    description: `${presetById(saved.presetId)?.name ?? "Quick Vote"}. ${resultSummary(saved)}`,
-    tone: "question",
-    sourceRef: { tool: "quick-vote", id: saved.id },
-  };
+const WEIGHS_OPTIONS: ReadonlySet<PresetId> = new Set<PresetId>(["poll", "dots", "ranking"]);
+
+/** Every answer given and how many gave it, "In favour (2); I block this (1)"; null when there is nothing to list. */
+function answerTally(r: StoredRoundResult): string | null {
   const kind = resultKind(r);
-  if (kind === "choice" || kind === "rank") {
-    const ranked =
-      kind === "choice"
-        ? (r as StoredChoiceResult).options.slice().sort((a, b) => b.total - a.total)
-        : (r as StoredRankResult).options.slice().sort((a, b) => b.points - a.points);
-    const leaders =
-      kind === "choice" ? choiceLeaders(r as StoredChoiceResult).texts : [ranked[0]?.text ?? ""];
-    src.decision = {
-      options: ranked.map((o) => o.text),
-      ...(leaders.length === 1 && leaders[0] ? { recommendation: leaders[0] } : {}),
+  let answers: { text: string; n: number }[] = [];
+  if (kind === "choice") {
+    answers = (r as StoredChoiceResult).options.map((o) => ({ text: o.text, n: o.total }));
+  } else if (kind === "scale") {
+    const s = r as StoredScaleResult;
+    const d = s.questions[0]?.distribution ?? [];
+    answers = s.scale.points.map((p, i) => ({ text: p.label, n: d[i] ?? 0 }));
+  }
+  const given = answers.filter((a) => a.n > 0);
+  return given.length > 0 ? given.map((a) => `${a.text} (${a.n})`).join("; ") : null;
+}
+
+/** People who blocked, in the two formats that let them: a fist in fist of five, the last gradient of agreement. */
+function blockCount(saved: SavedResult): number {
+  const r = saved.result;
+  if (saved.presetId === "fist-of-five" && resultKind(r) === "scale") {
+    const s = r as StoredScaleResult;
+    const fist = s.scale.points.findIndex((p) => p.value === 0);
+    return s.questions[0]?.distribution?.[fist] ?? 0;
+  }
+  if (saved.presetId === "consent" && resultKind(r) === "choice") {
+    const { options } = r as StoredChoiceResult;
+    return options[options.length - 1]?.total ?? 0;
+  }
+  return 0;
+}
+
+/**
+ * The options a round weighed, best first, and what it recommends: the one
+ * leader, with its count when a poll's leader has no majority. Nothing is
+ * recommended on a tie.
+ */
+function weighedOptions(saved: SavedResult): HandoffSource["decision"] {
+  const r = saved.result;
+  if (!WEIGHS_OPTIONS.has(saved.presetId)) return undefined;
+  if (resultKind(r) === "rank") {
+    const k = r as StoredRankResult;
+    const first = rankLeaders(k);
+    return {
+      options: k.options
+        .slice()
+        .sort((a, b) => b.points - a.points)
+        .map((o) => o.text),
+      ...(first.length === 1 && first[0] ? { recommendation: first[0] } : {}),
     };
   }
-  return src;
+  if (resultKind(r) !== "choice") return undefined;
+  const c = r as StoredChoiceResult;
+  const { texts, total } = choiceLeaders(c);
+  const short = c.mode !== "dots" && total * 2 <= c.ballots;
+  return {
+    options: c.options
+      .slice()
+      .sort((a, b) => b.total - a.total)
+      .map((o) => o.text),
+    ...(texts.length === 1 && texts[0]
+      ? {
+          recommendation: short
+            ? `${texts[0]} (${total} of ${c.ballots} people, no majority)`
+            : texts[0],
+        }
+      : {}),
+  };
+}
+
+/**
+ * What "Send to" hands over: the question with its headline as the title,
+ * the summary as the description. A poll, dot vote or ranking adds its
+ * options in order and its leader as the recommendation, for a decision
+ * record. Any other round adds every answer's count instead, and says when
+ * someone blocked: a proposal that was blocked isn't agreed, whatever most
+ * people picked. A grid round sends no options: an order of its items means
+ * nothing when one of its scales is a cost.
+ */
+export function resultHandoff(saved: SavedResult): HandoffSource {
+  const decision = weighedOptions(saved);
+  const tally = decision ? null : answerTally(saved.result);
+  const blocks = blockCount(saved);
+  return {
+    title: resultTitle(saved),
+    description: [
+      `${presetById(saved.presetId)?.name ?? "Quick Vote"}. ${resultSummary(saved)}`,
+      ...(tally ? [`All answers: ${tally}.`] : []),
+      ...(blocks > 0
+        ? [
+            `Not agreed: ${blocks === 1 ? "1 person" : `${blocks} people`} blocked it. Change the proposal and ask again.`,
+          ]
+        : []),
+    ].join(" "),
+    tone: "question",
+    sourceRef: { tool: "quick-vote", id: saved.id },
+    ...(decision ? { decision } : {}),
+  };
 }
 
 /**

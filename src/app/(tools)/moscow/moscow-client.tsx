@@ -11,7 +11,7 @@ import type { BacklogItem } from "@/lib/stores/workspace-types";
 import { MOSCOW_BUCKETS, MOSCOW_LABEL } from "@/lib/prioritization/methods/moscow";
 import type { RankedRow } from "@/lib/prioritization/rank";
 import { MustBudgetPanel } from "./budget-panel";
-import { bucketOf, effortOf } from "./budget";
+import { bucketOf, sizesOf } from "./budget";
 import { buildExample } from "./example";
 import { toMarkdown } from "./markdown";
 import { MoscowInputs, MoscowRowValues } from "./moscow-inputs";
@@ -67,16 +67,11 @@ export const MOSCOW_TOOL: MethodToolConfig = {
   history: MOSCOW_ACTIONS,
   buildExample: () => buildExample(),
   csv: (rows) => ({
-    headers: ["Bucket", "Title", "Effort", "Effort from"],
+    headers: ["Bucket", "Title", "Effort (points)", "Backlog job size"],
     rows: rows.map((r) => {
       const b = bucketOf(r);
-      const { effort, source } = effortOf(r, useWorkspaceStore.getState().backlogItems ?? []);
-      return [
-        b ? MOSCOW_LABEL[b] : NOT_SORTED,
-        r.row.title,
-        effort ?? "",
-        source === "backlog" ? "backlog job size" : source === "row" ? "row" : "",
-      ];
+      const { effort, jobSize } = sizesOf(r, useWorkspaceStore.getState().backlogItems ?? []);
+      return [b ? MOSCOW_LABEL[b] : NOT_SORTED, r.row.title, effort ?? "", jobSize ?? ""];
     }),
   }),
   Inputs: MoscowInputs,

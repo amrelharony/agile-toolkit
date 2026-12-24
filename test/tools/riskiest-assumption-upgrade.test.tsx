@@ -96,7 +96,7 @@ const renderPage = () =>
 const card = (statement: string) => screen.getByRole("article", { name: statement });
 const section = (name: string) => screen.getByRole("list", { name });
 const rankedTitles = () =>
-  within(section("Ranked assumptions, test the first one first"))
+  within(section("Ranked assumptions, the ones to test first at the top"))
     .getAllByRole("article")
     .map((a) => a.querySelector("h3")?.textContent);
 const pick = (scope: HTMLElement, scale: "Risk" | "Evidence", value: number) =>
@@ -169,6 +169,42 @@ describe("the form and the reading of the canvas", () => {
     );
   });
 
+  it("names one to test only while Test first holds one, over all 25 ratings", () => {
+    const said: string[] = [];
+    for (const risk of [1, 2, 3, 4, 5] as const) {
+      for (const evidence of [1, 2, 3, 4, 5] as const) {
+        const view = canvasView([as("x", "X", { riskLevel: risk, evidenceLevel: evidence })], []);
+        const text = assumptionsVerdict(view);
+        if (/^Test “X” first/.test(text)) said.push(`${risk}/${evidence}`);
+        else expect(text, `${risk}/${evidence}`).toMatch(/^Nothing left to test first\. /);
+      }
+    }
+    expect(said).toEqual(["3/1", "3/2", "3/3", "4/1", "4/2", "4/3", "5/1", "5/2", "5/3"]);
+  });
+
+  it("says what is left when nothing is: it used to say to test what the matrix says to monitor", () => {
+    const rows = [
+      as("sso", "Admins will set up SSO themselves", { riskLevel: 4, evidenceLevel: 4 }),
+      as("theme", "Some users prefer a dark theme", { riskLevel: 1, evidenceLevel: 5 }),
+      as("later", "Teams want an API", { riskLevel: 2, evidenceLevel: 1 }),
+    ];
+    expect(assumptionsVerdict(canvasView(rows, []))).toBe(
+      "Nothing left to test first. 1 to monitor (“Admins will set up SSO themselves”), 1 deferred, 1 solid."
+    );
+    expect(assumptionsVerdict(canvasView([rows[1]], []))).toBe(
+      "Nothing left to test first. 1 solid."
+    );
+    // One not rated yet could still belong there.
+    const more = [
+      ...rows,
+      as("m2", "Finance signs off", { riskLevel: 5, evidenceLevel: 5 }),
+      as("u", "U"),
+    ];
+    expect(assumptionsVerdict(canvasView(more, []))).toBe(
+      "Nothing left to test first. 2 to monitor (“Admins will set up SSO themselves” and 1 more), 1 deferred, 1 solid. 1 assumption isn't rated yet."
+    );
+  });
+
   it("takes a tested assumption out of the ranking, but not an inconclusive one", () => {
     const list = [
       as("own", "Own status", { riskLevel: 5, evidenceLevel: 1, status: "validated" }),
@@ -220,7 +256,7 @@ describe("adding and rating", () => {
     fireEvent.click(within(form).getByRole("button", { name: "Add assumption" }));
     const a = stored()[0];
     expect(a).toMatchObject({ riskLevel: 5, evidenceLevel: 1, status: "untested" });
-    expect(within(card("Teams pay")).getByText("#1 · score 25")).toBeInTheDocument();
+    expect(within(card("Teams pay")).getByText("#1 · Test first · score 25")).toBeInTheDocument();
     fireEvent.click(within(card("Teams pay")).getByRole("button", { name: "Clear Risk" }));
     expect(one(a.id)).not.toHaveProperty("riskLevel");
     expect(
@@ -238,7 +274,7 @@ describe("adding and rating", () => {
     pick(card("First"), "Risk", 1);
     expect(one("a")?.riskLevel).toBe(1);
     expect(rankedTitles()).toEqual(["First", "Second"]);
-    expect(within(card("First")).getByText("#2 · score 5")).toBeInTheDocument();
+    expect(within(card("First")).getByText("#2 · Defer · score 5")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Re-sort" }));
     expect(rankedTitles()).toEqual(["Second", "First"]);
   });
@@ -428,7 +464,9 @@ describe("delete, example and export", () => {
     expect(md).toContain(
       "> Test “Teams pay” first: risk 5, evidence 1, score 25. 1 assumption isn't rated yet."
     );
-    expect(md).toContain("| 1 | Teams pay | 5 | 1 | 25 | Untested | testing (running) |");
+    expect(md).toContain(
+      "| 1 | Teams pay | Test first | 5 | 1 | 25 | Untested | testing (running) |"
+    );
     expect(md).toContain("## Not rated\n\n- Admins want SSO");
     expect(md).toContain("## Tested\n\n- Trials needed: validated");
     expect(assumptionsToMarkdown([], [])).toContain("No assumptions yet.");
@@ -462,7 +500,7 @@ describe("after review", () => {
     expect(rankedTitles()).toEqual(["Our buyers read the changelog"]);
     expect(screen.getByText(/^Test “Our buyers read the changelog” first/)).toBeInTheDocument();
     expect(
-      within(card("Our buyers read the changelog")).getByText("#1 · score 12")
+      within(card("Our buyers read the changelog")).getByText("#1 · Test first · score 12")
     ).toBeInTheDocument();
     // The example sits apart, ranked among itself, and counts for nothing above.
     const examples = within(section("Example assumptions, not counted")).getAllByRole("article");
@@ -488,6 +526,17 @@ describe("after review", () => {
     ];
     expect(canvasView(list, [hyp("h1", "running")]).untestedRisky).toBe(1);
     expect(canvasView(list, []).untestedRisky).toBe(2);
+  });
+
+  it("counts what the Test first box holds, so the tiles agree with the sentence", () => {
+    // One rated 4 and 4: "Nothing left to test first" over a red tile saying 1.
+    const monitor = as("m", "Admins set up SSO", { riskLevel: 4, evidenceLevel: 4 });
+    expect(canvasView([monitor], []).untestedRisky).toBe(0);
+    seed([monitor, as("t", "Teams invite a colleague", { riskLevel: 3, evidenceLevel: 3 })]);
+    renderPage();
+    const tile = (hint: string) => screen.getByText(hint).parentElement!;
+    expect(tile("of 2 rated and not tested")).toHaveTextContent(/^Test first ?1/);
+    expect(tile("risk 4 or 5, no test yet")).toHaveTextContent(/^Untested \+ risky ?0/);
   });
 
   it("still counts one whose hypothesis is only drafted, as awaiting a test plan", () => {
@@ -517,10 +566,9 @@ describe("after review", () => {
     five.focus();
     fireEvent.click(five);
     nextFrame();
-    const moved = within(section("Ranked assumptions, test the first one first")).getByRole(
-      "article",
-      { name: "Admins want SSO" }
-    );
+    const moved = within(
+      section("Ranked assumptions, the ones to test first at the top")
+    ).getByRole("article", { name: "Admins want SSO" });
     expect(document.activeElement).toBe(radio(moved, "Evidence", 2));
   });
 

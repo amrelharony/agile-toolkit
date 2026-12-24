@@ -42,6 +42,7 @@ import {
   readResult,
   testCounts,
   testForHypothesis,
+  testsOfHypothesis,
   testSummary,
   validateCounts,
   validatePlan,
@@ -534,8 +535,9 @@ describe("the early-look rule", () => {
   });
 
   it("calls it too early until the smaller version reaches the plan, and still shows the numbers", () => {
-    const r = readResult(plan(), counts(4000, 3100))!;
+    const r = readResult(plan(), counts(3200, 3100))!;
     expect(r.early).toEqual({ planned: 3841, smaller: 3100, met: false });
+    expect(r.held).toBe("early");
     expect(r.verdict).toBe("Too early to call: 3,100 of 3,841 per variant");
     expect(r.sentence).toMatch(/^B converted better than A/);
     expect(r.note).toBeNull();
@@ -552,9 +554,15 @@ describe("the early-look rule", () => {
     expect(readResult(plan(), null)).toBeNull();
   });
 
-  it("warns when the split is off", () => {
-    const r = readResult(null, counts(10000, 10600))!;
-    expect(r.splitWarning).toMatch(/^Check the setup before trusting this/);
+  it("doesn't read a result whose split is off, with a plan or without", () => {
+    for (const p of [null, plan()]) {
+      const r = readResult(p, counts(10000, 10600))!;
+      expect(r.held).toBe("split");
+      expect(r.verdict).toBe(
+        "Don't read this result yet: 10,000 against 10,600 visitors is further from an even split than chance would make it. Find the cause, then run it again."
+      );
+      expect(r.splitWarning).toBe(r.verdict);
+    }
   });
 });
 
@@ -603,9 +611,45 @@ describe("a saved test", () => {
     expect(countedTests([test({ id: "example-1" }), test()]).tests.map((t) => t.id)).toEqual([
       "t1",
     ]);
-    const older = test({ id: "old", hypothesisId: "h1", updatedAt: "2026-11-01T00:00:00.000Z" });
-    const newer = test({ id: "new", hypothesisId: "h1" });
+    const older = test({ id: "old", hypothesisId: "h1", endedOn: "2026-11-01" });
+    const newer = test({ id: "new", hypothesisId: "h1", endedOn: "2026-11-20" });
     expect(testForHypothesis([older, newer, test()], "h1")?.id).toBe("new");
     expect(testForHypothesis([test()], "h1")).toBeUndefined();
+  });
+
+  it("takes the newest result for a hypothesis, not the last test someone touched", () => {
+    const lost = test({ id: "lost", hypothesisId: "h1", endedOn: "2026-11-20" });
+    // Renamed later: still the older result.
+    const renamed = test({
+      id: "won",
+      hypothesisId: "h1",
+      endedOn: "2026-11-01",
+      updatedAt: "2026-12-20T00:00:00.000Z",
+    });
+    expect(testsOfHypothesis([renamed, lost], "h1").map((t) => t.id)).toEqual(["lost", "won"]);
+    expect(testForHypothesis([renamed, lost], "h1")?.id).toBe("lost");
+    // Only planned, with nobody in it yet: the result before it stands.
+    const planned = test({
+      id: "next",
+      hypothesisId: "h1",
+      startedOn: undefined,
+      endedOn: undefined,
+      createdAt: "2026-12-21T09:00:00.000Z",
+      variants: [
+        { id: "a", name: "A", visitors: 0, conversions: 0 },
+        { id: "b", name: "B", visitors: 0, conversions: 0 },
+      ],
+    });
+    expect(testForHypothesis([planned, renamed, lost], "h1")?.id).toBe("lost");
+    // Alone it is the hypothesis's test.
+    expect(testForHypothesis([planned], "h1")?.id).toBe("next");
+    // A running test is as new as its start.
+    const running = test({
+      id: "running",
+      hypothesisId: "h1",
+      startedOn: "2026-12-01",
+      endedOn: undefined,
+    });
+    expect(testForHypothesis([lost, running], "h1")?.id).toBe("running");
   });
 });

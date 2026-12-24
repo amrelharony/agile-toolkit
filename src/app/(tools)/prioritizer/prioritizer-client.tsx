@@ -97,6 +97,7 @@ export function PrioritizerClient() {
   // mustn't throw away an order the team is building.
   const [orderDraft, setOrderDraft] = useState<readonly string[] | null>(null);
   const [orderPicks, setOrderPicks] = useState<MethodId[] | null>(null);
+  const [mustsFirst, setMustsFirst] = useState(true);
   const decideTrigger = useRef<HTMLButtonElement>(null);
   const openDecideOrder = () => {
     setTab("decide");
@@ -329,6 +330,8 @@ export function PrioritizerClient() {
                   onDraftChange={setOrderDraft}
                   picked={orderPicks}
                   onPickedChange={setOrderPicks}
+                  mustsFirst={mustsFirst}
+                  onMustsFirstChange={setMustsFirst}
                 />
               </div>
             </TabsContent>

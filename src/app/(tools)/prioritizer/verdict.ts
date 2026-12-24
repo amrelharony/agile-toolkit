@@ -89,6 +89,16 @@ function extremes(used: readonly MethodRanking[], id: string) {
   return hi && lo ? { hi, lo } : null;
 }
 
+/**
+ * The leader rests on fewer than half of the methods: "“Dark mode” leads on 1
+ * of 4 methods, so score it in more before you use this order."
+ */
+function thinLeaderText(a: OrderAnalysis, nameOf: (id: string) => string): string {
+  const [first] = a.consensus;
+  if (!first || first.borda === null || first.coverage * 2 >= a.used.length) return "";
+  return ` “${nameOf(first.itemId)}” leads on ${first.coverage} of ${a.used.length} methods, so score it in more before you use this order.`;
+}
+
 /** How much of the backlog is ordered, as the verdict's first half. */
 function orderedText(ordered: number, total: number): string {
   if (total === 1) return ordered === 1 ? "The item is ordered" : "The item isn't ordered yet";
@@ -98,8 +108,9 @@ function orderedText(ordered: number, total: number): string {
 }
 
 /**
- * One sentence: how many items are ordered and whether the methods agree,
- * naming the item they split on most ("1st in WSJF, 6th in RICE").
+ * How many items are ordered and whether the methods agree, naming the item
+ * they split on most ("1st in WSJF, 6th in RICE"), and a second sentence when
+ * the one in front rests on few of them.
  *
  * `picked`: the analysis is of the methods picked in Decide order (its
  * chips), so with none or one method in it the sentence says what is
@@ -128,7 +139,7 @@ export function orderVerdict(
   if (a.disagree.length === 0) {
     // Spread needs two methods on one item: without any, nothing was compared.
     return a.consensus.some((c) => c.coverage >= 2)
-      ? `${done}; ${listText(labels)} broadly agree.`
+      ? `${done}; ${listText(labels)} broadly agree.${thinLeaderText(a, nameOf)}`
       : `${done}; ${listText(labels)} haven't scored any item in common yet, so there's nothing to compare.`;
   }
   const top = a.disagree[0];
@@ -138,7 +149,7 @@ export function orderVerdict(
     : "";
   const n = a.disagree.length;
   const on = n === 1 ? "" : `${countText(n, "item")}, most on `;
-  return `${done}; the methods disagree on ${on}“${nameOf(top.itemId)}”${where}.`;
+  return `${done}; the methods disagree on ${on}“${nameOf(top.itemId)}”${where}.${thinLeaderText(a, nameOf)}`;
 }
 
 /**

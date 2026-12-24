@@ -5964,6 +5964,16 @@ const AbTestSchema = z.object({
       power: z.union([z.literal(0.8), z.literal(0.9)]),
       sided: z.enum(["two", "one"]),
       dailyTraffic: z.number().int().positive().optional().describe("Visitors a day."),
+      direction: z
+        .enum(["increase", "decrease"])
+        .optional()
+        .describe("Which way the rate should move; left out, it should rise."),
+      shareA: z
+        .number()
+        .min(0.01)
+        .max(0.99)
+        .optional()
+        .describe("The share of visitors planned for A; left out, an even split."),
     })
     .refine((p) => p.mdeMode === "relative" || p.mde <= 1, {
       message: "an absolute smallest change is a fraction, at most 1",

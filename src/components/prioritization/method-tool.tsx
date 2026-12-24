@@ -111,8 +111,8 @@ export interface MethodInputsSlotProps {
   row?: PrioritizationItem;
   /**
    * The backlog item the form's row links to: the edited row's, or the
-   * item the add form was imported from (MoSCoW shows its job size in
-   * place of the row's own effort).
+   * item the add form was imported from (MoSCoW shows its job size under
+   * the row's own effort).
    */
   item?: BacklogItem;
 }

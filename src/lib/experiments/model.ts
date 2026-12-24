@@ -10,6 +10,11 @@
  * false wins. The numbers still show. With no plan, the verdict shows with
  * a note to decide the sample first next time.
  *
+ * The split rule comes first: when A and B got further from the planned
+ * split than chance would make it, something decided who was counted, and
+ * more visitors don't repair that. The verdict then says not to read the
+ * result, nothing names a winner, and no step or hand-off uses it.
+ *
  * Pure and server-safe: no React, no store, no "use client" module.
  */
 
@@ -23,17 +28,28 @@ import type {
 import { isExampleId } from "@/lib/utils/example-id";
 import { isBlank, parseNumber, type FormErrors, type Validation } from "@/lib/utils/form";
 import {
+  EVEN_SHARE,
   analyzeConversion,
   detectableEffect,
-  perVariantSize,
+  differenceSentence,
+  directionSign,
+  gainOf,
+  percentText,
+  pointsText,
+  readGain,
   resultSentence,
   runLength,
+  sampleSizes,
   treatmentRate,
   type ConversionAnalysis,
   type MdeMode,
+  type RateDirection,
   type RunLength,
   type TestSided,
 } from "./ab";
+import { testCounts } from "./tests";
+
+export * from "./tests";
 
 /** The confidence levels a plan offers. */
 export const PLAN_CONFIDENCES = [0.9, 0.95, 0.99] as const;
@@ -43,6 +59,9 @@ export const PLAN_POWERS = [0.8, 0.9] as const;
 export const COUNT_MAX = 1_000_000_000;
 /** Past this many people a version, the plan says to pick a bigger effect. */
 export const TOO_BIG_PER_VARIANT = 100_000_000;
+/** A's planned share of the visitors: from 1% to 99%. */
+export const SHARE_MIN = 0.01;
+export const SHARE_MAX = 0.99;
 /** The weeks the "smallest effect you could find" table runs over. */
 export const EFFECT_WEEKS = [1, 2, 3, 4] as const;
 
@@ -80,11 +99,15 @@ export interface PlanDraft {
   sided: TestSided;
   /** Visitors a day, both versions together (optional). */
   dailyTraffic: string;
+  /** Which way the rate should move. */
+  direction: RateDirection;
+  /** A's share of the visitors, in percent; "" for an even split. */
+  shareAPct: string;
 }
 
 export type PlanField = keyof PlanDraft;
 
-/** A blank plan: 95% confidence, 80% power, two-sided, a relative change. */
+/** A blank plan: 95% confidence, 80% power, two-sided, a relative rise, an even split. */
 export function emptyPlanDraft(): PlanDraft {
   return {
     baselinePct: "",
@@ -94,6 +117,8 @@ export function emptyPlanDraft(): PlanDraft {
     power: 0.8,
     sided: "two",
     dailyTraffic: "",
+    direction: "increase",
+    shareAPct: "",
   };
 }
 
@@ -110,8 +135,14 @@ export function planDraftFrom(plan: AbTestPlan): PlanDraft {
       typeof plan.dailyTraffic === "number" && plan.dailyTraffic > 0
         ? String(plan.dailyTraffic)
         : "",
+    direction: plan.direction ?? "increase",
+    shareAPct: isUneven(plan) ? String(round(plan.shareA * 100, 6)) : "",
   };
 }
+
+/** Whether a plan splits its visitors any way but evenly. */
+export const isUneven = <P extends { shareA?: number }>(plan: P): plan is P & { shareA: number } =>
+  typeof plan.shareA === "number" && plan.shareA !== EVEN_SHARE;
 
 /** A whole number as people type it: "3,841", " 10 ". */
 const typedNumber = (raw: string) => parseNumber(raw.replace(/[\s,_%]/g, ""));
@@ -129,9 +160,11 @@ const typedRate = (raw: string) => {
 
 /**
  * Check the plan form. The current rate is above 0 and below 100%, the
- * change is above nothing and keeps B's rate below 100%, confidence and
- * power are ones the page offers, and visitors a day (optional) are a
- * whole number. Rates are stored as fractions.
+ * change is above nothing and keeps B's rate above 0 and below 100%,
+ * confidence and power are ones the page offers, visitors a day (optional)
+ * are a whole number, and A's share (optional) is from 1 to 99%. Rates are
+ * stored as fractions; a rise and an even split aren't stored, so a plan
+ * without them reads as it always has.
  */
 export function validatePlan(d: PlanDraft): Validation<AbTestPlan, PlanField> {
   const errors: FormErrors<PlanField> = {};
@@ -156,12 +189,26 @@ export function validatePlan(d: PlanDraft): Validation<AbTestPlan, PlanField> {
       errors.dailyTraffic = "Enter visitors a day as a whole number, or leave it blank.";
     }
   }
+  if (d.direction !== "increase" && d.direction !== "decrease") {
+    errors.direction = "Pick whether it should rise or fall.";
+  }
+  const share = typedRate(d.shareAPct);
+  if (share !== undefined && !(share >= SHARE_MIN * 100 && share <= SHARE_MAX * 100)) {
+    errors.shareAPct = "Enter a share from 1 to 99%, or leave it blank for an even split.";
+  }
   if (!errors.baselinePct && !errors.mde && !errors.mdeMode) {
     const b = (baselinePct as number) / 100;
     const m = (mde as number) / 100;
-    const p2 = treatmentRate({ baseline: b, mde: m, mdeMode: d.mdeMode });
+    const p2 = treatmentRate({
+      baseline: b,
+      mde: m,
+      mdeMode: d.mdeMode,
+      direction: d.direction,
+    });
     if (!(p2 < 1)) {
       errors.mde = "That takes B's rate to 100% or more: pick a smaller change.";
+    } else if (!(round(p2) > 0)) {
+      errors.mde = "That takes B's rate to 0% or below: pick a smaller change.";
     }
   }
   if (Object.keys(errors).length > 0) return { ok: false, errors };
@@ -175,7 +222,35 @@ export function validatePlan(d: PlanDraft): Validation<AbTestPlan, PlanField> {
       power: d.power,
       sided: d.sided,
       ...(traffic !== undefined ? { dailyTraffic: traffic } : {}),
+      ...(d.direction === "decrease" ? { direction: d.direction } : {}),
+      ...(share !== undefined && share !== EVEN_SHARE * 100 ? { shareA: round(share / 100) } : {}),
     },
+  };
+}
+
+/** The plan's choices a result is read by; none needs a rate or a change typed. */
+export type ReadSettings = Pick<AbTestPlan, "confidence" | "sided" | "direction" | "shareA">;
+
+/**
+ * Those choices from the form, whatever else is still blank. A result used
+ * to be read by them only once the whole plan checked out: somebody who
+ * picked Fall and typed the counts of a finished test, without the current
+ * rate, was told in green that more people dropping off "converted better".
+ */
+export function readSettings(d: PlanDraft): ReadSettings {
+  const share = typedRate(d.shareAPct);
+  const splits =
+    share !== undefined &&
+    share >= SHARE_MIN * 100 &&
+    share <= SHARE_MAX * 100 &&
+    share !== EVEN_SHARE * 100;
+  return {
+    confidence: (PLAN_CONFIDENCES as readonly number[]).includes(d.confidence)
+      ? d.confidence
+      : 0.95,
+    sided: d.sided === "one" ? "one" : "two",
+    ...(d.direction === "decrease" ? { direction: d.direction } : {}),
+    ...(splits ? { shareA: round(share / 100) } : {}),
   };
 }
 
@@ -183,7 +258,10 @@ export function validatePlan(d: PlanDraft): Validation<AbTestPlan, PlanField> {
 export interface PlanResult {
   /** B's rate if the change is real. */
   treatment: number;
+  /** People each version needs; with an uneven split, the smaller version. */
   perVariant: number;
+  /** What A and B each need, when the plan splits its visitors unevenly. */
+  needs?: { a: number; b: number };
   total: number;
   /** Null without visitors a day. */
   run: RunLength | null;
@@ -193,28 +271,47 @@ export interface PlanResult {
 
 /** The plan sized, or null when it can't be (a rate outside 0–100%). */
 export function planResult(plan: AbTestPlan): PlanResult | null {
-  let perVariant: number;
+  let needs: { a: number; b: number };
   try {
-    perVariant = perVariantSize(plan);
+    const sized = sampleSizes(plan);
+    needs = { a: Math.ceil(sized.a), b: Math.ceil(sized.b) };
   } catch {
     return null;
   }
+  const uneven = isUneven(plan);
+  // At an even split the two are one number (a last digit of rounding aside).
+  const perVariant = Math.min(needs.a, needs.b);
+  const total = uneven ? needs.a + needs.b : perVariant * 2;
   return {
     treatment: treatmentRate(plan),
     perVariant,
-    total: perVariant * 2,
-    run: runLength(perVariant, plan.dailyTraffic),
-    tooBig: perVariant > TOO_BIG_PER_VARIANT,
+    ...(uneven ? { needs } : {}),
+    total,
+    run: runLength(total, plan.dailyTraffic, 1),
+    tooBig: Math.max(needs.a, needs.b) > TOO_BIG_PER_VARIANT,
   };
 }
+
+/** "3,841 a version", or "9,604 for A and 2,401 for B" with an uneven split; `people` names them. */
+export function needText(p: PlanResult, people = false): string {
+  const who = people ? " people" : "";
+  return p.needs
+    ? `${countText(p.needs.a)}${who} for A and ${countText(p.needs.b)} for B`
+    : `${countText(p.perVariant)}${who} a version`;
+}
+
+/** "80/20": A's and B's shares of the visitors. */
+export const splitText = (shareA: number) =>
+  `${round(shareA * 100, 1)}/${round((1 - shareA) * 100, 1)}`;
 
 /** One row of "the smallest effect you could find in N weeks". */
 export interface EffectRow {
   weeks: number;
+  /** Half of the visitors: each version's at an even split. */
   perVariant: number;
-  /** In points, a fraction (0.02 is 2 points); null when no rise is findable. */
+  /** In points, a fraction (0.02 is 2 points; a fall is negative); null when no change is findable. */
   absolute: number | null;
-  /** As a share of the baseline (0.2 is +20%); null with absolute. */
+  /** As a share of the baseline (0.2 is +20%, −0.2 a fall); null with absolute. */
   relative: number | null;
 }
 
@@ -224,7 +321,8 @@ export function effectTable(plan: AbTestPlan): EffectRow[] {
   if (!(typeof daily === "number" && daily > 0)) return [];
   return EFFECT_WEEKS.map((weeks) => {
     const perVariant = Math.floor((daily * 7 * weeks) / 2);
-    const absolute = detectableEffect(plan.baseline, perVariant, plan);
+    const size = detectableEffect(plan.baseline, perVariant, plan);
+    const absolute = size === null ? null : directionSign(plan.direction) * size;
     return {
       weeks,
       perVariant,
@@ -328,85 +426,159 @@ export interface EarlyLook {
   smaller: number;
   /** The plan's sample is in. */
   met: boolean;
+  /** With an uneven split: the version furthest from its own sample, which `planned` and `smaller` count. */
+  version?: "A" | "B";
 }
 
-/** Whether the planned sample is in: the smaller version counts. */
+/**
+ * Whether the planned sample is in: the smaller version counts, or, when
+ * the plan splits its visitors unevenly, the version furthest from its own.
+ */
 export function earlyLook(
   plan: AbTestPlan | null | undefined,
   counts: CountsValues | null
 ): EarlyLook {
-  const smaller = counts ? Math.min(counts.a.visitors, counts.b.visitors) : 0;
   const sized = plan ? planResult(plan) : null;
+  const needs = sized?.needs;
+  if (needs) {
+    const a = counts?.a.visitors ?? 0;
+    const b = counts?.b.visitors ?? 0;
+    const version = a / needs.a <= b / needs.b ? "A" : "B";
+    return {
+      planned: version === "A" ? needs.a : needs.b,
+      smaller: version === "A" ? a : b,
+      met: a >= needs.a && b >= needs.b,
+      version,
+    };
+  }
+  const smaller = counts ? Math.min(counts.a.visitors, counts.b.visitors) : 0;
   const planned = sized?.perVariant ?? null;
   return { planned, smaller, met: planned !== null && smaller >= planned };
 }
 
-/** "Too early to call: 3,100 of 3,841 per variant". */
+/** "Too early to call: 3,100 of 3,841 per variant", or "… B has 2,000 of the 2,401 it needs". */
 export const tooEarlyText = (e: EarlyLook) =>
-  `Too early to call: ${countText(e.smaller)} of ${countText(e.planned ?? 0)} per variant`;
+  e.version
+    ? `Too early to call: ${e.version} has ${countText(e.smaller)} of the ${countText(e.planned ?? 0)} it needs`
+    : `Too early to call: ${countText(e.smaller)} of ${countText(e.planned ?? 0)} per variant`;
 
 export const NO_PLAN_NOTE = "Decide the sample before you start next time.";
-export const SPLIT_WARNING = "Check the setup before trusting this";
+
+/** What to do about a failed split check, for a page to show under the verdict. */
+export const SPLIT_HELP =
+  "If A was meant to get more or fewer people than B, set A's share in the plan. Otherwise look for the cause: a version that started later, loses people on a redirect, or counts them differently.";
+
+/**
+ * "Don't read this result yet: 5,000 against 4,500 visitors is further from
+ * an even split than chance would make it. Find the cause, then run it again."
+ */
+export function splitHeldText(
+  counts: CountsValues,
+  plan: Pick<AbTestPlan, "shareA"> | null | undefined
+): string {
+  const planned = plan && isUneven(plan) ? `the planned ${splitText(plan.shareA)}` : "an even";
+  return `Don't read this result yet: ${countText(counts.a.visitors)} against ${countText(counts.b.visitors)} visitors is further from ${planned} split than chance would make it. Find the cause, then run it again.`;
+}
 
 export interface ResultReading {
   analysis: ConversionAnalysis;
   early: EarlyLook;
-  /** The result sentence, or "Too early to call: …" below the planned sample. */
+  /** Why the result can't be read yet: the split check failed, or the sample isn't in. Null when it can. */
+  held: "split" | "early" | null;
+  /** The result sentence; "Don't read this result yet: …" when the split check failed, else "Too early to call: …" below the planned sample. */
   verdict: string;
-  /** The result sentence, always (the numbers show even when it is too early). */
+  /** The result sentence (it shows even when it is too early); only the difference when the split check failed. */
   sentence: string;
+  /** The result against the smallest change the plan looks for, when that adds something. */
+  againstPlan: string | null;
   /** With no plan: decide the sample first next time. */
   note: string | null;
-  /** The split check failed: check the setup first. */
+  /** The split check failed: the verdict, for a reader that looks here. */
   splitWarning: string | null;
+  /** The planned split ("80/20") when it isn't even. */
+  unevenPlan: string | null;
+}
+
+/** A wanted change with its sign: "+2.0", and "+0.04" where one decimal would lose it. */
+const wantedText = (fraction: number) => {
+  const pct = Math.abs(fraction) * 100;
+  return pct >= 0.1
+    ? pointsText(fraction)
+    : `${fraction < 0 ? "−" : "+"}${Number(pct.toPrecision(1))}`;
+};
+
+/**
+ * The result against the smallest change the plan was made to find (a
+ * relative one taken from A's measured rate): real but smaller, ruled out,
+ * still possible, or better though it may be smaller. It says that the
+ * number is the plan's, and of what: a hypothesis tied to the test can ask
+ * for another. Null when it adds nothing: all of the interval is past the
+ * change, or B did worse.
+ */
+export function againstPlanText(r: ConversionAnalysis, plan: AbTestPlan): string | null {
+  const size = plan.mdeMode === "relative" ? r.a.rate * plan.mde : plan.mde;
+  if (!(size > 0) || r.outcome === "worse") return null;
+  const of =
+    plan.mdeMode === "relative"
+      ? ` (${percentText(plan.mde)} of A's ${percentText(r.a.rate)})`
+      : "";
+  const wanted = `${wantedText(directionSign(plan.direction) * size)} points the plan looks for${of}`;
+  switch (readGain(gainOf(r), size)) {
+    case "smaller":
+      return `Real, but smaller than the ${wanted}.`;
+    case "ruled_out":
+      return `The ${wanted} are ruled out.`;
+    case "possible":
+      return `The ${wanted} are still possible: this test can't rule them in or out.`;
+    case "maybe":
+      return `Better, though it may be less than the ${wanted}.`;
+    default:
+      return null;
+  }
 }
 
 /**
- * The result as the page reads it, at the plan's confidence and sides (95%
- * two-sided without a plan). Null without counts.
+ * The result as the page reads it, at the plan's confidence, sides,
+ * direction and split, or at `settings` while the plan isn't complete (95%
+ * two-sided, a rise and an even split without either). Null without counts.
  */
 export function readResult(
   plan: AbTestPlan | null | undefined,
-  counts: CountsValues | null
+  counts: CountsValues | null,
+  settings?: ReadSettings
 ): ResultReading | null {
   if (!counts) return null;
+  const by: Partial<ReadSettings> = plan ?? settings ?? {};
   const analysis = analyzeConversion(counts.a, counts.b, {
-    confidence: plan?.confidence ?? 0.95,
-    sided: plan?.sided ?? "two",
+    confidence: by.confidence ?? 0.95,
+    sided: by.sided ?? "two",
+    direction: by.direction,
+    shareA: by.shareA,
   });
   const early = earlyLook(plan, counts);
-  const sentence = resultSentence(analysis);
-  const tooEarly = early.planned !== null && !early.met;
+  // The split first: more visitors don't repair a broken one.
+  const held = analysis.split.flagged
+    ? "split"
+    : early.planned !== null && !early.met
+      ? "early"
+      : null;
+  const splitWarning = held === "split" ? splitHeldText(counts, by) : null;
+  const sentence = splitWarning ? differenceSentence(analysis) : resultSentence(analysis);
   return {
     analysis,
     early,
-    verdict: tooEarly ? tooEarlyText(early) : sentence,
+    held,
+    verdict: splitWarning ?? (held === "early" ? tooEarlyText(early) : sentence),
     sentence,
+    againstPlan:
+      held === null && plan && early.planned !== null ? againstPlanText(analysis, plan) : null,
     note: plan && early.planned !== null ? null : NO_PLAN_NOTE,
-    splitWarning: analysis.split.flagged
-      ? `${SPLIT_WARNING}: the split between A and B is further from even than chance would make it.`
-      : null,
+    splitWarning,
+    unevenPlan: isUneven(by) ? splitText(by.shareA) : null,
   };
 }
 
 /* ── A saved test ────────────────────────────────────────────────────── */
-
-/** A saved test's counts, once both versions have visitors. */
-export function testCounts(t: Pick<AbTest, "variants">): CountsValues | null {
-  const [a, b] = t.variants ?? [];
-  if (!a || !b) return null;
-  const ok = (v: AbVariant) =>
-    Number.isInteger(v.visitors) &&
-    v.visitors > 0 &&
-    Number.isInteger(v.conversions) &&
-    v.conversions >= 0 &&
-    v.conversions <= v.visitors;
-  if (!ok(a) || !ok(b)) return null;
-  return {
-    a: { visitors: a.visitors, conversions: a.conversions },
-    b: { visitors: b.visitors, conversions: b.conversions },
-  };
-}
 
 /** The two versions with these counts, keeping their ids and names. */
 export function withCounts(
@@ -441,36 +613,13 @@ export function testSummary(t: AbTest): TestSummary {
   return { plan: t.plan ? planResult(t.plan) : null, counts, result };
 }
 
-/** Whether a test's result can be used: its counts in and the plan's sample met. */
-export const resultReady = (s: TestSummary) => Boolean(s.result && s.result.early.met);
-
-/** Rows that read as tests: two versions and a plan. Anything else an agent wrote is left out. */
-export function abTests(raw: readonly AbTest[] | undefined): AbTest[] {
-  return (raw ?? []).filter(
-    (t) =>
-      t &&
-      typeof t.id === "string" &&
-      typeof t.name === "string" &&
-      Array.isArray(t.variants) &&
-      t.variants.length === 2 &&
-      t.plan !== null &&
-      typeof t.plan === "object"
-  );
-}
+/** Whether a test's result can be used: its counts in, the plan's sample met and its split as planned. */
+export const resultReady = (s: TestSummary) =>
+  Boolean(s.result && s.result.held === null && s.result.early.met);
 
 /** The team's own tests, or the example's while there are none. */
 export function countedTests(list: readonly AbTest[]): { tests: AbTest[]; example: boolean } {
   const real = list.filter((t) => !isExampleId(t.id));
   if (real.length > 0 || list.length === 0) return { tests: real, example: false };
   return { tests: [...list], example: true };
-}
-
-/** The test that tests a hypothesis: the most recently updated one. */
-export function testForHypothesis(
-  tests: readonly AbTest[] | undefined,
-  hypothesisId: string
-): AbTest | undefined {
-  return abTests(tests)
-    .filter((t) => t.hypothesisId === hypothesisId)
-    .sort((x, y) => (y.updatedAt ?? "").localeCompare(x.updatedAt ?? ""))[0];
 }

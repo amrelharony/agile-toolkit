@@ -4,10 +4,15 @@
  * ordered in:
  *
  *   1. expedite: do it now, whatever its CD3;
- *   2. fixed date: by latest start (the date it must land by, less its
- *      duration), earliest first;
+ *   2. fixed date: by the date it must land, earliest first;
  *   3. standard: by CD3, highest first;
  *   4. intangible: by CD3, after the rest.
+ *
+ * A fixed date goes ahead of the standard work only when it has to start:
+ * `arrange` lays the queue out one item at a time from today and fits
+ * standard work in while every date can still be met. Ahead of it
+ * whatever the date, a certificate due in a year held up a $50,000 a week
+ * fix by two weeks.
  *
  * The duration floor is half a week: forms refuse less, a legacy smaller
  * value counts as 0.5 and says so. Rows from before CD3 hold a per-week
@@ -165,6 +170,133 @@ function write(fields: RowFields | undefined, v: Values): RowFields {
   return out;
 }
 
+const dayOf = (v: unknown): number | null => isoDayNumber(typeof v === "string" ? v : null);
+
+/** Earliest first, none last. */
+const byDay = (a: unknown, b: unknown): number => {
+  const x = dayOf(a);
+  const y = dayOf(b);
+  if (x === y) return 0;
+  return x === null ? 1 : y === null ? -1 : x - y;
+};
+
+/**
+ * The queue as one team works it, one item at a time from `today`:
+ * expedites first, then standard work by CD3 for as long as it's done in
+ * time for the dates, then the dates. The last moment the dates can wait
+ * for is worked back from the last of them, since each needs the ones
+ * before it out of the way. They go in the order they must land, which
+ * keeps the worst miss as small as any order can (earliest due date first,
+ * https://en.wikipedia.org/wiki/Single-machine_scheduling).
+ *
+ * A date that can't be made any more, because it has passed or because its
+ * own weeks no longer fit before it, goes by CD3 with the rest: the jump is
+ * coming whatever is done, and from then on each week costs the same as for
+ * standard work. Kept first, a launch four weeks late at $1,000 a week
+ * pushed a $50,000 a week rule past a date it could still make.
+ */
+function arrange(
+  results: readonly MethodScore[],
+  today: string
+): { index: number; extra?: MethodScore["extra"] }[] {
+  const now = dayOf(today) ?? 0;
+  const days = (i: number) => {
+    const weeks = results[i].extra?.durationWeeks;
+    return Math.ceil(Math.max(0, typeof weeks === "number" ? weeks : 0) * 7);
+  };
+  const due = (i: number) => dayOf(results[i].extra?.fixedDate) as number;
+  const expedites: number[] = [];
+  const dates: number[] = [];
+  const undated: number[] = [];
+  const missed: number[] = [];
+  const late: number[] = [];
+  const others: number[] = [];
+  results.forEach((r, i) => {
+    if (r.bucket === "expedite") expedites.push(i);
+    else if (r.bucket !== "fixed_date") others.push(i);
+    else if (dayOf(r.extra?.fixedDate) === null) undated.push(i);
+    else if (due(i) < now) missed.push(i);
+    else if (now + days(i) > due(i)) late.push(i);
+    else dates.push(i);
+  });
+  const cd3Of = (i: number) => results[i].sortKey ?? 0;
+  const standard = (i: number) => results[i].bucket === "standard";
+  const gone = [...missed, ...late];
+  const byCd3 = [...gone, ...others.filter(standard)].sort((a, b) => cd3Of(b) - cd3Of(a) || a - b);
+  const rest = [...undated, ...byCd3, ...others.filter((i) => !standard(i))];
+
+  // The latest start of each date that keeps it and every later one in time.
+  const startBy: number[] = [];
+  for (let k = dates.length - 1; k >= 0; k--) {
+    startBy[k] = Math.min(due(dates[k]), startBy[k + 1] ?? Infinity) - days(dates[k]);
+  }
+
+  const out: { index: number; extra?: MethodScore["extra"] }[] = [];
+  let day = now;
+  for (const i of expedites) {
+    out.push({ index: i });
+    day += days(i);
+  }
+  let k = 0;
+  let waited = false;
+  /**
+   * Whether the top of the other work goes before the next date. It never
+   * makes a date late. One that is late whatever is done holds it up only
+   * when waiting costs more there (two dates that clash next autumn aren't a
+   * reason to leave a $50,000 a week fix until then). The next one goes first
+   * even so, as working on two at once can still save it, unless the other
+   * work is a date that can't be made either.
+   */
+  const fitsFirst = () => {
+    if (rest.length === 0) return false;
+    const top = rest[0];
+    let done = day;
+    for (let j = k; j < dates.length; j++) {
+      done += days(dates[j]);
+      if (done + days(top) <= due(dates[j])) continue;
+      const lateAnyway = done > due(dates[j]);
+      if (!lateAnyway || (j === k && !gone.includes(top))) return false;
+      if (cd3Of(top) <= cd3Of(dates[j])) return false;
+    }
+    return true;
+  };
+  while (k < dates.length || rest.length > 0) {
+    if (fitsFirst()) {
+      const i = rest.shift() as number;
+      day += days(i);
+      out.push(
+        missed.includes(i)
+          ? { index: i, extra: { missed: true } }
+          : late.includes(i)
+            ? {
+                index: i,
+                extra: { late: true, doneOn: isoFromDayNumber(day), daysLate: day - due(i) },
+              }
+            : { index: i }
+      );
+      waited = true;
+      continue;
+    }
+    const i = dates[k];
+    day += days(i);
+    out.push({
+      index: i,
+      extra: {
+        // Out of reach with the ones after it: its own latest start is what's left to aim for.
+        startBy:
+          startBy[k] >= now
+            ? isoFromDayNumber(startBy[k])
+            : (results[i].extra?.latestStart ?? null),
+        doneOn: isoFromDayNumber(day),
+        daysLate: Math.max(0, day - due(i)),
+        waits: waited,
+      },
+    });
+    k++;
+  }
+  return out;
+}
+
 const laneOf = (s: MethodScore): number =>
   LANE_ORDER[(toChoice(COD_URGENCIES, s.bucket) ?? "none") as CodUrgency | "none"];
 
@@ -222,24 +354,26 @@ export const COST_OF_DELAY: PrioritizationMethod = {
       missing: [],
       warnings,
       extra: {
+        ...(urgency === "fixed_date"
+          ? { fixedDate: (r.fixedDate as string | undefined) ?? null }
+          : {}),
+        durationWeeks: duration as number,
         latestStart: start,
         totalCost: legacyTotal,
         lane: laneOf({ bucket: urgency } as MethodScore),
       },
     };
   },
-  /** Lanes in order; a fixed date by latest start (undated last), the rest by CD3. */
+  arrange,
+  /** Lanes in order; a fixed date by the day it must land (undated last), the rest by CD3. */
   compare(a, b) {
     const lane = laneOf(a) - laneOf(b);
     if (lane !== 0) return lane;
     if (a.bucket === "fixed_date") {
-      const as = typeof a.extra?.latestStart === "string" ? a.extra.latestStart : null;
-      const bs = typeof b.extra?.latestStart === "string" ? b.extra.latestStart : null;
-      if (as !== bs) {
-        if (as === null) return 1;
-        if (bs === null) return -1;
-        return as < bs ? -1 : 1;
-      }
+      const day =
+        byDay(a.extra?.fixedDate, b.extra?.fixedDate) ||
+        byDay(a.extra?.latestStart, b.extra?.latestStart);
+      if (day !== 0) return day;
     }
     return (b.sortKey ?? 0) - (a.sortKey ?? 0);
   },

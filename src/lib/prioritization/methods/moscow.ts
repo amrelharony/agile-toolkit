@@ -91,7 +91,7 @@ const INPUTS: readonly MethodInput[] = [
     key: "effort",
     kind: "number",
     label: "Effort",
-    hint: "For the Must budget, when the item isn't on the backlog (the backlog's job size counts when it is).",
+    hint: "For the Must budget. Size every item on the same scale.",
     missing: "Enter the effort.",
     min: 0,
     optional: true,
@@ -136,11 +136,27 @@ export const MOSCOW: PrioritizationMethod = {
   toBacklog: (v) => defined({ moscow: toChoice(MOSCOW_BUCKETS, v.bucket) }),
 };
 
-/** One row's place in the Must budget: its bucket and effort (null: not sized). */
-export interface MoscowBudgetEntry {
-  bucket: MoscowBucket | null;
+/** A row's two possible sizes for the Must budget (null: it has none). */
+export interface MoscowSizes {
+  /** The effort typed on the row, in points. */
   effort: number | null;
+  /** Its backlog item's WSJF job size: relative, 1 to 20. */
+  jobSize: number | null;
 }
+
+/** One row's place in the Must budget. */
+export interface MoscowBudgetEntry extends Partial<MoscowSizes> {
+  bucket: MoscowBucket | null;
+}
+
+/**
+ * What the budget adds up. Points and job sizes don't add: linking a Must of
+ * 40 points to an item of job size 20 took it from 67% of the plan to 50%,
+ * inside the limit. So job sizes count once every sized item has one, else
+ * the typed efforts once every one has that. In a mix a job size only stands
+ * in where no effort is typed, and the share is never settled.
+ */
+export type MoscowScale = "effort" | "jobSize" | "mixed";
 
 export interface MoscowBudget {
   /** Effort of the sized Musts. */
@@ -161,6 +177,19 @@ export interface MoscowBudget {
   unsized: number;
   /** Of the unsized, the Musts: the share leaves them out. */
   unsizedMusts: number;
+  /** What the efforts above are counted in; null while nothing is sized. */
+  scale: MoscowScale | null;
+  /** The sized items that count by their job size. */
+  byJobSize: number;
+  /** The sized items with an effort and no job size: the ones a plan in job sizes lacks. */
+  noJobSize: number;
+  /**
+   * The share by the typed efforts, when job sizes count but every sized
+   * item has both; else null. Job sizes stop at 20, so 60, 10, 10 and 8
+   * points (68%) can read as 20, 8, 8 and 8 (45%). Like the share, it
+   * leaves out the items with no size at all.
+   */
+  typedShare: number | null;
   /** How far the share holds while planned items have no effort (MustBudgetBound). */
   bound: MustBudgetBound;
 }
@@ -172,7 +201,8 @@ export interface MoscowBudget {
  * with only Musts unsized and all the sized effort theirs). lower: only
  * Musts lack an effort, so sizing them can only raise it (a floor). upper:
  * only Shoulds or Coulds do, so it can only fall (a ceiling). provisional:
- * both do, so it could go either way.
+ * both do, or the items aren't sized on one scale (MoscowScale "mixed"), so
+ * it could go either way.
  */
 export type MustBudgetBound = "final" | "lower" | "upper" | "provisional";
 
@@ -184,6 +214,15 @@ export const settledOver = (b: Pick<MoscowBudget, "over" | "bound">): boolean =>
 export const settledInside = (b: Pick<MoscowBudget, "share" | "over" | "bound">): boolean =>
   b.share !== null && !b.over && (b.bound === "final" || b.bound === "upper");
 
+/** A share of the plan the Musts shouldn't take. */
+export const overLimit = (share: number): boolean => share > MUST_BUDGET_SHARE;
+
+const isSize = (n: number | null | undefined): n is number =>
+  typeof n === "number" && Number.isFinite(n) && n >= 0;
+
+/** The budget can count the item, on one scale or the other. */
+export const isSized = (e: Partial<MoscowSizes>): boolean => isSize(e.effort) || isSize(e.jobSize);
+
 /**
  * The Must budget: Musts should take at most about 60% of the effort of
  * what's planned (Must + Should + Could; Won't is out of the plan). Below
@@ -191,6 +230,17 @@ export const settledInside = (b: Pick<MoscowBudget, "share" | "over" | "bound">)
  * sized items only, so `bound` says which way the unsized ones can move it.
  */
 export function mustBudget(entries: readonly MoscowBudgetEntry[]): MoscowBudget {
+  const counted = entries.filter((e) => e.bucket && e.bucket !== "wont" && isSized(e));
+  const scale =
+    counted.length === 0
+      ? null
+      : counted.every((e) => isSize(e.jobSize))
+        ? "jobSize"
+        : counted.every((e) => isSize(e.effort))
+          ? "effort"
+          : "mixed";
+  let byJobSize = 0;
+  let noJobSize = 0;
   let mustEffort = 0;
   let plannedEffort = 0;
   let sized = 0;
@@ -198,14 +248,18 @@ export function mustBudget(entries: readonly MoscowBudgetEntry[]): MoscowBudget 
   let unsizedMusts = 0;
   for (const e of entries) {
     if (!e.bucket || e.bucket === "wont") continue;
-    if (e.effort === null || !Number.isFinite(e.effort) || e.effort < 0) {
+    const typed = scale !== "jobSize" && isSize(e.effort);
+    const size = typed ? e.effort : e.jobSize;
+    if (!isSize(size)) {
       unsized += 1;
       if (e.bucket === "must") unsizedMusts += 1;
       continue;
     }
     sized += 1;
-    plannedEffort += e.effort;
-    if (e.bucket === "must") mustEffort += e.effort;
+    if (!typed) byJobSize += 1;
+    if (!isSize(e.jobSize)) noJobSize += 1;
+    plannedEffort += size;
+    if (e.bucket === "must") mustEffort += size;
   }
   const share =
     sized >= MUST_BUDGET_MIN_SIZED && plannedEffort > 0 ? mustEffort / plannedEffort : null;
@@ -219,28 +273,58 @@ export function mustBudget(entries: readonly MoscowBudgetEntry[]): MoscowBudget 
     mustEffort,
     plannedEffort,
     share,
-    over: share !== null && share > MUST_BUDGET_SHARE,
+    over: share !== null && overLimit(share),
     excess,
     sized,
     unsized,
     unsizedMusts,
+    scale,
+    byJobSize,
+    noJobSize,
+    typedShare:
+      scale === "jobSize" && counted.every((e) => isSize(e.effort))
+        ? mustBudget(counted.map((e) => ({ ...e, jobSize: null }))).share
+        : null,
     bound:
-      unsized === 0 || pinned
-        ? "final"
-        : others === 0
-          ? "lower"
-          : unsizedMusts === 0
-            ? "upper"
-            : "provisional",
+      scale === "mixed" && !pinned
+        ? "provisional"
+        : unsized === 0 || pinned
+          ? "final"
+          : others === 0
+            ? "lower"
+            : unsizedMusts === 0
+              ? "upper"
+              : "provisional",
+  };
+}
+
+/** A MoSCoW row's sizes for the budget: its own effort and the linked item's WSJF job size. */
+export function moscowSizes(fields: RowFields | undefined, item?: BacklogItem): MoscowSizes {
+  const jobSize = item ? readBacklogItem(item).jobSize : undefined;
+  return {
+    effort: toNumber(fields?.effort) ?? null,
+    jobSize: isSize(jobSize) ? jobSize : null,
   };
 }
 
 /**
- * A MoSCoW row's effort for the budget: the linked item's WSJF job size,
- * else the row's own optional effort; null when neither is set.
+ * Whether the items the budget can't count yet should get a job size in the
+ * Backlog Prioritizer, not an effort here: the plan's sizes are job sizes so
+ * far, or a mix that fewer job sizes than efforts would settle, or there are
+ * none yet and every one of these is on the backlog.
  */
-export function moscowEffort(fields: RowFields | undefined, item?: BacklogItem): number | null {
-  const size = item ? readBacklogItem(item).jobSize : undefined;
-  if (size !== undefined && Number.isFinite(size) && size >= 0) return size;
-  return toNumber(fields?.effort) ?? null;
-}
+export const sizeOnBacklog = (
+  budget: Pick<MoscowBudget, "scale" | "byJobSize" | "noJobSize">,
+  missing: readonly { linked: boolean }[]
+): boolean => {
+  switch (budget.scale) {
+    case "jobSize":
+      return true;
+    case "mixed":
+      return budget.noJobSize < budget.byJobSize;
+    case null:
+      return missing.every((m) => m.linked);
+    default:
+      return false;
+  }
+};

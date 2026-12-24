@@ -18,7 +18,8 @@
  *     plus SCORE_MIN on every empty cell) already beats the leader's is
  *     certain to overtake it: the verdict says so, and the result can't go
  *     to a decision record until that option is scored.
- *   - A tie: complete options within TIE_MARGIN (5 %) of the leader's Total.
+ *   - A tie: complete options so near the leader that a point of doubt on
+ *     the scores could change the order (tieMargin).
  *   - Sensitivity: the smallest change to one criterion's weight, within
  *     ±SENSITIVITY_LIMIT (50 %), that hands the lead to another option.
  *     Totals are linear in each weight, so the flip point is exact.
@@ -45,8 +46,6 @@ export { DEFAULT_WEIGHTED_MATRIX_ID };
 /** Every cell is scored on this scale; an empty cell is "not scored". */
 export const SCORE_MIN = 1;
 export const SCORE_MAX = 10;
-/** The top two complete totals within this share of the leader's are a tie. */
-export const TIE_MARGIN = 0.05;
 /** A weight change up to this share (either way) that flips the leader is worth a warning. */
 export const SENSITIVITY_LIMIT = 0.5;
 
@@ -223,8 +222,13 @@ export interface MatrixResult {
   options: OptionResult[];
   /** The highest complete Total; null while no option is complete. */
   leaderId: string | null;
-  /** Complete options within TIE_MARGIN of the leader (the leader first), and the gap to the next. */
-  tie: { ids: string[]; gap: number } | null;
+  /** Complete options within tieMargin of the leader (the leader first), and the gap to the next. */
+  tie: {
+    ids: string[];
+    gap: number;
+    /** The fewest scores that, each a point out, would close the gap; 0 when the totals are equal. */
+    scores: number;
+  } | null;
   /** Unfinished options certain to overtake the leader once scored, surest first (none without a leader). */
   overtakers: Overtaker[];
   /** Per criterion, the smallest weight change within ±50 % that flips the leader (smallest first). */
@@ -272,6 +276,51 @@ function compareResults(a: OptionResult, b: OptionResult): number {
 
 /** Totals differ by less than floating-point noise. */
 const same = (a: number, b: number) => Math.abs(a - b) < 1e-9;
+
+/**
+ * How far apart two totals must be before the matrix names a winner. A
+ * score is a judgement that could as well be a point higher or lower, and
+ * independent doubts add up as the square root of the sum of their squares,
+ * each weighted by its criterion. So the margin follows the weights and the
+ * number of criteria, not how generously a team scores: a share of the
+ * leader's Total called the same differences a tie at 9s and a win at 4s.
+ */
+export function tieMargin(active: readonly { weight: number }[]): number {
+  return Math.sqrt(active.reduce((sum, c) => sum + c.weight * c.weight, 0));
+}
+
+/**
+ * The fewest scores that would close a tie's `gap` if each were a point
+ * out: the runner-up's a point higher or the leader's a point lower,
+ * heaviest criterion first, never past the ends of the scale. Inside
+ * tieMargin there are always enough: a criterion with no point to move has
+ * the leader nine points behind, which heavier wins elsewhere made up for.
+ */
+function scoresToClose(
+  gap: number,
+  active: readonly WeightedCriterion[],
+  leader: WeightedOption | undefined,
+  next: WeightedOption | undefined
+): number {
+  const score = (o: WeightedOption | undefined, id: string) => {
+    const cell = o ? cellOf(o, id) : null;
+    return cell?.kind === "scored" ? cell.value : null;
+  };
+  const points = active
+    .flatMap((c) => [
+      ...((score(next, c.id) ?? SCORE_MAX) < SCORE_MAX ? [c.weight] : []),
+      ...((score(leader, c.id) ?? SCORE_MIN) > SCORE_MIN ? [c.weight] : []),
+    ])
+    .sort((a, b) => b - a);
+  let left = gap;
+  let scores = 0;
+  for (const p of points) {
+    if (left <= 1e-9) break;
+    left -= p;
+    scores += 1;
+  }
+  return scores;
+}
 
 /**
  * Everything the page and the agent say about one matrix: each criterion's
@@ -345,8 +394,17 @@ export function matrixResult(
   let tie: MatrixResult["tie"] = null;
   if (leader && leader.total !== null && complete.length > 1 && leader.total > 0) {
     const lead = leader.total;
-    const close = complete.filter((r) => (lead - (r.total ?? 0)) / lead <= TIE_MARGIN + 1e-12);
-    if (close.length > 1) tie = { ids: close.map((r) => r.id), gap: lead - (close[1].total ?? 0) };
+    const margin = tieMargin(active) + 1e-9;
+    const close = complete.filter((r) => lead - (r.total ?? 0) <= margin);
+    if (close.length > 1) {
+      const gap = lead - (close[1].total ?? 0);
+      const row = (id: string) => optionRows.find((o) => o.id === id);
+      tie = {
+        ids: close.map((r) => r.id),
+        gap,
+        scores: scoresToClose(gap, active, row(leader.id), row(close[1].id)),
+      };
+    }
   }
 
   // An empty cell will score at least SCORE_MIN, so an unfinished option's
@@ -455,6 +513,26 @@ export function sensitivityText(f: SensitivityFlip): string {
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
+/**
+ * Why the top options are a tie, without a full stop: "2 apart, and one
+ * point on 2 scores would close that". Empty when there is no tie.
+ */
+export function tieText(r: Pick<MatrixResult, "tie">): string {
+  if (!r.tie) return "";
+  const { ids, gap, scores } = r.tie;
+  const two = ids.length === 2;
+  if (same(gap, 0)) return two ? "their totals are equal" : "the top two totals are equal";
+  const apart = `${two ? "" : "the top two are "}${formatTotal(gap)} apart`;
+  return `${apart}, and one point on ${scores === 1 ? "one score" : `${scores} scores`} would close that`;
+}
+
+/** The weight change worth a warning: none between equal totals, where any change picks a winner. */
+export function flipWorthSaying(
+  r: Pick<MatrixResult, "tie" | "sensitivity">
+): SensitivityFlip | undefined {
+  return r.tie && same(r.tie.gap, 0) ? undefined : r.sensitivity[0];
+}
+
 function matrixVerdict(r: Omit<MatrixResult, "verdict">): string {
   if (r.criteria.length === 0 && r.options.length === 0) {
     return "Add the criteria that matter and the options to compare.";
@@ -474,7 +552,8 @@ function matrixVerdict(r: Omit<MatrixResult, "verdict">): string {
       : "";
   if (r.tie) {
     const names = r.tie.ids.map((id) => r.options.find((o) => o.id === id)?.name ?? id);
-    return `${joinNames(names)} are too close to call: ${formatTotal(r.tie.gap)} apart, within ${Math.round(TIE_MARGIN * 100)}% of the top total.${rest}`;
+    const flip = flipWorthSaying(r);
+    return `${joinNames(names)} are too close to call: ${tieText(r)}.${flip ? ` ${sensitivityText(flip)}` : ""}${rest}`;
   }
   const second = r.options.find((o) => o.complete && o.id !== leader.id);
   const lead = `${leader.name} leads with ${formatTotal(leader.total)}`;
@@ -578,7 +657,8 @@ export function recommendationOf(r: MatrixResult): string | undefined {
       const o = r.options.find((x) => x.id === id);
       return o && o.total !== null ? [`${o.name} (${formatTotal(o.total)})`] : [];
     });
-    return `Too close to call: ${joinNames(tied)} are within ${Math.round(TIE_MARGIN * 100)}% of each other. Talk it through.`;
+    const why = tieText(r);
+    return `Too close to call: ${joinNames(tied)}. ${why.charAt(0).toUpperCase()}${why.slice(1)}. Talk it through.`;
   }
   const leader = r.options.find((o) => o.id === r.leaderId);
   return leader && leader.total !== null

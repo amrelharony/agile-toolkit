@@ -55,6 +55,7 @@ import {
   type KanoCategory,
   type KanoClass,
   type KanoCounts,
+  type KanoStanding,
 } from "@/lib/prioritization/methods/kano";
 import {
   clientStore,
@@ -172,6 +173,7 @@ function classify(f: KanoFields) {
     better: coefficients?.better ?? null,
     worse: coefficients?.worse ?? null,
     enough: counts ? n >= KANO_MIN_RESPONSES : category !== null,
+    standing: (r.extra?.standing as KanoStanding | undefined) ?? null,
     picked: pickedOnly(f),
   };
 }
@@ -184,7 +186,7 @@ registry.register({
   name: "classify",
   category: "read",
   description:
-    "Classify one feature with the Kano evaluation table, as the page does. Give a (`functional`, `dysfunctional`) answer pair (like / must / neutral / live_with / dislike) or survey `counts` {A, O, M, I, R, Q}. Returns { class, category ('must-be' | 'performance' | 'attractive' | 'indifferent' | 'reverse' | 'questionable', or null under 3 counted answers), score, explanation, counts, n, better, worse (null until 3 answers that aren't Reverse or Questionable: they divide by A+O+M+I), enough }. (like, like) and (dislike, dislike) are Questionable. Score (Decide order's ranking): must-be=5, performance=4, attractive=3, indifferent=2, reverse=1, questionable=0. `category` alone is deprecated.",
+    "Classify one feature with the Kano evaluation table, as the page does. Give a (`functional`, `dysfunctional`) answer pair (like / must / neutral / live_with / dislike) or survey `counts` {A, O, M, I, R, Q}. Returns { class, category ('must-be' | 'performance' | 'attractive' | 'indifferent' | 'reverse' | 'questionable', or null under 3 counted answers), score, explanation, counts, n, better, worse (null until 3 answers that aren't Reverse or Questionable: they divide by A+O+M+I), enough, standing ('clear'; 'close': the next category is about as common; 'early': under 15 answers, don't rely on it yet) }. (like, like) and (dislike, dislike) are Questionable. Score (Decide order's ranking): must-be=5, performance=4, attractive=3, indifferent=2, reverse=1, questionable=0. `category` alone is deprecated.",
   paramsSchema: KanoFieldsSchema,
   handler: async (params) => classify(params),
   // No mcpHandler — pure compute runs identically on server and client.
@@ -231,7 +233,7 @@ registry.register({
   name: "list_items",
   category: "read",
   description:
-    "List all Kano features in the workspace, grouped by their derived category, as the page lists them: { 'must-be', performance, attractive, indifferent, reverse, questionable, needs_more, unanswered, total }. A feature with survey counts under 3 answers is under needs_more (extra.n says how many it has: the page's 'Needs more answers'); one with no answers at all is under unanswered (never Performance by default). Each row carries {score, bucket, extra: {n, better, worse, source, A, O, M, I, R, Q, …}}; better and worse are null until 3 answers that aren't Reverse or Questionable. A category from one answer pair has extra.source 'pair' (one person's answers, not a survey). Each group is newest first. Filtered to framework='kano'.",
+    "List all Kano features in the workspace, grouped by their derived category, as the page lists them: { 'must-be', performance, attractive, indifferent, reverse, questionable, needs_more, unanswered, total }. A feature with survey counts under 3 answers is under needs_more (extra.n says how many it has: the page's 'Needs more answers'); one with no answers at all is under unanswered (never Performance by default). Each row carries {score, bucket, extra: {n, better, worse, source, A, O, M, I, R, Q, …}}; better and worse are null until 3 answers that aren't Reverse or Questionable. A category from one answer pair has extra.source 'pair' (one person's answers, not a survey). extra.standing says how far to rely on it: 'clear', 'close' (the next category is about as common) or 'early' (under 15 answers). Each group is newest first. Filtered to framework='kano'.",
   paramsSchema: z.object({}),
   handler: async () => listItems(clientStore()),
   mcpHandler: async (_params, ctx) => listItems(serverStore(ctx.userId)),
@@ -314,6 +316,7 @@ const classifyAndPersist = async (
     better: r.better,
     worse: r.worse,
     enough: r.enough,
+    standing: r.standing,
   };
 };
 
@@ -323,7 +326,7 @@ registry.register({
   name: "classify_and_persist",
   category: "write",
   description:
-    "Classify one feature (a (functional, dysfunctional) pair, or survey counts) and persist it to workspace.prioritization with framework='kano'. The answers are stored (functional/dysfunctional, or kanoA…kanoQ + kanoN); the category is derived on read, never stored, and PrioritizationItem.score is its rank (must-be 5 … questionable 0). An existing id keeps its other fields and its backlog link. Returns { id, category, score, explanation, class, n, better, worse, enough }.",
+    "Classify one feature (a (functional, dysfunctional) pair, or survey counts) and persist it to workspace.prioritization with framework='kano'. The answers are stored (functional/dysfunctional, or kanoA…kanoQ + kanoN); the category is derived on read, never stored, and PrioritizationItem.score is its rank (must-be 5 … questionable 0). An existing id keeps its other fields and its backlog link. Returns { id, category, score, explanation, class, n, better, worse, enough, standing }.",
   paramsSchema: KanoItemInputSchema,
   handler: async (params) => classifyAndPersist(clientStore(), params),
   mcpHandler: async (params, ctx) => classifyAndPersist(serverStore(ctx.userId), params),
@@ -421,6 +424,7 @@ function roundReading(id: string, fields: PrioritizationItem["fields"]) {
     better: coefficients?.better ?? null,
     worse: coefficients?.worse ?? null,
     enough: n >= KANO_MIN_RESPONSES,
+    standing: (result.extra?.standing as KanoStanding | undefined) ?? null,
   };
 }
 
@@ -472,7 +476,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Record a survey round's totals for one existing Kano feature, as the page's Save round does: give `counts` {A, O, M, I, R, Q} or the round's 5×5 `joint` of answer pairs (folded into class counts by the Kano evaluation table). Totals only, never per-person answers. The round's counts REPLACE the feature's earlier answers unless add: true (then they are added, a single stored answer pair counting as one). The category (most common class; ties M > O > A > I > R > Q) shows from 3 answers, Better/Worse from 3 answers that aren't Reverse or Questionable. A round already recorded on the feature (the same roundId) is never counted twice: nothing is written and its stored totals come back with alreadyRecorded: true. Returns { id, category (null under 3 answers), score, counts, n, better, worse, enough, replaced, previous: {counts, n} | null, alreadyRecorded }.",
+    "Record a survey round's totals for one existing Kano feature, as the page's Save round does: give `counts` {A, O, M, I, R, Q} or the round's 5×5 `joint` of answer pairs (folded into class counts by the Kano evaluation table). Totals only, never per-person answers. The round's counts REPLACE the feature's earlier answers unless add: true (then they are added, a single stored answer pair counting as one). The category (most common class; ties M > O > A > I > R > Q) shows from 3 answers, Better/Worse from 3 answers that aren't Reverse or Questionable. A round already recorded on the feature (the same roundId) is never counted twice: nothing is written and its stored totals come back with alreadyRecorded: true. Returns { id, category (null under 3 answers), score, counts, n, better, worse, enough, standing, replaced, previous: {counts, n} | null, alreadyRecorded }.",
   paramsSchema: RecordRoundSchema,
   handler: async (params) => recordRound(clientStore(), params),
   mcpHandler: async (params, ctx) => recordRound(serverStore(ctx.userId), params),

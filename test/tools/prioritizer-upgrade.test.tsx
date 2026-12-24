@@ -75,7 +75,12 @@ import { scorePatch, validateNewItem, validateScores } from "@/app/(tools)/prior
 import { matrixPoints, matrixText, valueAt } from "@/app/(tools)/prioritizer/matrix";
 import { itemName as shownName, methodText } from "@/app/(tools)/prioritizer/method-text";
 import { evaluateItemIn, evaluateRow } from "@/lib/prioritization/methods";
-import { bordaConsensus, rankByMethod, rankMethodRows } from "@/lib/prioritization/rank";
+import {
+  bordaConsensus,
+  rankByMethod,
+  rankMethodRows,
+  suggestedOrder,
+} from "@/lib/prioritization/rank";
 import { importCandidates, storyFromBacklogItem } from "@/app/(tools)/sprint-planning/view";
 import { registry } from "@/lib/actions/registry";
 import { makeContext } from "@/lib/actions/context";
@@ -741,9 +746,9 @@ describe("Decide order", () => {
     openTab("Decide order");
     fireEvent.click(screen.getByRole("button", { name: "Use the consensus" }));
     const list = screen.getByRole("list", { name: "Your order" });
-    const consensus = bordaConsensus(items(), [])
-      .filter((c) => c.borda !== null)
-      .map((c) => c.itemId);
+    // The two Musts first, then by consensus; the Won't stays out.
+    const consensus = suggestedOrder(bordaConsensus(items(), []), items(), []).ids;
+    expect(consensus).toHaveLength(6);
     const shown = within(list)
       .getAllByRole("listitem")
       .map((li) =>
@@ -758,10 +763,11 @@ describe("Decide order", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Save order" }));
     expect(toastSpy).toHaveBeenCalledTimes(1);
-    expect(lastToast()).toBe("Saved the order of 7 items");
+    expect(lastToast()).toBe("Saved the order of 6 items");
     expect(savedOrder(items())).toEqual(consensus);
     expect(stored("example-backlog-receipts")?.rank).toBeUndefined();
-    expect(logs.at(-1)).toMatchObject({ action: "order_saved", data: { ranked: 7 } });
+    expect(stored("example-backlog-ar")?.rank).toBeUndefined();
+    expect(logs.at(-1)).toMatchObject({ action: "order_saved", data: { ranked: 6 } });
 
     undoLast();
     expect(items().every((i) => i.rank === undefined)).toBe(true);
@@ -812,15 +818,65 @@ describe("Decide order", () => {
     const receipts = nameOfExample("receipts");
     fireEvent.click(screen.getByRole("button", { name: `Add “${receipts}” to the order` }));
     const list = screen.getByRole("list", { name: "Your order" });
-    expect(within(list).getAllByRole("listitem")).toHaveLength(8);
-    const ar = nameOfExample("ar");
-    fireEvent.click(within(list).getByRole("button", { name: `Take “${ar}” out of the order` }));
+    expect(within(list).getAllByRole("listitem")).toHaveLength(7);
+    const wallet = nameOfExample("wallet");
+    fireEvent.click(
+      within(list).getByRole("button", { name: `Take “${wallet}” out of the order` })
+    );
     fireEvent.click(screen.getByRole("button", { name: "Save order" }));
-    expect(stored("example-backlog-receipts")?.rank).toBe(7);
-    expect(stored("example-backlog-ar")?.rank).toBeUndefined();
+    expect(stored("example-backlog-receipts")?.rank).toBe(6);
+    expect(stored("example-backlog-wallet")?.rank).toBeUndefined();
     expect(
-      within(screen.getByRole("list", { name: "Not ordered yet" })).getByText(ar)
+      within(screen.getByRole("list", { name: "Not ordered yet" })).getByText(wallet)
     ).toBeInTheDocument();
+  });
+
+  it("says when a Won't is in the order below, never that it is left out", () => {
+    load();
+    renderHub();
+    openTab("Decide order");
+    const ar = nameOfExample("ar");
+    fireEvent.click(screen.getByRole("button", { name: `Add “${ar}” to the order` }));
+    expect(screen.queryByText(/^It leaves out/)).toBeNull();
+    expect(
+      screen.getByText(/^Your order has 1 Won't, agreed out for now in MoSCoW/)
+    ).toHaveTextContent(`“${ar}”. Take it out, unless the team wants it after all.`);
+    fireEvent.click(screen.getByRole("button", { name: `Take “${ar}” out of the order` }));
+    expect(screen.getByText(/^It leaves out 1 Won't, agreed out for now/)).toHaveTextContent(ar);
+    expect(screen.queryByText(/^Your order has/)).toBeNull();
+  });
+
+  it("says the Musts go first and which Won't is left out; either can be changed", () => {
+    load();
+    renderHub();
+    openTab("Decide order");
+    const ar = nameOfExample("ar");
+    expect(screen.getByText(/^It leaves out 1 Won't, agreed out for now/)).toHaveTextContent(ar);
+    // The Won't is tagged where it can be brought back.
+    const waiting = screen.getByRole("list", { name: "Not ordered yet" });
+    expect(within(waiting).getByText("Won't have (this time)")).toBeInTheDocument();
+
+    const first = screen.getByRole("checkbox", { name: /^The consensus puts the 2 Musts first/ });
+    expect(first).toBeChecked();
+    fireEvent.click(first);
+    fireEvent.click(screen.getByRole("button", { name: "Use the consensus" }));
+    const rows = within(screen.getByRole("list", { name: "Your order" })).getAllByRole("listitem");
+    const loose = suggestedOrder(bordaConsensus(items(), []), items(), [], { mustsFirst: false });
+    expect(rows).toHaveLength(6);
+    expect(rows[1]).toHaveTextContent(shownName(stored(loose.ids[1])!.name));
+    expect(loose.ids[1]).not.toBe(suggestedOrder(bordaConsensus(items(), []), items(), []).ids[1]);
+
+    // Without MoSCoW in the consensus its buckets decide nothing.
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "Methods in the consensus" })).getByRole("button", {
+        name: /^MoSCoW/,
+      })
+    );
+    expect(screen.queryByRole("checkbox", { name: /Musts first/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Use the consensus" }));
+    expect(
+      within(screen.getByRole("list", { name: "Your order" })).getAllByRole("listitem")
+    ).toHaveLength(7);
   });
 
   it("keeps a new item Not ordered yet after a save", () => {
@@ -838,7 +894,7 @@ describe("Decide order", () => {
     expect(
       within(screen.getByRole("list", { name: "Not ordered yet" })).getByText("Gift cards")
     ).toBeInTheDocument();
-    expect(screen.getAllByText(/^7 of 9 items are ordered/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/^6 of 9 items are ordered/).length).toBeGreaterThan(0);
   });
 
   it("drops a method from the consensus when its chip is turned off", () => {
@@ -1083,6 +1139,18 @@ describe("MoSCoW tab", () => {
     expect(items().every((i) => i.rank === undefined)).toBe(true);
   });
 
+  it("says a Won't is left out of the order, not that it gets a place there", () => {
+    useWorkspaceStore.setState({ backlogItems: buildExample(NOW) });
+    renderHub();
+    openTab("MoSCoW");
+    const wont = screen.getByRole("region", { name: "Won't have (this time)" });
+    expect(within(wont).getByText("Left out of the order: agreed out for now.")).toBeVisible();
+    expect(within(wont).queryByText(/get their places/)).toBeNull();
+    expect(within(wont).queryByRole("button", { name: /^Decide order/ })).toBeNull();
+    const could = screen.getByRole("region", { name: "Could have" });
+    expect(within(could).getByText(/get their places/)).toBeVisible();
+  });
+
   it("lists items without a bucket under Not sorted yet", () => {
     useWorkspaceStore.setState({ backlogItems: buildExample(NOW) });
     renderHub();
@@ -1224,6 +1292,7 @@ describe("the order elsewhere", () => {
     };
     const decided = (await registry.get("tool.prioritizer.decide_order")!.handler({}, ctx)) as {
       suggestedOrder: string[];
+      wonts: string[];
       consensus: { id: string; disagree: boolean }[];
     };
     const page = analyseOrder(items(), []);
@@ -1260,11 +1329,8 @@ describe("the order elsewhere", () => {
     expect(flagged(state.items)).toEqual(page.disagree.map((c) => c.itemId).sort());
     expect(flagged(decided.consensus)).toEqual(page.disagree.map((c) => c.itemId).sort());
     // "Use the consensus" fills what decide_order suggests.
-    expect(
-      consensusPlaces(page.consensus)
-        .filter((p) => p.place !== null)
-        .map((p) => p.row.itemId)
-    ).toEqual(decided.suggestedOrder);
+    expect(suggestedOrder(page.consensus, items(), []).ids).toEqual(decided.suggestedOrder);
+    expect(decided.wonts).toEqual(["example-backlog-ar"]);
   });
 
   it("add_item creates an item every surface reads as unscored and unordered", async () => {

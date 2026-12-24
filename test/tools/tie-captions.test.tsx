@@ -35,6 +35,7 @@ import type { MethodToolConfig } from "@/components/prioritization/method-tool";
 afterEach(() => cleanup());
 
 type Fields = Record<string, number | string>;
+const TODAY = "2026-10-27";
 
 const item = (framework: MethodId, title: string, fields: Fields): PrioritizationItem => ({
   id: `${framework}-${title}`,
@@ -45,11 +46,13 @@ const item = (framework: MethodId, title: string, fields: Fields): Prioritizatio
   updatedAt: "2026-12-01T09:00:00.000Z",
 });
 
-/** The rows ranked as the page ranks them, stored in the order given. */
+/** The rows ranked as the page ranks them on TODAY, stored in the order given. */
 const ranked = (framework: MethodId, rows: [string, Fields][]): RankedRow[] =>
   rankMethodRows(
     framework,
-    rows.map(([title, fields]) => item(framework, title, fields))
+    rows.map(([title, fields]) => item(framework, title, fields)),
+    [],
+    { today: TODAY }
   );
 
 /** The chart's summary, as the figure's text and its accessible description. */
@@ -174,7 +177,6 @@ describe("WSJF chart summary names a tie at the top", () => {
 const COD_A: Fields = { perWeekUsd: 1500, durationWeeks: 1.5, urgency: "standard" };
 const COD_B: Fields = { perWeekUsd: 1000, durationWeeks: 1, urgency: "standard" };
 const COD_LOW: Fields = { perWeekUsd: 500, durationWeeks: 1, urgency: "standard" };
-const TODAY = "2026-10-27";
 const NOW = new Date(2026, 9, 27, 12);
 const LANE_NOTE =
   "The list orders by lane first, so an expedite or a fixed date can come before a higher CD3.";
@@ -234,8 +236,9 @@ describe("Cost of Delay names a tie at the top", () => {
     expect(codVerdict(rows, TODAY)).toBe("Do first: “Alpha” (CD3 1,000).");
   });
 
-  it("names fixed dates that tie on latest start and CD3", () => {
-    // Both land by 30 Nov after 2 weeks of work: start by 16 Nov, CD3 1,000.
+  it("names fixed dates that tie on the day they land, latest start and CD3", () => {
+    // Both land by 30 Nov after 2 weeks of work, CD3 1,000. One team does them
+    // one after the other, so the first has to start 4 weeks before.
     const same = ranked("cost-of-delay", [
       [
         "F1",
@@ -246,8 +249,27 @@ describe("Cost of Delay names a tie at the top", () => {
         { perWeekUsd: 2000, durationWeeks: 2, urgency: "fixed_date", fixedDate: "2026-11-30" },
       ],
     ]);
-    expect(codVerdict(same, TODAY)).toBe("“F1” and “F2” must start by 16 Nov to land by 30 Nov.");
-    // The same latest start from different landing days: each says its own.
+    expect(codVerdict(same, TODAY)).toBe(
+      "“F1” and “F2” must land by 30 Nov: start the first by 2 Nov."
+    );
+    // Work that fits in before them goes first.
+    const wait = ranked("cost-of-delay", [
+      ["Alpha", COD_A],
+      [
+        "F1",
+        { perWeekUsd: 2000, durationWeeks: 2, urgency: "fixed_date", fixedDate: "2027-01-29" },
+      ],
+      [
+        "F2",
+        { perWeekUsd: 2000, durationWeeks: 2, urgency: "fixed_date", fixedDate: "2027-01-29" },
+      ],
+      ["Bravo", COD_B],
+    ]);
+    expect(codVerdict(wait, TODAY)).toBe(
+      "Do first: “Alpha” and “Bravo” tie at CD3 1,000. “F1” and “F2” can wait: start the first by 1 Jan 2027 to land them by 29 Jan 2027."
+    );
+    // The same latest start (16 Nov) from different landing days is no tie: the
+    // one that lands first goes first, early enough to leave time for the other.
     const apart = ranked("cost-of-delay", [
       [
         "F1",
@@ -259,7 +281,7 @@ describe("Cost of Delay names a tie at the top", () => {
       ],
     ]);
     expect(codVerdict(apart, TODAY)).toBe(
-      "“F1” (to land by 30 Nov) and “F2” (to land by 7 Dec) must start by 16 Nov."
+      "“F1” must start by 2 Nov to land by 30 Nov and leave time for “F2”."
     );
     // Both had to start by 13 Oct to land by 10 Nov.
     const late = ranked("cost-of-delay", [
@@ -272,10 +294,11 @@ describe("Cost of Delay names a tie at the top", () => {
         { perWeekUsd: 2000, durationWeeks: 4, urgency: "fixed_date", fixedDate: "2026-11-10" },
       ],
     ]);
+    // Neither date can be made any more, so what waiting costs decides: they tie on it.
     expect(codVerdict(late, TODAY)).toBe(
-      "“L1” and “L2” are late: they had to start by 13 Oct to land by 10 Nov."
+      "Do first: “L1” and “L2” tie at CD3 500. “L1” is late: it had to start by 13 Oct to land by 10 Nov, and “L2” is late too."
     );
-    // The same latest start with a higher CD3 is not a tie: the registry ranks it first.
+    // The same day and weeks with a higher CD3 is not a tie: the registry ranks it first.
     const ahead = ranked("cost-of-delay", [
       [
         "F1",
@@ -286,7 +309,9 @@ describe("Cost of Delay names a tie at the top", () => {
         { perWeekUsd: 4000, durationWeeks: 2, urgency: "fixed_date", fixedDate: "2026-11-30" },
       ],
     ]);
-    expect(codVerdict(ahead, TODAY)).toBe("“F2” must start by 16 Nov to land by 30 Nov.");
+    expect(codVerdict(ahead, TODAY)).toBe(
+      "“F2” must start by 2 Nov to land by 30 Nov and leave time for “F1”."
+    );
   });
 
   it("the Markdown export and the AI prompt carry the tie", () => {

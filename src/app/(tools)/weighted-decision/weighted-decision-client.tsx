@@ -390,8 +390,8 @@ export function WeightedDecisionClient() {
             <div>
               <ExampleNotice onClear={clearExample} />
               <p className="-mt-2 text-xs text-sub">
-                Example: choosing a feature-flag vendor. Two options finish within 5% (a tie), and
-                one has a cell left empty, so it has no Total yet.
+                Example: choosing a feature-flag vendor. Two options finish a point apart (a tie),
+                and one has a cell left empty, so it has no Total yet.
               </p>
             </div>
           )}

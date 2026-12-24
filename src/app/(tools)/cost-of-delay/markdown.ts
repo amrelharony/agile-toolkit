@@ -2,7 +2,7 @@ import { COST_OF_DELAY } from "@/lib/prioritization/methods";
 import { formatNumber, toNumber } from "@/lib/prioritization/methods/fields";
 import type { RankedRow } from "@/lib/prioritization/rank";
 import { todayIso } from "@/lib/sprints/series";
-import { codGroups, fixedDateStart, startText, waitingPerWeek } from "./lanes";
+import { QUEUE_ORDER_TEXT, codGroups, fixedDateStart, startText, waitingPerWeek } from "./lanes";
 import { codVerdict } from "./verdict";
 
 /** "18 Oct 2026" */
@@ -28,9 +28,9 @@ const weeks = (v: unknown) => {
 };
 
 /**
- * The queue as Markdown, for a roadmap review: one table per lane in the
- * order work should start (expedite, fixed date by latest start, standard
- * and intangible by CD3), each initiative's cost per week, duration, CD3
+ * The queue as Markdown, for a roadmap review: one table per lane
+ * (expedite, fixed date by the day it must land, standard and intangible by
+ * CD3), each initiative's place in the queue, cost per week, duration, CD3
  * and, for a fixed date, when it must start; rows from before CD3 last as
  * "Not scored" with their old total; then what waiting costs per week and
  * the verdict.
@@ -43,7 +43,7 @@ export function toMarkdown(rows: readonly RankedRow[], now: Date = new Date()): 
   const lines = [
     title,
     "",
-    "CD3 = cost of delay per week ÷ duration in weeks. Expedite first, then fixed dates by latest start, then standard and intangible work by CD3.",
+    `CD3 = cost of delay per week ÷ duration in weeks. ${QUEUE_ORDER_TEXT}`,
     "",
   ];
   for (const g of codGroups(rows)) {

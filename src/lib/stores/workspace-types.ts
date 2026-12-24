@@ -481,12 +481,14 @@ export const DECISION_TEMPLATES = [
 ] as const satisfies readonly DecisionTemplate[];
 
 /** The ADR lifecycle every template shares. DACI/RAPID's "implemented" and
- *  "revisit" are dates on the record (`implementedAt`, `reopenedAt`). */
-export type DecisionStatus = "proposed" | "accepted" | "deprecated" | "superseded";
+ *  "revisit" are dates on the record (`implementedAt`, `reopenedAt`).
+ *  "rejected": the proposal was turned down, with why as its outcome. */
+export type DecisionStatus = "proposed" | "accepted" | "rejected" | "deprecated" | "superseded";
 
 export const DECISION_STATUSES = [
   "proposed",
   "accepted",
+  "rejected",
   "deprecated",
   "superseded",
 ] as const satisfies readonly DecisionStatus[];
@@ -4766,6 +4768,10 @@ export interface AbTestPlan {
   sided: "two" | "one";
   /** Visitors a day, to say how long it runs. */
   dailyTraffic?: number;
+  /** Which way the rate should move; absent means it should rise. */
+  direction?: MetricDirection;
+  /** The share of visitors planned for A, above 0 and below 1; absent means an even split. */
+  shareA?: number;
 }
 
 /** A planned or finished conversion test (A/B Calculator). */

@@ -30,13 +30,17 @@ import type {
   Okr,
   ProductMetric,
 } from "@/lib/stores/workspace-types";
-import { testForHypothesis, testSummary } from "@/lib/experiments/model";
+import { listAnd } from "@/lib/charts/chart-text";
+import { testsOfHypothesis } from "@/lib/experiments/tests";
 import {
   abResultUpdate,
   isDue,
   measuredByText,
   readMeasure,
+  readSuggestion,
+  resultFor,
   shippedText,
+  testToRead,
 } from "@/lib/hypotheses/value";
 import { MeasuredByEditor } from "./value-checks";
 import {
@@ -46,7 +50,6 @@ import {
   hypothesisDraftFrom,
   isResolved,
   missingFields,
-  suggestVerdict,
   suggestionText,
   validateHypothesis,
   type HypothesisDraft,
@@ -120,7 +123,6 @@ export function HypothesisCard({
 
   const missing = missingFields(h);
   const resolved = isResolved(h.status);
-  const suggestion = suggestVerdict(h);
   const title = h.believe?.trim() || "Untitled hypothesis";
 
   // Value checks and the A/B line (P2.5), read live from the workspace.
@@ -129,9 +131,17 @@ export function HypothesisCard({
   const shippedLine = shippedText(h);
   const measuredLine = measuredByText(h.measuredBy, sources);
   const read = readMeasure(h, sources);
-  const test = testForHypothesis(context.tests, h.id);
-  const abResult = test ? testSummary(test).result : null;
+  const test = testToRead(h, context.tests);
+  // Read the way the target wants the rate to move, as the line under it does.
+  const abResult = test ? resultFor(h, test) : null;
   const abUse = test ? abResultUpdate(h, test) : null;
+  // The measured result against the target (`shown`), and what B against A
+  // says about it. That stands over a result that is the test's own number.
+  const { own: shown, compared, earlier } = readSuggestion(h, context.tests);
+  // A follow-up that is planned or still running: linked, with nothing to say yet.
+  const alsoLinked = testsOfHypothesis(context.tests, h.id).filter(
+    (t) => t.id !== test?.id && t.id !== earlier?.test.id
+  );
   const percentTarget = h.target?.unit?.trim() === "%";
 
   useEffect(() => {
@@ -194,6 +204,21 @@ export function HypothesisCard({
     // Left alone when the card leaves the filter: the page then focuses the next card.
     if (setStatus(verdict)) requestAnimationFrame(() => statusRef.current?.focus());
   };
+  const markButton = (verdict: "validated" | "invalidated") =>
+    h.status === verdict ? null : (
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        className="gap-1"
+        // The visible words first, so speech input can say them.
+        aria-label={`Mark ${verdict}: “${title}”`}
+        onClick={() => markSuggested(verdict)}
+      >
+        <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+        Mark {verdict}
+      </Button>
+    );
 
   /**
    * "What we learned", saved on leaving the field. The whole row is
@@ -346,23 +371,10 @@ export function HypothesisCard({
             {targetText(h.target)}
           </p>
           <ResultInput hypothesis={h} check={check} onSave={(v) => onSave(h, v, "result")} />
-          {suggestion && (
+          {shown && (
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              <p className={suggestion.met ? "text-success" : "text-danger"}>{suggestionText(h)}</p>
-              {h.status !== suggestion.verdict && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="gap-1"
-                  // The visible words first, so speech input can say them.
-                  aria-label={`Mark ${suggestion.verdict}: “${title}”`}
-                  onClick={() => markSuggested(suggestion.verdict)}
-                >
-                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                  Mark {suggestion.verdict}
-                </Button>
-              )}
+              <p className={shown.met ? "text-success" : "text-danger"}>{suggestionText(h)}</p>
+              {markButton(shown.verdict)}
             </div>
           )}
         </div>
@@ -429,25 +441,50 @@ export function HypothesisCard({
           )}
 
           {test ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="flex min-w-0 items-start gap-1 break-words text-text">
-                <FlaskConical className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sub" aria-hidden="true" />
-                <span>
-                  A/B test: {test.name} · {abResult ? abResult.verdict : "no counts yet"}
-                </span>
-              </p>
-              {abUse?.ok && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  aria-label={`Use the A/B result: “${title}”`}
-                  onClick={() => onValueAction(h, { kind: "use-ab", testId: test.id })}
-                >
-                  Use the A/B result
-                </Button>
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="flex min-w-0 items-start gap-1 break-words text-text">
+                  <FlaskConical
+                    className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sub"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    A/B test: {test.name} · {abResult ? abResult.verdict : "no counts yet"}
+                  </span>
+                </p>
+                {abUse?.ok && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    aria-label={`Use the A/B result: “${title}”`}
+                    onClick={() => onValueAction(h, { kind: "use-ab", testId: test.id })}
+                  >
+                    Use the A/B result
+                  </Button>
+                )}
+              </div>
+              {compared && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="min-w-0 break-words text-text">
+                    {compared.reading}
+                    {/* Said once: under the measured result when that gives the same verdict. */}
+                    {compared.verdict && shown?.verdict !== compared.verdict
+                      ? ` Suggested verdict: ${compared.verdict}.`
+                      : ""}
+                  </p>
+                  {compared.verdict &&
+                    shown?.verdict !== compared.verdict &&
+                    markButton(compared.verdict)}
+                </div>
               )}
-            </div>
+              {earlier && <p className="break-words text-text">{earlier.text}</p>}
+              {alsoLinked.length > 0 && (
+                <p className="break-words text-sub">
+                  Also linked: {listAnd(alsoLinked.map((t) => `“${t.name || "Untitled"}”`))}.
+                </p>
+              )}
+            </>
           ) : (
             h.status === "running" &&
             percentTarget && (

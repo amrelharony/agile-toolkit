@@ -1243,6 +1243,124 @@ describe("value checks, the A/B line and the kind filter", () => {
     expect(logged("result_recorded")).toEqual([]);
   });
 
+  /** A test whose versions got `av` and `bv` visitors, `ac` and `bc` of them converting. */
+  const ran = (av: number, ac: number, bv: number, bc: number) =>
+    abTest({
+      variants: [
+        { id: "a", name: "A", visitors: av, conversions: ac },
+        { id: "b", name: "B", visitors: bv, conversions: bc },
+      ],
+    });
+  const twelve = (over: Partial<Hypothesis> = {}) =>
+    hyp("h-ab", {
+      believe: "short forms convert",
+      status: "running",
+      target: { direction: "increase", value: 12, unit: "%", baseline: 10 },
+      ...over,
+    });
+
+  it("suggests what B against A says when B's own rate would say the opposite", () => {
+    // Both versions ran in a good season: B is past the 12% wanted, and lost to A.
+    useWorkspaceStore.setState({ abTests: [ran(5000, 700, 5000, 625)] });
+    seed(twelve());
+    renderPage();
+    expect(
+      within(card("short forms convert")).getByText(
+        "B did worse than A by 1.5 points, where 2 points better were wanted. Suggested verdict: invalidated."
+      )
+    ).toBeInTheDocument();
+    fireEvent.click(
+      within(card("short forms convert")).getByRole("button", { name: /^Use the A\/B result/ })
+    );
+    expect(one("h-ab")?.outcome).toMatch(/B converted worse than A .* B 12\.5% against A 14%\.$/);
+    // "Target met" is never written over a B that lost.
+    expect(one("h-ab")).not.toHaveProperty("actual");
+    expect(logged("result_recorded")).toEqual([]);
+    expect(within(card("short forms convert")).queryByText(/Target met/)).toBeNull();
+    fireEvent.click(
+      within(card("short forms convert")).getByRole("button", {
+        name: "Mark invalidated: “short forms convert”",
+      })
+    );
+    expect(one("h-ab")?.status).toBe("invalidated");
+  });
+
+  it("says the verdict once when the measured result gives the same one", () => {
+    useWorkspaceStore.setState({ abTests: [abTest()] });
+    seed(
+      twelve({
+        target: { direction: "increase", value: 11.5, unit: "%", baseline: 10 },
+        actual: 11.98,
+      })
+    );
+    renderPage();
+    const c = card("short forms convert");
+    expect(within(c).getAllByText(/Suggested verdict: validated\./)).toHaveLength(1);
+    expect(within(c).getAllByRole("button", { name: /^Mark validated/ })).toHaveLength(1);
+    expect(
+      within(c).getByText("B did better than A by 1.98 points, and 1.5 were wanted.")
+    ).toBeVisible();
+  });
+
+  it("drops a “Target met” an older card took from a B that lost", () => {
+    useWorkspaceStore.setState({ abTests: [ran(5000, 700, 5000, 625)] });
+    seed(twelve({ actual: 12.5 }));
+    renderPage();
+    const c = card("short forms convert");
+    expect(within(c).queryByText(/^Target met/)).toBeNull();
+    expect(within(c).queryByRole("button", { name: /^Mark validated/ })).toBeNull();
+    expect(within(c).getByRole("button", { name: /^Mark invalidated/ })).toBeInTheDocument();
+  });
+
+  it("reads the newest full test, names an earlier one that disagrees and one still to run", () => {
+    const won = {
+      ...ran(5000, 500, 5000, 620),
+      id: "won",
+      name: "First try",
+      startedOn: "2026-09-01",
+      endedOn: "2026-09-20",
+      // Renamed last: the last edit isn't a newer result.
+      updatedAt: "2026-10-20T00:00:00.000Z",
+    };
+    const lost = {
+      ...ran(5000, 700, 5000, 625),
+      startedOn: "2026-10-01",
+      endedOn: "2026-10-14",
+    };
+    const planned = {
+      ...ran(0, 0, 0, 0),
+      id: "next",
+      name: "Shorter form, again",
+      status: "planned" as const,
+      createdAt: "2026-10-19T00:00:00.000Z",
+    };
+    useWorkspaceStore.setState({ abTests: [won, lost, planned] });
+    seed(twelve({ actual: 12.5 }));
+    renderPage();
+    const c = card("short forms convert");
+    expect(
+      within(c).getByText(/^B did worse than A by 1\.5 points.* Suggested verdict: invalidated\.$/)
+    ).toBeVisible();
+    expect(
+      within(c).getByText(
+        "An earlier test, “First try”, says validated: B did better than A by 2.4 points, and 2 were wanted."
+      )
+    ).toBeVisible();
+    expect(within(c).getByText("Also linked: “Shorter form, again”.")).toBeVisible();
+    expect(within(c).queryByText(/Target met/)).toBeNull();
+    expect(within(c).queryByRole("button", { name: /^Mark validated/ })).toBeNull();
+  });
+
+  it("offers nothing to use from a test whose visitors didn't split as planned", () => {
+    useWorkspaceStore.setState({ abTests: [ran(5000, 500, 4500, 563)] });
+    seed(twelve());
+    renderPage();
+    const c = card("short forms convert");
+    expect(within(c).getByText(/Don't read this result yet: 5,000 against 4,500/)).toBeVisible();
+    expect(within(c).queryByRole("button", { name: /^Use the A\/B result/ })).toBeNull();
+    expect(within(c).queryByText(/Suggested verdict|converted better/)).toBeNull();
+  });
+
   it("offers to plan an A/B test for a running hypothesis with a % target and no test", () => {
     seed(
       hyp("h1", {

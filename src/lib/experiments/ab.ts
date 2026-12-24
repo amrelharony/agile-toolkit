@@ -4,11 +4,13 @@
  * result: each version's rate with a Wilson interval, B against A as a
  * difference (Newcombe's hybrid score interval) and as a lift (Katz's log
  * interval), the pooled z test, and a check that the split between the
- * two is as even as planned.
+ * two is the one planned (even unless the plan says otherwise).
  *
  * Every rate is a fraction (0.1 is 10%). The sample size is R's
  * `power.prop.test` (pooled under the null, the other tail ignored), so
- * 10% → 12% at 95% and 80% power needs 3,841 a version. A one-sided plan
+ * 10% → 12% at 95% and 80% power needs 3,841 a version. With an uneven
+ * planned split it is the same formula with each version's own share
+ * (Fleiss, without the continuity correction). A one-sided plan
  * reads the one-sided p for "B is better", with its intervals two-sided at
  * 1 − 2α, so an interval's lower end is the one-sided bound at the same α.
  * The p value (the pooled z test) and the intervals (Newcombe's, Katz's)
@@ -22,6 +24,14 @@ import { chiSquareSf1, normalQuantile, normalSf } from "@/lib/analytics/distribu
 
 export type TestSided = "two" | "one";
 export type MdeMode = "relative" | "absolute";
+/** Which way a rate should move: up (sign-ups) or down (drop-off, churn). */
+export type RateDirection = "increase" | "decrease";
+
+/** +1 for a rate that should rise (or doesn't say), −1 for one that should fall. */
+export const directionSign = (d: RateDirection | undefined) => (d === "decrease" ? -1 : 1);
+
+/** A's share of the visitors when a plan doesn't say. */
+export const EVEN_SHARE = 0.5;
 
 /** What a sample size needs: every rate a fraction, confidence and power too. */
 export interface ConversionPlan {
@@ -35,6 +45,10 @@ export interface ConversionPlan {
   /** 0.8 or 0.9. */
   power: number;
   sided: TestSided;
+  /** Which way the rate should move; absent means it should rise. */
+  direction?: RateDirection;
+  /** The share of visitors planned for A, in (0, 1); absent means an even split. */
+  shareA?: number;
 }
 
 /** The chance of calling a difference that isn't there: 1 − confidence. */
@@ -54,28 +68,43 @@ export function criticalZ(confidence: number, sided: TestSided): number {
 export const intervalLevel = (confidence: number, sided: TestSided) =>
   sided === "two" ? confidence : 1 - 2 * alphaOf(confidence);
 
-/** B's rate under the plan: the baseline moved by the smallest change worth finding. */
-export function treatmentRate(plan: Pick<ConversionPlan, "baseline" | "mde" | "mdeMode">): number {
-  return plan.mdeMode === "relative" ? plan.baseline * (1 + plan.mde) : plan.baseline + plan.mde;
+/** B's rate under the plan: the baseline moved, up or down, by the smallest change worth finding. */
+export function treatmentRate(
+  plan: Pick<ConversionPlan, "baseline" | "mde" | "mdeMode" | "direction">
+): number {
+  const step = directionSign(plan.direction) * plan.mde;
+  return plan.mdeMode === "relative" ? plan.baseline * (1 + step) : plan.baseline + step;
 }
 
 const inOpenUnit = (p: number) => Number.isFinite(p) && p > 0 && p < 1;
 
-/** n per version for rates p1 and p2: the pooled-under-null formula. */
-function sizeFor(p1: number, p2: number, confidence: number, power: number, sided: TestSided) {
-  const za = criticalZ(confidence, sided);
-  const zb = normalQuantile(power);
-  const pbar = (p1 + p2) / 2;
-  const top = za * Math.sqrt(2 * pbar * (1 - pbar)) + zb * Math.sqrt(p1 * (1 - p1) + p2 * (1 - p2));
+/**
+ * People in all for rates p1 (A) and p2 (B) when A gets `shareA` of them:
+ * the pooled-under-null formula. Half of it is n a version at an even split.
+ */
+function totalFor(
+  p1: number,
+  p2: number,
+  opts: Pick<ConversionPlan, "confidence" | "power" | "sided" | "shareA">
+) {
+  const wa = opts.shareA ?? EVEN_SHARE;
+  const wb = 1 - wa;
+  const za = criticalZ(opts.confidence, opts.sided);
+  const zb = normalQuantile(opts.power);
+  const pbar = wa * p1 + wb * p2;
+  const top =
+    za * Math.sqrt(pbar * (1 - pbar) * (1 / wa + 1 / wb)) +
+    zb * Math.sqrt((p1 * (1 - p1)) / wa + (p2 * (1 - p2)) / wb);
   return (top * top) / ((p2 - p1) * (p2 - p1));
 }
 
 /**
  * People each version needs, unrounded (R's power.prop.test): 3,840.85 for
- * 10% → 12% at 95% two-sided and 80% power. A RangeError when the baseline
- * or B's rate isn't strictly between 0 and 1, or the change is nothing.
+ * 10% → 12% at 95% two-sided and 80% power. With an uneven split, A's and
+ * B's own. A RangeError when the baseline or B's rate isn't strictly
+ * between 0 and 1, or the change is nothing.
  */
-export function sampleSizeConversion(plan: ConversionPlan): number {
+export function sampleSizes(plan: ConversionPlan): { a: number; b: number } {
   const p1 = plan.baseline;
   const p2 = treatmentRate(plan);
   if (!inOpenUnit(p1)) throw new RangeError("The current rate must be between 0 and 1.");
@@ -85,10 +114,19 @@ export function sampleSizeConversion(plan: ConversionPlan): number {
   if (!(plan.confidence > 0 && plan.confidence < 1)) {
     throw new RangeError("Confidence must be between 0 and 1.");
   }
-  return sizeFor(p1, p2, plan.confidence, plan.power, plan.sided);
+  const wa = plan.shareA ?? EVEN_SHARE;
+  if (!inOpenUnit(wa)) throw new RangeError("A's share must be between 0 and 1.");
+  const total = totalFor(p1, p2, plan);
+  return { a: total * wa, b: total * (1 - wa) };
 }
 
-/** People each version needs, whole (rounded up). */
+/** People a version needs, unrounded; with an uneven split, the smaller version. */
+export function sampleSizeConversion(plan: ConversionPlan): number {
+  const { a, b } = sampleSizes(plan);
+  return Math.min(a, b);
+}
+
+/** People a version needs, whole (rounded up). */
 export const perVariantSize = (plan: ConversionPlan) => Math.ceil(sampleSizeConversion(plan));
 
 export interface RunLength {
@@ -110,19 +148,21 @@ export function runLength(
 }
 
 /**
- * The smallest rise in points (a fraction: 0.02 is 2 points) a sample of `n`
- * a version can find from `baseline`, by bisection on the sample size.
- * Null when even the largest possible rise needs more people.
+ * The smallest change in points (a fraction: 0.02 is 2 points) a sample of
+ * `n` a version (half of everyone, however they are split) can find from
+ * `baseline` in the plan's direction, by bisection on the sample size. Its
+ * size, without a sign. Null when even the largest possible change needs
+ * more people.
  */
 export function detectableEffect(
   baseline: number,
   n: number,
-  opts: Pick<ConversionPlan, "confidence" | "power" | "sided">
+  opts: Pick<ConversionPlan, "confidence" | "power" | "sided" | "direction" | "shareA">
 ): number | null {
   if (!inOpenUnit(baseline) || !(n >= 2) || !Number.isFinite(n)) return null;
-  const size = (d: number) =>
-    sizeFor(baseline, baseline + d, opts.confidence, opts.power, opts.sided);
-  let hi = (1 - baseline) * (1 - 1e-9);
+  const sign = directionSign(opts.direction);
+  const size = (d: number) => totalFor(baseline, baseline + sign * d, opts) / 2;
+  let hi = (sign > 0 ? 1 - baseline : baseline) * (1 - 1e-9);
   if (size(hi) > n) return null;
   let lo = 0;
   for (let i = 0; i < 80; i++) {
@@ -183,7 +223,7 @@ export function katzInterval(
   return { ratio, interval: [ratio * Math.exp(-z * se), ratio * Math.exp(z * se)] };
 }
 
-/** The pooled two-proportion z for B against A (positive: B converts better). */
+/** The pooled two-proportion z for B against A (positive: B's rate is higher). */
 export function pooledZ(a: Counts, b: Counts): number {
   const pooled = (a.conversions + b.conversions) / (a.visitors + b.visitors);
   const se = Math.sqrt(pooled * (1 - pooled) * (1 / a.visitors + 1 / b.visitors));
@@ -191,21 +231,22 @@ export function pooledZ(a: Counts, b: Counts): number {
   return (b.conversions / b.visitors - a.conversions / a.visitors) / se;
 }
 
-/** Where the planned even split is checked: a p below this says the setup may be off. */
+/** Where the planned split is checked: a p below this says the setup is off. */
 export const SPLIT_FLAG_P = 0.001;
 
 export interface SplitCheck {
   chiSquare: number;
   p: number;
-  /** p below SPLIT_FLAG_P: check the setup before trusting the result. */
+  /** p below SPLIT_FLAG_P: the result can't be read until the cause is found. */
   flagged: boolean;
 }
 
-/** A chi-square test of the visitors against the planned even split. */
-export function splitCheck(a: Counts, b: Counts): SplitCheck {
-  const expected = (a.visitors + b.visitors) / 2;
-  const chiSquare =
-    expected > 0 ? ((a.visitors - expected) ** 2 + (b.visitors - expected) ** 2) / expected : 0;
+/** A chi-square test of the visitors against the planned split (even unless `shareA` says otherwise). */
+export function splitCheck(a: Counts, b: Counts, shareA: number = EVEN_SHARE): SplitCheck {
+  const total = a.visitors + b.visitors;
+  const ea = total * shareA;
+  const eb = total - ea;
+  const chiSquare = total > 0 ? (a.visitors - ea) ** 2 / ea + (b.visitors - eb) ** 2 / eb : 0;
   const p = chiSquareSf1(chiSquare);
   return { chiSquare, p, flagged: p < SPLIT_FLAG_P };
 }
@@ -228,11 +269,15 @@ export interface ConversionAnalysis {
   /** Two-sided, or one-sided for "B is better" on a one-sided plan. */
   p: number;
   sided: TestSided;
+  /** Which way is better: a rate that should rise, or fall. */
+  direction: RateDirection;
   confidence: number;
   /** The two-sided level of every interval here (see intervalLevel). */
   level: number;
   /** p below 1 − confidence. */
   significant: boolean;
+  /** A significant difference read in the plan's direction; "unclear" without one. */
+  outcome: "better" | "worse" | "unclear";
   split: SplitCheck;
 }
 
@@ -246,13 +291,14 @@ const checkCounts = (c: Counts, name: string) => {
 };
 
 /**
- * B against A at the plan's confidence and sides. A RangeError when a
- * version has no visitors, or counts that aren't whole or don't fit.
+ * B against A at the plan's confidence and sides, in its direction, with
+ * the visitors checked against its split. A RangeError when a version has
+ * no visitors, or counts that aren't whole or don't fit.
  */
 export function analyzeConversion(
   a: Counts,
   b: Counts,
-  opts: { confidence: number; sided: TestSided }
+  opts: { confidence: number; sided: TestSided; direction?: RateDirection; shareA?: number }
 ): ConversionAnalysis {
   checkCounts(a, "A");
   checkCounts(b, "B");
@@ -267,22 +313,63 @@ export function analyzeConversion(
   const rb = reading(b);
   const katz = katzInterval(b, a, zi);
   const z = pooledZ(a, b);
-  const p = opts.sided === "two" ? Math.min(1, 2 * normalSf(Math.abs(z))) : normalSf(z);
+  const sign = directionSign(opts.direction);
+  const p = opts.sided === "two" ? Math.min(1, 2 * normalSf(Math.abs(z))) : normalSf(sign * z);
+  const difference = rb.rate - ra.rate;
+  const significant = p < alphaOf(opts.confidence);
   return {
     a: ra,
     b: rb,
-    difference: rb.rate - ra.rate,
+    difference,
     differenceInterval: newcombeInterval(b, a, zi),
     lift: katz ? katz.ratio - 1 : null,
     liftInterval: katz ? [katz.interval[0] - 1, katz.interval[1] - 1] : null,
     z,
     p,
     sided: opts.sided,
+    direction: opts.direction ?? "increase",
     confidence: opts.confidence,
     level,
-    significant: p < alphaOf(opts.confidence),
-    split: splitCheck(a, b),
+    significant,
+    outcome:
+      !significant || difference === 0 ? "unclear" : sign * difference > 0 ? "better" : "worse",
+    split: splitCheck(a, b, opts.shareA),
   };
+}
+
+/* ── Against a wanted change ─────────────────────────────────────────── */
+
+/** B against A in the direction wanted: positive is better, each a fraction. */
+export interface Gain {
+  gain: number;
+  interval: Interval;
+}
+
+/** What B gained on A in `direction` (the analysis's own unless given), with its interval. */
+export function gainOf(
+  r: Pick<ConversionAnalysis, "difference" | "differenceInterval" | "direction">,
+  direction: RateDirection = r.direction
+): Gain {
+  const [lo, hi] = r.differenceInterval;
+  return directionSign(direction) > 0
+    ? { gain: r.difference, interval: [lo, hi] }
+    : { gain: -r.difference, interval: [-hi, -lo] };
+}
+
+/**
+ * Where a gain's interval lies against a wanted one:
+ *   "met"       all of it at or above the wanted gain;
+ *   "maybe"     above nothing, and the wanted gain is inside it;
+ *   "possible"  nothing and the wanted gain are both inside it;
+ *   "smaller"   above nothing, all of it below the wanted gain;
+ *   "ruled_out" all of it below the wanted gain, nothing (or a loss) included.
+ */
+export type GainReading = "met" | "maybe" | "possible" | "smaller" | "ruled_out";
+
+export function readGain({ interval: [lo, hi] }: Gain, wanted: number): GainReading {
+  if (hi < wanted) return lo > 0 ? "smaller" : "ruled_out";
+  if (lo >= wanted) return "met";
+  return lo > 0 ? "maybe" : "possible";
 }
 
 /* ── In words ────────────────────────────────────────────────────────── */
@@ -336,19 +423,39 @@ function pClause(label: string, text: string): string {
   return /^[<≥]/.test(text) ? `${label} ${text}` : `${label} = ${text}`;
 }
 
+/** "(95% interval +0.6 to +3.4 points; p = 0.0045)". */
+function detailOf(r: ConversionAnalysis): string {
+  const [lo, hi] = r.differenceInterval;
+  const pPart = pClause(r.sided === "one" ? "one-sided p" : "p", analysisPText(r));
+  return `(${percentText(r.level)} interval ${pointsText(lo)} to ${pointsText(hi)} points; ${pPart})`;
+}
+
+/** The difference and nothing about who won: "B − A: +2.5 points (95% interval …; p = …)." */
+export const differenceSentence = (r: ConversionAnalysis) =>
+  `B − A: ${pointsText(r.difference)} points ${detailOf(r)}.`;
+
 /**
  * The result in one sentence, in fixed words. It never says how likely it
  * is that B is better: a p value isn't that.
  *   "B converted better than A by 2.0 points (95% interval +0.6 to +3.4 points; p = 0.0045), significant at 95% confidence."
+ * For a rate that should fall, which way is better needs saying:
+ *   "B did better than A: its rate is 2.0 points lower (95% interval −3.3 to −0.7 points; p = 0.0018), significant at 95% confidence."
  */
 export function resultSentence(r: ConversionAnalysis): string {
-  const level = percentText(r.level);
-  const [lo, hi] = r.differenceInterval;
-  const pLabel = r.sided === "one" ? "one-sided p" : "p";
-  const pPart = pClause(pLabel, analysisPText(r));
-  const detail = `(${level} interval ${pointsText(lo)} to ${pointsText(hi)} points; ${pPart})`;
+  const detail = detailOf(r);
   const conf = percentText(r.confidence);
   const size = Math.abs(Math.round(r.difference * 1000) / 10).toFixed(1);
+  if (r.direction === "decrease") {
+    if (r.significant && r.difference < 0) {
+      return `B did better than A: its rate is ${size} points lower ${detail}, significant at ${conf} confidence.`;
+    }
+    if (r.significant && r.difference > 0) {
+      return `B did worse than A: its rate is ${size} points higher ${detail}, significant at ${conf} confidence.`;
+    }
+    if (r.sided === "one") {
+      return `B isn't shown to do better than A: ${pointsText(r.difference)} points ${detail}, not significant at ${conf} confidence.`;
+    }
+  }
   if (r.significant && r.difference > 0) {
     return `B converted better than A by ${size} points ${detail}, significant at ${conf} confidence.`;
   }

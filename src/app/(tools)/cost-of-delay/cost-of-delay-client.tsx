@@ -129,15 +129,15 @@ function CodPanels({ rows }: { rows: readonly RankedRow[] }) {
  * Cost of Delay on the shared method-tool shell, scored as CD3 (cost of
  * delay per week ÷ duration): add, edit in place, Undo, the example, the
  * export and the backlog link come from MethodTool; CD3, the lanes and the
- * latest starts from the method registry. The list groups by lane in the
- * order work should start.
+ * latest starts from the method registry. The list groups by lane, each
+ * row numbered by its place in the queue.
  */
 export const COD_TOOL: MethodToolConfig = {
   methodId: "cost-of-delay",
   toolId: "cost-of-delay",
   title: "Cost-of-Delay Tracker",
   description:
-    "CD3 = cost of delay per week ÷ duration in weeks, ordered by urgency profile: expedite now, fixed dates by latest start, then standard and intangible work by CD3.",
+    "CD3 = cost of delay per week ÷ duration in weeks, ordered by urgency profile: expedite now, fixed dates in time to land, then standard and intangible work by CD3.",
   icon: Clock,
   noun: { one: "initiative", many: "initiatives" },
   titleLabel: "Initiative title",

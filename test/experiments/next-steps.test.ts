@@ -1,7 +1,8 @@
 // @vitest-environment node
 /**
- * The A/B Calculator's next steps, called directly: read a running test
- * once it has run its planned days or reached its planned sample; use a
+ * The A/B Calculator's next steps, called directly: look into a running
+ * test whose visitors don't split as planned; read one once it has run the
+ * whole weeks its plan advises or reached its planned sample; use a
  * decided test's result on a hypothesis still open; plan a test for a
  * running hypothesis with a "%" target and a split experiment. Example rows
  * never count. The rule in lib/tools/next-steps.ts loads this module.
@@ -77,24 +78,74 @@ describe("read a running test", () => {
     ]);
   });
 
-  it("once it has run its planned days, even without counts", () => {
-    // 3,841 a version at 800 a day is 10 days.
+  it("once it has run the whole weeks the plan advises, even without counts", () => {
+    // 3,841 a version at 800 a day is 10 days, so two whole weeks.
     const [s] = abCalculatorSteps(
-      { tests: [test("t1", { startedOn: "2026-11-10" })], trackers: [] },
+      { tests: [test("t1", { startedOn: "2026-11-06" })], trackers: [] },
       TODAY
     );
     expect(s.id).toBe("ab-calculator-read");
     expect(s.detail).toBe(
-      "It started on 2026-11-10 and has run the 10 days the plan needs. Type the visitors and conversions to read it."
+      "It started on 2026-11-06 and has run the 2 whole weeks the plan advises. Type the visitors and conversions to read it."
     );
-    expect(
-      abCalculatorSteps({ tests: [test("t1", { startedOn: "2026-11-11" })], trackers: [] }, TODAY)
-    ).toEqual([]);
+    // Not after 13 days, nor on the tenth, when the sample may be in but the second week isn't over.
+    for (const startedOn of ["2026-11-07", "2026-11-10"]) {
+      expect(
+        abCalculatorSteps({ tests: [test("t1", { startedOn })], trackers: [] }, TODAY)
+      ).toEqual([]);
+    }
+  });
+
+  it("waits a whole week even when two days bring the sample", () => {
+    const busy = (startedOn: string) =>
+      test("t1", { plan: { ...test("x").plan, dailyTraffic: 5000 }, startedOn });
+    const at = (startedOn: string) =>
+      abCalculatorSteps({ tests: [busy(startedOn)], trackers: [] }, TODAY);
+    expect(at("2026-11-18")).toEqual([]);
+    expect(at("2026-11-13")[0].detail).toMatch(/has run the 1 whole week the plan advises\./);
+  });
+
+  it("says to let the first week finish when the sample came in sooner", () => {
+    const at = (startedOn: string) =>
+      abCalculatorSteps(
+        { tests: [test("t1", { startedOn, variants: counts(3900, 3841) })], trackers: [] },
+        TODAY
+      )[0].detail;
+    expect(at("2026-11-18")).toBe(
+      "Each version has at least 3,841 visitors, the sample the plan needs. It started on 2026-11-18: let the week finish first, so weekdays and weekends both count."
+    );
+    expect(at("2026-11-13")).toBe(
+      "Each version has at least 3,841 visitors, the sample the plan needs."
+    );
+  });
+
+  it("asks about the split instead, sample in or not, and never to read that result", () => {
+    for (const [a, b] of [
+      [5000, 4500],
+      [1200, 900],
+    ]) {
+      const steps = abCalculatorSteps(
+        { tests: [test("t1", { variants: counts(a, b) })], trackers: [] },
+        TODAY
+      );
+      expect(steps.map((s) => s.id)).toEqual(["ab-calculator-split"]);
+      expect(steps[0].label).toBe("Check the split of “Test t1”");
+      expect(steps[0].detail).toMatch(/^Don't read this result yet: .* further from an even split/);
+    }
+    // As planned at 80/20, it reads like any other.
+    const uneven = test("t1", {
+      plan: { ...test("x").plan, shareA: 0.8 },
+      variants: counts(9600, 2400),
+    });
+    expect(abCalculatorSteps({ tests: [uneven], trackers: [] }, TODAY)[0]).toMatchObject({
+      id: "ab-calculator-read",
+      detail: "A has at least 9,412 visitors and B 2,353, the sample the plan needs.",
+    });
   });
 
   it("not while it is short, planned or done, nor for the example", () => {
     const tests = [
-      test("short", { variants: counts(3000, 3900) }),
+      test("short", { variants: counts(3700, 3900) }),
       test("planned", { status: "planned", variants: counts(5000, 5000) }),
       test("done", { status: "done", variants: counts(5000, 5000) }),
       test("example-1", { variants: counts(5000, 5000) }),
@@ -167,20 +218,20 @@ describe("use a decided result", () => {
     expect(ids([decided()], used.next)).toEqual([]);
     // Decided with no counts in: nothing to use.
     expect(ids([decided({ variants: counts(0, 0) })], open)).toEqual([]);
-    // The card uses the hypothesis's latest test: an older decided one isn't offered.
-    expect(
-      ids(
-        [
-          decided(),
-          test("t2", {
-            status: "running",
-            hypothesisId: "h1",
-            updatedAt: "2026-11-15T09:00:00.000Z",
-          }),
-        ],
-        open
-      )
-    ).toEqual([]);
+    // The card uses the hypothesis's newest test that can be read. A
+    // follow-up that has only just started says nothing yet and hides nothing.
+    const followUp = (over: Partial<AbTest> = {}) =>
+      test("t2", {
+        status: "running",
+        hypothesisId: "h1",
+        startedOn: "2026-11-15",
+        ...over,
+      });
+    expect(ids([decided(), followUp()], open)).toEqual(["ab-calculator-use-result"]);
+    // With its planned sample in it is the one to read, not the one before.
+    expect(ids([decided(), followUp({ variants: counts(4000, 4000) })], open)).toEqual([
+      "ab-calculator-read",
+    ]);
   });
 });
 
