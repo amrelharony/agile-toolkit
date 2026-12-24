@@ -1019,10 +1019,10 @@ describe("sprint board", () => {
     seed({ stories: [] });
     renderBoard();
     expect(screen.getByText(/No stories in Sprint 7 yet/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Plan stories into Sprint 7" })).toHaveAttribute(
-      "href",
-      "/sprint-planning?sprint=s7"
-    );
+    const plan = screen.getByRole("link", { name: "Plan stories into Sprint 7" });
+    expect(plan).toHaveAttribute("href", "/sprint-planning?sprint=s7");
+    // A long sprint name wraps: it made the page 507 px wide on a 360 px phone.
+    expect(plan).toHaveClass("max-w-full", "whitespace-normal");
   });
 
   it("shows a long To do against its limit without a nudge, and a move back says only the move", async () => {

@@ -381,7 +381,7 @@ export function PsychSafetyClient() {
                   onChange={(day) => setDetails((x) => ({ ...x, date: day }))}
                 />
                 {sprints.length > 0 && (
-                  <div className="flex flex-wrap items-end gap-2" data-focus-key="sprint">
+                  <div className="flex min-w-0 flex-wrap items-end gap-2" data-focus-key="sprint">
                     <SprintPicker
                       sprints={sprints}
                       // "" rather than undefined keeps the picker controlled, so after

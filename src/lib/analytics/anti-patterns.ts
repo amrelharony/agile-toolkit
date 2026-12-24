@@ -1,6 +1,8 @@
 import type { Workspace } from "../stores/workspace-types";
 import { selectCompletedSprints, selectActiveImpediments } from "../stores/workspace-store";
-import { trendDirection } from "./anomaly";
+import { isPointedSprint } from "../sprints/metrics";
+import { MIN_SAMPLE } from "./min-sample";
+import { mannKendall } from "./trend-test";
 import { isActiveRisk, isHighRisk } from "../risks/model";
 import { isExampleId } from "../utils/example-id";
 import {
@@ -57,22 +59,25 @@ export function detectStaleImpediments(w: Workspace, now = new Date()): AntiPatt
 }
 
 export function detectCommitmentErosion(w: Workspace): AntiPatternSignal | null {
-  const sprints = selectCompletedSprints(w);
-  if (sprints.length < 3) return null;
+  const finished = selectCompletedSprints(w);
+  const sprints = finished.filter(isPointedSprint);
+  // A team that no longer commits to points isn't warned about old sprints.
+  if (sprints.length < 3 || sprints[sprints.length - 1] !== finished[finished.length - 1]) {
+    return null;
+  }
   const last3 = sprints.slice(-3);
-  const ratios = last3.map((s) =>
-    s.pointsPlanned > 0 ? (s.pointsCompleted ?? 0) / s.pointsPlanned : 1
-  );
+  const ratios = last3.map((s) => (s.pointsCompleted ?? 0) / s.pointsPlanned);
   const allBelow = ratios.every((r) => r < 0.85);
-  const declining = ratios[0] > ratios[1] && ratios[1] > ratios[2];
+  // A slide has to end below the commitment too: 130%, 125%, 120% is a team
+  // beating its plan, and the advice is to plan 15–20% less.
+  const declining = ratios[0] > ratios[1] && ratios[1] > ratios[2] && ratios[2] < 0.85;
   if (!allBelow && !declining) return null;
+  const [first, second, third] = ratios.map((r) => `${Math.round(r * 100)}%`);
   return {
     id: "COMMITMENT_EROSION",
     title: "Commitment erosion detected",
     severity: "warn",
-    description: `Last 3 sprints completed ${Math.round(
-      (ratios.reduce((a, b) => a + b, 0) / 3) * 100
-    )}% of commitment on average.`,
+    description: `The last 3 sprints with a commitment completed ${first}, ${second} and ${third} of it.`,
     recommendation:
       "Reduce next sprint commitment by 15–20% and protect capacity. Review what's blocking completion at retro.",
     relatedTools: ["velocity", "burndown", "retro"],
@@ -80,21 +85,25 @@ export function detectCommitmentErosion(w: Workspace): AntiPatternSignal | null 
   };
 }
 
+/**
+ * The Velocity page's own trend test (Mann-Kendall) on the latest sprints, so
+ * the warning and the page agree. Counting the drops among the last four read
+ * 20 → 40 → 39 → 38 as a fall, and half of all steady teams with it.
+ */
 export function detectVelocityDecline(w: Workspace): AntiPatternSignal | null {
-  const sprints = selectCompletedSprints(w);
-  if (sprints.length < 4) return null;
-  const last = sprints.slice(-4).map((s) => s.pointsCompleted ?? 0);
-  const dir = trendDirection(last);
-  if (dir !== "falling") return null;
+  const sprints = selectCompletedSprints(w).slice(-MIN_SAMPLE.trend);
+  if (sprints.length < MIN_SAMPLE.trend) return null;
+  const last = sprints.map((s) => s.pointsCompleted ?? 0);
+  if (mannKendall(last).trend !== "down") return null;
   return {
     id: "VELOCITY_DECLINE_WITH_SCOPE_CREEP",
     title: "Velocity trending down",
     severity: "warn",
-    description: `Velocity has fallen across the last 4 sprints (${last.join(" → ")}).`,
+    description: `Velocity has fallen across the last ${last.length} sprints (${last.join(" → ")}).`,
     recommendation:
       "Run a focused retro on what's slowing the team. Check refinement quality, WIP limits, and blocker resolution times.",
     relatedTools: ["velocity", "cycle-time", "refinement"],
-    evidence: last.map((v, i) => `Sprint ${i + 1}: ${v} pts`),
+    evidence: sprints.map((s) => `${s.name}: ${s.pointsCompleted ?? 0} pts`),
   };
 }
 
@@ -175,27 +184,31 @@ export function detectTechDebtAcceleration(w: Workspace): AntiPatternSignal | nu
   const now = Date.now();
   // Example rows (the Tech Debt page's "Load an example") aren't the team's debt.
   const items = (w.techDebt ?? []).filter((t) => !isExampleId(t.id));
-  const last30 = items.filter(
-    (t) => !t.resolvedAt && (now - new Date(t.raisedAt).getTime()) / (1000 * 60 * 60 * 24) <= 30
-  );
+  const daysSince = (at: string) => (now - new Date(at).getTime()) / (1000 * 60 * 60 * 24);
+  // Everything raised counts, paid down since or not: older items have had
+  // longer to be fixed, so leaving those out made paying debt look like a rise.
+  const last30 = items.filter((t) => daysSince(t.raisedAt) <= 30);
   const prev30 = items.filter((t) => {
-    const age = (now - new Date(t.raisedAt).getTime()) / (1000 * 60 * 60 * 24);
-    return !t.resolvedAt && age > 30 && age <= 60;
+    const age = daysSince(t.raisedAt);
+    return age > 30 && age <= 60;
   });
-  if (last30.length < 3 || last30.length <= prev30.length) return null;
+  const paid30 = items.filter((t) => t.resolvedAt && daysSince(t.resolvedAt) <= 30);
+  if (last30.length < 3 || last30.length <= prev30.length || last30.length <= paid30.length) {
+    return null;
+  }
   return {
     id: "TECH_DEBT_ACCELERATING",
     title: "Tech debt accumulating faster than resolving",
     severity: "warn",
-    description: `${last30.length} new debt items in last 30 days vs. ${prev30.length} in the prior 30.`,
+    description: `${last30.length} new debt items in last 30 days (${paid30.length} paid down) vs. ${prev30.length} in the prior 30.`,
     recommendation:
       "Allocate 15–20% of next sprint's capacity to debt paydown. Target highest-impact items first.",
     relatedTools: ["tech-debt"],
     evidence: last30
+      .filter((t) => !t.resolvedAt)
       // Rank by ROI (impact ÷ effort) so "highest-impact items first" in the
       // recommendation actually surfaces the best payoff. Previous sort by
       // impact*effort prioritized large items regardless of cost.
-      .slice()
       .sort((a, b) => b.impact / Math.max(1, b.effort) - a.impact / Math.max(1, a.effort))
       .slice(0, 3)
       .map((t) => `${t.title} (Impact ${t.impact}, Effort ${t.effort})`),

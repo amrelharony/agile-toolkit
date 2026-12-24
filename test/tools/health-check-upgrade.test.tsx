@@ -487,6 +487,10 @@ describe("the page", () => {
     const picker = screen.getByRole("combobox", { name: "Sprint this check is for" });
     expect(picker).toHaveTextContent("Choose a sprint");
     expect(document.activeElement).toBe(picker);
+    // A long sprint name can't push the page wider than a phone (jsdom has no
+    // layout; measured in a browser at 360 px, where it was 598 px wide).
+    expect(picker.closest("[data-focus-key='sprint']")).toHaveClass("min-w-0");
+    expect(picker.closest("fieldset")).toHaveClass("min-w-0");
     Element.prototype.scrollIntoView = () => {};
     Element.prototype.hasPointerCapture = () => false;
     Element.prototype.releasePointerCapture = () => {};

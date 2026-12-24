@@ -29,7 +29,6 @@ import {
   type MoodTrackerDoc,
   type TeamMember,
 } from "@/lib/stores/workspace-types";
-import { trendDirection } from "@/lib/analytics/anomaly";
 import { cusum } from "@/lib/analytics/changepoint";
 import { mannKendall } from "@/lib/analytics/trend-test";
 import { MIN_SAMPLE, enoughData } from "@/lib/analytics/min-sample";
@@ -187,7 +186,6 @@ export function MoodTrackerClient() {
     [shownDaily]
   );
   const values = series.map((p) => p.avg);
-  const trend = enoughData(values.length, "trend") ? trendDirection(values) : null;
   const shifts = useMemo(
     () => (enoughData(values.length, "changePoint") ? cusum(values) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- values follows series
@@ -196,6 +194,8 @@ export function MoodTrackerClient() {
   // On the daily averages themselves. A 7-day average shares six days with the
   // next one, so testing it finds a trend in 4 of 10 steady months instead of 1 in 20.
   const mk = enoughData(values.length, "trend") ? mannKendall(values) : null;
+  // The tile, the sentence and the test under the chart give the one answer.
+  const trend = mk && (mk.trend === "none" ? "unclear" : mk.trend === "up" ? "rising" : "falling");
   const dailyText = useMemo(() => dailyMoodText(series), [series]);
   const verdict = moodVerdict(summary, streak, { days: MOOD_WINDOW_DAYS, trend });
 

@@ -13,6 +13,8 @@ interface AsyncUpdate {
   format?: "classic" | "ppp";
   /** Who can clear the blocker. */
   blockerDri?: string;
+  /** The team marked the blocker resolved. */
+  blockerResolved?: boolean;
 }
 
 const FORMAT_NOTE =
@@ -29,7 +31,7 @@ export function generateAsyncStandupPrompts(data: { updates: AsyncUpdate[] }): P
       u.member,
       u.format === "ppp" ? "PPP" : "Classic",
       (u.today || "—").slice(0, 60),
-      (u.blockers || "—").slice(0, 60),
+      `${(u.blockers || "—").slice(0, 60)}${u.blockers && u.blockerResolved ? " (resolved)" : ""}`,
       u.blockers && u.blockerDri ? u.blockerDri.slice(0, 40) : "—",
     ])
   );

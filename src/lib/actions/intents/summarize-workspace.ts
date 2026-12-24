@@ -17,7 +17,8 @@ import { browserRiskStore, serverRiskStore } from "../tools/risk-register";
  *   - the currently active sprint (if any)
  *   - top 3 active (open or mitigating) risks ranked by the register's
  *     score, probability × impact (lib/risks), example rows left out
- *   - top 3 active impediments ranked by severity then recency
+ *   - top 3 active impediments ranked by severity then recency, example
+ *     rows left out
  *
  * Pure read — safe to call without confirmation.
  */
@@ -51,7 +52,7 @@ registry.register({
   name: "summarize_workspace",
   category: "read",
   description:
-    "Return a compact JSON snapshot of the workspace: collection counts (risks: the risks the Risk Register lists, rows of the old register page not moved in yet included), the active sprint, the top 3 active (open or mitigating) risks by probability × impact (example rows left out), and the top 3 active impediments.",
+    "Return a compact JSON snapshot of the workspace: collection counts (risks: the risks the Risk Register lists, rows of the old register page not moved in yet included), the active sprint, the top 3 active (open or mitigating) risks by probability × impact and the top 3 active impediments (example rows left out of both).",
   paramsSchema: z.object({}),
   handler: async () => {
     const s = useWorkspaceStore.getState();
@@ -89,7 +90,7 @@ registry.register({
     const topRisks = topOpenRisks(risks);
 
     const topImpediments = s.impediments
-      .filter((i) => !i.resolvedAt)
+      .filter((i) => !i.resolvedAt && !isExampleId(i.id))
       .slice()
       .sort((a, b) => {
         const sevDiff = (SEVERITY_RANK[b.severity] ?? 0) - (SEVERITY_RANK[a.severity] ?? 0);
@@ -214,7 +215,7 @@ registry.register({
     const topRisks = topOpenRisks(risks);
 
     const topImpediments = impediments
-      .filter((i) => !i.resolvedAt)
+      .filter((i) => !i.resolvedAt && !isExampleId(i.id))
       .slice()
       .sort((a, b) => {
         const sevDiff = (SEVERITY_RANK[b.severity] ?? 0) - (SEVERITY_RANK[a.severity] ?? 0);

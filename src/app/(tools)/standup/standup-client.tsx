@@ -23,6 +23,7 @@ import {
   allStandupEntries,
   entryFor,
   hasBlocker,
+  hasOpenBlocker,
   nextPlace,
   notPostedYet,
   previousEntry,
@@ -546,6 +547,7 @@ export function StandupClient({ mode = "live" }: { mode?: StandupMode }) {
           description: e.description,
           ...(e.format === "ppp" ? { format: "ppp" as const } : {}),
           ...(e.blockerDri ? { blockerDri: e.blockerDri } : {}),
+          ...(hasBlocker(e) && e.blockerResolved ? { blockerResolved: true } : {}),
         }));
       return {
         toolName: "Async Standup Digest",
@@ -567,7 +569,7 @@ export function StandupClient({ mode = "live" }: { mode?: StandupMode }) {
     log(ASYNC_STANDUP_ACTIONS.DIGEST_GENERATED, {
       date: today,
       updateCount: day.length,
-      blockerCount: day.filter(hasBlocker).length,
+      blockerCount: day.filter(hasOpenBlocker).length,
     });
     return ok;
   };
@@ -618,7 +620,7 @@ export function StandupClient({ mode = "live" }: { mode?: StandupMode }) {
       date: today,
       source,
       updateCount: day.length,
-      blockerCount: day.filter(hasBlocker).length,
+      blockerCount: day.filter(hasOpenBlocker).length,
     });
   };
 

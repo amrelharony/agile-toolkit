@@ -63,7 +63,11 @@ export function zScoreAnomalies(series: number[], threshold = 2): AnomalyResult[
   return out;
 }
 
-export function iqrOutliers(series: number[]): { lowerFence: number; upperFence: number; outliers: number[] } {
+export function iqrOutliers(series: number[]): {
+  lowerFence: number;
+  upperFence: number;
+  outliers: number[];
+} {
   if (series.length < 4) return { lowerFence: 0, upperFence: 0, outliers: [] };
   const sorted = series.slice().sort((a, b) => a - b);
   const q1 = quantile(sorted, 0.25);
@@ -73,21 +77,4 @@ export function iqrOutliers(series: number[]): { lowerFence: number; upperFence:
   const upperFence = q3 + 1.5 * iqr;
   const outliers = series.filter((v) => v < lowerFence || v > upperFence);
   return { lowerFence, upperFence, outliers };
-}
-
-export function trendDirection(series: number[]): "rising" | "falling" | "flat" {
-  if (series.length < 3) return "flat";
-  let rises = 0;
-  let falls = 0;
-  for (let i = 1; i < series.length; i++) {
-    if (series[i] > series[i - 1]) rises++;
-    else if (series[i] < series[i - 1]) falls++;
-  }
-  // Threshold compares against the number of *adjacent pairs* (length - 1),
-  // not length. The previous form was systematically harder to hit — e.g. a
-  // 10-point series produced 9 comparisons but required 6/10 ≈ 67% of pairs.
-  const pairs = series.length - 1;
-  if (rises >= pairs * 0.6) return "rising";
-  if (falls >= pairs * 0.6) return "falling";
-  return "flat";
 }

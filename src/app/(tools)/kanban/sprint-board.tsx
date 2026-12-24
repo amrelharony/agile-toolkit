@@ -259,7 +259,7 @@ export function SprintBoard({
           action={
             <div className="flex flex-wrap justify-center gap-2">
               {!closed && (
-                <Button asChild>
+                <Button asChild className="max-w-full whitespace-normal">
                   <Link href={sprintHref("/sprint-planning", sprint.id)}>
                     Plan stories into {sprint.name}
                   </Link>

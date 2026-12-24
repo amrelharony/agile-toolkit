@@ -62,6 +62,7 @@ import {
   dockFor,
   endTurn,
   followDock,
+  msToNextEnd,
   pauseRun,
   reconcileWithDock,
   restartTurns,
@@ -960,6 +961,50 @@ describe("running a Daily Scrum", () => {
     // The segment's end is the shared alarm, with the timer's own switch.
     expect(alarm.timesUp).toHaveBeenCalledTimes(1);
     expect(alarm.timesUp).toHaveBeenCalledWith({ sound: true });
+  });
+
+  it("rings on time while the tab is hidden, for a speaker's turn and for the segment", () => {
+    useTimerSettings.setState({ chime: true, speakers: [ANN, BO, CY] });
+    renderTimer();
+    pick(/^Daily Scrum/);
+    key(" ");
+    tick(3);
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    try {
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      // Ann's 5 of the 15 minutes.
+      tick(296);
+      expect(alarm.playChime).not.toHaveBeenCalled();
+      tick(2);
+      expect(alarm.playChime).toHaveBeenCalledWith(1);
+      expect(alarm.timesUp).not.toHaveBeenCalled();
+      tick(600);
+      expect(alarm.timesUp).toHaveBeenCalledTimes(1);
+      expect(alarm.timesUp).toHaveBeenCalledWith({ sound: true });
+      tick(120);
+    } finally {
+      visibility.mockRestore();
+    }
+    // Back on the tab, it doesn't ring a second time.
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    tick(5);
+    expect(alarm.timesUp).toHaveBeenCalledTimes(1);
+    expect(alarm.playChime).toHaveBeenCalledTimes(1);
+  });
+
+  it("wakes nothing while paused, and after the pause at the moved end", () => {
+    const run = startRun("daily", T0);
+    const at = (s: number) => T0 + s * 1000;
+    expect(msToNextEnd(run, daily(), [], at(10.4))).toBe(889_600);
+    expect(msToNextEnd(run, daily(), [], at(901))).toBeNull();
+    const paused = pauseRun(run, at(60));
+    expect(msToNextEnd(paused, daily(), [], at(600))).toBeNull();
+    expect(msToNextEnd(resumeRun(paused, at(600)), daily(), [], at(600))).toBe(840_000);
+    expect(msToNextEnd(null, daily(), [], T0)).toBeNull();
   });
 
   it("keeps the meeting when picking another agenda is undone", () => {

@@ -83,12 +83,14 @@ import { MemberAddForm, MemberRow } from "./member-row";
 import {
   MAX_SPRINT_DAYS,
   capacityVerdict,
+  configPutBack,
   emptyPlan,
   fmt,
   forecastSentence,
   hoursBreakdown,
   interruptionLabel,
   isUntouchedConfig,
+  membersPutBack,
   lastPlanFor,
   planAsIs,
   planFromSource,
@@ -589,7 +591,11 @@ function PlanEditor({
         remove
           ? useWorkspaceStore.getState().removeCapacityPlan(prev.id)
           : write((p) => ({ ...p, members: p.members.filter((m) => !isExampleId(m.id)) })),
-      revert: () => savePlan(prev),
+      revert: () =>
+        write((p) => ({
+          ...p,
+          members: membersPutBack(p.members, prev.members, (m) => isExampleId(m.id)),
+        })),
     });
   };
 
@@ -758,7 +764,13 @@ function PlanEditor({
               log(CAPACITY_ACTIONS.CAPACITY_RESET, sprint ? { sprintId: sprint.id } : {});
             }}
             onUndo={() => {
-              if (resetSnapshot.current) savePlan(resetSnapshot.current);
+              const prev = resetSnapshot.current;
+              if (!prev) return;
+              write((p) => ({
+                ...prev,
+                members: membersPutBack(p.members, prev.members),
+                config: configPutBack(p.config, prev.config, length.workingDays),
+              }));
             }}
           />
         </div>

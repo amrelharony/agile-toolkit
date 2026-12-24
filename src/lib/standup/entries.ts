@@ -184,6 +184,10 @@ export function postedEntry(
 export const hasBlocker = (e: Pick<StandupEntry, "blockers">) =>
   (e.blockers ?? "").trim().length > 0;
 
+/** A blocker still in the way: one the team marked resolved isn't. */
+export const hasOpenBlocker = (e: Pick<StandupEntry, "blockers" | "blockerResolved">): boolean =>
+  hasBlocker(e) && !e.blockerResolved;
+
 /** The words each format gives an update's three parts. */
 export const FORMAT_LABELS: Record<
   StandupFormat,
@@ -304,6 +308,8 @@ const driSuffix = (e: Pick<StandupEntry, "blockerDri">) =>
  *   - Progress/Plans/Problems updates print under those words; the
  *     blockers' heading is "Problems" only when every update is one.
  *   - A blocker with a DRI ends " (DRI: Bo)".
+ *   - One marked resolved leaves the blockers and stays under its person,
+ *     ending " (resolved)".
  *   - "## Hand-overs" follows the blockers when anyone left one, from their
  *     place to the next shift east to west (shiftChain: places on one
  *     clock are one shift).
@@ -323,7 +329,7 @@ export function standupDigest(
   const chain = shiftChain(places, date);
   const placeOf = (member: string) => places?.get(nameKey(member));
   const lines: string[] = [`# Standup — ${date}`, ""];
-  const blocked = day.filter(hasBlocker);
+  const blocked = day.filter(hasOpenBlocker);
   if (blocked.length > 0) {
     lines.push(day.every((e) => formatOf(e) === "ppp") ? "## Problems" : "## Blockers");
     for (const e of blocked) {
@@ -362,7 +368,9 @@ export function standupDigest(
       if (singleLine(e.yesterday)) lines.push(`- **${words.done}**: ${singleLine(e.yesterday)}`);
       if (singleLine(e.today)) lines.push(`- **${words.next}**: ${singleLine(e.today)}`);
       if (singleLine(e.blockers)) {
-        lines.push(`- **${words.problem}**: ${singleLine(e.blockers)}${driSuffix(e)}`);
+        lines.push(
+          `- **${words.problem}**: ${singleLine(e.blockers)}${driSuffix(e)}${e.blockerResolved ? " (resolved)" : ""}`
+        );
       }
       if (singleLine(e.description)) lines.push(`- ${singleLine(e.description)}`);
     }

@@ -56,6 +56,7 @@ import {
   advanceSegment,
   dockFor,
   endTurn,
+  msToNextEnd,
   pauseRun,
   reconcileWithDock,
   restartTurns,
@@ -299,6 +300,15 @@ export function CeremonyTimerClient() {
   }, [ready, chime]);
 
   useVisibilityTick(Boolean(view?.running), 1000, () => setNow(Date.now()));
+  // The tick stops while the tab is hidden; this wakes the page when the
+  // segment or the speaker's share ends anyway, so the cue and the flashing
+  // title still come on time for a facilitator in another tab.
+  useEffect(() => {
+    const wait = agenda ? msToNextEnd(run, agenda, speakers, Date.now()) : null;
+    if (wait === null) return;
+    const t = setTimeout(() => setNow(Date.now()), wait + 50);
+    return () => clearTimeout(t);
+  }, [run, agenda, speakers, now]);
 
   // Time's up, the last ten seconds and the minute marks, each once, on the
   // tick that crosses it (a tab that slept through it catches up on return).

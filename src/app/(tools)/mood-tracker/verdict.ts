@@ -33,7 +33,7 @@ export function streakSpan(s: Pick<LowMoodStreak, "start" | "end">): string {
 export function moodVerdict(
   summary: MoodSummary,
   streak: LowMoodStreak | null,
-  { days, trend }: { days: number; trend?: "rising" | "falling" | "flat" | null }
+  { days, trend }: { days: number; trend?: "rising" | "falling" | "unclear" | null }
 ): string {
   if (summary.checkIns === 0) {
     return `No check-ins in the last ${days} days: pick a face for each person, or run an anonymous pulse.`;

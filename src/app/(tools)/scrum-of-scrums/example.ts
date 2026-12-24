@@ -1,4 +1,5 @@
 import { exampleId, isExampleId } from "@/components/tool-frame/example-data";
+import { SOS_EXAMPLE_MAP_PREFIX } from "@/lib/dependencies/sos-entry";
 import type { DependencyMap, SosEntry } from "@/lib/stores/workspace-types";
 import { dayFrom } from "../dependency-map/format";
 
@@ -49,13 +50,6 @@ export function buildExample(now: Date = new Date()): SosEntry[] {
     return entry;
   });
 }
-
-/**
- * Nodes and edges that example entries put on the Dependency Map ("Add
- * dependency" on one of them) have ids starting with this, and example
- * entries find teams only among those nodes, never the user's own.
- */
-export const SOS_EXAMPLE_MAP_PREFIX = exampleId("sos-map-");
 
 /**
  * The map without what example entries drew: their edges, and their nodes

@@ -4,11 +4,11 @@
  * one-time move are counted and can be top risks (as
  * tool.risk_register.list_state lists them), a row the move already
  * handled doesn't come back, and example rows are never the team's top
- * risks.
+ * risks, nor its top impediments.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Risk, RiskScale } from "@/lib/stores/workspace-types";
+import type { Impediment, Risk, RiskScale } from "@/lib/stores/workspace-types";
 
 const rows = vi.hoisted(() => new Map<string, unknown>());
 const blobs = vi.hoisted(() => new Map<string, unknown>());
@@ -37,6 +37,7 @@ const mcpCtx = { userId: "u", source: "mcp" as const, squadProfileIds: [] as str
 type Snapshot = {
   counts: Record<string, number>;
   topOpenRisks: { id: string; score: number }[];
+  topActiveImpediments: { id: string }[];
 };
 
 function snapshot(transport: "tab" | "mcp"): Promise<Snapshot> {
@@ -61,14 +62,18 @@ const risk = (
   ...over,
 });
 
-function seed(transport: "tab" | "mcp", s: { risks?: Risk[]; blob?: Risk[]; moved?: string[] }) {
+function seed(
+  transport: "tab" | "mcp",
+  s: { risks?: Risk[]; impediments?: Impediment[]; blob?: Risk[]; moved?: string[] }
+) {
   if (transport === "tab") {
-    useWorkspaceStore.setState({ risks: s.risks ?? [] });
+    useWorkspaceStore.setState({ risks: s.risks ?? [], impediments: s.impediments ?? [] });
     if (s.blob) localStorage.setItem(RISK_REGISTER_KEY, JSON.stringify(s.blob));
     if (s.moved) localStorage.setItem(RISK_REGISTER_MOVED_KEY, JSON.stringify(s.moved));
     return;
   }
   for (const r of s.risks ?? []) rows.set(`workspace:risk/${r.id}`, r);
+  for (const i of s.impediments ?? []) rows.set(`workspace:impediment/${i.id}`, i);
   if (s.blob) blobs.set(RISK_REGISTER_KEY, s.blob);
   if (s.moved) blobs.set(RISK_REGISTER_MOVED_KEY, s.moved);
 }
@@ -114,5 +119,19 @@ describe.each(["tab", "mcp"] as const)("summarize_workspace's risks (%s)", (tran
   it("lists no top risk while only the example is there", async () => {
     seed(transport, { risks: [risk("example-a", 4, 4), risk("example-b", 2, 5)] });
     expect((await snapshot(transport)).topOpenRisks).toEqual([]);
+  });
+
+  it("lists no example impediment as one of the team's", async () => {
+    const blocker = (id: string, severity: Impediment["severity"]): Impediment => ({
+      id,
+      title: `Blocker ${id}`,
+      severity,
+      raisedAt: "2026-09-01",
+      source: "manual",
+    });
+    seed(transport, {
+      impediments: [blocker("example-impediment-1", "critical"), blocker("mine", "low")],
+    });
+    expect((await snapshot(transport)).topActiveImpediments.map((i) => i.id)).toEqual(["mine"]);
   });
 });
