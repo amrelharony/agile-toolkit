@@ -75,6 +75,7 @@ vi.mock("framer-motion", async () => {
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import { AsyncRoundsPanel } from "@/app/(tools)/planning-poker/async/async-rounds-panel";
 import { AsyncRoundCard } from "@/app/(tools)/planning-poker/async/async-round-card";
+import { agreeTypedStory } from "@/app/(tools)/planning-poker/async/round-store";
 import { PlanningPokerClient } from "@/app/(tools)/planning-poker/planning-poker-client";
 import { sendHandoff } from "@/lib/handoffs/send";
 import { STORY_MAP_ID, takeQueuedStoriesById } from "@/lib/handoffs/poker-writeback";
@@ -599,6 +600,29 @@ describe("accepting an estimate after Reveal", () => {
       "Not undone: “Refund a payment” was given other points since.",
       { kind: "warning" }
     );
+  });
+
+  it("puts the story back as it was when an agreed card is undone: its tick, or its earlier card", () => {
+    const stories = [
+      { id: "s1", title: "Pay by phone", discuss: true },
+      { id: "s2", title: "Refund a payment" },
+    ];
+    const r = round({
+      status: "revealed",
+      stories,
+      replies: [reply("a", "Ana", ["13", "5"]), reply("b", "Bo", ["3", "5"])],
+    });
+    useWorkspaceStore.setState({ pokerAsyncRounds: [r], stories: [] });
+    act(() => void agreeTypedStory(r.id, r.stories[0], "8"));
+    const first = h.undos.at(-1)!;
+    act(() => first.revert());
+    expect(rounds()[0].stories).toEqual(stories);
+
+    act(() => void agreeTypedStory(r.id, r.stories[0], "8"));
+    act(() => void agreeTypedStory(r.id, r.stories[0], "13"));
+    act(() => h.undos.at(-1)!.revert());
+    expect(rounds()[0].stories[0].finalEstimate).toBe("8");
+    expect(ws().stories[0].points).toBe(8);
   });
 });
 

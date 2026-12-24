@@ -74,7 +74,7 @@ export interface SnapshotMeta {
   endsAt: number;
   /** The members the host admits. */
   members: readonly RoomMember[];
-  /** Votes spent through the room, by member id. */
+  /** Votes spent through the room, by member id: also by who is out right now. */
   votesUsed: Readonly<Record<string, number>>;
   /** The timer now: seconds left and whether it's counting down. */
   timer: { running: boolean; remaining: number };
@@ -155,9 +155,15 @@ export function toRoomSnapshot(board: BoardState, meta: SnapshotMeta): RoomSnaps
     .slice(0, VISITOR_LIMITS.maxMembers)
     .map(({ id, name }) => ({ id, name }));
   const votesUsed: Record<string, number> = {};
-  for (const m of members) {
-    const n = Object.prototype.hasOwnProperty.call(meta.votesUsed, m.id) ? meta.votesUsed[m.id] : 0;
-    if (Number.isInteger(n) && n > 0) votesUsed[m.id] = Math.min(n, budget);
+  const present = new Set(members.map((m) => m.id));
+  const spent = Object.entries(meta.votesUsed).filter(([, n]) => Number.isInteger(n) && n > 0);
+  // Someone out for a moment too: a stand-in goes on from this, and would
+  // count their votes again when they are back.
+  for (const [id, n] of [
+    ...spent.filter(([id]) => present.has(id)),
+    ...spent.filter(([id]) => !present.has(id)),
+  ].slice(0, VISITOR_LIMITS.maxMembers)) {
+    votesUsed[id] = Math.min(n, budget);
   }
   return {
     v: RETRO_ROOM_PROTOCOL_VERSION,

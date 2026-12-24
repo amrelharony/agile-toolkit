@@ -37,7 +37,7 @@ import {
 import type { OpenSpaceEvent, OpenSpaceSession } from "@/lib/stores/workspace-types";
 import type { FormErrors, Validation } from "@/lib/utils/form";
 import { undoable } from "@/lib/utils/undoable";
-import { putBack } from "@/lib/utils/put-back";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
 import type { OpenSpaceHandle } from "./event-handle";
 import type { LiveBoardState } from "./live-board";
 
@@ -319,12 +319,9 @@ function MergeForm({
       return;
     }
     const before = handle.read();
-    const kept = before?.sessions.find((s) => s.id === target.id);
-    const gone = before?.sessions.find((s) => s.id === session.id);
-    const at = before?.sessions.findIndex((s) => s.id === session.id) ?? -1;
-    if (!before || !kept || !gone || !mergeSessions(before, target.id, session.id)) return;
+    if (!before || !mergeSessions(before, target.id, session.id)) return;
     let ok = false;
-    let merged = kept;
+    let merged = before.sessions;
     undoable({
       id: `os-merge-${session.id}`,
       label: `Merged ${quoted(session.text)} into ${quoted(target.text)}`,
@@ -334,18 +331,15 @@ function MergeForm({
           return sessions ? { ...e, sessions } : null;
         });
         ok = w.ok;
-        merged = handle.read()?.sessions.find((s) => s.id === kept.id) ?? kept;
+        merged = handle.read()?.sessions ?? merged;
         if (!w.ok && w.message) setProblem(w.message);
       },
-      // What was changed on the kept session since stays.
+      // What was changed since stays, and each session gets its own notes and actions back.
       revert: () => {
-        handle.write((e) => {
-          const back = e.sessions.map((s) => (s.id === kept.id ? putBack(s, kept, merged) : s));
-          if (back.some((s) => s.id === gone.id)) return { ...e, sessions: back };
-          const sessions = [...back];
-          sessions.splice(Math.min(Math.max(at, 0), sessions.length), 0, gone);
-          return { ...e, sessions };
-        });
+        handle.write((e) => ({
+          ...e,
+          sessions: putBackDoc(e.sessions, before.sessions, merged),
+        }));
       },
     });
     if (!ok) return;

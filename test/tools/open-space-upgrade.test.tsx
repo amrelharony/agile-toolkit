@@ -481,6 +481,68 @@ describe("the marketplace", () => {
     ]);
   });
 
+  describe("undoing a merge of sessions with notes and actions", () => {
+    const action = (id: string, text: string) => ({ id, text });
+    const sessions = [
+      session("a", "Flaky tests", {
+        interest: 3,
+        notes: ["Mobile"],
+        actions: [action("x", "Fix")],
+      }),
+      // Last in the tray, though it was proposed before the next one.
+      session("c", "Docs", { order: 2 }),
+      session("b", "Tests that fail at random", {
+        interest: 8,
+        order: 1,
+        notes: ["Mondays"],
+        actions: [action("y", "Log them")],
+      }),
+    ];
+    const merged = () => {
+      seed(event({ sessions }));
+      renderPage();
+      fireEvent.click(
+        screen.getByRole("button", { name: "Merge Tests that fail at random into another session" })
+      );
+      fireEvent.change(screen.getByLabelText("Merge “Tests that fail at random” into"), {
+        target: { value: "a" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Merge" }));
+      expect(stored()!.sessions[0].notes).toEqual(["Mobile", "Mondays"]);
+    };
+
+    it("puts them back as they were, in their order", () => {
+      merged();
+      undo(/^Merged/);
+      expect(stored()!.sessions).toEqual(sessions);
+    });
+
+    it("keeps a note added since, and gives each session only its own", () => {
+      merged();
+      act(() =>
+        useWorkspaceStore.getState().upsertOpenSpaceEvent({
+          ...stored()!,
+          sessions: stored()!.sessions.map((s) =>
+            s.id === "a"
+              ? {
+                  ...s,
+                  notes: [...(s.notes ?? []), "Only on CI"],
+                  actions: [...(s.actions ?? []), action("z", "Ask Ops")],
+                }
+              : s
+          ),
+        })
+      );
+      undo(/^Merged/);
+      const lists = stored()!.sessions.map((s) => [s.id, s.notes, s.actions?.map((x) => x.id)]);
+      expect(lists).toEqual([
+        ["a", ["Mobile", "Only on CI"], ["x", "z"]],
+        ["c", undefined, undefined],
+        ["b", ["Mondays"], ["y"]],
+      ]);
+    });
+  });
+
   it("keeps the merged session's convener and detail, and Undo takes them back off", () => {
     seed(
       event({

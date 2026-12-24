@@ -316,6 +316,19 @@ describe("a widget's text, edited in place", () => {
     expect(canUndo()).toBe(false);
   });
 
+  it("a column name open here with nothing typed keeps the one a teammate gives it", () => {
+    renderBoard();
+    fireEvent.doubleClick(columnEl("k1", 1));
+    const name = field("Column name");
+    const theirs = { ...find<WhiteboardKanbanFrame>("k1")! };
+    theirs.columnLabels = ["To Do", "In review", "Done"];
+    act(() => useWorkspaceStore.getState().upsertWhiteboardObject(theirs));
+    fireEvent.blur(name);
+    expect(state().editingObjectId).toBeNull();
+    expect(find<WhiteboardKanbanFrame>("k1")?.columnLabels).toEqual(["To Do", "In review", "Done"]);
+    expect(canUndo()).toBe(false);
+  });
+
   it("a double-click on its body renames the kanban", () => {
     renderBoard();
     fireEvent.doubleClick(objectEl("k1"));
