@@ -12,6 +12,7 @@ import { ChartFigure } from "@/components/shared/chart-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { SectionCard } from "@/components/shared/section-card";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { useToday } from "@/hooks/use-today";
 import { generateCostOfDelayPrompts } from "@/lib/ai-prompts/cost-of-delay";
 import type { ChartText } from "@/lib/charts/chart-text";
 import { COD_ACTIONS } from "@/lib/history/event-actions";
@@ -187,6 +188,8 @@ export const COD_TOOL: MethodToolConfig = {
 };
 
 export function CostOfDelayClient() {
+  // Drawn again on a new day: the verdict and the CSV read it as they are made.
+  useToday();
   return (
     // The app root has a provider; this one keeps the rows' icon-button
     // tooltips working wherever the page renders on its own.

@@ -40,6 +40,7 @@ vi.stubGlobal(
   }
 );
 
+import { CostOfDelayClient } from "@/app/(tools)/cost-of-delay/cost-of-delay-client";
 import { DecisionLogClient } from "@/app/(tools)/decision-log/decision-log-client";
 import { DesignSprintClient } from "@/app/(tools)/design-sprint/design-sprint-client";
 import { newDesignSprintPlan } from "@/lib/design-sprint/plan";
@@ -290,6 +291,30 @@ describe("a page left open past midnight", () => {
     fireEvent.change(day, { target: { value: NEXT_DAY } });
     fireEvent.blur(day);
     expect(note()).toHaveValue("Long day");
+  });
+
+  it("cost of delay: the verdict says an item that had to start yesterday is late", async () => {
+    seed({
+      prioritizations: [
+        {
+          id: "w",
+          title: "Wallet",
+          framework: "cost-of-delay",
+          status: "scored",
+          fields: {
+            perWeekUsd: 1000,
+            durationWeeks: 1,
+            urgency: "fixed_date",
+            fixedDate: "2027-01-07",
+          },
+          updatedAt: "2026-12-01T09:00:00.000Z",
+        },
+      ],
+    });
+    await open(CostOfDelayClient);
+    expect(screen.getByText(/^“Wallet” must start by/)).toBeInTheDocument();
+    nextMorning();
+    expect(screen.getByText(/^“Wallet” is late/)).toBeInTheDocument();
   });
 
   it("scrum of scrums: a date typed by hand stays, until another meeting is started", async () => {
