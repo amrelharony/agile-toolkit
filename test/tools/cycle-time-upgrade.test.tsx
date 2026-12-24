@@ -560,6 +560,19 @@ describe("typed items", () => {
     undoLast();
     expect(useCycleTimeStore.getState().items).toHaveLength(1);
   });
+
+  it("keeps an item typed since when the clear is undone", () => {
+    const item = (id: string) => ({ id, name: id, startDate: day(4), endDate: day(2) });
+    useCycleTimeStore.setState({ items: [item("a")] });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Clear typed items" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Clear typed items" })
+    );
+    act(() => useCycleTimeStore.setState({ items: [item("b")] }));
+    undoLast();
+    expect(useCycleTimeStore.getState().items.map((i) => i.id)).toEqual(["a", "b"]);
+  });
 });
 
 /* ── The page ───────────────────────────────────────────────────────── */
@@ -810,6 +823,21 @@ describe("the workflow's SLE", () => {
     expect(screen.getByLabelText(/^Target \(days\)/)).toHaveValue(20);
     // The two differ again, so the offer comes back.
     expect(within(offer).getByRole("button", { name: "Use the workflow's SLE" })).toBeVisible();
+  });
+
+  it("keeps a target typed since when Use the workflow's SLE is undone", () => {
+    useCycleTimeStore.setState({ targetPct: 95, sleTargetDays: 20 });
+    useWorkspaceStore.setState({
+      stories: finished(),
+      workflowDefinitions: [def({ days: 8, pct: 85 })],
+    });
+    renderPage();
+    openSle();
+    const offer = document.querySelector<HTMLElement>("[data-workflow-sle]")!;
+    fireEvent.click(within(offer).getByRole("button", { name: "Use the workflow's SLE" }));
+    act(() => useCycleTimeStore.setState({ sleTargetDays: 12 }));
+    undoLast();
+    expect(useCycleTimeStore.getState()).toMatchObject({ targetPct: 95, sleTargetDays: 12 });
   });
 
   it("offers nothing without a definition's SLE, or while the example shows", () => {
