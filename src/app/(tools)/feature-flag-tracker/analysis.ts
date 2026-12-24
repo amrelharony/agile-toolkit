@@ -9,7 +9,7 @@
 import type { FeatureFlag, FeatureFlagPurpose } from "@/lib/stores/workspace-types";
 import { FLAG_PURPOSES, PURPOSE_LABEL, flagAgeDays, flagLifetimes } from "@/lib/flags/model";
 import { kaplanMeier, medianSurvivalTime, type SurvivalCurvePoint } from "@/lib/analytics/survival";
-import { bootstrapQuantile } from "@/lib/analytics/bootstrap";
+import { bootstrapCI } from "@/lib/analytics/bootstrap";
 import { mannKendall, type MannKendallResult } from "@/lib/analytics/trend-test";
 import { enoughData } from "@/lib/analytics/min-sample";
 import { fmt, plural, type ChartText } from "@/lib/charts/chart-text";
@@ -86,7 +86,10 @@ export interface Survival {
   curve: SurvivalCurvePoint[];
   /** Days by which half the flags were retired, or null when fewer than half are. */
   median: number | null;
-  /** A 95% bootstrap interval on the median lifetime of the retired flags. */
+  /**
+   * A 95% bootstrap interval on that median, live flags included, or null
+   * when they leave its upper end open.
+   */
   ci: { lower: number; upper: number } | null;
 }
 
@@ -98,17 +101,21 @@ export function flagSurvival(flags: readonly FeatureFlag[], today: string): Surv
   const lifetimes = flagLifetimes(flags, today);
   const retired = lifetimes.filter((l) => l.retired);
   if (!enoughData(retired.length, "distribution")) return null;
-  const curve = kaplanMeier(lifetimes.map((l) => ({ duration: l.days, event: l.retired })));
-  const ci = bootstrapQuantile(
-    retired.map((l) => l.days),
-    0.5
+  const observations = lifetimes.map((l) => ({ duration: l.days, event: l.retired }));
+  const curve = kaplanMeier(observations);
+  const median = medianSurvivalTime(curve);
+  // Of the same median as the curve's: resampled over the retired flags alone,
+  // the interval came out below it ("within 48 days (95% interval 18–34)").
+  const ci = bootstrapCI(
+    observations.map((_, i) => i),
+    (sample) => medianSurvivalTime(kaplanMeier(sample.map((i) => observations[i]))) ?? Infinity
   );
   return {
     retired: retired.length,
     curve,
-    median: medianSurvivalTime(curve),
+    median,
     ci:
-      Number.isFinite(ci.lower) && Number.isFinite(ci.upper)
+      median !== null && Number.isFinite(ci.lower) && Number.isFinite(ci.upper)
         ? { lower: ci.lower, upper: ci.upper }
         : null,
   };

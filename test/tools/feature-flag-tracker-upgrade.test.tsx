@@ -70,6 +70,7 @@ import {
   createdPerWeek,
   creationTrend,
   flagSurvival,
+  survivalChartText,
   trendSentence,
 } from "@/app/(tools)/feature-flag-tracker/analysis";
 import { dayLabel, stalenessText } from "@/app/(tools)/feature-flag-tracker/text";
@@ -522,6 +523,27 @@ describe("analysis", () => {
     // A retirement with no day is left out, not dated today.
     const undated = four.concat(flag({ id: "u", status: "retired" }));
     expect(flagSurvival(undated, TODAY)).toBeNull();
+  });
+
+  it("gives an interval that holds the median it is written behind, live flags counted in both", () => {
+    // The example said "within 48 days (95% interval 18–34 days)".
+    const ex = buildExample(TODAY);
+    const sets = [ex, ...ex.map((_, drop) => ex.filter((_f, i) => i !== drop))];
+    for (const flags of sets) {
+      const s = flagSurvival(flags, TODAY)!;
+      if (!s.ci) continue;
+      expect(s.ci.lower).toBeLessThanOrEqual(s.median!);
+      expect(s.ci.upper).toBeGreaterThanOrEqual(s.median!);
+    }
+    // Live flags leave the example's upper end open: no interval, not a wrong one.
+    expect(survivalChartText(flagSurvival(ex, TODAY)!).summary).toContain(
+      "Half the flags were retired within 48 days. "
+    );
+    const retired = flagSurvival(
+      ex.filter((f) => f.status === "retired"),
+      TODAY
+    )!;
+    expect(retired).toMatchObject({ median: 30, ci: { lower: expect.any(Number) } });
   });
 
   it("reads a creation trend only from six weeks, three of them with flags", () => {
