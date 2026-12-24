@@ -474,7 +474,9 @@ export function YourDataDialog({
               <>
                 <p className="text-sm text-sub">
                   Browsers can delete site data when space runs low, and Safari after 7 days without
-                  a visit. Ask this browser to keep it.
+                  a visit. Ask this browser to keep it. In Safari, adding the toolkit to the home
+                  screen or the Dock avoids that, but the added app starts empty: download a backup
+                  first, then restore the file in it.
                 </p>
                 <Button type="button" variant="outline" className="gap-2" onClick={keepData}>
                   <HardDrive aria-hidden="true" />

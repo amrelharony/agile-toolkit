@@ -61,7 +61,7 @@ import { CHART_MIN_PERIODS, periodTrendText } from "./chart-text";
 import { buildExample } from "./example";
 import { emptyResponse, newResponse, withResponseValues, type ResponseValues } from "./form";
 import { ImportPanel } from "./import-panel";
-import type { ImportRow } from "./import";
+import { NPS_CSV_HEADERS, type ImportRow } from "./import";
 import { toMarkdown } from "./markdown";
 import { ResponseForm } from "./response-form";
 import { DELETE_SELECTOR, ResponseRow, categoryOf } from "./response-row";
@@ -370,7 +370,7 @@ function NpsCsatTracker() {
         <ExportButton
           filename="nps-csat"
           csvData={{
-            headers: ["Date", "Kind", "Score", "Category", "Respondent", "Verbatim", "Tags"],
+            headers: NPS_CSV_HEADERS,
             rows: shown.map((r) => [
               String(r.date ?? "").slice(0, 10),
               r.kind,

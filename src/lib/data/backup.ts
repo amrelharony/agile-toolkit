@@ -9,10 +9,11 @@
  * from them.
  */
 
-import { LAST_BACKUP_KEY, LAST_RESTORE_KEY } from "@/lib/data/backup-meta";
+import { LAST_BACKUP_KEY, LAST_RESTORE_KEY, WORK_AT_BACKUP_KEY } from "@/lib/data/backup-meta";
 import { flushPacedWrites } from "@/lib/stores/paced-storage";
 import { unsavedStorageValues } from "@/lib/stores/storage-health";
 import { forgetLocalDataInMemory, LEGACY_APP_KEYS } from "@/lib/utils/clear-local-data";
+import { EXAMPLE_ID_PREFIX, isExampleId } from "@/lib/utils/example-id";
 
 export const BACKUP_FORMAT = "agile-toolkit-backup";
 export const BACKUP_VERSION = 1;
@@ -145,6 +146,52 @@ function listKeys(storage: Storage): string[] {
     if (key !== null && isBackupKey(key)) keys.push(key);
   }
   return keys.sort();
+}
+
+/**
+ * In a backup, but not work. What Amr remembers of a visitor
+ * (lib/agent/mascot/memory.ts), their points and badges (about 14,000
+ * characters in a browser used for a day) and the log of what was done grow
+ * with every visit. Someone who has only looked around has made nothing to lose yet.
+ */
+const NOT_WORK: readonly string[] = [
+  "mascot_memory",
+  "agile-toolkit:vdna",
+  "agile-toolkit:history",
+  "agile-toolkit:comics:reading",
+];
+
+/**
+ * An empty list in a store's JSON (`"retroBoards":[],`). The workspace keeps
+ * one for each kind of record, about 2,900 characters before anything is
+ * made, so an empty board alone read as real work.
+ */
+const EMPTY_LIST = /"[^"\\]*":\[\],?/g;
+
+/** A store's JSON without the rows of a tool's built-in example: they are one click away. */
+function withoutExamples(json: string): string {
+  if (!json.includes(`"${EXAMPLE_ID_PREFIX}`)) return json;
+  const isExample = (v: unknown) => isExampleId((v as { id?: string } | null)?.id);
+  try {
+    const own = JSON.stringify(JSON.parse(json), (_key, value: unknown) =>
+      Array.isArray(value)
+        ? value.filter((v) => !isExample(v))
+        : isExample(value)
+          ? undefined
+          : value
+    );
+    return own ?? "";
+  } catch {
+    return json; // plain text
+  }
+}
+
+/** How much work this browser holds, in characters, for the backup reminder. */
+export function workSize(storage: Storage = window.localStorage): number {
+  return listKeys(storage)
+    .filter((key) => !NOT_WORK.includes(key))
+    .map((key) => withoutExamples(storage.getItem(key) ?? "").replace(EMPTY_LIST, ""))
+    .reduce((n, work) => n + work.length, 0);
 }
 
 /**
@@ -388,7 +435,8 @@ export function restoreBackup(
   const before = new Map<string, string>();
   try {
     present = listKeys(storage);
-    const keys = [...present, ...Object.keys(backup.keys), LAST_BACKUP_KEY, LAST_RESTORE_KEY];
+    const own = [LAST_BACKUP_KEY, LAST_RESTORE_KEY, WORK_AT_BACKUP_KEY];
+    const keys = [...present, ...Object.keys(backup.keys), ...own];
     for (const key of Array.from(new Set(keys))) {
       const value = storage.getItem(key);
       if (value !== null) before.set(key, value);
@@ -417,8 +465,9 @@ export function restoreBackup(
     if (last === null) storage.removeItem(LAST_BACKUP_KEY);
     else storage.setItem(LAST_BACKUP_KEY, last);
     if (wholeFile(backup)) {
-      touched.push(LAST_RESTORE_KEY);
+      touched.push(LAST_RESTORE_KEY, WORK_AT_BACKUP_KEY);
       storage.setItem(LAST_RESTORE_KEY, now.toISOString());
+      storage.setItem(WORK_AT_BACKUP_KEY, String(workSize(storage)));
     }
   } catch (err) {
     throw new RestoreWriteError(putBack(storage, touched, before), err);

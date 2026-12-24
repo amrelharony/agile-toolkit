@@ -285,12 +285,9 @@ registry.register({
 
 /* ── Tasks ──────────────────────────────────────────────────────────── */
 
-const DayParam = z
-  .number()
-  .int()
-  .min(1)
-  .max(5)
-  .transform((n) => n as DesignSprintDayNumber);
+// No transform here: a transformed field can't be described to an agent, and
+// the whole action was then sent with an empty schema.
+const DayParam = z.number().int().min(1).max(5);
 
 const AddTaskParams = z.object({
   day: DayParam,
@@ -307,7 +304,7 @@ async function addTask(store: DesignSprintStore, params: z.infer<typeof AddTaskP
     ...(params.owner ? { owner: params.owner } : {}),
   };
   const r = await updatePlan(store, (plan) => ({
-    plan: updateDay(plan, params.day, (d) => ({
+    plan: updateDay(plan, params.day as DesignSprintDayNumber, (d) => ({
       ...d,
       tasks: [...(Array.isArray(d.tasks) ? d.tasks : []), task],
     })),
@@ -422,7 +419,7 @@ async function addOutput(store: DesignSprintStore, params: z.infer<typeof AddOut
   };
   let existing: string | undefined;
   const r = await updatePlan(store, (plan, shownDay) => {
-    const day = rule.day ?? params.day ?? shownDay;
+    const day = (rule.day ?? params.day ?? shownDay) as DesignSprintDayNumber;
     if (rule.single) {
       existing = planDays(plan)
         .flatMap(dayOutputs)

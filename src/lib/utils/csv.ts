@@ -1,8 +1,9 @@
 /**
- * CSV text to rows, for every import that takes a pasted or uploaded table:
- * Canvas's table import, NPS / CSAT responses, Code Review's pull requests.
- * One parser (no PapaParse dependency for this), so a quoted comma or a
- * line break inside quotes reads the same in each.
+ * CSV both ways: a cell as the exports write it (`csvCell`), and text to
+ * rows, for every import that takes a pasted or uploaded table: Canvas's
+ * table import, NPS / CSAT responses, Code Review's pull requests. One
+ * parser (no PapaParse dependency for this), so a quoted comma or a line
+ * break inside quotes reads the same in each.
  *
  * Handles quoted cells with embedded delimiters, line breaks and doubled
  * quotes (`"He said ""hi"""` is `He said "hi"`), CRLF / LF / CR line
@@ -10,9 +11,42 @@
  * opens a quoted cell only as the cell's first character (RFC 4180);
  * anywhere else it is kept as written (`27" wide`, `I "love" it`). Cells are
  * kept as written, untrimmed; ragged rows keep their own length (`padRows`
- * evens them out for a table). A spreadsheet paste is tab-separated:
- * `sniffDelimiter` tells which. Pure; server-safe.
+ * evens them out for a table). The apostrophe `csvCell` adds comes off in a
+ * file this app wrote (`ownRows`), and in a table that doesn't say whose it
+ * is (`parseCsv`). A spreadsheet paste is tab-separated: `sniffDelimiter`
+ * tells which. Pure; server-safe.
  */
+
+/**
+ * Excel and Sheets run a cell that starts with one of these as a formula:
+ * =CMD, =HYPERLINK, =WEBSERVICE, "-1+2". Sheets skips spaces in front of
+ * one, and some imports drop a leading tab or line break first.
+ */
+const FORMULA_PREFIX = /^(?:\s*[=+\-@]|[\t\r\n])/;
+/** Text that is a minus sign and a number, with nothing a formula could hide in: "-20", "-0.5", "-12%". */
+const NEGATIVE_NUMBER = /^-(?:\d+(?:\.\d+)?|\.\d+)%?$/;
+/**
+ * What `csvCell` writes for a cell it guards. Text that already looks like
+ * that (`'+' button is too small`) gets one apostrophe more, so the reader of
+ * its file can always take one off and never takes one that a person typed.
+ */
+const GUARDED = /^'+(?:\s*[=+\-@]|[\t\r\n])/;
+
+/**
+ * One cell as CSV text. A cell a spreadsheet would run as a formula gets an
+ * apostrophe in front, so it stays text: without it a story title like
+ * `=cmd|'/C calc'!A0` runs when the file opens. A number is a number,
+ * though: `-8` leaves as `-8`, or a column of negatives can't be summed.
+ * null and undefined leave empty, not as the words.
+ */
+export function csvCell(cell: unknown): string {
+  if (cell === null || cell === undefined) return "";
+  const text = String(cell);
+  const number = typeof cell === "number" ? Number.isFinite(cell) : NEGATIVE_NUMBER.test(text);
+  const guard = !number && (FORMULA_PREFIX.test(text) || GUARDED.test(text));
+  const safe = guard ? `'${text}` : text;
+  return /[,"\n\r\t]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+}
 
 /** One parsed row and the 1-based line of the input it starts on, for "Row 3: …" errors. */
 export interface CsvRow {
@@ -98,9 +132,31 @@ export function parseCsvRows(input: string, delimiter: CsvDelimiter = ","): CsvR
   return rows;
 }
 
-/** The rows' cells only: `parseCsvRows` without the line numbers. */
+/** A cell as it was before `csvCell` guarded it. */
+const unguarded = (cell: string) => (GUARDED.test(cell) ? cell.slice(1) : cell);
+
+/**
+ * `rows` with each cell as it was before the export guarded it, when the
+ * header row has every one of `headers`, those of the tool's own export.
+ * Any other file stays as written: in Jira's or a survey tool's the
+ * apostrophe is the person's (`'@mention' in a comment does not notify`).
+ */
+export function ownRows(rows: CsvRow[], headers: readonly string[]): CsvRow[] {
+  const own = headers.every((name) => rows[0]?.cells.includes(name));
+  return own ? rows.map((r) => ({ ...r, cells: r.cells.map(unguarded) })) : rows;
+}
+
+/** A quote that closes again (`'+ Add' button`), so it is no guard. */
+const QUOTED = /^'[^']+'(?=[\s.,;:!?)]|$)/;
+
+/**
+ * The rows' cells only, for a table that doesn't say whose it is, such as
+ * one pasted on the Canvas: the guard comes off, a quoted term stays.
+ */
 export function parseCsv(input: string, delimiter: CsvDelimiter = ","): string[][] {
-  return parseCsvRows(input, delimiter).map((r) => r.cells);
+  return parseCsvRows(input, delimiter).map((r) =>
+    r.cells.map((cell) => (QUOTED.test(cell) ? cell : unguarded(cell)))
+  );
 }
 
 /** Rows padded with "" to the widest one, so a table's columns line up. */
