@@ -132,3 +132,63 @@ describe("Incident commander times", () => {
     expect(first().openedAt).toBe(new Date("2026-10-18T08:00").toISOString());
   });
 });
+
+describe("Incident commander: Undo takes back only its own change", () => {
+  const logEntry = (text: string) => {
+    const box = screen.getAllByLabelText("Timeline entry text")[0];
+    fireEvent.change(box, { target: { value: text } });
+    fireEvent.keyDown(box, { key: "Enter" });
+  };
+  const setCommander = (name: string) => {
+    // The first one is in the form that declares an incident.
+    const box = screen.getAllByLabelText("Commander")[1];
+    fireEvent.change(box, { target: { value: name } });
+    fireEvent.blur(box);
+  };
+  const lines = () => first().timeline.map((t) => t.text);
+
+  it("a slip of the status keeps the note and the commander added after it", () => {
+    render(<IncidentCommanderClient />);
+    act(() => screen.getAllByRole("button", { name: "Mark mitigated" })[0].click());
+    const undoMitigated = undo.last!;
+    logEntry("Rolled back the 14:02 deploy");
+    setCommander("Mona");
+    expect(lines()).toEqual(["Paged", "Status set to mitigated.", "Rolled back the 14:02 deploy"]);
+
+    act(() => undoMitigated.revert());
+    expect(first()).toMatchObject({ status: "active", commander: "Mona" });
+    expect(first().mitigatedAt).toBeUndefined();
+    expect(lines()).toEqual(["Paged", "Rolled back the 14:02 deploy"]);
+  });
+
+  it("undoing an earlier status keeps the later one", () => {
+    render(<IncidentCommanderClient />);
+    act(() => screen.getAllByRole("button", { name: "Mark mitigated" })[0].click());
+    const undoMitigated = undo.last!;
+    act(() => screen.getAllByRole("button", { name: "Mark resolved" })[0].click());
+
+    act(() => undoMitigated.revert());
+    expect(first()).toMatchObject({ status: "resolved", resolvedAt: expect.any(String) });
+    expect(first().mitigatedAt).toBeUndefined();
+    expect(lines()).toEqual(["Paged", "Status set to resolved."]);
+  });
+
+  it("undoing a moved start keeps the status and the notes since", () => {
+    render(<IncidentCommanderClient />);
+    const start = screen.getAllByLabelText("Started")[0];
+    fireEvent.change(start, { target: { value: "2026-10-18T08:00" } });
+    fireEvent.blur(start);
+    const undoStart = undo.last!;
+    expect(undoStart.label).toBe("Moved the start of “Checkout down”");
+    logEntry("Paged the DB team");
+    act(() => screen.getAllByRole("button", { name: "Mark mitigated" })[0].click());
+
+    act(() => undoStart.revert());
+    expect(first()).toMatchObject({
+      openedAt: "2026-10-18T10:00:00.000Z",
+      status: "mitigated",
+      mitigatedAt: expect.any(String),
+    });
+    expect(lines()).toEqual(["Paged", "Paged the DB team", "Status set to mitigated."]);
+  });
+});

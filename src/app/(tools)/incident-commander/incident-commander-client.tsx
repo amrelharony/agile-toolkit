@@ -37,6 +37,7 @@ import {
 } from "lucide-react";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { INCIDENT_ACTIONS } from "@/lib/history/event-actions";
+import { putBack } from "@/lib/utils/put-back";
 import { undoable } from "@/lib/utils/undoable";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { generateIncidentCommanderPrompts } from "@/lib/ai-prompts/incident-commander";
@@ -135,9 +136,8 @@ export function IncidentCommanderClient() {
     setDraft(emptyDraft());
   };
 
-  /** The incident as it was, unless it has been removed since. */
-  const putBack = (before: Incident) =>
-    setState((s) => ({ incidents: s.incidents.map((i) => (i.id === before.id ? before : i)) }));
+  const patchIncident = (id: string, fn: (i: Incident) => Incident) =>
+    setState((s) => ({ incidents: s.incidents.map((i) => (i.id === id ? fn(i) : i)) }));
 
   const markStatus = (id: string, status: IncidentStatus) => {
     const prev = state.incidents.find((i) => i.id === id);
@@ -145,28 +145,30 @@ export function IncidentCommanderClient() {
     // Stamps when it was mitigated and resolved. A slip would stop the clock
     // at the wrong time, so it can be undone.
     const at = nowIso();
+    const patch = statusPatch(prev, status, at);
+    // A change goes on the timeline, under the commander who declares it.
+    const entry: TimelineEntry = {
+      id: crypto.randomUUID(),
+      ts: at,
+      author: prev.commander ?? "anonymous",
+      text: statusEntryText(status),
+    };
     undoable({
       label: `“${shortTitle(prev)}” is now ${status}`,
       kind: "success",
-      apply: () =>
-        setState((s) => ({
-          incidents: s.incidents.map((i) => {
-            if (i.id !== id) return i;
-            const patch: Partial<Incident> = statusPatch(i, status, at);
-            // A change goes on the timeline, under the commander who declares it.
-            if (i.status !== status) {
-              const entry: TimelineEntry = {
-                id: crypto.randomUUID(),
-                ts: at,
-                author: i.commander ?? "anonymous",
-                text: statusEntryText(status),
-              };
-              patch.timeline = [...i.timeline, entry];
-            }
-            return { ...i, ...patch };
-          }),
+      apply: () => patchIncident(id, (i) => ({ ...i, ...patch, timeline: [...i.timeline, entry] })),
+      // Only this change: its own line, its status and its times. What was
+      // logged since stays, and so does a status set since.
+      revert: () =>
+        patchIncident(id, (i) => ({
+          ...putBack(
+            i,
+            prev,
+            { ...prev, ...patch },
+            i.status === status ? ["status", "mitigatedAt", "resolvedAt"] : ["mitigatedAt"]
+          ),
+          timeline: i.timeline.filter((e) => e.id !== entry.id),
         })),
-      revert: () => putBack(prev),
     });
     if (status === "resolved") {
       log(INCIDENT_ACTIONS.INCIDENT_RESOLVED, { incidentId: id });
@@ -182,11 +184,8 @@ export function IncidentCommanderClient() {
     undoable({
       label: `Moved the start of “${shortTitle(prev)}”`,
       kind: "success",
-      apply: () =>
-        setState((s) => ({
-          incidents: s.incidents.map((i) => (i.id === id ? { ...i, openedAt } : i)),
-        })),
-      revert: () => putBack(prev),
+      apply: () => patchIncident(id, (i) => ({ ...i, openedAt })),
+      revert: () => patchIncident(id, (i) => putBack(i, prev, { ...prev, openedAt })),
     });
     log(INCIDENT_ACTIONS.INCIDENT_UPDATED, { incidentId: id, fields: ["openedAt"] });
   };
