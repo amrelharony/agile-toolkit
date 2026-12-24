@@ -41,6 +41,7 @@ import type {
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { undoable } from "@/lib/utils/undoable";
 import { formatDate } from "@/lib/utils/formatters";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
 import { cn } from "@/lib/utils";
 import {
   MATURITY_ID,
@@ -199,7 +200,8 @@ export function MaturityTool({ onPreviewChange }: NextStepPreviewProps = {}) {
     undoable({
       label: "Copied the last assessment into the draft",
       apply: () => write((d) => ({ ...d, scores })),
-      revert: () => write((d) => ({ ...d, scores: before })),
+      // A score given since stays.
+      revert: () => write((d) => ({ ...d, scores: putBackDoc(d.scores, before, scores) })),
     });
     announce("Copied the last assessment into the draft");
   };
@@ -222,7 +224,11 @@ export function MaturityTool({ onPreviewChange }: NextStepPreviewProps = {}) {
         });
       },
       revert: () =>
-        write((d) => ({ ...(withoutAssessment(d, entry.id)?.doc ?? d), scores: draft })),
+        // The draft comes back; a score given to the next one since stays.
+        write((d) => ({
+          ...(withoutAssessment(d, entry.id)?.doc ?? d),
+          scores: putBackDoc(d.scores, draft, {}),
+        })),
     });
     announce(label);
   };
@@ -272,7 +278,11 @@ export function MaturityTool({ onPreviewChange }: NextStepPreviewProps = {}) {
   // The level follows the doc back (useMaturityLevelSync).
   const undoReset = () => {
     const before = resetBefore.current?.doc;
-    if (before) useWorkspaceStore.getState().upsertMaturityAssessment(before);
+    if (!before) return;
+    // What was scored or saved since the reset stays.
+    const { maturityAssessments, upsertMaturityAssessment } = useWorkspaceStore.getState();
+    const now = (maturityAssessments ?? []).find((d) => d.id === MATURITY_ID) ?? emptyMaturity();
+    upsertMaturityAssessment(putBackDoc(now, before, emptyMaturity()));
   };
 
   const loadExample = () => setExample(buildExample());
