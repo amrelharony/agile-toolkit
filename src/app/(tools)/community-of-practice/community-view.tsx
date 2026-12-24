@@ -4,7 +4,8 @@
  * The shown community: its six tabs (Charter · People and rhythm · Topics ·
  * Sessions · Pulse · How it's going) and Delete community. The Pulse tab
  * stays mounted whatever tab shows (forceMount, hidden), so a live pulse
- * round is never taken away by a tab.
+ * round is never taken away by a tab. The tabs with forms stay mounted once
+ * shown, so a half-filled one survives a look at another tab.
  */
 
 import { Trash2 } from "lucide-react";
@@ -12,6 +13,7 @@ import type { EndLiveRoomRef } from "@/components/collab/vote-room";
 import type { LiveVoteRoom } from "@/components/collab/vote-room/vote-round-panel";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useKeptTabs } from "@/hooks/use-kept-tabs";
 import { communityHealth } from "@/lib/community/health";
 import type { CommunityPulse, CommunitySession, TrainingPlan } from "@/lib/stores/workspace-types";
 import { CharterTab } from "./charter-tab";
@@ -71,6 +73,7 @@ export function CommunityView({
 }) {
   const c = handle.community;
   const health = communityHealth(c, sessions, today);
+  const kept = useKeptTabs(tab);
   return (
     <div className="space-y-4">
       <Tabs value={tab} onValueChange={(v) => onTab(v as CommunityTab)}>
@@ -85,13 +88,13 @@ export function CommunityView({
           ))}
         </TabsList>
         <div className="mt-4 min-w-0">
-          <TabsContent value="charter">
+          <TabsContent value="charter" {...kept("charter")}>
             <CharterTab handle={handle} />
           </TabsContent>
-          <TabsContent value="people">
+          <TabsContent value="people" {...kept("people")}>
             <PeopleTab handle={handle} today={today} />
           </TabsContent>
-          <TabsContent value="topics">
+          <TabsContent value="topics" {...kept("topics")}>
             <TopicsTab
               handle={handle}
               sessions={allSessions}
@@ -99,7 +102,7 @@ export function CommunityView({
               focusTopic={tab === "topics" ? focusTopic : null}
             />
           </TabsContent>
-          <TabsContent value="sessions">
+          <TabsContent value="sessions" {...kept("sessions")}>
             <SessionsTab
               handle={handle}
               sessions={sessions}

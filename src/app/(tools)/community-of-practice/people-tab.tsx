@@ -9,7 +9,7 @@
  * "Add the next six sessions to your calendar".
  */
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CalendarPlus, Trash2, UserPlus } from "lucide-react";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { PeoplePicker, PersonPicker } from "@/components/team/person-picker";
@@ -292,6 +292,9 @@ export function validateRhythm(d: RhythmDraft): Validation<RhythmValues, keyof R
   };
 }
 
+const sameRhythm = (a: RhythmDraft, b: RhythmDraft) =>
+  a.every === b.every && a.from === b.from && a.time === b.time && a.minutes === b.minutes;
+
 const draftOf = (c: PracticeCommunity): RhythmDraft => ({
   every: c.cadence?.every ?? "",
   from: c.cadence?.from ?? "",
@@ -321,6 +324,16 @@ function Rhythm({ handle, today }: { handle: CommunityHandle; today: string }) {
       log(COMMUNITY_OF_PRACTICE_ACTIONS.COMMUNITY_UPDATED, { communityId: c.id });
     },
   });
+  // The tab stays mounted while another shows: a rhythm saved elsewhere (another
+  // tab, Amr) shows here too, unless one is being typed.
+  const stored = useRef(draftOf(c));
+  useEffect(() => {
+    const was = stored.current;
+    stored.current = draftOf(c);
+    if (!sameRhythm(was, stored.current) && sameRhythm(form.draft, was)) form.reset(stored.current);
+    // Only when the saved rhythm changes: typing alone never resets the form.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [c.cadence]);
   const next = nextSessionDays(c.cadence, today, 3);
   const noTime = !c.cadence?.time;
 
