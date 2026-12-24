@@ -384,6 +384,43 @@ describe("useWallRoom: participant", () => {
     expect(res).toBe("not-yours");
   });
 
+  it("posts pasted Arabic without the direction mark nobody can see", async () => {
+    const { result } = renderHook(() =>
+      useWallRoom({
+        role: "participant",
+        tool: "audience-wall",
+        code: CODE,
+        identity: ident(A),
+        hostFingerprint: keys.fingerprint,
+        crypto,
+      })
+    );
+    const ch = fakeRealtime.last();
+    act(() => {
+      ch.connect();
+      ch.setPresence([HOST, A]);
+    });
+    await flush();
+    await deliver(ch, WALL_ROOM_EVENTS.state, await hostState());
+    let res = "";
+    // Nothing but marks is still nothing.
+    await act(async () => {
+      res = await result.current.post(" \u200F ");
+    });
+    expect(res).toBe("empty");
+    // The marks don't count toward the 280 either.
+    const text = "م".repeat(WALL_LIMITS.maxPostChars);
+    await act(async () => {
+      res = await result.current.post(`${text}م\u200F`);
+    });
+    expect(res).toBe("too-long");
+    await act(async () => {
+      res = await result.current.post(`${text}\u200F`);
+    });
+    expect(res).toBe("sent");
+    expect(result.current.mine.map((p) => p.text)).toEqual([text]);
+  });
+
   it("gives up after three resends and says the post wasn't confirmed", async () => {
     const { result } = renderHook(() =>
       useWallRoom({

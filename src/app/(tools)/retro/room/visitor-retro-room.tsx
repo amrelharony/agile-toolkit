@@ -116,7 +116,7 @@ function addCardError(result: AddCardResult): string | null {
     case "sent":
       return null;
     case "bad-text":
-      return "That card is empty or contains hidden formatting characters.";
+      return "That card is empty. Write something first.";
     case "member-cap":
       return `You've added ${MEMBER_CARD_CAP} cards, the most one person can add.`;
     case "board-full":
@@ -271,7 +271,7 @@ function ParticipantRoom({ code, identity, onLeave }: VisitorRetroRoomProps) {
 
   const handleEdit = (cardId: string, text: string) => {
     if (!room.editCard(cardId, text)) {
-      toast.error("Couldn't save the card. It may contain hidden formatting characters.");
+      toast.error("Couldn't save the card. Check that it still has some text.");
     }
   };
 

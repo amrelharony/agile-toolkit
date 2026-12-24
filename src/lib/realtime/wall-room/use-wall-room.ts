@@ -46,7 +46,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { nanoid } from "nanoid";
 import { SIGNED_ROOM_VERSION } from "../signed-room";
 import { useSignedRoom, type SignedRoom } from "../use-signed-room";
-import { cleanText } from "../sanitize";
+import { shareableText } from "../sanitize";
 import type { VisitorIdentity } from "../visitor-rooms";
 import type { VoteCrypto } from "../vote-room/crypto";
 import {
@@ -728,11 +728,11 @@ export function useWallRoom(opts: UseWallRoomOptions): WallRoom {
       if (!r || !r.open) return "closed";
       // "Yes, and…" only in a brainwriting round, on a post on the wall.
       if (re !== undefined && (!r.build || !r.posts?.some((p) => p.id === re))) return "closed";
-      if (typeof text !== "string" || text.trim() === "") return "empty";
-      const flat = text.replace(/\s+/g, " ").trim();
-      if (flat.length > WALL_LIMITS.maxPostChars) return "too-long";
-      const clean = cleanText(flat, WALL_LIMITS.maxPostChars);
-      if (clean === null) return "empty";
+      // The person's own words: hidden direction marks (common in copied Arabic)
+      // are taken out, not refused, and don't count toward the length.
+      const clean = shareableText(text, WALL_LIMITS.maxRawPostChars);
+      if (clean === "") return "empty";
+      if (clean.length > WALL_LIMITS.maxPostChars) return "too-long";
       if (Date.now() - lastPostRef.current < WALL_LIMITS.postIntervalMs) return "too-soon";
       const pid = nanoid(12);
       const key = nanoid(21);

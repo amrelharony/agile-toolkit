@@ -81,7 +81,7 @@ import {
   hostMissingLongEnough,
   HOST_MIGRATION_DELAY_MS,
 } from "@/lib/realtime/host-election";
-import { cleanText, isWithinJsonSize } from "@/lib/realtime/sanitize";
+import { isWithinJsonSize, shareableText } from "@/lib/realtime/sanitize";
 import { VISITOR_LIMITS, type VisitorIdentity } from "@/lib/realtime/visitor-rooms";
 import type { RoomExtrasPort } from "@/lib/realtime/use-room-extras";
 import { toast } from "@/lib/utils/toast";
@@ -383,8 +383,8 @@ export interface RetroRoom {
   setTimerSeconds: (seconds: number) => void;
   /**
    * Promoted host: change a card's text on the in-memory board. False when
-   * this client doesn't host it, the card has gone, or the text is empty or
-   * has hidden characters. The starting host edits through its own Board.
+   * this client doesn't host it, the card has gone, or the text is empty.
+   * The starting host edits through its own Board.
    */
   editCard: (cardId: string, text: string) => boolean;
   /**
@@ -1306,8 +1306,10 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
   const addCard = useCallback(
     (columnKey: string, text: string): AddCardResult => {
       if (!activeRef.current) return "closed";
-      const clean = cleanText(text, VISITOR_LIMITS.maxTextChars);
-      if (clean === null) return "bad-text";
+      // The person's own words: hidden direction marks (common in copied Arabic)
+      // are taken out, not refused.
+      const clean = shareableText(text, VISITOR_LIMITS.maxTextChars);
+      if (clean === "") return "bad-text";
       // The request's id becomes the card's id: this tab's handle on its own card.
       // The key stays here; its lock goes with the card, so only this tab can delete it.
       const iid = nanoid(12);
@@ -1559,8 +1561,8 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
   const editCard = useCallback(
     (cardId: string, text: string): boolean => {
       if (role === "host" || !isHostRef.current || !activeRef.current) return false;
-      const clean = cleanText(text, VISITOR_LIMITS.maxTextChars);
-      if (clean === null) return false;
+      const clean = shareableText(text, VISITOR_LIMITS.maxTextChars);
+      if (clean === "") return false;
       if (!viewRef.current?.board.cards.some((c) => c.id === cardId)) return false;
       updateView((v) => ({
         ...v,
