@@ -137,7 +137,7 @@ beforeEach(() => {
   window.history.replaceState({}, "", "/ceremony-timer");
   useDockTimer.setState({ timer: null });
   useTimerSession.setState({ agendaId: null, run: null });
-  useTimerSettings.setState({ agendas: {}, speakers: [], chime: false });
+  useTimerSettings.setState({ agendas: {}, layouts: {}, speakers: [], chime: false });
 });
 afterEach(() => vi.useRealTimers());
 
@@ -1152,6 +1152,46 @@ describe("editing an agenda", () => {
       within(screen.getByRole("list", { name: "Agenda segments" })).getByText("Typed since")
     ).toBeInTheDocument();
     expect(toastSpy.mock.calls.at(-1)![0]).toBe("Not undone: this agenda has been edited since.");
+  });
+
+  it("undoes each agenda's own reset when another agenda was reset after it", () => {
+    const rename = (to: string) => {
+      fireEvent.click(screen.getByRole("button", { name: "Edit agenda" }));
+      fireEvent.change(screen.getByRole("textbox", { name: /^Segment 1 name/ }), {
+        target: { value: to },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Save agenda" }));
+    };
+    const reset = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Reset to defaults" }));
+      fireEvent.click(
+        within(screen.getByRole("dialog")).getByRole("button", { name: "Reset agenda" })
+      );
+      return toastSpy.mock.calls.at(-1)![1];
+    };
+    // A segment of the team's own stays through a reset during a meeting.
+    useTimerSettings.setState({
+      agendas: {
+        retro: [
+          { id: "set-the-stage", label: "Check in", minutes: 10 },
+          { id: "own", label: "Our own", minutes: 5, added: true },
+        ],
+      },
+      layouts: { retro: ["set-the-stage", "gather-data", "own", "close"] },
+    });
+    renderTimer();
+    pick(/^Sprint Review/);
+    rename("Welcome");
+    pick(/^Sprint Retrospective/);
+    const own = useTimerSettings.getState().agendas.retro;
+    fireEvent.click(screen.getByRole("button", { name: "Start timer" }));
+    const first = reset();
+    expect(useTimerSettings.getState().agendas.retro).not.toEqual(own);
+    pick(/^Sprint Review/);
+    reset();
+    act(() => first.action.onClick());
+    expect(toastSpy.mock.calls.at(-1)![0]).not.toMatch(/Not undone/);
+    expect(useTimerSettings.getState().agendas.retro).toEqual(own);
   });
 
   it("switches turn-taking on for the segment that's on", () => {
