@@ -49,7 +49,7 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Decision, DecisionStatus, DecisionTemplate } from "@/lib/stores/workspace-types";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
-import { undoNote } from "@/lib/utils/undo-note";
+import { keptNote, undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import { ConflictNotice, withOldText } from "./conflict-notice";
 import { DecisionCard, type ChangeHow } from "./decision-card";
@@ -222,7 +222,7 @@ export function DecisionLogClient({ template = "adr" }: { template?: DecisionTem
   /** Undo for one change to a record: what was done to it since stays. */
   const takeBack = (prev: Decision, next: Decision) => {
     const now = useWorkspaceStore.getState().decisions.find((d) => d.id === prev.id);
-    const back = now && withChangeUndone(now, prev, next);
+    const back = now && withChangeUndone(now, prev, next, keptNote(decisionLabel(now)));
     if (back) saveDecision(back);
     else undoNote(`${decisionLabel(now ?? prev)} has moved on since, so it stays as it is`);
   };

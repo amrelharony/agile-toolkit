@@ -398,6 +398,32 @@ describe("the Estimation Guide page", () => {
     expect(guide().examples["Fibonacci:8"]).toBe("Our 8");
   });
 
+  it("says so when a card the reset cleared was written on before its Undo", async () => {
+    useEstimationGuideStore.setState({
+      examples: { "Fibonacci:5": "Our 5", "Fibonacci:8": "Our 8" },
+    });
+    render(<EstimationGuideClient />);
+    await waitFor(() => expect(exampleBoxes()[4]).toHaveValue("Our 8"));
+    fireEvent.click(screen.getByRole("button", { name: "Reset this scale" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Reset scale" })
+    );
+    const [, opts] = toastSpy.mock.calls.at(-1)!;
+    act(() =>
+      useEstimationGuideStore.setState((s) => ({
+        examples: { ...s.examples, "Fibonacci:8": "Written since" },
+      }))
+    );
+    act(() => opts.action.onClick());
+    expect(guide().examples).toMatchObject({
+      "Fibonacci:5": "Our 5",
+      "Fibonacci:8": "Written since",
+    });
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on the guide since.", {
+      kind: "warning",
+    });
+  });
+
   it("suggests done stories to pin, and unpins with Undo", async () => {
     useWorkspaceStore.setState({
       stories: [

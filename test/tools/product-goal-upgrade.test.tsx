@@ -309,6 +309,23 @@ describe("one active goal", () => {
       closedAt: closed.closedAt,
       statement: "Shop owners see their money the next morning",
     });
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^(Kept|Not undone)/), {
+      kind: "warning",
+    });
+  });
+
+  it("keeps a goal closed again since when making it active is undone, and says so", async () => {
+    seed([goal({ status: "abandoned", closedAt: "2026-10-01T00:00:00.000Z" })]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Make “.*” active again/ }));
+    const since = { status: "achieved" as const, closedAt: "2026-10-05T00:00:00.000Z" };
+    act(() => useWorkspaceStore.getState().upsertProductGoal({ ...goals()[0], ...since }));
+    undoLast();
+    expect(goals()[0]).toMatchObject(since);
+    expect(toastSpy).toHaveBeenLastCalledWith(
+      expect.stringMatching(/^Kept what was changed on “.*” since\.$/),
+      { kind: "warning" }
+    );
   });
 
   it("deletes an earlier goal with Undo", async () => {

@@ -401,6 +401,26 @@ describe("interrupts", () => {
     expect(resolvedAt).toBeTruthy();
     undoLast();
     expect(ws().interruptItems?.[0]).toMatchObject({ kind: "bug", resolvedAt });
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^(Kept|Not undone)/), {
+      kind: "warning",
+    });
+  });
+
+  it("keep a kind picked since when a changed kind is undone, and say so", async () => {
+    seed([sprint()], [item({ title: "Customer can't reset their password", kind: "bug" })]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Check the kinds by the words" }));
+    const list = await screen.findByTestId("ai-suggestions");
+    fireEvent.click(within(list).getByRole("button", { name: /^Change:/ }));
+    act(() => ws().upsertInterruptItem({ ...ws().interruptItems![0], kind: "incident" }));
+    undoLast();
+    expect(ws().interruptItems?.[0].kind).toBe("incident");
+    expect(toastSpy).toHaveBeenLastCalledWith(
+      "Kept what was changed on “Customer can't reset their password” since.",
+      {
+        kind: "warning",
+      }
+    );
   });
 
   it("put focus back on the check button when its list is dismissed", async () => {

@@ -59,6 +59,7 @@ import type { Risk } from "@/lib/stores/workspace-types";
 import { findRosterMember } from "@/lib/team/names";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { putBack } from "@/lib/utils/put-back";
+import { keptNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import {
   CHART_MIN_WEEKS,
@@ -320,7 +321,9 @@ export function RiskRegisterClient() {
         saveRisk(next);
       },
       revert: () => {
-        patchRisk(prev.id, (x) => putBack(x, prev, next));
+        patchRisk(prev.id, (x) =>
+          putBack(x, prev, next, undefined, keptNote(`“${shortName(prev.title)}”`))
+        );
       },
     });
     announce(label);

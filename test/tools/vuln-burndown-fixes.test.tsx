@@ -170,6 +170,23 @@ describe("a row", () => {
     expect(stored()[0]).toMatchObject({ owner: "Omar", status: "resolved", resolvedAt: today });
   });
 
+  it("undoing an edit of the day it was fixed keeps the day stamped since, and says so", () => {
+    seed(vuln("CVE-1", { status: "resolved", resolvedAt: ago(3) }));
+    render(<VulnBurndownClient />);
+    fireEvent.click(screen.getByRole("button", { name: "Edit CVE-1" }));
+    const form = within(screen.getByRole("form", { name: "Edit CVE-1" }));
+    fireEvent.change(form.getByLabelText("Fixed on"), { target: { value: ago(5) } });
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+    expect(stored()[0].resolvedAt).toBe(ago(5));
+    setStatus("Open");
+    setStatus("Resolved");
+    undo("Updated “CVE-1”");
+    expect(stored()[0]).toMatchObject({ status: "resolved", resolvedAt: today });
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on “CVE-1” since.", {
+      kind: "warning",
+    });
+  });
+
   it("undoing a status keeps the edit saved after it", () => {
     seed(vuln("CVE-1", { owner: "Omar" }));
     render(<VulnBurndownClient />);

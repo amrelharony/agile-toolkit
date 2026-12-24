@@ -754,6 +754,30 @@ describe("the move from the old page's blob", () => {
     expect(find("x")?.title).toBe("New title");
   });
 
+  it("keeps a likelihood set since Use this instead when that is undone, and says so", async () => {
+    blob([
+      { id: "x", title: "New title", probability: 5, impact: 3, status: "open", raisedAt: ago(9) },
+    ]);
+    seed([risk({ id: "x", title: "New title", probability: 2, impact: 3, raisedAt: ago(9) })]);
+    migrationMode.value = "local";
+    renderPage();
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Use this instead: the old page's likelihood for New title",
+      })
+    );
+    act(() =>
+      useWorkspaceStore.setState((s) => ({
+        risks: s.risks.map((r) => (r.id === "x" ? { ...r, probability: 4 } : r)),
+      }))
+    );
+    undoLast();
+    expect(find("x")?.probability).toBe(4);
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on “New title” since.", {
+      kind: "warning",
+    });
+  });
+
   it("names how many risks only the workspace had, once", async () => {
     blob([
       { id: "old-1", title: "Old", probability: 2, impact: 2, status: "open", raisedAt: ago(9) },

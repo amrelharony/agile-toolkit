@@ -49,25 +49,43 @@ export function withScaleReset(maps: ScaleMaps, scale: EstimationScale): ScaleMa
 
 /**
  * Undo for `withScaleReset`: `scale`'s cards as they were in `before`. A card
- * written on or pinned to since the reset stays, and so does every other key.
+ * written on or pinned to since the reset stays (`onKept` hears of it), and so
+ * does every other key.
  */
 export function restoreScale(
   current: ScaleMaps,
   before: ScaleMaps,
-  scale: EstimationScale
+  scale: EstimationScale,
+  onKept?: () => void
 ): ScaleMaps {
   const reset = withScaleReset(before, scale);
-  return {
+  let kept = false;
+  const stays = () => {
+    kept = true;
+  };
+  const back = {
     descriptions: putBack(
       current.descriptions ?? {},
       before.descriptions ?? {},
-      reset.descriptions
+      reset.descriptions,
+      undefined,
+      stays
     ),
-    examples: putBack(current.examples ?? {}, before.examples ?? {}, reset.examples),
+    examples: putBack(
+      current.examples ?? {},
+      before.examples ?? {},
+      reset.examples,
+      undefined,
+      stays
+    ),
     referenceStoryIds: putBack(
       current.referenceStoryIds ?? {},
       before.referenceStoryIds ?? {},
-      reset.referenceStoryIds
+      reset.referenceStoryIds,
+      undefined,
+      stays
     ),
   };
+  if (kept) onKept?.();
+  return back;
 }

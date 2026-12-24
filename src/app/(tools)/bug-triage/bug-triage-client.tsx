@@ -46,6 +46,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { BugCloseReason, BugReport, InterruptItem } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { putBack } from "@/lib/utils/put-back";
+import { keptNote, undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import {
   CELL_ADVICE,
@@ -221,14 +222,21 @@ export function BugTriageClient() {
       apply: () => moves.forEach(({ next }) => saveBug(next)),
       // Back in the queue with what was written since; one moved to another
       // cell since stays there.
-      revert: () =>
+      revert: () => {
+        let moved = 0;
         moves.forEach(({ prev, next }) =>
-          patchBug(prev.id, (b) =>
-            b.severity === next.severity && b.priority === next.priority
-              ? putBack(b, prev, next)
-              : b
-          )
-        ),
+          patchBug(prev.id, (b) => {
+            if (b.severity === next.severity && b.priority === next.priority) {
+              return putBack(b, prev, next);
+            }
+            if (!needsTriage(b)) moved++;
+            return b;
+          })
+        );
+        if (moved > 0) {
+          undoNote(`Not undone for ${moved} ${moved === 1 ? "bug" : "bugs"}: moved again since.`);
+        }
+      },
     });
     for (const { prev, placed } of moves)
       record(prev, BUG_TRIAGE_ACTIONS.BUG_TRIAGED, {
@@ -276,7 +284,11 @@ export function BugTriageClient() {
       label,
       apply: () => saveBug(next),
       // Only the closing: what was edited or sent since stays.
-      revert: () => patchBug(prev.id, (b) => putBack(b, prev, next)),
+      revert: () => {
+        patchBug(prev.id, (b) =>
+          putBack(b, prev, next, undefined, keptNote(`“${short(prev.title)}”`))
+        );
+      },
     });
     record(bug, BUG_TRIAGE_ACTIONS.BUG_CLOSED, { bugId: bug.id, reason });
     announce(label);

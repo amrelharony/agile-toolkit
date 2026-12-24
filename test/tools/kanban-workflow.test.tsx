@@ -680,6 +680,51 @@ describe("How we work: STATIK", () => {
     expect(def()?.sle).toEqual({ pct: 90, days: 14 });
     expect(lastToast()[0]).toBe("Not undone: the definition changed again since.");
   });
+
+  it("says what stays when half of a save was saved again, and nothing when all is back", () => {
+    seed({
+      defs: [
+        {
+          id: WORKFLOW_DEFINITION_ID,
+          policies: [
+            { stage: "ready", enter: "Sized" },
+            { stage: "review", enter: "Tests pass" },
+          ],
+        },
+      ],
+    });
+    const { result } = renderHook(() => useWorkflow());
+    const policies = (ready: string, review: string) =>
+      act(() => {
+        result.current.save(
+          (cur) =>
+            mergeWorkflow(cur, {
+              policies: [
+                { stage: "ready", enter: ready },
+                { stage: "review", enter: review },
+              ],
+            }),
+          "Saved"
+        );
+      });
+    policies("Sized and small", "Tests pass, demo recorded");
+    const both = lastToast()[1];
+    policies("Sized and small", "Two reviews");
+    act(() => both.action.onClick());
+    expect(def()?.policies).toEqual([
+      { stage: "ready", enter: "Sized" },
+      { stage: "review", enter: "Two reviews" },
+    ]);
+    expect(lastToast()[0]).toBe("Kept what was changed on the definition since.");
+
+    policies("Sized, by two people", "Two reviews");
+    const one = lastToast()[1];
+    policies("Sized", "Two reviews");
+    const last = lastToast();
+    act(() => one.action.onClick());
+    expect(def()?.policies?.[0]).toEqual({ stage: "ready", enter: "Sized" });
+    expect(lastToast()).toBe(last);
+  });
 });
 
 /* ── Versions ───────────────────────────────────────────────────────── */

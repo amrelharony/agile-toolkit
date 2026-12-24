@@ -695,6 +695,12 @@ describe("the page", () => {
     expect(draftLight(stored()!.current, first)).toBe("green");
     expect(draftLight(stored()!.current, second)).toBe("red");
     expect(stored()?.history).toHaveLength(1);
+    expect(toastSpy).toHaveBeenLastCalledWith(
+      "Kept what was changed on the check in progress since.",
+      {
+        kind: "warning",
+      }
+    );
   });
 
   it("brings back the lights of a draft from before `rated` was kept, beside one given since", () => {
@@ -710,6 +716,9 @@ describe("the page", () => {
     undo("Cleared 1 saved health check");
     expect(draftLight(stored()!.current, D[0])).toBe("yellow");
     expect(draftLight(stored()!.current, D[1])).toBe("red");
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^(Kept|Not undone)/), {
+      kind: "warning",
+    });
   });
 
   it("keeps a check saved since when Clear example is undone", () => {

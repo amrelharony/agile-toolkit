@@ -15,7 +15,7 @@ import {
 import { KNOW_EACH_OTHER_ACTIONS } from "@/lib/history/event-actions";
 import { exampleId, isExampleId } from "@/lib/utils/example-id";
 import { KNOW_SETTINGS_INITIAL } from "@/lib/know-each-other/state";
-import { knowSettings, useKnowSettings } from "@/lib/know-each-other/store";
+import { knowSettings, updateKnowSettings, useKnowSettings } from "@/lib/know-each-other/store";
 import { enterLiveVisitorRoom } from "@/lib/realtime/live-visitor-room";
 import { VISITOR_AI_CONSENT_KEY, VISITOR_AI_CONSENT_VERSION } from "@/lib/visitor-ai/consent";
 import {
@@ -891,6 +891,27 @@ describe("the prompt list", () => {
     act(() => back.action.onClick());
     expect(knowSettings().manualPrompts).toHaveLength(9);
     expect(knowSettings().manualPrompts.map((p) => p.label)).toContain("Focus time");
+  });
+
+  it("keeps a starter prompt renamed since when the starter list is undone, and says so", async () => {
+    await renderPage();
+    await manualsLoaded();
+    const old = knowSettings().manualPrompts.map((p) => p.id);
+    act(() => updateKnowSettings((s) => ({ ...s, manualPrompts: s.manualPrompts.slice(1) })));
+    fireEvent.click(screen.getByRole("button", { name: "Use the starter list" }));
+    act(() =>
+      updateKnowSettings((s) => ({
+        ...s,
+        manualPrompts: s.manualPrompts.map((p) =>
+          p.id === old[0] ? { ...p, label: "Renamed since" } : p
+        ),
+      }))
+    );
+    undoLast();
+    expect(knowSettings().manualPrompts.map((p) => p.label)).toContain("Renamed since");
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on the prompts since.", {
+      kind: "warning",
+    });
   });
 
   it("puts the team's own order back when Use the starter list is undone", async () => {

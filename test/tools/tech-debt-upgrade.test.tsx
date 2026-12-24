@@ -473,6 +473,22 @@ describe("the list", () => {
     setArea("Billing");
     undoLast();
     expect(find("a")).toMatchObject({ resolvedAt: TODAY, area: "Billing" });
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^(Kept|Not undone)/), {
+      kind: "warning",
+    });
+
+    // Resolved again since the reopen: that day stays, and the page says so.
+    fireEvent.click(within(row("a")).getByRole("button", { name: "Reopen: Alpha" }));
+    act(() =>
+      useWorkspaceStore.setState({
+        techDebt: ws().techDebt.map((t) => (t.id === "a" ? { ...t, resolvedAt: ago(1) } : t)),
+      })
+    );
+    undoLast();
+    expect(find("a")?.resolvedAt).toBe(ago(1));
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on “Alpha” since.", {
+      kind: "warning",
+    });
   });
 
   it("deletes with Undo, the canvas card unpinned and pinned back", () => {

@@ -124,6 +124,26 @@ describe("the page", () => {
     expect(stored()[0].description).toBeUndefined();
   });
 
+  it("undoing an edit of the day it was fixed keeps the day stamped since, and says so", () => {
+    seed(issue("Header", { status: "resolved", resolvedAt: ago(3) }));
+    render(<A11yTrackerClient />);
+    fireEvent.click(screen.getByRole("button", { name: /^Edit Header/ }));
+    const form = within(screen.getByRole("form", { name: /^Edit Header/ }));
+    fireEvent.change(form.getByLabelText("Fixed on"), { target: { value: ago(5) } });
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+    expect(stored()[0].resolvedAt).toBe(ago(5));
+    setStatus("Open");
+    setStatus("Resolved");
+    undo("Updated “Header, WCAG 1.4.3”");
+    expect(stored()[0]).toMatchObject({ status: "resolved", resolvedAt: today });
+    expect(toastSpy).toHaveBeenLastCalledWith(
+      "Kept what was changed on “Header, WCAG 1.4.3” since.",
+      {
+        kind: "warning",
+      }
+    );
+  });
+
   it("undoing a status keeps the edit saved after it", () => {
     seed(issue("Header", { description: "Grey text" }));
     render(<A11yTrackerClient />);

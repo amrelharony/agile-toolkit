@@ -43,7 +43,7 @@ import { findRosterMember, useTeamRoster } from "@/lib/team/use-team-roster";
 import { copyToClipboard } from "@/lib/utils/export";
 import { sameStored } from "@/lib/utils/put-back";
 import { toast } from "@/lib/utils/toast";
-import { undoNote } from "@/lib/utils/undo-note";
+import { keptNote, undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import { usePersistedLocal } from "@/lib/utils/use-persisted";
 import { putBack } from "@/lib/utils/put-back";
@@ -318,7 +318,10 @@ export function StandupClient({ mode = "live" }: { mode?: StandupMode }) {
         // An old async update replaced under its own id shows again; what was
         // changed on the update since stays.
         if (!before) st.removeStandupEntry(entry.id);
-        else if (now && posted) st.upsertStandupEntry(putBack(now, before, posted));
+        else if (now && posted)
+          st.upsertStandupEntry(
+            putBack(now, before, posted, undefined, keptNote(`${shortName(entry.member)}'s update`))
+          );
         for (const e of extraEntries) st.upsertStandupEntry(e);
         for (const u of extraUpdates) st.upsertAsyncUpdate(u);
       },

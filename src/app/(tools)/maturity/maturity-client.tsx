@@ -42,6 +42,7 @@ import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { undoable } from "@/lib/utils/undoable";
 import { formatDate } from "@/lib/utils/formatters";
 import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { keptNote } from "@/lib/utils/undo-note";
 import { cn } from "@/lib/utils";
 import {
   MATURITY_ID,
@@ -201,7 +202,16 @@ export function MaturityTool({ onPreviewChange }: NextStepPreviewProps = {}) {
       label: "Copied the last assessment into the draft",
       apply: () => write((d) => ({ ...d, scores })),
       // A score given since stays.
-      revert: () => write((d) => ({ ...d, scores: putBackDoc(d.scores, before, scores) })),
+      revert: () => {
+        let kept = false;
+        write((d) => ({
+          ...d,
+          scores: putBackDoc(d.scores, before, scores, () => {
+            kept = true;
+          }),
+        }));
+        if (kept) keptNote("the scores")();
+      },
     });
     announce("Copied the last assessment into the draft");
   };
@@ -223,12 +233,17 @@ export function MaturityTool({ onPreviewChange }: NextStepPreviewProps = {}) {
           percentage: summarizeEntry(entry).percentage,
         });
       },
-      revert: () =>
+      revert: () => {
         // The draft comes back; a score given to the next one since stays.
+        let kept = false;
         write((d) => ({
           ...(withoutAssessment(d, entry.id)?.doc ?? d),
-          scores: putBackDoc(d.scores, draft, {}),
-        })),
+          scores: putBackDoc(d.scores, draft, {}, () => {
+            kept = true;
+          }),
+        }));
+        if (kept) keptNote("the scores")();
+      },
     });
     announce(label);
   };
@@ -282,7 +297,7 @@ export function MaturityTool({ onPreviewChange }: NextStepPreviewProps = {}) {
     // What was scored or saved since the reset stays.
     const { maturityAssessments, upsertMaturityAssessment } = useWorkspaceStore.getState();
     const now = (maturityAssessments ?? []).find((d) => d.id === MATURITY_ID) ?? emptyMaturity();
-    upsertMaturityAssessment(putBackDoc(now, before, emptyMaturity()));
+    upsertMaturityAssessment(putBackDoc(now, before, emptyMaturity(), keptNote("the assessment")));
   };
 
   const loadExample = () => setExample(buildExample());

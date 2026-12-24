@@ -47,7 +47,7 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { PRODUCT_METRICS_ACTIONS } from "@/lib/history/event-actions";
 import { cheer } from "@/lib/celebrate/cheer";
 import { putBack } from "@/lib/utils/put-back";
-import { undoNote } from "@/lib/utils/undo-note";
+import { keptNote, undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import { isExampleId } from "@/lib/utils/example-id";
 import { jsonBytes } from "@/lib/utils/json-bytes";
@@ -125,7 +125,7 @@ const put = (rows: readonly ProductMetric[]) => {
 /** Undo of a change to a metric's readings; what was done to it since stays. */
 const putReadingsBack = (before: ProductMetric, saved: ProductMetric) => {
   const now = current().find((m) => m.id === before.id);
-  if (now) put([withReadingsPutBack(now, before, saved)]);
+  if (now) put([withReadingsPutBack(now, before, saved, keptNote(`“${now.name}”`))]);
 };
 const replaceIn = (list: readonly ProductMetric[], row: ProductMetric) =>
   list.some((m) => m.id === row.id) ? list.map((m) => (m.id === row.id ? row : m)) : [...list, row];
@@ -326,16 +326,23 @@ export function ProductMetricsClient() {
       revert: () => {
         // The new North Star loses its role first, so the old one can take it
         // back; with another North Star set since, neither changes.
+        let kept = false;
+        const stays = () => {
+          kept = true;
+        };
         const rows = writes
           .map((w, i) => {
             const now = current().find((m) => m.id === w.id);
-            return now && putBack(now, before[i], w);
+            return now && putBack(now, before[i], w, undefined, stays);
           })
           .filter((m): m is ProductMetric => m !== undefined)
           .reverse();
         const clash = writeProblem(rows);
         if (clash) undoNote(`Not undone. ${clash}`);
-        else put(rows);
+        else {
+          put(rows);
+          if (kept) keptNote("the North Star")();
+        }
       },
     });
     record(PRODUCT_METRICS_ACTIONS.NORTH_STAR_SET, metric.id);

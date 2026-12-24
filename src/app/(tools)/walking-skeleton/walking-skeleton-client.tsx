@@ -40,6 +40,7 @@ import { plural } from "@/lib/charts/chart-text";
 import { cn } from "@/lib/utils";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { keptNote } from "@/lib/utils/undo-note";
 import { useWalkingSkeletonStore, type SkeletonData, type SkeletonStep } from "./store";
 import {
   LAYERS,
@@ -280,7 +281,14 @@ export function WalkingSkeletonClient() {
                     const { goal, steps } = useWalkingSkeletonStore.getState();
                     const empty: SkeletonData = { goal: "", steps: [] };
                     // A step added since the clear stays.
-                    replace(putBackDoc<SkeletonData>({ goal, steps }, cleared.current, empty));
+                    replace(
+                      putBackDoc<SkeletonData>(
+                        { goal, steps },
+                        cleared.current,
+                        empty,
+                        keptNote("the goal")
+                      )
+                    );
                   }}
                 />
               </>

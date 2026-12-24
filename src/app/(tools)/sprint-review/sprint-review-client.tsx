@@ -28,6 +28,7 @@ import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { undoable } from "@/lib/utils/undoable";
 import { sameStored } from "@/lib/utils/put-back";
 import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { keptNote } from "@/lib/utils/undo-note";
 import {
   blankReview,
   demoMinutes,
@@ -171,7 +172,12 @@ function LiveReview({
         const now = reviewNow(next.id);
         if (!now) return;
         // What was added to the review since stays.
-        const back = putBackDoc(now, before ?? blankReview(target), next);
+        const back = putBackDoc(
+          now,
+          before ?? blankReview(target),
+          next,
+          keptNote(`${target.name}'s review`)
+        );
         if (before || !sameStored(back, blankReview(target))) upsert(back);
         else removeReview(next.id);
       },
@@ -200,7 +206,8 @@ function LiveReview({
         if (!removed) return;
         // Demo items or feedback added since the reset stay.
         const now = reviewNow(removed.id);
-        upsert(now ? putBackDoc(now, removed, blankReview(sprint)) : removed);
+        const said = keptNote(sprint ? `${sprint.name}'s review` : "the draft review");
+        upsert(now ? putBackDoc(now, removed, blankReview(sprint), said) : removed);
       }}
     />
   );

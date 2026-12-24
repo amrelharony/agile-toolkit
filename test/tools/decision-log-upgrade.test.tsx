@@ -499,6 +499,23 @@ describe("Undo after the record has changed again", () => {
     expect(find("d1")?.chosenOptionId).toBe("o1");
   });
 
+  it("says so when the choice was made again since an option was removed", () => {
+    seed([rec({ number: 1, options, chosenOptionId: "o1" })]);
+    renderPage();
+    open("ADR-0001");
+    fireEvent.click(screen.getByRole("button", { name: "Remove the option “Our own servers”" }));
+    const other = options.find((o) => o.id !== "o1")!.id;
+    act(() =>
+      useWorkspaceStore.getState().upsertDecision({ ...find("d1")!, chosenOptionId: other })
+    );
+    undoNamed("Removed the option “Our own servers”");
+    expect(find("d1")?.options?.map((o) => o.text)).toContain("Our own servers");
+    expect(find("d1")?.chosenOptionId).toBe(other);
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on ADR-0001 since.", {
+      kind: "warning",
+    });
+  });
+
   it("leaves a record reopened or deleted since as it is, and says so", () => {
     seed([rec({ number: 1, options })]);
     renderPage();

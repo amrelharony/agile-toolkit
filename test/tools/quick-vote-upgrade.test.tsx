@@ -948,6 +948,9 @@ describe("saved results", () => {
     undo("Set the business value of “Search v2” to 8");
     expect(ws().backlogItems?.[0]?.businessValue).toBe(13);
     expect(qv().results[0].valueSaved).toBe(13);
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on “Search v2” since.", {
+      kind: "warning",
+    });
     undo("Set the business value of “Search v2” to 13");
     expect(ws().backlogItems?.[0]?.businessValue).toBe(8);
     expect(qv().results[0].valueSaved).toBe(8);

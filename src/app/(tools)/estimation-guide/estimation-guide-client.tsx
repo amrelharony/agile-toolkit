@@ -38,6 +38,7 @@ import { toast } from "@/lib/utils/toast";
 import { useFlash } from "@/hooks/use-flash";
 import { undoable } from "@/lib/utils/undoable";
 import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { keptNote } from "@/lib/utils/undo-note";
 import {
   defaultDescription,
   entriesForScale,
@@ -146,7 +147,8 @@ function loadSharedGuide(guide: SharedGuide, kind: "undo" | "success") {
       saved = shared();
     },
     // A description or an example written since stays.
-    revert: () => useEstimationGuideStore.setState(putBackDoc(shared(), before, saved)),
+    revert: () =>
+      useEstimationGuideStore.setState(putBackDoc(shared(), before, saved, keptNote("the guide"))),
   });
 }
 
@@ -188,7 +190,10 @@ function scaleResetPair(scale: EstimationScale) {
       useEstimationGuideStore.setState(withScaleReset(before, scale));
     },
     onUndo: () => {
-      if (before) useEstimationGuideStore.setState(restoreScale(currentMaps(), before, scale));
+      if (before)
+        useEstimationGuideStore.setState(
+          restoreScale(currentMaps(), before, scale, keptNote("the guide"))
+        );
     },
   };
 }

@@ -12,8 +12,8 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { WORKFLOW_DEFINITION_ID, type WorkflowDefinition } from "@/lib/stores/workspace-types";
 import { undoable } from "@/lib/utils/undoable";
 import { stillSaved } from "@/lib/utils/still-saved";
-import { undoNote } from "@/lib/utils/undo-note";
-import { sameStored } from "@/lib/utils/put-back";
+import { keptNote, undoNote } from "@/lib/utils/undo-note";
+import { changedAgain, sameStored } from "@/lib/utils/put-back";
 import { putBackDoc } from "@/lib/utils/put-back-doc";
 import { putBackList } from "@/lib/utils/put-back-list";
 import { normalizeWorkflowDefinition, sameWorkflowContent } from "@/lib/kanban/workflow";
@@ -23,26 +23,41 @@ const storedDefinition = () =>
     (d) => d.id === WORKFLOW_DEFINITION_ID
   ) ?? null;
 
+/** The definition without what `takeSaveBack` puts back in its own way. */
+function ownFields(d: WorkflowDefinition): WorkflowDefinition {
+  const { policies, classPolicies, workTypes, cadences, versions, sle, ...own } = d;
+  void [policies, classPolicies, workTypes, cadences, versions, sle];
+  return own;
+}
+
 /**
  * The definition `now` with one save taken back (`was` before it, `saved`
  * after): the policy, the meeting or the text it wrote reads as before, and
  * what was saved since stays. Its lists name their entries by stage, type,
  * class or version, not by an id. The service level goes back whole, and so
  * does the target mix, or a half of each would make a promise nobody set.
+ * `onKept` hears of a part this save wrote that was saved again since.
  */
 function takeSaveBack(
   now: WorkflowDefinition,
   was: WorkflowDefinition,
-  saved: WorkflowDefinition
+  saved: WorkflowDefinition,
+  onKept: () => void
 ): WorkflowDefinition {
   if (sameStored(now, saved)) return was;
   const list = <T>(
     of: (d: WorkflowDefinition) => readonly T[] | undefined,
     keyOf: (item: T) => string
-  ) => putBackList(of(now) ?? [], of(was) ?? [], of(saved) ?? [], keyOf);
+  ) => putBackList(of(now) ?? [], of(was) ?? [], of(saved) ?? [], keyOf, onKept);
   const mix = (d: WorkflowDefinition) => (d.workTypes ?? []).map((t) => [t.type, t.targetPct]);
+  if (
+    changedAgain("workTypes", mix(now), mix(was), mix(saved)) ||
+    changedAgain("sle", now.sle, was.sle, saved.sle)
+  ) {
+    onKept();
+  }
   return normalizeWorkflowDefinition({
-    ...putBackDoc(now, was, saved),
+    ...putBackDoc(ownFields(now), ownFields(was), ownFields(saved), onKept),
     policies: list(
       (d) => d.policies,
       (p) => p.stage
@@ -134,10 +149,14 @@ export function useWorkflow(): WorkflowController {
           const now = storedDefinition();
           if (!now) return;
           if (before) {
-            const back = takeSaveBack(now, before, saved ?? next);
-            if (sameWorkflowContent(back, now)) {
-              undoNote("Not undone: the definition changed again since.");
-            } else ws.upsertWorkflowDefinition(back);
+            let kept = false;
+            const back = takeSaveBack(now, before, saved ?? next, () => {
+              kept = true;
+            });
+            const same = sameWorkflowContent(back, now);
+            if (!same) ws.upsertWorkflowDefinition(back);
+            if (kept && same) undoNote("Not undone: the definition changed again since.");
+            else if (kept) keptNote("the definition")();
           } else if (stillSaved(now, saved ?? next, "the definition")) {
             ws.removeWorkflowDefinition(WORKFLOW_DEFINITION_ID);
           }

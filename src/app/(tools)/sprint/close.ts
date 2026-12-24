@@ -19,7 +19,7 @@ import { liveWriter, placeStory, undoOfMove } from "@/app/(tools)/sprint-plannin
 import { viewGoal } from "@/app/(tools)/sprint-goal/doc";
 import { withOutcome, withoutOutcome, type OutcomeValues } from "@/app/(tools)/sprint-goal/outcome";
 import { putBack, sameStored } from "@/lib/utils/put-back";
-import { undoNote } from "@/lib/utils/undo-note";
+import { keptNote, undoNote } from "@/lib/utils/undo-note";
 
 export interface ClosedSprint {
   /** The sprint as saved. */
@@ -171,7 +171,7 @@ export function closeSprint(
       const used = now.stories.some((s) => s.sprintId === next?.id);
       if (next && !used && sameStored(next, savedNext)) now.removeSprint(next.id);
       // What was changed on the sprint since the close stays.
-      now.upsertSprint(putBack(open, before, savedSprint));
+      now.upsertSprint(putBack(open, before, savedSprint, undefined, keptNote(before.name)));
     },
   };
 }

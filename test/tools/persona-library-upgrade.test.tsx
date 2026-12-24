@@ -785,6 +785,9 @@ describe("drafting a persona", () => {
         .getAllByRole("listitem")
         .map((g) => g.textContent)
     ).toEqual(["My goal"]);
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on the form since.", {
+      kind: "warning",
+    });
   });
 
   it("drafts from picked interviews: participants renamed, no dates, interviews linked", async () => {

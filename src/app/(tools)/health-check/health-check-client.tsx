@@ -45,6 +45,7 @@ import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { toast } from "@/lib/utils/toast";
 import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { keptNote } from "@/lib/utils/undo-note";
 import type { VoteRoundResult } from "@/lib/realtime/vote-room/aggregate";
 import {
   HEALTH_CHECK_ID,
@@ -767,8 +768,11 @@ export function HealthCheckClient() {
                       ? { customDimensions: before.customDimensions }
                       : {}),
                   };
+                  let kept = false;
                   write((d) => {
-                    let back = putBackDoc(d, before, normalizeHealthCheck(empty));
+                    let back = putBackDoc(d, before, normalizeHealthCheck(empty), () => {
+                      kept = true;
+                    });
                     if (back === before) return back;
                     // An unrated dimension is stored as green too, so a green
                     // given since looks like no change: `rated` tells them apart.
@@ -776,10 +780,13 @@ export function HealthCheckClient() {
                       for (const key of ratedKeys(from)) {
                         const light = draftLight(from.current, key);
                         if (light) back = withRating(back, key, light);
+                        const old = draftLight(before.current, key);
+                        if (light && old && light !== old) kept = true;
                       }
                     }
                     return back;
                   });
+                  if (kept) keptNote("the check in progress")();
                 }}
               />
             }

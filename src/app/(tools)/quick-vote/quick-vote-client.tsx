@@ -21,6 +21,7 @@ import { QUICK_VOTE_ACTIONS } from "@/lib/history/event-actions";
 import { cheer } from "@/lib/celebrate/cheer";
 import { generateQuickVotePrompts } from "@/lib/ai-prompts/quick-vote";
 import { putBack } from "@/lib/utils/put-back";
+import { keptNote } from "@/lib/utils/undo-note";
 import { stillSaved } from "@/lib/utils/still-saved";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { focusAfterRemoval } from "@/app/(tools)/sprint-goal/focus";
@@ -562,7 +563,8 @@ export function QuickVoteClient() {
       // saved again included, and one deleted since stays gone.
       revert: () => {
         const now = (ws().backlogItems ?? []).find((x) => x.id === item.id);
-        if (now) ws().upsertBacklogItem(putBack(now, item, next));
+        if (now)
+          ws().upsertBacklogItem(putBack(now, item, next, undefined, keptNote(`“${now.name}”`)));
         updateResults((list) =>
           list.map((x) => (x.id === saved.id ? putBack(x, saved, marked) : x))
         );

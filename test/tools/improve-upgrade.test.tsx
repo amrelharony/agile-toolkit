@@ -1314,6 +1314,9 @@ describe("a Kata", () => {
     expect(byId("improve_k")!.target).toEqual(target);
     expect(byId("improve_k")!.current.text).toBe("Half of them");
     expect(byId("improve_k")!.pastTargets).toBeUndefined();
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on “Where we are” since.", {
+      kind: "warning",
+    });
   });
 
   // Where we are is dated by the reader's day, so the day it was reached is too.

@@ -48,6 +48,7 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { EBM_DASHBOARD_ACTIONS } from "@/lib/history/event-actions";
 import { cheer } from "@/lib/celebrate/cheer";
 import { putBack } from "@/lib/utils/put-back";
+import { keptNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import { isExampleId } from "@/lib/utils/example-id";
 import { jsonBytes } from "@/lib/utils/json-bytes";
@@ -123,7 +124,7 @@ const putMetrics = (rows: readonly ProductMetric[]) => {
 /** Undo of a change to a measure's readings; what was done to it since stays. */
 const putReadingsBack = (before: ProductMetric, saved: ProductMetric) => {
   const now = currentMetrics().find((x) => x.id === before.id);
-  if (now) putMetrics([withReadingsPutBack(now, before, saved)]);
+  if (now) putMetrics([withReadingsPutBack(now, before, saved, keptNote(`“${now.name}”`))]);
 };
 const TOO_BIG = "This is too big to save. Shorten or remove some lines. Nothing was saved.";
 
@@ -303,7 +304,7 @@ export function EbmDashboardClient() {
         if (!kept) return putMetrics([before]);
         // Only its area comes back: a reading or an edit made since stays.
         const now = currentMetrics().find((x) => x.id === m.id);
-        if (now) putMetrics([putBack(now, before, kept)]);
+        if (now) putMetrics([putBack(now, before, kept, undefined, keptNote(`“${now.name}”`))]);
       },
     });
     record(EBM_DASHBOARD_ACTIONS.MEASURE_REMOVED, m.id, { metricId: m.id });

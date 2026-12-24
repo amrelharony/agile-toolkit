@@ -396,6 +396,9 @@ describe("the triage queue", () => {
       severity: "major",
       priority: "next",
     });
+    expect(toastSpy).toHaveBeenLastCalledWith("Not undone for 1 bug: moved again since.", {
+      kind: "warning",
+    });
   });
 
   it("keeps focus on the page when the last suggestion placed empties the queue", async () => {
@@ -630,6 +633,25 @@ describe("a bug's panel", () => {
     act(() => ws().upsertBugReport({ ...stored("bug_a")!, steps: "Open the cart" }));
     undoLast();
     expect(stored("bug_a")).toEqual({ ...before, steps: "Open the cart" });
+  });
+
+  it("undoing a closing keeps a reason given again since, and says so", async () => {
+    seed([bug()]);
+    renderPage();
+    await screen.findAllByText("The receipt shows the wrong currency");
+    fireEvent.click(within(queueItem("bug_a")).getByRole("button", { name: "Details" }));
+    fireEvent.click(within(detail()).getByRole("button", { name: "Close bug" }));
+    const { closeReason } = stored("bug_a")!;
+    const other = closeReason === "duplicate" ? "fixed" : "duplicate";
+    act(() => ws().upsertBugReport({ ...stored("bug_a")!, closeReason: other }));
+    undoLast();
+    expect(stored("bug_a")?.closeReason).toBe(other);
+    expect(toastSpy).toHaveBeenLastCalledWith(
+      "Kept what was changed on “The receipt shows the wrong currency” since.",
+      {
+        kind: "warning",
+      }
+    );
   });
 
   it("places a bug from its panel and keeps focus on the panel's heading", async () => {

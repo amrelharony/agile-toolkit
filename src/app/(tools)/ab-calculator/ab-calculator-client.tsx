@@ -51,7 +51,7 @@ import type {
 } from "@/lib/stores/workspace-types";
 import { TOOL_LIST_MAX, TOOL_TEXT_MAX } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
-import { undoNote } from "@/lib/utils/undo-note";
+import { keptNote, undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import { CountsFields } from "./counts-fields";
 import { DetailsFields } from "./details-fields";
@@ -366,7 +366,7 @@ export function AbCalculatorClient() {
   const takeBack = (prev: AbTest, saved: AbTest) => {
     const now = findTest(prev.id);
     if (!now) return;
-    const back = checksPutBack(now, prev, saved);
+    const back = checksPutBack(now, prev, saved, keptNote(`“${now.name}”`));
     if (back) saveTest(back);
     else
       undoNote(

@@ -488,6 +488,9 @@ describe("the page", () => {
     expect(stored()?.history).toEqual([]);
     expect(stored()?.scores["technical-excellence"]).toBe(1);
     expect(stored()?.scores["agile-culture"]).toBe(3);
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on the scores since.", {
+      kind: "warning",
+    });
   });
 
   it("starts a new draft from the last assessment only when asked", () => {
@@ -513,6 +516,9 @@ describe("the page", () => {
     });
     undoLast();
     expect(stored()?.scores).toEqual({ [first]: 4 });
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on the scores since.", {
+      kind: "warning",
+    });
   });
 
   it("charts the trend from two assessments and names what changed", () => {
@@ -629,6 +635,23 @@ describe("the page", () => {
     act(() => undo.action.onClick());
     expect(stored()!.scores).toMatchObject(given);
     expect(stored()!.history!.map((e) => e.id)).toEqual(["a"]);
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^(Kept|Not undone)/), {
+      kind: "warning",
+    });
+  });
+
+  it("says so when a score the reset cleared was given again before its Undo", async () => {
+    seed(doc([entry("a", "2026-05-01", all(4))], { scores: all(3) }));
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Reset assessment" }));
+    const undo = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+    score("Technical Excellence", "2 Developing");
+    act(() => undo.action.onClick());
+    expect(stored()!.scores).toEqual({ ...all(3), "technical-excellence": 2 });
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on the assessment since.", {
+      kind: "warning",
+    });
   });
 
   it("sends a roadmap step to Retro Actions, linked back, with Undo", () => {

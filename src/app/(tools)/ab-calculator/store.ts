@@ -35,9 +35,15 @@ const lines = (note: string | undefined) => (note ?? "").split("\n");
  * The test as it is `now` with one change to its guardrails and note lines
  * taken back (`prev` before it, `saved` after), for an Undo: a decision, a
  * status or a note written since stays. Null when the guardrail that comes
- * back finds no room, others having taken it since.
+ * back finds no room, others having taken it since. `onKept` hears of a check
+ * that stays, because it was set again since.
  */
-export function checksPutBack(now: AbTest, prev: AbTest, saved: AbTest): AbTest | null {
+export function checksPutBack(
+  now: AbTest,
+  prev: AbTest,
+  saved: AbTest,
+  onKept?: () => void
+): AbTest | null {
   const next = { ...putBack(now, prev, saved) };
   // Others added or removed since: only the ones this change touched.
   if (next.guardrails === now.guardrails) {
@@ -45,7 +51,8 @@ export function checksPutBack(now: AbTest, prev: AbTest, saved: AbTest): AbTest 
       now.guardrails ?? [],
       prev.guardrails ?? [],
       saved.guardrails ?? [],
-      (g) => g.name.trim().toLowerCase()
+      (g) => g.name.trim().toLowerCase(),
+      onKept
     );
     if (guardrails.length > Math.max(TOOL_LIST_MAX.abGuardrails, prev.guardrails?.length ?? 0)) {
       return null;

@@ -54,6 +54,7 @@ import {
   type TechDebtRecordSnapshot,
 } from "@/lib/tech-debt/store";
 import { putBack } from "@/lib/utils/put-back";
+import { keptNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import {
   countedDebt,
@@ -250,6 +251,13 @@ export function TechDebtClient() {
     announce(label);
   };
 
+  /** Undo of one change (`prev` to `next`) on the item as it is by then. */
+  const takeBack = (prev: TechDebtItem, next: TechDebtItem) => {
+    patchDebt(prev.id, (x) =>
+      putBack(x, prev, next, undefined, keptNote(`“${shortName(prev.title)}”`))
+    );
+  };
+
   const reopen = (t: TechDebtItem) => {
     const prev = currentTechDebt().find((x) => x.id === t.id);
     if (!prev || !prev.resolvedAt) return;
@@ -261,9 +269,7 @@ export function TechDebtClient() {
         saveDebt(next);
         record(t, TECH_DEBT_ACTIONS.ITEM_UPDATED, { itemId: t.id, fields: ["resolvedAt"] });
       },
-      revert: () => {
-        patchDebt(prev.id, (x) => putBack(x, prev, next));
-      },
+      revert: () => takeBack(prev, next),
     });
     announce(label);
   };
@@ -317,9 +323,7 @@ export function TechDebtClient() {
       apply: () => {
         saveDebt(next);
       },
-      revert: () => {
-        patchDebt(prev.id, (x) => putBack(x, prev, next));
-      },
+      revert: () => takeBack(prev, next),
     });
     announce(label);
   };

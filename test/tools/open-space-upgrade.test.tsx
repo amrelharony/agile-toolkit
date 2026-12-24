@@ -479,6 +479,42 @@ describe("the marketplace", () => {
       ["a", "Tests we can trust", 3],
       ["b", "Tests that fail at random", 8],
     ]);
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^(Kept|Not undone)/), {
+      kind: "warning",
+    });
+  });
+
+  it("says so when the merged session's detail was written over before the merge is undone", () => {
+    seed(
+      event({
+        sessions: [
+          session("a", "Flaky tests", { interest: 3 }),
+          session("b", "Tests that fail at random", { interest: 8, order: 1 }),
+        ],
+      })
+    );
+    renderPage();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Merge Tests that fail at random into another session" })
+    );
+    fireEvent.change(screen.getByLabelText("Merge “Tests that fail at random” into"), {
+      target: { value: "a" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Merge" }));
+    act(() =>
+      useWorkspaceStore.getState().upsertOpenSpaceEvent({
+        ...stored()!,
+        sessions: stored()!.sessions.map((s) => ({ ...s, note: "Both, one after the other" })),
+      })
+    );
+    undo(/^Merged/);
+    expect(stored()!.sessions.map((s) => [s.id, s.note, s.interest])).toEqual([
+      ["a", "Both, one after the other", 3],
+      ["b", undefined, 8],
+    ]);
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on “Flaky tests” since.", {
+      kind: "warning",
+    });
   });
 
   describe("undoing a merge of sessions with notes and actions", () => {

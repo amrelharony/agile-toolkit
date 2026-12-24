@@ -41,7 +41,7 @@ import { isIsoDate, isoDayNumber } from "@/lib/sprints/calendar";
 import { nameKey } from "@/lib/team/names";
 import { isExampleId } from "@/lib/utils/example-id";
 import { todayLocalISO } from "@/lib/utils/formatters";
-import { putBack } from "@/lib/utils/put-back";
+import { changedAgain, putBack } from "@/lib/utils/put-back";
 import { putBackList } from "@/lib/utils/put-back-list";
 import { SINGLE_ROLES, TEMPLATES } from "./templates";
 
@@ -582,25 +582,39 @@ const MOVE_KEYS = ["status", "reopenedAt", "implementedAt", "supersededBy"] as c
  * what was typed into the record since stays, and so do options added
  * since. Null when nothing is left to take back: the field was edited
  * again, or another move was made on a moved record (one decided and then
- * reopened would end half in each).
+ * reopened would end half in each). `onKept` hears of a part that stays, when
+ * the rest goes back.
  */
 export function withChangeUndone(
   now: Decision,
   before: Decision,
-  after: Decision
+  after: Decision,
+  onKept?: () => void
 ): Decision | null {
   const moved = (d: Decision) => MOVE_KEYS.some((k) => d[k] !== after[k]);
   if (moved(before) && moved(now)) return null;
   const back = putBack(now, before, after);
   const next = { ...back };
+  const keys = Object.keys({ ...before, ...after }) as (keyof Decision)[];
+  let kept = keys.some((k) => k !== "options" && changedAgain(k, now[k], before[k], after[k]));
   if (now.options && back.options === now.options) {
-    next.options = putBackList(now.options, optionsOf(before), optionsOf(after), (o) => o.id);
+    next.options = putBackList(
+      now.options,
+      optionsOf(before),
+      optionsOf(after),
+      (o) => o.id,
+      () => {
+        kept = true;
+      }
+    );
   }
   // Never a choice pointing at an option that isn't there.
   if (next.chosenOptionId && !optionsOf(next).some((o) => o.id === next.chosenOptionId)) {
     delete next.chosenOptionId;
   }
-  return JSON.stringify(next) === JSON.stringify(now) ? null : next;
+  if (JSON.stringify(next) === JSON.stringify(now)) return null;
+  if (kept) onKept?.();
+  return next;
 }
 
 /** The DACI and RAPID tools' old status vocabulary (RAPID's is the same without "revisit"). */
