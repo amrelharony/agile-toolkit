@@ -3,6 +3,23 @@
 import { useEffect } from "react";
 import { flushSync } from "react-dom";
 
+/** Where the cursor is, or what was typed in, until it is left. */
+let held: Element | null = null;
+
+/**
+ * Tells the field being typed in that it was left, which saves it (see
+ * useSaveTypingOnLeave). For what has to come after that as a page goes:
+ * the sync's last push.
+ */
+export function leaveField(): void {
+  const field = held;
+  held = null;
+  if (!field?.isConnected) return;
+  flushSync(() => {
+    field.dispatchEvent(new FocusEvent("focusout", { bubbles: true, composed: true }));
+  });
+}
+
 /**
  * Saves the field being typed in when its page goes away around it.
  *
@@ -29,8 +46,6 @@ import { flushSync } from "react-dom";
  */
 export function useSaveTypingOnLeave(): void {
   useEffect(() => {
-    // Where the cursor is, or what was typed in, until it is left.
-    let held: Element | null = null;
     const onHold = (e: Event) => {
       held = e.target instanceof Element ? e.target : null;
     };
@@ -38,16 +53,8 @@ export function useSaveTypingOnLeave(): void {
       held = null;
     };
 
-    const leave = () => {
-      const field = held;
-      held = null;
-      if (!field?.isConnected) return;
-      flushSync(() => {
-        field.dispatchEvent(new FocusEvent("focusout", { bubbles: true, composed: true }));
-      });
-    };
     const onVisibility = () => {
-      if (document.visibilityState === "hidden") leave();
+      if (document.visibilityState === "hidden") leaveField();
     };
     // A press on a tab takes focus from the field anyway: only sooner.
     const onPress = (e: MouseEvent) => {
@@ -59,22 +66,25 @@ export function useSaveTypingOnLeave(): void {
       }
     };
 
-    // Caught on the way in: before the router puts the last page back, and
-    // before the stores' own flush as the page hides (paced-storage).
+    // popstate and pagehide are sent to the window itself, where Chrome runs
+    // listeners in the order they were added, capture or not. The router's,
+    // which puts the last page back, comes after this one: effects run from
+    // the inside out, and it is around this. A store that has already written
+    // as the page hides writes at once from then on (paced-storage).
     window.addEventListener("focusin", onHold, true);
     window.addEventListener("input", onHold, true);
     window.addEventListener("focusout", onLeft, true);
     window.addEventListener("mousedown", onPress, true);
-    window.addEventListener("popstate", leave, true);
-    window.addEventListener("pagehide", leave, true);
+    window.addEventListener("popstate", leaveField, true);
+    window.addEventListener("pagehide", leaveField, true);
     window.addEventListener("visibilitychange", onVisibility, true);
     return () => {
       window.removeEventListener("focusin", onHold, true);
       window.removeEventListener("input", onHold, true);
       window.removeEventListener("focusout", onLeft, true);
       window.removeEventListener("mousedown", onPress, true);
-      window.removeEventListener("popstate", leave, true);
-      window.removeEventListener("pagehide", leave, true);
+      window.removeEventListener("popstate", leaveField, true);
+      window.removeEventListener("pagehide", leaveField, true);
       window.removeEventListener("visibilitychange", onVisibility, true);
     };
   }, []);

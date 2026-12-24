@@ -1,6 +1,7 @@
 "use client";
 
 import type { SupabaseClient, RealtimeChannel } from "@supabase/supabase-js";
+import { leaveField } from "@/hooks/use-save-typing-on-leave";
 import { getClientId, resetClientId } from "./lww";
 import { ownerFeedChannel } from "@/lib/realtime/private-rooms";
 
@@ -591,6 +592,10 @@ class SyncEngine {
   };
 
   private beforeUnloadHandler = () => {
+    // Words still being typed are saved as the page hides, which is after
+    // this: left out here, they never went up, and the next load put the
+    // account's older copy over them.
+    leaveField();
     // BUG-S10: the Supabase JS client uses fetch() which the browser
     // aborts on tab close — pending pushes silently vanish. Cancel
     // pending push timers and trigger a synchronous flush via
