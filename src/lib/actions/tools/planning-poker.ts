@@ -200,7 +200,9 @@ function computeConsensus(votes: string[], scale?: ScaleType, deck?: string[]) {
     high: c.high,
     cardsApart: c.estimates > 0 ? c.apart : null,
     abstained: c.abstained,
-    suggestion: c.suggested ?? mode,
+    // "?", "∞" and coffee say something, but not a size to accept: a round
+    // of nothing else has no suggestion, so commit_round asks for one.
+    suggestion: c.suggested ?? (mode !== null && isEstimateCard(mode) ? mode : null),
   };
   if (nums.length === 0) {
     return { average: null, median: null, mode, spread: null, ...positions };
@@ -303,7 +305,7 @@ registry.register({
   name: "compute_consensus",
   category: "read",
   description:
-    "Compute estimation consensus for a set of votes, counted in card positions on the deck as the session screen does: the same card is 'agree', neighbouring cards 'close', further apart 'spread' (works for T-shirt decks too). Give the deck as scale (fibonacci | tshirt) or deck (the cards in order); otherwise it is inferred from the votes. '?', '∞' and coffee cards count as abstained. Returns {consensus, level (null when nobody estimated), label, verdict (one sentence), low, high, cardsApart, abstained, suggestion (the middle card), average, median, mode, spread (numeric votes only)}. Pure — no session state.",
+    "Compute estimation consensus for a set of votes, counted in card positions on the deck as the session screen does: the same card is 'agree', neighbouring cards 'close', further apart 'spread' (works for T-shirt decks too). Give the deck as scale (fibonacci | tshirt) or deck (the cards in order); otherwise it is inferred from the votes. '?', '∞' and coffee cards count as abstained. Returns {consensus, level (null when nobody estimated), label, verdict (one sentence), low, high, cardsApart, abstained, suggestion (the middle card, null when nobody played a size), average, median, mode, spread (numeric votes only)}. Pure — no session state.",
   paramsSchema: z.object({
     votes: z.array(z.string().max(32)).max(100),
     scale: z.enum(["fibonacci", "tshirt", "custom"]).optional(),
@@ -744,7 +746,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Commit the active round's final estimate to the estimate log and return the board to idle. finalEstimate defaults to the revealed consensus suggestion (the mode); pass it explicitly to override or to commit a non-revealed round. Refuses with {committed:false, reason} for 'no_active_round' or 'not_revealed' (when no finalEstimate is given). Returns {committed:true, estimateId, finalEstimate}.",
+    "Commit the active round's final estimate to the estimate log and return the board to idle. finalEstimate defaults to the revealed consensus suggestion (the middle card); pass it explicitly to override or to commit a non-revealed round. When no finalEstimate is given, refuses with {committed:false, reason} for 'not_revealed' or 'no_consensus_pass_finalEstimate' (nobody played a size, only '?', '∞' or coffee): the round stays open, so ask the team. Also refuses with 'no_active_round'. Returns {committed:true, estimateId, finalEstimate}.",
   paramsSchema: z.object({ finalEstimate: z.string().min(1).max(32).optional() }),
   handler: async (params) => clientApply(txCommit(browserRound(), params)),
   mcpHandler: async (params, ctx) =>
