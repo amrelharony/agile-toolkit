@@ -135,6 +135,31 @@ describe("the window", () => {
     expect(t.finishedCount).toBe(1);
   });
 
+  it("keeps the sprints of a team that doesn't estimate, and what they carried over", () => {
+    // Closed at 0 of 0, six stories done and two left in each: every row was
+    // gone, with "No finished sprints yet" in their place.
+    const sprints = [1, 2, 3, 4].map((n) => sprint(n, { pointsPlanned: 0, pointsCompleted: 0 }));
+    const stories = sprints.flatMap((s) =>
+      Array.from(
+        { length: 8 },
+        (_, i): Story => ({
+          id: `${s.id}-${i}`,
+          title: `Story ${i}`,
+          status: i < 6 ? "done" : "todo",
+          sprintId: s.id,
+        })
+      )
+    );
+    const t = sprintTrends({ sprints, stories });
+    expect(t.finishedCount).toBe(4);
+    expect(t.rows.map(carryOverText)).toEqual(["2 stories", "2 stories", "2 stories", "2 stories"]);
+    // Two stories nobody sized aren't "0 points a sprint": they are two stories.
+    expect(t.carryOver).toEqual({ meanPoints: null, meanStories: 2, count: 4 });
+    expect(trendVerdict(t)).toBe(
+      "Over the last 4 sprints the team carried over 2 stories a sprint. No sprint had a commitment to compare with."
+    );
+  });
+
   it("is remembered per browser as one of the options", () => {
     expect(normalizeWindow(12)).toBe(12);
     expect(normalizeWindow("all")).toBe("all");
@@ -286,6 +311,79 @@ describe("carry-over", () => {
     const t = sprintTrends({ sprints: three, stories: doneIn });
     expect(t.carryOver).toEqual({ meanPoints: 9, count: 3 });
     expect(trendVerdict(t)).toContain("carried over 9 points a sprint");
+  });
+
+  /** Sprints closed at 0 of 0, with the points of each story they carried on. */
+  const without = (...carried: (number | undefined)[][]) => {
+    const sprints = carried.map((_, i) => sprint(i + 1, { pointsPlanned: 0, pointsCompleted: 0 }));
+    const stories = carried.flatMap((points, i) => [
+      story(`done-${i}`, { points: undefined, sprintId: `s${i + 1}` }),
+      ...points.map((p, j) =>
+        story(`c-${i}-${j}`, {
+          points: p,
+          sprintId: `s${i + 2}`,
+          sprintHistory: [
+            move({ sprintId: `s${i + 1}`, at: on(i + 1, 0) }),
+            move({
+              from: `s${i + 1}`,
+              sprintId: `s${i + 2}`,
+              at: on(i + 1, 13),
+              carriedOver: true,
+            }),
+          ],
+        })
+      ),
+    ]);
+    return { sprints, stories, t: sprintTrends({ sprints, stories }) };
+  };
+  const two = [undefined, undefined];
+
+  it("averages stories nobody estimated as stories, on the page, in the chart and the export", () => {
+    // Two carried over from each of three: "0 sprints say what they carried
+    // over" and "Not enough sprints say yet", beside "2 stories" in each row.
+    const { sprints, stories, t } = without(two, two, two);
+    expect(t.rows.map(carryOverText)).toEqual(["2 stories", "2 stories", "2 stories"]);
+    expect(t.carryOver).toEqual({ meanPoints: null, meanStories: 2, count: 3 });
+    expect(churnChartText(t).summary).toMatch(
+      /^Carry-over averaged 2 stories a sprint over 3 sprints;/
+    );
+    // The bars are in points: two unsized stories have none, not one of 0.
+    expect(churnPoints(t).map((p) => p.carried)).toEqual([null, null, null]);
+    useWorkspaceStore.setState({ sprints, stories, sprintSeries: [] });
+    render(<SprintMetricsClient />);
+    const average = screen.getByText("Carry-over", { selector: "dt" }).nextElementSibling;
+    expect(average).toHaveTextContent(/^2 stories a sprint$/);
+    expect(screen.getByTestId("export-markdown").textContent).toContain(
+      "- **Carry-over:** 2 stories a sprint"
+    );
+  });
+
+  it("isn't 0 points when three sprints carried nothing and others carried unsized stories", () => {
+    expect(without([], [], [], two, [undefined]).t.carryOver).toEqual({
+      meanPoints: null,
+      meanStories: 0.6,
+      count: 5,
+    });
+    expect(trendVerdict(without([undefined], [undefined], [undefined]).t)).toContain(
+      "carried over 1 story a sprint"
+    );
+    // Nothing carried over at all is 0 points, as before.
+    expect(without([], [], []).t.carryOver).toEqual({ meanPoints: 0, count: 3 });
+  });
+
+  it("stays in points while three sprints say so, and says how many do when too few", () => {
+    // The unsized one is left out of a mean in points.
+    expect(without([5], [3], [4], two).t.carryOver).toEqual({ meanPoints: 4, count: 3 });
+    // Two in points and two in stories: only the stories cover them all.
+    expect(without([5], [3], two, two).t.carryOver).toEqual({
+      meanPoints: null,
+      meanStories: 1.5,
+      count: 4,
+    });
+    const few = without(two, two).t;
+    expect(few.carryOver).toEqual({ meanPoints: null, count: 2 });
+    expect(churnChartText(few).summary).toMatch(/^2 sprints say what they carried over;/);
+    expect(without([5], [3]).t.carryOver).toEqual({ meanPoints: null, count: 2 });
   });
 });
 

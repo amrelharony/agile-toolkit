@@ -55,6 +55,7 @@ import type { SprintBoardWriter } from "./sprint-writer";
 import {
   SPRINT_COLUMNS,
   SPRINT_COLUMN_LABEL,
+  cardCriteria,
   closedBoardNote,
   daysInColumn,
   dodNudge,
@@ -141,8 +142,8 @@ export function SprintBoard({
   const progress = useMemo(() => storyProgress(stories, sprint.id), [stories, sprint.id]);
   const breaches = sprintBreaches(byColumn, wipLimits);
   const dodMissing = useMemo(
-    () => doneMissingDod(byColumn.done, { items: dod }).length,
-    [byColumn, dod]
+    () => doneMissingDod(byColumn.done, { items: dod }, sprint).length,
+    [byColumn, dod, sprint]
   );
   const verdict = sprintBoardVerdict(sprint, progress, breaches, dodMissing);
   const pct = completionPct(progress.done, progress.scope);
@@ -410,7 +411,7 @@ export function SprintBoard({
                         )
                       }
                       onOwner={(name) => setOwner(story, name)}
-                      dod={dod}
+                      dod={cardCriteria(story, dod, sprint)}
                       onDodCheck={(id, checked) => {
                         const criterion = dod.find((c) => c.id === id);
                         if (criterion) setDodCheck(story, criterion, checked);

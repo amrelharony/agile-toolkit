@@ -46,6 +46,7 @@ import {
   normalizeDefinitionOfDone,
   quotableAdherence,
   requiredCriteria,
+  withRequired,
 } from "@/lib/dod/model";
 import { useDefinitionOfDone } from "@/lib/dod/use-definition-of-done";
 import {
@@ -182,15 +183,21 @@ export function DodBuilderClient() {
 
   const patch = (id: string, change: (c: DodCriterion) => DodCriterion) =>
     write((d) => ({ ...d, items: d.items.map((c) => (c.id === id ? change(c) : c)) }));
+  /** Required or optional from now on: a sprint already closed isn't held to it. */
+  const asRequired = (c: DodCriterion, required: boolean) =>
+    withRequired(c, required, new Date().toISOString());
 
   const add = (v: CriterionValues) => {
-    const criterion: DodCriterion = {
-      id: newId(),
-      label: v.label,
-      category: v.category,
-      required: v.required,
-      ...(v.description ? { description: v.description } : {}),
-    };
+    const criterion = asRequired(
+      {
+        id: newId(),
+        label: v.label,
+        category: v.category,
+        required: false,
+        ...(v.description ? { description: v.description } : {}),
+      },
+      v.required
+    );
     write((d) => ({ ...d, items: [...d.items, criterion] }));
     record(DOD_ACTIONS.CRITERION_ADDED, {
       itemId: criterion.id,
@@ -204,7 +211,9 @@ export function DodBuilderClient() {
   };
 
   const startFromCommon = () => {
-    const added = COMMON_CRITERIA.map((c) => ({ ...c, id: newId() }));
+    const added = COMMON_CRITERIA.map((c) =>
+      asRequired({ ...c, id: newId(), required: false }, c.required)
+    );
     const ids = new Set(added.map((c) => c.id));
     undoable({
       label: `Added ${added.length} common criteria`,
@@ -225,7 +234,7 @@ export function DodBuilderClient() {
   };
 
   const setRequired = (c: DodCriterion, value: boolean) => {
-    patch(c.id, (x) => ({ ...x, required: value }));
+    patch(c.id, (x) => asRequired(x, value));
     record(DOD_ACTIONS.CRITERION_TOGGLED, { itemId: c.id, label: c.label, required: value });
     announce(`“${c.label}” is ${value ? "required" : "optional"}`);
   };
@@ -530,7 +539,8 @@ export function DodBuilderClient() {
             )}
             <p className="mt-2 text-xs text-sub">
               Every sprint is checked against today&apos;s required criteria, so a criterion added
-              later counts against earlier sprints too.
+              later counts against earlier sprints too. A closed sprint&apos;s review and board
+              don&apos;t count one against stories done before it was added.
             </p>
             {points.length >= CHART_MIN_SPRINTS && (
               <AdvancedAnalysis

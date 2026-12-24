@@ -36,6 +36,7 @@ import { isExampleSprintId } from "@/lib/sprints/example";
 import { useSprintMigrationStatus } from "@/lib/sprints/migration-status";
 import { sprintsNewestFirst, withRatings } from "@/lib/sprints/series";
 import { updateSeries } from "@/lib/sprints/store";
+import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { sprintHref, useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { parseNumber } from "@/lib/utils/form";
 import { undoable } from "@/lib/utils/undoable";
@@ -346,6 +347,7 @@ export function SprintCompareClient() {
   // Anonymous pulse answers count as check-ins, as tool.sprint_compare counts them.
   const moodPulses = useWorkspaceStore((s) => s.moodPulses);
   const healthChecks = useWorkspaceStore((s) => s.healthChecks);
+  const [cadence] = useCeremonyCadence();
   const { log } = useHistoryLogger("sprint-compare");
   const announce = useAnnounce();
 
@@ -369,8 +371,8 @@ export function SprintCompareClient() {
             moodEntries: example.moodEntries,
             healthChecks: example.healthChecks,
           }
-        : { stories, series, goals, moodEntries, moodPulses, healthChecks },
-    [example, stories, series, goals, moodEntries, moodPulses, healthChecks]
+        : { stories, series, goals, moodEntries, moodPulses, healthChecks, cadence },
+    [example, stories, series, goals, moodEntries, moodPulses, healthChecks, cadence]
   );
   const scores = useMemo(() => scoresBySprint(viewSprints, sources), [viewSprints, sources]);
 
@@ -508,6 +510,7 @@ export function SprintCompareClient() {
           name: r.name,
           scores: scoredValues(r.scores),
           pointsCompleted: pointsDone(r.sprint) ? r.sprint.pointsCompleted : undefined,
+          pointsPerDay: r.scores.Velocity.perDay,
         })),
       }),
     }),

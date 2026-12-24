@@ -10,6 +10,7 @@ import {
   sprintNudges,
   suggestedCompletedPoints,
   toolStatusLines,
+  velocityFor,
 } from "@/lib/sprints/hub-view";
 import { planRelease } from "@/app/(tools)/release-planner/plan";
 import { sprintSample } from "@/app/(tools)/release-planner/velocity-source";
@@ -63,6 +64,58 @@ describe("tiles", () => {
     });
   });
 
+  it("never measure a sprint nobody committed to against a promise of 0", () => {
+    // Brought in from a tracker: "Committed 0 points", "Plan vs average 0 vs 10, 10 under the last sprint".
+    const s = sprint({ status: "completed", pointsPlanned: 0, pointsCompleted: 10 });
+    const average = { average: 10, count: 1 };
+    const byId = (tiles: ReturnType<typeof hubTiles>) =>
+      Object.fromEntries(tiles.map((t) => [t.id, t]));
+    const closed = byId(hubTiles(s, sprintStatus(s, undefined), average));
+    expect(closed.committed).toMatchObject({ value: "No commitment", empty: true });
+    expect(closed.committed.unit).toBeUndefined();
+    expect(closed.scope).toMatchObject({ value: "Not logged yet", empty: true });
+    expect(closed.done).toMatchObject({ value: "10", hint: "When the sprint closed" });
+    expect(closed.gap).toMatchObject({ value: "No commitment", empty: true });
+    expect(closed.average).toEqual({
+      id: "average",
+      label: "Recent average",
+      value: "10",
+      unit: "points",
+      hint: "The last sprint",
+      tone: "default",
+    });
+    // Running, with a typed log: "+13 since the plan" in amber, and "Behind by 6 points".
+    const running = sprint({ pointsPlanned: 0 });
+    const log: SprintSeries = {
+      id: "s",
+      days: [
+        { day: 0, remaining: 13 },
+        { day: 5, remaining: 6 },
+      ],
+    };
+    const open = byId(
+      hubTiles(running, sprintStatus(running, log), { average: 30, count: 3, atLength: true })
+    );
+    // Points left alone don't say how big the sprint is, nor how much of it is done.
+    expect(open.scope).toMatchObject({ value: "Not logged yet", empty: true });
+    expect(open.done).toMatchObject({ value: "Not logged yet", empty: true });
+    expect(open.gap).toMatchObject({ value: "No commitment", tone: "default", empty: true });
+    expect(open.remaining).toMatchObject({ value: "6" });
+    expect(open.average).toMatchObject({ value: "30", hint: "The last 3 sprints at this length" });
+    // A scope typed on Burnup says it.
+    const scoped: SprintSeries = {
+      ...log,
+      days: [
+        { day: 0, remaining: 13, scope: 13 },
+        { day: 5, remaining: 6, scope: 15 },
+      ],
+    };
+    const typed = byId(hubTiles(running, sprintStatus(running, scoped), average));
+    expect(typed.scope).toMatchObject({ value: "15", tone: "default" });
+    expect(typed.scope.hint).toBeUndefined();
+    expect(typed.done).toMatchObject({ value: "9", hint: "60% of the scope" });
+  });
+
   it("show a closed sprint's points when nothing was logged", () => {
     const s = sprint({ status: "completed", pointsCompleted: 18 });
     const tiles = hubTiles(s, sprintStatus(s, undefined), { average: null, count: 0 });
@@ -102,6 +155,99 @@ describe("averages", () => {
       sprintIds: ["a", "b"],
     });
     expect(averageVelocity([])).toEqual({ average: null, count: 0, sprintIds: [] });
+  });
+
+  it("hold a sprint's plan against the velocity at its own length, as Planning does", () => {
+    // Four two-week sprints around 30, Monday to Friday.
+    const past = [30, 29, 30, 31].map((points, i) => {
+      const day = (n: number) =>
+        new Date(Date.UTC(2026, 9, 26) + n * 86_400_000).toISOString().slice(0, 10);
+      return sprint({
+        id: `p${i}`,
+        startDate: day(i * 14),
+        endDate: day(i * 14 + 11),
+        pointsPlanned: 30,
+        pointsCompleted: points,
+        status: "completed",
+      });
+    });
+    const tile = (startDate: string, endDate: string, pointsPlanned: number, history = past) => {
+      const s = sprint({ id: "now", startDate, endDate, pointsPlanned });
+      return hubTiles(s, sprintStatus(s, undefined), velocityFor(s, [...history, s])).find(
+        (t) => t.id === "average"
+      )!;
+    };
+    // Three weeks at the 45 Planning suggests: "15 over", in amber.
+    expect(tile("2026-12-21", "2027-01-08", 45)).toMatchObject({
+      value: "45 vs 45",
+      hint: "Same as the last 3 sprints at this length",
+      tone: "default",
+    });
+    // One week at 28: "2 under", and Planning says twice what fits.
+    expect(tile("2026-12-21", "2026-12-25", 28)).toMatchObject({
+      value: "28 vs 15",
+      hint: "13 over the last 3 sprints at this length",
+      tone: "warning",
+    });
+    // Two weeks, as before.
+    expect(tile("2026-12-21", "2027-01-01", 33)).toMatchObject({
+      value: "33 vs 30",
+      hint: "3 over the last 3 sprints' average",
+      tone: "default",
+    });
+    expect(tile("2026-12-21", "2026-12-25", 15, past.slice(0, 1)).hint).toBe(
+      "Same as the last sprint at this length"
+    );
+    expect(tile("2026-12-21", "2026-12-25", 15, [])).toMatchObject({ value: "No history yet" });
+  });
+
+  it("say that sprints finished without points, not that none has finished", () => {
+    // A team that doesn't estimate closes each at 0 of 0. The cockpit said
+    // "No history yet: close a sprint to compare", and the card "No finished sprints yet".
+    const closed = [0, 1, 2].map((i) =>
+      sprint({
+        id: `c${i}`,
+        startDate: `2026-11-0${i + 1}`,
+        endDate: `2026-11-1${i}`,
+        status: "completed",
+        pointsPlanned: 0,
+        pointsCompleted: 0,
+      })
+    );
+    const now = sprint({ id: "now", pointsPlanned: 0 });
+    const read = (history: Sprint[]) => {
+      const all = [...history, now];
+      const status = sprintStatus(now, undefined);
+      const tile = (average: ReturnType<typeof averageVelocity>) => {
+        const t = hubTiles(now, status, average).find((x) => x.id === "average")!;
+        return `${t.value}: ${t.hint}`;
+      };
+      // The cockpit's own average, and its export's.
+      const tiles = [velocityFor(now, all), averageVelocity(completedSprints(all), "now")];
+      return [
+        ...tiles.map(tile),
+        toolStatusLines(status, averageVelocity(completedSprints(all)), all).velocity,
+      ];
+    };
+    const three = "The 3 finished sprints were closed with no points planned or done";
+    expect(read(closed)).toEqual([`No velocity: ${three}`, `No velocity: ${three}`, three]);
+    const one = "The finished sprint was closed with no points planned or done";
+    expect(read(closed.slice(0, 1))).toEqual([`No velocity: ${one}`, `No velocity: ${one}`, one]);
+    // None finished, and one closed without its points: as before.
+    const none = [
+      "No history yet: Close a sprint to compare",
+      "No history yet: Close a sprint to compare",
+      "No finished sprints yet",
+    ];
+    expect(read([])).toEqual(none);
+    expect(read([sprint({ id: "np", status: "completed", pointsPlanned: 0 })])).toEqual(none);
+    // One with points beside them: there is a velocity, and nothing to explain.
+    const pointed = { ...closed[0], id: "p", pointsPlanned: 10, pointsCompleted: 12 };
+    expect(averageVelocity([...closed, pointed])).toEqual({
+      average: 12,
+      count: 1,
+      sprintIds: ["p"],
+    });
   });
 
   it("feed the Velocity card", () => {

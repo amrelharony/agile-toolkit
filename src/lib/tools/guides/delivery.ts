@@ -134,7 +134,7 @@ export const GUIDES: ToolGuide[] = [
       "Read the sentence at the top (what the newest sprint improved and slipped on most), the Sprint radar and the Dimension comparison table. Export gives the scores and where each came from as Markdown.",
     ],
     tips: [
-      "Velocity, Predictability and Scope Stability wait until the sprint is closed with its completed points. Velocity is scored against the team's best once 3 sprints are finished.",
+      "Velocity, Predictability and Scope Stability wait until the sprint is closed with its completed points. Velocity is scored against the team's best once 3 sprints are finished, by points a working day when they differ in length.",
       "Happiness needs 3 Mood Tracker check-ins during the sprint. Quality reads Health of Codebase and Easy to Release from a Squad Health Check named after the sprint, or taken during it or the week after.",
       "The Average is the same number as the Sprint Cockpit's Average rating tile.",
       "Talk about the biggest drop, not the average.",
@@ -169,7 +169,7 @@ export const GUIDES: ToolGuide[] = [
       "Click Export to copy or download the Markdown report for a review or a status update.",
     ],
     tips: [
-      "Predictability is the share of the latest pointed sprints (6 by default) that delivered 90–110% of their commitment. It needs 3. Unpointed sprints are left out, and the card says how many.",
+      "Predictability is the share of the latest pointed sprints (6 by default, at least 3) within 30% of their commitment. It stops at amber when together they delivered under 80% or over 110% of it.",
       "Team health uses the latest saved health check, never the unsaved draft.",
       "A standup blocker already raised as an impediment counts under impediments, not twice.",
       "Cycle time P85 needs 5 stories or cards with a start date finished in its window. Cycle Time and Kanban start from it too, so new days change them as well.",

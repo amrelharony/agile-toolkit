@@ -8,6 +8,8 @@ interface SprintCompareData {
     scores: Record<string, number | undefined>;
     /** Points the sprint completed, when recorded. */
     pointsCompleted?: number;
+    /** Those per working day, when Velocity goes by them: the sprints differ in length. */
+    pointsPerDay?: number;
   }[];
 }
 
@@ -38,6 +40,12 @@ export function generateSprintComparePrompts(data: SprintCompareData): PromptDef
     rows.push([
       "Points completed",
       ...data.sprints.map((s) => (rated(s.pointsCompleted) ? s.pointsCompleted : "not recorded")),
+    ]);
+  }
+  if (data.sprints.some((s) => rated(s.pointsPerDay))) {
+    rows.push([
+      "Points per working day (what Velocity compares: the sprints differ in length)",
+      ...data.sprints.map((s) => (rated(s.pointsPerDay) ? s.pointsPerDay : "not recorded")),
     ]);
   }
   const table = formatTable(["Dimension", ...data.sprints.map((s) => s.name)], rows);

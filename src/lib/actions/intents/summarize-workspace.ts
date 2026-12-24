@@ -2,8 +2,12 @@ import { z } from "zod";
 import { registry } from "../registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverListEntities, serverGetWorkspaceBlob } from "../server-store";
-import type { Sprint, Risk, Impediment } from "@/lib/stores/workspace-types";
+import { selectActiveSprint } from "@/lib/stores/sprint-selectors";
+import type { Impediment, Risk, Sprint, SprintSeries, Story } from "@/lib/stores/workspace-types";
 import { isActiveRisk, riskScore } from "@/lib/risks/model";
+import { suggestedCompletedPoints } from "@/lib/sprints/hub-view";
+import { storyProgress } from "@/lib/sprints/progress";
+import { seriesFor } from "@/lib/sprints/series";
 import { isExampleId } from "@/lib/utils/example-id";
 import { browserRiskStore, serverRiskStore } from "../tools/risk-register";
 
@@ -14,10 +18,13 @@ import { browserRiskStore, serverRiskStore } from "../tools/risk-register";
  *   - counts of every collection (the risks as the Risk Register lists
  *     them: the old register page's rows still waiting for its one-time
  *     move included, as tool.risk_register.list_state counts them)
- *   - the currently active sprint (if any)
+ *   - the running sprint (the one that started last, when an old one was
+ *     never closed) with its points done as the board and the cockpit show
+ *     them
  *   - top 3 active (open or mitigating) risks ranked by the register's
  *     score, probability × impact (lib/risks), example rows left out
- *   - top 3 active impediments ranked by severity then recency
+ *   - top 3 active impediments ranked by severity then recency, example
+ *     rows left out
  *
  * Pure read — safe to call without confirmation.
  */
@@ -45,13 +52,60 @@ function topOpenRisks(risks: readonly Risk[]) {
     }));
 }
 
+/** The 3 most serious active impediments, the newest first on a tie, example rows left out. */
+function topActiveImpediments(impediments: readonly Impediment[]) {
+  return impediments
+    .filter((i) => !i.resolvedAt && !isExampleId(i.id))
+    .sort((a, b) => {
+      const sevDiff = (SEVERITY_RANK[b.severity] ?? 0) - (SEVERITY_RANK[a.severity] ?? 0);
+      if (sevDiff !== 0) return sevDiff;
+      return b.raisedAt.localeCompare(a.raisedAt);
+    })
+    .slice(0, 3)
+    .map((i) => ({
+      id: i.id,
+      title: i.title,
+      severity: i.severity,
+      raisedAt: i.raisedAt,
+    }));
+}
+
+/**
+ * The running sprint. Its points done come from its stories, as on the
+ * board and the cockpit, else from the daily log, else from the sprint. It
+ * used to read only the last, which is filled in when a sprint closes, so
+ * the summary said 0 points done in the middle of every sprint.
+ */
+function runningSprint(
+  sprints: readonly Sprint[],
+  stories: readonly Story[],
+  series: readonly SprintSeries[] | undefined
+) {
+  const sprint = selectActiveSprint({ sprints });
+  if (!sprint) return null;
+  const board = storyProgress(stories, sprint.id);
+  const logged = suggestedCompletedPoints(sprint, seriesFor(series, sprint.id)).points;
+  return {
+    id: sprint.id,
+    name: sprint.name,
+    startDate: sprint.startDate,
+    endDate: sprint.endDate,
+    /** What the team committed to. */
+    pointsPlanned: sprint.pointsPlanned,
+    /** What its stories add up to now; null without pointed stories. */
+    pointsInSprint: board.scope > 0 ? board.scope : null,
+    /** Null when neither the stories nor the log says. */
+    pointsCompleted: board.scope > 0 ? board.done : (logged ?? sprint.pointsCompleted ?? null),
+  };
+}
+
 registry.register({
   id: "intent.summarize_workspace",
   toolId: "intent",
   name: "summarize_workspace",
   category: "read",
   description:
-    "Return a compact JSON snapshot of the workspace: collection counts (risks: the risks the Risk Register lists, rows of the old register page not moved in yet included), the active sprint, the top 3 active (open or mitigating) risks by probability × impact (example rows left out), and the top 3 active impediments.",
+    "Return a compact JSON snapshot of the workspace: collection counts (risks: the risks the Risk Register lists, rows of the old register page not moved in yet included), the running sprint (pointsPlanned: what was committed; pointsInSprint: its stories' points now; pointsCompleted: the points done so far, null when nothing says), the top 3 active (open or mitigating) risks by probability × impact and the top 3 active impediments (example rows left out of both).",
   paramsSchema: z.object({}),
   handler: async () => {
     const s = useWorkspaceStore.getState();
@@ -84,41 +138,11 @@ registry.register({
       whiteboardObjects: (s.whiteboardObjects ?? []).length,
     };
 
-    const activeSprint = s.sprints.find((sp) => sp.status === "active") ?? null;
-
-    const topRisks = topOpenRisks(risks);
-
-    const topImpediments = s.impediments
-      .filter((i) => !i.resolvedAt)
-      .slice()
-      .sort((a, b) => {
-        const sevDiff = (SEVERITY_RANK[b.severity] ?? 0) - (SEVERITY_RANK[a.severity] ?? 0);
-        if (sevDiff !== 0) return sevDiff;
-        // Newer raisedAt first when severity ties.
-        return b.raisedAt.localeCompare(a.raisedAt);
-      })
-      .slice(0, 3)
-      .map((i) => ({
-        id: i.id,
-        title: i.title,
-        severity: i.severity,
-        raisedAt: i.raisedAt,
-      }));
-
     return {
       counts,
-      activeSprint: activeSprint
-        ? {
-            id: activeSprint.id,
-            name: activeSprint.name,
-            startDate: activeSprint.startDate,
-            endDate: activeSprint.endDate,
-            pointsPlanned: activeSprint.pointsPlanned,
-            pointsCompleted: activeSprint.pointsCompleted ?? 0,
-          }
-        : null,
-      topOpenRisks: topRisks,
-      topActiveImpediments: topImpediments,
+      activeSprint: runningSprint(s.sprints, s.stories, s.sprintSeries),
+      topOpenRisks: topOpenRisks(risks),
+      topActiveImpediments: topActiveImpediments(s.impediments),
       teamName: s.teamName ?? null,
       maturityLevel: s.maturityLevel ?? null,
     };
@@ -151,11 +175,12 @@ registry.register({
       polarities,
       whiteboards,
       whiteboardObjects,
+      sprintSeries,
       blob,
     ] = await Promise.all([
       serverListEntities(ctx.userId, "workspace:teamMember"),
       serverListEntities<Sprint>(ctx.userId, "workspace:sprint"),
-      serverListEntities(ctx.userId, "workspace:story"),
+      serverListEntities<Story>(ctx.userId, "workspace:story"),
       serverListEntities<Impediment>(ctx.userId, "workspace:impediment"),
       serverRiskStore(ctx.userId)
         .list()
@@ -179,6 +204,7 @@ registry.register({
       serverListEntities(ctx.userId, "workspace:polarity"),
       serverListEntities(ctx.userId, "workspace:whiteboard"),
       serverListEntities(ctx.userId, "workspace:whiteboardObject"),
+      serverListEntities<SprintSeries>(ctx.userId, "workspace:sprintSeries"),
       serverGetWorkspaceBlob(ctx.userId),
     ]);
 
@@ -209,40 +235,11 @@ registry.register({
       whiteboardObjects: whiteboardObjects.length,
     };
 
-    const activeSprint = sprints.find((sp) => sp.status === "active") ?? null;
-
-    const topRisks = topOpenRisks(risks);
-
-    const topImpediments = impediments
-      .filter((i) => !i.resolvedAt)
-      .slice()
-      .sort((a, b) => {
-        const sevDiff = (SEVERITY_RANK[b.severity] ?? 0) - (SEVERITY_RANK[a.severity] ?? 0);
-        if (sevDiff !== 0) return sevDiff;
-        return b.raisedAt.localeCompare(a.raisedAt);
-      })
-      .slice(0, 3)
-      .map((i) => ({
-        id: i.id,
-        title: i.title,
-        severity: i.severity,
-        raisedAt: i.raisedAt,
-      }));
-
     return {
       counts,
-      activeSprint: activeSprint
-        ? {
-            id: activeSprint.id,
-            name: activeSprint.name,
-            startDate: activeSprint.startDate,
-            endDate: activeSprint.endDate,
-            pointsPlanned: activeSprint.pointsPlanned,
-            pointsCompleted: activeSprint.pointsCompleted ?? 0,
-          }
-        : null,
-      topOpenRisks: topRisks,
-      topActiveImpediments: topImpediments,
+      activeSprint: runningSprint(sprints, stories, sprintSeries),
+      topOpenRisks: topOpenRisks(risks),
+      topActiveImpediments: topActiveImpediments(impediments),
       teamName: (blob.teamName as string | undefined) ?? null,
       maturityLevel: (blob.maturityLevel as number | undefined) ?? null,
     };

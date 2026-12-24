@@ -299,7 +299,6 @@ function CapacityPlanner({ onPreviewChange }: NextStepPreviewProps) {
           select(created.id);
         }}
         defaultName={nextSprintName(sprints)}
-        defaultLengthDays={cadence.sprintLengthDays}
       />
     </div>
   );

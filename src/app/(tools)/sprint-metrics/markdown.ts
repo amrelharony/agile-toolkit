@@ -3,9 +3,9 @@ import { fmt } from "@/lib/charts/chart-text";
 import type { SprintTrendSummary } from "@/lib/sprints/trends";
 import { sprintDates } from "@/lib/sprints/hub-view";
 import {
+  carryOverMeanText,
   carryOverText,
   followThroughText,
-  pointsASprint,
   scopeText,
   sourcesText,
   type FollowThroughRead,
@@ -65,11 +65,7 @@ export function toMarkdown(
     `- **Say/do:** ${sayDo.met} met (90–110%), ${sayDo.close} close, ${sayDo.missed} missed, ${sayDo.over} over${
       sayDo.meanPct !== null ? `; mean ${sayDo.meanPct}%` : ""
     }`,
-    `- **Carry-over:** ${
-      carryOver.meanPoints !== null
-        ? pointsASprint(carryOver.meanPoints)
-        : "not enough sprints say yet"
-    }`,
+    `- **Carry-over:** ${carryOverMeanText(carryOver) ?? "not enough sprints say yet"}`,
     `- **Scope churn:** ${churn.meanPct !== null ? `${churn.meanPct}% of the commitment` : "not enough sprints record it yet"}`,
     ...(followThrough ? [`- **Retro follow-through:** ${followThroughText(followThrough)}`] : []),
     "",

@@ -675,6 +675,52 @@ describe("the Definition of Done in the sprint board verdict", () => {
     expect(exported()).toContain(line);
   });
 
+  it("on a closed sprint, leaves out a criterion added since its stories were done", () => {
+    const stories = [
+      story("a", "A", { status: "done", points: 3, doneAt: ago(2), ...ticked("rev", "ci") }),
+      story("b", "B", { status: "done", points: 5, doneAt: ago(1), ...ticked("rev", "ci") }),
+    ];
+    const closed = sprint({ status: "completed" });
+    const withA11y = (since: string): DodCriterion[] => [
+      ...DOD,
+      { id: "a11y", label: "Accessibility checked", category: "testing", required: true, since },
+    ];
+    const board = (dod: DodCriterion[], on = closed) =>
+      sprintBoardMarkdown({ sprint: on, stories, wipLimits: LIMITS, dod }, NOW);
+    const all = "Every story in Sprint 7 is done: 8 points";
+    expect(board(withA11y(ago(0)))).toContain(`${all}.`);
+    // Agreed between the two: only the later one is held to it.
+    expect(board(withA11y(ago(1.5)))).toContain(`${all}, but 1 didn't meet the DoD.`);
+    // In an open sprint there is still time to tick it.
+    expect(board(withA11y(ago(0)), sprint())).toContain(`${all}, but 2 don't meet the DoD yet.`);
+
+    seed({ sprints: [closed], stories });
+    useWorkspaceStore.setState({
+      definitionsOfDone: [{ id: DOD_DOC_ID, items: withA11y(ago(0)), history: [] }],
+    });
+    window.history.replaceState(null, "", "/kanban?sprint=s7");
+    renderBoard();
+    expect(screen.getByText(`${all}.`)).toBeInTheDocument();
+    expect(exported()).toContain(`${all}.`);
+    // Nor do its cards, where nobody can tick it any more, ask for it.
+    const cards = () =>
+      screen.getAllByRole("button", { name: /^DoD / }).map((card) => card.textContent);
+    expect(cards()).toEqual(["DoD 2 of 3 · met: A", "DoD 2 of 3 · met: B"]);
+    act(() =>
+      useWorkspaceStore.setState({
+        definitionsOfDone: [{ id: DOD_DOC_ID, items: withA11y(ago(1.5)), history: [] }],
+      })
+    );
+    expect(cards()).toEqual(["DoD 2 of 3 · met: A", "DoD 2 of 4 · 1 required open: B"]);
+    // One that was ticked before it became required stays on the card.
+    act(() =>
+      useWorkspaceStore.setState({
+        stories: [{ ...stories[0], ...ticked("rev", "ci", "a11y") }, stories[1]],
+      })
+    );
+    expect(cards()[0]).toBe("DoD 3 of 4 · met: A");
+  });
+
   it("reads the same in the board's header and its Markdown export", () => {
     const stories = [
       story("a", "Pay by card", { status: "done", points: 2 }),

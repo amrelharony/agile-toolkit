@@ -39,15 +39,13 @@ import {
   type BurnStatus,
 } from "@/lib/sprints/burn";
 import type { WorkingCalendar } from "@/lib/sprints/calendar";
+import { fmt, hubTiles, velocityFor, type Tile, type TileId } from "@/lib/sprints/hub-view";
 import {
-  averageVelocity,
-  completedSprints,
-  fmt,
-  hubTiles,
-  type Tile,
-  type TileId,
-} from "@/lib/sprints/hub-view";
-import { CEREMONY_HREF, CEREMONY_LABEL, type CeremonyKind } from "@/lib/sprints/cadence";
+  CEREMONY_HREF,
+  CEREMONY_LABEL,
+  type CeremonyCadence,
+  type CeremonyKind,
+} from "@/lib/sprints/cadence";
 import { dayForDate, hasSyntheticDates, sprintLengthDays, todayIso } from "@/lib/sprints/series";
 import {
   remainingToday,
@@ -908,14 +906,21 @@ export function cockpitTiles(
     Partial<Pick<CockpitData, "interrupts">>,
   sprints: readonly Sprint[],
   today: string,
-  /** Sprint Comparison's computed average (lib/sprints/compare); absent: the typed ratings'. */
-  { rating }: { rating?: number | null } = {}
+  {
+    rating,
+    cadence,
+  }: {
+    /** Sprint Comparison's computed average (lib/sprints/compare); absent: the typed ratings'. */
+    rating?: number | null;
+    /** The team's cadence: the working days a sprint has, for the plan's comparison. */
+    cadence?: CeremonyCadence;
+  } = {}
 ): Tile[] {
   const { sprint, status } = data;
   const hub = hubTiles(
     sprint,
     status,
-    averageVelocity(completedSprints(sprints), sprint.id),
+    velocityFor(sprint, sprints, cadence),
     rating !== undefined ? { rating } : {}
   );
   const overrides: Partial<Record<TileId, Tile>> =

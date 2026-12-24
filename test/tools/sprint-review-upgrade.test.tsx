@@ -5,7 +5,7 @@ import path from "node:path";
 import type { ReactNode } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import { resetSelectedSprint } from "@/lib/sprints/use-selected-sprint";
+import { SELECTED_SPRINT_KEY, resetSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { reviewFacts } from "@/lib/sprints/review-doc";
 import type { Sprint, SprintGoal, SprintReview, Story } from "@/lib/stores/workspace-types";
 import { useHistoryStore } from "@/lib/history/history-store";
@@ -96,6 +96,7 @@ import { numbersClause, reviewVerdict } from "@/app/(tools)/sprint-review/verdic
 import { validateDemo } from "@/app/(tools)/sprint-review/components/demo-form";
 import { validateFeedback } from "@/app/(tools)/sprint-review/components/feedback-form";
 import { loadSendToMenuItems } from "@/components/handoff/send-to-menu";
+import { DOD_DOC_ID } from "@/lib/dod/model";
 
 // Send to…'s items load the first time a menu shows them: load them once, so
 // every menu in these tests opens with its items.
@@ -693,6 +694,150 @@ describe("the page, for a sprint", () => {
     expect(within(done).getAllByRole("listitem")).toHaveLength(2);
     expect(reviews()).toEqual([]);
     expect(exported.byFile["sprint-review-sprint-12"]).toContain("Goal met? **Partly met**");
+  });
+
+  it("says which done stories miss the Definition of Done, for a team that ticks its cards", async () => {
+    const criteria = ["Code reviewed", "Tests pass"].map((label, i) => ({
+      id: `c${i + 1}`,
+      label,
+      category: "code",
+      required: true,
+    }));
+    const dod = { items: criteria, history: [] };
+    const cards = (ticks: Record<string, string[]>) =>
+      STORIES.map((s) =>
+        ticks[s.id]
+          ? { ...s, dodChecks: { checked: ticks[s.id], updatedAt: "2026-10-20T10:00:00.000Z" } }
+          : s
+      );
+    seed({
+      definitionsOfDone: [{ ...dod, id: DOD_DOC_ID } as never],
+      stories: cards({ a: ["c1", "c2"], b: ["c1"] }),
+    });
+    const { unmount } = renderReview();
+    const done = await screen.findByRole("list", { name: "Stories done in Sprint 12" });
+    const [card, receipts] = within(done).getAllByRole("listitem");
+    expect(receipts).toHaveTextContent("Still needs Tests pass");
+    expect(card).not.toHaveTextContent("Still needs");
+    expect(
+      screen.getByText(/^1 of them misses the Definition of Done, so it isn't ready to release/)
+    ).toBeInTheDocument();
+    expect(exported.byFile["sprint-review-sprint-12"]).toContain(
+      "Done but missing the Definition of Done: Receipts by email."
+    );
+    unmount();
+    // Nobody ticks: nothing is said.
+    seed({ stories: STORIES });
+    renderReview();
+    await screen.findByRole("list", { name: "Stories done in Sprint 12" });
+    expect(screen.queryByText(/Definition of Done/)).toBeNull();
+  });
+
+  it("doesn't hold a criterion added since against the review of an older sprint", async () => {
+    // Every required criterion of the day was ticked; "Accessibility
+    // checked" came at a later retro, and called each past story not ready.
+    const items = ["Code reviewed", "Accessibility checked"].map((label, i) => ({
+      id: `c${i + 1}`,
+      label,
+      category: "code",
+      required: true,
+    }));
+    const stories = STORIES.map((s) =>
+      s.id === "a"
+        ? { ...s, dodChecks: { checked: ["c1"], updatedAt: "2026-10-20T10:00:00.000Z" } }
+        : s
+    );
+    const closed: Sprint = { ...s12, status: "completed", pointsCompleted: 8 };
+    const dod = [{ id: DOD_DOC_ID, items, history: [] } as never];
+    seed({ sprints: [closed], definitionsOfDone: dod, stories });
+    const { unmount } = renderReview();
+    await screen.findByRole("list", { name: "Stories done in Sprint 12" });
+    // The last one to close is the one being reviewed.
+    expect(screen.getByText(/of them miss the Definition of Done/)).toBeInTheDocument();
+    unmount();
+    const later: Sprint = {
+      ...closed,
+      id: "s13",
+      name: "Sprint 13",
+      startDate: "2026-10-26",
+      endDate: "2026-11-06",
+    };
+    seed({ sprints: [closed, later] });
+    window.localStorage.setItem(SELECTED_SPRINT_KEY, "s12");
+    renderReview();
+    await screen.findByRole("list", { name: "Stories done in Sprint 12" });
+    expect(screen.queryByText(/Definition of Done/)).toBeNull();
+    expect(exported.byFile["sprint-review-sprint-12"]).not.toContain("Definition of Done");
+  });
+
+  it("doesn't hold the criterion its own retro added against the sprint it reviews", async () => {
+    // Both required criteria were ticked on each story. "Accessibility
+    // checked" came at the retro, an hour after the last one was done.
+    const done = (id: string, title: string, doneAt: string): Story => ({
+      id,
+      title,
+      points: 5,
+      status: "done",
+      sprintId: "s12",
+      doneAt,
+      dodChecks: { checked: ["c1", "c2"], updatedAt: doneAt },
+    });
+    const need = (id: string, label: string, since?: string) => ({
+      id,
+      label,
+      category: "code" as const,
+      required: true,
+      since,
+    });
+    const withA11y = (since: string) => [
+      {
+        id: DOD_DOC_ID,
+        items: [
+          need("c1", "Code reviewed"),
+          need("c2", "Tests pass"),
+          need("c3", "Accessibility checked", since),
+        ],
+        history: [],
+      },
+    ];
+    seed({
+      sprints: [{ ...s12, status: "completed", pointsCompleted: 15 }],
+      stories: [
+        done("a", "Card payments", "2026-10-20T13:00:00.000Z"),
+        done("b", "Refunds", "2026-10-21T13:00:00.000Z"),
+        done("c", "Receipts", "2026-10-23T13:00:00.000Z"),
+      ],
+      definitionsOfDone: withA11y("2026-10-23T14:00:00.000Z"),
+    });
+    renderReview();
+    const list = await screen.findByRole("list", { name: "Stories done in Sprint 12" });
+    expect(list).not.toHaveTextContent("Still needs");
+    expect(screen.queryByText(/Definition of Done/)).toBeNull();
+    expect(exported.byFile["sprint-review-sprint-12"]).toContain("Stories: 3 of 3 done.");
+    expect(exported.byFile["sprint-review-sprint-12"]).not.toContain("Definition of Done");
+    // Agreed while the sprint ran: the one done after it is held to it.
+    act(() => seed({ definitionsOfDone: withA11y("2026-10-22T09:00:00.000Z") }));
+    expect(screen.getByText(/^1 of them misses the Definition of Done/)).toBeInTheDocument();
+    expect(within(list).getAllByText(/Still needs/)).toHaveLength(1);
+    expect(list).toHaveTextContent("Still needs Accessibility checked");
+    expect(exported.byFile["sprint-review-sprint-12"]).toContain(
+      "Done but missing the Definition of Done: Receipts."
+    );
+    // One done before it that misses an older criterion is told only of that.
+    act(() =>
+      seed({
+        stories: useWorkspaceStore
+          .getState()
+          .stories.map((s) =>
+            s.id === "b" ? { ...s, dodChecks: { checked: ["c1"], updatedAt: s.doneAt! } } : s
+          ),
+      })
+    );
+    expect(
+      within(list)
+        .getAllByText(/Still needs/)
+        .map((el) => el.textContent)
+    ).toEqual(["Still needs Tests pass", "Still needs Accessibility checked"]);
   });
 
   it("links to Sprint Goal when the goal isn't answered", async () => {

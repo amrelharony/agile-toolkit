@@ -5,10 +5,16 @@
  * Markdown export and the tests agree.
  */
 
-import type { KanbanColumnId, Sprint, Story, StoryStatus } from "@/lib/stores/workspace-types";
+import type {
+  DodCriterion,
+  KanbanColumnId,
+  Sprint,
+  Story,
+  StoryStatus,
+} from "@/lib/stores/workspace-types";
 import { completionPct } from "@/lib/sprints/metrics";
 import type { StoryProgress } from "@/lib/sprints/progress";
-import { meetsDod, type DodCriteria } from "@/lib/dod/model";
+import { checkedOf, heldTo, meetsDod, type DodCriteria, type HeldSprint } from "@/lib/dod/model";
 import { fmt } from "@/lib/charts/chart-text";
 import { DAY_MS } from "./flow-view";
 
@@ -187,10 +193,26 @@ export function moveMessage(
 /**
  * The done stories that miss a required criterion of the Definition of
  * Done, ticked on their cards (`meetsDod` from lib/dod/model, against the
- * criteria as they are today). None when nothing is required.
+ * criteria as they are today; on a closed sprint's board, those that applied
+ * when each was done: `heldTo`). None when nothing is required.
  */
-export function doneMissingDod(done: readonly Story[], dod: DodCriteria): Story[] {
-  return done.filter((s) => s.status === "done" && meetsDod(s, dod) === false);
+export function doneMissingDod(
+  done: readonly Story[],
+  dod: DodCriteria,
+  sprint: HeldSprint = {}
+): Story[] {
+  return done.filter((s) => s.status === "done" && meetsDod(s, heldTo(s, dod, sprint)) === false);
+}
+
+/** The criteria on a story's card: those `doneMissingDod` holds it to, and any it ticked. */
+export function cardCriteria(
+  story: Story,
+  dod: readonly DodCriterion[],
+  sprint: HeldSprint
+): DodCriterion[] {
+  const held = heldTo(story, { items: dod }, sprint).items;
+  const ticked = checkedOf(story);
+  return dod.filter((c) => held.includes(c) || ticked.has(c.id));
 }
 
 const pointsText = (n: number) => `${fmt(n)} ${n === 1 ? "point" : "points"}`;

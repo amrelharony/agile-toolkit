@@ -3461,6 +3461,13 @@ export interface DodCriterion {
   category: DodCategory;
   /** A story meets the DoD when every required criterion is ticked. */
   required: boolean;
+  /**
+   * When it became required: added so, or switched to it (lib/dod/model
+   * `withRequired`). A closed sprint's stories aren't held to one that did
+   * after they were done. Absent on an optional one, and on those from
+   * before it was recorded, which count as they always did.
+   */
+  since?: ISODateString;
   /** @deprecated The team-level tick from before Phase 6. Release Readiness
    *  falls back to it only for a release with no linked stories. */
   done?: boolean;

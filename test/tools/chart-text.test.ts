@@ -126,7 +126,7 @@ describe("velocity", () => {
       "Completed points averaged 22 over 3 finished sprints; Sprint 3 completed 26 of 30 committed, and the next sprint is forecast at 27.4."
     );
     expect(velocityChartText([{ name: "Sprint 1", committed: 20, completed: null }]).summary).toBe(
-      "No finished sprints yet; 1 sprint planned."
+      "1 sprint, none finished with points yet."
     );
   });
 

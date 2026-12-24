@@ -49,7 +49,7 @@ export const GUIDES: ToolGuide[] = [
     ],
     tips: [
       "Pick another sprint under Sprint and the other sprint tools open on the same one.",
-      "Ceremony times are the team's: change them under Next ceremony or in the Team page's charter, which has Add to calendar too.",
+      "Next ceremony and the Team page's charter hold the ceremony times, sprint length, working days and holidays; both have Add to calendar.",
       "Wall mode shows the sprint in large type for a team-room TV and refreshes every minute. Exit presentation or Escape leaves it.",
     ],
     timebox: "Two minutes a day; ten at the start and end of a sprint.",

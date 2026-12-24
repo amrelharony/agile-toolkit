@@ -1,11 +1,3 @@
-export interface AnomalyResult {
-  index: number;
-  value: number;
-  zScore: number;
-  direction: "high" | "low";
-  severity: "mild" | "moderate" | "extreme";
-}
-
 export function mean(series: number[]): number {
   // Filter non-finite values so a single NaN/Infinity in a series can't
   // poison every downstream calculation. Empty (or all-non-finite) series
@@ -41,29 +33,11 @@ export function quantile(sortedSeries: number[], q: number): number {
   return sortedSeries[base];
 }
 
-export function zScoreAnomalies(series: number[], threshold = 2): AnomalyResult[] {
-  if (series.length < 3) return [];
-  const m = mean(series);
-  const s = stdDev(series);
-  if (s === 0) return [];
-  const out: AnomalyResult[] = [];
-  for (let i = 0; i < series.length; i++) {
-    const z = (series[i] - m) / s;
-    if (Math.abs(z) >= threshold) {
-      const abs = Math.abs(z);
-      out.push({
-        index: i,
-        value: series[i],
-        zScore: z,
-        direction: z > 0 ? "high" : "low",
-        severity: abs >= 3 ? "extreme" : abs >= 2.5 ? "moderate" : "mild",
-      });
-    }
-  }
-  return out;
-}
-
-export function iqrOutliers(series: number[]): { lowerFence: number; upperFence: number; outliers: number[] } {
+export function iqrOutliers(series: number[]): {
+  lowerFence: number;
+  upperFence: number;
+  outliers: number[];
+} {
   if (series.length < 4) return { lowerFence: 0, upperFence: 0, outliers: [] };
   const sorted = series.slice().sort((a, b) => a - b);
   const q1 = quantile(sorted, 0.25);

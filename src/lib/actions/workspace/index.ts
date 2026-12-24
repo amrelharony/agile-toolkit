@@ -194,6 +194,7 @@ import {
   withLegacyLinks,
   type Values,
 } from "@/lib/prioritization/methods";
+import { withSince } from "@/lib/dod/model";
 import { CeremonyCadenceSchema, TimeSchema } from "@/lib/sprints/cadence-schema";
 import { isoDayNumber, parseClockTime, parseWallClock } from "@/lib/sprints/calendar";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
@@ -2955,6 +2956,12 @@ const DodCriterionSchema = z.object({
   description: z.string().optional(),
   category: z.enum(["code", "testing", "docs", "performance", "security", "other"]),
   required: z.boolean().describe("A story meets the DoD when every required criterion is ticked."),
+  since: z.iso
+    .datetime({ offset: true })
+    .optional()
+    .describe(
+      "When it became required. Leave it out: it is stamped. A closed sprint's stories aren't held to a criterion that became required after they were done."
+    ),
   done: z
     .boolean()
     .optional()
@@ -3452,6 +3459,7 @@ defineCrudActions<DefinitionOfDone>({
   selectAll: () => ws().definitionsOfDone ?? [],
   upsert: (x) => ws().upsertDefinitionOfDone(x),
   remove: (id) => ws().removeDefinitionOfDone(id),
+  prepare: (next, current) => withSince(next, current, new Date().toISOString()),
 });
 
 defineCrudActions<RaciMatrix>({
