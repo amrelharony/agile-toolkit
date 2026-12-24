@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const toastSpy = vi.hoisted(() => Object.assign(vi.fn(), { dismiss: vi.fn() }));
 vi.mock("@/lib/utils/toast", () => ({ toast: toastSpy }));
 
+import { stillSaved } from "@/lib/utils/still-saved";
 import { dismissUndoToasts, removeWithUndo, undoable } from "@/lib/utils/undoable";
 
 beforeEach(() => {
@@ -128,6 +129,38 @@ describe("undoable — toast contract (characterization)", () => {
     // The second call updated the first toast in place: its Undo covers both.
     toastSpy.mock.calls[1][1].action.onClick();
     expect(log).toEqual(["apply1", "apply2", "revert2", "revert1"]);
+  });
+
+  it("an older change in a chain says nothing when it finds the thing changed since", () => {
+    let value = "agreed";
+    const draft = () => {
+      const before = value;
+      undoable({
+        label: "Back to draft",
+        id: "chain:note",
+        apply: () => (value = "draft"),
+        revert: () => {
+          if (stillSaved(value, "draft", "the team's values", before)) value = before;
+        },
+      });
+    };
+    draft();
+    value = "agreed again";
+    draft();
+    const undo = toastSpy.mock.calls[1][1].action.onClick;
+    toastSpy.mockClear();
+    undo();
+    // The value the newest change replaced is back: nothing was left undone.
+    expect(value).toBe("agreed again");
+    expect(toastSpy).not.toHaveBeenCalled();
+    // The next Undo that can't go back still says so.
+    draft();
+    value = "a third time";
+    toastSpy.mock.calls[0][1].action.onClick();
+    expect(toastSpy).toHaveBeenLastCalledWith(
+      "Not undone: the team's values changed again since.",
+      { kind: "warning" }
+    );
   });
 
   it("with chain: false a reused id keeps each Undo to its own change", () => {

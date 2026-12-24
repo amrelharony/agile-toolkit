@@ -847,6 +847,15 @@ describe("Fishbone", () => {
     );
     act(() => lastUndo().revert());
     expect(stored()[0].causes[0].category).toBe("People");
+    toastSpy.mockClear();
+    act(() =>
+      ws().upsertRootCauseAnalysis({ ...a, causes: [{ ...a.causes[0], category: "Other" }] })
+    );
+    act(() => lastUndo().revert());
+    expect(stored()[0].causes[0].category).toBe("Other");
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^Not undone/), {
+      kind: "warning",
+    });
   });
 
   it("offers only moves into the board's own categories, in its spelling, one per cause", () => {

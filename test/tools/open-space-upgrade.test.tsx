@@ -827,6 +827,21 @@ describe("the proceedings", () => {
     );
     undo("Kept the summary");
     expect(stored()!.proceedings).toBe("One session, well worth it.");
+    expect(toastSpy).toHaveBeenLastCalledWith("Not undone: the summary changed again since.", {
+      kind: "warning",
+    });
+    // Emptied by hand: nothing left to undo, nothing to say.
+    act(() => {
+      const { proceedings: _text, ...rest } = stored()!;
+      void _text;
+      useWorkspaceStore.getState().upsertOpenSpaceEvent(rest);
+    });
+    const keep = toastSpy.mock.calls.find((c) => c[0] === "Kept the summary")!;
+    toastSpy.mockClear();
+    act(() => (keep[1] as { action: { onClick: () => void } }).action.onClick());
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^Not undone/), {
+      kind: "warning",
+    });
   });
 
   it("asks for notes before drafting", async () => {

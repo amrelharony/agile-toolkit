@@ -175,6 +175,19 @@ describe("own words", () => {
     );
     undoLast();
     expect(windowOf("know_maya")?.self).toEqual(["honest", "funny"]);
+    // No words again, as before: nothing left to undo, nothing to say.
+    const undoSave = toastSpy.mock.calls.find((c) => c[1]?.action)![1].action.onClick;
+    act(() =>
+      ws().upsertKnowProfile({
+        ...maya,
+        windows: maya.windows!.map((w) => ({ ...w, self: [] })),
+      })
+    );
+    toastSpy.mockClear();
+    act(() => undoSave());
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^Not undone/), {
+      kind: "warning",
+    });
   });
 
   it("cancels back to its button", async () => {

@@ -449,7 +449,8 @@ function JohariFor({
         const cur = handle.read(subjectId);
         // Picked again since: the newer words stay. Their order says nothing.
         const own = cur ? (windowOf(cur, setId)?.self ?? []) : saved;
-        if (!stillSaved([...own].sort(), [...saved].sort(), `${name}'s own words`)) return;
+        if (!stillSaved([...own].sort(), [...saved].sort(), `${name}'s own words`, [...was].sort()))
+          return;
         handle.write(subjectId, (cur, now) => withSelfWords(cur, setId, was, now));
       },
     });

@@ -1116,7 +1116,7 @@ function Agree({
               revert: () =>
                 write(set.id, (s, now) => {
                   // Agreed on again since: the newer agreement stays.
-                  if (!stillSaved(s.agreed, [], "the team's values")) return s;
+                  if (!stillSaved(s.agreed, [], "the team's values", before.agreed)) return s;
                   return {
                     ...s,
                     agreed: before.agreed.filter((id) => s.shortlist.includes(id)),

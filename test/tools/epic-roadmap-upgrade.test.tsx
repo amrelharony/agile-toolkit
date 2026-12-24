@@ -361,6 +361,21 @@ describe("Epic Roadmap stories", () => {
     expect(stories().find((s) => s.id === "s1")?.epicId).toBe("e2");
   });
 
+  it("says nothing on Undo of an unlink when the story was linked back by hand", () => {
+    useWorkspaceStore.setState({ stories: [story("s1", "done", 3, "e1")] });
+    renderRoadmap();
+    fireEvent.click(screen.getByRole("button", { name: /^Stories \(1\) in Onboarding/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Unlink Story s1" }));
+    const unlinked = lastToast()[1] as { action: { onClick: () => void } };
+    fireEvent.change(screen.getByLabelText(/^Link a story/), { target: { value: "s1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Link story" }));
+    act(() => unlinked.action.onClick());
+    expect(stories()[0].epicId).toBe("e1");
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^Not undone/), {
+      kind: "warning",
+    });
+  });
+
   it("queues the epic's unestimated stories for Planning Poker, with Undo", () => {
     useWorkspaceStore.setState({
       stories: [

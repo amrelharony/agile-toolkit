@@ -12,7 +12,26 @@ import { toast } from "@/lib/utils/toast";
  * button would seem to do nothing.
  */
 export function undoNote(text: string): void {
+  if (quiet) return;
   toast(text, { kind: "warning" });
+}
+
+let quiet = false;
+
+/**
+ * Runs an older Undo of one toast (`undoable` chains the changes to one thing)
+ * without its notes. The newest change was just taken back, so what the older
+ * one finds changed is what stood there before the newest: the right value, or
+ * one the newest has spoken of already.
+ */
+export function withoutUndoNotes(run: () => void): void {
+  const before = quiet;
+  quiet = true;
+  try {
+    run();
+  } finally {
+    quiet = before;
+  }
 }
 
 /**

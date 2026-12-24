@@ -488,6 +488,20 @@ describe("Goal met? on the page", () => {
     answerAgain("And again");
     undoLast();
     expect(docById(S2_DOC)?.outcome?.note).toBe("And again");
+
+    // Given again as it was: Undo has nothing left to do, and nothing to say.
+    const last = docById(S2_DOC)!.outcome;
+    fireEvent.click(screen.getByRole("button", { name: "Clear answer" }));
+    const undoClear = toastSpy.mock.calls.at(-1)![1].action.onClick;
+    act(() =>
+      useWorkspaceStore.getState().upsertSprintGoal({ ...docById(S2_DOC)!, outcome: last })
+    );
+    toastSpy.mockClear();
+    act(() => undoClear());
+    expect(docById(S2_DOC)?.outcome).toEqual(last);
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^Not undone/), {
+      kind: "warning",
+    });
   });
 
   it("cancels a change without writing", async () => {

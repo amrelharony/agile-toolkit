@@ -274,7 +274,8 @@ function AnalysisView({
       },
       revert: () => {
         const cur = fresh(id)?.causes.find((c) => c.id === causeId);
-        if (!cur || !stillSaved(cur.category, moved, `the place of “${short(cur.text)}”`)) return;
+        if (!cur || !stillSaved(cur.category, moved, `the place of “${short(cur.text)}”`, was))
+          return;
         onWrite((a, now) => withCausePatch(a, causeId, { category: was }, now));
       },
     });
@@ -299,7 +300,7 @@ function AnalysisView({
       apply,
       revert: () => {
         const cur = fresh(id);
-        if (!cur || !stillSaved(cur.countermeasure, clean, "the countermeasure")) return;
+        if (!cur || !stillSaved(cur.countermeasure, clean, "the countermeasure", was)) return;
         onWrite((a, now) => {
           const next = touched(a, { countermeasure: was }, now);
           if (!was) delete next.countermeasure;

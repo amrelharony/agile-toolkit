@@ -1,6 +1,7 @@
 import { itemKey } from "@/lib/utils/put-back-doc";
 import { putBackList } from "@/lib/utils/put-back-list";
 import { toast } from "@/lib/utils/toast";
+import { withoutUndoNotes } from "@/lib/utils/undo-note";
 
 export interface UndoableAction {
   /** What happened, past tense: "Deleted “Late standups”", "Cleared 12 cards". */
@@ -81,7 +82,7 @@ export function undoable({
     prev && now - prev.at < CHAIN_MAX_AGE_MS
       ? () => {
           revert();
-          prev.revert();
+          withoutUndoNotes(prev.revert);
         }
       : revert;
   if (chainKey !== undefined) revertChains.set(chainKey, { revert: fullRevert, at: now });

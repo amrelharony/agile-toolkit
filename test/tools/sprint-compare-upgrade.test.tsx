@@ -619,6 +619,19 @@ describe("the page", () => {
     expect(toastSpy.mock.calls.at(-1)![0]).toBe("Not undone: the comparison changed again since.");
   });
 
+  it("says nothing on Undo of Reset comparison when the same sprints are pinned again", () => {
+    render(<SprintCompareClient />);
+    const before = readComparePins();
+    fireEvent.click(screen.getByRole("button", { name: "Reset comparison" }));
+    const undo = toastSpy.mock.calls.at(-1)![1] as { action: { onClick: () => void } };
+    act(() => writeComparePins(before!));
+    act(() => undo.action.onClick());
+    expect(readComparePins()).toEqual(before);
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^Not undone/), {
+      kind: "warning",
+    });
+  });
+
   it("saves a rating only when it's 1 to 10, and clearing brings the prefill back", () => {
     render(<SprintCompareClient />);
     const happiness = screen.getByRole("spinbutton", { name: "Team Happiness for Sprint 3" });

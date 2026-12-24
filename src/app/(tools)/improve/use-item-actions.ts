@@ -610,7 +610,7 @@ export function useItemActions(itemId: string, log: Log) {
       },
       revert: () => {
         // Written over since: those words stay.
-        if (stillSaved(freshImprovement(itemId)?.analysis, text, "why it happens")) {
+        if (stillSaved(freshImprovement(itemId)?.analysis, text, "why it happens", before)) {
           write((c, now) => touched(c, { analysis: before }, now));
         }
       },

@@ -779,6 +779,18 @@ describe("an A3", () => {
     );
     act(() => lastUndo().revert());
     expect(byId("improve_a3")!.analysis).toBe("A manual pass, every Friday");
+    expect(toastSpy).toHaveBeenLastCalledWith("Not undone: why it happens changed again since.", {
+      kind: "warning",
+    });
+    // Emptied by hand: nothing left to undo, nothing to say.
+    toastSpy.mockClear();
+    act(() =>
+      useWorkspaceStore.getState().upsertImprovement({ ...byId("improve_a3")!, analysis: "" })
+    );
+    act(() => lastUndo().revert());
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^Not undone/), {
+      kind: "warning",
+    });
   });
 
   it("opens a Root Cause analysis of it, linked in the same write, and one Undo clears both", () => {

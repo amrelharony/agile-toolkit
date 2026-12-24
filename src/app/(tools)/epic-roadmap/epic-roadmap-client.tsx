@@ -129,7 +129,7 @@ function setStoryEpic(storyId: string, epicId: string | undefined) {
 function takeStoryBack(story: Story, put: string | undefined, before: string | undefined) {
   const now = useWorkspaceStore.getState().stories.find((s) => s.id === story.id);
   if (!now) return;
-  if (stillSaved(now.epicId, put, `the epic of “${short(now.title)}”`)) {
+  if (stillSaved(now.epicId, put, `the epic of “${short(now.title)}”`, before)) {
     setStoryEpic(story.id, before);
   }
 }
@@ -364,7 +364,7 @@ export function EpicRoadmapClient() {
         const now = (useWorkspaceStore.getState().epicRoadmaps ?? [])
           .find((d) => d.id === ER_ID)
           ?.epics.find((e) => e.id === epic.id);
-        if (now && !stillSaved(now.horizon, horizon, `the place of “${name}”`)) return;
+        if (now && !stillSaved(now.horizon, horizon, `the place of “${name}”`, before)) return;
         focusAfter(`horizon:${epic.id}`);
         place(before);
       },
