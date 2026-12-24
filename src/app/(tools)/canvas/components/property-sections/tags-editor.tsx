@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type RefObject } from "react";
 import { Tag, X } from "lucide-react";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { latinCommas } from "@/lib/utils/typed-list";
 import { TOUCH, type PatchStyles } from "./shared";
 import { BarPopover, ChipButton } from "./primitives";
 
@@ -217,7 +218,7 @@ function TagsPanel({
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => {
             // Comma also commits — Miro / Linear convention.
-            if (e.key === ",") {
+            if (latinCommas(e.key) === ",") {
               e.preventDefault();
               addTag(input);
             }

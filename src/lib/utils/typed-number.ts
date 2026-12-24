@@ -1,0 +1,57 @@
+/**
+ * A number as people type or paste it, in English or Arabic. In free text a
+ * comma means two things: "1,200" marks the thousands and "2,5" is two and a
+ * half, so taking every comma out saves 25 for 2.5. Pure; server-safe.
+ */
+
+import { latinCommas } from "./typed-list";
+
+/** ٠-٩ and the Persian ۰-۹ as 0-9. */
+export function latinDigits(text: string): string {
+  return text.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (d) => {
+    const code = d.charCodeAt(0);
+    return String(code - (code >= 0x06f0 ? 0x06f0 : 0x0660));
+  });
+}
+
+/**
+ * Commas that group thousands: "1,200", "1,250,000.50" and, as in India,
+ * "12,50,000". Never after a leading 0: "0,125" is an eighth.
+ */
+const GROUPED = /^[-+]?[1-9]\d{0,2}(?:,\d{2,3})*,\d{3}(?:\.\d+)?$/;
+/** One comma that can only be the decimal point: "2,5", "1250,75", "0,125", "1.250,75". */
+const DECIMAL = /^[-+]?(?:(?:\d+|[1-9]\d{0,2}(?:\.\d{3})+),\d*|,\d+)$/;
+
+/** Spaces out, and the digits, commas, decimal point (٫) and thousands mark (٬) in Latin. */
+const latin = (raw: string) =>
+  latinCommas(latinDigits(raw))
+    .replace(/[\s\u066C]/g, "")
+    .replace(/\u066B/g, ".");
+
+/**
+ * `raw` with its commas settled, as `parseNumber` (./form) and Number read
+ * it: "2,5" is "2.5" and "1,200" is "1200". A comma before exactly three
+ * digits marks thousands, as it does across the site, so a box that takes
+ * one shows the number it read. Text whose commas fit neither ("1,5,5")
+ * stays as typed, and reads as not a number.
+ */
+export function numberText(raw: string): string {
+  const s = latin(raw);
+  if (GROUPED.test(s)) return s.replace(/,/g, "");
+  if (DECIMAL.test(s)) return s.replace(/\./g, "").replace(",", ".").replace(/\.$/, "");
+  return s;
+}
+
+/**
+ * Whether a typed number has a comma that isn't a thousands separator
+ * ("2,5", "14,5", "0,125"): a decimal comma, never to be read as 25, 145 or
+ * 125. "1,500" and "12,000.5" are thousands, and fine.
+ */
+export function hasDecimalComma(raw: string): boolean {
+  const s = latin(raw);
+  return s.includes(",") && !GROUPED.test(s);
+}
+
+/** Whether the one comma in `raw` could mark thousands or decimals: "1,234". */
+export const commaCouldBeEither = (raw: string): boolean =>
+  /^[-+]?[1-9]\d{0,2},\d{3}$/.test(latin(raw));

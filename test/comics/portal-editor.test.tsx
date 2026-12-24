@@ -435,6 +435,17 @@ describe("a weekly story's Field note and Try this week", () => {
     expect(patches()[1]).toHaveProperty("tryAction", "");
   });
 
+  it("sends a cast typed with the Arabic comma as separate names", async () => {
+    h.auth = owner;
+    renderEditor({ ep: 41, story: story({ tryAction: LINE }) });
+    fireEvent.change(screen.getByRole("textbox", { name: "Cast" }), {
+      target: { value: "عمرو، منى" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await screen.findByText("Saved.");
+    expect(patches()[0].castNames).toEqual(["عمرو", "منى"]);
+  });
+
   it("previews the strip with its Field note and Try line, as readers see them", () => {
     h.auth = owner;
     renderEditor({ ep: 41, story: story({ tryAction: LINE }) });

@@ -38,6 +38,7 @@ import { fromBase64Url, toBase64Url } from "@/lib/realtime/vote-room/crypto";
 import { cleanName, cleanText, shareableText } from "@/lib/realtime/sanitize";
 import { nameKey } from "@/lib/team/names";
 import { wellFormed } from "@/lib/utils/well-formed";
+import { latinCommas } from "@/lib/utils/typed-list";
 import {
   POKER_ASYNC_MAX,
   type PokerAsyncReply,
@@ -159,7 +160,7 @@ function decodeJson(code: string): unknown {
 
 /** A typed custom deck as cards: split on commas, trimmed, blanks dropped. */
 export function parseAsyncDeck(input: string): string[] {
-  return input
+  return latinCommas(input)
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);

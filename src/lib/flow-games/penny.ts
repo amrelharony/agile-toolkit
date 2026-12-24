@@ -16,6 +16,7 @@
 
 import { fmt } from "@/lib/charts/chart-text";
 import type { Validation } from "@/lib/utils/form";
+import { latinCommas } from "@/lib/utils/typed-list";
 import {
   FLOW_GAMES_LIMITS,
   cleanBatches,
@@ -158,7 +159,9 @@ export function validatePennySettings(
   const coins = wholeIn(Number(d.coins.trim()), 4, FLOW_GAMES_LIMITS.coins);
   if (d.coins.trim() === "" || coins === undefined)
     errors.coins = `Coins are a whole number from 4 to ${FLOW_GAMES_LIMITS.coins}.`;
-  const parts = d.batches.split(/[\s,;]+/).filter(Boolean);
+  const parts = latinCommas(d.batches)
+    .split(/[\s,;]+/)
+    .filter(Boolean);
   const nums = parts.map((p) => Number(p));
   const cap = coins ?? FLOW_GAMES_LIMITS.coins;
   if (parts.length === 0) errors.batches = "Give at least one batch size, such as 20, 5, 1.";

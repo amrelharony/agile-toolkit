@@ -19,6 +19,7 @@ import {
   type TagRename,
 } from "@/lib/interviews/model";
 import type { FormErrors, Validation } from "@/lib/utils/form";
+import { latinCommas } from "@/lib/utils/typed-list";
 
 export interface InterviewDraft {
   participant: string;
@@ -333,7 +334,7 @@ export const quoteDraftFrom = (q: InterviewQuote): QuoteDraft => ({
 });
 
 /** "Pricing,  UX , pricing" → ["pricing", "ux"]: lower-case, each once, as an agent's tags are stored. */
-export const parseTags = (input: string): string[] => normTags(input.split(","));
+export const parseTags = (input: string): string[] => normTags(latinCommas(input).split(","));
 
 /** What an open quote editor read last: the stored quote, and every participant. */
 export interface QuoteEditorBase {

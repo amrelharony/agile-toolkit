@@ -7,6 +7,7 @@
 
 import type { Persona, PersonaEvidence, PersonaTier } from "@/lib/stores/workspace-types";
 import type { Validation, FormErrors } from "@/lib/utils/form";
+import { latinCommas } from "@/lib/utils/typed-list";
 import {
   PERSONA_CONTEXT_MAX,
   PERSONA_INTERVIEWS_MAX,
@@ -134,7 +135,7 @@ const n = (x: number) => x.toLocaleString("en-GB");
 
 /** Tags as typed: each comma-separated part, trimmed, blanks dropped. */
 const typedTags = (raw: string) =>
-  raw
+  latinCommas(raw)
     .split(",")
     .map((t) => t.replace(/\s+/g, " ").trim())
     .filter(Boolean);

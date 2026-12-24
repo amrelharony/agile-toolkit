@@ -43,6 +43,7 @@ import {
   typedLine,
   type AsyncRoundInput,
 } from "@/lib/estimation/async-pack";
+import { latinCommas } from "@/lib/utils/typed-list";
 import { SCALE_LABELS, type ScaleType } from "../types";
 import { useCardReferences } from "../use-card-references";
 import { AsyncRoundCard, type AsyncLiveStart } from "./async-round-card";
@@ -232,7 +233,13 @@ function NewRoundForm({
     const scale = patch.scaleType ?? draft.scaleType;
     const custom = patch.customInput ?? draft.customInput;
     setDraftScale(scale);
-    setDraftDeck(scale === "custom" ? custom.split(",").map((c) => c.trim()) : []);
+    setDraftDeck(
+      scale === "custom"
+        ? latinCommas(custom)
+            .split(",")
+            .map((c) => c.trim())
+        : []
+    );
   };
   const toggleQueued = (id: string, on: boolean) =>
     update({

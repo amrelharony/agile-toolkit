@@ -73,6 +73,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Story } from "@/lib/stores/workspace-types";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { undoable } from "@/lib/utils/undoable";
+import { latinCommas } from "@/lib/utils/typed-list";
 import { DockTimebox } from "../example-mapping/timebox";
 import { BucketPoints } from "./bucket-points";
 import { buildExample } from "./example";
@@ -367,7 +368,7 @@ export function RelativeSizingClient() {
   };
 
   const deal = (b: SizingBoard) => {
-    const people = (names ?? roster.map((m) => m.name).join(", "))
+    const people = latinCommas(names ?? roster.map((m) => m.name).join(", "))
       .split(",")
       .map((n) => n.trim())
       .filter(Boolean);

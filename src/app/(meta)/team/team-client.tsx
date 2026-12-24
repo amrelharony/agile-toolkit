@@ -17,6 +17,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { TeamMember } from "@/lib/stores/workspace-types";
 import { nameKey, useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { undoable } from "@/lib/utils/undoable";
+import { latinCommas } from "@/lib/utils/typed-list";
 import { cn } from "@/lib/utils";
 import { ROSTER_TOOLS } from "./roster-tools";
 import { TeamCharter } from "./charter";
@@ -50,7 +51,7 @@ function toDraft(m: TeamMember): Draft {
 function parseSkills(raw: string): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
-  for (const part of raw.split(",")) {
+  for (const part of latinCommas(raw).split(",")) {
     const skill = part.trim();
     if (skill && !seen.has(skill.toLowerCase())) {
       seen.add(skill.toLowerCase());

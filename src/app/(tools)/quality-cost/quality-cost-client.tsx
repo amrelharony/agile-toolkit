@@ -51,12 +51,11 @@ import {
 import { currentQuarter } from "@/lib/roadmap/quarters";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace } from "@/lib/stores/workspace-types";
-import { parseNumber } from "@/lib/utils/form";
 import { undoable } from "@/lib/utils/undoable";
 import { usePersisted } from "@/lib/utils/use-persisted";
 import { buildExample } from "./example";
 import { qualityCostMarkdown } from "./markdown";
-import { PeriodForm, type PeriodValues } from "./period-form";
+import { PeriodForm, typedMoney, type PeriodValues } from "./period-form";
 import {
   amountText,
   distributionText,
@@ -721,7 +720,7 @@ function RateField({
 
   const commit = () => {
     if (draft.trim() === committed) return setError(null);
-    const n = parseNumber(draft.replace(/[$,\s]/g, ""));
+    const n = typedMoney(draft);
     if (n === undefined) {
       setError(null);
       onCommit(undefined);

@@ -14,6 +14,7 @@
 import { cropWindow, isImageCrop } from "./image-crop";
 import { stampsLine } from "./stamps";
 import { THEME_COLORS } from "@/lib/theme/boot-script";
+import { guardFormula } from "@/lib/utils/csv";
 import { BLANK_IMAGE } from "@/lib/utils/export-skip";
 import { objectText } from "./search";
 import type {
@@ -354,9 +355,11 @@ export function exportCsv(
   // SECOND line starts with `=` is preserved inside `"..."` quoting and
   // Excel reads each line of a quoted cell as a continuation — so the
   // formula on line 2 still executes. Quote-prefix every line that
-  // begins with a dangerous char.
+  // begins with a dangerous char. The whole cell is judged again at the
+  // end: "-5" is a number only when nothing follows it ("-5" over
+  // "*cmd|…" is one formula).
   const escapeCsv = (s: string) => {
-    const guarded = s
+    const lines = s
       .split(/(\r\n|\r|\n)/)
       .map((part) => {
         // The capturing split keeps the line separators as their own
@@ -365,10 +368,10 @@ export function exportCsv(
         // before every CR (e.g. a Windows-pasted "\r\n" cell). Only guard
         // actual content lines.
         if (part === "\r\n" || part === "\r" || part === "\n") return part;
-        return /^[=+\-@\t\r]/.test(part) ? `'${part}` : part;
+        return guardFormula(part);
       })
       .join("");
-    return `"${guarded.replace(/"/g, '""')}"`;
+    return `"${guardFormula(lines).replace(/"/g, '""')}"`;
   };
   const rows: string[] = ["id,type,frame,content,tags,x,y"];
   for (const o of objects) {

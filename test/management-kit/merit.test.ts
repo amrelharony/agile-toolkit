@@ -20,6 +20,7 @@ import {
   meritSlipLine,
   poolCents,
   poolProblem,
+  poolReadAs,
   poolSplit,
   shareText,
   validateMeritRound,
@@ -117,6 +118,16 @@ describe("the pool", () => {
     expect(poolProblem("1000000001")).toBe("Enter at most 1,000,000,000.");
     expect(poolCents("abc")).toBeNull();
     expect(centsText(123_456_7)).toBe("12,345.67");
+  });
+
+  it("reads a decimal comma as the point, and says what a marked number was read as", () => {
+    expect(poolCents("1000,50")).toBe(100_050);
+    expect(poolCents("2,5")).toBe(250);
+    expect(poolCents("1.000,50")).toBe(100_050);
+    expect(poolProblem("2,5,5")).toBe("Enter a number, with at most 2 decimals.");
+    expect(poolReadAs("1,234")).toBe("Read as 1,234.00.");
+    expect(poolReadAs("1000,50")).toBe("Read as 1,000.50.");
+    for (const plain of ["", "2000", "1000.5", "abc"]) expect(poolReadAs(plain), plain).toBeNull();
   });
 });
 

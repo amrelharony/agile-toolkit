@@ -41,6 +41,7 @@
 
 import { addDays, throughputByWeek, weekOf, type ThroughputPoint } from "@/lib/flow";
 import { createRng } from "@/lib/utils/random";
+import { latinCommas } from "@/lib/utils/typed-list";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { isoDayNumber } from "@/lib/sprints/calendar";
 import { addDaysIso } from "@/lib/sprints/release-forecast";
@@ -103,7 +104,7 @@ export interface ParsedCounts {
 export function parseWeeklyCounts(text: string): ParsedCounts {
   const values: number[] = [];
   const invalid: string[] = [];
-  for (const raw of text.split(/[\s,;]+/)) {
+  for (const raw of latinCommas(text).split(/[\s,;]+/)) {
     const t = raw.trim();
     if (!t) continue;
     const n = Number(t);

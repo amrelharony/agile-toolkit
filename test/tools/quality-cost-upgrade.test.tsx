@@ -120,6 +120,41 @@ describe("a quarter's draft", () => {
     });
   });
 
+  it("reads a decimal comma as the point, never as a thousands mark", () => {
+    const v = validatePeriod(
+      draft({
+        period: q(1),
+        amounts: amounts({
+          prevention: "1250,75",
+          detection: "1.250,75",
+          internalFailure: "0,5",
+          externalFailure: "$1,250",
+        }),
+      }),
+      [],
+      undefined
+    );
+    expect(v.ok && v.values.costs).toEqual({
+      prevention: 1250.75,
+      detection: 1250.75,
+      internalFailure: 0.5,
+      externalFailure: 1250,
+    });
+    const hours = validatePeriod(
+      draft({
+        period: q(1),
+        hours: amounts({ prevention: "12,5" }),
+        byHours: { ...draft().byHours, prevention: true },
+      }),
+      [],
+      80
+    );
+    expect(hours.ok && hours.values).toMatchObject({
+      costs: { prevention: 1000 },
+      hours: { prevention: 12.5 },
+    });
+  });
+
   it("refuses a negative or non-number amount inline", () => {
     const v = validatePeriod(
       draft({ period: q(1), amounts: amounts({ detection: "-5", internalFailure: "lots" }) }),
@@ -314,6 +349,20 @@ describe("the page", () => {
     };
     expect(out.verdict).toBe(verdict);
     expect(out.periods[0].failureShare).toBe(0.3);
+  });
+
+  it("saves an hourly rate typed with a decimal comma as typed, never 10 times too big", async () => {
+    renderPage();
+    const rate = screen.getByLabelText(/Blended hourly rate/);
+    fireEvent.change(rate, { target: { value: "12,5" } });
+    fireEvent.blur(rate);
+    await waitFor(() => expect(blob()?.hourlyRate).toBe(12.5));
+    expect(rate).toHaveValue("12.5");
+    // Two commas that fit neither use are refused, and the saved rate stays.
+    fireEvent.change(rate, { target: { value: "1,5,5" } });
+    fireEvent.blur(rate);
+    expect(await screen.findByText("Enter a rate of 0 or more.")).toBeInTheDocument();
+    expect(blob()?.hourlyRate).toBe(12.5);
   });
 
   it("works a cost out from hours once the rate is set", async () => {

@@ -470,6 +470,12 @@ describe("the ⋯ menu", () => {
     expect(onPatch).toHaveBeenCalledWith([
       expect.objectContaining({ patch: { tags: ["alpha", "beta"] } }),
     ]);
+    // A comma adds the tag too, the Arabic keyboard's as well.
+    fireEvent.change(input, { target: { value: "سرعة" } });
+    fireEvent.keyDown(input, { key: "،" });
+    expect(onPatch).toHaveBeenLastCalledWith([
+      expect.objectContaining({ patch: { tags: ["alpha", "سرعة"] } }),
+    ]);
     // Escape closes it, focus back on ⋯.
     fireEvent.keyDown(input, { key: "Escape" });
     await waitFor(() =>

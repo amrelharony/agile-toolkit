@@ -307,6 +307,19 @@ describe("sorting", () => {
     });
   });
 
+  it("deals to each person in a list typed with the Arabic comma", async () => {
+    seedBoard(board({ mode: "buckets" }));
+    renderPage();
+    await screen.findByRole("heading", { name: "Checkout" });
+    fireEvent.change(screen.getByRole("textbox", { name: "Deal the cards to" }), {
+      target: { value: "أحمد، منى، علي" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Deal the cards" }));
+    expect(["c1", "c2", "c3"].map((id) => item(id).dealtTo).sort()).toEqual(
+      ["أحمد", "منى", "علي"].sort()
+    );
+  });
+
   it("shows the Estimation Guide's reference stories as dashed cards in their bucket", async () => {
     useWorkspaceStore.setState({
       stories: [story("done1", { title: "Search by name", status: "done", points: 5 })],
