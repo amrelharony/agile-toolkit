@@ -264,6 +264,8 @@ export function PersonaForm({
               key={list}
               list={list}
               items={draft[list]}
+              text={draft.typed[list]}
+              onText={(text) => update({ typed: { ...draft.typed, [list]: text } })}
               error={errors[list]}
               onAdd={(point) => onAddPoint(list, point)}
               onRemove={(i) => onRemovePoint(list, i)}

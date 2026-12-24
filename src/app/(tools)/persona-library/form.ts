@@ -40,6 +40,8 @@ export interface PersonaFields {
   /** Typed as one line, split on commas. */
   tags: string;
   interviewIds: string[];
+  /** What is in each list's Add box and not on the list yet: a save adds it. */
+  typed: Record<PersonaList, string>;
 }
 
 export type PersonaField =
@@ -70,6 +72,8 @@ export interface PersonaValues {
   interviewIds: string[];
 }
 
+const NOTHING_TYPED: Record<PersonaList, string> = { goals: "", pains: "", behaviours: "" };
+
 /** An empty form for a new persona. */
 export function emptyFields(tier: PersonaTier): PersonaFields {
   return {
@@ -85,6 +89,7 @@ export function emptyFields(tier: PersonaTier): PersonaFields {
     context: "",
     tags: "",
     interviewIds: [],
+    typed: { ...NOTHING_TYPED },
   };
 }
 
@@ -103,6 +108,7 @@ export function fieldsOf(p: Persona): PersonaFields {
     context: p.context ?? "",
     tags: p.tags.join(", "),
     interviewIds: [...(p.interviewIds ?? [])],
+    typed: { ...NOTHING_TYPED },
   };
 }
 
@@ -110,7 +116,7 @@ export function fieldsOf(p: Persona): PersonaFields {
 export function hasTyped(d: PersonaFields): boolean {
   return (
     [d.name, d.role, d.summary, d.quote, d.context, d.tags].some((s) => s.trim() !== "") ||
-    PERSONA_LISTS.some((l) => d[l].length > 0) ||
+    PERSONA_LISTS.some((l) => d[l].length > 0 || d.typed[l].trim() !== "") ||
     d.interviewIds.length > 0
   );
 }
@@ -134,6 +140,16 @@ const typedTags = (raw: string) =>
     .filter(Boolean);
 
 /**
+ * A list as a save writes it: its points, and one typed but not added yet
+ * (unless it is on the list already).
+ */
+function pointsOf(d: PersonaFields, list: PersonaList): string[] {
+  const point = d.typed[list].replace(/\s+/g, " ").trim();
+  const listed = d[list].some((x) => x.toLowerCase() === point.toLowerCase());
+  return point && !listed ? [...d[list], point] : d[list];
+}
+
+/**
  * Checks a form: a name and a role are required, and every field keeps to
  * the CRUD's caps. Nothing is cut silently: a field over its cap is an
  * error to fix. A duplicate name is only a warning (the page shows it).
@@ -155,7 +171,9 @@ export function validatePersona(d: PersonaFields): Validation<PersonaValues, Per
   if (d.context.trim().length > PERSONA_CONTEXT_MAX)
     errors.context = `Keep the context to ${n(PERSONA_CONTEXT_MAX)} characters.`;
   for (const list of PERSONA_LISTS) {
-    const items = d[list].map((p) => p.trim()).filter(Boolean);
+    const items = pointsOf(d, list)
+      .map((p) => p.trim())
+      .filter(Boolean);
     if (items.length > PERSONA_POINTS_MAX)
       errors[list] = `${LIST_LABEL[list]} hold ${PERSONA_POINTS_MAX} points at most. Remove some.`;
     else if (items.some((p) => p.length > PERSONA_POINT_MAX))
@@ -169,7 +187,7 @@ export function validatePersona(d: PersonaFields): Validation<PersonaValues, Per
     errors.interviewIds = `Link ${PERSONA_INTERVIEWS_MAX} interviews at most.`;
   if (Object.keys(errors).length > 0) return { ok: false, errors };
 
-  const list = (l: PersonaList) => cleanList(d[l], PERSONA_POINTS_MAX, PERSONA_POINT_MAX);
+  const list = (l: PersonaList) => cleanList(pointsOf(d, l), PERSONA_POINTS_MAX, PERSONA_POINT_MAX);
   const summary = d.summary.trim();
   const quote = d.quote.replace(/\s+/g, " ").trim();
   const context = d.context.trim();
