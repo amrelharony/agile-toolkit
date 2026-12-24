@@ -977,6 +977,26 @@ describe("the coaching talk", () => {
     ]);
   });
 
+  it("Undo knows the talk's own changes when the account hands them back with their keys in another order", () => {
+    const r = withCoaching(kata, { aim: "reached", obstacleId: "o2" }, ids, NOW, days);
+    if (!r.ok) throw new Error("the talk was refused");
+    const after = r.outcome.item;
+    const turned = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).reverse()) as T;
+    // The title changed on another device meanwhile, so the row is the account's copy.
+    const later: Improvement = {
+      ...after,
+      title: "Reviews that take a day",
+      current: turned(after.current),
+      target: turned(after.target),
+      pastTargets: after.pastTargets?.map(turned),
+    };
+    const undone = withoutCoaching(later, kata, after, ids, NOW);
+    expect(undone.title).toBe("Reviews that take a day");
+    expect(undone.current).toEqual(kata.current);
+    expect(undone.target).toEqual(kata.target);
+    expect(undone.pastTargets).toBeUndefined();
+  });
+
   it("keeps a try running when it never said what it expected", () => {
     const vague = { ...kata, steps: [step({ id: "s1", text: "Look", status: "planned" })] };
     const r = withCoaching(vague, { result: "Nothing changed" }, ids, NOW, days);

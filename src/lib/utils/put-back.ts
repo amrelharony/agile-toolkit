@@ -1,4 +1,17 @@
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+/** JSON.stringify's replacer: every object with its keys in one order. */
+const keysInOrder = (_key: string, value: unknown) =>
+  value && typeof value === "object" && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+    : value;
+
+/**
+ * Two stored values the same, whatever order their keys are in: a row that
+ * comes back from the account (jsonb) lists them in another order than the
+ * page wrote, and an Undo that took it for a later change did nothing.
+ */
+export const sameStored = (a: unknown, b: unknown): boolean =>
+  JSON.stringify(a) === JSON.stringify(b) ||
+  JSON.stringify(a, keysInOrder) === JSON.stringify(b, keysInOrder);
 
 /**
  * The record `now` with one change taken back, for an Undo: each field the
@@ -20,7 +33,7 @@ export function putBack<T extends object>(
   const out: Partial<T> = { ...now };
   let changed = false;
   for (const k of keys) {
-    if (same(was[k], saved[k]) || !same(now[k], saved[k])) continue;
+    if (sameStored(was[k], saved[k]) || !sameStored(now[k], saved[k])) continue;
     changed = true;
     if (was[k] === undefined) delete out[k];
     else out[k] = was[k];

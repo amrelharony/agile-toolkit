@@ -1,6 +1,4 @@
-import { putBack } from "@/lib/utils/put-back";
-
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+import { putBack, sameStored } from "@/lib/utils/put-back";
 
 /**
  * A list with one change taken back, for an Undo (putBack does the same for
@@ -31,7 +29,7 @@ export function putBackList<T>(
           ? (putBack(item, old as T & object, written as T & object) as T)
           : item
       );
-    } else if (!same(item, written)) out.push(item);
+    } else if (!sameStored(item, written)) out.push(item);
   }
   const here = new Set(out.map(keyOf));
   was.forEach((item, index) => {

@@ -26,6 +26,11 @@ describe("putBackList", () => {
     expect(back(now, was, saved)).toEqual([...was, row("e", "reworded")]);
   });
 
+  it("takes out what it added when the account hands it back with its keys in another order", () => {
+    const now: Row[] = [...was, { text: "d", id: "d" }];
+    expect(back(now, was, [...was, row("d")])).toEqual(was);
+  });
+
   it("takes back an edit field by field", () => {
     const saved = [row("a", "new words"), row("b"), row("c")];
     const now = [row("a", "new words", { done: true }), row("b"), row("c")];

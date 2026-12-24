@@ -37,6 +37,15 @@ describe("putBack", () => {
     expect(putBack(now, was, edited)).toEqual({ ...was, status: "closed" });
   });
 
+  it("knows its own save when the account hands it back with its keys in another order", () => {
+    // Amr changed the title meanwhile: the row the pull stores is jsonb's copy.
+    type Move = { at: string; to: string };
+    const before: { title: string; log: Move[] } = { title: "Login", log: [] };
+    const after = { ...before, log: [{ to: "done", at: "2026-12-24" }] };
+    const now = { title: "Sign in", log: [{ at: "2026-12-24", to: "done" }] };
+    expect(putBack(now, before, after)).toEqual({ title: "Sign in", log: [] });
+  });
+
   it("looks only at the fields it is given, and hands back the same record when none apply", () => {
     expect(putBack(saved, was, saved, ["closedOn"])).toEqual({ ...was, status: "closed" });
     expect(putBack(saved, was, saved, ["title"])).toBe(saved);
