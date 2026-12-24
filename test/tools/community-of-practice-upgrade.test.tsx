@@ -447,6 +447,10 @@ describe("topics", () => {
       ["Bravo", 0],
       ["Charlie", 3],
     ]);
+    // Above the list, the chip would push the rows down as it shows up.
+    const chip = screen.getByRole("button", { name: "Re-sort" });
+    const list = screen.getByRole("list", { name: "Topics of Testing guild" });
+    expect(list.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("names the buttons and Training Planner in the empty backlog", () => {

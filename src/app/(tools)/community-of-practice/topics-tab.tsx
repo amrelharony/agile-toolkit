@@ -509,7 +509,6 @@ export function TopicsTab({
       >
         Topic backlog
       </h3>
-      <ResortChip isStale={isStale} onResort={resort} what="Votes" />
       {topics.length === 0 ? (
         <p className="text-sm text-sub">
           No topics yet. Use Add topic or {ai.available ? IDEAS_LABEL : IDEAS_FALLBACK_LABEL} above.
@@ -533,6 +532,8 @@ export function TopicsTab({
           ))}
         </ul>
       )}
+      {/* Below the list: above it, showing up would push the rows from under the pointer. */}
+      <ResortChip isStale={isStale} onResort={resort} what="Votes" />
     </div>
   );
 }
