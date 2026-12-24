@@ -4,7 +4,7 @@
  * reopened one is stamped anew, and edits and status changes can be undone.
  */
 
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -133,6 +133,29 @@ describe("a row", () => {
     expect(screen.getByRole("button", { name: "Edit CVE-1" })).toHaveFocus();
     undo();
     expect(stored()).toEqual([before]);
+  });
+
+  it("takes back only the change its Undo belongs to", () => {
+    const before = vuln("CVE-1", { openedAt: ago(20) });
+    seed(before);
+    render(<VulnBurndownClient />);
+    fireEvent.click(screen.getByRole("button", { name: "Edit CVE-1" }));
+    const form = within(screen.getByRole("form", { name: "Edit CVE-1" }));
+    fireEvent.change(form.getByLabelText("SLA target (days)"), { target: { value: "14" } });
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+    const edited = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Status for CVE-1" }), {
+      key: "ArrowDown",
+    });
+    fireEvent.click(screen.getByRole("option", { name: "Resolved" }));
+    expect(stored()[0]).toMatchObject({ status: "resolved", resolvedAt: today });
+    act(() => edited.action.onClick());
+    // The deadline goes back. It used to open the fixed one again, too.
+    expect(stored()[0]).toMatchObject({
+      slaTargetDays: 30,
+      status: "resolved",
+      resolvedAt: today,
+    });
   });
 });
 
