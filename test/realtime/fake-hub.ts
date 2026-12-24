@@ -14,6 +14,22 @@ import { vi } from "vitest";
 
 export const LATENCY_MS = 20;
 
+/** Counts `reset()`s: which test's room it is. */
+let turn = 0;
+
+/**
+ * Run `fn` once the way there has passed, in the same test. Hooks left mounted
+ * at the end of a test leave the room as they unmount, on the real clock by
+ * then: that must not reach the people of the next test, who are in a room of
+ * the same name, at whatever moment of theirs it happens to come.
+ */
+function arrive(fn: () => void) {
+  const sentIn = turn;
+  setTimeout(() => {
+    if (sentIn === turn) fn();
+  }, LATENCY_MS);
+}
+
 type Listener = { type: string; event: string; cb: (payload?: unknown) => void };
 
 export interface HubMessage {
@@ -65,12 +81,12 @@ export class HubPeer {
     if (!this.up) return "error";
     const m: HubMessage = JSON.parse(JSON.stringify({ event: msg.event, payload: msg.payload }));
     this.sent.push(m);
-    setTimeout(() => {
+    arrive(() => {
       for (const peer of fakeHub.peers) {
         if (peer === this || !peer.up || peer.name !== this.name || peer.deaf?.(m)) continue;
         peer.emit("broadcast", m.event, { payload: m.payload });
       }
-    }, LATENCY_MS);
+    });
     return "ok";
   };
 
@@ -107,10 +123,12 @@ function presenceOf(name: string): Record<string, unknown[]> {
   return state;
 }
 
+function hearPresence(name: string) {
+  for (const p of fakeHub.peers) if (p.up && p.name === name) p.emit("presence", "sync");
+}
+
 function syncPresence(name: string) {
-  setTimeout(() => {
-    for (const p of fakeHub.peers) if (p.up && p.name === name) p.emit("presence", "sync");
-  }, LATENCY_MS);
+  arrive(() => hearPresence(name));
 }
 
 export const fakeHub = {
@@ -127,10 +145,15 @@ export const fakeHub = {
     }),
   },
   reset() {
+    turn += 1;
     fakeHub.peers.length = 0;
     presence.clear();
     fakeHub.client.channel.mockClear();
     fakeHub.client.removeChannel.mockClear();
+  },
+  /** Everyone hears now who is in the room, ahead of what was sent before. */
+  presenceFirst() {
+    for (const name of Array.from(presence.keys())) hearPresence(name);
   },
   /** The connection of the person with this id (the latest one, after a new join). */
   of(id: string): HubPeer {
