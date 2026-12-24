@@ -166,11 +166,35 @@ describe("a list's bullets and a quote's bar", () => {
     const { container } = render(
       <RichContent html={`<p>Login</p>${LIST}<blockquote><p>${ARABIC}</p></blockquote>`} />
     );
-    expect(container.querySelector("ul")).toHaveAttribute("dir", "auto");
-    expect(container.querySelector("blockquote")).toHaveAttribute("dir", "auto");
+    expect(container.querySelector("ul")).toHaveAttribute("dir", "rtl");
+    expect(container.querySelector("blockquote")).toHaveAttribute("dir", "rtl");
     const rich = css.slice(css.indexOf(".wb-rich :is(ul, ol)"), css.indexOf(".wb-rich a {"));
     expect(rich).toContain("padding-inline-start");
-    expect(rich).not.toMatch(/(padding|border)-left|text-align: left/);
+    expect(rich).not.toMatch(/(padding|border)-left/);
+  });
+
+  it("keep each item beside its bullet, one that starts in the other language too", () => {
+    // Set by its own first letter, "Logout" stood at the far side of the note
+    // from its bullet, and so did a number.
+    const { container } = render(
+      <RichContent
+        html={`<ul><li><p>أضف Login</p><ol><li><p>Logout</p></li></ol></li><li><p>123</p></li></ul><ol><li><p>Logout ثم</p></li><li><p>مراجعة</p></li></ol>`}
+      />
+    );
+    const [arabic, english] = Array.from(container.querySelectorAll(".wb-rich > :is(ul, ol)"));
+    expect(arabic).toHaveAttribute("dir", "rtl");
+    // A list within it goes by it.
+    expect(arabic.querySelector("ol")).not.toHaveAttribute("dir");
+    expect(english).toHaveAttribute("dir", "ltr");
+    const side = (dir: string) => {
+      const found: string[] = [];
+      postcss.parse(css).walkDecls("text-align", (decl) => {
+        const rule = decl.parent as postcss.Rule;
+        if (rule.selector === `.wb-rich :is(ul, ol)[dir="${dir}"]`) found.push(decl.value);
+      });
+      return found;
+    };
+    expect([side("rtl"), side("ltr")]).toEqual([["right"], ["left"]]);
   });
 
   it("do as it's typed too, and nothing of it is saved", async () => {
@@ -179,7 +203,7 @@ describe("a list's bullets and a quote's bar", () => {
       <TiptapInlineEditor initialText={LIST} onCommit={onCommit} label="Sticky note text" />
     );
     await act(async () => {});
-    expect(container.querySelector("ul")).toHaveAttribute("dir", "auto");
+    expect(container.querySelector("ul")).toHaveAttribute("dir", "rtl");
     act(() =>
       screen.getByRole("textbox").dispatchEvent(new FocusEvent("focusout", { bubbles: true }))
     );

@@ -21,6 +21,7 @@ import {
 } from "../hooks/use-edit-session";
 import { useDraftSource } from "../hooks/use-edit-draft";
 import { isBlankText } from "../lib/fresh-edits";
+import { wordsDir } from "../lib/rich-html";
 
 /**
  * Rich-text inline editor for sticky / text objects. Wraps Tiptap's
@@ -231,8 +232,12 @@ export function TiptapInlineEditor({
       decorations(state) {
         const sided: Decoration[] = [];
         state.doc.descendants((node, pos) => {
-          if (!["bulletList", "orderedList", "blockquote"].includes(node.type.name)) return;
-          sided.push(Decoration.node(pos, pos + node.nodeSize, { dir: "auto" }));
+          const list = ["bulletList", "orderedList"].includes(node.type.name);
+          if (list || node.type.name === "blockquote") {
+            const dir = wordsDir(node.textContent);
+            sided.push(Decoration.node(pos, pos + node.nodeSize, { dir }));
+          }
+          return !list;
         });
         return DecorationSet.create(state.doc, sided);
       },

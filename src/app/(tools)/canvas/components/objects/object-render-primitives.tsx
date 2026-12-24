@@ -27,7 +27,7 @@ import { useDraftSource } from "../../hooks/use-edit-draft";
 import { TOUCH_EDITOR_MIN_FONT_PX, editorFontFit, returnAddsLine } from "../../lib/touch-text";
 import { cn } from "@/lib/utils";
 import { modKeyName } from "@/lib/whiteboard/keyboard";
-import { cleanRichHtml } from "../../lib/rich-html";
+import { cleanRichHtml, wordsDir } from "../../lib/rich-html";
 import { isMacContextClick } from "../../lib/secondary-click";
 
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
@@ -57,9 +57,12 @@ export const RichContent = memo(function RichContent({
   const ref = useRef<HTMLDivElement | null>(null);
   // A list's bullets and a quote's bar go on the side its own words start
   // (an Arabic one's, the right): only an element's direction moves them.
+  // All of a list goes by its first words, a list within it too.
   useIsomorphicLayoutEffect(() => {
-    ref.current?.querySelectorAll<HTMLElement>("ul, ol, blockquote").forEach((el) => {
-      el.dir = "auto";
+    const root = ref.current;
+    root?.querySelectorAll<HTMLElement>("ul, ol, blockquote").forEach((el) => {
+      const list = el.parentElement?.closest("ul, ol");
+      if (!list || !root.contains(list)) el.dir = wordsDir(el.textContent ?? "");
     });
   }, [clean]);
   if (!clean) return null;

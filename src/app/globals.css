@@ -2224,7 +2224,13 @@ body:has(dialog[open]) [data-sonner-toaster] {
      drawn. The reset takes every mark of a list, a heading or a quote away. */
   .wb-rich :is(ul, ol) {
     padding-inline-start: 1.4em;
-    text-align: start;
+  }
+  /* Each item beside its bullet, whichever language it starts in. */
+  .wb-rich :is(ul, ol)[dir="ltr"] {
+    text-align: left;
+  }
+  .wb-rich :is(ul, ol)[dir="rtl"] {
+    text-align: right;
   }
   .wb-rich ul {
     list-style: disc;
