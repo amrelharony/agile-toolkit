@@ -81,9 +81,14 @@ export function DockedTimer() {
 
   useVisibilityTick(running || counting, 1000, () => setNow(Date.now()));
 
+  const endsAt = timer?.endsAt ?? null;
+  // Read again as it starts or resumes, before it paints: paused, `now`
+  // stood still, and it showed the time left plus the length of the pause
+  // until the first tick.
+  useIsomorphicLayoutEffect(() => setNow(Date.now()), [endsAt]);
+
   // A tab in the background barely ticks: wake up at the end itself, so the
   // title flashes on time.
-  const endsAt = timer?.endsAt ?? null;
   useEffect(() => {
     if (endsAt === null) return;
     const t = setTimeout(() => setNow(Date.now()), Math.max(0, endsAt - Date.now()) + 50);

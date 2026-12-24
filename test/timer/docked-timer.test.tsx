@@ -161,6 +161,23 @@ describe("DockedTimer", () => {
     }
   });
 
+  it("shows the time left at once when resumed, not the pause added on", () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    vi.setSystemTime(T0);
+    useDockTimer.getState().publish({
+      label: "Standup",
+      href: "/ceremony-timer",
+      totalSeconds: 300,
+      endsAt: null,
+      pausedRemaining: 300,
+    });
+    render(<DockedTimer />);
+    expect(screen.getByRole("timer")).toHaveTextContent("05:00");
+    vi.setSystemTime(T0 + 9000);
+    fireEvent.click(screen.getByRole("button", { name: "Resume the timer" }));
+    expect(screen.getByRole("timer")).toHaveTextContent("05:00");
+  });
+
   it("says time's up instead of counting below zero", () => {
     useDockTimer.getState().publish({
       label: "Retro",

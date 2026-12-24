@@ -494,6 +494,20 @@ describe("a timer on the board", () => {
     expect(timerEl()).toHaveTextContent("5:00");
   });
 
+  it("shows its own time at once as it starts or resumes, not the wait before it added on", () => {
+    renderBoard([timer({})]);
+    expect(timerEl()).toHaveTextContent("5:00");
+    // The board talks for ten minutes first; the display never read the clock.
+    shiftMs += 600_000;
+    press("Start timer");
+    expect(timerEl()).toHaveTextContent(/[45]:(00|59)/);
+    expect(timerEl()).not.toHaveTextContent("15:00");
+    press("Pause timer");
+    shiftMs += 60_000;
+    press("Start timer");
+    expect(timerEl()).toHaveTextContent(/[45]:(00|59)/);
+  });
+
   it("still starts, pauses and resets when locked; nothing else of it changes", () => {
     renderBoard([timer({ locked: true })]);
     press("Start timer");
