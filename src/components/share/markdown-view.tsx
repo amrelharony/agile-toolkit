@@ -7,8 +7,8 @@ import { Fragment, type ReactNode } from "react";
  * Supports what those exports emit: `#`–`###` headings, paragraphs, `-`/`*`
  * and `1.` lists (nested by two spaces), `- [ ]` / `- [x]` checklists, GFM
  * tables (with `<br>` inside cells), `>` quotes, `---` rules, ``` code
- * fences, and inline **bold**, *italic*, `code` and [links](https://…) to
- * http(s) or relative URLs. A mark a tool escaped (`\_`, see ESCAPING_TOOLS)
+ * fences, and inline **bold**, *italic*, ~~crossed out~~, `code` and
+ * [links](https://…) to http(s) or relative URLs. A mark a tool escaped (`\_`, see ESCAPING_TOOLS)
  * is that character. Anything else is shown as text.
  */
 
@@ -202,6 +202,7 @@ const inlineRe = (escaped: boolean) => {
       emphasis(String.raw`\*\*`, String.raw`\s`),
       emphasis(String.raw`\*`, String.raw`[\s),.;:/\]}]`),
       emphasis("_", String.raw`[\s),.;:/\]}]`),
+      emphasis("~~", String.raw`\s`),
     ].join("|"),
     "gu"
   );
@@ -223,7 +224,7 @@ export const ESCAPING_TOOLS: ReadonlySet<string> = new Set([
   "team-time",
 ]);
 
-/** Inline formatting: **bold**, *italic*, `code`, [text](url), <br>. */
+/** Inline formatting: **bold**, *italic*, ~~crossed out~~, `code`, [text](url), <br>. */
 export function renderInline(text: string, keyPrefix = "i", escaped = false): ReactNode[] {
   const out: ReactNode[] = [];
   // Its own copy: the inside of a mark is read by this function too.
@@ -260,6 +261,7 @@ export function renderInline(text: string, keyPrefix = "i", escaped = false): Re
     } else if (m[0].startsWith("<br")) out.push(<br key={key} />);
     else if (m[5] !== undefined)
       out.push(<strong key={key}>{renderInline(m[5], key, escaped)}</strong>);
+    else if (m[8] !== undefined) out.push(<del key={key}>{renderInline(m[8], key, escaped)}</del>);
     else out.push(<em key={key}>{renderInline(m[6] ?? m[7], key, escaped)}</em>);
     last = re.lastIndex;
   }
