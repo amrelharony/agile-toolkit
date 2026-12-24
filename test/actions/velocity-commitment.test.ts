@@ -1,8 +1,8 @@
 /**
- * tool.velocity.compute — commitmentReliability mirrors the in-app
- * "Predictability" KPI (% of sprints that met/beat commitment), distinct
- * from the CV-based `predictability` consistency score. Null when an
- * explicit velocities array (no commitment data) is supplied.
+ * tool.velocity.compute — commitmentReliability is the % of the sprints
+ * with a commitment that met or beat it, distinct from the CV-based
+ * `predictability` consistency score. Null when none has a commitment: an
+ * explicit velocities array, or sprints brought in from a tracker.
  */
 
 import { describe, it, expect, beforeEach } from "vitest";
@@ -48,6 +48,19 @@ describe("tool.velocity.compute — commitmentReliability", () => {
       .upsertSprint(sprint({ id: "s2", pointsPlanned: 0, pointsCompleted: 0 })); // empty → skipped
     const r = (await action!.handler({}, ctx())) as Metrics;
     expect(r.commitmentReliability).toBe(100); // only the one real sprint counts
+  });
+
+  it("leaves out sprints nobody committed to, and is null when that is all of them", async () => {
+    const action = registry.get("tool.velocity.compute");
+    const { upsertSprint } = useWorkspaceStore.getState();
+    // Brought in from a tracker: points done, and no commitment to have met.
+    upsertSprint(sprint({ id: "s1", pointsPlanned: 0, pointsCompleted: 13 }));
+    upsertSprint(sprint({ id: "s2", pointsPlanned: 0, pointsCompleted: 10 }));
+    const none = (await action!.handler({}, ctx())) as Metrics;
+    expect(none.commitmentReliability).toBeNull(); // was 100
+    upsertSprint(sprint({ id: "s3", pointsCompleted: 18 })); // missed its 20
+    const one = (await action!.handler({}, ctx())) as Metrics;
+    expect(one.commitmentReliability).toBe(0); // was 67
   });
 
   it("is null when an explicit velocities array is supplied (no commitment data)", async () => {

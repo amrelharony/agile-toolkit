@@ -61,6 +61,24 @@ export function boardRows(
   }));
 }
 
+/**
+ * How many finished stories and cards have no start day, so no cycle time.
+ * A tracker's export brings them in by the dozen: Jira's has no day work
+ * started.
+ */
+export function finishedWithoutStart(
+  stories: readonly Story[],
+  cards: readonly KanbanCard[],
+  sources: ReadonlySet<CycleSource>,
+  opts: { includeExamples?: boolean } = {}
+): number {
+  const items = [
+    ...(sources.has("story") ? storyItems(stories, opts) : []),
+    ...(sources.has("card") ? cardItems(cards, opts) : []),
+  ];
+  return items.filter((i) => i.doneOn !== null && cycleDays(i.startedOn, i.doneOn) === null).length;
+}
+
 /** A typed item's cycle time, counted like the boards'; null while a date is missing or backwards. */
 export function typedDays(item: Pick<WorkItem, "startDate" | "endDate">): number | null {
   return cycleDays(item.startDate, item.endDate);

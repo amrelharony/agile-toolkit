@@ -36,8 +36,9 @@ export function buildWorkspaceContext(w: Workspace | undefined | null): string {
   const active = selectActiveSprint(w);
   if (active) {
     const safeName = sanitizePromptCell(active.name ?? "(unnamed)", 80);
-    const planned = Number.isFinite(active.pointsPlanned) ? active.pointsPlanned : 0;
-    parts.push(`Active sprint: "${safeName}" (${planned} pts planned)`);
+    // 0 is "nobody said", as in a sprint brought in from a tracker.
+    const planned = active.pointsPlanned > 0 ? ` (${active.pointsPlanned} pts planned)` : "";
+    parts.push(`Active sprint: "${safeName}"${planned}`);
   }
 
   const activeImpediments = selectActiveImpediments(w);

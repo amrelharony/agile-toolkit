@@ -1220,6 +1220,28 @@ describe("typed numbers never count a blank field as 0", () => {
   });
 });
 
+describe("a sprint closed without a commitment", () => {
+  it("shows the points it closed with, on the page and in the export", async () => {
+    // As the import of past work leaves it: closed, pointed stories done, nothing committed.
+    const past: Sprint = { ...s12, status: "completed", pointsCompleted: 8 };
+    seed({ sprints: [past], stories: STORIES.slice(0, 2) });
+    renderReview();
+    const verdict = "Sprint 12: 2 of 2 stories done, 8 points done.";
+    expect(await screen.findByText(verdict)).toBeInTheDocument();
+    openTab("Velocity Summary");
+    // Its stories have points: the note said its numbers were typed because they had none.
+    const note =
+      "Sprint 12's own numbers (typed in Velocity or by an agent, or recorded when it closed). Type numbers below to use others.";
+    expect(screen.getByText(note)).toBeInTheDocument();
+    expect(screen.getByText("8 points done; no commitment was recorded.")).toBeInTheDocument();
+    const md = exported.byFile["sprint-review-sprint-12"];
+    for (const text of [verdict, note, "| Committed | — |\n| Completed | 8 |"]) {
+      expect(md).toContain(text);
+    }
+    expect(md).not.toContain("Say/do");
+  });
+});
+
 describe("pluralised points", () => {
   it("say 1 pt, and 'not estimated' instead of 0 points", () => {
     expect(pointsLabel(1)).toBe("1 pt");

@@ -52,6 +52,20 @@ export const VELOCITY_ACTIONS = {
   NEXT_SPRINT_PLANNED: "next_sprint_planned",
 } as const;
 
+/**
+ * "Bring in past work" (components/work-history), on whichever page it was
+ * opened from.
+ */
+export const WORK_HISTORY_ACTIONS = {
+  /**
+   * A tracker's export brought in as past work. Payload: `tracker`, `added`
+   * and `updated` (stories), `sprints` (new ones).
+   */
+  HISTORY_IMPORTED: "history_imported",
+  /** A pasted table of past sprints. Payload: `sprints`. */
+  SPRINTS_IMPORTED: "sprints_imported",
+} as const;
+
 export const IMPEDIMENT_ACTIONS = {
   IMPEDIMENT_RAISED: "impediment_raised",
   IMPEDIMENT_UPDATED: "impediment_updated",

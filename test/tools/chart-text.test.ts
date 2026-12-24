@@ -130,6 +130,12 @@ describe("velocity", () => {
     );
   });
 
+  it("says what a sprint with no commitment completed, not that it was 'of 0'", () => {
+    expect(velocityChartText([{ name: "Sprint 1", committed: 0, completed: 13 }]).summary).toBe(
+      "Completed points averaged 13 over 1 finished sprint; Sprint 1 completed 13 points."
+    );
+  });
+
   it("shows the forecast only on the forecast row", () => {
     const t = velocityChartText(rows).table;
     expect(t.columns).toEqual(["Sprint", "Committed", "Completed", "Forecast", "80% range"]);

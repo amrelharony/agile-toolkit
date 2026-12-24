@@ -18,6 +18,7 @@ import { Field, type FieldControlProps } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NewSprintDialog } from "@/components/sprints/new-sprint-dialog";
 import { nextSprintName, sprintLabel } from "@/components/sprints/sprint-picker";
+import { ImportHistoryButton } from "@/components/work-history/import-history-button";
 import { generateSprintComparePrompts } from "@/lib/ai-prompts/sprint-compare";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { SPRINT_COMPARE_ACTIONS } from "@/lib/history/event-actions";
@@ -560,6 +561,7 @@ export function SprintCompareClient() {
         action={
           <div className="flex flex-wrap justify-center gap-2">
             {newSprintButton}
+            <ImportHistoryButton toolId="sprint-compare" />
             <LoadExampleButton onLoad={() => setExample(buildExample())} />
           </div>
         }
