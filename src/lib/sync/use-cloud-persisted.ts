@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 
 import { syncEngine } from "./engine";
 import { registerBlobStore } from "./register";
 import { recordUnsyncedBlob } from "./unsynced-blobs";
+import { otherTabsFollower, type OtherTabsFollower } from "@/lib/stores/follow-other-tabs";
 import {
   latestStoredValue,
   reportStorageWriteFailure,
@@ -29,6 +30,11 @@ import {
  * to Supabase. This prevents the echo loop where every remote arrival
  * round-trips back as a local edit.
  *
+ * What another tab of this browser saves under the key reaches every
+ * mounted hook the same way (follow-other-tabs.ts). Each hook read the key
+ * once and then saved its whole value, so a tab left open put its older
+ * copy back over whatever another tab had saved since, at its next edit.
+ *
  * The key MUST be stable across renders. The sync registration happens
  * once per key; subsequent mounts with the same key reuse the existing
  * adapter (the registry is idempotent).
@@ -53,6 +59,49 @@ const adapterDirty = new Map<string, () => void>();
 // exactly once even when many components mount the same key.
 const registered = new Set<string>();
 
+// Per-key follower of this browser's other tabs, from the first time a hook
+// reads the key and for as long as the page lives: a sign-out doesn't end it
+// (resetCloudPersistedRegistry), as the hooks on the page go on saving.
+const followers = new Map<string, OtherTabsFollower>();
+
+/** A saved copy longer than this isn't read. */
+const MAX_STORED_CHARS = 5 * 1024 * 1024;
+
+/**
+ * Another tab's save (undefined: the key is gone) becomes this page's value,
+ * in the snapshot the adapter sends from as well as in every mounted hook.
+ * It isn't an edit here, so nothing is written back or marked dirty: the tab
+ * that saved it pushes it, or records it when sync is off.
+ */
+function takeFromAnotherTab(key: string, next: unknown): void {
+  snapshots.set(key, next);
+  notifySubs(key, next);
+}
+
+function followerFor(key: string): OtherTabsFollower {
+  const existing = followers.get(key);
+  if (existing) return existing;
+  const follower = otherTabsFollower(key);
+  followers.set(key, follower);
+  follower.follow<unknown>({
+    getInitialState: () => undefined,
+    setState: (next) => takeFromAnotherTab(key, next),
+    persist: {
+      hasHydrated: () => true,
+      rehydrate: () => {
+        try {
+          const raw = localStorage.getItem(key);
+          if (raw === null || raw.length > MAX_STORED_CHARS) return;
+          takeFromAnotherTab(key, JSON.parse(raw) ?? undefined);
+        } catch {
+          /* not JSON: what this page holds is the better copy */
+        }
+      },
+    },
+  });
+  return follower;
+}
+
 function notifySubs(key: string, next: unknown): void {
   const subs = subscribers.get(key);
   if (!subs) return;
@@ -73,9 +122,11 @@ const NO_REMOTE = Symbol("no-remote-apply");
  *
  * Called from the sync provider on auth state change. The hooks
  * themselves re-hydrate from localStorage on their next mount cycle.
+ * Those still mounted stay subscribed (each leaves when it unmounts): cut
+ * off, one on the page saw no value but its own any more, and its next edit
+ * saved that over another tab's.
  */
 export function resetCloudPersistedRegistry(): void {
-  subscribers.clear();
   snapshots.clear();
   adapterDirty.clear();
   registered.clear();
@@ -108,6 +159,7 @@ export function setCloudPersistedValue(key: string, value: unknown): void {
     }
     reportStorageWriteFailure(key, stored);
   }
+  followers.get(key)?.wrote(stored);
   snapshots.set(key, value);
   notifySubs(key, value);
   // Sync off (signed out, a visitor, …): remember the edit durably, so the
@@ -133,13 +185,17 @@ export function useCloudPersisted<T>(key: string, initial: T): [T, Dispatch<SetS
   useEffect(() => {
     if (typeof window === "undefined") return;
     let cancelled = false;
+    const follower = followerFor(key);
 
     const sub = (next: unknown) => {
       if (cancelled) return;
+      // The key is gone (deleted in the cloud, or by another tab): back to
+      // where the caller starts, which is what a reload would show.
+      const value = next === undefined ? initialRef.current : next;
       // Mark this value as remote-sourced so the write effect skips
       // the push-back. Reference identity is the contract.
-      remoteAppliedRef.current = next;
-      setState(next as T);
+      remoteAppliedRef.current = value;
+      setState(value as T);
       setHydratedKey(key);
     };
     let subs = subscribers.get(key);
@@ -177,7 +233,7 @@ export function useCloudPersisted<T>(key: string, initial: T): [T, Dispatch<SetS
       if (raw !== null) {
         // Not a value held because it was too big to save: that one is the
         // work itself, and removing the key would lose the saved copy too.
-        if (raw.length > 5 * 1024 * 1024 && !unsavedStorageValues().has(key)) {
+        if (raw.length > MAX_STORED_CHARS && !unsavedStorageValues().has(key)) {
           localStorage.removeItem(key);
           hydrate(initialRef.current);
         } else {
@@ -235,6 +291,7 @@ export function useCloudPersisted<T>(key: string, initial: T): [T, Dispatch<SetS
             }
             reportStorageWriteFailure(key, stored);
           }
+          follower.wrote(stored);
           notifySubs(key, next);
         },
         subscribe: (onChange) => {
@@ -243,6 +300,13 @@ export function useCloudPersisted<T>(key: string, initial: T): [T, Dispatch<SetS
           // per-hook Set captured a stale ref on first-hook unmount).
           adapterDirty.set(key, onChange);
           return () => adapterDirty.delete(key);
+        },
+        // The hooks follow this browser's other tabs, so a row it pushed is
+        // read back from localStorage, not applied (blob-adapter.ts).
+        thisBrowser: {
+          inStep: () => follower.inStep,
+          readStored: () => follower.readAgain(),
+          stored: () => follower.stored(),
         },
       });
     }
@@ -284,6 +348,7 @@ export function useCloudPersisted<T>(key: string, initial: T): [T, Dispatch<SetS
       }
       reportStorageWriteFailure(key, stored);
     }
+    followers.get(key)?.wrote(stored);
     snapshots.set(key, state);
     // Notify other mounted hooks for this key (within the same tab) so
     // they re-render with the new value. They re-enter via `sub` which
