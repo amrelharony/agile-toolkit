@@ -1268,17 +1268,49 @@ describe("the running sprint and the backlog", () => {
     status: "active",
   };
 
+  /** Puts the page's clock at noon on a day in October 2026. */
+  const on = (day: number) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 9, day, 12));
+  };
+  afterEach(() => vi.useRealTimers());
+
   it("finds the running sprint the forecast starts after", () => {
-    expect(sprintEndingBefore(running, "2026-10-26")).toBe(running);
-    expect(sprintEndingBefore(running, "2026-10-25")).toBeUndefined();
-    expect(sprintEndingBefore(running, "2026-10-20")).toBeUndefined();
-    expect(sprintEndingBefore(undefined, "2026-10-26")).toBeUndefined();
+    const today = "2026-10-19";
+    expect(sprintEndingBefore(running, "2026-10-26", today)).toBe(running);
+    expect(sprintEndingBefore(running, "2026-10-25", today)).toBeUndefined();
+    expect(sprintEndingBefore(running, "2026-10-20", today)).toBeUndefined();
+    expect(sprintEndingBefore(undefined, "2026-10-26", today)).toBeUndefined();
     expect(
-      sprintEndingBefore({ ...running, startDate: "2020-01-03", endDate: "" }, "2026-10-26")
+      sprintEndingBefore({ ...running, startDate: "2020-01-03", endDate: "" }, "2026-10-26", today)
     ).toBeUndefined();
+    // Its last day still counts as running; the day after, it has overrun.
+    expect(sprintEndingBefore(running, "2026-10-26", "2026-10-25")).toBe(running);
+    expect(sprintEndingBefore(running, "2026-10-26", "2026-10-26")).toBeUndefined();
+  });
+
+  it("plans from today, with its open work, when the running sprint was never closed (147)", () => {
+    on(31);
+    useWorkspaceStore.setState({
+      sprints: [...[1, 2, 3, 4].map((n) => sprint(n, 10)), running],
+      stories: [story("b1", 5), story("r1", 3, { sprintId: "s9", status: "in_progress" })],
+    });
+    renderPlanner();
+    expect(screen.getByLabelText("Start")).toHaveValue("2026-10-31");
+    expect(screen.getByText("Today.")).toBeInTheDocument();
+    // What is open in it is still left to do.
+    expect(screen.getByText(/in 2 open stories\.$/).textContent).toBe(
+      "8 points in 2 open stories."
+    );
+    expect(screen.queryByText(/^Leaves out/)).toBeNull();
+    expect(
+      screen.getByText("Includes 1 open story in running or planned sprints.")
+    ).toBeInTheDocument();
+    expect(verdict()).toMatch(/^Plan for Nov 14, 2026 \(1 sprint\).*finishing all 8 points\.$/);
   });
 
   it("counts the running sprint's stories only when the forecast starts during it", () => {
+    on(19);
     useWorkspaceStore.setState({
       sprints: [...[1, 2, 3, 4].map((n) => sprint(n, 10)), running],
       stories: [story("b1", 5), story("r1", 3, { sprintId: "s9", status: "in_progress" })],

@@ -182,8 +182,9 @@ export function ReleasePlannerClient() {
   const lengthDays = config.sprintLengthDays ?? cadence.sprintLengthDays;
   const target = resolveTargetDate(config, start.date, lengthDays);
   // The forecast starts once the running sprint is over: that sprint's open
-  // stories are its own work, not the release's (see backlogScope).
-  const runningBefore = sprintEndingBefore(activeSprint, start.date);
+  // stories are its own work, not the release's (see backlogScope). One that
+  // is past its last day has no days left for them, so they count.
+  const runningBefore = sprintEndingBefore(activeSprint, start.date, today);
 
   /* -- Scope ---------------------------------------------------------------- */
   const backlog = useMemo(
