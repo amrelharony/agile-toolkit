@@ -16,6 +16,7 @@ import { stampsLine } from "./stamps";
 import { THEME_COLORS } from "@/lib/theme/boot-script";
 import { guardFormula } from "@/lib/utils/csv";
 import { BLANK_IMAGE } from "@/lib/utils/export-skip";
+import { wellFormed } from "@/lib/utils/well-formed";
 import { objectText } from "./search";
 import type {
   Whiteboard,
@@ -448,7 +449,8 @@ export function exportCsv(
   // expects CRLF between rows; bare `\n` produces a single-line cell
   // in Excel 2007 and some legacy CSV consumers.
   const csvText = "﻿" + rows.join("\r\n");
-  const dataUrl = `data:text/csv;charset=utf-8,${encodeURIComponent(csvText)}`;
+  // Half an emoji, left where a long text was cut, would stop the whole file.
+  const dataUrl = `data:text/csv;charset=utf-8,${encodeURIComponent(wellFormed(csvText))}`;
   triggerDownload(dataUrl, filename);
 }
 
