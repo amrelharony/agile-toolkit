@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { WhiteboardTable, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { useCanvasStore } from "../../use-canvas-store";
 import { tableCellAt, toLocalPoint } from "../../lib/board-hit-test";
+import { sayBoardNote } from "../../lib/board-note";
+import { TABLE_ROWS_FULL_NOTE, canAddTableRow } from "../../lib/table-edit";
 import { beginTouchEdit } from "../../hooks/use-edit-on-touch";
 import { useEditSession, type EditSession } from "../../hooks/use-edit-session";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -200,6 +202,12 @@ export function TableObject({
   // (two would each start from the rows as they were, the second undoing
   // the first), then on into the new row's cell below this one.
   const commitCellAndAddRow = (row: number, col: number, text: string) => {
+    if (!canAddTableRow(object)) {
+      // The text is kept all the same, and its cell stays open.
+      commitCell(row, col, text);
+      sayBoardNote(TABLE_ROWS_FULL_NOTE);
+      return;
+    }
     const nextRows = rows.map((r) => r.slice());
     if (!nextRows[row]) nextRows[row] = [];
     nextRows[row][col] = text;

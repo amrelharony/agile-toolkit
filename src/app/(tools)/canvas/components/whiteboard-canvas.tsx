@@ -171,7 +171,13 @@ import {
   titleTabBox,
   titleTabOf,
 } from "../lib/board-hit-test";
-import { addTableColumn, addTableRow, tableFractions } from "../lib/table-edit";
+import {
+  TABLE_COLUMNS_FULL_NOTE,
+  TABLE_ROWS_FULL_NOTE,
+  addTableColumn,
+  addTableRow,
+  tableFractions,
+} from "../lib/table-edit";
 import { liveContainerOf } from "../lib/live-board-ids";
 import {
   KANBAN_HEADER_PX,
@@ -3274,7 +3280,12 @@ export function WhiteboardCanvas({
     (add: "row" | "column") => {
       const t = edgeAddToRef.current;
       if (!t) return;
-      onPatchStyles([{ id: t.id, patch: add === "row" ? addTableRow(t) : addTableColumn(t) }]);
+      const patch = add === "row" ? addTableRow(t) : addTableColumn(t);
+      if (!patch) {
+        sayBoardNote(add === "row" ? TABLE_ROWS_FULL_NOTE : TABLE_COLUMNS_FULL_NOTE);
+        return;
+      }
+      onPatchStyles([{ id: t.id, patch }]);
       // The new row's or column's first cell is the one the bar works on.
       useCanvasStore.getState().setTableCell({
         id: t.id,

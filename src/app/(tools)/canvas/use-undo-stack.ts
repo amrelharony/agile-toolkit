@@ -420,9 +420,10 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
    * elsewhere, and `clock` the timers whose clock it sets, as it sets
    * them (UndoEntry).
    * Returns the token of the step that undoes the edit, or null when no
-   * board is open, or another one by now (stacksOf). When the board hasn't changed since the newest step
-   * was recorded, that step stands for this edit too: it is handed over
-   * with a new token, and the one it had is spent.
+   * board is open, or another one by now (stacksOf). When the board hasn't
+   * changed since the newest step was recorded, that step stands for this
+   * edit too: it is handed over with a new token, and the one it had is
+   * spent.
    */
   const pushSnapshot = useCallback(
     (effect?: CanvasUndoEffect, clock?: readonly ClockSet[]): UndoToken | null => {

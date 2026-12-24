@@ -39,6 +39,8 @@ import {
   scopeColor,
   setCellColor,
 } from "@/app/(tools)/canvas/lib/table-edit";
+import { useEditSessionStore } from "@/app/(tools)/canvas/hooks/use-edit-session";
+import { dismissBoardNote, getBoardNote } from "@/app/(tools)/canvas/lib/board-note";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardTable } from "@/lib/stores/workspace-types";
@@ -71,6 +73,7 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
+  act(() => dismissBoardNote());
   cleanup();
   restore();
 });
@@ -207,6 +210,59 @@ describe("the bar's Row, Column and Cell colour", () => {
     act(() => state().setSelection(["t"]));
     expect(screen.queryByRole("button", { name: /^Row: / })).toBeNull();
     expect(document.querySelector("[data-table-add]")).toBeNull();
+  });
+});
+
+describe("a table with all the rows and columns a shared board takes", () => {
+  const grid = (rows: number, cols: number) =>
+    Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_, c) => `${r}.${c}`));
+  const strip = (side: "bottom" | "right") =>
+    document.querySelector<HTMLElement>(`[data-table-add="${side}"]`)!;
+
+  // A note shows once the task that said it is done.
+  const press = (el: HTMLElement) => act(async () => void fireEvent.click(el));
+
+  it("takes no 501st row, and says so", async () => {
+    useWorkspaceStore.setState({ whiteboardObjects: [{ ...table, rows: grid(500, 1) }] });
+    renderBoard();
+    act(() => state().setSelection(["t"]));
+    await press(strip("bottom"));
+    expect(now().rows).toHaveLength(500);
+    expect(isValidObject(now())).toBe(true);
+    expect(getBoardNote()?.text).toBe("A table holds 500 rows at most");
+    fireEvent.click(screen.getByRole("button", { name: /^Row: / }));
+    expect(screen.getByRole("button", { name: "Add row below" })).toBeDisabled();
+    // The other way there is room.
+    fireEvent.click(strip("right"));
+    expect(now().rows[0]).toEqual(["0.0", ""]);
+  });
+
+  it("keeps the text typed in a cell, open still, when the edit bar's Add row finds no room", async () => {
+    const rows = grid(500, 1);
+    useWorkspaceStore.setState({ whiteboardObjects: [{ ...table, rows }] });
+    renderBoard();
+    act(() => state().setSelection(["t"]));
+    act(() => state().setEditingObjectId("t"));
+    const cell = document.activeElement as HTMLInputElement;
+    expect(cell).toHaveAccessibleName("Header, column 1");
+    fireEvent.change(cell, { target: { value: "Name" } });
+    await act(async () => useEditSessionStore.getState().session!.table!.addRow());
+    expect(now().rows).toEqual([["Name"], ...rows.slice(1)]);
+    expect(getBoardNote()?.text).toBe("A table holds 500 rows at most");
+    expect(document.activeElement).toBe(cell);
+  });
+
+  it("nor a 51st column", async () => {
+    useWorkspaceStore.setState({ whiteboardObjects: [{ ...table, rows: grid(2, 50) }] });
+    renderBoard();
+    act(() => state().setSelection(["t"]));
+    await press(strip("right"));
+    expect(now().rows[0]).toHaveLength(50);
+    expect(getBoardNote()?.text).toBe("A table holds 50 columns at most");
+    fireEvent.click(screen.getByRole("button", { name: /^Column: / }));
+    for (const name of ["Add column left", "Add column right"]) {
+      expect(screen.getByRole("button", { name })).toBeDisabled();
+    }
   });
 });
 
