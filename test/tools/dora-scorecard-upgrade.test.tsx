@@ -114,6 +114,7 @@ import { todayIso } from "@/lib/sprints/series";
 
 const NOW = new Date();
 const TODAY = todayIso(NOW);
+const pad = (n: number) => String(n).padStart(2, "0");
 const THIS_Q = dashQuarter(currentQuarterIndex(NOW));
 const LAST_Q = dashQuarter(currentQuarterIndex(NOW) - 1);
 const NEXT_Q = dashQuarter(currentQuarterIndex(NOW) + 1);
@@ -434,6 +435,40 @@ describe("deriving a sample", () => {
     expect(d.changeFailRate).toBeCloseTo(1 / 3, 4);
     expect(d.weeks).toBeCloseTo(90 / 7, 2);
     expect(d.inProgress).toBe(false);
+  });
+
+  it("bands a team that ships every week High and one that ships every month Medium, in any quarter (158)", () => {
+    // Ends on 31 Dec 2028, so every quarter below is over.
+    const over = "2029-01-15";
+    const bandFor = (quarter: string, days: string[]) => {
+      const d = deriveDoraSample({
+        quarter,
+        releases: doc(...days.map((day, i) => release(`r${i}`, day))),
+        items: [],
+        today: over,
+      })!;
+      return doraBand("deployFreqPerWeek", d.deployFreqPerWeek);
+    };
+    for (const year of [2025, 2026, 2027, 2028]) {
+      for (const q of [1, 2, 3, 4]) {
+        const quarter = `${year}-Q${q}`;
+        const { start, end } = quarterBounds(quarter)!;
+        for (let weekday = 0; weekday < 7; weekday++) {
+          const weekly: string[] = [];
+          for (let day = addDays(start, weekday)!; day <= end; day = addDays(day, 7)!)
+            weekly.push(day);
+          expect(bandFor(quarter, weekly), `${quarter} from ${weekly[0]}`).toBe("High");
+          // One week without a release isn't once a week.
+          if (weekly.length === 12) expect(bandFor(quarter, weekly.slice(1))).toBe("Medium");
+        }
+        const monthly = [0, 1, 2].map((m) => `${start.slice(0, 5)}${pad(3 * q - 2 + m)}-15`);
+        expect(bandFor(quarter, monthly), `${quarter} monthly`).toBe("Medium");
+        expect(bandFor(quarter, monthly.slice(1)), `${quarter}, a month missed`).toBe("Low");
+      }
+    }
+    // The words stay: the cuts themselves didn't move.
+    expect(DORA_BANDS.cut.deployFreqPerWeek.high).toBe(1);
+    expect(DORA_BANDS.note).toContain("0.93 a week");
   });
 
   it("leaves a metric empty, with the reason, when the data can't give it (never 0)", () => {
