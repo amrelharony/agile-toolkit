@@ -22,6 +22,8 @@ export interface MeritState {
   tally: AllocationTally | null;
   /** The totals before the last slip, for "Undo last slip". */
   previous: AllocationTally | null;
+  /** Who handed in a slip, ticked when fewer came in than people: who, never what they gave. */
+  writers: string[];
   /** The totals are showing. */
   shown: boolean;
   /** A pool to split by the points ("" for none). */
@@ -41,6 +43,7 @@ export const EMPTY_MERIT: MeritState = {
   mode: "slips",
   tally: null,
   previous: null,
+  writers: [],
   shown: false,
   pool: "",
   example: false,

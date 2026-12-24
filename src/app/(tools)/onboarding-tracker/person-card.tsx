@@ -87,7 +87,7 @@ function MilestoneRow({
 }) {
   const edit = useInlineEdit();
   const completed = Boolean(m.completedAt);
-  const status = milestoneStatus(elapsed, m);
+  const status = milestoneStatus(elapsed, m, person.milestones);
   const days = daysToComplete(person, m);
   const mark = markOf(m);
   return (
@@ -98,9 +98,7 @@ function MilestoneRow({
           ? "border-success/40 bg-success/5"
           : status === "overdue"
             ? "border-danger/40 bg-danger/5"
-            : status === "at-risk"
-              ? "border-warning/40 bg-warning/5"
-              : "border-border bg-bg"
+            : "border-border bg-bg"
       )}
     >
       <div className="flex items-start gap-2">
@@ -161,9 +159,7 @@ function MilestoneRow({
               <span className="text-xs text-success font-data">done in {days}d</span>
             )}
             {status === "overdue" && <span className="text-xs text-danger font-data">overdue</span>}
-            {status === "at-risk" && (
-              <span className="text-xs text-warning font-data">at risk</span>
-            )}
+            {status === "due-soon" && <span className="text-xs text-sub font-data">due soon</span>}
           </div>
           {completed && (
             <label className="inline-flex items-center gap-1.5 text-xs text-sub">

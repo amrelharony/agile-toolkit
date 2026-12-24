@@ -252,26 +252,35 @@ export function isUpcoming(person: Pick<Onboardee, "startDate">, today: string):
   return day !== null && day < 0;
 }
 
-export type MilestoneStatus = "done" | "overdue" | "at-risk" | "on-track";
+export type MilestoneStatus = "done" | "overdue" | "due-soon" | "on-track";
+
+/** A milestone is due soon in this last share of its own step. */
+const DUE_SOON_SHARE = 1 / 5;
 
 /**
  * Where a milestone stands, used by both the KPIs and the milestone cards so
  * they always agree. An incomplete milestone is "overdue" once the days
- * since start pass its target, and "at risk" once more than half of its
- * target time has passed, until it becomes overdue. At-risk and overdue
- * never overlap. The AI prompt counts and lists them apart, as the page's
- * card does.
+ * since start pass its target, and "due soon", which is no warning, in the
+ * last fifth of its own step: the days from the target before it in `plan`
+ * (the person's milestones) to its own. The two never overlap. The AI prompt
+ * counts and lists them apart, as the page's card does.
+ *
+ * It used to be "at risk" from half of its target on, counted from the start
+ * date, so somebody exactly on plan had a milestone at risk on 83 of their
+ * first 90 days.
  */
 export function milestoneStatus(
   elapsedDays: number,
-  milestone: Pick<Milestone, "targetDays" | "completedAt">
+  milestone: Pick<Milestone, "targetDays" | "completedAt">,
+  plan: readonly Pick<Milestone, "targetDays">[]
 ): MilestoneStatus {
+  const target = milestone.targetDays;
   if (milestone.completedAt) return "done";
   // A missing or non-positive target (legacy data) can't be late.
-  if (!Number.isFinite(milestone.targetDays) || milestone.targetDays <= 0) return "on-track";
-  if (elapsedDays > milestone.targetDays) return "overdue";
-  if (elapsedDays > milestone.targetDays * 0.5) return "at-risk";
-  return "on-track";
+  if (!Number.isFinite(target) || target <= 0) return "on-track";
+  if (elapsedDays > target) return "overdue";
+  const from = Math.max(0, ...plan.map((m) => m.targetDays).filter((t) => t < target));
+  return elapsedDays > target - (target - from) * DUE_SOON_SHARE ? "due-soon" : "on-track";
 }
 
 /** Finished = every milestone done. Someone with no milestones is still active. */
@@ -289,13 +298,22 @@ export function daysToComplete(
   return d === null ? null : Math.max(0, d);
 }
 
-/** A KPI over people: how many reached it, and the mean once MIN_SAMPLE.average did. */
+/**
+ * A KPI over people: how many reached it, and the mean once
+ * MIN_SAMPLE.average did. The mean is of those who got there, so it is at its
+ * best while slow starters are still on their way: it never goes without how
+ * many are still waiting, and for how long.
+ */
 export interface MarkStat {
   n: number;
   /** Mean days, from MIN_SAMPLE.average people; null below. */
   avg: number | null;
   /** Each person's days, in people order. */
   values: { name: string; days: number }[];
+  /** People who have started, with the milestone on their plan and not reached. */
+  waiting: number;
+  /** The most days any of them has been waiting since their start; null with nobody. */
+  longestWait: number | null;
 }
 
 export interface OnboardingStats {
@@ -305,31 +323,38 @@ export interface OnboardingStats {
   /** Not started yet (isUpcoming): in no other count, and out of the averages. */
   upcoming: number;
   overdue: number;
-  atRisk: number;
+  dueSoon: number;
   firstPr: MarkStat;
   productive: MarkStat;
 }
 
-function markStat(people: readonly Onboardee[], mark: MilestoneMark): MarkStat {
+function markStat(people: readonly Onboardee[], mark: MilestoneMark, today: string): MarkStat {
   const values: { name: string; days: number }[] = [];
+  const waits: number[] = [];
   for (const p of people) {
     // The earliest reached milestone with the mark, if a person has two.
-    const days = p.milestones
-      .filter((m) => markOf(m) === mark)
-      .map((m) => daysToComplete(p, m))
-      .filter((d): d is number => d !== null);
+    const marked = p.milestones.filter((m) => markOf(m) === mark);
+    const days = marked.map((m) => daysToComplete(p, m)).filter((d): d is number => d !== null);
+    const since = dayOf(p, today);
     if (days.length > 0) values.push({ name: p.name, days: Math.min(...days) });
+    else if (marked.some((m) => !m.completedAt) && since !== null && since >= 0) waits.push(since);
   }
   const avg =
     values.length >= MIN_SAMPLE.average
       ? values.reduce((s, v) => s + v.days, 0) / values.length
       : null;
-  return { n: values.length, avg, values };
+  return {
+    n: values.length,
+    avg,
+    values,
+    waiting: waits.length,
+    longestWait: waits.length > 0 ? Math.max(...waits) : null,
+  };
 }
 
 export function onboardingStats(people: readonly Onboardee[], today: string): OnboardingStats {
   let overdue = 0;
-  let atRisk = 0;
+  let dueSoon = 0;
   let finished = 0;
   // A joiner who hasn't started isn't onboarding yet: a milestone ticked
   // ahead of the start would otherwise count as reached on day 0.
@@ -338,9 +363,9 @@ export function onboardingStats(people: readonly Onboardee[], today: string): On
     if (isFinished(p)) finished++;
     const elapsed = dayOf(p, today) ?? 0;
     for (const m of p.milestones) {
-      const s = milestoneStatus(elapsed, m);
+      const s = milestoneStatus(elapsed, m, p.milestones);
       if (s === "overdue") overdue++;
-      else if (s === "at-risk") atRisk++;
+      else if (s === "due-soon") dueSoon++;
     }
   }
   return {
@@ -348,9 +373,9 @@ export function onboardingStats(people: readonly Onboardee[], today: string): On
     finished,
     upcoming: people.length - started.length,
     overdue,
-    atRisk,
-    firstPr: markStat(started, "first-pr"),
-    productive: markStat(started, "productive"),
+    dueSoon,
+    firstPr: markStat(started, "first-pr", today),
+    productive: markStat(started, "productive", today),
   };
 }
 
@@ -427,9 +452,9 @@ function names(list: readonly string[]): string {
 }
 
 /**
- * The one sentence over the people: who has milestones overdue, else what
- * is at risk, else that everyone is on track. Joiners who haven't started
- * are named apart ("Ana starts later"), never called on track.
+ * The one sentence over the people: who has milestones overdue and who is
+ * on track, then how many milestones are due soon. Joiners who haven't
+ * started are named apart ("Ana starts later"), never called on track.
  */
 export function onboardingVerdict(people: readonly Onboardee[], today: string): string {
   if (people.length === 0) return "No new joiners yet.";
@@ -456,12 +481,14 @@ function startedVerdict(people: readonly Onboardee[], today: string): string {
       const elapsed = dayOf(p, today) ?? 0;
       return {
         name: p.name,
-        n: p.milestones.filter((m) => milestoneStatus(elapsed, m) === "overdue").length,
+        n: p.milestones.filter((m) => milestoneStatus(elapsed, m, p.milestones) === "overdue")
+          .length,
       };
     })
     .filter((x) => x.n > 0)
     .sort((a, b) => b.n - a.n);
   const onTrack = active.filter((p) => !late.some((l) => l.name === p.name)).map((p) => p.name);
+  const { dueSoon } = onboardingStats(active, today);
   if (late.length > 0) {
     const head =
       late.length === 1
@@ -471,13 +498,17 @@ function startedVerdict(people: readonly Onboardee[], today: string): string {
       onTrack.length > 0
         ? `; ${names(onTrack)} ${plural(onTrack.length, "is", "are")} on track`
         : "";
-    return `${head}${tail}.`;
+    const soon =
+      dueSoon > 0
+        ? `; ${dueSoon} more ${plural(dueSoon, "milestone is", "milestones are")} due soon`
+        : "";
+    return `${head}${tail}${soon}.`;
   }
-  const stats = onboardingStats(active, today);
-  if (stats.atRisk > 0) {
-    return `No milestone is overdue; ${stats.atRisk} ${plural(stats.atRisk, "is", "are")} at risk.`;
-  }
-  return active.length === 1
-    ? `${active[0].name} is on track.`
-    : `All ${active.length} new joiners are on track.`;
+  const fine =
+    active.length === 1
+      ? `${active[0].name} is on track`
+      : `All ${active.length} new joiners are on track`;
+  return dueSoon > 0
+    ? `${fine}; ${dueSoon} ${plural(dueSoon, "milestone is", "milestones are")} due soon.`
+    : `${fine}.`;
 }

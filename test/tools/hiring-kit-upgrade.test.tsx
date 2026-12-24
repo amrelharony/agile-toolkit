@@ -14,6 +14,7 @@ import * as hiringLite from "@/lib/ai/tasks/hiring-kit.lite";
 import { useDockTimer } from "@/lib/timer/dock-timer";
 import { VISITOR_AI_CONSENT_KEY, VISITOR_AI_CONSENT_VERSION } from "@/lib/visitor-ai/consent";
 import {
+  HIRING_CHECK_LIMITS_LINE,
   HIRING_FAIRNESS_NOTE,
   HIRING_PRACTICE_LINE,
   HIRING_QUESTIONS_AI_LINE,
@@ -430,6 +431,30 @@ describe("questions", () => {
     });
     // Added: the form empties for the next one.
     expect(within(panel).getByLabelText(/^Question/)).toHaveValue("");
+  });
+
+  it("says what to ask instead of past pay as it's typed, still lets it be added, and says the check isn't complete", async () => {
+    useWorkspaceStore.setState({ hiringPlans: [plan()] });
+    await renderPage();
+    expect(screen.getByText(HIRING_CHECK_LIMITS_LINE)).toBeInTheDocument();
+    const panel = screen.getByRole("region", { name: "Add questions" });
+    fireEvent.click(within(panel).getByRole("button", { name: "Write a question" }));
+    const type = (value: string) =>
+      fireEvent.change(within(panel).getByLabelText(/^Question/), { target: { value } });
+    type("Tell me about a product you shipped for children and what you learned.");
+    expect(within(panel).queryByText(/^Not about the work/)).toBeNull();
+    type("What is your current salary?");
+    const flag = within(panel).getByText("Not about the work:").closest("li");
+    expect(flag).toHaveTextContent(
+      "Not about the work: This asks what they earn or earned. In many places you may not ask this. Ask what pay they expect instead."
+    );
+    fireEvent.change(within(panel).getByLabelText(/^What to listen for/), {
+      target: { value: "A number" },
+    });
+    fireEvent.click(within(panel).getByRole("button", { name: "Add question" }));
+    // A warning, never a block: it's in the plan, with the warning beside it.
+    expect(storedPlan().questions.at(-1)?.text).toBe("What is your current salary?");
+    expect(screen.getByText(/This asks what they earn or earned\./)).toBeInTheDocument();
   });
 
   it("keeps what was typed when Add question is refused", async () => {

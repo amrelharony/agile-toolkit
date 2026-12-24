@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup } from "@/components/ui/toggle-group";
-import { debriefGate, debriefOf, meanText } from "@/lib/hiring/candidates/debrief";
+import { apartText, debriefGate, debriefOf, meanText } from "@/lib/hiring/candidates/debrief";
 import {
   CANDIDATE_MAX,
   CANDIDATE_OUTCOMES,
@@ -43,8 +43,8 @@ function waitingFor(missing: { interviewer: string; stage: string }[]): string {
  * stages the candidate went through has submitted. Open, it shows the
  * three reminders, the weighted evidence (a summary, never a verdict), and
  * per competency each interviewer's mean, the panel mean and the evidence
- * notes, "Talk about this first" ones first; then the decision, hire or no
- * hire, with why.
+ * notes, the furthest apart first ("Talk about this first" at more than a
+ * point, a quieter line at one); then the decision, hire or no hire, with why.
  */
 export const DebriefPanel = forwardRef<
   HTMLHeadingElement,
@@ -137,6 +137,9 @@ function DebriefBody({
           </>
         )}
       </p>
+      {debrief.competencies.some((row) => row.spread > 0) && (
+        <p className="text-sm text-sub">The ones you&apos;re furthest apart on come first.</p>
+      )}
       <ul className="space-y-3">
         {debrief.competencies.map((row) => (
           <li
@@ -153,6 +156,7 @@ function DebriefBody({
                   Talk about this first: {meanText(row.spread)} points apart
                 </span>
               )}
+              {apartText(row) && <span className="text-xs text-text">{apartText(row)}</span>}
             </div>
             {row.panel === null ? (
               <p className="text-sm text-sub">Nobody scored this.</p>
