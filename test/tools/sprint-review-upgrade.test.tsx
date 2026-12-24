@@ -897,6 +897,30 @@ describe("the page, for a sprint", () => {
     expect(reviewById(mine.id)).toEqual(mine);
   });
 
+  it("keeps feedback added since when the reset is undone", async () => {
+    const mine = review(reviewDocId("s12"), {
+      sprintId: "s12",
+      checklistItems: [{ id: "c", label: "Demo data", checked: true }],
+    });
+    seed({ sprintReviews: [mine] });
+    renderReview();
+    await screen.findByText(/partly met its goal/);
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Reset review" })
+    );
+    const demo = featureFromStory({ id: "q", title: "Added since" });
+    act(() =>
+      useWorkspaceStore.getState().upsertSprintReview({
+        ...blankReview({ id: "s12", name: "Sprint 12" }),
+        features: [demo],
+      })
+    );
+    undoLast();
+    expect(reviewById(mine.id)?.checklistItems).toEqual(mine.checklistItems);
+    expect(reviewById(mine.id)?.features).toEqual([demo]);
+  });
+
   it("starts an empty sprint review from the draft, and Undo takes it back", async () => {
     seed({ sprintReviews: [legacyDraft()] });
     renderReview();
@@ -913,6 +937,23 @@ describe("the page, for a sprint", () => {
     expect(screen.getByRole("button", { name: "Open draft" })).toBeInTheDocument();
     undoLast();
     expect(reviewById("sprint-review:sprint:s12")).toBeUndefined();
+  });
+
+  it("keeps what was added since when Start from the draft is undone", async () => {
+    seed({ sprintReviews: [legacyDraft()] });
+    renderReview();
+    fireEvent.click(await screen.findByRole("button", { name: "Start from the draft" }));
+    const doc = reviewById("sprint-review:sprint:s12")!;
+    const since = { id: "c-new", label: "Added since", checked: false };
+    act(() =>
+      useWorkspaceStore
+        .getState()
+        .upsertSprintReview({ ...doc, checklistItems: [...doc.checklistItems, since] })
+    );
+    undoLast();
+    const now = reviewById("sprint-review:sprint:s12");
+    expect(now?.checklistItems).toEqual([since]);
+    expect(now?.features).toEqual([]);
   });
 
   it("opens the draft while a sprint is chosen, and goes back", async () => {

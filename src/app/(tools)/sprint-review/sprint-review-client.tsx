@@ -26,7 +26,9 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { SprintReview } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { undoable } from "@/lib/utils/undoable";
+import { putBackDoc, sameDoc } from "@/lib/utils/put-back-doc";
 import {
+  blankReview,
   demoMinutes,
   resetSummary,
   reviewDocId,
@@ -120,6 +122,9 @@ export function SprintReviewClient() {
   );
 }
 
+const reviewNow = (id: string) =>
+  (useWorkspaceStore.getState().sprintReviews ?? []).find((d) => d.id === id);
+
 /** The chosen sprint's review (or the draft), in the workspace. */
 function LiveReview({
   tab,
@@ -161,7 +166,14 @@ function LiveReview({
         upsert(next);
         setInDraft(false);
       },
-      revert: () => (before ? upsert(before) : removeReview(next.id)),
+      revert: () => {
+        const now = reviewNow(next.id);
+        if (!now) return;
+        // What was added to the review since stays.
+        const back = putBackDoc(now, before ?? blankReview(target), next);
+        if (before || !sameDoc(back, blankReview(target))) upsert(back);
+        else removeReview(next.id);
+      },
     });
   }
 
@@ -184,7 +196,10 @@ function LiveReview({
         removeReview(id);
       }}
       onUndo={() => {
-        if (removed) upsert(removed);
+        if (!removed) return;
+        // Demo items or feedback added since the reset stay.
+        const now = reviewNow(removed.id);
+        upsert(now ? putBackDoc(now, removed, blankReview(sprint)) : removed);
       }}
     />
   );
