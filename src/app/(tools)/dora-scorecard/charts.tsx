@@ -13,7 +13,7 @@ import {
   YAxis,
 } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
-import { DORA_BANDS, type DoraMetric } from "@/lib/dora/bands";
+import { DORA_BANDS, reachedAt, type DoraMetric } from "@/lib/dora/bands";
 import { plotted, type DoraTrendRow } from "./chart-text";
 
 const { colors } = chartTheme;
@@ -69,7 +69,7 @@ export function MetricTrendChart({ metric, data }: { metric: DoraMetric; data: D
         {BOUNDARIES.map((b) => (
           <ReferenceLine
             key={b.key}
-            y={cuts[b.key] * scale}
+            y={reachedAt(metric, cuts[b.key]) * scale}
             stroke={chartTheme.axisColor}
             strokeDasharray="2 4"
             strokeOpacity={0.6}

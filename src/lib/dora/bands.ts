@@ -127,8 +127,11 @@ export const DORA_BANDS: DoraBandTable = {
   note: "Each band starts where the cluster's range in the report's table does; a value slower than every cluster is Low. Change failure: at or under the cluster's rate. A boundary value goes to the better band. A release every week can count as 0.93 a week over a quarter and one every month as 0.23, so those are High and Medium.",
 };
 
-/** The value a band's cut takes: a deploy pace, as a quarter's count can show it. */
-function reachedAt(metric: DoraMetric, cut: number): number {
+/**
+ * The value a band's cut takes: a deploy pace, as a quarter's count can show
+ * it. The chart draws its lines here too, so no dot reads High under High's.
+ */
+export function reachedAt(metric: DoraMetric, cut: number): number {
   if (metric !== "deployFreqPerWeek") return cut;
   if (cut === WEEKLY) return WEEKLY_IN_A_QUARTER;
   return cut === MONTHLY ? MONTHLY_IN_A_QUARTER : cut;
