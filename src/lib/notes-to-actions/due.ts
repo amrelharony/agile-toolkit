@@ -91,14 +91,18 @@ const WEEKDAY_WORD = WEEKDAYS.flat().join("|");
 const DAY_END = "(?:eod|cob|close of business|end of (?:the |this )?(?:business )?day)";
 /** A day by name or date, as it can stand next to those words. */
 const NAMED_DAY =
-  `(?:today|tomorrow|(?:next |this )?(?:${WEEKDAY_WORD})|\\d{4}-\\d{2}-\\d{2}` +
+  `(?:today|tomorrow|(?:next |this )?(?:${WEEKDAY_WORD})(?:(?: of| in)? next week)?` +
+  `|\\d{4}-\\d{2}-\\d{2}` +
   `|\\d{1,2}(?:st|nd|rd|th)?(?: of)? (?:${MONTH_WORD})\\.?(?:,? \\d{4})?` +
   `|(?:${MONTH_WORD})\\.? \\d{1,2}(?:st|nd|rd|th)?(?:,? \\d{4})?)`;
 /** What stands between two parts of one day: "Friday EOD", "Friday, EOD", "Friday (EOD)". */
 const GAP = "(?:,? \\(?| ?[-–—] ?)";
+/** A weekday that opens the next clause, as in "by EOD, Friday is off": it says no due day. */
+const NEXT_CLAUSE = `(?:${WEEKDAY_WORD})(?:'| (?:is|was|we|they|will|off)\\b)`;
 
 const DAY_END_THEN_DAY = new RegExp(
-  `\\b(?:the )?(?:${DAY_END}|end of)(?:${GAP}| on )(?:the )?(?=${NAMED_DAY}\\b(?!'))`,
+  `\\b(?:the )?(?:${DAY_END}|end of)(?: |${GAP}(?!${NEXT_CLAUSE})| on )(?:the )?` +
+    `(?=${NAMED_DAY}\\b(?!'))`,
   "g"
 );
 const DAY_THEN_DAY_END = new RegExp(
@@ -107,17 +111,15 @@ const DAY_THEN_DAY_END = new RegExp(
 );
 
 /**
- * The line with only its days left to read: "today's demo", "tomorrow's
- * plan" and "next week's review" say which one, not when, unless the work is
- * for or before it; and "EOD Friday" and "30 Dec, end of day" are Friday and
- * 30 Dec, so "EOD" is today only when it stands alone.
+ * A line in lower case with only its days left to read: "today's demo",
+ * "tomorrow's plan" and "next week's review" say which one, not when, unless
+ * the work is for or before it; and "EOD Friday" and "30 Dec, end of day" are
+ * Friday and 30 Dec, so "EOD" is today only when it stands alone.
  */
-function plainDays(text: string): string {
-  return text
-    .toLowerCase()
-    .replace(/’/g, "'")
+function plainDays(line: string): string {
+  return line
     .replace(
-      /\b(by |before |until |till |for )?(?:today|tomorrow|next week)'s\b/g,
+      /\b(by |before |until |till |for |ahead of |end of )?(?:today|tomorrow|next week)'s\b/g,
       (words, lead) => (lead ? words : "")
     )
     .replace(DAY_END_THEN_DAY, "on ")
@@ -157,7 +159,7 @@ function dayIn(
   // "Friday next week", "next week on Friday".
   const inNextWeek =
     find(`(${WEEKDAY_WORD})(?: of| in)? next week`) ??
-    find(`next week,?(?: on)? (${WEEKDAY_WORD})`);
+    find(`next week(?:,(?! ${NEXT_CLAUSE}))?(?: on)? (${WEEKDAY_WORD})`);
   if (inNextWeek) return nextWeekday(nextMonday, weekdayIndex(inNextWeek[1]));
   // Next week: its Monday.
   if (find("next week")) return nextMonday;
@@ -195,7 +197,8 @@ export function dueFromText(
   opts: DueOptions = {}
 ): string | undefined {
   if (!isDay(today)) return undefined;
-  const t = plainDays(text);
+  const line = text.toLowerCase().replace(/’/g, "'");
+  const t = plainDays(line);
   const ok = (day: string | null | undefined) =>
     day && isDay(day) && day >= today ? day : undefined;
 
@@ -204,5 +207,10 @@ export function dueFromText(
     const day = dayIn(rest, today, opts, true);
     if (day !== undefined) return ok(day);
   }
-  return ok(dayIn(t, today, opts));
+  const named = dayIn(t, today, opts);
+  if (named !== undefined) return ok(named);
+  // No other day in the line: tomorrow's agenda is due tomorrow. Today's demo
+  // is as often where the words come from ("it broke in today's demo").
+  const ahead = /\b(tomorrow|next week)'s\b/.exec(line);
+  return ahead ? ok(dayIn(ahead[1], today, opts)) : undefined;
 }

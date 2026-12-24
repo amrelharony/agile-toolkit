@@ -107,6 +107,15 @@ describe("dueFromText on a line with more than one day in it", () => {
     ["Ana to send the report by Friday next week", "2027-01-01"],
     ["Ana to send the report Tuesday of next week", "2026-12-29"],
     ["Ana to send the report next week on Wednesday", "2026-12-30"],
+    ["Ana to send the report next week, Wednesday", "2026-12-30"],
+    ["Ana to send the report Friday next week by EOD", "2027-01-01"],
+    // A weekday that opens the next clause isn't the end of this one.
+    ["Ana to send the report by EOD, Friday is a holiday", "2026-12-24"],
+    ["Ana to send the report by EOD - Friday off", "2026-12-24"],
+    ["Ana to send the report by EOD, Friday at the latest", "2026-12-25"],
+    ["Ana to send the report by EOD Friday, we are off on Monday", "2026-12-25"],
+    ["Ana to send the report next week, Friday is a holiday", "2026-12-28"],
+    ["Ana to send the report next week, Friday's demo needs it", "2026-12-28"],
     // Whose demo or plan it is says nothing about when.
     ["Omar to write up today's demo by Monday", "2026-12-28"],
     ["Omar to write up today’s demo by Monday", "2026-12-28"],
@@ -117,6 +126,15 @@ describe("dueFromText on a line with more than one day in it", () => {
     // Unless the work is for it.
     ["Omar to fix the build before tomorrow's demo", "2026-12-25"],
     ["Omar to make the slides for tomorrow's demo", "2026-12-25"],
+    ["Omar to fix the build ahead of today's demo", "2026-12-24"],
+    ["Omar to sort the notes by the end of today's session", "2026-12-24"],
+    // With no other day in the line, what is needed tomorrow is due tomorrow.
+    ["Omar to raise it at tomorrow's standup", "2026-12-25"],
+    ["Omar to raise it at tomorrow’s standup", "2026-12-25"],
+    ["Omar to prepare tomorrow's agenda", "2026-12-25"],
+    ["Omar to show it at next week's review", "2026-12-28"],
+    ["Omar to show it at next week's review on Tuesday", "2026-12-29"],
+    ["The export broke in today's demo", undefined],
     // The day after "by" is the deadline.
     ["As agreed today, Ana sends the report by Monday", "2026-12-28"],
     ["Draft it tomorrow, final by 30 Dec", "2026-12-30"],
