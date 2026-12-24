@@ -9,8 +9,8 @@
  * to once-per-session to keep network noise down.
  *
  * Started by `<KudosOwnerBridge/>` once the verified owner is signed in
- * (alongside `installKudosCloudSync`). Run AFTER the workspace store has
- * rehydrated from persist (the shell does that on mount).
+ * and the sync engine's first pull is done, so the store holds what the
+ * account holds.
  */
 
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -70,6 +70,9 @@ export async function runKudosBackfillIfNeeded(): Promise<void> {
     const worker = async (): Promise<void> => {
       while (cursor < batch.length) {
         const idx = cursor++;
+        // Removed since the batch was made: posting it would put its row back.
+        const wall = useWorkspaceStore.getState().kudos ?? [];
+        if (!wall.some((k) => k.id === batch[idx].id)) continue;
         // Individual failures aren't retried here; after a partial
         // success they go out on the next session's run (the server
         // upserts by id, so re-sending the rest is harmless).

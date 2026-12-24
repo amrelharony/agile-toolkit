@@ -55,11 +55,12 @@ export const GUEST_RATE_LIMIT_PER_MIN = RATE_LIMIT_PER_MIN;
 // token-bucket above is sized for in-session activity (cursor moves,
 // log writes); redemption is a once-per-guest event, so we cap it at
 // REDEEM_LIMIT per IP+code over REDEEM_WINDOW_MS to make storage-
-// exhaustion and impersonation-spam infeasible while leaving normal
-// re-entry flows alone (a real guest might retry 2-3 times across the
-// "name taken" / color picker prompts).
+// exhaustion and impersonation-spam infeasible. Everyone in an office
+// shares one IP, so the cap has to hold a whole team joining at once,
+// with a few "name taken" retries, not one guest. Successful joins count
+// too: they are what a leaked code would be used for.
 // ──────────────────────────────────────────────────────────────────────
-const REDEEM_LIMIT = 10;
+const REDEEM_LIMIT = 60;
 const REDEEM_WINDOW_MS = 60 * 60_000; // 1 hour
 const MAX_REDEEM_ENTRIES = 1000;
 const redeemBucket = new Map<string, { count: number; windowStart: number }>();

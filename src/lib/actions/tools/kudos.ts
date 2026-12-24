@@ -45,7 +45,9 @@ import {
   serverGetEntity,
   serverUpsertEntity,
   serverDeleteEntity,
+  serverDeleteKudosRow,
 } from "../server-store";
+import { removeKudosFromCloud } from "@/lib/kudos/cloud-sync";
 import { parseKudos } from "@/lib/kudos/parse";
 import {
   fairnessHints,
@@ -417,13 +419,17 @@ registry.register({
     "Remove a kudo by id. Returns {removed: false} for an unknown id, else {removed: true}.",
   paramsSchema: z.object({ id: z.string() }),
   handler: async (params) => {
-    if (!(ws().kudos ?? []).some((k) => k.id === params.id)) return { removed: false };
+    const kudos = (ws().kudos ?? []).find((k) => k.id === params.id);
+    if (!kudos) return { removed: false };
     ws().removeKudos(params.id);
+    removeKudosFromCloud(kudos);
     return { removed: true };
   },
   mcpHandler: async (params, ctx) => {
     const existing = await serverGetEntity<Kudos>(ctx.userId, KIND_K, params.id);
     if (!existing) return { removed: false };
+    // The table first: if that fails the kudos is still there to remove again.
+    await serverDeleteKudosRow(ctx.userId, params.id);
     await serverDeleteEntity(ctx.userId, KIND_K, params.id);
     return { removed: true };
   },

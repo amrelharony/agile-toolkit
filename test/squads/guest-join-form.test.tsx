@@ -71,3 +71,36 @@ describe("Guest join form", () => {
     await waitFor(() => expect(push).toHaveBeenCalledWith("/x"));
   });
 });
+
+describe("Guest join form, when the server says no", () => {
+  const refuse = async (status: number, error: string, headers?: HeadersInit) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ error }, { status, headers }))
+    );
+    render(<JoinClient initialCode="abcdEFGH" nextUrl="/guest" />);
+    fireEvent.change(screen.getByPlaceholderText("How others will see you"), {
+      target: { value: "Sara" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Join squad" }));
+    return (await screen.findByRole("alert")).textContent;
+  };
+
+  it("says the name is taken, and what to do when it is your own", async () => {
+    expect(await refuse(409, "name_taken")).toBe(
+      "Someone in this squad already uses that name. If it's you, add an initial or a number."
+    );
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["60", "a minute"],
+    ["300", "5 minutes"],
+    ["3600", "an hour"],
+    [null, "a minute"],
+  ])("after too many tries (retry-after %s) says to wait %s", async (after, wait) => {
+    expect(await refuse(429, "rate_limited", after ? { "retry-after": after } : undefined)).toBe(
+      `Too many tries from this connection. Try again in ${wait}.`
+    );
+  });
+});

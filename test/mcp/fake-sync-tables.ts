@@ -1,17 +1,17 @@
 /**
  * A stateful, in-memory stand-in for the Supabase client over the two sync
- * tables server-store uses, `user_entities` and `user_state`, for tests
- * where writes must land and later reads must see them (FLOW-01, the MCP
- * write unit). Unlike the queue-driven chainable fakes
+ * tables server-store uses, `user_entities` and `user_state` (and `kudos`,
+ * which it deletes from), for tests where writes must land and later reads
+ * must see them (FLOW-01, the MCP write unit). Unlike the queue-driven chainable fakes
  * (user-state-blob-patch.test.ts), it answers from its own rows:
  *
  * - every insert, update and upsert stamps `updated_at` with a new, rising
  *   value, as the touch_sync_updated_at trigger does (migration 0005);
  * - an insert that meets an existing primary key answers code 23505 and
  *   inserts none of its rows, as one INSERT statement does;
- * - it supports what server-store sends: select (columns), eq, gt, in,
- *   order, limit, maybeSingle, insert, update and upsert, each optionally
- *   followed by select. An `in` list matches what PostgREST would read from
+ * - it supports what server-store sends: select (columns), eq, gt, in, not,
+ *   order, limit, maybeSingle, insert, update, upsert and delete, each
+ *   optionally followed by select. An `in` list matches what PostgREST would read from
  *   it as postgrest-js sends it (inListAsRead);
  * - each statement first waits a macrotask, so two calls in flight
  *   interleave, then runs `beforeStatement` (which may hold it, write
@@ -29,8 +29,8 @@
 
 export type Row = Record<string, unknown>;
 
-type Verb = "select" | "insert" | "update" | "upsert";
-type Filter = { op: "eq" | "gt" | "in"; col: string; value: unknown };
+type Verb = "select" | "insert" | "update" | "upsert" | "delete";
+type Filter = { op: "eq" | "gt" | "in" | "not"; col: string; value: unknown };
 
 export interface Statement {
   table: string;
@@ -49,6 +49,7 @@ export interface Statement {
 const PRIMARY_KEYS: Record<string, string[]> = {
   user_entities: ["user_id", "kind", "entity_id"],
   user_state: ["user_id", "store_key"],
+  kudos: ["id"],
 };
 
 /** What `beforeStatement` returns to make a statement fail instead of running. */
@@ -153,6 +154,11 @@ export class FakeSyncTables {
     return copy(this.table("user_state").get([userId, storeKey].join("\u0000")));
   }
 
+  /** A kudos row as stored (a copy), or undefined. */
+  kudos(id: string): Row | undefined {
+    return copy(this.table("kudos").get(id));
+  }
+
   /** Hold the first `n` writes to `table` until all `n` are waiting, then let every write through. */
   holdFirstWrites(n: number, table = "user_entities"): void {
     const waiting: Array<() => void> = [];
@@ -182,7 +188,9 @@ export class FakeSyncTables {
           ? row[f.col] === f.value
           : f.op === "gt"
             ? String(row[f.col]) > String(f.value)
-            : (f.value as unknown[]).includes(row[f.col])
+            : f.op === "not"
+              ? (row[f.col] ?? null) !== null
+              : (f.value as unknown[]).includes(row[f.col])
       );
     const project = (rows: Row[]) =>
       s.columns && s.columns !== "*"
@@ -240,6 +248,11 @@ export class FakeSyncTables {
       return { data: s.columns ? project(written) : null, error: null };
     }
 
+    if (s.verb === "delete") {
+      for (const [key, row] of Array.from(t.entries())) if (matches(row)) t.delete(key);
+      return { data: null, error: null };
+    }
+
     // upsert
     const written = (s.rows ?? []).map((r) => {
       const key = this.keyOf(s.table, r);
@@ -285,6 +298,11 @@ class Query implements PromiseLike<{ data: unknown; error: unknown }> {
     this.filters.push({ op: "gt", col, value });
     return this;
   }
+  /** Only `not(col, "is", null)`. */
+  not(col: string, op: "is", value: null) {
+    this.filters.push({ op: "not", col, value });
+    return this;
+  }
   in(col: string, values: unknown[]) {
     this.filters.push({ op: "in", col, value: inListAsRead(values) });
     return this;
@@ -310,6 +328,10 @@ class Query implements PromiseLike<{ data: unknown; error: unknown }> {
   update(values: Row) {
     this.verb = "update";
     this.values = copy(values);
+    return this;
+  }
+  delete() {
+    this.verb = "delete";
     return this;
   }
   maybeSingle() {
