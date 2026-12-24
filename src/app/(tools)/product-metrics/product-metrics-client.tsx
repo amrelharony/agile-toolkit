@@ -62,6 +62,7 @@ import {
   READINGS_MAX,
   READING_ID_PREFIX,
   READING_TOO_OLD,
+  compactMetric,
   emptyFunnelDraft,
   funnelView,
   heartView,
@@ -71,6 +72,7 @@ import {
   metricDraftFor,
   metricFromValues,
   metricLinks,
+  metricRuleErrors,
   metricRuleProblems,
   northStarView,
   northStarWrites,
@@ -346,7 +348,20 @@ export function ProductMetricsClient() {
     undoable({
       label: `Deleted “${metric.name}”`,
       apply: () => store().removeProductMetric(metric.id),
-      revert: () => put([before]),
+      revert: () => {
+        // A role or a stage another metric was given since stays with that one:
+        // there is one North Star, and one metric per stage.
+        const { role, aarrr } = metricRuleErrors(before, current());
+        put([
+          compactMetric({
+            ...before,
+            ...(role ? { role: undefined } : {}),
+            ...(aarrr ? { aarrr: undefined } : {}),
+          }),
+        ]);
+        const taken = [role, aarrr].filter(Boolean).join(" ");
+        if (taken) toast(`“${before.name}” is back, but not in its old place. ${taken}`);
+      },
     });
     record(PRODUCT_METRICS_ACTIONS.METRIC_REMOVED, metric.id);
     setDeleting(null);

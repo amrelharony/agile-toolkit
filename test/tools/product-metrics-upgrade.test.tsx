@@ -683,6 +683,35 @@ describe("Undo with something done since", () => {
     undoOf("“Paying teams” is the North Star");
     expect(stars()).toEqual(["Repeat teams"]);
   });
+
+  it("brings a deleted metric back without a place another one was given since", async () => {
+    const before = metric({ role: "north-star", aarrr: "activation" });
+    seed([before, metric({ id: "metric_b", name: "Repeat teams" })]);
+    renderPage();
+    view("All metrics");
+    const back = () => metrics().find((m) => m.id === "metric_a");
+    const remove = async () =>
+      fireEvent.click(await screen.findByRole("button", { name: "Delete “Weekly teams”" }));
+    // Nothing took its place: all of it comes back.
+    await remove();
+    undoLast();
+    expect(back()).toEqual(before);
+
+    await remove();
+    const undoDelete = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+    fireEvent.click(screen.getByRole("button", { name: "Set “Repeat teams” as the North Star" }));
+    act(() => undoDelete.action.onClick());
+    expect(
+      metrics()
+        .filter((m) => m.role === "north-star")
+        .map((m) => m.name)
+    ).toEqual(["Repeat teams"]);
+    expect(back()).not.toHaveProperty("role");
+    expect(back()).toMatchObject({ aarrr: "activation", readings: before.readings });
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toBe(
+      "“Weekly teams” is back, but not in its old place. “Repeat teams” is the North Star. There is one North Star."
+    );
+  });
 });
 
 describe("Ask Amr, without AI", () => {
