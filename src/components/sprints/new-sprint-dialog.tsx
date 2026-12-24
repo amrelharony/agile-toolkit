@@ -74,7 +74,10 @@ export function NewSprintDialog({
         : ""
     );
     setErrors({});
-  }, [open, defaultName, defaultStart, lengthDays, defaultPoints]);
+    // On opening only: a suggestion that moves on (the day after midnight)
+    // never takes back what was typed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();

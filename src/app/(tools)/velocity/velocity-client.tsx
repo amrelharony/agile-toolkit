@@ -24,6 +24,7 @@ import { chartTheme } from "@/components/charts/chart-theme";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useToday } from "@/hooks/use-today";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { VELOCITY_ACTIONS } from "@/lib/history/event-actions";
 import { undoable } from "@/lib/utils/undoable";
@@ -34,7 +35,7 @@ import { mannKendall } from "@/lib/analytics/trend-test";
 import { DEFAULT_VELOCITY_WINDOW, fitLine } from "@/lib/sprints/metrics";
 import { fmt, points } from "@/lib/sprints/hub-view";
 import { useSprintMigrationStatus } from "@/lib/sprints/migration-status";
-import { seriesFor, todayIso } from "@/lib/sprints/series";
+import { seriesFor } from "@/lib/sprints/series";
 import { removeSprintWithSeries, updateSprint } from "@/lib/sprints/store";
 import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
@@ -103,7 +104,7 @@ export function VelocityClient() {
   const stories = useWorkspaceStore((s) => s.stories) ?? NO_STORIES;
   const allSeries = useWorkspaceStore((s) => s.sprintSeries) ?? NO_SERIES;
   const [cadence] = useCeremonyCadence();
-  const [today] = useState(() => todayIso());
+  const today = useToday();
 
   // The example: read-only, in memory, gone on "Clear example".
   const [example, setExample] = useState<VelocityExample | null>(null);

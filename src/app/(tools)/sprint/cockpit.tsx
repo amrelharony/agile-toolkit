@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { ArrowRight, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,7 @@ import { CloseSprintDialog, type CarryOverPlan } from "@/components/sprints/clos
 import { AddToCalendar } from "@/components/sprints/add-to-calendar";
 import { LoadingSprints } from "@/components/sprints/start";
 import { WallView } from "@/components/presentation/wall-view";
+import { subscribeToday, useToday } from "@/hooks/use-today";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
   AsyncUpdate,
@@ -36,7 +37,7 @@ import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { SPRINT_COCKPIT_ACTIONS } from "@/lib/history/event-actions";
 import { sprintHref, useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
-import { dayForDate, seriesFor, sprintLengthDays, todayIso } from "@/lib/sprints/series";
+import { dayForDate, seriesFor, sprintLengthDays } from "@/lib/sprints/series";
 import { withBurndownDay } from "@/lib/sprints/day-writes";
 import { averageScore, sprintScores } from "@/lib/sprints/compare";
 import { points, sprintDayLine, type TileId } from "@/lib/sprints/hub-view";
@@ -131,16 +132,14 @@ export function SprintCockpit({ compact = false, onPreviewChange }: SprintCockpi
   const interruptItems = useWorkspaceStore((s) => s.interruptItems) ?? NO_INTERRUPTS;
   const [cadence, updateCadence] = useCeremonyCadence();
   const { log } = useHistoryLogger(TOOL_ID);
-  const [today, setToday] = useState(() => todayIso());
+  const today = useToday();
   const [now, setNow] = useState(() => new Date());
-  // Wall mode moves the day and the clock on (as it opens and on every
-  // refresh), so the next ceremony, the day line and the goal check never
-  // freeze at the time the page was loaded. The day only changes at midnight,
-  // so the data is gathered again then, not every minute.
-  const moveClock = useCallback(() => {
-    setNow(new Date());
-    setToday(todayIso());
-  }, []);
+  // The clock moves on every minute, as somebody comes back to the page, and
+  // as wall mode opens and refreshes, so the next ceremony, the day line and
+  // the goal check never freeze at the time the page was loaded. The day only
+  // changes at midnight, so the data is gathered again then, not every minute.
+  const moveClock = useCallback(() => setNow(new Date()), []);
+  useEffect(() => subscribeToday(moveClock), [moveClock]);
   const [creating, setCreating] = useState(false);
   const [example, setExample] = useState<CockpitExample | null>(null);
   useNextStepPreview(example !== null, onPreviewChange);
@@ -368,7 +367,7 @@ function CockpitBody({
   compact: boolean;
   /** Absent in the read-only example. */
   commands?: CockpitCommands;
-  /** Move `today` and `now` on: wall mode calls it as it opens and on every refresh. */
+  /** Move `now` on: wall mode calls it as it opens and on every refresh. */
   onClock?: () => void;
   onNewSprint?: () => void;
 }) {
@@ -518,6 +517,7 @@ function CockpitBody({
       {!compact && (
         <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
           <MiniBurndown
+            key={sprint.id}
             sprint={sprint}
             series={series}
             burndown={data.burndown}
