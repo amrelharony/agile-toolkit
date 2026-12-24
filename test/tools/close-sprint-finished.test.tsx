@@ -419,6 +419,16 @@ describe("closeSprint: the goal answer", () => {
     expect(goalDoc()?.outcome).toBeUndefined();
   });
 
+  it("keeps an answer given since the close, on Undo", () => {
+    const closed = closeSprint("s2", 13)!;
+    closed.answerGoal({ met: "met" });
+    // Answered again on the Sprint Goal page, in another tab.
+    const since = { met: "partly", note: "Refunds are missing", decidedAt: "2026-10-26T09:00:00Z" };
+    state().upsertSprintGoal({ ...goalDoc()!, outcome: since as SprintGoal["outcome"] });
+    closed.revert();
+    expect(goalDoc()?.outcome).toEqual(since);
+  });
+
   it("does nothing once the close was undone, or for a sprint that is gone", () => {
     const closed = closeSprint("s2", 13)!;
     closed.revert();
