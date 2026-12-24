@@ -379,7 +379,8 @@ export function AbCalculatorClient() {
     const prev = findTest(t.id);
     if (!prev) return;
     const guardrails = [...(prev.guardrails ?? [])];
-    const lines = (prev.note ?? "").split("\n").filter((l) => l.trim());
+    // The note stays as its writer spaced it: a risk goes on a line under it.
+    let note = prev.note ?? "";
     let added = 0;
     let full = false;
     for (const item of items) {
@@ -399,12 +400,13 @@ export function AbCalculatorClient() {
         });
         added += 1;
       } else {
-        if (lines.includes(item.text)) continue;
-        if ([...lines, item.text].join("\n").length > TOOL_TEXT_MAX.text) {
+        if (note.split(/\r?\n/).some((l) => l.trim() === item.text.trim())) continue;
+        const longer = note.trim() ? `${note.trimEnd()}\n${item.text}` : item.text;
+        if (longer.length > TOOL_TEXT_MAX.text) {
           full = true;
           continue;
         }
-        lines.push(item.text);
+        note = longer;
         added += 1;
       }
     }
@@ -420,7 +422,6 @@ export function AbCalculatorClient() {
       added === 1 ? `Added a check to “${prev.name}”` : `Added ${added} checks to “${prev.name}”`;
     const next: AbTest = { ...prev, updatedAt: nowIso() };
     if (guardrails.length > 0) next.guardrails = guardrails;
-    const note = lines.join("\n");
     if (note) next.note = note;
     undoable({
       label,

@@ -288,6 +288,23 @@ function saveAppearance(data: Appearance): void {
   }
 }
 
+/**
+ * What is saved now, by any tab; nothing when it can't be read. The two are
+ * saved together, so a change to one starts from this: an older tab's colour
+ * must not switch back on what the visitor switched off in another.
+ */
+function savedAppearance(): Partial<Appearance> {
+  try {
+    const data = JSON.parse(localStorage.getItem(APPEARANCE_KEY) ?? "") as Partial<Appearance>;
+    return {
+      auraColor: data.auraColor ?? null,
+      feelPhone: typeof data.feelPhone === "boolean" ? data.feelPhone : null,
+    };
+  } catch {
+    return {};
+  }
+}
+
 function loadMotionAsked(): boolean {
   try {
     return localStorage.getItem(MOTION_ASKED_KEY) !== null;
@@ -346,11 +363,11 @@ export const useMascotStore = create<MascotState & MascotActions>()((set, get) =
     return next;
   },
   setAuraColor: (hex) => {
-    set({ auraColor: hex });
+    set({ ...savedAppearance(), auraColor: hex });
     saveAppearance(appearance(get()));
   },
   setFeelPhone: (on) => {
-    set({ feelPhone: on });
+    set({ ...savedAppearance(), feelPhone: on });
     saveAppearance(appearance(get()));
   },
   setMotionAsked: () => {

@@ -58,9 +58,11 @@ import {
 import { exampleId } from "@/lib/utils/example-id";
 import { VISITOR_AI_CONSENT_KEY, VISITOR_AI_CONSENT_VERSION } from "@/lib/visitor-ai/consent";
 
+// The menu's items and the talk's panel load on demand: in before the first
+// test, so none waits for a slow machine to load them.
 beforeAll(async () => {
-  await loadSendToMenuItems();
-});
+  await Promise.all([loadSendToMenuItems(), import("@/app/(tools)/coaching-studio/talk-panel")]);
+}, 60_000);
 
 const ws = () => useWorkspaceStore.getState();
 const sessions = () => readSessions(ws().coachingSessions ?? []);

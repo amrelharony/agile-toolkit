@@ -4,6 +4,11 @@ import { describe, expect, it } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import { ESCAPING_TOOLS, MarkdownView, parseMarkdown } from "@/components/share/markdown-view";
 import { getToolById } from "@/lib/constants/tools";
+import { toMarkdown as parkingLotMarkdown } from "@/app/(tools)/parking-lot/markdown";
+import { improveToMarkdown } from "@/app/(tools)/improve/markdown";
+import { toMarkdown as standupMarkdown } from "@/app/(tools)/standup/markdown";
+import { todayLocalISO } from "@/lib/utils/formatters";
+import { IMPROVEMENT } from "../stores/phase43-fixtures";
 
 const md = `# Retro — 18 Oct 2026 (Start / Stop / Continue)
 
@@ -142,6 +147,69 @@ describe("MarkdownView", () => {
     const { container } = render(<MarkdownView markdown={`| A |\n|---|\n| ${words} |`} />);
     expect(container.querySelector("td")).toHaveTextContent(words);
     expect(container.querySelector("em, strong")).toBeNull();
+  });
+
+  it("crosses out what the exports cross out, and leaves other tildes alone", () => {
+    const { container } = render(
+      <MarkdownView
+        markdown={[
+          "- **Bo:** ~~Waiting for the user_id **key**~~ (resolved)",
+          "",
+          "| Item | State |",
+          "|---|---|",
+          "| ~~Move the retro\\|review~~ | Dropped |",
+        ].join("\n")}
+      />
+    );
+    const gone = Array.from(container.querySelectorAll("del"), (el) => el.textContent);
+    expect(gone).toEqual(["Waiting for the user_id key", "Move the retro|review"]);
+    expect(container).not.toHaveTextContent("~");
+    expect(screen.getByRole("listitem")).toHaveTextContent(
+      "Bo: Waiting for the user_id key (resolved)"
+    );
+    for (const words of ["~5 days, ~~ or so", "a~~b~~c", "/home/~~tmp~~", "~~ not this ~~"]) {
+      expect(text(words)).toEqual({ shown: words, italic: [], bold: [] });
+    }
+  });
+
+  it("shows a dropped point, a cleared obstacle and a resolved blocker without their tildes", () => {
+    const at = "2026-12-01T09:00:00.000Z";
+    const lot = parkingLotMarkdown([
+      { id: "p1", text: "Rename the board", status: "dropped", createdAt: at, updatedAt: at },
+    ]);
+    const improve = improveToMarkdown([
+      {
+        ...IMPROVEMENT,
+        obstacles: [{ id: "o1", text: "Nobody reviews on Fridays", status: "cleared" }],
+      },
+    ]);
+    const now = new Date("2026-12-01T09:00:00");
+    const standup = standupMarkdown(
+      [
+        {
+          id: "s1",
+          member: "Bo",
+          date: todayLocalISO(now),
+          yesterday: "",
+          today: "",
+          blockers: "Waiting for a key",
+          blockerResolved: true,
+          timestamp: now.getTime(),
+        },
+      ],
+      now
+    );
+    for (const [markdown, crossedOut] of [
+      [lot, "Rename the board"],
+      [improve, "Nobody reviews on Fridays"],
+      [standup, "Waiting for a key"],
+    ]) {
+      expect(markdown).toContain(`~~${crossedOut}~~`);
+      const { container, unmount } = render(<MarkdownView markdown={markdown} />);
+      expect(container.querySelector("del")).toHaveTextContent(crossedOut);
+      expect(container).not.toHaveTextContent("~~");
+      unmount();
+    }
   });
 
   it("keeps the exports' own bold and italics, with such names inside them", () => {

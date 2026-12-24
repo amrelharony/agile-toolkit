@@ -550,6 +550,29 @@ describe("progress towards the target", () => {
     expect(progressToTarget({ ...up, readings: [{ id: "r", date: TODAY, value: 12 }] })).toBe(100);
   });
 
+  it("reads 99% at most until the target is reached, also across improvements", () => {
+    const at = (value: number, over: Partial<Improvement> = {}) =>
+      improvement({
+        method: "kata",
+        current: { text: "", value: 0 },
+        target: { text: "Faster", value: 1000 },
+        readings: [{ id: "r", date: TODAY, value }],
+        ...over,
+      });
+    expect(progressToTarget(at(996))).toBe(99);
+    expect(progressToTarget(at(999.9))).toBe(99);
+    expect(progressToTarget(at(1000))).toBe(100);
+    // 100%, 100% and 99% average 99.67: not all of them are there.
+    const some = [at(1000, { id: "a" }), at(1000, { id: "b" }), at(996, { id: "c" })];
+    expect(improveVerdict(some, { today: TODAY, done: () => ({ done: false }) })).toContain(
+      "99% of the way to target"
+    );
+    const all = some.map((i) => at(1000, { id: i.id }));
+    expect(improveVerdict(all, { today: TODAY, done: () => ({ done: false }) })).toContain(
+      "100% of the way to target"
+    );
+  });
+
   it("holds a number when the start equals the target, and is null without both numbers", () => {
     const hold = improvement({ current: { text: "", value: 5 }, target: { text: "", value: 5 } });
     expect(progressToTarget(hold)).toBe(100);

@@ -266,6 +266,9 @@ export function HillChartClient() {
     if (archiving && !showArchived) {
       setSelectedId(null);
       focusChartPicker();
+    } else {
+      // The list shows archived charts: this one stays open, also when no one had picked it.
+      setSelectedId(c.id);
     }
   };
 
@@ -610,7 +613,9 @@ export function HillChartClient() {
 
             {!chart ? (
               <EmptyState icon={Mountain}>
-                Every chart is archived. Tick Show archived to open one, or start a new chart.
+                {showArchived
+                  ? "Every chart is archived. Pick one under Chart to open it, or start a new chart."
+                  : "Every chart is archived. Tick Show archived to open one, or start a new chart."}
               </EmptyState>
             ) : (
               <ChartBody

@@ -532,7 +532,7 @@ export function TopicsTab({
           ))}
         </ul>
       )}
-      {/* Below the list: above it, showing up would push the rows from under the pointer. */}
+      {/* Below the list, where the votes end; it keeps its place either way (ResortChip). */}
       <ResortChip isStale={isStale} onResort={resort} what="Votes" />
     </div>
   );

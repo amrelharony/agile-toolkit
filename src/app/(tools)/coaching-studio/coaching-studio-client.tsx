@@ -45,6 +45,8 @@ import { useKeptTabs } from "@/hooks/use-kept-tabs";
 import { modelName } from "@/lib/coaching/models";
 import {
   COACHING_TOO_BIG,
+  EMPTY_AGREEMENT,
+  EMPTY_SESSION,
   blankAgreement,
   blankSession,
   dayLabel,
@@ -56,7 +58,9 @@ import {
   readSessions,
   sessionWho,
   shortText,
+  type AgreementDraft,
   type AgreementValues,
+  type SessionDraft,
   type SessionValues,
 } from "@/lib/coaching/model";
 import { readPracticePlans, readStanceReadings } from "@/lib/coaching/rows";
@@ -115,6 +119,10 @@ const COACHING_TAB =
 
 const ws = () => useWorkspaceStore.getState();
 const nowIso = () => new Date().toISOString();
+
+/** Whether anything is typed or picked in a new form: opening a saved record leaves that form open. */
+const begun = <D extends object>(typed: { current: D | null }, empty: D) =>
+  typed.current !== null && JSON.stringify(typed.current) !== JSON.stringify(empty);
 
 /** Newest day first, then newest made. */
 const byNewest =
@@ -177,6 +185,8 @@ export function CoachingStudioClient() {
   const [practiceId, setPracticeId] = useState<string | null>(null);
   const [creatingSession, setCreatingSession] = useState(false);
   const [creatingAgreement, setCreatingAgreement] = useState(false);
+  const sessionTyped = useRef<SessionDraft | null>(null);
+  const agreementTyped = useRef<AgreementDraft | null>(null);
   const kept = useKeptTabs(tab);
 
   const sessionHeading = useRef<HTMLSpanElement>(null);
@@ -224,12 +234,12 @@ export function CoachingStudioClient() {
     if (sid) {
       setTab("sessions");
       setSessionId(sid);
-      setCreatingSession(false);
+      setCreatingSession((open) => open && begun(sessionTyped, EMPTY_SESSION));
       focus.current = "session";
     } else if (aid) {
       setTab("agreements");
       setAgreementId(aid);
-      setCreatingAgreement(false);
+      setCreatingAgreement((open) => open && begun(agreementTyped, EMPTY_AGREEMENT));
       focus.current = "agreement";
     } else if (pid) {
       setTab("practise");
@@ -378,8 +388,9 @@ export function CoachingStudioClient() {
       for (const a of ex.agreements) w.upsertCoachingAgreement(a);
       for (const r of ex.readings) w.upsertStanceReading(r);
       for (const p of ex.plans) w.upsertPracticePlan(p);
-      setCreatingSession(false);
-      setCreatingAgreement(false);
+      // What is typed in a new form moves up beside the example.
+      setCreatingSession(begun(sessionTyped, EMPTY_SESSION));
+      setCreatingAgreement(begun(agreementTyped, EMPTY_AGREEMENT));
       setSessionId(ex.sessions[0]?.id ?? null);
       setAgreementId(ex.agreements[0]?.id ?? null);
       announce("Loaded the example.");
@@ -428,7 +439,7 @@ export function CoachingStudioClient() {
   const showAgreement = (id: string) => {
     setTab("agreements");
     setAgreementId(id);
-    setCreatingAgreement(false);
+    setCreatingAgreement((open) => open && begun(agreementTyped, EMPTY_AGREEMENT));
     focus.current = "agreement";
   };
 
@@ -445,9 +456,17 @@ export function CoachingStudioClient() {
     <SectionCard title="New session" icon={Plus}>
       <div ref={newSessionRef}>
         <SessionForm
+          typed={sessionTyped}
           agreements={realAgreements}
           onStart={startSession}
-          onCancel={sessions.length > 0 ? () => setCreatingSession(false) : undefined}
+          onCancel={
+            sessions.length > 0
+              ? () => {
+                  sessionTyped.current = null;
+                  setCreatingSession(false);
+                }
+              : undefined
+          }
         />
       </div>
     </SectionCard>
@@ -456,8 +475,16 @@ export function CoachingStudioClient() {
     <SectionCard title="New agreement" icon={Plus}>
       <div ref={newAgreementRef}>
         <AgreementForm
+          typed={agreementTyped}
           onStart={startAgreement}
-          onCancel={agreements.length > 0 ? () => setCreatingAgreement(false) : undefined}
+          onCancel={
+            agreements.length > 0
+              ? () => {
+                  agreementTyped.current = null;
+                  setCreatingAgreement(false);
+                }
+              : undefined
+          }
         />
       </div>
     </SectionCard>
@@ -533,7 +560,9 @@ export function CoachingStudioClient() {
                               sessionWho(s),
                             ].join(" · ")}
                             onClick={() => {
-                              setCreatingSession(false);
+                              setCreatingSession(
+                                (open) => open && begun(sessionTyped, EMPTY_SESSION)
+                              );
                               setSessionId(s.id);
                               focus.current = "session";
                             }}
@@ -637,7 +666,9 @@ export function CoachingStudioClient() {
                                   : "Draft"
                             }
                             onClick={() => {
-                              setCreatingAgreement(false);
+                              setCreatingAgreement(
+                                (open) => open && begun(agreementTyped, EMPTY_AGREEMENT)
+                              );
                               setAgreementId(a.id);
                               focus.current = "agreement";
                             }}

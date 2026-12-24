@@ -694,6 +694,24 @@ describe("a saved test", () => {
     expect(find("t1")?.note).toBe("Marketing agreed\n\nStarts Monday\n\nEnds Friday");
   });
 
+  it("adds a risk under the note and leaves the note's own blank lines, and Undo gives it back", async () => {
+    const note = "Marketing agreed.\n\n  Legal has to look first:\n\n- the consent box";
+    seed([saved({ note })]);
+    renderPage();
+    fireEvent.click(
+      await within(card("Shorter form")).findByRole("button", { name: "Suggest checks" })
+    );
+    const list = await screen.findByTestId("ai-suggestions");
+    // A guardrail has nothing to do with the note.
+    fireEvent.click(within(list).getByRole("button", { name: "Add: Guardrail: Error rate" }));
+    expect(find("t1")?.guardrails).toHaveLength(1);
+    expect(find("t1")?.note).toBe(note);
+    fireEvent.click(within(list).getByRole("button", { name: /^Add: Run whole weeks/ }));
+    expect(find("t1")?.note).toBe(`${note}\nRun whole weeks, so weekdays and weekends both count.`);
+    undoLast();
+    expect(find("t1")?.note).toBe(note);
+  });
+
   it("Undo brings back one of two guardrails of the same name", () => {
     // The page never adds a name twice; the assistant can.
     const twice = [
