@@ -26,7 +26,7 @@ import {
 } from "@/lib/analytics/eval-regression";
 import { EVAL_CASES_MAX, scoreRange, validCases } from "@/lib/evals/compare";
 import { generateLLMEvalPrompts } from "@/lib/ai-prompts/llm-eval-tracker";
-import { averageScore, comparableRuns, gradedRun, leftOutText } from "@/lib/evals/runs";
+import { comparableRuns, gradedRun, leftOutText } from "@/lib/evals/runs";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { LLM_EVAL_ACTIONS } from "@/lib/history/event-actions";
 import { emitSignal } from "@/lib/signals/signal-bus";
