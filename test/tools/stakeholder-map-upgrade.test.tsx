@@ -479,6 +479,19 @@ describe("Stakeholder page", () => {
     expect(stored().map((s) => s.id)).toEqual(["a", "b"]);
   });
 
+  it("keeps someone added since when Clear all is undone", async () => {
+    seed([stakeholder("a", { name: "Ana" })]);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Remove all" }));
+    const opts = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+    fireEvent.change(screen.getByLabelText(/^Stakeholder name/), { target: { value: "Omar" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add stakeholder" }));
+    expect(stored().map((s) => s.name)).toEqual(["Omar"]);
+    act(() => opts.action.onClick());
+    expect(stored().map((s) => s.name)).toEqual(["Ana", "Omar"]);
+  });
+
   it("shows an example in memory only, and exports it", () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
