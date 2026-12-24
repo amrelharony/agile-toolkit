@@ -1,3 +1,4 @@
+import gsap from "gsap";
 import { describe, expect, it } from "vitest";
 import { HOLIDAY_IDS, loadTheme } from "@/lib/holiday/themes";
 import type { HolidayId, HolidayOverlayContext } from "@/lib/holiday/types";
@@ -83,5 +84,32 @@ describe("the holiday artwork's motion", () => {
       expect(Math.abs((vars.x as number) - 110)).toBeLessThanOrEqual(20);
       expect(Math.abs((vars.y as number) - 55)).toBeLessThanOrEqual(12);
     }
+  });
+
+  it.each(HOLIDAY_IDS)("never fades a part out altogether once %s is up", async (id) => {
+    // A pulse that starts while its part is still fading in takes the 0 it
+    // finds there for one of its two ends, and the part blinks for ever.
+    const { overlay } = await loadTheme(id);
+    const box = document.createElement("div");
+    box.innerHTML = overlay!.svg;
+    document.body.append(box);
+    const svg = box.querySelector("svg")!;
+    const root = gsap.globalTimeline;
+    const start = root.startTime() + root.time();
+    const cleanup = overlay!.animate!(svg, { gsap, reducedMotion: false, windMultiplier: 1 });
+    const parts = [svg, ...Array.from(svg.querySelectorAll<SVGElement>("*"))];
+    const faded = new Set<string>();
+    for (let t = 0; t < 12; t += 0.1) {
+      gsap.updateRoot(start + t);
+      if (t < 2) continue;
+      for (const part of parts) {
+        if (part.style.opacity !== "" && Number(part.style.opacity) < 0.15) {
+          faded.add(part.outerHTML.slice(0, 40));
+        }
+      }
+    }
+    if (typeof cleanup === "function") cleanup();
+    box.remove();
+    expect(Array.from(faded)).toEqual([]);
   });
 });

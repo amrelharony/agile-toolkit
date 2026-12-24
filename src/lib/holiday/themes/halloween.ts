@@ -55,13 +55,21 @@ function batSwarmAnimate(svg: SVGSVGElement, ctx: HolidayOverlayContext): () => 
   });
 
   if (moon) {
-    ctx.gsap.to(moon, {
-      opacity: 0.9,
-      duration: 2.4,
-      repeat: -1,
-      yoyo: true,
-      ease: "sine.inOut",
-    });
+    // Once it has risen: started with it, the pulse read the entrance's 0 as
+    // the end to come back to, and the moon went out every few seconds.
+    ctx.gsap.fromTo(
+      moon,
+      { opacity: 1 },
+      {
+        opacity: 0.9,
+        duration: 2.4,
+        repeat: -1,
+        yoyo: true,
+        ease: "sine.inOut",
+        delay: 1.2,
+        immediateRender: false,
+      }
+    );
     tweens.push(
       ctx.gsap.from(moon, {
         opacity: 0,
