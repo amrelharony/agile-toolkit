@@ -852,6 +852,12 @@ describe("PI Planning, after review", () => {
   };
   const labels = () => map().nodes.map((x) => x.label);
 
+  it("lets a long team name an item waits on wrap on a phone", () => {
+    seedBoard(board({ items: [linked("d1", "Refund API")] }));
+    renderBoard();
+    expect(screen.getByText("Waits on Payments")).toHaveClass("min-w-0");
+  });
+
   it("renames a team that others wait on everywhere: the item, the map and the Move menu (150)", () => {
     const d = linked("d1", "Refund API");
     // Its edge was deleted on the map: the card goes by the name it stored.

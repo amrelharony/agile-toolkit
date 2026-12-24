@@ -263,6 +263,24 @@ describe("the wheel", () => {
     expect(readPicker().progress.removed).toEqual([name.toLowerCase()]);
   });
 
+  it("lets a long list name wrap where the wheel and the roles pick a list", async () => {
+    usePickerStore.setState({
+      lists: [
+        {
+          id: "l1",
+          name: "https://wiki.example.com/teams/platform-and-payments",
+          entries: [{ name: "Gus", weight: 1 }],
+          updatedAt: "2026-11-01T00:00:00Z",
+        },
+      ],
+    });
+    await mount();
+    const group = (name: string) => screen.getByRole("radiogroup", { name });
+    expect(group("What to spin")).toHaveClass("[overflow-wrap:anywhere]");
+    tab("Roles");
+    expect(group("Who takes the roles")).toHaveClass("[overflow-wrap:anywhere]");
+  });
+
   it("keeps a name picked since off the wheel when Put back is undone", async () => {
     await mount();
     fireEvent.click(screen.getByRole("switch", { name: "Take a name off after it's picked" }));
