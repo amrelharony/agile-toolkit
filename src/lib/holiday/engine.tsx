@@ -380,6 +380,11 @@ export function HolidayEngine() {
     };
   }, [theme]);
 
+  // One html object per theme. Next's React writes innerHTML again whenever
+  // this object changes, without comparing the markup, so a new one on every
+  // render threw away the nodes GSAP was moving and the artwork stood still.
+  const overlayHtml = useMemo(() => ({ __html: theme?.overlay?.svg ?? "" }), [theme]);
+
   if (!theme) return null;
 
   const showParticles =
@@ -449,7 +454,7 @@ export function HolidayEngine() {
           // particleConfig. The SVG strings are authored statically inside
           // /themes and never touch user input, so injection here can't carry
           // anything we didn't ship ourselves.
-          dangerouslySetInnerHTML={{ __html: theme.overlay.svg }}
+          dangerouslySetInnerHTML={overlayHtml}
         />
       ) : null}
 
