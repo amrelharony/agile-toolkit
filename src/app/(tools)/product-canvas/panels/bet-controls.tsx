@@ -13,6 +13,7 @@
  */
 
 import { useState } from "react";
+import { toast } from "@/lib/utils/toast";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -40,6 +41,7 @@ import {
   type ProductBetStatus,
   type ProductCanvas,
 } from "@/lib/stores/workspace-types";
+import { putBack } from "@/lib/utils/put-back";
 import { undoable } from "@/lib/utils/undoable";
 import { shortText } from "../boxes";
 import { SELECT_CLASS } from "../select-class";
@@ -95,7 +97,14 @@ export function placePitch(
         writer.put([next]);
         logIt();
       },
-      revert: () => writer.put([pitch]),
+      // Only the bet: a line added to the pitch since stays.
+      revert: () => {
+        const now = writer.world().find((c) => c.id === pitch.id);
+        if (!now) return;
+        const back = putBack(now, pitch, next, ["bet", "updatedAt"]);
+        if (back === now) toast("Not undone: this pitch was moved again since.");
+        else writer.put([back]);
+      },
     });
   } else {
     writer.put([next]);

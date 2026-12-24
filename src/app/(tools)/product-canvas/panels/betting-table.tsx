@@ -24,6 +24,7 @@ import {
   BET_COLUMN_LABEL,
   bettingTable,
   cycles,
+  undoCycleDates,
   withCycleDates,
   type Cycle,
 } from "@/lib/product-canvas/bets";
@@ -69,7 +70,7 @@ function CycleDates({ cycle, writer }: { cycle: Cycle; writer: BetWriter }) {
           });
         }
       },
-      revert: () => writer.put(saved),
+      revert: () => writer.put(undoCycleDates(writer.world(), saved, r.canvases)),
     });
     setEditing(false);
   };
