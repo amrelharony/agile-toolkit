@@ -771,6 +771,22 @@ describe("the host's connection drops and comes back in Vote", () => {
     expect(pat.saved).toEqual(["Ana 1", "Ben 1, fixed", "Pat 1"]);
   });
 
+  it("a vote on a card the host deleted meanwhile is free to use again", async () => {
+    const { pat, ana, ben } = await voting();
+    pat.drop();
+    await pass(14_000);
+    pat.edit((b) => ({ ...b, cards: b.cards.filter((c) => c.text !== "Ben 1") }));
+    ben.vote("Ben 1");
+    ben.vote("Ana 1");
+    await pass(1_000);
+    expect(ben.room.votesLeft).toBe(0);
+    pat.comeBack();
+    await pass(4_000);
+    expectOneHost(PAT, pat, ana, ben);
+    for (const p of [pat, ana, ben]) expect(p.votes).toEqual({ "Ana 1": 1, "Pat 1": 2 });
+    expect([ana.room.votesLeft, ben.room.votesLeft]).toEqual([2, 1]);
+  });
+
   it("the host moved on while away: her phase, and her own words, stay", async () => {
     const { pat, ana, ben } = await voting();
     pat.drop();

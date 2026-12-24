@@ -279,7 +279,11 @@ export function planReturn(
   const count = (key: string) => heard.set(key, (heard.get(key) ?? 0) + 1);
   if (handed.whole) {
     for (const v of handed.votes) {
-      if (!have.has(v.cardId) && !added.has(v.cardId)) continue;
+      if (!have.has(v.cardId) && !added.has(v.cardId)) {
+        // On a card this host took off the board: theirs to use again.
+        count(`member:${v.by}`);
+        continue;
+      }
       const theirs = locks.get(v.by) ?? new Map<string, string[]>();
       const there = theirs.get(v.cardId) ?? [];
       if (there.includes(v.lock)) {
