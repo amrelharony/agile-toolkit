@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, configure, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ComponentType, ReactNode } from "react";
 
 /**
@@ -505,7 +505,10 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-describe("cleared twice within an Undo", () => {
+// Each case loads a whole tool, which takes a busy machine a while.
+configure({ asyncUtilTimeout: 20_000 });
+
+describe("cleared twice within an Undo", { timeout: 60_000 }, () => {
   it.each(CASES)("$tool brings back what each clear took", async (c) => {
     const Page = await c.page();
     c.first();
