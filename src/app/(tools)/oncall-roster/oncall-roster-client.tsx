@@ -832,8 +832,10 @@ export function OncallRosterClient() {
               {onCall.length === 1 ? (
                 <p className="text-xs text-sub">
                   Page will be assigned to{" "}
-                  <span className="text-accent font-data">{active.person}</span> ({active.startDate}{" "}
-                  → {active.endDate}).
+                  <span className="text-accent font-data [overflow-wrap:anywhere]">
+                    {active.person}
+                  </span>{" "}
+                  ({active.startDate} → {active.endDate}).
                 </p>
               ) : (
                 <Field label="Assign the page to" hint={recipientHint(onCall)} required>
@@ -924,7 +926,10 @@ export function OncallRosterClient() {
                 >
                   <div className="flex-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2 mb-0.5">
-                      <span className="text-sm font-semibold text-text">{s.person}</span>
+                      {/* An email address has no space to wrap at. */}
+                      <span className="min-w-0 text-sm font-semibold text-text [overflow-wrap:anywhere]">
+                        {s.person}
+                      </span>
                       <span className="text-xs font-data text-sub">
                         {s.startDate} → {s.endDate}
                       </span>

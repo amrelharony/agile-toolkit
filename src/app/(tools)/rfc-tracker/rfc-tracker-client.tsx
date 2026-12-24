@@ -507,12 +507,12 @@ export function RfcTrackerClient() {
                   <div className="flex flex-col xs:flex-row xs:items-start xs:justify-between gap-2">
                     <div className="min-w-0 flex-1">
                       <div className="text-sm font-semibold text-text break-words">{r.title}</div>
-                      <div className="text-xs text-sub mt-0.5">
+                      <div className="text-xs text-sub mt-0.5 break-words">
                         by {r.author} · opened {r.openedAt} · day {ageDays}
                         {r.decidedAt && ` · ${decidedText(r)}`}
                       </div>
                       {r.description && (
-                        <div className="text-xs text-sub mt-1 whitespace-pre-wrap">
+                        <div className="text-xs text-sub mt-1 whitespace-pre-wrap break-words">
                           {r.description}
                         </div>
                       )}
@@ -560,9 +560,10 @@ export function RfcTrackerClient() {
                       {r.reviewers.map((name) => (
                         <span
                           key={name}
-                          className="inline-flex items-center gap-1 rounded-full border border-border bg-bg px-2 py-0.5 text-xs text-text"
+                          className="inline-flex max-w-full items-center gap-1 rounded-full border border-border bg-bg px-2 py-0.5 text-xs text-text"
                         >
-                          {name}
+                          {/* An email address has no space to wrap at. */}
+                          <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
                           <button
                             type="button"
                             onClick={() => removeReviewer(r.id, name)}

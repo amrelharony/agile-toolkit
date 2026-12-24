@@ -180,6 +180,34 @@ describe("a row", () => {
     expect(stored()[0].resolvedAt).toBeUndefined();
   });
 
+  it("an open edit shows the day the status stamps, and saves it", () => {
+    seed(vuln("CVE-1", { status: "in_progress", resolvedAt: ago(8) }));
+    render(<VulnBurndownClient />);
+    fireEvent.click(screen.getByRole("button", { name: "Edit CVE-1" }));
+    setStatus("Resolved");
+    const form = within(screen.getByRole("form", { name: "Edit CVE-1" }));
+    expect(form.getByLabelText("Fixed on")).toHaveValue(today);
+    fireEvent.change(form.getByLabelText("Owner"), { target: { value: "Omar" } });
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+    expect(stored()[0]).toMatchObject({ owner: "Omar", resolvedAt: today });
+    // Its Undo takes the owner back and leaves the fix.
+    undo("Updated “CVE-1”");
+    expect(stored()[0].owner).toBeUndefined();
+    expect(stored()[0]).toMatchObject({ status: "resolved", resolvedAt: today });
+  });
+
+  it("a fix day typed in the open edit stays when the status changes", () => {
+    seed(vuln("CVE-1", { status: "resolved", resolvedAt: ago(8) }));
+    render(<VulnBurndownClient />);
+    fireEvent.click(screen.getByRole("button", { name: "Edit CVE-1" }));
+    const box = () =>
+      within(screen.getByRole("form", { name: "Edit CVE-1" })).getByLabelText("Fixed on");
+    fireEvent.change(box(), { target: { value: ago(2) } });
+    setStatus("Open");
+    setStatus("Resolved");
+    expect(box()).toHaveValue(ago(2));
+  });
+
   it("undoing takes back both edits of one row, not only the last", () => {
     seed(vuln("CVE-1", { owner: "Omar" }));
     render(<VulnBurndownClient />);
