@@ -18,6 +18,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -242,23 +248,30 @@ export default function HistoryPage() {
           <span className="text-xs text-sub">
             {filtered.length} / {total} events
           </span>
-          <Select
-            onValueChange={(v) => {
-              if (v === "json") exportEventsAsJSON(filtered);
-              else if (v === "csv") exportEventsAsCSV(filtered);
-              else if (v === "md") exportEventsAsMarkdown(filtered);
-            }}
-          >
-            <SelectTrigger aria-label="Export events" className="w-32 h-8 text-xs">
-              <Download className="w-3.5 h-3.5 mr-1.5" aria-hidden="true" />
-              <SelectValue placeholder="Export" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="json">JSON</SelectItem>
-              <SelectItem value="csv">CSV</SelectItem>
-              <SelectItem value="md">Markdown</SelectItem>
-            </SelectContent>
-          </Select>
+          {/* A menu, not a Select: a Select remembers its last pick and
+              ignores the same one, so a second JSON never downloaded. */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 gap-1.5 text-xs"
+                aria-label="Export events"
+              >
+                <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                Export
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={() => exportEventsAsJSON(filtered)}>
+                JSON
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => exportEventsAsCSV(filtered)}>CSV</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => exportEventsAsMarkdown(filtered)}>
+                Markdown
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 
