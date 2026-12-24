@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ItemForm, useItemForm, type ItemFormState } from "@/components/shared/item-form";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { PersonPicker } from "@/components/team/person-picker";
+import { useDraftDay } from "@/hooks/use-today";
 import type { DesignSprintPlan } from "@/lib/stores/workspace-types";
 import { designSprintDates } from "@/lib/design-sprint/day";
 import { isIsoDate, type WorkingCalendar } from "@/lib/sprints/calendar";
@@ -208,6 +209,7 @@ export function StartSprintForm({
     validate: validateDetails,
     onSave: onStart,
   });
+  useDraftDay(form, "startDate", today);
   // Disabled until hydration: text typed earlier would be lost.
   return (
     <ReadyFieldset>

@@ -30,7 +30,8 @@ import { Button } from "@/components/ui/button";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useStableOrder } from "@/hooks/use-stable-order";
-import { useVisibilityTick } from "@/lib/hooks/use-visibility-tick";
+import { useClientToday } from "@/hooks/use-client-today";
+import { useDayClock } from "@/hooks/use-today";
 import { generateNpsCsatPrompts } from "@/lib/ai-prompts/nps-csat";
 import { MIN_SAMPLE, enoughData } from "@/lib/analytics/min-sample";
 import { cusum } from "@/lib/analytics/changepoint";
@@ -122,14 +123,11 @@ function NpsCsatTracker() {
   const upsert = useWorkspaceStore((s) => s.upsertNpsResponse);
   const { log } = useHistoryLogger("nps-csat");
   const announce = useAnnounce();
-  const [now, setNow] = useState(() => new Date());
-  const today = todayLocalISO(now);
-  // A page left open past midnight moves on to the new day: the forms and
-  // the import would otherwise refuse today's answers as "in the future".
-  useVisibilityTick(true, 60_000, () => {
-    const next = new Date();
-    if (todayLocalISO(next) !== today) setNow(next);
-  });
+  const now = useDayClock();
+  // "" in the first HTML, built on another day: a date box's latest day
+  // would stay stuck on it.
+  const day = useClientToday();
+  const today = day || todayLocalISO();
   const [storedBy, setBy] = usePersistedLocal<unknown>(PERIOD_KEY, "month");
   const by: SurveyPeriod = storedBy === "week" ? "week" : "month";
   const [tag, setTag] = useState<string | null>(null);
@@ -503,8 +501,8 @@ function NpsCsatTracker() {
         <SectionCard title="Add a response" icon={Plus}>
           <div ref={addRef}>
             <ResponseForm
-              initial={emptyResponse(today)}
-              today={today}
+              initial={emptyResponse(day)}
+              today={day}
               submitLabel="Add response"
               onSave={add}
             />

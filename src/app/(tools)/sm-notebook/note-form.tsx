@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useDraftDay } from "@/hooks/use-today";
 import type { AiSource } from "@/lib/ai/task-types";
 import { notebookTagInput, notebookTagTask } from "@/lib/ai/tasks/sm-notebook.lite";
 import {
@@ -89,6 +90,7 @@ export function NoteForm({
     resetOnSave,
   });
   const { draft, update, errors } = form;
+  useDraftDay(form, stored ? null : "date", today);
   const tools = pickableTools(draft.linkedTool || stored?.linkedTool);
   const blank = !draft.body.trim();
   const announce = useAnnounce();

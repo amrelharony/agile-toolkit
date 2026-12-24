@@ -32,6 +32,7 @@ import {
   isExampleId,
 } from "@/components/tool-frame/example-data";
 import { useReturnFocus } from "@/hooks/use-return-focus";
+import { useClientToday } from "@/hooks/use-client-today";
 import { generateDesignSprintPrompts } from "@/lib/ai-prompts/design-sprint";
 import { designSprintToday, shownDesignSprintDay } from "@/lib/design-sprint/day";
 import { DESIGN_SPRINT_DAY_NAMES, newDesignSprintPlan } from "@/lib/design-sprint/plan";
@@ -89,7 +90,7 @@ const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export function DesignSprintClient() {
   const plan = useDesignSprintPlan();
   const calendar = useTeamCalendar();
-  const today = todayLocalISO();
+  const today = useClientToday();
   const { log } = useHistoryLogger("design-sprint");
   const announce = useAnnounce();
 

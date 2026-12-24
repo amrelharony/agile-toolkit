@@ -23,6 +23,7 @@ import { ExampleNotice, LoadExampleButton, exampleId } from "@/components/tool-f
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { useStableOrder } from "@/hooks/use-stable-order";
+import { useClientToday } from "@/hooks/use-client-today";
 import { generateFlakyPrompts } from "@/lib/ai-prompts/flaky-tests";
 import { xmrLimits } from "@/lib/analytics/control-chart";
 import { enoughData } from "@/lib/analytics/min-sample";
@@ -127,7 +128,10 @@ const STATUS_DONE: Record<FlakyStatus, string> = {
 
 export function FlakyTestsClient() {
   const [board, writeStored] = useFlakyBoard();
-  const today = todayLocalISO();
+  // "" in the first HTML, built on another day: a date box's latest day
+  // would stay stuck on it.
+  const day = useClientToday();
+  const today = day || todayLocalISO();
   // The example lives here only: nothing in it reaches the workspace.
   const [example, setExample] = useState<FlakyTestBoard | null>(null);
   const preview = example !== null;
@@ -334,7 +338,7 @@ export function FlakyTestsClient() {
 
         <SectionCard title="Log a flaky test" icon={AlertOctagon}>
           <div ref={formRef}>
-            <TestForm key={preview ? "example" : "saved"} today={today} onSave={add} />
+            <TestForm key={preview ? "example" : "saved"} today={day} onSave={add} />
           </div>
         </SectionCard>
 

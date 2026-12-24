@@ -22,6 +22,7 @@ import { StatCard } from "@/components/shared/stat-card";
 import { ExampleNotice, LoadExampleButton, exampleId } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
+import { useToday } from "@/hooks/use-today";
 import { generateCodeReviewPrompts } from "@/lib/ai-prompts/code-review-metrics";
 import { bootstrapQuantile } from "@/lib/analytics/bootstrap";
 import { xmrLimits } from "@/lib/analytics/control-chart";
@@ -51,7 +52,6 @@ import type {
   CodeReviewWorkingWindow,
   PrSample,
 } from "@/lib/stores/workspace-types";
-import { todayLocalISO } from "@/lib/utils/formatters";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { CsvImport } from "./csv-import";
 import { buildExample } from "./example";
@@ -173,7 +173,7 @@ interface Row {
 
 export function CodeReviewMetricsClient() {
   const [stored, writeStored] = useCodeReviewLog();
-  const today = todayLocalISO();
+  const today = useToday();
   // The team calendar: the ceremony cadence's working days and holidays.
   const cadence = useWorkspaceStore(selectCadenceDoc);
   const calendar = useMemo(() => cadenceCalendar(normalizeCadence(cadence)), [cadence]);

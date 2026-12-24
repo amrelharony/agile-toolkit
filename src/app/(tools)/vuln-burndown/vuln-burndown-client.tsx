@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/select";
 import { Pencil, Plus, Trash2, Bug, AlertTriangle, Clock, ShieldOff } from "lucide-react";
 import { SmartInput } from "@/components/shared/smart-input";
+import { useClientToday } from "@/hooks/use-client-today";
 import { usePredictedDefault } from "@/lib/predictions/use-predicted-default";
 import { generateVulnPrompts } from "@/lib/ai-prompts/vuln-burndown";
 import { useShallow } from "zustand/react/shallow";
@@ -114,7 +115,10 @@ export function VulnBurndownClient() {
   const [state, setState] = useVulnBurndown();
   const { log } = useHistoryLogger("vuln-burndown");
   const chartRef = useRef<HTMLDivElement>(null);
-  const today = todayIso();
+  // "" in the first HTML, built on another day: a date box's latest day
+  // would stay stuck on it.
+  const day = useClientToday();
+  const today = day || todayIso();
 
   // Add-form draft state (string-draft for numeric SLA).
   const [cve, setCve] = useState("");
@@ -532,8 +536,8 @@ export function VulnBurndownClient() {
             </div>
             <RiskFields
               idPrefix="vuln"
-              today={today}
-              foundOn={foundOn || today}
+              today={day}
+              foundOn={foundOn || day}
               onFoundOn={setFoundOn}
               exploited={exploited}
               onExploited={setExploited}
