@@ -119,18 +119,48 @@ export function quotesTagged(
 
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+/** Arabic letters typed one for the other ("احمد" for "أحمد", "ساره" for "سارة"). */
+const ARABIC_ALIKE = ["اأإآٱ", "هة", "يى"];
+/** Vowel signs and the stretching line, which a name is typed with or without. */
+const ARABIC_MARKS = /[\u064B-\u0652\u0670\u0640]/g;
+const isArabic = (s: string) => /[\u0620-\u064A]/.test(s);
+
+/** One word of a name as a pattern: an Arabic one in each of its usual spellings. */
+function wordPattern(word: string): string {
+  if (!isArabic(word)) return escapeRegExp(word);
+  return Array.from(word.replace(ARABIC_MARKS, ""), (c) => {
+    const alike = ARABIC_ALIKE.find((letters) => letters.includes(c));
+    return `${alike ? `[${alike}]` : escapeRegExp(c)}[\\u064B-\\u0652\\u0670\\u0640]*`;
+  }).join("");
+}
+
+/** "Like Reem", "like Amal", "like Nada" and "like Mai" are words of their own: كريم, كامل, كندا, كمي. */
+const NOT_AFTER_LIKE = /^(?:ريم|[أا]مل|ندا|م[يى])$/;
+
 /**
  * Any of `names` standing on its own: no letter, digit or underscore
  * either side ("Ana", not "Banana"), its words apart by any spacing. In a
  * tag (`inTags`) a "_", "-" or "." joins words too, as in "nora_orbit" or
- * "nora-orbit", so there a "_" is no part of a word. Each name is a
- * capture group, in the order given.
+ * "nora-orbit", so there a "_" is no part of a word. An Arabic name is found
+ * with the one-letter words Arabic writes attached to it too ("وسارة", and
+ * Sara; "لسارة", to Sara), which stay. Each name is a capture group, in the
+ * order given.
  */
 function nameRegExp(names: readonly string[], inTags = false): RegExp {
   const edge = inTags ? "[\\p{L}\\p{N}]" : "[\\p{L}\\p{N}_]";
   const gap = inTags ? "[\\s_.-]+" : "\\s+";
-  const each = names.map((n) => `(${n.split(" ").map(escapeRegExp).join(gap)})`);
-  return new RegExp(`(?<!${edge})(?:${each.join("|")})(?!${edge})`, "giu");
+  const each = names.map((n) => {
+    const words = n.split(" ");
+    const spelled = words.map(wordPattern).join(gap);
+    if (!isArabic(words[0])) return `((?<!${edge})${spelled})`;
+    const like = NOT_AFTER_LIKE.test(words[0]) ? "" : "ك";
+    const attached = `(?<=(?<!${edge})[وف]?[بل${like}]?)${spelled}`;
+    // "To" and the name's own "the" are written as one: السيد, للسيد.
+    if (!words[0].startsWith("ال")) return `(${attached})`;
+    const merged = [words[0].slice(1), ...words.slice(1)].map(wordPattern).join(gap);
+    return `(${attached}|(?<=(?<!${edge})[وف]?ل)${merged})`;
+  });
+  return new RegExp(`(?:${each.join("|")})(?!${edge})`, "giu");
 }
 
 /** Whether `offset` in `text` begins a sentence (the text's start, or after . ! ? or a line break). */
@@ -138,24 +168,120 @@ const opensSentence = (text: string, offset: number) =>
   /(?:^|[.!?]\s|\n)\s*$/.test(text.slice(0, offset));
 
 /**
- * Whether a part of a participant label reads as a role, not a name: it
- * starts in lower case ("engineering manager") or is one word in capitals
- * ("PM", "CTO").
+ * Words of a participant label that say what someone does, not who they are:
+ * roles, the departments and ranks around them, and titles. None is a usual
+ * first name (so no "Dev" or "مالك"): a word missing here is read as a name
+ * and removed too, which is the safe way round. The Arabic ones without "ال"
+ * and spelled as roleWord reads them.
  */
-const readsAsRole = (part: string) =>
-  new RegExp("^\\p{Ll}", "u").test(part) || new RegExp("^[\\p{Lu}\\p{N}]+$", "u").test(part);
+const ROLE_WORDS = new Set(
+  `manager director lead leader head chief officer president vp svp ceo cto cfo coo cpo cio cmo
+  owner founder cofounder co-founder partner engineer developer programmer architect designer
+  analyst scientist researcher tester writer editor consultant advisor specialist coordinator
+  administrator admin assistant associate supervisor operator technician agent representative
+  executive accountant auditor lawyer recruiter trainer teacher lecturer student intern nurse
+  doctor pharmacist coach contractor freelancer employee staff member volunteer customer client
+  user participant interviewee respondent pm po sm em tpm ba qa ux ui hr it sre devops
+  senior junior principal deputy vice acting interim former general regional global technical
+  product project programme program engineering design data marketing sales finance operations
+  ops support success service security platform infrastructure software web mobile frontend
+  front-end backend back-end fullstack full-stack cloud growth business delivery scrum master
+  agile release quality legal logistics compliance research content community account team squad
+  department company dr mr mrs ms miss prof professor eng engr
+  مدير مديره مهندس مهندسه مصمم مصممه مطور مطوره مبرمج مبرمجه محلل محلله مسؤول مسؤوله مسئول
+  مسئوله رئيس رئيسه منسق منسقه مشرف مشرفه مستشار مستشاره محاسب محاسبه باحث باحثه كاتب كاتبه
+  طبيب طبيبه دكتور دكتوره معلم معلمه مدرس مدرسه ممرض ممرضه محامي محاميه موظف موظفه عميل عميله
+  مستخدم مستخدمه مشارك مشاركه مؤسس مؤسسه نائب نائبه متدرب متدربه اخصائي اخصائيه خبير خبيره
+  مساعد مساعده سكرتير سكرتيره ممثل ممثله فني فنيه استاذ استاذه مدام انسه حاج حاجه د م ا
+  منتج منتجات مشروع مشاريع برنامج برامج برمجيات هندسه تصميم تسويق مبيعات عمليات ماليه دعم
+  خدمه عملاء جوده بيانات موارد بشريه تطوير تقنيه تكنولوجيا معلومات نظم فريق قسم اداره شركه
+  اول اعمال حسابات`.split(/\s+/)
+);
+/** What comes after one of these is where they work, not who they are ("PM at Acme"). */
+const WHERE_WORDS = new Set("of at for in with from @ في من لدي عند".split(" "));
+/** These stand between two people, or before a role. */
+const BETWEEN_WORDS = new Set("and & + the و".split(" "));
+/** The first word of a first name written as two ("Abdel Rahman", "أبو بكر"). */
+const HALF_NAMES = new Set("abd abdel abdul abu abo umm el al عبد ابو ام".split(" "));
+
+/** A label's word as the lists above spell it. */
+function roleWord(word: string): string {
+  const plain = word
+    .toLowerCase()
+    .replace(ARABIC_MARKS, "")
+    .replace(/[أإآٱ]/g, "ا")
+    .replace(/ة/g, "ه")
+    .replace(/ى/g, "ي")
+    .replace(/\.+$/, "");
+  return plain.length > 4 ? plain.replace(/^ال/, "") : plain;
+}
+
+/** Words of a label that may name someone, in a row. */
+interface NameRun {
+  text: string;
+  /** The part of the label they stand in: "Engineering Manager Dana Lee". */
+  part: string;
+  /** Starts in lower case: more often a description than a name. */
+  lower: boolean;
+  /** Where they work, not who they are (WHERE_WORDS). */
+  where: boolean;
+}
+
+/** What is left of a part of a label once its roles are out ("Engineering Manager": nothing). */
+function nameRuns(part: string): NameRun[] {
+  const runs: NameRun[] = [];
+  const startsLower = (s: string) => new RegExp("^\\p{Ll}", "u").test(s);
+  let words: string[] = [];
+  let where = false;
+  const end = (next = false) => {
+    const text = words.join(" ");
+    if (new RegExp("\\p{L}", "u").test(text)) {
+      runs.push({ text, part, lower: startsLower(text), where });
+    }
+    words = [];
+    where = next;
+  };
+  for (const word of part.split(" ")) {
+    const w = roleWord(word);
+    if (WHERE_WORDS.has(w)) end(true);
+    else if (ROLE_WORDS.has(w) || BETWEEN_WORDS.has(w)) end();
+    else words.push(word);
+  }
+  end();
+  // A numbered label is what the person goes by: "Customer 3".
+  if (runs.length === 0 && /\d/.test(part)) {
+    runs.push({ text: part, part, lower: startsLower(part), where: false });
+  }
+  return runs;
+}
 
 /**
  * The ways a participant label names someone in text (see withoutName):
- * the whole label, the label without its punctuation, its name and, for a
+ * the whole label, the label without its punctuation, its names and, for a
  * name of more than one word with no digit, its first word. Null for a
  * label under 2 characters.
  */
 interface NameForms {
   label: string;
   bare: string;
+  /** Whoever the label may name, as it lists them. */
+  people: PersonForms[];
+}
+
+/** One person of a label. */
+interface PersonForms {
   name: string;
-  first: string | null;
+  /** The part of the label the name stands in: "Engineering Manager Dana Lee". */
+  part: string;
+  firsts: string[];
+}
+
+/** A name's first word, and its first two where the first is half a name. */
+function firstWords(name: string): string[] {
+  const words = name.split(" ");
+  if (words.length < 2 || words[0].length < 2 || /\d/.test(name)) return [];
+  const half = words.length > 2 && HALF_NAMES.has(roleWord(words[0]));
+  return half ? [`${words[0]} ${words[1]}`, words[0]] : [words[0]];
 }
 
 function nameForms(participant: string | undefined): NameForms | null {
@@ -170,20 +296,31 @@ function nameForms(participant: string | undefined): NameForms | null {
     .filter(Boolean)
     .join(" ");
   const parts = plain
-    .split(/[,;()]/)
+    .split(/[,;()|/:]| [-\u2013\u2014] /)
     .map((p) => p.trim())
     .filter(Boolean);
-  const name = parts.find((p) => !readsAsRole(p)) ?? parts[0] ?? "";
-  const first = name.split(" ")[0];
+  const runs = parts.flatMap(nameRuns);
+  // No telling which of "Acme, Dana Lee" is the person: each is taken as a name.
+  const people = [
+    runs.filter((r) => !r.lower && !r.where),
+    runs.filter((r) => !r.where),
+    runs,
+  ].find((list) => list.length > 0);
+  if (!people) return { label, bare, people: [asTyped(parts[0] ?? bare)] };
   return {
     label,
     bare,
-    name,
-    first: first !== name && first.length >= 2 && !/\d/.test(name) ? first : null,
+    people: people.map((r) => ({ name: r.text, part: r.part, firsts: firstWords(r.text) })),
   };
 }
 
-const formList = (f: NameForms) => [f.label, f.bare, f.name, ...(f.first ? [f.first] : [])];
+const asTyped = (name: string): PersonForms => ({ name, part: name, firsts: [] });
+
+const formList = (f: NameForms) => [
+  f.label,
+  f.bare,
+  ...f.people.flatMap((p) => [p.name, p.part, ...p.firsts]),
+];
 
 /** A name as typed in text, and what it becomes (null: it stays as typed). */
 interface NameSwap {
@@ -247,16 +384,17 @@ function nameSwapper(
 
 /**
  * `text` with the participant's own name replaced by `replacement`. The
- * participant may be typed as a label ("Dana Lee, PM", "PM (Sam)"), so
- * each of these goes, in any case and spacing ("Dana  LEE"): the whole
- * label (a comma or semicolon left at either end aside: "Sam," reads as
- * "Sam"), the label without its commas, semicolons and brackets, its name
- * (the first part between those that doesn't read as a role, readsAsRole,
- * else the first part: "Dana Lee", "Sam") and, for a name of more than
- * one word, its first word ("Dana said"), except when the name holds a
- * digit (a label like "Customer 3" names no one, and its first word is an
- * ordinary word). A replacement that opens a sentence is capitalised.
- * Best effort, like redactPii: a surname alone, a nickname or someone
+ * participant may be typed as a label ("Dana Lee, PM", "PM (Sam)",
+ * "Engineering Manager, Dana Lee", "مديرة المنتج، سارة"), so each of these
+ * goes, in any case and spacing ("Dana  LEE"): the whole label (a comma or
+ * semicolon left at either end aside: "Sam," reads as "Sam"), the label
+ * without its commas, semicolons and brackets, its name (what isn't a role,
+ * ROLE_WORDS; of a label with several such parts, each) and, for a name of
+ * more than one word, its first word ("Dana said"), except when the name
+ * holds a digit (a label like "Customer 3" names no one, and its first word
+ * is an ordinary word). A replacement that opens a sentence is capitalised.
+ * Rather a word too many than a name left: "Dana Lee, Acme" takes out both.
+ * Still best effort, like redactPii: a surname alone, a nickname or someone
  * else's name stays as typed. Names under 2 characters are left alone.
  */
 export function withoutName(
@@ -273,22 +411,40 @@ export function withoutName(
 function newNameForms(participant: string | undefined): NameForms | null {
   const typed = (participant ?? "").replace(/\s+/g, " ").trim();
   if (!typed) return null;
-  return nameForms(typed) ?? { label: typed, bare: typed, name: typed, first: null };
+  return nameForms(typed) ?? { label: typed, bare: typed, people: [asTyped(typed)] };
 }
 
 /**
  * What a rename from `old` to `now` writes over: the old label (or its
  * bare form) becomes the new label (or its bare form), the old name the
  * new name, and the old name's first word the new name's first word, else
- * the new name. The new name's own forms stay as typed.
+ * the new name. The new name's own forms stay as typed. Of a label that
+ * names several, whoever isn't in the new one becomes whoever is new
+ * there, in turn; with no one new left, the new label's first, except
+ * that a later part just dropped stays as typed: "Dana Lee, Acme" cut to
+ * "Dana Lee" doesn't write her name over the company's.
  */
 function renameSwaps(old: NameForms, now: NameForms): NameSwap[] {
+  const without = (people: readonly PersonForms[], f: NameForms) => {
+    const there = new Set(formList(f).map((form) => form.toLowerCase()));
+    return people.filter((p) => !there.has(p.name.toLowerCase()));
+  };
+  const gone = without(old.people, now);
+  const added = without(now.people, old);
+  const someoneStays = gone.length < old.people.length;
+  const pairs = gone.flatMap((from, n) => {
+    const to = added[n] ?? (someoneStays && from !== old.people[0] ? null : now.people[0]);
+    return to ? [{ from, to }] : [];
+  });
   return [
     ...formList(now).map((from) => ({ from, to: null })),
     { from: old.label, to: now.label },
     { from: old.bare, to: now.bare },
-    { from: old.name, to: now.name },
-    ...(old.first ? [{ from: old.first, to: now.first ?? now.name }] : []),
+    ...pairs.map(({ from, to }) => ({ from: from.name, to: to.name })),
+    ...pairs.map(({ from, to }) => ({ from: from.part, to: to.part })),
+    ...pairs.flatMap(({ from, to }) =>
+      from.firsts.map((first) => ({ from: first, to: to.firsts[0] ?? to.name }))
+    ),
   ];
 }
 
@@ -502,11 +658,13 @@ export function anonymiseLog(interviews: readonly Interview[]): AnonymisedLog {
     return forms ? [{ forms, to: pseudonymOf(i) }] : [];
   });
   const swap = nameSwapper(
-    (["label", "bare", "name", "first"] as const).flatMap((kind) =>
-      people.flatMap(({ forms, to }) => {
-        const from = forms[kind];
-        return from ? [{ from, to }] : [];
-      })
+    [
+      (f: NameForms) => [f.label],
+      (f: NameForms) => [f.bare],
+      (f: NameForms) => f.people.flatMap((p) => [p.name, p.part]),
+      (f: NameForms) => f.people.flatMap((p) => p.firsts),
+    ].flatMap((read) =>
+      people.flatMap(({ forms, to }) => read(forms).map((from) => ({ from, to })))
     ),
     { inTags: true }
   );
