@@ -280,8 +280,7 @@ export function CardDecksClient() {
     if (!old) return;
     const cards = mergeCards(old.cards, values.cards, newCardId);
     const kept = new Set(cards.map((c) => c.id));
-    const gone = new Set(old.cards.filter((c) => !kept.has(c.id)).map((c) => c.id));
-    const removed = gone.size;
+    const removed = old.cards.filter((c) => !kept.has(c.id)).length;
     const next: CustomDeck = {
       ...old,
       name: values.name,
@@ -303,7 +302,10 @@ export function CardDecksClient() {
             const back = { ...withEditUndone(d, old, next), updatedAt: new Date().toISOString() };
             return {
               decks: s.decks.map((x) => (x.id === id ? back : x)),
-              rounds: { ...s.rounds, [id]: withDealsBack(s.rounds[id] ?? [], roundBefore, gone) },
+              rounds: {
+                ...s.rounds,
+                [id]: withDealsBack(s.rounds[id] ?? [], roundBefore, d.cards),
+              },
             };
           }),
       });
@@ -366,7 +368,6 @@ export function CardDecksClient() {
     if (index < 0) return;
     // The save drops the card from this round's deals; Undo deals it back.
     const roundBefore = normalizeCardDecks(useCardDecks.getState()).rounds[deckId] ?? [];
-    const gone = new Set([card.id]);
     undoable({
       label: `Removed a card from ${ownDeck.name}`,
       apply: () => updateDeckCards(deckId, (list) => list.filter((c) => c.id !== card.id)),
@@ -382,7 +383,7 @@ export function CardDecksClient() {
             ),
             rounds: {
               ...s.rounds,
-              [deckId]: withDealsBack(s.rounds[deckId] ?? [], roundBefore, gone),
+              [deckId]: withDealsBack(s.rounds[deckId] ?? [], roundBefore, d.cards),
             },
           };
         }),

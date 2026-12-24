@@ -358,12 +358,12 @@ describe("the deck form", () => {
 describe("an edited deck taken back", () => {
   it("deals the cards taken out again, with the deals made since after them", () => {
     const before = [["c1"], ["c2", "c4"], ["c3"]];
-    const gone = new Set(["c2", "c3"]);
-    expect(withDealsBack([["c1"], ["c4"]], before, gone)).toEqual(before);
-    expect(withDealsBack([["c1"], ["c4"], ["c5"]], before, gone)).toEqual([...before, ["c5"]]);
+    const held = ["c1", "c4", "c5"].map((id) => ({ id, text: id }));
+    expect(withDealsBack([["c1"], ["c4"]], before, held)).toEqual(before);
+    expect(withDealsBack([["c1"], ["c4"], ["c5"]], before, held)).toEqual([...before, ["c5"]]);
     // Shuffled, or a deal put back, since: the round is as it was left.
-    expect(withDealsBack([], before, gone)).toEqual([]);
-    expect(withDealsBack([["c1"]], before, gone)).toEqual([["c1"]]);
+    expect(withDealsBack([], before, held)).toEqual([]);
+    expect(withDealsBack([["c1"]], before, held)).toEqual([["c1"]]);
   });
 
   it("puts back the cards and the name, keeping what was done to the deck since", () => {
