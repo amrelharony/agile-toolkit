@@ -129,6 +129,14 @@ describe("columns in a narrow page", () => {
     expect(code).not.toMatch(/"(sm|md|lg|xl):grid-cols/);
   });
 
+  // Five across in 720 px (1024 beside the open side menu) broke "sprints" in two.
+  it("puts the five tech debt figures in one row only where their words fit", () => {
+    expect(src("app/(tools)/tech-debt/tech-debt-client.tsx")).toContain(
+      "<KpiGrid cols={[2, 3, 3, 5]}"
+    );
+    expect(src("components/shared/kpi-grid.tsx")).toContain('5: "@3xl:grid-cols-5"');
+  });
+
   it("wraps a Kanban card's two menus when its column can't hold both", () => {
     const code = src("app/(tools)/kanban/flow-board.tsx");
     expect(code).toContain("xs:flex-row xs:flex-wrap");

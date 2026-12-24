@@ -475,7 +475,7 @@ export function TechDebtClient() {
             <>
               <p className="text-sm font-medium text-text">{verdict}</p>
 
-              <KpiGrid cols={[2, 3, 5]} marginBottom="none">
+              <KpiGrid cols={[2, 3, 3, 5]} marginBottom="none">
                 <StatCard
                   variant="compact"
                   label="Open"
