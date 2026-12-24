@@ -38,7 +38,7 @@
 
 import type { WhiteboardObject, WhiteboardVoting } from "@/lib/stores/workspace-types";
 import { MAX_VERSION } from "./object-validator";
-import type { MovedPicture } from "./picture-wire";
+import { WIRE_CHARS, weight, type MovedPicture } from "./picture-wire";
 import { mergeStamps, withStamps } from "./stamps";
 
 export interface WhiteboardPatch {
@@ -273,12 +273,35 @@ export const REMOVAL_CHUNK = 2_000;
 /**
  * A removed object's last copy, one version on and written now: sent in
  * the removal's own patch, it makes the sender the object's last writer
- * on every receiver, whose ownership check then takes the removal.
+ * on every receiver, whose ownership check then takes the removal. It
+ * goes in the same breath as it comes, so nobody sees it: it carries no
+ * picture, drawing, table or words, whose weight could keep the whole
+ * message from arriving.
  */
 function tombstone(copy: WhiteboardObject, at: string): WhiteboardObject {
   const last = { ...copy, version: Math.min(copy.version + 1, MAX_VERSION), updatedAt: at };
-  // It goes in the same breath as it comes: no need to send the picture.
-  return last.type === "image" ? { ...last, src: "" } : last;
+  if ("content" in last && last.content) last.content = "";
+  switch (last.type) {
+    case "image":
+      last.src = "";
+      break;
+    case "freehand":
+      last.points = [];
+      delete last.pressures;
+      break;
+    case "table":
+      last.rows = [];
+      delete last.columnFractions;
+      delete last.cellColors;
+      break;
+    case "card":
+      delete last.description;
+      break;
+    case "mindMapNode":
+      last.text = "";
+      break;
+  }
+  return last;
 }
 
 /**
@@ -287,8 +310,9 @@ function tombstone(copy: WhiteboardObject, at: string): WhiteboardObject {
  * baseline's `removedCopies`, one version on) in the same patch, so a
  * receiver, old or new, upserts them first and then takes the removal
  * from their now last writer: a teammate's delete sticks. Removals go in
- * patches of at most REMOVAL_CHUNK ids; the change's other objects lead
- * the first, or go alone first when the two would pass a receiver's cap.
+ * patches of at most REMOVAL_CHUNK ids and WIRE_CHARS, the most a room's
+ * message carries; the change's other objects lead the first, or go alone
+ * first when there's no room beside them.
  */
 export function outgoingPatches(
   patch: WhiteboardPatch,
@@ -297,20 +321,27 @@ export function outgoingPatches(
   if (patch.removed.length === 0) return [patch];
   const copyById = new Map(removedCopies.map((o) => [o.id, o]));
   const out: WhiteboardPatch[] = [];
-  let lead = patch.upserted;
-  if (lead.length + REMOVAL_CHUNK > MAX_PATCH_ITEMS) {
-    out.push({ ...patch, upserted: lead, removed: [] });
-    lead = [];
-  }
-  for (let i = 0; i < patch.removed.length; i += REMOVAL_CHUNK) {
-    const ids = patch.removed.slice(i, i + REMOVAL_CHUNK);
-    const tombstones: WhiteboardObject[] = [];
-    for (const id of ids) {
-      const copy = copyById.get(id);
-      if (copy) tombstones.push(tombstone(copy, patch.at));
+  const { moved, ...rest } = patch;
+  let next: WhiteboardPatch = { ...patch, upserted: patch.upserted.slice(), removed: [] };
+  let size = patch.upserted.reduce((n, o) => n + weight(o), JSON.stringify(moved ?? []).length);
+  for (const id of patch.removed) {
+    const copy = copyById.get(id);
+    const last = copy ? tombstone(copy, patch.at) : null;
+    const w = id.length + 3 + (last ? weight(last) : 0);
+    const full =
+      next.removed.length >= REMOVAL_CHUNK ||
+      next.upserted.length >= MAX_PATCH_ITEMS ||
+      size + w > WIRE_CHARS;
+    if (full && next.upserted.length + next.removed.length + (next.moved?.length ?? 0) > 0) {
+      out.push(next);
+      next = { ...rest, upserted: [], removed: [] };
+      size = 0;
     }
-    out.push({ ...patch, upserted: i === 0 ? lead.concat(tombstones) : tombstones, removed: ids });
+    if (last) next.upserted.push(last);
+    next.removed.push(id);
+    size += w;
   }
+  out.push(next);
   return out;
 }
 

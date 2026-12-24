@@ -1077,15 +1077,14 @@ export function useCanvasRoom({
       const [first, ...more] = wireRuns(forWire(whole, me), MAX_PATCH_ITEMS);
       const change: WhiteboardPatch = { ...result.value, upserted: first?.objects ?? [] };
       if (moved.length > 0) change.moved = moved;
-      for (const patch of outgoingPatches(change, forWire(result.removedCopies, me))) {
-        roomRef.current.broadcast("whiteboard:patch", patch);
-      }
+      const patches = outgoingPatches(change, forWire(result.removedCopies, me));
+      for (const patch of patches) roomRef.current.broadcast("whiteboard:patch", patch);
       for (const { objects } of more) {
         const patch: WhiteboardPatch = { ...result.value, upserted: objects, removed: [] };
         roomRef.current.broadcast("whiteboard:patch", patch);
       }
       // A change that took several messages spends their share of the budget.
-      lastSentAt += more.length * BROADCAST_MIN_GAP_MS;
+      lastSentAt += (patches.length - 1 + more.length) * BROADCAST_MIN_GAP_MS;
     };
     const unsub = useWorkspaceStore.subscribe((state) => {
       if (state.whiteboardObjects === prevObjectsRef) return;

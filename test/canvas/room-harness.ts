@@ -4,7 +4,8 @@
  *
  * - FakeChannel: the room's wire. Every event sent goes to every other
  *   client on it (Supabase's broadcast, which doesn't echo to its
- *   sender), queued until `deliver()`, so a test decides when.
+ *   sender), queued until `deliver()`, so a test decides when. A message
+ *   over ROOM_LIMIT is dropped without a word, as Supabase does.
  * - fakeRoom(channel, id): what useRoom returns, for a real
  *   useCanvasRoom (mock "@/lib/realtime/use-room" with it).
  * - Peer: a client in memory, on the new rules (diff-sync's mergeInbound
@@ -45,6 +46,9 @@ import { oldApplyPatch } from "./old-diff-sync";
 
 type Handler = (payload: unknown) => void;
 
+/** The most bytes one message on Supabase's free plan carries. */
+export const ROOM_LIMIT = 256 * 1024;
+
 interface Sent {
   from: string;
   event: string;
@@ -68,7 +72,9 @@ export class FakeChannel {
 
   send(from: string, event: string, payload: unknown): void {
     // As the wire would: what arrives is a copy, never the sender's objects.
-    const copy = JSON.parse(JSON.stringify(payload)) as unknown;
+    const text = JSON.stringify(payload);
+    if (new TextEncoder().encode(text).length > ROOM_LIMIT) return;
+    const copy = JSON.parse(text) as unknown;
     if (event === "whiteboard:patch") {
       this.patches.push({ from, patch: copy as WhiteboardPatch });
     }

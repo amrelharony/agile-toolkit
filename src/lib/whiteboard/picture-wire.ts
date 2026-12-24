@@ -26,7 +26,7 @@ export function srcKey(src: string): string {
 }
 
 /** Characters `o` takes in a message, two or three for each outside ASCII. */
-function weight(o: WhiteboardObject): number {
+export function weight(o: WhiteboardObject): number {
   if (o.type === "image" && o.src.length > SHORT_SRC) return o.src.length + 1_000;
   const json = JSON.stringify(o);
   let more = 0;
