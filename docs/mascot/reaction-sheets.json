@@ -133,7 +133,7 @@
       "file": "R01-nod-no.png",
       "reactions": ["nod", "headShake"],
       "rows": ["a clear nod of approval", "“that didn't work”, said kindly and at his own expense"],
-      "sha256": null,
+      "sha256": "77e9c9e33f18a0957f0f2b531f023fbf5d02016298139f20eb31610b423dcc57",
       "slots": [
         {
           "id": "r01.1",
@@ -181,7 +181,7 @@
       "file": "R02-yes-thumbs.png",
       "reactions": ["yes", "thumbsUp"],
       "rows": ["one strong fist pump", "one big thumbs-up"],
-      "sha256": null,
+      "sha256": "874ec08927e3ce537114b306564e44d128ebd7d85f6db8ff5f6959137cc111dc",
       "slots": [
         {
           "id": "r02.1",
@@ -189,7 +189,26 @@
         },
         {
           "id": "r02.2",
-          "beat": "The pull: his right elbow yanked down and back, the fist tight beside his belt, both knees bent, body leaning to that side, eyes squeezed shut, big open smile."
+          "beat": "The pull: his right elbow yanked down and back, the fist tight beside his belt, both knees bent, body leaning to that side, eyes squeezed shut, big open smile.",
+          "retouch": [
+            {
+              "as": "silver",
+              "outline": [
+                [251, 312],
+                [247.5, 312],
+                [243.5, 314.5],
+                [240, 318.5],
+                [237.3, 324.5],
+                [236.5, 329.5],
+                [238.5, 330],
+                [239.3, 325],
+                [241.5, 320],
+                [244.5, 317.2],
+                [249, 315],
+                [252.5, 314.6]
+              ]
+            }
+          ]
         },
         {
           "id": "r02.3",
@@ -228,7 +247,7 @@
       "file": "R03-thinking.png",
       "reactions": ["thinking", "consider", "rethink", "hangOn", "aha"],
       "rows": ["how he thinks", "still at it, asks for a moment, then gets it"],
-      "sha256": null,
+      "sha256": "b3fbffd8fc957522fe9a82a2ca2a9c3d941545f6aea574f1b533de876d7f1d93",
       "slots": [
         {
           "id": "r03.1",
@@ -247,7 +266,35 @@
         {
           "id": "r03.4",
           "face": 19,
-          "beat": "The same arms, weight shifted onto the other leg with the hip out, head tipped toward the viewer's left, lips pushed out, one eye a little narrowed."
+          "beat": "The same arms, weight shifted onto the other leg with the hip out, head tipped toward the viewer's left, lips pushed out, one eye a little narrowed.",
+          "retouch": [
+            {
+              "as": "dark",
+              "outline": [
+                [186.1, 294.3],
+                [185.5, 296.7],
+                [183.8, 298.5],
+                [181.5, 299.1],
+                [179.2, 298.5],
+                [177.5, 296.7],
+                [176.9, 294.3],
+                [177.5, 291.9],
+                [179.2, 290.1],
+                [181.5, 289.5],
+                [183.8, 290.1],
+                [185.5, 291.9]
+              ]
+            },
+            {
+              "as": "silver",
+              "outline": [
+                [180, 302.5],
+                [184.5, 302.5],
+                [184.5, 306.5],
+                [180.3, 306.5]
+              ]
+            }
+          ]
         },
         {
           "id": "r03.5",
@@ -261,12 +308,49 @@
         {
           "id": "r03.7",
           "face": 18,
-          "beat": "The idea: sprung up on his toes, his right index finger up beside his cheek, tilted outward and no higher than his hair, the other hand open at his side, eyes wide, mouth open in a delighted smile."
+          "beat": "The idea: sprung up on his toes, his right index finger up beside his cheek, tilted outward and no higher than his hair, the other hand open at his side, eyes wide, mouth open in a delighted smile.",
+          "retouch": [
+            {
+              "as": "silver",
+              "outline": [
+                [271, 316],
+                [273, 311],
+                [277, 307],
+                [282, 305],
+                [286, 306.5],
+                [281, 308],
+                [277, 311],
+                [274.5, 315.5],
+                [273, 320],
+                [270.5, 318]
+              ]
+            }
+          ]
         },
         {
           "id": "r03.8",
           "face": 1,
-          "beat": "Here it is: both open palms held out at waist height, palms up, leaning in a little, warm toothy smile."
+          "beat": "Here it is: both open palms held out at waist height, palms up, leaning in a little, warm toothy smile.",
+          "retouch": [
+            {
+              "as": "silver",
+              "outline": [
+                [254, 294.5],
+                [249, 295.3],
+                [244, 297.5],
+                [240, 301],
+                [238.5, 306],
+                [239, 312],
+                [242, 317],
+                [244, 316.5],
+                [241.5, 312],
+                [241.3, 306.5],
+                [242.8, 302.5],
+                [246, 299],
+                [250, 296.6]
+              ]
+            }
+          ]
         }
       ]
     },
@@ -285,7 +369,7 @@
         "deepBreath"
       ],
       "rows": ["a wink, then a goodbye salute", "four small looks for quiet moments"],
-      "sha256": null,
+      "sha256": "9ce0b6eae3328db5c82c7fe6c0fbde11155ca0933f175f9530946d2faeb2d341",
       "slots": [
         {
           "id": "r04.1",
@@ -332,7 +416,7 @@
       "file": "R05-poke-startle.png",
       "reactions": ["poke", "startle"],
       "rows": ["poked in the tummy, and he finds it funny", "startled, then laughing at himself"],
-      "sha256": null,
+      "sha256": "4a55c3c4de6a5187a12817eb9d276e9e4c477c8dc2e76a852301f3224288b1da",
       "slots": [
         {
           "id": "r05.1",
@@ -341,7 +425,23 @@
         {
           "id": "r05.2",
           "place": "slot",
-          "beat": "Hopping back from it: one foot off the floor, knee bent, both open hands up beside his shoulders, laughing."
+          "beat": "Hopping back from it: one foot off the floor, knee bent, both open hands up beside his shoulders, laughing.",
+          "retouch": [
+            {
+              "as": "silver",
+              "outline": [
+                [254, 234.5],
+                [258, 237],
+                [262, 239],
+                [264.5, 240],
+                [265, 245],
+                [262, 244.8],
+                [258, 243],
+                [255, 240.5],
+                [253.3, 237.5]
+              ]
+            }
+          ]
         },
         {
           "id": "r05.3",
@@ -354,22 +454,90 @@
         {
           "id": "r05.5",
           "face": 12,
-          "beat": "The jolt: up on his toes, both arms flung out low to the sides with fingers spread, the badge flying up, eyes wide, mouth open."
+          "beat": "The jolt: up on his toes, both arms flung out low to the sides with fingers spread, the badge flying up, eyes wide, mouth open.",
+          "retouch": [
+            {
+              "as": "silver",
+              "outline": [
+                [261, 292],
+                [263, 291.5],
+                [268, 290.2],
+                [272, 288.3],
+                [275, 286.8],
+                [277.3, 288],
+                [277.8, 289.5],
+                [275, 291],
+                [270, 293.3],
+                [266, 295.8],
+                [264, 296.3],
+                [262.3, 294.5]
+              ]
+            }
+          ]
         },
         {
           "id": "r05.6",
           "face": 12,
-          "beat": "Leaning back on one leg, both forearms up in front of his chest, hands loose, chin pulled back, eyes wide, mouth open."
+          "beat": "Leaning back on one leg, both forearms up in front of his chest, hands loose, chin pulled back, eyes wide, mouth open.",
+          "retouch": [
+            {
+              "as": "silver",
+              "outline": [
+                [233.5, 251],
+                [233.8, 256],
+                [236, 259.5],
+                [241, 262.8],
+                [247, 263.4],
+                [253, 261.5],
+                [255, 258.5],
+                [250, 260.2],
+                [244, 260.2],
+                [239, 257.5],
+                [236, 254],
+                [234.5, 251.5]
+              ]
+            }
+          ]
         },
         {
           "id": "r05.7",
           "face": 15,
-          "beat": "The relief: right palm flat on his chest, shoulders dropping, eyes closed, a small open smile as he breathes out."
+          "beat": "The relief: right palm flat on his chest, shoulders dropping, eyes closed, a small open smile as he breathes out.",
+          "retouch": [
+            {
+              "as": "silver",
+              "outline": [
+                [242.8, 332],
+                [249, 331.8],
+                [256, 332],
+                [257.8, 335],
+                [257, 338],
+                [250, 337.8],
+                [243.2, 337.8]
+              ]
+            }
+          ]
         },
         {
           "id": "r05.8",
           "face": 1,
-          "beat": "Laughing at himself: the hand still on his chest, head tilted, a sheepish toothy grin, eyes on us."
+          "beat": "Laughing at himself: the hand still on his chest, head tilted, a sheepish toothy grin, eyes on us.",
+          "retouch": [
+            {
+              "as": "silver",
+              "outline": [
+                [246.2, 337],
+                [250, 335.5],
+                [256, 334.3],
+                [260, 333.3],
+                [261, 337],
+                [260.5, 340.5],
+                [256, 340.7],
+                [250, 341.2],
+                [246.6, 341.7]
+              ]
+            }
+          ]
         }
       ]
     },
@@ -380,7 +548,7 @@
       "file": "R06-wave-welcome.png",
       "reactions": ["wave", "fingersWave", "welcome"],
       "rows": ["a real wave", "open arms for someone he hasn't seen in days"],
-      "sha256": null,
+      "sha256": "c24d14d82cb332347684066e04bef40a85bb68f0807462890d5e5ac84c84df9a",
       "slots": [
         {
           "id": "r06.1",
@@ -402,7 +570,27 @@
         {
           "id": "r06.5",
           "face": 11,
-          "beat": "He sees who it is: both hands opening at waist height, palms up, eyebrows high, mouth open in delight."
+          "beat": "He sees who it is: both hands opening at waist height, palms up, eyebrows high, mouth open in delight.",
+          "retouch": [
+            {
+              "as": "silver",
+              "outline": [
+                [262, 282.8],
+                [256, 283.6],
+                [251, 286.5],
+                [248, 290],
+                [246.6, 295],
+                [246.5, 301],
+                [248, 306],
+                [249.6, 305.5],
+                [248.6, 300],
+                [248.9, 294.5],
+                [251, 290],
+                [254, 287],
+                [259, 284.4]
+              ]
+            }
+          ]
         },
         {
           "id": "r06.6",
@@ -428,7 +616,7 @@
       "file": "R07-heel-taps.png",
       "reactions": ["heelTapLeft", "heelTapRight", "stepLeft", "stepRight"],
       "rows": ["his right foot, on the viewer's left", "his left foot, on the viewer's right"],
-      "sha256": null,
+      "sha256": "255129db9e34cddaee57f650d67b467c4c821e5647454f1e717ea515bd146683",
       "slots": [
         {
           "id": "r07.1",
@@ -452,7 +640,21 @@
         },
         {
           "id": "r07.6",
-          "beat": "The foot on the viewer's right set forward on its heel and turned outward, so we see that shoe from its side with the toe clearly up off the floor. Shoulders tipped the other way, a playful smile. Hands in his pockets."
+          "beat": "The foot on the viewer's right set forward on its heel and turned outward, so we see that shoe from its side with the toe clearly up off the floor. Shoulders tipped the other way, a playful smile. Hands in his pockets.",
+          "retouch": [
+            {
+              "as": "silver",
+              "outline": [
+                [206, 315.8],
+                [210, 315],
+                [215, 315.8],
+                [218.5, 317.4],
+                [217, 319],
+                [213, 318.6],
+                [209, 317.5]
+              ]
+            }
+          ]
         },
         {
           "id": "r07.7",
@@ -481,7 +683,7 @@
         "listening on the viewer's left, then a palm hello",
         "listening on the viewer's right, then the palm again"
       ],
-      "sha256": null,
+      "sha256": "4aaf88d5b1cef3ee7a5b85d67e543293d5e0d89831d9d78c45535d93b0b14e4e",
       "slots": [
         {
           "id": "r08.1",
@@ -501,7 +703,21 @@
         },
         {
           "id": "r08.5",
-          "beat": "Leaning from the waist to the viewer's right, his left hand (silver watch) on its way up to his ear, eyes to that side, eyebrows up."
+          "beat": "Leaning from the waist to the viewer's right, his left hand (silver watch) on its way up to his ear, eyes to that side, eyebrows up.",
+          "retouch": [
+            {
+              "as": "silver",
+              "outline": [
+                [289.8, 259.5],
+                [289.6, 263.5],
+                [293, 265.8],
+                [298, 267.5],
+                [298.5, 263],
+                [294.5, 261.3],
+                [291, 258.8]
+              ]
+            }
+          ]
         },
         {
           "id": "r08.6",
@@ -525,7 +741,7 @@
       "file": "R09-pats-hair.png",
       "reactions": ["patLeft", "patRight", "hairTidy"],
       "rows": ["someone pats his head", "he tidies himself up"],
-      "sha256": null,
+      "sha256": "8ebb6edbaa140de16aba46c2746f9a8e6eff5829d07658884fd8e61098729832",
       "slots": [
         {
           "id": "r09.1",
@@ -573,7 +789,7 @@
       "file": "R10-watch-wait.png",
       "reactions": ["watching", "passTime"],
       "rows": ["leaning in to watch", "waiting patiently, in a good mood"],
-      "sha256": null,
+      "sha256": "f993a0e858d80045d2216c6d93edc9f9f3bec5225c82ef0a40d9d770a2fca58a",
       "slots": [
         {
           "id": "r10.1",
@@ -618,11 +834,25 @@
       "file": "R11-cheer-clap.png",
       "reactions": ["cheer", "excited", "clap"],
       "rows": ["a cheer that jumps", "applause with his whole body"],
-      "sha256": null,
+      "sha256": "02e9a31f28e4fc614f1337fc81555fa54d9bcfec5462de0235be736e92c62799",
       "slots": [
         {
           "id": "r11.1",
-          "beat": "The crouch before the jump: knees bent, both fists drawn in to his chest, eyes up, a big closed smile. Both feet flat."
+          "beat": "The crouch before the jump: knees bent, both fists drawn in to his chest, eyes up, a big closed smile. Both feet flat.",
+          "retouch": [
+            {
+              "as": "silver",
+              "outline": [
+                [224, 335.5],
+                [231, 335],
+                [235, 331.5],
+                [237, 334],
+                [236.5, 337],
+                [231, 339],
+                [226, 338.5]
+              ]
+            }
+          ]
         },
         {
           "id": "r11.2",
@@ -646,7 +876,26 @@
         },
         {
           "id": "r11.6",
-          "beat": "The clap: one palm brought flat across the other, fingers pointing sideways, at chest height on the viewer's left of his chest, body leaning that way, head bobbed down, eyes closed in a smile."
+          "beat": "The clap: one palm brought flat across the other, fingers pointing sideways, at chest height on the viewer's left of his chest, body leaning that way, head bobbed down, eyes closed in a smile.",
+          "retouch": [
+            {
+              "as": "dark",
+              "outline": [
+                [116.9, 264.0],
+                [116.3, 266.2],
+                [114.8, 267.8],
+                [112.6, 268.4],
+                [110.4, 267.8],
+                [108.9, 266.2],
+                [108.3, 264.0],
+                [108.9, 261.8],
+                [110.4, 260.2],
+                [112.6, 259.6],
+                [114.8, 260.2],
+                [116.3, 261.8]
+              ]
+            }
+          ]
         },
         {
           "id": "r11.7",
@@ -667,15 +916,65 @@
       "file": "R12-dance.png",
       "reactions": ["dance"],
       "rows": ["hips and shoulders", "arms and a finish"],
-      "sha256": null,
+      "sha256": "79abe5ee6bce24f6873b7110a56d5f9dee0ea89da2fc62907766c41097d2b4ac",
       "slots": [
         {
           "id": "r12.1",
-          "beat": "Hips swung to the viewer's left, knees soft, both arms swung to the viewer's right at waist height, toothy smile. Both feet flat."
+          "beat": "Hips swung to the viewer's left, knees soft, both arms swung to the viewer's right at waist height, toothy smile. Both feet flat.",
+          "retouch": [
+            {
+              "as": "silver",
+              "outline": [
+                [279, 287.5],
+                [283, 285.5],
+                [288, 286.5],
+                [292, 287],
+                [295, 290],
+                [292, 293.5],
+                [288, 296],
+                [286, 301],
+                [285.5, 304.5],
+                [281, 302],
+                [277.5, 298],
+                [277, 292]
+              ]
+            },
+            {
+              "as": "dark",
+              "outline": [
+                [287.8, 295.2],
+                [286.5, 297.0],
+                [284.7, 297.9],
+                [282.8, 297.8],
+                [281.4, 296.5],
+                [280.8, 294.6],
+                [281.2, 292.4],
+                [282.5, 290.6],
+                [284.3, 289.7],
+                [286.2, 289.8],
+                [287.6, 291.1],
+                [288.2, 293.0]
+              ]
+            }
+          ]
         },
         {
           "id": "r12.2",
-          "beat": "Hips swung to the viewer's right, knees soft, both arms swung to the viewer's left at waist height, toothy smile."
+          "beat": "Hips swung to the viewer's right, knees soft, both arms swung to the viewer's left at waist height, toothy smile.",
+          "retouch": [
+            {
+              "as": "silver",
+              "outline": [
+                [170, 312],
+                [172, 311],
+                [175, 314.5],
+                [175.7, 318.5],
+                [172.5, 321],
+                [170, 321.5],
+                [168.5, 317.5]
+              ]
+            }
+          ]
         },
         {
           "id": "r12.3",
@@ -687,7 +986,19 @@
         },
         {
           "id": "r12.5",
-          "beat": "His right hand turning in the air beside his head on the viewer's left, no higher than his hair, the other hand on his hip, hips to the viewer's left, one heel up."
+          "beat": "His right hand turning in the air beside his head on the viewer's left, no higher than his hair, the other hand on his hip, hips to the viewer's left, one heel up.",
+          "retouch": [
+            {
+              "as": "silver",
+              "outline": [
+                [253, 312.5],
+                [256.5, 311],
+                [257.6, 314],
+                [255.8, 317.5],
+                [253.5, 316.5]
+              ]
+            }
+          ]
         },
         {
           "id": "r12.6",
@@ -701,7 +1012,30 @@
         {
           "id": "r12.8",
           "face": 3,
-          "beat": "The finish: one arm up and out on the viewer's left with an open hand level with his hair, the other hand on his hip, one foot forward on its heel and turned outward so we see that shoe from its side, a big open smile."
+          "beat": "The finish: one arm up and out on the viewer's left with an open hand level with his hair, the other hand on his hip, one foot forward on its heel and turned outward so we see that shoe from its side, a big open smile.",
+          "retouch": [
+            {
+              "as": "silver",
+              "outline": [
+                [265.5, 305],
+                [268, 302.5],
+                [273, 303],
+                [270.5, 307],
+                [268, 308]
+              ]
+            },
+            {
+              "as": "silver",
+              "outline": [
+                [282, 312],
+                [285, 311],
+                [287, 313],
+                [286, 317],
+                [283, 321],
+                [281.5, 317]
+              ]
+            }
+          ]
         }
       ]
     },
@@ -712,7 +1046,7 @@
       "file": "R13-sigh-phew.png",
       "reactions": ["downcast", "offline", "online", "steady"],
       "rows": ["something went wrong, and he takes it well", "it's back: relief"],
-      "sha256": null,
+      "sha256": "282b8dcbf984d2a7718779f3e4ca3f7ef4a5601e29be46aa7580bd3156cca5f6",
       "slots": [
         {
           "id": "r13.1",
@@ -734,7 +1068,27 @@
         {
           "id": "r13.5",
           "face": 11,
-          "beat": "He notices: head up, eyes wide and looking up, eyebrows high, mouth open in surprise, shoulders lifting, hands half open at his sides."
+          "beat": "He notices: head up, eyes wide and looking up, eyebrows high, mouth open in surprise, shoulders lifting, hands half open at his sides.",
+          "retouch": [
+            {
+              "as": "silver",
+              "outline": [
+                [261, 306],
+                [263, 300.5],
+                [268, 297.5],
+                [274, 296.3],
+                [279, 297.5],
+                [281.5, 298.4],
+                [277, 299.5],
+                [275, 298.3],
+                [270, 301.3],
+                [265.5, 305.5],
+                [264, 309],
+                [263, 314],
+                [262, 311]
+              ]
+            }
+          ]
         },
         {
           "id": "r13.6",
@@ -748,7 +1102,22 @@
         {
           "id": "r13.8",
           "face": 1,
-          "beat": "Ready again: standing tall, both fists at waist height, elbows back, chest out, a determined toothy smile."
+          "beat": "Ready again: standing tall, both fists at waist height, elbows back, chest out, a determined toothy smile.",
+          "retouch": [
+            {
+              "as": "silver",
+              "outline": [
+                [250.4, 298],
+                [248, 301.5],
+                [247, 306],
+                [246.9, 311],
+                [247.6, 314],
+                [249.6, 314.5],
+                [249.8, 309],
+                [250.4, 303]
+              ]
+            }
+          ]
         }
       ]
     },
@@ -759,11 +1128,29 @@
       "file": "R14-shrug-help.png",
       "reactions": ["shrug", "concerned"],
       "rows": ["he has no idea either", "he is sorry, and offers help"],
-      "sha256": null,
+      "sha256": "58677235551ce480c105db0ce659f76bce9b8e130a6d7a0fdb256d603325749e",
       "slots": [
         {
           "id": "r14.1",
-          "beat": "The shrug begins: elbows tucked in, both palms starting to turn up at waist height, eyebrows rising."
+          "beat": "The shrug begins: elbows tucked in, both palms starting to turn up at waist height, eyebrows rising.",
+          "retouch": [
+            {
+              "as": "silver",
+              "outline": [
+                [253, 278],
+                [247, 279.6],
+                [243.3, 283],
+                [241, 287.5],
+                [240.2, 293],
+                [240.6, 297],
+                [241, 294],
+                [242.2, 289],
+                [245.5, 284.4],
+                [250, 281],
+                [253, 279]
+              ]
+            }
+          ]
         },
         {
           "id": "r14.2",
@@ -781,7 +1168,21 @@
         {
           "id": "r14.5",
           "face": 7,
-          "beat": "He cares: leaning toward us, head tilted, inner ends of the eyebrows raised, hands clasped at his chest, lips closed."
+          "beat": "He cares: leaning toward us, head tilted, inner ends of the eyebrows raised, hands clasped at his chest, lips closed.",
+          "retouch": [
+            {
+              "as": "silver",
+              "outline": [
+                [222, 282],
+                [228, 280.5],
+                [232, 279.5],
+                [234, 282],
+                [233, 285],
+                [229, 286],
+                [225, 285]
+              ]
+            }
+          ]
         },
         {
           "id": "r14.6",
@@ -790,7 +1191,20 @@
         {
           "id": "r14.7",
           "face": 7,
-          "beat": "Can I help? His right hand held out toward the viewer's left at waist height, palm up, five fingers open, the other hand on his heart, a kind half-smile."
+          "beat": "Can I help? His right hand held out toward the viewer's left at waist height, palm up, five fingers open, the other hand on his heart, a kind half-smile.",
+          "retouch": [
+            {
+              "as": "silver",
+              "outline": [
+                [232, 291.5],
+                [236, 289.5],
+                [239.5, 289],
+                [241.5, 292],
+                [240, 294.5],
+                [235, 294.5]
+              ]
+            }
+          ]
         },
         {
           "id": "r14.8",
@@ -806,7 +1220,7 @@
       "file": "R15-happy-shy-peek.png",
       "reactions": ["happy", "bashful", "peekHide", "peekFound"],
       "rows": ["two happy beats, then two shy ones", "peekaboo"],
-      "sha256": null,
+      "sha256": "032e81419deca73126aec6065bf3b96324304c2c97f2104f5bc003d425d639e3",
       "slots": [
         {
           "id": "r15.1",
@@ -831,7 +1245,22 @@
         },
         {
           "id": "r15.6",
-          "beat": "Both hands over his eyes, two fingers of one hand parted and one eye peeking through, a cheeky smile below."
+          "beat": "Both hands over his eyes, two fingers of one hand parted and one eye peeking through, a cheeky smile below.",
+          "retouch": [
+            {
+              "as": "silver",
+              "outline": [
+                [232, 238],
+                [240, 238.5],
+                [245, 235],
+                [248, 236.5],
+                [249, 239],
+                [244, 242],
+                [238, 243],
+                [234, 241.5]
+              ]
+            }
+          ]
         },
         {
           "id": "r15.7",
@@ -852,7 +1281,7 @@
       "file": "R16-yawn-stretch.png",
       "reactions": ["yawn", "stretch"],
       "rows": ["the yawn", "the stretch"],
-      "sha256": null,
+      "sha256": "5293a04aca81a10c5a555d4e7f6fd4f97d96ab4437a525c753ae97dc2bf64656",
       "slots": [
         {
           "id": "r16.1",
@@ -897,7 +1326,7 @@
       "file": "R17-sit-rise.png",
       "reactions": ["sitting", "wake", "standUp"],
       "rows": ["sitting on the floor", "waking up and standing"],
-      "sha256": null,
+      "sha256": "66030aec040cf315e70c65227fe362de44c4b08a2ffcb6522d58eca02d6dfed1",
       "slots": [
         {
           "id": "r17.1",
@@ -923,7 +1352,18 @@
         },
         {
           "id": "r17.6",
-          "beat": "Pushing himself up: one foot flat on the floor with that knee up, the other knee down, one hand on the floor, looking up at us, smiling."
+          "beat": "Pushing himself up: one foot flat on the floor with that knee up, the other knee down, one hand on the floor, looking up at us, smiling.",
+          "retouch": [
+            {
+              "as": "silver",
+              "outline": [
+                [248.3, 447.5],
+                [266, 447],
+                [266, 453.3],
+                [248.5, 454]
+              ]
+            }
+          ]
         },
         {
           "id": "r17.7",
@@ -945,7 +1385,7 @@
         "to the viewer's left with his right hand, then on the way to pointing up",
         "to the viewer's right with his left hand; slot 8 then finishes slot 4, pointing up with his right hand"
       ],
-      "sha256": null,
+      "sha256": "8db4174a4724121f393187eaab6275860f3940074cf406ec9a7a9d4d823ededd",
       "slots": [
         {
           "id": "r18.1",
@@ -966,16 +1406,92 @@
         },
         {
           "id": "r18.5",
-          "beat": "Eyes first: head already turned to the viewer's right, his left hand (silver watch) out of its pocket with the elbow bent, the index finger just starting to point that way. The other hand is in its pocket."
+          "beat": "Eyes first: head already turned to the viewer's right, his left hand (silver watch) out of its pocket with the elbow bent, the index finger just starting to point that way. The other hand is in its pocket.",
+          "retouch": [
+            {
+              "as": "skin",
+              "outline": [
+                [250.3, 257],
+                [250.8, 262],
+                [255, 267.5],
+                [261, 271],
+                [266, 273],
+                [270.5, 270],
+                [272, 265.5],
+                [264, 264.5],
+                [258.5, 261.5],
+                [254.5, 256]
+              ]
+            },
+            {
+              "as": "dark",
+              "outline": [
+                [251.5, 274],
+                [254.5, 274],
+                [254.5, 279.5],
+                [251.5, 279.5]
+              ]
+            },
+            {
+              "as": "silver",
+              "outline": [
+                [241, 272],
+                [246, 269.5],
+                [251, 270.5],
+                [256, 273.5],
+                [261, 277.5],
+                [260.5, 281.5],
+                [255, 283],
+                [248, 281],
+                [242, 277]
+              ]
+            }
+          ]
         },
         {
           "id": "r18.6",
-          "beat": "The reach: his left arm out to the viewer's right at shoulder height with the elbow softly bent, index finger pointing, leaning only a little after it, face turned that way, open smile. His feet stand a little left of the middle of the slot, so the fingertip stays well inside it."
+          "beat": "The reach: his left arm out to the viewer's right at shoulder height with the elbow softly bent, index finger pointing, leaning only a little after it, face turned that way, open smile. His feet stand a little left of the middle of the slot, so the fingertip stays well inside it.",
+          "retouch": [
+            {
+              "as": "skin",
+              "outline": [
+                [267.5, 229],
+                [274.5, 228.5],
+                [275, 232],
+                [274.5, 238],
+                [276.5, 245],
+                [280, 249.5],
+                [280, 251.5],
+                [271, 251.3],
+                [267.5, 246],
+                [266, 238],
+                [266.5, 232]
+              ]
+            }
+          ]
         },
         {
           "id": "r18.7",
           "face": 1,
-          "beat": "“See it?”: the arm still pointing to the viewer's right with a relaxed elbow, but his face back to us, eyebrows up, toothy smile. His feet stay where they are in slot 6."
+          "beat": "“See it?”: the arm still pointing to the viewer's right with a relaxed elbow, but his face back to us, eyebrows up, toothy smile. His feet stay where they are in slot 6.",
+          "retouch": [
+            {
+              "as": "skin",
+              "outline": [
+                [271.5, 231.2],
+                [280.5, 230],
+                [279, 234],
+                [277, 240],
+                [278, 246],
+                [281, 250.5],
+                [284.5, 253.5],
+                [273, 254],
+                [268.8, 249],
+                [267.2, 242],
+                [268, 235.5]
+              ]
+            }
+          ]
         },
         {
           "id": "r18.8",
@@ -991,7 +1507,7 @@
       "file": "R19-thanks-gladly.png",
       "reactions": ["bow", "gladly", "praise"],
       "rows": ["thank you, from the heart", "“gladly”, and praise for good work"],
-      "sha256": null,
+      "sha256": "abf2938eaa47805f4749431607b0d348f43dac315166bfb90375a79db7d73940",
       "slots": [
         {
           "id": "r19.1",
@@ -1038,7 +1554,7 @@
       "file": "R20-at-work.png",
       "reactions": ["attentive", "weigh", "unfold", "scan", "reread"],
       "rows": ["all ears, then weighing two things", "looking for something, and finding it"],
-      "sha256": null,
+      "sha256": "ec4326afbea9a9cd8f0e2a0e19f2bd05ca24ef23a162b177a9e4d8a4c521f5f7",
       "slots": [
         {
           "id": "r20.1",
@@ -1050,7 +1566,26 @@
         },
         {
           "id": "r20.3",
-          "beat": "Weighing two things: both palms up, the hand on the viewer's left high at shoulder height, the other low at his belt, head tilted, eyes on the high hand."
+          "beat": "Weighing two things: both palms up, the hand on the viewer's left high at shoulder height, the other low at his belt, head tilted, eyes on the high hand.",
+          "retouch": [
+            {
+              "as": "silver",
+              "outline": [
+                [255, 299.8],
+                [251.5, 300],
+                [248, 302],
+                [245.3, 306.5],
+                [244, 312],
+                [245.3, 317.5],
+                [248, 320.8],
+                [248.6, 318.5],
+                [246.9, 314],
+                [247.1, 308],
+                [250.5, 303.4],
+                [254.5, 301.3]
+              ]
+            }
+          ]
         },
         {
           "id": "r20.4",
@@ -1063,7 +1598,22 @@
         },
         {
           "id": "r20.6",
-          "beat": "The same visor hand, body turned and leaning to the viewer's right, up on his toes, eyebrows up."
+          "beat": "The same visor hand, body turned and leaning to the viewer's right, up on his toes, eyebrows up.",
+          "retouch": [
+            {
+              "as": "silver",
+              "outline": [
+                [254, 333],
+                [262, 335.8],
+                [270.5, 337],
+                [268, 344.8],
+                [264, 344],
+                [257, 340.6],
+                [251.3, 338],
+                [252.5, 334.5]
+              ]
+            }
+          ]
         },
         {
           "id": "r20.7",
