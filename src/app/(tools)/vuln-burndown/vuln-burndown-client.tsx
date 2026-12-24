@@ -286,7 +286,7 @@ export function VulnBurndownClient() {
     () => ({
       toolName: "Vulnerability Burn-Down",
       prompts: generateVulnPrompts({
-        vulns: state.vulns.map((v) => ({
+        vulns: [...state.vulns].sort(byUrgency(today)).map((v) => ({
           cve: v.cve,
           severity: v.severity,
           status: v.status,

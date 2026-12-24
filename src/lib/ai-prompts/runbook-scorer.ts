@@ -1,5 +1,5 @@
 import type { PromptDefinition } from "./types";
-import { buildPreamble, formatTable } from "./prompt-utils";
+import { buildPreamble, cutNote, formatTable } from "./prompt-utils";
 
 interface RunbookLite {
   name: string;
@@ -43,7 +43,9 @@ export function generateRunbookScorerPrompts(data: {
       "Last reviewed",
       "Description",
     ],
-    data.runbooks
+    // The ones that need work first; those not scored yet (scores end at 5) last.
+    [...data.runbooks]
+      .sort((a, b) => (a.hygiene ?? 6) - (b.hygiene ?? 6))
       .slice(0, 20)
       .map((r) => [
         r.name,
@@ -58,6 +60,7 @@ export function generateRunbookScorerPrompts(data: {
   );
 
   const total = data.runbooks.length;
+  const runbookNote = cutNote(20, total, "runbooks, the lowest hygiene first");
   const hygieneLine =
     data.avgHygiene === null
       ? `Avg hygiene: none of the ${total} runbooks is fully scored yet.`
@@ -80,7 +83,7 @@ export function generateRunbookScorerPrompts(data: {
       description: "Identify the runbooks at greatest risk of failing on-call when needed.",
       prompt:
         buildPreamble("Runbook Maturity Scorer", `${hygieneLine} ${staleLine} ${untestedLine}`) +
-        `## Runbooks\n\n${runbookTable}${unscoredNote}\n\n## Questions\n\n1. Which runbooks have the worst hygiene and why?\n2. For each top-3 worst runbook, suggest a concrete next step (rewrite, drill, retire).\n3. Recommend a quarterly hygiene cadence for the team.\n4. Identify any pattern (single owner, missing tests, very old reviews) that suggests a structural fix.`,
+        `## Runbooks\n\n${runbookTable}${runbookNote}${unscoredNote}\n\n## Questions\n\n1. Which runbooks have the worst hygiene and why?\n2. For each top-3 worst runbook, suggest a concrete next step (rewrite, drill, retire).\n3. Recommend a quarterly hygiene cadence for the team.\n4. Identify any pattern (single owner, missing tests, very old reviews) that suggests a structural fix.`,
     },
     {
       id: "triage-prioritization",
@@ -91,7 +94,7 @@ export function generateRunbookScorerPrompts(data: {
           "Runbook Maturity Scorer",
           "Hygiene work competes with feature delivery. Sequencing matters."
         ) +
-        `## Runbooks\n\n${runbookTable}${unscoredNote}\n\n## Questions\n\n1. Which runbooks should be addressed first based on impact-weighted risk (untested + stale)?\n2. Estimate effort vs. risk reduction for each of the top 3 candidates.\n3. Recommend a "tested" definition the team should adopt.\n4. Suggest a 2-sprint cleanup plan.`,
+        `## Runbooks\n\n${runbookTable}${runbookNote}${unscoredNote}\n\n## Questions\n\n1. Which runbooks should be addressed first based on impact-weighted risk (untested + stale)?\n2. Estimate effort vs. risk reduction for each of the top 3 candidates.\n3. Recommend a "tested" definition the team should adopt.\n4. Suggest a 2-sprint cleanup plan.`,
     },
   ];
 }

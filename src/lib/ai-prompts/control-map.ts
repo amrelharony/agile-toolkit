@@ -1,5 +1,5 @@
 import type { PromptDefinition } from "./types";
-import { buildPreamble, formatTable } from "./prompt-utils";
+import { buildPreamble, cutNote, formatTable } from "./prompt-utils";
 import { buildWorkspaceContext } from "./cross-tool-context";
 import type { Workspace } from "../stores/workspace-types";
 
@@ -12,6 +12,9 @@ interface ControlData {
   evidenceCount: number;
   description?: string;
 }
+
+/** How far along a control is, least finished first. */
+const STATUS_ORDER = ["not_started", "in_progress", "implemented", "verified"];
 
 export function generateControlMapPrompts(
   data: {
@@ -37,7 +40,8 @@ export function generateControlMapPrompts(
 
   const ctlTable = formatTable(
     ["Control ID", "Framework", "Title", "Status", "Owner", "Evidence", "Description"],
-    data.controls
+    [...data.controls]
+      .sort((a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status))
       .slice(0, 25)
       .map((c) => [
         c.controlId,
@@ -49,6 +53,7 @@ export function generateControlMapPrompts(
         (c.description ?? "—").slice(0, 60),
       ])
   );
+  const ctlNote = cutNote(25, data.controls.length, "controls, the least finished first");
 
   return [
     {
@@ -61,7 +66,7 @@ export function generateControlMapPrompts(
           "Compliance Control Map",
           `${data.totalControls} controls across ${data.byFramework.length} framework(s). ${data.pctVerified.toFixed(0)}% verified overall.`
         ) +
-        `## Per-framework rollup\n\n${fwTable}\n\n## Controls\n\n${ctlTable}${context}\n\n## Questions\n\n1. Which framework is furthest from full implementation, and which 3 controls within it would lift the score most?\n2. Are there controls with implemented status but zero evidence? Surface those.\n3. Suggest a 30/60/90-day plan to reach 80% verified across the weakest framework.`,
+        `## Per-framework rollup\n\n${fwTable}\n\n## Controls\n\n${ctlTable}${ctlNote}${context}\n\n## Questions\n\n1. Which framework is furthest from full implementation, and which 3 controls within it would lift the score most?\n2. Are there controls with implemented status but zero evidence? Surface those.\n3. Suggest a 30/60/90-day plan to reach 80% verified across the weakest framework.`,
     },
     {
       id: "control-map-audit",
@@ -73,7 +78,7 @@ export function generateControlMapPrompts(
           "Compliance Control Map",
           `${data.totalControls} controls; ${data.pctVerified.toFixed(0)}% verified.`
         ) +
-        `## Controls\n\n${ctlTable}${context}\n\n## Questions\n\n1. Which controls would fail an audit this week, and why? (status, evidence, ownership.)\n2. Are there controls owned by no one? Recommend an owner type (team or role) for each.\n3. Recommend the next 5 evidence artifacts to collect for highest audit-confidence lift.`,
+        `## Controls\n\n${ctlTable}${ctlNote}${context}\n\n## Questions\n\n1. Which controls would fail an audit this week, and why? (status, evidence, ownership.)\n2. Are there controls owned by no one? Recommend an owner type (team or role) for each.\n3. Recommend the next 5 evidence artifacts to collect for highest audit-confidence lift.`,
     },
   ];
 }

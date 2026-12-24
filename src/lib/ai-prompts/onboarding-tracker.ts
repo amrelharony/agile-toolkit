@@ -1,5 +1,5 @@
 import type { PromptDefinition } from "./types";
-import { buildPreamble, formatTable } from "./prompt-utils";
+import { buildPreamble, cutNote, formatTable, latestNote } from "./prompt-utils";
 import type { Workspace } from "../stores/workspace-types";
 import { buildWorkspaceContext } from "./cross-tool-context";
 // The tracker's own definitions (pure, server-safe): a milestone's status
@@ -79,6 +79,8 @@ export function generateOnboardingTrackerPrompts(
       ];
     })
   );
+  const personNote = latestNote(15, onboardees.length, "people");
+  const lateNote = cutNote(20, late.length, "milestones, the overdue ones first");
 
   const lateTable =
     late.length > 0
@@ -113,7 +115,7 @@ export function generateOnboardingTrackerPrompts(
           "Onboarding Speed Tracker",
           `${people}. Time to first PR: ${markStatText(stats.firstPr)}. Time to productivity: ${markStatText(stats.productive)}. Overdue / at-risk milestones: ${stats.overdue} / ${stats.atRisk}.`
         ) +
-        `## Where things stand\n\n${onboardingVerdict(onboardees, today)}\n\n## People\n\n${personTable}\n\n## Overdue (past the target day) and at-risk (more than half the target time used) milestones\n\n${lateTable}${wsContext}\n\n## Questions\n\n1. Which milestone is the most common bottleneck across the cohort?\n2. Are environment-setup milestones (first commit) lagging more than independence milestones?\n3. What 3 changes to the onboarding playbook would compress the ramp?`,
+        `## Where things stand\n\n${onboardingVerdict(onboardees, today)}\n\n## People\n\n${personTable}${personNote}\n\n## Overdue (past the target day) and at-risk (more than half the target time used) milestones\n\n${lateTable}${lateNote}${wsContext}\n\n## Questions\n\n1. Which milestone is the most common bottleneck across the cohort?\n2. Are environment-setup milestones (first commit) lagging more than independence milestones?\n3. What 3 changes to the onboarding playbook would compress the ramp?`,
     },
     {
       id: "onboarding-mentorship",
@@ -124,7 +126,7 @@ export function generateOnboardingTrackerPrompts(
           "Onboarding Speed Tracker",
           "Mentorship is the highest-leverage variable in time-to-productivity."
         ) +
-        `## People\n\n${personTable}${wsContext}\n\n## Questions\n\n1. Which onboardees would benefit most from a dedicated mentor right now?\n2. What pairing patterns (PR review buddies, shadow rotations, codebase tours) fit each person's stage?\n3. Suggest a 4-week mentorship cadence and the specific milestones it should support.`,
+        `## People\n\n${personTable}${personNote}${wsContext}\n\n## Questions\n\n1. Which onboardees would benefit most from a dedicated mentor right now?\n2. What pairing patterns (PR review buddies, shadow rotations, codebase tours) fit each person's stage?\n3. Suggest a 4-week mentorship cadence and the specific milestones it should support.`,
     },
   ];
 }

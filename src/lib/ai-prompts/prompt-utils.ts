@@ -149,6 +149,11 @@ export function latestNote(shown: number, total: number, what: string): string {
   return total > shown ? `\n(Showing the latest ${shown} of ${total} ${what})\n` : "";
 }
 
+/** "(Showing 25 of 34 threats, the open ones first)" on its own line, or "" when none are left out. */
+export function cutNote(max: number, total: number, what: string): string {
+  return total > max ? `\n(Showing ${max} of ${total} ${what})\n` : "";
+}
+
 /**
  * Format an ISO date string to a short human-readable form.
  */

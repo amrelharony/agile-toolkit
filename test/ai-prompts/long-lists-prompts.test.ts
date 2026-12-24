@@ -175,6 +175,7 @@ describe("prompts over a list too long to send", () => {
     const polarities = list(22, (i) => ({ id: `p${i}`, title: `Row ${i}.` }));
     each(generatePolarityPrompts({ polarities, poles: [] }), (p) => {
       expect(rows(p)).toEqual(list(20, (i) => i + 2));
+      expect(p).toContain("(Showing the latest 20 of 22 polarities)");
     });
 
     const items = list(32, (i) => ({

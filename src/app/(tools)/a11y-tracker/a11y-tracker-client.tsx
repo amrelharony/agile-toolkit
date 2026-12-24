@@ -278,7 +278,7 @@ export function A11yTrackerClient() {
     () => ({
       toolName: "Accessibility Audit Tracker",
       prompts: generateA11yPrompts({
-        issues: state.issues.map((i) => ({
+        issues: [...state.issues].sort(byUrgency(today)).map((i) => ({
           component: i.component,
           wcagCriterion: i.wcagCriterion,
           severity: i.severity,

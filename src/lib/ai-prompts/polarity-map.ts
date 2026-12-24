@@ -1,5 +1,5 @@
 import type { PromptDefinition } from "./types";
-import { buildPreamble, sanitizePromptCell, wrapUserContent } from "./prompt-utils";
+import { buildPreamble, latestNote, sanitizePromptCell, wrapUserContent } from "./prompt-utils";
 import type { Polarity, PolarityPole, Workspace } from "../stores/workspace-types";
 import { buildWorkspaceContext } from "./cross-tool-context";
 
@@ -42,6 +42,7 @@ export function generatePolarityPrompts(
       prompt:
         buildPreamble("Polarity Map", "It manages chronic tensions instead of solving them.") +
         lines +
+        latestNote(20, data.polarities.length, "polarities") +
         "\n" +
         context +
         `\n## Questions\n\n` +
