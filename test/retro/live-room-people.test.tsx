@@ -264,6 +264,113 @@ describe("the host's connection drops and comes back while people write", () => 
     expect(toastMock.warning).not.toHaveBeenCalled();
   });
 
+  it("what people write and delete while the host is out for a few seconds counts", async () => {
+    const { pat, ben } = await everyoneWrote();
+    pat.drop();
+    await pass(1_000);
+    ben.write("Ben 2");
+    act(() => expect(ben.room.deleteCard(ben.idOf("Ben 1"))).toBe(true));
+    await pass(3_000);
+    pat.comeBack();
+    await pass(6_000);
+    expect(pat.saved).toEqual(["Ana 1", "Ben 2", "Pat 1"]);
+    expect(ben.own).toEqual(["Ben 2"]);
+  });
+
+  it("what someone writes and deletes while their own connection is down counts", async () => {
+    const { pat, ben } = await everyoneWrote();
+    ben.drop();
+    await pass(1_000);
+    ben.write("Ben 2");
+    act(() => expect(ben.room.deleteCard(ben.idOf("Ben 1"))).toBe(true));
+    await pass(15_000);
+    ben.comeBack();
+    await pass(6_000);
+    expect(pat.saved).toEqual(["Ana 1", "Ben 2", "Pat 1"]);
+    expect(ben.own).toEqual(["Ben 2"]);
+  });
+
+  it("a card written as the host is back only for a moment isn't lost", async () => {
+    const { pat, ana, ben } = await everyoneWrote();
+    pat.drop();
+    await pass(14_000);
+    pat.comeBack();
+    await pass(1_010);
+    pat.drop();
+    // The stand-in has given the room up, and nobody has it yet.
+    ben.write("Ben 2");
+    await pass(14_000);
+    expectOneHost(ANA, ana, ben);
+    expect(ben.own).toEqual(["Ben 2"]);
+    pat.comeBack();
+    await pass(5_000);
+    expect(pat.saved).toEqual(["Ana 1", "Ben 1", "Ben 2", "Pat 1"]);
+  });
+
+  it("the host is back and gone again for longer than the stand-in tries: nothing is lost", async () => {
+    const { pat, ana, ben } = await everyoneWrote();
+    pat.drop();
+    await pass(14_000);
+    ana.write("Ana 2");
+    ben.write("Ben 2");
+    await pass(2_500);
+    fakeHub.of(PAT.id).deaf = (m) => m.event === "retro:handover";
+    pat.comeBack();
+    // Two of the three tries are lost on the way, then her connection is.
+    await pass(6_500);
+    pat.drop();
+    fakeHub.of(PAT.id).deaf = null;
+    await pass(9_000);
+    pat.comeBack();
+    await pass(8_000);
+    expectOneHost(PAT, pat, ana, ben);
+    expect(pat.saved).toEqual(["Ana 1", "Ana 2", "Ben 1", "Ben 2", "Pat 1"]);
+    expect(ana.own).toEqual(["Ana 1", "Ana 2"]);
+    expect(toastMock.error).not.toHaveBeenCalled();
+  });
+
+  it("two stand-ins, and the first is back as the host is: her cards stay hers", async () => {
+    const { pat, ana, ben } = await everyoneWrote();
+    // Ben never hears that Ana hosts, so he can't take the room from her.
+    ben.drop();
+    pat.drop();
+    await pass(14_000);
+    ana.write("Ana 2");
+    await pass(2_500);
+    ana.drop();
+    ben.comeBack();
+    await pass(14_000);
+    expectOneHost(BEN, ben);
+    // Ana gives the room to Ben, and he gives it to Pat a moment later.
+    pat.comeBack();
+    await pass(60);
+    ana.comeBack();
+    await pass(20_000);
+    expectOneHost(PAT, pat, ana, ben);
+    expect(pat.saved).toEqual(["Ana 1", "Ana 2", "Ben 1", "Pat 1"]);
+    expect(ana.own).toEqual(["Ana 1", "Ana 2"]);
+    expect(ana.room.cardsLost).toBe(false);
+    expect(toastMock.error).not.toHaveBeenCalled();
+  });
+
+  it("a card deleted just as the stand-in drops doesn't come back with her", async () => {
+    const { pat, ana, ben } = await everyoneWrote();
+    pat.drop();
+    await pass(14_000);
+    ben.write("Ben 2");
+    await pass(3_000);
+    ana.drop();
+    act(() => expect(ben.room.deleteCard(ben.idOf("Ben 2"))).toBe(true));
+    await pass(14_000);
+    expect(ben.room.isHost).toBe(true);
+    ana.comeBack();
+    await pass(4_000);
+    expect(ben.room.hiddenCounts).toEqual({ start: 1 });
+    pat.comeBack();
+    await pass(5_000);
+    expect(pat.saved).toEqual(["Ana 1", "Ben 1", "Pat 1"]);
+  });
+
   it("a card added again meanwhile isn't on the board twice, and a deleted one doesn't come back", async () => {
     const { pat, ana, ben } = await everyoneWrote();
     ben.write("Ben 2");
@@ -701,6 +808,21 @@ describe("the host's connection drops and comes back in Vote", () => {
     await pass(4_000);
     expectOneHost(PAT, pat, ana, ben);
     expect(pat.votes).toEqual({ "Ana 1": 0, "Ben 1": 1, "Pat 1": 2 });
+  });
+
+  it("votes given and taken back while the host is out for a few seconds count", async () => {
+    const { pat, ana, ben } = await voting();
+    pat.drop();
+    await pass(1_000);
+    ana.vote("Ben 1");
+    act(() => expect(ben.room.unvote(ben.idOf("Pat 1"))).toBe(true));
+    await pass(3_000);
+    pat.comeBack();
+    await pass(6_000);
+    expect(pat.votes).toEqual({ "Ana 1": 0, "Ben 1": 1, "Pat 1": 1 });
+    expect([ana.room.votesLeft, ben.room.votesLeft]).toEqual([1, 3]);
+    expect(ana.room.myVotes).toEqual({ [pat.idOf("Pat 1")]: 1, [pat.idOf("Ben 1")]: 1 });
+    expect(ben.room.myVotes).toEqual({});
   });
 
   it("a vote cast as the room changes hands counts once", async () => {
