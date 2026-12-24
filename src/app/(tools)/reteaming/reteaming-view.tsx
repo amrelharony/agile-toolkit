@@ -160,6 +160,18 @@ export function ReteamingView({
   const mapRef = useRef<HTMLElement>(null);
   const none = NOT_IN_TEAMS.toLowerCase();
   const moveLines = moves.map((m) => `${m.person}: ${m.from ?? none} → ${m.to ?? none}`);
+  // A team with a size and no names keeps no names: say what happens to its size.
+  const mapAfter = confirming ? withPeopleMoved(map, moves).teams : null;
+  const sizeLines = map.flatMap((t, i) => {
+    const touched = moves.some((m) => [m.from, m.to].some((n) => n && teamByName([t], n)));
+    if (!mapAfter || t.members?.length || !t.size || !touched) return [];
+    const size = mapAfter[i].size ?? 0;
+    return [size === t.size ? `${t.name} stays at ${size}` : `${t.name} ${t.size} → ${size}`];
+  });
+  const sizeNote =
+    sizeLines.length > 0
+      ? ` The map has no names for some teams, so only their size changes: ${sizeLines.join(", ")}.`
+      : "";
 
   const apply = () => {
     if (applyReason) return;
@@ -372,7 +384,7 @@ export function ReteamingView({
               open={confirming}
               onOpenChange={setConfirming}
               title="Apply to the team map?"
-              description={`${moveLines.join("; ")}. Undo puts every team back.`}
+              description={`${moveLines.join("; ")}.${sizeNote} Undo puts every team back.`}
               confirmLabel="Apply to the team map"
               onConfirm={apply}
               returnFocus={() => applyRef.current ?? mapRef.current}

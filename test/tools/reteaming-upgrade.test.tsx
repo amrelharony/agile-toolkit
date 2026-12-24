@@ -633,6 +633,35 @@ describe("the status, the map and the decision", () => {
     );
   });
 
+  // Finding 209: a team counted by size was cut to the one person who moved in.
+  it("changes only the size of a team with no names, says so first, and Undo puts it back", async () => {
+    const teams = [
+      team({ id: "orgteam_1", name: "Payments", size: 6 }),
+      team({ id: "orgteam_2", name: "Cards", size: 5 }),
+    ];
+    useWorkspaceStore.setState({ orgTeams: teams });
+    seed(
+      change({
+        status: "done",
+        date: TODAY,
+        people: [{ id: "p1", label: "Omar", from: "Cards", to: "Payments" }],
+      })
+    );
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Apply to the team map" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Apply to the team map?" });
+    expect(dialog).toHaveTextContent(
+      "Omar: Cards → Payments. The map has no names for some teams, so only their size changes: Payments 6 → 7, Cards 5 → 4. Undo puts every team back."
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Apply to the team map" }));
+    expect((ws().orgTeams ?? []).map((t) => [t.name, t.size, t.members])).toEqual([
+      ["Payments", 7, undefined],
+      ["Cards", 4, undefined],
+    ]);
+    undo("Applied the change to the team map");
+    expect(ws().orgTeams).toEqual(teams);
+  });
+
   it("can't apply while Team Types' example is on the map, and says why", () => {
     const teams = [
       team({ id: exampleId("t1"), name: "Payments" }),
