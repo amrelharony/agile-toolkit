@@ -1084,6 +1084,8 @@ export function useCanvasRoom({
         const patch: WhiteboardPatch = { ...result.value, upserted: objects, removed: [] };
         roomRef.current.broadcast("whiteboard:patch", patch);
       }
+      // A change that took several messages spends their share of the budget.
+      lastSentAt += more.length * BROADCAST_MIN_GAP_MS;
     };
     const unsub = useWorkspaceStore.subscribe((state) => {
       if (state.whiteboardObjects === prevObjectsRef) return;
