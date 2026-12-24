@@ -30,14 +30,28 @@ vi.mock("@/lib/actions/server-store", async (importOriginal) => {
 
 import { registry } from "@/lib/actions/registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import type { KanbanBoard, StandupEntry } from "@/lib/stores/workspace-types";
+import type {
+  Impediment,
+  KanbanBoard,
+  Reteaming,
+  SosEntry,
+  StandupEntry,
+} from "@/lib/stores/workspace-types";
+import { addDays } from "@/lib/flow/days";
 import { buildKanbanCard } from "@/lib/handoffs/targets/kanban";
 import { cycleTimeDays } from "@/lib/kanban/flow";
 import { localDay } from "@/lib/sprints/series";
 
 import "@/lib/actions/tools/async-standup";
+import "@/lib/actions/tools/devex-survey";
+import "@/lib/actions/tools/impediments";
 import "@/lib/actions/tools/kanban";
+import "@/lib/actions/tools/post-mortem";
+import "@/lib/actions/tools/reteaming";
+import "@/lib/actions/tools/scrum-of-scrums";
 import "@/lib/actions/tools/standup";
+import "@/lib/actions/tools/threat-model";
+import "@/lib/actions/tools/token-cost-tracker";
 
 const ctx = { userId: "u", source: "agent" as const, squadProfileIds: [] as string[] };
 const ws = () => useWorkspaceStore.getState();
@@ -76,6 +90,13 @@ beforeEach(() => {
     asyncUpdates: [],
     teamMembers: [],
     kanbanBoards: [],
+    impediments: [],
+    sosEntries: [],
+    devexSurveys: [],
+    threatModels: [],
+    postMortemLogs: [],
+    tokenSpend: [],
+    reteamings: [],
   });
 });
 afterEach(() => {
@@ -164,6 +185,147 @@ describe.each(MOMENTS)("Amr's today in %s at %s", (zone, moment, today, yesterda
       });
       expect(localDay(card.createdAt)).toBe(today);
       expect(localDay(card.columnSince)).toBe(today);
+    });
+  });
+
+  it("an impediment is resolved, aged and overdue by the person's day", async () => {
+    const impediment = (id: string, over: Partial<Impediment> = {}): Impediment => ({
+      id,
+      title: "No test environment",
+      severity: "high",
+      raisedAt: yesterday,
+      dueDate: yesterday,
+      ...over,
+    });
+    await at(zone, moment, async () => {
+      ws().upsertImpediment(impediment("imp_1"));
+      expect(await run("tool.impediments.list_state", {})).toMatchObject({
+        today,
+        overdue: 1,
+        impediments: [{ daysOverdue: 1 }],
+      });
+      await run("tool.impediments.set_status", { id: "imp_1", status: "resolved" });
+      expect((ws().impediments ?? [])[0].resolvedAt).toBe(today);
+
+      rows.set("workspace:impediment/imp_1", impediment("imp_1"));
+      expect(await runMcp("tool.impediments.list_state", {})).toMatchObject({ today: utcDay });
+      await runMcp("tool.impediments.set_status", { id: "imp_1", status: "resolved" });
+      expect(rows.get("workspace:impediment/imp_1")).toMatchObject({ resolvedAt: utcDay });
+    });
+  });
+
+  it("a Scrum of Scrums blocker goes stale and is resolved by the person's day", async () => {
+    const blocker = (id: string, day: string): SosEntry => ({
+      id,
+      meetingDate: day,
+      team: "Payments",
+      kind: "blocker",
+      text: "Waiting for the contract",
+      status: "open",
+      loggedAt: moment,
+    });
+    await at(zone, moment, async () => {
+      ws().upsertSosEntry(blocker("three", addDays(today, -3) as string));
+      ws().upsertSosEntry(blocker("two", addDays(today, -2) as string));
+      const { staleBlockers } = await run<{ staleBlockers: SosEntry[] }>(
+        "tool.scrum_of_scrums.list_state",
+        {}
+      );
+      expect(staleBlockers.map((e) => e.id)).toEqual(["three"]);
+      await run("tool.scrum_of_scrums.mark_resolved", { id: "three" });
+      expect((ws().sosEntries ?? []).find((e) => e.id === "three")?.resolvedAt).toBe(today);
+
+      rows.set("workspace:sosEntry/three", blocker("three", yesterday));
+      await runMcp("tool.scrum_of_scrums.mark_resolved", { id: "three" });
+      expect(rows.get("workspace:sosEntry/three")).toMatchObject({ resolvedAt: utcDay });
+    });
+  });
+
+  it("a DevEx response and a token spend with no day are dated the person's day", async () => {
+    const answers = { flowState: 4, feedbackLoops: 3, cognitiveLoad: 2 };
+    const spend = {
+      feature: "Search",
+      model: "Lime",
+      inputTokens: 10,
+      outputTokens: 5,
+      costUsd: 120,
+    };
+    await at(zone, moment, async () => {
+      await run("tool.devex_survey.record_response", answers);
+      expect((ws().devexSurveys ?? [])[0].responses).toMatchObject([{ date: today }]);
+      await run("tool.token_cost_tracker.record_spend", spend);
+      expect(ws().tokenSpend).toMatchObject([{ date: today }]);
+
+      await runMcp("tool.devex_survey.record_response", answers);
+      expect(Array.from(rows.values())).toMatchObject([{ responses: [{ date: utcDay }] }]);
+      rows.clear();
+      await runMcp("tool.token_cost_tracker.record_spend", spend);
+      expect(Array.from(rows.values())).toMatchObject([{ date: utcDay }]);
+    });
+  });
+
+  it("a threat is raised and mitigated on the person's day", async () => {
+    const threat = { service: "auth", category: "spoofing", severity: 3 };
+    await at(zone, moment, async () => {
+      const { id } = await run<{ id: string }>("tool.threat_model.add_threat", threat);
+      await run("tool.threat_model.set_status", { threatId: id, status: "mitigated" });
+      expect((ws().threatModels ?? [])[0].threats).toMatchObject([
+        { raisedAt: today, mitigatedAt: today },
+      ]);
+
+      const mcp = await runMcp<{ id: string }>("tool.threat_model.add_threat", threat);
+      await runMcp("tool.threat_model.set_status", { threatId: mcp.id, status: "mitigated" });
+      expect(Array.from(rows.values())).toMatchObject([
+        { threats: [{ raisedAt: utcDay, mitigatedAt: utcDay }] },
+      ]);
+    });
+  });
+
+  it("a post-mortem is dated, and its actions overdue, by the person's day", async () => {
+    await at(zone, moment, async () => {
+      const { id } = await run<{ id: string }>("tool.post_mortem.add_postmortem", {
+        title: "Checkout down",
+      });
+      expect((ws().postMortemLogs ?? [])[0].postmortems).toMatchObject([{ incidentDate: today }]);
+      const due = (dueDate: string) =>
+        run("tool.post_mortem.add_action", { postmortemId: id, text: "Add an alert", dueDate });
+      await due(yesterday);
+      await due(today);
+      expect(await run("tool.post_mortem.list_state", {})).toMatchObject({ overdueActions: 1 });
+
+      await runMcp("tool.post_mortem.add_postmortem", { title: "Checkout down" });
+      expect(Array.from(rows.values())).toMatchObject([
+        { postmortems: [{ incidentDate: utcDay }] },
+      ]);
+    });
+  });
+
+  it("a team change's check-in is due on the person's day", async () => {
+    const change = (id: string, checkInOn: string): Reteaming => ({
+      id,
+      title: "Ana joins Checkout",
+      pattern: "one-by-one",
+      status: "done",
+      date: "2026-11-20",
+      checkInOn,
+      teams: ["Checkout"],
+      people: [],
+      checklist: [],
+      createdAt: moment,
+      updatedAt: moment,
+    });
+    await at(zone, moment, async () => {
+      useWorkspaceStore.setState({
+        reteamings: [change("now", today), change("later", addDays(today, 1) as string)],
+      });
+      const { reteamings } = await run<{ reteamings: { id: string; checkInDue: boolean }[] }>(
+        "tool.reteaming.list_state",
+        {}
+      );
+      expect(Object.fromEntries(reteamings.map((r) => [r.id, r.checkInDue]))).toEqual({
+        now: true,
+        later: false,
+      });
     });
   });
 });

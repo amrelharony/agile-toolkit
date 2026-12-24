@@ -35,6 +35,7 @@ import { registry } from "../registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverListEntities, serverUpsertEntity } from "../server-store";
 import type { TokenSpend } from "@/lib/stores/workspace-types";
+import { todayLocalISO } from "@/lib/utils/formatters";
 
 const KIND_TOKEN_SPEND = "workspace:tokenSpend";
 
@@ -160,7 +161,7 @@ registry.register({
       inputTokens: params.inputTokens,
       outputTokens: params.outputTokens,
       costUsd: params.costUsd,
-      date: params.date ?? new Date().toISOString().slice(0, 10),
+      date: params.date ?? todayLocalISO(),
     };
     ws().upsertTokenSpend(entry);
     return { added: true, id: entry.id };
@@ -173,6 +174,7 @@ registry.register({
       inputTokens: params.inputTokens,
       outputTokens: params.outputTokens,
       costUsd: params.costUsd,
+      // The server's (UTC) day: an MCP agent has no locale.
       date: params.date ?? new Date().toISOString().slice(0, 10),
     };
     await serverUpsertEntity<TokenSpend>(ctx.userId, KIND_TOKEN_SPEND, entry);
