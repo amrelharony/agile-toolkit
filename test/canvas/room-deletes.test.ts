@@ -14,7 +14,16 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import type { WhiteboardPatch } from "@/lib/whiteboard/diff-sync";
 import { useCanvasRoom } from "@/lib/whiteboard/use-canvas-room";
-import { freehandFixture, stickyFixture } from "./object-fixtures";
+import { isValidObject } from "@/lib/whiteboard/object-validator";
+import {
+  cardFixture,
+  embedFixture,
+  frameFixture,
+  freehandFixture,
+  kanbanFixture,
+  stickyFixture,
+  votingFixture,
+} from "./object-fixtures";
 import { FakeChannel, Peer, fakeRoom } from "./room-harness";
 
 const BOARD = "board-deletes";
@@ -181,6 +190,96 @@ describe("a teammate away while something was deleted", () => {
     expect(ids(mine())).toEqual(["gone1", "keep"]);
     expect(mine().find((o) => o.id === "gone1")).toMatchObject({ content: "Sam's words" });
     expect(ids(sam.objects)).toEqual(["gone1", "keep"]);
+  });
+});
+
+describe("a teammate back from being away joins the room again", () => {
+  // As a guest's page does the moment it connects: the whole board, asked for.
+  const joinAgain = (channel: FakeChannel, id: string) =>
+    channel.send(id, "whiteboard:request", { ids: [], by: id, all: true });
+
+  it("keeps what they wrote in my note meanwhile, and so does everyone", async () => {
+    const board = ["gone", "edited", "keep"].map((id) =>
+      note(id, { createdBy: "me", updatedBy: "me" })
+    );
+    const channel = new FakeChannel();
+    const sam = new Peer("sam", channel, "new", board);
+    mount(channel, board);
+    await pass(channel, 150);
+    channel.away.add("sam");
+    remove("gone", "edited");
+    await pass(channel, 150);
+    sam.update("edited", { content: "Sam's words" } as Partial<WhiteboardObject>);
+    channel.away.clear();
+    joinAgain(channel, "sam");
+    await pass(channel, 1_000);
+    expect(sam.find("edited")).toMatchObject({ content: "Sam's words" });
+    sam.heartbeat();
+    await pass(channel, 11_000);
+    for (const list of [mine(), sam.objects]) {
+      expect(ids(list)).toEqual(["edited", "keep"]);
+      expect(list.find((o) => o.id === "edited")).toMatchObject({ content: "Sam's words" });
+    }
+  });
+
+  it("and takes nothing from a third who brought it back while I was away", async () => {
+    const board = [note("a", { createdBy: "me", updatedBy: "me" }), note("keep")];
+    const channel = new FakeChannel();
+    const sam = new Peer("sam", channel, "new", board);
+    mount(channel, board);
+    await pass(channel, 150);
+    remove("a");
+    await pass(channel, 150);
+    channel.away.add("me");
+    sam.edit((list) => [...list, { ...board[0], version: 2, updatedAt: new Date().toISOString() }]);
+    channel.deliver();
+    channel.away.clear();
+    // I answer the guest before I hear of it.
+    joinAgain(channel, "guest");
+    await pass(channel, 1_000);
+    expect(ids(sam.objects)).toEqual(["a", "keep"]);
+  });
+
+  it("a note they wrote with a clock running ahead still stays deleted", async () => {
+    const ahead = new Date(Date.now() + 3 * 60_000).toISOString();
+    const board = [note("gone", { createdBy: "sam", updatedAt: ahead }), note("keep")];
+    const channel = new FakeChannel();
+    const sam = new Peer("sam", channel, "new", board);
+    mount(channel, board);
+    await pass(channel, 150);
+    channel.away.add("sam");
+    remove("gone");
+    await pass(channel, 150);
+    channel.away.clear();
+    sam.heartbeat();
+    await pass(channel, 1_000);
+    expect(ids(mine())).toEqual(["keep"]);
+    expect(ids(sam.objects)).toEqual(["keep"]);
+  });
+
+  it("a guest who comes after a deletion isn't sent the words that were deleted", async () => {
+    const tag = ["secret"];
+    const board = [
+      note("s", { content: "secret", tags: tag, createdByName: "secret" }),
+      cardFixture({ id: "c", boardId: BOARD, title: "secret", assignee: "secret" }),
+      frameFixture({ id: "f", boardId: BOARD, label: "secret" }),
+      votingFixture({ id: "v", boardId: BOARD, question: "secret", options: ["secret"] }),
+      kanbanFixture({ id: "k", boardId: BOARD, label: "secret", columnLabels: ["secret"] }),
+      embedFixture({ id: "e", boardId: BOARD, src: "https://example.com/secret" }),
+      note("keep"),
+    ];
+    const channel = new FakeChannel();
+    mount(channel, board);
+    await pass(channel, 150);
+    remove("s", "c", "f", "v", "k", "e");
+    await pass(channel, 150);
+    const before = channel.patches.length;
+    joinAgain(channel, "guest");
+    await pass(channel, 1_000);
+    const sent = channel.patches.slice(before);
+    expect(sent.flatMap((p) => p.patch.removed).sort()).toEqual(["c", "e", "f", "k", "s", "v"]);
+    expect(JSON.stringify(sent)).not.toContain("secret");
+    expect(sent.every((p) => p.patch.upserted.every(isValidObject))).toBe(true);
   });
 });
 

@@ -24,13 +24,23 @@ import { MAX_VERSION, neverFlat } from "./object-validator";
 /** Most deletions kept: the oldest go first. */
 const MOST_KEPT = 2_000;
 
-/** `o` with nothing heavy or readable in it: no picture, drawing, table or words. */
+/**
+ * `o` with nothing heavy or readable in it: no picture, drawing, table or
+ * words. A guest who joins later is told of the deletion too (use-canvas-
+ * room), and what was deleted before they came isn't theirs to read.
+ */
 function emptied(o: WhiteboardObject): WhiteboardObject {
   const out = { ...neverFlat(o) };
   if ("content" in out && out.content) out.content = "";
+  if ("label" in out && out.label) out.label = "";
+  delete out.tags;
+  delete out.stamps;
+  delete out.createdByName;
   switch (out.type) {
     case "image":
+    case "embed":
       out.src = "";
+      delete out.alt;
       break;
     case "freehand":
       out.points = [];
@@ -42,7 +52,17 @@ function emptied(o: WhiteboardObject): WhiteboardObject {
       delete out.cellColors;
       break;
     case "card":
+      out.title = "";
       delete out.description;
+      delete out.assignee;
+      break;
+    case "kanban":
+      delete out.columnLabels;
+      break;
+    case "voting":
+      out.question = "";
+      out.options = [];
+      out.votes = {};
       break;
     case "mindMapNode":
       out.text = "";
@@ -57,14 +77,20 @@ function emptied(o: WhiteboardObject): WhiteboardObject {
  * on every receiver, whose ownership check then takes the removal. It
  * goes in the same breath as it comes, so nobody sees it: it carries no
  * picture, drawing, table or words, whose weight could keep the whole
- * message from arriving.
+ * message from arriving. Never older than the copy, whose writer's clock
+ * may run ahead of this one (fromBefore).
  */
 export function tombstone(copy: WhiteboardObject, at: string): WhiteboardObject {
   return {
     ...emptied(copy),
     version: Math.min(copy.version + 1, MAX_VERSION),
-    updatedAt: at,
+    updatedAt: copy.updatedAt && copy.updatedAt > at ? copy.updatedAt : at,
   };
+}
+
+/** Whether `o` is a copy from before the deletion `last` is the tombstone of, nothing done to it since. */
+export function fromBefore(o: WhiteboardObject, last: WhiteboardObject): boolean {
+  return o.version < last.version && (o.updatedAt ?? "") <= last.updatedAt;
 }
 
 export interface DeletedObjects {
@@ -93,7 +119,7 @@ export function createDeletedObjects(): DeletedObjects {
     },
     isLeftOver(o) {
       const last = byId.get(o.id);
-      return !!last && o.version < last.version && (o.updatedAt ?? "") <= last.updatedAt;
+      return !!last && fromBefore(o, last);
     },
     lifted(board) {
       if (byId.size === 0) return [];

@@ -211,6 +211,8 @@ function isPatchShaped(
     (typeof r.for !== "string" || r.for.length === 0 || r.for.length > MAX_ID_LEN)
   )
     return false;
+  // Removals told again (optional, `true` when present).
+  if (r.again !== undefined && r.again !== true) return false;
   if (!Array.isArray(r.upserted) || !Array.isArray(r.removed)) return false;
   // Cap the payload to avoid memory blow-up via a hostile peer.
   if (r.upserted.length > MAX_PATCH_ITEMS || r.removed.length > MAX_PATCH_ITEMS) return false;

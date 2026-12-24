@@ -37,7 +37,7 @@
  */
 
 import type { WhiteboardObject, WhiteboardVoting } from "@/lib/stores/workspace-types";
-import { tombstone, type DeletedObjects } from "./deleted-objects";
+import { fromBefore, tombstone, type DeletedObjects } from "./deleted-objects";
 import { MAX_VERSION } from "./object-validator";
 import { WIRE_CHARS, weight, type MovedPicture } from "./picture-wire";
 import { mergeStamps, withStamps } from "./stamps";
@@ -62,6 +62,11 @@ export interface WhiteboardPatch {
    * whole object at the next heartbeat.
    */
   moved?: MovedPicture[];
+  /**
+   * Removals told again to whoever was away (removalPatches), who keeps
+   * what they changed meanwhile (applyPatch). Old clients ignore it.
+   */
+  again?: true;
 }
 
 export interface WhiteboardHeartbeat {
@@ -299,7 +304,8 @@ export function removalPatches(
 ): WhiteboardPatch[] {
   if (tombstones.length === 0) return [];
   const removed = tombstones.map((o) => o.id);
-  return withTombstones({ upserted: [], removed, by, at: new Date().toISOString() }, tombstones);
+  const at = new Date().toISOString();
+  return withTombstones({ upserted: [], removed, by, at, again: true }, tombstones);
 }
 
 /** `patch` in messages a room carries, each removal with its tombstone beside it. */
@@ -372,9 +378,10 @@ export function voteRound(o: { round?: number }): number {
  */
 export function applyPatch(
   local: readonly WhiteboardObject[],
-  patch: WhiteboardPatch,
+  sent: WhiteboardPatch,
   opts: ApplyPatchOptions = {}
 ): WhiteboardObject[] {
+  const patch = sent.again ? withoutChangedSince(local, sent) : sent;
   const map = new Map(local.map((o) => [o.id, o]));
   // SECURITY: stamp the local copy of every accepted upsert with
   // `updatedBy = patch.by`. The peer can claim any string in their
@@ -505,6 +512,29 @@ export function applyPatch(
     // confirmation, but the local object survives.
   }
   return Array.from(map.values());
+}
+
+/**
+ * `patch`'s removals, told again, without those of objects changed here
+ * since they were deleted. The ownership check alone would let the
+ * object's maker take away what a teammate wrote in it while away.
+ */
+function withoutChangedSince(
+  local: readonly WhiteboardObject[],
+  patch: WhiteboardPatch
+): WhiteboardPatch {
+  const here = new Map(local.map((o) => [o.id, o]));
+  const changed = new Set<string>();
+  for (const last of patch.upserted) {
+    const o = here.get(last.id);
+    if (o && !fromBefore(o, last)) changed.add(o.id);
+  }
+  if (changed.size === 0) return patch;
+  return {
+    ...patch,
+    upserted: patch.upserted.filter((o) => !changed.has(o.id)),
+    removed: patch.removed.filter((id) => !changed.has(id)),
+  };
 }
 
 /** What a batch of peers' patches does to a board. */
