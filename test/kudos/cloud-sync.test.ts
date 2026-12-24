@@ -128,6 +128,35 @@ describe("kudos/cloud-sync", () => {
     expect(__pendingKudosSyncSize()).toBe(1);
   });
 
+  it("posts a reply after the card it answers, which is saved without its link otherwise", async () => {
+    let answerCard = () => {};
+    fetchSpy
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            answerCard = () => resolve({ ok: true, status: 200 });
+          })
+      )
+      .mockResolvedValue({ ok: true, status: 200 });
+    const card = freshKudos({ id: "kud_card" });
+    const reply = freshKudos({ id: "kud_reply", replyTo: card.id });
+    useWorkspaceStore.setState({ kudos: [card, reply] });
+    for (const { id } of [card, reply]) {
+      emitSignal({
+        kind: "kudos.sent",
+        toolId: "kudos",
+        at: new Date().toISOString(),
+        payload: { id },
+      });
+    }
+    const posted = () =>
+      fetchSpy.mock.calls.map(([, init]) => JSON.parse((init as RequestInit).body as string).id);
+    await wait(400);
+    expect(posted()).toEqual(["kud_card"]);
+    answerCard();
+    await vi.waitFor(() => expect(posted()).toEqual(["kud_card", "kud_reply"]));
+  });
+
   it("skips guest-authored rows — they POST via /api/guest/kudos directly", async () => {
     fetchSpy.mockResolvedValue({ ok: true, status: 200 });
     // Guest-authored kudos: fromProfileId is set. The guest client
