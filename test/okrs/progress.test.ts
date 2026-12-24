@@ -180,6 +180,22 @@ describe("krProgressText", () => {
       krProgressText(kr({ direction: "decrease", target: 50, current: 60, unit: "tickets" }))
     ).toBe("60 tickets (target 50 or below, no baseline)");
   });
+
+  it("keeps the decimals small or precise numbers are typed with (131)", () => {
+    const text = (patch: Partial<KeyResult>) => krProgressText(kr(patch));
+    expect(text({ baseline: 99.9, target: 99.99, current: 99.95, unit: "%" })).toBe(
+      "99.95% (from 99.9%, target 99.99%)"
+    );
+    expect(
+      text({ baseline: 0.05, target: 0.01, current: 0.03, unit: "%", direction: "decrease" })
+    ).toBe("0.03% (from 0.05%, target 0.01%)");
+    expect(text({ baseline: 4.12, target: 4.18, current: 4.14, unit: "stars" })).toBe(
+      "4.14 stars (from 4.12, target 4.18)"
+    );
+    expect(text({ target: 1.25, current: 1.14, unit: "s" })).toBe("1.14 of 1.25 s");
+    // A sum's noise still isn't shown.
+    expect(text({ target: 1, current: 0.1 + 0.2 })).toBe("0.3 of 1");
+  });
 });
 
 describe("withCheckIn", () => {

@@ -160,7 +160,8 @@ export function overallProgress(okrs: readonly Pick<Okr, "keyResults">[]): numbe
  */
 export function krProgressText(kr: KeyResult): string {
   const unit = kr.unit?.trim() ?? "";
-  const show = (n: number) => (unit === "%" ? `${fmt(n)}%` : fmt(n));
+  // Four decimals, as the row's own numbers: 99.95% of 99.99% never reads as 100% of 100%.
+  const show = (n: number) => (unit === "%" ? `${fmt(n, 4)}%` : fmt(n, 4));
   const suffix = unit && unit !== "%" ? ` ${unit}` : "";
   const base = krBaseline(kr);
   const direction = krDirection(kr);
