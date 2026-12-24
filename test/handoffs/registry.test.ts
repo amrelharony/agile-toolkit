@@ -394,12 +394,18 @@ describe("Undo", () => {
 });
 
 describe("Kanban card shape", () => {
+  it("leaves the card unassigned when nobody owns the source", () => {
+    sendHandoff("kanban", { ...src(), owner: "  " }, linkStore());
+    expect(kanbanCards()).toHaveLength(1);
+    expect(kanbanCards()[0]).not.toHaveProperty("assignee");
+  });
+
   it("matches what tool.kanban.add_card makes, plus sourceRef", async () => {
     // Both stamp the full time: one clock for the two cards.
     vi.useFakeTimers({ now: new Date("2026-11-12T09:00:00.000Z"), toFake: ["Date"] });
     const added = (await registry
       .get("tool.kanban.add_card")!
-      .handler({ title: "From the agent", description: "d" }, {
+      .handler({ title: "From the agent", description: "d", assignee: "Sam" }, {
         userId: "u",
         source: "agent",
         squadProfileIds: [],
@@ -422,6 +428,8 @@ describe("Kanban card shape", () => {
       columnSince: viaAgent.columnSince,
     });
     expect("startedAt" in rest || "completedAt" in rest).toBe(false);
+    // The retro action's owner stays its owner on the board.
+    expect(rest.assignee).toBe("Sam");
     // Appended after the agent's card: nothing on the board was dropped.
     expect(kanbanCards().map((c) => c.id)).toEqual([added.id, link.targetId]);
     vi.useRealTimers();
