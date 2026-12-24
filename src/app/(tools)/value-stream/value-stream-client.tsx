@@ -191,7 +191,8 @@ export function ValueStreamClient() {
   // The example lives here only: nothing in it reaches the workspace.
   const [example, setExample] = useState<ValueStreamStage[] | null>(null);
   // The map a Clear took away, for its Undo.
-  const cleared = useRef<ValueStreamStage[]>([]);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let cleared: ValueStreamStage[] = [];
   const listRef = useRef<HTMLUListElement>(null);
   const addRef = useRef<HTMLDivElement>(null);
   const preview = example !== null;
@@ -322,12 +323,12 @@ export function ValueStreamClient() {
   /** Clear one map; Undo puts its stages back as they were. */
   const resetMap = () => {
     const state = view;
-    cleared.current = stages.filter((s) => stageState(s) === state);
+    cleared = stages.filter((s) => stageState(s) === state);
     write((list) => list.filter((s) => stageState(s) !== state));
-    record(VALUE_STREAM_ACTIONS.VALUE_STREAM_RESET, { state, stages: cleared.current.length });
+    record(VALUE_STREAM_ACTIONS.VALUE_STREAM_RESET, { state, stages: cleared.length });
   };
   const undoReset = () => {
-    const back = cleared.current;
+    const back = cleared;
     const ids = new Set(back.map((s) => s.id));
     write((list) => [...list.filter((s) => !ids.has(s.id)), ...back]);
   };

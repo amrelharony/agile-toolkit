@@ -182,7 +182,8 @@ export function WorkingAgreementClient() {
     () => (preview ? NO_SPRINTS : sprintsNewestFirst(sprintList)),
     [preview, sprintList]
   );
-  const resetSnapshot = useRef<WorkingAgreement | null>(null);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let resetSnapshot: WorkingAgreement | null = null;
   const addRef = useRef<HTMLDivElement>(null);
   const roundRef = useRef<HTMLDivElement>(null);
 
@@ -852,13 +853,12 @@ export function WorkingAgreementClient() {
               doneLabel="Cleared the working agreement"
               onReset={() => {
                 const { workingAgreements } = useWorkspaceStore.getState();
-                resetSnapshot.current =
-                  (workingAgreements ?? []).find((d) => d.id === WA_ID) ?? null;
+                resetSnapshot = (workingAgreements ?? []).find((d) => d.id === WA_ID) ?? null;
                 writeStore(() => emptyAgreement());
                 log(WORKING_AGREEMENT_ACTIONS.CHARTER_RESET, { ruleCount: doc.rules.length });
               }}
               onUndo={() => {
-                const snapshot = resetSnapshot.current;
+                const snapshot = resetSnapshot;
                 // What was added since the clear stays.
                 if (snapshot) writeStore((d) => putBackDoc(d, snapshot, emptyAgreement()));
               }}

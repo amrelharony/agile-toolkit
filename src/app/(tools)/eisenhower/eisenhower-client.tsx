@@ -139,19 +139,20 @@ export function EisenhowerClient() {
   // Each pane holds its order while a task is being edited; "Re-sort" catches up.
   const { ordered, isStale, resort } = useStableOrder(ranked, (r) => r.row.id, compareTasks(today));
 
-  const resetSnapshot = useRef<PrioritizationItem[]>([]);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let resetSnapshot: PrioritizationItem[] = [];
   const reset = () => {
     const mine = (useWorkspaceStore.getState().prioritizations ?? []).filter(
       (r) => r.framework === FRAMEWORK
     );
-    resetSnapshot.current = mine;
+    resetSnapshot = mine;
     for (const r of mine) removeOne(r.id);
     setEditingId(null);
     log(EISENHOWER_ACTIONS.EISENHOWER_RESET, { tasks: mine.length });
   };
   const undoReset = () => {
     const have = new Set((useWorkspaceStore.getState().prioritizations ?? []).map((r) => r.id));
-    for (const r of resetSnapshot.current) if (!have.has(r.id)) upsert(r);
+    for (const r of resetSnapshot) if (!have.has(r.id)) upsert(r);
   };
 
   const workspace = useWorkspaceStore(

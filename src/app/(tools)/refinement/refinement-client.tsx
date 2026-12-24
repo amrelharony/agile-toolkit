@@ -620,7 +620,8 @@ export function RefinementClient() {
 
   /* ── Reset and example ────────────────────────────────────────────── */
 
-  const snapshot = useRef<ResetSnapshot | null>(null);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let snapshot: ResetSnapshot | null = null;
   const pristine =
     history.length === 0 && JSON.stringify(criteria) === JSON.stringify(DEFAULT_CRITERIA);
 
@@ -787,12 +788,12 @@ export function RefinementClient() {
                 disabled={pristine}
                 onReset={() => {
                   const s = useRefinementStore.getState();
-                  snapshot.current = resetFields(s);
+                  snapshot = resetFields(s);
                   s.reset();
                   log(REFINEMENT_ACTIONS.REFINEMENT_RESET, {});
                 }}
                 onUndo={() => {
-                  const was = snapshot.current;
+                  const was = snapshot;
                   if (!was) return;
                   // What was ticked, added or saved since the reset stays;
                   // its checks go above the ones that come back.

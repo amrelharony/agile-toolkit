@@ -134,7 +134,8 @@ export function DodBuilderClient() {
     ? (example.sprints.find((s) => s.id === exampleSprintId) ??
       pickDefaultSprint(example.sprints, null))
     : selected;
-  const resetSnapshot = useRef<DodCriterion[] | null>(null);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let resetSnapshot: DodCriterion[] | null = null;
   const addRef = useRef<HTMLDivElement>(null);
 
   // The example counts its own rows; the team's numbers never count example rows.
@@ -461,12 +462,12 @@ export function DodBuilderClient() {
                 confirmLabel="Clear criteria"
                 doneLabel="Cleared the Definition of Done"
                 onReset={() => {
-                  resetSnapshot.current = doc.items;
+                  resetSnapshot = doc.items;
                   writeStore((d) => ({ ...d, items: [] }));
                   log(DOD_ACTIONS.DOD_RESET, { criteria: doc.items.length });
                 }}
                 onUndo={() => {
-                  const items = resetSnapshot.current;
+                  const items = resetSnapshot;
                   if (items) writeStore((d) => ({ ...d, items: [...items, ...d.items] }));
                 }}
               />

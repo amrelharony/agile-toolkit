@@ -408,9 +408,10 @@ export function ReleasePlannerClient() {
     updateConfigRaw(clearedExample(useReleasePlannerStore.getState().config));
     restart();
   };
-  const snapshot = useRef<ReleasePlannerConfig>(EMPTY_CONFIG);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let snapshot: ReleasePlannerConfig = EMPTY_CONFIG;
   const reset = () => {
-    snapshot.current = useReleasePlannerStore.getState().config;
+    snapshot = useReleasePlannerStore.getState().config;
     resetRaw();
     syncSliceParam(null);
     restart();
@@ -487,7 +488,7 @@ export function ReleasePlannerClient() {
             onUndo={() => {
               const now = useReleasePlannerStore.getState().config;
               const since = now.example ? { ...now, ...clearedExample(now) } : now;
-              setConfig(putBackDoc(since, snapshot.current, EMPTY_CONFIG));
+              setConfig(putBackDoc(since, snapshot, EMPTY_CONFIG));
             }}
             disabled={isEmptyConfig(config)}
             variant="danger-ghost"

@@ -118,7 +118,8 @@ export function MeetingAuditClient() {
   const newRef = useRef<HTMLButtonElement>(null);
   /** Holds "Suggest changes" and its list: focus goes back to the button on Dismiss. */
   const aiRef = useRef<HTMLDivElement>(null);
-  const resetSnapshot = useRef<{ was: MeetingAudit; cleared: MeetingAudit }[]>([]);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let resetSnapshot: { was: MeetingAudit; cleared: MeetingAudit }[] = [];
   /** Each meeting's accepted changes, oldest first, with the verdict before each. */
   const accepted = useRef(new Map<string, { verdict?: MeetingVerdict }[]>());
 
@@ -315,7 +316,7 @@ export function MeetingAuditClient() {
 
   const newRound = () => {
     const at = nowIso();
-    resetSnapshot.current = counted
+    resetSnapshot = counted
       .map((a) => findAudit(a.id))
       .filter((a): a is MeetingAudit => Boolean(a))
       .map((was) => {
@@ -323,8 +324,8 @@ export function MeetingAuditClient() {
         delete cleared.verdict;
         return { was, cleared };
       });
-    for (const { cleared } of resetSnapshot.current) saveAudit(cleared);
-    const own = resetSnapshot.current.filter(({ was }) => !isExampleId(was.id)).length;
+    for (const { cleared } of resetSnapshot) saveAudit(cleared);
+    const own = resetSnapshot.filter(({ was }) => !isExampleId(was.id)).length;
     if (own > 0) log(MEETING_AUDIT_ACTIONS.AUDIT_RESET, { count: own });
     setSuggestions(null);
     // "Start a new round" goes with the ratings (and its dialog with it): the
@@ -333,11 +334,10 @@ export function MeetingAuditClient() {
   };
   const undoNewRound = () => {
     // A rating given in the new round stays, and a meeting deleted since stays deleted.
-    for (const { was, cleared } of resetSnapshot.current) {
+    for (const { was, cleared } of resetSnapshot) {
       const now = findAudit(was.id);
       if (now) saveAudit(putBackDoc(now, was, cleared));
     }
-    resetSnapshot.current = [];
   };
 
   // Loading is offered on an empty audit only, and neither it nor its

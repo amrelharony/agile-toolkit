@@ -103,7 +103,8 @@ export function WalkingSkeletonClient() {
   const addRef = useRef<HTMLDivElement>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   // What a reset cleared, for its Undo.
-  const cleared = useRef<SkeletonData | null>(null);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let cleared: SkeletonData | null = null;
 
   const done = steps.filter((s) => s.done).length;
   const pct = steps.length === 0 ? 0 : Math.round((done / steps.length) * 100);
@@ -271,16 +272,16 @@ export function WalkingSkeletonClient() {
                   confirmLabel="Clear skeleton"
                   doneLabel="Cleared the walking skeleton"
                   onReset={() => {
-                    cleared.current = { goal, steps };
+                    cleared = { goal, steps };
                     replace({ goal: "", steps: [] });
                     log(WALKING_SKELETON_ACTIONS.SKELETON_RESET, {});
                   }}
                   onUndo={() => {
-                    if (!cleared.current) return;
+                    if (!cleared) return;
                     const { goal, steps } = useWalkingSkeletonStore.getState();
                     const empty: SkeletonData = { goal: "", steps: [] };
                     // A step added since the clear stays.
-                    replace(putBackDoc<SkeletonData>({ goal, steps }, cleared.current, empty));
+                    replace(putBackDoc<SkeletonData>({ goal, steps }, cleared, empty));
                   }}
                 />
               </>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { AlertOctagon, CalendarClock, PieChart, Plus, Table2, Users } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
@@ -164,16 +164,16 @@ export function StakeholderMapClient() {
     setSelectedId(null);
   };
 
-  const resetSnapshot = useRef<unknown>(null);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let resetSnapshot: unknown = null;
   const reset = () => {
-    resetSnapshot.current = stored;
+    resetSnapshot = stored;
     setStored([]);
     setSelectedId(null);
     log(STAKEHOLDER_MAP_ACTIONS.STAKEHOLDER_RESET, { stakeholders: stakeholders.length });
   };
   // Someone added since the clear stays.
-  const undoReset = () =>
-    setStored((now: unknown) => putBackDoc(now, resetSnapshot.current ?? [], []));
+  const undoReset = () => setStored((now: unknown) => putBackDoc(now, resetSnapshot ?? [], []));
 
   /* ── Numbers ──────────────────────────────────────────────────────── */
 

@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { Award, ClipboardList, History, Trash2, TrendingUp } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
@@ -169,7 +169,8 @@ export function MaturityTool({ onPreviewChange }: NextStepPreviewProps = {}) {
   const deltas = assessmentDeltas(previous, latest);
   const verdict = maturityVerdict(doc);
   const legacy = !preview && isLegacyDraft(stored);
-  const resetBefore = useRef<{ doc?: MaturityAssessment } | null>(null);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let resetBefore: { doc?: MaturityAssessment } | null = null;
 
   // Fixed for the render an edit starts in, so its Undo goes back to the
   // same place even if the example is loaded or cleared in between.
@@ -270,14 +271,14 @@ export function MaturityTool({ onPreviewChange }: NextStepPreviewProps = {}) {
 
   const reset = () => {
     const { maturityAssessments, upsertMaturityAssessment } = useWorkspaceStore.getState();
-    resetBefore.current = { doc: (maturityAssessments ?? []).find((d) => d.id === MATURITY_ID) };
+    resetBefore = { doc: (maturityAssessments ?? []).find((d) => d.id === MATURITY_ID) };
     upsertMaturityAssessment(emptyMaturity());
     log(MATURITY_ACTIONS.MATURITY_RESET, {});
     announce("Reset the maturity assessment");
   };
   // The level follows the doc back (useMaturityLevelSync).
   const undoReset = () => {
-    const before = resetBefore.current?.doc;
+    const before = resetBefore?.doc;
     if (!before) return;
     // What was scored or saved since the reset stays.
     const { maturityAssessments, upsertMaturityAssessment } = useWorkspaceStore.getState();

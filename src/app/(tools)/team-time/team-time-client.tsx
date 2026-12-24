@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { nanoid } from "nanoid";
 import Link from "@/components/motion/transition-link";
 import { Earth } from "lucide-react";
@@ -219,7 +219,8 @@ export function TeamTimeClient() {
     });
     return snapshot;
   };
-  const resetSnapshot = useRef<ReturnType<typeof clearAll> | null>(null);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let resetSnapshot: ReturnType<typeof clearAll> | null = null;
 
   const loadExample = () => setExample(buildTeamTimeExample(new Date()));
   const clearExample = () => {
@@ -300,10 +301,10 @@ export function TeamTimeClient() {
               confirmLabel="Clear Team Time"
               doneLabel="Cleared Team Time"
               onReset={() => {
-                resetSnapshot.current = clearAll();
+                resetSnapshot = clearAll();
               }}
               onUndo={() => {
-                const was = resetSnapshot.current;
+                const was = resetSnapshot;
                 if (!was) return;
                 // Someone set up, or a poll started, since the clear stays. Someone
                 // set up again keeps their new hours, once, under the id the
@@ -319,7 +320,6 @@ export function TeamTimeClient() {
                   teamTimePolls: putBackDoc(s.teamTimePolls ?? [], was.polls, []),
                   teamTimeRotations: putBackDoc(s.teamTimeRotations ?? [], was.rotations, []),
                 }));
-                resetSnapshot.current = null;
               }}
             />
           )}

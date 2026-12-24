@@ -160,7 +160,8 @@ export function SkillsMatrixTool({ onPreviewChange }: NextStepPreviewProps = {})
   const verdict = skillsVerdict(coverage, columns);
   const missingSkills = rosterSkillsMissing(doc, roster);
   const anyRated = counts.skills * columns.length - counts.unrated > 0;
-  const resetBefore = useRef<SkillsMatrix | undefined>(undefined);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let resetBefore: SkillsMatrix | undefined = undefined;
   const gridRef = useRef<HTMLDivElement>(null);
 
   /** From the Ratings missing count to the first cell it counts, in the grid's order. */
@@ -340,13 +341,13 @@ export function SkillsMatrixTool({ onPreviewChange }: NextStepPreviewProps = {})
 
   const reset = () => {
     const { skillsMatrices, upsertSkillsMatrix } = useWorkspaceStore.getState();
-    resetBefore.current = (skillsMatrices ?? []).find((d) => d.id === SKILLS_MATRIX_ID);
+    resetBefore = (skillsMatrices ?? []).find((d) => d.id === SKILLS_MATRIX_ID);
     upsertSkillsMatrix(emptySkillsMatrix(SKILLS_MATRIX_ID));
     log(SKILLS_ACTIONS.SKILLS_RESET, {});
     announce("Reset the skills matrix");
   };
   const undoReset = () => {
-    const before = resetBefore.current;
+    const before = resetBefore;
     if (!before) return;
     // What was added since the reset stays.
     const { skillsMatrices, upsertSkillsMatrix } = useWorkspaceStore.getState();
