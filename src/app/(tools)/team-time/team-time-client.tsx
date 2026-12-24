@@ -308,17 +308,27 @@ export function TeamTimeClient() {
                 if (!was) return;
                 // Someone set up, or a poll started, since the clear stays. Someone
                 // set up again keeps their new hours, once, under the id the
-                // rotations that come back know them by.
+                // rotations that come back know them by, in newer ones too.
                 const now = useWorkspaceStore.getState().teamTimePeople ?? [];
+                const oldId = new Map<string, string>();
                 const people = (was.people ?? []).map((p) => {
                   const again = now.find((x) => samePerson(x, p));
+                  if (again) oldId.set(again.id, p.id);
                   return again ? { ...again, id: p.id } : p;
                 });
                 const added = now.filter((x) => !people.some((p) => samePerson(x, p)));
                 useWorkspaceStore.setState((s) => ({
                   teamTimePeople: putBackDoc(added, people, []),
                   teamTimePolls: putBackDoc(s.teamTimePolls ?? [], was.polls, []),
-                  teamTimeRotations: putBackDoc(s.teamTimeRotations ?? [], was.rotations, []),
+                  teamTimeRotations: putBackDoc(
+                    (s.teamTimeRotations ?? []).map((r) =>
+                      r.attendees?.some((id) => oldId.has(id))
+                        ? { ...r, attendees: r.attendees.map((id) => oldId.get(id) ?? id) }
+                        : r
+                    ),
+                    was.rotations,
+                    []
+                  ),
                 }));
               }}
             />

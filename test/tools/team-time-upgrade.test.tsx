@@ -1009,6 +1009,28 @@ describe("export and clear", () => {
     expect(ws().teamTimePeople).toEqual([{ ...again, id: london.id }, newYork]);
   });
 
+  it("keeps a person in a rotation started since when Clear Team Time is undone", async () => {
+    useWorkspaceStore.setState({ teamTimePeople: [london, newYork] });
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Clear Team Time" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Clear Team Time" }));
+    const since = [
+      { ...london, id: "lou-2" },
+      { ...newYork, id: "new", name: "Someone new", teamMemberId: undefined },
+    ];
+    act(() =>
+      useWorkspaceStore.setState({
+        teamTimePeople: since,
+        teamTimeRotations: [rotation({ id: "since", attendees: ["lou-2", "new"] })],
+      })
+    );
+    undoLast();
+    const { teamTimePeople: people = [], teamTimeRotations: [kept] = [] } = ws();
+    const names = (kept.attendees ?? []).map((id) => people.find((p) => p.id === id)?.name);
+    expect(names).toEqual([london.name, "Someone new"]);
+  });
+
   it("keeps the tab and the clock for this browser", async () => {
     useWorkspaceStore.setState({ teamTimePeople: [london, newYork] });
     await renderPage();
