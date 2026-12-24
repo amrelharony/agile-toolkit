@@ -31,6 +31,10 @@ export const HIRING_QUESTIONS_AI_LINE =
 export const HIRING_REVIEW_AI_LINE =
   "Sends the role and the plan's questions, to the AI service. Candidates, interviewers, notes and scores are never sent.";
 
+/** Under Check the questions, always: a question with no flag can still be unfair (for owner approval). */
+export const HIRING_CHECK_LIMITS_LINE =
+  "The checks look for common wordings in English. They miss some unfair questions and can flag a fair one, so read every question yourself.";
+
 /** On the Practice tab (chain C19; for owner approval, D14). */
 export const HIRING_PRACTICE_LINE =
   "Practise answering, one question at a time, with a timer. Nothing you do here is saved.";

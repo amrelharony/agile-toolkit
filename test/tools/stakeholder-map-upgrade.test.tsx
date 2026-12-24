@@ -182,8 +182,100 @@ describe("positions, sentiment and touches", () => {
       "1 stakeholder, none placed on the map yet."
     );
     expect(stakeholderVerdict(buildExample(TODAY), TODAY)).toBe(
-      "2 of 4 Manage Closely stakeholders are below where you need them; Priya Shah's next touch was due 3 days ago; 1 not placed yet."
+      "2 of 4 Manage Closely stakeholders are below where you need them, Marco Ruiz (blocker) first; Priya Shah's next touch was due 3 days ago; 1 not placed yet."
     );
+  });
+
+  // A quiet CEO one step short was named, and a CFO who blocks was only counted.
+  it("names the blockers among those you manage closely", () => {
+    const on = (
+      id: string,
+      interest: number,
+      currentSentiment: Stakeholder["currentSentiment"],
+      desiredSentiment: Stakeholder["desiredSentiment"]
+    ) => stakeholder(id, { authority: 9, interest, currentSentiment, desiredSentiment });
+    const head = on("Head of Product", 8, "supporter", "supporter");
+    const cto = on("CTO", 8, "neutral", "supporter");
+    const cfo = on("CFO", 9, "blocker", "champion");
+    const say = (...list: Stakeholder[]) => stakeholderVerdict(list, TODAY);
+    expect(say(head, cfo, on("CEO", 2, "neutral", "supporter"))).toBe(
+      "CEO, with high authority and low interest, is 1 step short of where you need them; 1 of 2 Manage Closely stakeholders are below where you need them: CFO (blocker)."
+    );
+    expect(say(cto, cfo)).toBe(
+      "2 of 2 Manage Closely stakeholders are below where you need them, CFO (blocker) first."
+    );
+    // Three names at most, the furthest first.
+    const near = ["A", "B", "C"].map((id) => on(id, 8, "blocker", "neutral"));
+    expect(say(cto, ...near, cfo)).toBe(
+      "5 of 5 Manage Closely stakeholders are below where you need them, CFO (blocker), A (blocker), B (blocker) and 1 more first."
+    );
+    // No wanted stance: not in the count, so it asks for one.
+    expect(say(cto, on("CFO", 9, "blocker", null))).toBe(
+      "1 of 2 Manage Closely stakeholders are below where you need them; CFO is a blocker with high authority and high interest: set how you need them to feel."
+    );
+    // Also when nobody in the count is short, where it said "2 to manage closely" and no name.
+    expect(say(head, on("CFO", 9, "blocker", null))).toBe(
+      "2 to manage closely; CFO is a blocker with high authority and high interest: set how you need them to feel."
+    );
+    expect(say(head, on("CFO", 9, "neutral", null))).toBe(
+      "2 to manage closely; set how you need them to feel to see who needs work."
+    );
+    // Nobody blocks: the count, as before.
+    expect(say(cto, head)).toBe(
+      "1 of 2 Manage Closely stakeholders are below where you need them."
+    );
+  });
+
+  // With a powerful blocker outside Manage Closely it said "Every Manage
+  // Closely stakeholder is where you need them." and nothing else.
+  it("names whoever has high authority, low interest and is short of where you need them", () => {
+    const on = (
+      id: string,
+      authority: number,
+      interest: number,
+      currentSentiment: Stakeholder["currentSentiment"],
+      desiredSentiment: Stakeholder["desiredSentiment"]
+    ) => stakeholder(id, { authority, interest, currentSentiment, desiredSentiment });
+    const head = on("Head of Product", 8, 8, "supporter", "supporter");
+    const cfo = on("CFO", 9, 2, "blocker", "supporter");
+    const legal = on("Head of Legal", 7, 3, "blocker", "neutral");
+    const ceo = on("CEO", 10, 2, "neutral", "supporter");
+    const say = (...list: Stakeholder[]) => stakeholderVerdict(list, TODAY);
+    expect(say(head, cfo)).toBe(
+      "CFO, a blocker with high authority and low interest, is 3 steps short of where you need them; every Manage Closely stakeholder is where you need them."
+    );
+    expect(say(cfo, legal, on("Support lead", 2, 8, "supporter", "supporter"))).toBe(
+      "CFO (blocker) and Head of Legal (blocker) have high authority and low interest, and are short of where you need them; 3 placed, none to manage closely."
+    );
+    expect(say(head, ceo)).toBe(
+      "CEO, with high authority and low interest, is 1 step short of where you need them; every Manage Closely stakeholder is where you need them."
+    );
+    // Blockers first, then the furthest; three names at most.
+    expect(say(ceo, on("COO", 8, 1, "skeptic", "champion"), legal, cfo)).toMatch(
+      /^CFO \(blocker\), Head of Legal \(blocker\), COO and 1 more have high authority/
+    );
+    // A blocker nobody set a wanted stance for: it asks for one.
+    expect(say(head, on("CFO", 9, 2, "blocker", null))).toBe(
+      "CFO is a blocker with high authority and low interest: set how you need them to feel; every Manage Closely stakeholder is where you need them."
+    );
+  });
+
+  it("keeps to Manage Closely when nobody else with high authority needs work", () => {
+    const head = stakeholder("Head of Product", {
+      authority: 8,
+      interest: 8,
+      currentSentiment: "supporter",
+      desiredSentiment: "supporter",
+    });
+    const fine = "Every Manage Closely stakeholder is where you need them.";
+    for (const other of [
+      // On target, warmer than needed, and a blocker with little authority.
+      { authority: 10, interest: 2, currentSentiment: "neutral", desiredSentiment: "neutral" },
+      { authority: 10, interest: 2, currentSentiment: "champion", desiredSentiment: "neutral" },
+      { authority: 2, interest: 2, currentSentiment: "blocker", desiredSentiment: "neutral" },
+    ] as const) {
+      expect(stakeholderVerdict([head, stakeholder("Other", other)], TODAY)).toBe(fine);
+    }
   });
 
   it("needs a name, and starts everything else unset", () => {
@@ -236,6 +328,30 @@ describe("Markdown", () => {
 /* ── The page ───────────────────────────────────────────────────────── */
 
 describe("Stakeholder page", () => {
+  it("opens with the powerful blocker nobody is managing closely, on the page and in the Markdown", () => {
+    seed([
+      stakeholder("head", {
+        name: "Head of Product",
+        interest: 8,
+        authority: 8,
+        currentSentiment: "supporter",
+        desiredSentiment: "supporter",
+      }),
+      stakeholder("cfo", {
+        name: "CFO",
+        interest: 2,
+        authority: 9,
+        currentSentiment: "blocker",
+        desiredSentiment: "supporter",
+      }),
+    ]);
+    renderPage();
+    const said =
+      "CFO, a blocker with high authority and low interest, is 3 steps short of where you need them; every Manage Closely stakeholder is where you need them.";
+    expect(screen.getByText(said)).toBeInTheDocument();
+    expect(screen.getByTestId("export-markdown")).toHaveTextContent(said);
+  });
+
   it("adds a stakeholder unplaced, out of Manage Closely", async () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Add stakeholder" }));
@@ -484,7 +600,7 @@ describe("Stakeholder page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
     expect(
       screen.getByText(
-        "2 of 4 Manage Closely stakeholders are below where you need them; Priya Shah's next touch was due 3 days ago; 1 not placed yet."
+        "2 of 4 Manage Closely stakeholders are below where you need them, Marco Ruiz (blocker) first; Priya Shah's next touch was due 3 days ago; 1 not placed yet."
       )
     ).toBeInTheDocument();
     expect(card("Manage Closely")).toBe("Manage Closely4");

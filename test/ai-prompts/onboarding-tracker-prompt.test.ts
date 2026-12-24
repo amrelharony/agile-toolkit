@@ -13,7 +13,7 @@ import { markStatText } from "@/app/(tools)/onboarding-tracker/markdown";
 
 /**
  * The onboarding prompt counts with the tracker's own definitions: overdue
- * (past the target day) and at risk (more than half of it used) apart, as
+ * (past the target day) and due soon (the last fifth of its step) apart, as
  * the page's card shows them, and no average below MIN_SAMPLE.average
  * people. It used to keep its own copy of the status rule, on the clock.
  */
@@ -29,9 +29,9 @@ function joiner(name: string, startDate: string, reached: Record<string, string>
   return { id: name, name, startDate, milestones };
 }
 
-// Day 10: First PR (7) overdue, First merge (14) at risk.
+// Day 10: First PR (7) overdue, nothing due soon.
 const ANA = joiner("Ana", "2026-10-16", { "first-commit": "2026-10-17" });
-// Day 30: first PR on day 5; First production deploy (30) at risk.
+// Day 30: first PR on day 5; First production deploy (30) due soon.
 const BEN = joiner("Ben", "2026-09-26", {
   "first-commit": "2026-09-27",
   "first-pr": "2026-10-01",
@@ -46,22 +46,25 @@ const CLEO = joiner("Cleo", "2026-08-27", {
 });
 
 describe("generateOnboardingTrackerPrompts", () => {
-  it("states the page's overdue and at-risk counts apart", () => {
+  it("states the page's overdue and due-soon counts apart", () => {
     const people = [ANA, BEN, CLEO];
     const stats = onboardingStats(people, TODAY);
     const [bottleneck] = generateOnboardingTrackerPrompts({ onboardees: people, today: TODAY });
     expect(bottleneck.prompt).toContain(
-      `Overdue / at-risk milestones: ${stats.overdue} / ${stats.atRisk}.`
+      `Overdue / due-soon milestones: ${stats.overdue} / ${stats.dueSoon}.`
     );
     expect(bottleneck.prompt).toContain(onboardingVerdict(people, TODAY));
     // One table row per late milestone, the overdue ones first.
     const overdue = bottleneck.prompt.match(/\| Overdue \|/g) ?? [];
-    const atRisk = bottleneck.prompt.match(/\| At risk \|/g) ?? [];
-    expect([overdue.length, atRisk.length]).toEqual([stats.overdue, stats.atRisk]);
+    const dueSoon = bottleneck.prompt.match(/\| Due soon \|/g) ?? [];
+    expect([overdue.length, dueSoon.length]).toEqual([stats.overdue, stats.dueSoon]);
     expect(bottleneck.prompt).toContain("| Ana | First PR | 7 | Day 10 | Overdue |");
-    expect(bottleneck.prompt).toContain("| Ana | First merge | 14 | Day 10 | At risk |");
+    expect(bottleneck.prompt).toContain(
+      "| Ben | First production deploy | 30 | Day 30 | Due soon |"
+    );
+    expect(bottleneck.prompt).not.toMatch(/at.risk/i);
     expect(bottleneck.prompt.indexOf("| Overdue |")).toBeLessThan(
-      bottleneck.prompt.indexOf("| At risk |")
+      bottleneck.prompt.indexOf("| Due soon |")
     );
   });
 
@@ -69,7 +72,10 @@ describe("generateOnboardingTrackerPrompts", () => {
     const two = [BEN, CLEO];
     const [few] = generateOnboardingTrackerPrompts({ onboardees: two, today: TODAY });
     expect(few.prompt).toContain("Time to first PR: not enough data (2 of 3 people).");
-    expect(few.prompt).toContain("Time to productivity: no one yet.");
+    // Neither is productive yet: the prompt says so, and how long it has been.
+    expect(few.prompt).toContain(
+      "Time to productivity: no one yet; 2 are still waiting, the longest 60 days so far."
+    );
 
     const dan = joiner("Dan", "2026-09-06", {
       "first-commit": "2026-09-07",
@@ -97,6 +103,17 @@ describe("generateOnboardingTrackerPrompts", () => {
     );
     expect(bottleneck.prompt).toContain("Eve starts later.");
     expect(bottleneck.prompt).not.toContain("Eve is on track");
+  });
+
+  it("opens the mentorship prompt with the team's own numbers, not a claim about mentoring", () => {
+    const [, mentorship] = generateOnboardingTrackerPrompts({
+      onboardees: [{ ...ANA, buddy: "Ben" }, BEN],
+      today: TODAY,
+    });
+    expect(mentorship.prompt).toContain(
+      "2 active onboardees. 1 of 2 has a buddy. Time to productivity: no one yet; 2 are still waiting"
+    );
+    expect(mentorship.prompt).not.toMatch(/highest-leverage/);
   });
 
   it("has no prompts without a joiner", () => {

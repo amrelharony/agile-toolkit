@@ -20,7 +20,11 @@ import {
   tallies,
 } from "@/lib/team-time/slots";
 import { LINK_OPTION_CHARS } from "@/lib/quick-vote/link";
-import { TEAM_TIME_MAX, type TeamTimePoll } from "@/lib/stores/workspace-types";
+import {
+  TEAM_TIME_MAX,
+  type TeamTimeAnswer,
+  type TeamTimePoll,
+} from "@/lib/stores/workspace-types";
 import { AT, london, newYork, person, t, tokyo } from "./fixtures";
 
 const hour = (start: string, minutes = 60) => [t(start), t(start) + minutes * 60_000] as const;
@@ -156,6 +160,26 @@ describe("answers and tallies", () => {
     });
     expect(bestSlot(p)).toBe("b");
     expect(bestSlot(poll())).toBeNull();
+  });
+
+  // Tuesday was "most can make it" with 5 yes and 2 no, over a Wednesday
+  // that all seven could make, three of them if needed.
+  it.each<[string, [number, number, number], [number, number, number], string | null]>([
+    ["everyone over the most yes", [5, 0, 2], [4, 3, 0], "b"],
+    ["everyone if needed over six yes and a no", [6, 0, 1], [0, 7, 0], "b"],
+    ["the most yes when the same number can", [4, 1, 0], [3, 2, 0], "a"],
+    ["the later time when more want it", [3, 2, 0], [4, 1, 0], "b"],
+    ["one person who could, over nobody", [0, 0, 2], [0, 1, 1], "b"],
+    ["none when nobody can make either", [0, 0, 3], [0, 0, 3], null],
+  ])("marks %s", (_, a, b, best) => {
+    const picks = ([yes, maybe, no]: [number, number, number]) => [
+      ...Array<TeamTimeAnswer>(yes).fill("yes"),
+      ...Array<TeamTimeAnswer>(maybe).fill("maybe"),
+      ...Array<TeamTimeAnswer>(no).fill("no"),
+    ];
+    const [forA, forB] = [picks(a), picks(b)];
+    const answers = forA.map((pick, i) => ({ name: `P${i}`, picks: { a: pick, b: forB[i] } }));
+    expect(bestSlot(poll({ answers }))).toBe(best);
   });
 
   it("breaks a tie by the earliest time", () => {

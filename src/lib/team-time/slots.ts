@@ -13,6 +13,7 @@ import {
   type TeamTimePerson,
   type TeamTimePoll,
   type TeamTimePollAnswer,
+  type TeamTimeSlot,
 } from "@/lib/stores/workspace-types";
 import { nameKey } from "@/lib/team/names";
 import { slotLabel } from "./format";
@@ -280,18 +281,24 @@ export function tallies(poll: Pick<TeamTimePoll, "slots" | "answers">): Record<s
   return out;
 }
 
-/** The slot most can make: most yes, then most "if needed", then the earliest. Null with no answers. */
+/**
+ * The slot most can make. "If needed" means the person can come, so it is
+ * the one with the most who can (yes or "if needed"), then the most yes,
+ * then the earliest: the order "Suggest times" ranks by. Null when nobody
+ * has answered, or nobody can make any of them.
+ */
 export function bestSlot(poll: Pick<TeamTimePoll, "slots" | "answers">): string | null {
   const t = tallies(poll);
-  const answered = poll.slots.filter((s) => t[s.id].yes + t[s.id].maybe + t[s.id].no > 0);
-  if (answered.length === 0) return null;
-  const best = [...answered].sort(
-    (a, b) =>
-      t[b.id].yes - t[a.id].yes ||
-      t[b.id].maybe - t[a.id].maybe ||
-      Date.parse(a.start) - Date.parse(b.start)
-  )[0];
-  return best.id;
+  const canCome = (s: TeamTimeSlot) => t[s.id].yes + t[s.id].maybe;
+  const best = poll.slots
+    .filter((s) => canCome(s) > 0)
+    .sort(
+      (a, b) =>
+        canCome(b) - canCome(a) ||
+        t[b.id].yes - t[a.id].yes ||
+        Date.parse(a.start) - Date.parse(b.start)
+    )[0];
+  return best?.id ?? null;
 }
 
 /** The poll's slots as Quick Vote options: the first 12, in UTC so everyone reads the same time. */

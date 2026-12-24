@@ -2029,6 +2029,72 @@ describe("merit money", () => {
     expect(screen.getByText("Enter a number, with at most 2 decimals.")).toBeInTheDocument();
   });
 
+  it("asks who handed in a slip when one is missing, and holds the pool back until then", async () => {
+    await start(["Ana", "Ben", "Cleo", "Dev", "Eli"]);
+    // Everybody praised the same; Eli hands no slip in.
+    for (const writer of ["Ana", "Ben", "Cleo", "Dev"]) {
+      slip(
+        Object.fromEntries(
+          ["Ana", "Ben", "Cleo", "Dev", "Eli"].map((n) => [n, n === writer ? "0" : "25"])
+        )
+      );
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Show totals" }));
+    fireEvent.change(screen.getByLabelText("Split a pool (optional)"), {
+      target: { value: "1000" },
+    });
+    const rows = () =>
+      within(screen.getByRole("table"))
+        .getAllByRole("row")
+        .slice(1)
+        .map((r) => r.textContent);
+    expect(rows()).toEqual([
+      "Ana75 pts19%",
+      "Ben75 pts19%",
+      "Cleo75 pts19%",
+      "Dev75 pts19%",
+      "Eli100 pts25%",
+    ]);
+    expect(
+      screen.getByText(/^4 slips for 5 people\. The share of anyone who didn't hand one in/)
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Split a pool (optional)")).toHaveAccessibleDescription(
+      "The pool is split once you've ticked who handed in a slip."
+    );
+    const who = screen.getByRole("group", { name: "Who handed in a slip?" });
+    expect(screen.getByRole("status")).toHaveTextContent("Tick the 4 who did");
+    for (const n of ["Ana", "Ben", "Cleo"]) {
+      fireEvent.click(within(who).getByRole("checkbox", { name: n }));
+    }
+    expect(screen.getByRole("status")).toHaveTextContent("3 ticked, 1 more to tick.");
+    expect(screen.queryByRole("columnheader", { name: "Of the pool" })).toBeNull();
+    // The fourth slip may be from somebody who isn't on the list: no tick would ever fit.
+    const notListed = "Did someone who isn't on the list hand one in? Start over with them on it.";
+    expect(screen.getByText(notListed)).toBeInTheDocument();
+    fireEvent.click(within(who).getByRole("checkbox", { name: "Dev" }));
+    expect(screen.queryByText(notListed)).toBeNull();
+    expect(rows()).toEqual([
+      "Ana75 pts20%200.00",
+      "Ben75 pts20%200.00",
+      "Cleo75 pts20%200.00",
+      "Dev75 pts20%200.00",
+      "Eli100 pts20%200.00",
+    ]);
+    expect(screen.getByLabelText("Split a pool (optional)")).not.toHaveAccessibleDescription();
+    const exported = screen.getByTestId("export-markdown");
+    expect(exported).toHaveTextContent("4 of 5 people handed in a slip.");
+    // The page keeps the points; beside the shares in a file they would show it was Eli.
+    expect(exported).toHaveTextContent("| Eli | 20% | 200.00 |");
+    // Eli's slip turns up: everybody's is in, so there is nothing left to ask.
+    fireEvent.click(screen.getByRole("button", { name: "Back to the slips" }));
+    slip({ Ana: "25", Ben: "25", Cleo: "25", Dev: "25", Eli: "0" });
+    fireEvent.click(screen.getByRole("button", { name: "Show totals" }));
+    expect(screen.queryByRole("group", { name: "Who handed in a slip?" })).toBeNull();
+    expect(rows()[4]).toBe("Eli100 pts20%200.00");
+    // Who handed one in never leaves the page's own state.
+    expect(JSON.stringify(useWorkspaceStore.getState())).not.toContain("Cleo");
+  });
+
   it("says the slip line with a symbol, and keeps the round across tabs", async () => {
     await renderPage({ boards: false });
     await openTab(PRACTICE_NAMES.merit, PRACTICE_NAMES.merit);

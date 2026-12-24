@@ -2,7 +2,12 @@
 
 import { useMemo } from "react";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
-import { compareRows, meanText, type CompareRow } from "@/lib/hiring/candidates/debrief";
+import {
+  compareRows,
+  meanText,
+  weightedText,
+  type CompareRow,
+} from "@/lib/hiring/candidates/debrief";
 import type { HiringCandidate } from "@/lib/hiring/candidates/model";
 import type { HiringPlan } from "@/lib/stores/workspace-types";
 
@@ -16,9 +21,15 @@ const NOT_SCORED = "Not scored";
 export const COMPARE_HINT =
   "Candidates whose debrief has opened or who have a decision: the panel's mean for each competency. Sort by any column.";
 
+/** Under the hint, only while some average rests on much less of the plan than another. */
+export const COMPARE_THIN_LINE =
+  "When you sort by weighted evidence, candidates scored on much less of the plan than others come last: their average leaves more of it out.";
+
 /**
  * Compare: the plan's candidates whose debrief has opened or who have a
- * decision, with the panel mean per competency and the weighted evidence.
+ * decision, with the panel mean per competency (its weight in the heading)
+ * and the weighted evidence: how much of the plan it rests on when that
+ * isn't all, and any low score on a weight-3 competency it averages away.
  * Rows stay in the order the candidates were added until a column is
  * chosen to sort (aria-sort); nothing labels a rank.
  */
@@ -42,7 +53,7 @@ export function CompareTable({
       ...plan.competencies.map(
         (c): DataTableColumn<CompareRow> => ({
           key: `c-${c.id}`,
-          header: c.name,
+          header: `${c.name} (weight ${c.weight})`,
           align: "right",
           cell: (r) => {
             const v = r.panel[c.id];
@@ -55,9 +66,17 @@ export function CompareTable({
         key: "weighted",
         header: "Weighted evidence",
         align: "right",
-        cell: (r) =>
-          r.weighted.value === null ? NOT_SCORED : `${meanText(r.weighted.value)} of 4`,
-        sortValue: (r) => r.weighted.value,
+        cell: (r) => (
+          <>
+            {weightedText(r.weighted) || NOT_SCORED}
+            {r.low.map((c) => (
+              <span key={c.id} className="block text-xs text-text">
+                Low on {c.name} (weight {c.weight}): {meanText(c.mean)}
+              </span>
+            ))}
+          </>
+        ),
+        sortValue: (r) => (r.thin ? null : r.weighted.value),
       },
     ],
     [plan.competencies]
@@ -69,6 +88,9 @@ export function CompareTable({
         Compare
       </h3>
       <p className="text-sm text-sub">{COMPARE_HINT}</p>
+      {rows.some((r) => r.thin && r.weighted.value !== null) && (
+        <p className="text-sm text-sub">{COMPARE_THIN_LINE}</p>
+      )}
       <DataTable
         columns={columns}
         rows={rows}

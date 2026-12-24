@@ -42,7 +42,11 @@ vi.mock("@/app/(tools)/onboarding-tracker/charts", () => ({
 
 import { OnboardingTrackerClient } from "@/app/(tools)/onboarding-tracker/onboarding-tracker-client";
 import { buildExample } from "@/app/(tools)/onboarding-tracker/example";
-import { onboardingToMarkdown, rampText } from "@/app/(tools)/onboarding-tracker/markdown";
+import {
+  markStatText,
+  onboardingToMarkdown,
+  rampText,
+} from "@/app/(tools)/onboarding-tracker/markdown";
 import { validatePerson } from "@/app/(tools)/onboarding-tracker/person-form";
 import { dayLabel } from "@/app/(tools)/onboarding-tracker/person-card";
 import { validateTemplate, withMark } from "@/app/(tools)/onboarding-tracker/template-section";
@@ -51,6 +55,7 @@ import {
   STORAGE_KEY,
   TEMPLATES_KEY,
   markOf,
+  milestoneStatus,
   milestonesFrom,
   normalizeOnboardees,
   normalizeTemplates,
@@ -264,6 +269,50 @@ describe("KPIs and the ramp", () => {
     ]);
   });
 
+  // Three got there in 30, 35 and 40 days while three more waited at day 120,
+  // and the page said "35.0 days (3 people)": best while people were stuck.
+  it("says who is still waiting beside an average, which they aren't in", () => {
+    const productive = (id: string, daysIn: number, day: number | null) =>
+      person(id, daysIn, [
+        {
+          marks: "productive",
+          targetDays: 60,
+          ...(day === null ? {} : { completedAt: reachedOn(daysIn, day) }),
+        },
+        { targetDays: 90 },
+      ]);
+    const there = [productive("a", 90, 30), productive("b", 90, 35), productive("c", 90, 40)];
+    const waiting = [productive("d", 120, null), productive("e", 80, null)];
+    const stat = (people: Onboardee[]) => onboardingStats(people, TODAY).productive;
+    expect(stat([...there, ...waiting])).toMatchObject({
+      n: 3,
+      avg: 35,
+      waiting: 2,
+      longestWait: 120,
+    });
+    const text = (people: Onboardee[]) => markStatText(stat(people));
+    expect(text([...there, ...waiting])).toBe(
+      "35.0 days (3 people); 2 more are still waiting, the longest 120 days so far"
+    );
+    expect(text(there)).toBe("35.0 days (3 people)");
+    expect(text(waiting)).toBe("no one yet; 2 are still waiting, the longest 120 days so far");
+    expect(text([...there.slice(1), waiting[0]])).toBe(
+      "not enough data (2 of 3 people); 1 more is still waiting, 120 days so far"
+    );
+    expect(text([productive("f", 1, null)])).toBe("no one yet; 1 is still waiting, 1 day so far");
+    expect(text([productive("g", 0, null)])).toBe("no one yet; 1 is still waiting, since today");
+  });
+
+  it("counts nobody as waiting who hasn't started, has no start date or hasn't the milestone", () => {
+    const stat = (p: Onboardee) => onboardingStats([p], TODAY).productive;
+    const open: Partial<Milestone>[] = [{ marks: "productive", targetDays: 60 }];
+    expect(stat(person("ahead", -7, open)).waiting).toBe(0);
+    expect(stat(person("undated", 5, open, { startDate: "" })).waiting).toBe(0);
+    expect(stat(person("other", 40, [{ targetDays: 30 }])).waiting).toBe(0);
+    expect(stat(person("empty", 40, [])).waiting).toBe(0);
+    expect(stat(person("here", 40, open))).toMatchObject({ waiting: 1, longestWait: 40 });
+  });
+
   it("counts each day only for the people who have reached it", () => {
     const veterans = ["a", "b", "c"].map((id) =>
       person(id, 40, [{ completedAt: reachedOn(40, 5) }, { targetDays: 30 }])
@@ -306,8 +355,63 @@ describe("KPIs and the ramp", () => {
     );
     const done = person("Cleo", 10, [{ completedAt: ago(1) }]);
     expect(onboardingVerdict([done], TODAY)).toBe("Cleo has reached every milestone.");
-    const risky = person("Dev", 6, [{ targetDays: 10 }]);
-    expect(onboardingVerdict([risky], TODAY)).toBe("No milestone is overdue; 1 is at risk.");
+    const soon = person("Dev", 9, [{ targetDays: 10 }]);
+    expect(onboardingVerdict([soon], TODAY)).toBe("Dev is on track; 1 milestone is due soon.");
+    // Overdue and due soon at once: both are counted, and nobody is called two things.
+    expect(onboardingVerdict([late, soon], TODAY)).toBe(
+      "Ana has 2 milestones overdue; Dev is on track; 1 more milestone is due soon."
+    );
+    // After a list of people "1 more" alone would read as a person.
+    const cas = person("Cas", 9, [{ targetDays: 10 }, { targetDays: 60 }]);
+    expect(onboardingVerdict([late, soon, cas], TODAY)).toBe(
+      "Ana has 2 milestones overdue; Dev and Cas are on track; 2 more milestones are due soon."
+    );
+    expect(onboardingVerdict([fine, soon], TODAY)).toBe(
+      "All 2 new joiners are on track; 1 milestone is due soon."
+    );
+  });
+
+  // Half of a target, counted from the start date, used to be "at risk".
+  it("calls nobody late or at risk who keeps the plan, and says due soon only near a target", () => {
+    /** Somebody with the built-in plan on day `day`, each milestone reached on `at` of its target. */
+    const keeping = (day: number, at: (target: number) => number) =>
+      person("Ana", day, [], {
+        milestones: milestonesFrom(BUILT_IN_TEMPLATES, () => crypto.randomUUID()).map((m) =>
+          at(m.targetDays) <= day ? { ...m, completedAt: reachedOn(day, at(m.targetDays)) } : m
+        ),
+      });
+    const days = (at: (target: number) => number) =>
+      Array.from({ length: 90 }, (_, i) => onboardingStats([keeping(i + 1, at)], TODAY));
+    const onPlan = days((t) => t);
+    expect(onPlan.filter((s) => s.overdue > 0)).toHaveLength(0);
+    // Days 13, 27 to 29, 55 to 59 and 85 to 89.
+    expect(onPlan.filter((s) => s.dueSoon > 0)).toHaveLength(14);
+    expect(days((t) => Math.round(t * 0.8)).filter((s) => s.dueSoon > 0)).toHaveLength(0);
+    expect(onboardingVerdict([keeping(31, (t) => t)], TODAY)).toBe("Ana is on track.");
+  });
+
+  it("counts a milestone's step from the target before it", () => {
+    const plan = [{ targetDays: 7 }, { targetDays: 7 }, { targetDays: 14 }];
+    const on = (day: number, m: Partial<Milestone> & { targetDays: number }) =>
+      milestoneStatus(day, m, plan);
+    expect([12, 13, 14, 15].map((d) => on(d, { targetDays: 14 }))).toEqual([
+      "on-track",
+      "due-soon",
+      "due-soon",
+      "overdue",
+    ]);
+    // The first step, and two milestones on one day, count from day 0.
+    expect([5, 6, 7, 8].map((d) => on(d, { targetDays: 7 }))).toEqual([
+      "on-track",
+      "due-soon",
+      "due-soon",
+      "overdue",
+    ]);
+    expect(on(60, { targetDays: 14, completedAt: TODAY })).toBe("done");
+    // No target, or a start that is still ahead: neither late nor soon.
+    for (const targetDays of [0, -3, Number.NaN]) expect(on(400, { targetDays })).toBe("on-track");
+    expect(on(-5, { targetDays: 7 })).toBe("on-track");
+    expect(milestoneStatus(1, { targetDays: 1 }, [])).toBe("due-soon");
   });
 
   it("labels a future start", () => {
@@ -325,7 +429,7 @@ describe("KPIs and the ramp", () => {
       finished: 0,
       upcoming: 1,
       overdue: 0,
-      atRisk: 0,
+      dueSoon: 0,
     });
     expect(onboardingStats([ana], TODAY).firstPr.n).toBe(0);
     expect(onboardingVerdict([ana], TODAY)).toBe("Ana starts later: no milestone is due yet.");
@@ -384,8 +488,12 @@ describe("Markdown", () => {
   it("exports the KPIs, each person's milestones and the ramp", () => {
     const md = onboardingToMarkdown(buildExample(TODAY), TODAY);
     expect(md).toContain("> Ana has 1 milestone overdue; Ben and Cleo are on track.");
-    expect(md).toContain("- Time to first PR: 5.0 days (3 people)");
-    expect(md).toContain("- Time to productivity: not enough data (1 of 3 people)");
+    expect(md).toContain(
+      "- Time to first PR: 5.0 days (3 people); 1 more is still waiting, 5 days so far"
+    );
+    expect(md).toContain(
+      "- Time to productivity: not enough data (1 of 3 people); 3 more are still waiting, the longest 45 days so far"
+    );
     expect(md).toContain("### Ana");
     expect(md).toContain("| First commit | 3 | — | — | overdue |");
     expect(md).toContain(`| First PR | 7 | ${addDays(ago(95), 4)} | 4 | done |`);
@@ -407,6 +515,21 @@ describe("Onboarding page", () => {
     expect(screen.getByText("Pick their start date.")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("combobox", { name: "Name" })).toHaveFocus());
     expect(stored()).toEqual([]);
+  });
+
+  it("says beside each average how many are still waiting for it", () => {
+    seed([
+      ...[30, 35, 40].map((day) =>
+        person(`d${day}`, 90, [{ marks: "productive", completedAt: reachedOn(90, day) }])
+      ),
+      person("late", 120, [{ marks: "productive", targetDays: 60 }]),
+    ]);
+    renderPage();
+    expect(card("Avg time-to-productivity")).toContain("35.0d");
+    expect(card("Avg time-to-productivity")).toContain(
+      "3 people; 1 more is still waiting, 120 days so far"
+    );
+    expect(card("Avg time-to-first-PR")).toMatch(/no one yet$/);
   });
 
   it("adds a backdated joiner from the roster, with the role filled in and the template's milestones", () => {

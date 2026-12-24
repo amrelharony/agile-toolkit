@@ -21,14 +21,31 @@ const row = (cells: (string | number)[]) => `| ${cells.map(cell).join(" | ")} |`
 const STATUS_TEXT = {
   done: "done",
   overdue: "overdue",
-  "at-risk": "at risk",
+  "due-soon": "due soon",
   "on-track": "on track",
 } as const;
 
-/** "5.0 days (3 people)", or why there's no average yet. */
+/**
+ * Who hasn't got there yet: "3 more are still waiting, the longest 120 days
+ * so far", or "" with nobody. An average says it beside its number.
+ */
+export function stillWaitingText(s: MarkStat): string {
+  if (s.waiting === 0 || s.longestWait === null) return "";
+  const who = `${s.waiting}${s.n > 0 ? " more" : ""} ${s.waiting === 1 ? "is" : "are"} still waiting`;
+  if (s.longestWait === 0) return `${who}, since today`;
+  const days = `${s.longestWait} ${s.longestWait === 1 ? "day" : "days"} so far`;
+  return `${who}, ${s.waiting === 1 ? "" : "the longest "}${days}`;
+}
+
+/** "5.0 days (3 people)", or why there's no average yet, then who is still waiting. */
 export function markStatText(s: MarkStat): string {
-  if (s.avg !== null) return `${s.avg.toFixed(1)} days (${s.n} people)`;
-  return s.n === 0 ? "no one yet" : `not enough data (${s.n} of ${MIN_SAMPLE.average} people)`;
+  const reached =
+    s.avg !== null
+      ? `${s.avg.toFixed(1)} days (${s.n} people)`
+      : s.n === 0
+        ? "no one yet"
+        : `not enough data (${s.n} of ${MIN_SAMPLE.average} people)`;
+  return [reached, stillWaitingText(s)].filter(Boolean).join("; ");
 }
 
 /** Who the active count leaves out: "1 finished, 2 not started yet", or "". */
@@ -76,7 +93,7 @@ export function onboardingToMarkdown(people: readonly Onboardee[], today: string
   const lines = ["# Onboarding", "", `> ${oneLine(onboardingVerdict(people, today))}`, ""];
   lines.push(
     `- Active: ${stats.active}${activeAside(stats) ? ` (${activeAside(stats)})` : ""}`,
-    `- Overdue / at risk: ${stats.overdue} / ${stats.atRisk}`,
+    `- Overdue / due soon: ${stats.overdue} / ${stats.dueSoon}`,
     `- Time to first PR: ${markStatText(stats.firstPr)}`,
     `- Time to productivity: ${markStatText(stats.productive)}`,
     ""
@@ -110,7 +127,7 @@ export function onboardingToMarkdown(people: readonly Onboardee[], today: string
           m.targetDays,
           m.completedAt ?? NO_VALUE,
           daysToComplete(p, m) ?? NO_VALUE,
-          STATUS_TEXT[milestoneStatus(day ?? 0, m)],
+          STATUS_TEXT[milestoneStatus(day ?? 0, m, p.milestones)],
         ])
       ),
       ""
