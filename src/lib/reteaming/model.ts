@@ -670,13 +670,18 @@ export function doneDateProblem(date: string | undefined, today: string): string
   return null;
 }
 
+/** Whether a done change's check-in is the one done worked out: four weeks on from its day. */
+const ownCheckIn = (r: Reteaming) =>
+  r.status === "done" && !!r.date && r.checkInOn === addDays(r.date, CHECK_IN_DAYS);
+
 /**
  * The change with its new status, or why not. Done takes `date` (or the
  * change's own day, or today) and refuses a day after today; it sets the
- * check-in day (28 days on) unless one is set. Leaving done drops the
- * team map stamp and takes back what done worked out: the day it moved (while
- * it's still that day) and its own check-in. So picking Done by mistake, or
- * passing it with the arrow keys on the way to Dropped, keeps the plan.
+ * check-in day (28 days on) unless one is set, and done again on another day
+ * moves the one it worked out. Leaving done drops the team map stamp and takes
+ * back what done worked out: the day it moved (while it's still that day) and
+ * its own check-in. So picking Done by mistake, or passing it with the arrow
+ * keys on the way to Dropped, keeps the plan.
  */
 export function withStatus(
   r: Reteaming,
@@ -698,19 +703,19 @@ export function withStatus(
         status,
         ...(when ? { date: when } : {}),
         ...(was && when && when !== r.date ? { dayMoved: { ...was, to: when } } : {}),
-        ...(r.checkInOn || !when ? {} : { checkInOn: addDays(when, CHECK_IN_DAYS) }),
+        ...((r.checkInOn && !ownCheckIn(r)) || !when
+          ? {}
+          : { checkInOn: addDays(when, CHECK_IN_DAYS) }),
       },
     };
   }
   const next: Reteaming = { ...r, status };
   delete next.appliedAt;
   delete next.dayMoved;
-  if (r.status === "done") {
-    if (r.date && r.checkInOn === addDays(r.date, CHECK_IN_DAYS)) delete next.checkInOn;
-    if (r.dayMoved && r.dayMoved.to === r.date) {
-      if (r.dayMoved.from) next.date = r.dayMoved.from;
-      else delete next.date;
-    }
+  if (ownCheckIn(r)) delete next.checkInOn;
+  if (r.status === "done" && r.dayMoved && r.dayMoved.to === r.date) {
+    if (r.dayMoved.from) next.date = r.dayMoved.from;
+    else delete next.date;
   }
   if (date) next.date = date;
   return { reteaming: next };

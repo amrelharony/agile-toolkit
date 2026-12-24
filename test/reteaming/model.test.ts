@@ -439,10 +439,11 @@ describe("the status", () => {
     // A day given with the status wins over the plan.
     const given = withStatus(done, "planned", TODAY, "2027-02-01");
     expect("reteaming" in given && given.reteaming.date).toBe("2027-02-01");
-    // Done moved to another day keeps the plan it had before.
+    // Done moved to another day takes its check-in along, and keeps the plan it had before.
     const again = withStatus(done, "done", TODAY, "2026-11-30");
-    expect("reteaming" in again && through(again.reteaming, TODAY, "planned").date).toBe(
-      "2027-03-01"
+    expect("reteaming" in again && again.reteaming.checkInOn).toBe("2026-12-28");
+    expect("reteaming" in again && through(again.reteaming, TODAY, "planned")).toEqual(
+      change({ date: "2027-03-01" })
     );
   });
 
