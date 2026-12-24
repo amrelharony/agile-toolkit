@@ -20,7 +20,7 @@ export const GUIDES: ToolGuide[] = [
       "Pick the sprint, or click New sprint. With no sprint yet, click Create the sprint, or See an example plan, which saves nothing.",
       "Under 1. Capacity and commitment, read Team capacity (from the Capacity Planner), Recent velocity and the forecast. Leave Capacity target blank for the suggestion, or type your own.",
       "Under 2. Sprint goal, write one sentence the team can say yes or no to at the review, or word it in the Sprint Goal Builder.",
-      "Under 3. Stories, settle anything Left over from a closed sprint: Carry over moves the unfinished stories in, Back to the backlog returns them.",
+      "Under 3. Stories, settle anything Left over from a closed sprint, or In no sprint: Carry over moves the unfinished stories in, Back to the backlog returns them.",
       "From the last retro lists its open actions and the open impediments. Add to this sprint makes one a story, with Undo; a retro action closes when its story is done.",
       "Pull work in: tick backlog stories, Fill to capacity for the highest-priority sized stories that fit, Import from the backlog for the Backlog Prioritizer's items, or type a story and press Enter. Paste stories adds a list, one title per line.",
       "Import from Jira (CSV) adds a Jira Cloud CSV export's issues to the backlog, after a preview. Importing it again updates points only.",

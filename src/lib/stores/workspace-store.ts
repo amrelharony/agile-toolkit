@@ -5,7 +5,7 @@ import { keepNewerCopy } from "./newer-copy";
 import {
   stampRefinedWrite,
   stampStoryMembership,
-  withStorySprint,
+  withSprintRemoved,
 } from "@/lib/sprints/story-status";
 import { cleanStoryFields } from "@/lib/stories/fields";
 import { stampBoardBlocks, stampStoryBlocks } from "@/lib/flow/block-stamps";
@@ -755,7 +755,8 @@ export const useWorkspaceStore = create<Workspace & WorkspaceActions>()(
       removeSprint: (id) =>
         set((s) => {
           // Stories that pointed at this sprint are now stranded — clear
-          // their sprintId so they fall back into the backlog rather than
+          // their sprintId, and move the unfinished ones to the backlog
+          // status, so they fall back into the backlog rather than
           // referencing a dead id. Without this a removed-then-recreated
           // sprint would silently inherit the prior sprint's stories.
           const storyAffected = s.stories.some((st) => st.sprintId === id);
@@ -772,7 +773,7 @@ export const useWorkspaceStore = create<Workspace & WorkspaceActions>()(
           if (storyAffected) {
             const at = new Date().toISOString();
             next.stories = s.stories.map((st) =>
-              st.sprintId === id ? withStorySprint(st, undefined, at) : st
+              st.sprintId === id ? withSprintRemoved(st, at) : st
             );
           }
           if (wbAffected) {

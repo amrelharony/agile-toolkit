@@ -9,6 +9,7 @@ import {
   isReady,
   placeText,
   type Improvements,
+  leftoverTitle,
   type LeftoverGroup,
 } from "./view";
 
@@ -114,7 +115,7 @@ export function planToMarkdown({
   for (const group of leftovers) {
     lines.push(
       "",
-      `## Left over from ${cell(group.sprint.name)}`,
+      `## ${cell(leftoverTitle(group))}`,
       "",
       `${group.stories.length} ${group.stories.length === 1 ? "story" : "stories"}, ${
         group.points

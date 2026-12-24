@@ -264,6 +264,7 @@ import {
   STORY_SPRINT_HISTORY_CAP,
   STORY_STATUS_HISTORY_CAP,
   stampStoryWrite,
+  withSprintRemoved,
 } from "@/lib/sprints/story-status";
 import { cleanCardFlowFields, stampBoardBlocks } from "@/lib/flow/block-stamps";
 import {
@@ -1160,6 +1161,25 @@ defineCrudActions<Sprint>({
   upsert: (s) => ws().upsertSprint(s),
   remove: (id) => ws().removeSprint(id),
   generateId: () => `sprint_${nanoid(8)}`,
+  // What removeSprint does in the tab, on the user's rows (canvas links are
+  // cleared in the tab only, as for every delete).
+  cascade: {
+    describe:
+      "Its unfinished stories go back to the backlog (done ones stay done) and its daily log goes with it.",
+    server: async (userId, id) => {
+      const stories = await serverListEntities<Story>(userId, "workspace:story");
+      const at = new Date().toISOString();
+      await serverBulkUpsertEntities(
+        userId,
+        "workspace:story",
+        stories.filter((s) => s.sprintId === id).map((s) => withSprintRemoved(s, at))
+      );
+      if (await serverGetEntity<SprintSeries>(userId, "workspace:sprintSeries", id)) {
+        await serverDeleteEntity(userId, "workspace:sprintSeries", id);
+      }
+      await serverDeleteEntity(userId, "workspace:sprint", id);
+    },
+  },
 });
 
 // A sprint's daily log and ratings. No `generateId`: the id must be the

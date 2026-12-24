@@ -52,6 +52,7 @@ import {
   forecastText,
   targetError,
   leftoverGroups,
+  leftoverTitle,
   planFill,
   planWarnings,
   readCapacity,
@@ -194,16 +195,69 @@ describe("left over from a closed sprint", () => {
       { id: "act-1", title: "Active work", status: "todo", sprintId: "s3" },
     ];
     const groups = leftoverGroups([old, S1, S2, active], stories, "s2");
-    expect(groups.map((g) => [g.sprint.id, g.stories.map((s) => s.id), g.points])).toEqual([
+    expect(groups.map((g) => [g.sprint?.id, g.stories.map((s) => s.id), g.points])).toEqual([
       ["s1", ["left-1", "left-2"], 8],
       ["s0", ["old-1"], 2.5],
     ]);
-    expect(leftoverGroups([S1], stories, "s1")).toEqual([]);
-    expect(leftoverGroups([], stories)).toEqual([]);
+    expect(leftoverGroups([S1, S2], STORIES, "s1")).toEqual([]);
     expect(carryOverLabel(groups[0])).toBe("Carry over 2 stories (8 points)");
     expect(carryOverLabel({ stories: [STORIES[0]], points: 1 })).toBe(
       "Carry over 1 story (1 point)"
     );
+  });
+});
+
+describe("stories no sprint and no backlog holds", () => {
+  // What removing a sprint left behind before it sent its stories back.
+  const strays: Story[] = [
+    { id: "st-todo", title: "Checkout with Fawry", status: "todo", points: 5 },
+    {
+      id: "st-wip",
+      title: "Refund screen",
+      status: "in_progress",
+      points: 3,
+      startedAt: "2026-10-01T09:00:00.000Z",
+    },
+    // An agent's delete left the dead sprint's id on its stories.
+    { id: "st-dead", title: "Export invoice", status: "review", sprintId: "gone" },
+  ];
+
+  it("groups them last, and leaves out what a page already lists", () => {
+    const done: Story = { id: "st-done", title: "Shipped", status: "done", sprintId: "gone" };
+    const groups = leftoverGroups([S1, S2], [...STORIES, ...strays, done], "s2");
+    expect(groups.map((g) => [leftoverTitle(g), g.stories.map((s) => s.id), g.points])).toEqual([
+      ["Left over from Sprint 1", ["left-1", "left-2"], 8],
+      ["In no sprint", ["st-todo", "st-wip", "st-dead"], 8],
+    ]);
+  });
+
+  it("offers them on the page, to plan or to send back, with Undo", () => {
+    useWorkspaceStore.setState({ stories: [...STORIES, ...strays] });
+    renderPlanning();
+    const group = () => screen.queryByRole("region", { name: "In no sprint" });
+    expect(group()).toHaveTextContent("3 stories, 8 points");
+    expect(group()).toHaveTextContent("their sprint was removed or they never had one");
+    expect(screen.getByTestId("export-markdown").textContent).toContain("## In no sprint");
+
+    fireEvent.click(within(group()!).getByRole("button", { name: "Back to the backlog" }));
+    expect(group()).toBeNull();
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toBe("Moved 3 stories back to the backlog");
+    const backlog = within(screen.getByRole("list", { name: "Backlog" }));
+    for (const s of strays) expect(backlog.getByText(s.title)).toBeInTheDocument();
+    lastUndo()();
+    expect(strays.map((s) => story(s.id))).toEqual(strays);
+
+    // Planned in instead, work in progress keeps its start.
+    fireEvent.click(
+      within(group()!).getByRole("button", { name: "Carry over 3 stories (8 points)" })
+    );
+    expect(group()).toBeNull();
+    expect(story("st-wip")).toMatchObject({
+      sprintId: "s2",
+      status: "in_progress",
+      startedAt: "2026-10-01T09:00:00.000Z",
+    });
+    expect(story("st-dead")).toMatchObject({ sprintId: "s2", status: "review" });
   });
 });
 
