@@ -57,6 +57,7 @@ import {
 import { FOUR_C_LABEL, FOUR_C_MEANING } from "@/lib/training/parts";
 import { undoable } from "@/lib/utils/undoable";
 import { latinCommas } from "@/lib/utils/typed-list";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
 import { cn } from "@/lib/utils";
 import type { PlanHandle, PlanWrite } from "./plan-handle";
 
@@ -207,7 +208,15 @@ export function ModuleCard({
       revert: () => {
         const now = storedModule();
         if (!now) return;
-        saveModule({ ...now, parts: now.parts.map((x) => before.get(x.c) ?? x) });
+        // Only what the suggestion wrote goes back: words typed over it since stay.
+        saveModule({
+          ...now,
+          parts: now.parts.map((x) => {
+            const was = before.get(x.c);
+            const put = next.parts.find((n) => n.c === x.c);
+            return was && put ? putBackDoc(x, was, put) : x;
+          }),
+        });
       },
     });
     setProblem(why);
@@ -350,9 +359,10 @@ export function ModuleCard({
                 revert: () => {
                   const cur = handle.read()?.modules.find((m) => m.id === module.id);
                   if (!cur) return;
+                  const put = next.module.parts.find((x) => x.c === part.c) ?? before;
                   saveModule({
                     ...cur,
-                    parts: cur.parts.map((x) => (x.c === part.c ? before : x)),
+                    parts: cur.parts.map((x) => (x.c === part.c ? putBackDoc(x, before, put) : x)),
                   });
                 },
               });

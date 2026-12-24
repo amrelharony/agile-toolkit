@@ -554,6 +554,31 @@ describe("modules and parts", () => {
     expect(stored().modules[0].parts[2].tool).toBeUndefined();
   });
 
+  it("keeps the minutes typed since when an idea is undone", async () => {
+    seed(plan({ modules: [mod("a", [5, 10, 20, 5])] }));
+    renderPage();
+    await screen.findByRole("heading", { name: "Scrum basics" });
+    fireEvent.keyDown(
+      screen.getByRole("button", { name: "Pick an idea for Concrete practice in “Module a”" }),
+      { key: "Enter" }
+    );
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Split a story together/ }));
+    act(() =>
+      useWorkspaceStore.getState().upsertTrainingPlan({
+        ...stored(),
+        modules: stored().modules.map((m) => ({
+          ...m,
+          parts: m.parts.map((p, i) => (i === 2 ? { ...p, minutes: 25 } : p)),
+        })),
+      })
+    );
+    undo(/^Used “Split a story together/);
+    expect(stored().modules[0].parts[2]).toMatchObject({
+      minutes: 25,
+      activity: "Do practice in a",
+    });
+  });
+
   it("links a structure to its Liberating Structures card, and hides an unknown tool", async () => {
     seed(
       plan({
@@ -709,6 +734,27 @@ describe("the outline and the module draft, without AI", () => {
     });
     undo("Used the Connections suggestion");
     expect(stored().modules[0].parts[0].activity).toBe("");
+  });
+
+  it("keeps the words typed over a suggestion since, on Undo", async () => {
+    const parts = FOUR_CS.map((c) => ({ c, minutes: 5, activity: "" }));
+    seed(plan({ modules: [mod("a", [5, 5, 5, 5], { parts })] }));
+    renderPage();
+    await screen.findByRole("heading", { name: "Scrum basics" });
+    fireEvent.click(screen.getByRole("button", { name: "Draft without AI" }));
+    await screen.findByRole("heading", { name: "Parts for “Module a”" });
+    fireEvent.click(screen.getByRole("button", { name: /^Use: Connections/ }));
+    act(() =>
+      useWorkspaceStore.getState().upsertTrainingPlan({
+        ...stored(),
+        modules: stored().modules.map((m) => ({
+          ...m,
+          parts: m.parts.map((p, i) => (i === 0 ? { ...p, activity: "Our own opener" } : p)),
+        })),
+      })
+    );
+    undo("Used the Connections suggestion");
+    expect(stored().modules[0].parts[0].activity).toBe("Our own opener");
   });
 
   it("uses all the drafted parts in one write, with one Undo that empties them again", async () => {
