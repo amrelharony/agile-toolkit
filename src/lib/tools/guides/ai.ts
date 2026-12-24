@@ -140,7 +140,7 @@ export const GUIDES: ToolGuide[] = [
       "Set your Monthly budget in USD.",
       "Under Log spend, enter the Feature, Model, Date, Input tokens and Output tokens. If the model is in the price table, leave Cost USD blank and it's filled in; otherwise type the cost.",
       "Runs made with your own provider key in any tool are added automatically as “BYOK: …” rows, except the AI checks on the Kudos Wall. Delete any you don't want counted. A run on a model without a price in the table is shown as cost unknown and left out of the totals until you type what those runs cost on the note and press Set their cost.",
-      "Check Projected next 30d: your average day over the last 30 days, times 30. A new log, or one with hardly any spend in the 30 days before, counts from the day its use began. It turns red, with a warning, when it's over budget.",
+      "Check Projected next 30d: your average day over the last 30 days, times 30. A new log, or one with hardly any spend in the 30 days before, counts from the day its use began. It turns red, with a warning, when it's over budget. While only 1 or 2 days have spend, which can be a bill, it says what the month costs either way.",
       "Read the line under it, which sets the last 7 days beside what your budget allows per day: a jump shows there first. It needs spend on at least 4 of those days, and cents beside an invoice don't count.",
       "Each week, use Daily spend (with its daily budget line) and By feature to find the biggest spenders. By feature covers the last 30 days, as the budget does; All time adds older spend.",
     ],

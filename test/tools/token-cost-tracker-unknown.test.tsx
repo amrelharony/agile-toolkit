@@ -129,7 +129,9 @@ describe("Token-Cost Tracker: runs without a known cost", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Projected next 30d").nextElementSibling).toHaveTextContent("$1500.00");
     expect(screen.getByText("based on 2 days")).toBeInTheDocument();
-    expect(screen.getByText(/^Projected spend \$1500\.00 exceeds/)).toBeInTheDocument();
+    expect(screen.getByText(/they cost \$1500\.00, over the \$1000\.00 budget/)).toHaveTextContent(
+      "Only 2 days have spend, though: if those were monthly bills, the month costs $100.00."
+    );
   });
 });
 
@@ -163,7 +165,9 @@ describe("Token-Cost Tracker: setting what those runs cost", () => {
     save();
     expect(tile("Total spend")).toBe("$62.40");
     expect(tile("Last 30d")).toBe("$62.40");
-    expect(screen.getByText(/Projected spend .* exceeds monthly budget \$50/)).toBeInTheDocument();
+    expect(
+      screen.getByText("The last 30 days cost $62.40, over the $50.00 monthly budget.")
+    ).toBeInTheDocument();
     expect(screen.queryByText(/cost unknown/i)).toBeNull();
     expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
       "BYOK: LLM Eval Tracker$62.40",

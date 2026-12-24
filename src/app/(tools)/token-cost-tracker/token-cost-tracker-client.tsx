@@ -18,6 +18,8 @@ import { generateTokenCostPrompts } from "@/lib/ai-prompts/token-cost-tracker";
 import { addSpendNotes } from "@/lib/ai-prompts/token-cost-notes";
 import { isCostUnknown, runsText } from "@/lib/token-cost/spend";
 import {
+  earlyPaceText,
+  fewDaysWithSpend,
   isOverBudget,
   projectSpend,
   recentDailySpend,
@@ -349,8 +351,13 @@ export function TokenCostTrackerClient() {
   // $250. The agent and the AI prompt take it from the same function. The KPI
   // says how many days it rests on (audit E07 / T090: one day of spend times 30
   // looked like a month's evidence).
-  const { projectedUsd: projected, daysCounted } = useMemo(() => projectSpend(list), [list]);
+  const projection = useMemo(() => projectSpend(list), [list]);
+  const { projectedUsd: projected, daysCounted } = projection;
   const overBudget = isOverBudget(projected, cfg.monthlyBudgetUsd);
+  // One or two days of spend can be a bill: times 30 that isn't an overrun yet.
+  const fewDays = useMemo(() => fewDaysWithSpend(list), [list]);
+  const danger =
+    overBudget && (fewDays === null || isOverBudget(projection.spentUsd, cfg.monthlyBudgetUsd));
   // The projection averages 30 days, so it trails behind a jump. What last
   // week cost is stated beside it as a fact, not as a second forecast.
   const recentPerDay = useMemo(() => recentDailySpend(list), [list]);
@@ -426,17 +433,23 @@ export function TokenCostTrackerClient() {
                 ? `based on ${daysCounted} ${daysCounted === 1 ? "day" : "days"}`
                 : undefined
             }
-            tone={overBudget ? "danger" : "default"}
+            tone={danger ? "danger" : "default"}
           />
           <KPI label="Monthly budget" value={formatSignedCostUsd(cfg.monthlyBudgetUsd)} tone="ok" />
         </div>
 
-        {overBudget && (
+        {danger && (
           <div className="rounded border border-danger/30 bg-danger/5 p-3 text-sm text-danger flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4" />
-            Projected spend {formatSignedCostUsd(projected)} exceeds monthly budget{" "}
-            {formatSignedCostUsd(cfg.monthlyBudgetUsd)}.
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            {fewDays === null
+              ? `Projected spend ${formatSignedCostUsd(projected)} exceeds monthly budget ${formatSignedCostUsd(cfg.monthlyBudgetUsd)}.`
+              : earlyPaceText(projection, fewDays, cfg.monthlyBudgetUsd)}
           </div>
+        )}
+        {overBudget && !danger && fewDays !== null && (
+          <p className="text-sm text-text">
+            {earlyPaceText(projection, fewDays, cfg.monthlyBudgetUsd)}
+          </p>
         )}
 
         {recentPerDay !== null && (

@@ -154,6 +154,26 @@ export function projectSpend(
 }
 
 /**
+ * How many days have spend when the projection of a new log rests on fewer than
+ * three of them, and null when it rests on more, or on all 30 days. One or two
+ * can be a bill and not daily use: a $600 invoice typed the day it came is $600
+ * that month, and $18,000 times 30. Nothing in the log tells the two apart yet,
+ * so whoever shows the projection says both (earlyPaceText).
+ */
+export function fewDaysWithSpend(
+  rows: readonly TokenSpend[],
+  today: string = todayLocalISO()
+): number | null {
+  const first = firstDayCounted(rows, today);
+  if (first === null || first <= windowStart(WINDOW_DAYS, today)) return null;
+  const daysCounted = isoDayNumber(today)! - isoDayNumber(first)! + 1;
+  const days = costPerDay(rowsInWindow(rows, daysCounted, today));
+  const perDay = days.reduce((sum, d) => sum + d.cost, 0) / daysCounted;
+  const real = days.filter((d) => isRealSpend(d.cost, perDay)).length;
+  return real < DAILY_MIN_DAYS ? real : null;
+}
+
+/**
  * What the last 7 days cost per day, or null when that isn't a rate: the days
  * the projection counts start among them, so it already is about them, or fewer
  * than 4 of them have spend, as with a weekly or a monthly invoice. A day has
@@ -182,6 +202,29 @@ export function recentDailySpend(
  */
 export function isOverBudget(projectedUsd: number, monthlyBudgetUsd: number): boolean {
   return Math.round(projectedUsd * 100) > Math.round(monthlyBudgetUsd * 100);
+}
+
+/**
+ * What stands in for "exceeds the budget" while one or two days are all there is
+ * to go by (fewDaysWithSpend): the month at their pace, and the month if they
+ * were its bill. When even that is over the budget, only that is said.
+ */
+export function earlyPaceText(
+  { spentUsd, projectedUsd, daysCounted }: Projection,
+  daysWithSpend: number,
+  monthlyBudgetUsd: number
+): string {
+  const spent = formatCostUsd(spentUsd);
+  const budget = formatCostUsd(monthlyBudgetUsd);
+  if (isOverBudget(spentUsd, monthlyBudgetUsd)) {
+    return `The last ${WINDOW_DAYS} days cost ${spent}, over the ${budget} monthly budget.`;
+  }
+  const pace = daysCounted === 1 ? "today" : `the last ${daysCounted}`;
+  const bill =
+    daysWithSpend === 1
+      ? "Only 1 day has spend, though: if that was a monthly bill"
+      : `Only ${daysWithSpend} days have spend, though: if those were monthly bills`;
+  return `If the next ${WINDOW_DAYS} days go like ${pace}, they cost ${formatCostUsd(projectedUsd)}, over the ${budget} budget. ${bill}, the month costs ${spent}.`;
 }
 
 /**

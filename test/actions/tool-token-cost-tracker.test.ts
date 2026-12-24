@@ -206,6 +206,7 @@ describe("tool.token_cost_tracker.record_spend", () => {
           to: "2026-12-23",
           totalCostUsd: 40,
           daysCounted: 1,
+          fewDaysWithSpend: 1,
           projectedNext30DaysUsd: 1200,
         },
       });
