@@ -4,12 +4,15 @@ import type {
   FeatureFlag,
   KanbanCard,
   Release,
+  RetroBoard,
   Sprint,
   Story,
   ValueStreamStage,
   Workspace,
 } from "@/lib/stores/workspace-types";
 import { HEALTH_DASHBOARD_ID, KANBAN_BOARD_ID } from "@/lib/stores/workspace-types";
+import { blankRetroBoard } from "@/lib/retro/board";
+import { retroFormats } from "@/lib/constants/retro-formats";
 
 /**
  * Next steps for the Track delivery tools (Phase 5): each reads the
@@ -347,6 +350,56 @@ describe("release readiness and feature flags", () => {
       featureFlags: [],
     });
     expect(out).toEqual(["release-rollback-retro", "release-premortem"]);
+  });
+
+  it("stops asking about a rollback the retro has discussed, and knows one on its board", () => {
+    const back = (id: string, name: string, rolledBackAt: string) =>
+      release({ id, name, status: "rolled_back", shippedDate: "2026-10-14", rolledBackAt });
+    const retro = (releaseId: string, over: Partial<RetroBoard>): RetroBoard => ({
+      ...blankRetroBoard(retroFormats[0]),
+      id: `retro-${releaseId}`,
+      cards: [
+        {
+          id: `topic-${releaseId}`,
+          columnKey: "start",
+          text: "The rollback",
+          votes: 0,
+          groupedWith: null,
+          isActionItem: false,
+          assignee: "",
+          discussing: false,
+          sourceRef: { tool: "release-readiness", id: releaseId, doc: "releaseReadiness:current" },
+        },
+      ],
+      ...over,
+    });
+    const ws = {
+      releaseReadinesses: readiness([
+        back("r0", "v3.2", "2026-10-21"),
+        back("r9", "v3.1", "2026-10-16"),
+      ]),
+    };
+    const rollback = (retroBoards: RetroBoard[]) =>
+      steps("release-readiness", { ...ws, retroBoards })
+        .filter((s) => s.id === "release-rollback-retro")
+        .map((s) => [s.label, s.detail]);
+    const send = "Send it as a retro topic from its card.";
+    const v32 = "Talk about the v3.2 rollback at the retro";
+    expect(rollback([])).toEqual([[v32, `It was rolled back on 2026-10-21. ${send}`]]);
+    // On the current board it is still to be talked about, but sent already.
+    expect(rollback([retro("r0", { id: "retro:current" })])).toEqual([
+      [v32, "It was rolled back on 2026-10-21. It's on the current retro board as a topic."],
+    ]);
+    // Discussed: the rollback before it is next, then none.
+    const held = retro("r0", { archivedAt: "2026-10-22T12:00:00.000Z" });
+    expect(rollback([held])).toEqual([
+      ["Talk about the v3.1 rollback at the retro", `It was rolled back on 2026-10-16. ${send}`],
+    ]);
+    const earlier = retro("r9", { archivedAt: "2026-10-22T12:00:00.000Z" });
+    expect(rollback([held, earlier])).toEqual([]);
+    // That retro was about the release's first rollback, not the one since.
+    const before = retro("r0", { archivedAt: "2026-10-18T12:00:00.000Z" });
+    expect(rollback([before])[0][0]).toBe(v32);
   });
 
   it("asks for the release notes of a release that shipped this fortnight with its stories linked", () => {

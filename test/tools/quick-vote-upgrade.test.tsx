@@ -921,6 +921,17 @@ describe("saved results", () => {
     undo("Set the business value of “Search” to 8");
     expect(ws().backlogItems?.[0]?.businessValue).toBe(3);
     expect(qv().results[0].valueSaved).toBeUndefined();
+
+    // Undo takes back the value alone: a rename made since stays.
+    fireEvent.click(screen.getByRole("button", { name: "Save the value" }));
+    act(() => ws().upsertBacklogItem({ ...ws().backlogItems![0], name: "Search v2" }));
+    undo("Set the business value of “Search” to 8");
+    expect(ws().backlogItems?.[0]).toMatchObject({ name: "Search v2", businessValue: 3 });
+    // And an item deleted since isn't brought back.
+    fireEvent.click(screen.getByRole("button", { name: "Save the value" }));
+    act(() => ws().removeBacklogItem(ws().backlogItems![0].id));
+    undo("Set the business value of “Search v2” to 8");
+    expect(ws().backlogItems).toEqual([]);
   });
 
   it("exports every saved round as Markdown", async () => {

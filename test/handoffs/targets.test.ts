@@ -306,6 +306,49 @@ describe("retro-topic and retro-action", () => {
     ws().upsertRetroBoard({ ...board()!, cards: [{ ...card, done: true }] });
     expect(route.isDone?.(link.targetId)).toBe(true);
   });
+
+  it("a retro action is followed into the retro it was carried over to", () => {
+    const link = sendHandoff("retro-action", src({ owner: "Sam" }), linkStore())!;
+    const route = getHandoffRoute("retro-action");
+    const state = () => [route.exists(link.targetId), route.isDone?.(link.targetId)];
+    const first = board()!.cards[0];
+    const past = (id: string, cards: RetroBoard["cards"]) =>
+      boardWith("start-stop-continue", { id, archivedAt: id.slice(6), cards });
+    const copy = (id: string, carriedFrom: string, over: Partial<typeof first> = {}) => ({
+      ...first,
+      id,
+      carriedFrom,
+      ...over,
+    });
+    const oldest = past("retro:2026-10-01T10:00:00.000Z", [first]);
+    const middle = past("retro:2026-10-15T10:00:00.000Z", [copy("c2", first.id)]);
+    const now = (over: Partial<typeof first> = {}) =>
+      boardWith("start-stop-continue", { cards: [copy("c3", "c2", over)] });
+
+    // Open on the first card and on both copies.
+    useWorkspaceStore.setState({ retroBoards: [now(), middle, oldest] });
+    expect(state()).toEqual([true, false]);
+    // Ticked on the copy the current retro has: done, as Retro Actions says.
+    useWorkspaceStore.setState({ retroBoards: [now({ done: true }), middle, oldest] });
+    expect(state()).toEqual([true, true]);
+    // Finished through where the copy was sent on.
+    ws().upsertStory({ id: "s9", title: "Speed up checkout", status: "done" });
+    const sentTo: HandoffLink[] = [{ route: "backlog-story", targetId: "s9", at: "2026-10-20" }];
+    useWorkspaceStore.setState({ retroBoards: [now({ sentTo }), middle, oldest] });
+    expect(state()).toEqual([true, true]);
+    // The retro it was first agreed in was deleted: the copy is still there.
+    useWorkspaceStore.setState({ retroBoards: [now(), middle] });
+    expect(state()).toEqual([true, false]);
+    useWorkspaceStore.setState({ retroBoards: [] });
+    expect(state()).toEqual([false, false]);
+    // Cards that name each other don't loop.
+    useWorkspaceStore.setState({
+      retroBoards: [
+        boardWith("start-stop-continue", { cards: [copy("c2", first.id), copy(first.id, "c2")] }),
+      ],
+    });
+    expect(state()).toEqual([true, false]);
+  });
 });
 
 describe("hypothesis", () => {

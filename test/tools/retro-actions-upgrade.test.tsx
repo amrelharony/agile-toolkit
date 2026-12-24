@@ -1079,6 +1079,17 @@ describe("delete", () => {
     undoLast();
     expect(boardOf(RETRO_CURRENT_ID)?.cards).toEqual([...CURRENT.cards, parent, child]);
   });
+
+  it("gives back the votes on it, and Undo spends them again", () => {
+    const voted = card("v1", "Make the build faster", { votes: 2 });
+    const other = card("v2", "CI takes 40 minutes", { isActionItem: false, votes: 1 });
+    seed([BEFORE, LAST, { ...CURRENT, cards: [voted, other], userVotes: 3 }]);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Delete Make the build faster" }));
+    expect(boardOf(RETRO_CURRENT_ID)).toMatchObject({ cards: [{ id: "v2" }], userVotes: 1 });
+    undoLast();
+    expect(boardOf(RETRO_CURRENT_ID)).toMatchObject({ cards: [voted, other], userVotes: 3 });
+  });
 });
 
 describe("follow-through on the page", () => {

@@ -20,6 +20,7 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { QUICK_VOTE_ACTIONS } from "@/lib/history/event-actions";
 import { cheer } from "@/lib/celebrate/cheer";
 import { generateQuickVotePrompts } from "@/lib/ai-prompts/quick-vote";
+import { putBack } from "@/lib/utils/put-back";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { focusAfterRemoval } from "@/app/(tools)/sprint-goal/focus";
 import { toast } from "@/lib/utils/toast";
@@ -543,19 +544,19 @@ export function QuickVoteClient() {
           return next;
         })
       );
+    const next = { ...item, businessValue: value, updatedAt: new Date().toISOString() };
     undoable({
       label: `Set the business value of “${item.name}” to ${value}`,
       kind: "success",
       apply: () => {
-        ws().upsertBacklogItem({
-          ...item,
-          businessValue: value,
-          updatedAt: new Date().toISOString(),
-        });
+        ws().upsertBacklogItem(next);
         mark(value);
       },
+      // The value only: what was changed on the item since stays, and one
+      // deleted since stays gone.
       revert: () => {
-        ws().upsertBacklogItem(item);
+        const now = (ws().backlogItems ?? []).find((x) => x.id === item.id);
+        if (now) ws().upsertBacklogItem(putBack(now, item, next));
         mark(before);
       },
     });

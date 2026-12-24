@@ -25,6 +25,7 @@ import {
   type RootCauseMethod,
   type RootCauseWhy,
 } from "@/lib/stores/workspace-types";
+import { linkedCardIds } from "@/lib/retro/carried";
 import { hashSeed } from "@/lib/utils/random";
 import { readLoop } from "./loop-read";
 
@@ -331,22 +332,13 @@ const everyLink: LinkIsLive = () => true;
 
 /**
  * Links read against the retro boards: a link to Retro Actions counts while
- * its action card is still on a board (what the retro-action route's
- * `exists` checks), any other link counts.
+ * its action card, or a copy carried onto a later retro, is still on a board
+ * (what the retro-action route's `exists` checks), any other link counts.
  */
 export function liveOnBoards(
-  boards: readonly { cards?: readonly { id: string }[] }[] | undefined
+  boards: readonly { cards?: readonly { id: string; carriedFrom?: string }[] }[] | undefined
 ): LinkIsLive {
-  // A synced board can hold anything: only real card ids count.
-  const ids = new Set<string>();
-  for (const b of Array.isArray(boards) ? boards : []) {
-    const cards: unknown = (b as { cards?: unknown } | null)?.cards;
-    if (!Array.isArray(cards)) continue;
-    for (const c of cards) {
-      const cardId = (c as { id?: unknown } | null)?.id;
-      if (typeof cardId === "string") ids.add(cardId);
-    }
-  }
+  const ids = linkedCardIds(boards);
   return (link) => link.route !== "retro-action" || ids.has(link.targetId);
 }
 

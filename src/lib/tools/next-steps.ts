@@ -26,7 +26,7 @@ import {
 import { velocity } from "@/lib/sprints/metrics";
 import { carryOver } from "@/lib/sprints/progress";
 import { JIRA_SOURCE_TOOL } from "@/lib/jira/csv-export";
-import { todayIso } from "@/lib/sprints/series";
+import { localDay, todayIso } from "@/lib/sprints/series";
 import { pickDefaultSprint, sprintHref } from "@/lib/sprints/use-selected-sprint";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { estimateKind, estimatePoints, sliceCards } from "@/lib/story-map/points";
@@ -48,6 +48,7 @@ import { selectCadenceDoc } from "@/lib/sprints/use-ceremony-cadence";
 import { goalDocId } from "@/lib/sprints/goal-doc";
 import { unansweredGoal } from "@/app/(tools)/sprint-goal/doc";
 import { cycleStats } from "@/lib/kanban/flow";
+import { openSpellIndex } from "@/lib/flow/block-stamps";
 import { periodRange, typedDays, type CyclePeriod } from "@/app/(tools)/cycle-time/helpers";
 import { TYPE_ITEM_ID } from "@/app/(tools)/cycle-time/form";
 import type { WorkItem } from "@/app/(tools)/cycle-time/types";
@@ -59,7 +60,7 @@ import {
   isActionDone,
   targetDoneIn,
 } from "@/lib/retro/actions";
-import { hasOwnCards } from "@/lib/retro/board";
+import { hasOwnCards, retroFor } from "@/lib/retro/board";
 import { isOverallRetro } from "@/lib/retro/overall-format";
 import { LS_DOC_ID } from "@/lib/liberating-structures/doc";
 import { KANBAN_BOARD_ID, STORY_MAP_ID } from "@/lib/stores/workspace-types";
@@ -286,7 +287,9 @@ import type {
   HandoffLink,
   Hypothesis,
   HypothesisTracker,
+  KanbanCard,
   PrioritizationItem,
+  Release,
   RetroBoard,
   RiskiestAssumption,
   TestPyramid,
@@ -1365,8 +1368,9 @@ const RULES: Record<string, NextStepRule<object>> = {
       flags: ws.featureFlags,
       dods: ws.definitionsOfDone,
       stories: ws.stories,
+      boards: ws.retroBoards,
     }),
-    steps: ({ readiness, flags, dods, stories }) => {
+    steps: ({ readiness, flags, dods, stories, boards }) => {
       const doc = (readiness ?? []).find((d) => d.id === RELEASE_DOC_ID);
       const releases = real(doc?.releases);
       const today = todayIso();
@@ -1376,14 +1380,33 @@ const RULES: Record<string, NextStepRule<object>> = {
       const linkable = real(stories);
       const steps: NextStep[] = [];
       const since = addDays(today, -ROLLBACK_LEAD_DAYS) ?? today;
+      const sentTo = (b: RetroBoard, r: Release) =>
+        (b.cards ?? []).some(
+          (c) => c.sourceRef?.tool === "release-readiness" && c.sourceRef.id === r.id
+        );
+      const onBoard = (r: Release) =>
+        (boards ?? []).some((b) => b.id === RETRO_CURRENT_ID && !b.archivedAt && sentTo(b, r));
+      // A retro archived before the rollback talked about an earlier one: a
+      // release can be reopened, shipped and rolled back again.
+      const discussed = (r: Release) =>
+        !onBoard(r) &&
+        (boards ?? []).some(
+          (b) =>
+            b.archivedAt && (localDay(b.archivedAt) ?? "") >= (r.rolledBackAt ?? "") && sentTo(b, r)
+        );
       const rolledBack = releases
         .filter((r) => r.status === "rolled_back" && r.rolledBackAt && r.rolledBackAt >= since)
+        .filter((r) => !discussed(r))
         .sort((a, b) => (b.rolledBackAt ?? "").localeCompare(a.rolledBackAt ?? ""))[0];
       if (rolledBack) {
         steps.push({
           id: "release-rollback-retro",
           label: `Talk about the ${rolledBack.name} rollback at the retro`,
-          detail: `It was rolled back on ${rolledBack.rolledBackAt}. Send it as a retro topic from its card.`,
+          detail: `It was rolled back on ${rolledBack.rolledBackAt}. ${
+            onBoard(rolledBack)
+              ? "It's on the current retro board as a topic."
+              : "Send it as a retro topic from its card."
+          }`,
           href: "/retro",
         });
       }
@@ -1889,19 +1912,34 @@ const RULES: Record<string, NextStepRule<object>> = {
       boards: ws.kanbanBoards,
       dods: ws.definitionsOfDone,
       dashboards: ws.healthDashboards,
+      impediments: ws.impediments,
+      reviews: ws.sprintReviews,
     }),
-    steps: ({ sprints, stories, boards, dods, dashboards }) => {
+    steps: ({ sprints, stories, boards, dods, dashboards, impediments, reviews }) => {
       const sprint = activeSprint(sprints);
       if (!sprint) {
         // No sprint running: the Flow board is the one in use.
         const cards = real((boards ?? []).find((b) => b.id === FLOW_BOARD_ID)?.cards);
         const steps: NextStep[] = [];
-        const blocked = cards.filter((c) => c.blocked && c.column !== "done").length;
+        const inTheWay = new Set(
+          real(impediments)
+            .filter((i) => !isResolved(i))
+            .map((i) => i.id)
+        );
+        // A block logged as an impediment is linked from its open spell. One
+        // whose impediment was deleted or resolved since still asks.
+        const raised = (c: KanbanCard) =>
+          Boolean(
+            c.blockLog?.[openSpellIndex(c.blockLog)]?.sentTo?.some(
+              (l) => l.route === "impediment" && inTheWay.has(l.targetId)
+            )
+          );
+        const blocked = cards.filter((c) => c.blocked && c.column !== "done" && !raised(c)).length;
         if (blocked > 0) {
           steps.push({
             id: "kanban-flow-blocked",
             label: "Raise the blocked cards as impediments",
-            detail: `${plural(blocked, "card")} on the Flow board ${be(blocked)} blocked. Raise what the team can't unblock itself as an impediment.`,
+            detail: `${plural(blocked, "blocked card")} on the Flow board ${blocked === 1 ? "has" : "have"} no impediment. Raise what the team can't unblock itself.`,
             href: "/impediments",
           });
         }
@@ -1939,11 +1977,15 @@ const RULES: Record<string, NextStepRule<object>> = {
           href: "/standup",
         });
       }
-      if (planned.every((s) => s.status === "done")) {
+      const review = (reviews ?? []).find((r) => r.id === reviewDocId(sprint.id));
+      if (planned.every((s) => s.status === "done") && !reviewHasContent(review)) {
         steps.push({
           id: "kanban-review",
           label: `Prepare the review of ${sprint.name}`,
-          detail: `All ${plural(planned.length, "story", "stories")} on the board are done.`,
+          detail:
+            planned.length === 1
+              ? "The one story on the board is done."
+              : `All ${planned.length} stories on the board are done.`,
           href: sprintHref("/sprint-review", sprint.id),
         });
       }
@@ -2211,8 +2253,9 @@ const RULES: Record<string, NextStepRule<object>> = {
       reviews: ws.sprintReviews,
       stories: ws.stories,
       goals: ws.sprintGoals,
+      boards: ws.retroBoards,
     }),
-    steps: ({ sprints, reviews, stories, goals }) => {
+    steps: ({ sprints, reviews, stories, goals, boards }) => {
       const steps: NextStep[] = [];
       // The latest sprint whose review has something in it.
       const reviewed = real(sprints)
@@ -2231,7 +2274,8 @@ const RULES: Record<string, NextStepRule<object>> = {
           href: sprintHref("/sprint-goal", asked.id),
         });
       }
-      if (reviewed) {
+      // Not once that sprint's retro has been held, as the cockpit reads it.
+      if (reviewed && !retroFor(boards ?? [], reviewed, sprints ?? [], todayIso()).archived) {
         steps.push({
           id: "review-retro",
           label: `Hold the retrospective for ${reviewed.name}`,

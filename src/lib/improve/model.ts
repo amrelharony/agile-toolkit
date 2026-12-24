@@ -34,7 +34,6 @@ import {
   type ImprovementStepStatus,
   type KataObstacleStatus,
   type RetroBoard,
-  type RetroCard,
   type RootCauseAnalysis,
   type Story,
 } from "@/lib/stores/workspace-types";
@@ -42,6 +41,7 @@ import type { NextStep } from "@/lib/tools/next-steps";
 import { unitAfter } from "@/lib/utils/unit-after";
 import { cleanLine, cleanText } from "@/lib/root-cause/model";
 import { isActionDone, targetDoneIn } from "@/lib/retro/actions";
+import { carriedLine } from "@/lib/retro/carried";
 import { krProgress } from "@/lib/okrs/progress";
 import { isIsoDate } from "@/lib/sprints/calendar";
 import { localDay } from "@/lib/sprints/series";
@@ -839,42 +839,23 @@ export type StepDone = (step: ImprovementStep) => { done: boolean; day?: string 
  * done, or a copy of it carried onto a later retro (each read with
  * isActionDone, so an action whose own hand-off target finished counts too;
  * the day: that card's doneAt); or the backlog story it was sent as is done
- * (the day: the story's doneAt). A card or story that was deleted is never
- * done, so the step reads as open again. Days are the person's local days.
+ * (the day: the story's doneAt). A story that was deleted is never done, nor
+ * a card with no copy left, so the step reads as open again. Days are the
+ * person's local days.
  */
 export function stepDoneIn(data: {
   boards: readonly RetroBoard[] | undefined;
   stories: readonly Story[] | undefined;
 }): StepDone {
-  const boards = Array.isArray(data.boards) ? data.boards : [];
+  const boards: readonly RetroBoard[] = Array.isArray(data.boards) ? data.boards : [];
   const stories = Array.isArray(data.stories) ? data.stories : [];
-  const cards = new Map<string, RetroCard>();
-  const copies = new Map<string, RetroCard[]>();
-  for (const b of boards) {
-    for (const c of Array.isArray(b?.cards) ? b.cards : []) {
-      if (!c || typeof c.id !== "string") continue;
-      cards.set(c.id, c);
-      if (c.carriedFrom) copies.set(c.carriedFrom, [...(copies.get(c.carriedFrom) ?? []), c]);
-    }
-  }
   const targetDone = targetDoneIn({ stories });
-  const doneCard = (card: RetroCard, seen: Set<string>): RetroCard | null => {
-    if (isActionDone(card, targetDone)) return card;
-    if (seen.has(card.id)) return null;
-    seen.add(card.id);
-    for (const copy of copies.get(card.id) ?? []) {
-      const found = doneCard(copy, seen);
-      if (found) return found;
-    }
-    return null;
-  };
   const day = (at: string | undefined) => localDay(at) ?? undefined;
   return (step) => {
     if (step.status === "done") return compact({ done: true, day: day(step.doneAt) });
     for (const link of step.sentTo ?? []) {
       if (link.route === "retro-action") {
-        const card = cards.get(link.targetId);
-        const done = card ? doneCard(card, new Set()) : null;
+        const done = carriedLine(boards, link.targetId).find((c) => isActionDone(c, targetDone));
         if (done) return compact({ done: true, day: day(done.doneAt) });
       } else if (link.route === "backlog-story") {
         const story = stories.find((s) => s.id === link.targetId && s.status === "done");

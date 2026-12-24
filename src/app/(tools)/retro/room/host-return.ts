@@ -22,6 +22,7 @@
 
 import { isWithinJsonSize } from "@/lib/realtime/sanitize";
 import { VISITOR_LIMITS, isVisitorMemberId } from "@/lib/realtime/visitor-rooms";
+import { withTimerRunning, withTimerStopped } from "@/lib/retro/board-timer";
 import { PHASES, type BoardPhase, type BoardState, type RetroCard } from "../types";
 import type { IntentLedger } from "./intents";
 import {
@@ -354,15 +355,14 @@ export function applyReturn(board: BoardState, plan: ReturnPlan): BoardState {
     const text = t && t.was === c.text ? t.text : c.text;
     return n === 0 && text === c.text ? c : { ...c, text, votes: Math.max(0, c.votes + n) };
   });
-  return {
+  const back: BoardState = {
     ...board,
     cards: [...cards, ...plan.add.filter((c) => !there.has(c.id))],
     ...(plan.round ? { phase: plan.round.phase } : {}),
-    ...(plan.round?.timer
-      ? {
-          timerRunning: plan.round.timer.running && plan.round.timer.remaining > 0,
-          timerSeconds: plan.round.timer.remaining,
-        }
-      : {}),
   };
+  const timer = plan.round?.timer;
+  if (!timer) return back;
+  return timer.running && timer.remaining > 0
+    ? withTimerRunning(back, timer.remaining)
+    : withTimerStopped(back, timer.remaining);
 }

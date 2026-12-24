@@ -54,8 +54,11 @@ export interface BoardState {
   phase: BoardPhase;
   cards: RetroCard[];
   userVotes: number; // votes cast by "this user"
+  /** Seconds left while stopped; while it runs, the seconds it started from. */
   timerSeconds: number;
   timerRunning: boolean;
+  /** While it runs: epoch ms when it ends (lib/retro/board-timer). Absent while stopped. */
+  timerEndsAt?: number;
   discussingIndex: number; // index into sorted discuss list
   /** The archived retro this one follows, for carrying its actions over. */
   previousRetroId?: string;

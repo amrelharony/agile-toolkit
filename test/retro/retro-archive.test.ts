@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { RetroBoard, RetroCard } from "@/lib/stores/workspace-types";
 import {
   archivedRetroCopy,
+  boardBeforeNewRetro,
   hasRetroContent,
   pastRetros,
   retroActionItems,
@@ -40,6 +41,20 @@ describe("retro archive", () => {
     expect(copy.archivedAt).toBe("2026-10-18T09:30:00.000Z");
     expect(copy.timerRunning).toBe(false);
     expect(copy.cards).toHaveLength(2);
+  });
+
+  it("stops a running timer at what was left", () => {
+    const now = Date.now();
+    const copy = archivedRetroCopy(board({ timerEndsAt: now + 100_500 }));
+    expect(copy).toMatchObject({ timerRunning: false, timerSeconds: 101 });
+    expect(copy).not.toHaveProperty("timerEndsAt");
+    const before = board({
+      format: { name: "One", columns: [{ key: "start" }] } as unknown as RetroBoard["format"],
+      timerEndsAt: now,
+    });
+    const back = boardBeforeNewRetro(before, undefined, undefined);
+    expect(back).toMatchObject({ timerRunning: false, timerSeconds: 0 });
+    expect(back).not.toHaveProperty("timerEndsAt");
   });
 
   it("only archives boards with cards", () => {

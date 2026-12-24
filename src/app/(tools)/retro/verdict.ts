@@ -1,25 +1,59 @@
 import { listAnd, plural } from "@/lib/charts/chart-text";
 import { retroVotes } from "@/lib/retro/board";
 import type { RetroFacts } from "@/lib/retro/facts";
+import {
+  currentTopic,
+  doneTopics,
+  isLeanCoffee,
+  leanTopics,
+  topicQueue,
+  topicsByVotes,
+} from "@/lib/retro/lean-coffee";
 import { isOverallRetro } from "@/lib/retro/overall-format";
 import { goalClause } from "./facts-text";
 import { shortText } from "./helpers";
 import type { BoardState, RetroCard } from "./types";
 
-const quote = (card: RetroCard) => `“${shortText(card.text)}”`;
+const NOBODY_VOTED = "Nobody voted, so discuss the cards in the order the team picks.";
 
-/** The top-level cards with the most votes (several on a tie), and that count. */
-function leaders(cards: readonly RetroCard[]): { top: RetroCard[]; votes: number } {
-  const tops = cards.filter((c) => c.groupedWith === null);
+type Ranked = Pick<RetroCard, "text" | "votes">;
+
+const quote = (card: Pick<RetroCard, "text">) => `“${shortText(card.text)}”`;
+
+/**
+ * The top-level cards with the most votes (several on a tie), and that
+ * count. On a Lean Coffee board, its topics, each with the votes of the
+ * cards grouped under it, as the runner below the sentence orders them.
+ */
+function leaders(state: Pick<BoardState, "cards" | "format">): { top: Ranked[]; votes: number } {
+  const tops: Ranked[] = isLeanCoffee(state)
+    ? topicsByVotes(state.cards)
+    : state.cards.filter((c) => c.groupedWith === null);
   const votes = Math.max(0, ...tops.map((c) => c.votes));
   return { top: votes > 0 ? tops.filter((c) => c.votes === votes) : [], votes };
 }
 
 /** "“A” and “B”", or "“A”, “B” and 2 more" past three. */
-function names(cards: readonly RetroCard[]): string {
+function names(cards: readonly Ranked[]): string {
   const shown = cards.slice(0, 3).map((c) => quote(c));
   const rest = cards.length - shown.length;
   return listAnd(rest > 0 ? [...shown, `${rest} more`] : shown);
+}
+
+/**
+ * A Lean Coffee's Discuss sentence, saying what its runner says: the topic
+ * being discussed, else the one its button starts, else that all are done.
+ */
+function leanDiscussVerdict(cards: readonly RetroCard[]): string {
+  const now = currentTopic(cards);
+  if (now) return `Now discussing ${quote(now)}.`;
+  const [next] = topicQueue(cards);
+  const discussed = doneTopics(cards).length > 0;
+  if (!next) return discussed ? "Every topic has been discussed." : "No topics to discuss yet.";
+  if (next.votes > 0) {
+    return `Discuss ${quote(next)} ${discussed ? "next" : "first"} (${plural(next.votes, "vote")}).`;
+  }
+  return leanTopics(cards).some((t) => t.votes > 0) ? `Discuss ${quote(next)} next.` : NOBODY_VOTED;
 }
 
 /**
@@ -28,6 +62,7 @@ function names(cards: readonly RetroCard[]): string {
  *   Write    "12 cards in 3 columns; Sprint 12 partly met its goal."
  *   Vote     "9 votes cast; “Flaky tests” leads with 4."
  *   Discuss  "Discuss “Flaky tests” first (4 votes)."
+ *            (Lean Coffee, once it runs: "Now discussing “Flaky tests”.")
  *   Actions  "3 actions agreed, 1 without an owner."
  */
 export function retroVerdict(
@@ -54,18 +89,17 @@ export function retroVerdict(
       if (cast === 0) {
         return `No votes yet: each person has ${retroVotes(state)} votes for the cards that matter most.`;
       }
-      const { top, votes } = leaders(state.cards);
+      const { top, votes } = leaders(state);
       if (top.length === 0) return `${plural(cast, "vote")} cast.`;
       return top.length === 1
         ? `${plural(cast, "vote")} cast; ${names(top)} leads with ${votes}.`
         : `${plural(cast, "vote")} cast; ${names(top)} lead with ${votes} each.`;
     }
     case "discuss": {
-      const { top, votes } = leaders(state.cards);
       if (tops.length === 0) return "No cards to discuss.";
-      if (top.length === 0) {
-        return "Nobody voted, so discuss the cards in the order the team picks.";
-      }
+      if (isLeanCoffee(state)) return leanDiscussVerdict(state.cards);
+      const { top, votes } = leaders(state);
+      if (top.length === 0) return NOBODY_VOTED;
       return top.length === 1
         ? `Discuss ${names(top)} first (${plural(votes, "vote")}).`
         : `${names(top)} tie at ${plural(votes, "vote")}: start with ${top.length === 2 ? "either" : "any of them"}.`;
