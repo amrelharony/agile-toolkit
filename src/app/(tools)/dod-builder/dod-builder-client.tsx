@@ -48,6 +48,7 @@ import {
   requiredCriteria,
 } from "@/lib/dod/model";
 import { useDefinitionOfDone } from "@/lib/dod/use-definition-of-done";
+import { savedDay } from "@/lib/utils/formatters";
 import {
   CHART_MIN_SPRINTS,
   adherenceChartText,
@@ -598,7 +599,7 @@ export function DodBuilderClient() {
                       <td className="py-1 pr-3 text-text">
                         {h.completed} of {h.totalRequired}
                       </td>
-                      <td className="py-1 text-sub">{h.ts.slice(0, 10)}</td>
+                      <td className="py-1 text-sub">{savedDay(h.ts)}</td>
                     </tr>
                   ))}
                 </tbody>

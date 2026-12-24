@@ -133,6 +133,7 @@ import {
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { AssessmentRound, TeamMember } from "@/lib/stores/workspace-types";
 import { exampleId } from "@/lib/utils/example-id";
+import { CAIRO_NEW_YEAR, NEW_YORK_EVENING, inZone } from "../utils/in-zone";
 
 const AT = "2026-11-20T09:00:00.000Z";
 const LOADED = { timeout: 8000 };
@@ -426,6 +427,16 @@ describe("Feedback Studio: the Write tab", () => {
     expect(fs().notes).toHaveLength(1);
     expect(actions()).toContain(FEEDBACK_STUDIO_ACTIONS.NOTE_REMOVED);
   });
+
+  it.each([
+    ["Africa/Cairo", CAIRO_NEW_YEAR, "1 Jan 2027"],
+    ["America/New_York", NEW_YORK_EVENING, "24 Dec 2026"],
+  ])("names a note with nobody on it by the day it was written in %s", (zone, createdAt, day) =>
+    inZone(zone, () => {
+      const names = noteNames([note({ id: "n1", for: undefined, createdAt })]);
+      expect(names.get("n1")).toContain(`note from ${day}`);
+    })
+  );
 
   it("names repeated notes apart, and says when 40 notes are full", async () => {
     const notes = Array.from({ length: 40 }, (_, i) =>
