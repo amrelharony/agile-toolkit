@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -128,6 +128,16 @@ function validateComment(d: CommentDraft): Validation<CommentDraft, "author" | "
   return { ok: true, values: { author: d.author.trim(), text: d.text.trim() } };
 }
 
+type ReviewerDraft = { name: string };
+const EMPTY_REVIEWER: ReviewerDraft = { name: "" };
+
+function validateReviewer(d: ReviewerDraft): Validation<ReviewerDraft, "name"> {
+  const name = d.name.trim();
+  return name
+    ? { ok: true, values: { name } }
+    : { ok: false, errors: { name: "Add the reviewer's name." } };
+}
+
 /** Why a day can't be the one an RFC was decided, or null. */
 function decidedDayError(day: string, openedAt: string, today: string): string | null {
   if (!isIsoDate(day)) return "Pick the day it was decided.";
@@ -178,9 +188,6 @@ export function RfcTrackerClient() {
       })
     )
   );
-
-  // Per-RFC reviewer-add transient input state.
-  const [reviewerInputs, setReviewerInputs] = useState<Record<string, string>>({});
 
   const addRfc = ({ title, author, description }: RfcDraft) => {
     const rfc: Rfc = {
@@ -258,9 +265,7 @@ export function RfcTrackerClient() {
     setRfcs((prev) => prev.map((r) => (r.id === id ? { ...r, decision: trimmed } : r)));
   };
 
-  const addReviewer = (id: string) => {
-    const name = (reviewerInputs[id] ?? "").trim();
-    if (!name) return;
+  const addReviewer = (id: string, name: string) => {
     setRfcs((prev) =>
       prev.map((r) =>
         r.id === id
@@ -270,7 +275,6 @@ export function RfcTrackerClient() {
           : r
       )
     );
-    setReviewerInputs((prev) => ({ ...prev, [id]: "" }));
     log(RFC_TRACKER_ACTIONS.RFC_UPDATED, { rfcId: id, fields: ["reviewers"] });
   };
 
@@ -497,7 +501,6 @@ export function RfcTrackerClient() {
         <div className="space-y-3">
           {rfcs.map((r) => {
             const ageDays = daysSince(r.openedAt);
-            const reviewerInput = reviewerInputs[r.id] ?? "";
             return (
               <Card key={r.id} className="bg-surface border-border">
                 <CardContent className="p-4 space-y-3">
@@ -549,9 +552,7 @@ export function RfcTrackerClient() {
 
                   {/* Reviewers */}
                   <div>
-                    <Label htmlFor={`rfc-${r.id}-reviewer`} className="text-xs text-sub mb-1">
-                      Reviewers
-                    </Label>
+                    <p className="mb-2 text-xs font-medium leading-none text-sub">Reviewers</p>
                     <div className="flex flex-wrap gap-1.5 mb-2">
                       {r.reviewers.length === 0 && (
                         <span className="text-xs text-sub italic">None yet</span>
@@ -573,33 +574,7 @@ export function RfcTrackerClient() {
                         </span>
                       ))}
                     </div>
-                    <div className="flex gap-2">
-                      <Input
-                        id={`rfc-${r.id}-reviewer`}
-                        value={reviewerInput}
-                        onChange={(e) =>
-                          setReviewerInputs((prev) => ({
-                            ...prev,
-                            [r.id]: e.target.value,
-                          }))
-                        }
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") addReviewer(r.id);
-                        }}
-                        placeholder="Add reviewer name..."
-                        className="bg-bg border-border h-8 text-xs"
-                        aria-label="Reviewer name"
-                      />
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => addReviewer(r.id)}
-                        aria-label="Add reviewer"
-                        className="h-8"
-                      >
-                        Add
-                      </Button>
-                    </div>
+                    <ReviewerForm onAdd={(name) => addReviewer(r.id, name)} />
                   </div>
 
                   {/* Comments */}
@@ -683,6 +658,38 @@ export function RfcTrackerClient() {
         </div>
       )}
     </ToolPageWrapper>
+  );
+}
+
+/** An RFC's reviewer box: one name at a time. */
+function ReviewerForm({ onAdd }: { onAdd: (name: string) => void }) {
+  const form = useItemForm({
+    initial: EMPTY_REVIEWER,
+    validate: validateReviewer,
+    onSave: ({ name }: ReviewerDraft) => onAdd(name),
+  });
+  return (
+    <form ref={form.formRef} onSubmit={form.submit} noValidate className="flex items-start gap-2">
+      <Field
+        label="Reviewer name"
+        hideLabel
+        error={form.errors.name}
+        className="min-w-0 flex-1 gap-1"
+      >
+        {(props) => (
+          <Input
+            {...props}
+            value={form.draft.name}
+            onChange={(e) => form.update({ name: e.target.value })}
+            placeholder="Add reviewer name..."
+            className="bg-bg border-border h-8 text-xs"
+          />
+        )}
+      </Field>
+      <Button type="submit" size="sm" variant="outline" aria-label="Add reviewer" className="h-8">
+        Add
+      </Button>
+    </form>
   );
 }
 

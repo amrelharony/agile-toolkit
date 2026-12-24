@@ -33,6 +33,7 @@ interface StoredRfc {
   openedAt: string;
   decidedAt?: string;
   firstDecidedAt?: string;
+  reviewers: string[];
   comments: { author: string; text: string }[];
 }
 const stored = () => JSON.parse(localStorage.getItem(KEY) ?? "[]") as StoredRfc[];
@@ -105,6 +106,23 @@ describe("a blank field is said, not ignored", () => {
     await waitFor(() => expect(stored()[0].comments).toHaveLength(1));
     expect(stored()[0].comments[0]).toMatchObject({ author: "Ben", text: "Fine by me" });
     expect(screen.getByLabelText("Comment text")).toHaveValue("");
+  });
+
+  it("Add reviewer asks for the name, then adds it", async () => {
+    seed({});
+    render(<RfcTrackerClient />);
+    await screen.findByText("Adopt SSE");
+    fireEvent.click(screen.getByRole("button", { name: "Add reviewer" }));
+    expect(stored()[0].reviewers).toEqual(["Ben"]);
+    expect(screen.getByText("Add the reviewer's name.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Reviewer name")).toHaveFocus();
+
+    type("Reviewer name", " Cara ");
+    expect(screen.queryByText("Add the reviewer's name.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Add reviewer" }));
+    await waitFor(() => expect(stored()[0].reviewers).toEqual(["Ben", "Cara"]));
+    expect(screen.getByLabelText("Reviewer name")).toHaveValue("");
+    expect(screen.queryByText("Add the reviewer's name.")).toBeNull();
   });
 });
 
