@@ -20,6 +20,9 @@ import "@/lib/actions/workspace";
  * timer's fields one by one: what the board then shows and keeps.
  */
 
+// The first write loads every action: more time on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
+
 const NOW = Date.parse("2026-10-24T10:00:00Z");
 const ctx = { userId: "u", source: "agent" as const, squadProfileIds: [] as string[] };
 const later = (seconds: number) => vi.setSystemTime(NOW + seconds * 1000);
