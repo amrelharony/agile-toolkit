@@ -854,7 +854,9 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
         hideWhileWriting: hideRef.current,
         votesPerPerson: budget(),
         poll: pollRef.current ? toRoomPoll(pollRef.current) : null,
-        founder: founderRef.current !== selfId ? founderRef.current : null,
+        // Named by the founder too when it goes on from the last snapshot: its
+        // page was loaded again, and it knows no more than a stand-in does.
+        founder: role === "host" ? null : founderRef.current,
       };
     },
     [budget, identity.name, role, selfId]
@@ -1271,7 +1273,7 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
       lingeringRef.current = [];
       if (snap.phase !== "vote") return [];
       const mine = Object.entries(snap.votesUsed).find(([id]) => id === selfId)?.[1] ?? 0;
-      if (snap.hostId !== founderRef.current) {
+      if (snap.hostId !== founderRef.current || snap.founder) {
         const { known, unheard } = countedOf(held, undone, mine, snap.votesPerPerson);
         lingeringRef.current = undone.filter((v) => known.includes(v));
         for (const v of unheard) sendRef.current?.(voteIntent(v));
@@ -1366,10 +1368,14 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
       // What it deleted or took back is said again to the founder too, once they are back.
       const byFounder = snap.hostId === founderRef.current;
       const undone = joinVotes(stash.undone, undoingRef.current);
-      const undoing = byFounder ? undone.filter((v) => there.has(v.cardId)) : [];
+      // A founder who goes on from the last snapshot can't tell whose a vote is.
+      const knowsWhose = byFounder && !snap.founder;
+      const undoing = knowsWhose
+        ? undone.filter((v) => there.has(v.cardId))
+        : takenBackSince(there);
       castAgain(snap, votes, undoing);
       stashRef.current = byFounder ? NO_STASH : { ...NO_STASH, deleted: stash.deleted, undone };
-      undoingRef.current = undoing;
+      undoingRef.current = knowsWhose ? undoing : [];
       sentCardsRef.current = own.length;
       clearedRef.current = false;
       const again = snap.phase === "write" ? deleted.filter((c) => there.has(c.id)) : [];
@@ -1381,7 +1387,7 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
         handOver(snap.by, lacking);
       }
     },
-    [castAgain, handOver, setDeleting, setMyVotes, setOwnCards, setUnshared]
+    [castAgain, handOver, setDeleting, setMyVotes, setOwnCards, setUnshared, takenBackSince]
   );
 
   const applySnapshot = useCallback(
