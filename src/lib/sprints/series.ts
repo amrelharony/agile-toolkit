@@ -345,15 +345,22 @@ export function withRatings(
   return { ...series, ratings: next, updatedAt: now };
 }
 
-/** Total scope on `day`: that day's, else the latest earlier one, else the plan. */
+/**
+ * Total scope on `day`: that day's, else the latest earlier one, else the
+ * plan. A scope recorded before a first day that moved later still counts
+ * (`earlierDays`): it is what the sprint now starts with, and without it the
+ * points done, worked out from the scope, would drop with the move.
+ */
 export function scopeAt(
   sprint: Pick<Sprint, "pointsPlanned">,
   series: SprintSeries | undefined,
   day: number
 ): number {
   let best: SprintDay | undefined;
-  for (const d of series?.days ?? NO_DAYS) {
-    if (d.day <= day && d.scope != null && (!best || d.day > best.day)) best = d;
+  for (const days of [series?.earlierDays, series?.days]) {
+    for (const d of days ?? NO_DAYS) {
+      if (d.day <= day && d.scope != null && (!best || d.day > best.day)) best = d;
+    }
   }
   return best?.scope ?? sprint.pointsPlanned;
 }

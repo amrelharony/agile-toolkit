@@ -39,8 +39,15 @@ export function moveSprintDates(id: string, startDate: string, endDate: string):
       saved = updateSprint(id, { startDate, endDate });
     },
     // The dates alone: the log follows them back, with anything logged since.
+    // A last day (or a length) changed since stays as it was typed.
     revert: () => {
-      updateSprint(id, { startDate: before.startDate, endDate: before.endDate });
+      const now = useWorkspaceStore.getState().sprints.find((s) => s.id === id);
+      const newEnd =
+        now?.startDate === startDate && now.endDate !== endDate && now.endDate > before.startDate;
+      updateSprint(id, {
+        startDate: before.startDate,
+        ...(newEnd ? {} : { endDate: before.endDate }),
+      });
     },
   });
   return saved;

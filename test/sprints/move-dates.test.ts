@@ -35,6 +35,7 @@ import { makeContext } from "@/lib/actions/context";
 import { registry } from "@/lib/actions/registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Sprint, SprintSeries } from "@/lib/stores/workspace-types";
+import { burnSeries } from "@/lib/sprints/burn";
 import { moveSprintDates } from "@/lib/sprints/move-dates";
 import { dayDate, withDay, withStartMoved } from "@/lib/sprints/series";
 import { updateSeries, updateSprint } from "@/lib/sprints/store";
@@ -142,6 +143,43 @@ describe("whoever moves the first day", () => {
       ["2026-12-28", 20],
       ["2026-12-29", 18],
     ]);
+  });
+
+  it("Undo takes back the move alone: a last day changed since stays", () => {
+    moveSprintDates("s1", "2026-12-22", SPRINT.endDate);
+    updateSprint("s1", { endDate: "2027-01-08" });
+    undo.last!.revert();
+    expect(sprint()).toEqual({ ...SPRINT, endDate: "2027-01-08" });
+    // Never a last day before the first one.
+    moveSprintDates("s1", "2026-12-14", "2026-12-20");
+    updateSprint("s1", { endDate: "2026-12-18" });
+    undo.last!.revert();
+    expect(sprint()).toEqual({ ...SPRINT, endDate: "2027-01-08" });
+  });
+
+  it("keeps the points done when the first day moves past a scope change", () => {
+    const log: SprintSeries = {
+      id: "s1",
+      days: [
+        { day: 0, remaining: 30 },
+        { day: 1, remaining: 35, scopeChange: true, scope: 35 },
+        { day: 3, remaining: 24 },
+      ],
+    };
+    useWorkspaceStore.setState({ sprintSeries: [log] });
+    const burn = () => {
+      const { done, remaining, scopeNow } = burnSeries({
+        sprint: sprint(),
+        series: series(),
+        stories: [],
+        today: "2026-12-24",
+      });
+      return { done, remaining, scopeNow };
+    };
+    expect(burn()).toEqual({ done: 11, remaining: 24, scopeNow: 35 });
+    updateSprint("s1", { startDate: "2026-12-23" });
+    // 6 of 30 before: the 5 points added on the 22nd were forgotten.
+    expect(burn()).toEqual({ done: 11, remaining: 24, scopeNow: 35 });
   });
 
   it("says nothing when there is no reading to keep in place", () => {
