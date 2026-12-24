@@ -4,7 +4,7 @@
  */
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 const h = vi.hoisted(() => ({ answer: { text: "", cut: undefined as true | undefined } }));
 
@@ -104,5 +104,26 @@ describe("a cut answer on the board", () => {
     expect(screen.getByText("Finish the run")).toBe(panel);
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByText("Finish the run")).toBeNull();
+  });
+
+  it("an event that comes in while the summary is written or read is still new", async () => {
+    const arrives = (id: string) =>
+      act(() =>
+        useWorkspaceStore.setState((s) => ({
+          whiteboardActivityLog: [
+            ...(s.whiteboardActivityLog ?? []),
+            { ...s.whiteboardActivityLog![0], id, at: Date.now() - 1000 },
+          ],
+        }))
+      );
+    render(<AiCatchupSection boardId="b1" />);
+    fireEvent.click(screen.getByRole("button", { name: "Catch me up" }));
+    const panel = await screen.findByText("Finish the run");
+    arrives("e2");
+    fireEvent.click(panel);
+    expect(screen.getByText(/since your last visit/)).toHaveTextContent("1 event since");
+    arrives("e3");
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.getByText(/since your last visit/)).toHaveTextContent("2 events since");
   });
 });
