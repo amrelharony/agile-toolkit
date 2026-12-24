@@ -27,6 +27,7 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
+import { savedTime } from "@/lib/utils/formatters";
 import type { HistoryEvent } from "@/lib/history/types";
 import { hourglassArt } from "@/lib/ink/drawings/pages/hourglass";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
@@ -382,7 +383,7 @@ function EventRow({ event, toolName, expanded, onToggle }: EventRowProps) {
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <span className="hidden sm:inline text-xs text-sub font-mono">
-              {event.occurredAt.slice(11, 16)}
+              {savedTime(event.occurredAt)}
             </span>
             <span className="text-xs text-sub">{timeAgo(event.occurredAt)}</span>
           </div>

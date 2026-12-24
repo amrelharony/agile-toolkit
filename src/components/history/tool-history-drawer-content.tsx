@@ -12,6 +12,7 @@ import { useTimeTravel } from "@/lib/stores/use-time-travel";
 import { useOwnerState } from "@/lib/auth/use-is-owner";
 import { toast } from "@/lib/utils/toast";
 import { cn } from "@/lib/utils";
+import { todayLocalISO } from "@/lib/utils/formatters";
 import type { HistoryEvent } from "@/lib/history/types";
 
 /**
@@ -37,15 +38,14 @@ function timeAgo(iso: string): string {
 }
 
 function dayKey(iso: string): string {
-  // `new Date(invalid).toISOString()` throws RangeError, which would
-  // crash the entire history drawer if a single stored event has a
-  // malformed `occurredAt` (corruption, manual storage edit, future
-  // schema migration that drops a field). Guard with isFinite first
-  // and bucket bad entries under "unknown" so they remain visible but
-  // grouped together.
+  // A single stored event can have a malformed `occurredAt` (corruption,
+  // manual storage edit, future schema migration that drops a field).
+  // Guard with isFinite first and bucket bad entries under "unknown" so
+  // they remain visible but grouped together. The day is the reader's own,
+  // as dayLabel names it: grouped by the UTC day, "Today" could show twice.
   const d = new Date(iso);
   if (!Number.isFinite(d.getTime())) return "unknown";
-  return d.toISOString().slice(0, 10);
+  return todayLocalISO(d);
 }
 
 function dayLabel(iso: string): string {

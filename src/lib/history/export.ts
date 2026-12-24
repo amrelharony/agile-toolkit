@@ -1,5 +1,6 @@
 import { saveAs } from "file-saver";
 import { exportToCSV, exportToJSON } from "@/lib/utils/export";
+import { savedDay, savedTime } from "@/lib/utils/formatters";
 import { formatActionLabel } from "./event-actions";
 import type { HistoryEvent } from "./types";
 
@@ -37,7 +38,7 @@ export function exportEventsAsCSV(events: HistoryEvent[], filename = "agile-hist
 export function exportEventsAsMarkdown(events: HistoryEvent[], filename = "agile-history") {
   const grouped = new Map<string, HistoryEvent[]>();
   for (const e of events) {
-    const day = e.occurredAt.slice(0, 10);
+    const day = savedDay(e.occurredAt);
     const list = grouped.get(day) ?? [];
     list.push(e);
     grouped.set(day, list);
@@ -66,7 +67,7 @@ export function exportEventsAsMarkdown(events: HistoryEvent[], filename = "agile
   )) {
     lines.push(`### ${day}`, "");
     for (const e of dayEvents) {
-      const time = e.occurredAt.slice(11, 16);
+      const time = savedTime(e.occurredAt);
       const milestone = e.isMilestone ? " ⭐" : "";
       const summary = summarisePayload(e.payload);
       lines.push(

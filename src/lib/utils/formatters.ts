@@ -73,3 +73,22 @@ export function todayLocalISO(d: Date = new Date()): string {
   const day = String(d.getDate()).padStart(2, "0");
   return `${y}-${m}-${day}`;
 }
+
+/**
+ * The day a saved time fell on, YYYY-MM-DD in the viewer's own time zone.
+ * Saved times are UTC, so their first ten characters are the UTC day:
+ * yesterday, for something saved after midnight east of UTC. A plain
+ * YYYY-MM-DD day stays as it is; unreadable text gives its first ten characters.
+ */
+export function savedDay(iso: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso.slice(0, 10) : todayLocalISO(d);
+}
+
+/** The clock time of a saved time, HH:mm in the viewer's own time zone; "" when unreadable. */
+export function savedTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
