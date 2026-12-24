@@ -206,18 +206,27 @@ function escapeHtml(s: string): string {
     .replace(/"/g, "&quot;");
 }
 
+/** Plain text as rich text that reads the same: each line a paragraph, each character itself. */
+export function plainToRich(text: string): string {
+  return text
+    .split(/\r\n|\n|\r/)
+    .map((line) => `<p>${escapeHtml(line)}</p>`)
+    .join("");
+}
+
 /**
- * A pasted line as a sticky's content: the text as it is, or, when it has
- * a "<" or an "&" in it, escaped in a paragraph, as a typed sticky keeps
- * its text. A line that starts like a tag ("<div> breaks on Safari") the
+ * Plain text (a pasted line, a title from another tool) as a sticky's
+ * content: the text as it is, or, when it has a "<" or an "&" in it,
+ * escaped, a paragraph to a line, as a typed sticky keeps its text. Text
+ * that starts like a tag ("<div> breaks on Safari") the
  * sticky would render as markup, and its editor reads any content as HTML,
  * so a tag or an entity mid-line ("Swap <div> for <main>") would be lost
  * on the first edit. Never longer than the validator takes.
  */
-export function stickyContent(line: string): string {
-  if (!/[<&]/.test(line)) return line.slice(0, MAX_TEXT_LEN);
-  // An escaped character is at most 6 long (&quot;), and <p></p> is 7.
-  const fits =
-    line.length * 6 + 7 <= MAX_TEXT_LEN ? line : line.slice(0, Math.floor((MAX_TEXT_LEN - 7) / 6));
-  return `<p>${escapeHtml(fits)}</p>`;
+export function stickyContent(text: string): string {
+  if (!/[<&]/.test(text)) return text.slice(0, MAX_TEXT_LEN);
+  const rich = plainToRich(text);
+  if (rich.length <= MAX_TEXT_LEN) return rich;
+  // An escaped character is at most 6 long (&quot;), a line's <p></p> 7.
+  return plainToRich(text.slice(0, Math.floor((MAX_TEXT_LEN - 7) / 7)));
 }
