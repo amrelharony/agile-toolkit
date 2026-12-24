@@ -77,3 +77,131 @@ describe("dueFromText", () => {
     }
   });
 });
+
+/** Thursday 24 Dec 2026. */
+const THU = "2026-12-24";
+
+describe("dueFromText on a line with more than one day in it", () => {
+  it.each([
+    // "EOD" and "end of day" belong to the day they stand beside.
+    ["Ana to send the report by EOD Friday", "2026-12-25"],
+    ["Ana to send the report by end of day on Monday", "2026-12-28"],
+    ["Ana to send the report by the end of the day, Monday", "2026-12-28"],
+    ["Ana to send the report by COB Friday", "2026-12-25"],
+    ["Ana to send the report by the end of Friday", "2026-12-25"],
+    ["Ana to send the report Friday EOD", "2026-12-25"],
+    ["Ana to send the report by Friday, end of day", "2026-12-25"],
+    ["Ana to send the report on Friday by EOD", "2026-12-25"],
+    ["Ana to send the report by 30 Dec EOD", "2026-12-30"],
+    ["Ana to send the report by EOD 30 Dec", "2026-12-30"],
+    ["Ana to send the report EOD on the 30th of December", "2026-12-30"],
+    ["Ana to send the report by EOD next Friday", "2027-01-01"],
+    ["Ana to send the report by EOD 2026-12-31", "2026-12-31"],
+    ["Ana to send the report tomorrow by EOD", "2026-12-25"],
+    ["Ana to send the report by end of day tomorrow", "2026-12-25"],
+    ["Ana to send the report by EOD", "2026-12-24"],
+    ["Ana to send the report by end of day today", "2026-12-24"],
+    ["Ana to send Friday's report by EOD", "2026-12-24"],
+    // Next week's Friday, and a day of next week.
+    ["Ana to send the report by the end of next week", "2027-01-01"],
+    ["Ana to send the report by Friday next week", "2027-01-01"],
+    ["Ana to send the report Tuesday of next week", "2026-12-29"],
+    ["Ana to send the report next week on Wednesday", "2026-12-30"],
+    // Whose demo or plan it is says nothing about when.
+    ["Omar to write up today's demo by Monday", "2026-12-28"],
+    ["Omar to write up today’s demo by Monday", "2026-12-28"],
+    ["Omar to write up tomorrow's workshop plan by 30 Dec", "2026-12-30"],
+    ["Omar to plan next week's review by tomorrow", "2026-12-25"],
+    ["Omar to write up today's demo on Monday", "2026-12-28"],
+    ["Omar to write up today's demo", undefined],
+    // Unless the work is for it.
+    ["Omar to fix the build before tomorrow's demo", "2026-12-25"],
+    ["Omar to make the slides for tomorrow's demo", "2026-12-25"],
+    // The day after "by" is the deadline.
+    ["As agreed today, Ana sends the report by Monday", "2026-12-28"],
+    ["Draft it tomorrow, final by 30 Dec", "2026-12-30"],
+    ["Seen on 2026-12-01, Ana to fix it by Friday", "2026-12-25"],
+    ["Ana to send it by Monday 4 Jan", "2027-01-04"],
+    ["Ana to send it by Monday, the 4th of January", "2027-01-04"],
+    // Without a "by", what was right stays right.
+    ["Ana to fix it today, before Monday's demo", "2026-12-24"],
+    ["Ana to fix it by EOD, on Friday we show it", "2026-12-24"],
+    ["Call them tomorrow about the release on 30 Dec", "2026-12-25"],
+    ["Call them tomorrow by phone", "2026-12-25"],
+  ])("“%s” → %s", (text, due) => {
+    expect(dueFromText(text, THU)).toBe(due);
+  });
+
+  it("doesn't guess another day when the one after 'by' is unknown", () => {
+    const line = "Omar to write up tomorrow's plan, today if he can, by end of sprint";
+    expect(dueFromText(line, THU)).toBeUndefined();
+    expect(dueFromText(line, THU, { sprintEnd: "2026-12-31" })).toBe("2026-12-31");
+  });
+});
+
+describe("dueFromText from any day of the year", () => {
+  const words = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  const weekday = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay();
+  /** Counted a day at a time, so nothing of the reader's own maths is trusted. */
+  const firstFrom = (from: string, isIt: (day: string) => boolean) => {
+    let day = from;
+    while (!isIt(day)) day = shiftDay(day, 1);
+    return day;
+  };
+  /** Every day from two weeks before a month or year end to two weeks after, leap years too. */
+  const around = (end: string) => Array.from({ length: 29 }, (_, i) => shiftDay(end, i - 14));
+
+  it.each(["2026-12-31", "2027-02-28", "2028-02-29", "2027-04-30", "2027-08-31", "2028-12-31"])(
+    "reads every weekday right around %s",
+    (end) => {
+      for (const today of around(end)) {
+        const monday = firstFrom(shiftDay(today, 1), (d) => weekday(d) === 1);
+        for (let w = 0; w < 7; w++) {
+          const name = words[w];
+          const soon = firstFrom(today, (d) => weekday(d) === w);
+          for (const text of [
+            `by ${name}`,
+            `by EOD ${name}`,
+            `by end of day on ${name}`,
+            `by ${name}, end of day`,
+            `${name} EOD`,
+            `write up today's demo by ${name}`,
+            `write up tomorrow's plan by ${name}`,
+            `agreed today: ready by ${name}`,
+          ]) {
+            expect(dueFromText(text, today), `${text} on ${today}`).toBe(soon);
+          }
+          const after = firstFrom(monday, (d) => weekday(d) === w);
+          for (const text of [
+            `by next ${name}`,
+            `by EOD next ${name}`,
+            `by ${name} next week`,
+            `next week on ${name}`,
+          ]) {
+            expect(dueFromText(text, today), `${text} on ${today}`).toBe(after);
+          }
+        }
+        const fridayAfter = firstFrom(monday, (d) => weekday(d) === 5);
+        expect(dueFromText("by the end of next week", today), today).toBe(fridayAfter);
+        expect(dueFromText("next week", today), today).toBe(monday);
+        expect(dueFromText("by EOD", today)).toBe(today);
+        expect(dueFromText("by EOD tomorrow", today)).toBe(shiftDay(today, 1));
+      }
+    }
+  );
+
+  it("reads every date with the end of the day beside it", () => {
+    const months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+    for (const today of around("2026-12-31")) {
+      for (let i = 0; i < 365; i++) {
+        const day = shiftDay(today, i);
+        const [, m, d] = day.split("-").map(Number);
+        const named = `${d} ${months[m - 1]}`;
+        expect(dueFromText(`today's demo by EOD ${named}`, today), `${named} on ${today}`).toBe(
+          day
+        );
+        expect(dueFromText(`by ${months[m - 1]} ${d}, end of day`, today)).toBe(day);
+      }
+    }
+  });
+});
