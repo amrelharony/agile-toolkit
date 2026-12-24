@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useId } from "react";
+import { useEffect, useState, useMemo, useId } from "react";
 import Link from "@/components/motion/transition-link";
 import {
   DragOverlay,
@@ -78,6 +78,15 @@ import { toMarkdown, toShareState } from "./markdown";
 import { CardEditor, sameCardValues, withCardValues, type CardValues } from "./card-editor";
 import { DEFAULT_CARD_COLOR, cardColor } from "./card-colors";
 import { InlineAdd } from "./inline-add";
+import {
+  placedCards,
+  removedBetween,
+  withRemovedBack,
+  withResetUndone,
+  type MapRows,
+  type PlacedCard,
+  type Removed,
+} from "./put-back";
 import {
   estimateKind,
   estimatePoints,
@@ -582,49 +591,20 @@ function shortName(name: string, max = 40): string {
   return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
 }
 
-function restoreCard(sliceId: string, stepId: string, card: StoryCard, index: number) {
-  const cur = currentStoryMap();
-  const present = cur.slices.some((sl) =>
-    Object.values(sl.cards).some((cards) => cards.some((c) => c.id === card.id))
-  );
-  // Its cell is gone if the slice or step was removed meanwhile.
-  const cellExists =
-    cur.slices.some((sl) => sl.id === sliceId) && cur.steps.some((st) => st.id === stepId);
-  if (present || !cellExists) return;
-  set({
-    slices: cur.slices.map((sl) => {
-      if (sl.id !== sliceId) return sl;
-      const cards = [...(sl.cards[stepId] ?? [])];
-      cards.splice(Math.min(index, cards.length), 0, card);
-      return { ...sl, cards: { ...sl.cards, [stepId]: cards } };
-    }),
-  });
-}
+/**
+ * Cards an Undo couldn't put back yet: their slice or step had been removed
+ * too. They go in as soon as that one's own Undo brings the cell back,
+ * whichever Undo is pressed first.
+ */
+let heldCards: PlacedCard[] = [];
 
-function restoreStep(step: Step, index: number, cardsBySlice: Record<string, StoryCard[]>) {
-  const cur = currentStoryMap();
-  if (cur.steps.some((st) => st.id === step.id)) return;
-  const steps = [...cur.steps];
-  steps.splice(Math.min(index, steps.length), 0, step);
-  set({
-    steps,
-    slices: cur.slices.map((sl) => ({
-      ...sl,
-      cards: { ...sl.cards, [step.id]: cardsBySlice[sl.id] ?? [] },
-    })),
+function putBack(removed: Removed) {
+  const { held, ...map } = withRemovedBack(currentStoryMap(), {
+    ...removed,
+    cards: [...(removed.cards ?? []), ...heldCards],
   });
-}
-
-function restoreSlice(slice: Slice, index: number) {
-  const cur = currentStoryMap();
-  if (cur.slices.some((sl) => sl.id === slice.id)) return;
-  // Re-key its cells to today's steps: steps added since get an empty cell,
-  // steps removed since don't come back as orphaned keys.
-  const cards: StepCards = {};
-  for (const st of cur.steps) cards[st.id] = slice.cards[st.id] ?? [];
-  const slices = [...cur.slices];
-  slices.splice(Math.min(index, slices.length), 0, { ...slice, cards });
-  set({ slices });
+  heldCards = held;
+  set(map);
 }
 
 /* -- Example map ----------------------------------------------------------- */
@@ -903,7 +883,7 @@ function DraggableCard({
         removeCard(sliceId, stepId, card.id);
         log(STORY_MAPPER_ACTIONS.CARD_REMOVED, { cardId: card.id });
       },
-      revert: () => restoreCard(sliceId, stepId, card, index),
+      revert: () => putBack({ cards: [{ sliceId, stepId, card, index }] }),
     });
     focusSoon(() =>
       neighbour ? byData("card-edit", neighbour.id) : byData("inline-add", cellKey(sliceId, stepId))
@@ -1280,8 +1260,8 @@ export function StoryMapperClient() {
     const index = steps.findIndex((s) => s.id === id);
     const step = steps[index];
     if (!step) return;
-    const cardsBySlice = Object.fromEntries(slices.map((sl) => [sl.id, sl.cards[id] ?? []]));
-    const cardCount = Object.values(cardsBySlice).reduce((n, cards) => n + cards.length, 0);
+    const cards = slices.flatMap(placedCards).filter((c) => c.stepId === id);
+    const cardCount = cards.length;
     undoable({
       label:
         `Removed step “${shortName(step.name)}”` +
@@ -1290,7 +1270,7 @@ export function StoryMapperClient() {
         removeStepRaw(id);
         log(STORY_MAPPER_ACTIONS.STEP_REMOVED, { stepId: id, name: step.name });
       },
-      revert: () => restoreStep(step, index, cardsBySlice),
+      revert: () => putBack({ steps: [{ row: step, index }], cards }),
     });
     // Its Remove button goes with it: focus the next step's header (else the previous one's).
     const neighbour = steps[index + 1] ?? steps[index - 1];
@@ -1310,7 +1290,7 @@ export function StoryMapperClient() {
         removeSliceRaw(id);
         log(STORY_MAPPER_ACTIONS.SLICE_REMOVED, { sliceId: id, name: slice.name });
       },
-      revert: () => restoreSlice(slice, index),
+      revert: () => putBack({ slices: [{ row: slice, index }] }),
     });
     const neighbour = slices[index + 1] ?? slices[index - 1];
     if (neighbour) focusHeader("slice", neighbour.id);
@@ -1320,16 +1300,34 @@ export function StoryMapperClient() {
     log(STORY_MAPPER_ACTIONS.CARD_MOVED, {});
   };
   const reset = () => {
-    const prev = { steps, slices };
+    const before = currentStoryMap();
+    const heldBefore = heldCards;
+    let written: MapRows = before;
     undoable({
       label: "Reset the story map",
       apply: () => {
         resetRaw();
+        written = currentStoryMap();
+        heldCards = [];
         log(STORY_MAPPER_ACTIONS.STORY_MAP_RESET, {});
       },
-      revert: () => set(prev),
+      revert: () => {
+        const { held, ...map } = withResetUndone(currentStoryMap(), before, written, [
+          ...heldBefore,
+          ...heldCards,
+        ]);
+        heldCards = held;
+        set(map);
+      },
     });
   };
+  // An Undo toast closes with the page, so nothing can claim a held card after it.
+  useEffect(
+    () => () => {
+      heldCards = [];
+    },
+    []
+  );
 
   // Reset replaces the whole map, so it asks first, unless the map is still
   // the untouched example or empty, and there is nothing to lose.
@@ -1354,11 +1352,12 @@ export function StoryMapperClient() {
   );
   // Neither is logged: the example isn't the user's own work.
   const clearExample = () => {
-    const prev = { steps, slices };
+    const before = currentStoryMap();
+    const after = withoutExample(before);
     undoable({
       label: "Cleared the example",
-      apply: () => set(withoutExample(currentStoryMap())),
-      revert: () => set(prev),
+      apply: () => set(after),
+      revert: () => putBack(removedBetween(before, after)),
     });
   };
 
