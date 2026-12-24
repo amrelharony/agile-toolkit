@@ -80,6 +80,7 @@ SCALE_FAR = 0.25  # further off than this isn't a scale slip: the sheet is redra
 SLOT_OFF = 0.13  # a slot this far from its row's head size is reported
 HAZE, SOLID = 8, 248
 FILM = 0.015  # of the empty ground: more than this left see-through is a film, not a crumb
+SLOT_FILM = 0.005  # the same for one slot, its crumbs already gone: a shadow under a hop is 1%
 FAINT = 48  # a film no stronger than this is taken off; a stronger one is part of the drawing
 SHADOW = 4  # source px that something faint may reach below his shoes
 IMAGES = {".png", ".webp", ".jpg", ".jpeg"}
@@ -105,7 +106,7 @@ def find(files: list[Path], sheet: dict, record: bool) -> Path | None:
     if len(hits) > 1 and not record:  # a rebuild knows which one it is
         hits = [p for p in hits if scenes.sha256(p) == sheet["sha256"]][:1] or hits
     if len(hits) > 1:
-        raise SystemExit(f"{sheet['id']}: {len(hits)} files could be it ({', '.join(p.name for p in hits)}); keep one")
+        raise SystemExit(f"{sheet['id']}: {len(hits)} files could be it ({', '.join('/'.join(p.parts[-2:]) for p in hits)}); keep one")
     return hits[0] if hits else None
 
 
@@ -256,6 +257,10 @@ def build_sheet(sheet: dict, rgba: np.ndarray, stance: int) -> tuple[dict, list[
         edges = packs.overflow(cell[1])
         him = scenes.amr_mask(slots[i][..., 3])
         shoes = np.nonzero((him & (slots[i][..., 3] > 200)).any(1))[0]
+        if not len(shoes):
+            raise Refused(f"slot {i + 1}: he is see-through")
+        if film(slots[i][..., 3])[0] > SLOT_FILM:
+            notes.append(f"REDRAW? slot {i + 1} has something see-through beside him or under him")
         if np.nonzero(him.any(1))[0][-1] - shoes[-1] > SHADOW:
             notes.append(f"REDRAW? slot {i + 1} has something faint under his feet, a shadow perhaps: he'd stand above the floor")
         if edges:
@@ -364,9 +369,14 @@ def main() -> None:
         print(f"{sheet['id']} {sheet['title']} ({path.name}): " + ("; ".join(notes + more) or "as drawn"))
     for line in refused:
         print("REFUSED", line)
-    stray = [p.name for p in files if p not in used]
-    if stray:
-        print(f"NOT USED, no sheet's code in the name or not a PNG: {', '.join(stray)} (name it like R07.png)")
+    codes = re.compile(rf"(?<![A-Za-z0-9])({'|'.join(s['id'] for s in doc['sheets'])})(?![0-9])", re.I)
+    for p in files:
+        if p in used:
+            continue
+        named = codes.search(p.name) if p.suffix.lower() == ".png" else None
+        why = f"another draft of {named[0].upper()}, not the one on record" if named else \
+            "no sheet's code in its name, or not a PNG (name it like R07.png)"
+        print(f"NOT USED {p.relative_to(folder)}: {why}")
     if not built:
         raise SystemExit("no sheet was built")
     write_packs(built)

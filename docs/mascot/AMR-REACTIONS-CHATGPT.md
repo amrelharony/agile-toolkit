@@ -220,7 +220,7 @@ Top row, slots 1 to 4: a real wave.
 1. The hand on its way up: his right hand swinging out of the pocket at waist height to the viewer's left, body leaning a little to the viewer's right, eyebrows up, smile starting.
 2. The wave, out: his right hand up beside his head, elbow away from his body, palm toward us, hand tilted away from his head, all five fingers open, toothy smile.
 3. The wave, in: the same arm, hand tilted in toward his head, his head tilting to meet it, weight on the other foot, toothy smile. Face: number 1 in image 4.
-4. The last little “bye”: the hand still up beside his head, exactly where it is in slot 2, now with its fingers folded down over the palm, warm eyes, closed smile.
+4. The last little “bye”: the hand still up beside his head, exactly where it is in slot 2, now with its fingers folded down over the palm, the same face and toothy smile as slot 2.
 
 Bottom row, slots 5 to 8: open arms for someone he hasn't seen in days.
 5. He sees who it is: both hands opening at waist height, palms up, eyebrows high, mouth open in delight. Face: number 11 in image 4.
@@ -239,13 +239,13 @@ THIS SHEET: Tapping his feet, seen from the front.
 Top row, slots 1 to 4: his right foot, on the viewer's left.
 1. Facing us: weight on the leg on the viewer's right with that hip out, glancing down at the shoe on the viewer's left. Hands in his pockets.
 2. The foot on the viewer's left set forward on its heel and turned outward, so we see that shoe from its side with the toe clearly up off the floor. Shoulders tipped a little, a playful smile. Hands in his pockets.
-3. The toe slapped down flat, that knee bent, head bobbing the other way, the badge bouncing to one side, grin. Hands in his pockets.
+3. The same foot in the same place, still turned outward and seen from its side, its toe now slapped down flat, that knee bent, head bobbing the other way, the badge bouncing to one side, grin. Hands in his pockets.
 4. Feet together, up on both toes with the heels touching, chin up, pleased. Hands in his pockets.
 
 Bottom row, slots 5 to 8: his left foot, on the viewer's right.
 5. Facing us: weight on the leg on the viewer's left with that hip out, glancing down at the shoe on the viewer's right. Hands in his pockets.
 6. The foot on the viewer's right set forward on its heel and turned outward, so we see that shoe from its side with the toe clearly up off the floor. Shoulders tipped the other way, a playful smile. Hands in his pockets.
-7. That toe slapped down flat, that knee bent, head bobbing the other way, the badge bouncing to one side, grin. Hands in his pockets.
+7. The same foot in the same place, still turned outward and seen from its side, its toe now slapped down flat, that knee bent, head bobbing the other way, the badge bouncing to one side, grin. Hands in his pockets.
 8. Feet back under him, bouncing with both knees a little bent, shoulders loose, toothy grin. Hands in his pockets. Face: number 1 in image 4.
 ```
 
@@ -463,13 +463,13 @@ THIS SHEET: Pointing with his whole body.
 Top row, slots 1 to 4: to the viewer's left with his right hand, then on the way to pointing up.
 1. Eyes first: head already turned to the viewer's left, his right hand (black band) out of its pocket with the elbow bent, the index finger just starting to point that way. The other hand is in its pocket.
 2. The reach: his right arm out to the viewer's left at shoulder height with the elbow softly bent, index finger pointing, leaning only a little after it, face turned that way, open smile. His feet stand a little right of the middle of the slot, so the fingertip stays well inside it.
-3. “See it?”: the arm still pointing to the viewer's left with a relaxed elbow, but his face back to us, eyebrows up, toothy smile. Face: number 1 in image 4.
+3. “See it?”: the arm still pointing to the viewer's left with a relaxed elbow, but his face back to us, eyebrows up, toothy smile. His feet stay where they are in slot 2. Face: number 1 in image 4.
 4. Pointing up, on the way: his right hand beside his face on the viewer's left, index finger up, eyes looking up, lips parted.
 
 Bottom row, slots 5 to 8: to the viewer's right with his left hand; slot 8 then finishes slot 4, pointing up with his right hand.
 5. Eyes first: head already turned to the viewer's right, his left hand (silver watch) out of its pocket with the elbow bent, the index finger just starting to point that way. The other hand is in its pocket.
 6. The reach: his left arm out to the viewer's right at shoulder height with the elbow softly bent, index finger pointing, leaning only a little after it, face turned that way, open smile. His feet stand a little left of the middle of the slot, so the fingertip stays well inside it.
-7. “See it?”: the arm still pointing to the viewer's right with a relaxed elbow, but his face back to us, eyebrows up, toothy smile. Face: number 1 in image 4.
+7. “See it?”: the arm still pointing to the viewer's right with a relaxed elbow, but his face back to us, eyebrows up, toothy smile. His feet stay where they are in slot 6. Face: number 1 in image 4.
 8. “Up there!”: his right hand beside his head on the viewer's left, the index finger pointing straight up, its tip no higher than 30 pixels above his hair, elbow bent and close to him, his face to us, eyebrows up, toothy smile. Face: number 1 in image 4.
 ```
 
@@ -509,7 +509,7 @@ Top row, slots 1 to 4: all ears, then weighing two things.
 Bottom row, slots 5 to 8: looking for something, and finding it.
 5. Searching: his right hand flat above his eyes like a visor, leaning and looking to the viewer's left, eyes narrowed, lips parted.
 6. The same visor hand, body turned and leaning to the viewer's right, up on his toes, eyebrows up.
-7. Following a line: his left index finger tracing along at chest height toward the viewer's right, chin forward, eyes following the finger.
+7. Following a line: his right index finger (black band) tracing along at chest height on the viewer's left, chin forward, eyes following the finger.
 8. Found it: both open palms presenting something at waist height on the viewer's left, eyebrows high, a delighted toothy smile, face to us. Face: number 18 in image 4.
 ```
 

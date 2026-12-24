@@ -319,6 +319,18 @@ describe("<MascotSprite /> with the reaction sheets in", () => {
     expect(m().acting).toBeNull();
   });
 
+  it("breaks off passing the time for something that happens meanwhile", () => {
+    mount();
+    const m = () => useMascotStore.getState();
+    act(() => {
+      m().setAwaiting(true);
+      m().queueReaction("passTime");
+    });
+    expect(m().acting).toBe("passTime");
+    act(() => m().queueReaction("headShake")); // a tool failed, and the turn goes on
+    expect(m().acting).toBe("headShake");
+  });
+
   it("fetches the most-seen sheets once the page has settled, and not when data is being saved", () => {
     mount();
     expect(asked(/amr-r\d\d/)).toBe(0);

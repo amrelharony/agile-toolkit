@@ -533,7 +533,9 @@ export default function MascotSprite({
         playMascotSound("mood"); // soft swell on mood change (source plays 'mood')
       }
       // playNow: cut the current reaction short for the one it queued.
-      if (s.interrupt !== lastInterrupt || (reaction && isStale(reaction, s))) {
+      // Something real to answer: filling the time gives way to it.
+      const gaveWay = !!reaction && FILLERS.has(reaction) && s.reactionQueue.length > 0;
+      if (s.interrupt !== lastInterrupt || gaveWay || (reaction && isStale(reaction, s))) {
         lastInterrupt = s.interrupt;
         endReaction();
       }
