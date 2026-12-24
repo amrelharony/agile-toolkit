@@ -22,6 +22,7 @@ import {
 } from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";
 import type { Validation } from "@/lib/utils/form";
+import { latinDigits } from "@/lib/utils/typed-number";
 
 export const GOAL_STATUS_LABEL: Record<ProductGoalStatus, string> = {
   active: "Active",
@@ -120,7 +121,7 @@ export interface GoalCheck {
   hint: string;
   /**
    * true: it looks met; false: it looks missing; null: only the team can
-   * say (no vision written to compare with).
+   * say (no vision written, or none of its words can be compared).
    */
   met: boolean | null;
 }
@@ -142,17 +143,28 @@ const MEASURE_HINT = /\d|%|\b(half|double|twice|triple|zero|none|every|all)\b/i;
 const MEASURE_NUMBER = /\d|%|\b(half|double|twice|triple|zero)\b/i;
 
 const STOP_WORDS = new Set(
-  "a an and are as at be by for from has have in into is it its of on or our so that the their them they this to us we what when where which who will with without you your".split(
+  "a an and are as at be by for from has have in into is it its of on or our so that the their them they this to us we what when where which who will with without you your الذي التي الذين عندما بدون خلال لدينا لديهم يمكن يكون تكون ولكن".split(
     " "
   )
 );
+
+// Built at run time: the `u` flag is beyond the TypeScript target.
+/** Accents, vowel marks and hamzas, once NFKD has set them apart from their letters. */
+const MARKS = new RegExp("\\p{M}+", "gu");
+/** What separates words, in any script. */
+const NOT_WORD = new RegExp("[^\\p{L}\\p{N}]+", "u");
+/** "the" in Arabic, with what is written onto it: العملاء, للعملاء and والعملاء are one word. */
+const ARABIC_THE = /^(?:[\u0648\u0641\u0628\u0643]?\u0627\u0644|\u0644\u0644)(?=.{2})/;
 
 function keywords(text: string): Set<string> {
   return new Set(
     text
       .toLowerCase()
-      .split(/[^a-z0-9]+/)
+      .normalize("NFKD")
+      .replace(MARKS, "")
+      .split(NOT_WORD)
       .filter((w) => w.length > 3 && !STOP_WORDS.has(w))
+      .map((w) => w.replace(ARABIC_THE, ""))
   );
 }
 
@@ -165,7 +177,7 @@ function keywords(text: string): Set<string> {
  *     what to watch but not when it is reached;
  *   - one goal: a single objective, not a list joined by "and" or ";";
  *   - fits the vision: shares words with the product vision when one is
- *     written (otherwise only the team can say).
+ *     written with words to compare (otherwise only the team can say).
  * The readings are hints for a conversation, never a score.
  */
 export function goalChecks(
@@ -176,8 +188,8 @@ export function goalChecks(
   const measures = (goal.measures ?? []).filter((m) => m.trim());
   const outcome =
     statement.length > 0 && !OUTPUT_START.test(statement) && OUTCOME_WORDS.test(statement);
-  const numbered = measures.some((m) => MEASURE_NUMBER.test(m));
-  const measurable = numbered || MEASURE_HINT.test(statement);
+  const numbered = measures.some((m) => MEASURE_NUMBER.test(latinDigits(m)));
+  const measurable = numbered || MEASURE_HINT.test(latinDigits(statement));
   const joins = (statement.match(/\band\b|;|\s\+\s|,\s*(?:and\s+)?(?:also|plus)\b/gi) ?? []).length;
   const single = statement.length > 0 && joins <= 1 && statement.split(/[.!?]\s+\S/).length <= 2;
   const visionWords = keywords(vision);
@@ -213,7 +225,9 @@ export function goalChecks(
       label: "Does it move the product towards its vision?",
       hint: visionWords.size
         ? "It shares no words with the vision. Check that it is a step towards it."
-        : "Write the product vision above to compare, or talk it through with the team.",
+        : vision.trim()
+          ? "Only the team can say: talk through whether it is a step towards the vision."
+          : "Write the product vision above to compare, or talk it through with the team.",
       met: fits,
     },
   ];

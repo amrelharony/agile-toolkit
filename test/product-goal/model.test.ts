@@ -144,6 +144,34 @@ describe("the check list", () => {
     const vision = goalChecks({ statement: "x", measures: [] }).find((c) => c.id === "vision");
     expect(vision?.hint).toMatch(/Write the product vision/);
   });
+
+  it("compares a vision in any script with the goal, and never says a written one is missing", () => {
+    const check = (statement: string, vision: string) =>
+      goalChecks({ statement, measures: [] }, vision).find((c) => c.id === "vision")!;
+    const VISION = "كل متجر يقبل المدفوعات من العملاء بسهولة";
+    expect(check("نسهّل للعملاء الدفع بالهاتف", VISION).met).toBe(true);
+    expect(check("المرضى يحجزون الطبيب بسرعة", VISION)).toMatchObject({
+      met: false,
+      hint: expect.stringMatching(/^It shares no words with the vision/),
+    });
+    // "that" in both is no word in common.
+    expect(check("المرضى الذين يحجزون الطبيب", `${VISION} الذين`).met).toBe(false);
+    expect(check("Les équipes livrent chaque jour", "Une equipe, des ÉQUIPES sereines").met).toBe(
+      true
+    );
+    // Only short words: nothing to compare, but the vision is there.
+    const short = check("Customers can pay by phone", "Pay in a tap");
+    expect(short.met).toBeNull();
+    expect(short.hint).toBe(
+      "Only the team can say: talk through whether it is a step towards the vision."
+    );
+    expect(check("Customers can pay by phone", "  ").hint).toMatch(/^Write the product vision/);
+  });
+
+  it("reads a number in Arabic digits as one", () => {
+    expect(met("المتاجر تقبل الدفع", ["٧٠٪ من المتاجر"]).measurable).toBe(true);
+    expect(met("المتاجر تقبل الدفع", ["متاجر أكثر"]).measurable).toBe(false);
+  });
 });
 
 describe("the form's checks", () => {
