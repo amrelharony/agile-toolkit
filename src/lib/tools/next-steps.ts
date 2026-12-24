@@ -48,6 +48,7 @@ import { selectCadenceDoc } from "@/lib/sprints/use-ceremony-cadence";
 import { goalDocId } from "@/lib/sprints/goal-doc";
 import { unansweredGoal } from "@/app/(tools)/sprint-goal/doc";
 import { cycleStats } from "@/lib/kanban/flow";
+import { openSpellIndex } from "@/lib/flow/block-stamps";
 import { periodRange, typedDays, type CyclePeriod } from "@/app/(tools)/cycle-time/helpers";
 import { TYPE_ITEM_ID } from "@/app/(tools)/cycle-time/form";
 import type { WorkItem } from "@/app/(tools)/cycle-time/types";
@@ -284,6 +285,7 @@ import type {
   FlakyTest,
   FlakyTestBoard,
   HandoffLink,
+  KanbanCard,
   Hypothesis,
   HypothesisTracker,
   PrioritizationItem,
@@ -1889,19 +1891,33 @@ const RULES: Record<string, NextStepRule<object>> = {
       boards: ws.kanbanBoards,
       dods: ws.definitionsOfDone,
       dashboards: ws.healthDashboards,
+      impediments: ws.impediments,
     }),
-    steps: ({ sprints, stories, boards, dods, dashboards }) => {
+    steps: ({ sprints, stories, boards, dods, dashboards, impediments }) => {
       const sprint = activeSprint(sprints);
       if (!sprint) {
         // No sprint running: the Flow board is the one in use.
         const cards = real((boards ?? []).find((b) => b.id === FLOW_BOARD_ID)?.cards);
         const steps: NextStep[] = [];
-        const blocked = cards.filter((c) => c.blocked && c.column !== "done").length;
+        const inTheWay = new Set(
+          real(impediments)
+            .filter((i) => !isResolved(i))
+            .map((i) => i.id)
+        );
+        // A block logged as an impediment is linked from its open spell. One
+        // whose impediment was deleted or resolved since still asks.
+        const raised = (c: KanbanCard) =>
+          Boolean(
+            c.blockLog?.[openSpellIndex(c.blockLog)]?.sentTo?.some(
+              (l) => l.route === "impediment" && inTheWay.has(l.targetId)
+            )
+          );
+        const blocked = cards.filter((c) => c.blocked && c.column !== "done" && !raised(c)).length;
         if (blocked > 0) {
           steps.push({
             id: "kanban-flow-blocked",
             label: "Raise the blocked cards as impediments",
-            detail: `${plural(blocked, "card")} on the Flow board ${be(blocked)} blocked. Raise what the team can't unblock itself as an impediment.`,
+            detail: `${plural(blocked, "blocked card")} on the Flow board ${blocked === 1 ? "has" : "have"} no impediment. Raise what the team can't unblock itself.`,
             href: "/impediments",
           });
         }

@@ -123,6 +123,36 @@ describe("kanban", () => {
       ids("kanban", board([...done, card("x", { column: "in_progress", blocked: true })]))
     ).toEqual(["kanban-flow-blocked", "kanban-cycle-time"]);
     expect(ids("kanban", board(done.slice(0, 4)))).toEqual([]);
+
+    // One logged as an impediment from the card is raised already, until that
+    // impediment is resolved or gone.
+    const logged = (targetId: string) =>
+      card(targetId, {
+        column: "in_progress",
+        blocked: true,
+        blockLog: [
+          { from: "2026-10-05T09:00:00.000Z", to: "2026-10-06T09:00:00.000Z" },
+          {
+            from: "2026-10-20T09:00:00.000Z",
+            sentTo: [{ route: "impediment", targetId, at: "2026-10-20T09:05:00.000Z" }],
+          },
+        ],
+      });
+    const impediments = [
+      imp({ id: "open" }),
+      imp({ id: "escalated", escalatedAt: "2026-10-21" }),
+      imp({ id: "resolved", resolvedAt: "2026-10-22" }),
+    ];
+    expect(ids("kanban", { ...board([logged("open"), logged("escalated")]), impediments })).toEqual(
+      []
+    );
+    const [step] = steps("kanban", {
+      ...board([logged("open"), logged("resolved"), logged("deleted")]),
+      impediments,
+    });
+    expect(step.detail).toBe(
+      "2 blocked cards on the Flow board have no impediment. Raise what the team can't unblock itself."
+    );
   });
 });
 
