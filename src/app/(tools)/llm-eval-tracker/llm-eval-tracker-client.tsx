@@ -26,6 +26,7 @@ import {
 } from "@/lib/analytics/eval-regression";
 import { EVAL_CASES_MAX, scoreRange, validCases } from "@/lib/evals/compare";
 import { generateLLMEvalPrompts } from "@/lib/ai-prompts/llm-eval-tracker";
+import { averageScore, comparableRuns, gradedRun, leftOutText } from "@/lib/evals/runs";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { LLM_EVAL_ACTIONS } from "@/lib/history/event-actions";
 import { emitSignal } from "@/lib/signals/signal-bus";
@@ -97,6 +98,42 @@ export function LLMEvalTrackerClient() {
   useEffect(() => {
     if (!hasPanel) setLastRun(null);
   }, [hasPanel]);
+  const liveScoreRef = useRef<HTMLInputElement>(null);
+  /** The run that answers graded in a row go into, and their grades. */
+  const [liveRun, setLiveRun] = useState<{ id: string; grades: number[] } | null>(null);
+  // Still open while it is in the log and the form is about the same thing:
+  // another dataset, version or model starts a new run.
+  const openRun =
+    liveRun &&
+    evals.find(
+      (e) =>
+        e.id === liveRun.id &&
+        e.model === liveModel &&
+        e.dataset === liveDataset.trim() &&
+        (e.promptVersion ?? "") === livePromptVersion.trim()
+    );
+  // A handful of answers graded by hand isn't compared with full runs.
+  const { runs: checkedRuns, leftOut } = useMemo(() => comparableRuns(evals), [evals]);
+  const leftOutNote = leftOutText(leftOut);
+
+  /** The next grade starts a run of its own. The buttons go, so focus moves to the score. */
+  function closeLiveRun() {
+    setLiveRun(null);
+    liveScoreRef.current?.focus();
+  }
+
+  /** Takes the last grade off the open run; the run goes with its only one. */
+  function undoLiveGrade() {
+    if (!openRun || !liveRun) return;
+    const grades = liveRun.grades.slice(0, -1);
+    if (grades.length === 0) {
+      remove(openRun.id);
+      closeLiveRun();
+      return;
+    }
+    upsertLLMEval({ ...openRun, ...gradedRun(grades) });
+    setLiveRun({ id: openRun.id, grades });
+  }
 
   function logLiveScore() {
     const sc = parseFloat(liveScore);
@@ -112,8 +149,12 @@ export function LLMEvalTrackerClient() {
       toast.error("No active AI provider");
       return;
     }
+    // One graded answer isn't a run of the test set: it joins the answers
+    // graded just before it, and the run says how many there are.
+    const grades = [...(openRun && liveRun ? liveRun.grades : []), sc];
     const item: LLMEval = {
-      id: crypto.randomUUID(),
+      ...openRun,
+      id: openRun?.id ?? crypto.randomUUID(),
       // Use the actual provider model id so future analytics can match
       // against MODELS_BY_PROVIDER. The user typed nothing; it comes from the
       // reply, or from the BYOK store for a grade without a run.
@@ -122,11 +163,12 @@ export function LLMEvalTrackerClient() {
       ...(liveAnswer?.modelVersion ? { modelVersion: liveAnswer.modelVersion } : {}),
       ...(liveNote ? { notes: liveNote } : {}),
       dataset: liveDataset.trim(),
-      score: sc,
+      ...gradedRun(grades),
       promptVersion: livePromptVersion.trim() || undefined,
-      recordedAt: new Date().toISOString(),
+      recordedAt: openRun?.recordedAt ?? new Date().toISOString(),
     };
     upsertLLMEval(item);
+    setLiveRun({ id: item.id, grades });
     log(LLM_EVAL_ACTIONS.EVAL_LOGGED, { model: item.model, score: item.score });
     emitSignal({
       kind: "llmEval.recorded",
@@ -134,7 +176,11 @@ export function LLMEvalTrackerClient() {
       toolId: "llm-eval-tracker",
       payload: item,
     });
-    toast.success(`Logged ${(item.score * 100).toFixed(0)}% for ${item.model} on ${item.dataset}`);
+    toast.success(
+      grades.length === 1
+        ? `Logged ${(item.score * 100).toFixed(0)}% for ${item.model} on ${item.dataset}`
+        : `${grades.length} answers graded for ${item.model} on ${item.dataset}: ${(item.score * 100).toFixed(0)}% on average`
+    );
     setLastRun((run) => run && { ...run, gradedFor: gradingFor });
     // Clear only the score so the user can iterate (re-run, re-grade) on
     // the same prompt without re-typing dataset + prompt + version.
@@ -189,7 +235,7 @@ export function LLMEvalTrackerClient() {
     log(LLM_EVAL_ACTIONS.EVAL_REMOVED, { id });
   }
 
-  const samples = useMemo(() => evalSamples(evals), [evals]);
+  const samples = useMemo(() => evalSamples(checkedRuns), [checkedRuns]);
   const regressionFindings = useMemo(() => detectRegressions(samples), [samples]);
   const checked = checkedSeries(samples);
 
@@ -340,7 +386,8 @@ export function LLMEvalTrackerClient() {
     ]),
   };
 
-  const latest = evals.reduce<LLMEval | null>(
+  // The newest run that speaks for its dataset, or else the newest of all.
+  const latest = (checkedRuns.length > 0 ? checkedRuns : evals).reduce<LLMEval | null>(
     (last, e) =>
       last && new Date(last.recordedAt).getTime() >= new Date(e.recordedAt).getTime() ? last : e,
     null
@@ -373,6 +420,8 @@ export function LLMEvalTrackerClient() {
             }
           />
         </div>
+
+        {leftOutNote && <p className="text-xs text-sub">{leftOutNote}</p>}
 
         {/* Regression alerts */}
         {regressionFindings.length > 0 && (
@@ -412,7 +461,8 @@ export function LLMEvalTrackerClient() {
           <p className="text-xs text-sub mb-3">
             Run a prompt against your active BYOK provider, read the streamed output, then grade it.
             The score is logged against the provider&apos;s actual model id, so it lines up with the
-            rest of your eval history.
+            rest of your eval history. Answers you grade one after another are saved as one run,
+            until you change the dataset, the prompt version or the model.
           </p>
           {!llm.isReady ? (
             <div className="flex flex-col items-start gap-2 p-4 border border-dashed border-border rounded text-sub text-sm">
@@ -477,6 +527,7 @@ export function LLMEvalTrackerClient() {
                     Score 0–1
                   </label>
                   <Input
+                    ref={liveScoreRef}
                     id="live-eval-score"
                     type="number"
                     step="0.001"
@@ -496,6 +547,22 @@ export function LLMEvalTrackerClient() {
                   {liveAnswer?.requestedModel && `, asked for ${liveAnswer.requestedModel}`}
                 </span>
               </div>
+              {openRun && liveRun && (
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-sub">
+                  <span className="[overflow-wrap:anywhere]">
+                    Graded so far: {liveRun.grades.length}{" "}
+                    {liveRun.grades.length === 1 ? "answer" : "answers"},{" "}
+                    {(openRun.score * 100).toFixed(1)}% on average, saved as one run on “
+                    {openRun.dataset}”.
+                  </span>
+                  <Button size="sm" variant="outline" onClick={undoLiveGrade}>
+                    Undo last grade
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={closeLiveRun}>
+                    Start a new run
+                  </Button>
+                </div>
+              )}
             </>
           )}
         </SectionCard>

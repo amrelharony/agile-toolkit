@@ -48,6 +48,7 @@ import { registry } from "../registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverListEntities, serverGetEntity, serverUpsertEntity } from "../server-store";
 import type { Hallucination } from "@/lib/stores/workspace-types";
+import { causeCounts } from "@/lib/hallucinations/causes";
 
 /** Server-side entity kind. Matches kindFromToolId("workspace.hallucination")
  *  used by the auto-generated CRUD in src/lib/actions/workspace/index.ts,
@@ -91,7 +92,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "List all logged hallucinations with summary breakdowns. Returns {bySeverity: {low, medium, high, critical}, byRootCause: {rag-miss, prompt, model, context-window, other}, byFeature: Record<string, number>, openCount, resolvedCount, items}.",
+    "List all logged hallucinations with summary breakdowns. Returns {openCount, resolvedCount, rootCauses: [{cause ('unknown' when none was set), open, closed}] (the page's chart, most open first: use it for what to fix next), bySeverity: {low, medium, high, critical}, byRootCause: {rag-miss, prompt, model, context-window, other}, byFeature: Record<string, number>, items}. bySeverity, byRootCause and byFeature count resolved incidents too.",
   paramsSchema: z.object({}),
   handler: async () => {
     const items = ws().hallucinations ?? [];
@@ -103,11 +104,11 @@ registry.register({
   },
 });
 
-/** Build the {bySeverity, byRootCause, byFeature, openCount, resolvedCount,
- *  items} response shape. Kept as a single helper so the browser-path and
- *  MCP-path responses are guaranteed identical — drift here would mean an
- *  agent gets different shapes depending on whether it's invoked from chat
- *  or over MCP. */
+/** Build the {openCount, resolvedCount, rootCauses, bySeverity, byRootCause,
+ *  byFeature, items} response shape. Kept as a single helper so the
+ *  browser-path and MCP-path responses are guaranteed identical — drift here
+ *  would mean an agent gets different shapes depending on whether it's
+ *  invoked from chat or over MCP. */
 function summarize(items: Hallucination[]) {
   // Initialise every severity key so the agent can index bySeverity.high
   // without an existence check, even when the workspace is empty.
@@ -143,7 +144,15 @@ function summarize(items: Hallucination[]) {
     else openCount += 1;
   }
 
-  return { bySeverity, byRootCause, byFeature, openCount, resolvedCount, items };
+  return {
+    openCount,
+    resolvedCount,
+    rootCauses: causeCounts(items),
+    bySeverity,
+    byRootCause,
+    byFeature,
+    items,
+  };
 }
 
 // ──────── tool.hallucination_log.compute_severity_burden ────────

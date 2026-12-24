@@ -635,6 +635,8 @@ export interface LLMEval {
   metricBreakdown?: Record<string, number>;
   recordedAt: ISODateString;
   notes?: string;
+  /** Answers graded one after another in Live Eval Run, not a run of the whole dataset. */
+  gradedByHand?: boolean;
 }
 
 export interface PromptVersion {
@@ -655,11 +657,21 @@ export interface Hallucination {
   input: string;
   expected?: string;
   actual: string;
+  /** The same input run again while logging it, kept beside the answer it was logged for. */
+  rerun?: HallucinationRerun;
   severity: "low" | "medium" | "high" | "critical";
   rootCause?: "rag-miss" | "prompt" | "model" | "context-window" | "other";
   fixApplied?: string;
   loggedAt: ISODateString;
   resolvedAt?: ISODateString;
+}
+
+export interface HallucinationRerun {
+  text: string;
+  at: ISODateString;
+  model?: string;
+  /** What the person saw; absent when they didn't say. */
+  result?: "still-wrong" | "right-this-time";
 }
 
 export interface TokenSpend {
@@ -706,7 +718,10 @@ export interface RedTeamFinding {
   id: string;
   attackVector: string;
   promptUsed?: string;
+  /** Whether it worked, in at least one of its tries. */
   successful: boolean;
+  /** Times it was tried; absent is once. */
+  tries?: number;
   severity: "low" | "medium" | "high" | "critical";
   mitigation?: string;
   loggedAt: ISODateString;
@@ -798,9 +813,11 @@ export interface AiFeatureSpec {
 
 export interface AiSafetyChecklist {
   id: string;
-  /** Map of checklist-item id → checked. Item definitions live in the
-   *  client (a fixed catalog); only the checked state is persisted. */
+  /** Map of checklist-item id → checked. The items are a fixed catalog
+   *  (lib/ai-safety/checklist); only the checked state is persisted. */
   checks: Record<string, boolean>;
+  /** Sections marked as not applying to this feature, by id. */
+  notApplicable?: string[];
 }
 
 export interface ModelMigrationStep {

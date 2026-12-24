@@ -1372,6 +1372,7 @@ const LLMEvalSchema = z.object({
   metricBreakdown: z.record(z.string(), z.number()).optional(),
   recordedAt: z.string(),
   notes: z.string().optional(),
+  gradedByHand: z.boolean().optional(),
 }) as unknown as z.ZodType<LLMEval>;
 
 const PromptVersionSchema = z.object({
@@ -1392,6 +1393,14 @@ const HallucinationSchema = z.object({
   input: z.string(),
   expected: z.string().optional(),
   actual: z.string(),
+  rerun: z
+    .object({
+      text: z.string(),
+      at: z.string(),
+      model: z.string().optional(),
+      result: z.enum(["still-wrong", "right-this-time"]).optional(),
+    })
+    .optional(),
   severity: z.enum(["low", "medium", "high", "critical"]),
   rootCause: z.enum(["rag-miss", "prompt", "model", "context-window", "other"]).optional(),
   fixApplied: z.string().optional(),
@@ -1447,6 +1456,7 @@ const RedTeamFindingSchema = z.object({
   attackVector: z.string(),
   promptUsed: z.string().optional(),
   successful: z.boolean(),
+  tries: z.number().int().min(1).optional(),
   severity: z.enum(["low", "medium", "high", "critical"]),
   mitigation: z.string().optional(),
   loggedAt: z.string(),
@@ -1719,6 +1729,7 @@ const AiFeatureSpecSchema = z.object({
 const AiSafetyChecklistSchema = z.object({
   id: z.string(),
   checks: z.record(z.string(), z.boolean()),
+  notApplicable: z.array(z.string()).optional(),
 }) as unknown as z.ZodType<AiSafetyChecklist>;
 
 const ModelMigrationSchema = z.object({

@@ -1,5 +1,6 @@
 import type { PromptDefinition } from "./types";
 import { buildPreamble, formatTable } from "./prompt-utils";
+import { buildAiRecordsContext } from "./ai-records-context";
 import type { ModelEntry, Workspace } from "../stores/workspace-types";
 import { buildWorkspaceContext } from "./cross-tool-context";
 import { MODEL_METRIC_FIELDS, MODEL_METRIC_LABELS, modelRowProblems } from "../metrics/model-entry";
@@ -63,6 +64,7 @@ export function generateModelComparisonPrompts(
         `## Models\n\n${table}\n` +
         unrankedNote(data.items.slice(0, 20)) +
         context +
+        buildAiRecordsContext(workspace) +
         `\n## Questions\n\n` +
         `1. For high-volume / low-stakes tasks (e.g. classification), which model is best per dollar?\n` +
         `2. For low-volume / high-stakes tasks (e.g. final reasoning), which model wins on quality?\n` +

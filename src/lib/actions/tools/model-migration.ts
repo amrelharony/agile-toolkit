@@ -3,14 +3,14 @@
  *
  * Category: AI / LLM Product Management (squad S12b)
  * Tool:     Checklist + parity log for moving between LLM versions — from/to
- *           model, eval delta, cost delta, and a step checklist.
+ *           model, eval change, cost change, and a step checklist.
  *
  * Agent surface: tool.model_migration.*
  * Backing CRUD : workspace.model_migration.* (auto-generated). Singleton:
  *                one migration document under a fixed id.
  *
  *   1. list_state   — overview fields + step completion.
- *   2. set_details  — merge from/to model + eval/cost deltas.
+ *   2. set_details  — merge from/to model + eval/cost change.
  *   3. add_step     — append a checklist step.
  *   4. toggle_step  — flip (or set) a step's done flag by id.
  *
@@ -21,10 +21,12 @@
 import { z } from "zod";
 import { registry } from "../registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import { serverGetEntity, serverUpsertEntity } from "../server-store";
-import type { ModelMigration } from "@/lib/stores/workspace-types";
+import { serverGetEntity, serverListEntities, serverUpsertEntity } from "../server-store";
+import type { LLMEval, ModelMigration } from "@/lib/stores/workspace-types";
+import { loggedPair, missingResults } from "@/lib/model-migration/results";
 
 const KIND_MIGRATION = "workspace:modelMigration";
+const KIND_LLM_EVAL = "workspace:llmEval";
 // MUST match MIGRATION_ID in model-migration-client.tsx.
 const MIGRATION_ID = "modelMigration:current";
 
@@ -45,7 +47,8 @@ function browserMigration(): ModelMigration | null {
   return (ws().modelMigrations ?? []).find((m) => m.id === MIGRATION_ID) ?? null;
 }
 
-function summarize(m: ModelMigration | null) {
+function summarize(m: ModelMigration | null, evals: readonly LLMEval[]) {
+  const loggedEvals = loggedPair(evals, m?.fromModel ?? "", m?.toModel ?? "");
   const steps = m?.steps ?? [];
   const doneSteps = steps.filter((s) => s.done).length;
   return {
@@ -57,6 +60,8 @@ function summarize(m: ModelMigration | null) {
     totalSteps: steps.length,
     doneSteps,
     completeness: steps.length ? Math.round((doneSteps / steps.length) * 100) / 100 : 0,
+    loggedEvals,
+    missingResults: missingResults(m ?? {}, loggedEvals),
     steps,
   };
 }
@@ -68,12 +73,15 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Read the model migration. Returns {exists, fromModel, toModel, evalDeltaPct, costDeltaPct, totalSteps, doneSteps, completeness (0..1), steps: {id, text, done}[]}.",
+    "Read the model migration. Returns {exists, fromModel, toModel, evalDeltaPct (the eval change, in points), costDeltaPct (the change in cost per request, in %), loggedEvals ({dataset, from, to}: the latest full eval run of each model on a dataset both ran, or null), missingResults (the ones not recorded: 'eval', 'cost'; loggedEvals counts as the eval result), totalSteps, doneSteps, completeness (0..1), steps: {id, text, done}[]}. completeness only counts ticks: while missingResults isn't empty, don't call the migration ready or recommend a go.",
   paramsSchema: z.object({}),
-  handler: async () => summarize(browserMigration()),
+  handler: async () => summarize(browserMigration(), ws().llmEvals ?? []),
   mcpHandler: async (_params, ctx) => {
-    const m = await serverGetEntity<ModelMigration>(ctx.userId, KIND_MIGRATION, MIGRATION_ID);
-    return summarize(m ?? null);
+    const [m, evals] = await Promise.all([
+      serverGetEntity<ModelMigration>(ctx.userId, KIND_MIGRATION, MIGRATION_ID),
+      serverListEntities<LLMEval>(ctx.userId, KIND_LLM_EVAL),
+    ]);
+    return summarize(m ?? null, evals);
   },
 });
 
@@ -85,7 +93,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Set migration overview fields (merge — omitted fields untouched). Deltas are free-text and carry a sign, e.g. '+2.1' / '-18'. Creates the migration if absent. Returns {updated: true}.",
+    "Set migration overview fields (merge — omitted fields untouched). The two changes are free text with a sign: evalDeltaPct in points ('+2.1' for 84% to 86.1%), costDeltaPct in % per request ('-18'). Creates the migration if absent. Returns {updated: true}.",
   paramsSchema: z.object({
     fromModel: z.string().max(200).optional(),
     toModel: z.string().max(200).optional(),

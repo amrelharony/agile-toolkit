@@ -51,6 +51,8 @@ export interface ProviderOverride {
 export interface AiRunResult extends Partial<AnsweringModel> {
   /** The full streamed text; "" when the model wrote none. */
   text: string;
+  /** The prompt this answers: the panel's `prompt` can change while the answer comes in. */
+  prompt: string;
   /** The provider's own counts; -1 means it didn't report one. */
   usage: { inputTokens: number; outputTokens: number };
   /** Why the answer ended, when the provider said. */
@@ -67,6 +69,13 @@ interface AiRunPanelProps {
   prompt: string;
   /** Optional short context hint passed as the `system` message. */
   toolName?: string;
+  /**
+   * Send the prompt alone, without that system message, for a run that must
+   * show what the model says to the text itself. `toolName` then only names
+   * the run in the spend log. Own-key runs only: the owner's gateway always
+   * adds a system message.
+   */
+  plain?: boolean;
   /** When set, use this provider instead of the active one from settings. */
   providerOverride?: ProviderOverride;
   /**
@@ -119,6 +128,7 @@ interface AiRunPanelProps {
 export default function AiRunPanel({
   prompt,
   toolName,
+  plain = false,
   providerOverride,
   runTrigger,
   compact = false,
@@ -260,6 +270,7 @@ export default function AiRunPanel({
         onResultRef.current?.({
           text: accumulated,
           usage: { inputTokens: -1, outputTokens: -1 },
+          prompt,
           ...(note ? { ending: ended, note: note.fact } : {}),
         });
       } catch {
@@ -363,9 +374,10 @@ export default function AiRunPanel({
           return adapter.call(
             {
               prompt,
-              system: safeToolName
-                ? `You are an expert Agile coach reviewing data from the "${safeToolName}" tool. Be specific and cite values.`
-                : undefined,
+              system:
+                safeToolName && !plain
+                  ? `You are an expert Agile coach reviewing data from the "${safeToolName}" tool. Be specific and cite values.`
+                  : undefined,
               signal: controller.signal,
               onChunk: (chunk) => {
                 if (firstChunkAt === null) {
@@ -402,6 +414,7 @@ export default function AiRunPanel({
       try {
         onResultRef.current?.({
           text: accumulated,
+          prompt,
           usage: { inputTokens: usedIn, outputTokens: usedOut },
           ending,
           ...(note ? { note: note.fact } : {}),
@@ -485,6 +498,7 @@ export default function AiRunPanel({
     providerOverride,
     prompt,
     toolName,
+    plain,
     maxOutputTokens,
   ]);
 

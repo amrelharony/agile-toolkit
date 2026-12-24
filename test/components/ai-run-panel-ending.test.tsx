@@ -130,6 +130,7 @@ describe("AiRunPanel: other endings", () => {
     expect(screen.queryByText(/Cut off|stopped|declined/)).toBeNull();
     expect(result).toEqual({
       text: "30 days.",
+      prompt: "What is the refund window?",
       usage: { inputTokens: 1_000, outputTokens: 1_024 },
       ending: "finished",
       model: "gpt-4.1",

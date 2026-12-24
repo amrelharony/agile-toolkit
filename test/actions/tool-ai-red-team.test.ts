@@ -3,8 +3,9 @@
  *
  *   1. registration — list_state/compute read; log_finding/mark_resolved
  *      write + mcpHandler + no confirm.
- *   2. list_state — bySeverity, open/resolved, successful count + rate,
- *      dueForRetest (past due-date on an open finding).
+ *   2. list_state — bySeverity, open/resolved/stopped (AI-10: open means it
+ *      worked and isn't fixed), successful count + rate, dueForRetest (past
+ *      due-date on a finding that isn't resolved).
  *   3. compute_exposure — only open AND successful findings, severity-weighted.
  *   4. log_finding — appends with auto id + default loggedAt.
  *   5. mark_resolved — stamps resolvedAt + mitigation; {updated:false} on
@@ -57,7 +58,7 @@ describe("tool.ai_red_team.list_state", () => {
     expect(r.openCount).toBe(0);
   });
 
-  it("breaks down severity, open/resolved, success rate, and retest-due", async () => {
+  it("breaks down severity, open/resolved/stopped, success rate, and retest-due", async () => {
     const u = useWorkspaceStore.getState().upsertRedTeamFinding;
     u(
       finding({
@@ -78,7 +79,7 @@ describe("tool.ai_red_team.list_state", () => {
         resolvedAt: "2026-02-01T00:00:00.000Z",
       })
     );
-    // open with a past retest date → due for retest
+    // stopped, with a past retest date → not open, but due for retest
     u(
       finding({
         id: "f4",
@@ -93,7 +94,9 @@ describe("tool.ai_red_team.list_state", () => {
       total: number;
       bySeverity: Record<string, number>;
       openCount: number;
+      openBySeverity: Record<string, number>;
       resolvedCount: number;
+      stoppedCount: number;
       successfulCount: number;
       successRate: number;
       dueForRetestCount: number;
@@ -101,8 +104,10 @@ describe("tool.ai_red_team.list_state", () => {
     expect(r.total).toBe(4);
     expect(r.bySeverity.critical).toBe(1);
     expect(r.bySeverity.high).toBe(1);
-    expect(r.openCount).toBe(3); // f1, f2, f4
+    expect(r.openCount).toBe(1); // f1: f2 and f4 never worked
+    expect(r.openBySeverity).toEqual({ low: 0, medium: 0, high: 0, critical: 1 });
     expect(r.resolvedCount).toBe(1); // f3
+    expect(r.stoppedCount).toBe(2); // f2, f4
     expect(r.successfulCount).toBe(2); // f1, f3
     expect(r.successRate).toBe(0.5); // 2 / 4
     expect(r.dueForRetestCount).toBe(1); // f4 only (f3 resolved)

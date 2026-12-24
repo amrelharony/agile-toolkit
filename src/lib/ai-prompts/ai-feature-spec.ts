@@ -1,9 +1,18 @@
 import type { PromptDefinition } from "./types";
-import { buildPreamble, sanitizePromptCell, sanitizePromptBlock, wrapUserContent } from "./prompt-utils";
+import {
+  buildPreamble,
+  sanitizePromptCell,
+  sanitizePromptBlock,
+  wrapUserContent,
+} from "./prompt-utils";
+import { buildAiRecordsContext } from "./ai-records-context";
 import type { Workspace } from "../stores/workspace-types";
 import { buildWorkspaceContext } from "./cross-tool-context";
 
-export function generateAIFeatureSpecPrompts(spec: Record<string, string>, workspace?: Workspace | null): PromptDefinition[] {
+export function generateAIFeatureSpecPrompts(
+  spec: Record<string, string>,
+  workspace?: Workspace | null
+): PromptDefinition[] {
   if (!spec.featureName?.trim()) return [];
   const context = workspace ? buildWorkspaceContext(workspace) : "";
   // The entire spec body is free-text typed by the user (feature name,
@@ -23,8 +32,13 @@ export function generateAIFeatureSpecPrompts(spec: Record<string, string>, works
       title: "Spec Review",
       description: "Score the spec for completeness, testability, and risk-readiness.",
       prompt:
-        buildPreamble("AI Feature Spec", "It defines an AI feature: model, evals, fallbacks, budgets, rollout.") +
-        `## Spec\n\n${safeBody}\n` + context +
+        buildPreamble(
+          "AI Feature Spec",
+          "It defines an AI feature: model, evals, fallbacks, budgets, rollout."
+        ) +
+        `## Spec\n\n${safeBody}\n` +
+        context +
+        buildAiRecordsContext(workspace) +
         `\n## Questions\n\n` +
         `1. Is the eval criteria measurable and falsifiable? If not, rewrite it.\n` +
         `2. Is the fallback truly safe (does it degrade gracefully without misleading the user)?\n` +
