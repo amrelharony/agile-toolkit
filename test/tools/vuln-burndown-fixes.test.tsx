@@ -22,6 +22,7 @@ vi.mock("@/components/shared/export-button", () => ({ ExportButton: () => null }
 vi.mock("@/lib/history/use-history-logger", () => ({
   useHistoryLogger: () => ({ log: vi.fn() }),
 }));
+Element.prototype.scrollIntoView = vi.fn();
 vi.stubGlobal(
   "ResizeObserver",
   class {
@@ -50,9 +51,11 @@ const vuln = (id: string, patch: Partial<Vulnerability> = {}): Vulnerability => 
 const seed = (...vulns: Vulnerability[]) =>
   useWorkspaceStore.setState({ vulnBurndowns: [{ id: ID, vulns }] });
 const stored = () => useWorkspaceStore.getState().vulnBurndowns?.[0]?.vulns ?? [];
-const undo = () => {
-  const last = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
-  last.action.onClick();
+/** Press Undo on the toast that says `label`, or on the newest one. */
+const undo = (label?: string) => {
+  const calls = toastSpy.mock.calls;
+  const call = label ? calls.find((c) => c[0] === label) : calls.at(-1);
+  (call?.[1] as { action: { onClick: () => void } }).action.onClick();
 };
 
 beforeEach(() => {
@@ -130,6 +133,37 @@ describe("a row", () => {
     expect(screen.getByRole("button", { name: "Edit CVE-1" })).toHaveFocus();
     undo();
     expect(stored()).toEqual([before]);
+  });
+
+  const editOwner = (owner: string) => {
+    fireEvent.click(screen.getByRole("button", { name: "Edit CVE-1" }));
+    const form = within(screen.getByRole("form", { name: "Edit CVE-1" }));
+    fireEvent.change(form.getByLabelText("Owner"), { target: { value: owner } });
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+  };
+  const setStatus = (status: string) => {
+    const trigger = screen.getByRole("combobox", { name: "Status for CVE-1" });
+    fireEvent.keyDown(trigger, { key: "ArrowDown" });
+    fireEvent.click(screen.getByRole("option", { name: status }));
+  };
+
+  it("undoing an edit keeps the fix marked after it", () => {
+    seed(vuln("CVE-1", { owner: "Omar" }));
+    render(<VulnBurndownClient />);
+    editOwner("Sara");
+    setStatus("Resolved");
+    undo("Updated “CVE-1”");
+    expect(stored()[0]).toMatchObject({ owner: "Omar", status: "resolved", resolvedAt: today });
+  });
+
+  it("undoing a status keeps the edit saved after it", () => {
+    seed(vuln("CVE-1", { owner: "Omar" }));
+    render(<VulnBurndownClient />);
+    setStatus("Resolved");
+    editOwner("Sara");
+    undo("“CVE-1” is now resolved");
+    expect(stored()[0]).toMatchObject({ owner: "Sara", status: "open" });
+    expect(stored()[0].resolvedAt).toBeUndefined();
   });
 });
 

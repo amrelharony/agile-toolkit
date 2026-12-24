@@ -38,6 +38,7 @@ import {
 } from "@/lib/a11y/issues";
 import { criterionText, findCriterion } from "@/lib/a11y/wcag";
 import { plural } from "@/lib/charts/chart-text";
+import { putBack } from "@/lib/utils/put-back";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { generateA11yPrompts } from "@/lib/ai-prompts/a11y-tracker";
 import { useShallow } from "zustand/react/shallow";
@@ -167,8 +168,9 @@ export function A11yTrackerClient() {
   const update = (id: string, patch: Partial<A11yIssue>) =>
     setState((s) => ({ issues: s.issues.map((i) => (i.id === id ? { ...i, ...patch } : i)) }));
 
-  /** The issue exactly as it was; gone when it has been removed since. */
-  const putBack = (before: A11yIssue) => update(before.id, before);
+  /** An Undo on one issue, given as it is by then; nothing when it has been removed since. */
+  const undoOn = (id: string, fn: (now: A11yIssue) => A11yIssue) =>
+    setState((s) => ({ issues: s.issues.map((i) => (i.id === id ? fn(i) : i)) }));
 
   /** Close a row's form and give focus back to the button that opened it. */
   const closeEdit = (id: string) => {
@@ -181,7 +183,7 @@ export function A11yTrackerClient() {
       label: `Updated “${issueLabel(before)}”`,
       kind: "success",
       apply: () => update(before.id, patch),
-      revert: () => putBack({ description: undefined, ...before }),
+      revert: () => undoOn(before.id, (i) => putBack(i, before, { ...before, ...patch })),
     });
     closeEdit(before.id);
     log(A11Y_ACTIONS.ISSUE_UPDATED, { issueId: before.id, fields: Object.keys(patch) });
@@ -198,7 +200,14 @@ export function A11yTrackerClient() {
       label: `“${issueLabel(prev)}” is now ${STATUS_OPTIONS.find((o) => o.value === status)?.label.toLowerCase()}`,
       kind: "success",
       apply: () => update(id, { status, resolvedAt }),
-      revert: () => putBack({ resolvedAt: undefined, ...prev }),
+      // The status and its day; what was edited since stays.
+      revert: () =>
+        undoOn(id, (i) =>
+          i.status === status ? putBack(i, prev, i, ["status", "resolvedAt"]) : i
+        ),
+      // Its latest status is the one that can be taken back.
+      id: `a11y-status:${id}`,
+      chain: false,
     });
     if (status === "resolved") {
       log(A11Y_ACTIONS.ISSUE_RESOLVED, {

@@ -41,6 +41,7 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { VULN_ACTIONS } from "@/lib/history/event-actions";
 import { SEVERITY_SCALE } from "@/lib/utils/severity-color";
 import { tint } from "@/lib/utils/theme-color";
+import { putBack } from "@/lib/utils/put-back";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { todayIso } from "@/lib/sprints/series";
 import {
@@ -201,15 +202,15 @@ export function VulnBurndownClient() {
       label: `Updated “${vulnLabel(before)}”`,
       kind: "success",
       apply: () => update(before.id, patch),
-      revert: () => putBack(before),
+      revert: () => undoOn(before.id, (v) => putBack(v, before, { ...before, ...patch })),
     });
     closeEdit(before.id);
     log(VULN_ACTIONS.VULN_UPDATED, { vulnId: before.id, fields: Object.keys(patch) });
   };
 
-  /** The item exactly as it was; gone when it has been removed since. */
-  const putBack = (before: Vuln) =>
-    setState((s) => ({ vulns: s.vulns.map((v) => (v.id === before.id ? before : v)) }));
+  /** An Undo on one item, given as it is by then; nothing when it has been removed since. */
+  const undoOn = (id: string, fn: (now: Vuln) => Vuln) =>
+    setState((s) => ({ vulns: s.vulns.map((v) => (v.id === id ? fn(v) : v)) }));
 
   // Resolved is stamped with today, also the second time: a vulnerability
   // fixed, found open again and fixed for good took until now, and keeping
@@ -223,7 +224,14 @@ export function VulnBurndownClient() {
       label: `“${vulnLabel(prev)}” is now ${STATUS_OPTIONS.find((o) => o.value === status)?.label.toLowerCase()}`,
       kind: "success",
       apply: () => update(id, { status, resolvedAt: next.resolvedAt }),
-      revert: () => putBack(prev),
+      // The status and its day; what was edited since stays.
+      revert: () =>
+        undoOn(id, (v) =>
+          v.status === status ? putBack(v, prev, v, ["status", "resolvedAt"]) : v
+        ),
+      // Its latest status is the one that can be taken back.
+      id: `vuln-status:${id}`,
+      chain: false,
     });
     if (status === "resolved") {
       log(VULN_ACTIONS.VULN_RESOLVED, {
