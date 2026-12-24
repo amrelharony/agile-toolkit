@@ -452,7 +452,7 @@ const clip = (v: string | undefined, max: number) => (v ?? "").trim().slice(0, m
 /** A copy of `d` without the given lifecycle fields. */
 function without(
   d: Decision,
-  ...keys: ("reopenedAt" | "implementedAt" | "supersededBy")[]
+  ...keys: ("reopenedAt" | "implementedAt" | "supersededBy" | "chosenOptionId")[]
 ): Decision {
   const next = { ...d };
   for (const key of keys) delete next[key];
@@ -495,7 +495,7 @@ export function buildDecision(
 export interface DecideInput {
   /** What was decided ("We will …"). */
   outcome: string;
-  /** The option the outcome picked (an id from `optionsOf`). */
+  /** The option the outcome picked (an id from `optionsOf`); absent: none of them. */
   chosenOptionId?: string;
   /** Who made the call; absent: the record's decider stays. */
   decider?: string;
@@ -530,13 +530,14 @@ export function decideError(d: Decision, input: DecideInput): string | null {
  * The record accepted with its outcome, on `date`. Choosing an option of a
  * pre-template ADR saves its alternatives as options, so the choice keeps
  * pointing at the same one. A reopened record is no longer "revisit", and
- * one decided again is in force, so it names no replacement any more.
+ * one decided again is in force, so it names no replacement any more, and
+ * the option it picked the first time is no longer the choice.
  */
 export function decide(
   d: Decision,
   { outcome, chosenOptionId, decider, date }: DecideInput
 ): Decision {
-  const rest = without(d, "reopenedAt", "supersededBy");
+  const rest = without(d, "reopenedAt", "supersededBy", "chosenOptionId");
   const options = optionsOf(d);
   const chosen = chosenOptionId && options.some((o) => o.id === chosenOptionId);
   const who = textOf(decider);

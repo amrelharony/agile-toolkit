@@ -645,7 +645,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Record a decision: accepts the record with its outcome. Params: id, outcome, chosenOption? (an option id or its exact text), decider? (DACI Approver / RAPID Decide must be named here or already), date? (YYYY-MM-DD, the user's local day; default today, or the record's own later day when the server's today is behind it; not in the future, not before it was raised). Clears a reopen and a replacement. Returns {decided: true, label, decidedAt} or {decided: false, reason: 'not_found' | 'future_day' | 'before_raised' | 'unknown_option' | 'invalid', message?}.",
+    "Record a decision: accepts the record with its outcome. Params: id, outcome, chosenOption? (an option id or its exact text), decider? (DACI Approver / RAPID Decide must be named here or already), date? (YYYY-MM-DD, the user's local day; default today, or the record's own later day when the server's today is behind it; not in the future, not before it was raised). Clears a reopen and a replacement, and the option chosen before when chosenOption is left out. Returns {decided: true, label, decidedAt} or {decided: false, reason: 'not_found' | 'future_day' | 'before_raised' | 'unknown_option' | 'invalid', message?}.",
   paramsSchema: DecideSchema,
   confirmDetail: decideConfirmDetail,
   handler: async (params) => decideRecord(browserDecisionStore, params, false),
