@@ -116,6 +116,8 @@ class BlobSyncAdapter implements SyncAdapter {
    *  failure-mode write-up. (BUG-S1) */
   private pushInFlight = false;
   private pendingFlushAfter = false;
+  /** A push from this page never got through (unsynced-blobs.ts recordUnsentBlob). */
+  private unsentFromHere = false;
   /** DATA-06: bumped by every local change, so a request can tell whether
    *  the store changed while it was in flight. */
   private rev = 0;
@@ -177,6 +179,8 @@ class BlobSyncAdapter implements SyncAdapter {
     // in-memory dirty flag says — a visitor's tab can still hold it).
     if (needsBlobReconcile(this.storeKey)) {
       await this.reconcile(supabase, userId);
+      // On a later pull (the connection is back, say) nothing else sends it.
+      if (this.dirty) syncEngine.scheduleFlush(this.id);
       return;
     }
     // Whether another tab holds an edit as the request goes out (see below).
@@ -201,10 +205,7 @@ class BlobSyncAdapter implements SyncAdapter {
       // Nothing remote yet: keep local. A value an owner's restore wrote
       // here without sending (restored-blobs.ts) is the account's now, so
       // it goes up; anything else is a local default and stays put.
-      if (isRestoredBlob(this.storeKey) || (!heldBefore && this.leftUnsent())) {
-        this.lastPushedPayloadJson = null;
-        this.dirty = true;
-      }
+      if (isRestoredBlob(this.storeKey) || (!heldBefore && this.leftUnsent())) this.sendAgain();
       return;
     }
     // The account has its own row for a restored key now: it wins as usual.
@@ -261,10 +262,11 @@ class BlobSyncAdapter implements SyncAdapter {
     }
     this.pushInFlight = true;
     try {
-      // Never push a key edited while sync was off over the cloud row
-      // unmerged (normally its first pull already reconciled it; this
-      // covers a pull that failed or hasn't run).
-      if (needsBlobReconcile(this.storeKey)) {
+      // Never push a key edited while sync was off, or one a closed page
+      // left unsent, over the cloud row unmerged (normally its first pull
+      // already reconciled it; this covers a pull that failed or hasn't run,
+      // and one skipped because the tool was edited again before it landed).
+      if (needsBlobReconcile(this.storeKey) || this.owesMerge()) {
         await this.reconcile(supabase, userId);
         if (!this.dirty) return;
       }
@@ -303,6 +305,7 @@ class BlobSyncAdapter implements SyncAdapter {
           markBlobReconciled(this.storeKey);
         } else if (this.thisBrowser?.inStep()) {
           recordUnsentBlob(this.storeKey);
+          this.unsentFromHere = true;
         }
         throw error;
       }
@@ -397,9 +400,12 @@ class BlobSyncAdapter implements SyncAdapter {
    * next flush pushes it (the push then clears the record). When the cloud
    * already has everything local has, just take the cloud row. When nothing
    * is stored under the key (see `thisBrowser`), there is nothing local to
-   * merge: take the cloud row as it is, if any, and clear the record.
+   * merge: take the cloud row as it is, if any, and clear the record. Edits
+   * a closed page left unsent (owesMerge) go up as they are over a row this
+   * browser pushed, as in pull().
    */
   private async reconcile(supabase: SupabaseClient, userId: string): Promise<void> {
+    const syncWasOff = needsBlobReconcile(this.storeKey);
     const { data, error } = await supabase
       .from("user_state")
       .select("payload, updated_at, client_id")
@@ -417,8 +423,9 @@ class BlobSyncAdapter implements SyncAdapter {
       clearUnsyncedBlob(this.storeKey);
       return;
     }
-    if (!data) {
-      // Nothing in the cloud yet: the local value is the whole story.
+    if (!data || (!syncWasOff && this.isFromThisBrowser(data))) {
+      // Nothing in the cloud yet, or older than what is here: the local
+      // value is the whole story.
       this.lastPushedPayloadJson = null;
       this.dirty = true;
       return;
@@ -468,7 +475,15 @@ class BlobSyncAdapter implements SyncAdapter {
     return true;
   }
 
-  /** Send the store as it is: the account's row is older than its edits. */
+  /**
+   * Edits a closed page left unsent, in a page that has seen no row of the
+   * key yet: a push now would go over whatever another device saved since.
+   */
+  private owesMerge(): boolean {
+    return this.lastPushedUpdatedAt === null && !this.unsentFromHere && this.leftUnsent();
+  }
+
+  /** Send the store as it is: the account's row, if any, is older than its edits. */
   private sendAgain(): void {
     this.lastPushedPayloadJson = null;
     this.dirty = true;
@@ -484,6 +499,13 @@ class BlobSyncAdapter implements SyncAdapter {
     return syncEngine.getClientId();
   }
 
+  /** A row this browser pushed, with its copy here in step (see `thisBrowser`). */
+  private isFromThisBrowser(row: Record<string, unknown>): boolean {
+    if (!this.thisBrowser?.inStep()) return false;
+    const browserId = peekBrowserClientId();
+    return browserId !== null && row.client_id === browserId;
+  }
+
   /**
    * A row this browser pushed (see `thisBrowser`): read this browser's copy,
    * which is that row or newer, and note the row as the cloud's latest.
@@ -491,10 +513,7 @@ class BlobSyncAdapter implements SyncAdapter {
    * applied as any other.
    */
   private tookBrowserCopy(row: Record<string, unknown>): boolean {
-    if (!this.thisBrowser?.inStep()) return false;
-    const browserId = peekBrowserClientId();
-    if (browserId === null || row.client_id !== browserId) return false;
-    if (!this.thisBrowser.readStored()) return false;
+    if (!this.isFromThisBrowser(row) || !this.thisBrowser?.readStored()) return false;
     const updatedAt = typeof row.updated_at === "string" ? row.updated_at : null;
     if (
       updatedAt &&
