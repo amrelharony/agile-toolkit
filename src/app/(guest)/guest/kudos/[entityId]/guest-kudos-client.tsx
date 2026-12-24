@@ -17,7 +17,7 @@
  * guest's own squad members.
  */
 
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useRef, useState, useMemo } from "react";
 import Link from "next/link";
 import { ArrowLeft, Loader2, AlertTriangle, Users, Wifi, WifiOff } from "lucide-react";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
@@ -64,9 +64,22 @@ function refusal(code: string | undefined, toName: string): string {
       return "Not sent: your invite to this wall has ended. Ask for a new one.";
     case "role_forbidden":
       return "Not sent: your invite now only lets you read this wall.";
+    case "sent_at_in_future":
+      return "Not sent: this device's clock is ahead. Set it to the right time, then try again.";
     default:
       return "Couldn't send your kudos. Check your connection and try again.";
   }
+}
+
+/** The same words to the same person, on the same card. */
+function sameCard(a: Kudos, b: Kudos): boolean {
+  return (
+    a.message === b.message &&
+    a.toName === b.toName &&
+    a.toProfileId === b.toProfileId &&
+    a.theme === b.theme &&
+    a.episode === b.episode
+  );
 }
 
 export function GuestKudosClient({ role, profile, roomKey }: Props) {
@@ -144,7 +157,14 @@ export function GuestKudosClient({ role, profile, roomKey }: Props) {
     [squadProfiles, profile.id]
   );
 
-  const handleSubmit = async (kudos: Kudos) => {
+  // A send whose answer got lost may have been saved all the same. The form
+  // gives every try a new id; the same card tried again keeps its first one,
+  // so the server takes it as the same kudos, not a second.
+  const failed = useRef<Kudos | null>(null);
+
+  const handleSubmit = async (card: Kudos) => {
+    const last = failed.current;
+    const kudos = last && sameCard(last, card) ? { ...card, id: last.id } : card;
     // Save it first: the owner's wall loads what was sent while it was
     // closed from here. A card the server refuses isn't shown as sent; the
     // form says why and keeps the words.
@@ -158,6 +178,7 @@ export function GuestKudosClient({ role, profile, roomKey }: Props) {
     } catch {
       // Offline: no answer to read.
     }
+    failed.current = res?.ok ? null : kudos;
     if (!res?.ok) {
       const body = (await res?.json().catch(() => null)) as { error?: string } | null | undefined;
       throw new Error(refusal(body?.error, kudos.toName));

@@ -270,6 +270,7 @@ describe("a guest's send", () => {
     ["too many at once", refuse(429, "rate_limited"), /Wait a minute/],
     ["an invite that has ended", refuse(403, "no_active_invite"), /invite to this wall has ended/],
     ["an invite that only reads now", refuse(403, "role_forbidden"), /only lets you read/],
+    ["a clock that is ahead", refuse(400, "sent_at_in_future"), /clock is ahead/],
     ["a server error", refuse(500, "server_error"), /Couldn't send your kudos/],
     ["no connection", () => Promise.reject(new TypeError("offline")), /Couldn't send your kudos/],
   ])("says so when it is refused: %s", async (_why, refused, words) => {
@@ -279,5 +280,28 @@ describe("a guest's send", () => {
     // Not shown as sent, and nothing to type again.
     expect(sent.onWall()).toBe(1);
     expect(screen.getByLabelText("Thank you for")).toHaveValue("The demo");
+  });
+
+  it("sent again after its answer got lost is one kudos, not two", async () => {
+    const saved = new Set<string>();
+    let online = false;
+    answer = (kudos) => {
+      saved.add(kudos.id);
+      return online ? Response.json({ ok: true }) : Promise.reject(new TypeError("offline"));
+    };
+    const sent = await send();
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    online = true;
+    const again = screen.getByRole("button", { name: /send kudos/i });
+    fireEvent.click(again);
+    await wait();
+    expect(sent.onWall()).toBe(2);
+    expect(saved.size).toBe(1);
+    // The next card is a new one, even with the same words.
+    fireEvent.change(screen.getByLabelText("To"), { target: { value: "squad:p-sara" } });
+    fireEvent.change(screen.getByLabelText("Thank you for"), { target: { value: "The demo" } });
+    fireEvent.click(again);
+    await wait();
+    expect(saved.size).toBe(2);
   });
 });
