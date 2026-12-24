@@ -51,6 +51,7 @@ import { useDraftDay, useToday } from "@/hooks/use-today";
 // Which shift a page is credited to: shared with the agent's log_page.
 import { parseLocalDate, rankedOnCall, shiftsOnCallAt } from "@/lib/oncall/shifts";
 import { todayLocalISO } from "@/lib/utils/formatters";
+import { undoable } from "@/lib/utils/undoable";
 
 // Recharts loads with the paging chart, not the page.
 const PagingFrequencyChart = dynamic(() => import("./charts").then((m) => m.PagingFrequencyChart), {
@@ -337,15 +338,36 @@ export function OncallRosterClient() {
   };
 
   const removeShift = (id: string) => {
-    const shift = state.shifts.find((s) => s.id === id);
-    setState((s) => ({
-      shifts: s.shifts.filter((x) => x.id !== id),
-      // Cascade remove pages tied to this shift to keep counts honest.
-      pages: s.pages.filter((p) => p.shiftId !== id),
-    }));
+    const at = state.shifts.findIndex((s) => s.id === id);
+    const shift = state.shifts[at];
+    if (!shift) return;
+    // Its pages go with it, to keep the counts honest.
+    const pages = state.pages.filter((p) => p.shiftId === id);
+    const andPages =
+      pages.length === 0
+        ? ""
+        : pages.length === 1
+          ? " and its page"
+          : ` and its ${pages.length} pages`;
+    undoable({
+      label: `Removed ${shift.person}'s shift${andPages}`,
+      apply: () =>
+        setState((s) => ({
+          ...s,
+          shifts: s.shifts.filter((x) => x.id !== id),
+          pages: s.pages.filter((p) => p.shiftId !== id),
+        })),
+      revert: () =>
+        setState((s) => {
+          if (s.shifts.some((x) => x.id === id)) return s;
+          const shifts = [...s.shifts];
+          shifts.splice(Math.min(at, shifts.length), 0, shift);
+          return { ...s, shifts, pages: [...s.pages, ...pages] };
+        }),
+    });
     log(ONCALL_ACTIONS.SHIFT_REMOVED, {
       shiftId: id,
-      person: shift?.person,
+      person: shift.person,
     });
   };
 
@@ -381,7 +403,16 @@ export function OncallRosterClient() {
   };
 
   const removePage = (id: string) => {
-    setState((s) => ({ ...s, pages: s.pages.filter((p) => p.id !== id) }));
+    const page = state.pages.find((p) => p.id === id);
+    if (!page) return;
+    undoable({
+      label: `Removed the ${SEVERITY_LABEL[page.severity]} page`,
+      apply: () => setState((s) => ({ ...s, pages: s.pages.filter((p) => p.id !== id) })),
+      revert: () =>
+        setState((s) =>
+          s.pages.some((p) => p.id === id) ? s : { ...s, pages: [...s.pages, page] }
+        ),
+    });
     log(ONCALL_ACTIONS.PAGE_REMOVED, { pageId: id });
   };
 
