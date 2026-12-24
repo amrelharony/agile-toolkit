@@ -27,6 +27,9 @@ import {
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardFreehand } from "@/lib/stores/workspace-types";
+import { isValidObject } from "@/lib/whiteboard/object-validator";
+import { WIRE_CHARS } from "@/lib/whiteboard/picture-wire";
+import { freehandFixture } from "./object-fixtures";
 
 /** A move carrying `coalesced` as its coalesced samples, as a browser's does. */
 function withCoalesced(ev: PointerEvent, coalesced: PointerEventInit[]): PointerEvent {
@@ -113,6 +116,34 @@ describe("appendStrokeSamples", () => {
     expect(next?.points).toEqual([0, 0, 0.2, 0, 0.5, 0.1, 3, 3]);
     expect(next?.pressures).toEqual([0.3, 0.4, 0.5, 0.7]);
     expect(next?.kept).toHaveLength(3);
+  });
+
+  it("keeps a hundredth of a board px, not a dozen digits", () => {
+    const next = appendStrokeSamples(
+      { points: [0, 0], pressures: [0.5] },
+      [at(12.345678901234, 7.000000001, 0.507874), at(12.3461, 7.0004, 0.6)],
+      { pointerType: "pen", zoom: 3 }
+    );
+    // The second is the same place, to the hundredth: it didn't move.
+    expect(next?.points).toEqual([0, 0, 12.35, 7]);
+    expect(next?.pressures).toEqual([0.5, 0.51]);
+  });
+
+  it("a stroke that goes on and on stays one a live room takes", () => {
+    let stroke: { points: number[]; pressures?: number[] } = { points: [0, 0], pressures: [0.5] };
+    for (let i = 1; i <= 12_000; i += 40) {
+      const samples = Array.from({ length: 40 }, (_, k) =>
+        at(1_000 * Math.sin((i + k) / 70), (i + k) * 1.123456789, 0.1 + ((i + k) % 80) / 99)
+      );
+      stroke = appendStrokeSamples(stroke, samples, { pointerType: "pen", zoom: 1 })!;
+      expect(stroke.pressures).toHaveLength(stroke.points.length / 2);
+    }
+    const o = freehandFixture(stroke);
+    expect(isValidObject(o)).toBe(true);
+    expect(JSON.stringify(o).length).toBeLessThan(WIRE_CHARS);
+    // From where it began to where the pen is.
+    expect(o.points.slice(0, 2)).toEqual([0, 0]);
+    expect(o.points[o.points.length - 1]).toBeCloseTo(12_000 * 1.123456789, 1);
   });
 
   it("keeps a mouse's 1 board px step, whatever the zoom", () => {

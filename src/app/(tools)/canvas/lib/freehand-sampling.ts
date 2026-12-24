@@ -17,6 +17,10 @@
  *    shapes the stroke's width (pressures, as before).
  *  - a mouse: as it always was, one point per move, dropped within one
  *    board px of the last.
+ *
+ * Each is kept to a hundredth of a board px, and a stroke that runs on and
+ * on keeps every other point: a live room carries only so much in one
+ * message, and turns a longer stroke away.
  */
 
 import type { Vec2 } from "@/lib/geometry/bbox";
@@ -25,6 +29,19 @@ import type { Vec2 } from "@/lib/geometry/bbox";
 export const FINGER_MIN_STEP_PX = 1.5;
 /** A mouse's points are at least this far apart on the board. */
 export const MOUSE_MIN_STEP_WORLD = 1;
+/** Most points a stroke keeps: teammates' boards take none longer (whiteboard/object-validator). */
+export const MAX_STROKE_POINTS = 5_000;
+
+const round = (n: number) => Math.round(n * 100) / 100;
+
+/** `list`'s points, `size` numbers each, every other one left out, the first and the last kept. */
+function everyOther(list: readonly number[], size: number): number[] {
+  const last = list.length / size - 1;
+  return list.filter((_, i) => {
+    const at = Math.floor(i / size);
+    return at % 2 === 0 || at === last;
+  });
+}
 
 /** What a stroke reads of a pointer sample. */
 export interface PointerSample {
@@ -69,7 +86,8 @@ export function appendStrokeSamples(
   let lastX = pts[pts.length - 2];
   let lastY = pts[pts.length - 1];
   const kept: (Vec2 & { pressure: number })[] = [];
-  for (const s of samples) {
+  for (const sample of samples) {
+    const s = { x: round(sample.x), y: round(sample.y), pressure: round(sample.pressure) };
     const d = Math.hypot(s.x - lastX, s.y - lastY);
     // A pen's sample is kept if it moved at all; the others need the step.
     if (minStep === 0 ? d === 0 : d < minStep) continue;
@@ -78,10 +96,12 @@ export function appendStrokeSamples(
     lastY = s.y;
   }
   if (kept.length === 0) return null;
-  const points = pts.slice();
+  let points = pts.slice();
   for (const s of kept) points.push(s.x, s.y);
+  const long = points.length / 2 > MAX_STROKE_POINTS;
+  if (long) points = everyOther(points, 2);
   if (!stroke.pressures) return { points, kept };
   const pressures = stroke.pressures.slice();
   for (const s of kept) pressures.push(s.pressure);
-  return { points, pressures, kept };
+  return { points, pressures: long ? everyOther(pressures, 1) : pressures, kept };
 }
