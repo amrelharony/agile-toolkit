@@ -109,6 +109,16 @@ describe("the AI tools' prompts carry the latest entries", () => {
     );
   });
 
+  it("Prompt Registry: gives the eval score its first question asks about", () => {
+    const row = { name: "Triage", body: "…", status: "production" as const };
+    ws().upsertPrompt({ ...row, id: "a", version: "1.0.0", evalScore: 0.92 });
+    ws().upsertPrompt({ ...row, id: "b", version: "2.0.0" });
+    const [{ prompt }] = generatePromptRegistryPrompts({ items: ws().prompts ?? [] });
+    expect(prompt).toContain("prompts in production without a recorded eval score");
+    expect(prompt).toContain("| Triage | 1.0.0 | production | 92% |");
+    expect(prompt).toContain("| Triage | 2.0.0 | production | not recorded |");
+  });
+
   it("RLHF Log: the five latest reasons for each side", () => {
     times(16, (i) =>
       ws().upsertRlhfPair({

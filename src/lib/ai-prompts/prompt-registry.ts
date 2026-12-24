@@ -17,12 +17,19 @@ export function generatePromptRegistryPrompts(
     ...lastAdded.filter((p) => p.status === "production"),
     ...lastAdded.filter((p) => p.status !== "production"),
   ].slice(0, 20);
-  const rows = shown.map((p) => [p.name, p.version, p.status, p.changeNote ?? "—"]);
+  const rows = shown.map((p) => [
+    p.name,
+    p.version,
+    p.status,
+    Number.isFinite(p.evalScore) ? `${(p.evalScore! * 100).toFixed(0)}%` : "not recorded",
+    p.changeNote ?? "—",
+  ]);
   const note =
     data.items.length > shown.length
       ? `\n(Showing ${shown.length} of ${data.items.length} versions: the ones in production, then the last added)\n`
       : "";
-  const table = formatTable(["Name", "Version", "Status", "Change note"], rows) + note;
+  const table =
+    formatTable(["Name", "Version", "Status", "Eval score", "Change note"], rows) + note;
 
   return [
     {
