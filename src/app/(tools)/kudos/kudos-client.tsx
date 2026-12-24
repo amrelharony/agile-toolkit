@@ -418,17 +418,13 @@ export function KudosClient() {
   const [forcedRecipient, setForcedRecipient] = useState<{ id: string; token: number } | null>(
     null
   );
-  const handleFairnessPick = useCallback(() => {
-    if (!fairnessHintTarget) return;
-    setForcedRecipient((prev) => ({
-      id: fairnessHintTarget.opt.id,
-      token: (prev?.token ?? 0) + 1,
-    }));
+  const handleFairnessPick = useCallback((opt: RecipientOption) => {
+    setForcedRecipient((prev) => ({ id: opt.id, token: (prev?.token ?? 0) + 1 }));
     dispatchGamification({
       name: "tool:kudos:llm-suggested-pick",
-      meta: { suggested: true, profileId: fairnessHintTarget.suggestion.profileId },
+      meta: { suggested: true, profileId: opt.profileId },
     });
-  }, [fairnessHintTarget]);
+  }, []);
 
   // Slot rendered above the compose form. Owner-only.
   const fairnessHintSlot = fairnessHintTarget ? (
@@ -446,7 +442,7 @@ export function KudosClient() {
       <Button
         type="button"
         size="sm"
-        onClick={handleFairnessPick}
+        onClick={() => handleFairnessPick(fairnessHintTarget.opt)}
         className="bg-accent text-bg hover:bg-accent/80 font-semibold"
       >
         Send to {fairnessHintTarget.opt.displayName.split(/\s+/)[0]}
@@ -910,7 +906,7 @@ export function KudosClient() {
       {/* Ambient beacon — the settings dialog's "Ambient beacon" switch
           is the only thing that hides it; before this it rendered
           unconditionally and the toggle did nothing. */}
-      {beaconAmbient && <KudosBeacon />}
+      {beaconAmbient && <KudosBeacon recipients={recipients} onSendTo={handleFairnessPick} />}
     </ToolPageWrapper>
   );
 }
