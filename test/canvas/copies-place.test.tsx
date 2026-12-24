@@ -6,7 +6,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { pointerAt, stubBoardLayout } from "./touch-harness";
-import { cardFixture, kanbanFixture, lineFixture, stickyFixture } from "./object-fixtures";
+import {
+  cardFixture,
+  freehandFixture,
+  kanbanFixture,
+  lineFixture,
+  stickyFixture,
+} from "./object-fixtures";
 
 vi.mock("@/lib/auth/auth-provider", () => ({
   useAuthOptional: () => ({ status: "anonymous", user: null }),
@@ -104,6 +110,21 @@ describe("a paste at a point", () => {
     await copyObjects([lineFixture("line", { boardId: BOARD, x: 900, y: 700, w: -300, h: -200 })]);
     const copies = await readClipboardObjects(BOARD, { pasteAt: { x: 100, y: 50 } });
     expect(middle(copies)).toEqual({ x: 100, y: 50 });
+  });
+});
+
+describe("a pen line held straight", () => {
+  it("pastes, level or upright, and still only with everything else about it right", async () => {
+    const flat = (extra: object) =>
+      freehandFixture({ boardId: BOARD, x: 100, y: 200, w: 300, h: 0, ...extra });
+    const level = flat({ points: [100, 200, 400, 200] });
+    const upright = flat({ w: 0, h: 80, points: [100, 200, 100, 280] });
+    await copyObjects([level, upright, flat({ stroke: 7 }), flat({ h: -4 })]);
+    const copies = await readClipboardObjects(BOARD);
+    expect(copies.map((o) => o.type === "freehand" && [o.w, o.h, o.points])).toEqual([
+      [300, 0, [124, 224, 424, 224]],
+      [0, 80, [124, 224, 124, 304]],
+    ]);
   });
 });
 

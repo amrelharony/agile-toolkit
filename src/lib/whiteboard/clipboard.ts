@@ -81,7 +81,7 @@ export type ClipboardRead =
  * as schema-clean.
  */
 function validateClipboardObject(raw: unknown): WhiteboardObject | null {
-  if (!isValidObject(raw)) return null;
+  if (!isValidObject(raw) && !isFlatStroke(raw)) return null;
   // Image / embed URLs are the highest-risk path because the renderer
   // will fetch them and the SVG export will bake the URL into an
   // attribute. Apply the stricter clipboard-only URI whitelist.
@@ -92,6 +92,17 @@ function validateClipboardObject(raw: unknown): WhiteboardObject | null {
   // here — the id-remapping in readClipboardObjects already drops
   // connectors whose endpoints aren't in the paste set.
   return raw;
+}
+
+/**
+ * A pen stroke held straight and level has no height, an upright one no
+ * width, which isValidObject refuses in any drawn thing: such a line, fine
+ * on its board, pasted nothing. Everything else about it is checked.
+ */
+function isFlatStroke(raw: unknown): raw is WhiteboardObject {
+  const o = raw as WhiteboardObject | null;
+  if (o?.type !== "freehand" || (o.w !== 0 && o.h !== 0)) return false;
+  return isValidObject({ ...o, w: o.w === 0 ? 1 : o.w, h: o.h === 0 ? 1 : o.h });
 }
 
 function isSafeUrl(url: string): boolean {
