@@ -50,10 +50,11 @@ interface EntityAdapterOptions<T extends { id: string }> {
 export const ENTITY_ID_MAX = 64;
 export const ENTITY_PAYLOAD_MAX_BYTES = 512 * 1024;
 
+const idFits = (id: string): boolean => id.length > 0 && id.length <= ENTITY_ID_MAX;
+
 /** Whether the row breaks one of them: refused for what it is, whatever goes with it. */
 function overLimits(id: string, payload: unknown): boolean {
-  if (id.length === 0 || id.length > ENTITY_ID_MAX) return true;
-  return jsonbBytes(JSON.stringify(payload)) > ENTITY_PAYLOAD_MAX_BYTES;
+  return !idFits(id) || jsonbBytes(JSON.stringify(payload)) > ENTITY_PAYLOAD_MAX_BYTES;
 }
 
 interface RemoteRow {
@@ -483,10 +484,12 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
       if (liveIds.has(id)) this.pendingDeletes.delete(id);
     });
     this.refused.forEach((_, id) => {
-      if (liveIds.has(id)) return;
-      this.refused.delete(id);
-      // The account never held it, and would refuse the tombstone for its id.
-      if (id.length > ENTITY_ID_MAX) this.pendingDeletes.delete(id);
+      if (!liveIds.has(id)) this.refused.delete(id);
+    });
+    // An id the account can't hold was never in it. It would refuse the
+    // tombstone, and every other deletion sent with it.
+    this.pendingDeletes.forEach((id) => {
+      if (!idFits(id) && !this.lastPushed.has(id)) this.pendingDeletes.delete(id);
     });
 
     // ──────── upserts: changed or new entities ────────

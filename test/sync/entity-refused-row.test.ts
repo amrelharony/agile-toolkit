@@ -88,6 +88,15 @@ describe("an entity the database refuses", () => {
     expect(cloud.held.get("s2")).toEqual({});
   });
 
+  it("doesn't keep the others in the account when they are deleted together", async () => {
+    const long = small("a".repeat(65));
+    const { change } = setUp([small("s1"), small("s2"), long]);
+    // Before the first push, so nothing has said yet that its id is too long.
+    await change([small("s1")]);
+    expect(cloud.held.get("s2")).toEqual({});
+    expect(cloud.held.has(long.id)).toBe(false);
+  });
+
   it("costs one request when the whole kind is refused", async () => {
     cloud.takesColons = false;
     const { push } = setUp([small("s1"), small("s2"), small("s3")]);
