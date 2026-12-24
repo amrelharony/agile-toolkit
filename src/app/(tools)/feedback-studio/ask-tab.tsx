@@ -442,7 +442,15 @@ export function AskTab({
         ask.id
       );
     }
-    return () => ws().upsertAssessmentRound(raw);
+    // Only the summary goes back, in the round as it is by then: one deleted
+    // since stays deleted, with its answers.
+    return () => {
+      const cur = (ws().assessmentRounds ?? []).find((r) => r.id === round.id);
+      if (!cur) return;
+      const { summary: _kept, ...now } = cur;
+      void _kept;
+      ws().upsertAssessmentRound(raw.summary ? { ...now, summary: raw.summary } : now);
+    };
   };
 
   const writePlan = (ask: FeedbackAsk, text: string) => {
