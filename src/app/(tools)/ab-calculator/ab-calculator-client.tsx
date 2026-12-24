@@ -25,11 +25,9 @@ import { HOW_TO_READ } from "@/lib/experiments/ab";
 import {
   abTests,
   countedTests,
-  countsDraftFrom,
   countsTyped,
   emptyCountsDraft,
   emptyPlanDraft,
-  planDraftFrom,
   planResult,
   testSummary,
   validateCounts,
@@ -63,12 +61,15 @@ import { currentTests, findTest, removeTest, saveTest } from "./store";
 import { TestCard, type CheckItem } from "./test-card";
 import {
   emptyDetailsDraft,
+  followStored,
+  formsFrom,
   planForHypothesis,
   readHypothesisParam,
   validateDetails,
   type DetailsDraft,
   type DetailsField,
   type DetailsValues,
+  type FormsBase,
 } from "./view";
 
 export const TOOL_ID = "ab-calculator";
@@ -150,6 +151,8 @@ export function AbCalculatorClient() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
   const [pendingHypothesis, setPendingHypothesis] = useState<string | null>(null);
+  // What the open test's forms were filled from (see the effect below saveAll).
+  const base = useRef<FormsBase | null>(null);
   const calcRef = useRef<HTMLDivElement>(null);
   const newRef = useRef<HTMLButtonElement>(null);
 
@@ -189,16 +192,11 @@ export function AbCalculatorClient() {
   }
 
   function open(t: AbTest) {
-    setPlan(planDraftFrom(t.plan));
-    setCounts(countsDraftFrom(t.variants));
-    details.reset({
-      name: t.name,
-      question: t.question ?? "",
-      metricName: t.metricName ?? "",
-      metricId: t.metricId ?? "",
-      hypothesisId: t.hypothesisId ?? "",
-      status: t.status,
-    });
+    const forms = formsFrom(t);
+    base.current = { stored: forms, typed: forms };
+    setPlan(forms.plan);
+    setCounts(forms.counts);
+    details.reset(forms.details);
     setEditingId(t.id);
     setTried(false);
     announce(`Opened “${t.name}” in the calculator`);
@@ -237,6 +235,7 @@ export function AbCalculatorClient() {
         return;
       }
       saveTest(next);
+      base.current = { stored: formsFrom(next), typed: { plan, counts, details: details.draft } };
       record(next.id, AB_CALCULATOR_ACTIONS.TEST_UPDATED, { testId: next.id });
       if (!sameCounts(nextCounts, testSummary(prev).counts) && nextCounts) {
         record(next.id, AB_CALCULATOR_ACTIONS.COUNTS_RECORDED, {
@@ -264,6 +263,7 @@ export function AbCalculatorClient() {
       today
     );
     saveTest(next);
+    base.current = { stored: formsFrom(next), typed: { plan, counts, details: details.draft } };
     record(next.id, AB_CALCULATOR_ACTIONS.TEST_SAVED, {
       testId: next.id,
       perVariant: sized?.perVariant ?? null,
@@ -278,6 +278,19 @@ export function AbCalculatorClient() {
     setEditingId(next.id);
     announce(`Saved “${next.name}”`);
   }
+
+  // The open test can change under its forms (another tab, the assistant's
+  // counts). Fields left alone follow it, so "Save changes" writes back what
+  // it holds now, never the empty counts the forms were opened with.
+  useEffect(() => {
+    if (!editing || !base.current) return;
+    const next = followStored({ plan, counts, details: details.draft }, base.current, editing);
+    base.current = next.base;
+    setPlan(next.forms.plan);
+    setCounts(next.forms.counts);
+    details.update(next.forms.details);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the stored test changes
+  }, [editing]);
 
   /* ── `?hypothesis=<id>`: a new plan for a hypothesis ─────────────── */
 
