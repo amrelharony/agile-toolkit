@@ -363,6 +363,78 @@ describe("a widget's text, edited in place", () => {
   });
 });
 
+describe("a press on the board with a field of the bar still being typed in", () => {
+  /** A press on bare board, or on an object, which takes the bar or its popover away. */
+  const pressOn = (el: HTMLElement, pointer = "mouse") => {
+    fireEvent(el, pointerAt("pointerdown", pointer, 350, 580));
+    fireEvent(el, pointerAt("pointerup", pointer, 350, 580));
+  };
+  const type = (box: HTMLElement, value: string) => {
+    act(() => box.focus());
+    fireEvent.change(box, { target: { value } });
+  };
+
+  it.each([
+    ["the bare board", () => board()],
+    ["another object", () => objectEl("v1")],
+  ])("sets the timer's length, on %s", (_name, target) => {
+    renderBoard();
+    act(() => state().setSelection(["t1"]));
+    type(field("Timer length, minutes and seconds"), "8");
+    pressOn(target());
+    expect(state().selection).not.toContain("t1");
+    expect(find("t1")).toMatchObject({ durationSec: 480 });
+    expect(find("v1")).toEqual(vote);
+  });
+
+  it("saves a column's name, once, unless Escape put the old one back", async () => {
+    renderBoard();
+    act(() => state().setSelection(["k1"]));
+    const open = async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Edit columns" }));
+      return within(await screen.findByRole("dialog", { name: "Columns" })).getByRole("textbox", {
+        name: "Column 1 name",
+      });
+    };
+    const first = await open();
+    type(first, "Plans");
+    fireEvent.keyDown(first, { key: "Escape" });
+    act(() => state().setSelection(["k1"]));
+    type(await open(), "Ideas");
+    pressOn(board());
+    expect(find<WhiteboardKanbanFrame>("k1")?.columnLabels).toEqual(["Ideas", "Doing", "Done"]);
+    fireEvent.keyDown(board(), { key: "z", ctrlKey: true });
+    expect(find<WhiteboardKanbanFrame>("k1")?.columnLabels).toEqual(["To Do", "Doing", "Done"]);
+    expect(canUndo()).toBe(false);
+  });
+
+  it("sets a sticky's own text size, not the one pressed next", async () => {
+    const [a, b] = ["a", "b"].map((id, i) =>
+      stickyFixture({ id, boardId: BOARD, x: 40 + i * 300, y: 40, w: 200, h: 160 })
+    );
+    renderBoard([a, b]);
+    act(() => state().setSelection(["a"]));
+    fireEvent.click(screen.getByRole("button", { name: /^Custom/ }));
+    type(await screen.findByRole("spinbutton", { name: "Font size in px" }), "40");
+    pressOn(objectEl("b"));
+    expect(find("a")).toMatchObject({ fontSize: 40 });
+    expect(find("b")).toEqual(b);
+  });
+
+  it("leaves the field alone for a press on the bar itself", () => {
+    renderBoard();
+    act(() => state().setSelection(["t1"]));
+    const length = field("Timer length, minutes and seconds");
+    type(length, "8");
+    fireEvent(
+      screen.getByRole("toolbar", { name: "Object properties" }),
+      pointerAt("pointerdown", "mouse", 100, 280)
+    );
+    expect(length).toHaveFocus();
+    expect(length).toHaveValue("8");
+  });
+});
+
 describe("the bar's Edit columns", () => {
   async function openColumns() {
     act(() => state().setSelection(["k1"]));
