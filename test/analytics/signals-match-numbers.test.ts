@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   detectCommitmentErosion,
+  detectTechDebtAcceleration,
   detectVelocityDecline,
   runAntiPatternRules,
 } from "@/lib/analytics/anti-patterns";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import type { Sprint, Workspace } from "@/lib/stores/workspace-types";
+import type { Sprint, TechDebtItem, Workspace } from "@/lib/stores/workspace-types";
 
 /**
  * The warnings on the home page and the tools say only what the team's
@@ -78,5 +79,47 @@ describe("commitment erosion", () => {
   it("doesn't count a sprint with no commitment as one that was met", () => {
     expect(signal([20, 0], [36, 40], [30, 40])).toBeNull();
     expect(signal([30, 40], [30, 40], [20, 0], [30, 40])).not.toBeNull();
+  });
+});
+
+describe("tech debt accumulating", () => {
+  const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+  const debt = (raised: number[], resolved: (number | null)[] = []) =>
+    workspace({
+      techDebt: raised.map(
+        (days, i): TechDebtItem => ({
+          id: `d${i}`,
+          title: `Debt ${i}`,
+          impact: 3,
+          effort: 2,
+          raisedAt: daysAgo(days),
+          ...(typeof resolved[i] === "number" ? { resolvedAt: daysAgo(resolved[i]) } : {}),
+        })
+      ),
+    });
+
+  it("isn't said of a team that is paying its debt down", () => {
+    const raised = [40, 39, 38, 37, 36, 35, 4, 3, 2];
+    // The same nine items with nothing fixed: fewer new ones than the month before.
+    expect(detectTechDebtAcceleration(debt(raised))).toBeNull();
+    expect(detectTechDebtAcceleration(debt(raised, [9, 8, 7, 6, 5, 4]))).toBeNull();
+  });
+
+  it("isn't said when as much was paid down as raised", () => {
+    expect(detectTechDebtAcceleration(debt([20, 10, 5, 90, 90, 90], [2, 2, 2]))).toBeNull();
+    expect(
+      detectTechDebtAcceleration(debt([20, 10, 5, 90, 90, 90], [null, null, null, 3, 3, 3]))
+    ).toBeNull();
+  });
+
+  it("is said when more is raised than paid down, with both numbers", () => {
+    expect(detectTechDebtAcceleration(debt([3, 2, 1]))?.description).toBe(
+      "3 new debt items in last 30 days (0 paid down) vs. 0 in the prior 30."
+    );
+    const mixed = detectTechDebtAcceleration(debt([25, 20, 15, 10, 5, 2, 45], [3, 3, 3]));
+    expect(mixed?.description).toBe(
+      "6 new debt items in last 30 days (3 paid down) vs. 1 in the prior 30."
+    );
+    expect(mixed?.evidence.map((e) => e.slice(0, 6))).toEqual(["Debt 3", "Debt 4", "Debt 5"]);
   });
 });

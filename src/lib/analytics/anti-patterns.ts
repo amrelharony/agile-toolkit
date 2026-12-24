@@ -180,27 +180,31 @@ export function detectTechDebtAcceleration(w: Workspace): AntiPatternSignal | nu
   const now = Date.now();
   // Example rows (the Tech Debt page's "Load an example") aren't the team's debt.
   const items = (w.techDebt ?? []).filter((t) => !isExampleId(t.id));
-  const last30 = items.filter(
-    (t) => !t.resolvedAt && (now - new Date(t.raisedAt).getTime()) / (1000 * 60 * 60 * 24) <= 30
-  );
+  const daysSince = (at: string) => (now - new Date(at).getTime()) / (1000 * 60 * 60 * 24);
+  // Everything raised counts, paid down since or not: older items have had
+  // longer to be fixed, so leaving those out made paying debt look like a rise.
+  const last30 = items.filter((t) => daysSince(t.raisedAt) <= 30);
   const prev30 = items.filter((t) => {
-    const age = (now - new Date(t.raisedAt).getTime()) / (1000 * 60 * 60 * 24);
-    return !t.resolvedAt && age > 30 && age <= 60;
+    const age = daysSince(t.raisedAt);
+    return age > 30 && age <= 60;
   });
-  if (last30.length < 3 || last30.length <= prev30.length) return null;
+  const paid30 = items.filter((t) => t.resolvedAt && daysSince(t.resolvedAt) <= 30);
+  if (last30.length < 3 || last30.length <= prev30.length || last30.length <= paid30.length) {
+    return null;
+  }
   return {
     id: "TECH_DEBT_ACCELERATING",
     title: "Tech debt accumulating faster than resolving",
     severity: "warn",
-    description: `${last30.length} new debt items in last 30 days vs. ${prev30.length} in the prior 30.`,
+    description: `${last30.length} new debt items in last 30 days (${paid30.length} paid down) vs. ${prev30.length} in the prior 30.`,
     recommendation:
       "Allocate 15–20% of next sprint's capacity to debt paydown. Target highest-impact items first.",
     relatedTools: ["tech-debt"],
     evidence: last30
+      .filter((t) => !t.resolvedAt)
       // Rank by ROI (impact ÷ effort) so "highest-impact items first" in the
       // recommendation actually surfaces the best payoff. Previous sort by
       // impact*effort prioritized large items regardless of cost.
-      .slice()
       .sort((a, b) => b.impact / Math.max(1, b.effort) - a.impact / Math.max(1, a.effort))
       .slice(0, 3)
       .map((t) => `${t.title} (Impact ${t.impact}, Effort ${t.effort})`),
