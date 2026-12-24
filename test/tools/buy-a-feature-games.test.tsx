@@ -91,6 +91,7 @@ import { buildProductGameExample } from "@/app/(tools)/buy-a-feature/games/examp
 import {
   PRODUCT_GAME_NAMES,
   THEMES_FULL,
+  aYearOn,
   addLeaves,
   dayInWords,
   newProductGame,
@@ -287,6 +288,24 @@ describe("a game's list", () => {
     const [g] = games();
     expect(g).toMatchObject({ kind: "future", date: "2099-06-01" });
     expect(g.question).toContain("1 June 2099");
+  });
+
+  it("starts a look-back a year on, and leaves a half-typed day alone", async () => {
+    renderPage();
+    await openTab("Future look-back", "Future look-backs");
+    fireEvent.click(screen.getByRole("button", { name: "New look-back" }));
+    const day = screen.getByLabelText<HTMLInputElement>("Look back from");
+    await waitFor(() => expect(day.value).toBe(aYearOn(todayLocalISO())));
+    // A date box reads empty while a part is half typed (the 0 of 01). A day
+    // written into it then sent the rest of the digits to the wrong parts.
+    type("Product", "Checkout app");
+    type("Look back from", "");
+    expect(day.value).toBe("");
+    expect(screen.getByLabelText<HTMLTextAreaElement>("Question").value).toMatch(/^Checkout app/);
+    type("Look back from", "2098-01-15");
+    fireEvent.click(screen.getByRole("button", { name: "Start the look-back" }));
+    await screen.findByRole("heading", { name: "Future look-back: Checkout app" });
+    expect(games()[0]).toMatchObject({ kind: "future", date: "2098-01-15" });
   });
 
   it("deletes a game with Undo, logging its kind", async () => {

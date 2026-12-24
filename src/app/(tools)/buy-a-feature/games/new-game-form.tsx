@@ -7,6 +7,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useClientToday } from "@/hooks/use-client-today";
+import { useDraftDay } from "@/hooks/use-today";
 import {
   PRODUCT_GAME_ONE,
   PRODUCT_QUESTION_MAX,
@@ -77,17 +78,19 @@ export function NewGameForm({
   onCancel?: () => void;
 }) {
   const today = useClientToday();
+  // A look-back starts a year on from today (empty while the page prerenders).
+  const yearOn = today ? aYearOn(today) : "";
   const form = useItemForm<NewGameDraft, NewGameValues, Key>({
-    initial: { title: "", date: "", question: "", questionTyped: false },
+    initial: () => ({ title: "", date: yearOn, question: "", questionTyped: false }),
     validate: (d) => validateNewGame(kind, d, today),
     onSave: (v) => onStart(v),
   });
   const { draft, update, errors } = form;
 
-  // A year on from today, once today is known (empty while the page prerenders).
-  useEffect(() => {
-    if (kind === "future" && today && !draft.date) update({ date: aYearOn(today) });
-  }, [kind, today, draft.date, update]);
+  // Filled once today is known, never refilled whenever the box is empty: it
+  // reads empty while a part is half typed, and the rest of the day would
+  // land in the wrong parts.
+  useDraftDay(form, "date", yearOn);
   // The template's question follows the product and the day until it is typed.
   useEffect(() => {
     if (kind !== "future" || draft.questionTyped) return;

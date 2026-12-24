@@ -711,6 +711,18 @@ describe("a refused add keeps what was typed", () => {
     expect(byId("cop_1").members).toHaveLength(1);
   });
 
+  it("leaves the day box empty while a day is half typed into it", () => {
+    seed([community()]);
+    renderPage();
+    tab("Sessions");
+    const day = screen.getByLabelText<HTMLInputElement>(/^Day/);
+    expect(day.value).toBe(todayIso());
+    // The box reads empty while a part is half typed; today written back into
+    // it then put the rest of the digits in the wrong parts.
+    fireEvent.change(day, { target: { value: "" } });
+    expect(day.value).toBe("");
+  });
+
   it("keeps the whole Log a session draft when the community can't take it", () => {
     seed([nearCap(community({ topics: [topic("t1")] }), 10)]);
     renderPage();
