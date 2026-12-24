@@ -40,7 +40,7 @@ import { removeWithUndo } from "@/lib/utils/undoable";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { ONE_ON_ONE_ACTIONS } from "@/lib/history/event-actions";
 import { generateOneOnOnePrompts } from "@/lib/ai-prompts/one-on-one";
-import { findRosterMember, useTeamRoster } from "@/lib/team/use-team-roster";
+import { findRosterMember, nameKey, useTeamRoster } from "@/lib/team/use-team-roster";
 import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace } from "@/lib/stores/workspace-types";
@@ -60,6 +60,7 @@ import {
   cadenceVerdict,
   carriedAgenda,
   meetingsThisMonth,
+  memberFor,
   normalizeCadence,
   normalizeMeetings,
   overdueActions,
@@ -210,8 +211,12 @@ export function OneOnOneClient() {
     writeMeetings((list) => list.map((m) => (m.id === meetingId ? { ...m, ...patch } : m)));
 
   const saveDetails = (m: Meeting, values: StartValues) => {
-    const managerMember = findRosterMember(roster, values.manager);
-    const reportMember = findRosterMember(roster, values.report);
+    // A name left as it was is the same person, renamed on the Team page or
+    // not: by name alone the 1:1 would lose them, or go to a namesake.
+    const who = (typed: string, was: string, wasId: string | undefined) =>
+      memberFor(roster, nameKey(typed) === nameKey(was) ? wasId : undefined, typed);
+    const managerMember = who(values.manager, m.manager, m.managerMemberId);
+    const reportMember = who(values.report, m.report, m.reportMemberId);
     writeMeetings((list) =>
       list.map((x) => {
         if (x.id !== m.id) return x;

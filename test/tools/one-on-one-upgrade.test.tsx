@@ -530,6 +530,50 @@ describe("1:1 page", () => {
     expect(stored()[1].agenda).toMatchObject([{ text: "Career goals", carriedFrom: "a" }]);
   });
 
+  it("carries topics over after the details of a 1:1 from before the rename were edited", () => {
+    seed([
+      meeting("m1", "Sam", 9, {
+        managerMemberId: "m-mia",
+        reportMemberId: "m-sam",
+        agenda: [{ id: "a", text: "Career goals", status: "open" }],
+      }),
+    ]);
+    // Sam is Samuel now, and another Sam joined.
+    useWorkspaceStore.setState({
+      teamMembers: [
+        { id: "m-mia", name: "Mia" },
+        { id: "m-sam", name: "Samuel" },
+        { id: "m-sam2", name: "Sam" },
+      ],
+    });
+    renderPage();
+    const editDetails = (typed: Partial<Record<"Report" | "Description", string>>) => {
+      fireEvent.click(screen.getByRole("button", { name: `Open 1:1 from ${ago(9)}` }));
+      fireEvent.click(screen.getByRole("button", { name: "Edit details" }));
+      const form = within(screen.getByRole("button", { name: "Save details" }).closest("form")!);
+      for (const [label, value] of Object.entries(typed)) {
+        fireEvent.change(form.getByLabelText(new RegExp(`^${label}`)), { target: { value } });
+      }
+      fireEvent.click(form.getByRole("button", { name: "Save details" }));
+      fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    };
+    editDetails({ Description: "Quarterly" });
+    expect(stored()[0]).toMatchObject({
+      report: "Samuel",
+      managerMemberId: "m-mia",
+      reportMemberId: "m-sam",
+      description: "Quarterly",
+    });
+    fireEvent.change(screen.getByLabelText(/^Manager/), { target: { value: "Mia" } });
+    fireEvent.change(screen.getByLabelText(/^Report/), { target: { value: "Samuel" } });
+    fireEvent.click(screen.getByRole("button", { name: "Start meeting" }));
+    expect(stored()[1].agenda).toMatchObject([{ text: "Career goals", carriedFrom: "a" }]);
+    // Another name typed there is another person.
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    editDetails({ Report: "Sam" });
+    expect(stored()[0]).toMatchObject({ report: "Sam", reportMemberId: "m-sam2" });
+  });
+
   it("takes a done day typed part by part, through days still to come", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
