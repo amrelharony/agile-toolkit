@@ -815,6 +815,24 @@ export function useObjectInteractions(params: {
    * Theirs keeps their words; neither's are dropped.
    */
   const draftRef = useRef<EditDraft | null>(null);
+  /** The open editor's object, and its text as it opened (kept in step below). */
+  const openedRef = useRef<{ id: string; text: string } | null>(null);
+  /**
+   * What an edit of `obj` that ends with `text` leaves in it. With nothing
+   * typed since its editor opened, or since its last draft, that's the words
+   * it has now: a teammate may write in one left open and idle
+   * (hooks/use-edit-draft), and so may another tab. A note's own draft and a
+   * teammate's words are both kept, by the commit.
+   */
+  const wordsLeftIn = useCallback((obj: WhiteboardObject, text: string): string => {
+    const draft = draftRef.current?.id === obj.id ? draftRef.current : null;
+    if (draft && obj.type === "sticky") return text;
+    const opened = openedRef.current?.id === obj.id ? openedRef.current.text : null;
+    const had = draft ? draft.saved : opened;
+    if (had === null) return text;
+    const untouched = text === had || (isBlankText(text) && isBlankText(had));
+    return untouched ? editText(obj) : text;
+  }, []);
   const keepBeside = useCallback(
     (taken: WhiteboardSticky, text: string) => {
       const rect = nextStickyRect(taken, "right", objects);
@@ -839,7 +857,7 @@ export function useObjectInteractions(params: {
   );
 
   const onCommitObjectEdit = useCallback(
-    (id: string, text: string) => {
+    (id: string, typed: string) => {
       // The edit ends, if it's still this object's: an editor's late
       // commit (its blur or unmount after the next note's editor opened,
       // a chain's) never closes another's.
@@ -855,9 +873,10 @@ export function useObjectInteractions(params: {
         return;
       }
       const draft = draftRef.current?.id === id ? draftRef.current : null;
-      draftRef.current = null;
       // With a draft saved, this render's copy may be from before it.
       const obj = (draft && liveObject(id)) || objectsById.get(id);
+      const text = obj ? wordsLeftIn(obj, typed) : typed;
+      draftRef.current = null;
       if (!obj) {
         endEdit();
         return;
@@ -945,6 +964,7 @@ export function useObjectInteractions(params: {
       setEditingObjectId,
       readOnly,
       keepBeside,
+      wordsLeftIn,
     ]
   );
 
@@ -989,10 +1009,13 @@ export function useObjectInteractions(params: {
     },
     [discardSnapshot, upsert]
   );
-  // An edit that ended with no commit (its object gone, another board).
+  // An edit that ended with no commit (its object gone, another board), and
+  // the text the next one opens with.
   const editingNow = useCanvasStore((s) => s.editingObjectId);
   useEffect(() => {
     if (draftRef.current && draftRef.current.id !== editingNow) draftRef.current = null;
+    const obj = editingNow === null ? undefined : liveObject(editingNow);
+    openedRef.current = obj ? { id: obj.id, text: editText(obj) } : null;
   }, [editingNow]);
 
   const onPatchStyles = useCallback(
@@ -1438,6 +1461,7 @@ export function useObjectInteractions(params: {
 
   return {
     ...perObject,
+    wordsLeftIn,
     onEditObject,
     onPatchStyles,
     onResizeHandlePointerDown,

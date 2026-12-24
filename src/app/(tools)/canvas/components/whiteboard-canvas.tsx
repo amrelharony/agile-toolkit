@@ -116,7 +116,7 @@ import { ConnectorDropMenu } from "./connector-drop-menu";
 import { QUICK_ADD_MIN_ZOOM, StickyQuickAdd } from "./sticky-quick-add";
 import { topicAdds } from "../lib/mind-map-edit";
 import { TableEdgeAdd } from "./table-edge-add";
-import { useMindMapStructural } from "../hooks/use-mind-map-structural";
+import { useMindMapStructural, type MindMapAction } from "../hooks/use-mind-map-structural";
 import { useInputClass } from "../hooks/use-input-class";
 import { useHandleSubset } from "../hooks/use-handle-subset";
 import { handlesOver, screenBox } from "../lib/handle-subset";
@@ -2205,6 +2205,7 @@ export function WhiteboardCanvas({
     onObjectDoubleClick,
     onEditObject,
     onCommitObjectEdit,
+    wordsLeftIn,
     onSaveDraft,
     onDropDraft,
     onPatchStyles,
@@ -2596,7 +2597,8 @@ export function WhiteboardCanvas({
   const worldCallbacks = useStableCallbacks({
     // A topic's words can change its height, which its map makes room for.
     commitObjectEdit: (id: string, text: string) => {
-      if (objectsById.get(id)?.type === "mindMapNode") mindMap.commitText(id, text);
+      const topic = objectsById.get(id);
+      if (topic?.type === "mindMapNode") mindMap.commitText(id, wordsLeftIn(topic, text));
       else commitObjectEdit(id, text);
     },
     // Folding a topic closes its map up round it.
@@ -2606,7 +2608,10 @@ export function WhiteboardCanvas({
       } else onObjectMutate(id, patch);
     },
     onKanbanAddCard: readOnly ? undefined : onKanbanAddCard,
-    onMindMapStructural,
+    onMindMapStructural: (id: string, action: MindMapAction, text: string) => {
+      const topic = objectsById.get(id);
+      onMindMapStructural(id, action, topic ? wordsLeftIn(topic, text) : text);
+    },
     onStickyNext: readOnly ? undefined : onStickyNext,
     stickyNextNeedsText,
   });

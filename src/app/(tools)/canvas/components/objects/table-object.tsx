@@ -678,6 +678,15 @@ function CellEditor({
 }) {
   const ref = useRef<HTMLInputElement | null>(null);
   const valueRef = useRef(initial);
+  // What the field had when it opened, or at its last commit: with nothing
+  // typed since, the cell keeps the words it has now, which a teammate may
+  // have written there meanwhile.
+  const openedWithRef = useRef(initial);
+  const words = () => {
+    const untouched = valueRef.current === openedWithRef.current;
+    openedWithRef.current = valueRef.current;
+    return untouched ? initial : valueRef.current;
+  };
   // On a touch screen the cell's 12 px text is set at 16 px and scaled
   // back down, as InlineEditor's is (lib/touch-text's editorFontFit): iOS
   // doesn't zoom in, and the row doesn't grow on each Next cell. The
@@ -705,11 +714,11 @@ function CellEditor({
   }, []);
   const commitAnd = (then?: () => void) => {
     markDone();
-    onCommit(valueRef.current);
+    onCommit(words());
     then?.();
   };
-  const latest = useRef({ commitAnd, markDone, onMove, onAddRow });
-  latest.current = { commitAnd, markDone, onMove, onAddRow };
+  const latest = useRef({ commitAnd, markDone, words, onMove, onAddRow });
+  latest.current = { commitAnd, markDone, words, onMove, onAddRow };
   // The edit bar's Prev cell, Next cell and Add row (a touch keyboard has no Tab).
   const session = useMemo<EditSession>(
     () => ({
@@ -717,7 +726,7 @@ function CellEditor({
         move: (dir) => latest.current.commitAnd(() => latest.current.onMove(dir)),
         addRow: () => {
           latest.current.markDone();
-          latest.current.onAddRow(valueRef.current);
+          latest.current.onAddRow(latest.current.words());
         },
       },
     }),
@@ -741,7 +750,7 @@ function CellEditor({
         valueRef.current = e.target.value;
       }}
       onBlur={() => {
-        if (!doneRef.current) onCommit(valueRef.current);
+        if (!doneRef.current) onCommit(words());
       }}
       // A touch keyboard's Return key goes on down the column.
       enterKeyHint="next"
