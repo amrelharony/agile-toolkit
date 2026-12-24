@@ -1,3 +1,6 @@
+import { cutText } from "@/lib/utils/cut-text";
+import { wellFormed } from "@/lib/utils/well-formed";
+
 /**
  * Sanitize one cell of user-supplied content for safe inclusion in a
  * prompt or markdown table. The goal is twofold:
@@ -54,7 +57,8 @@ const USER_CONTENT_TAG = /<\s*\/?\s*user_content\s*\/?\s*>/gi;
  *     until nothing changes.
  */
 function stripUserContentTags(s: string): string {
-  let out = s.replace(PROMPT_DANGEROUS_CHARS, "");
+  // A caller may have cut the text through an emoji: its half goes too.
+  let out = wellFormed(s).replace(PROMPT_DANGEROUS_CHARS, "");
   for (let prev = ""; prev !== out; ) {
     prev = out;
     out = out.replace(USER_CONTENT_TAG, "");
@@ -63,7 +67,7 @@ function stripUserContentTags(s: string): string {
 }
 
 export function sanitizePromptCell(s: string, maxLen = 140): string {
-  return stripUserContentTags(s.replace(/\n+/g, " ").replace(/`/g, "'")).slice(0, maxLen);
+  return cutText(stripUserContentTags(s.replace(/\n+/g, " ").replace(/`/g, "'")), maxLen);
 }
 
 /**
@@ -72,7 +76,7 @@ export function sanitizePromptCell(s: string, maxLen = 140): string {
  * single table cell.
  */
 export function sanitizePromptBlock(s: string, maxLen = 4000): string {
-  return stripUserContentTags(s.replace(/`/g, "'")).slice(0, maxLen);
+  return cutText(stripUserContentTags(s.replace(/`/g, "'")), maxLen);
 }
 
 /** The guardrail prefix paired with `<user_content>` delimiters. */

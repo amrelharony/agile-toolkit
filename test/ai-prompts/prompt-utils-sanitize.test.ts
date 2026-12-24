@@ -8,6 +8,7 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  formatTable,
   sanitizePromptBlock,
   sanitizePromptCell,
   wrapUserContent,
@@ -75,5 +76,26 @@ describe("sanitizePromptCell", () => {
 
   it("keeps ordinary text on one line", () => {
     expect(sanitizePromptCell("Ship it\n\nnow `please`")).toBe("Ship it now 'please'");
+  });
+});
+
+describe("a cut through an emoji", () => {
+  // How JSON writes half of one: an escape with no pair ("\ud83d").
+  const halves = (s: string) => JSON.stringify(s).match(/\\ud[89a-f][0-9a-f]{2}/gi) ?? [];
+
+  it("leaves the whole emoji out of a cell or a block", () => {
+    expect(sanitizePromptCell(`${"a".repeat(9)}\u{1F389} party`, 10)).toBe("a".repeat(9));
+    expect(sanitizePromptBlock(`${"a".repeat(9)}\u{1F389} party`, 10)).toBe("a".repeat(9));
+    expect(sanitizePromptCell(`${"a".repeat(8)}\u{1F389} party`, 10)).toBe(
+      `${"a".repeat(8)}\u{1F389}`
+    );
+  });
+
+  it("drops the half a prompt's own cut left in a cell", () => {
+    const note = `${"a".repeat(79)}\u{1F389}`;
+    const table = formatTable(["Note"], [[note.slice(0, 80)]]);
+    expect(halves(note.slice(0, 80))).toHaveLength(1);
+    expect(halves(table)).toEqual([]);
+    expect(table).toContain("a".repeat(79));
   });
 });

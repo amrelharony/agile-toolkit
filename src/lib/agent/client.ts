@@ -6,6 +6,7 @@ import type { ToolDefinition } from "@/lib/constants/tools";
 import { getGuide } from "@/lib/tools/guides";
 import { isVipOnly } from "@/lib/tools/catalog";
 import { searchTools } from "@/lib/search/tool-search";
+import { cutText } from "@/lib/utils/cut-text";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import {
   VISITOR_AI_PATH,
@@ -1013,7 +1014,7 @@ export function cutToolResult(
 ): string {
   if (content.length <= max) return content;
   const marker = cutMarker(content.length);
-  return content.slice(0, Math.max(0, max - marker.length)) + marker;
+  return cutText(content, max - marker.length) + marker;
 }
 
 /** A complete tool call whose arguments fit VISITOR_LIMITS.argumentsChars. */

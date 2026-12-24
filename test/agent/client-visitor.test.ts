@@ -2118,6 +2118,14 @@ describe("cutToolResult", () => {
     expect(cut).toHaveLength(500);
     expect(cut).toMatch(/\[cut: the full text was 10000 characters\]$/);
   });
+
+  it("never cuts through an emoji, sending half of it", () => {
+    for (const lead of ["", "q"]) {
+      const cut = cutToolResult(lead + "\u{1F389}".repeat(5_000), 500);
+      expect(cut.length).toBeLessThanOrEqual(500);
+      expect(JSON.stringify(cut)).not.toMatch(/\\ud[89a-f][0-9a-f]{2}/i);
+    }
+  });
 });
 
 describe("parseVisitorQuota", () => {
