@@ -9,8 +9,8 @@
  * clobbering, no extra fetch.
  *
  * The guest is NOT the room host: no heartbeat, no persistence
- * guarantees across reloads (refreshing the tab loses the wall until
- * the owner's next heartbeat re-populates it within ~10 s).
+ * guarantees across reloads (refreshing the tab loses the wall until the
+ * owner's page answers the request the room sends on connecting).
  *
  * Recipient picker fetches `/api/guest/squad-profiles` — added in
  * task #18 — to populate the "send kudos to" dropdown with the
