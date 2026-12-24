@@ -2082,7 +2082,7 @@ export const tools: ToolDefinition[] = [
     code: "AI7",
     name: "AI Safety Review Checklist",
     description:
-      "Pre-launch checklist: data privacy, jailbreak tests, content-policy mapping, NIST RMF alignment",
+      "Pre-launch checklist: data privacy, injection and jailbreak tests, what the AI may do and look up, content policy, NIST RMF alignment",
     category: "AI / LLM Product Management",
     path: "/ai-safety-checklist",
     icon: ShieldHalf,
@@ -2099,7 +2099,7 @@ export const tools: ToolDefinition[] = [
     code: "AI8",
     name: "Model Upgrade Migration Tracker",
     description:
-      "Checklist + parity-test log when moving GPT-N → N+1 or Claude N → N+1 (eval delta, cost delta, behaviour diff)",
+      "Checklist + parity-test log when moving GPT-N → N+1 or Claude N → N+1 (eval change, cost change, golden answers)",
     category: "AI / LLM Product Management",
     path: "/model-migration",
     icon: Repeat,
@@ -2136,7 +2136,8 @@ export const tools: ToolDefinition[] = [
     shelf: "more",
     code: "AI10",
     name: "AI Red-Team Session Log",
-    description: "Adversarial-prompt session log: attack vector, success rate and resolution",
+    description:
+      "Adversarial-prompt session log: attack vectors, which still work, are fixed or were stopped",
     category: "AI / LLM Product Management",
     path: "/ai-red-team",
     icon: ScanSearch,
@@ -2153,7 +2154,8 @@ export const tools: ToolDefinition[] = [
     shelf: "more",
     code: "AI11",
     name: "Human-in-the-Loop Quality Tracker",
-    description: "Reviewer ratings, reviewer-model agreement and acceptance rate over time",
+    description:
+      "Reviewer ratings over time, and reviewer-model agreement by feature against your team's bar",
     category: "AI / LLM Product Management",
     path: "/hitl-quality",
     icon: Users,

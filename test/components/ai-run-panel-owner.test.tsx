@@ -6,7 +6,8 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ReactElement } from "react";
 
 const h = vi.hoisted(() => ({
   auth: null as { status: string; user: { id: string } | null } | null,
@@ -36,6 +37,7 @@ import AiRunPanel from "@/components/shared/ai-run-panel";
 import { TOOL_AI_ERROR_TEXT } from "@/lib/ai/contract";
 import { PROVIDER_META } from "@/lib/llm/registry";
 import { useLlmStore } from "@/lib/stores/llm-store";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 
 const enc = new TextEncoder();
 
@@ -89,6 +91,7 @@ describe("AiRunPanel for the owner without a personal key", () => {
       expect(onResult).toHaveBeenCalledWith({
         text: "Three themes stood out.",
         usage: { inputTokens: -1, outputTokens: -1 },
+        prompt: "Summarise this retro.",
       })
     );
   });
@@ -146,7 +149,68 @@ describe("AiRunPanel for the owner with a personal key", () => {
       expect(onResult).toHaveBeenCalledWith({
         text: "Own key answer.",
         usage: { inputTokens: 10, outputTokens: 4 },
+        prompt: "Summarise this retro.",
+        model: "test-model",
       })
     );
+  });
+
+  it("plain sends the prompt alone, and still names the run in the spend log", async () => {
+    useLlmStore.setState({
+      activeProvider: "openai",
+      providers: { openai: { apiKey: "placeholder-not-a-key", model: "test-model" } },
+    });
+    useWorkspaceStore.setState({ tokenSpend: [] });
+    const sent = async (panel: ReactElement) => {
+      const { unmount } = render(panel);
+      h.adapterCall.mockClear();
+      fireEvent.click(screen.getByRole("button", { name: "Run" }));
+      await waitFor(() => expect(screen.getByText("Own key answer.")).toBeInTheDocument());
+      unmount();
+      const { prompt, system } = h.adapterCall.mock.calls[0][0];
+      return { prompt, system };
+    };
+    expect(await sent(<AiRunPanel prompt="A question?" toolName="Retro" />)).toEqual({
+      prompt: "A question?",
+      system: expect.stringContaining('reviewing data from the "Retro" tool'),
+    });
+    expect(await sent(<AiRunPanel prompt="A question?" toolName="Reproduce" plain />)).toEqual({
+      prompt: "A question?",
+      system: undefined,
+    });
+    expect(
+      useWorkspaceStore
+        .getState()
+        .tokenSpend!.map((s) => s.feature)
+        .sort()
+    ).toEqual(["BYOK: Reproduce", "BYOK: Retro"]);
+  });
+
+  it("says which prompt an answer is for, also when the prompt changed while it ran", async () => {
+    useLlmStore.setState({
+      activeProvider: "openai",
+      providers: { openai: { apiKey: "placeholder-not-a-key", model: "test-model" } },
+    });
+    let finish = () => {};
+    h.adapterCall.mockImplementation(
+      (params: { onChunk: (t: string) => void }) =>
+        new Promise((resolve) => {
+          finish = () => {
+            params.onChunk("Thirty days.");
+            resolve({ inputTokens: 1, outputTokens: 1 });
+          };
+        })
+    );
+    const onResult = vi.fn();
+    const view = render(<AiRunPanel prompt="Returning a laptop?" onResult={onResult} />);
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    await waitFor(() => expect(h.adapterCall).toHaveBeenCalledTimes(1));
+    view.rerender(<AiRunPanel prompt="Returning a phone?" onResult={onResult} />);
+    await act(async () => finish());
+    await waitFor(() => expect(onResult).toHaveBeenCalledTimes(1));
+    expect(onResult.mock.calls[0][0]).toMatchObject({
+      text: "Thirty days.",
+      prompt: "Returning a laptop?",
+    });
   });
 });

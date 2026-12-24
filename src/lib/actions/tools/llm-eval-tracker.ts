@@ -94,6 +94,7 @@ import {
   type EvalEntry,
 } from "@/lib/evals/compare";
 import type { LLMEval } from "@/lib/stores/workspace-types";
+import { comparableRuns, runSizes, type RunSize } from "@/lib/evals/runs";
 
 /** Server-side entity kind. Matches kindFromToolId("workspace.llm_eval")
  *  used by the auto-generated CRUD in src/lib/actions/workspace/index.ts,
@@ -119,7 +120,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "List all LLM evals in the workspace with grouped summary stats. Returns {total, byModel: Record<model, {count, latestScore, avgScore}>, byDataset: Record<dataset, {count, avgScore}>, byPromptVersion: Record<version, {count, avgScore}>, regressions: [{group: 'promptVersion|dataset', baselineMean, recentMean, delta, range: {low, high} | null, pValue}] (series whose last three runs dropped by more than their runs vary; checked from six runs), items: LLMEval[] sorted by recordedAt desc}. Averages here mix datasets and are not evidence that one version is better: use compare_versions.",
+    "List all LLM evals in the workspace with grouped summary stats. Returns {total, byModel: Record<model, {count, latestScore, avgScore, cases, fullRuns}>, byDataset: Record<dataset, {count, avgScore, cases, fullRuns}>, byPromptVersion: Record<version, {count, avgScore, cases, fullRuns}>, regressions: [{group: 'promptVersion|dataset', baselineMean, recentMean, delta, range: {low, high} | null, pValue}] (series whose last three full runs dropped by more than their runs vary; checked from six), items: LLMEval[] sorted by recordedAt desc}. Averages mix datasets and are not evidence that one version is better: use compare_versions. count is runs; an average weighs each by the share of its dataset it covers. cases: test cases of the largest run, null when no run says. latestScore: of the latest full run, if there is one. fullRuns 0: only a few answers graded by hand, so don't rank by it.",
   paramsSchema: z.object({}),
   handler: async () => {
     const items = ws().llmEvals ?? [];
@@ -137,69 +138,39 @@ registry.register({
  *  different shape depending on whether it's invoked from chat or MCP. */
 function summarize(items: LLMEval[]): ListStateResult {
   // Pre-sort once; we reuse for the items field AND latestScore lookup
-  // (latest per model = first encountered when iterating desc).
+  // (latest per model = first encountered when iterating desc; see tally).
   const sorted = [...items].sort(
     (a, b) => new Date(b.recordedAt).getTime() - new Date(a.recordedAt).getTime()
   );
 
-  // Accumulator: collect sum + count + latestScore per bucket, then
-  // derive avgScore at the end. Building the latestScore in one pass
-  // avoids a second sort-per-bucket.
-  const modelAcc = new Map<string, { sum: number; count: number; latestScore: number }>();
-  const datasetAcc = new Map<string, { sum: number; count: number }>();
-  const promptAcc = new Map<string, { sum: number; count: number }>();
-
-  // Iterate `sorted` (recordedAt desc) so the FIRST time we see a model
-  // is also its most recent entry — that's the latestScore.
+  const sizeOf = runSizes(items);
+  const modelAcc = new Map<string, Tally>();
+  const datasetAcc = new Map<string, Tally>();
+  const promptAcc = new Map<string, Tally>();
   for (const e of sorted) {
-    const m = modelAcc.get(e.model);
-    if (m) {
-      m.sum += e.score;
-      m.count += 1;
-      // Do NOT overwrite latestScore — first sighting (desc order) wins.
-    } else {
-      modelAcc.set(e.model, { sum: e.score, count: 1, latestScore: e.score });
-    }
-
-    const d = datasetAcc.get(e.dataset);
-    if (d) {
-      d.sum += e.score;
-      d.count += 1;
-    } else {
-      datasetAcc.set(e.dataset, { sum: e.score, count: 1 });
-    }
-
+    const size = sizeOf(e);
+    tally(modelAcc, e.model, e, size);
+    tally(datasetAcc, e.dataset, e, size);
     // promptVersion is optional — bucket by literal string so an absent
     // version doesn't get conflated with a row that explicitly carries
     // "default". The agent can read byPromptVersion["(unversioned)"] if
     // it wants the unversioned cohort.
-    const pv = e.promptVersion ?? "(unversioned)";
-    const p = promptAcc.get(pv);
-    if (p) {
-      p.sum += e.score;
-      p.count += 1;
-    } else {
-      promptAcc.set(pv, { sum: e.score, count: 1 });
-    }
+    tally(promptAcc, e.promptVersion ?? "(unversioned)", e, size);
   }
 
-  const byModel: Record<string, { count: number; latestScore: number; avgScore: number }> = {};
-  modelAcc.forEach((v, k) => {
-    byModel[k] = {
-      count: v.count,
-      latestScore: v.latestScore,
-      avgScore: v.sum / v.count,
-    };
+  const byModel: ListStateResult["byModel"] = {};
+  modelAcc.forEach((t, k) => {
+    byModel[k] = { ...summary(t), latestScore: t.latestScore };
   });
 
-  const byDataset: Record<string, { count: number; avgScore: number }> = {};
-  datasetAcc.forEach((v, k) => {
-    byDataset[k] = { count: v.count, avgScore: v.sum / v.count };
+  const byDataset: ListStateResult["byDataset"] = {};
+  datasetAcc.forEach((t, k) => {
+    byDataset[k] = summary(t);
   });
 
-  const byPromptVersion: Record<string, { count: number; avgScore: number }> = {};
-  promptAcc.forEach((v, k) => {
-    byPromptVersion[k] = { count: v.count, avgScore: v.sum / v.count };
+  const byPromptVersion: ListStateResult["byPromptVersion"] = {};
+  promptAcc.forEach((t, k) => {
+    byPromptVersion[k] = summary(t);
   });
 
   return {
@@ -207,18 +178,67 @@ function summarize(items: LLMEval[]): ListStateResult {
     byModel,
     byDataset,
     byPromptVersion,
-    regressions: detectRegressions(evalSamples(items)),
+    regressions: detectRegressions(evalSamples(comparableRuns(items).runs)),
     items: sorted,
   };
 }
 
 interface ListStateResult {
   total: number;
-  byModel: Record<string, { count: number; latestScore: number; avgScore: number }>;
-  byDataset: Record<string, { count: number; avgScore: number }>;
-  byPromptVersion: Record<string, { count: number; avgScore: number }>;
+  byModel: Record<string, Summary & { latestScore: number }>;
+  byDataset: Record<string, Summary>;
+  byPromptVersion: Record<string, Summary>;
   regressions: RegressionFinding[];
   items: LLMEval[];
+}
+
+/** The runs of one model, dataset or prompt version, added up. */
+interface Tally {
+  sum: number;
+  weight: number;
+  count: number;
+  latestScore: number;
+  cases: number | null;
+  fullRuns: number;
+}
+
+/**
+ * Adds a run to its bucket. Runs come newest first, so the first one seen is
+ * the latest: the first full run, or else the last few graded answers.
+ */
+function tally(acc: Map<string, Tally>, key: string, e: LLMEval, size: RunSize): void {
+  const t = acc.get(key) ?? {
+    sum: 0,
+    weight: 0,
+    count: 0,
+    latestScore: e.score,
+    cases: null,
+    fullRuns: 0,
+  };
+  acc.set(key, t);
+  // A run on a few answers can't move an average like a full run does.
+  t.sum += e.score * size.share;
+  t.weight += size.share;
+  t.count += 1;
+  if (size.cases !== undefined) t.cases = Math.max(t.cases ?? 0, size.cases);
+  if (size.full) {
+    // Three answers graded after a run of 200 aren't "the latest score, on 200 cases".
+    if (t.fullRuns === 0) t.latestScore = e.score;
+    t.fullRuns += 1;
+  }
+}
+
+interface Summary {
+  count: number;
+  avgScore: number;
+  /** Test cases of the largest run; runs of one dataset are never added up. */
+  cases: number | null;
+  /** Runs on enough of their dataset to speak for it. */
+  fullRuns: number;
+}
+
+function summary(t: Tally): Summary {
+  return { count: t.count, avgScore: t.sum / t.weight, cases: t.cases, fullRuns: t.fullRuns };
 }
 
 // ──────── tool.llm_eval_tracker.record_eval ────────
@@ -238,7 +258,11 @@ registry.register({
   description:
     "Append a new LLM eval entry to the workspace. Returns {id} of the created row. recordedAt defaults to now if omitted.",
   paramsSchema: z.object({
-    model: z.string().min(1).max(200).describe("Model identifier (e.g. gpt-5, claude-opus-4-7)"),
+    model: z
+      .string()
+      .min(1)
+      .max(200)
+      .describe("Model identifier (e.g. gpt-6-luna, claude-opus-5-6)"),
     dataset: z
       .string()
       .min(1)
@@ -343,6 +367,13 @@ registry.register({
           model: z.string(),
           dataset: z.string().optional(),
           score: z.number(),
+          cases: z
+            .number()
+            .optional()
+            .describe(
+              "Test cases behind the score. A run on only a few is left out beside fuller ones of its dataset"
+            ),
+          gradedByHand: z.boolean().optional(),
           recordedAt: z.string(),
           promptVersion: z.string().optional(),
           metricBreakdown: z.record(z.string(), z.number()).optional(),
@@ -365,7 +396,8 @@ registry.register({
 
     // Filter to in-window evals. Defensive against malformed recordedAt:
     // NaN dates compare to false on every comparison so they fall out.
-    const inWindow = params.evals.filter((e) => {
+    // A few answers graded by hand don't stand beside full runs.
+    const inWindow = comparableRuns(params.evals).runs.filter((e) => {
       const t = new Date(e.recordedAt).getTime();
       return Number.isFinite(t) && t >= cutoffMs;
     });
@@ -456,7 +488,7 @@ registry.register({
   name: "compare_models",
   category: "read",
   description:
-    "Leaderboard of models on a single dataset. Returns {models: [{model, avgScore, sampleSize, latestScore}]} sorted by avgScore desc. Optional ISO-8601 `since` filter (inclusive); omitted = all-time. The order alone doesn't show that a model is better: compare_versions says whether a gap is more than chance.",
+    "Leaderboard of models on a single dataset. Returns {models: [{model, avgScore, sampleSize, latestScore, cases, fullRuns}]}: models with a full run first, then avgScore desc. The order alone doesn't show that a model is better: compare_versions says whether a gap is more than chance. sampleSize is runs; cases is the test cases of the model's largest run, null when no run says; latestScore is of its latest full run, if there is one. fullRuns 0: only a few answers graded by hand, so never call that model better, whatever its average. Optional ISO-8601 `since` filter (inclusive); omitted = all-time.",
   paramsSchema: z.object({
     dataset: z
       .string()
@@ -478,6 +510,12 @@ registry.register({
   },
 });
 
+type ModelRow = Omit<Summary, "count"> & {
+  model: string;
+  sampleSize: number;
+  latestScore: number;
+};
+
 /** Shared compare-models implementation. Filters to one dataset (and
  *  optionally a `since` cutoff), buckets by model, and returns a sorted
  *  leaderboard. Single helper to guarantee browser-path / MCP-path
@@ -486,7 +524,7 @@ function compareModels(
   items: LLMEval[],
   dataset: string,
   since: string | undefined
-): { models: Array<{ model: string; avgScore: number; sampleSize: number; latestScore: number }> } {
+): { models: ModelRow[] } {
   // Date cutoff: when `since` is unparseable, treat as no cutoff
   // (NaN.getTime() comparisons always fail; we'd silently drop
   // everything — surfacing that as "no data" would mislead the agent).
@@ -500,43 +538,29 @@ function compareModels(
     return Number.isFinite(t) && t >= sinceMs;
   });
 
-  // Sort once descending so the first encounter of each model = its
+  // Sort once descending so the first full run of each model = its
   // latestScore (same trick as summarize() above).
   const sortedDesc = [...filtered].sort(
     (a, b) => new Date(b.recordedAt).getTime() - new Date(a.recordedAt).getTime()
   );
 
-  const acc = new Map<string, { sum: number; count: number; latestScore: number }>();
-  for (const e of sortedDesc) {
-    const cur = acc.get(e.model);
-    if (cur) {
-      cur.sum += e.score;
-      cur.count += 1;
-      // Don't overwrite latestScore — desc order means first hit wins.
-    } else {
-      acc.set(e.model, { sum: e.score, count: 1, latestScore: e.score });
-    }
-  }
+  // Weighed as in summarize(): a run on a few answers counts for its share.
+  const sizeOf = runSizes(items);
+  const acc = new Map<string, Tally>();
+  for (const e of sortedDesc) tally(acc, e.model, e, sizeOf(e));
 
-  const models: Array<{
-    model: string;
-    avgScore: number;
-    sampleSize: number;
-    latestScore: number;
-  }> = [];
-  acc.forEach((v, model) => {
-    models.push({
-      model,
-      avgScore: v.sum / v.count,
-      sampleSize: v.count,
-      latestScore: v.latestScore,
-    });
+  const models: ModelRow[] = [];
+  acc.forEach((t, model) => {
+    const { count, ...rest } = summary(t);
+    models.push({ model, ...rest, sampleSize: count, latestScore: t.latestScore });
   });
 
-  // Descending leaderboard. Stable tiebreaker on model name keeps
+  // Descending leaderboard, a model with nothing but a few graded answers
+  // below every one with a full run. Stable tiebreaker on model name keeps
   // consecutive calls returning the same order — agents that diff
   // compare_models responses won't see noise from same-score swaps.
   models.sort((a, b) => {
+    if (a.fullRuns > 0 !== b.fullRuns > 0) return a.fullRuns > 0 ? -1 : 1;
     if (b.avgScore !== a.avgScore) return b.avgScore - a.avgScore;
     return a.model.localeCompare(b.model);
   });

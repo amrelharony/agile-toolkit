@@ -8,10 +8,19 @@
  *   4. record_spend — appends with auto id + default date.
  */
 
-import { describe, it, expect, beforeEach } from "vitest";
+import { afterEach, describe, it, expect, beforeEach, vi } from "vitest";
 import { registry } from "@/lib/actions/registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { TokenSpend } from "@/lib/stores/workspace-types";
+
+const server = vi.hoisted(() => ({ rows: [] as unknown[] }));
+vi.mock("@/lib/actions/server-store", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/actions/server-store")>()),
+  serverListEntities: async () => server.rows,
+  serverUpsertEntity: async (_user: string, _kind: string, row: unknown) => {
+    server.rows.push(row);
+  },
+}));
 
 import "@/lib/actions/tools/token-cost-tracker";
 
@@ -124,6 +133,20 @@ describe("tool.token_cost_tracker.compute_monthly_projection", () => {
     expect(r.overBudget).toBe(true);
   });
 
+  it("is over budget from one cent on, as on the page", async () => {
+    const over = async (spentUsd: number) =>
+      (
+        (await registry
+          .get("tool.token_cost_tracker.compute_monthly_projection")!
+          .handler({ spentUsd, daysElapsed: 30, monthlyBudgetUsd: 500 }, ctx())) as {
+          overBudget: boolean;
+        }
+      ).overBudget;
+    expect(await over(500)).toBe(false);
+    expect(await over(500.004)).toBe(false);
+    expect(await over(500.01)).toBe(true);
+  });
+
   it("omits budget fields when no budget supplied; defaults daysInMonth to 30", async () => {
     const r = (await registry
       .get("tool.token_cost_tracker.compute_monthly_projection")!
@@ -149,5 +172,50 @@ describe("tool.token_cost_tracker.record_spend", () => {
     expect(stored).toHaveLength(1);
     expect(stored[0].costUsd).toBe(1.25);
     expect(stored[0].date).toBeTruthy();
+  });
+
+  describe("in New York, in the evening", () => {
+    const zone = process.env.TZ ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+    beforeEach(() => {
+      process.env.TZ = "America/New_York";
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-12-24T01:30:00Z")); // 20:30 on the 23rd
+      server.rows = [];
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      process.env.TZ = zone;
+    });
+
+    // UTC is already on the 24th: a row dated then is in the future, so
+    // list_state left it out of the last 30 days until midnight.
+    it.each(["handler", "mcpHandler"] as const)("dates the entry on the 23rd: %s", async (via) => {
+      const call = (name: string, params: Record<string, unknown>) =>
+        registry.get(`tool.token_cost_tracker.${name}`)![via]!(params, ctx());
+      const spent = {
+        feature: "chat",
+        model: "opus",
+        inputTokens: 1,
+        outputTokens: 1,
+        costUsd: 40,
+      };
+      await call("record_spend", spent);
+      expect(await call("list_state", {})).toMatchObject({
+        totalCostUsd: 40,
+        last30Days: {
+          to: "2026-12-23",
+          totalCostUsd: 40,
+          daysCounted: 1,
+          projectedNext30DaysUsd: 1200,
+        },
+      });
+      // A date that is given is kept as it is.
+      await call("record_spend", { ...spent, date: "2026-12-01" });
+      const rows = via === "handler" ? useWorkspaceStore.getState().tokenSpend : server.rows;
+      expect((rows as TokenSpend[]).map((r) => r.date).sort()).toEqual([
+        "2026-12-01",
+        "2026-12-23",
+      ]);
+    });
   });
 });

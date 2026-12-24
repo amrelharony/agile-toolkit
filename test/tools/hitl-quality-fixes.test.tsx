@@ -110,8 +110,8 @@ describe("HITL Quality: no judgment the reviewer didn't make (E16/T096)", () => 
     ).toBeInTheDocument();
     expect(ratingSelect()).toHaveAttribute("aria-invalid", "true");
     expect(ratingSelect()).toHaveFocus();
-    // Nothing logged, so no metric moved.
-    expect(screen.queryByText("Mean rating")?.parentElement).toHaveTextContent("0.00");
+    // Nothing logged, so there is no mean yet.
+    expect(screen.queryByText("Mean rating")?.parentElement).toHaveTextContent("—");
   });
 
   it("4/agreed + 2/disagreed gives mean 3.00 and agreement 1 of 2", () => {

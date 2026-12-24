@@ -13,7 +13,9 @@
  * Reviews are a record-keeping entity — generic create / list / update /
  * delete already exist via workspace.hitl_review.*. This file adds:
  *
- *   1. list_state      — total, averageRating, ratingDistribution {1..5},
+ *   1. list_state      — the page's agreement card (lib/hitl/agreement: each
+ *                        feature's count, likely range and verdict), and
+ *                        total, averageRating, ratingDistribution {1..5},
  *                        agreementRate (share where the reviewer agreed with
  *                        the model), byReviewer + byFeature rollups.
  *   2. record_review   — log one human review (loggedAt → now). Like the
@@ -27,6 +29,13 @@
 
 import { z } from "zod";
 import { registry } from "../registry";
+import {
+  DEFAULT_BAR,
+  RECENT_DAYS,
+  agreementBy,
+  reviewsWithin,
+  type AgreementRow,
+} from "@/lib/hitl/agreement";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverListEntities, serverUpsertEntity } from "../server-store";
 import type { HitlReview } from "@/lib/stores/workspace-types";
@@ -39,32 +48,53 @@ const ws = () => useWorkspaceStore.getState();
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /** Per-group accumulator (reviewer or feature): count, rating sum over valid
- *  1..5 ratings, and agreement count. avg/agreementRate derived at the end. */
-type Acc = { count: number; ratingSum: number; ratingN: number; agreed: number };
+ *  1..5 ratings, and agreement over the reviews that say whether the reviewer
+ *  agreed. avg/agreementRate derived at the end. */
+type Acc = { count: number; ratingSum: number; ratingN: number; answered: number; agreed: number };
 
 function finalizeGroup(a: Acc) {
   return {
     count: a.count,
     avgRating: a.ratingN ? round2(a.ratingSum / a.ratingN) : 0,
-    agreementRate: a.count ? round2(a.agreed / a.count) : 0,
+    agreementRate: a.answered ? round2(a.agreed / a.answered) : 0,
   };
 }
 
-function summarize(items: HitlReview[]) {
+/** The page's agreement card: the last `days` days (0: all), against `bar` percent. */
+function agreementState(items: HitlReview[], days: number, bar: number) {
+  const recent = reviewsWithin(items, days === 0 ? null : days);
+  const row = (r: AgreementRow) => ({
+    name: r.name,
+    agreed: r.agreed,
+    total: r.total,
+    share: round2(r.share),
+    likely: [round2(r.low), round2(r.high)],
+  });
+  return {
+    days,
+    bar,
+    byFeature: agreementBy(recent, "feature", bar).map((r) => ({ ...row(r), verdict: r.verdict })),
+    byReviewer: agreementBy(recent, "reviewer").map(row),
+  };
+}
+
+function summarize(items: HitlReview[], days = RECENT_DAYS, bar = DEFAULT_BAR) {
   const ratingDistribution: Record<1 | 2 | 3 | 4 | 5, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
   let ratingSum = 0;
   let ratingN = 0;
+  let answered = 0;
   let agreed = 0;
   const byReviewer: Record<string, Acc> = {};
   const byFeature: Record<string, Acc> = {};
 
   const bump = (bag: Record<string, Acc>, key: string, r: HitlReview, valid: boolean) => {
-    const a = bag[key] ?? { count: 0, ratingSum: 0, ratingN: 0, agreed: 0 };
+    const a = bag[key] ?? { count: 0, ratingSum: 0, ratingN: 0, answered: 0, agreed: 0 };
     a.count += 1;
     if (valid) {
       a.ratingSum += r.rating;
       a.ratingN += 1;
     }
+    if (typeof r.agreedWithModel === "boolean") a.answered += 1;
     if (r.agreedWithModel) a.agreed += 1;
     bag[key] = a;
   };
@@ -79,6 +109,7 @@ function summarize(items: HitlReview[]) {
       ratingSum += r.rating;
       ratingN += 1;
     }
+    if (typeof r.agreedWithModel === "boolean") answered += 1;
     if (r.agreedWithModel) agreed += 1;
     if (r.reviewer) bump(byReviewer, r.reviewer, r, valid);
     if (r.feature) bump(byFeature, r.feature, r, valid);
@@ -91,9 +122,10 @@ function summarize(items: HitlReview[]) {
     total: items.length,
     averageRating: ratingN ? round2(ratingSum / ratingN) : 0,
     ratingDistribution,
-    agreementRate: items.length ? round2(agreed / items.length) : 0,
+    agreementRate: answered ? round2(agreed / answered) : 0,
     byReviewer: mapGroup(byReviewer),
     byFeature: mapGroup(byFeature),
+    agreement: agreementState(items, days, bar),
   };
 }
 
@@ -104,12 +136,29 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise human-in-the-loop reviews. Returns {total, averageRating (1..5), ratingDistribution: {1..5 counts}, agreementRate (0..1, share where reviewer agreed with the model), byReviewer + byFeature: Record<key, {count, avgRating, agreementRate}>}. Ratings outside 1..5 are excluded from the average + distribution.",
-  paramsSchema: z.object({}),
-  handler: async () => summarize(ws().hitlReviews ?? []),
-  mcpHandler: async (_params, ctx) => {
+    "Summarise human-in-the-loop reviews. To say whether a feature can take less human review, use agreement.byFeature, the page's own list: [{name, agreed, total, share, likely: [low, high], verdict}], lowest share first, over the last `days` days, with spellings that differ only in capitals or spaces as one. verdict: 'above' the team's bar even at the low end of the likely range (the only one that supports less review), 'below' it, 'at' it, or 'unclear' (too few reviews to judge, always so under 5: say so, with the count). agreement.byReviewer has the same without a verdict: reviewers may see different work, so don't rank people. Also returns, over all time: {total, averageRating (1..5), ratingDistribution: {1..5 counts}, agreementRate (0..1, every feature mixed, so it can hide one that fails), byReviewer + byFeature: Record<key, {count, avgRating, agreementRate}>}. Ratings outside 1..5 are excluded from the average + distribution.",
+  paramsSchema: z.object({
+    days: z
+      .number()
+      .int()
+      .min(0)
+      .max(3650)
+      .optional()
+      .describe(`The period \`agreement\` covers, in days; 0 for all time. Default ${RECENT_DAYS}`),
+    bar: z
+      .number()
+      .int()
+      .min(1)
+      .max(99)
+      .optional()
+      .describe(
+        `The share of agreed reviews the team wants, in percent. Default ${DEFAULT_BAR}; the page lets people set their own, so ask`
+      ),
+  }),
+  handler: async (params) => summarize(ws().hitlReviews ?? [], params.days, params.bar),
+  mcpHandler: async (params, ctx) => {
     const items = await serverListEntities<HitlReview>(ctx.userId, KIND_HITL);
-    return summarize(items);
+    return summarize(items, params.days, params.bar);
   },
 });
 
