@@ -171,6 +171,47 @@ describe("load vs capacity", () => {
   });
 });
 
+describe("decimal points (153)", () => {
+  const tenths = (velocity: number, points: number[], over: Partial<PiState> = {}) =>
+    board({
+      teams: [{ id: "t1", name: "Orders", velocity }],
+      items: points.map((n, i) => item(`f${i}`, { points: n })),
+      ...over,
+    });
+
+  it("reads 1.1 and 2.2 points as exactly a velocity of 3.3, not over it", () => {
+    const s = tenths(3.3, [1.1, 2.2]);
+    expect(cellLoad(s, s.teams[0], 0)).toMatchObject({ planned: 3.3, capacity: 3.3, over: false });
+    expect(overloads(s)).toEqual([]);
+    const low = tenths(0.8, [0.1, 0.7]);
+    expect(cellLoad(low, low.teams[0], 0).planned).toBe(0.8);
+    // Velocity × iterations has the same noise: 1.1 × 3.
+    const pi = tenths(1.1, [1]);
+    expect(teamLoad(pi, pi.teams[0]).capacity).toBe(3.3);
+    // A size typed with more decimals is still compared as typed.
+    const fine = tenths(3.326, [3.326]);
+    expect(cellLoad(fine, fine.teams[0], 0).over).toBe(false);
+  });
+
+  it("shows the sums as typed on the board, its tiles, the chart's table and the export", () => {
+    const s = tenths(3.3, [1.1, 2.2, 0.1]);
+    s.teams.push({ id: "t2", name: "Ledger", velocity: 1.1 });
+    s.items.push(
+      item("l", { teamId: "t2", points: 0.2 }),
+      item("m", { teamId: "t2", points: 0.1 })
+    );
+    seedBoard(s);
+    renderBoard();
+    expect(screen.getByText("Over capacity by 0.1 pts")).toBeInTheDocument();
+    expect(document.body.textContent).toContain("3.4 / 3.3 pts");
+    expect(document.body.textContent).toContain("0.3 of 3.3 pts planned");
+    expect(document.body.textContent).toContain("of 13.2 capacity");
+    expect(`${document.body.textContent}${toMarkdown(s, map(), TODAY)}`).not.toMatch(
+      /\d\.\d{4,}|e-\d/
+    );
+  });
+});
+
 describe("verdict", () => {
   it("states planned against capacity, overloads and open dependencies", () => {
     expect(piVerdict(board({ teams: [] }), { nodes: [], edges: [] }, TODAY)).toBe(

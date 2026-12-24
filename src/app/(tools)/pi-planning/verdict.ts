@@ -1,6 +1,6 @@
 import type { DependencyMap, ISODateString } from "@/lib/stores/workspace-types";
 import { fmt, listAnd, plural } from "@/lib/charts/chart-text";
-import { dependencyViews, overloads, teamLoad } from "./load";
+import { dependencyViews, overloads, teamLoad, tidyPoints } from "./load";
 import type { PiState } from "./store";
 
 type Graph = Pick<DependencyMap, "nodes" | "edges">;
@@ -18,7 +18,7 @@ export function piVerdict(state: PiState, map: Graph, today: ISODateString): str
   const teams = state.teams;
   if (teams.length === 0) return "No teams on the board yet.";
   const loads = teams.map((t) => teamLoad(state, t));
-  const planned = loads.reduce((a, l) => a + l.planned, 0);
+  const planned = tidyPoints(loads.reduce((a, l) => a + l.planned, 0));
   const withCapacity = loads.filter((l) => l.capacity !== null);
   const capacity = withCapacity.reduce((a, l) => a + (l.capacity as number), 0);
 
