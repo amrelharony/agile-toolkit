@@ -573,6 +573,17 @@ describe("progress towards the target", () => {
     );
   });
 
+  it("never reads 100% while the target isn't reached", () => {
+    const down = improvement({
+      current: { text: "", value: 300 },
+      target: { text: "", value: 5 },
+      readings: [{ id: "r", date: TODAY, value: 6 }],
+    });
+    // 294 of 295: 99.7%, which rounds to 100.
+    expect(progressToTarget(down)).toBe(99);
+    expect(progressToTarget({ ...down, readings: [{ id: "r", date: TODAY, value: 5 }] })).toBe(100);
+  });
+
   it("holds a number when the start equals the target, and is null without both numbers", () => {
     const hold = improvement({ current: { text: "", value: 5 }, target: { text: "", value: 5 } });
     expect(progressToTarget(hold)).toBe(100);
@@ -743,6 +754,10 @@ describe("verdicts", () => {
     );
     expect(improveVerdict([at("improve_a", 60)], ctx)).toBe(
       "1 improvement under way, 60% of the way to target."
+    );
+    // 99.5 on average: one of the two isn't there yet, so it never reads 100%.
+    expect(improveVerdict([at("improve_a", 100), at("improve_b", 99)], ctx)).toMatch(
+      /, 99% of the way to target on average/
     );
   });
 
@@ -983,6 +998,26 @@ describe("the coaching talk", () => {
       ["o2", "open"],
       ["o3", "working"],
     ]);
+  });
+
+  it("Undo knows the talk's own changes when the account hands them back with their keys in another order", () => {
+    const r = withCoaching(kata, { aim: "reached", obstacleId: "o2" }, ids, NOW, days);
+    if (!r.ok) throw new Error("the talk was refused");
+    const after = r.outcome.item;
+    const turned = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).reverse()) as T;
+    // The title changed on another device meanwhile, so the row is the account's copy.
+    const later: Improvement = {
+      ...after,
+      title: "Reviews that take a day",
+      current: turned(after.current),
+      target: turned(after.target),
+      pastTargets: after.pastTargets?.map(turned),
+    };
+    const undone = withoutCoaching(later, kata, after, ids, NOW);
+    expect(undone.title).toBe("Reviews that take a day");
+    expect(undone.current).toEqual(kata.current);
+    expect(undone.target).toEqual(kata.target);
+    expect(undone.pastTargets).toBeUndefined();
   });
 
   it("keeps a try running when it never said what it expected", () => {
