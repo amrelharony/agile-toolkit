@@ -83,10 +83,81 @@ describe("putBackDoc", () => {
     expect(putBackDoc(now, list, zero)).toEqual([now[0], list[1], now[2]]);
   });
 
-  it("leaves a changed list whole when nothing tells its records apart", () => {
+  describe("a list whose records have no id and no name", () => {
     const row = (n: number) => ({ from: n });
-    expect(putBackDoc([row(1), row(9)], [row(1), row(2)], [row(1)])).toEqual([row(1), row(9)]);
-    expect(putBackDoc([row(1)], [row(1), row(2)], [row(1)])).toEqual([row(1), row(2)]);
+
+    it("gets its old records back beside one added since", () => {
+      expect(putBackDoc([row(1)], [row(1), row(2)], [row(1)])).toEqual([row(1), row(2)]);
+      expect(putBackDoc([row(1), row(9)], [row(1), row(2)], [row(1)])).toEqual([
+        row(1),
+        row(2),
+        row(9),
+      ]);
+      const twice = [row(1), row(1)];
+      expect(putBackDoc([row(1), row(9)], twice, [row(1)])).toEqual([...twice, row(9)]);
+    });
+
+    it("stays as it is when the record the change wrote was changed since, and the caller hears of it", () => {
+      const onKept = vi.fn();
+      const now = [row(1), row(7)];
+      expect(putBackDoc(now, [row(1), row(2)], [row(1), row(3)], onKept)).toBe(now);
+      expect(onKept).toHaveBeenCalledTimes(1);
+      // Not one the change wrote: the old records come back beside it.
+      const edited = [row(7), row(9)];
+      expect(putBackDoc(edited, [row(1), row(2)], [row(1)], onKept)).toEqual([
+        row(7),
+        row(2),
+        row(9),
+      ]);
+      expect(onKept).toHaveBeenCalledTimes(1);
+      // The record the change added, reworded since, or deleted since.
+      expect(putBackDoc([row(1), row(4)], [row(1)], [row(1), row(3)], onKept)).toEqual([
+        row(1),
+        row(4),
+      ]);
+      expect(onKept).toHaveBeenCalledTimes(2);
+      expect(putBackDoc([row(1)], [row(1)], [row(1), row(3)], onKept)).toEqual([row(1)]);
+      // Written back by hand already.
+      const old = [row(1), row(2)];
+      expect(putBackDoc([...old], old, [row(1), row(3)], onKept)).toEqual(old);
+      expect(onKept).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it("takes out what the change put in a field that was missing", () => {
+    interface F {
+      log?: { at: string }[];
+    }
+    const saved: F = { log: [{ at: "one" }] };
+    const now: F = { log: [{ at: "one" }, { at: "two" }] };
+    expect(putBackDoc<F>(now, {}, saved)).toEqual({ log: [{ at: "two" }] });
+    // Its last item gone since: no field again, as before.
+    expect(putBackDoc<F>({ log: [] }, {}, saved)).toStrictEqual({});
+  });
+
+  it("puts back what the change took from a list that is gone since", () => {
+    expect(putBackDoc<{ tags?: string[] }>({}, { tags: ["a", "b"] }, { tags: ["a"] })).toEqual({
+      tags: ["b"],
+    });
+  });
+
+  it("tells the caller once when something stays, and hands back the same document when all of it does", () => {
+    const onKept = vi.fn();
+    const now: Doc = { ...saved, title: "New team", scores: { a: 1 }, people: was.people };
+    putBackDoc(now, was, saved, onKept);
+    expect(onKept).toHaveBeenCalledTimes(1);
+    const moved: Doc = { ...was, title: "Third" };
+    expect(putBackDoc(moved, was, { ...was, title: "Second" }, onKept)).toBe(moved);
+    expect(onKept).toHaveBeenCalledTimes(2);
+  });
+
+  it("says nothing when only a stamp is newer, or the old value is there already", () => {
+    const onKept = vi.fn();
+    const row = (name: string, note: string, updatedAt: string) => ({ name, note, updatedAt });
+    const back = putBackDoc(row("B", "new", "3"), row("A", "", "1"), row("B", "", "2"), onKept);
+    expect(back).toEqual(row("A", "new", "3"));
+    putBackDoc(row("A", "new", "3"), row("A", "", "1"), row("B", "", "2"), onKept);
+    expect(onKept).not.toHaveBeenCalled();
   });
 
   it("takes a document that came back from the account with its keys in another order for the same", () => {
@@ -103,6 +174,14 @@ describe("stillSaved", () => {
     expect(stillSaved({ b: 1, a: 2 }, { a: 2, b: 1 }, "the vote")).toBe(true);
     expect(stillSaved(undefined, null, "the vote")).toBe(true);
     expect(toastSpy).not.toHaveBeenCalled();
+  });
+
+  it("says nothing when the value before it is there again already", () => {
+    expect(stillSaved("now", "next", "the place", "now")).toBe(false);
+    expect(stillSaved(undefined, "next", "the place", null)).toBe(false);
+    expect(toastSpy).not.toHaveBeenCalled();
+    expect(stillSaved("later", "next", "the place", undefined)).toBe(false);
+    expect(toastSpy).toHaveBeenCalledTimes(1);
   });
 
   it("says what stays when it was changed again since", () => {

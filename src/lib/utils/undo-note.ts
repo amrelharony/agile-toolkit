@@ -14,3 +14,11 @@ import { toast } from "@/lib/utils/toast";
 export function undoNote(text: string): void {
   toast(text, { kind: "warning" });
 }
+
+/**
+ * The `onKept` of putBack, putBackDoc and putBackList: says that `what` ("the
+ * budget", "“Search”") keeps what was changed on it since. True whether the
+ * rest of the change went back or there was no rest.
+ */
+export const keptNote = (what: string) => (): void =>
+  undoNote(`Kept what was changed on ${what} since.`);
