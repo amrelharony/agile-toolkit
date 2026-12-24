@@ -20,9 +20,9 @@ export const LOCAL_SESSION_KEY = "agile-toolkit:planning-poker:session";
 // and not worth handing to JSON.parse.
 const MAX_STORED_CHARS = 4_000_000;
 
-export function loadLocalSession(): Session | null {
+/** The session in a stored text; null when there is none in it. */
+export function parseLocalSession(raw: string | null): Session | null {
   try {
-    const raw = window.localStorage.getItem(LOCAL_SESSION_KEY);
     if (!raw || raw.length > MAX_STORED_CHARS) return null;
     const parsed: unknown = JSON.parse(raw);
     return isValidSession(parsed) ? parsed : null;
@@ -31,11 +31,22 @@ export function loadLocalSession(): Session | null {
   }
 }
 
-export function saveLocalSession(session: Session): void {
+export function loadLocalSession(): Session | null {
+  try {
+    return parseLocalSession(window.localStorage.getItem(LOCAL_SESSION_KEY));
+  } catch {
+    return null;
+  }
+}
+
+/** False when it wasn't stored: this page then holds the only copy. */
+export function saveLocalSession(session: Session): boolean {
   try {
     window.localStorage.setItem(LOCAL_SESSION_KEY, JSON.stringify(session));
+    return true;
   } catch {
     /* storage full or unavailable — the session still runs in memory */
+    return false;
   }
 }
 
