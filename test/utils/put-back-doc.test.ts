@@ -73,6 +73,13 @@ describe("putBackDoc", () => {
     expect(putBackDoc<F>({ b: 2, c: 9 }, { a: 1 }, { b: 2 })).toEqual({ a: 1, c: 9 });
   });
 
+  it("takes what the change put in a list that wasn't there, and keeps what was added since", () => {
+    const saved: { notes?: string[]; title?: string } = { notes: ["Theirs"] };
+    expect(putBackDoc({ notes: ["Theirs", "New"] }, {}, saved)).toEqual({ notes: ["New"] });
+    // Emptied by hand since: the list is not there again, as before.
+    expect(putBackDoc({ notes: [], title: "x" }, {}, saved)).toEqual({ title: "x" });
+  });
+
   it("tells records without an id apart by their name", () => {
     const list = [
       { name: "Mona", points: 1 },

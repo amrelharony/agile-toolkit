@@ -498,8 +498,8 @@ describe("the marketplace", () => {
         actions: [action("y", "Log them")],
       }),
     ];
-    const merged = () => {
-      seed(event({ sessions }));
+    const merged = (list = sessions) => {
+      seed(event({ sessions: list }));
       renderPage();
       fireEvent.click(
         screen.getByRole("button", { name: "Merge Tests that fail at random into another session" })
@@ -508,7 +508,7 @@ describe("the marketplace", () => {
         target: { value: "a" },
       });
       fireEvent.click(screen.getByRole("button", { name: "Merge" }));
-      expect(stored()!.sessions[0].notes).toEqual(["Mobile", "Mondays"]);
+      expect(stored()!.sessions[0].notes).toEqual([...(list[0].notes ?? []), "Mondays"]);
     };
 
     it("puts them back as they were, in their order", () => {
@@ -540,6 +540,21 @@ describe("the marketplace", () => {
         ["c", undefined, undefined],
         ["b", ["Mondays"], ["y"]],
       ]);
+    });
+
+    it("does so too when the session it went into had none", () => {
+      const bare = [session("a", "Flaky tests", { interest: 3 }), ...sessions.slice(1)];
+      merged(bare);
+      act(() =>
+        useWorkspaceStore.getState().upsertOpenSpaceEvent({
+          ...stored()!,
+          sessions: stored()!.sessions.map((s) =>
+            s.id === "a" ? { ...s, notes: [...(s.notes ?? []), "Only on CI"] } : s
+          ),
+        })
+      );
+      undo(/^Merged/);
+      expect(stored()!.sessions).toEqual([{ ...bare[0], notes: ["Only on CI"] }, ...bare.slice(1)]);
     });
   });
 

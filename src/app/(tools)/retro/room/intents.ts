@@ -391,7 +391,8 @@ export function applyIntent(
       }
       const locks = voteLocksOn(ledger, by, intent.cardId);
       // `by` is self-declared: the key behind one of the sender's locks is the proof.
-      const at = ctx.local ? locks.length - 1 : locks.indexOf(lockOf(intent.key));
+      const keyed = locks.indexOf(lockOf(intent.key));
+      const at = keyed < 0 && ctx.local ? locks.length - 1 : keyed;
       if (at < 0) return { ok: false, reason: "not-yours" };
       const undos = countOf(ledger.undosBy, by);
       if (undos >= MEMBER_UNDO_CAP) return { ok: false, reason: "undo-cap" };

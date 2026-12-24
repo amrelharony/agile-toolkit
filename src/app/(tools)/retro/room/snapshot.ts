@@ -86,7 +86,7 @@ export interface SnapshotMeta {
   votesPerPerson: number;
   /** Revision 2: the thumbs vote running, as the room shares it (`toRoomPoll`). */
   poll?: RoomPoll | null;
-  /** Revision 3: a stand-in names the host who started the room. */
+  /** Revision 3: a host going on from the last snapshot names the one who started the room. */
   founder?: string | null;
 }
 
@@ -400,8 +400,8 @@ export function readRoomSnapshot(raw: unknown): RoomSnapshot | null {
     votesUsed,
     votesPerPerson: budget,
     ...(poll ? { poll } : {}),
-    // Revision 3: absent from the host who started the room.
-    ...(isVisitorMemberId(s.founder) && s.founder !== s.by ? { founder: s.founder } : {}),
+    // Revision 3: absent from the host with the board the room started with.
+    ...(isVisitorMemberId(s.founder) ? { founder: s.founder } : {}),
   };
 }
 

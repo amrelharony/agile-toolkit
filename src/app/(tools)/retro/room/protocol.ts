@@ -234,7 +234,10 @@ export interface RoomSnapshot {
   votesPerPerson: number;
   /** Revision 2: the thumbs vote the host is running, if any. */
   poll?: RoomPoll;
-  /** Revision 3: from a stand-in only, the id of the host who started the room. */
+  /**
+   * Revision 3: the id of the host who started the room, from a stand-in, or
+   * from that host itself once its page was loaded again (its own id then).
+   */
   founder?: string;
 }
 
