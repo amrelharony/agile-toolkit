@@ -1494,6 +1494,15 @@ defineCrudActions<TokenSpend>({
   upsert: (x) => ws().upsertTokenSpend(x),
   remove: (id) => ws().removeTokenSpend(id),
   generateId: () => `tokenSpend_${nanoid(8)}`,
+  // Spend with no real day is in the page's total but not its budget check. A
+  // row saved without one can still be edited.
+  prepare: (next, current) =>
+    unlessRefused(
+      next,
+      next.date !== current?.date && !isDay(next.date)
+        ? ["date must be a real YYYY-MM-DD day."]
+        : []
+    ),
 });
 
 /**

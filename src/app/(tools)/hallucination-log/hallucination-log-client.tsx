@@ -11,6 +11,7 @@ import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -20,6 +21,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useRequiredBoxes } from "@/hooks/use-required-boxes";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Hallucination, Workspace } from "@/lib/stores/workspace-types";
 import { generateHallucinationLogPrompts } from "@/lib/ai-prompts/hallucination-log";
@@ -106,8 +108,14 @@ export function HallucinationLogClient() {
     else toast.success("Auto-filled Actual response");
   }, []);
 
+  const needs = useRequiredBoxes(
+    exportRef,
+    { input, actual },
+    { input: "Enter what was sent to the model.", actual: "Enter what the model answered." }
+  );
+
   function add() {
-    if (!input.trim() || !actual.trim()) return;
+    if (!needs.filled()) return;
     // Cap free-text fields at 8000 chars apiece — that's already 32 KB just
     // for these three. Without the cap a single mega-paste could bloat
     // localStorage past the 5 MB origin quota and silently lose every other
@@ -321,14 +329,23 @@ export function HallucinationLogClient() {
                 </SelectContent>
               </Select>
             </div>
-            <Textarea
-              placeholder="Input (what was sent to the model)"
-              aria-label="Input (what was sent to the model)"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
+            <Field
+              label="Input (what was sent to the model)"
+              hideLabel
+              error={needs.missing.input}
               className="mt-2"
-              rows={2}
-            />
+            >
+              {(field) => (
+                <Textarea
+                  {...field}
+                  aria-required
+                  placeholder="Input (what was sent to the model)"
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  rows={2}
+                />
+              )}
+            </Field>
             {/* Reproduce strip — sits between Input and Actual so the user
                 can run the input through their BYOK provider and have the
                 streamed output autofill the Actual field below. */}
@@ -376,14 +393,23 @@ export function HallucinationLogClient() {
                 onResult={handleReproduceResult}
               />
             )}
-            <Textarea
-              placeholder="Actual response (the bad output)"
-              aria-label="Actual response (the bad output)"
-              value={actual}
-              onChange={(e) => setActual(e.target.value)}
+            <Field
+              label="Actual response (the bad output)"
+              hideLabel
+              error={needs.missing.actual}
               className="mt-2"
-              rows={2}
-            />
+            >
+              {(field) => (
+                <Textarea
+                  {...field}
+                  aria-required
+                  placeholder="Actual response (the bad output)"
+                  value={actual}
+                  onChange={(e) => setActual(e.target.value)}
+                  rows={2}
+                />
+              )}
+            </Field>
             <Textarea
               placeholder="Expected (optional — what should have happened)"
               aria-label="Expected (optional)"

@@ -5,7 +5,9 @@
  *      mcpHandler + no confirm.
  *   2. list_state — totals + byFeature/byModel rollups sorted by cost.
  *   3. compute_monthly_projection — linear forecast + budget comparison.
- *   4. record_spend — appends with auto id + default date.
+ *   4. record_spend — appends with auto id + default date; takes only a real
+ *      YYYY-MM-DD day.
+ *   5. workspace.token_spend create/update — the same day rule.
  */
 
 import { describe, it, expect, beforeEach } from "vitest";
@@ -14,6 +16,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { TokenSpend } from "@/lib/stores/workspace-types";
 
 import "@/lib/actions/tools/token-cost-tracker";
+import "@/lib/actions/workspace/index";
 
 function ctx() {
   return { userId: "u", source: "agent" as const, squadProfileIds: [] as string[] };
@@ -149,5 +152,41 @@ describe("tool.token_cost_tracker.record_spend", () => {
     expect(stored).toHaveLength(1);
     expect(stored[0].costUsd).toBe(1.25);
     expect(stored[0].date).toBeTruthy();
+  });
+
+  it("takes a real day or none, never an empty or badly formed one", () => {
+    const schema = registry.get("tool.token_cost_tracker.record_spend")!.paramsSchema;
+    const params = { feature: "chat", model: "opus", inputTokens: 1, outputTokens: 1, costUsd: 1 };
+    expect(schema.safeParse(params).success).toBe(true);
+    expect(schema.safeParse({ ...params, date: "2026-12-24" }).success).toBe(true);
+    for (const date of ["", "yesterday", "24/12/2026", "2026-02-30", "2026-12-24T10:00:00Z"]) {
+      expect(schema.safeParse({ ...params, date }).success, date).toBe(false);
+    }
+  });
+});
+
+describe("workspace.token_spend, which Amr can log spend with too", () => {
+  const call = (verb: string, params: Record<string, unknown>) =>
+    registry.get(`workspace.token_spend.${verb}`)!.handler(params, ctx());
+  const stored = () => useWorkspaceStore.getState().tokenSpend ?? [];
+
+  it("saves nothing without a real day, and still edits a row that never had one", async () => {
+    const undated = { ...spend({ id: "old", feature: "Chat", model: "m", costUsd: 40 }), date: "" };
+    useWorkspaceStore.setState({ tokenSpend: [undated] });
+
+    const entity = spend({ id: "new", feature: "Search", model: "m", costUsd: 1 });
+    for (const date of ["", "yesterday", "2026-02-30"]) {
+      await expect(call("create", { entity: { ...entity, date } })).rejects.toThrow(/real/);
+    }
+    expect(stored()).toEqual([undated]);
+
+    await call("create", { entity });
+    await expect(call("update", { id: "new", patch: { date: "" } })).rejects.toThrow(/real/);
+    await call("update", { id: "old", patch: { feature: "Chat bot" } });
+    await call("update", { id: "old", patch: { date: "2026-01-02" } });
+    expect(stored()).toEqual([
+      expect.objectContaining({ id: "old", feature: "Chat bot", date: "2026-01-02" }),
+      expect.objectContaining({ id: "new", date: "2026-01-01" }),
+    ]);
   });
 });

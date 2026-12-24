@@ -8,6 +8,9 @@ import type { TokenSpend } from "@/lib/stores/workspace-types";
  * Token-Cost Tracker:
  *  - Log used to do nothing, with no error, when Cost was blank and the
  *    model wasn't in the price table;
+ *  - a typed cost of 0 was swapped for the price table's cost;
+ *  - a cleared Date was saved as no date, which counted in the total but
+ *    not in the last 30 days or the budget check;
  *  - the spend log shows the latest 50 rows and now says so.
  */
 
@@ -98,6 +101,19 @@ describe("Token-Cost Tracker: Log explains why it can't log", () => {
     expect(spend()[0].costUsd).toBeGreaterThan(0);
   });
 
+  it("keeps a typed cost of 0 for a known model: the run was free", () => {
+    render(<TokenCostTrackerClient />);
+    type("Feature", "Search");
+    type("Model", "claude-sonnet-4-6");
+    type("Input tokens", "1000000");
+    type("Output tokens", "500000");
+    type("Cost USD", "0");
+    logSpend();
+
+    expect(spend()).toHaveLength(1);
+    expect(spend()[0]).toMatchObject({ costUsd: 0, inputTokens: 1_000_000, outputTokens: 500_000 });
+  });
+
   it("asks for tokens when the model is known but they're missing", () => {
     render(<TokenCostTrackerClient />);
     type("Feature", "Search");
@@ -113,6 +129,28 @@ describe("Token-Cost Tracker: Log explains why it can't log", () => {
     logSpend();
     expect(spend()).toHaveLength(0);
     expect(screen.getByRole("alert")).toHaveTextContent("Enter the feature this spend belongs to.");
+  });
+});
+
+describe("Token-Cost Tracker: spend needs a day", () => {
+  it("asks for the date when the box was cleared, and logs once it has one", () => {
+    render(<TokenCostTrackerClient />);
+    type("Feature", "Chat");
+    type("Model", "custom");
+    type("Cost USD", "40");
+    const today = (screen.getByLabelText("Date") as HTMLInputElement).value;
+    type("Date", "");
+    logSpend();
+    expect(spend()).toHaveLength(0);
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter the date of this spend.");
+
+    type("Date", today);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    logSpend();
+    expect(spend()).toHaveLength(1);
+    expect(spend()[0]).toMatchObject({ date: today, costUsd: 40 });
+    // Total and last 30 days agree.
+    expect(screen.getAllByText("$40.00").length).toBeGreaterThanOrEqual(2);
   });
 });
 

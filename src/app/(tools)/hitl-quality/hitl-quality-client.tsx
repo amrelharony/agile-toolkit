@@ -39,6 +39,9 @@ const HitlMeanRatingChart = dynamic(() => import("./charts").then((m) => m.HitlM
   loading: () => <ChartSketch />,
 });
 
+/** Reviews listed before "Show all". */
+const REVIEWS_SHOWN = 50;
+
 type Agreement = "agreed" | "disagreed";
 
 const AGREEMENT_OPTIONS: ToggleOption<Agreement>[] = [
@@ -85,6 +88,7 @@ export function HitlQualityClient() {
   const [reason, setReason] = useState("");
   // Messages show after the first Log that couldn't save, then stay live.
   const [attempt, setAttempt] = useState(0);
+  const [allReviews, setAllReviews] = useState(false);
   const formRef = useRef<HTMLDivElement>(null);
   const errorId = useId();
   const errors = reviewErrors({ feature, reviewer, reason, rating, agreed });
@@ -407,6 +411,25 @@ export function HitlQualityClient() {
               </>
             }
           >
+            {/* The rest used to be left out without a word, so a wrong rating
+                among them still counted and couldn't be found or removed. */}
+            {validList.length > REVIEWS_SHOWN && (
+              <div className="mb-2 flex flex-wrap items-center gap-2">
+                <p className="text-xs text-sub">
+                  {allReviews
+                    ? `Showing all ${validList.length} reviews.`
+                    : `Showing the latest ${REVIEWS_SHOWN} of ${validList.length} reviews. The mean, the agreement and the export include them all.`}
+                </p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  aria-expanded={allReviews}
+                  onClick={() => setAllReviews((v) => !v)}
+                >
+                  {allReviews ? `Show the latest ${REVIEWS_SHOWN}` : `Show all ${validList.length}`}
+                </Button>
+              </div>
+            )}
             <ul className="space-y-1.5">
               {/* R11-fix: render `validList` instead of raw `list`. A
                   persisted entry with non-string `loggedAt` (older schema
@@ -415,7 +438,7 @@ export function HitlQualityClient() {
                   type-narrowed at the top of the component. */}
               {[...validList]
                 .sort((a, b) => new Date(b.loggedAt).getTime() - new Date(a.loggedAt).getTime())
-                .slice(0, 50)
+                .slice(0, allReviews ? undefined : REVIEWS_SHOWN)
                 .map((x) => (
                   <li
                     key={x.id}
