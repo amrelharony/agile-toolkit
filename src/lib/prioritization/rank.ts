@@ -153,7 +153,12 @@ export function bordaConsensus(
       const coverage = norms.length;
       return {
         itemId: item.id,
-        borda: coverage > 0 ? norms.reduce((s, x) => s + x, 0) / coverage : null,
+        // Rounded once: 1 + 1/5 and 3/5 + 3/5 are the same mean, and float
+        // noise in the last digit must not split a tie into two places.
+        borda:
+          coverage > 0
+            ? Math.round((norms.reduce((s, x) => s + x, 0) / coverage) * 1e9) / 1e9
+            : null,
         coverage,
         spread: coverage >= 2 ? Math.max(...norms) - Math.min(...norms) : null,
         perMethod,
