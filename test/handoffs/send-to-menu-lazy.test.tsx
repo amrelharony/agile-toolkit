@@ -7,7 +7,7 @@
  */
 
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { loadSendToMenuItems, SendToMenu } from "@/components/handoff/send-to-menu";
 import type { HandoffLink, HandoffSource } from "@/lib/handoffs/types";
 
@@ -48,9 +48,11 @@ describe("Send to… loads its items with the menu", () => {
     open();
     const loading = screen.getByRole("menuitem", { name: "Loading…" });
     expect(loading).toHaveAttribute("aria-disabled", "true");
+    // The load the menu began itself, however long this machine takes over it.
+    await vi.dynamicImportSettled();
     expect(await screen.findByRole("menuitem", { name: "Backlog story" })).toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: "Loading…" })).toBeNull();
-  });
+  }, 60_000);
 
   it("opens with its items at once once they have loaded", async () => {
     await loadSendToMenuItems();

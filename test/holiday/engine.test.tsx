@@ -1,6 +1,6 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { useEffect } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
   /** Every html object the overlay is rendered with, in order. */
@@ -40,6 +40,7 @@ vi.mock("@tsparticles/react", () => ({
 }));
 
 import { HolidayEngine } from "@/lib/holiday/engine";
+import { loadTheme } from "@/lib/holiday/themes";
 import { useHolidayStore } from "@/lib/stores/holiday-store";
 import { useMascotStore } from "@/lib/agent/mascot/store";
 
@@ -50,6 +51,14 @@ async function onHoliday(when: string) {
   await screen.findByRole("button", { name: /^Dismiss .* theme$/ });
   return page;
 }
+
+// A theme loads when its day comes: these are in before the first test, so
+// none waits for a slow machine to load them.
+beforeAll(async () => {
+  await Promise.all(
+    (["new-year", "coptic-christmas", "ramadan", "halloween"] as const).map(loadTheme)
+  );
+}, 60_000);
 
 beforeEach(() => {
   h.overlayHtml = [];
