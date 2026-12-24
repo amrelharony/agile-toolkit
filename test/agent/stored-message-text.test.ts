@@ -22,6 +22,7 @@ vi.mock("@/lib/auth/supabase-browser", () => ({
 }));
 
 import { appendMessages, conversationTitle } from "@/lib/agent/persist";
+import { jsonbBytes } from "@/lib/utils/json-bytes";
 
 /** JSON.stringify writes half a pair as an escape, which jsonb refuses. */
 const HALF = /\\ud[89a-f]/i;
@@ -36,6 +37,11 @@ describe("a chat's name", () => {
     const title = conversationTitle(first);
     expect(title).toBe(`${"a".repeat(56)}…`);
     expect(JSON.stringify(title)).not.toMatch(HALF);
+  });
+
+  it("holds nothing else the database refuses, pasted or cut before it came here", () => {
+    expect(conversationTitle("\u0000Read\u0000 this 🚀 log \ud83d")).toBe("Read this 🚀 log");
+    expect(conversationTitle("\u0000")).toBe("New conversation");
   });
 });
 
@@ -52,5 +58,19 @@ describe("a message too long to save whole", () => {
     const sent = JSON.stringify(h.inserted);
     expect(sent).toContain(`${"b".repeat(7999)} …[truncated]`);
     expect(sent).not.toMatch(HALF);
+  });
+
+  it("is measured as the database measures it, a space after each comma included", async () => {
+    // 200 KB as JSON, 300 KB as the jsonb text the limit is on.
+    const input = { estimates: Array.from({ length: 100_000 }, () => 5) };
+    const message: ChatMessage = {
+      id: "a1",
+      role: "assistant",
+      content: [{ type: "tool_use", id: "u1", name: "bulk_estimate", input }],
+      createdAt: "2026-12-01T10:00:00.000Z",
+    };
+    await appendMessages("c1", [message]);
+    const [row] = h.inserted[0].row as { content: unknown }[];
+    expect(jsonbBytes(JSON.stringify(row.content))).toBeLessThanOrEqual(262_144);
   });
 });
