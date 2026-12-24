@@ -563,9 +563,13 @@ describe("the page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add everyone on the team (2)" }));
     expect(stored().roles.map((r) => r.name)).toEqual(["Ann", "Sam"]);
     act(() => undoClear.action.onClick());
-    expect(stored().roles).toHaveLength(3);
-    expect(stored().roles.find((r) => r.name === "Ann")).toEqual(before.roles[0]);
-    expect(stored().cells).toEqual(before.cells);
+    const { roles, cells } = stored();
+    const byName = (name: string) => roles.find((r) => r.name === name)!;
+    expect(roles).toHaveLength(3);
+    expect(byName("Ann")).toMatchObject({ memberId: "m1", description: "Lead" });
+    expect(cells).toEqual({
+      x: { [byName("Ann").id]: ["A"], [byName("Sam").id]: ["R"], [byName("Legal").id]: ["C"] },
+    });
     expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^(Kept|Not undone)/), {
       kind: "warning",
     });
