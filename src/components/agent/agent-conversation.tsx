@@ -254,9 +254,11 @@ export function AgentConversation() {
         .trim();
     const userText = textOf("user");
     if (!userText) return;
-    void generateTitle(userText, textOf("assistant")).then((title) => {
-      if (title && unnamed()) {
-        void renameConversation(cid, title);
+    void generateTitle(userText, textOf("assistant")).then(async (title) => {
+      if (!title || !unnamed()) return;
+      // A name given in another tab, or still being saved, stays too.
+      const saved = await renameConversation(cid, title, given);
+      if (saved && unnamed()) {
         // The panel header names the open thread: the new title, as saved.
         useAgentStore.getState().retitleConversation(cid, conversationTitle(title));
       }
