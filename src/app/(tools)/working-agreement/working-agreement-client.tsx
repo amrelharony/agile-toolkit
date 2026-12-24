@@ -57,7 +57,7 @@ import {
 import { plural } from "@/lib/charts/chart-text";
 import { toast } from "@/lib/utils/toast";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
-import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { undoNote } from "@/lib/utils/undo-note";
 import {
   WA_ID,
   adherencePhrase,
@@ -79,9 +79,11 @@ import {
   quotablePct,
   slippingRun,
   withCheckIn,
+  withClearUndone,
   withConsent,
   withRuleText,
   withoutDraft,
+  withoutLatestVersion,
   type CheckInMark,
 } from "@/lib/working-agreement/model";
 import { CATEGORIES, CATEGORY_CLASS, CATEGORY_LABEL, STARTER_CATALOG, ruleKey } from "./catalog";
@@ -137,10 +139,13 @@ type DocUpdate = (doc: WorkingAgreement) => WorkingAgreement;
  * it writes (never a render's copy, which may be stale), in the shape the
  * model reads: the page, the charter and the agent all see the same doc.
  */
+const agreementNow = () =>
+  normalizeAgreement(
+    (useWorkspaceStore.getState().workingAgreements ?? []).find((d) => d.id === WA_ID)
+  );
+
 function writeStore(update: DocUpdate) {
-  const { workingAgreements, upsertWorkingAgreement } = useWorkspaceStore.getState();
-  const current = normalizeAgreement((workingAgreements ?? []).find((d) => d.id === WA_ID));
-  upsertWorkingAgreement(update(current));
+  useWorkspaceStore.getState().upsertWorkingAgreement(update(agreementNow()));
 }
 
 const noLog = () => undefined;
@@ -497,7 +502,7 @@ export function WorkingAgreementClient() {
   const publish = () => {
     if (!canPublish(doc)) return;
     const at = new Date().toISOString();
-    const before = { version: doc.meta.version, publishedAt: doc.meta.publishedAt };
+    const before = doc.meta.publishedAt;
     const next = doc.meta.version + 1;
     undoable({
       label: `Published v${next}`,
@@ -512,13 +517,7 @@ export function WorkingAgreementClient() {
       },
       // Only this publish comes back off: a later one is left alone.
       revert: () =>
-        write((d) => {
-          if (latestVersion(d)?.publishedAt !== at) return d;
-          const meta = { ...d.meta, version: before.version };
-          if (before.publishedAt) meta.publishedAt = before.publishedAt;
-          else delete meta.publishedAt;
-          return { ...d, meta, versions: (d.versions ?? []).slice(0, -1) };
-        }),
+        write((d) => (latestVersion(d)?.publishedAt === at ? withoutLatestVersion(d, before) : d)),
     });
     announce(`Published v${next}`);
   };
@@ -859,8 +858,14 @@ export function WorkingAgreementClient() {
               }}
               onUndo={() => {
                 const snapshot = resetSnapshot;
-                // What was added since the clear stays.
-                if (snapshot) writeStore((d) => putBackDoc(d, snapshot, emptyAgreement()));
+                if (!snapshot) return;
+                // What was added or published since the clear stays.
+                const since = agreementNow().meta;
+                writeStore((d) => withClearUndone(d, snapshot));
+                const { version } = agreementNow().meta;
+                if (since.publishedAt && version !== since.version) {
+                  undoNote(`The newest version is v${version} now: the earlier ones are back too.`);
+                }
               }}
             />
           </div>

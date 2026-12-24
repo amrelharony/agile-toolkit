@@ -41,6 +41,7 @@ import type {
 import { WORKING_AGREEMENT_ID } from "@/lib/stores/workspace-types";
 import { findRosterMember, nameKey } from "@/lib/team/names";
 import { enoughData } from "@/lib/analytics/min-sample";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
 import { normalizeTemplates, readTemplateRef } from "./template-values";
 
 /** The agreement's one document id. */
@@ -896,6 +897,60 @@ export function published(
     meta: { ...doc.meta, version: snapshot.version, publishedAt },
     versions: [...(doc.versions ?? []), snapshot].slice(-VERSION_CAP),
   };
+}
+
+/** `doc` with its published numbers `by` higher, in the rounds held on them too. */
+const renumbered = (doc: WorkingAgreement, by: number): WorkingAgreement => ({
+  ...doc,
+  meta: { ...doc.meta, version: doc.meta.version + by },
+  ...(doc.versions
+    ? { versions: doc.versions.map((v) => ({ ...v, version: v.version + by })) }
+    : {}),
+  ...(doc.checkIns
+    ? {
+        // A round held before anything was published has no version (0).
+        checkIns: doc.checkIns.map((c) => (c.version > 0 ? { ...c, version: c.version + by } : c)),
+      }
+    : {}),
+});
+
+/**
+ * The charter back after a clear, for its Undo: `was` is what was cleared,
+ * `now` what has been added since, which stays. A charter published on both
+ * sides counted from v1 twice, so the one published later goes on counting
+ * from the other's number.
+ */
+export function withClearUndone(now: WorkingAgreement, was: WorkingAgreement): WorkingAgreement {
+  // As stored, an old charter can lack what the normalized one has.
+  const old = normalizeAgreement(was);
+  const [a, b] = [now.meta.publishedAt, old.meta.publishedAt];
+  if (!a || !b) return putBackDoc(now, was, emptyAgreement());
+  const [early, late] = a < b ? [now, old] : [old, now];
+  const newer = renumbered(late, early.meta.version);
+  const back =
+    late === now
+      ? putBackDoc(newer, old, emptyAgreement())
+      : putBackDoc(now, newer, emptyAgreement());
+  return {
+    ...back,
+    meta: { ...back.meta, version: newer.meta.version, publishedAt: newer.meta.publishedAt },
+    versions: [...(back.versions ?? [])].sort((x, y) => x.version - y.version).slice(-VERSION_CAP),
+  };
+}
+
+/** The newest version taken back off, for the Undo of its publish. */
+export function withoutLatestVersion(
+  doc: WorkingAgreement,
+  publishedBefore: string | undefined
+): WorkingAgreement {
+  const latest = latestVersion(doc);
+  if (!latest) return doc;
+  const versions = (doc.versions ?? []).slice(0, -1);
+  const meta = { ...doc.meta, version: latest.version - 1 };
+  const publishedAt = latestVersion({ versions })?.publishedAt ?? publishedBefore;
+  if (publishedAt) meta.publishedAt = publishedAt;
+  else delete meta.publishedAt;
+  return { ...doc, meta, versions };
 }
 
 /* ── Words ──────────────────────────────────────────────────────────── */
