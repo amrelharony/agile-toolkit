@@ -686,6 +686,8 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
   const undoingRef = useRef<HeldVote[]>([]);
   /** Participant: how many snapshots it has heard. */
   const snapsRef = useRef(0);
+  /** Participant: votes it took back that this stand-in still counts: it can't have heard whose they were. */
+  const lingeringRef = useRef<HeldVote[]>([]);
   const unsharedRef = useRef<HeldCard[]>([]);
   const deletingRef = useRef<HeldCard[]>([]);
   /** `addCard`, for the reconcile that re-adds a card undone before its delete settled. */
@@ -728,8 +730,10 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
   const countedRef = useRef<Set<string>>(new Set());
   /** Founder: the locks of the votes it was handed. */
   const handedLocksRef = useRef<Set<string>>(new Set());
-  /** Stand-in: the locks of its own votes from before it hosted. */
-  const carriedLocksRef = useRef<Set<string>>(new Set());
+  /** The locks of this tab's own votes in the founder's last count, as the founder went. */
+  const lastWordRef = useRef<Set<string>>(new Set());
+  /** Stand-in: the ones of those it has taken back. */
+  const undoneRef = useRef<HandedVote[]>([]);
   /** Participant: its host, or this tab, was out of the room, so its last requests may not have arrived. */
   const mayHaveMissedRef = useRef(false);
   const hostGoneRef = useRef<string | null>(null);
@@ -953,11 +957,37 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
     return stashRef.current.votes.filter((v) => there.has(v.cardId) && !now.has(v.key));
   }, []);
 
-  /** Take-backs since the last snapshot: whoever goes on from that one counts these votes. */
-  const takenBackSince = useCallback(
+  /** Votes taken back that this stand-in counts all the same, on cards still there. */
+  const lingering = useCallback(
     (there: ReadonlySet<string>): HeldVote[] =>
-      undoingRef.current.filter((v) => there.has(v.cardId) && v.back === snapsRef.current),
+      lingeringRef.current.filter((v) => there.has(v.cardId)),
     []
+  );
+
+  /** Take-backs the last snapshot didn't have: whoever goes on from that one counts these votes. */
+  const takenBackSince = useCallback(
+    (there: ReadonlySet<string>): HeldVote[] => [
+      ...lingering(there),
+      ...undoingRef.current.filter((v) => there.has(v.cardId) && v.back === snapsRef.current),
+    ],
+    [lingering]
+  );
+
+  /**
+   * A stand-in took its own vote back. In the founder's last count: the
+   * hand-over tells the founder. Another one the founder may have heard too,
+   * and hears that it is gone once back.
+   */
+  const takenBackHere = useCallback(
+    (v: HeldVote) => {
+      const lock = lockOf(v.key);
+      if (lastWordRef.current.has(lock)) {
+        undoneRef.current = [...undoneRef.current, { cardId: v.cardId, by: selfId, lock }];
+      } else {
+        stashRef.current = { ...stashRef.current, undone: [...stashRef.current.undone, v] };
+      }
+    },
+    [selfId]
   );
 
   /**
@@ -1004,15 +1034,15 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
           if (by) senders.push({ id: c.id, by, lock });
         }
       }
+      const ids = new Set(state.cards.map((c) => c.id));
       if (!only) {
-        const ids = new Set(state.cards.map((c) => c.id));
         const add = (by: string, cardId: string, lock: string) => {
-          if (ids.has(cardId)) votes.push({ cardId, by, lock });
+          if (ids.has(cardId) && !lastWordRef.current.has(lock)) votes.push({ cardId, by, lock });
         };
         if (hosted) {
           for (const [by, onCards] of Object.entries(ledger.voteLocks)) {
             for (const [cardId, locks] of Object.entries(onCards)) {
-              for (const l of locks) if (!carriedLocksRef.current.has(l)) add(by, cardId, l);
+              for (const l of locks) add(by, cardId, l);
             }
           }
         } else {
@@ -1036,6 +1066,9 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
         state,
         cards: senders,
         votes,
+        ...(hosted && !only && undoneRef.current.length > 0
+          ? { undone: undoneRef.current.filter((u) => ids.has(u.cardId)) }
+          : {}),
         before:
           only === null && last !== null
             ? beforeOf(
@@ -1213,7 +1246,7 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
       const used = Object.prototype.hasOwnProperty.call(snap.votesUsed, selfId)
         ? snap.votesUsed[selfId]
         : 0;
-      const confirmed = Math.max(0, used - earlierVotes(ids).length);
+      const confirmed = Math.max(0, used - earlierVotes(ids).length - lingering(ids).length);
       // The host counts more votes than this tab remembers: take-backs it refused, newest first.
       const undone = undoingRef.current.filter((v) => ids.has(v.cardId));
       undoingRef.current = [];
@@ -1226,7 +1259,7 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
       }
       if (votes.length !== mine.length || votes.some((v, i) => v !== mine[i])) setMyVotes(votes);
     },
-    [earlierVotes, selfId, setDeleting, setMyVotes, setOwnCards]
+    [earlierVotes, lingering, selfId, setDeleting, setMyVotes, setOwnCards]
   );
 
   /**
@@ -1235,10 +1268,12 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
    */
   const castAgain = useCallback(
     (snap: RoomSnapshot, held: readonly HeldVote[], undone: readonly HeldVote[]) => {
+      lingeringRef.current = [];
       if (snap.phase !== "vote") return [];
       const mine = Object.entries(snap.votesUsed).find(([id]) => id === selfId)?.[1] ?? 0;
       if (snap.hostId !== founderRef.current) {
-        const { unheard } = countedOf(held, undone, mine, snap.votesPerPerson);
+        const { known, unheard } = countedOf(held, undone, mine, snap.votesPerPerson);
+        lingeringRef.current = undone.filter((v) => known.includes(v));
         for (const v of unheard) sendRef.current?.(voteIntent(v));
         setPendingVotes(unheard.length);
         return unheard;
@@ -1263,6 +1298,10 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
    */
   const askAgain = useCallback(
     (snap: RoomSnapshot, knew: ReadonlySet<string>) => {
+      // What was taken back meanwhile it counts still, in this one too.
+      undoingRef.current = undoingRef.current.map((v) =>
+        v.back === snapsRef.current ? { ...v, back: snapsRef.current + 1 } : v
+      );
       if (!snap.members.some((m) => m.id === selfId)) {
         // It doesn't see this tab in the room yet: nothing is settled, ask later.
         lastIntentAtRef.current = Date.now();
@@ -1289,15 +1328,16 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
       for (const v of undone) {
         sendRef.current?.(undoIntent(v));
       }
-      const counted = Math.max(0, used - undone.length);
+      const stay = lingering(there).length;
+      const counted = Math.max(0, used - undone.length - stay);
       const votes = myVotesRef.current.filter((v) => there.has(v.cardId));
       const cast = [...earlierVotes(there), ...votes];
       const missed = countedOf(cast, [], counted, snap.votesPerPerson).unheard.length;
       // Which of them it missed can't be told from the count.
       if (missed > 0) for (const v of votes) sendRef.current?.(voteIntent(v));
-      setPendingVotes(counted + missed - used);
+      setPendingVotes(counted + stay + missed - used);
     },
-    [earlierVotes, handOver, selfId]
+    [earlierVotes, handOver, lingering, selfId]
   );
 
   /**
@@ -1386,7 +1426,10 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
       setPendingVotes(0);
       setOtherVersion(false);
       const last = founderViewRef.current;
-      if (byFounder) founderViewRef.current = next;
+      if (byFounder) {
+        founderViewRef.current = next;
+        undoneRef.current = [];
+      }
       if (prev && prev.hostId !== snap.hostId) formerHostsRef.current.add(prev.hostId);
       // The host's board holds what it was owed: done.
       const there = idsIn(snap);
@@ -1399,6 +1442,17 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
         const knew = byFounder ? last : null;
         regain(snap, knew?.ids ?? new Set(knew?.board.cards.map((c) => c.id)));
       } else if (prev && prev.hostId !== snap.hostId) {
+        if (prev.hostId === founderRef.current) {
+          const { known } = countedOf(
+            joinVotes(stashRef.current.votes, myVotesRef.current).filter((v) =>
+              there.has(v.cardId)
+            ),
+            takenBackSince(there),
+            Object.entries(prev.votesUsed).find(([id]) => id === selfId)?.[1] ?? 0,
+            prev.votesPerPerson
+          );
+          lastWordRef.current = new Set(known.map((v) => lockOf(v.key)));
+        }
         stashAway();
         // A new host knows nothing of who added or voted on what before it.
         // If cards were hidden, it never had them either: keep this tab's
@@ -1455,6 +1509,7 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
       setMyVotes,
       setOwnCards,
       setUnshared,
+      selfId,
       stashAway,
       takenBackSince,
     ]
@@ -1536,6 +1591,8 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
         if (holdRef.current !== null && heldIntentsRef.current.length < HELD_INTENTS) {
           heldIntentsRef.current.push(raw);
         }
+        // Heard before, or never the sender's: it learns from the next count which.
+        if (res.reason === "not-yours" && env.intent.t === "vote:undo") scheduleSnapshot();
         return;
       }
       setLedger(res.ledger);
@@ -2015,9 +2072,14 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
           if (late.includes(mv)) continue;
           myLocks.set(mv.cardId, [...(myLocks.get(mv.cardId) ?? []), lockOf(mv.key)]);
         }
-        // Taken back on this board, below, so the hand-over tells the founder.
-        const said = stashRef.current.undone.filter((mv) => !undone.includes(mv));
+        if (v.hostId === founderRef.current) {
+          lastWordRef.current = new Set(known.map((mv) => lockOf(mv.key)));
+        }
+        // Taken back on this board, below.
+        const back = new Set(undone.map((mv) => mv.key));
+        const said = stashRef.current.undone.filter((mv) => !back.has(mv.key));
         stashRef.current = { ...stashRef.current, undone: said };
+        undone.forEach(takenBackHere);
       }
       const seeded = retireIds(
         createIntentLedger({
@@ -2038,7 +2100,6 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
       // same board, and it knows whose the votes on it are.
       const before = gaveUpRef.current && !lost ? gaveUpLedgerRef.current : null;
       if (before) ledger = before;
-      else carriedLocksRef.current = new Set(Array.from(myLocks.values()).flat());
       // What the old host never heard from this tab: now its own to take.
       const mineLate = [
         ...own.filter((c) => !lost && !onBoard.has(c.id)).map(addIntent),
@@ -2089,6 +2150,7 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
       setUnshared([]);
       setMyVotes([]);
       undoingRef.current = [];
+      lingeringRef.current = [];
       setPendingVotes(0);
       if (othersLost) setCardsLost(true);
       setPromoted(true);
@@ -2111,6 +2173,7 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
     setPoll,
     setUnshared,
     stashAway,
+    takenBackHere,
     takenBackSince,
     updateView,
   ]);
@@ -2295,7 +2358,7 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
       // Cast a moment ago: a count that came since may not have them yet.
       const there = new Set(v.board.cards.map((c) => c.id));
       const cast = myVotesRef.current.filter((mv) => there.has(mv.cardId)).length;
-      const mine = cast + earlierVotes(there).length;
+      const mine = cast + earlierVotes(there).length + lingering(there).length;
       if (mine >= v.votesPerPerson && Date.now() - lastIntentAtRef.current < SETTLE_MS) {
         return false;
       }
@@ -2304,25 +2367,23 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
       setPendingVotes((n) => n + 1);
       return true;
     },
-    [applyOwn, earlierVotes, pendingVotes, role, seatedView, selfId, send, setMyVotes]
+    [applyOwn, earlierVotes, lingering, pendingVotes, role, seatedView, selfId, send, setMyVotes]
   );
 
   const unvote = useCallback(
     (cardId: string): boolean => {
       if (!activeRef.current || role === "host") return false;
       if (isHostRef.current) {
+        const mine = Object.entries(ledgerRef.current.voteLocks).find(([id]) => id === selfId)?.[1];
+        const lock = Object.entries(mine ?? {})
+          .find(([id]) => id === cardId)?.[1]
+          .at(-1);
         const { ok } = applyOwn({ t: "vote:undo", iid: nanoid(12), cardId, key: newKey() });
-        const { votes, undone } = stashRef.current;
-        const last = votes.map((mv) => mv.cardId).lastIndexOf(cardId);
-        if (ok && last >= 0) {
-          // The hand-over tells the founder of the ones both had. Another one the
-          // founder may have heard too, and hears that it is gone once back.
-          const both = carriedLocksRef.current.has(lockOf(votes[last].key));
-          stashRef.current = {
-            ...stashRef.current,
-            votes: votes.filter((_, i) => i !== last),
-            undone: both ? undone : [...undone, votes[last]],
-          };
+        const held = stashRef.current.votes.find((mv) => lockOf(mv.key) === lock);
+        if (ok && held) {
+          const votes = stashRef.current.votes.filter((mv) => mv !== held);
+          stashRef.current = { ...stashRef.current, votes };
+          takenBackHere(held);
         }
         return ok;
       }
@@ -2346,7 +2407,7 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
       setPendingVotes((n) => n - 1);
       return true;
     },
-    [applyOwn, role, seatedView, send, setMyVotes]
+    [applyOwn, role, seatedView, selfId, send, setMyVotes, takenBackHere]
   );
 
   const setHideWhileWriting = useCallback(

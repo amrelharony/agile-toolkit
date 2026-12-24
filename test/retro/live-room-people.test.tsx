@@ -1029,6 +1029,50 @@ describe("the host's connection drops and comes back in Vote", () => {
     }
   );
 
+  it("a vote moved as the host goes, then taken back under the stand-in, doesn't return", async () => {
+    const { pat, ana, ben } = await voting();
+    pat.drop();
+    await pass(1_000);
+    act(() => expect(ben.room.unvote(ben.idOf("Pat 1"))).toBe(true));
+    ben.vote("Ben 1");
+    await pass(14_000);
+    expectOneHost(ANA, ana, ben);
+    act(() => expect(ben.room.unvote(ben.idOf("Ben 1"))).toBe(true));
+    await pass(6_000);
+    ana.vote("Ana 1");
+    await pass(4_000);
+    expect(ana.votes["Ben 1"]).toBe(0);
+    expect(ben.room.myVotes).toEqual({});
+    pat.comeBack();
+    await pass(8_000);
+    for (const p of [pat, ana, ben]) {
+      expect(p.votes).toEqual({ "Ana 1": 1, "Ben 1": 0, "Pat 1": 1 });
+    }
+    expect(ben.room.myVotes).toEqual({});
+    expect(ben.room.votesLeft).toBe(3);
+  });
+
+  it.each(["the stand-in", "someone else"])(
+    "a take-back by %s that the host heard just before she went counts once",
+    async (who) => {
+      const { pat, ana, ben } = await voting();
+      const voter = who === "the stand-in" ? ana : ben;
+      act(() => expect(voter.room.unvote(voter.idOf("Pat 1"))).toBe(true));
+      // It reaches her, and she is gone before she could say so.
+      await pass(20);
+      expect(pat.votes["Pat 1"]).toBe(1);
+      pat.drop();
+      await pass(14_000);
+      expectOneHost(ANA, ana, ben);
+      pat.comeBack();
+      await pass(8_000);
+      // The other one's vote is still there.
+      for (const p of [pat, ana, ben]) expect(p.votes["Pat 1"]).toBe(1);
+      expect(voter.room.myVotes).toEqual({});
+      expect([ana.room.votesLeft, ben.room.votesLeft]).toEqual(voter === ana ? [3, 2] : [2, 3]);
+    }
+  );
+
   it.each(["the stand-in", "someone else"])(
     "a last vote only the host heard, moved by %s meanwhile, leaves them no vote to spare",
     async (who) => {
@@ -1052,6 +1096,34 @@ describe("the host's connection drops and comes back in Vote", () => {
       }
       expect(Object.values(voter.room.myVotes)).toEqual([1, 1, 1]);
       expect(voter.room.votesLeft).toBe(0);
+    }
+  );
+
+  it.each(["the stand-in", "someone else"])(
+    "a vote %s took back stays so when the host is back only for a moment",
+    async (who) => {
+      const { pat, ana, ben } = await voting();
+      const voter = who === "the stand-in" ? ana : ben;
+      pat.drop();
+      await pass(1_000);
+      act(() => expect(voter.room.unvote(voter.idOf("Pat 1"))).toBe(true));
+      await pass(2_000);
+      pat.comeBack();
+      // She has said how the room is, and doesn't hear what that missed.
+      await pass(3_030);
+      pat.drop();
+      await pass(14_000);
+      expectOneHost(ANA, ana, ben);
+      voter.vote("Ana 1");
+      voter.vote("Ana 1");
+      voter.vote("Ana 1");
+      await pass(4_000);
+      if (voter === ana) expect(ana.votes).toEqual({ "Ana 1": 3, "Ben 1": 0, "Pat 1": 1 });
+      pat.comeBack();
+      await pass(8_000);
+      const votes = { "Ana 1": voter === ana ? 3 : 2, "Ben 1": 0, "Pat 1": 1 };
+      for (const p of [pat, ana, ben]) expect(p.votes).toEqual(votes);
+      expect(voter.room.votesLeft).toBe(3 - votes["Ana 1"]);
     }
   );
 

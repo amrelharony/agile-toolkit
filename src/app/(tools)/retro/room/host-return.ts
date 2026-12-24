@@ -81,6 +81,12 @@ export interface HandOver {
   cards: HandedCard[];
   /** Votes cast since that host was last heard. */
   votes: HandedVote[];
+  /**
+   * The sender's own votes, taken back just as that host went: `before` has
+   * them, `state` doesn't, and the host may have heard it, or not. Absent
+   * from a tab on an older build.
+   */
+  undone?: HandedVote[];
   /** Null when the sender joined after that host had gone. */
   before: HandedBefore | null;
 }
@@ -125,6 +131,7 @@ export function inParts(h: HandOver): HandOver[] {
       state: { ...h.state, cards: some },
       cards: h.cards.filter((c) => ids.has(c.id)),
       votes: h.votes.filter((v) => ids.has(v.cardId)),
+      ...(h.undone ? { undone: h.undone.filter((v) => ids.has(v.cardId)) } : {}),
       before: h.before && {
         ...h.before,
         texts: h.before.texts.filter(([id]) => ids.has(id)),
@@ -160,6 +167,18 @@ function readPairs<T>(
   return pairs;
 }
 
+function readVotes(raw: unknown, cardIds: ReadonlySet<string>): HandedVote[] | null {
+  if (!Array.isArray(raw) || raw.length > MAX_HANDED_VOTES) return null;
+  const votes: HandedVote[] = [];
+  for (const rv of raw) {
+    const v = obj(rv);
+    if (!v || typeof v.cardId !== "string" || !cardIds.has(v.cardId)) return null;
+    if (!isVisitorMemberId(v.by) || !isLock(v.lock)) return null;
+    votes.push({ cardId: v.cardId, by: v.by, lock: v.lock });
+  }
+  return votes;
+}
+
 function readCountdown(raw: unknown): Countdown | null {
   const t = obj(raw);
   if (typeof t?.running !== "boolean" || !isCount(t.remaining, MAX_TIMER_SECONDS)) return null;
@@ -184,14 +203,9 @@ export function readHandOver(raw: unknown): HandOver | null {
     if (c.lock !== null && !isLock(c.lock)) return null;
     cards.push({ id: c.id, by: c.by, lock: c.lock });
   }
-  if (!Array.isArray(h.votes) || h.votes.length > MAX_HANDED_VOTES) return null;
-  const votes: HandedVote[] = [];
-  for (const rv of h.votes) {
-    const v = obj(rv);
-    if (!v || typeof v.cardId !== "string" || !ids.has(v.cardId)) return null;
-    if (!isVisitorMemberId(v.by) || !isLock(v.lock)) return null;
-    votes.push({ cardId: v.cardId, by: v.by, lock: v.lock });
-  }
+  const votes = readVotes(h.votes, ids);
+  const undone = h.undone === undefined ? undefined : readVotes(h.undone, ids);
+  if (!votes || undone === null) return null;
 
   let before: HandedBefore | null = null;
   if (h.before !== null) {
@@ -223,6 +237,7 @@ export function readHandOver(raw: unknown): HandOver | null {
     state,
     cards,
     votes,
+    ...(undone ? { undone } : {}),
     before,
   };
 }
@@ -305,7 +320,8 @@ export function planReturn(
     locks.set(by, new Map(Object.entries(cards)));
   }
   const heard = new Map<string, number>();
-  const count = (key: string) => heard.set(key, (heard.get(key) ?? 0) + 1);
+  const late: HandedVote[] = [];
+  const count = (key: string, n = 1) => heard.set(key, (heard.get(key) ?? 0) + n);
   if (handed.whole) {
     for (const v of handed.votes) {
       if (!have.has(v.cardId) && !added.has(v.cardId)) {
@@ -320,8 +336,27 @@ export function planReturn(
         count(`member:${v.by}`);
         continue;
       }
+      // Counted from another hand-over already, and every vote it counts has
+      // its lock: this one was taken back since.
+      const held = Array.from(theirs.values()).reduce((n, l) => n + l.length, 0);
+      if (ctx.counted.has(`member:${v.by}`) && held >= (own(ledger.votesUsed, v.by) ?? 0)) continue;
       theirs.set(v.cardId, [...there, v.lock]);
       locks.set(v.by, theirs);
+    }
+    for (const v of handed.undone ?? []) {
+      const there = locks.get(v.by)?.get(v.cardId) ?? [];
+      if (there.includes(v.lock)) {
+        locks.get(v.by)?.set(
+          v.cardId,
+          there.filter((l) => l !== v.lock)
+        );
+        // Another hand-over counted it: this one's difference no longer tells.
+        if (ctx.counted.has(`card:${v.cardId}`)) late.push(v);
+      } else {
+        // This host heard it, and took the vote off already.
+        count(`card:${v.cardId}`, -1);
+        count(`member:${v.by}`, -1);
+      }
     }
   }
 
@@ -359,6 +394,10 @@ export function planReturn(
     // Not capped at what each person has: one of these may be a vote moved
     // since, whose take-back comes next, and the count then has to be right.
     if (n !== 0) votesUsed[id] = Math.max(0, held + n);
+  }
+  for (const v of late) {
+    votes.set(v.cardId, (votes.get(v.cardId) ?? 0) - 1);
+    votesUsed[v.by] = Math.max(0, (own(votesUsed, v.by) ?? 0) - 1);
   }
 
   let round: ReturnPlan["round"] = null;
