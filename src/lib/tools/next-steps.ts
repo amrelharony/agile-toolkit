@@ -2395,12 +2395,19 @@ const RULES: Record<string, NextStepRule<object>> = {
 
   // Recurring themes (tools plan, phase 1) load with the rule.
   "retro-actions": lazyRule(() => import("@/lib/retro/recurring-themes"), {
-    select: (ws) => ({ boards: ws.retroBoards }),
-    steps: ({ boards }, { recurringThemes }) => {
+    select: (ws) => ({
+      boards: ws.retroBoards,
+      impediments: ws.impediments,
+      kanbanBoards: ws.kanbanBoards,
+      stories: ws.stories,
+    }),
+    steps: ({ boards, ...targets }, { recurringThemes }) => {
       const steps: NextStep[] = [];
       const all = boards ?? [];
-      const overdue = collectRetroActions(all, { today: todayIso() }).filter(
-        (a) => !a.done && a.overdue
+      // Finished where it was sent on to is done, as the page counts it.
+      const targetDone = targetDoneIn(targets);
+      const overdue = collectRetroActions(all, { today: todayIso(), targetDone }).filter(
+        (a) => a.overdue
       ).length;
       if (overdue > 0) {
         steps.push({
@@ -2410,7 +2417,7 @@ const RULES: Record<string, NextStepRule<object>> = {
           href: "/retro",
         });
       }
-      const recent = followThroughByRetro(all)
+      const recent = followThroughByRetro(all, { targetDone })
         .filter((f) => !isExampleId(f.boardId))
         .slice(-3);
       const agreed = recent.reduce((sum, f) => sum + f.agreed, 0);
@@ -2506,14 +2513,22 @@ const RULES: Record<string, NextStepRule<object>> = {
 
   // Points on to Retro Actions. Nothing in this file ever points at a VIP tool.
   "squad-session": rule({
-    select: (ws) => ({ boards: ws.retroBoards }),
-    steps: ({ boards }) => {
-      // An archived board keeps its cards' ids, so each card counts once.
+    select: (ws) => ({
+      boards: ws.retroBoards,
+      impediments: ws.impediments,
+      kanbanBoards: ws.kanbanBoards,
+      stories: ws.stories,
+    }),
+    steps: ({ boards, ...targets }) => {
+      // As Retro Actions counts them: one carried onto a later retro counts
+      // once, by its copy, and one finished where it was sent on to is done.
       const open = new Set(
-        (boards ?? [])
-          .flatMap((b) => b.cards)
-          .filter((c) => c.isActionItem && !c.done && c.sourceRef?.tool === "squad-session")
-          .map((c) => c.id)
+        collectRetroActions(boards ?? [], {
+          today: todayIso(),
+          targetDone: targetDoneIn(targets),
+        })
+          .filter((a) => !a.done && a.sourceRef?.tool === "squad-session")
+          .map((a) => a.id)
       );
       if (open.size === 0) return [];
       return [

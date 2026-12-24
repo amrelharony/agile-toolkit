@@ -169,6 +169,33 @@ describe("retro-actions", () => {
     expect(ids("retro-actions", { retroBoards: [] })).toEqual([]);
   });
 
+  it("counts an action finished where it was sent on to as done, as the page does", () => {
+    const archived = (n: number, cards: RetroCard[]) =>
+      board(`retro:2026-0${n}-01`, cards, { archivedAt: `2026-0${n}-01T10:00:00Z` });
+    const sent = (id: string) =>
+      action(id, {
+        dueDate: "2026-10-01",
+        sentTo: [{ route: "impediment", targetId: "imp1", at: "2026-09-30T09:00:00Z" }],
+      });
+    const retroBoards = [
+      archived(7, [sent("a1")]),
+      archived(8, [sent("b1")]),
+      archived(9, [sent("c1")]),
+    ];
+    const impediment = {
+      id: "imp1",
+      title: "Staging down",
+      severity: "high" as const,
+      raisedAt: "2026-09-30",
+    };
+    expect(ids("retro-actions", { retroBoards, impediments: [impediment] })).toEqual([
+      "retro-actions-overdue",
+      "retro-actions-low-follow-through",
+    ]);
+    const resolved = { ...impediment, resolvedAt: "2026-10-02" };
+    expect(ids("retro-actions", { retroBoards, impediments: [resolved] })).toEqual([]);
+  });
+
   it("sends a theme that came back after its action was done to Root Cause", () => {
     const past = (day: string, cards: RetroCard[]) =>
       board(`retro:${day}`, cards, { archivedAt: `${day}T10:00:00Z` });
@@ -186,6 +213,49 @@ describe("retro-actions", () => {
       detail: "It came up again after “Fix staging data” was marked done.",
       href: "/root-cause",
     });
+  });
+});
+
+describe("squad-session", () => {
+  const sourceRef = { tool: "squad-session", id: "s1-0" };
+  const past = (cards: RetroCard[]) =>
+    board("retro:2026-10-01", cards, { archivedAt: "2026-10-01T10:00:00Z" });
+
+  it("counts an action carried onto a later retro once, until its copy is done", () => {
+    const first = action("a1", { sourceRef });
+    const copy = action("a2", { sourceRef, carriedFrom: "a1" });
+    const open = steps("squad-session", {
+      retroBoards: [board("retro:current", [copy]), past([first])],
+    });
+    expect(open.map((s) => s.detail)).toEqual(["1 action from your squad sessions is still open."]);
+    expect(
+      ids("squad-session", {
+        retroBoards: [board("retro:current", [{ ...copy, done: true }]), past([first])],
+      })
+    ).toEqual([]);
+  });
+
+  it("is quiet once the action is finished where it was sent on to", () => {
+    const sent = action("a1", {
+      sourceRef,
+      sentTo: [{ route: "impediment", targetId: "imp1", at: "2026-10-02T09:00:00Z" }],
+    });
+    const impediment = {
+      id: "imp1",
+      title: "Staging down",
+      severity: "high" as const,
+      raisedAt: "2026-10-02",
+    };
+    const retroBoards = [board("retro:current", [sent])];
+    expect(ids("squad-session", { retroBoards, impediments: [impediment] })).toEqual([
+      "squad-session-follow-up",
+    ]);
+    expect(
+      ids("squad-session", {
+        retroBoards,
+        impediments: [{ ...impediment, resolvedAt: "2026-10-05" }],
+      })
+    ).toEqual([]);
   });
 });
 
