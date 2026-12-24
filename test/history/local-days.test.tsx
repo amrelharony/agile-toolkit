@@ -79,6 +79,14 @@ describe("history on the reader's own clock", () => {
     });
   });
 
+  it("says when the Markdown was made on the same clock as its events", async () => {
+    await inZone("Africa/Cairo", async () => {
+      vi.useFakeTimers({ now: new Date(CAIRO_NEW_YEAR), toFake: ["Date"] });
+      const md = await markdownOf([event(CAIRO_NEW_YEAR)]);
+      expect(md).toContain("\nExported 2027-01-01 at 00:30\n");
+    });
+  });
+
   it("puts a drawer's events under the day they fell on, each day once", async () => {
     await inZone("Africa/Cairo", () => {
       vi.useFakeTimers({ now: new Date("2027-01-01T09:00:00.000Z"), toFake: ["Date"] });

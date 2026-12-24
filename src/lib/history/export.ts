@@ -44,10 +44,11 @@ export function exportEventsAsMarkdown(events: HistoryEvent[], filename = "agile
     grouped.set(day, list);
   }
 
+  const now = new Date().toISOString();
   const lines: string[] = [
     `# Agile Toolkit — history digest`,
     "",
-    `Exported ${new Date().toISOString()}`,
+    `Exported ${savedDay(now)} at ${savedTime(now)}`,
     "",
     `**Total events:** ${events.length}`,
     "",
