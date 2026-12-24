@@ -54,6 +54,7 @@ import type { TeamMember } from "@/lib/stores/workspace-types";
 import { findRosterMember } from "@/lib/team/names";
 import { cn } from "@/lib/utils";
 import { savedDay, todayLocalISO } from "@/lib/utils/formatters";
+import { toast } from "@/lib/utils/toast";
 import { undoable } from "@/lib/utils/undoable";
 import { Chip, Panel } from "./fields";
 import { dayLabel } from "./markdown";
@@ -88,8 +89,22 @@ const EMPTY_COMPOSER: Composer = {
   parts: {},
 };
 
+/** Whether the composer holds words no saved note has: a part, or who it's for. */
+function hasUnsavedWords(c: Composer, notes: readonly FeedbackNote[]): boolean {
+  const saved = c.editingId ? notes.find((n) => n.id === c.editingId) : undefined;
+  const parts: Record<string, string | undefined> = saved?.parts ?? {};
+  return (
+    c.forText.trim() !== (saved?.for ?? "").trim() ||
+    Array.from(new Set([...Object.keys(c.parts), ...Object.keys(parts)])).some(
+      (id) => (c.parts[id] ?? "").trim() !== (parts[id] ?? "").trim()
+    )
+  );
+}
+
 const LINK_CLASS =
   "inline-flex items-center text-accent underline-offset-2 hover:underline pointer-coarse:min-h-11";
+
+const WORDS_BACK = "What you were writing before is back.";
 
 const short = (t: string, max = 40) => (t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t);
 
@@ -159,6 +174,11 @@ export function WriteTab({
   // editing): the rewrite panel starts afresh, so parts reworded for one
   // note are never offered for another.
   const [composing, setComposing] = useState(0);
+  const composingRef = useRef(composing);
+  composingRef.current = composing;
+  // Unsaved words that Edit on another note took out of the boxes, the last
+  // one last: they come back once that note is saved or left.
+  const [aside, setAside] = useState<readonly Composer[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [status, setStatus] = useState<string | null>(null);
   const boxRefs = useRef(new Map<string, HTMLTextAreaElement>());
@@ -207,19 +227,44 @@ export function WriteTab({
     window.setTimeout(() => boxRefs.current.get(partId)?.focus(), 0);
   };
 
-  const openNote = useCallback((n: FeedbackNote) => {
-    setC({
-      editingId: n.id,
-      model: n.model,
-      kind: n.kind,
-      forText: n.for ?? "",
-      parts: { ...n.parts },
-    });
+  const moveTo = useCallback((next: Composer) => {
+    setC(next);
     setComposing((k) => k + 1);
     setErrors({});
-    setStatus(null);
-    focusBox(FEEDBACK_MODEL_DEFS[n.model].parts[0].id);
+    // Their Undo was for the note before: it would write its words into this one.
+    toast.dismiss(WRITE_TOAST_IDS.used);
+    toast.dismiss(WRITE_TOAST_IDS.usedAll);
   }, []);
+
+  const openNote = useCallback(
+    (n: FeedbackNote) => {
+      const before = cRef.current;
+      // Already in the boxes, with what was changed in it since.
+      if (before.editingId === n.id) return focusBox(FEEDBACK_MODEL_DEFS[before.model].parts[0].id);
+      const keep = hasUnsavedWords(before, notes);
+      const next = aside.find((x) => x.editingId === n.id) ?? {
+        editingId: n.id,
+        model: n.model,
+        kind: n.kind,
+        forText: n.for ?? "",
+        parts: { ...n.parts },
+      };
+      setAside([...aside.filter((x) => x !== next), ...(keep ? [before] : [])]);
+      moveTo(next);
+      setStatus(null);
+      if (keep) announce("What you were writing before is kept.");
+      focusBox(FEEDBACK_MODEL_DEFS[next.model].parts[0].id);
+    },
+    [aside, notes, moveTo, announce]
+  );
+
+  /** The boxes after Save or Stop editing: what Edit had put aside, or empty. True when words came back. */
+  const leaveNote = (): boolean => {
+    const back = aside[aside.length - 1];
+    setAside(aside.slice(0, -1));
+    moveTo(back ?? { ...EMPTY_COMPOSER, model: c.model, kind: c.kind });
+    return back !== undefined;
+  };
 
   // A link to one note (`?note=`) opens it in the composer, once.
   useEffect(() => {
@@ -284,10 +329,8 @@ export function WriteTab({
       id
     );
     const who = c.forText.trim() ? ` for ${short(c.forText.trim())}` : "";
-    setC({ ...EMPTY_COMPOSER, model: c.model, kind: c.kind });
-    setComposing((k) => k + 1);
-    setErrors({});
-    say(create ? `Saved the note${who}.` : `Saved the changes to the note${who}.`);
+    const back = leaveNote() ? ` ${WORDS_BACK}` : "";
+    say(`${create ? `Saved the note${who}.` : `Saved the changes to the note${who}.`}${back}`);
   };
 
   /* ── The notes list ─────────────────────────────────────────────────── */
@@ -352,13 +395,26 @@ export function WriteTab({
     );
   };
 
+  /** Undo of a rewording: only on the note it was used on, and only the boxes nobody has typed in since. */
+  const putBack = (note: number, used: RewriteSuggestion[], before: Record<string, string>) => {
+    if (composingRef.current !== note) return;
+    setC((prev) => {
+      const parts = { ...prev.parts };
+      for (const s of used) {
+        if (parts[s.partId] === s.text) parts[s.partId] = before[s.partId] ?? "";
+      }
+      return { ...prev, parts };
+    });
+  };
+
   const takeOne = (s: RewriteSuggestion, source: AiSource, focus: boolean) => {
     const before = cRef.current.parts[s.partId] ?? "";
+    const note = composingRef.current;
     undoable({
       label: `Used the reworded ${s.label}`,
       id: WRITE_TOAST_IDS.used,
       apply: () => setC((prev) => ({ ...prev, parts: { ...prev.parts, [s.partId]: s.text } })),
-      revert: () => setC((prev) => ({ ...prev, parts: { ...prev.parts, [s.partId]: before } })),
+      revert: () => putBack(note, [s], { [s.partId]: before }),
     });
     reworded([s.partId], source);
     if (focus) boxRefs.current.get(s.partId)?.focus();
@@ -367,6 +423,7 @@ export function WriteTab({
   const takeAll = (items: RewriteSuggestion[], source: AiSource) => {
     if (items.length === 0) return;
     const before = { ...cRef.current.parts };
+    const note = composingRef.current;
     undoable({
       label: `Used ${items.length} reworded ${items.length === 1 ? "part" : "parts"}`,
       id: WRITE_TOAST_IDS.usedAll,
@@ -376,12 +433,7 @@ export function WriteTab({
           for (const s of items) parts[s.partId] = s.text;
           return { ...prev, parts };
         }),
-      revert: () =>
-        setC((prev) => {
-          const parts = { ...prev.parts };
-          for (const s of items) parts[s.partId] = before[s.partId] ?? "";
-          return { ...prev, parts };
-        }),
+      revert: () => putBack(note, items, before),
     });
     reworded(
       items.map((s) => s.partId),
@@ -571,21 +623,24 @@ export function WriteTab({
             <Save aria-hidden="true" />
             {editing ? "Save changes" : "Save note"}
           </Button>
-          {editing && (
+          {(editing || aside.length > 0) && (
             <Button
               type="button"
               variant="outline"
-              onClick={() => {
-                setC({ ...EMPTY_COMPOSER, model: c.model, kind: c.kind });
-                setComposing((k) => k + 1);
-                setErrors({});
-              }}
+              onClick={() => setStatus(leaveNote() ? WORDS_BACK : null)}
             >
               <X aria-hidden="true" />
-              Stop editing
+              {/* The note being edited can go (deleted, another tab) while words wait aside. */}
+              {editing ? "Stop editing" : "Back to the note before"}
             </Button>
           )}
         </div>
+        {aside.length > 0 && (
+          <p className="text-sm text-sub">
+            What you were writing before is kept. It comes back when you save this note or press{" "}
+            {editing ? "Stop editing" : "Back to the note before"}.
+          </p>
+        )}
         <p role="status" className={status ? "text-sm text-text" : "sr-only"}>
           {status ?? ""}
         </p>

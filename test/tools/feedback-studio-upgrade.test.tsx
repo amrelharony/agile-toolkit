@@ -563,6 +563,96 @@ describe("Feedback Studio: the Write tab", () => {
     expect(screen.queryByRole("region", { name: "Reworded parts" })).toBeNull();
   });
 
+  const box = (name: RegExp) => screen.getByRole("textbox", { name });
+  const type = (name: RegExp, value: string) => fireEvent.change(box(name), { target: { value } });
+
+  it("keeps the note being written when Edit opens a saved one, and gives it back after", async () => {
+    seed({
+      notes: [
+        note(),
+        note({ id: "n_2", for: "Kim", parts: { ...note().parts, impact: "we ran over" } }),
+      ],
+    });
+    renderPage();
+    await screen.findByRole("textbox", { name: /^Situation/ });
+    type(/^Situation/, "In the client review");
+    type(/^What they did/, "you showed the numbers first");
+    const kept = /What you were writing before is kept/;
+    expect(screen.queryByText(kept)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit the note for Lee" }));
+    expect(box(/^Situation/)).toHaveValue("In standup");
+    expect(screen.getByText(kept)).toBeInTheDocument();
+    // Changed, and not saved, before looking at another one.
+    type(/^Situation/, "In standup on Monday");
+    fireEvent.click(screen.getByRole("button", { name: "Edit the note for Kim" }));
+    expect(box(/^Impact/)).toHaveValue("we ran over");
+    // Edit on a note that already has unsaved changes shows those.
+    fireEvent.click(screen.getByRole("button", { name: "Edit the note for Lee" }));
+    expect(box(/^Situation/)).toHaveValue("In standup on Monday");
+    fireEvent.click(screen.getByRole("button", { name: "Edit the note for Lee" }));
+    expect(box(/^Situation/)).toHaveValue("In standup on Monday");
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(fs().notes.find((n) => n.for === "Lee")?.parts.situation).toBe("In standup on Monday");
+
+    expect(box(/^Situation/)).toHaveValue("In the client review");
+    expect(box(/^What they did/)).toHaveValue("you showed the numbers first");
+    expect(screen.getByText(/What you were writing before is back\./)).toBeInTheDocument();
+    expect(screen.queryByText(kept)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Edit the note for Kim" }));
+    fireEvent.click(screen.getByRole("button", { name: "Stop editing" }));
+    expect(box(/^What they did/)).toHaveValue("you showed the numbers first");
+    expect(screen.getByRole("button", { name: "Save note" })).toBeInTheDocument();
+  });
+
+  it("says nothing is kept when the boxes held no new words", async () => {
+    seed({ notes: [note(), note({ id: "n_2", for: "Kim" })] });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Edit the note for Lee" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit the note for Kim" }));
+    expect(screen.queryByText(/What you were writing before is kept/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Stop editing" }));
+    expect(box(/^Situation/)).toHaveValue("");
+  });
+
+  it("Undo of a rewording never writes into another note", async () => {
+    seed({ notes: [note()] });
+    renderPage();
+    await screen.findByRole("textbox", { name: /^Situation/ });
+    type(/^Situation/, "in   monday planning");
+    type(/^What they did/, "you  spoke over sam");
+    type(/^Impact/, "sam stopped  sharing");
+    fireEvent.click(await screen.findByRole("button", { name: "Tidy without AI" }, LOADED));
+    const list = await screen.findByRole("region", { name: "Reworded parts" });
+    fireEvent.click(within(list).getByRole("button", { name: /all 3/ }));
+    toastSpy.dismiss.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Save note" }));
+    // The toast goes with the note, so its Undo isn't there to press…
+    expect(toastSpy.dismiss.mock.calls.flat()).toEqual([
+      "feedback-rewrite-used",
+      "feedback-rewrite-used-all",
+    ]);
+    // …and pressed on its way out, it changes nothing.
+    undo("Used 3 reworded parts");
+    expect(box(/^Situation/)).toHaveValue("");
+    fireEvent.click(screen.getByRole("button", { name: "Edit the note for Lee" }));
+    expect(box(/^Situation/)).toHaveValue("In standup");
+  });
+
+  it("Undo of a rewording leaves a box typed in since alone", async () => {
+    renderPage();
+    await screen.findByRole("textbox", { name: /^Situation/ });
+    type(/^Situation/, "in standup");
+    type(/^Impact/, "we lost time");
+    fireEvent.click(await screen.findByRole("button", { name: "Tidy without AI" }, LOADED));
+    const list = await screen.findByRole("region", { name: "Reworded parts" });
+    fireEvent.click(within(list).getByRole("button", { name: /all 2/ }));
+    type(/^Impact/, "We lost time, about ten minutes.");
+    undo("Used 2 reworded parts");
+    expect(box(/^Situation/)).toHaveValue("in standup");
+    expect(box(/^Impact/)).toHaveValue("We lost time, about ten minutes.");
+  });
+
   it("keeps what was typed when the model changes, and saves only the picked model's parts", async () => {
     renderPage();
     fireEvent.change(await screen.findByRole("textbox", { name: /^Situation/ }), {
