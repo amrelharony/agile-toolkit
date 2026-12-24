@@ -60,27 +60,34 @@ export function vibrate(pattern: number[] = [200, 100, 200, 100, 400]): void {
   }
 }
 
+/** The flash that is up now, if any: the page's own title, and how to call the flash off. */
+let flash: { original: string; flashed: string; cancel: () => void } | null = null;
+
 /**
  * The tab title says time's up until the tab gets focus again or five
- * seconds pass, for a timer running in a background tab.
+ * seconds pass, for a timer running in a background tab. A second timer that
+ * ends meanwhile takes the title over, and the page's own title comes back
+ * after it, never the first timer's.
  */
 export function flashTitle(text: string): void {
   if (typeof document === "undefined") return;
-  const original = document.title;
+  // A title changed since the flash is the page's own (another page opened).
+  const original = flash && document.title === flash.flashed ? flash.original : document.title;
+  flash?.cancel();
   const flashed = `⏰ ${text} — Agile Toolkit`;
   document.title = flashed;
   const restore = () => {
+    cancel();
+    flash = null;
     if (document.title === flashed) document.title = original;
   };
   const timer = setTimeout(restore, 5000);
-  window.addEventListener(
-    "focus",
-    () => {
-      restore();
-      clearTimeout(timer);
-    },
-    { once: true }
-  );
+  window.addEventListener("focus", restore, { once: true });
+  const cancel = () => {
+    clearTimeout(timer);
+    window.removeEventListener("focus", restore);
+  };
+  flash = { original, flashed, cancel };
 }
 
 export interface TimesUpOptions {
