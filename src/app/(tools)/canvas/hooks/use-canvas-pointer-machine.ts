@@ -112,6 +112,7 @@ import {
 import { shapeSize } from "../lib/more-shapes";
 import { lineEndAt, straightened, withLineEnd } from "../lib/line-ends";
 import { contentRects, spacedRects } from "../lib/selection-box";
+import { drawnTurn } from "../lib/turn";
 import { snapToSpacing } from "@/lib/whiteboard/spacing";
 import { clickedTextBox } from "../lib/text-width";
 import { startCommentThread } from "../lib/comment-drafts";
@@ -1661,7 +1662,8 @@ export function useCanvasPointerMachine(params: {
       // One turned object's handles turn with it: the pull is read along
       // its own sides.
       const ids = Object.keys(initRects);
-      const turn = ids.length === 1 ? (byId.get(ids[0])?.rotation ?? 0) : 0;
+      const only = ids.length === 1 ? byId.get(ids[0]) : undefined;
+      const turn = only ? drawnTurn(only) : 0;
       if (turn) ({ x: dx, y: dy } = rotatePoint({ x: dx, y: dy }, { x: 0, y: 0 }, -turn));
       // A side never shrinks under 20, nor is it pushed up to 20 when it
       // starts thinner: a thin line or arrow pulled along by a corner

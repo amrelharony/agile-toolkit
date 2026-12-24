@@ -5,6 +5,7 @@ import { anchorMidpoint } from "@/lib/geometry/anchors";
 import type { Camera, Vec2 } from "@/lib/geometry/bbox";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { objectIdOf } from "../lib/board-hit-test";
+import { drawnTurn } from "../lib/turn";
 import { screenBox } from "../lib/handle-subset";
 import { BOARD_Z } from "../lib/layers";
 import type { Side } from "../lib/next-shape";
@@ -88,7 +89,7 @@ export function ConnectionDots({
   const o = over ? objectsById.get(over) : undefined;
   if (!o || !canPull(o)) return null;
   const box = screenBox(o, camera);
-  if (box.w < MIN_SIDE || box.h < MIN_SIDE || (o.rotation ?? 0) % 360 !== 0) return null;
+  if (box.w < MIN_SIDE || box.h < MIN_SIDE || drawnTurn(o) % 360 !== 0) return null;
   return (
     <>
       {SIDES.map((side) => {

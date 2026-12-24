@@ -95,9 +95,7 @@ export function boardList(objects: readonly WhiteboardObject[]): ListGroup[] {
     const cx = o.x + o.w / 2;
     const cy = o.y + o.h / 2;
     for (const k of kanbans) {
-      if (k.type !== "kanban" || k.rotation || k.columns.length === 0 || !isPlainKanban(k)) {
-        continue;
-      }
+      if (k.type !== "kanban" || k.columns.length === 0 || !isPlainKanban(k)) continue;
       const inBox = cx >= k.x && cx <= k.x + k.w && cy >= k.y && cy <= k.y + k.h;
       if (!inBox && !(o.type === "card" && o.frameId === k.id)) continue;
       const own = o.type === "card" && o.status ? k.columns.indexOf(o.status) : -1;
@@ -136,7 +134,6 @@ export function boardList(objects: readonly WhiteboardObject[]): ListGroup[] {
       if (own) add({ key: `live:${k.id}`, name, place: null }, own);
       continue;
     }
-    if (k.rotation) continue;
     k.columns.forEach((_, col) => {
       const place: ListPlace = { kind: "column", id: k.id, col };
       add(

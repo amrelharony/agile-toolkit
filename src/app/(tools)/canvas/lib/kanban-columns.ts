@@ -55,9 +55,9 @@ export function columnLabel(k: WhiteboardKanbanFrame, i: number): string {
 }
 
 /**
- * The topmost kanban whose box holds `at`, or null. Rotated ones are left
- * out (their box isn't what's drawn), and with `plainOnly` so are Sprint
- * boards.
+ * The topmost kanban whose box holds `at`, or null. With `plainOnly`
+ * Sprint boards are left out. A kanban is always drawn straight, whatever
+ * angle it has saved (lib/turn), so its box is what's drawn.
  */
 export function kanbanAt(
   objects: readonly WhiteboardObject[],
@@ -66,7 +66,7 @@ export function kanbanAt(
 ): WhiteboardKanbanFrame | null {
   let top: WhiteboardKanbanFrame | null = null;
   for (const o of objects) {
-    if (o.type !== "kanban" || (o.rotation && o.rotation !== 0)) continue;
+    if (o.type !== "kanban") continue;
     if (opts.plainOnly && !isPlainKanban(o)) continue;
     if (at.x < o.x || at.x > o.x + o.w || at.y < o.y || at.y > o.y + o.h) continue;
     if (top === null || o.z > top.z) top = o;

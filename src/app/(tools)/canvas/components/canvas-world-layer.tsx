@@ -12,6 +12,7 @@ import { ConnectorLayer } from "./connector-layer";
 import { ObjectRenderer } from "./object-renderer";
 import { MindMapEdges } from "./mind-map-edges";
 import { BOARD_ZOOM_VAR } from "../lib/thin-stroke-hit";
+import { drawnTurn } from "../lib/turn";
 import { stickyDrawnTextTooSmall } from "../lib/fit-text";
 import { connectorTargetAt } from "../lib/connector-pick";
 import { dropTargets, frameCounts, isHoldingFrame } from "../lib/frame-membership";
@@ -59,7 +60,7 @@ const SentBadge = memo(function SentBadge({
         top: 0,
         width: Math.abs(o.w),
         height: Math.abs(o.h),
-        transform: `translate3d(${o.x}px, ${o.y}px, 0)${o.rotation ? ` rotate(${o.rotation}deg)` : ""}`,
+        transform: `translate3d(${o.x}px, ${o.y}px, 0)${drawnTurn(o) ? ` rotate(${drawnTurn(o)}deg)` : ""}`,
         zIndex: o.z,
       }}
     >
@@ -134,7 +135,7 @@ function ConnectorEndRing({
         top: 0,
         width: Math.abs(o.w),
         height: Math.abs(o.h),
-        transform: `translate3d(${o.x}px, ${o.y}px, 0)${o.rotation ? ` rotate(${o.rotation}deg)` : ""}`,
+        transform: `translate3d(${o.x}px, ${o.y}px, 0)${drawnTurn(o) ? ` rotate(${drawnTurn(o)}deg)` : ""}`,
         // As wide on screen at any zoom, just outside the object.
         outline: `${3 / zoom}px solid var(--accent)`,
         outlineOffset: 4 / zoom,

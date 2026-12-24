@@ -2,6 +2,7 @@ import { normalizedRect, type Rect, type Vec2 } from "@/lib/geometry/bbox";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { hiddenTopics } from "@/lib/whiteboard/mind-map-layout";
 import { isHoldingFrame } from "./frame-membership";
+import { drawnTurn } from "./turn";
 
 /**
  * Hit tests for the touch model. A finger's gesture is read from what
@@ -47,13 +48,13 @@ const isStroke = (o: WhiteboardObject) =>
 /**
  * `world` in the object's own frame: relative to its top-left, with its
  * rotation undone (objects rotate about their centre, as the CSS
- * transform does). Kanban boards never render rotated.
+ * transform does; some never render rotated, lib/turn).
  */
 export function toLocalPoint(o: WhiteboardObject, world: Vec2): Vec2 {
   const r = normalizedRect(o);
   const cx = r.x + r.w / 2;
   const cy = r.y + r.h / 2;
-  const deg = o.type === "kanban" ? 0 : (o.rotation ?? 0);
+  const deg = drawnTurn(o);
   let dx = world.x - cx;
   let dy = world.y - cy;
   if (deg) {
@@ -74,7 +75,7 @@ export function localBoxToWorld(o: WhiteboardObject, local: Rect): Rect {
   const r = normalizedRect(o);
   const cx = r.x + r.w / 2;
   const cy = r.y + r.h / 2;
-  const deg = o.type === "kanban" ? 0 : (o.rotation ?? 0);
+  const deg = drawnTurn(o);
   const rad = (deg * Math.PI) / 180;
   const cos = Math.cos(rad);
   const sin = Math.sin(rad);

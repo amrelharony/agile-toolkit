@@ -62,7 +62,7 @@ export function frameAt(objects: readonly WhiteboardObject[], at: Vec2): Whitebo
   return top;
 }
 
-/** Whether a kanban holds `o`: by its centre in an unrotated one's box, or a card by frameId. */
+/** Whether a kanban holds `o`: by its centre in one's box, or a card by frameId. */
 function heldByKanban(
   o: WhiteboardObject,
   kanbans: readonly WhiteboardObject[],
@@ -73,8 +73,8 @@ function heldByKanban(
   return kanbans.some((k) => holds(k, c));
 }
 
-const unrotatedKanbans = (objects: readonly WhiteboardObject[]) =>
-  objects.filter((o) => o.type === "kanban" && !o.rotation);
+const kanbansOf = (objects: readonly WhiteboardObject[]) =>
+  objects.filter((o) => o.type === "kanban");
 
 /** The frame `o` is in, or null. */
 export function frameOf(
@@ -82,7 +82,7 @@ export function frameOf(
   objects: readonly WhiteboardObject[],
   byId: ReadonlyMap<string, WhiteboardObject> = byIdOf(objects)
 ): WhiteboardFrame | null {
-  if (!sitsInFrames(o, byId) || heldByKanban(o, unrotatedKanbans(objects), byId)) return null;
+  if (!sitsInFrames(o, byId) || heldByKanban(o, kanbansOf(objects), byId)) return null;
   return frameAt(objects, centreOf(o));
 }
 
@@ -94,7 +94,7 @@ export function frameMembers(
   const out = new Map<string, WhiteboardObject[]>();
   const frames = objects.filter(isHoldingFrame);
   if (frames.length === 0) return out;
-  const kanbans = unrotatedKanbans(objects);
+  const kanbans = kanbansOf(objects);
   for (const o of objects) {
     if (!sitsInFrames(o, byId) || heldByKanban(o, kanbans, byId)) continue;
     const c = centreOf(o);
@@ -218,7 +218,7 @@ export function withFrameId<T extends WhiteboardObject>(
   objects: readonly WhiteboardObject[],
   byId: ReadonlyMap<string, WhiteboardObject> = byIdOf(objects)
 ): T {
-  if (!sitsInFrames(o, byId) || heldByKanban(o, unrotatedKanbans(objects), byId)) return o;
+  if (!sitsInFrames(o, byId) || heldByKanban(o, kanbansOf(objects), byId)) return o;
   const want = frameAt(objects, centreOf(o))?.id;
   if (o.frameId === want || (!o.frameId && !want)) return o;
   return { ...o, frameId: want };
@@ -527,7 +527,7 @@ export function dropTargets(
   if (ids.length === 0) return out;
   const byId = byIdOf(objects);
   if (ids.some((id) => byId.get(id)?.type === "frame")) return out;
-  const kanbans = unrotatedKanbans(objects);
+  const kanbans = kanbansOf(objects);
   for (const id of ids) {
     const o = byId.get(id);
     if (!o || !sitsInFrames(o, byId) || heldByKanban(o, kanbans, byId)) continue;

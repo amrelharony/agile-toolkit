@@ -225,6 +225,7 @@ import { useTypeAfterPlacing } from "../hooks/use-type-after-placing";
 import { useDropEmptyThreads } from "../hooks/use-drop-empty-threads";
 import { startCommentThread } from "../lib/comment-drafts";
 import { selectionFrame, turnedFrame } from "../lib/selection-box";
+import { canTurn, drawnTurn } from "../lib/turn";
 import type { LineEnd } from "../lib/line-ends";
 import { bendCursor, connectorPath } from "../lib/connector-bend";
 import { withStuckEnds } from "../lib/stuck-ends";
@@ -1053,6 +1054,11 @@ export function WhiteboardCanvas({
   }, [closeCrop]);
   const boxSelected =
     !lineSelected && selection.some((id) => objectsById.get(id)?.type !== "connector");
+  // No rotate knob over what is always drawn straight (lib/turn).
+  const turnable = selection.some((id) => {
+    const o = objectsById.get(id);
+    return !!o && canTurn(o);
+  });
   // The stage's chrome (top bars, tag row, tool rail) paints over the
   // board, so the selection's bars and the cursor-chat field keep out of
   // its reach: measured while they're up.
@@ -3627,13 +3633,11 @@ export function WhiteboardCanvas({
             showResizeHandles={selection.length >= 1}
             handles={shownHandles}
             knobUnder={knobUnder}
-            turned={onlySelected?.rotation ?? 0}
+            turned={onlySelected ? drawnTurn(onlySelected) : 0}
             onHandlePointerDown={onHandlePress}
-            onRotateStart={onRotatePress}
+            onRotateStart={turnable ? onRotatePress : undefined}
             onRotateByDelta={onRotateByDelta}
-            currentRotationDeg={
-              selection.length === 1 ? (objectsById.get(selection[0])?.rotation ?? 0) : 0
-            }
+            currentRotationDeg={onlySelected ? drawnTurn(onlySelected) : 0}
             isCoarse={inputClass.isCoarse}
           />
         )}
