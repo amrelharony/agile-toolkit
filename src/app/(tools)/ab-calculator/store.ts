@@ -29,7 +29,7 @@ export function removeTest(id: string): AbTest | null {
   return t;
 }
 
-const lines = (note: string | undefined) => (note ?? "").split("\n").filter((l) => l.trim());
+const lines = (note: string | undefined) => (note ?? "").split("\n");
 
 /**
  * The test as it is `now` with one change to its guardrails and note lines
@@ -38,23 +38,27 @@ const lines = (note: string | undefined) => (note ?? "").split("\n").filter((l) 
  * back finds no room, others having taken it since.
  */
 export function checksPutBack(now: AbTest, prev: AbTest, saved: AbTest): AbTest | null {
-  const back = putBack(now, prev, saved);
-  const next = { ...back };
-  const guardrails = putBackList(
-    now.guardrails ?? [],
-    prev.guardrails ?? [],
-    saved.guardrails ?? [],
-    (g) => g.name.trim().toLowerCase()
-  );
-  if (guardrails.length > Math.max(TOOL_LIST_MAX.abGuardrails, prev.guardrails?.length ?? 0)) {
-    return null;
+  const next = { ...putBack(now, prev, saved) };
+  // Others added or removed since: only the ones this change touched.
+  if (next.guardrails === now.guardrails) {
+    const guardrails = putBackList(
+      now.guardrails ?? [],
+      prev.guardrails ?? [],
+      saved.guardrails ?? [],
+      (g) => g.name.trim().toLowerCase()
+    );
+    if (guardrails.length > Math.max(TOOL_LIST_MAX.abGuardrails, prev.guardrails?.length ?? 0)) {
+      return null;
+    }
+    if (guardrails.length > 0) next.guardrails = guardrails;
+    else delete next.guardrails;
   }
-  if (guardrails.length > 0) next.guardrails = guardrails;
-  else delete next.guardrails;
   // A note written on since: only the lines this change added go.
   if (now.note !== saved.note && prev.note !== saved.note) {
-    const note = putBackList(lines(now.note), lines(prev.note), lines(saved.note), (l) => l);
-    if (note.length > 0) next.note = note.join("\n");
+    const note = putBackList(lines(now.note), lines(prev.note), lines(saved.note), (l) => l)
+      .join("\n")
+      .trim();
+    if (note) next.note = note;
     else delete next.note;
   }
   return next;

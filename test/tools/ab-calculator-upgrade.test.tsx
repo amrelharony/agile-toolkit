@@ -575,10 +575,27 @@ describe("a saved test", () => {
     fireEvent.click(within(list).getByRole("button", { name: /^Add: Run whole weeks/ }));
     const added = find("t1")!;
     act(() =>
-      useWorkspaceStore.getState().upsertAbTest({ ...added, note: `${added.note}\nStarts Monday` })
+      useWorkspaceStore
+        .getState()
+        .upsertAbTest({ ...added, note: `${added.note}\n\nStarts Monday\n\nEnds Friday` })
     );
     undoLast();
-    expect(find("t1")?.note).toBe("Marketing agreed\nStarts Monday");
+    // The paragraphs written since stay paragraphs.
+    expect(find("t1")?.note).toBe("Marketing agreed\n\nStarts Monday\n\nEnds Friday");
+  });
+
+  it("Undo brings back one of two guardrails of the same name", () => {
+    // The page never adds a name twice; the assistant can.
+    const twice = [
+      { name: "Refunds", why: "must not rise" },
+      { name: "Refunds", why: "per country" },
+    ];
+    seed([saved({ guardrails: twice })]);
+    renderPage();
+    fireEvent.click(screen.getAllByRole("button", { name: "Remove the guardrail Refunds" })[0]);
+    expect(find("t1")?.guardrails).toEqual([twice[1]]);
+    undoLast();
+    expect(find("t1")?.guardrails).toEqual(twice);
   });
 
   it("reads its hypothesis live, and sends the result to the hypothesis card, never writing it", () => {
