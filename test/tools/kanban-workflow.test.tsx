@@ -105,6 +105,7 @@ vi.stubGlobal(
 import { KanbanClient } from "@/app/(tools)/kanban/kanban-client";
 import { useWorkflow } from "@/app/(tools)/kanban/workflow/use-workflow";
 import { mergeWorkflow } from "@/lib/kanban/workflow";
+import { takeSaveBack } from "@/lib/kanban/workflow-undo";
 
 const LIMITS = { backlog: 0, ready: 5, in_progress: 3, review: 2, done: 0 };
 const DAY = 24 * 60 * 60 * 1000;
@@ -653,7 +654,8 @@ describe("How we work: STATIK", () => {
             mergeWorkflow(cur, {
               policies: cur!.policies!.map((p) => (p.stage === stage ? { ...p, enter } : p)),
             }),
-          `Saved ${stage}`
+          `Saved ${stage}`,
+          takeSaveBack
         );
       });
     policy("ready", "Sized and small");
@@ -671,7 +673,11 @@ describe("How we work: STATIK", () => {
     const { result } = renderHook(() => useWorkflow());
     const sle = (pct: 85 | 90, days: number) =>
       act(() => {
-        result.current.save((cur) => mergeWorkflow(cur, { sle: { pct, days } }), "Saved");
+        result.current.save(
+          (cur) => mergeWorkflow(cur, { sle: { pct, days } }),
+          "Saved",
+          takeSaveBack
+        );
       });
     sle(90, 12);
     const first = lastToast()[1];
@@ -704,7 +710,8 @@ describe("How we work: STATIK", () => {
                 { stage: "review", enter: review },
               ],
             }),
-          "Saved"
+          "Saved",
+          takeSaveBack
         );
       });
     policies("Sized and small", "Tests pass, demo recorded");
