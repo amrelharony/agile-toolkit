@@ -175,16 +175,24 @@ describe("own words", () => {
     );
     undoLast();
     expect(windowOf("know_maya")?.self).toEqual(["honest", "funny"]);
-    // No words again, as before: nothing left to undo, nothing to say.
-    const undoSave = toastSpy.mock.calls.find((c) => c[1]?.action)![1].action.onClick;
+  });
+
+  it("says nothing on Undo when the words were taken out again by hand", async () => {
+    await renderJohari();
+    fireEvent.click(screen.getByRole("button", { name: "Hand the screen to Maya" }));
+    pick(screen.getByRole("group", { name: "Pick up to 4 words that fit you, Maya" }), "Fair");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save my words" }));
+    });
+    const maya = row("know_maya")!;
     act(() =>
       ws().upsertKnowProfile({
         ...maya,
         windows: maya.windows!.map((w) => ({ ...w, self: [] })),
       })
     );
-    toastSpy.mockClear();
-    act(() => undoSave());
+    undoLast();
+    expect(windowOf("know_maya")?.self ?? []).toEqual([]);
     expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^Not undone/), {
       kind: "warning",
     });
