@@ -134,7 +134,7 @@ Limits:
 
 ### Log a sprint's day (shared by Burndown, Burnup and Sprint Metrics)
 
-A sprint's daily log and ratings live in `workspace.sprint_series`, one row per sprint whose `id` **is the sprint's id**. A create without an `id` is rejected. Day 0 is the sprint's `startDate`, counted in calendar days. Burndown records `remaining`, Burnup records `completed` and `scope`, and each tool derives the other's number, so write the one you have.
+A sprint's daily log and ratings live in `workspace.sprint_series`, one row per sprint whose `id` **is the sprint's id**. A create without an `id` is rejected. Day 0 is the sprint's `startDate`, counted in calendar days; when `startDate` moves, the readings are renumbered to stay on their own dates, and those from before the new first day wait in `earlierDays`. Burndown records `remaining`, Burnup records `completed` and `scope`, and each tool derives the other's number, so write the one you have.
 
 ```jsonc
 // create the series for sprint_x with day 0 and day 1

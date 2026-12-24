@@ -293,6 +293,44 @@ export function withoutDay(
   return { ...series, days: (series.days ?? NO_DAYS).filter((d) => d.day !== day), updatedAt: now };
 }
 
+/** `days` split at the sprint's first day: its own, and the readings from before it. */
+export function withSplitDays(series: SprintSeries, all: readonly SprintDay[]): SprintSeries {
+  const sorted = [...all].sort((a, b) => a.day - b.day);
+  const next: SprintSeries = { ...series, days: sorted.filter((d) => d.day >= 0) };
+  const earlier = sorted.filter((d) => d.day < 0);
+  if (earlier.length > 0) next.earlierDays = earlier;
+  else delete next.earlierDays;
+  return next;
+}
+
+/**
+ * The log after the sprint's first day moved: every reading stays on the date
+ * it was typed for, so its day number changes by as many days as the start
+ * did. One from before the new first day is set aside (`earlierDays`), not
+ * dropped, and comes back when the start moves back. The same series (by
+ * reference) when nothing moves: no readings, the same start, or placeholder
+ * dates on either side (`hasSyntheticDates`), whose log only ever had day
+ * numbers.
+ */
+export function withStartMoved(
+  series: SprintSeries,
+  from: Pick<Sprint, "startDate" | "endDate">,
+  to: Pick<Sprint, "startDate" | "endDate">,
+  now: string = new Date().toISOString()
+): SprintSeries {
+  if (hasSyntheticDates(from) || hasSyntheticDates(to)) return series;
+  const shift = dayForDate(to, from.startDate);
+  const all = [...(series.earlierDays ?? NO_DAYS), ...(series.days ?? NO_DAYS)];
+  if (!shift || all.length === 0) return series;
+  return {
+    ...withSplitDays(
+      series,
+      all.map((d) => ({ ...d, day: d.day + shift }))
+    ),
+    updatedAt: now,
+  };
+}
+
 /** Merge ratings in (a value of `undefined` removes that dimension). */
 export function withRatings(
   series: SprintSeries,

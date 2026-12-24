@@ -7,6 +7,7 @@ import {
   stampStoryMembership,
   withSprintRemoved,
 } from "@/lib/sprints/story-status";
+import { withStartMoved } from "@/lib/sprints/series";
 import { cleanStoryFields } from "@/lib/stories/fields";
 import { stampBoardBlocks, stampStoryBlocks } from "@/lib/flow/block-stamps";
 import { persist } from "zustand/middleware";
@@ -741,7 +742,18 @@ export const useWorkspaceStore = create<Workspace & WorkspaceActions>()(
           }
           return next;
         }),
-      upsertSprint: (s) => set((_st) => ({ sprints: replaceById(_st.sprints, s) })),
+      // A first day that moves takes the daily log's numbers with it, so each
+      // reading stays on its own date, whichever page or agent moved it.
+      upsertSprint: (s) =>
+        set((_st) => {
+          const sprints = replaceById(_st.sprints, s);
+          const prev = _st.sprints.find((x) => x.id === s.id);
+          const series = (_st.sprintSeries ?? []).find((x) => x.id === s.id);
+          const moved = prev && series ? withStartMoved(series, prev, s) : series;
+          return moved && moved !== series
+            ? { sprints, sprintSeries: replaceById(_st.sprintSeries ?? [], moved) }
+            : { sprints };
+        }),
       upsertSprintSeries: (x) =>
         set((_st) => ({ sprintSeries: replaceById(_st.sprintSeries ?? [], x) })),
       removeSprintSeries: (id) =>

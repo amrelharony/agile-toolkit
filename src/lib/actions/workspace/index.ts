@@ -196,6 +196,7 @@ import {
 } from "@/lib/prioritization/methods";
 import { CeremonyCadenceSchema, TimeSchema } from "@/lib/sprints/cadence-schema";
 import { isoDayNumber, parseClockTime, parseWallClock } from "@/lib/sprints/calendar";
+import { withStartMoved } from "@/lib/sprints/series";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { MATURITY_ID } from "@/lib/maturity/assessment";
 import { SKILLS_MATRIX_ID } from "@/lib/skills/coverage";
@@ -473,6 +474,10 @@ const SprintDaySchema = z.object({
 const SprintSeriesSchema = z.object({
   id: z.string(),
   days: z.array(SprintDaySchema).optional(),
+  earlierDays: z
+    .array(SprintDaySchema)
+    .optional()
+    .describe("Readings from before the first day (day -1 is the day before it)."),
   ratings: z.record(z.string(), z.number()).optional(),
   migratedFrom: z.array(z.string()).optional(),
   updatedAt: z.string().optional(),
@@ -1161,6 +1166,15 @@ defineCrudActions<Sprint>({
   upsert: (s) => ws().upsertSprint(s),
   remove: (id) => ws().removeSprint(id),
   generateId: () => `sprint_${nanoid(8)}`,
+  updateNote: "Moving startDate keeps the daily log's readings on their own dates.",
+  // As the store's upsertSprint does in the tab.
+  beforeWrite: async (next, current, { userId }) => {
+    if (!userId || !current) return;
+    const kind = "workspace:sprintSeries";
+    const series = await serverGetEntity<SprintSeries>(userId, kind, next.id);
+    const moved = series && withStartMoved(series, current, next);
+    if (moved && moved !== series) await serverUpsertEntity(userId, kind, moved);
+  },
   // What removeSprint does in the tab, on the user's rows (canvas links are
   // cleared in the tab only, as for every delete).
   cascade: {

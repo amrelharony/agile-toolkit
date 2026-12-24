@@ -41,6 +41,7 @@ import { dayForDate, seriesFor, sprintLengthDays } from "@/lib/sprints/series";
 import { withBurndownDay } from "@/lib/sprints/day-writes";
 import { averageScore, sprintScores } from "@/lib/sprints/compare";
 import { points, sprintDayLine, type TileId } from "@/lib/sprints/hub-view";
+import { moveSprintDates } from "@/lib/sprints/move-dates";
 import { updateSeries, updateSprint } from "@/lib/sprints/store";
 import { cadenceCalendar, nextCeremonies, type CeremonyCadence } from "@/lib/sprints/cadence";
 import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
@@ -205,7 +206,12 @@ export function SprintCockpit({ compact = false, onPreviewChange }: SprintCockpi
     };
     return {
       edit: (patch) => {
-        write(patch);
+        const { startDate, endDate, ...rest } = patch;
+        if (startDate && endDate) {
+          select(selectedId);
+          moveSprintDates(selectedId, startDate, endDate);
+          if (Object.keys(rest).length > 0) write(rest);
+        } else write(patch);
       },
       close: (pointsCompleted, carry) => {
         const current = useWorkspaceStore.getState().sprints.find((s) => s.id === selectedId);
