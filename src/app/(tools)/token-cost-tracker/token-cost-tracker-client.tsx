@@ -155,6 +155,9 @@ export function TokenCostTrackerClient() {
     let c = parseFloat(costUsd);
     if (!feature.trim()) return { error: "Enter the feature this spend belongs to." };
     if (!model.trim()) return { error: "Enter the model that was used." };
+    // A date box can be cleared. Spend with no day counts in the total but
+    // never in the last 30 days, so the budget check would miss it.
+    if (!date) return { error: "Enter the date of this spend." };
     // Reject obviously-bad inputs at the entry point: negative tokens / cost
     // would otherwise sneak into totals and the projection (which is the
     // budget signal), where a single typo turns the alert green forever.

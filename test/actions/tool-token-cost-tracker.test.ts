@@ -5,7 +5,8 @@
  *      mcpHandler + no confirm.
  *   2. list_state — totals + byFeature/byModel rollups sorted by cost.
  *   3. compute_monthly_projection — linear forecast + budget comparison.
- *   4. record_spend — appends with auto id + default date.
+ *   4. record_spend — appends with auto id + default date; takes only a real
+ *      YYYY-MM-DD day.
  */
 
 import { describe, it, expect, beforeEach } from "vitest";
@@ -149,5 +150,15 @@ describe("tool.token_cost_tracker.record_spend", () => {
     expect(stored).toHaveLength(1);
     expect(stored[0].costUsd).toBe(1.25);
     expect(stored[0].date).toBeTruthy();
+  });
+
+  it("takes a real day or none, never an empty or badly formed one", () => {
+    const schema = registry.get("tool.token_cost_tracker.record_spend")!.paramsSchema;
+    const params = { feature: "chat", model: "opus", inputTokens: 1, outputTokens: 1, costUsd: 1 };
+    expect(schema.safeParse(params).success).toBe(true);
+    expect(schema.safeParse({ ...params, date: "2026-12-24" }).success).toBe(true);
+    for (const date of ["", "yesterday", "24/12/2026", "2026-02-30", "2026-12-24T10:00:00Z"]) {
+      expect(schema.safeParse({ ...params, date }).success, date).toBe(false);
+    }
   });
 });

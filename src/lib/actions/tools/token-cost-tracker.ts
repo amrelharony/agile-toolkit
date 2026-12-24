@@ -35,6 +35,7 @@ import { registry } from "../registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverListEntities, serverUpsertEntity } from "../server-store";
 import type { TokenSpend } from "@/lib/stores/workspace-types";
+import { isIsoDate } from "@/lib/sprints/calendar";
 import { todayLocalISO } from "@/lib/utils/formatters";
 
 const KIND_TOKEN_SPEND = "workspace:tokenSpend";
@@ -151,7 +152,13 @@ registry.register({
     inputTokens: z.number().int().min(0),
     outputTokens: z.number().int().min(0),
     costUsd: z.number().min(0),
-    date: z.string().optional().describe("YYYY-MM-DD; defaults to today."),
+    // Spend with no real day is in the page's total but not its budget check.
+    date: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD")
+      .refine(isIsoDate, "Not a real date")
+      .optional()
+      .describe("YYYY-MM-DD; defaults to today."),
   }),
   handler: async (params) => {
     const entry: TokenSpend = {
