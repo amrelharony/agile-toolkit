@@ -11,6 +11,7 @@ import { KpiGrid } from "@/components/shared/kpi-grid";
 import { StatCard } from "@/components/shared/stat-card";
 import { SectionCard } from "@/components/shared/section-card";
 import { EmptyState } from "@/components/shared/empty-state";
+import { useItemForm } from "@/components/shared/item-form";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -50,6 +51,7 @@ import type { CausalAnnotationData } from "@/components/charts/causal-annotation
 import { useDraftDay, useToday } from "@/hooks/use-today";
 // Which shift a page is credited to: shared with the agent's log_page.
 import { parseLocalDate, rankedOnCall, shiftsOnCallAt } from "@/lib/oncall/shifts";
+import { hasErrors, requiredErrors, type Validation } from "@/lib/utils/form";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { undoable } from "@/lib/utils/undoable";
 
@@ -220,6 +222,27 @@ function emptyShiftDraft(today: string): ShiftDraft {
   return { person: "", startDate: today, endDate: today, description: "" };
 }
 
+type ShiftField = "person" | "startDate" | "endDate";
+
+/** A shift needs somebody and both its days, the last not before the first. */
+function validateShift(d: ShiftDraft): Validation<Omit<OncallShift, "id">, ShiftField> {
+  const { startDate, endDate } = d;
+  const errors = requiredErrors<ShiftField>(
+    { person: d.person, startDate, endDate },
+    {
+      person: "Say who is on call.",
+      startDate: "Pick the first day.",
+      endDate: "Pick the last day.",
+    }
+  );
+  if (startDate && endDate && endDate < startDate) {
+    errors.endDate = "The end date is before the start date.";
+  }
+  if (hasErrors(errors)) return { ok: false, errors };
+  const description = d.description.trim() || undefined;
+  return { ok: true, values: { person: d.person.trim(), startDate, endDate, description } };
+}
+
 function emptyPageDraft(): PageDraft {
   return { severity: "sev3", description: "" };
 }
@@ -296,36 +319,8 @@ export function OncallRosterClient() {
   const [state, setState] = useOncallRoster();
   const { log } = useHistoryLogger("oncall-roster");
   const today = useToday();
-  const [shiftDraft, setShiftDraft] = useState<ShiftDraft>(() => emptyShiftDraft(today));
-  const shiftForm = {
-    draft: shiftDraft,
-    update: (patch: Partial<ShiftDraft>) => setShiftDraft((d) => ({ ...d, ...patch })),
-  };
-  // Both days move on together: a shift somebody gave its own length stays.
-  const untouched = shiftDraft.startDate === shiftDraft.endDate;
-  useDraftDay(shiftForm, untouched ? "startDate" : null, today);
-  useDraftDay(shiftForm, untouched ? "endDate" : null, today);
-  const [pageDraft, setPageDraft] = useState<PageDraft>(emptyPageDraft);
-  const [now, setNow] = useState<number>(() => Date.now());
-
-  // Re-evaluate "active shift" once a minute so the UI doesn't go stale.
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(id);
-  }, []);
-
-  const addShift = () => {
-    const person = shiftDraft.person.trim();
-    if (!person) return;
-    if (!shiftDraft.startDate || !shiftDraft.endDate) return;
-    if (shiftDraft.endDate < shiftDraft.startDate) return;
-    const shift: OncallShift = {
-      id: crypto.randomUUID(),
-      person,
-      startDate: shiftDraft.startDate,
-      endDate: shiftDraft.endDate,
-      description: shiftDraft.description.trim() || undefined,
-    };
+  const addShift = (values: Omit<OncallShift, "id">) => {
+    const shift: OncallShift = { id: crypto.randomUUID(), ...values };
     setState((s) => ({ ...s, shifts: [...s.shifts, shift] }));
     log(ONCALL_ACTIONS.SHIFT_ADDED, {
       shiftId: shift.id,
@@ -334,8 +329,39 @@ export function OncallRosterClient() {
       endDate: shift.endDate,
       description: shift.description,
     });
-    setShiftDraft(emptyShiftDraft(today));
   };
+  const shiftForm = useItemForm<ShiftDraft, Omit<OncallShift, "id">, ShiftField>({
+    initial: () => emptyShiftDraft(today),
+    validate: validateShift,
+    onSave: (values) => {
+      addShift(values);
+      pickedEnd.current = today;
+    },
+  });
+  const { draft: shiftDraft, errors: shiftErrors } = shiftForm;
+  // The end date as picked: a later start moves the box along, and a start
+  // put back (or a date typed one number at a time) finds the picked one again.
+  const pickedEnd = useRef(shiftDraft.endDate);
+  const updateEnd = (patch: Partial<ShiftDraft>) => {
+    if (patch.endDate !== undefined) pickedEnd.current = patch.endDate;
+    shiftForm.update(patch);
+  };
+  const pickStart = (startDate: string) => {
+    const end = pickedEnd.current;
+    shiftForm.update({ startDate, endDate: end && end < startDate ? startDate : end });
+  };
+  // Both days move on together: a shift somebody gave its own length stays.
+  const untouched = shiftDraft.startDate === shiftDraft.endDate;
+  useDraftDay(shiftForm, untouched ? "startDate" : null, today);
+  useDraftDay({ ...shiftForm, update: updateEnd }, untouched ? "endDate" : null, today);
+  const [pageDraft, setPageDraft] = useState<PageDraft>(emptyPageDraft);
+  const [now, setNow] = useState<number>(() => Date.now());
+
+  // Re-evaluate "active shift" once a minute so the UI doesn't go stale.
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(id);
+  }, []);
 
   const removeShift = (id: string) => {
     const at = state.shifts.findIndex((s) => s.id === id);
@@ -736,65 +762,63 @@ export function OncallRosterClient() {
         <SectionCard title="Add shift" icon={Plus} titleSize="lg">
           {/* Disabled until hydration: text typed earlier would be lost. */}
           <ReadyFieldset>
-            <div className="space-y-3">
-              <div>
-                <Label htmlFor="oc-person" className="text-xs text-sub">
-                  Person
-                </Label>
-                <Input
-                  id="oc-person"
-                  value={shiftDraft.person}
-                  onChange={(e) => setShiftDraft((d) => ({ ...d, person: e.target.value }))}
-                  placeholder="e.g. @aalvarez"
-                  className="bg-surface border-border"
-                />
-              </div>
+            <form
+              ref={shiftForm.formRef}
+              onSubmit={shiftForm.submit}
+              noValidate
+              className="space-y-3"
+            >
+              <Field label="Person" required error={shiftErrors.person}>
+                {(props) => (
+                  <Input
+                    {...props}
+                    value={shiftDraft.person}
+                    onChange={(e) => shiftForm.update({ person: e.target.value })}
+                    placeholder="e.g. @aalvarez"
+                    className="bg-surface border-border"
+                  />
+                )}
+              </Field>
               <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <Label htmlFor="oc-start" className="text-xs text-sub">
-                    Start date
-                  </Label>
-                  <Input
-                    id="oc-start"
-                    type="date"
-                    value={shiftDraft.startDate}
-                    onChange={(e) => setShiftDraft((d) => ({ ...d, startDate: e.target.value }))}
-                    className="bg-surface border-border font-data"
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="oc-end" className="text-xs text-sub">
-                    End date
-                  </Label>
-                  <Input
-                    id="oc-end"
-                    type="date"
-                    value={shiftDraft.endDate}
-                    onChange={(e) => setShiftDraft((d) => ({ ...d, endDate: e.target.value }))}
-                    className="bg-surface border-border font-data"
-                  />
-                </div>
+                <Field label="Start date" required error={shiftErrors.startDate}>
+                  {(props) => (
+                    <Input
+                      {...props}
+                      type="date"
+                      value={shiftDraft.startDate}
+                      onChange={(e) => pickStart(e.target.value)}
+                      className="bg-surface border-border font-data"
+                    />
+                  )}
+                </Field>
+                <Field label="End date" required error={shiftErrors.endDate}>
+                  {(props) => (
+                    <Input
+                      {...props}
+                      type="date"
+                      value={shiftDraft.endDate}
+                      onChange={(e) => updateEnd({ endDate: e.target.value })}
+                      className="bg-surface border-border font-data"
+                    />
+                  )}
+                </Field>
               </div>
-              <div>
-                <Label htmlFor="oc-shift-desc" className="text-xs text-sub">
-                  Description (optional)
-                </Label>
-                <Textarea
-                  id="oc-shift-desc"
-                  value={shiftDraft.description}
-                  onChange={(e) => setShiftDraft((d) => ({ ...d, description: e.target.value }))}
-                  placeholder="Notes about this shift (handover, expected events…)"
-                  rows={2}
-                  className="bg-surface border-border resize-none text-xs"
-                />
-              </div>
-              <Button
-                onClick={addShift}
-                className="gap-2 bg-accent text-bg hover:bg-accent/90 w-full"
-              >
+              <Field label="Description (optional)">
+                {(props) => (
+                  <Textarea
+                    {...props}
+                    value={shiftDraft.description}
+                    onChange={(e) => shiftForm.update({ description: e.target.value })}
+                    placeholder="Notes about this shift (handover, expected events…)"
+                    rows={2}
+                    className="bg-surface border-border resize-none text-xs"
+                  />
+                )}
+              </Field>
+              <Button type="submit" className="gap-2 bg-accent text-bg hover:bg-accent/90 w-full">
                 <Plus className="w-4 h-4" aria-hidden="true" /> Add shift
               </Button>
-            </div>
+            </form>
           </ReadyFieldset>
         </SectionCard>
 
