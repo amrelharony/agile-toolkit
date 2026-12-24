@@ -173,9 +173,9 @@ describe("tool.planning_poker round — nobody played a size", () => {
     return call<{ consensus: { suggestion: string | null } }>("reveal", {});
   };
   const logged = () =>
-    useWorkspaceStore
-      .getState()
-      .pokerEstimationLogs.flatMap((l) => l.estimates.map((e) => e.finalEstimate));
+    (useWorkspaceStore.getState().pokerEstimationLogs ?? []).flatMap((l) =>
+      l.estimates.map((e) => e.finalEstimate)
+    );
 
   it.each([[["?", "?"]], [["☕"]], [["∞", "?"]]])(
     "refuses to save %j as the estimate and keeps the round open",

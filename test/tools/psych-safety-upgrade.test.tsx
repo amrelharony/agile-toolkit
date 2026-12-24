@@ -194,8 +194,8 @@ describe("the instrument", () => {
   });
 
   it("doesn't flag a fall of exactly 0.5, whatever the floating point says", () => {
-    const steady: number[] = [0, 0, 3, 3, 0];
-    const six = (id: string, date: string, q2: number[]) =>
+    const steady: PsychSafetyCounts = [0, 0, 3, 3, 0];
+    const six = (id: string, date: string, q2: PsychSafetyCounts) =>
       round(id, date, { ...flat(6), q1: steady, q2 }, 6);
     // Six people, a sum of 14 then 11: 2.33 to 1.83.
     const before = six("a", "2026-10-01", [2, 1, 2, 1, 0]);
@@ -578,7 +578,8 @@ describe("review fixes", () => {
   });
 
   it("warns of a fall of more than 0.5, in words and in red, and not of exactly 0.5", () => {
-    const six = (id: string, date: string, q2: number[]) => round(id, date, { ...flat(6), q2 }, 6);
+    const six = (id: string, date: string, q2: PsychSafetyCounts) =>
+      round(id, date, { ...flat(6), q2 }, 6);
     const change = () => {
       const row = screen.getByRole("row", { name: /^Q2 / });
       return within(row).getAllByRole("cell").at(-1)!;

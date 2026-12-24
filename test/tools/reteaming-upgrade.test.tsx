@@ -596,7 +596,7 @@ describe("the status, the map and the decision", () => {
       change({
         status: "done",
         date: TODAY,
-        people: [{ id: "p1", label: "Omar", from: null, to: "Payments" }],
+        people: [{ id: "p1", label: "Omar", to: "Payments" }],
       })
     );
     renderPage();
