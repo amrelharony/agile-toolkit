@@ -19,6 +19,7 @@ import {
   nextCycleNumber,
   outOfTime,
   placeBet,
+  undoCycleDates,
   withCycleDates,
 } from "@/lib/product-canvas/bets";
 import { cycleEnd, isOutOfTime, readBet, readWeeks } from "@/lib/product-canvas/fields";
@@ -302,6 +303,25 @@ describe("changing a cycle's dates", () => {
       ["p2", "2026-10-12", 4],
     ]);
     expect(r.canvases.every((x) => x.updatedAt === LATER)).toBe(true);
+  });
+
+  it("gives back only the dates on Undo, to a pitch bet on the cycle since too", () => {
+    const dates = { start: "2026-10-12", weeks: 4 };
+    const r = ok(withCycleDates([a, b, c], 4, dates, LATER));
+    const [a2, b2] = r.canvases;
+    expect(undoCycleDates([a2, b2, c], [a, b], r.canvases)).toEqual([a, b]);
+    const cut = { ...a2, bet: { ...a2.bet!, status: "cut" as const }, updatedAt: "later" };
+    const joined = pitch("p4", { status: "bet", cycle: 4, ...dates });
+    const moved = { ...b2, bet: c.bet };
+    const back = undoCycleDates([cut, moved, c, joined], [a, b], r.canvases);
+    expect(back.map((x) => [x.id, x.bet?.status, x.bet?.start, x.bet?.weeks])).toEqual([
+      ["p1", "cut", "2026-10-05", 6],
+      ["p4", "bet", "2026-10-05", 6],
+    ]);
+    expect(back[0].updatedAt).toBe("later");
+    // Dates changed again since stay.
+    const again = ok(withCycleDates([a2, b2], 4, { start: "2026-11-02", weeks: 2 }, LATER));
+    expect(undoCycleDates(again.canvases, [a, b], r.canvases)).toEqual([]);
   });
 
   it("refuses a cycle nobody bet on, a start that isn't a day and weeks out of range", () => {

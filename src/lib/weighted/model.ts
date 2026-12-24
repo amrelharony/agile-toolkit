@@ -491,7 +491,8 @@ function matrixVerdict(r: Omit<MatrixResult, "verdict">): string {
 
 /**
  * "Alpha will overtake Bravo once Speed is scored: its scores so far (30)
- * already beat Bravo's Total of 20." The lead isn't the result yet.
+ * already beat Bravo's Total of 20." The lead isn't the result yet. Scores
+ * that only beat it with the lowest score in each empty cell say that.
  */
 function overtakeVerdict(
   r: Omit<MatrixResult, "verdict">,
@@ -505,11 +506,21 @@ function overtakeVerdict(
     others > 0
       ? ` ${plural(others, "other option isn't", "other options aren't")} fully scored yet.`
       : "";
+  const theirs = `${leader}'s Total of ${formatTotal(total)}`;
+  const aheadNow = r.overtakers.every(
+    (o) => o.partialTotal > total && !same(o.partialTotal, total)
+  );
   if (r.overtakers.length === 1) {
     const names = r.criteria.filter((c) => first.unscored.includes(c.id)).map((c) => c.name);
-    return `${first.name} will overtake ${leader} once ${joinNames(names)} ${names.length === 1 ? "is" : "are"} scored: its scores so far (${formatTotal(first.partialTotal)}) already beat ${leader}'s Total of ${formatTotal(total)}.${rest}`;
+    const why = aheadNow
+      ? `its scores so far (${formatTotal(first.partialTotal)}) already beat ${theirs}`
+      : `even a ${SCORE_MIN} ${names.length === 1 ? "there" : "in each"} takes it to ${formatTotal(first.minTotal)}, above ${theirs}`;
+    return `${first.name} will overtake ${leader} once ${joinNames(names)} ${names.length === 1 ? "is" : "are"} scored: ${why}.${rest}`;
   }
-  return `${joinNames(r.overtakers.map((o) => o.name))} will overtake ${leader} once their empty cells are scored: their scores so far already beat ${leader}'s Total of ${formatTotal(total)}.${rest}`;
+  const why = aheadNow
+    ? `their scores so far already beat ${theirs}`
+    : `even a ${SCORE_MIN} in each takes them above ${theirs}`;
+  return `${joinNames(r.overtakers.map((o) => o.name))} will overtake ${leader} once their empty cells are scored: ${why}.${rest}`;
 }
 
 function joinNames(names: readonly string[]): string {

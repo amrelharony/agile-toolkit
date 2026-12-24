@@ -41,6 +41,8 @@ import { HYPOTHESIS_UNIT_MAX, formatMetric, isDay } from "@/lib/hypotheses/model
 import { isoDayNumber } from "@/lib/sprints/calendar";
 import { isExampleId } from "@/lib/utils/example-id";
 import { parseNumber, type FormErrors, type Validation } from "@/lib/utils/form";
+import { putBack } from "@/lib/utils/put-back";
+import { putBackList } from "@/lib/utils/put-back-list";
 import { latinCommas } from "@/lib/utils/typed-list";
 import { commaCouldBeEither, hasDecimalComma, numberText } from "@/lib/utils/typed-number";
 
@@ -394,6 +396,29 @@ export function readingsLeftOutText(left: number): string {
 /** `m` without the reading `readingId`. */
 export function withoutReading(m: ProductMetric, readingId: string, now: string): ProductMetric {
   return { ...m, readings: sortedReadings(m).filter((r) => r.id !== readingId), updatedAt: now };
+}
+
+/**
+ * `now` with one change to its readings taken back, for an Undo: `was` is
+ * the metric before the change, `saved` as it left it. The readings it took
+ * out, or wrote over, come back, and the ones it added go. A reading added
+ * since stays, and keeps its day: there is one reading a day.
+ */
+export function withReadingsPutBack(
+  now: ProductMetric,
+  was: ProductMetric,
+  saved: ProductMetric
+): ProductMetric {
+  const here = sortedReadings(now);
+  const back = putBackList(here, sortedReadings(was), sortedReadings(saved), (r) => r.id);
+  const stayed = back.filter((r) => here.some((x) => x.id === r.id));
+  const returned = back.filter(
+    (r) => !stayed.includes(r) && !stayed.some((x) => x.date === r.date)
+  );
+  return {
+    ...putBack(now, was, saved, ["updatedAt"]),
+    readings: sortedReadings({ readings: [...stayed, ...returned] }).slice(-READINGS_MAX),
+  };
 }
 
 /** The same row with every field `undefined` left out (so a stored row never holds one). */

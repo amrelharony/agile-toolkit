@@ -239,6 +239,36 @@ describe("totals, the leader and ties", () => {
     );
   });
 
+  it("doesn't say scores already beat a Total they don't beat", () => {
+    const two = [crit("cost", "Cost", 2), crit("speed", "Speed", 3)];
+    const bravo = opt("b", "Bravo", { cost: 6, speed: 3 }); // 21
+    const verdict = (...options: WeightedOption[]) =>
+      matrixResult(M, two, [bravo, ...options]).verdict;
+    // 20 so far, and at least 23: certain to win, but only with the empty cell.
+    const alpha = opt("a", "Alpha", { cost: 10 });
+    expect(verdict(alpha)).toBe(
+      "Alpha will overtake Bravo once Speed is scored: even a 1 there takes it to 23, above Bravo's Total of 21."
+    );
+    // 9 so far draws level with the lead, and doesn't beat it either.
+    expect(
+      matrixResult(
+        M,
+        [crit("cost", "Cost", 1), crit("speed", "Speed", 1), crit("risk", "Risk", 1)],
+        [
+          opt("a", "Alpha", { cost: 9 }), // 9 so far, at least 11
+          opt("b", "Bravo", { cost: 3, speed: 3, risk: 3 }), // 9
+        ]
+      ).verdict
+    ).toBe(
+      "Alpha will overtake Bravo once Speed and Risk are scored: even a 1 in each takes it to 11, above Bravo's Total of 9."
+    );
+    // One of several whose scores so far fall short is enough to say it.
+    const ahead = opt("c", "Chad", { speed: 8 }); // 24 so far
+    expect(verdict(alpha, ahead)).toBe(
+      "Chad and Alpha will overtake Bravo once their empty cells are scored: even a 1 in each takes them above Bravo's Total of 21."
+    );
+  });
+
   it("no complete option: no leader, and the verdict counts the empty cells", () => {
     const r = matrixResult(M, c, [opt("a", "A", { cost: 4 }), opt("b", "B", {})]);
     expect(r.leaderId).toBeNull();

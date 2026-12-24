@@ -53,13 +53,14 @@ import type {
 } from "@/lib/stores/workspace-types";
 import { TOOL_LIST_MAX, TOOL_TEXT_MAX } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
+import { toast } from "@/lib/utils/toast";
 import { undoable } from "@/lib/utils/undoable";
 import { CountsFields } from "./counts-fields";
 import { DetailsFields } from "./details-fields";
 import { buildExample } from "./example";
 import { testsToMarkdown } from "./markdown";
 import { PlanFields } from "./plan-fields";
-import { currentTests, findTest, removeTest, saveTest } from "./store";
+import { checksPutBack, currentTests, findTest, removeTest, saveTest } from "./store";
 import { TestCard, type CheckItem } from "./test-card";
 import {
   emptyDetailsDraft,
@@ -348,6 +349,16 @@ export function AbCalculatorClient() {
     record(t.id, AB_CALCULATOR_ACTIONS.TEST_UPDATED, { testId: t.id });
   };
 
+  /** Undo of a change to a test's checks, on the test as it is by then: a decision or a note since stays. */
+  const takeBack = (prev: AbTest, saved: AbTest) => {
+    const now = findTest(prev.id);
+    if (!now) return;
+    const back = checksPutBack(now, prev, saved);
+    if (back) saveTest(back);
+    else
+      toast(`Not undone: “${now.name}” has ${TOOL_LIST_MAX.abGuardrails} other guardrails by now.`);
+  };
+
   /** Accepted checks: guardrails join the test's (at most three), risks its note; with Undo. */
   const acceptChecks = (t: AbTest, items: readonly CheckItem[]) => {
     const prev = findTest(t.id);
@@ -392,19 +403,17 @@ export function AbCalculatorClient() {
     }
     const label =
       added === 1 ? `Added a check to “${prev.name}”` : `Added ${added} checks to “${prev.name}”`;
+    const next: AbTest = { ...prev, updatedAt: nowIso() };
+    if (guardrails.length > 0) next.guardrails = guardrails;
+    const note = lines.join("\n");
+    if (note) next.note = note;
     undoable({
       label,
       apply: () => {
-        const next: AbTest = { ...prev, updatedAt: nowIso() };
-        if (guardrails.length > 0) next.guardrails = guardrails;
-        const note = lines.join("\n");
-        if (note) next.note = note;
         saveTest(next);
         record(prev.id, AB_CALCULATOR_ACTIONS.TEST_UPDATED, { testId: prev.id });
       },
-      revert: () => {
-        saveTest(prev);
-      },
+      revert: () => takeBack(prev, next),
     });
     announce(full ? `${label}; the rest didn't fit` : label);
   };
@@ -414,19 +423,17 @@ export function AbCalculatorClient() {
     const g = prev?.guardrails?.[index];
     if (!prev || !g) return;
     const label = `Removed the guardrail ${g.name}`;
+    const next: AbTest = { ...prev, updatedAt: nowIso() };
+    const kept = (prev.guardrails ?? []).filter((_, i) => i !== index);
+    if (kept.length > 0) next.guardrails = kept;
+    else delete next.guardrails;
     undoable({
       label,
       apply: () => {
-        const next: AbTest = { ...prev, updatedAt: nowIso() };
-        const kept = (prev.guardrails ?? []).filter((_, i) => i !== index);
-        if (kept.length > 0) next.guardrails = kept;
-        else delete next.guardrails;
         saveTest(next);
         record(prev.id, AB_CALCULATOR_ACTIONS.TEST_UPDATED, { testId: prev.id });
       },
-      revert: () => {
-        saveTest(prev);
-      },
+      revert: () => takeBack(prev, next),
     });
     announce(label);
   };

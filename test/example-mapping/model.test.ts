@@ -350,6 +350,8 @@ describe("the story write", () => {
     expect(plan.next.gwt?.[0]).toMatchObject({ given: "a card", when: "I pay", then: "it works" });
     const again = storyWritePlan(plan.next, mapped());
     expect(again.ok && again.unchanged).toBe(true);
+    // Already there is not "didn't fit": nothing is reported as left out.
+    expect(again.ok && again.notSent).toEqual([]);
   });
 
   it("refuses criteria past 2,000 characters", () => {
@@ -369,6 +371,10 @@ describe("the story write", () => {
     }));
     const plan = storyWritePlan(story({ gwt }), mapped());
     expect(plan.ok && plan.notSent).toEqual(["e1"]);
+    // One of the 20 is this example: it is there, so it isn't left out.
+    const full = [...gwt.slice(1), { id: "own", given: "a card", when: "I pay", then: "it works" }];
+    const again = storyWritePlan(story({ gwt: full }), mapped());
+    expect(again.ok && again.notSent).toEqual([]);
   });
 
   it("compares rules by their words, list markers and a closing stop aside", () => {

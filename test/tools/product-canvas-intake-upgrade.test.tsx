@@ -429,6 +429,38 @@ describe("the idea inbox", () => {
     expect(byId("pcanvas_cards")!.intake?.status).toBe("new");
   });
 
+  it("keeps an ask counted since a merge, when the merge is undone", async () => {
+    seed(
+      idea("pcanvas_split", "Split a bill between two cards", {
+        demand: 3,
+        requesters: ["Support"],
+      }),
+      idea("pcanvas_cards", "Split the bill between two cards", {
+        demand: 1,
+        requesters: ["Sales"],
+        note: "From the stalls",
+      })
+    );
+    useProductCanvasPrefs.setState({ lastFormat: "idea" });
+    renderPage();
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Merge “Split the bill between two cards” into “Split a bill between two cards”",
+      })
+    );
+    const undo = toastSpy.mock.calls.at(-1)![1] as { action: { onClick: () => void } };
+    fireEvent.click(
+      within(screen.getByRole("list", { name: "Ideas" })).getByRole("button", {
+        name: /Split a bill between two cards/,
+      })
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Asked again" }));
+    expect(byId("pcanvas_split")!.intake?.demand).toBe(5);
+    act(() => undo.action.onClick());
+    expect(byId("pcanvas_split")!.intake).toMatchObject({ demand: 4, requesters: ["Support"] });
+    expect(byId("pcanvas_cards")!.intake).toMatchObject({ status: "new", note: "From the stalls" });
+  });
+
   it("takes an idea out of its merge, giving its demand back, with Undo", async () => {
     seed(
       idea("pcanvas_split", "Split a bill", { demand: 3, requesters: ["Support", "Sales"] }),
@@ -756,6 +788,38 @@ describe("the Shape Up pitch", () => {
     });
   });
 
+  it("keeps a line added since a pitch was cut, and a place chosen since", async () => {
+    const start = day(-20);
+    seed(pitch("pcanvas_p", { status: "bet", cycle: 3, start, weeks: 2, decidedAt: STAMP }));
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Cut it" }));
+    expect(byId("pcanvas_p")!.bet?.status).toBe("cut");
+    const now = byId("pcanvas_p")!;
+    act(() =>
+      ws().upsertProductCanvas({
+        ...now,
+        sections: { "rabbit-holes": [{ id: "r", text: "Wallets need a second provider" }] },
+        updatedAt: "2026-12-01T09:00:00.000Z",
+      })
+    );
+    undoLast();
+    expect(byId("pcanvas_p")!.bet).toMatchObject({ status: "bet", cycle: 3 });
+    expect(byId("pcanvas_p")!.sections["rabbit-holes"]).toHaveLength(1);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Cut it" }));
+    const shipped = byId("pcanvas_p")!;
+    act(() =>
+      ws().upsertProductCanvas({
+        ...shipped,
+        bet: { ...shipped.bet!, status: "shipped" },
+        updatedAt: "2026-12-02T09:00:00.000Z",
+      })
+    );
+    undoLast();
+    expect(byId("pcanvas_p")!.bet?.status).toBe("shipped");
+    expect(toastSpy.mock.calls.at(-1)![0]).toBe("Not undone: this pitch was moved again since.");
+  });
+
   it("bets a pitch passed on in a cycle back in that cycle from the select", async () => {
     seed(
       pitch("pcanvas_p", { status: "passed", cycle: 4, start: day(2), weeks: 6, decidedAt: STAMP })
@@ -865,6 +929,51 @@ describe("the betting table", () => {
     for (const id of ["pcanvas_a", "pcanvas_b"]) {
       expect(byId(id)!.bet).toMatchObject({ start: "2026-10-05", weeks: 6 });
     }
+  });
+
+  it("keeps a pitch cut since a cycle's dates changed, when the dates are undone", async () => {
+    seed(...pitches());
+    useProductCanvasPrefs.setState({ lastFormat: "shape-up" });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Change Cycle 4's dates" }));
+    const cyclesRegion = screen.getByRole("region", { name: "Cycles" });
+    fireEvent.change(within(cyclesRegion).getByLabelText(/^Weeks/), { target: { value: "4" } });
+    fireEvent.click(within(cyclesRegion).getByRole("button", { name: "Save the dates" }));
+    const a = byId("pcanvas_a")!;
+    act(() =>
+      ws().upsertProductCanvas({
+        ...a,
+        bet: { ...a.bet!, status: "cut" },
+        updatedAt: "2026-12-01T09:00:00.000Z",
+      })
+    );
+    undoLast();
+    expect(byId("pcanvas_a")!.bet).toMatchObject({ status: "cut", weeks: 6 });
+    expect(byId("pcanvas_b")!.bet).toMatchObject({ weeks: 6 });
+  });
+
+  it("says so when a cycle's dates changed again before the first change is undone", async () => {
+    seed(...pitches());
+    useProductCanvasPrefs.setState({ lastFormat: "shape-up" });
+    renderPage();
+    const setWeeks = async (weeks: string) => {
+      fireEvent.click(await screen.findByRole("button", { name: "Change Cycle 4's dates" }));
+      const region = screen.getByRole("region", { name: "Cycles" });
+      fireEvent.change(within(region).getByLabelText(/^Weeks/), { target: { value: weeks } });
+      fireEvent.click(within(region).getByRole("button", { name: "Save the dates" }));
+    };
+    await setWeeks("4");
+    const first = toastSpy.mock.calls.at(-1)![1] as { action: { onClick: () => void } };
+    await setWeeks("5");
+    act(() => first.action.onClick());
+    expect(byId("pcanvas_a")!.bet?.weeks).toBe(5);
+    expect(toastSpy.mock.calls.at(-1)![0]).toBe("Not undone: Cycle 4 has changed again since.");
+    // Saved with the same dates, there is nothing to undo, and nothing to say.
+    await setWeeks("5");
+    const calls = toastSpy.mock.calls.length;
+    undoLast();
+    expect(byId("pcanvas_a")!.bet?.weeks).toBe(5);
+    expect(toastSpy.mock.calls).toHaveLength(calls);
   });
 
   it("opens a straw poll over the pitches on the table, numbered beside their titles", async () => {

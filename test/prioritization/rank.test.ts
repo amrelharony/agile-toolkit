@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { BacklogItem, PrioritizationItem } from "@/lib/stores/workspace-types";
+import { consensusPlaces } from "@/app/(tools)/prioritizer/order";
 import { DISAGREE_SPREAD as PAGE_SPREAD } from "@/app/(tools)/prioritizer/verdict";
 import {
   DISAGREE_SPREAD,
@@ -128,6 +129,36 @@ describe("bordaConsensus", () => {
     expect(bordaConsensus(ranked, [], ["rice"]).map((r) => r.itemId)).toEqual(["y", "x", "z"]);
   });
 
+  it("ties items whose places average the same, whatever the float sum comes to", () => {
+    // WSJF 1..6 as listed; RICE puts them 5th, 4th, 2nd, 6th, 3rd and 1st.
+    // 1st + 5th, 2nd + 4th and 4th + 2nd are the same consensus (0.6).
+    const six = [
+      item("login", { ...wsjf(20, 1), ...rice(200), rank: 1 }),
+      item("search", { ...wsjf(16, 1), ...rice(300), rank: 2 }),
+      item("refund", { ...wsjf(12, 1), ...rice(600), rank: 3 }),
+      item("export", { ...wsjf(8, 1), ...rice(500), rank: 4 }),
+      item("push", { ...wsjf(4, 1), ...rice(400), rank: 5 }),
+      item("theme", { ...wsjf(1, 1), ...rice(100), rank: 6 }),
+    ];
+    const rows = bordaConsensus(six, [], ["wsjf", "rice"]);
+    const by = Object.fromEntries(rows.map((r) => [r.itemId, r]));
+    expect(by.login.perMethod).toEqual({ wsjf: 1, rice: 5 });
+    expect(by.search.perMethod).toEqual({ wsjf: 2, rice: 4 });
+    expect(by.export.perMethod).toEqual({ wsjf: 4, rice: 2 });
+    expect(by.search.borda).toBe(by.login.borda);
+    expect(by.export.borda).toBe(by.login.borda);
+    // A tie falls back to the saved order, and the page shows one shared place.
+    expect(rows.map((r) => r.itemId).slice(0, 4)).toEqual(["refund", "login", "search", "export"]);
+    expect(consensusPlaces(rows).map((p) => [p.row.itemId, p.place, p.tied])).toEqual([
+      ["refund", 1, false],
+      ["login", 2, true],
+      ["search", 2, true],
+      ["export", 2, true],
+      ["push", 5, false],
+      ["theme", 6, false],
+    ]);
+  });
+
   it("uses every hub method with 2 or more scored items by default", () => {
     const rows = bordaConsensus(items, []);
     expect(rows[0].itemId).toBe("b");
@@ -183,6 +214,29 @@ describe("rankMethodRows", () => {
       ["low", 2],
       ["none", null],
       ["zero-effort", null],
+    ]);
+  });
+
+  it("ranks two rows with the same RICE score as a tie", () => {
+    // Both are exactly 4.8: 15 × 2 × 80% ÷ 5 and 12 × 2 × 80% ÷ 4.
+    const ranked = rankMethodRows("rice", [
+      row("bank", { reach: 15, impact: 2, confidence: 80, effort: 5 }),
+      row("audit", { reach: 12, impact: 2, confidence: 80, effort: 4 }),
+    ]);
+    expect(ranked.map((r) => [r.row.id, r.rank, r.result.score])).toEqual([
+      ["bank", 1, 4.8],
+      ["audit", 1, 4.8],
+    ]);
+    // Both are 150, but an effort of 1.1 has no exact float.
+    const typed = rankMethodRows("rice", [
+      row("a", { reach: 55, impact: 3, confidence: 100, effort: 1.1 }),
+      row("b", { reach: 25, impact: 3, confidence: 100, effort: 0.5 }),
+      row("c", { reach: 24, impact: 3, confidence: 100, effort: 0.5 }),
+    ]);
+    expect(typed.map((r) => [r.row.id, r.rank])).toEqual([
+      ["a", 1],
+      ["b", 1],
+      ["c", 2],
     ]);
   });
 
