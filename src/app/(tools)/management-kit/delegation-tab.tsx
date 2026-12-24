@@ -527,7 +527,7 @@ function BoardView({
       apply: () => write(board.id, (b, t) => withLevel(withLevelFrom(b, old), a.id, level, t)),
       revert: () => {
         if (levelRun.current?.areaId === a.id) endRun(false);
-        restoreArea(old);
+        restoreLevel(old, level);
       },
     });
     // The first time every area has a level: the milestone, and Amr's cheer in the same tick.
@@ -544,13 +544,30 @@ function BoardView({
     cheer(KIT_TOOL, "agreed");
   };
 
-  /** Put an area back as it was (if it's still on the board). */
-  const restoreArea = (old: DelegationArea) =>
-    write(board.id, (b, now) =>
-      b.areas.some((x) => x.id === old.id)
-        ? { ...b, areas: b.areas.map((x) => (x.id === old.id ? old : x)), updatedAt: now }
-        : b
-    );
+  /**
+   * Put an area's level back as it was (if the area is still on the board),
+   * its note, rounds and where it was sent as they are now. `since` is the
+   * level the change being undone left: a level agreed or cleared after it stays.
+   */
+  const restoreLevel = (old: DelegationArea, since: DelegationLevel | undefined) =>
+    write(board.id, (b, now) => {
+      const cur = b.areas.find((x) => x.id === old.id);
+      if (!cur || cur.level !== since) return b;
+      // Clearing took the check-again day with the level; without a level there is none.
+      const day =
+        old.level === undefined ? undefined : since === undefined ? old.reviewBy : cur.reviewBy;
+      const back = withLevelFrom(b, old);
+      return {
+        ...back,
+        areas: back.areas.map((x) => {
+          if (x.id !== old.id) return x;
+          const { reviewBy: _r, ...rest } = x;
+          void _r;
+          return day ? { ...rest, reviewBy: day } : rest;
+        }),
+        updatedAt: now,
+      };
+    });
 
   const clearLevel = (a: DelegationArea) => {
     // A run of changes on this area settles first: its level was agreed.
@@ -561,7 +578,7 @@ function BoardView({
       id: `mk-level-clear-${a.id}`,
       label: `Cleared the level of “${a.text}”`,
       apply: () => write(board.id, (b, now) => withLevel(b, a.id, null, now)),
-      revert: () => restoreArea(old),
+      revert: () => restoreLevel(old, undefined),
     });
     focusLater(`[data-area-level="${a.id}"]`);
   };

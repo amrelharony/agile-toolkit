@@ -253,6 +253,14 @@ const undoLast = () => {
   expect(opts?.action).toBeTruthy();
   act(() => opts?.action?.onClick());
 };
+/** Press Undo on an earlier toast that still shows, by its id. */
+const undoToast = (id: string) => {
+  const opts = toastSpy.mock.calls.map((c) => c[1]).findLast((o) => o?.id === id) as
+    | { action?: { onClick: () => void } }
+    | undefined;
+  expect(opts?.action).toBeTruthy();
+  act(() => opts?.action?.onClick());
+};
 const lastToastId = () => (toastSpy.mock.calls.at(-1)?.[1] as { id?: string } | undefined)?.id;
 
 const renderPage = async ({ boards = true }: { boards?: boolean } = {}) => {
@@ -915,6 +923,81 @@ describe("delegation", () => {
     expect(logged(MANAGEMENT_KIT_ACTIONS.LEVEL_AGREED).map((l) => l.payload)).toEqual([
       { boardId: "dlg_a", level: 5 },
     ]);
+  });
+
+  it("Undo of a level keeps the note written since and where the area was sent", async () => {
+    useWorkspaceStore.setState({
+      delegationBoards: [board("dlg_a", [area("a1", "Tools"), area("a2", "Hours")])],
+    });
+    await renderPage();
+    openLevel("Tools");
+    pick("Tools", "5 Advise");
+    fireEvent.click(screen.getByRole("button", { name: "In three months" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit area: Tools" }));
+    fireEvent.change(screen.getByRole("textbox", { name: /Note/ }), {
+      target: { value: "Ask Finance first" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    // Sent as a rule meanwhile: the link lands on the area, as Send to… writes it.
+    const sentTo = [{ route: "agreement-rule" as const, targetId: "r1", at: AT }];
+    act(() =>
+      useWorkspaceStore.setState((st) => ({
+        delegationBoards: st.delegationBoards!.map((b) => ({
+          ...b,
+          areas: b.areas.map((a) => (a.id === "a1" ? { ...a, sentTo } : a)),
+        })),
+      }))
+    );
+    undoToast("mk-level-a1");
+    // The level goes, with the check-again day that only an agreed level has.
+    expect(stored("dlg_a")!.areas[0]).toEqual({
+      id: "a1",
+      text: "Tools",
+      note: "Ask Finance first",
+      sentTo,
+    });
+  });
+
+  it("Undo of a cleared level brings back its check-again day and keeps the note written since", async () => {
+    const before = {
+      level: 5,
+      agreedAt: AT,
+      reviewBy: "2027-02-16",
+      history: [{ at: AT, level: 3 }],
+    } satisfies Partial<DelegationArea>;
+    useWorkspaceStore.setState({
+      delegationBoards: [board("dlg_a", [area("a1", "Tools", before), area("a2", "Hours")])],
+    });
+    await renderPage();
+    openLevel("Tools");
+    fireEvent.click(screen.getByRole("button", { name: "Clear the level" }));
+    expect(stored("dlg_a")!.areas[0].level).toBeUndefined();
+    fireEvent.click(screen.getByRole("button", { name: "Edit area: Tools" }));
+    fireEvent.change(screen.getByRole("textbox", { name: /Note/ }), {
+      target: { value: "Ask Finance first" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    undoToast("mk-level-clear-a1");
+    expect(stored("dlg_a")!.areas[0]).toEqual({
+      id: "a1",
+      text: "Tools",
+      note: "Ask Finance first",
+      ...before,
+    });
+  });
+
+  it("Undo of a cleared level leaves a level agreed since alone", async () => {
+    useWorkspaceStore.setState({
+      delegationBoards: [
+        board("dlg_a", [area("a1", "Tools", { level: 5, agreedAt: AT }), area("a2", "Hours")]),
+      ],
+    });
+    await renderPage();
+    openLevel("Tools");
+    fireEvent.click(screen.getByRole("button", { name: "Clear the level" }));
+    pick("Tools", "2 Sell");
+    undoToast("mk-level-clear-a1");
+    expect(stored("dlg_a")!.areas[0].level).toBe(2);
   });
 
   it("takes arrow keys through the levels as one agreement: one history entry, one log, one Undo", async () => {
