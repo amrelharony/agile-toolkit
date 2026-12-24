@@ -6,6 +6,7 @@ import type { ToolDefinition } from "@/lib/constants/tools";
 import { getGuide } from "@/lib/tools/guides";
 import { isVipOnly } from "@/lib/tools/catalog";
 import { searchTools } from "@/lib/search/tool-search";
+import { todayLocalISO } from "@/lib/utils/formatters";
 import {
   VISITOR_AI_PATH,
   VISITOR_FALLBACK_CODES,
@@ -1286,7 +1287,7 @@ async function runVisitorLoop(opts: StreamOptions): Promise<void> {
     const body: VisitorRequestBody = {
       messages: visitorWireMessages(history, offered),
       ...(tools.length > 0 ? { tools } : {}),
-      context: contextToolId ? { toolId: contextToolId } : {},
+      context: { ...(contextToolId ? { toolId: contextToolId } : {}), today: todayLocalISO() },
     };
 
     const { stopReason, assistantId, finishReason, cut } = await openOneTurn(
