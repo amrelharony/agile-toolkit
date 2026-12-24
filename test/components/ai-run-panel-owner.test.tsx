@@ -104,6 +104,35 @@ describe("AiRunPanel for the owner without a personal key", () => {
     ).toBeInTheDocument();
   });
 
+  it("keeps the text when the connection drops, and says it stopped early", async () => {
+    let sent = false;
+    const body = new ReadableStream<Uint8Array>({
+      pull(c) {
+        if (sent) return c.error(new TypeError("network error"));
+        sent = true;
+        c.enqueue(enc.encode(`data: ${JSON.stringify({ text: "Three themes" })}\n\n`));
+      },
+    });
+    fetchMock.mockImplementation(async () => new Response(body, { status: 200 }));
+    render(<AiRunPanel prompt="Summarise this retro." toolName="Retro" />);
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    expect(
+      await screen.findByText("The answer stopped early. Run it again for the rest.")
+    ).toBeInTheDocument();
+    expect(screen.getByText("Three themes")).toBeInTheDocument();
+  });
+
+  it("says so when nothing came back", async () => {
+    fetchMock.mockImplementation(async () => textStream([]));
+    const onResult = vi.fn();
+    render(<AiRunPanel prompt="Summarise this retro." toolName="Retro" onResult={onResult} />);
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    expect(
+      await screen.findByText("The AI sent back an empty answer. Run it again.")
+    ).toBeInTheDocument();
+    expect(onResult).not.toHaveBeenCalled();
+  });
+
   it("shows the route's refusal in plain words", async () => {
     fetchMock.mockImplementation(
       async () => new Response(JSON.stringify({ error: "rate_limited" }), { status: 429 })
@@ -205,6 +234,21 @@ describe("AiRunPanel with a personal key, when the answer isn't whole", () => {
       await screen.findByText("The answer stopped early. Run it again for the rest.")
     ).toBeInTheDocument();
     expect(screen.getByText("The top risk is")).toBeInTheDocument();
+  });
+
+  it("keeps the text when the connection drops part way", async () => {
+    h.adapterCall.mockImplementation(async (params: { onChunk: (t: string) => void }) => {
+      params.onChunk("The top risk is");
+      throw new TypeError("network error");
+    });
+    const onResult = vi.fn();
+    render(<AiRunPanel prompt="Summarise this retro." toolName="Retro" onResult={onResult} />);
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    expect(
+      await screen.findByText("The answer stopped early. Run it again for the rest.")
+    ).toBeInTheDocument();
+    expect(screen.getByText("The top risk is")).toBeInTheDocument();
+    expect(onResult).not.toHaveBeenCalled();
   });
 
   it("a whole answer has no notice, and isn't marked cut", async () => {

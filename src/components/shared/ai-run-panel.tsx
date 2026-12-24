@@ -199,7 +199,9 @@ export default function AiRunPanel({
         setText((prev) => prev + event.text);
       });
       setTotalMs(Math.round(performance.now() - startedAt));
-      if (ending && !accumulated) throw new Error(toolAiErrorText("upstream_error"));
+      if (accumulated.trim() === "") {
+        throw new Error(ending ? toolAiErrorText("upstream_error") : noAnswerText(undefined, 0));
+      }
       if (ending) setCutNotice(STOPPED_EARLY);
       try {
         onResultRef.current?.({
@@ -213,6 +215,9 @@ export default function AiRunPanel({
     } catch (err) {
       if ((isLlmError(err) && err.code === "abort") || controller.signal.aborted) {
         // Stopped by the owner, or replaced by a fresh run.
+      } else if (accumulated.trim() !== "") {
+        // The connection dropped part way: what came stays on screen, as cut.
+        setCutNotice(STOPPED_EARLY);
       } else {
         const message = describeError(err);
         setError(message);
@@ -391,6 +396,9 @@ export default function AiRunPanel({
       // run() replaced it) must never paint an error over the live run.
       if ((isLlmError(err) && err.code === "abort") || controller.signal.aborted) {
         // already torn down via the abort signal
+      } else if (accumulated.trim() !== "") {
+        // The connection dropped part way: what came stays on screen, as cut.
+        setCutNotice(STOPPED_EARLY);
       } else {
         const message = describeError(err);
         setError(message);

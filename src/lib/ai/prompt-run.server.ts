@@ -7,8 +7,9 @@
  * owner's own data, so it goes as it is, like the drawer's own-key run does.
  * Only `delta.content` is passed on; reasoning is dropped. The stream ends
  * with `{"error": code}` before [DONE] when the answer stops early: "cut" (a
- * stall or a broken connection), "time_limit" (the route's deadline) or
- * "length" (the model's token limit). No text is logged.
+ * stall, a broken connection, an error in the gateway's own stream or its
+ * content filter), "time_limit" (the route's deadline) or "length" (the
+ * model's token limit). No text is logged.
  */
 
 import "server-only";
@@ -176,6 +177,8 @@ export async function runPromptStream(args: PromptRunArgs): Promise<PromptRunRes
               tokensOut: typeof u.completion_tokens === "number" ? u.completion_tokens : 0,
             };
           }
+          // An error part way through an answer, before a stream that then ends normally.
+          if (payload.error) broken = true;
           const choice = (payload.choices as Array<Record<string, unknown>> | undefined)?.[0];
           if (!choice) return;
           const delta = choice.delta as Record<string, unknown> | undefined;
@@ -191,7 +194,7 @@ export async function runPromptStream(args: PromptRunArgs): Promise<PromptRunRes
       }
       const ending = deadlineHit
         ? "time_limit"
-        : broken || stalled
+        : broken || stalled || finish === "content_filter"
           ? "cut"
           : finish === "length"
             ? "length"
