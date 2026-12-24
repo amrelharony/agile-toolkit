@@ -285,6 +285,13 @@ describe("the Canvas's Jira import reads through it", () => {
     expect(cardIds(first)).toHaveLength(2);
   });
 
+  it("keeps the quote a title starts with", () => {
+    const title = "'@mention' in a comment does not notify";
+    const { issues } = parseJiraCsv(`Issue key,Summary,Status\nPAY-1,${title},To Do`);
+    const cards = issuesToCards("b1", issues).filter((o): o is WhiteboardCard => o.type === "card");
+    expect(cards.map((c) => c.title)).toEqual([`PAY-1: ${title}`]);
+  });
+
   it("says when the file was cut or refused", () => {
     const rows = Array.from({ length: JIRA_CSV_MAX_ROWS + 1 }, (_, i) => `A-${i},S`);
     expect(parseJiraCsv(["Key,Summary", ...rows].join("\n")).truncated).toBe(true);

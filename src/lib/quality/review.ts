@@ -48,7 +48,7 @@ import { percentile } from "@/lib/sprints/metrics";
 import { enoughData, needMore } from "@/lib/analytics/min-sample";
 import { kaplanMeier, survivalQuantile } from "@/lib/analytics/survival";
 import { bucketByPeriod } from "@/lib/analytics/periods";
-import { headerKey, parseCsvRows, sniffDelimiter } from "@/lib/utils/csv";
+import { headerKey, ownRows, parseCsvRows, sniffDelimiter } from "@/lib/utils/csv";
 import { parseNumber, type FormErrors } from "@/lib/utils/form";
 
 /** The singleton document's id (the page and the agent's writes share it). */
@@ -860,6 +860,25 @@ const CSV_COLUMNS: Record<SampleField, readonly string[]> = {
   description: ["description"],
 };
 
+/**
+ * The columns every version of the page's own CSV export has had so far:
+ * an import knows its file by them (lib/utils/csv `ownRows`).
+ */
+export const REVIEW_CSV_HEADERS = [
+  "PR Number",
+  "Author",
+  "Opened At",
+  "First Review At",
+  "Merged At",
+  "Hours to first review (working)",
+  "Cycle hours (working)",
+  "Cycle hours (elapsed)",
+  "Reviewer Count",
+  "Comment Count",
+  "Lines Changed",
+  "Description",
+];
+
 const REQUIRED_COLUMNS: readonly SampleField[] = [
   "author",
   "openedAt",
@@ -985,7 +1004,7 @@ export function parseReviewCsv(
   } else {
     POSITIONAL.forEach((f, k) => (index[f] = k));
   }
-  const body = hasHeader ? rows.slice(1) : rows;
+  const body = hasHeader ? ownRows(rows, REVIEW_CSV_HEADERS).slice(1) : rows;
   result.notRead = Math.max(0, body.length - REVIEW_IMPORT_MAX);
   // Without a mergedAt column a merged PR would read as closed without merging.
   const closedAt =
