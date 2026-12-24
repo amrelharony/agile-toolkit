@@ -10,6 +10,8 @@ import StarterKit from "@tiptap/starter-kit";
 // (some Tiptap builds side-register on import), so we strip it entirely.
 // Configure Link via `StarterKit.configure({ link: { ... } })` below.
 import { sanitizeRichHtml } from "@/lib/utils/safe-html";
+import { plainToRich } from "@/lib/whiteboard/paste-text";
+import { isRichHtml } from "@/lib/whiteboard/plain-lines";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { TOUCH_EDITOR_MIN_FONT_PX, editorFontFit, returnAddsLine } from "../lib/touch-text";
 import {
@@ -22,18 +24,27 @@ import { useDraftSource } from "../hooks/use-edit-draft";
 import { isBlankText } from "../lib/fresh-edits";
 
 /**
+ * What a commit hands out. The editor's own text is markup; plain text is
+ * the note as it was opened, and cleaning it as markup would take "<div>"
+ * out of it and turn "&" into "&amp;".
+ */
+const cleaned = (raw: string) => (isRichHtml(raw) ? sanitizeRichHtml(raw) : raw);
+
+/**
  * Rich-text inline editor for sticky / text objects. Wraps Tiptap's
  * EditorContent and matches the existing InlineEditor API
  * (initialText + onCommit) so dropping it in is a 1-line swap.
  *
  * Conversion rules:
- *   - Input `initialText` may be either plain text or HTML. We
- *     detect HTML by the presence of a `<` opening tag and call
- *     `editor.setContent` accordingly. Plain text is preserved
- *     verbatim — Tiptap wraps it in a single <p>.
+ *   - Input `initialText` may be either plain text or HTML (it starts
+ *     with a tag: isRichHtml). Tiptap reads whatever it is given as
+ *     HTML, so plain text goes in escaped, a paragraph to a line
+ *     (plainToRich): its line breaks stay, and so do the words of
+ *     "Swap <div> for <main>".
  *
  *   - On commit we sanitize the resulting HTML (sanitizeRichHtml)
- *     before calling onCommit. The same sanitizer runs on the
+ *     before calling onCommit (plain text nobody typed in goes back
+ *     as it came). The same sanitizer runs on the
  *     render path so even unsanitized realtime patches are safe to
  *     display, but doubling the check keeps locally-typed content
  *     clean before it ever broadcasts.
@@ -138,7 +149,7 @@ export function TiptapInlineEditor({
   const commit = (raw: string) => {
     if (sentRef.current === raw) return;
     sentRef.current = raw;
-    onCommitRef.current(sanitizeRichHtml(raw));
+    onCommitRef.current(cleaned(raw));
   };
   const commitAndNext = (dir: "right" | "below") => {
     const raw = latestRef.current;
@@ -147,7 +158,7 @@ export function TiptapInlineEditor({
     // touch keyboard's proxy) while this runs, and this one's blur must
     // not commit again.
     sentRef.current = raw;
-    const ended = onCommitAndNextRef.current?.(sanitizeRichHtml(raw), dir) ?? false;
+    const ended = onCommitAndNextRef.current?.(cleaned(raw), dir) ?? false;
     if (!ended) sentRef.current = before;
   };
   // Saved as it's typed too (hooks/use-edit-draft). The editor keeps the
@@ -178,11 +189,6 @@ export function TiptapInlineEditor({
   // 16 px or more at its own size; under it, the floor applies.
   const ownFont = fit.fontSize >= TOUCH_EDITOR_MIN_FONT_PX;
 
-  // Tiptap accepts either raw HTML or plain text in `content`
-  // directly — it parses both via the same path — so we don't need
-  // to branch on input format. (Earlier revisions had an HTML-vs-text
-  // detection ternary here but both branches passed `initialText`
-  // verbatim, so it's been removed.)
   const editor = useEditor({
     extensions: [
       // StarterKit v3 BUNDLES @tiptap/extension-link, so registering Link
@@ -206,7 +212,7 @@ export function TiptapInlineEditor({
         },
       }),
     ],
-    content: openedWith,
+    content: openedWith && !isRichHtml(openedWith) ? plainToRich(openedWith) : openedWith,
     autofocus: "end",
     editorProps: {
       attributes: {
