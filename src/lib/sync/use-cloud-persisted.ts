@@ -117,6 +117,12 @@ export function useCloudPersisted<T>(key: string, initial: T): [T, Dispatch<SetS
   const [hydratedKey, setHydratedKey] = useState<string | null>(null);
   const initialRef = useRef(initial);
   const remoteAppliedRef = useRef<unknown>(NO_REMOTE);
+  // The value just read from localStorage, until the first write effect after
+  // it. Apart from remoteAppliedRef, because a peer hook's write can land
+  // before that effect: RecentToolTracker records the tool as the page mounts,
+  // the other hooks on its key had their sentinel moved on to the new list,
+  // and saved the old one they had just read back over it.
+  const hydratedValueRef = useRef<unknown>(NO_REMOTE);
 
   // Hydrate from localStorage and subscribe to remote-apply fan-out.
   useEffect(() => {
@@ -140,7 +146,7 @@ export function useCloudPersisted<T>(key: string, initial: T): [T, Dispatch<SetS
 
     // Hydrate from localStorage.
     //
-    // BUG-S24: every hydration branch MUST arm `remoteAppliedRef` before
+    // BUG-S24: every hydration branch MUST arm `hydratedValueRef` before
     // `setState`. Hydration is not a user edit, but the write effect below
     // can't tell the difference — it saw `state !== NO_REMOTE`, fell through,
     // and called `markDirty()`. Merely MOUNTING a component therefore set
@@ -155,7 +161,8 @@ export function useCloudPersisted<T>(key: string, initial: T): [T, Dispatch<SetS
     // the sentinel there but left the hydration path exposed.
     const hydrate = (value: T) => {
       if (cancelled) return;
-      remoteAppliedRef.current = value;
+      hydratedValueRef.current = value;
+      remoteAppliedRef.current = NO_REMOTE;
       setState(value);
       snapshots.set(key, value);
       setHydratedKey(key);
@@ -245,6 +252,11 @@ export function useCloudPersisted<T>(key: string, initial: T): [T, Dispatch<SetS
   useEffect(() => {
     if (hydratedKey !== key) return;
     if (typeof window === "undefined") return;
+    // One shot, and only once this key is hydrated: the run before that
+    // mustn't use it up. A later return to the same value (an Undo) saves.
+    const hydrated = hydratedValueRef.current;
+    hydratedValueRef.current = NO_REMOTE;
+    if (state === hydrated) return;
     if (state === remoteAppliedRef.current) {
       // This state arrived via the remote-apply sub. setSnapshot already
       // stored it in the module snapshot map AND localStorage (BUG-S18);
