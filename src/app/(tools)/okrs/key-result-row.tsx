@@ -138,7 +138,7 @@ export function KeyResultRow({
   return (
     <li className="space-y-2 rounded-md border border-border bg-bg p-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-40">
           <p className="break-words text-sm font-medium text-text">{title}</p>
           {kr.description && (
             <p className="mt-0.5 break-words text-xs text-sub">{kr.description}</p>

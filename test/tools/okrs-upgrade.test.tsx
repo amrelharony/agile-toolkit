@@ -639,6 +639,22 @@ describe("key results", () => {
   });
 });
 
+describe("a key result on a phone (269)", () => {
+  it("gives the title a width of its own, so the buttons go below it, not beside it", () => {
+    // Measured in a browser: 76 px of a 360 px phone was left for the title
+    // beside the buttons, 276 px with them below. jsdom has no layout, so
+    // this keeps the classes that do it.
+    useWorkspaceStore.setState({ okrs: [okr("a", { keyResults: [kr("1")] })] });
+    renderPage();
+    const box = screen.getByText("KR 1").parentElement as HTMLElement;
+    expect(box).toHaveClass("min-w-0", "flex-1", "basis-40");
+    expect(box.parentElement).toHaveClass("flex-wrap");
+    expect(
+      within(box.parentElement as HTMLElement).getByRole("button", { name: "Check in on KR 1" })
+    ).toBeInTheDocument();
+  });
+});
+
 describe("check-ins", () => {
   const setup = (k: KeyResult) => {
     useWorkspaceStore.setState({
