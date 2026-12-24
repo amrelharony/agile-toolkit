@@ -453,26 +453,26 @@ describe("the list", () => {
   it("Undo of a resolve or a reopen keeps what was changed since", () => {
     seed([debt({ id: "a", title: "Alpha", raisedAt: ago(30) })]);
     renderPage();
-    const setOwner = (owner: string) =>
+    const setArea = (area: string) =>
       act(() =>
         useWorkspaceStore.setState({
-          techDebt: ws().techDebt.map((t) => (t.id === "a" ? { ...t, owner } : t)),
+          techDebt: ws().techDebt.map((t) => (t.id === "a" ? { ...t, area } : t)),
         })
       );
     fireEvent.click(within(row("a")).getByRole("button", { name: "Mark resolved: Alpha" }));
     const day = within(row("a")).getByLabelText("Paid down on, Alpha");
     fireEvent.change(day, { target: { value: ago(3) } });
     fireEvent.blur(day);
-    setOwner("Priya");
+    setArea("Payments");
     undoLast();
     expect(find("a")).not.toHaveProperty("resolvedAt");
-    expect(find("a")?.owner).toBe("Priya");
+    expect(find("a")?.area).toBe("Payments");
 
     fireEvent.click(within(row("a")).getByRole("button", { name: "Mark resolved: Alpha" }));
     fireEvent.click(within(row("a")).getByRole("button", { name: "Reopen: Alpha" }));
-    setOwner("Omar");
+    setArea("Billing");
     undoLast();
-    expect(find("a")).toMatchObject({ resolvedAt: TODAY, owner: "Omar" });
+    expect(find("a")).toMatchObject({ resolvedAt: TODAY, area: "Billing" });
   });
 
   it("deletes with Undo, the canvas card unpinned and pinned back", () => {
