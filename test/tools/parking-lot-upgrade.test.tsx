@@ -22,7 +22,7 @@ import { VISITOR_AI_CONSENT_KEY, VISITOR_AI_CONSENT_VERSION } from "@/lib/visito
  */
 
 const toastSpy = vi.hoisted(() =>
-  Object.assign(vi.fn(), { dismiss: vi.fn(), error: vi.fn(), success: vi.fn() })
+  Object.assign(vi.fn(), { dismiss: vi.fn(), error: vi.fn(), success: vi.fn(), info: vi.fn() })
 );
 const logs = vi.hoisted(() => [] as { action: string; payload?: Record<string, unknown> }[]);
 const cheers = vi.hoisted(() => [] as unknown[][]);
@@ -117,6 +117,7 @@ const toReview = () =>
 
 beforeEach(() => {
   toastSpy.mockReset();
+  toastSpy.info.mockReset();
   logs.length = 0;
   cheers.length = 0;
   localStorage.clear();
@@ -220,6 +221,78 @@ describe("deciding a point in the list", () => {
       itemId: "p1",
       fields: ["status"],
     });
+  });
+});
+
+describe("Undo after the point has changed again", () => {
+  /** Press Undo on the toast with this label, however many came after it. */
+  const undoNamed = (label: RegExp) => {
+    const call = toastSpy.mock.calls.find((c) => label.test(String(c[0])));
+    const opts = call?.[1] as { action?: { onClick: () => void } } | undefined;
+    expect(opts?.action).toBeTruthy();
+    act(() => opts?.action?.onClick());
+  };
+  const discuss = async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /^Discussed: Who owns/ }));
+  };
+
+  it("leaves a point sent since on its item, and says so", async () => {
+    seed([item()]);
+    await discuss();
+    openSendTo(/^Send to… Who owns/);
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Backlog story/ }));
+    const sent = point("p1");
+    expect(sent?.status).toBe("sent");
+    undoNamed(/^Marked “Who owns/);
+    expect(point("p1")).toEqual(sent);
+    expect(ws().stories).toHaveLength(1);
+    expect(toastSpy.info).toHaveBeenCalledWith(
+      "“Who owns the release checklist?” has moved on since, so it stays as it is"
+    );
+  });
+
+  it("keeps the text edited since, and takes only the status back", async () => {
+    seed([item()]);
+    await discuss();
+    fireEvent.click(screen.getByRole("button", { name: /^Edit: Who owns/ }));
+    const row = document.getElementById("parking-p1")!;
+    fireEvent.change(within(row).getByRole("textbox", { name: /^Point/ }), {
+      target: { value: "Who owns releases now?" },
+    });
+    fireEvent.click(within(row).getByRole("button", { name: "Save" }));
+    undoNamed(/^Marked “Who owns/);
+    expect(point("p1")).toMatchObject({ status: "open", text: "Who owns releases now?" });
+    expect(toastSpy.info).not.toHaveBeenCalled();
+  });
+
+  it("doesn't bring back a point deleted since", async () => {
+    seed([item()]);
+    await discuss();
+    fireEvent.click(screen.getByRole("button", { name: /^Delete: Who owns/ }));
+    undoNamed(/^Marked “Who owns/);
+    expect(points()).toEqual([]);
+    expect(toastSpy.info).toHaveBeenCalledTimes(1);
+  });
+
+  it("reopens the dropped points of Accept all that nobody touched since", async () => {
+    seed([
+      item({ text: "Never mind, already decided" }),
+      item({ id: "p2", text: "Nevermind this one", createdAt: "2026-11-12T09:01:00Z" }),
+    ]);
+    renderPage();
+    await screen.findByText("Nevermind this one");
+    toReview();
+    fireEvent.click(screen.getByRole("button", { name: "Suggest where each goes" }));
+    const list = await screen.findByTestId("ai-suggestions");
+    fireEvent.click(within(list).getByRole("button", { name: "Accept all 2" }));
+    expect(points().map((i) => i.status)).toEqual(["dropped", "dropped"]);
+    act(() => ws().upsertParkingLotItem({ ...point("p2")!, status: "discussed" }));
+    undoNamed(/^Dropped 2 points/);
+    expect(points().map((i) => i.status)).toEqual(["open", "discussed"]);
+    expect(toastSpy.info).toHaveBeenCalledWith(
+      "“Nevermind this one” has moved on since, so it stays as it is"
+    );
   });
 });
 

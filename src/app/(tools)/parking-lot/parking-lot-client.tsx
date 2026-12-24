@@ -29,6 +29,8 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { HandoffLink, ParkingLotItem, ParkingLotStatus } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
+import { putBack } from "@/lib/utils/put-back";
+import { toast } from "@/lib/utils/toast";
 import { undoable } from "@/lib/utils/undoable";
 import {
   DESTINATION_ROUTE,
@@ -190,6 +192,25 @@ export function ParkingLotClient() {
     captureRef.current?.focus();
   };
 
+  /**
+   * Take status changes back (`[before, saved]` per point), and nothing else:
+   * the text edited since stays. A point sent, decided again or deleted since
+   * stays as it is, and a line says so, or Undo would seem broken.
+   */
+  const undoStatus = (changes: readonly (readonly [ParkingLotItem, ParkingLotItem])[]) => {
+    const movedOn: ParkingLotItem[] = [];
+    for (const [before, saved] of changes) {
+      if (findParkingItem(before.id)?.status !== saved.status) movedOn.push(before);
+      else patchParkingItem(before.id, (x) => putBack(x, before, saved, ["status", "updatedAt"]));
+    }
+    if (movedOn.length === 0) return;
+    toast.info(
+      movedOn.length === 1
+        ? `“${shortText(movedOn[0].text)}” has moved on since, so it stays as it is`
+        : `${movedOn.length} points have moved on since, so they stay as they are`
+    );
+  };
+
   /** Set a point's status with Undo; false when it is gone. */
   const changeStatus = (
     item: ParkingLotItem,
@@ -200,15 +221,14 @@ export function ParkingLotClient() {
   ): boolean => {
     const prev = findParkingItem(item.id);
     if (!prev) return false;
+    const next = { ...prev, status, updatedAt: nowIso() };
     undoable({
       label,
       apply: () => {
-        saveParkingItem({ ...prev, status, updatedAt: nowIso() });
+        saveParkingItem(next);
         record(item, action, { itemId: item.id, ...payload });
       },
-      revert: () => {
-        saveParkingItem(prev);
-      },
+      revert: () => undoStatus([[prev, next]]),
     });
     announce(label);
     return true;
@@ -346,19 +366,20 @@ export function ParkingLotClient() {
     const drops = todo.filter((x) => x.s.destination === "drop").map((x) => x.item);
     if (drops.length > 0) {
       const prevs = drops.map((d) => findParkingItem(d.id)).filter((d): d is ParkingLotItem => !!d);
+      const at = nowIso();
+      const dropped = prevs.map((p) => ({ ...p, status: "dropped" as const, updatedAt: at }));
       undoable({
         label:
           prevs.length === 1
             ? `Dropped “${shortText(prevs[0].text)}”`
             : `Dropped ${prevs.length} points`,
         apply: () => {
-          const at = nowIso();
-          for (const p of prevs) {
-            saveParkingItem({ ...p, status: "dropped", updatedAt: at });
+          for (const p of dropped) {
+            saveParkingItem(p);
             record(p, PARKING_LOT_ACTIONS.ITEM_DROPPED, { itemId: p.id });
           }
         },
-        revert: () => prevs.forEach(saveParkingItem),
+        revert: () => undoStatus(prevs.map((p, i) => [p, dropped[i]] as const)),
       });
       done += prevs.length;
     }
