@@ -257,7 +257,8 @@ function downloadBlob(blob: Blob, filename: string): void {
 export function exportPptx(
   board: import("@/lib/stores/workspace-types").Whiteboard,
   objects: readonly import("@/lib/stores/workspace-types").WhiteboardObject[],
-  filename = "canvas.html"
+  filename = "canvas.html",
+  onBoard = objects
 ): void {
   // Reuse the SVG export to get the same XSS-safe attribute escaping
   // and full type coverage. The browser saves SVG as base64 inside the
@@ -267,7 +268,7 @@ export function exportPptx(
   // <title>, <h1>, and the <img alt=…> attribute below). Use the
   // shared `escapeHtml` helper.
   const escName = escapeHtml(board.name || "Canvas");
-  const dataUrl = svgDataUrlOf(board, objects);
+  const dataUrl = svgDataUrlOf(board, objects, onBoard);
   const colors = SVG_COLORS[paperNow()];
   const html = `<!doctype html>
 <html xmlns:o="urn:schemas-microsoft-com:office:office"
@@ -337,13 +338,25 @@ function drawnBox(objects: readonly WhiteboardObject[]): Rect {
   return boxes.length > 0 ? boxes.reduce(rectUnion) : { x: 0, y: 0, w: 0, h: 0 };
 }
 
-/** `objects` drawn as an SVG, as a data URL: the SVG export, and the PowerPoint file's picture. */
-function svgDataUrlOf(board: Whiteboard, all: readonly WhiteboardObject[]): string {
+const isTopic = (o: WhiteboardObject): o is WhiteboardMindMapNode => o.type === "mindMapNode";
+
+/**
+ * `taken` drawn as an SVG, as a data URL: the SVG export, and the PowerPoint
+ * file's picture. `onBoard` is the whole board, for a selection or a frame of it.
+ */
+function svgDataUrlOf(
+  board: Whiteboard,
+  taken: readonly WhiteboardObject[],
+  onBoard: readonly WhiteboardObject[]
+): string {
   // As the board: a collapsed topic's branch isn't drawn, and it says how many it hides.
-  const folded = hiddenTopics(all);
-  const objects = all.filter((o) => !folded.ids.has(o.id));
-  const topics = objects.filter((o): o is WhiteboardMindMapNode => o.type === "mindMapNode");
-  const branches = { colors: branchColors(topics), folded: folded.counts };
+  const folded = hiddenTopics(onBoard);
+  const objects = taken.filter((o) => !folded.ids.has(o.id));
+  const around: Around = {
+    objects: onBoard,
+    colors: branchColors(onBoard.filter(isTopic)),
+    folded: folded.counts,
+  };
   const bbox = drawnBox(objects);
   const pad = 40;
   const W = Math.max(800, bbox.w + pad * 2);
@@ -351,15 +364,15 @@ function svgDataUrlOf(board: Whiteboard, all: readonly WhiteboardObject[]): stri
   const offX = -bbox.x + pad;
   const offY = -bbox.y + pad;
   // A mind map's lines go under everything, as on the board.
-  const elems = mindMapEdges(topics).map(
+  const elems = mindMapEdges(objects.filter(isTopic)).map(
     (e) =>
-      `<path d="${e.d}" transform="translate(${offX} ${offY})" fill="none" stroke="${escapeAttr(e.color ?? "rgba(148, 163, 184, 0.7)")}" stroke-width="${e.main ? 2.5 : 1.75}" stroke-linecap="round" />`
+      `<path d="${e.d}" transform="translate(${offX} ${offY})" fill="none" stroke="${escapeAttr(around.colors.get(e.id) ?? "rgba(148, 163, 184, 0.7)")}" stroke-width="${e.main ? 2.5 : 1.75}" stroke-linecap="round" />`
   );
   const objectById = new Map(objects.map((o) => [o.id, o]));
   const paper = paperNow();
   // In z-order, back to front.
   const ordered = [...onPaper(objects, paper)].sort((a, b) => a.z - b.z);
-  for (const o of ordered) elems.push(svgForObject(o, offX, offY, objectById, paper, branches));
+  for (const o of ordered) elems.push(svgForObject(o, offX, offY, objectById, paper, around));
   const svg = `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="ui-sans-serif, system-ui, sans-serif">
 <rect x="0" y="0" width="${W}" height="${H}" fill="${SVG_COLORS[paper].page}"/>
@@ -468,16 +481,23 @@ export function exportJson(
   triggerDownload(dataUrl, filename);
 }
 
+/** `onBoard`: the whole board, when `objects` are a selection or a frame of it. */
 export function exportSvg(
   board: Whiteboard,
   objects: readonly WhiteboardObject[],
-  filename = "canvas.svg"
+  filename = "canvas.svg",
+  onBoard = objects
 ): void {
-  triggerDownload(svgDataUrlOf(board, objects), filename);
+  triggerDownload(svgDataUrlOf(board, objects, onBoard), filename);
 }
 
-/** What a topic's drawing takes from the rest of its mind map (./mind-map-layout). */
-interface Branches {
+/**
+ * What an object's drawing takes from the rest of the board, exported with it
+ * or not: a card its column's name, a topic its branch's colour and count
+ * (./mind-map-layout).
+ */
+interface Around {
+  objects: readonly WhiteboardObject[];
   colors: ReadonlyMap<string, string>;
   /** How many topics each collapsed one hides. */
   folded: ReadonlyMap<string, number>;
@@ -489,9 +509,9 @@ function svgForObject(
   offY: number,
   byId: Map<string, WhiteboardObject>,
   paper: BoardPaper,
-  branches: Branches
+  around: Around
 ): string {
-  const svg = opaqueSvgForObject(o, offX, offY, byId, paper, branches);
+  const svg = opaqueSvgForObject(o, offX, offY, byId, paper, around);
   const opacity = isShapeObject(o) || o.type === "image" ? opacityOf(o) : 1;
   const drawn = svg && opacity < 1 ? `<g opacity="${opacity}">${svg}</g>` : svg;
   const stamped = drawn + stampsSvg(o, offX, offY);
@@ -515,7 +535,7 @@ function opaqueSvgForObject(
   offY: number,
   byId: Map<string, WhiteboardObject>,
   paper: BoardPaper,
-  branches: Branches
+  around: Around
 ): string {
   const c = SVG_COLORS[paper];
   const x = o.x + offX;
@@ -553,7 +573,7 @@ function opaqueSvgForObject(
     case "table":
       return tableSvg(o, x, y, c);
     case "mindMapNode":
-      return topicSvg(o, x, y, c, branches.colors.get(o.id), branches.folded.get(o.id));
+      return topicSvg(o, x, y, c, around.colors.get(o.id), around.folded.get(o.id));
     case "diagramShape": {
       const own = o.stroke ?? diagramKind(o.kind)?.tint ?? "#94a3b8";
       return diagramShapeSvg(o, x, y, c, paper === "light" ? inkOnLight(own) : own);
@@ -697,7 +717,7 @@ ${words}
       if (o.due) chips.push(`due ${o.due.slice(0, 10)}`);
       chips.push(...(o.tags ?? []).slice(0, 3));
       if (typeof o.points === "number") chips.push(`${o.points}pt`);
-      const column = cardStatusLabel(o, Array.from(byId.values()));
+      const column = cardStatusLabel(o, around.objects);
       if (column) chips.push(column);
       return `<g><rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="${c.card}" stroke="${c.line}" stroke-width="1" rx="6" />
 <rect x="${x}" y="${y}" width="4" height="${o.h}" fill="${cardColor}" />

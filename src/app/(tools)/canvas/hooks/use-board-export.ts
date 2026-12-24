@@ -199,13 +199,14 @@ export function useBoardExport(params: {
         });
       }
       case "svg":
-        exportSvg(board, taken, name("svg"));
+        exportSvg(board, taken, name("svg"), objects);
         return sayLeftOut(taken);
       case "csv":
-        // From the whole board: a selection is still in its frame, taken or not.
+        // Named from the whole board, as the drawings are: a selection is
+        // still in its frame, taken or not.
         return exportCsv(taken, placeNames(objects), name("csv"));
       case "pptx":
-        exportPptx(board, taken, name("html"));
+        exportPptx(board, taken, name("html"), objects);
         return sayLeftOut(taken);
       case "json":
         return exportJson(board, taken, comments, name("json"));

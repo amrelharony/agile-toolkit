@@ -53,6 +53,11 @@ function svgOf(objects: WhiteboardObject[]): string {
 /** The picture inside the PowerPoint file. */
 async function slideOf(objects: WhiteboardObject[]): Promise<string> {
   exportPptx(BOARD, objects);
+  return slideSaved();
+}
+
+/** The picture inside the PowerPoint file saved last. */
+async function slideSaved(): Promise<string> {
   const html = await new Promise<string>((resolve) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
@@ -145,6 +150,46 @@ describe("the CSV's frame column", () => {
 
   it("names it for a selection exported without the frame", () => {
     expect(framesOf({ kind: "objects", ids: ["slow"] })).toEqual({ slow: "What went wrong" });
+  });
+});
+
+describe("a pick drawn without the rest of the board", () => {
+  const pick = (...ids: string[]): ExportScope => ({ kind: "objects", ids });
+  /** The SVG and the PowerPoint file's picture that the Export menu saves. */
+  const drawn = async (objects: WhiteboardObject[], scope: ExportScope) => {
+    exportFrom(objects, "svg", scope);
+    const svg = decodeURIComponent(href);
+    exportFrom(objects, "pptx", scope);
+    return [svg, await slideSaved()];
+  };
+
+  it("a card still has its column's name", async () => {
+    // A column named in Arabic: its key says only "column".
+    const kanban = kanbanFixture({
+      ...{ id: "k", x: 0, y: 0, w: 300, h: 400, label: "Sprint" },
+      ...{ columns: ["column", "column-2"], columnLabels: ["قيد التنفيذ", "تم"] },
+    });
+    const card = cardFixture({ id: "c", x: 20, y: 60, w: 100, h: 60, status: "column" });
+    for (const svg of await drawn([kanban, card], pick("c"))) {
+      expect(svg).toContain("قيد التنفيذ");
+      // The kanban itself isn't in it.
+      expect(svg).not.toContain("Sprint");
+    }
+  });
+
+  it("a mind map's topics keep their branch's colour, and say how many they hide", async () => {
+    const at = (id: string, x: number, parentNodeId?: string) => ({
+      ...{ id, x, y: 0, w: 140, h: 48, text: id, color: undefined, parentNodeId },
+    });
+    const root = mindMapNodeFixture(at("root", 0));
+    const branch = mindMapNodeFixture({ ...at("branch", 240, "root"), color: "#34d399" });
+    const twig = mindMapNodeFixture(at("twig", 480, "branch"));
+    const leaf = mindMapNodeFixture(at("leaf", 720, "twig"));
+    for (const svg of await drawn([root, branch, twig, leaf], pick("twig", "leaf"))) {
+      expect(svg).toMatch(/<path d="M [^"]*" transform="[^"]*" fill="none" stroke="#34d399"/);
+    }
+    const folded = [root, branch, { ...twig, collapsed: true }, leaf];
+    for (const svg of await drawn(folded, pick("twig"))) expect(svg).toMatch(/>1<\/tspan>/);
   });
 });
 
