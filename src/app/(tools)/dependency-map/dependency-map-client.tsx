@@ -47,7 +47,7 @@ import {
   isOverdue,
   withEdgeStatus,
 } from "@/lib/dependencies/edges";
-import { todayLocalISO } from "@/lib/utils/formatters";
+import { savedDay, todayLocalISO } from "@/lib/utils/formatters";
 import { undoable } from "@/lib/utils/undoable";
 import { cn } from "@/lib/utils";
 import { withExample, withoutExample } from "./example";
@@ -692,7 +692,7 @@ function EdgeRow({
             <span className={late ? "text-danger" : undefined}>Due {dayLabel(edge.due, true)}</span>
           )}
           {edge.resolvedAt && status === "resolved" && (
-            <span>Resolved {dayLabel(edge.resolvedAt.slice(0, 10), true)}</span>
+            <span>Resolved {dayLabel(savedDay(edge.resolvedAt), true)}</span>
           )}
           <SourceLink sourceRef={edge.sourceRef} />
         </p>
