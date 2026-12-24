@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { EmptyState } from "@/components/shared/empty-state";
 import { useOwnerState } from "@/lib/auth/use-is-owner";
+import { formatDate } from "@/lib/utils/formatters";
 import { KeyRound, Lock, Trash2, Copy, Check, Eye, EyeOff } from "lucide-react";
 
 type AccessLevel = "full" | "write" | "read";
@@ -32,6 +33,11 @@ const ACCESS_LEVEL_LABEL: Record<AccessLevel, string> = {
 interface CreatedToken {
   token: TokenRow;
   rawToken: string;
+}
+
+/** Past its expiry, when every call with it is refused. */
+function isExpired(t: TokenRow): boolean {
+  return t.expires_at !== null && Date.parse(t.expires_at) <= Date.now();
 }
 
 const SIGN_IN_HREF = `/auth/sign-in?next=${encodeURIComponent("/settings/access-tokens")}`;
@@ -208,6 +214,7 @@ export function AccessTokensClient() {
             </Button>
           </form>
         </ReadyFieldset>
+        <p className="text-xs text-sub">A token works for 90 days, then it expires.</p>
       </section>
 
       {/* Reveal modal (inline card) */}
@@ -218,6 +225,9 @@ export function AccessTokensClient() {
             This is the only time you&apos;ll see <code>{revealed.token.name}</code>&apos;s raw
             value. Store it in your agent&apos;s config (e.g. <code>AGILE_TOOLKIT_PAT</code> env
             var).
+            {revealed.token.expires_at && (
+              <> It expires on {formatDate(revealed.token.expires_at)}.</>
+            )}
           </p>
           <div className="flex flex-wrap gap-2">
             <code className="flex-1 min-w-0 basis-full sm:basis-0 font-mono text-sm bg-bg rounded-md border border-border px-3 py-2 break-all">
@@ -304,12 +314,23 @@ export function AccessTokensClient() {
                         revoked
                       </span>
                     )}
+                    {!t.revoked_at && isExpired(t) && (
+                      <span className="text-xs uppercase tracking-wide text-destructive bg-destructive/10 px-1.5 py-0.5 rounded">
+                        expired
+                      </span>
+                    )}
                   </div>
                   <div className="text-xs text-sub mt-0.5 font-mono">
                     {t.prefix}…&nbsp;·&nbsp;
                     {t.last_used_at
                       ? `last used ${new Date(t.last_used_at).toLocaleDateString()}`
                       : "never used"}
+                    {!t.revoked_at && t.expires_at && (
+                      <>
+                        &nbsp;·&nbsp;{isExpired(t) ? "expired" : "expires"}{" "}
+                        {new Date(t.expires_at).toLocaleDateString()}
+                      </>
+                    )}
                   </div>
                 </div>
                 {!t.revoked_at && (
