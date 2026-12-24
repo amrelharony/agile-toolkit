@@ -988,6 +988,22 @@ describe("the page", () => {
     expect(stored()!.grid).toEqual({ k8s: { member_ana: 3 }, new: { member_ana: 1 } });
   });
 
+  it("holds a skill once when the team's skills were added again before the undo", async () => {
+    const before = doc({ grid: { k8s: { member_ana: 3 } } });
+    seed(before);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Reset matrix" }));
+    const undoReset = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+    fireEvent.click(screen.getByRole("button", { name: /^Add all \d+$/ }));
+    expect(stored()!.skills.map((s) => s.name)).toContain("Kubernetes");
+    act(() => undoReset.action.onClick());
+    const names = stored()!.skills.map((s) => s.name.toLowerCase());
+    expect(new Set(names).size).toBe(names.length);
+    for (const s of before.skills) expect(stored()!.skills).toContainEqual(s);
+    expect(stored()!.grid).toMatchObject(before.grid);
+  });
+
   it("shows the example without touching the workspace, and clears it", async () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Load an example" }));

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { putBackDoc, withOldIds } from "@/lib/utils/put-back-doc";
 import { stillSaved } from "@/lib/utils/still-saved";
 
 const toastSpy = vi.hoisted(() => vi.fn());
@@ -189,5 +189,52 @@ describe("stillSaved", () => {
     expect(toastSpy).toHaveBeenCalledWith("Not undone: the vote changed again since.", {
       kind: "warning",
     });
+  });
+
+  it("puts back the other entries of a map in a map that was written again since", () => {
+    type Grid = { grid: Record<string, Record<string, number>> };
+    const was: Grid = { grid: { ship: { ann: 3, sam: 1 }, test: { ann: 2 } } };
+    const kept = vi.fn();
+    expect(putBackDoc({ grid: { ship: { ann: 5 } } }, was, { grid: {} }, kept)).toEqual({
+      grid: { ship: { ann: 5, sam: 1 }, test: { ann: 2 } },
+    });
+    expect(kept).toHaveBeenCalledTimes(1);
+  });
+
+  it("holds an item once when it was written again under a new id since the clear", () => {
+    type Doc = {
+      rows: { id: string; name: string; why?: string }[];
+      cells: Record<string, string>;
+    };
+    const was: Doc = { rows: [{ id: "a", name: "Ann", why: "Lead" }], cells: { a: "x" } };
+    const now: Doc = {
+      rows: [
+        { id: "n1", name: "Ann" },
+        { id: "n2", name: "Bo" },
+      ],
+      cells: { n2: "y" },
+    };
+    const kept = vi.fn();
+    const again = withOldIds(
+      now,
+      was,
+      (d) => d.rows,
+      (r) => r.name
+    );
+    expect(putBackDoc(again, was, { rows: [], cells: {} }, kept)).toEqual({
+      rows: [was.rows[0], { id: "n2", name: "Bo" }],
+      cells: { a: "x", n2: "y" },
+    });
+    expect(kept).not.toHaveBeenCalled();
+    // Nothing written again: the document itself.
+    const other: Doc = { rows: [{ id: "n2", name: "Bo" }], cells: {} };
+    expect(
+      withOldIds(
+        other,
+        was,
+        (d) => d.rows,
+        (r) => r.name
+      )
+    ).toBe(other);
   });
 });

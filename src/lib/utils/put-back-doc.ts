@@ -1,8 +1,8 @@
 import { changedAgain, sameStored, storedText } from "@/lib/utils/put-back";
 import { keyed, listTakenBack } from "@/lib/utils/put-back-list";
 
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
+type Rec = Record<string, unknown>;
+const isRecord = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** What tells a record in a list apart: its id, else its name. */
 const nameOf = (item: Record<string, unknown>) =>
@@ -56,11 +56,13 @@ function docBack(
   if (sameStored(now, saved)) return was;
   if (sameStored(was, saved) || sameStored(now, was)) return now;
   if (isList(now) && isList(was) && isList(saved)) return listBack(now, was, saved, stays);
-  if (isRecord(now) && isRecord(was) && isRecord(saved)) {
-    const out: Record<string, unknown> = { ...now };
+  // A record the change took out, and there again since: field by field too.
+  const left = saved ?? {};
+  if (isRecord(now) && isRecord(was) && isRecord(left)) {
+    const out: Rec = { ...now };
     let changed = false;
-    for (const k of Object.keys({ ...was, ...saved })) {
-      const back = docBack(now[k], was[k], saved[k], stays, k);
+    for (const k of Object.keys({ ...was, ...left })) {
+      const back = docBack(now[k], was[k], left[k], stays, k);
       if (back === now[k]) continue;
       changed = true;
       if (back === undefined) delete out[k];
@@ -96,4 +98,32 @@ export function putBackDoc<T>(now: T, was: T, saved: T, onKept?: () => void): T 
   });
   if (kept) onKept?.();
   return back as T;
+}
+
+/**
+ * `now` with each item written again since a clear (the same column, skill or
+ * rule, by `keyOf`) under the id it had in `was`, wherever the document names
+ * it. For a page that never holds two of one name: putBackDoc tells records
+ * apart by their id, and would leave the old one beside the new one.
+ */
+export function withOldIds<D extends object, I extends { id: string }>(
+  now: D,
+  was: D,
+  listOf: (doc: D) => readonly I[],
+  keyOf: (item: I) => string
+): D {
+  const old = new Map(listOf(was).map((item) => [keyOf(item), item.id]));
+  const here = new Set(listOf(now).map((item) => item.id));
+  const ids = new Map<string, string>();
+  for (const item of listOf(now)) {
+    const id = old.get(keyOf(item));
+    if (id !== undefined && !here.has(id)) ids.set(item.id, id);
+  }
+  const renamed = (v: unknown): unknown => {
+    if (typeof v === "string") return ids.get(v) ?? v;
+    if (Array.isArray(v)) return v.map(renamed);
+    if (!isRecord(v)) return v;
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [ids.get(k) ?? k, renamed(x)]));
+  };
+  return ids.size > 0 ? (renamed(now) as D) : now;
 }

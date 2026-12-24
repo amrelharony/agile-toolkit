@@ -1,7 +1,7 @@
 import { putBack, sameStored } from "@/lib/utils/put-back";
 
-/** One item taken back: `old` before the change, `written` after it. */
-type TakeBack<T> = (item: T, old: T, written: T, onKept: () => void) => T;
+/** One item taken back: `old` before the change, `written` after it (undefined: the change took it out). */
+type TakeBack<T> = (item: T, old: T, written: T | undefined, onKept: () => void) => T;
 
 /** Each item with what tells it apart; two of one key (a line written twice) are counted. */
 export function keyed<T>(list: readonly T[], keyOf: (item: T) => string): [string, T][] {
@@ -53,12 +53,11 @@ export function listTakenBack<T>(
   const after = new Map(written);
   const out: [string, T][] = [];
   for (const [key, item] of keyed(now, keyOf)) {
-    if (!after.has(key)) {
+    if (before.has(key)) {
+      out.push([key, each(item, before.get(key) as T, after.get(key), stays)]);
+    } else if (!after.has(key)) {
       // Not in what the change wrote: added since.
       out.push([key, item]);
-      if (before.has(key) && !sameStored(item, before.get(key))) stays();
-    } else if (before.has(key)) {
-      out.push([key, each(item, before.get(key) as T, after.get(key) as T, stays)]);
     } else if (!sameStored(item, after.get(key))) {
       out.push([key, item]);
       stays();
@@ -112,10 +111,16 @@ export function putBackList<T>(
     was,
     saved,
     keyOf,
-    (item, old, written, stays) =>
-      typeof item === "object" && item !== null
+    (item, old, written, stays) => {
+      // Taken out by the change, and there again since: the newer one stays.
+      if (written === undefined) {
+        if (!sameStored(item, old)) stays();
+        return item;
+      }
+      return typeof item === "object" && item !== null
         ? (putBack(item, old as T & object, written as T & object, undefined, stays) as T)
-        : item,
+        : item;
+    },
     onKept
   );
 }

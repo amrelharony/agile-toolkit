@@ -541,6 +541,34 @@ describe("the page", () => {
     expect(stored().roles.map((r) => r.id)).toEqual(["a", "b"]);
     expect(stored().activities.map((a) => a.id)).toEqual(["x", "y"]);
     expect(stored().cells).toEqual({ x: { a: ["A"] }, y: { b: ["R"] } });
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^(Kept|Not undone)/), {
+      kind: "warning",
+    });
+  });
+
+  it("holds each person once when the team was added again before the clear is undone", () => {
+    const before: RaciMatrix = {
+      ...matrix(["a"], ["x"], { x: { m1: ["A"], m2: ["R"], a: ["C"] } }),
+      roles: [
+        { id: "m1", name: "Ann", memberId: "m1", description: "Lead" },
+        { id: "m2", name: "Sam", memberId: "m2" },
+        { id: "a", name: "Legal" },
+      ],
+    };
+    seed(before);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Clear the matrix" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear matrix" }));
+    const undoClear = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+    fireEvent.click(screen.getByRole("button", { name: "Add everyone on the team (2)" }));
+    expect(stored().roles.map((r) => r.name)).toEqual(["Ann", "Sam"]);
+    act(() => undoClear.action.onClick());
+    expect(stored().roles).toHaveLength(3);
+    expect(stored().roles.find((r) => r.name === "Ann")).toEqual(before.roles[0]);
+    expect(stored().cells).toEqual(before.cells);
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^(Kept|Not undone)/), {
+      kind: "warning",
+    });
   });
 });
 
