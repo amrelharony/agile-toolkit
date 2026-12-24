@@ -663,6 +663,37 @@ describe("Find a time", () => {
     expect(stored().answers.map((a) => a.name)).toContain("Another guest");
   });
 
+  it("keeps the time chosen since when an older choice is undone, and says so", async () => {
+    useWorkspaceStore.setState({ teamTimePolls: [poll()] });
+    await renderPage("find");
+    fireEvent.click(screen.getByRole("button", { name: "Choose Tue 4 Mar 14:00 UTC" }));
+    const first = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+    fireEvent.click(screen.getByRole("button", { name: "Reopen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Choose Wed 5 Mar 14:00 UTC" }));
+    act(() => first.action.onClick());
+    expect(ws().teamTimePolls![0]).toMatchObject({ status: "closed", chosenSlotId: "b" });
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toBe(
+      "Not undone: the chosen time changed again since."
+    );
+  });
+
+  it("puts back an answer that went with a removed time, beside one given since", async () => {
+    useWorkspaceStore.setState({
+      teamTimePeople: [london],
+      teamTimePolls: [poll({ answers: [{ name: "Lou", picks: { a: "no" } }] })],
+    });
+    await renderPage("find");
+    fireEvent.click(screen.getByRole("button", { name: "Remove Tue 4 Mar 14:00 UTC" }));
+    const removed = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+    fireEvent.click(screen.getByRole("button", { name: "Answers" }));
+    fireEvent.change(screen.getByRole("combobox", { name: /^Lou, / }), {
+      target: { value: "yes" },
+    });
+    act(() => removed.action.onClick());
+    expect(ws().teamTimePolls![0].slots.map((s) => s.id)).toEqual(["a", "b"]);
+    expect(ws().teamTimePolls![0].answers).toEqual([{ name: "Lou", picks: { b: "yes", a: "no" } }]);
+  });
+
   it("saves the chosen time as a calendar file and offers the invite", async () => {
     useWorkspaceStore.setState({
       teamTimePeople: [london],
