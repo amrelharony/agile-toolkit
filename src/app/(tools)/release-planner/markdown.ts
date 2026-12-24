@@ -1,7 +1,8 @@
+import { coverageText } from "@/lib/analytics/min-sample";
 import { fmt } from "@/lib/charts/chart-text";
 import { formatDay, ITERATIONS } from "@/lib/sprints/release-forecast";
 import { signedPct, type ReleasePlan } from "./plan";
-import { headlineText, lengthText, sampleText, scopeText } from "./describe";
+import { headlineText, lengthText, sampleText, scopeText, startText } from "./describe";
 import { cappedSprintsNote, releaseVerdict } from "./verdict";
 
 /** "18 Oct 2026" */
@@ -16,12 +17,6 @@ function md(v: unknown): string {
     .replace(/\|/g, "\\|")
     .trim();
 }
-
-const START_FROM = {
-  user: "",
-  sprint: " (the day after the active sprint ends)",
-  today: " (today)",
-};
 
 /**
  * The forecast as Markdown, for a release update in a wiki, a ticket or a
@@ -42,7 +37,8 @@ export function toMarkdown(plan: ReleasePlan, now: Date = new Date()): string {
     `| Velocity | ${md(headlineText(plan))} |`,
     `| Simulation sample | ${md(sampleText(plan))} |`,
     `| Sprint length | ${md(lengthText(plan))} |`,
-    `| Start | ${formatDay(plan.start.date)}${START_FROM[plan.start.from]} |`,
+    `| Start | ${startText(plan.start)} |`,
+    ...(plan.daysOff ? [`| Holidays ahead | ${plan.daysOff.text}, taken out |`] : []),
     ""
   );
 
@@ -58,6 +54,8 @@ export function toMarkdown(plan: ReleasePlan, now: Date = new Date()): string {
       ),
       ""
     );
+    const coverage = coverageText(plan.sample.points.length, ["sprint", "sprints"]);
+    if (coverage) lines.push(coverage, "");
   }
 
   const t = plan.target;

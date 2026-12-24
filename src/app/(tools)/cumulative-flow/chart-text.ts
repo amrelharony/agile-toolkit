@@ -50,7 +50,8 @@ export function wipChartText(
   series: readonly WipSeriesPoint[],
   signals: readonly WipSignal[],
   wipLimit: number | null,
-  unit: readonly [string, string] = ["snapshot", "snapshots"]
+  unit: readonly [string, string] = ["snapshot", "snapshots"],
+  shifts: readonly { detail: string }[] = []
 ): ChartText {
   let summary: string;
   if (series.length === 0) {
@@ -77,6 +78,9 @@ export function wipChartText(
       );
     }
     summary = `${parts.join("; ")}.`;
+    if (shifts.length > 0) {
+      summary = `${summary} Marked on the chart: ${shifts.map((s) => s.detail).join(" ")}`;
+    }
   }
 
   return {

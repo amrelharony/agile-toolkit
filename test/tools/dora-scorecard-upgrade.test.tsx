@@ -714,7 +714,7 @@ describe("verdict and export", () => {
     expect(six.control).toBeNull();
     const eight = analyseDora(rows(8));
     expect(eight.control).toMatch(/^Deploy frequency's control limits run from/);
-    expect(eight.shifts).toMatch(/CUSUM/);
+    expect(eight.shifts).toMatch(/\(change-point test\)\.$/);
     const ten = analyseDora(rows(10));
     expect(ten.trends?.[0].text).toMatch(/^Deploy frequency: rising .*the better direction\.$/);
     expect(ten.trends?.[1].text).toMatch(/^Lead time: falling .*the better direction\.$/);

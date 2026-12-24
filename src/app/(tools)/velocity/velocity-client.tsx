@@ -310,7 +310,8 @@ export function VelocityClient() {
   const markers = useMemo(
     () =>
       buildChangepointMarkers(
-        finished.map((r, i) => ({ name: r.name, completed: comparable.values[i] }))
+        finished.map((r, i) => ({ name: r.name, completed: comparable.values[i] })),
+        { perDay: comparable.perDay }
       ),
     [finished, comparable]
   );
@@ -721,7 +722,7 @@ export function VelocityClient() {
             need="changePoint"
             unit={finishedUnit}
             action="Close"
-            what="change points (CUSUM)"
+            what="lasting changes in velocity"
           />
         )}
         {trendTest ? (

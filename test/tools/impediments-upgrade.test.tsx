@@ -638,7 +638,7 @@ describe("advanced analysis", () => {
     expect(a).toEqual({ weeks: 5, trend: null, shifts: null, resolvedCount: 4, median: null });
     const b = analyseImpediments(weeks(8), [1, 2, 3, 4, 5]);
     expect(b.trend).toMatch(/^More impediments are being raised.*Mann-Kendall/);
-    expect(b.shifts).toMatch(/\(CUSUM\)\.$/);
+    expect(b.shifts).toMatch(/\(change-point test\)\.$/);
     expect(b.median).toMatch(/^Median time to resolve: 3 days/);
     expect(
       analyseImpediments(
@@ -654,10 +654,11 @@ describe("advanced analysis", () => {
     expect(trendSentence([...rising].reverse())).toMatch(/^Fewer impediments/);
     expect(trendSentence(Array(12).fill(2))).toMatch(/^No clear trend/);
     expect(shiftSentence(weeks(10, () => 1))).toBe(
-      "No sustained shift in how many impediments are raised each week (CUSUM)."
+      "No clear lasting change in how many impediments are raised each week (change-point test)."
     );
+    // Dated to the first of the busy weeks, with the size of the change.
     expect(shiftSentence(weeks(20, (w) => (w < 10 ? 0 : 5)))).toMatch(
-      /sustained rise from the week of/
+      /^Impediments raised a week rose from about 0 to 5 from the week of .*\(change-point test\)\.$/
     );
     expect(medianSentence([1, 1, 1, 1, 1])).toMatch(/^Median time to resolve: 1 day \(/);
   });

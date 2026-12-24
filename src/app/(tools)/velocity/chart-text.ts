@@ -105,7 +105,8 @@ export function velocityChartText(
 /** The forecast chart in Advanced analysis, in words. */
 export function forecastChartText(
   rows: readonly VelocityChartRow[],
-  shifts: readonly { sprint: string; direction: "up" | "down" }[],
+  /** The lasting changes marked on it, each as a sentence. */
+  shifts: readonly { annotation: { detail: string } }[],
   /** The number the forecast row holds, to say what it was read from. */
   expected?: NextSprint | null
 ): ChartText {
@@ -127,14 +128,7 @@ export function forecastChartText(
             : ""
         }`
       : "Not enough finished sprints to forecast the next one.";
-  const shift =
-    shifts.length === 0
-      ? ""
-      : ` ${shifts
-          .map(
-            (s) => `A sustained ${s.direction === "up" ? "rise" : "drop"} starts at ${s.sprint}.`
-          )
-          .join(" ")}`;
+  const shift = shifts.map((s) => ` ${s.annotation.detail}`).join("");
   return {
     summary: `${forecast}${shift}`,
     table: { ...base.table, caption: "Completed points and the forecast by sprint" },

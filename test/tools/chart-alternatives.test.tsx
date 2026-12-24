@@ -85,18 +85,19 @@ beforeEach(() => {
   useSprintMigrationStore.setState({ status: "idle" });
   useWorkspaceStore.setState({ sprints: [SPRINT], sprintSeries: [LOG] });
   // Eight typed snapshots, a week apart: the WIP control chart (under Advanced analysis)
-  // reads one count a week and draws from MIN_SAMPLE.changePoint of them.
+  // reads one count a week while items stay under a week, as here, and draws from
+  // MIN_SAMPLE.changePoint of them.
   useCFDStore.setState({
     columns: DEFAULT_COLUMNS,
     entries: [
       { id: "a", date: "2026-10-01", counts: counts(10, 3, 1, 2) },
       { id: "b", date: "2026-10-08", counts: counts(8, 4, 2, 10) },
-      { id: "c", date: "2026-10-15", counts: counts(8, 3, 2, 11) },
-      { id: "d", date: "2026-10-22", counts: counts(7, 3, 2, 12) },
-      { id: "e", date: "2026-10-29", counts: counts(7, 4, 2, 13) },
-      { id: "f", date: "2026-11-05", counts: counts(7, 2, 2, 14) },
-      { id: "g", date: "2026-11-12", counts: counts(6, 3, 2, 15) },
-      { id: "h", date: "2026-11-19", counts: counts(5, 4, 2, 16) },
+      { id: "c", date: "2026-10-15", counts: counts(8, 3, 2, 19) },
+      { id: "d", date: "2026-10-22", counts: counts(7, 3, 2, 28) },
+      { id: "e", date: "2026-10-29", counts: counts(7, 4, 2, 37) },
+      { id: "f", date: "2026-11-05", counts: counts(7, 2, 2, 46) },
+      { id: "g", date: "2026-11-12", counts: counts(6, 3, 2, 55) },
+      { id: "h", date: "2026-11-19", counts: counts(5, 4, 2, 64) },
     ],
     wipLimit: null,
     source: "typed",
@@ -143,7 +144,7 @@ describe("Cumulative flow chart text alternatives", () => {
   it("names both charts by their headings and describes them", () => {
     renderCfd();
     expect(screen.getByRole("figure", { name: "Flow Diagram" })).toHaveAccessibleDescription(
-      "Done rose from 2 to 16 items between 2026-10-01 and 2026-11-19; 6 items in progress on the last day."
+      "Done rose from 2 to 64 items between 2026-10-01 and 2026-11-19; 6 items in progress on the last day."
     );
     expect(screen.getByRole("figure", { name: /WIP control chart/ })).toHaveAccessibleDescription(
       "WIP rose from 4 to 6 over 8 weekly counts, ranging from 4 to 6."

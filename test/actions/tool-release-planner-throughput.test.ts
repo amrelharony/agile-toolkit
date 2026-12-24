@@ -171,7 +171,8 @@ describe("a target past the forecast's reach", () => {
       },
       ctx()
     )) as { target: { sprints: number; deliverable: Record<string, number> } };
-    expect(r.target.sprints).toBe(521);
+    // The 522nd sprint's last working day is the target itself, a Friday.
+    expect(r.target.sprints).toBe(522);
     expect(r.target.deliverable).toEqual({ p50: 5000, p85: 5000, cappedAt: 500 });
   });
 

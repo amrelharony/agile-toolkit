@@ -102,7 +102,7 @@ import {
 } from "@/app/(tools)/release-planner/validate";
 import { releasePrompts } from "@/app/(tools)/release-planner/prompts";
 import { estimatePoints } from "@/lib/story-map/points";
-import { bootstrapCrossCheck, recentShift } from "@/app/(tools)/release-planner/advanced";
+import { p85Range, paceChange } from "@/app/(tools)/release-planner/advanced";
 import { simulationHistogramText } from "@/app/(tools)/release-planner/chart-text";
 
 /* ── Fixtures ────────────────────────────────────────────────────────── */
@@ -560,10 +560,11 @@ describe("simulation", () => {
   });
 
   it("counts whole sprints to a date and finds the finish date", () => {
-    expect(finishDate("2027-01-04", 2, 14)).toBe("2027-02-01");
-    expect(sprintsUntil("2027-01-04", "2027-02-01", 14)).toBe(2);
-    expect(sprintsUntil("2027-01-04", "2027-01-31", 14)).toBe(1);
-    expect(sprintsUntil("2027-01-04", "2027-01-17", 14)).toBe(0);
+    // From Monday 4 January the second sprint's last working day is Friday the 29th.
+    expect(finishDate("2027-01-04", 2, 14)).toBe("2027-01-29");
+    expect(sprintsUntil("2027-01-04", "2027-01-29", 14)).toBe(2);
+    expect(sprintsUntil("2027-01-04", "2027-01-28", 14)).toBe(1);
+    expect(sprintsUntil("2027-01-04", "2027-01-14", 14)).toBe(0);
     expect(sprintsUntil("2027-01-04", "2026-12-01", 14)).toBe(0);
     expect(sprintsUntil("2027-01-04", "", 14)).toBe(0);
     expect(formatDay("2027-06-07")).toBe("Jun 7, 2027");
@@ -571,29 +572,34 @@ describe("simulation", () => {
   });
 
   it("gates the extras behind their minimum samples", () => {
-    expect(bootstrapCrossCheck(100, [20, 20, 20, 20])).toBeNull();
-    expect(bootstrapCrossCheck(100, [20, 20, 20, 20, 20])).toEqual({
-      point: 5,
-      optimistic: 5,
-      pessimistic: 5,
+    expect(p85Range(100, [20, 21, 19])).toBeNull();
+    expect(p85Range(0, [20, 21, 19, 20])).toBeNull();
+    expect(p85Range(100, [0, 0, 0, 0])).toBeNull();
+    // Every history drawn from equal sprints is the same one.
+    expect(p85Range(100, [20, 20, 20, 20])).toEqual({ low: 5, high: 5 });
+    expect(paceChange([1, 2, 3, 4, 5, 6, 7])).toBeUndefined();
+    expect(paceChange([20, 21, 19, 20, 22, 21, 20, 21])).toBeNull();
+    expect(paceChange([30, 29, 31, 30, 28, 15, 14, 16])).toMatchObject({
+      index: 5,
+      direction: "down",
     });
-    // A slow tail of 0 has no pace to divide by.
-    expect(bootstrapCrossCheck(100, [0, 0, 0, 20, 20])).toBeNull();
-    // One 0-point sprint: the slow bound is 0, so there's no upper bound
-    // (dividing by a clamped 0.01 read "scope × 100 sprints").
-    expect(bootstrapCrossCheck(207, [23, 19, 27, 0, 22, 25, 21, 26])).toEqual({
-      point: 11,
-      optimistic: 10,
-      pessimistic: null,
-    });
-    expect(bootstrapCrossCheck(100, [20, 0, 22, 18, 21])?.pessimistic).toBeNull();
-    expect(bootstrapCrossCheck(207, [23, 19, 27, 14, 22, 25, 21, 26])).toEqual({
-      point: 11,
-      optimistic: 10,
-      pessimistic: 15,
-    });
-    expect(recentShift([1, 2, 3, 4, 5, 6, 7])).toBeNull();
-    expect(recentShift([20, 21, 19, 20, 22, 21, 20, 21])).toBe(false);
+  });
+
+  it("puts a range round the simulation's own 85% answer", () => {
+    // Dividing by the 15th-percentile velocity said 33 sprints (20 to 45)
+    // beside a simulated 22: it took every sprint for a slow one.
+    const samples = [12, 28, 20, 9, 31, 22, 18, 25];
+    for (const scope of [100, 400, 2_000]) {
+      const p85 = simulateRelease(scope, samples)!.p85!;
+      const range = p85Range(scope, samples)!;
+      expect(range.low).toBeLessThanOrEqual(p85);
+      expect(range.high).toBeGreaterThanOrEqual(p85);
+      expect(range.high).toBeGreaterThan(range.low!);
+      // And tells the same twice.
+      expect(p85Range(scope, samples)).toEqual(range);
+    }
+    // Four sprints, one of them empty: some histories hold no pace at all.
+    expect(p85Range(400, [20, 0, 0, 0])?.high).toBeNull();
   });
 
   it("describes runs that never finish in the chart summary", () => {
@@ -663,13 +669,13 @@ describe("the plan and its verdict", () => {
   it("gives the date to plan for, and the dates by confidence", () => {
     const plan = planRelease(input());
     expect(plan.rows).toEqual([
-      { pct: 50, sprints: 5, date: "2027-03-15" },
-      { pct: 75, sprints: 5, date: "2027-03-15" },
-      { pct: 85, sprints: 5, date: "2027-03-15" },
-      { pct: 95, sprints: 5, date: "2027-03-15" },
+      { pct: 50, sprints: 5, date: "2027-03-12" },
+      { pct: 75, sprints: 5, date: "2027-03-12" },
+      { pct: 85, sprints: 5, date: "2027-03-12" },
+      { pct: 95, sprints: 5, date: "2027-03-12" },
     ]);
     expect(releaseVerdict(plan)).toBe(
-      "Plan for Mar 15, 2027 (5 sprints) to be 85% sure of finishing all 50 points."
+      "Plan for Mar 12, 2027 (5 sprints) to be 85% sure of finishing all 50 points."
     );
     const spread = planRelease(
       input({
@@ -685,7 +691,7 @@ describe("the plan and its verdict", () => {
       input({ scope: { source: "backlog", points: 50, items: 6, unestimated: 2 } })
     );
     expect(releaseVerdict(partial)).toBe(
-      "Plan for Mar 15, 2027 (5 sprints) to be 85% sure of finishing the 50 estimated points."
+      "Plan for Mar 12, 2027 (5 sprints) to be 85% sure of finishing the 50 estimated points."
     );
   });
 
@@ -703,7 +709,7 @@ describe("the plan and its verdict", () => {
       deliverable: { p50: 40, p85: 40 },
     });
     expect(releaseVerdict(short)).toBe(
-      "Very unlikely: almost no run finishes all 50 points by Mar 1, 2027; to be 85% sure, plan for Mar 15, 2027 or cut the 50 points to about 40."
+      "Very unlikely: almost no run finishes all 50 points by Mar 1, 2027; to be 85% sure, plan for Mar 12, 2027 or cut the 50 points to about 40."
     );
 
     const mixed = planRelease(
@@ -723,7 +729,7 @@ describe("the plan and its verdict", () => {
     const none = planRelease(input({ targetDate: "2027-01-10", targetFrom: "user" }));
     expect(none.target).toMatchObject({ sprints: 0, chance: 0, deliverable: null });
     expect(releaseVerdict(none)).toBe(
-      "No full sprint fits between the start (Jan 4, 2027) and Jan 10, 2027; plan for Mar 15, 2027 to be 85% sure of finishing all 50 points."
+      "No full sprint fits between the start (Jan 4, 2027) and Jan 10, 2027; plan for Mar 12, 2027 to be 85% sure of finishing all 50 points."
     );
   });
 
@@ -731,7 +737,7 @@ describe("the plan and its verdict", () => {
     expect(
       resolveTargetDate({ targetDate: "", sprintsToReleaseTarget: "6" }, "2027-01-04", 14)
     ).toEqual({
-      date: "2027-03-29",
+      date: "2027-03-26",
       from: "legacy",
     });
     expect(
@@ -765,7 +771,7 @@ describe("the plan and its verdict", () => {
     expect(md).toContain("| Scope to forecast | 50 points |");
     expect(md).toContain("| Simulation sample | 4 typed velocities: 10, 10, 10, 10 |");
     expect(md).toContain("| Sprint length | 14 days (the team's cadence) |");
-    expect(md).toContain("| 85% | 5 | Mar 15, 2027 |");
+    expect(md).toContain("| 85% | 5 | Mar 12, 2027 |");
     expect(md).toContain("## By Mar 15, 2027 (5 sprints)");
     expect(md).toContain("- Chance of finishing the scope: 100%");
     expect(md.endsWith("\n")).toBe(true);
@@ -1008,16 +1014,16 @@ describe("velocity and dates on the page", () => {
     expect(length).toHaveValue("");
     expect(length).toHaveAttribute("placeholder", "7");
     expect(screen.getByText(/7 days, from the team's cadence/)).toBeInTheDocument();
-    // 4 sprints of 7 days from Jan 4.
+    // 4 sprints of 7 days from Jan 4: the fourth Friday.
     expect(verdict()).toBe(
-      "Plan for Feb 1, 2027 (4 sprints) to be 85% sure of finishing all 40 points."
+      "Plan for Jan 29, 2027 (4 sprints) to be 85% sure of finishing all 40 points."
     );
 
     fireEvent.change(length, { target: { value: "14" } });
     fireEvent.blur(length);
     expect(config().sprintLengthDays).toBe(14);
     expect(verdict()).toBe(
-      "Plan for Mar 1, 2027 (4 sprints) to be 85% sure of finishing all 40 points."
+      "Plan for Feb 26, 2027 (4 sprints) to be 85% sure of finishing all 40 points."
     );
   });
 
@@ -1132,7 +1138,7 @@ describe("verdict wording", () => {
     expect(plan.target).toMatchObject({ sprints: 9, deliverable: { p85: 187 } });
     // 187 deliverable ÷ 1.15 = 162 typed points, not "cut to 187" (more than the 180 typed).
     expect(releaseVerdict(plan)).toBe(
-      "Unlikely: a 28% chance of finishing all 207 points (180 with a +15% change) by May 10, 2027; to be 85% sure, plan for May 24, 2027 or cut the 180 points to about 162."
+      "Unlikely: a 28% chance of finishing all 207 points (180 with a +15% change) by May 10, 2027; to be 85% sure, plan for May 21, 2027 or cut the 180 points to about 162."
     );
     // And the cut gets there.
     expect(typed(162).effective).toBe(186.3);
@@ -1143,10 +1149,10 @@ describe("verdict wording", () => {
 
   it("names the scope before the change only when there is one", () => {
     expect(releaseVerdict(planRelease(input({ scopeChangePct: 0 })))).toBe(
-      "Plan for Mar 15, 2027 (5 sprints) to be 85% sure of finishing all 50 points."
+      "Plan for Mar 12, 2027 (5 sprints) to be 85% sure of finishing all 50 points."
     );
     expect(releaseVerdict(planRelease(input({ scopeChangePct: -20 })))).toBe(
-      "Plan for Mar 1, 2027 (4 sprints) to be 85% sure of finishing all 40 points (50 with a −20% change)."
+      "Plan for Feb 26, 2027 (4 sprints) to be 85% sure of finishing all 40 points (50 with a −20% change)."
     );
   });
 
@@ -1216,18 +1222,18 @@ describe("the target date without a forecast", () => {
   });
 
   it("says when the date is past the sprints the forecast runs", () => {
-    // Audit V3 CALC-07: 521 sprints away, the runs stop at 500 and the
-    // scope was given as the date's.
+    // Audit V3 CALC-07: 522 sprints away, the runs stop at 500 and the
+    // scope was given as the date's. That Friday is the last one's last working day.
     const far = planRelease(
       input({ scope: noScope, targetDate: "2047-01-04", targetFrom: "user" }),
       { iterations: 20 }
     );
     expect(far.target).toMatchObject({
-      sprints: 521,
+      sprints: 522,
       deliverable: { p50: 5000, p85: 5000, cappedAt: MAX_SPRINTS },
     });
     expect(toMarkdown(far)).toContain(
-      "- Scope the team can deliver: about 5000 points on a coin flip (P50), 5000 points to commit to (P85)\n- The forecast stops at 500 sprints: these answers are for the first 500 of the 521."
+      "- Scope the team can deliver: about 5000 points on a coin flip (P50), 5000 points to commit to (P85)\n- The forecast stops at 500 sprints: these answers are for the first 500 of the 522."
     );
     useReleasePlannerStore.setState({
       config: {
@@ -1241,7 +1247,7 @@ describe("the target date without a forecast", () => {
     renderPlanner();
     const answer = screen.getByRole("group", { name: /By Jan 4, 2047/ });
     expect(answer).toHaveTextContent(
-      "The forecast stops at 500 sprints: these answers are for the first 500 of the 521."
+      "The forecast stops at 500 sprints: these answers are for the first 500 of the 522."
     );
   });
 
@@ -1275,6 +1281,13 @@ describe("the running sprint and the backlog", () => {
     status: "active",
   };
 
+  // Sprint 9 is running: its dates are only a sprint's while it is.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 9, 19, 9));
+  });
+  afterEach(() => vi.useRealTimers());
+
   it("finds the running sprint the forecast starts after", () => {
     expect(sprintEndingBefore(running, "2026-10-26")).toBe(running);
     expect(sprintEndingBefore(running, "2026-10-25")).toBeUndefined();
@@ -1283,6 +1296,11 @@ describe("the running sprint and the backlog", () => {
     expect(
       sprintEndingBefore({ ...running, startDate: "2020-01-03", endDate: "" }, "2026-10-26")
     ).toBeUndefined();
+    // Monday to Monday: the last day is the next sprint's first.
+    const shared = { ...running, endDate: "2026-10-26" };
+    expect(sprintEndingBefore(shared, "2026-10-26")).toBe(shared);
+    // Over since yesterday and never closed: what's open is left to do.
+    expect(sprintEndingBefore(running, "2026-10-26", "2026-10-26")).toBeUndefined();
   });
 
   it("counts the running sprint's stories only when the forecast starts during it", () => {

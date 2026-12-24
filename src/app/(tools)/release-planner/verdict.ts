@@ -66,6 +66,11 @@ function blockedVerdict(plan: ReleasePlan): string {
         if (scope.slice && scope.items > 0) {
           return `None of the ${plural(scope.items, "card")} in “${scope.slice.name}” has a numeric estimate yet, so there's nothing to forecast.`;
         }
+        if (scope.slice?.done || scope.slice?.skipped) {
+          return `Nothing is left of “${scope.slice.name}” to forecast: ${
+            scope.slice.skipped ? "the rest is in the running sprint" : "every story in it is done"
+          }.`;
+        }
         return scope.slice
           ? `“${scope.slice.name}” has no cards yet, so there's nothing to forecast.`
           : "Pick a story-map slice to get a forecast.";

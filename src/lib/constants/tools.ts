@@ -185,8 +185,8 @@ export type ToolCategory =
 /**
  * The statistics a tool runs on its data (documentation only, like
  * ToolSubscription). "trend" is a direction-of-travel test (Mann-Kendall);
- * "anomaly" flags unusual points or shifts (z-scores, CUSUM, control
- * limits); "survival" is Kaplan-Meier time to an event.
+ * "anomaly" flags unusual points or shifts (z-scores, change points,
+ * control limits); "survival" is Kaplan-Meier time to an event.
  */
 export type AnalyticsFeature =
   | "forecast"

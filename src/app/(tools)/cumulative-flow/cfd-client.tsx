@@ -32,21 +32,23 @@ import { parseNumber } from "@/lib/utils/form";
 import { undoable } from "@/lib/utils/undoable";
 import { toast } from "@/lib/utils/toast";
 import { cn } from "@/lib/utils";
-import { DEFAULT_FLOW_RANGE, FLOW_RANGES, type FlowRangeDays } from "./constants";
+import { DEFAULT_FLOW_RANGE, FLOW_RANGES, flowRangeLabel, type FlowRangeDays } from "./constants";
 import { useCFDStore } from "./use-cfd-store";
 import type { CfdSource, DataEntry, StatusColumn, TypedSnapshotState } from "./types";
 import {
   autoSource,
+  boardDays,
   boardWipLimit,
   cfdMetrics,
   daysText,
   flowView,
   littlesLawWorking,
+  rangeDays,
   sprintView,
   typedView,
 } from "./view";
 import { cfdVerdict, itemNoun } from "./verdict";
-import { analyseWip, trendSentence } from "./analysis";
+import { analyseWip, countsApart, countsToCome, trendSentence } from "./analysis";
 import { cfdToMarkdown } from "./markdown";
 import { buildExample, type CfdExample } from "./example";
 import { StatCard } from "./components/stat-card";
@@ -68,9 +70,6 @@ const SOURCES: { id: CfdSource; label: string }[] = [
 
 const DAYS = ["day", "days"] as const;
 const SNAPSHOTS = ["snapshot", "snapshots"] as const;
-/** The advanced statistics read one count a week (analyseWip). */
-const WEEKLY = ["weekly count", "weekly counts"] as const;
-
 /** The values of every `data-<name>` on the page, in page order, each once. */
 function dataValues(name: string): string[] {
   const values = Array.from(document.querySelectorAll<HTMLElement>(`[data-${name}]`)).map(
@@ -170,7 +169,27 @@ export function CFDClient() {
   const source: CfdSource | null = preview ? "sprint" : (chosen ?? auto);
   const view = source === "sprint" ? sprintV : source === "flow" ? flowV : source ? typedV : null;
   const metrics = useMemo(() => (view ? cfdMetrics(view) : null), [view]);
-  const analysis = useMemo(() => analyseWip(metrics?.wipSeries ?? []), [metrics]);
+  const analysis = useMemo(
+    () => analyseWip(metrics?.wipSeries ?? [], metrics?.littles?.leadTimeDays),
+    [metrics]
+  );
+  const counts = countsApart(analysis.weeksApart);
+  /** In place of a statistic with too few counts: what brings them. */
+  const notEnough = (need: "trend" | "changePoint", what: string) => {
+    const charted = preview ? example?.sprint : selected;
+    const come = countsToCome({
+      source: source ?? "typed",
+      need,
+      what,
+      have: analysis.readings.length,
+      weeksApart: analysis.weeksApart,
+      days:
+        source === "flow"
+          ? boardDays(board, today)
+          : rangeDays(charted ? { from: charted.startDate, to: charted.endDate } : null),
+    });
+    return <NotEnoughData {...come} need={need} unit={counts} what={what} />;
+  };
   // The example is no one's board: the user's Flow board limits don't apply to it.
   const limit = source === "typed" ? wipLimit : source && !preview ? boardWipLimit(board) : null;
   const hasActiveStage = view?.workflow.stages.some((s) => s.kind === "active") ?? false;
@@ -407,7 +426,11 @@ export function CFDClient() {
                   <p id={`${flowTitleId}-range`} className="mb-1 text-xs font-medium text-sub">
                     Last
                   </p>
-                  <div role="group" aria-labelledby={`${flowTitleId}-range`} className="flex gap-1">
+                  <div
+                    role="group"
+                    aria-labelledby={`${flowTitleId}-range`}
+                    className="flex flex-wrap gap-1"
+                  >
                     {FLOW_RANGES.map((d) => (
                       <Button
                         key={d}
@@ -417,7 +440,7 @@ export function CFDClient() {
                         aria-pressed={flowDays === d}
                         onClick={() => setFlowDays(d)}
                       >
-                        {d} days
+                        {flowRangeLabel(d)}
                       </Button>
                     ))}
                   </div>
@@ -612,27 +635,22 @@ export function CFDClient() {
                           wipLimit={limit}
                           cusumAnnotations={analysis.shifts}
                           signals={analysis.signals}
-                          unit={WEEKLY}
+                          unit={counts}
                         />
                       ) : (
-                        <NotEnoughData
-                          have={analysis.readings.length}
-                          need="changePoint"
-                          unit={WEEKLY}
-                          action={view.source === "typed" ? "Log" : "Wait"}
-                          what="WIP control limits and change points"
-                        />
+                        notEnough("changePoint", "WIP control limits and lasting changes")
                       )}
                       {analysis.trend ? (
                         <p className="text-sm text-text">{trendSentence(analysis.trend)}</p>
                       ) : (
-                        <NotEnoughData
-                          have={analysis.readings.length}
-                          need="trend"
-                          unit={WEEKLY}
-                          action={view.source === "typed" ? "Log" : "Wait"}
-                          what="whether WIP is trending"
-                        />
+                        notEnough("trend", "whether WIP is trending")
+                      )}
+                      {analysis.weeksApart > 1 && metrics.littles && (
+                        <p className="text-xs text-sub">
+                          Items stay about {fmt(metrics.littles.leadTimeDays)} days here, so these
+                          read one count every {analysis.weeksApart} weeks: closer together, they
+                          count the same items again and an even board looks as if it changed.
+                        </p>
                       )}
                     </>
                   )}
