@@ -198,10 +198,22 @@ export function PiPlanningClient() {
 
   const saveTeam = (team: PiTeam, v: TeamValues) => {
     closeEditor();
-    // Its node on the map is renamed too, so its dependencies keep their team.
-    renameTeamOnMap(state.items, team.id, team.name, v.name);
+    // Its node on the map is renamed too, so its dependencies and those that
+    // wait on it keep their team; so is the name an item says it waits on.
+    const edges = renameTeamOnMap(state.items, team.name, v.name);
+    const old = team.name.trim().toLowerCase();
     update((s) => ({
       ...s,
+      items: s.items.map((i) => {
+        const edgeId = i.edgeId ? edges.get(i.edgeId) : undefined;
+        const waits = Boolean(old) && i.dependsOn?.trim().toLowerCase() === old;
+        if (!edgeId && !waits) return i;
+        return {
+          ...i,
+          ...(edgeId ? { edgeId } : {}),
+          ...(waits ? { dependsOn: v.name } : {}),
+        };
+      }),
       teams: s.teams.map((t) => {
         if (t.id !== team.id) return t;
         const next = withOptional({ ...t, name: v.name }, "velocity", v.velocity);
