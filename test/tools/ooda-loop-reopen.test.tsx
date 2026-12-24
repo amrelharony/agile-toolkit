@@ -30,11 +30,12 @@ vi.mock("@/lib/history/use-history-logger", () => ({
 }));
 
 import { OodaLoopClient } from "@/app/(tools)/ooda-loop/ooda-loop-client";
+import { CAIRO_NEW_YEAR, NEW_YORK_EVENING, inZone } from "../utils/in-zone";
 
 const cycle = (patch: Partial<OODACycle> = {}): OODACycle => ({
   id: "o1",
   topic: "Competitor price cut",
-  startedAt: "2026-12-01T09:00:00.000Z",
+  startedAt: new Date(2026, 11, 1, 9).toISOString(),
   ...patch,
 });
 
@@ -137,5 +138,34 @@ describe("OODA Loop: a cycle's header stays inside its card on a phone", () => {
     expect(trash.parentElement).toBe(tick.parentElement);
     expect(tick.parentElement!.parentElement).toBe(cluster());
     expect(cluster()).toHaveClass("flex-wrap", "max-w-full");
+  });
+});
+
+describe("OODA Loop: a cycle's start is in the reader's own time", () => {
+  it("matches the day on its Completed badge, east and west of UTC", async () => {
+    const start = (at: string) => {
+      useWorkspaceStore.setState({ oodaCycles: [cycle({ startedAt: at, completedAt: at })] });
+      return render(<OodaLoopClient />);
+    };
+    await inZone("Africa/Cairo", () => {
+      const { unmount } = start(CAIRO_NEW_YEAR);
+      expect(screen.getByText("2027-01-01 00:30")).toBeInTheDocument();
+      expect(screen.getByText("Completed Jan 1, 2027")).toBeInTheDocument();
+      unmount();
+    });
+    await inZone("America/New_York", () => {
+      start(NEW_YORK_EVENING);
+      expect(screen.getByText("2026-12-24 20:30")).toBeInTheDocument();
+      expect(screen.getByText("Completed Dec 24, 2026")).toBeInTheDocument();
+    });
+  });
+
+  it("shows no start for a cycle that has none", () => {
+    useWorkspaceStore.setState({
+      oodaCycles: [cycle({ startedAt: undefined as unknown as string })],
+    });
+    render(<OodaLoopClient />);
+    expect(screen.getByText("Competitor price cut")).toBeInTheDocument();
+    expect(screen.queryByText(/NaN|Invalid/)).toBeNull();
   });
 });
