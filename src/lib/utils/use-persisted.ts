@@ -27,14 +27,24 @@ export const usePersisted = useCloudPersisted;
  *
  * Most code should keep using `usePersisted` — the cloud-aware shim
  * above. This export is the escape hatch.
+ *
+ * `followTabs` takes what another tab saves under the key, for a value both
+ * tabs add to (who is out today). How a page is shown is left alone: two
+ * tabs may show two things.
  */
-export function usePersistedLocal<T>(key: string, initial: T): [T, Dispatch<SetStateAction<T>>] {
+export function usePersistedLocal<T>(
+  key: string,
+  initial: T,
+  { followTabs = false }: { followTabs?: boolean } = {}
+): [T, Dispatch<SetStateAction<T>>] {
   const [state, setState] = useState<T>(initial);
   const [hydratedKey, setHydratedKey] = useState<string | null>(null);
   // Track the initial value once so callers that pass a new object literal on
   // each render don't trigger a reset (useState already captures it on mount,
   // but we also need a stable reference for key-change reset below).
   const initialRef = useRef(initial);
+  // What was just taken from another tab: saved already, not written back.
+  const takenRef = useRef<{ value: T } | null>(null);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -88,12 +98,37 @@ export function usePersistedLocal<T>(key: string, initial: T): [T, Dispatch<SetS
   }, [key]);
 
   useEffect(() => {
+    if (!followTabs || hydratedKey !== key) return;
+    const take = (e: StorageEvent) => {
+      if (e.key !== null && e.key !== key) return;
+      let value = initialRef.current;
+      try {
+        if (e.storageArea !== null && e.storageArea !== localStorage) return;
+        const raw = localStorage.getItem(key);
+        if (raw === null) reportStorageWriteSuccess(key);
+        // This tab's own last save didn't fit: it holds the only copy.
+        else if (unsavedStorageValues().has(key)) return;
+        else value = (JSON.parse(raw) as T | null) ?? value;
+      } catch {
+        return;
+      }
+      takenRef.current = { value };
+      setState(value);
+    };
+    window.addEventListener("storage", take);
+    return () => window.removeEventListener("storage", take);
+  }, [followTabs, hydratedKey, key]);
+
+  useEffect(() => {
     // Only write when the state we hold actually belongs to the current key.
     // Without this check, a key change of "a"→"b" would race: state still
     // holds "a"'s value until the read effect runs, and this write effect
     // would write that value into "b"'s slot, corrupting "b".
     if (hydratedKey !== key) return;
     if (typeof window === "undefined") return;
+    const taken = takenRef.current;
+    takenRef.current = null;
+    if (taken && Object.is(taken.value, state)) return;
     let value: string | undefined;
     try {
       value = JSON.stringify(state);
