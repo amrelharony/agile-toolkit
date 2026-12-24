@@ -8,7 +8,7 @@ import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { TeamMember } from "@/lib/stores/workspace-types";
 import { MIXER_INITIAL, type MixerState } from "@/lib/team-mixer/state";
-import { readMixer, useTeamMixerStore } from "@/lib/team-mixer/store";
+import { readMixer, useTeamMixerStore, updateMixer } from "@/lib/team-mixer/store";
 import { addPeople } from "@/lib/team-mixer/ops";
 import { pairKey } from "@/lib/team-mixer/model";
 import { TEAM_MIXER_ACTIONS } from "@/lib/history/event-actions";
@@ -570,6 +570,41 @@ describe("after a mix", () => {
     expect(state().rounds[0]).toEqual(round);
   });
 
+  it("undoes one move and keeps the move made after it", async () => {
+    seed(SIX, { split: "count", count: 2 });
+    await mount();
+    fireEvent.click(mixButton());
+    const [first, second] = state().rounds[0].groups[0].people;
+    const moveTo = (who: string, group: string) => {
+      fireEvent.change(screen.getByLabelText("Who"), { target: { value: who } });
+      fireEvent.change(screen.getByLabelText("To"), { target: { value: group } });
+      fireEvent.click(screen.getByRole("button", { name: "Move" }));
+    };
+    moveTo(first, "1");
+    moveTo(second, "1");
+    undoOf(`Moved ${first}`)();
+    expect(state().rounds[0].groups[0].people).toContain(first);
+    expect(state().rounds[0].groups[1].people).toContain(second);
+  });
+
+  it("leaves someone moved again where they are, and says so", async () => {
+    seed(SIX, { split: "count", count: 3 });
+    await mount();
+    fireEvent.click(mixButton());
+    const who = state().rounds[0].groups[0].people[0];
+    const moveTo = (group: string) => {
+      fireEvent.change(screen.getByLabelText("Who"), { target: { value: who } });
+      fireEvent.change(screen.getByLabelText("To"), { target: { value: group } });
+      fireEvent.click(screen.getByRole("button", { name: "Move" }));
+    };
+    moveTo("1");
+    const undoFirst = undoOf(`Moved ${who}`);
+    moveTo("2");
+    undoFirst();
+    expect(state().rounds[0].groups[2].people).toContain(who);
+    expect(toastSpy.mock.calls.at(-1)![0]).toBe("Not undone: the groups have changed again since.");
+  });
+
   it("asks who and where before moving", async () => {
     seed(SIX);
     await mount();
@@ -613,6 +648,25 @@ describe("after a mix", () => {
     expect(screen.getByRole("list", { name: names[0]! })).toBeInTheDocument();
     undoOf("Named 2 groups")();
     expect(state().rounds[0].groups.every((g) => g.name === undefined)).toBe(true);
+  });
+
+  it("keeps a group's name typed since when the suggested names are undone", async () => {
+    seed(SIX, { split: "count", count: 2 });
+    await mount();
+    fireEvent.click(mixButton());
+    fireEvent.click(screen.getByRole("button", { name: "Suggest names" }));
+    fireEvent.click(screen.getByRole("button", { name: "Use all 2" }));
+    act(() =>
+      updateMixer((s) => ({
+        ...s,
+        rounds: s.rounds.map((r) => ({
+          ...r,
+          groups: r.groups.map((g, i) => (i === 0 ? { ...g, name: "Our own name" } : g)),
+        })),
+      }))
+    );
+    undoOf("Named 2 groups")();
+    expect(state().rounds[0].groups.map((g) => g.name)).toEqual(["Our own name", undefined]);
   });
 
   it("puts focus back on Suggest names when the names are dismissed", async () => {
@@ -738,6 +792,18 @@ describe("World Café", () => {
     expect(state().cafe!.id).not.toBe(first.id);
     undoOf("Planned the café again")();
     expect(state().cafe).toEqual(first);
+  });
+
+  it("keeps the newest café plan when an older replan is undone", async () => {
+    seed(EIGHT, { mode: "cafe", tables: 2, cafeRounds: 2 });
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Plan the café" }));
+    fireEvent.click(screen.getByRole("button", { name: "Plan the café again" }));
+    const undoFirst = undoOf("Planned the café again");
+    fireEvent.click(screen.getByRole("button", { name: "Plan the café again" }));
+    const newest = state().cafe!;
+    undoFirst();
+    expect(state().cafe).toEqual(newest);
   });
 
   it("says when there are too few people for the tables", async () => {
@@ -934,6 +1000,17 @@ describe("export, reset and prompts", () => {
     expect(spies.log).toHaveBeenCalledWith(TEAM_MIXER_ACTIONS.MIXER_RESET, { what: "everything" });
     undoOf("Reset Team Mixer")();
     expect(state().people).toHaveLength(6);
+  });
+
+  it("keeps someone added since when the reset is undone", async () => {
+    seed(SIX, { rounds: [] });
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Reset Team Mixer" }));
+    act(() => updateMixer((s) => ({ ...s, people: [{ id: "new", name: "Added since" }] })));
+    undoOf("Reset Team Mixer")();
+    expect(state().people).toHaveLength(7);
+    expect(state().people.at(-1)?.name).toBe("Added since");
   });
 
   it("builds copyable prompts that never carry a name", () => {
