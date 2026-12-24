@@ -18,6 +18,7 @@ import type { TeamMember } from "@/lib/stores/workspace-types";
 import { nameKey, useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { undoable } from "@/lib/utils/undoable";
 import { latinCommas } from "@/lib/utils/typed-list";
+import { firstChars } from "@/lib/utils/first-chars";
 import { cn } from "@/lib/utils";
 import { ROSTER_TOOLS } from "./roster-tools";
 import { TeamCharter } from "./charter";
@@ -107,7 +108,7 @@ function initials(name: string): string {
   return (
     words
       .slice(0, 2)
-      .map((w) => w[0])
+      .map((w) => firstChars(w))
       .join("")
       .toUpperCase() || "?"
   );

@@ -33,6 +33,7 @@ import { useHistoryStore } from "@/lib/history/history-store";
 import { syncEngine } from "@/lib/sync/engine";
 import { useOwnerSeen, useVisitorDataPending } from "@/lib/sync/owner-sync-gate";
 import { clearLocalWorkspaceData } from "@/lib/utils/clear-local-data";
+import { firstChars } from "@/lib/utils/first-chars";
 import { toast } from "@/lib/utils/toast";
 import { useSonificationStore } from "@/lib/stores/sonification-store";
 import { SCRUM_ROLE_LABEL, type SignOutResult } from "@/lib/auth/types";
@@ -72,9 +73,9 @@ function getInitials(name: string | null | undefined, email: string): string {
   if (!source) return "?";
   const parts = source.split(/\s+/).filter(Boolean);
   if (parts.length >= 2) {
-    return (parts[0][0] + parts[1][0]).toUpperCase();
+    return (firstChars(parts[0]) + firstChars(parts[1])).toUpperCase();
   }
-  return source.slice(0, 2).toUpperCase();
+  return firstChars(source, 2).toUpperCase();
 }
 
 /** Upper bound on the pre-sign-out cloud flush, so a dead network can't

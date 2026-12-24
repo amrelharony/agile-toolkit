@@ -3,6 +3,7 @@
 import type { CSSProperties } from "react";
 import { Eye, EyeOff, Star, StarOff } from "lucide-react";
 import type { Camera, Rect } from "@/lib/geometry/bbox";
+import { firstChars } from "@/lib/utils/first-chars";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -156,7 +157,7 @@ export function PresenceChips(props: {
               <DropdownMenu key={m.id}>
                 <DropdownMenuTrigger asChild>
                   <button type="button" title={who} aria-label={who} style={chipStyle}>
-                    {m.name.charAt(0).toUpperCase()}
+                    {firstChars(m.name).toUpperCase()}
                     {star}
                   </button>
                 </DropdownMenuTrigger>
@@ -204,7 +205,7 @@ export function PresenceChips(props: {
               onClick={() => setFollowUserId(isFollowing ? null : m.id)}
               style={chipStyle}
             >
-              {m.name.charAt(0).toUpperCase()}
+              {firstChars(m.name).toUpperCase()}
               {star}
             </button>
           );
