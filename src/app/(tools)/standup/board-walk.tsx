@@ -542,16 +542,31 @@ export function BoardWalk({
               <li
                 key={name}
                 className={cn(
-                  "flex min-w-0 items-center gap-2 rounded-md border px-3 py-1",
+                  "flex min-w-0 items-center gap-x-2 rounded-md border px-3 py-1",
+                  // Beside the walk's chip and buttons a phone has room for two
+                  // letters of a name, so there the name has the first line.
+                  walk && "max-sm:flex-wrap max-sm:pt-2",
                   state === "speaking" ? "border-accent/40 bg-accent/10" : "border-border bg-card"
                 )}
               >
                 <span className="w-5 shrink-0 font-data text-xs text-sub" aria-hidden="true">
                   {i + 1}
                 </span>
-                <span className="min-w-0 flex-1 truncate text-sm text-text">{name}</span>
+                <span
+                  className={cn(
+                    "min-w-0 flex-1 truncate text-sm text-text",
+                    walk && "max-sm:basis-[calc(100%-2rem)]"
+                  )}
+                >
+                  {name}
+                </span>
                 {posted && (
-                  <span className="inline-flex shrink-0 items-center gap-1 text-xs text-success">
+                  <span
+                    className={cn(
+                      "inline-flex shrink-0 items-center gap-1 text-xs text-success",
+                      walk && "max-sm:w-5"
+                    )}
+                  >
                     <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                     <span className="max-sm:sr-only">Update posted</span>
                   </span>
@@ -560,6 +575,9 @@ export function BoardWalk({
                   <span
                     className={cn(
                       "shrink-0 rounded-full border px-2 py-0.5 text-xs",
+                      // Under the name, with the buttons at the far end.
+                      "max-sm:mr-auto",
+                      !posted && "max-sm:ml-7",
                       CHIP[state].className
                     )}
                   >

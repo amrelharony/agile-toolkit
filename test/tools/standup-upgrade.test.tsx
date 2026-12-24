@@ -675,6 +675,24 @@ describe("live mode: walking the board", () => {
     expect(screen.getByRole("button", { name: "Start the standup" })).toBeInTheDocument();
   });
 
+  it("gives each name its own line on a phone while the walk is on", () => {
+    // Beside the chip and the buttons, "Mohamed" and "Mahmoud" both read "M"
+    // at 360 px (measured in a browser). jsdom has no layout: the classes hold it.
+    useWorkspaceStore.setState({
+      teamMembers: [
+        { id: "m1", name: "Mohamed" },
+        { id: "m2", name: "Mahmoud" },
+      ],
+    });
+    renderStandup();
+    const name = () => within(speakingOrderList()).getByText("Mahmoud");
+    expect(name().closest("li")).not.toHaveClass("max-sm:flex-wrap");
+    fireEvent.click(screen.getByRole("button", { name: "Start the standup" }));
+    expect(name().closest("li")).toHaveClass("max-sm:flex-wrap");
+    // All of the line but the number's place.
+    expect(name()).toHaveClass("max-sm:basis-[calc(100%-2rem)]", "truncate");
+  });
+
   it("keeps skipped people as 'not yet' and gives them a turn after the others", () => {
     renderStandup();
     fireEvent.click(screen.getByRole("button", { name: "Start the standup" }));
