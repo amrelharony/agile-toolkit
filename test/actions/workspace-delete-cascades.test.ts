@@ -3,8 +3,9 @@
  * unfinished stories go back to the backlog, done ones stay done, and its
  * daily log goes with it. The MCP delete used to remove only the sprint row,
  * so its stories kept a dead sprint's id and showed in no sprint, no backlog
- * and no left-over list. An agent workflow's nodes, the links to a node and
- * what a team member owned had the same gap.
+ * and no left-over list. An agent workflow's nodes, the links to a node,
+ * what a team member owned, a polarity's poles and what is on a whiteboard
+ * had the same gap.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -174,5 +175,41 @@ describe("workspace.team_member.delete", () => {
     // An owner typed by name isn't this member's id: it stays, there and here.
     expect(owner("story/other")).toBe("Mona");
     expect(useWorkspaceStore.getState().stories.map((s) => s.owner)).toEqual([undefined, "Mona"]);
+  });
+});
+
+describe("workspace.polarity.delete", () => {
+  it("takes the polarity's poles along over MCP, as in the tab", async () => {
+    for (const id of ["p1", "p2"]) {
+      rows.set(`workspace:polarity/${id}`, { id });
+      rows.set(`workspace:polarityPole/${id}-left`, { id: `${id}-left`, polarityId: id });
+    }
+    const action = registry.get("workspace.polarity.delete")!;
+    await action.mcpHandler!({ id: "p1" }, makeContext("u", "mcp"));
+    const left = Array.from(rows.keys()).filter((k) => k.startsWith("workspace:polarity"));
+    expect(left).toEqual(["workspace:polarity/p2", "workspace:polarityPole/p2-left"]);
+  });
+});
+
+describe("workspace.whiteboard.delete", () => {
+  it("takes what is on the board along over MCP, as in the tab", async () => {
+    const parts = [
+      "whiteboardObject",
+      "whiteboardCommentThread",
+      "whiteboardGroup",
+      "whiteboardActivity",
+    ];
+    for (const id of ["b1", "b2"]) {
+      rows.set(`workspace:whiteboard/${id}`, { id });
+      for (const kind of parts)
+        rows.set(`workspace:${kind}/${id}-${kind}`, { id: `${id}-${kind}`, boardId: id });
+    }
+    const action = registry.get("workspace.whiteboard.delete")!;
+    await action.mcpHandler!({ id: "b1" }, makeContext("u", "mcp"));
+    const left = Array.from(rows.keys()).filter((k) => k.startsWith("workspace:whiteboard"));
+    expect(left).toEqual([
+      "workspace:whiteboard/b2",
+      ...parts.map((kind) => `workspace:${kind}/b2-${kind}`),
+    ]);
   });
 });

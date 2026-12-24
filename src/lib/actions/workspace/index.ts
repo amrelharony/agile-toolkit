@@ -257,6 +257,7 @@ import { kickoffCatalogProblem } from "@/lib/kickoff/model";
 import { communityCatalogProblem } from "@/lib/community/charter";
 import { withSessionLogged } from "@/lib/community/model";
 import { readCommunities } from "@/lib/community/read";
+import { KIND_POLARITY, KIND_POLARITY_POLE } from "@/lib/polarity/model";
 import { productCanvasWriteProblems } from "@/lib/product-canvas/model";
 import { sourceProblem } from "@/lib/ebm/model";
 import { withRetroCardDefaults } from "@/lib/retro/cards";
@@ -368,6 +369,7 @@ import type {
   OODACycle,
   CynefinItem,
   Polarity,
+  PolarityPole,
   // Ceremonies (squad S3)
   SosEntry,
   AsyncUpdate,
@@ -4527,6 +4529,17 @@ defineCrudActions<Polarity>({
   upsert: (x) => ws().upsertPolarity(x),
   remove: (id) => ws().removePolarity(id),
   generateId: () => `polarity_${nanoid(8)}`,
+  // As removePolarity does in the tab (canvas links there only).
+  cascade: {
+    describe: "Its poles go with it.",
+    server: async (userId, id) => {
+      const poles = await serverListEntities<PolarityPole>(userId, KIND_POLARITY_POLE);
+      for (const p of poles) {
+        if (p.polarityId === id) await serverDeleteEntity(userId, KIND_POLARITY_POLE, p.id);
+      }
+      await serverDeleteEntity(userId, KIND_POLARITY, id);
+    },
+  },
 });
 
 defineCrudActions<SosEntry>({
@@ -5354,6 +5367,14 @@ function boardSession(next: Whiteboard): Whiteboard {
   return out;
 }
 
+/** What a whiteboard holds, each kind a row of its own with the board's id. */
+const WHITEBOARD_PART_KINDS = [
+  "workspace:whiteboardObject",
+  "workspace:whiteboardCommentThread",
+  "workspace:whiteboardGroup",
+  "workspace:whiteboardActivity",
+] as const;
+
 defineCrudActions<Whiteboard>({
   toolId: "workspace.whiteboard",
   entityName: "whiteboard",
@@ -5365,6 +5386,19 @@ defineCrudActions<Whiteboard>({
   // A board id names its Realtime channels (tool:canvas:room:<id>), so it
   // must not be guessable: nanoid's full 21 characters (~126 bits).
   generateId: () => `wb_${nanoid()}`,
+  // As removeWhiteboard does in the tab.
+  cascade: {
+    describe: "Everything on it goes with it: its notes, comments, groups and activity.",
+    server: async (userId, id) => {
+      for (const kind of WHITEBOARD_PART_KINDS) {
+        const parts = await serverListEntities<{ id: string; boardId?: string }>(userId, kind);
+        for (const p of parts) {
+          if (p.boardId === id) await serverDeleteEntity(userId, kind, p.id);
+        }
+      }
+      await serverDeleteEntity(userId, "workspace:whiteboard", id);
+    },
+  },
 });
 
 /* ────────────────────────────────────────────────────────────────────
