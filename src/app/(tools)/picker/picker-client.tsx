@@ -50,6 +50,7 @@ import {
   wheelView,
   withProgress,
   withRecent,
+  withResetUndone,
   withRoleTurn,
   type PickerList,
   type PickerRole,
@@ -66,6 +67,7 @@ import { nameKey } from "@/lib/team/names";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
+import { undoNote } from "@/lib/utils/undo-note";
 import { EXAMPLE_LIST_ID, buildExample } from "./example";
 import { focusSoon, spinButton } from "./focus";
 import { editedEntries } from "./forms";
@@ -110,6 +112,12 @@ function RoomBridge({
   }, [live, show, onShow]);
   return <>{children}</>;
 }
+
+const union = (before: readonly string[], since: readonly string[]) =>
+  Array.from(new Set([...before, ...since]));
+
+const sameEntries = (a: PickerList["entries"], b: PickerList["entries"]) =>
+  a.length === b.length && a.every((e, i) => e.name === b[i].name && e.weight === b[i].weight);
 
 /** One of the four view tabs: 44 px on touch, the selected one outlined in the accent. */
 const PICKER_TAB =
@@ -263,7 +271,11 @@ export function PickerClient() {
       apply: () => updatePicker((s) => ({ ...s, progress: { ...s.progress, removed: [] } })),
       revert: () =>
         updatePicker((s) =>
-          withProgress(s, { ...progressFor(s, before.source), removed: before.removed })
+          withProgress(s, {
+            ...progressFor(s, before.source),
+            // Someone picked and taken off since stays off.
+            removed: union(before.removed, progressFor(s, before.source).removed),
+          })
         ),
     });
   };
@@ -278,8 +290,9 @@ export function PickerClient() {
         updatePicker((s) =>
           withProgress(s, {
             ...progressFor(s, before.source),
-            drawn: before.drawn,
-            last: before.last,
+            // Whoever was picked since had a turn too.
+            drawn: union(before.drawn, progressFor(s, before.source).drawn),
+            last: progressFor(s, before.source).last ?? before.last,
           })
         ),
     });
@@ -552,12 +565,7 @@ export function PickerClient() {
           : [...s.lists, list],
         source: list.id,
       }));
-    const same =
-      existing &&
-      existing.entries.length === entries.length &&
-      existing.entries.every(
-        (e, i) => e.name === entries[i].name && e.weight === entries[i].weight
-      );
+    const same = existing && sameEntries(existing.entries, entries);
     if (existing && !same) {
       // The list was there with other names (perhaps edited by hand): Undo puts it back.
       const sourceBefore = current.source;
@@ -565,12 +573,22 @@ export function PickerClient() {
         label: `Put the shortlist on “${existing.name}”`,
         description: "Its old names were replaced.",
         apply: write,
-        revert: () =>
+        revert: () => {
+          const now = readPicker().lists.find((l) => l.id === list.id);
+          if (now && !sameEntries(now.entries, entries)) {
+            undoNote(`Not undone: “${now.name}” has changed since.`);
+            return;
+          }
           updatePicker((s) => ({
             ...s,
-            lists: s.lists.map((l) => (l.id === existing.id ? existing : l)),
+            lists: s.lists.map((l) =>
+              l.id === existing.id
+                ? { ...l, entries: existing.entries, updatedAt: existing.updatedAt }
+                : l
+            ),
             source: s.source === list.id ? sourceBefore : s.source,
-          })),
+          }));
+        },
       });
     } else if (existing) {
       updatePicker((s) => ({ ...s, source: list.id }));
@@ -838,7 +856,9 @@ export function PickerClient() {
               log(PICKER_ACTIONS.PICKER_RESET, {});
             }}
             onUndo={() => {
-              if (resetSnapshot.current) usePickerStore.setState(resetSnapshot.current);
+              const was = resetSnapshot.current;
+              // What was picked, typed or saved since the reset stays.
+              if (was) updatePicker((s) => withResetUndone(s, was));
             }}
           />
         </div>
