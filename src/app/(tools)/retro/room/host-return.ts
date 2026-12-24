@@ -320,7 +320,9 @@ export function planReturn(
     locks.set(by, new Map(Object.entries(cards)));
   }
   const heard = new Map<string, number>();
-  const late: HandedVote[] = [];
+  // Another hand-over counted these: a difference no longer tells, only a lock does.
+  const settled = new Set(ctx.counted);
+  const late: { vote: HandedVote; n: 1 | -1 }[] = [];
   const count = (key: string, n = 1) => heard.set(key, (heard.get(key) ?? 0) + n);
   if (handed.whole) {
     for (const v of handed.votes) {
@@ -336,12 +338,15 @@ export function planReturn(
         count(`member:${v.by}`);
         continue;
       }
-      // Counted from another hand-over already, and every vote it counts has
-      // its lock: this one was taken back since.
+      // Every vote counted for them has its lock: this one was taken back since.
       const held = Array.from(theirs.values()).reduce((n, l) => n + l.length, 0);
-      if (ctx.counted.has(`member:${v.by}`) && held >= (own(ledger.votesUsed, v.by) ?? 0)) continue;
+      if (settled.has(`member:${v.by}`) && held >= (own(ledger.votesUsed, v.by) ?? 0)) continue;
       theirs.set(v.cardId, [...there, v.lock]);
       locks.set(v.by, theirs);
+      // The other hand-over knew of no vote of theirs.
+      if (settled.has(`card:${v.cardId}`) && !settled.has(`member:${v.by}`)) {
+        late.push({ vote: v, n: 1 });
+      }
     }
     for (const v of handed.undone ?? []) {
       const there = locks.get(v.by)?.get(v.cardId) ?? [];
@@ -350,8 +355,7 @@ export function planReturn(
           v.cardId,
           there.filter((l) => l !== v.lock)
         );
-        // Another hand-over counted it: this one's difference no longer tells.
-        if (ctx.counted.has(`card:${v.cardId}`)) late.push(v);
+        if (settled.has(`card:${v.cardId}`)) late.push({ vote: v, n: -1 });
       } else {
         // This host heard it, and took the vote off already.
         count(`card:${v.cardId}`, -1);
@@ -395,9 +399,11 @@ export function planReturn(
     // since, whose take-back comes next, and the count then has to be right.
     if (n !== 0) votesUsed[id] = Math.max(0, held + n);
   }
-  for (const v of late) {
-    votes.set(v.cardId, (votes.get(v.cardId) ?? 0) - 1);
-    votesUsed[v.by] = Math.max(0, (own(votesUsed, v.by) ?? 0) - 1);
+  for (const { vote, n } of late) {
+    votes.set(vote.cardId, (votes.get(vote.cardId) ?? 0) + n);
+    if (settled.has(`member:${vote.by}`)) {
+      votesUsed[vote.by] = Math.max(0, (own(votesUsed, vote.by) ?? 0) + n);
+    }
   }
 
   let round: ReturnPlan["round"] = null;

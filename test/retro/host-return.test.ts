@@ -255,6 +255,32 @@ describe("the host's board and the room's become one", () => {
     expect(applyReturn(joined, again.plan).cards[0].votes).toBe(1);
   });
 
+  it("a vote cast by a stand-in who was cut off counts after the next one's hand-over", () => {
+    const [bens, anas] = [lockOf("bens_key_0123456"), lockOf("anas_key_0123456")];
+    // Ben stood in after Ana, and handed the room over with his vote in it.
+    const mine = board([card("p1", { votes: 1 })], { phase: "vote" });
+    const start = {
+      ...createIntentLedger(),
+      votesUsed: { [BEN]: 1 },
+      voteLocks: { [BEN]: { p1: [bens] } },
+    };
+    const h = handed([card("p1", { votes: 2 })], {
+      votes: [
+        { cardId: "p1", by: BEN, lock: bens },
+        { cardId: "p1", by: ANA, lock: anas },
+      ],
+    });
+    h.state.votesUsed = { [ANA]: 1, [BEN]: 1 };
+    const ctx = { ...context(), counted: new Set(["card:p1", `member:${BEN}`]) };
+    const { plan, ledger } = planReturn(mine, start, h, ctx);
+    const joined = applyReturn(mine, plan);
+    expect(joined.cards[0].votes).toBe(2);
+    expect(ledger.votesUsed).toEqual({ [ANA]: 1, [BEN]: 1 });
+    // Handed over again, it is there once.
+    const again = planReturn(joined, ledger, h, ctx);
+    expect(applyReturn(joined, again.plan).cards[0].votes).toBe(2);
+  });
+
   it("a second hand-over brings no lock for a vote taken back since", () => {
     const [kept, gone] = [lockOf("kept_key_0123456"), lockOf("gone_key_0123456")];
     const h = handed([card("p1", { votes: 1 })], {
