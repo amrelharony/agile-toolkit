@@ -20,6 +20,7 @@ import { pastRetros } from "@/app/(tools)/retro/archive";
 import { isResolved } from "@/lib/impediments/model";
 import { isExampleId } from "@/lib/utils/example-id";
 import { RETRO_CARD_MAX, RETRO_CURRENT_ID, newestArchivedRetro } from "./board";
+import { carriedLine } from "./carried";
 
 export { RETRO_CURRENT_ID };
 
@@ -129,6 +130,22 @@ export function isActionDone(
 ): boolean {
   if (card.done) return true;
   return Boolean(targetDone && (card.sentTo ?? []).some((l) => targetDone(l)));
+}
+
+/**
+ * How an action sent to a retro stands, from the id of the card the send
+ * made: "done" once that card or a copy carried onto a later retro is
+ * (marked, or through its own hand-off, as Retro Actions reads it), "gone"
+ * when no board has any of them.
+ */
+export function sentActionState(
+  boards: readonly RetroBoard[] | undefined,
+  cardId: string,
+  targetDone?: (link: HandoffLink) => boolean
+): "gone" | "live" | "done" {
+  const line = carriedLine(boards, cardId);
+  if (line.length === 0) return "gone";
+  return line.some((c) => isActionDone(c, targetDone)) ? "done" : "live";
 }
 
 /**

@@ -410,5 +410,24 @@ describe("over MCP", () => {
     const sentStates = listed.notes[0].items.flatMap((i) => i.sentTo.map((l) => l.target));
     expect(sentStates).toEqual(["live", "live", "live"]);
     expect(ws().decisions).toEqual([]);
+
+    // The next retro carried the action over, and it was ticked there.
+    const card = board.cards.find((c) => c.id === a.targetId)!;
+    const at = "2026-11-28T10:00:00.000Z";
+    server.rows.set(`workspace:retroBoard/retro:${at}`, {
+      ...board,
+      id: `retro:${at}`,
+      archivedAt: at,
+    });
+    server.rows.set("workspace:retroBoard/retro:current", {
+      ...board,
+      cards: [{ ...card, id: "copy", carriedFrom: card.id, done: true }],
+    });
+    const later = await run<{
+      notes: { items: { id: string; sentTo: { target: string }[] }[] }[];
+    }>("tool.notes_to_actions.list_state", {}, true);
+    expect(later.notes[0].items.find((i) => i.id === "a1")?.sentTo).toMatchObject([
+      { target: "done" },
+    ]);
   });
 });
