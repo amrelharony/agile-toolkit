@@ -84,6 +84,9 @@ export function SortSection({
   const sentRef = useRef<Set<string>>(new Set());
   const leftRef = useRef(0);
   const guessed = items.filter((it) => it.type !== null);
+  // Only the suggestions for items still to sort: one sorted by hand keeps the person's type.
+  const toSort = new Set(items.map((it) => `${it.kind}:${it.id}`));
+  const pending = suggested?.items.filter((s) => toSort.has(`${s.kind}:${s.id}`)) ?? [];
   const shown = all ? items : items.slice(0, SORT_ROWS_SHOWN);
   const listRef = useRef<HTMLUListElement>(null);
   const doneRef = useRef<HTMLParagraphElement>(null);
@@ -178,7 +181,7 @@ export function SortSection({
           </p>
           {suggested && suggested.items.length > 0 && (
             <AiSuggestions
-              items={suggested.items}
+              items={pending}
               source={suggested.source}
               title="Types to accept"
               acceptLabel="Accept"
