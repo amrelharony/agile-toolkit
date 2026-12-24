@@ -45,6 +45,7 @@ import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace } from "@/lib/stores/workspace-types";
 import type { Validation } from "@/lib/utils/form";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
 import { AGENDA_MAX, AgendaItemRow, STATUS_TONE } from "./agenda-item";
 import { CadenceSection } from "./cadence-section";
 import { DetailsForm } from "./details-form";
@@ -350,8 +351,9 @@ export function OneOnOneClient() {
   const undoReset = () => {
     const snap = resetSnapshot.current;
     if (!snap) return;
-    setStored(snap.meetings);
-    setStoredCadence(snap.cadence);
+    // A 1:1 started since the clear stays.
+    setStored((now: unknown) => putBackDoc(now, snap.meetings, []));
+    setStoredCadence((now: unknown) => putBackDoc(now, snap.cadence, {}));
   };
 
   /* ── Numbers ──────────────────────────────────────────────────────── */
