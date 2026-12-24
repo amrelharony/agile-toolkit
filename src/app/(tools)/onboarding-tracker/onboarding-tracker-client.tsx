@@ -22,6 +22,7 @@ import { useToday } from "@/hooks/use-today";
 import { usePersisted } from "@/lib/utils/use-persisted";
 import { removeWithUndo } from "@/lib/utils/undoable";
 import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { keptNote } from "@/lib/utils/undo-note";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { ONBOARDING_TRACKER_ACTIONS } from "@/lib/history/event-actions";
@@ -256,7 +257,13 @@ export function OnboardingTrackerClient() {
     setStoredTemplates((now: unknown) =>
       now === null
         ? templateSnapshot.current
-        : putBackDoc(templatesOf(now), templatesOf(templateSnapshot.current), templatesOf(null))
+        : putBackDoc(
+            templatesOf(now),
+            templatesOf(templateSnapshot.current),
+            templatesOf(null),
+            // After the write: this runs while the page renders.
+            () => queueMicrotask(keptNote("the template"))
+          )
     );
 
   /* ── Numbers ──────────────────────────────────────────────────────── */

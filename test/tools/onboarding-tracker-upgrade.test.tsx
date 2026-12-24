@@ -562,6 +562,29 @@ describe("Onboarding page", () => {
     expect(names).toHaveLength(8);
   });
 
+  it("keeps a built-in milestone's days set since when Use the built-ins is undone, and says so", async () => {
+    renderPage();
+    const days = (n: string) => {
+      const field = screen.getByLabelText("Target days for Mentor a peer");
+      fireEvent.change(field, { target: { value: n } });
+      fireEvent.blur(field);
+    };
+    days("50");
+    fireEvent.click(screen.getByRole("button", { name: "Use the built-ins" }));
+    fireEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Use the built-ins" })
+    );
+    const opts = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+    days("70");
+    act(() => opts.action.onClick());
+    expect(storedTemplates()!.find((t) => t.id === "mentor-peer")?.targetDays).toBe(70);
+    await waitFor(() =>
+      expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on the template since.", {
+        kind: "warning",
+      })
+    );
+  });
+
   it("shows an example in memory only, gated averages and the reached-only ramp", async () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
