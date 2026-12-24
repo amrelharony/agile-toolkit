@@ -324,6 +324,28 @@ describe("suggested changes", () => {
     );
   });
 
+  it("takes back one accepted change and leaves the next one in the plan", async () => {
+    seed([
+      audit({ meeting: "Status", minutes: 30, attendees: 8, ratings: { outcome: 1, energy: 1 } }),
+    ]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Suggest changes" }));
+    const list = await screen.findByTestId("ai-suggestions");
+    const undos: (() => void)[] = [];
+    for (let i = 0; i < 2; i++) {
+      fireEvent.click(within(list).getAllByRole("button", { name: /^Add to plan: Status/ })[0]);
+      const opts = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+      undos.push(() => act(() => opts.action.onClick()));
+    }
+    const [first, second] = find("m1")!.notes!.split("\n");
+    undos[0]();
+    expect(find("m1")).toMatchObject({ notes: second, verdict: "change" });
+    expect(first).not.toBe(second);
+    undos[1]();
+    expect(find("m1")).not.toHaveProperty("notes");
+    expect(find("m1")).not.toHaveProperty("verdict");
+  });
+
   it("says so when the rules find nothing to change", async () => {
     seed([audit()]);
     renderPage();
