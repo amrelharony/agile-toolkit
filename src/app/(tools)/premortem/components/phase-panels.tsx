@@ -475,7 +475,8 @@ export function SendTop({
       <Button
         type="button"
         variant="toolkit"
-        className="gap-2 self-start"
+        // Wraps on a narrow phone, where its one line is wider than the card.
+        className="max-w-full gap-2 self-start whitespace-normal sm:whitespace-nowrap"
         disabled={pending.length === 0 || blank.length > 0 || unrated.length > 0}
         aria-describedby={reasonId}
         onClick={() => onSend(pending)}

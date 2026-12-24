@@ -8,12 +8,20 @@ import { PersonPicker } from "@/components/team/person-picker";
 import { IconButton } from "@/components/ui/icon-button";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { findRosterMember } from "@/lib/team/use-team-roster";
+import { cn } from "@/lib/utils";
 import { isExampleId } from "@/lib/utils/example-id";
 import type { PremortemCause } from "../model";
 
 /** Who a cause is, in a control's name: "“Scope creep”". */
 export const causeName = (c: Pick<PremortemCause, "text">): string =>
   `“${c.text.trim() || "(untitled)"}”`;
+
+/**
+ * Its width in a row that wraps: on a phone nearly the whole line, so the
+ * badge, votes and bin beside it go below. From a basis of 0 (`flex-1` alone)
+ * nothing wraps, and the text gets only what they leave: a word a line.
+ */
+const CAUSE_WIDTH = "min-w-0 flex-1 basis-[calc(100%-3rem)] sm:basis-0";
 
 /**
  * A cause's text and description, edited in place: the Edit button turns
@@ -45,12 +53,12 @@ export function CauseText({
           if (next) onEdit({ text: next.title, description: next.description });
           edit.stop(opts);
         }}
-        className="min-w-0 flex-1"
+        className={CAUSE_WIDTH}
       />
     );
   }
   return (
-    <div className="flex min-w-0 flex-1 items-start gap-1">
+    <div className={cn("flex items-start gap-1", CAUSE_WIDTH)}>
       <div className="min-w-0 flex-1">
         <p className="break-words text-sm text-text">{cause.text || "(untitled)"}</p>
         {cause.description && (
