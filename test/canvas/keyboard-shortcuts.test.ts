@@ -3,6 +3,7 @@ import {
   ariaKeyShortcuts,
   canvasShortcutKeys,
   defaultCanvasShortcuts,
+  isShortcutKey,
   makeShortcutHandler,
   shortcutLabel,
 } from "@/lib/whiteboard/keyboard";
@@ -19,6 +20,8 @@ interface MockKey {
   key: string;
   /** The key's place on the keyboard ("Digit2", "KeyC"). */
   code?: string;
+  /** The key's Latin letter, whatever it types (90 for Arabic's "ئ"). */
+  keyCode?: number;
   ctrlKey?: boolean;
   shiftKey?: boolean;
   altKey?: boolean;
@@ -171,6 +174,100 @@ describe("canvas keyboard shortcuts — the object menu's keys", () => {
     expect(focusBar).toHaveBeenCalledTimes(1);
     const took = makeShortcutHandler(defaultCanvasShortcuts({ focusBar: () => true }));
     expect(press(took, { key: "F6" })).toBe(true);
+  });
+});
+
+/** A letter key as an Arabic (101) keyboard on Windows reports it. */
+const arabic = (key: string, letter: string): MockKey => ({
+  key,
+  code: `Key${letter.toUpperCase()}`,
+  keyCode: letter.toUpperCase().charCodeAt(0),
+});
+
+describe("canvas keyboard shortcuts: an Arabic keyboard", () => {
+  it("undoes, redoes, copies, duplicates and groups by the key pressed", () => {
+    const actions = {
+      undo: vi.fn(),
+      redo: vi.fn(),
+      copy: vi.fn(),
+      duplicate: vi.fn(),
+      groupSelection: vi.fn(),
+      ungroupSelection: vi.fn(),
+    };
+    const handler = makeShortcutHandler(defaultCanvasShortcuts(actions));
+    const chords: [MockKey, ReturnType<typeof vi.fn>][] = [
+      [arabic("ئ", "z"), actions.undo],
+      // Shift on that key types a sign, and on G two letters in one.
+      [{ ...arabic("~", "z"), shiftKey: true }, actions.redo],
+      [arabic("ؤ", "c"), actions.copy],
+      [arabic("ي", "d"), actions.duplicate],
+      [arabic("ل", "g"), actions.groupSelection],
+      [{ ...arabic("لأ", "g"), shiftKey: true }, actions.ungroupSelection],
+    ];
+    for (const [key, action] of chords) {
+      // The browser's own Ctrl+D (a bookmark) stays out of it.
+      expect(press(handler, { ...key, ctrlKey: true }), key.key).toBe(true);
+      expect(action, key.key).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("picks tools by their letters", () => {
+    const setTool = vi.fn();
+    const handler = makeShortcutHandler(defaultCanvasShortcuts({ setTool }));
+    press(handler, arabic("ى", "n"));
+    press(handler, arabic("ر", "v"));
+    press(handler, arabic("لا", "b"));
+    expect(setTool.mock.calls.map((c) => c[0])).toEqual(["sticky", "select"]);
+  });
+
+  it("moves layers with the bracket keys and opens the shortcuts with ؟", () => {
+    const actions = { bringForward: vi.fn(), sendBackward: vi.fn(), showShortcuts: vi.fn() };
+    const handler = makeShortcutHandler(defaultCanvasShortcuts(actions));
+    press(handler, { key: "د", code: "BracketRight", keyCode: 221, ctrlKey: true });
+    expect(actions.bringForward).toHaveBeenCalledTimes(1);
+    press(handler, { key: "ج", code: "BracketLeft", keyCode: 219, ctrlKey: true });
+    expect(actions.sendBackward).toHaveBeenCalledTimes(1);
+    press(handler, { key: "؟", code: "Slash", keyCode: 191, shiftKey: true });
+    expect(actions.showShortcuts).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads the key's place where there is no keyCode", () => {
+    const undo = vi.fn();
+    const handler = makeShortcutHandler(defaultCanvasShortcuts({ undo }));
+    press(handler, { key: "ئ", code: "KeyZ", ctrlKey: true });
+    expect(undo).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a Latin layout to its own letters", () => {
+    // Dvorak: the key at KeyC types "j", and is J's. German "ü" sits on "[".
+    const setTool = vi.fn();
+    const sendBackward = vi.fn();
+    const handler = makeShortcutHandler(defaultCanvasShortcuts({ setTool, sendBackward }));
+    press(handler, { key: "j", code: "KeyC", keyCode: 74 });
+    press(handler, { key: "ü", code: "BracketLeft", keyCode: 186, ctrlKey: true });
+    expect(setTool).not.toHaveBeenCalled();
+    expect(sendBackward).not.toHaveBeenCalled();
+  });
+});
+
+describe("isShortcutKey", () => {
+  const is = (k: MockKey, key: string) => isShortcutKey(k as KeyboardEvent, key);
+
+  it("is the character typed, or the key on a keyboard of another script", () => {
+    expect(is({ key: "f" }, "f")).toBe(true);
+    expect(is({ key: "F" }, "f")).toBe(true);
+    expect(is(arabic("ب", "f"), "f")).toBe(true);
+    expect(is(arabic("ب", "f"), "k")).toBe(false);
+    expect(is({ key: "/" }, "/")).toBe(true);
+    expect(is({ key: "ظ", code: "Slash", keyCode: 191 }, "/")).toBe(true);
+    expect(is({ key: "-", code: "Slash", keyCode: 189 }, "/")).toBe(false);
+  });
+
+  it("is not a character AltGr types with that key", () => {
+    // AltGr+K types "ł" on a Hungarian keyboard, and Windows says Ctrl+Alt.
+    expect(is({ key: "ł", code: "KeyK", keyCode: 75, ctrlKey: true, altKey: true }, "k")).toBe(
+      false
+    );
   });
 });
 

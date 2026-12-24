@@ -161,6 +161,17 @@ describe("useBoardActions", () => {
     expect(result.current.panels.find).toBe(true);
   });
 
+  it("Ctrl+F opens Find with an Arabic keyboard on, where F types ب", () => {
+    const { result } = setup();
+    const key = { key: "ب", code: "KeyF", keyCode: 70, ctrlKey: true, cancelable: true };
+    const e = new KeyboardEvent("keydown", key);
+    act(() => {
+      window.dispatchEvent(e);
+    });
+    expect(e.defaultPrevented).toBe(true);
+    expect(result.current.panels.find).toBe(true);
+  });
+
   it("Cmd+F while typing in a field is left to the field", () => {
     const { result } = setup();
     for (const el of [document.createElement("input"), document.createElement("textarea")]) {

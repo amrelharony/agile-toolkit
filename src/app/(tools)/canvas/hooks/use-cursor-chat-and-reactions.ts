@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type RefObject } from "react";
-import { isInsideScope, isTextEntryTarget } from "@/lib/whiteboard/keyboard";
+import { isInsideScope, isShortcutKey, isTextEntryTarget } from "@/lib/whiteboard/keyboard";
 import { STAMPS } from "@/lib/whiteboard/stamps";
 
 // Module-scope keymap for quick emoji reactions — hoisted out of the
@@ -61,7 +61,7 @@ export function useCursorChatAndReactions(params: {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (!isInsideScope(e.target, viewportRef.current)) return;
       // "/" opens cursor chat at the last known screen-pointer location.
-      if (e.key === "/" && !chatComposerScreen) {
+      if (isShortcutKey(e, "/") && !chatComposerScreen) {
         const last = lastPointerRef.current;
         if (!last) return;
         e.preventDefault();

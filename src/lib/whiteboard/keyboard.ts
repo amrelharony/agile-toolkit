@@ -293,12 +293,14 @@ export function makeShortcutHandler(
     if (e.altKey) mods.push("alt");
     if (e.metaKey) mods.push("meta");
     mods.sort();
-    const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    // An Arabic keyboard's question mark is the same key's.
+    const typed = e.key === "؟" ? "?" : e.key;
+    const key = typed.length === 1 ? typed.toLowerCase() : typed;
     let combo = [...mods, key].join("+");
     let handler = normalized[combo];
-    // The key's place on the keyboard when its character matches nothing:
-    // Shift+2 types "@" or '"' depending on the layout, and Option+C types
-    // "ç" on a Mac.
+    // The key itself when its character matches nothing: Shift+2 types "@"
+    // or '"' depending on the layout, Option+C types "ç" on a Mac, and Z
+    // types "ئ" on an Arabic keyboard.
     const physical = handler ? null : physicalKey(e);
     if (physical) {
       combo = [...mods, physical].join("+");
@@ -317,16 +319,44 @@ export function makeShortcutHandler(
   };
 }
 
+// Built with the constructor: the compiler's target predates `\p{…}` in a
+// literal.
+const LETTER = new RegExp("^\\p{L}$", "u");
+const LATIN = new RegExp("^\\p{Script=Latin}$", "u");
+
+/** Keys that print a sign in Latin and, on an Arabic keyboard, a letter. */
+const SIGN_KEYS: Readonly<Partial<Record<string, string>>> = {
+  BracketLeft: "[",
+  BracketRight: "]",
+  Slash: "/",
+};
+
 /**
  * A digit key by its place (`Digit2` is "2" whatever the layout prints on
- * it), and a letter by its place while Alt is held (a Mac's Option turns
- * it into another character). Null for any other key.
+ * it), and a letter key by its Latin letter: `keyCode` keeps it whatever
+ * the key types (Arabic's Z types "ئ", and "~" with Shift; a Mac's Option
+ * makes C a "ç"), and on Dvorak or AZERTY it is that layout's own letter.
+ * Where there is no `keyCode`, and for a sign's key, the place says it, but
+ * only when what was typed isn't Latin (or Alt is held). Null for any other
+ * key.
  */
 function physicalKey(e: KeyboardEvent): string | null {
   const code = typeof e.code === "string" ? e.code : "";
   if (/^Digit[0-9]$/.test(code)) return code.slice(5);
-  if (e.altKey && /^Key[A-Z]$/.test(code)) return code.slice(3).toLowerCase();
-  return null;
+  if (e.keyCode >= 65 && e.keyCode <= 90) return String.fromCharCode(e.keyCode).toLowerCase();
+  const otherScript = LETTER.test(e.key) && !LATIN.test(e.key);
+  if ((e.altKey || otherScript) && /^Key[A-Z]$/.test(code)) return code.slice(3).toLowerCase();
+  return otherScript ? (SIGN_KEYS[code] ?? null) : null;
+}
+
+/**
+ * True when `e` is the key a shortcut prints as `key` ("f", "/"): it types
+ * it, or it is that key on a keyboard that types another script (Arabic).
+ * For a listener of its own; the keymap above reads its keys the same way.
+ * Never by the key while Alt is held: AltGr types characters with it.
+ */
+export function isShortcutKey(e: KeyboardEvent, key: string): boolean {
+  return e.key.toLowerCase() === key || (!e.altKey && physicalKey(e) === key);
 }
 
 /** Default canvas keymap — convenient for callers, but each tool can extend. */
