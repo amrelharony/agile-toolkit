@@ -273,6 +273,9 @@ describe("the table", () => {
     const table = screen.getByRole("list", { name: "The card dealt" });
     expect(table.textContent).toContain("Spike");
     expect(table.textContent).toContain("timeboxed piece of research");
+    // A link on a card can't push the page wider than a phone (jsdom has no
+    // layout; measured in a browser at 360 px, where it was 436 px wide).
+    expect(within(table).getByRole("listitem")).toHaveClass("min-w-0");
     expect(readCardDecks().deckId).toBe("splitting");
   });
 
