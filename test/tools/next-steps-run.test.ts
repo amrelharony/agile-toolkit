@@ -90,6 +90,28 @@ describe("kanban", () => {
     expect(done.map((s) => [s.id, s.href])).toEqual([
       ["kanban-review", "/sprint-review?sprint=s2"],
     ]);
+    expect(done[0].detail).toBe("All 2 stories on the board are done.");
+  });
+
+  it("doesn't ask for a review that is already written, and words one story as one", () => {
+    const definitionsOfDone = [
+      {
+        id: "definitionOfDone:current",
+        items: [{ id: "d1", label: "Tests pass", category: "testing" as const, required: true }],
+        history: [],
+      },
+    ];
+    const ws = { sprints: [sprint()], stories: [story({ status: "done" })], definitionsOfDone };
+    const [step] = steps("kanban", { ...ws, sprintReviews: [blankReview(sprint())] });
+    expect(step).toMatchObject({
+      id: "kanban-review",
+      detail: "The one story on the board is done.",
+    });
+    const review: SprintReview = {
+      ...blankReview(sprint()),
+      feedbackItems: [{ id: "f", stakeholder: "Dana", feedback: "Nice", category: "positive" }],
+    };
+    expect(ids("kanban", { ...ws, sprintReviews: [review] })).toEqual([]);
   });
 
   it("stays quiet without an active sprint or Flow board cards", () => {

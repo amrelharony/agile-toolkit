@@ -1892,8 +1892,9 @@ const RULES: Record<string, NextStepRule<object>> = {
       dods: ws.definitionsOfDone,
       dashboards: ws.healthDashboards,
       impediments: ws.impediments,
+      reviews: ws.sprintReviews,
     }),
-    steps: ({ sprints, stories, boards, dods, dashboards, impediments }) => {
+    steps: ({ sprints, stories, boards, dods, dashboards, impediments, reviews }) => {
       const sprint = activeSprint(sprints);
       if (!sprint) {
         // No sprint running: the Flow board is the one in use.
@@ -1955,11 +1956,15 @@ const RULES: Record<string, NextStepRule<object>> = {
           href: "/standup",
         });
       }
-      if (planned.every((s) => s.status === "done")) {
+      const review = (reviews ?? []).find((r) => r.id === reviewDocId(sprint.id));
+      if (planned.every((s) => s.status === "done") && !reviewHasContent(review)) {
         steps.push({
           id: "kanban-review",
           label: `Prepare the review of ${sprint.name}`,
-          detail: `All ${plural(planned.length, "story", "stories")} on the board are done.`,
+          detail:
+            planned.length === 1
+              ? "The one story on the board is done."
+              : `All ${planned.length} stories on the board are done.`,
           href: sprintHref("/sprint-review", sprint.id),
         });
       }
