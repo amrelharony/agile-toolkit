@@ -145,6 +145,16 @@ export function FeatureFlagTrackerClient() {
   const removeOne: (id: string) => void = preview
     ? (id) => setExample((list) => (list ? list.filter((x) => x.id !== id) : list))
     : (id) => useWorkspaceStore.getState().removeFeatureFlag(id);
+  /**
+   * An Undo on one flag, given as it is by then; nothing when it is gone.
+   * `example` as this render sees it is from before the change to undo.
+   */
+  const undoOn: (id: string, fn: (now: FeatureFlag) => FeatureFlag) => void = preview
+    ? (id, fn) => setExample((list) => list && list.map((x) => (x.id === id ? fn(x) : x)))
+    : (id, fn) => {
+        const now = useWorkspaceStore.getState().featureFlags?.find((x) => x.id === id);
+        if (now) upsert(fn(now));
+      };
   const record: typeof log = preview ? noLog : log;
 
   const releases = (releaseDocs ?? []).find((d) => d.id === RELEASE_DOC_ID)?.releases;
@@ -214,10 +224,10 @@ export function FeatureFlagTrackerClient() {
         upsert(withRetired(f, day));
         record(FEATURE_FLAG_ACTIONS.FLAG_RETIRED, { flagId: f.id, retiredAt: day });
       },
-      revert: () => {
-        const now = current(f.id);
-        if (now?.status === "retired") upsert(putBack(now, f, now, ["status", "retiredAt"]));
-      },
+      revert: () =>
+        undoOn(f.id, (now) =>
+          now.status === "retired" ? putBack(now, f, now, ["status", "retiredAt"]) : now
+        ),
     });
     announce(`Retired “${f.name}” on ${day}`);
   };

@@ -621,6 +621,25 @@ describe("the page", () => {
     expect(stored()[0].retiredAt).toBeUndefined();
   });
 
+  it("takes back a retiring in the example too, and keeps an edit made since", () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    const name = "checkout_v2_rollout";
+    const retired = () => screen.getByText(/^\d+ retired in all$/).textContent;
+    const before = retired();
+    fireEvent.click(within(card(name)).getByRole("button", { name: `Retire ${name}` }));
+    fireEvent.click(within(card(name)).getByRole("button", { name: "Retire flag" }));
+    expect(retired()).not.toBe(before);
+    fireEvent.click(within(card(name)).getByRole("button", { name: `Edit ${name}` }));
+    const editor = within(screen.getByRole("group", { name: `Edit ${name}` }));
+    fireEvent.change(editor.getByLabelText(/^Owner/), { target: { value: "Noor" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    undo(`Retired “${name}”`);
+    expect(retired()).toBe(before);
+    expect(within(card(name)).getByText(/Noor/)).toBeTruthy();
+    expect(stored()).toHaveLength(0);
+  });
+
   it("edits every field in place, the created day included", () => {
     seed(flag());
     renderPage();
