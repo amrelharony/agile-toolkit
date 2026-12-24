@@ -53,10 +53,17 @@ export function StartSessionForm({
   );
 
   const [refused, setRefused] = useState<string | null>(null);
+  const [typed, setTyped] = useState("");
+  // A team typed but not added yet is in, under the name its chip has.
+  const withTyped = (d: StartDraft): StartDraft => {
+    const name = oneLine(typed, MAX.team);
+    if (!name || sessionTeam(d.teams, name)) return d;
+    return { ...d, teams: [...d.teams, sessionTeam(known, name) ?? name] };
+  };
   // The form opens on a press, never while the page hydrates, so today is known here.
   const form = useItemForm<StartDraft, StartDraft, StartField>({
     initial: () => ({ title: defaultSessionTitle(today), teams: [] }),
-    validate: validateStart,
+    validate: (d) => validateStart(withTyped(d)),
     onSave: (values) => setRefused(onStart(values)),
   });
 
@@ -66,7 +73,6 @@ export function StartSessionForm({
     titleRef.current?.focus();
   }, []);
 
-  const [typed, setTyped] = useState("");
   const typedRef = useRef<HTMLInputElement>(null);
   const teamsErrorId = useId();
   const hintId = useId();

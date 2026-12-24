@@ -84,6 +84,7 @@ import {
   NOTES_HINT,
 } from "@/app/(tools)/persona-library/persona-form";
 import { emptyFields, validatePersona } from "@/app/(tools)/persona-library/form";
+import { PointsField } from "@/app/(tools)/persona-library/points-field";
 import { buildExample } from "@/app/(tools)/persona-library/example";
 import { personasMarkdown } from "@/app/(tools)/persona-library/markdown";
 import { personaFromNotesFallback } from "@/lib/ai/tasks/persona-library.lite";
@@ -490,6 +491,75 @@ describe("adding and editing", () => {
     expect(screen.getByText("Edit “Tom”")).toBeInTheDocument();
     expect(screen.getByLabelText(/^Role/)).toHaveValue("Office manager");
     expect(stored().find((p) => p.name === "Tom")?.role).toBe("Shift nurse");
+  });
+
+  it("saves a point typed but not added yet, on a new persona and on an edit", async () => {
+    renderPage();
+    await screen.findByRole("button", { name: "Add persona" });
+    type(/^Name/, "Dana");
+    type(/^Role/, "Payroll clerk");
+    type("Add a goal", " Close the month  without overtime ");
+    fireEvent.click(screen.getByRole("button", { name: "Add persona" }));
+    expect(stored()).toMatchObject([{ goals: ["Close the month without overtime"], pains: [] }]);
+    // Not left in the box for the next persona.
+    expect(screen.getByLabelText("Add a goal")).toHaveValue("");
+
+    fireEvent.click(within(card("Dana")).getByRole("button", { name: /^Edit/ }));
+    type("Add a goal", "Leave by six");
+    // Enter in Name saves the form too.
+    fireEvent.submit(screen.getByLabelText(/^Name/).closest("form")!);
+    expect(stored()[0].goals).toEqual(["Close the month without overtime", "Leave by six"]);
+  });
+
+  it("saves a typed repeat once, and keeps a typed point when the save is refused", async () => {
+    seed([persona("p1")]);
+    renderPage();
+    fireEvent.click(
+      within(await screen.findByRole("article")).getByRole("button", { name: /^Edit/ })
+    );
+    type("Add a goal", "dinner in 30 MINUTES");
+    type(/^Name/, "");
+    fireEvent.click(screen.getByRole("button", { name: "Save persona" }));
+    expect(screen.getByLabelText("Add a goal")).toHaveValue("dinner in 30 MINUTES");
+    type(/^Name/, "Maya");
+    fireEvent.click(screen.getByRole("button", { name: "Save persona" }));
+    expect(stored()[0].goals).toEqual(["Dinner in 30 minutes"]);
+  });
+
+  it("puts back a typed point with Undo when Edit opened another persona over it", async () => {
+    seed([persona("p1")]);
+    renderPage();
+    await screen.findByRole("article");
+    type("Add a goal", "Close the month without overtime");
+    fireEvent.click(within(card("Maya")).getByRole("button", { name: /^Edit/ }));
+    expect(screen.getByLabelText("Add a goal")).toHaveValue("");
+    undoToast("Left a new persona unsaved");
+    expect(screen.getByLabelText("Add a goal")).toHaveValue("Close the month without overtime");
+  });
+
+  it("shows the line while a point typed in it has no room", () => {
+    const eight = Array.from({ length: 8 }, (_, i) => `g${i}`);
+    const checked = validatePersona({
+      ...emptyFields("primary"),
+      name: "Dana",
+      role: "Clerk",
+      goals: eight,
+      typed: { goals: "A ninth", pains: "", behaviours: "" },
+    });
+    expect(checked).toMatchObject({ ok: false, errors: { goals: expect.any(String) } });
+    render(
+      <TooltipProvider>
+        <PointsField
+          list="goals"
+          items={eight}
+          text="A ninth"
+          onText={() => {}}
+          onAdd={() => null}
+          onRemove={() => {}}
+        />
+      </TooltipProvider>
+    );
+    expect(screen.getByLabelText("Add a goal")).toHaveValue("A ninth");
   });
 
   it("cancels an edit without saving", async () => {

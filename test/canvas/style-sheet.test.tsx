@@ -9,7 +9,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { frameFixture, shapeFixture, stickyFixture } from "./object-fixtures";
+import { frameFixture, shapeFixture, stickyFixture, timerFixture } from "./object-fixtures";
 import { pointerAt, stubBoardLayout, stubFrames } from "./touch-harness";
 
 vi.mock("@/lib/auth/auth-provider", () => ({
@@ -180,6 +180,25 @@ describe("the Style peek", () => {
     const p = peek();
     expect(within(p).queryByRole("group", { name: "Sticky colour" })).toBeNull();
     expect(within(p).getByRole("group", { name: "Fill" })).toBeInTheDocument();
+  });
+
+  it.each([
+    ["the bare board", () => board()],
+    ["another object", () => objectEl("r1")],
+  ])("a tap on %s sets the length still being typed in a timer's peek", (_name, target) => {
+    const timer = timerFixture({ id: "t1", boardId: BOARD, x: 100, y: 300, w: 140, h: 100 });
+    useWorkspaceStore.setState({ whiteboardObjects: [r1, timer] });
+    renderBoard();
+    act(() => useCanvasStore.getState().setSelection(["t1"]));
+    openStyle();
+    const length = within(peek()).getByRole("textbox", {
+      name: "Timer length, minutes and seconds",
+    });
+    act(() => length.focus());
+    fireEvent.change(length, { target: { value: "8" } });
+    tap(target(), 450, 150);
+    expect(useCanvasStore.getState().selection).not.toContain("t1");
+    expect(find("t1")).toMatchObject({ durationSec: 480 });
   });
 
   it("closes as the selection clears, and the row comes back", () => {

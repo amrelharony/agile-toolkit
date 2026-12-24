@@ -182,6 +182,7 @@ import {
 import { overLimitNote } from "../lib/kanban-layout";
 import { columnChoices, patchCards } from "../lib/card-edit";
 import type { CardEdit } from "./property-sections";
+import { BAR_FIELDS_ATTR, leaveBarField } from "./property-sections/primitives";
 import { TIMER_STEP_SEC, timerAdd, timerPause, timerRemaining } from "../lib/timer-clock";
 import { askTextHeights } from "../lib/text-height";
 import { isUsePatch, type ClockChange } from "../lib/widget-use";
@@ -2541,6 +2542,10 @@ export function WhiteboardCanvas({
     passed: boolean;
   } | null>(null);
   const onBoardPointerDownCapture = useCallback((e: React.PointerEvent) => {
+    // On the board itself: the bar's own presses, its popovers' and the
+    // sheets' come through here too, as React's children of the board.
+    const on = e.target instanceof Element ? e.target : null;
+    if (e.currentTarget.contains(on) && !on?.closest(`[${BAR_FIELDS_ATTR}]`)) leaveBarField();
     const { tool, selection } = useCanvasStore.getState();
     const id = tool === "select" && e.pointerType !== "touch" ? objectIdOf(e.target) : null;
     if (!id) {

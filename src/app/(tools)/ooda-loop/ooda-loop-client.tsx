@@ -22,7 +22,8 @@ import { formatDate } from "@/lib/utils/formatters";
 /**
  * Per-stage textarea with a local string draft so typing doesn't fire
  * `upsert` (writes workspace store) + history log on every keystroke. The
- * draft commits on blur or after a short debounce — the previous behavior
+ * draft commits on blur, or as the page is left first
+ * (hooks/use-save-typing-on-leave) — the previous behavior
  * fired one localStorage write and one history event per character which
  * tanked perf on multi-cycle boards and flooded the audit log.
  */
