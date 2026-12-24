@@ -423,6 +423,25 @@ describe("Premortem: vote", () => {
     );
   });
 
+  // jsdom has no layout: this pins the classes; the widths are checked on phone
+  // emulation (360 px: the cause was one letter a line in Vote).
+  it.each(["vote", "act"] as const)(
+    "gives a cause nearly a phone's whole line in %s, so the rest wraps below it",
+    (phase) => {
+      seed(pm({ phase, causes: [cause("a", "Alpha", { votes: 1 })] }));
+      renderPremortem();
+      const row = screen.getByRole("button", { name: "Edit “Alpha”" }).parentElement!;
+      expect(row.parentElement).toHaveClass("flex", "flex-wrap");
+      expect(row).toHaveClass("flex-1", "basis-[calc(100%-3rem)]", "sm:basis-0");
+      fireEvent.click(screen.getByRole("button", { name: "Edit “Alpha”" }));
+      expect(screen.getByRole("group", { name: "Edit cause “Alpha”" })).toHaveClass(
+        "flex-1",
+        "basis-[calc(100%-3rem)]",
+        "sm:basis-0"
+      );
+    }
+  );
+
   it("marks the top 3 and names a tie at the cut-off", () => {
     seed(
       pm({

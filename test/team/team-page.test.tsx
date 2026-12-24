@@ -103,6 +103,18 @@ describe("Team page — add", () => {
     expect(field("Name")).toHaveFocus();
   });
 
+  it.each([
+    ["🦊 Sara", "🦊S"],
+    ["Nadia 🌟", "N🌟"],
+    ["سارة أحمد", "سأ"],
+    ["ana", "A"],
+  ])("shows %s as %s in the avatar", (name, letters) => {
+    useWorkspaceStore.setState({ teamMembers: [{ id: "m1", name }] });
+    render(<TeamClient />);
+    const row = within(screen.getByRole("list", { name: "Team members" })).getByRole("listitem");
+    expect(row.querySelector("[aria-hidden=true]")).toHaveTextContent(letters);
+  });
+
   it("leaves optional fields off when blank", () => {
     render(<TeamClient />);
     fireEvent.click(screen.getByRole("button", { name: "Add your first member" }));

@@ -6,9 +6,10 @@ import { Fragment, type ReactNode } from "react";
  *
  * Supports what those exports emit: `#`–`###` headings, paragraphs, `-`/`*`
  * and `1.` lists (nested by two spaces), `- [ ]` / `- [x]` checklists, GFM
- * tables (with `<br>` inside cells), `>` quotes, `---` rules, and inline
- * **bold**, *italic*, `code` and [links](https://…) to http(s) or relative
- * URLs. Anything else is shown as text.
+ * tables (with `<br>` inside cells), `>` quotes, `---` rules, ``` code
+ * fences, and inline **bold**, *italic*, `code` and [links](https://…) to
+ * http(s) or relative URLs. A mark a tool escaped (`\_`, see ESCAPING_TOOLS)
+ * is that character. Anything else is shown as text.
  */
 
 type Block =
@@ -16,6 +17,7 @@ type Block =
   | { type: "paragraph"; text: string }
   | { type: "quote"; text: string }
   | { type: "rule" }
+  | { type: "code"; text: string }
   | { type: "list"; ordered: boolean; items: ListItem[] }
   | { type: "table"; header: string[]; rows: string[][] };
 
@@ -27,6 +29,8 @@ interface ListItem {
 
 const LIST_RE = /^(\s*)([-*]|\d+\.)\s+(.*)$/;
 const CHECK_RE = /^\[( |x|X)\]\s+(.*)$/;
+/** Opens a code fence: three backticks or more, then at most its language. */
+const FENCE_RE = /^ {0,3}(`{3,})[^`]*$/;
 
 function splitRow(line: string): string[] {
   let s = line.trim();
@@ -69,6 +73,19 @@ export function parseMarkdown(md: string): Block[] {
     if (/^\s*(-{3,}|\*{3,})\s*$/.test(line)) {
       blocks.push({ type: "rule" });
       i++;
+      continue;
+    }
+    const fence = FENCE_RE.exec(line);
+    if (fence) {
+      // Only a run as long as the opening one closes it, or the end of the
+      // text: a tool opens with a longer one when the lines hold backticks.
+      const closes = (l: string) =>
+        /^ {0,3}`{3,}\s*$/.test(l) && l.trim().length >= fence[1].length;
+      const code: string[] = [];
+      i++;
+      while (i < lines.length && !closes(lines[i])) code.push(lines[i++]);
+      i++;
+      blocks.push({ type: "code", text: code.join("\n") });
       continue;
     }
     if (line.trim().startsWith("|") && i + 1 < lines.length && isSeparator(lines[i + 1])) {
@@ -138,6 +155,7 @@ export function parseMarkdown(md: string): Block[] {
       !/^(#{1,3})\s/.test(lines[i]) &&
       !LIST_RE.test(lines[i]) &&
       !lines[i].startsWith(">") &&
+      !FENCE_RE.test(lines[i]) &&
       !(lines[i].trim().startsWith("|") && i + 1 < lines.length && isSeparator(lines[i + 1]))
     ) {
       para.push(lines[i].trim());
@@ -155,26 +173,76 @@ function safeHref(href: string): string | null {
   return null;
 }
 
+/*
+ * The inline marks. The exports write people's text as it was typed, so a mark
+ * inside a word is the word's own: user_id, checkout_v2_rollout, 2*3. Only one
+ * at a word's edge opens or closes bold or italics, and what is between may
+ * hold others ("_(owner: team_id)_"). Nor does one open them in a path or a
+ * pattern: right after a slash ("src/*.ts"), or, for italics, right before a
+ * character that ends something ("(*)", "*.ts", "_.map").
+ *
+ * Built with the constructor, like the canvas mention regexes: the Unicode
+ * flag needs a newer compile target than ours. The length keeps a link full
+ * of opening marks from holding up the page.
+ */
+const WORD = String.raw`\p{L}\p{M}\p{N}_*`;
+const inlineRe = (escaped: boolean) => {
+  const emphasis = (mark: string, notFirst: string) =>
+    String.raw`(?<![${WORD}/])${mark}(?!${notFirst}|${mark})(.{1,2000}?)(?<![\s${
+      escaped ? String.raw`\\` : ""
+    }])${mark}(?![${WORD}])`;
+  return new RegExp(
+    [
+      // The backslash a tool put before a mark is dropped. Every tool puts one
+      // before a "|".
+      escaped ? String.raw`\\([\\\x60*_[\]#<>|-])` : String.raw`\\(\|)`,
+      "`([^`]+)`",
+      String.raw`\[((?:\\.|[^\]\\]){1,2000})\]\(([^)\s]+)\)`,
+      String.raw`<br\s*\/?>`,
+      emphasis(String.raw`\*\*`, String.raw`\s`),
+      emphasis(String.raw`\*`, String.raw`[\s),.;:/\]}]`),
+      emphasis("_", String.raw`[\s),.;:/\]}]`),
+    ].join("|"),
+    "gu"
+  );
+};
+const TYPED_RE = inlineRe(false);
+const ESCAPED_RE = inlineRe(true);
+
+/**
+ * The tools whose exports put a backslash before each mark in people's text
+ * (`order\_id`). The others write the text as typed, so a backslash there is
+ * one somebody typed (\\server\share) and stays.
+ */
+export const ESCAPING_TOOLS: ReadonlySet<string> = new Set([
+  "audience-wall",
+  "card-decks",
+  "hiring-kit",
+  "quiz",
+  "sm-notebook",
+  "team-time",
+]);
+
 /** Inline formatting: **bold**, *italic*, `code`, [text](url), <br>. */
-export function renderInline(text: string, keyPrefix = "i"): ReactNode[] {
+export function renderInline(text: string, keyPrefix = "i", escaped = false): ReactNode[] {
   const out: ReactNode[] = [];
-  const re =
-    /(\*\*([^*]+)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)|<br\s*\/?>|\*([^*\s][^*]*)\*|_([^_\s][^_]*)_)/g;
+  // Its own copy: the inside of a mark is read by this function too.
+  const re = new RegExp(escaped ? ESCAPED_RE : TYPED_RE);
   let last = 0;
   let m: RegExpExecArray | null;
   let n = 0;
   while ((m = re.exec(text))) {
     if (m.index > last) out.push(text.slice(last, m.index));
     const key = `${keyPrefix}-${n++}`;
-    if (m[2] !== undefined) out.push(<strong key={key}>{m[2]}</strong>);
-    else if (m[3] !== undefined)
+    if (m[1] !== undefined) out.push(m[1]);
+    else if (m[2] !== undefined)
       out.push(
         <code key={key} className="rounded bg-surface px-1 font-mono text-xs">
-          {m[3]}
+          {m[2]}
         </code>
       );
-    else if (m[4] !== undefined) {
-      const href = safeHref(m[5]);
+    else if (m[3] !== undefined) {
+      const href = safeHref(m[4]);
       out.push(
         href ? (
           <a
@@ -183,21 +251,33 @@ export function renderInline(text: string, keyPrefix = "i"): ReactNode[] {
             className="text-accent underline-offset-2 hover:underline"
             rel="noopener noreferrer"
           >
-            {m[4]}
+            {renderInline(m[3], key, escaped)}
           </a>
         ) : (
-          <Fragment key={key}>{m[4]}</Fragment>
+          <Fragment key={key}>{renderInline(m[3], key, escaped)}</Fragment>
         )
       );
     } else if (m[0].startsWith("<br")) out.push(<br key={key} />);
-    else out.push(<em key={key}>{m[6] ?? m[7]}</em>);
+    else if (m[5] !== undefined)
+      out.push(<strong key={key}>{renderInline(m[5], key, escaped)}</strong>);
+    else out.push(<em key={key}>{renderInline(m[6] ?? m[7], key, escaped)}</em>);
     last = re.lastIndex;
   }
   if (last < text.length) out.push(text.slice(last));
   return out;
 }
 
-function List({ items, ordered, depth }: { items: ListItem[]; ordered: boolean; depth: number }) {
+function List({
+  items,
+  ordered,
+  depth,
+  escaped,
+}: {
+  items: ListItem[];
+  ordered: boolean;
+  depth: number;
+  escaped: boolean;
+}) {
   const Tag = ordered ? "ol" : "ul";
   return (
     <Tag
@@ -221,9 +301,9 @@ function List({ items, ordered, depth }: { items: ListItem[]; ordered: boolean; 
             {it.checked !== undefined && (
               <span className="sr-only">{it.checked ? "Done: " : "To do: "}</span>
             )}
-            {renderInline(it.text, `li${depth}-${idx}`)}
+            {renderInline(it.text, `li${depth}-${idx}`, escaped)}
             {it.children.length > 0 && (
-              <List items={it.children} ordered={false} depth={depth + 1} />
+              <List items={it.children} ordered={false} depth={depth + 1} escaped={escaped} />
             )}
           </span>
         </li>
@@ -232,7 +312,14 @@ function List({ items, ordered, depth }: { items: ListItem[]; ordered: boolean; 
   );
 }
 
-export function MarkdownView({ markdown }: { markdown: string }) {
+/** `escaped`: the Markdown is from one of ESCAPING_TOOLS. */
+export function MarkdownView({
+  markdown,
+  escaped = false,
+}: {
+  markdown: string;
+  escaped?: boolean;
+}) {
   const blocks = parseMarkdown(markdown);
   // break-words: a long unbroken token (a Docs/Drive ID, a hash, a bare URL)
   // in a shared board wraps instead of widening the page on a phone, the way
@@ -251,22 +338,30 @@ export function MarkdownView({ markdown }: { markdown: string }) {
             const H = (b.level === 1 ? "h2" : b.level === 2 ? "h3" : "h4") as "h2" | "h3" | "h4";
             return (
               <H key={idx} className={cls}>
-                {renderInline(b.text, `h${idx}`)}
+                {renderInline(b.text, `h${idx}`, escaped)}
               </H>
             );
           }
           case "paragraph":
-            return <p key={idx}>{renderInline(b.text, `p${idx}`)}</p>;
+            return <p key={idx}>{renderInline(b.text, `p${idx}`, escaped)}</p>;
           case "quote":
             return (
               <blockquote key={idx} className="border-l-2 border-accent/50 pl-3 text-sub">
-                {renderInline(b.text, `q${idx}`)}
+                {renderInline(b.text, `q${idx}`, escaped)}
               </blockquote>
+            );
+          case "code":
+            return (
+              <pre key={idx} className="whitespace-pre-wrap rounded-lg bg-surface p-3 text-xs">
+                <code className="font-mono">{b.text}</code>
+              </pre>
             );
           case "rule":
             return <hr key={idx} className="border-border" />;
           case "list":
-            return <List key={idx} items={b.items} ordered={b.ordered} depth={0} />;
+            return (
+              <List key={idx} items={b.items} ordered={b.ordered} depth={0} escaped={escaped} />
+            );
           case "table":
             return (
               <div
@@ -278,7 +373,7 @@ export function MarkdownView({ markdown }: { markdown: string }) {
                     <tr>
                       {b.header.map((c, ci) => (
                         <th key={ci} scope="col" className="px-3 py-2 font-semibold">
-                          {renderInline(c, `th${idx}-${ci}`)}
+                          {renderInline(c, `th${idx}-${ci}`, escaped)}
                         </th>
                       ))}
                     </tr>
@@ -288,7 +383,7 @@ export function MarkdownView({ markdown }: { markdown: string }) {
                       <tr key={ri} className="border-t border-border align-top">
                         {row.map((c, ci) => (
                           <td key={ci} className="px-3 py-2">
-                            {renderInline(c, `td${idx}-${ri}-${ci}`)}
+                            {renderInline(c, `td${idx}-${ri}-${ci}`, escaped)}
                           </td>
                         ))}
                       </tr>

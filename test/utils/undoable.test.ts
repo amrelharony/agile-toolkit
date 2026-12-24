@@ -44,6 +44,23 @@ describe("undoable", () => {
     dismissUndoToasts();
     expect(toastSpy.dismiss).toHaveBeenCalledTimes(1);
   });
+
+  it("leaves a toast that says its Undo works on any page", () => {
+    toastSpy.mockReturnValueOnce("t1").mockReturnValueOnce("t2");
+    let map = "mine";
+    undoable({
+      label: "Copied into your User Story Mapper",
+      apply: () => (map = "theirs"),
+      revert: () => (map = "mine"),
+      keepOnNavigate: true,
+    });
+    undoable({ label: "Deleted one", apply: () => {}, revert: () => {} });
+
+    dismissUndoToasts();
+    expect(toastSpy.dismiss.mock.calls).toEqual([["t2"]]);
+    toastSpy.mock.calls[0][1].action.onClick();
+    expect(map).toBe("mine");
+  });
 });
 
 describe("undoable — toast contract (characterization)", () => {

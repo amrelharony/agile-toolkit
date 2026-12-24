@@ -6,6 +6,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardCommentThread } from "@/lib/stores/workspace-types";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { wbId } from "@/lib/whiteboard/clipboard";
+import { firstChars } from "@/lib/utils/first-chars";
 import { setThreadResolved } from "../lib/comment-list";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { readCommentDraft, writeCommentDraft } from "../lib/comment-drafts";
@@ -468,7 +469,7 @@ function MentionAutocomplete({
             }`}
           >
             <span className="w-5 h-5 rounded-full bg-accent/20 text-accent flex items-center justify-center text-xs font-bold">
-              {(m.name || "?").charAt(0).toUpperCase()}
+              {firstChars(m.name || "?").toUpperCase()}
             </span>
             <span className="flex-1 truncate">{m.name}</span>
             <span className="text-xs text-sub font-mono">

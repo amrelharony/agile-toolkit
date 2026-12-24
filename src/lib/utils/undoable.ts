@@ -30,6 +30,12 @@ export interface UndoableAction {
    * one change ("Saved your answers"), where two saves are two rounds.
    */
   chain?: boolean;
+  /**
+   * Keep the toast when the page changes (default false: see
+   * `dismissUndoToasts`). Only for a `revert` that writes to a store and so
+   * works from any page, and a change that moves to another page itself.
+   */
+  keepOnNavigate?: boolean;
 }
 
 /**
@@ -57,6 +63,7 @@ export function undoable({
   kind = "undo",
   id: toastId,
   chain = true,
+  keepOnNavigate = false,
 }: UndoableAction) {
   apply();
   let undone = false;
@@ -110,7 +117,7 @@ export function undoable({
       },
     },
   });
-  if (id !== undefined) openUndoToasts.add(id);
+  if (id !== undefined && !keepOnNavigate) openUndoToasts.add(id);
   return id;
 }
 
@@ -167,7 +174,7 @@ export function removeWithUndo<T>({
   });
 }
 
-/** Undo toasts still on screen. */
+/** Undo toasts still on screen, but for those kept across pages (`keepOnNavigate`). */
 const openUndoToasts = new Set<string | number>();
 
 /**
@@ -179,9 +186,10 @@ const revertChains = new Map<string, { revert: () => void; at: number }>();
 const CHAIN_MAX_AGE_MS = 60_000;
 
 /**
- * Close every open Undo toast. The app shell calls this on navigation: a
- * revert that restores a page's local state can't work once that page has
- * unmounted, and an Undo that silently does nothing is worse than none.
+ * Close every open Undo toast that belongs to its page. The app shell calls
+ * this on navigation: a revert that restores a page's local state can't work
+ * once that page has unmounted, and an Undo that silently does nothing is
+ * worse than none.
  */
 export function dismissUndoToasts(): void {
   openUndoToasts.forEach((id) => toast.dismiss(id));

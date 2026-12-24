@@ -37,6 +37,7 @@ import { memo, useMemo } from "react";
 import { CheckCircle2, Eye, RotateCcw, ThumbsDown, ThumbsUp, type LucideIcon } from "lucide-react";
 import type { WhiteboardVoting } from "@/lib/stores/workspace-types";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { firstChars } from "@/lib/utils/first-chars";
 import { MAX_TITLE_LEN } from "@/lib/whiteboard/object-validator";
 import { useBoardPeopleStore } from "../../lib/board-people";
 import { formatResult, newRoundPatch, voteResults } from "../../lib/vote-stats";
@@ -465,7 +466,7 @@ function Voters({ voters }: { voters: readonly string[] }) {
             color: "#0b0f17",
           }}
         >
-          {f.person?.name.trim().charAt(0).toUpperCase() || "?"}
+          {firstChars(f.person?.name ?? "").toUpperCase() || "?"}
         </span>
       ))}
       {faces.length > MAX_FACES && <span>+{faces.length - MAX_FACES}</span>}

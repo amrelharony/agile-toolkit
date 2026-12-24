@@ -415,7 +415,9 @@ export function SprintMetricsClient() {
       )}
 
       {charts && (
-        <div className="grid gap-4 lg:grid-cols-2">
+        // grid-cols-1: a column may be narrower than an open table, which then
+        // scrolls in its own card instead of widening the page on a phone.
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <SectionCard title="Say/do by sprint" titleSize="base">
             <ChartFigure
               label="Say/do by sprint"
