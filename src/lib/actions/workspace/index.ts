@@ -1365,6 +1365,22 @@ defineCrudActions<TeamMember>({
   upsert: (m) => ws().upsertTeamMember(m),
   remove: (id) => ws().removeTeamMember(id),
   generateId: () => `member_${nanoid(8)}`,
+  // What removeTeamMember does in the tab, on the user's rows (canvas cards
+  // are cleared in the tab only, as for every delete).
+  cascade: {
+    describe: "Stories, OKRs and impediments whose owner is this id are left without one.",
+    server: async (userId, id) => {
+      for (const kind of ["workspace:story", "workspace:okr", "workspace:impediment"]) {
+        const owned = await serverListEntities<Story | Okr | Impediment>(userId, kind);
+        await serverBulkUpsertEntities(
+          userId,
+          kind,
+          owned.filter((x) => x.owner === id).map((x) => ({ ...x, owner: undefined }))
+        );
+      }
+      await serverDeleteEntity(userId, "workspace:teamMember", id);
+    },
+  },
 });
 
 /* ────────────────────────────────────────────────────────────────────
@@ -1670,6 +1686,20 @@ defineCrudActions<AgentNode>({
   upsert: (x) => ws().upsertAgentNode(x),
   remove: (id) => ws().removeAgentNode(id),
   generateId: () => `agentNode_${nanoid(8)}`,
+  cascade: {
+    describe: "Links to it from other nodes (next) go too.",
+    server: async (userId, id) => {
+      const nodes = await serverListEntities<AgentNode>(userId, "workspace:agentNode");
+      await serverBulkUpsertEntities(
+        userId,
+        "workspace:agentNode",
+        nodes
+          .filter((n) => n.id !== id && n.next?.includes(id))
+          .map((n) => ({ ...n, next: n.next?.filter((x) => x !== id) }))
+      );
+      await serverDeleteEntity(userId, "workspace:agentNode", id);
+    },
+  },
 });
 
 defineCrudActions<HitlReview>({

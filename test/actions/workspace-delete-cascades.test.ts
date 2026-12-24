@@ -3,7 +3,8 @@
  * unfinished stories go back to the backlog, done ones stay done, and its
  * daily log goes with it. The MCP delete used to remove only the sprint row,
  * so its stories kept a dead sprint's id and showed in no sprint, no backlog
- * and no left-over list. An agent workflow's nodes had the same gap.
+ * and no left-over list. An agent workflow's nodes, the links to a node and
+ * what a team member owned had the same gap.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -34,7 +35,7 @@ vi.mock("@/lib/actions/server-store", async (importOriginal) => {
 import { makeContext } from "@/lib/actions/context";
 import { registry } from "@/lib/actions/registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import type { Sprint, Story } from "@/lib/stores/workspace-types";
+import type { AgentNode, Impediment, Okr, Sprint, Story } from "@/lib/stores/workspace-types";
 import { backlogStories } from "@/app/(tools)/sprint-planning/view";
 import "@/lib/actions/workspace";
 
@@ -125,5 +126,53 @@ describe("workspace.agent_workflow.delete", () => {
     await action.mcpHandler!({ id: "w1" }, makeContext("u", "mcp"));
     const left = Array.from(rows.keys()).filter((k) => k.startsWith("workspace:agent"));
     expect(left).toEqual(["workspace:agentWorkflow/w2", "workspace:agentNode/n2"]);
+  });
+});
+
+describe("workspace.agent_node.delete", () => {
+  it("takes the links to the node along over MCP, as in the tab", async () => {
+    const nodes = [
+      { id: "n1", workflowId: "w1", next: ["n2", "n3"] },
+      { id: "n2", workflowId: "w1", next: ["n3"] },
+      { id: "n3", workflowId: "w1" },
+    ];
+    for (const n of nodes) rows.set(`workspace:agentNode/${n.id}`, n);
+    useWorkspaceStore.setState({ agentNodes: nodes as unknown as AgentNode[] });
+    const action = registry.get("workspace.agent_node.delete")!;
+    await action.mcpHandler!({ id: "n2" }, makeContext("u", "mcp"));
+    await action.handler({ id: "n2" }, makeContext("u", "agent"));
+    const left = Array.from(rows.entries())
+      .filter(([k]) => k.startsWith("workspace:agentNode/"))
+      .map(([, v]) => v);
+    expect(left).toEqual([{ ...nodes[0], next: ["n3"] }, nodes[2]]);
+    expect(left).toEqual(useWorkspaceStore.getState().agentNodes);
+  });
+});
+
+describe("workspace.team_member.delete", () => {
+  it("clears the member from what they owned over MCP, as in the tab", async () => {
+    const story = { id: "own", title: "Search", status: "todo", owner: "m1" } as Story;
+    const other = { ...story, id: "other", owner: "Mona" };
+    const okr = { id: "o1", objective: "Grow", owner: "m1" } as unknown as Okr;
+    const blocker = { id: "i1", title: "No access", owner: "m1" } as unknown as Impediment;
+    rows.set("workspace:teamMember/m1", { id: "m1", name: "Mona" });
+    rows.set("workspace:story/own", story);
+    rows.set("workspace:story/other", other);
+    rows.set("workspace:okr/o1", okr);
+    rows.set("workspace:impediment/i1", blocker);
+    useWorkspaceStore.setState({ stories: [story, other], okrs: [okr], impediments: [blocker] });
+    const action = registry.get("workspace.team_member.delete")!;
+    await action.mcpHandler!({ id: "m1" }, makeContext("u", "mcp"));
+    await action.handler({ id: "m1" }, makeContext("u", "agent"));
+    const owner = (key: string) => (rows.get(`workspace:${key}`) as { owner?: string }).owner;
+    expect(rows.has("workspace:teamMember/m1")).toBe(false);
+    expect([owner("story/own"), owner("okr/o1"), owner("impediment/i1")]).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    // An owner typed by name isn't this member's id: it stays, there and here.
+    expect(owner("story/other")).toBe("Mona");
+    expect(useWorkspaceStore.getState().stories.map((s) => s.owner)).toEqual([undefined, "Mona"]);
   });
 });
