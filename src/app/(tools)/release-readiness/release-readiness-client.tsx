@@ -64,6 +64,7 @@ import type {
   Story,
 } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
+import { putBack } from "@/lib/utils/put-back";
 import { undoable, removeWithUndo } from "@/lib/utils/undoable";
 import {
   passChartText,
@@ -134,6 +135,17 @@ function retroLinksOf(boards: readonly RetroBoard[] | undefined, releaseId: stri
     .filter((c) => c.sourceRef?.tool === "release-readiness" && c.sourceRef.id === releaseId)
     .map((c) => ({ route: "retro-topic" as const, targetId: c.id, at: "" }));
 }
+
+/** What a ship, a rollback or a reopen writes, all of it together. */
+const SHIP_FIELDS: readonly (keyof Release)[] = [
+  "status",
+  "shippedDate",
+  "rolledBackAt",
+  "gateIds",
+  "gates",
+  "gatesOpenAtShip",
+  "previousShips",
+];
 
 /** Focus what `find` returns once React has re-rendered (a deleted card took focus with it). */
 function focusSoon(find: () => HTMLElement | null | undefined) {
@@ -255,18 +267,49 @@ export function ReleaseReadinessClient() {
 
   const currentOf = (id: string, d: ReleaseReadiness) => d.releases.find((r) => r.id === id);
 
-  /** Replace a release with Undo; `before` is what Undo puts back. */
-  const change = (before: Release, after: Release, label: string, onApply: () => void) => {
+  /**
+   * Replace a release with Undo. It takes back what this change wrote
+   * (`restore`, given the release as it is by then): the gates ticked and
+   * the notes saved since stay. Changes that share a `toastId` share one
+   * toast, whose Undo is the latest one's.
+   */
+  const change = (
+    before: Release,
+    after: Release,
+    label: string,
+    onApply: () => void,
+    restore: (now: Release) => Release = (now) => putBack(now, before, after),
+    toastId?: string
+  ) => {
     undoable({
       label,
       apply: () => {
         write((d) => withRelease(d, after));
         onApply();
       },
-      revert: () => write((d) => (currentOf(before.id, d) ? withRelease(d, before) : d)),
+      revert: () =>
+        write((d) => {
+          const now = currentOf(before.id, d);
+          return now ? withRelease(d, restore(now)) : d;
+        }),
+      ...(toastId ? { id: toastId, chain: false } : {}),
     });
     announce(label);
   };
+
+  /**
+   * Ship, roll back or reopen. Undo puts the whole ship back at once, the
+   * gates it froze included, and nothing once the release moved on again.
+   */
+  const move = (before: Release, after: Release, label: string, onApply: () => void) =>
+    change(
+      before,
+      after,
+      label,
+      onApply,
+      (now) => (now.status === after.status ? putBack(now, before, now, SHIP_FIELDS) : now),
+      `release-status:${before.id}`
+    );
 
   const add = (v: ReleaseValues) => {
     const release = newRelease(v, crypto.randomUUID());
@@ -303,7 +346,7 @@ export function ReleaseReadinessClient() {
     if (r.status !== "planning") return;
     const shipped = shipRelease(r, doc, releaseChecks(r, flags, dod, today, stories), day);
     const open = shipped.gatesOpenAtShip ?? 0;
-    change(
+    move(
       r,
       shipped,
       `Shipped “${nameOf(r)}” on ${dayLabel(day)}${open > 0 ? ` with ${plural(open, "gate")} open` : ""}`,
@@ -320,21 +363,17 @@ export function ReleaseReadinessClient() {
 
   const rollBack = (r: Release, day: string) => {
     if (r.status !== "shipped") return;
-    change(
-      r,
-      rollBackRelease(r, day),
-      `Marked “${nameOf(r)}” rolled back on ${dayLabel(day)}`,
-      () =>
-        record(RELEASE_READINESS_ACTIONS.RELEASE_ROLLED_BACK, {
-          releaseId: r.id,
-          rolledBackAt: day,
-        })
+    move(r, rollBackRelease(r, day), `Marked “${nameOf(r)}” rolled back on ${dayLabel(day)}`, () =>
+      record(RELEASE_READINESS_ACTIONS.RELEASE_ROLLED_BACK, {
+        releaseId: r.id,
+        rolledBackAt: day,
+      })
     );
   };
 
   const reopen = (r: Release) => {
     if (r.status === "planning") return;
-    change(
+    move(
       r,
       reopenRelease(r, doc, new Date()),
       `Reopened “${nameOf(r)}” for planning; its ship still counts`,
@@ -369,6 +408,17 @@ export function ReleaseReadinessClient() {
   /** What a release links as the notes read it (the example's own links in the example). */
   const linkedOf = (r: Release) => linkedIds(notesDoc.releases.find((x) => x.id === r.id) ?? r);
 
+  /** Undo of a link (`from` to `to`): takes off the stories it added, puts back those it took off. */
+  const relink = (from: string[], to: string[]) => (now: Release) => {
+    const ids = linkedIds(now).filter((id) => from.includes(id) || !to.includes(id));
+    from.forEach((id, i) => {
+      if (!to.includes(id) && !ids.includes(id)) ids.splice(i, 0, id);
+    });
+    const { storyIds, ...rest } = now;
+    void storyIds;
+    return ids.length > 0 || preview ? { ...rest, storyIds: ids } : rest;
+  };
+
   // Every release lives in one synced row: a change that would grow it
   // past the row's cap is refused, with the sentence the panel shows (as
   // an alert, so it is announced there).
@@ -378,8 +428,12 @@ export function ReleaseReadinessClient() {
     if (added === 0) return null;
     const next: Release = { ...r, storyIds: all };
     if (growsPastRow(doc, next)) return LINKS_ROW_FULL;
-    change(r, next, `Linked ${plural(added, "story", "stories")} to “${nameOf(r)}”`, () =>
-      record(RELEASE_READINESS_ACTIONS.STORIES_LINKED, { releaseId: r.id, count: added })
+    change(
+      r,
+      next,
+      `Linked ${plural(added, "story", "stories")} to “${nameOf(r)}”`,
+      () => record(RELEASE_READINESS_ACTIONS.STORIES_LINKED, { releaseId: r.id, count: added }),
+      relink(linkedOf(r), all)
     );
     return null;
   };
@@ -395,7 +449,8 @@ export function ReleaseReadinessClient() {
       r,
       next,
       `Unlinked “${story.title || "the story"}” from “${nameOf(r)}”`,
-      () => undefined
+      () => undefined,
+      relink(linkedOf(r), rest)
     );
   };
 
@@ -425,7 +480,9 @@ export function ReleaseReadinessClient() {
         record(RELEASE_READINESS_ACTIONS.NOTES_SAVED, {
           releaseId: r.id,
           audience: notes?.audience ?? r.releaseNotes?.audience ?? "customers",
-        })
+        }),
+      undefined,
+      `release-notes:${r.id}`
     );
     return null;
   };

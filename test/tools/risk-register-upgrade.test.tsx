@@ -953,8 +953,10 @@ describe("the conflict notice reads the register as it is now", () => {
       })
     );
     expect(find("x")?.probability).toBe(5);
+    // What is written on the risk after that isn't part of the Undo.
+    setRisk({ mitigation: "Call the supplier" });
     undoLast();
-    expect(find("x")?.probability).toBe(4);
+    expect(find("x")).toMatchObject({ probability: 4, mitigation: "Call the supplier" });
   });
 
   it("drops a value that now matches the old page's: there is nothing left to choose", async () => {

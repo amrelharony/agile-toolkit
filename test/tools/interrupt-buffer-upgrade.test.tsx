@@ -389,6 +389,20 @@ describe("interrupts", () => {
     expect(ws().interruptItems?.[0].size).toBeUndefined();
   });
 
+  it("keep what was done after a kind was changed when that is undone", async () => {
+    seed([sprint()], [item({ title: "Customer can't reset their password", kind: "bug" })]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Check the kinds by the words" }));
+    const list = await screen.findByTestId("ai-suggestions");
+    fireEvent.click(within(list).getByRole("button", { name: /^Change:/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Resolve “/ }));
+    expect(ws().interruptItems?.[0]).toMatchObject({ kind: "support" });
+    const { resolvedAt } = ws().interruptItems![0];
+    expect(resolvedAt).toBeTruthy();
+    undoLast();
+    expect(ws().interruptItems?.[0]).toMatchObject({ kind: "bug", resolvedAt });
+  });
+
   it("put focus back on the check button when its list is dismissed", async () => {
     seed(
       [sprint()],

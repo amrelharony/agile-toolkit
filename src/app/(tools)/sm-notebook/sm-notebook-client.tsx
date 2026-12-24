@@ -44,12 +44,18 @@ import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { undoable } from "@/lib/utils/undoable";
 import { buildExample } from "./example";
-import { applyNoteValues, emptyNoteDraft, noteChanged, type NoteValues } from "./form";
+import {
+  applyNoteValues,
+  emptyNoteDraft,
+  noteChanged,
+  type NoteDraft,
+  type NoteValues,
+} from "./form";
 import { notebookToMarkdown } from "./markdown";
 import { FORM_HIDDEN_WHILE_PRESENTING, type NoteCardProps } from "./note-card";
 import { NewNoteCard, NoteForm } from "./note-form";
 import { NotesView } from "./notes-view";
-import { WeekView, type KeptSummary } from "./week-view";
+import { WeekView, type KeptSummary, type OpenRead } from "./week-view";
 
 // A stable empty list: zustand re-renders forever on a selector that
 // returns a fresh array each call.
@@ -80,6 +86,10 @@ export function SmNotebookClient() {
   // Only the owner's data leaves the browser (cloud sync is owner-only).
   const isOwner = useIsOwner();
   const captureRef = useRef<HTMLDivElement>(null);
+  // Notes being edited, as typed, by id: a card goes with its tab, week or search.
+  const openEdits = useRef(new Map<string, NoteDraft>());
+  // Amr's read of a week, open in the Week tab, with the changes made to it.
+  const openRead = useRef<OpenRead | null>(null);
   const presenting = usePresentation((s) => s.presenting);
   const knownTags = useMemo(
     () =>
@@ -236,8 +246,11 @@ export function SmNotebookClient() {
     for (const e of buildExample(today)) ws().upsertNotebookEntry(e);
   };
   const clearExample = () => {
+    openRead.current = null;
     for (const e of ws().notebookEntries ?? []) {
-      if (isExampleId(e.id)) ws().removeNotebookEntry(e.id);
+      if (!isExampleId(e.id)) continue;
+      openEdits.current.delete(e.id);
+      ws().removeNotebookEntry(e.id);
     }
   };
 
@@ -249,6 +262,11 @@ export function SmNotebookClient() {
     onRemove: remove,
     onLinksChange: setLinks,
     getLinks: (n) => fresh(n.id)?.sentTo,
+    getDraft: (n) => openEdits.current.get(n.id),
+    onDraft: (n, draft) => {
+      if (draft) openEdits.current.set(n.id, draft);
+      else openEdits.current.delete(n.id);
+    },
   });
 
   /* ── Exports ── */
@@ -349,7 +367,13 @@ export function SmNotebookClient() {
                 <NotesView notes={notes} today={today} cards={cards} />
               </TabsContent>
               <TabsContent value="week">
-                <WeekView notes={notes} today={today} cards={cards} onKeep={keepSummary} />
+                <WeekView
+                  notes={notes}
+                  today={today}
+                  cards={cards}
+                  openRead={openRead}
+                  onKeep={keepSummary}
+                />
               </TabsContent>
             </Tabs>
           </>

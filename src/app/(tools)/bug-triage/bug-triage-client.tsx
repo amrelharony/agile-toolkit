@@ -45,6 +45,7 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { BugCloseReason, BugReport, InterruptItem } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
+import { putBack } from "@/lib/utils/put-back";
 import { undoable } from "@/lib/utils/undoable";
 import {
   CELL_ADVICE,
@@ -196,7 +197,17 @@ export function BugTriageClient() {
     const moves = list.flatMap((s) => {
       const prev = findBug(s.id);
       return prev && needsTriage(prev)
-        ? [{ prev, placed: { severity: s.severity, priority: s.priority } }]
+        ? [
+            {
+              prev,
+              next: triageBug(
+                prev,
+                { severity: s.severity, priority: s.priority, checks: prev.checks },
+                nowIso()
+              ),
+              placed: { severity: s.severity, priority: s.priority },
+            },
+          ]
         : [];
     });
     const first = moves[0];
@@ -207,11 +218,17 @@ export function BugTriageClient() {
           ? `Placed “${short(first.prev.title)}” at ${placeText(first.placed)}`
           : `Placed ${moves.length} bugs`,
       kind: "success",
-      apply: () =>
-        moves.forEach(({ prev, placed }) =>
-          saveBug(triageBug(prev, { ...placed, checks: prev.checks }, nowIso()))
+      apply: () => moves.forEach(({ next }) => saveBug(next)),
+      // Back in the queue with what was written since; one moved to another
+      // cell since stays there.
+      revert: () =>
+        moves.forEach(({ prev, next }) =>
+          patchBug(prev.id, (b) =>
+            b.severity === next.severity && b.priority === next.priority
+              ? putBack(b, prev, next)
+              : b
+          )
         ),
-      revert: () => moves.forEach(({ prev }) => saveBug(prev)),
     });
     for (const { prev, placed } of moves)
       record(prev, BUG_TRIAGE_ACTIONS.BUG_TRIAGED, {
@@ -253,11 +270,13 @@ export function BugTriageClient() {
   const close = (bug: BugReport, reason: BugCloseReason, duplicateOf?: string) => {
     const prev = findBug(bug.id);
     if (!prev) return;
+    const next = closeBug(prev, reason, nowIso(), duplicateOf);
     const label = `Closed “${short(prev.title)}” as ${CLOSE_REASON_LABEL[reason].toLowerCase()}`;
     undoable({
       label,
-      apply: () => saveBug(closeBug(prev, reason, nowIso(), duplicateOf)),
-      revert: () => saveBug(prev),
+      apply: () => saveBug(next),
+      // Only the closing: what was edited or sent since stays.
+      revert: () => patchBug(prev.id, (b) => putBack(b, prev, next)),
     });
     record(bug, BUG_TRIAGE_ACTIONS.BUG_CLOSED, { bugId: bug.id, reason });
     announce(label);

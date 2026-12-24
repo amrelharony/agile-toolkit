@@ -58,6 +58,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Risk } from "@/lib/stores/workspace-types";
 import { findRosterMember } from "@/lib/team/names";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
+import { putBack } from "@/lib/utils/put-back";
 import { undoable } from "@/lib/utils/undoable";
 import {
   CHART_MIN_WEEKS,
@@ -262,9 +263,15 @@ export function RiskRegisterClient() {
           to: status,
         });
       },
+      // Only the status and its day: the plan written since stays.
       revert: () => {
-        saveRisk(prev);
+        patchRisk(r.id, (x) =>
+          x.status === status ? putBack(x, prev, x, ["status", "resolvedAt"]) : x
+        );
       },
+      // Its latest status is the one that can be taken back.
+      id: `risk-status:${r.id}`,
+      chain: false,
     });
     announce(label);
   };
@@ -305,14 +312,15 @@ export function RiskRegisterClient() {
     const prev = currentRisks().find((x) => x.id === c.id);
     settleConflict(c);
     if (!prev) return;
+    const next = withBlobValue(prev, c);
     const label = `Used the old page's value on “${shortName(prev.title)}”`;
     undoable({
       label,
       apply: () => {
-        saveRisk(withBlobValue(prev, c));
+        saveRisk(next);
       },
       revert: () => {
-        saveRisk(prev);
+        patchRisk(prev.id, (x) => putBack(x, prev, next));
       },
     });
     announce(label);

@@ -8,6 +8,7 @@ interface VulnData {
   status: string;
   ageDays: number;
   slaTargetDays: number;
+  /** Overdue now, or fixed after its deadline. */
   slaBreached: boolean;
   exploited?: boolean;
   exposed?: boolean;
@@ -71,7 +72,7 @@ export function generateVulnPrompts(data: {
           "Vulnerability Burn-Down",
           `${vulnVerdict(data.summary)} ${data.criticalHigh} critical+high open. ${fixLine}`
         ) +
-        `## Open vulns\n\n${table}${note}\n\n## Questions\n\n1. List vulns currently in SLA breach and the ones within 25% of their SLA target.\n2. Are breaches concentrated by severity, owner, or component? Surface the pattern.\n3. Suggest one process change that would prevent the next batch of breaches.`,
+        `## Open vulns\n\n${table}${note}\n\n## Questions\n\n1. List the vulns still waiting for a fix that are in SLA breach, and the ones within 25% of their SLA target.\n2. Are breaches concentrated by severity, owner, or component? Surface the pattern.\n3. Suggest one process change that would prevent the next batch of breaches.`,
     },
     {
       id: "vuln-triage",

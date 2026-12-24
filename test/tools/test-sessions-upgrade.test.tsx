@@ -332,6 +332,33 @@ describe("running a session", () => {
     expect(screen.queryByRole("button", { name: "Restart the timer" })).toBeNull();
   });
 
+  it("says a timer paused on another page is paused, and resumes it here", async () => {
+    seed([session({ status: "running", startedAt: ago(10) })]);
+    useDockTimer.getState().publish({
+      ...countdown("Test session: Saved addresses", "/test-sessions", 3000),
+      endsAt: Date.now() + 3_000_000,
+    });
+    useDockTimer.getState().pause();
+    renderPage();
+    const timer = await screen.findByRole("timer");
+    expect(timer).toHaveAccessibleName(/50:00 left, paused$/);
+    expect(timer).toHaveTextContent("Paused");
+    const resume = screen.getByRole("button", { name: "Resume" });
+    press(resume);
+    expect(dock()?.endsAt).toBeGreaterThan(Date.now());
+    expect(timer).not.toHaveTextContent("Paused");
+    await waitFor(() =>
+      expect(screen.getByTestId("live-polite")).toHaveTextContent(
+        "Test session: Saved addresses timer resumed"
+      )
+    );
+    // The same button pauses it again, so focus isn't lost.
+    expect(screen.getByRole("button", { name: "Pause" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+    expect(dock()?.endsAt).toBeNull();
+    expect(timer).toHaveTextContent("Paused");
+  });
+
   it("shows time's up and the overtime, and leaves the ringing to the dock", async () => {
     seed([session({ status: "running", startedAt: ago(70) })]);
     renderPage();

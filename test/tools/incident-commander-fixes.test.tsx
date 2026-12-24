@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Incident } from "@/lib/stores/workspace-types";
+import type { UndoableAction } from "@/lib/utils/undoable";
 
 /**
  * Incident commander: Delete on an incident card removed the incident and
@@ -11,10 +12,10 @@ import type { Incident } from "@/lib/stores/workspace-types";
  */
 
 const undo = vi.hoisted(() => ({
-  last: null as null | { label: string; apply: () => void; revert: () => void },
+  last: null as null | UndoableAction,
 }));
 vi.mock("@/lib/utils/undoable", () => ({
-  undoable: (a: { label: string; apply: () => void; revert: () => void }) => {
+  undoable: (a: UndoableAction) => {
     undo.last = a;
     a.apply();
   },
@@ -130,5 +131,79 @@ describe("Incident commander times", () => {
     expect(first().openedAt).toBe("2026-10-18T10:00:00.000Z");
     fireEvent.blur(start);
     expect(first().openedAt).toBe(new Date("2026-10-18T08:00").toISOString());
+  });
+});
+
+describe("Incident commander: Undo takes back only its own change", () => {
+  const logEntry = (text: string) => {
+    const box = screen.getAllByLabelText("Timeline entry text")[0];
+    fireEvent.change(box, { target: { value: text } });
+    fireEvent.keyDown(box, { key: "Enter" });
+  };
+  const setCommander = (name: string) => {
+    // The first one is in the form that declares an incident.
+    const box = screen.getAllByLabelText("Commander")[1];
+    fireEvent.change(box, { target: { value: name } });
+    fireEvent.blur(box);
+  };
+  const lines = () => first().timeline.map((t) => t.text);
+
+  it("a slip of the status keeps the note and the commander added after it", () => {
+    render(<IncidentCommanderClient />);
+    act(() => screen.getAllByRole("button", { name: "Mark mitigated" })[0].click());
+    const undoMitigated = undo.last!;
+    logEntry("Rolled back the 14:02 deploy");
+    setCommander("Mona");
+    expect(lines()).toEqual(["Paged", "Status set to mitigated.", "Rolled back the 14:02 deploy"]);
+
+    act(() => undoMitigated.revert());
+    expect(first()).toMatchObject({ status: "active", commander: "Mona" });
+    expect(first().mitigatedAt).toBeUndefined();
+    expect(lines()).toEqual(["Paged", "Rolled back the 14:02 deploy"]);
+  });
+
+  it("undoing an earlier status keeps the later one", () => {
+    render(<IncidentCommanderClient />);
+    act(() => screen.getAllByRole("button", { name: "Mark mitigated" })[0].click());
+    const undoMitigated = undo.last!;
+    act(() => screen.getAllByRole("button", { name: "Mark resolved" })[0].click());
+
+    act(() => undoMitigated.revert());
+    expect(first()).toMatchObject({ status: "resolved", resolvedAt: expect.any(String) });
+    expect(first().mitigatedAt).toBeUndefined();
+    expect(lines()).toEqual(["Paged", "Status set to resolved."]);
+  });
+
+  it("a second status takes over the first one's Undo, so no order loses the time", () => {
+    render(<IncidentCommanderClient />);
+    act(() => screen.getAllByRole("button", { name: "Mark mitigated" })[0].click());
+    const { mitigatedAt } = first();
+    expect(undo.last).toMatchObject({ id: "incident-status:i1", chain: false });
+    act(() => screen.getAllByRole("button", { name: "Mark resolved" })[0].click());
+    expect(undo.last).toMatchObject({ id: "incident-status:i1", chain: false });
+
+    act(() => undo.last!.revert());
+    expect(first()).toMatchObject({ status: "mitigated", mitigatedAt });
+    expect(first().resolvedAt).toBeUndefined();
+    expect(lines()).toEqual(["Paged", "Status set to mitigated."]);
+  });
+
+  it("undoing a moved start keeps the status and the notes since", () => {
+    render(<IncidentCommanderClient />);
+    const start = screen.getAllByLabelText("Started")[0];
+    fireEvent.change(start, { target: { value: "2026-10-18T08:00" } });
+    fireEvent.blur(start);
+    const undoStart = undo.last!;
+    expect(undoStart.label).toBe("Moved the start of “Checkout down”");
+    logEntry("Paged the DB team");
+    act(() => screen.getAllByRole("button", { name: "Mark mitigated" })[0].click());
+
+    act(() => undoStart.revert());
+    expect(first()).toMatchObject({
+      openedAt: "2026-10-18T10:00:00.000Z",
+      status: "mitigated",
+      mitigatedAt: expect.any(String),
+    });
+    expect(lines()).toEqual(["Paged", "Paged the DB team", "Status set to mitigated."]);
   });
 });

@@ -509,6 +509,12 @@ describe("the dot game and the docked timer", () => {
     });
     expect(dock()?.endsAt).not.toBeNull();
     expect(logs).toEqual([{ action: A.ROUND_STARTED, payload: { game: "dots", round: 1 } }]);
+    // Paused from the pill on another page: this one says so and runs it on.
+    act(() => useDockTimer.getState().pause());
+    expect(screen.getByText("Paused")).toBeInTheDocument();
+    click("Resume");
+    expect(dock()?.endsAt).not.toBeNull();
+    expect(screen.queryByText("Paused")).toBeNull();
     type("spinbutton", "Done", "4");
     type("spinbutton", "In progress", "6");
     type("spinbutton", "Rejected", "1");

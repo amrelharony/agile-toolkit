@@ -893,6 +893,12 @@ describe("practice", () => {
     fireEvent.click(screen.getByRole("button", { name: "Time your answer: 2 minutes" }));
     expect(useDockTimer.getState().timer).toMatchObject({ href: "/hiring-kit", totalSeconds: 120 });
     expect(screen.getByRole("timer")).toBeInTheDocument();
+    // Paused from the pill on another page: this one says so and runs it on.
+    act(() => useDockTimer.getState().pause());
+    expect(screen.getByText("Paused")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Resume" }));
+    expect(useDockTimer.getState().timer?.endsAt).not.toBeNull();
+    expect(screen.queryByText("Paused")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Show what a strong answer covers" }));
     const covers = screen.getByRole("group", { name: "What a strong answer covers" });
     const ticks = within(covers).getAllByRole("checkbox");

@@ -110,17 +110,17 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Add an on-call shift. Dates are YYYY-MM-DD. Returns {added:false} when endDate is before startDate, else {added:true, id}.",
+    "Add an on-call shift. Dates are YYYY-MM-DD. Returns {added:true, id}, else {added:false, reason:'end_before_start'} when endDate is before startDate.",
   paramsSchema: shiftParams,
   handler: async (params) => {
-    if (params.endDate < params.startDate) return { added: false };
+    if (params.endDate < params.startDate) return { added: false, reason: "end_before_start" };
     const base = browserDoc() ?? emptyDoc();
     const shift = newShift(params);
     ws().upsertOncallRoster({ ...base, id: OR_ID, shifts: [...base.shifts, shift] });
     return { added: true, id: shift.id };
   },
   mcpHandler: async (params, ctx) => {
-    if (params.endDate < params.startDate) return { added: false };
+    if (params.endDate < params.startDate) return { added: false, reason: "end_before_start" };
     const base = (await serverGetEntity<OncallRoster>(ctx.userId, KIND_OR, OR_ID)) ?? emptyDoc();
     const shift = newShift(params);
     await serverUpsertEntity<OncallRoster>(ctx.userId, KIND_OR, {

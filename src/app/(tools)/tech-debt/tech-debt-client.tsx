@@ -53,6 +53,7 @@ import {
   saveTechDebt,
   type TechDebtRecordSnapshot,
 } from "@/lib/tech-debt/store";
+import { putBack } from "@/lib/utils/put-back";
 import { undoable } from "@/lib/utils/undoable";
 import {
   countedDebt,
@@ -242,7 +243,8 @@ export function TechDebtClient() {
         record(t, TECH_DEBT_ACTIONS.ITEM_RESOLVED, { itemId: t.id, title: t.title });
       },
       revert: () => {
-        saveDebt(prev);
+        // The day too, also one set by hand since: nothing is paid down without it.
+        patchDebt(prev.id, (x) => withPatch(x, { resolvedAt: undefined }));
       },
     });
     announce(label);
@@ -252,14 +254,15 @@ export function TechDebtClient() {
     const prev = currentTechDebt().find((x) => x.id === t.id);
     if (!prev || !prev.resolvedAt) return;
     const label = `Reopened “${shortName(t.title)}”`;
+    const next = withPatch(prev, { resolvedAt: undefined });
     undoable({
       label,
       apply: () => {
-        saveDebt(withPatch(prev, { resolvedAt: undefined }));
+        saveDebt(next);
         record(t, TECH_DEBT_ACTIONS.ITEM_UPDATED, { itemId: t.id, fields: ["resolvedAt"] });
       },
       revert: () => {
-        saveDebt(prev);
+        patchDebt(prev.id, (x) => putBack(x, prev, next));
       },
     });
     announce(label);
@@ -308,13 +311,14 @@ export function TechDebtClient() {
     settleConflict(c);
     if (!prev) return;
     const label = `Used the old page's value on “${shortName(prev.title)}”`;
+    const next = withBlobValue(prev, c);
     undoable({
       label,
       apply: () => {
-        saveDebt(withBlobValue(prev, c));
+        saveDebt(next);
       },
       revert: () => {
-        saveDebt(prev);
+        patchDebt(prev.id, (x) => putBack(x, prev, next));
       },
     });
     announce(label);

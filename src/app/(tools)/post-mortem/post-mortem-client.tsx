@@ -37,6 +37,7 @@ import {
   readAnalyses,
   type LinkIsLive,
 } from "@/lib/root-cause/model";
+import { removeWithUndo } from "@/lib/utils/undoable";
 
 // Recharts loads with the survival chart, not the page.
 const TimeToPublishChart = dynamic(() => import("./charts").then((m) => m.TimeToPublishChart), {
@@ -126,7 +127,11 @@ export function PostMortemClient() {
 
   const removePostMortem = (id: string) => {
     const pm = state.postmortems.find((p) => p.id === id);
-    setState((s) => ({ postmortems: s.postmortems.filter((p) => p.id !== id) }));
+    removeWithUndo<PostMortem>({
+      label: `Deleted “${pm?.title ?? "the post-mortem"}”`,
+      update: (fn) => setState((s) => ({ postmortems: fn(s.postmortems) })),
+      match: (p) => p.id === id,
+    });
     log(POST_MORTEM_ACTIONS.POSTMORTEM_REMOVED, {
       postmortemId: id,
       title: pm?.title,

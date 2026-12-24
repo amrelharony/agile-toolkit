@@ -14,11 +14,14 @@
  * summary or back to the button that asked. A new week and a finished read
  * are announced.
  *
+ * A read not kept yet is kept by the page, with the changes made to it, so
+ * it is still there after a look at the other tab.
+ *
  * While presenting, the counts stay; Ask Amr and Amr's read go out of sight
  * (the read kept as it was), and each note waits behind "Show the note".
  */
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type MutableRefObject } from "react";
 import Link from "@/components/motion/transition-link";
 import { ChevronLeft, ChevronRight, Save, X } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
@@ -85,6 +88,14 @@ interface Review {
   tools: SuggestedTool[];
 }
 
+/** A read not kept or dismissed yet, with the summary as edited and the patterns ticked. */
+export interface OpenRead {
+  review: Review;
+  summary: string;
+  kept: ReadonlySet<number>;
+}
+export type OpenReadRef = MutableRefObject<OpenRead | null>;
+
 function Counts({
   title,
   rows,
@@ -119,18 +130,25 @@ function Counts({
 
 function WeeklyReview({
   review,
+  openRead,
   onKeep,
   onDismiss,
 }: {
   review: Review;
+  openRead: OpenReadRef;
   onKeep: (kept: KeptSummary) => void;
   onDismiss: () => void;
 }) {
   const headingId = useId();
-  const [summary, setSummary] = useState(review.data.summary);
+  // The same read, back after a look at the other tab: as it was left.
+  const [left] = useState(() => (openRead.current?.review === review ? openRead.current : null));
+  const [summary, setSummary] = useState(left?.summary ?? review.data.summary);
   const [kept, setKept] = useState<ReadonlySet<number>>(
-    () => new Set(review.data.patterns.map((_, i) => i))
+    () => left?.kept ?? new Set(review.data.patterns.map((_, i) => i))
   );
+  useEffect(() => {
+    openRead.current = { review, summary, kept };
+  }, [openRead, review, summary, kept]);
   const [tried, setTried] = useState(false);
   const patterns = review.data.patterns.filter((_, i) => kept.has(i));
   const check = validateSummary(summary, patterns);
@@ -235,16 +253,23 @@ export function WeekView({
   notes,
   today,
   cards,
+  openRead,
   onKeep,
 }: {
   notes: readonly NotebookEntry[];
   today: string;
   cards: (note: NotebookEntry) => CardHandlers;
+  /** Where the page keeps a read that is still open while the other tab shows. */
+  openRead: OpenReadRef;
   onKeep: (kept: KeptSummary) => void;
 }) {
   const thisWeek = weekStartOf(today);
-  const [weekStart, setWeekStart] = useState(thisWeek);
-  const [review, setReview] = useState<Review | null>(null);
+  const [review, setReview] = useState(() => openRead.current?.review ?? null);
+  const [weekStart, setWeekStart] = useState(review?.weekStart ?? thisWeek);
+  const closeReview = () => {
+    openRead.current = null;
+    setReview(null);
+  };
   const headingId = useId();
   const week = useMemo(() => notesOfWeek(notes, weekStart), [notes, weekStart]);
   const tags = tagCounts(week.notes).map((t) => ({ key: t.tag, label: t.tag, count: t.count }));
@@ -294,7 +319,7 @@ export function WeekView({
 
   const go = (start: string) => {
     setWeekStart(start);
-    setReview(null);
+    closeReview();
     const n = notesOfWeek(notes, start).notes.length;
     announce(
       `${start === thisWeek ? "This week" : weekLabel(start)}, ${rangeOf(start)}: ${plural(n, "note")}`
@@ -415,15 +440,16 @@ export function WeekView({
           <WeeklyReview
             key={`${shown.weekStart}:${shown.source}:${shown.data.summary}`}
             review={shown}
+            openRead={openRead}
             onKeep={(kept) => {
               // The kept summary shows below; its heading takes focus from Keep.
               focusNext.current = () => keptRef.current ?? askButton();
               onKeep(kept);
-              setReview(null);
+              closeReview();
             }}
             onDismiss={() => {
               askButton()?.focus();
-              setReview(null);
+              closeReview();
             }}
           />
         </div>

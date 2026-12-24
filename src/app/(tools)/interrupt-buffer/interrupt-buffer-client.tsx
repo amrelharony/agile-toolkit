@@ -55,6 +55,7 @@ import { updateSprint } from "@/lib/sprints/store";
 import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { INTERRUPT_BUFFER_ACTIONS } from "@/lib/history/event-actions";
+import { putBack } from "@/lib/utils/put-back";
 import { undoable } from "@/lib/utils/undoable";
 import { isExampleId } from "@/lib/utils/example-id";
 import { savedDay } from "@/lib/utils/formatters";
@@ -494,7 +495,10 @@ export function BufferBoard({
       label: `“${short(before.title)}” is now ${INTERRUPT_KIND_LABEL[s.kind].toLowerCase()}`,
       kind: "success",
       apply: () => writer.putItem(next),
-      revert: () => writer.putItem(before),
+      revert: () => {
+        const now = fresh(s.id);
+        if (now) writer.putItem(putBack(now, before, next));
+      },
     });
     log(INTERRUPT_BUFFER_ACTIONS.INTERRUPT_UPDATED, { interruptId: s.id, kind: s.kind });
   };

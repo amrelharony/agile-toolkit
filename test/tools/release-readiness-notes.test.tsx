@@ -199,6 +199,77 @@ describe("linking the stories a release ships", () => {
   });
 });
 
+describe("Undo takes back only its own change", () => {
+  /** Press Undo on the toast whose label starts with `label`. */
+  const undo = (label: string) => {
+    const call = toastSpy.mock.calls.find((c) => String(c[0]).startsWith(label));
+    expect(call, `toast "${label}"`).toBeTruthy();
+    act(() => (call![1] as { action: { onClick: () => void } }).action.onClick());
+  };
+  const link = (panel: ReturnType<typeof openNotes>, title: RegExp) => {
+    fireEvent.click(panel.getByLabelText(title));
+    fireEvent.click(panel.getByRole("button", { name: "Link 1 story" }));
+  };
+
+  it("the gates ticked after a link stay when the link is undone", () => {
+    seed([planning(), shipped()], STORIES);
+    renderPage();
+    link(openNotes("v2"), /Fix the login crash/);
+    fireEvent.click(within(card("v2")).getByRole("checkbox", { name: "Security review" }));
+    fireEvent.click(within(card("v2")).getByRole("checkbox", { name: "Rollback tested" }));
+    undo("Linked 1 story");
+    expect(stored("r2")?.storyIds).toBeUndefined();
+    expect(stored("r2")?.gates).toEqual({ security_review: true, rollback_tested: true });
+    expect(within(card("v2")).getByRole("checkbox", { name: "Security review" })).toBeChecked();
+  });
+
+  it("a story linked later stays when the first link is undone", () => {
+    seed([planning(), shipped()], STORIES);
+    renderPage();
+    const panel = openNotes("v2");
+    link(panel, /Fix the login crash/);
+    link(panel, /Search by name/);
+    expect(stored("r2")?.storyIds).toEqual(["s1", "s2"]);
+    undo("Linked 1 story");
+    expect(stored("r2")?.storyIds).toEqual(["s2"]);
+  });
+
+  it("the notes saved after a ship stay when the ship is undone", () => {
+    seed([planning({ gates: { security_review: true }, storyIds: ["s1"] }), shipped()], STORIES);
+    renderPage();
+    fireEvent.click(within(card("v2")).getByRole("button", { name: "Ship v2" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /^Ship with/ }));
+    expect(stored("r2")?.status).toBe("shipped");
+    const panel = openNotes("v2");
+    fireEvent.change(panel.getByLabelText(/^Release notes for v2/), {
+      target: { value: "Logging in no longer crashes." },
+    });
+    fireEvent.click(panel.getByRole("button", { name: "Save notes" }));
+    undo("Shipped “v2”");
+    const now = stored("r2")!;
+    expect(now.releaseNotes?.text).toBe("Logging in no longer crashes.");
+    expect(now).toMatchObject({ status: "planning", gates: { security_review: true } });
+    for (const key of ["shippedDate", "gateIds", "gatesOpenAtShip"])
+      expect(now).not.toHaveProperty(key);
+  });
+
+  it("undoing a reopen puts the ship back whole, with its frozen gates", () => {
+    const before = shipped({
+      status: "rolled_back",
+      rolledBackAt: on(-9),
+      gates: { security_review: true },
+      gatesOpenAtShip: 8,
+    });
+    seed([before], STORIES);
+    renderPage();
+    fireEvent.click(within(card(before.name)).getByRole("button", { name: /^Reopen/ }));
+    expect(stored(before.id)?.status).toBe("planning");
+    fireEvent.click(within(card(before.name)).getByRole("checkbox", { name: "Rollback tested" }));
+    undo("Reopened");
+    expect(stored(before.id)).toEqual(before);
+  });
+});
+
 describe("writing the notes", () => {
   beforeEach(() => seed([planning({ storyIds: ["s1", "s2", "s3"] }), shipped()], STORIES));
 

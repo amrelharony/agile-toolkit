@@ -41,6 +41,7 @@ import { RELEASE_DOC_ID } from "@/lib/releases/gates";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { FeatureFlag, HandoffLink } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
+import { putBack } from "@/lib/utils/put-back";
 import { undoable } from "@/lib/utils/undoable";
 import {
   ageBuckets,
@@ -207,7 +208,6 @@ export function FeatureFlagTrackerClient() {
   };
 
   const retire = (f: FeatureFlag, day: string) => {
-    const before = f;
     undoable({
       label: `Retired “${f.name}”`,
       apply: () => {
@@ -215,7 +215,8 @@ export function FeatureFlagTrackerClient() {
         record(FEATURE_FLAG_ACTIONS.FLAG_RETIRED, { flagId: f.id, retiredAt: day });
       },
       revert: () => {
-        if (current(f.id)) upsert(before);
+        const now = current(f.id);
+        if (now?.status === "retired") upsert(putBack(now, f, now, ["status", "retiredAt"]));
       },
     });
     announce(`Retired “${f.name}” on ${day}`);

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Eye, Shuffle, Square, Timer } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { DockOvertime } from "@/components/timer/dock-overtime";
+import { DockPauseButton } from "@/components/timer/dock-pause-button";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
@@ -208,7 +209,7 @@ export function PracticeTab({ plan }: { plan: HiringPlan | null }) {
   );
 }
 
-/** The timer chips, or the running clock with Stop, on the app's docked timer. */
+/** The timer chips, or the running clock with Pause and Stop, on the app's docked timer. */
 function PracticeTimer({ onStart }: { onStart: (minutes: number) => void }) {
   const dock = useDockTimer((s) => s.timer);
   const mine = dockOwnedBy(HREF, dock);
@@ -216,6 +217,8 @@ function PracticeTimer({ onStart }: { onStart: (minutes: number) => void }) {
   const [blocked, setBlocked] = useState<string | null>(null);
   const running = Boolean(mine && mine.endsAt !== null);
   useVisibilityTick(running, 1000, () => setNow(Date.now()));
+  // A resume shows at once, not on the next tick.
+  useEffect(() => setNow(Date.now()), [dock]);
 
   const start = (minutes: number) => {
     const t = countdown("Hiring Kit practice", HREF, minutes * 60);
@@ -255,12 +258,15 @@ function PracticeTimer({ onStart }: { onStart: (minutes: number) => void }) {
           {over ? "Time's up" : formatClock(remaining)}
           {over && <DockOvertime timer={mine} className="ml-2 text-sm font-semibold" />}
         </span>
-        <IconButton
-          className="ml-auto"
-          label="Stop the timer"
-          icon={<Square aria-hidden="true" />}
-          onClick={() => useDockTimer.getState().stop()}
-        />
+        {!over && !running && <span className="text-sm text-sub">Paused</span>}
+        <span className="ml-auto flex items-center gap-2">
+          {!over && <DockPauseButton timer={mine} />}
+          <IconButton
+            label="Stop the timer"
+            icon={<Square aria-hidden="true" />}
+            onClick={() => useDockTimer.getState().stop()}
+          />
+        </span>
       </div>
     );
   }

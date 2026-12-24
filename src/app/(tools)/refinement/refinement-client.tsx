@@ -49,6 +49,7 @@ import {
 import { keptForSprintNote, sprintKeepingStory, storyRemoval } from "@/lib/stories/removal";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { cn } from "@/lib/utils";
+import { putBack } from "@/lib/utils/put-back";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { PassRateAdvanced } from "./advanced";
 import { CriteriaList } from "./criteria-list";
@@ -462,15 +463,20 @@ export function RefinementClient() {
     if (!before || isExampleId(before.id)) return;
     if (storyRemoval(before, sprints) !== "remove-from-sprint") return;
     const sprintName = (before.sprintId && sprintNames.get(before.sprintId)) || "the sprint";
+    let after = before;
     undoable({
       label: `Moved “${before.title}” back to the backlog`,
       description: `It is out of ${sprintName}. Undo puts it back.`,
       apply: () => {
         setStorySprint(before.id, undefined);
         setStoryStatus(before.id, "backlog");
+        after = findStory(before.id) ?? before;
       },
-      // The copy from before the move, sprint moves and all.
-      revert: () => useWorkspaceStore.getState().upsertStory(before),
+      // The move alone, its record with it: what was written since stays.
+      revert: () => {
+        const now = findStory(before.id);
+        if (now) useWorkspaceStore.getState().upsertStory(putBack(now, before, after));
+      },
     });
     log(REFINEMENT_ACTIONS.STORY_UPDATED, { storyId: before.id, removedFromSprint: true });
   }

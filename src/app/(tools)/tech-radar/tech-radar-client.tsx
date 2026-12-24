@@ -29,6 +29,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace } from "@/lib/stores/workspace-types";
 import { themed, tint } from "@/lib/utils/theme-color";
 import { toast } from "@/lib/utils/toast";
+import { removeWithUndo } from "@/lib/utils/undoable";
 
 type Ring = "adopt" | "trial" | "assess" | "hold";
 type Quadrant = "languages_frameworks" | "tools" | "platforms" | "techniques";
@@ -266,9 +267,14 @@ export function TechRadarClient() {
     // updater so a rapid move+remove sequence logs the actual
     // pre-removal values, not the closure's snapshot.
     let snapshot: Blip | undefined;
-    setBlips((s) => {
-      snapshot = s.find((b) => b.id === id);
-      return s.filter((b) => b.id !== id);
+    removeWithUndo<Blip>({
+      label: `Removed “${blips.find((b) => b.id === id)?.name ?? "the blip"}”`,
+      update: (fn) =>
+        setBlips((s) => {
+          snapshot ??= s.find((b) => b.id === id);
+          return fn(s);
+        }),
+      match: (b) => b.id === id,
     });
     log(TECH_RADAR_ACTIONS.BLIP_REMOVED, {
       blipId: id,
