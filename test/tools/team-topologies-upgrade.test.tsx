@@ -119,7 +119,12 @@ import { questionnaireIdOf } from "@/lib/assessments/counts";
 import { instrument as LOAD } from "@/lib/assessments/instruments/team-load";
 import { TEAM_TOPOLOGIES_ACTIONS as A } from "@/lib/history/event-actions";
 import { TEAM_TYPES_AI_SENDS } from "@/lib/site/org-disclosure";
-import type { AssessmentRound, OrgTeam, TeamInteraction } from "@/lib/stores/workspace-types";
+import type {
+  AssessmentRound,
+  OrgTeam,
+  OrgTeamWatch,
+  TeamInteraction,
+} from "@/lib/stores/workspace-types";
 import { exampleId } from "@/lib/utils/example-id";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { link, loadRound, team } from "../team-topologies/fixtures";
@@ -770,6 +775,66 @@ describe("Team Types: what to look at and the review", () => {
       )
     ).toBeInTheDocument();
     expect(teams()[0].watch).toHaveLength(10);
+  });
+});
+
+describe("Team Types: Undo on a note", () => {
+  const text = "Payments has no type yet. Place it with Move to….";
+  const note = (id: string, over: Partial<OrgTeamWatch> = {}): OrgTeamWatch => ({
+    id,
+    text: `Note ${id}`,
+    addedAt: "2026-11-01T00:00:00.000Z",
+    from: "rules",
+    ...over,
+  });
+
+  it("of an accepted note takes out only the note: the type set since stays", async () => {
+    seed({
+      teams: [
+        team("a", "Payments", { watch: [note("w1")] }),
+        team("b", "Data", { type: "platform" }),
+      ],
+    });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Review without AI" }, LOADED));
+    fireEvent.click(await screen.findByRole("button", { name: `Add: ${text}` }));
+    await waitFor(() => expect(teams()[0].watch?.map((w) => w.text)).toEqual(["Note w1", text]));
+    // What the note asks for.
+    openMenu("Move to…: Payments");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Platform" }));
+    await waitFor(() => expect(teams()[0].type).toBe("platform"));
+    act(() => lastUndo().revert());
+    expect(teams()[0]).toMatchObject({ type: "platform", watch: [note("w1")] });
+  });
+
+  it("of a removed note puts only the note back, in its place, on the team as it is now", async () => {
+    seed({ teams: [team("a", "Payments", { watch: [note("w1"), note("w2")] })] });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Remove from Payments: Note w1" }));
+    expect(teams()[0].watch?.map((w) => w.id)).toEqual(["w2"]);
+    const { revert } = lastUndo();
+    act(() => ws().upsertOrgTeam({ ...teams()[0], name: "Payments and refunds" }));
+    act(() => revert());
+    expect(teams()[0]).toMatchObject({
+      name: "Payments and refunds",
+      watch: [note("w1"), note("w2")],
+    });
+    // Back already: nothing twice.
+    act(() => revert());
+    expect(teams()[0].watch).toHaveLength(2);
+  });
+
+  it("of a removed note says so when the list has filled up since", async () => {
+    const full = Array.from({ length: 10 }, (_, i) => note(`w${i}`));
+    seed({ teams: [team("a", "Payments", { watch: full })] });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Remove from Payments: Note w0" }));
+    act(() => ws().upsertOrgTeam({ ...teams()[0], watch: [...full.slice(1), note("new")] }));
+    act(() => lastUndo().revert());
+    expect(teams()[0].watch?.map((w) => w.id)).toEqual([...full.slice(1).map((w) => w.id), "new"]);
+    expect(toastSpy.error).toHaveBeenCalledWith(
+      "Payments already keeps 10 notes to look at, so this one wasn't put back."
+    );
   });
 });
 
