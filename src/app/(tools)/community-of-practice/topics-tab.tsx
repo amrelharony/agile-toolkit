@@ -2,7 +2,8 @@
 
 /**
  * The Topics tab: the backlog the group votes on, most votes first (equal
- * votes, oldest first). Add a topic, Ask Amr for topic ideas (or Ideas
+ * votes, oldest first; a vote never moves its row, the Re-sort chip does).
+ * Add a topic, Ask Amr for topic ideas (or Ideas
  * without AI), vote on it here ("Add a vote to …", "Take a vote from …", or
  * type the count) or in Quick Vote (a poll link, its data after the #), set
  * its status, and Plan a session on this in Training Planner, which then
@@ -18,11 +19,13 @@ import { AiButton, AiSuggestions } from "@/components/ai";
 import { SourceLink } from "@/components/handoff/source-link";
 import { BlurInput } from "@/components/shared/blur-fields";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
+import { ResortChip } from "@/components/shared/resort-chip";
 import { PersonPicker } from "@/components/team/person-picker";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useStableOrder } from "@/hooks/use-stable-order";
 import type { AiSource } from "@/lib/ai/task-types";
 import {
   communityTopicsTask,
@@ -289,7 +292,16 @@ export function TopicsTab({
   const [note, setNote] = useState<string | null>(null);
   const buttonWrap = useRef<HTMLDivElement>(null);
   const listHeading = useRef<HTMLHeadingElement>(null);
-  const topics = orderedTopics(c);
+  // Voting + three times on one topic must not hand the last two to whichever moved under the pointer.
+  const {
+    ordered: topics,
+    isStale,
+    resort,
+  } = useStableOrder(
+    orderedTopics(c),
+    (t) => t.id,
+    () => 0
+  );
   const sessionIds = new Set(sessions.map((s) => s.id));
   const pollModule = usePollModule();
   const poll = pollModule ? pollModule.topicPollHref(c) : null;
@@ -520,6 +532,8 @@ export function TopicsTab({
           ))}
         </ul>
       )}
+      {/* Below the list: above it, showing up would push the rows from under the pointer. */}
+      <ResortChip isStale={isStale} onResort={resort} what="Votes" />
     </div>
   );
 }

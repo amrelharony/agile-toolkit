@@ -598,6 +598,26 @@ describe("checking the questions", () => {
     expect(storedPlan().questions[0].text).toBe("Do you like ordering a backlog for a busy team?");
   });
 
+  it("Undo of a rewrite puts back the words only: a look-for written since stays", async () => {
+    vi.spyOn(hiringLite.hiringReviewQuestionsTask, "fallback").mockReturnValue({
+      reviews: [{ id: "q1", issues: ["closed"], rewrite: "Tell me how you order a backlog." }],
+    });
+    const before = plan().questions[0];
+    useWorkspaceStore.setState({ hiringPlans: [plan()] });
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Check the questions" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Use: / }));
+    const p = storedPlan();
+    act(() =>
+      useWorkspaceStore.getState().upsertHiringPlan({
+        ...p,
+        questions: p.questions.map((q) => ({ ...q, lookFor: ["Names the trade-off"] })),
+      })
+    );
+    undoLast();
+    expect(storedPlan().questions[0]).toEqual({ ...before, lookFor: ["Names the trade-off"] });
+  });
+
   it("keeps each question's issues when the suggested rewrites are dismissed", async () => {
     vi.spyOn(hiringLite.hiringReviewQuestionsTask, "fallback").mockReturnValue({
       reviews: [

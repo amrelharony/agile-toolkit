@@ -519,7 +519,16 @@ export function AdkarTool({ onPreviewChange }: NextStepPreviewProps = {}) {
         announce("Cleared every initiative");
       },
       revert: () => {
-        if (before) useWorkspaceStore.getState().upsertAdkarDoc(before);
+        if (!before) return;
+        // An initiative added since the clear stays, after the ones put back.
+        const back = new Set(before.initiatives.map((i) => i.id));
+        const now = (useWorkspaceStore.getState().adkarDocs ?? []).find(
+          (d) => d.id === ADKAR_DOC_ID
+        );
+        const since = (now?.initiatives ?? []).filter((i) => !back.has(i.id));
+        useWorkspaceStore
+          .getState()
+          .upsertAdkarDoc({ ...before, initiatives: [...before.initiatives, ...since] });
       },
     });
   };

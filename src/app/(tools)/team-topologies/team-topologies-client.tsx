@@ -72,6 +72,7 @@ import {
   withWatch,
 } from "@/lib/team-topologies/model";
 import { newOrgTeam } from "@/lib/org/teams";
+import { nameKey } from "@/lib/team/names";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { isExampleId } from "@/lib/utils/example-id";
 import { todayLocalISO } from "@/lib/utils/formatters";
@@ -141,6 +142,19 @@ const ADD_TEAM_ID = "tt-add-team";
 
 const ws = () => useWorkspaceStore.getState();
 const storedTeam = (id: string) => (ws().orgTeams ?? []).find((t) => t.id === id);
+
+/** Change only a team's notes to look at, on the team as it is now: an Undo keeps the edits since. */
+function writeWatch(teamId: string, change: (watch: OrgTeamWatch[]) => OrgTeamWatch[]) {
+  const team = storedTeam(teamId);
+  if (!team) return;
+  const { watch: was = [], ...rest } = team;
+  const watch = change(was);
+  ws().upsertOrgTeam({
+    ...rest,
+    ...(watch.length > 0 ? { watch } : {}),
+    updatedAt: new Date().toISOString(),
+  });
+}
 
 /** The fields the team form and the link form own: a save replaces them, keeping any other field. */
 const TEAM_FORM_KEYS = [
@@ -517,8 +531,10 @@ export function TeamTopologiesClient() {
           for (const t of Array.from(after.values())) ws().upsertOrgTeam(t);
         },
         revert: () => {
-          for (const t of Array.from(before.values())) {
-            if (storedTeam(t.id)) ws().upsertOrgTeam(t);
+          for (const t of Array.from(after.values())) {
+            const had = new Set((before.get(t.id)?.watch ?? []).map((w) => w.id));
+            const ours = new Set((t.watch ?? []).map((w) => w.id).filter((id) => !had.has(id)));
+            writeWatch(t.id, (watch) => watch.filter((w) => !ours.has(w.id)));
           }
         },
       });
@@ -528,22 +544,23 @@ export function TeamTopologiesClient() {
   };
 
   const removeNote = (team: OrgTeam, note: OrgTeamWatch) => {
-    const stored = storedTeam(team.id);
-    if (!stored) return;
-    const watch = (stored.watch ?? []).filter((w) => w.id !== note.id);
-    const { watch: was, ...rest } = stored;
-    void was;
+    const at = (storedTeam(team.id)?.watch ?? []).findIndex((w) => w.id === note.id);
+    if (at < 0) return;
     undoable({
       label: `Removed a note from ${team.name}`,
       id: TOAST_IDS.noteRemoved,
-      apply: () =>
-        ws().upsertOrgTeam({
-          ...rest,
-          ...(watch.length > 0 ? { watch } : {}),
-          updatedAt: new Date().toISOString(),
-        }),
+      apply: () => writeWatch(team.id, (watch) => watch.filter((w) => w.id !== note.id)),
       revert: () => {
-        if (storedTeam(stored.id)) ws().upsertOrgTeam(stored);
+        const now = storedTeam(team.id)?.watch ?? [];
+        // Accepted again since, from a new review: it's back already.
+        if (now.some((w) => w.id === note.id || nameKey(w.text) === nameKey(note.text))) return;
+        if (now.length >= TEAM_TOPOLOGY_MAX.watch) {
+          toast.error(
+            `${team.name} already keeps ${TEAM_TOPOLOGY_MAX.watch} notes to look at, so this one wasn't put back.`
+          );
+          return;
+        }
+        writeWatch(team.id, (watch) => [...watch.slice(0, at), note, ...watch.slice(at)]);
       },
     });
   };

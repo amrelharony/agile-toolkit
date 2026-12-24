@@ -1089,6 +1089,15 @@ describe("skills matrix", () => {
     ).toEqual(["skills-pairing"]);
   });
 
+  it("asks again for a skill whose learner left the team, and has no 1:1 with them", () => {
+    const out = steps("skills-matrix", {
+      teamMembers: TEAM.filter((m) => m.id !== "m1"),
+      sprints: [],
+      skillsMatrices: [matrix({ training: [pair("p1", "k8s")] })],
+    });
+    expect(out.map((s) => s.label)).toEqual(["Plan pairing on Kubernetes into the next sprint"]);
+  });
+
   it("asks for the team first, and never pairs a team of one", () => {
     expect(
       ids("skills-matrix", {

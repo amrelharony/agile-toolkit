@@ -316,14 +316,21 @@ export function MoodTrackerClient() {
   );
   const csvData = useMemo(() => {
     if (mode === "named") {
+      const byName = named.map((e) => [
+        e.date,
+        members.find((m) => m.id === e.memberId)?.name ?? "Former member",
+        e.score,
+        e.note ?? "",
+      ]);
+      // The page counts the pulses in this mode too: a row for each answer.
+      const byPulse = anon.flatMap((p) =>
+        MOOD_SCORES.flatMap((s) =>
+          Array.from({ length: p.counts[s] || 0 }, () => [p.date, "Anonymous", s, ""])
+        )
+      );
       return {
         headers: ["Date", "Member", "Score", "Note"],
-        rows: named.map((e) => [
-          e.date,
-          members.find((m) => m.id === e.memberId)?.name ?? "Former member",
-          e.score,
-          e.note ?? "",
-        ]),
+        rows: [...byName, ...byPulse].sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
       };
     }
     return {
@@ -332,7 +339,7 @@ export function MoodTrackerClient() {
         .filter((d) => d.n > 0)
         .map((d) => [d.date, d.average === null ? "—" : Math.round(d.average * 100) / 100, d.n]),
     };
-  }, [mode, named, members, shownDaily]);
+  }, [mode, named, anon, members, shownDaily]);
 
   const promptConfig = useMemo(
     () => ({

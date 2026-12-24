@@ -1,13 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { Check, Pencil, Trash2, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { IconButton } from "@/components/ui/icon-button";
-import { Input } from "@/components/ui/input";
 import { BlurInput } from "@/components/shared/blur-fields";
 import { InlineItemEditor, useInlineEdit } from "@/components/shared/inline-item-editor";
+import { PastDayInput } from "@/components/shared/past-day-input";
 import { cn } from "@/lib/utils";
 import { TargetField } from "./fields";
 import {
@@ -21,47 +20,6 @@ import {
   type Onboardee,
 } from "./model";
 import { PersonForm, type PersonValues } from "./person-form";
-
-/**
- * The day a milestone was reached: backdatable, never after today nor
- * before the start. The field shows what is typed (a year typed digit by
- * digit passes through "0002-…") and saves only a day in range; leaving it
- * on one out of range puts the saved day back.
- */
-function ReachedOnField({
-  value,
-  min,
-  max,
-  label,
-  onCommit,
-}: {
-  value: string;
-  min?: string;
-  max: string;
-  label: string;
-  onCommit: (day: string) => void;
-}) {
-  const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
-  const inRange = (d: string) => isIsoDay(d) && d <= max && (!min || d >= min);
-  return (
-    <Input
-      type="date"
-      value={draft}
-      min={min}
-      max={max}
-      aria-label={label}
-      aria-invalid={draft !== value && !inRange(draft) ? true : undefined}
-      onChange={(e) => {
-        const day = e.target.value;
-        setDraft(day);
-        if (inRange(day) && day !== value) onCommit(day);
-      }}
-      onBlur={() => setDraft(value)}
-      className="h-8 w-auto border-border bg-surface text-xs"
-    />
-  );
-}
 
 /** "Day 12", "Starts in 3 days", or "No start date". */
 export function dayLabel(day: number | null): string {
@@ -169,12 +127,13 @@ function MilestoneRow({
             <label className="inline-flex items-center gap-1.5 text-xs text-sub">
               Reached on
               {/* Backdated to when it happened; never emptied, past today or before the start. */}
-              <ReachedOnField
+              <PastDayInput
                 value={m.completedAt ?? ""}
                 min={isIsoDay(person.startDate) ? person.startDate : undefined}
                 max={today}
                 label={`${m.name} (${person.name}) reached on`}
                 onCommit={(completedAt) => onPatch({ completedAt })}
+                className="h-8 w-auto border-border bg-surface text-xs"
               />
             </label>
           )}

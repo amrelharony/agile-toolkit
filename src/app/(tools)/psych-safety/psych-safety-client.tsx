@@ -701,7 +701,7 @@ export function PsychSafetyClient() {
                                   {b === null ? "—" : fmt(b, 2)}
                                 </td>
                                 <td
-                                  className={`py-1 text-right font-data ${d !== null && d < -ANOMALY_DROP ? "text-danger" : ""}`}
+                                  className={`py-1 text-right font-data ${cmp.dropped.includes(q.id) ? "text-danger" : ""}`}
                                 >
                                   {d === null ? "—" : signed(d)}
                                 </td>

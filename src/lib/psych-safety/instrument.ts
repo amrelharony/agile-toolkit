@@ -426,7 +426,8 @@ export function compareRounds(
     return { id, delta: x === null || y === null ? null : y - x };
   });
   const dropped = perQuestion
-    .filter((q) => q.delta !== null && q.delta < -ANOMALY_DROP)
+    // Means of 11/6 and 14/6 differ by 0.5000000000000002: exactly 0.5 isn't more than 0.5.
+    .filter((q) => q.delta !== null && q.delta < -ANOMALY_DROP - 1e-9)
     .sort((p, q) => (p.delta as number) - (q.delta as number))
     .map((q) => q.id);
   // The mean change over the shared statements: with all seven shown in

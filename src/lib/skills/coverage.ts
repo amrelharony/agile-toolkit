@@ -315,6 +315,19 @@ export function openTraining(doc: SkillsMatrix | null | undefined): SkillsTraini
   return (doc?.training ?? []).filter((p) => !p.doneAt && skills.has(p.skillId));
 }
 
+/**
+ * The open pairs whose learner is still on the matrix. Someone removed on
+ * the Team page keeps their pairs in the plan (as "Someone", to delete by
+ * hand), but nobody is learning the skill any more, so it isn't covered.
+ */
+export function openTrainingFor(
+  doc: SkillsMatrix | null | undefined,
+  columns: readonly SkillColumn[]
+): SkillsTrainingPair[] {
+  const people = new Set(columns.flatMap((c) => [c.id, ...c.legacyIds]));
+  return openTraining(doc).filter((p) => people.has(p.learnerId));
+}
+
 const REASON_ORDER: Record<TrainingReason, number> = { gap: 0, spof: 1, "below-target": 2 };
 
 function reasonOf(c: SkillCoverage): TrainingReason | null {
@@ -341,7 +354,7 @@ export function suggestCrossTraining(
   columns: readonly SkillColumn[],
   coverage: readonly SkillCoverage[]
 ): TrainingSuggestion[] {
-  const open = openTraining(doc);
+  const open = openTrainingFor(doc, columns);
   const learning = new Map<string, number>();
   const mentoring = new Map<string, number>();
   const bump = (m: Map<string, number>, id: string | undefined) => {

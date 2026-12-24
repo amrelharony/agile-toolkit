@@ -236,6 +236,10 @@ describe("plan a session on a skill nobody can do", () => {
       training: [{ id: "p1", skillId: "s_k8s", learnerId: "m1", toLevel: 2, createdAt: AT }],
     });
     expect(ids({ matrices: [pair], members: team })).toEqual([]);
+    // Its learner left the team: nobody is learning it.
+    expect(
+      trainingPlannerSteps(input({ matrices: [pair], members: [team[1]] }), TODAY)[0]?.label
+    ).toBe("Plan a session on Kubernetes");
     expect(
       ids({ matrices: [matrix()], members: team, plans: [plan({ skillId: "s_k8s" })] })
     ).toEqual([]);

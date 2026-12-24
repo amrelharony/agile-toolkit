@@ -37,14 +37,15 @@ export function skillChipsFrom(
   const doc = m.normalizeSkillsMatrix(
     (matrices as { id?: string }[]).find((d) => d?.id === m.SKILLS_MATRIX_ID) as never
   );
+  const columns = m.matrixColumns(doc, m.realRoster(members));
   const paired = new Set(
     m
-      .openTraining(doc)
+      .openTrainingFor(doc, columns)
       .filter((p) => !isExampleId(p.id))
       .map((p) => p.skillId)
   );
   const coverage = m
-    .skillCoverage(doc, m.matrixColumns(doc, m.realRoster(members)))
+    .skillCoverage(doc, columns)
     .filter((c) => !isExampleId(c.skillId) && !paired.has(c.skillId));
   const gaps = coverage.filter((c) => c.gap);
   const below = coverage.filter((c) => !c.gap && c.meetsTarget === false);

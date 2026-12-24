@@ -128,7 +128,7 @@ import {
   SKILLS_MATRIX_ID,
   matrixColumns,
   normalizeSkillsMatrix,
-  openTraining,
+  openTrainingFor,
   realRoster,
   skillCoverage,
 } from "@/lib/skills/coverage";
@@ -3753,7 +3753,7 @@ const RULES: Record<string, NextStepRule<object>> = {
       }
       const doc = normalizeSkillsMatrix((matrices ?? []).find((d) => d.id === SKILLS_MATRIX_ID));
       const columns = matrixColumns(doc, roster);
-      const pairs = openTraining(doc).filter((p) => !isExampleId(p.id));
+      const pairs = openTrainingFor(doc, columns).filter((p) => !isExampleId(p.id));
       const paired = new Set(pairs.map((p) => p.skillId));
       // With one person every skill hangs on them, and there is nobody to pair with.
       const alone =
