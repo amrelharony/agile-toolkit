@@ -13,6 +13,8 @@ import type { HitlReview } from "@/lib/stores/workspace-types";
  *   with only Feature + Reviewer stored a judgment nobody made. Rating and
  *   agreement now start unanswered, Log asks for both, and the next form
  *   starts unanswered again.
+ * - The list stopped at the latest 50 without a word, so an older review
+ *   still counted but couldn't be found or removed.
  */
 
 vi.mock("@/components/layout/tool-page-wrapper", () => ({
@@ -148,5 +150,44 @@ describe("HITL Quality: no judgment the reviewer didn't make (E16/T096)", () => 
     expect(stored()).toEqual([]);
     expect(screen.getByText("Add a feature, reviewer or reason.")).toBeInTheDocument();
     expect(screen.getByLabelText("Feature")).toHaveFocus();
+  });
+});
+
+describe("HITL Quality: a list of more than 50 reviews", () => {
+  const many = (n: number): HitlReview[] =>
+    Array.from({ length: n }, (_, i) => ({
+      ...review(`m${i}`, true),
+      feature: `Feature ${i}`,
+      loggedAt: new Date(Date.UTC(2026, 0, 1 + i, 12)).toISOString(),
+    }));
+  const rows = () => screen.getAllByRole("button", { name: "Remove review" });
+
+  it("says it shows the latest 50, and shows and removes the oldest on request", () => {
+    useWorkspaceStore.setState({ hitlReviews: many(57) });
+    render(<HitlQualityClient />);
+    expect(screen.getByText("Reviews (57)")).toBeInTheDocument();
+    expect(rows()).toHaveLength(50);
+    expect(screen.getByText(/Showing the latest 50 of 57 reviews/)).toBeInTheDocument();
+    expect(screen.queryByText("Feature 0")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Show all 57" }));
+    expect(rows()).toHaveLength(57);
+    expect(screen.getByText("Showing all 57 reviews.")).toBeInTheDocument();
+    const oldest = screen.getByText("Feature 0").closest("li")!;
+    fireEvent.click(within(oldest).getByRole("button", { name: "Remove review" }));
+    expect(stored().some((r) => r.id === "m0")).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Show the latest 50" }));
+    expect(rows()).toHaveLength(50);
+  });
+
+  it("counts the reviews it can list, and says nothing when they all fit", () => {
+    // Two rows with no usable rating are in the heading's count only.
+    const broken = [98, 99].map((i) => ({ ...review(`x${i}`, true), rating: i as never }));
+    useWorkspaceStore.setState({ hitlReviews: [...many(50), ...broken] });
+    render(<HitlQualityClient />);
+    expect(rows()).toHaveLength(50);
+    expect(screen.queryByText(/Showing the latest/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Show all/ })).not.toBeInTheDocument();
   });
 });
