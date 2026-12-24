@@ -316,12 +316,18 @@ const turnOf = (o: WhiteboardObject): number =>
  * which the drawing is cut to. A connector has none of its own (it's
  * stored at 0,0 with no size): counted as one, it put the board's origin
  * into every drawing, mostly empty space for a board that starts away from
- * there.
+ * there. It counts by its middle, which can be dragged well away from what
+ * it joins.
  */
 function drawnBox(objects: readonly WhiteboardObject[]): Rect {
-  const boxes = objects
-    .filter((o) => o.type !== "connector")
-    .map((o) => rotateRect(normalizedRect(o), turnOf(o)));
+  const byId = new Map(objects.map((o) => [o.id, o]));
+  const boxes = objects.flatMap((o) => {
+    if (o.type !== "connector") return [rotateRect(normalizedRect(o), turnOf(o))];
+    const [from, to] = [byId.get(o.fromId), byId.get(o.toId)];
+    if (!from || !to) return [];
+    const path = routeConnector(from, to, o.routing, o.fromAnchor, o.toAnchor, o.bend);
+    return path.d ? [{ ...path.middle, w: 0, h: 0 }] : [];
+  });
   return boxes.length > 0 ? boxes.reduce(rectUnion) : { x: 0, y: 0, w: 0, h: 0 };
 }
 

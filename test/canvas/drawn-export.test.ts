@@ -90,6 +90,21 @@ describe("the size of the drawing", () => {
     expect(svgOf([a, b, wire])).toMatch(/<path d="M/);
   });
 
+  it("has room for a connector whose middle was dragged away from the notes", async () => {
+    // Up, over the notes' top: the drawing starts 40 px over its middle.
+    for (const routing of ["straight", "curved"] as const) {
+      const bowed: WhiteboardObject = { ...wire, routing, bend: -300 };
+      for (const svg of [svgOf([a, b, bowed]), await slideOf([a, b, bowed])]) {
+        const [from, ...rest] = svg
+          .match(/<path d="([^"]+)"/)![1]
+          .match(/-?[\d.]+/g)!
+          .map(Number);
+        const ys = [from, ...rest].filter((_, i) => i % 2 === 1);
+        expect((ys[0] + 3 * ys[1] + 3 * ys[2] + ys[3]) / 8).toBe(40);
+      }
+    }
+  });
+
   it("is a page of its usual size with a connector alone", async () => {
     expect(size(svgOf([wire]))).toEqual(["800", "600"]);
     expect(size(await slideOf([wire]))).toEqual(["800", "600"]);
