@@ -238,6 +238,8 @@ describe("ThumbDock", () => {
     fireEvent.click(within(peek).getByRole("button", { name: "Pen colour Red" }));
     fireEvent.click(within(peek).getByRole("button", { name: `Pen width ${PEN_WIDTHS[3]} px` }));
     expect(useCanvasStore.getState()).toMatchObject({ penColor: "#f87171", penWidth: 8 });
+    // In the narrow sheet at a board's side the widest goes to a second line, not out of sight.
+    expect(within(peek).getByRole("group", { name: "Pen width" })).toHaveClass("flex-wrap");
     expect(within(peek).getByRole("button", { name: "Pen colour Red" })).toHaveAttribute(
       "aria-pressed",
       "true"
@@ -331,6 +333,8 @@ describe("ThumbDock", () => {
     ]);
     // 44 px targets.
     for (const b of swatches) expect(b).toHaveClass("h-11", "w-11");
+    // As the Pen's widths: Wide goes to a second line in a narrow sheet.
+    expect(within(peek).getByRole("radiogroup", { name: "Sticky size" })).toHaveClass("flex-wrap");
     expect(swatches[0]).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(within(peek).getByRole("button", { name: "Sticky colour Aqua" }));
     expect(useCanvasStore.getState().stickyColor).toBe("#a5f3fc");

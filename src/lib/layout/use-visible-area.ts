@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useState } from "react";
+import { SHELL_NOTICES_ATTR, noticeRects } from "./shell-notices";
 
 /**
  * The part of the page the visitor can see, as an on-screen keyboard leaves it.
@@ -199,12 +200,17 @@ export function readSafeArea(probe: Element | null | undefined): SafeArea {
 
 /**
  * The site header's bottom edge, px from the layout viewport's top: measured,
- * since a banner above it, or a page scrolled past it, moves it. 0 without a
- * header, or once it is out of sight above.
+ * since a notice above it, or a page scrolled past it, moves it. The notices'
+ * own (components/layout/shell-notices, the first of them: above the header)
+ * where that is lower: a phone's canvas has no header under them, and one that
+ * sticks to the top of the screen can end below the header, which is drawn
+ * over it. 0 without either, or once they're out of sight above.
  */
 export function readHeaderBottom(): number {
-  const r = document.querySelector("[data-chrome='header']")?.getBoundingClientRect();
-  return Math.max(0, r?.bottom ?? 0);
+  const header = document.querySelector("[data-chrome='header']")?.getBoundingClientRect();
+  const notices = document.querySelector(`[${SHELL_NOTICES_ATTR}]`);
+  const bottoms = notices ? noticeRects(notices).map((r) => r.bottom) : [];
+  return Math.max(0, header?.bottom ?? 0, ...bottoms);
 }
 
 /**

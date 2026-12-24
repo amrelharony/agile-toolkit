@@ -99,7 +99,9 @@ export function DiagramShapePicker({
   const left = anchorRect ? anchorRect.right + 8 : 60;
   const anchorTop = anchorRect ? anchorRect.top : 80;
   // On a phone the button is the rail's last item, near the bottom of the
-  // screen, so the picker moves up until it fits.
+  // screen, so the picker moves up until it fits. Its height leaves out the
+  // app's notices, which push the site header down: under the header, a press
+  // on the search closed it.
   const [top, setTop] = useState(anchorTop);
   useLayoutEffect(() => {
     const el = ref.current;
@@ -121,7 +123,12 @@ export function DiagramShapePicker({
       aria-label="More shapes"
       data-canvas-export-ignore="true"
       className="fixed w-[19rem] max-w-[calc(100vw-1.5rem)] overflow-y-auto overscroll-contain rounded-lg border border-border bg-surface p-2 text-text shadow-lg"
-      style={{ left, top, maxHeight: "calc(100dvh - 6rem)", zIndex: BOARD_Z.diagramPicker }}
+      style={{
+        left,
+        top,
+        maxHeight: "calc(100dvh - var(--shell-notice-h, 0px) - 6rem)",
+        zIndex: BOARD_Z.diagramPicker,
+      }}
     >
       <label className="mb-2 flex h-9 items-center gap-2 rounded-md border border-border bg-surface-deep px-2 focus-within:ring-2 focus-within:ring-accent">
         <Search className="h-4 w-4 shrink-0 text-sub" aria-hidden="true" />

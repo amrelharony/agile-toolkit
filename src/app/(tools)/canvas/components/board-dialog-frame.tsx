@@ -6,8 +6,14 @@ import { cn } from "@/lib/utils";
 import { BOARD_Z } from "../lib/layers";
 import { CanvasSheet } from "./canvas-sheet";
 
-/** The site's top bar's height (globals.css), 0 where a page has none. */
-const HEADER_H = "var(--header-h, 0px)";
+/**
+ * Where the site's top bar ends: its height (globals.css), 0 where a page has
+ * none, under the app's notices (components/layout/shell-notices). A dialog's
+ * backdrop starts there, or the bar would cover a tall one's close button.
+ */
+export const HEADER_END = "calc(var(--shell-notice-h, 0px) + var(--header-h, 0px))";
+/** The tallest a dialog's box is in the room left, with its backdrop's padding (p-3). */
+export const DIALOG_MAX_H = `calc(100dvh - ${HEADER_END} - 1.5rem)`;
 
 /**
  * The frame of the board's own dialogs (Share, Import, Templates): a
@@ -82,7 +88,7 @@ export function BoardDialogFrame({
     // Backdrop: clicking outside the panel closes (Esc does the same from
     // the keyboard). The dialog role sits on the panel itself.
     //
-    // It starts below the site's top bar (--header-h, 0 on a guest's
+    // It starts below the site's top bar (HEADER_END, 0 on a guest's
     // board), and the panel is no taller than the room left. The tool
     // page is `isolate`, so this backdrop stacks under that bar whatever
     // its z-index: a panel as tall as the window (the template gallery)
@@ -90,7 +96,7 @@ export function BoardDialogFrame({
     <div
       role="presentation"
       className={`fixed inset-0 ${layer} flex items-center justify-center bg-bg/80 backdrop-blur-sm p-3`}
-      style={{ top: HEADER_H }}
+      style={{ top: HEADER_END }}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -101,7 +107,7 @@ export function BoardDialogFrame({
         aria-label={label}
         ref={dialogRef}
         className={footer ? cn(className, "flex flex-col") : className}
-        style={{ maxHeight: `calc(100dvh - ${HEADER_H} - 1.5rem)` }}
+        style={{ maxHeight: DIALOG_MAX_H }}
       >
         {footer ? (
           <>

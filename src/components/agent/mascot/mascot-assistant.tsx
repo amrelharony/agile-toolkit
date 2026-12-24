@@ -217,6 +217,7 @@ import { PANEL_SUBTITLE, PanelChrome, PanelIconButton } from "./panel-chrome";
 import { AmrPanelContext, type AmrPanelContextValue } from "./panel-context";
 import { Narration } from "@/components/agent/comic/comic-parts";
 import { PHONE_MEDIA_QUERY } from "@/lib/layout/breakpoints";
+import { SHELL_NOTICE_EVENT, SHELL_NOTICE_VAR } from "@/lib/layout/shell-notices";
 import {
   AMR_SHEET_ATTR,
   AMR_SHEET_CLOSE_EVENT,
@@ -465,9 +466,12 @@ function hitBox(box: { w: number; h: number }): CSSProperties {
  * It always stays between the header and the screen's far edge, whatever the
  * lift: first it gets shorter (its body scrolls); only when even PANEL_MIN_H
  * won't fit past him (a landscape phone, him stepped up) does it stop short of
- * following him and keep that much. `100%` is the visible screen (a fixed box's
- * containing block), not 100vh, which on phones counts the hidden URL bar.
- * Exported for tests.
+ * following him and keep that much. The header is where the app's notices push
+ * it to, whether or not the page has scrolled past them. With large text one of
+ * them can fill half a laptop's screen, so they take only what leaves the panel
+ * PANEL_MIN_H, or 10rem where the text makes that more. `100%` is the visible
+ * screen (a fixed box's containing block), not 100vh, which on phones counts
+ * the hidden URL bar. Exported for tests.
  */
 export function panelPos(
   c: Corner,
@@ -491,9 +495,11 @@ export function panelPos(
   const offset = edgeOffset(c, px);
   // From the edge it's anchored to across to where it must stop: the header for a
   // bottom corner, the bottom of the screen (past the home indicator) for a top one.
+  const under = `100% - var(--header-h, 56px) - ${PANEL_MARGIN}px`;
+  const notices = `min(var(${SHELL_NOTICE_VAR}, 0px), max(0px, ${under} - ${offset} - max(${PANEL_MIN_H}px, 10rem)))`;
   const room = atTop
     ? `100% - ${PANEL_MARGIN}px - env(safe-area-inset-bottom, 0px)`
-    : `100% - var(--header-h, 56px) - ${PANEL_MARGIN}px`;
+    : `${under} - ${notices}`;
   const anchor = `min(${offset}, calc(${room} - min(${panelHeight}, ${PANEL_MIN_H}px)))`;
   return {
     ...(atTop ? { top: anchor } : { bottom: anchor }),
@@ -992,9 +998,10 @@ type LayoutCheck = "none" | "resize" | "rotate";
  * The panel's layout (float, phone sheet, side) and whether a keyboard is up,
  * kept while the panel is open: the only two things React holds. Everything
  * else a reading gives (where the sheet or the side panel sits, where the
- * docked Amr stands, compact mode) is written straight onto the panel and his
- * button (the variables above, data-amr-compact), from one animation frame
- * however many viewport events come in it.
+ * docked Amr stands, compact mode, their layer) is written straight onto the
+ * panel and his button (the variables above, data-amr-compact,
+ * data-amr-lifted), from one animation frame however many viewport events come
+ * in it.
  *
  * - The layout comes from the screen's size without the keyboard, read afresh
  *   as the panel opens (in that render, so nothing acts on last time's). It
@@ -1008,8 +1015,15 @@ type LayoutCheck = "none" | "resize" | "rotate";
  *   own resize comes once it has.
  * - Compact (keyboard up, or a visible box under 360 px; sheet and side only):
  *   the panel starts just under the top of what can be seen, over the site
- *   header, and its views fold their chrome (data-amr-compact, on his button
- *   too: both are lifted to the header's layer then).
+ *   header, and its views fold their chrome (data-amr-compact).
+ * - Lifted, in any layout: the panel takes the header's layer while it's
+ *   compact, and while a notice of the app's is up (layout/shell-notices): one
+ *   above the header holds it further down the screen, over the top of the
+ *   panel and its Close, whenever the page is back at its top. (The sync one,
+ *   under the header, moves nothing, and lifting the panel for it does no
+ *   harm.) His button goes with it, so the panel never covers him
+ *   (data-amr-lifted on both). A wall view or a room's big screen still covers
+ *   them (globals.css).
  * - Docked in the sheet, Amr stands in its bottom corner on his side, and
  *   rides up with the keyboard only while the composer has focus.
  * Nothing listens while the panel is shut.
@@ -1115,9 +1129,8 @@ function usePanelViewport({
         setToastPlace(null, null);
       }
       panel.toggleAttribute("data-amr-compact", compact);
-      // His button too: compact, the panel is lifted over the site header, and
-      // he is lifted with it, so it never covers him (their classes).
-      button?.toggleAttribute("data-amr-compact", compact);
+      const noticeUp = document.documentElement.style.getPropertyValue(SHELL_NOTICE_VAR) !== "";
+      for (const el of [panel, button]) el?.toggleAttribute("data-amr-lifted", compact || noticeUp);
       if (button && current === "sheet") {
         // Beside the composer while it has the keyboard; otherwise where the
         // sheet's bottom rests, so a search field's keyboard leaves him be.
@@ -1177,6 +1190,10 @@ function usePanelViewport({
     // The app's rail moving (pinned, widening on hover): the side panel,
     // placed from the readings, keeps clear of it as he does.
     document.addEventListener(APP_RAIL_EVENT, onScroll);
+    // A notice coming or going above the header: the sheet keeps under it, and
+    // the panel over the header it moves (the browser can stop saving while
+    // he's answering).
+    document.addEventListener(SHELL_NOTICE_EVENT, onScroll);
     const button = buttonRef.current;
     return () => {
       window.cancelAnimationFrame(frame);
@@ -1187,8 +1204,9 @@ function usePanelViewport({
       document.removeEventListener("focusin", onFocus);
       document.removeEventListener("focusout", onFocus);
       document.removeEventListener(APP_RAIL_EVENT, onScroll);
+      document.removeEventListener(SHELL_NOTICE_EVENT, onScroll);
       for (const name of DOCK_VARS) button?.style.removeProperty(name);
-      button?.removeAttribute("data-amr-compact");
+      button?.removeAttribute("data-amr-lifted");
       setToastPlace(null, null);
       latest.current.keyboardUp = false;
       setKeyboardUp(false);
@@ -2357,16 +2375,17 @@ export function MascotAssistant({
           data-amr-edge={drawnEdge}
           data-amr-layout={layout}
           // Docked in the sheet: the side his gutter is on (the views read it).
-          // data-amr-compact is written by usePanelViewport, not here.
+          // data-amr-compact and data-amr-lifted are written by usePanelViewport, not here.
           data-amr-dock={dock?.side}
           style={panelStyle}
           className={cn(
             "group/amr panel comic-tailed fixed z-50 flex h-[var(--amr-panel-height)] w-[var(--amr-panel-width)] flex-col bg-card shadow-xl",
-            // Compact, it starts over the sticky site header (z-header), so it
-            // takes the header's own layer: MascotAssistant comes after the
-            // Header in app-shell's tree, so at the same z-index it paints over
-            // it, and the nav drawer (101, 102), toasts and menus stay above.
-            "data-[amr-compact]:z-header",
+            // Where it meets the sticky site header (z-header; usePanelViewport
+            // says when), it takes the header's own layer: MascotAssistant comes
+            // after the Header in app-shell's tree, so at the same z-index it
+            // paints over it, and the nav drawer (101, 102), toasts and menus
+            // stay above.
+            "data-[amr-lifted]:z-header",
             styles.panelEnter
           )}
         >
@@ -2581,9 +2600,9 @@ export function MascotAssistant({
           ...(!showFigure && { minWidth: LAUNCHER_PLATE.w, minHeight: LAUNCHER_PLATE.h }),
         }}
         className={cn(
-          // Lifted with his compact panel (usePanelViewport marks both); he
-          // comes after it in the page, so he still stands over the sheet.
-          "z-50 cursor-pointer data-[amr-compact]:z-header",
+          // Lifted with his panel (usePanelViewport marks both); he comes
+          // after it in the page, so he still stands over it.
+          "z-50 cursor-pointer data-[amr-lifted]:z-header",
           // The figure's box is mostly transparent: let clicks there
           // reach the page, and take them only on the figure (below). Focus
           // is drawn on the figure too (styles.figure), not around the box.

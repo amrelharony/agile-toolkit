@@ -13,13 +13,16 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { StrictMode, useEffect, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import {
   CanvasSheet,
+  PANEL_EDGES,
   SHEET_BOTTOM,
+  SIDE_SHEET_WIDTH,
   sheetBottom,
   sheetPlacement,
   type CanvasSheetProps,
 } from "@/app/(tools)/canvas/components/canvas-sheet";
 import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-host";
 import { BOARD_Z } from "@/app/(tools)/canvas/lib/layers";
+import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import { AMR_SHEET_ATTR, AMR_SHEET_CLOSE_EVENT } from "@/lib/layout/amr-sheet";
 import { COMPACT_BOARD_MEDIA } from "@/lib/layout/breakpoints";
 import {
@@ -29,6 +32,7 @@ import {
   makeShortcutHandler,
 } from "@/lib/whiteboard/keyboard";
 import { TiptapInlineEditor } from "@/app/(tools)/canvas/components/tiptap-inline-editor";
+import { cssPx } from "../layout/css-px";
 import { touchPointer } from "./touch-harness";
 
 const realMatchMedia = window.matchMedia;
@@ -98,6 +102,88 @@ describe("sheetPlacement and the bottom edge", () => {
   it("stops above the page's own foot, or above the keyboard if that's higher", () => {
     expect(sheetBottom(0)).toBe(`max(${SHEET_BOTTOM}, 0px)`);
     expect(sheetBottom(312.4)).toBe(`max(${SHEET_BOTTOM}, 312px)`);
+  });
+});
+
+describe("a phone's sheet under the app's notices", () => {
+  const at = (notices: string) => ({
+    vh: 667,
+    vars: { "--header-h": "0px", "--shell-notice-h": notices },
+  });
+  const style = () => screen.getByRole("dialog").style;
+
+  it("starts below them, from the bottom and from the side", () => {
+    // 375x667, the storage warning up: a sheet's title and Close were under it.
+    phonePortrait();
+    render(<Sheet size="full" />);
+    expect(cssPx(style().top, at("177px"))).toBe(177);
+    expect(cssPx(style().top, at("0px"))).toBe(0);
+    cleanup();
+    phoneLandscape();
+    render(<Sheet size="half" />);
+    expect(cssPx(style().top, at("177px"))).toBe(177);
+  });
+
+  it("is half the screen, or what they leave of it", () => {
+    phonePortrait();
+    render(<Sheet size="half" />);
+    expect(cssPx(style().height, at("177px"))).toBe(333.5);
+    expect(cssPx(style().height, at("400px"))).toBe(267);
+  });
+});
+
+/** Where the panel stands in a window `h` px tall with `notices` px of the app's notices up. */
+function panelAt(h: number, notices: number, rem = 16, coarse = false) {
+  const at = {
+    percent: h,
+    rem,
+    vars: {
+      "--shell-notice-h": `${notices}px`,
+      "--header-h": "3.5rem",
+      "--bar-above": coarse ? "5rem" : "4.5rem",
+      "--bar-below": coarse ? "4.75rem" : "4.25rem",
+    },
+  };
+  const top = cssPx(PANEL_EDGES.top, at);
+  const bottom = h - cssPx(PANEL_EDGES.bottom, at);
+  return { top, bottom, height: bottom - top };
+}
+
+describe("the panel's edges", () => {
+  it("clear the site's header and the board's bars, and move down with the board under a notice", () => {
+    for (const [h, rem] of [
+      [768, 16],
+      [325, 16],
+      [650, 32],
+    ]) {
+      // With no notice they're where they were, in a short window too.
+      expect(panelAt(h, 0, rem)).toMatchObject({ top: 8 * rem, bottom: h - 4.25 * rem });
+      expect(panelAt(h, 0, rem, true)).toMatchObject({ top: 8.5 * rem, bottom: h - 4.75 * rem });
+    }
+    expect(panelAt(768, 101)).toEqual({ top: 229, bottom: 700, height: 471 });
+    expect(panelAt(520, 101)).toEqual({ top: 229, bottom: 452, height: 223 });
+  });
+
+  it("close up, over the bars, where a notice would leave the panel only its title", () => {
+    // 200% zoom on a laptop: one notice left it 28 px tall, two turned it inside out.
+    expect(panelAt(325, 101)).toEqual({ top: 165, bottom: 317, height: 152 });
+    // And 200% text.
+    expect(panelAt(650, 209, 32)).toEqual({ top: 337, bottom: 634, height: 297 });
+    for (const rem of [16, 20, 24, 32]) {
+      for (let h = 300; h <= 900; h += 20) {
+        for (const notices of [44, 81, 101, 162, 209, h / 2]) {
+          const was = panelAt(h, 0, rem);
+          const is = panelAt(h, notices, rem);
+          const at = `${h} px, ${notices} px of notices, ${rem} px text`;
+          // As tall as it was, or 10rem, or all there is under the header.
+          const room = h - notices - 3.5 * rem - rem;
+          expect(is.height, at).toBeGreaterThanOrEqual(Math.min(was.height, 10 * rem, room) - 0.01);
+          // Never over the header, nor off the screen.
+          expect(is.top, at).toBeGreaterThanOrEqual(notices + 4 * rem);
+          expect(is.bottom, at).toBeLessThanOrEqual(h - 0.5 * rem);
+        }
+      }
+    }
   });
 });
 
@@ -396,6 +482,8 @@ describe("a side sheet on a landscape phone (812x375)", () => {
       phone.keyboard(190);
       expect(sheet.style.bottom).toBe(`max(${SHEET_BOTTOM}, 190px)`);
       expect(foot).not.toHaveClass("sticky");
+      // What hangs over it still does, where this short sheet can scroll to it.
+      expect(foot).toHaveClass("relative");
       expect(into).toHaveBeenCalledWith({ block: "nearest" });
 
       phone.keyboard(0);
@@ -403,6 +491,35 @@ describe("a side sheet on a landscape phone (812x375)", () => {
     } finally {
       phone.restore();
     }
+  });
+
+  it("has a least width on a phone held upright, the dock's column in view beside a half one", () => {
+    // It opens from the side there as well, once the board is wider than tall.
+    phonePortrait();
+    act(() => useBoardChromeStore.setState({ dockColumn: true }));
+    try {
+      render(<Sheet />);
+      expect(screen.getByRole("dialog")).toHaveAttribute("data-sheet-placement", "right");
+    } finally {
+      act(() => useBoardChromeStore.setState({ dockColumn: false }));
+    }
+    const width = (size: "half" | "full", vw: number, rem = 16) =>
+      cssPx(SIDE_SHEET_WIDTH[size], { vw, rem });
+    // On its side: half the screen, as ever, or 22rem.
+    expect([568, 667, 844].map((w) => width("half", w))).toEqual([284, 333.5, 352]);
+    // Upright: half was 160 px, and cut the comment thread's Delete off.
+    expect([320, 375, 430].map((w) => width("half", w))).toEqual([256, 280, 280]);
+    for (const rem of [16, 20, 24, 32]) {
+      for (const w of [320, 375, 430]) {
+        const most = Math.max(w / 2, w - 4 * rem);
+        expect(width("half", w, rem), `${w} px, ${rem} px text`).toBeLessThanOrEqual(most);
+      }
+    }
+    // A full one: 70%, as ever, or 28rem. Upright that cut the Board menu's Fit off.
+    expect([568, 667, 844].map((w) => Math.round(width("full", w)))).toEqual([398, 448, 448]);
+    expect([320, 375, 430].map((w) => width("full", w))).toEqual([320, 320, 320]);
+    // Never wider than the screen.
+    expect(width("full", 375, 32)).toBe(375);
   });
 
   it("a bottom sheet keeps its footer under its own scrolling body", () => {
@@ -416,6 +533,181 @@ describe("a side sheet on a landscape phone (812x375)", () => {
     expect(body).toHaveClass("overflow-y-auto", "min-h-0", "flex-1");
     expect(body.contains(foot)).toBe(false);
     expect(foot).not.toHaveClass("sticky");
+  });
+});
+
+describe("a sheet with no room for its footer", () => {
+  const footer = (
+    <div className="p-3">
+      <textarea aria-label="Reply" className="h-16" />
+      <button type="button">Send</button>
+    </div>
+  );
+  /** jsdom has no layout: what the sheet's scroller and its footer measure, px. */
+  const measured = { room: 0, footer: 0 };
+  let sizes: (() => void)[] = [];
+  /** The browser lays the sheet out again, with `room` px for the body and the footer. */
+  const layOut = (room: number) => {
+    measured.room = room;
+    act(() => sizes.forEach((report) => report()));
+  };
+  const parts = () => {
+    const sheet = screen.getByRole("dialog");
+    const scroll = sheet.querySelector<HTMLElement>("[data-sheet-scroll]")!;
+    const body = sheet.querySelector<HTMLElement>("[data-sheet-body]")!;
+    const foot = sheet.querySelector<HTMLElement>("[data-sheet-footer]")!;
+    return { scroll, body, foot };
+  };
+  /** One scroller around the two, or the body's own with the footer pinned under it. */
+  const scrollsAsOne = () => {
+    const { scroll, body, foot } = parts();
+    const one = scroll.classList.contains("overflow-y-auto");
+    // Exactly one of them scrolls.
+    expect(body.classList.contains("overflow-y-auto")).toBe(!one);
+    if (one) expect(foot).not.toHaveClass("sticky");
+    // What hangs over the footer (a list of teammates) hangs from it, and from
+    // the sheet where this scroller would cut it off.
+    expect(foot.classList.contains("relative")).toBe(!one);
+    return one;
+  };
+
+  beforeEach(() => {
+    Object.assign(measured, { room: 300, footer: 131 });
+    sizes = [];
+    vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (this: Element) {
+      return this.hasAttribute("data-sheet-scroll") ? measured.room : 0;
+    });
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (
+      this: HTMLElement
+    ) {
+      return this.hasAttribute("data-sheet-footer") ? measured.footer : 0;
+    });
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(changed: ResizeObserverCallback) {
+          sizes.push(() => changed([], this as unknown as ResizeObserver));
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    document.documentElement.removeAttribute("style");
+  });
+
+  it("scrolls the panel's body and footer as one, its field brought back, until there is room again", () => {
+    render(<Sheet footer={footer} />);
+    expect(screen.getByRole("dialog")).toHaveAttribute("data-sheet-placement", "panel");
+    expect(scrollsAsOne()).toBe(false);
+    const reply = screen.getByRole("textbox", { name: "Reply" });
+    act(() => reply.focus());
+    const into = vi.fn();
+    reply.scrollIntoView = into;
+
+    // A notice comes up in a short window: the panel is 152 px, 41 of it its
+    // title, and the footer's buttons were below the screen for good.
+    layOut(111);
+    expect(scrollsAsOne()).toBe(true);
+    expect(into).toHaveBeenCalledWith({ block: "nearest" });
+    expect(reply).toHaveFocus();
+
+    // Room for the footer's buttons beside the body's own padding, and a pixel
+    // less, where their feet would be cut off.
+    layOut(143);
+    expect(scrollsAsOne()).toBe(false);
+    layOut(142);
+    expect(scrollsAsOne()).toBe(true);
+    layOut(143);
+    // The padding is more at a larger text size.
+    document.documentElement.style.fontSize = "20px";
+    layOut(145);
+    expect(scrollsAsOne()).toBe(true);
+    layOut(146);
+    expect(scrollsAsOne()).toBe(false);
+  });
+
+  it("leaves a thread's buttons where they are in a small window with no notice up", () => {
+    // 1366x768 at 200% zoom: 145 for the thread and the 131 its reply field and
+    // buttons take.
+    render(<Sheet footer={footer} />);
+    layOut(145);
+    expect(scrollsAsOne()).toBe(false);
+    cleanup();
+    // 360x640 in Chrome: a page of 512, so a half sheet of 256 and 182 of it.
+    phonePortrait();
+    render(<Sheet footer={footer} />);
+    layOut(182);
+    expect(scrollsAsOne()).toBe(false);
+  });
+
+  it("leaves the body a line at least while a notice is up", () => {
+    // 1366x650 at 150% zoom, the newer copy's notice up: 33 were left over the
+    // buttons under a version's picture.
+    document.documentElement.style.setProperty("--shell-notice-h", "61px");
+    render(<Sheet footer={footer} />);
+    layOut(131 + 33);
+    expect(scrollsAsOne()).toBe(true);
+    layOut(131 + 40);
+    expect(scrollsAsOne()).toBe(false);
+    // Closed: as with none.
+    document.documentElement.style.removeProperty("--shell-notice-h");
+    layOut(131 + 33);
+    expect(scrollsAsOne()).toBe(false);
+  });
+
+  it("keeps its place as the other box takes over the scrolling", () => {
+    // As in a browser: a box that doesn't scroll is at its top.
+    const top = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.get!;
+    vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(function (this: Element) {
+      return this.classList.contains("overflow-y-auto") ? (top.call(this) as number) : 0;
+    });
+    render(<Sheet footer={footer} />);
+    const { scroll, body } = parts();
+    body.scrollTop = 120;
+    layOut(111);
+    expect(scrollsAsOne()).toBe(true);
+    expect(scroll.scrollTop).toBe(120);
+    // Its own place from here on: laid out again, it stays where it is.
+    scroll.scrollTop = 80;
+    layOut(112);
+    expect(scroll.scrollTop).toBe(80);
+    layOut(300);
+    expect(scrollsAsOne()).toBe(false);
+    expect(body.scrollTop).toBe(80);
+  });
+
+  it("knows it as the sheet opens, with no ResizeObserver to tell it", () => {
+    measured.room = 111;
+    vi.stubGlobal("ResizeObserver", undefined);
+    render(<Sheet footer={footer} />);
+    expect(scrollsAsOne()).toBe(true);
+  });
+
+  it("with the keyboard up keeps the reply and its buttons in view while they fit", () => {
+    phonePortrait();
+    const phone = phoneViewport(553);
+    try {
+      render(<Sheet footer={footer} />);
+      expect(screen.getByRole("dialog")).toHaveAttribute("data-sheet-placement", "bottom");
+      // Short of the padding the body has whatever its height (p-3).
+      layOut(140);
+      expect(scrollsAsOne()).toBe(true);
+      phone.keyboard(260);
+      expect(scrollsAsOne()).toBe(false);
+      // A notice up as well.
+      document.documentElement.style.setProperty("--shell-notice-h", "61px");
+      layOut(140);
+      expect(scrollsAsOne()).toBe(false);
+      layOut(130);
+      expect(scrollsAsOne()).toBe(true);
+    } finally {
+      phone.restore();
+    }
   });
 });
 

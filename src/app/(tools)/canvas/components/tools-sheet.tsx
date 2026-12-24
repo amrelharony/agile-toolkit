@@ -399,7 +399,8 @@ function WidthRow({
 }) {
   const custom = widths.includes(width) ? null : width;
   return (
-    <div role="group" aria-label={label} className="mt-2 flex gap-1">
+    // Wraps: in the narrow sheet at a board's side, the widest was out of sight.
+    <div role="group" aria-label={label} className="mt-2 flex flex-wrap gap-1">
       {widths.map((w) => (
         <button
           key={w}

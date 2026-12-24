@@ -12,6 +12,7 @@ import { StorageHealthBanner } from "@/components/data/storage-health-banner";
 import { NewerCopyBanner } from "@/components/data/newer-copy-banner";
 import { Sidebar } from "./sidebar";
 import { Header } from "./header";
+import { ShellNotices } from "./shell-notices";
 import { ShellDialogs } from "./shell-dialogs";
 import { hydrateWorkspace } from "@/lib/stores/workspace-store";
 import { useLlmStore } from "@/lib/stores/llm-store";
@@ -226,8 +227,10 @@ function FullAppShell({ children }: { children: React.ReactNode }) {
                                 onClose={() => setSidebarOpen(false)}
                               />
                               <div className="flex-1 flex flex-col min-w-0">
-                                <StorageHealthBanner />
-                                <NewerCopyBanner />
+                                <ShellNotices>
+                                  <StorageHealthBanner />
+                                  <NewerCopyBanner />
+                                </ShellNotices>
                                 <BackupReminder />
                                 <PresentationController />
                                 <DockedTimer />

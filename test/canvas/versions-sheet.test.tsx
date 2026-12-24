@@ -64,6 +64,7 @@ import {
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { signOf } from "@/lib/whiteboard/board-versions";
+import { cssPx } from "../layout/css-px";
 import { stickyFixture } from "./object-fixtures";
 
 const BOARD = "b1";
@@ -221,6 +222,22 @@ describe("the sheet", () => {
     expect(useCanvasStore.getState().activeBoardId).toBe(id);
     expect(whiteboardObjects!.filter((o) => o.boardId === id)).toHaveLength(2);
     expect(whiteboardObjects!.filter((o) => o.boardId === BOARD)).toHaveLength(1);
+  });
+
+  it("sizes a version's picture to the room the app's notices leave", async () => {
+    store.list = [version("v1", Date.now() - 60_000)];
+    store.held = [note("a"), note("b")];
+    await open([note("a", 2)]);
+    fireEvent.click(screen.getByRole("button", { name: /2:59/ }));
+    await flush();
+    const picture = screen.getByTestId("versions-sheet").querySelector('[class*="h-[min("]')!;
+    const height = /(?:^|\s)h-\[([^\]]+)\]/.exec(picture.getAttribute("class")!)![1];
+    const tall = (vh: number, notices?: string) =>
+      Math.round(cssPx(height, { vh, vars: notices ? { "--shell-notice-h": notices } : {} }));
+    expect([tall(667), tall(768), tall(1080)]).toEqual([320, 369, 416]);
+    // Two notices on a 375x667 phone leave the sheet 353, and 186 of it over
+    // the two buttons: at 320 the lower half of the picture was under them.
+    expect(tall(667, "314px")).toBe(169);
   });
 
   it("won't go back to what the board already is, and says when there are none", async () => {
