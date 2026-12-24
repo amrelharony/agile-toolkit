@@ -987,10 +987,23 @@ describe("export and clear", () => {
     fireEvent.click(screen.getByRole("button", { name: "Clear Team Time" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Clear Team Time" }));
-    act(() => useWorkspaceStore.setState({ teamTimePeople: [{ ...london, id: "since" }] }));
+    act(() => useWorkspaceStore.setState({ teamTimePeople: [{ ...newYork, id: "since" }] }));
     undoLast();
     expect(ws().teamTimePeople?.map((p) => p.id)).toEqual([london.id, "since"]);
     expect(ws().teamTimePolls).toHaveLength(1);
+  });
+
+  it("doesn't list a person set up again since twice when Clear Team Time is undone", async () => {
+    useWorkspaceStore.setState({ teamTimePeople: [london, newYork] });
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Clear Team Time" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Clear Team Time" }));
+    const again = { ...london, id: "since", start: "10:00" };
+    act(() => useWorkspaceStore.setState({ teamTimePeople: [again] }));
+    undoLast();
+    // Her new hours, under the id a restored rotation lists her by.
+    expect(ws().teamTimePeople).toEqual([{ ...again, id: london.id }, newYork]);
   });
 
   it("keeps the tab and the clock for this browser", async () => {

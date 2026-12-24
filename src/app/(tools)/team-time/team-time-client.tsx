@@ -34,6 +34,7 @@ import type {
 import { personName, placeLabel } from "@/lib/team-time/format";
 import { readPeople, readPolls, readRotations, savedCadence } from "@/lib/team-time/model";
 import { scheduleNoteInput } from "@/lib/team-time/note";
+import { samePerson } from "@/lib/team-time/rows";
 import { canonicalZone, zoneLabel } from "@/lib/team-time/zones";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { undoable } from "@/lib/utils/undoable";
@@ -304,9 +305,17 @@ export function TeamTimeClient() {
               onUndo={() => {
                 const was = resetSnapshot.current;
                 if (!was) return;
-                // Someone set up, or a poll started, since the clear stays.
+                // Someone set up, or a poll started, since the clear stays. Someone
+                // set up again keeps their new hours, once, under the id the
+                // rotations that come back know them by.
+                const now = useWorkspaceStore.getState().teamTimePeople ?? [];
+                const people = (was.people ?? []).map((p) => {
+                  const again = now.find((x) => samePerson(x, p));
+                  return again ? { ...again, id: p.id } : p;
+                });
+                const added = now.filter((x) => !people.some((p) => samePerson(x, p)));
                 useWorkspaceStore.setState((s) => ({
-                  teamTimePeople: putBackDoc(s.teamTimePeople ?? [], was.people, []),
+                  teamTimePeople: putBackDoc(added, people, []),
                   teamTimePolls: putBackDoc(s.teamTimePolls ?? [], was.polls, []),
                   teamTimeRotations: putBackDoc(s.teamTimeRotations ?? [], was.rotations, []),
                 }));
