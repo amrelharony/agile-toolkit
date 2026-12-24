@@ -9,7 +9,7 @@
  * the day (today when left empty).
  */
 
-import { useId } from "react";
+import { useEffect, useId, type MutableRefObject } from "react";
 import Link from "@/components/motion/transition-link";
 import { Plus } from "lucide-react";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
@@ -41,25 +41,34 @@ const choice = (on: boolean) =>
   cn(CHOICE, on ? "border-accent bg-accent/10" : "border-border bg-card hover:border-accent/40");
 
 export function SessionForm({
+  typed,
   agreements,
   onStart,
   onCancel,
 }: {
+  /** What is typed so far, held by the page: the form can close and open again without losing it. */
+  typed: MutableRefObject<SessionDraft | null>;
   /** The agreements a session with someone may run under (never the example's). */
   agreements: readonly CoachingAgreement[];
   onStart: (values: SessionValues) => void;
   onCancel?: () => void;
 }) {
   const form = useItemForm<SessionDraft, SessionValues, SessionField>({
-    initial: EMPTY_SESSION,
+    initial: () => typed.current ?? EMPTY_SESSION,
     // The draft outlives a look at Agreements, where the one picked can be deleted.
     validate: (d) =>
       validateSession(
         agreements.some((a) => a.id === d.agreementId) ? d : { ...d, agreementId: "" }
       ),
-    onSave: onStart,
+    onSave: (values) => {
+      typed.current = null;
+      onStart(values);
+    },
   });
   const { draft, update, errors } = form;
+  useEffect(() => {
+    typed.current = draft;
+  }, [draft, typed]);
   const improve = getToolById("improve");
   const selfErrorId = useId();
 
