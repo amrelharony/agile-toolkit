@@ -1636,6 +1636,16 @@ defineCrudActions<AgentWorkflow>({
   upsert: (x) => ws().upsertAgentWorkflow(x),
   remove: (id) => ws().removeAgentWorkflow(id),
   generateId: () => `agentWorkflow_${nanoid(8)}`,
+  cascade: {
+    describe: "Its nodes go with it.",
+    server: async (userId, id) => {
+      const nodes = await serverListEntities<AgentNode>(userId, "workspace:agentNode");
+      for (const n of nodes) {
+        if (n.workflowId === id) await serverDeleteEntity(userId, "workspace:agentNode", n.id);
+      }
+      await serverDeleteEntity(userId, "workspace:agentWorkflow", id);
+    },
+  },
 });
 
 defineCrudActions<AgentNode>({

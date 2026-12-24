@@ -3,7 +3,7 @@
  * unfinished stories go back to the backlog, done ones stay done, and its
  * daily log goes with it. The MCP delete used to remove only the sprint row,
  * so its stories kept a dead sprint's id and showed in no sprint, no backlog
- * and no left-over list.
+ * and no left-over list. An agent workflow's nodes had the same gap.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -110,5 +110,20 @@ describe("workspace.sprint.delete", () => {
     expect(s.sprints.map((x) => x.id)).toEqual(["s2"]);
     expect(s.sprintSeries).toEqual([]);
     expect(del().description).toContain("Its unfinished stories go back to the backlog");
+  });
+});
+
+describe("workspace.agent_workflow.delete", () => {
+  it("takes the workflow's nodes along over MCP, as in the tab", async () => {
+    for (const id of ["w1", "w2"]) rows.set(`workspace:agentWorkflow/${id}`, { id });
+    for (const [id, workflowId] of [
+      ["n1", "w1"],
+      ["n2", "w2"],
+    ])
+      rows.set(`workspace:agentNode/${id}`, { id, workflowId });
+    const action = registry.get("workspace.agent_workflow.delete")!;
+    await action.mcpHandler!({ id: "w1" }, makeContext("u", "mcp"));
+    const left = Array.from(rows.keys()).filter((k) => k.startsWith("workspace:agent"));
+    expect(left).toEqual(["workspace:agentWorkflow/w2", "workspace:agentNode/n2"]);
   });
 });
