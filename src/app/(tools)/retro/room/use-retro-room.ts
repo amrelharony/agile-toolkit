@@ -687,6 +687,8 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
   const stashRef = useRef<Stash>(NO_STASH);
   /** This tab stood in as host and has given the room up since the last snapshot. */
   const gaveUpRef = useRef(false);
+  /** What it knew as host then, for when that host is gone again before anyone heard them. */
+  const gaveUpLedgerRef = useRef<IntentLedger | null>(null);
   const owedRef = useRef<Owed | null>(null);
   /** The connection: up at least once, down now, back since; and a founder's was ever down. */
   const wasLiveRef = useRef(false);
@@ -1095,6 +1097,7 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
         ids: hidden ? new Set(shared.ids) : null,
         votesUsed: shared.votesUsed,
       }));
+      gaveUpLedgerRef.current = ledgerRef.current;
       setLedger(createIntentLedger());
       // A warning, so it shows here at once: other toasts wait while a ceremony is on.
       toast.warning(
@@ -1360,6 +1363,10 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
         sentCardsRef.current = again.length;
         clearedRef.current = false;
       } else {
+        // The count starts over: this host gave the room to the founder, who
+        // was gone again before anyone heard them, and has taken it back.
+        // Nobody was hosting in between, whatever this tab was told since.
+        if (prev && snap.seq <= prev.seq) mayHaveMissedRef.current = true;
         if (mayHaveMissedRef.current) {
           askAgain(snap, prev?.ids ?? new Set(prev?.board.cards.map((c) => c.id)));
         }
@@ -1951,7 +1958,11 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
         cardsBy: mine > 0 ? { [selfId]: mine } : {},
         voteLocks: myLocks.size > 0 ? { [selfId]: Object.fromEntries(myLocks) } : {},
       };
-      carriedLocksRef.current = new Set(Array.from(myLocks.values()).flat());
+      // It gave the room up, and that host has said nothing since: still the
+      // same board, and it knows whose the votes on it are.
+      const before = gaveUpRef.current && !lost ? gaveUpLedgerRef.current : null;
+      if (before) ledger = before;
+      else carriedLocksRef.current = new Set(Array.from(myLocks.values()).flat());
       // What the old host never heard from this tab: now its own to take.
       const mineLate = [
         ...own.filter((c) => !lost && !onBoard.has(c.id)).map(addIntent),

@@ -308,6 +308,29 @@ describe("the host's connection drops and comes back while people write", () => 
     expect(pat.saved).toEqual(["Ana 1", "Ben 1", "Ben 2", "Pat 1"]);
   });
 
+  it.each([0, 30])(
+    "nor one written when the host is gone again %i ms after the stand-in gave her the room",
+    async (ms) => {
+      const { pat, ana, ben } = await everyoneWrote();
+      pat.drop();
+      await pass(14_000);
+      pat.comeBack();
+      // The room hears that she is in it, and then that she asks for it: the
+      // stand-in gives it up at the first asking.
+      act(() => fakeHub.presenceFirst());
+      await pass(ms);
+      pat.drop();
+      ben.write("Ben 2");
+      await pass(14_000);
+      expectOneHost(ANA, ana, ben);
+      expect(ben.own).toEqual(["Ben 2"]);
+      expect(ana.room.hiddenCounts).toEqual({ start: 1 });
+      pat.comeBack();
+      await pass(5_000);
+      expect(pat.saved).toEqual(["Ana 1", "Ben 1", "Ben 2", "Pat 1"]);
+    }
+  );
+
   it("the host is back and gone again for longer than the stand-in tries: nothing is lost", async () => {
     const { pat, ana, ben } = await everyoneWrote();
     pat.drop();
@@ -885,6 +908,38 @@ describe("the host's connection drops and comes back in Vote", () => {
     expect([ana.room.votesLeft, ben.room.votesLeft]).toEqual([1, 3]);
     expect(ana.room.myVotes).toEqual({ [pat.idOf("Pat 1")]: 1, [pat.idOf("Ben 1")]: 1 });
     expect(ben.room.myVotes).toEqual({});
+  });
+
+  it("votes cast under the stand-in count once when the host is back only for a moment", async () => {
+    const { pat, ana, ben } = await voting();
+    pat.drop();
+    await pass(14_000);
+    ben.vote("Ana 1");
+    ana.vote("Ben 1");
+    await pass(3_000);
+    pat.comeBack();
+    await pass(1_010);
+    pat.drop();
+    // The stand-in has given the room up, and nobody has it yet.
+    ben.vote("Ben 1");
+    await pass(14_000);
+    expectOneHost(ANA, ana, ben);
+    const votes = { "Ana 1": 1, "Ben 1": 2, "Pat 1": 2 };
+    for (const p of [ana, ben]) expect(p.votes).toEqual(votes);
+    // Cast before all that, and still theirs to take back.
+    act(() => expect(ben.room.unvote(ben.idOf("Ana 1"))).toBe(true));
+    await pass(3_000);
+    expect(ana.votes).toEqual({ ...votes, "Ana 1": 0 });
+    pat.comeBack();
+    await pass(5_000);
+    expectOneHost(PAT, pat, ana, ben);
+    for (const p of [pat, ana, ben]) expect(p.votes).toEqual({ ...votes, "Ana 1": 0 });
+    expect([ana.room.votesLeft, ben.room.votesLeft]).toEqual([1, 1]);
+    for (const p of [ana, ben]) {
+      act(() => expect(p.room.unvote(p.idOf("Ben 1"))).toBe(true));
+    }
+    await pass(3_000);
+    expect(pat.votes).toEqual({ "Ana 1": 0, "Ben 1": 0, "Pat 1": 2 });
   });
 
   it.each(["as the host goes", "under the stand-in"])(
