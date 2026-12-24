@@ -1,8 +1,62 @@
 import type { PromptDefinition } from "./types";
-import { buildPreamble, sanitizePromptCell } from "./prompt-utils";
+import { buildPreamble, newestFirst, sanitizePromptCell } from "./prompt-utils";
 import { buildWorkspaceContext } from "./cross-tool-context";
 import type { Workspace } from "../stores/workspace-types";
+import { selectActiveSprint } from "../stores/sprint-selectors";
+import { allDecisions } from "../decisions/model";
 import { getLastFairnessResult } from "../kudos/llm/fairness";
+import { krProgress, krProgressText, lastCheckIn, quarterPace } from "../okrs/progress";
+import { isoDayNumber } from "../sprints/calendar";
+import { localDay } from "../sprints/series";
+import { isExampleId } from "../utils/example-id";
+import { todayLocalISO } from "../utils/formatters";
+
+/** How many calendar days ago a stored date was, on the reader's clock (below 0: still ahead). */
+function daysAgo(value: string | undefined, today: string): number {
+  const day = isoDayNumber(localDay(value));
+  const now = isoDayNumber(today);
+  return day === null || now === null ? Infinity : now - day;
+}
+
+/** A heading with its lines, or "" when there are none. */
+const section = (heading: string, lines: string[]) =>
+  lines.length > 0 ? `\n## ${heading}\n${lines.map((l) => `- ${l}`).join("\n")}\n` : "";
+
+/** The impediments resolved in the last `days`, the latest first; the example's aren't the team's. */
+function resolvedImpediments(w: Workspace, today: string, days: number): string[] {
+  return newestFirst(
+    w.impediments.filter(
+      (i) => i.resolvedAt && !isExampleId(i.id) && daysAgo(i.resolvedAt, today) <= days
+    ),
+    (i) => i.resolvedAt
+  )
+    .slice(0, 5)
+    .map((i) => sanitizePromptCell(i.title, 120));
+}
+
+/**
+ * The key results of the quarter running now, and of one that ended in the
+ * last 30 days: the ones that reached their target first, then the latest
+ * checked in.
+ */
+function currentKeyResults(w: Workspace, today: string): string[] {
+  const krs = w.okrs
+    .filter((o) => {
+      if (isExampleId(o.id)) return false;
+      const pace = quarterPace(o.quarter, today);
+      return pace === null || (pace.phase !== "before" && daysAgo(pace.end, today) <= 30);
+    })
+    .flatMap((o) => (o.keyResults ?? []).filter((kr) => kr.title?.trim()));
+  const latest = newestFirst(krs, (kr) => lastCheckIn(kr)?.date);
+  // Not krPercent, which rounds 499 of 500 up to 100%.
+  const reached = latest.filter((kr) => krProgress(kr) >= 1);
+  return [...reached, ...latest.filter((kr) => krProgress(kr) < 1)]
+    .slice(0, 8)
+    .map(
+      (kr) =>
+        `${sanitizePromptCell(kr.title, 120)}: ${sanitizePromptCell(krProgressText(kr), 100)}${krProgress(kr) >= 1 ? ", target reached" : ""}`
+    );
+}
 
 /**
  * Suggested kudos message templates.
@@ -15,6 +69,16 @@ import { getLastFairnessResult } from "../kudos/llm/fairness";
  */
 export function generateKudosPrompts(workspace?: Workspace | null): PromptDefinition[] {
   const context = workspace ? buildWorkspaceContext(workspace) : "";
+  const today = todayLocalISO();
+
+  // The rows the prompts below tell the AI to name. With none recorded it is
+  // told to leave a placeholder: asked for a title it wasn't given, it makes one up.
+  const impediments = workspace ? resolvedImpediments(workspace, today, 30) : [];
+  const keyResults = workspace ? currentKeyResults(workspace, today) : [];
+  const goal = sanitizePromptCell(
+    (workspace && selectActiveSprint(workspace)?.goal?.trim()) || "",
+    300
+  );
 
   // Workspace-grounded suggestions when we have context to mine.
   const grounded: PromptDefinition[] = workspace
@@ -29,7 +93,7 @@ export function generateKudosPrompts(workspace?: Workspace | null): PromptDefini
               "Kudos",
               "Help the user write a short, specific thank-you for a teammate who recently resolved an impediment."
             ) +
-            `${context}\n\n## What I want\n\nWrite 3 short kudos messages (each 1–2 sentences, 25–50 words). Each should:\n  • Mention the impediment by title or topic\n  • Acknowledge the specific contribution\n  • End with a forward-looking note (e.g. "this unblocks the team for next sprint")\n\nReturn just the three messages, separated by a blank line.`,
+            `${context}${section("Impediments resolved in the last 30 days", impediments)}\n\n## What I want\n\nWrite 3 short kudos messages (each 1–2 sentences, 25–50 words). Each should:\n  • Mention ${impediments.length > 0 ? "one of the impediments above by title or topic" : "the impediment (none is recorded, so leave a [placeholder] for its title)"}\n  • Acknowledge the specific contribution\n  • End with a forward-looking note (e.g. "this unblocks the team for next sprint")\n\nReturn just the three messages, separated by a blank line.`,
         },
         {
           id: "kudos-okr-progress",
@@ -41,7 +105,7 @@ export function generateKudosPrompts(workspace?: Workspace | null): PromptDefini
               "Kudos",
               "Help the user celebrate a teammate's contribution to hitting a Key Result."
             ) +
-            `${context}\n\n## What I want\n\nWrite 3 short congratulatory kudos messages (1–2 sentences each, 25–50 words). Pick a recent KR from the OKR list. Each should:\n  • Reference the specific KR\n  • Name the impact (numbers if you have them)\n  • Sound warm, not corporate\n\nReturn just the three messages.`,
+            `${context}${section("Recent key results", keyResults)}\n\n## What I want\n\nWrite 3 short congratulatory kudos messages (1–2 sentences each, 25–50 words). ${keyResults.length > 0 ? "Pick a KR from the list above, one that reached its target if there is one." : "No KR is recorded, so leave a [placeholder] for it."} Each should:\n  • Reference the specific KR\n  • Name the impact (numbers if you have them)\n  • Sound warm, not corporate\n\nReturn just the three messages.`,
         },
         {
           id: "kudos-sprint-goal",
@@ -53,7 +117,7 @@ export function generateKudosPrompts(workspace?: Workspace | null): PromptDefini
               "Kudos",
               "Help the user recognize a teammate's contribution to the active sprint goal."
             ) +
-            `${context}\n\n## What I want\n\nWrite 3 short kudos messages (25–50 words each). Reference the active sprint goal and the teammate's specific role. Keep it warm and specific — avoid "great job overall".`,
+            `${context}${section("Active sprint goal", goal ? [goal] : [])}\n\n## What I want\n\nWrite 3 short kudos messages (25–50 words each). Reference ${goal ? "the active sprint goal above" : "the sprint goal (none is recorded, so leave a [placeholder] for it)"} and the teammate's specific role. Keep it warm and specific — avoid "great job overall".`,
         },
       ]
     : [];
@@ -72,41 +136,41 @@ export function generateKudosPrompts(workspace?: Workspace | null): PromptDefini
         topUnderRecognised.map((id) => `- ${sanitizePromptCell(id, 64)}`).join("\n")
       : "";
 
-  const recentImpedimentsResolved = workspace
-    ? workspace.impediments
-        .filter((i) => {
-          if (!i.resolvedAt) return false;
-          const t = Date.parse(i.resolvedAt);
-          if (!Number.isFinite(t)) return false;
-          return Date.now() - t <= 7 * 86_400_000;
-        })
-        .slice(0, 5)
-    : [];
-  const recentSprintsCompleted = workspace
-    ? workspace.sprints.filter((s) => s.status === "completed").slice(-3)
-    : [];
-  const winsRefs = (() => {
-    if (!workspace) return "";
-    if (recentImpedimentsResolved.length === 0 && recentSprintsCompleted.length === 0) {
-      return "";
-    }
-    const lines: string[] = [];
-    if (recentImpedimentsResolved.length > 0) {
-      lines.push("## Recent impediments resolved (last 7 days)");
-      for (const i of recentImpedimentsResolved) {
-        lines.push(`- ${sanitizePromptCell(i.title, 120)}`);
-      }
-    }
-    if (recentSprintsCompleted.length > 0) {
-      lines.push("## Recently completed sprints");
-      for (const s of recentSprintsCompleted) {
-        lines.push(
-          `- Sprint ${sanitizePromptCell(s.name ?? s.id, 60)} — ${s.pointsCompleted ?? 0}/${s.pointsPlanned ?? 0} pts`
-        );
-      }
-    }
-    return "\n" + lines.join("\n");
-  })();
+  const winsRefs = workspace
+    ? [
+        section("Impediments resolved (last 7 days)", resolvedImpediments(workspace, today, 7)),
+        section(
+          "Sprints completed (last 7 days)",
+          // By the sprint's last day, the only date it has. One completed early ends ahead of today.
+          workspace.sprints
+            .filter((s) => s.status === "completed" && daysAgo(s.endDate, today) <= 7)
+            .slice(-3)
+            .map(
+              (s) =>
+                `${sanitizePromptCell(s.name || "Unnamed sprint", 60)}: ${s.pointsCompleted ?? 0} of ${s.pointsPlanned ?? 0} pts`
+            )
+        ),
+        section(
+          "Decisions accepted (last 7 days)",
+          newestFirst(
+            allDecisions(
+              workspace.decisions,
+              workspace.daciDecisions,
+              workspace.rapidDecisions
+            ).filter(
+              (d) =>
+                d.status === "accepted" &&
+                !isExampleId(d.id) &&
+                daysAgo(d.decidedAt ?? d.date, today) <= 7
+            ),
+            (d) => d.decidedAt ?? d.date
+          )
+            .slice(0, 5)
+            .map((d) => sanitizePromptCell(d.title, 120))
+        ),
+      ].join("")
+    : "";
+  const hasWins = winsRefs !== "";
 
   const intelligence: PromptDefinition[] = [
     {
@@ -125,13 +189,13 @@ export function generateKudosPrompts(workspace?: Workspace | null): PromptDefini
       id: "kudos-this-weeks-wins",
       title: "Celebrate this week's wins",
       description:
-        "Draft kudos that reference impediments resolved or sprints completed in the last 7 days.",
+        "Draft kudos that reference impediments resolved, sprints completed or decisions made in the last 7 days.",
       prompt:
         buildPreamble(
           "Kudos",
-          "Help the user celebrate concrete wins from the last 7 days — impediments cleared, sprints landed, decisions recorded."
+          "Help the user celebrate concrete wins from the last 7 days — impediments cleared, sprints landed, decisions made."
         ) +
-        `${context}${winsRefs}\n\n## What I want\n\nWrite 3 short kudos messages (25-50 words each). Each should:\n  • Pull from a real win above (impediment title, sprint completion, etc.)\n  • Name the impact ("this unblocked the team", "shipped on time")\n  • Sound like one human writing to another\n\nReturn just the messages, separated by a blank line.`,
+        `${context}${winsRefs}\n\n## What I want\n\nWrite 3 short kudos messages (25-50 words each). Each should:\n  • ${hasWins ? "Pull from a real win above (impediment title, sprint completion, etc.)" : "Name one win (none is recorded for the last 7 days, so leave a [placeholder] for it)"}\n  • Name the impact ("this unblocked the team", "shipped on time")\n  • Sound like one human writing to another\n\nReturn just the messages, separated by a blank line.`,
     },
   ];
 
