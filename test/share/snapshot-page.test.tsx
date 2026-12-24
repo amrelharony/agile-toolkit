@@ -94,6 +94,19 @@ describe("snapshot links end to end", () => {
     expect(card()).toBe("My own story");
   });
 
+  it("says only that it can't be copied when the data doesn't fit the tool", async () => {
+    const { url } = await buildSnapshotUrl("https://agile.example", "wsjf", undefined, {
+      markdown: "# WSJF",
+      state: [{ framework: "wsjf" }],
+    });
+    await openLink(url);
+    fireEvent.click(await screen.findByRole("button", { name: "Copy into my browser" }));
+    expect(toast.error).toHaveBeenCalledWith("This snapshot can't be copied", expect.anything());
+    // Not "Copied into your WSJF Calculator" as well, with an Undo for nothing.
+    expect(toast).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
+  });
+
   it("shows a typed backslash, and drops only the ones a tool's export adds", async () => {
     const open = async (tool: string, markdown: string) => {
       const { url } = await buildSnapshotUrl("https://agile.example", tool, undefined, {

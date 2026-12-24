@@ -123,23 +123,22 @@ export function SnapshotClient() {
 
   const doImport = () => {
     if (!importer) return;
-    let undo: (() => void) | null = null;
-    undoable({
-      label: `Copied into your ${tool?.name ?? "toolkit"}`,
-      apply: () => {
-        undo = importer.importState(snapshot.data.state);
-      },
-      revert: () => undo?.(),
-      // The copy opens the tool at once, and its Undo writes to the store,
-      // so it has to stay up there.
-      keepOnNavigate: true,
-    });
+    // Copied before the toast: a copy that turns out not to fit says only that.
+    const undo = importer.importState(snapshot.data.state);
     if (!undo) {
       toast.error("This snapshot can't be copied", {
         description: "Its data doesn't match the tool. You can still read it and download it.",
       });
       return;
     }
+    undoable({
+      label: `Copied into your ${tool?.name ?? "toolkit"}`,
+      apply: () => {},
+      revert: undo,
+      // The copy opens the tool at once, and its Undo writes to the store,
+      // so it has to stay up there.
+      keepOnNavigate: true,
+    });
     router.push(importer.href);
   };
 
