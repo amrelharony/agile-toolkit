@@ -40,7 +40,7 @@ import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster"
 import { plural } from "@/lib/charts/chart-text";
 import { toast } from "@/lib/utils/toast";
 import { undoable } from "@/lib/utils/undoable";
-import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { undoNote } from "@/lib/utils/undo-note";
 import {
   RACI_ID,
   RACI_LETTERS,
@@ -64,6 +64,7 @@ import {
   unassignedActivities,
   withActivity,
   withCell,
+  withClearUndone,
   withRole,
   withoutActivity,
   withoutRole,
@@ -143,7 +144,8 @@ export function RACIClient() {
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
   const exportRef = useRef<HTMLDivElement>(null);
-  const resetSnapshot = useRef<RaciMatrix | null>(null);
+  // For the clear's Undo. Not a ref: a clear made after this one would write over it.
+  let cleared: RaciMatrix | null = null;
   const addRef = useRef<HTMLDivElement>(null);
   const addActivityRef = useRef<HTMLDivElement>(null);
   // The example lives here only: nothing in it reaches the workspace.
@@ -648,7 +650,7 @@ export function RACIClient() {
             confirmLabel="Clear matrix"
             doneLabel="Cleared the RACI matrix"
             onReset={() => {
-              resetSnapshot.current = doc;
+              cleared = doc;
               writeStore(() => emptyRaci());
               log(RACI_ACTIONS.RACI_RESET, {
                 roles: doc.roles.length,
@@ -656,9 +658,16 @@ export function RACIClient() {
               });
             }}
             onUndo={() => {
-              const snapshot = resetSnapshot.current;
+              const was = cleared;
+              if (!was) return;
               // What was added since the clear stays.
-              if (snapshot) writeStore((d) => putBackDoc(d, snapshot, emptyRaci()));
+              let kept = 0;
+              writeStore((d) => {
+                const back = withClearUndone(d, was);
+                kept = back.kept;
+                return back.doc;
+              });
+              if (kept > 0) undoNote(`Kept ${plural(kept, "cell")} assigned again since.`);
             }}
           />
         </div>
