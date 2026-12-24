@@ -314,24 +314,26 @@ export function LLMEvalTrackerClient() {
     >
       <div ref={exportRef} className="space-y-6">
         {/* KPI row */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <KPI label="Total runs" value={String(evals.length)} />
-          <KPI label="Datasets" value={String(datasetSeries.length)} />
-          <KPI
-            label="Latest score"
-            value={latest ? `${(latest.score * 100).toFixed(1)}%` : "—"}
-            note={latest?.dataset}
-          />
-          <KPI
-            label="Regressions"
-            value={checked > 0 ? String(regressionFindings.length) : "—"}
-            tone={regressionFindings.length > 0 ? "danger" : checked > 0 ? "ok" : "default"}
-            note={
-              checked > 0
-                ? undefined
-                : `Checked from ${REGRESSION_MIN_RUNS} runs of one version on a dataset`
-            }
-          />
+        <div className="@container">
+          <div className="grid grid-cols-2 @xl:grid-cols-4 gap-3">
+            <KPI label="Total runs" value={String(evals.length)} />
+            <KPI label="Datasets" value={String(datasetSeries.length)} />
+            <KPI
+              label="Latest score"
+              value={latest ? `${(latest.score * 100).toFixed(1)}%` : "—"}
+              note={latest?.dataset}
+            />
+            <KPI
+              label="Regressions"
+              value={checked > 0 ? String(regressionFindings.length) : "—"}
+              tone={regressionFindings.length > 0 ? "danger" : checked > 0 ? "ok" : "default"}
+              note={
+                checked > 0
+                  ? undefined
+                  : `Checked from ${REGRESSION_MIN_RUNS} runs of one version on a dataset`
+              }
+            />
+          </div>
         </div>
 
         {/* Regression alerts */}

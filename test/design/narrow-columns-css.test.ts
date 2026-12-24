@@ -67,6 +67,42 @@ const LAYOUTS: [name: string, file: string, columns: string, byScreen: RegExp][]
     "@xl:grid-cols-[1.2fr_1fr_0.6fr_0.6fr]",
     /[" ]md:/,
   ],
+  [
+    "a kudos theme's cards",
+    "app/(tools)/kudos/components/card-picker.tsx",
+    "@[22rem]:grid-cols-2",
+    /[" ]sm:grid-cols-2/,
+  ],
+  [
+    "the Cumulative Flow figures",
+    "app/(tools)/cumulative-flow/cfd-client.tsx",
+    "@xl:grid-cols-4",
+    /[" ]sm:grid-cols-4/,
+  ],
+  [
+    "the Impediments figures",
+    "app/(tools)/impediments/impediments-client.tsx",
+    "@xl:grid-cols-4",
+    /[" ]sm:grid-cols-4/,
+  ],
+  [
+    "the LLM Eval figures",
+    "app/(tools)/llm-eval-tracker/llm-eval-tracker-client.tsx",
+    "@xl:grid-cols-4",
+    /[" ]sm:grid-cols-4/,
+  ],
+  [
+    "the Token-Cost figures",
+    "app/(tools)/token-cost-tracker/token-cost-tracker-client.tsx",
+    "@xl:grid-cols-4",
+    /[" ]sm:grid-cols-4/,
+  ],
+  [
+    "the Prompt Registry figures",
+    "app/(tools)/prompt-registry/prompt-registry-client.tsx",
+    "@xl:grid-cols-4",
+    /[" ]sm:grid-cols-4/,
+  ],
 ];
 
 describe("columns in a narrow page", () => {
