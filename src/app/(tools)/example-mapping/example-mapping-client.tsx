@@ -1017,7 +1017,7 @@ function MapBoard({
                   ref={title.triggerRef}
                   type="button"
                   onClick={title.start}
-                  className="min-touch-coarse rounded text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  className="min-touch-coarse max-w-full rounded text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                   aria-label={`${map.title}. Rename the story`}
                 >
                   {map.title}

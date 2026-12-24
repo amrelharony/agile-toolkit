@@ -477,11 +477,11 @@ function SprintView({
             )}
             <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-sub">
               <Users className="h-4 w-4" aria-hidden="true" />
-              <span>
+              <span className="min-w-0">
                 Decider: <span className="text-text">{plan.decider || "not named"}</span>
               </span>
               <span aria-hidden="true">·</span>
-              <span>
+              <span className="min-w-0">
                 Facilitator: <span className="text-text">{plan.facilitator || "not named"}</span>
               </span>
             </p>

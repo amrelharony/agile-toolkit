@@ -201,7 +201,7 @@ export function GatesEditor({ gates, setGates, onChanged }: GatesEditorProps) {
               ) : (
                 <>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-medium text-text">{g.label}</span>
+                    <span className="min-w-0 text-sm font-medium text-text">{g.label}</span>
                     {g.auto && (
                       <Badge variant="outline" className="border-info/30 bg-info/10 text-info">
                         {AUTO_BADGE[g.auto]}

@@ -54,7 +54,7 @@ export function VeRow({
       )}
     >
       <span className="inline-flex min-w-0 flex-1 basis-48 flex-wrap items-center gap-2 text-sm text-text">
-        <span className="break-words">{row.title}</span>
+        <span className="min-w-0 break-words">{row.title}</span>
         <BacklogRowLink row={row} />
       </span>
       <dl className="flex items-center gap-3 font-mono text-xs text-sub">

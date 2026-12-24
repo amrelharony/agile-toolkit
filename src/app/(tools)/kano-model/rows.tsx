@@ -36,7 +36,7 @@ export function FeatureRow({
     <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
       <div className="min-w-0 flex-1 basis-48 space-y-1">
         <p className="inline-flex flex-wrap items-center gap-2 text-sm text-text">
-          <span className="break-words">{row.title}</span>
+          <span className="min-w-0 break-words">{row.title}</span>
           <BacklogRowLink row={row} />
         </p>
         <div className="flex flex-wrap items-center gap-1.5 text-xs">

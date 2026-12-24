@@ -360,7 +360,7 @@ export function PromptRegistryClient() {
                     <li key={p.id} className="border border-border bg-surface-deep rounded p-3">
                       <div className="flex items-center justify-between gap-2 mb-1 flex-wrap">
                         <span className="flex items-center gap-2 min-w-0 flex-wrap">
-                          <span className="font-mono text-sm text-text">
+                          <span className="min-w-0 font-mono text-sm text-text">
                             {p.name}@{p.version}
                           </span>
                           {copy && (
@@ -383,7 +383,7 @@ export function PromptRegistryClient() {
                             </span>
                           )}
                         </span>
-                        <span className="flex items-center gap-2 shrink-0">
+                        <span className="flex flex-wrap items-center gap-2">
                           {/* Test button — only meaningful when a BYOK provider is
                           configured. We keep the button visible (but disabled
                           with a tooltip) when off so the affordance is

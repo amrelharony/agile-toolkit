@@ -285,7 +285,7 @@ export function DataTable<Row>({
                     ) : (
                       <div className="flex items-start justify-between gap-3 text-xs">
                         <dt className="text-sub">{col.header}</dt>
-                        <dd className="text-right text-text/90">{col.cell(row, i)}</dd>
+                        <dd className="min-w-0 text-right text-text/90">{col.cell(row, i)}</dd>
                       </div>
                     )}
                   </Fragment>

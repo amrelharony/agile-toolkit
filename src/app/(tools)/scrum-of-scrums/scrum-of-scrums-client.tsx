@@ -614,7 +614,7 @@ function EntryRow({
             <span className={cn("font-medium uppercase", tone.text)}>
               {KIND_LABEL[entry.kind].one}
             </span>
-            <span className="font-semibold text-text">{entry.team}</span>
+            <span className="min-w-0 font-semibold text-text">{entry.team}</span>
             {s && (
               <span className={resolved ? "text-success" : "text-sub"}>
                 {resolved ? "Resolved" : "Open"}

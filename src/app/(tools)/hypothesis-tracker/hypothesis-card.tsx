@@ -413,7 +413,7 @@ export function HypothesisCard({
               >
                 Read the metric
               </Button>
-              <span className="text-sub">
+              <span className="min-w-0 text-sub">
                 {read.measure.name} read {formatMetric(read.reading.value, read.measure.unit)} on{" "}
                 {read.reading.date}
               </span>
@@ -432,7 +432,7 @@ export function HypothesisCard({
             <div className="flex flex-wrap items-center gap-2">
               <p className="flex min-w-0 items-start gap-1 break-words text-text">
                 <FlaskConical className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sub" aria-hidden="true" />
-                <span>
+                <span className="min-w-0">
                   A/B test: {test.name} · {abResult ? abResult.verdict : "no counts yet"}
                 </span>
               </p>

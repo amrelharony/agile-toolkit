@@ -217,7 +217,7 @@ export function AgenticWorkflowClient() {
                     type="button"
                     onClick={() => openWorkflow(wf.id)}
                     aria-pressed={wf.id === activeWfId}
-                    className="px-2 py-1 hover:text-text"
+                    className="px-2 py-1 text-left hover:text-text [overflow-wrap:anywhere]"
                   >
                     {wf.name}
                   </button>

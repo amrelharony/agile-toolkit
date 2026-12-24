@@ -700,7 +700,7 @@ export function SessionScreen({
       {/* Both groups wrap: at 375 px the owner's four header buttons don't fit one row. */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface px-3 py-3 sm:px-5">
         <div className="flex min-w-0 flex-wrap items-center gap-3">
-          <div className="flex flex-col">
+          <div className="flex min-w-0 flex-col">
             <span className="text-sm font-semibold text-text">{session.sessionName}</span>
             {showRoomCode && (
               <span className="text-xs text-sub">

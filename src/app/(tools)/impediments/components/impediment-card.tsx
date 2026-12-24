@@ -236,9 +236,9 @@ export function ImpedimentCard({
 
 function Meta({ term, children }: { term: string; children: ReactNode }) {
   return (
-    <div className="flex gap-1">
+    <div className="flex min-w-0 gap-1">
       <dt>{term}:</dt>
-      <dd className="text-text">{children}</dd>
+      <dd className="min-w-0 text-text">{children}</dd>
     </div>
   );
 }

@@ -183,7 +183,7 @@ export function AreaPanel({
                 </div>
                 {m.source && (
                   <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-sub">
-                    <span>
+                    <span className="min-w-0">
                       From {SOURCE_INFO[m.source].tool}:{" "}
                       {reading
                         ? `${formatMetric(reading.value, m.unit)} on ${reading.date} (${reading.basis})`

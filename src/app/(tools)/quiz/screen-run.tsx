@@ -177,7 +177,7 @@ export function ScreenRun({
                             size="sm"
                             variant={on ? "toolkit" : "outline"}
                             aria-pressed={on}
-                            className="min-w-0 max-w-full gap-1.5 whitespace-normal break-words"
+                            className="min-w-0 max-w-full gap-1.5 whitespace-normal [overflow-wrap:anywhere]"
                             onClick={() => toggle(q.id, t)}
                           >
                             {on && <Check aria-hidden="true" />}

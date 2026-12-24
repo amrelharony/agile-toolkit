@@ -907,7 +907,7 @@ export function BuyAFeatureClient({
               <ul className="space-y-1 text-sm" aria-label="Funded features">
                 {funded.map((f) => (
                   <li key={f.id} className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-text">{f.title}</span>
+                    <span className="min-w-0 text-text">{f.title}</span>
                     <span className="text-xs text-sub">
                       {inBacklog(rowById.get(f.id)) ? "In the backlog" : "Not in the backlog yet"}
                     </span>

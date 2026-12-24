@@ -543,7 +543,7 @@ export function A11yTrackerClient() {
                   >
                     {i.severity}
                   </Badge>
-                  <span className="font-data text-xs text-text">
+                  <span className="min-w-0 font-data text-xs text-text">
                     WCAG {i.wcagCriterion}
                     {findCriterion(i.wcagCriterion) &&
                       ` (${findCriterion(i.wcagCriterion)?.level})`}

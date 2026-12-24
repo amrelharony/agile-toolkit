@@ -262,7 +262,7 @@ export function StructurePanel({
           {s.teams.map((t, i) => (
             <li
               key={t.id}
-              className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_12rem_auto] sm:items-end"
+              className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_12rem_auto] sm:items-end"
             >
               <TeamName
                 label={`Team ${i + 1}'s name`}
@@ -322,7 +322,7 @@ export function StructurePanel({
         {s.teams.length < MEDDLERS_MAX.teams && (
           <div
             data-new-team=""
-            className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_12rem_auto] sm:items-end"
+            className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_12rem_auto] sm:items-end"
           >
             <Field label="New team">
               {(props) => (

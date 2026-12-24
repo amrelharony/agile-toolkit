@@ -679,7 +679,7 @@ function StoryResult({
           {notes.map((n, i) => (
             <li key={i} className="flex items-start gap-1.5 text-xs text-sub break-words">
               <MessageSquare className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>
+              <span className="min-w-0">
                 “{n.text}”{names && n.name ? `, ${n.name}` : ""}
               </span>
             </li>

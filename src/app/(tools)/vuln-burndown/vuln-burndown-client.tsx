@@ -629,7 +629,7 @@ export function VulnBurndownClient() {
                         Internet-facing
                       </Badge>
                     )}
-                    {v.cve && <span className="font-data text-xs text-text">{v.cve}</span>}
+                    {v.cve && <span className="min-w-0 font-data text-xs text-text">{v.cve}</span>}
                     <span
                       className={"font-data text-xs " + (breaching ? "text-danger" : "text-sub")}
                       title={`Age ${age}d / SLA ${v.slaTargetDays}d`}
@@ -637,7 +637,7 @@ export function VulnBurndownClient() {
                       {age}d / {v.slaTargetDays}d
                       {breaching && <span className="sr-only"> (past SLA)</span>}
                     </span>
-                    {v.owner && <span className="text-xs text-sub">@{v.owner}</span>}
+                    {v.owner && <span className="min-w-0 text-xs text-sub">@{v.owner}</span>}
                     <div className="ml-auto flex items-center gap-2">
                       <Select value={v.status} onValueChange={(s) => setStatus(v.id, s as Status)}>
                         <SelectTrigger

@@ -51,7 +51,7 @@ export function TaskRow({
           {(inDelegate || task.delegateTo) && (
             <span
               className={cn(
-                "inline-flex items-center gap-1 rounded-full border px-2 py-0.5",
+                "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 [overflow-wrap:anywhere]",
                 task.delegateTo ? "border-border text-text" : "border-warning/40 text-warning"
               )}
             >

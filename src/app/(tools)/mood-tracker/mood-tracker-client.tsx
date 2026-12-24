@@ -677,7 +677,9 @@ function RecentNotes({
             <div className="flex flex-wrap items-center gap-2 font-data text-xs text-sub">
               <span>{isMoodScore(e.score) ? `${e.score}/5` : "—"}</span>
               <span aria-hidden="true">·</span>
-              <span>{members.find((m) => m.id === e.memberId)?.name ?? "Former member"}</span>
+              <span className="min-w-0">
+                {members.find((m) => m.id === e.memberId)?.name ?? "Former member"}
+              </span>
               <span aria-hidden="true">·</span>
               <span>{shortDay(e.date.slice(0, 10))}</span>
             </div>

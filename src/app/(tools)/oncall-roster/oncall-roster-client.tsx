@@ -1027,7 +1027,7 @@ export function OncallRosterClient() {
                           {new Date(p.ts).toLocaleString()}
                         </span>
                         <span className="text-sub">→</span>
-                        <span className="text-accent">{shift?.person ?? "(unknown)"}</span>
+                        <span className="min-w-0 text-accent">{shift?.person ?? "(unknown)"}</span>
                       </div>
                       {p.description && (
                         <p className="text-sub mt-0.5 whitespace-pre-wrap break-words">

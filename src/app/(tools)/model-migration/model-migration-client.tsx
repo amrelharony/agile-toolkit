@@ -223,14 +223,16 @@ export function ModelMigrationClient() {
                     log(MODEL_MIGRATION_ACTIONS.STEP_TOGGLED, { id: s.id });
                   }}
                   aria-pressed={s.done}
-                  className="flex items-center gap-2 flex-1 text-left"
+                  className="flex min-w-0 items-center gap-2 flex-1 text-left"
                 >
                   {s.done ? (
                     <CheckCircle2 className="w-4 h-4 text-success" />
                   ) : (
                     <Circle className="w-4 h-4 text-sub" />
                   )}
-                  <span className={`text-sm ${s.done ? "text-sub line-through" : "text-text"}`}>
+                  <span
+                    className={`min-w-0 text-sm ${s.done ? "text-sub line-through" : "text-text"}`}
+                  >
                     {s.text}
                   </span>
                 </button>

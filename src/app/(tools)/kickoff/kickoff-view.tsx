@@ -129,7 +129,7 @@ function Details({ handle }: { handle: KickoffHandle }) {
       <summary className="-m-3 cursor-pointer rounded-lg p-3 text-sm font-medium text-text">
         Name, brief, date and people
       </summary>
-      <div className="mt-3 grid gap-3 md:grid-cols-2">
+      <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
         <div className="space-y-1">
           <label htmlFor={`${k.id}-title`} className="text-sm text-text">
             Name
@@ -266,7 +266,7 @@ export function KickoffView({
         )}
       </SectionCard>
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {format.sections.map((def) => (
           <KickoffSection key={`${k.id}:${def.id}`} handle={handle} def={def} />
         ))}

@@ -390,7 +390,7 @@ export function SprintMetricsClient() {
       {running && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border bg-card px-4 py-3 text-sm">
           <p className="min-w-0 flex-1 text-text">
-            <span className="font-medium">{running.name}</span>{" "}
+            <span className="min-w-0 font-medium">{running.name}</span>{" "}
             {running.status === "active" ? "is running" : "is planned"} ·{" "}
             {sprintDayLine(running, today)}. Its burndown, blockers and close live in the cockpit.
           </p>

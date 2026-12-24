@@ -222,7 +222,7 @@ function ControlRow({
           <Badge variant="outline" className="font-data text-xs">
             {FRAMEWORK_LABEL[c.framework]}
           </Badge>
-          <span className="font-data text-text text-sm">{c.controlId}</span>
+          <span className="min-w-0 font-data text-text text-sm">{c.controlId}</span>
           <span className="text-text font-medium text-sm flex-1 min-w-0 truncate">{c.title}</span>
           <Select
             value={c.status}

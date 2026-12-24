@@ -591,7 +591,7 @@ export function RfcTrackerClient() {
                             className="rounded-md border border-border bg-bg p-2 text-xs"
                           >
                             <div className="flex items-baseline justify-between gap-2 mb-0.5">
-                              <span className="font-semibold text-text">{c.author}</span>
+                              <span className="min-w-0 font-semibold text-text">{c.author}</span>
                               <span className="text-xs text-sub font-data">
                                 {new Date(c.ts).toLocaleString()}
                               </span>

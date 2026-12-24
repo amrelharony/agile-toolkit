@@ -31,6 +31,7 @@ import { SPRINT_REVIEW_ACTIONS } from "@/lib/history/event-actions";
 import { storyPoints } from "@/lib/sprints/plan";
 import { sprintHref } from "@/lib/sprints/use-selected-sprint";
 import { fmt } from "@/lib/charts/chart-text";
+import { cn } from "@/lib/utils";
 import { removeWithUndo } from "@/lib/utils/undoable";
 import type { Story } from "@/lib/stores/workspace-types";
 import {
@@ -288,7 +289,9 @@ function DemoRow({
       </span>
       <div className="min-w-0 flex-1 basis-48 space-y-1">
         <p className="flex flex-wrap items-baseline gap-x-2 text-sm text-text">
-          <span className={f.name.trim() ? "font-medium" : "italic text-sub"}>{name}</span>
+          <span className={cn("min-w-0", f.name.trim() ? "font-medium" : "italic text-sub")}>
+            {name}
+          </span>
           <span className="font-data text-xs text-sub">
             {minutes === null ? "Not timed" : `${fmt(minutes)} min`}
           </span>

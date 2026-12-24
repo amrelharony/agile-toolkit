@@ -490,7 +490,12 @@ export function Marketplace({
               const name = oneLine(s.text) || "Untitled session";
               const place = placeName(e, s);
               const extras: ReactNode[] = [];
-              if (s.owner) extras.push(<span key="o">Convener {s.owner}</span>);
+              if (s.owner)
+                extras.push(
+                  <span key="o" className="min-w-0">
+                    Convener {s.owner}
+                  </span>
+                );
               extras.push(<span key="g">{goingOf(s)} going</span>);
               extras.push(<span key="p">{place}</span>);
               return (

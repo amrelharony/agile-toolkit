@@ -512,7 +512,7 @@ export function ReleasePlannerClient() {
 
         <Fragment key={round}>
           {mode === "items" ? (
-            <div className="grid gap-6 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               <ItemsCard
                 headingRef={scopeHeading}
                 config={config}
@@ -533,7 +533,7 @@ export function ReleasePlannerClient() {
               />
             </div>
           ) : (
-            <div className="grid gap-6 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               <ScopeCard
                 headingRef={scopeHeading}
                 config={config}
@@ -570,7 +570,10 @@ export function ReleasePlannerClient() {
             {/* Disabled until hydration: text typed earlier would be lost. */}
             <ReadyFieldset>
               <div
-                className={cn("grid gap-4", mode === "items" ? "sm:grid-cols-2" : "sm:grid-cols-3")}
+                className={cn(
+                  "grid grid-cols-1 gap-4",
+                  mode === "items" ? "sm:grid-cols-2" : "sm:grid-cols-3"
+                )}
               >
                 <DateField
                   label="Start"

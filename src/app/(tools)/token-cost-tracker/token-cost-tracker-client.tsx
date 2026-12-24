@@ -505,8 +505,8 @@ export function TokenCostTrackerClient() {
           <SectionCard title="By feature" icon={CircleDollarSign}>
             <ul className="space-y-1 text-sm">
               {featureBreakdown.map((f) => (
-                <li key={f.feature} className="flex justify-between">
-                  <span>{f.feature}</span>
+                <li key={f.feature} className="flex justify-between gap-3">
+                  <span className="min-w-0">{f.feature}</span>
                   <span className="font-mono">{formatSignedCostUsd(f.cost)}</span>
                 </li>
               ))}

@@ -221,7 +221,7 @@ export function BetterWorsePlot({ rows }: { rows: readonly RankedRow[] }) {
           {points.map((f, i) => (
             <li key={f.ranked.row.id} className="flex min-w-0 gap-1.5">
               <span className="font-mono text-text">{i + 1}</span>
-              <span className="break-words">{f.ranked.row.title}</span>
+              <span className="min-w-0 break-words">{f.ranked.row.title}</span>
             </li>
           ))}
         </ol>
@@ -263,7 +263,7 @@ export function KanoRoundPreview({
           const coef = shownCoefficients(r?.counts ?? null);
           return (
             <li key={item.id} className="flex flex-wrap items-baseline gap-x-2">
-              <span className="text-text">{item.text}</span>
+              <span className="min-w-0 text-text">{item.text}</span>
               {r && cat ? (
                 <span className="text-xs text-sub">
                   {saved ? "Saved: " : ""}

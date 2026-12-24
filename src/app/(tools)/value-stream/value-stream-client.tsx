@@ -551,7 +551,7 @@ export function ValueStreamClient() {
 
           {view === "current" && currentNeck && !preview && (
             <div className="flex flex-wrap items-center gap-2 text-sm text-sub">
-              <span>
+              <span className="min-w-0">
                 Take the {currentNeck.stage.name.trim() || "bottleneck"} wait to the team&apos;s
                 next retro:
               </span>

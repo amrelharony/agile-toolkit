@@ -291,12 +291,12 @@ export function DragMatrix<T extends DragMatrixItem>({
             {unplaced.map((s) => (
               <li
                 key={s.id}
-                className="flex items-center gap-1.5 rounded-full border border-border bg-card py-1 pl-1 pr-2"
+                className="flex min-w-0 items-center gap-1.5 rounded-full border border-border bg-card py-1 pl-1 pr-2"
               >
                 <button
                   type="button"
                   className={cn(
-                    "min-touch-coarse inline-flex min-h-8 touch-none items-center gap-1.5 rounded-full px-2 text-xs text-text",
+                    "min-touch-coarse inline-flex min-h-8 min-w-0 touch-none items-center gap-1.5 rounded-full px-2 text-left text-xs text-text",
                     "cursor-grab focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                     selectedId === s.id && "ring-2 ring-accent"
                   )}
@@ -304,8 +304,11 @@ export function DragMatrix<T extends DragMatrixItem>({
                   aria-label={chipLabel(s)}
                   {...pointer(s.id)}
                 >
-                  <span className={cn("h-3 w-3 rounded-full", dotClass(s))} aria-hidden="true" />
-                  {itemName(s)}
+                  <span
+                    className={cn("h-3 w-3 shrink-0 rounded-full", dotClass(s))}
+                    aria-hidden="true"
+                  />
+                  <span className="min-w-0">{itemName(s)}</span>
                 </button>
                 <select
                   aria-label={placeLabel(s)}

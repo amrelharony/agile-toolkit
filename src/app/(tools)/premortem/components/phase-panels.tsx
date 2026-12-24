@@ -243,7 +243,9 @@ export function GroupPanel({
           </div>
           {c.merged && c.merged.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 pl-3 text-xs text-sub">
-              <span>Also: {c.merged.map((m) => `“${m.text || "(untitled)"}”`).join(", ")}</span>
+              <span className="min-w-0">
+                Also: {c.merged.map((m) => `“${m.text || "(untitled)"}”`).join(", ")}
+              </span>
               <Button
                 ref={refFor(`split:${c.id}`)}
                 type="button"

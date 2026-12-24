@@ -1005,7 +1005,9 @@ export function CausalLoop({
         {found.truncated && <p className="text-xs text-sub">{LOOPS_TRUNCATED_NOTE}</p>}
         {busiest && (
           <p className="flex flex-wrap items-center gap-2 text-xs text-text">
-            <span>“{busiest.text}” sits in the most loops: acting there may change the most.</span>
+            <span className="min-w-0">
+              “{busiest.text}” sits in the most loops: acting there may change the most.
+            </span>
             {!busiestIsRoot && (
               <Button
                 type="button"

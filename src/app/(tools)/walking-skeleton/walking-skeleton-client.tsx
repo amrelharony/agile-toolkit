@@ -405,7 +405,7 @@ function StepRow({
         ) : (
           <Circle className="h-4 w-4 shrink-0 text-sub" aria-hidden="true" />
         )}
-        <span className={cn("text-sm", step.done ? "text-sub line-through" : "text-text")}>
+        <span className={cn("min-w-0 text-sm", step.done ? "text-sub line-through" : "text-text")}>
           <span className="sr-only">Done:</span> {name}
         </span>
       </button>

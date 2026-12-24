@@ -93,7 +93,7 @@ function Ratings({
 }) {
   const words = shortText(item.text, 60);
   return (
-    <div className="grid gap-2 sm:grid-cols-2">
+    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
       <ScalePicker
         label="How likely"
         groupLabel={`How likely is “${words}”?`}

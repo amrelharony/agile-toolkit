@@ -148,6 +148,19 @@
     color: var(--foreground);
     /* Checkboxes, radios and range inputs take the theme's colour. */
     accent-color: var(--accent);
+    /* A pasted link or email address has no space to wrap at. This breaks it
+       only when it doesn't fit its box. A flex, inline-flex or table cell sizes
+       itself to its longest word first: give that one min-w-0 or
+       [overflow-wrap:anywhere]. */
+    overflow-wrap: break-word;
+  }
+  /* A browser never makes a fieldset, or its legend, narrower than its longest
+     word, so one long name in it pushed the page wider than a phone. */
+  fieldset {
+    min-width: 0;
+  }
+  legend {
+    max-width: 100%;
   }
 
   /* Colour is inherited as a value, so the stage has to restate its own. */
@@ -1244,6 +1257,11 @@ html[data-presenting="true"] {
 }
 .recharts-default-tooltip {
   padding: 0.6rem 0.8rem !important;
+  /* Recharts keeps the box on one line, so a long name made the page wider
+     than a phone. */
+  max-width: min(20rem, 70vw);
+  white-space: normal !important;
+  overflow-wrap: anywhere;
 }
 .recharts-tooltip-label {
   font-weight: 600;

@@ -126,7 +126,9 @@ export function TestCard({
       </div>
       <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-sub">
         {notes.map((n) => (
-          <span key={n}>{n}</span>
+          <span key={n} className="min-w-0">
+            {n}
+          </span>
         ))}
         {quarantine && (
           <span className={longQuarantine ? "font-medium text-warning" : undefined}>

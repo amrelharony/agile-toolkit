@@ -144,7 +144,10 @@ export function PersonaCard({
       {p.tags.length > 0 && (
         <ul className="flex flex-wrap gap-1.5" aria-label={`Tags for ${p.name}`}>
           {p.tags.map((t) => (
-            <li key={t} className="rounded bg-surface-deep px-1.5 py-0.5 text-xs text-sub">
+            <li
+              key={t}
+              className="rounded bg-surface-deep px-1.5 py-0.5 text-xs text-sub [overflow-wrap:anywhere]"
+            >
               {t}
             </li>
           ))}

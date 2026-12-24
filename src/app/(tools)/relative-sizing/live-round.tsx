@@ -93,7 +93,7 @@ export function LiveRound({
                       onChange={(e) => toggle(c.id, e.target.checked)}
                       className="h-4 w-4 shrink-0 accent-[var(--accent)]"
                     />
-                    {c.title}
+                    <span className="min-w-0">{c.title}</span>
                   </label>
                 </li>
               );

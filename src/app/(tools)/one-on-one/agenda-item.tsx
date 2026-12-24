@@ -128,7 +128,7 @@ export function AgendaItemRow({
               )}
               aria-label={`Edit agenda item: ${item.text}`}
             >
-              <span>{item.text}</span>
+              <span className="min-w-0">{item.text}</span>
               <Pencil
                 className="mt-0.5 h-3 w-3 shrink-0 text-sub opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"
                 aria-hidden="true"

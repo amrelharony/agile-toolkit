@@ -795,7 +795,7 @@ export function WardleyMapClient() {
               <div className="space-y-1 pt-2">
                 {validLinks.map((l) => (
                   <div key={l.id} className="flex items-center gap-2 text-xs text-text">
-                    <span>
+                    <span className="min-w-0">
                       {componentById(l.fromId)?.name} → {componentById(l.toId)?.name}
                     </span>
                     <Button

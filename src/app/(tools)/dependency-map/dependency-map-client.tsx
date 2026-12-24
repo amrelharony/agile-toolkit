@@ -613,8 +613,8 @@ function NodeRow({
     <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
       <div className="min-w-0 flex-1 basis-56 space-y-0.5">
         <p className="flex flex-wrap items-center gap-x-2 text-sm text-text">
-          <span className="font-medium break-words">{node.label}</span>
-          {node.team && <span className="font-mono text-xs text-sub">{node.team}</span>}
+          <span className="min-w-0 font-medium break-words">{node.label}</span>
+          {node.team && <span className="min-w-0 font-mono text-xs text-sub">{node.team}</span>}
           {onPath && (
             <span className="rounded-full border border-warning/40 px-2 py-0.5 text-xs text-warning">
               On the critical path
@@ -682,9 +682,9 @@ function EdgeRow({
     >
       <div className="min-w-0 flex-1 basis-56 space-y-1">
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-text">
-          <span className="break-words">{sides.from}</span>
+          <span className="min-w-0 break-words">{sides.from}</span>
           <span className="text-xs font-medium uppercase text-accent">{edge.kind}</span>
-          <span className="break-words">{sides.to}</span>
+          <span className="min-w-0 break-words">{sides.to}</span>
           <DependencyStatusChip status={status} overdue={late} />
         </p>
         <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-sub">
@@ -765,7 +765,7 @@ function CriticalPathCard({ path, label }: { path: CriticalPath; label: (id: str
         {path.steps.map((s, i) => (
           <li key={s.edge.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
             <span className="w-5 shrink-0 font-mono text-xs text-sub">{i + 1}.</span>
-            <span className="text-text">
+            <span className="min-w-0 text-text">
               {label(s.provider)} → {label(s.consumer)}
             </span>
             <span className={s.overdue ? "text-xs text-danger" : "text-xs text-sub"}>

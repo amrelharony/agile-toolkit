@@ -410,7 +410,7 @@ export function CommentDrawer({ thread, onClose }: Props) {
       {thread.comments.map((c) => (
         <div key={c.id} className="text-sm">
           <div className="flex items-baseline justify-between mb-0.5">
-            <span className="font-semibold text-text text-xs">{c.author}</span>
+            <span className="min-w-0 font-semibold text-text text-xs">{c.author}</span>
             <time
               dateTime={c.at}
               title={new Date(c.at).toLocaleString()}

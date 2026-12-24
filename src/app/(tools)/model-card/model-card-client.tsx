@@ -294,8 +294,8 @@ export function ModelCardClient() {
                 const updated = updatedLabel(c.updatedAt);
                 return (
                   <li key={c.id} className="border border-border bg-surface-deep rounded p-3">
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="font-mono text-sm text-text">{c.modelName}</span>
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="min-w-0 font-mono text-sm text-text">{c.modelName}</span>
                       <button
                         onClick={() => remove(c.id)}
                         aria-label={`Remove model card ${cardName(c, ids)}`}

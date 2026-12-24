@@ -12,7 +12,7 @@ import { withoutExample } from "./example";
 const BANNER = "rounded-lg border p-3 text-sm text-text flex flex-col gap-2";
 
 /** A button that names a sprint wraps: a long name would push the page wider than a phone. */
-const NAMES_SPRINT = "max-w-full whitespace-normal py-1.5";
+const NAMES_SPRINT = "max-w-full whitespace-normal py-1.5 [overflow-wrap:anywhere]";
 
 /**
  * Which goal is on screen: a sprint's (picked with the shared sprint

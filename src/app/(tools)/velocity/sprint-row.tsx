@@ -315,7 +315,7 @@ export function SprintRow({
         />
         {open && ended ? (
           <div className="flex flex-wrap items-center gap-x-2 text-xs text-sub">
-            <span>{row.name || "This sprint"} has ended. Close it?</span>
+            <span className="min-w-0">{row.name || "This sprint"} has ended. Close it?</span>
             <Button
               type="button"
               size="sm"

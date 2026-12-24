@@ -687,7 +687,7 @@ export function HealthCheckClient() {
                   className="flex items-center gap-2 text-sub"
                   data-focus-key={`restore:${d.key}`}
                 >
-                  <span>{d.name} (archived)</span>
+                  <span className="min-w-0">{d.name} (archived)</span>
                   <Button
                     type="button"
                     size="sm"

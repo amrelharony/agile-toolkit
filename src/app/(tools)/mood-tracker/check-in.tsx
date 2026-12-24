@@ -100,7 +100,7 @@ function MemberRow({
   return (
     <li className="space-y-2 rounded-lg border border-border bg-bg p-2">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="w-full text-sm text-text sm:w-40 sm:truncate">{member.name}</span>
+        <span className="w-full min-w-0 text-sm text-text sm:w-40 sm:truncate">{member.name}</span>
         <div
           ref={groupRef}
           role="group"
