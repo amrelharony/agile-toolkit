@@ -350,7 +350,8 @@ function placeCopies(
  * Gives a copy the groups its set makes, in place: copies of a group are a
  * group of their own (sharing the original's, a click on either picked up
  * both), a mind map copied with its root is a map of its own, and a
- * copied node hangs from its parent's copy when that was copied too.
+ * copied node hangs from its parent's copy when that was copied too, as a
+ * card is held by its kanban's copy.
  */
 function ownGroups(
   objects: readonly WhiteboardObject[],
@@ -367,6 +368,7 @@ function ownGroups(
       groups.set(copy.groupId, own);
       copy.groupId = own;
     }
+    if (copy.frameId) copy.frameId = idMap.get(copy.frameId) ?? copy.frameId;
     if (copy.type === "mindMapNode") {
       copy.mindMapId = maps.get(copy.mindMapId) ?? copy.mindMapId;
       if (copy.parentNodeId) copy.parentNodeId = idMap.get(copy.parentNodeId) ?? copy.parentNodeId;

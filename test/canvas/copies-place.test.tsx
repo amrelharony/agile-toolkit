@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { pointerAt, stubBoardLayout } from "./touch-harness";
-import { lineFixture, stickyFixture } from "./object-fixtures";
+import { cardFixture, kanbanFixture, lineFixture, stickyFixture } from "./object-fixtures";
 
 vi.mock("@/lib/auth/auth-provider", () => ({
   useAuthOptional: () => ({ status: "anonymous", user: null }),
@@ -14,11 +14,13 @@ vi.mock("@/lib/auth/auth-provider", () => ({
 vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
 
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
+import { boardList } from "@/app/(tools)/canvas/lib/board-list";
+import { removeColumnEntries } from "@/app/(tools)/canvas/lib/kanban-columns";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { normalizedRect, rectCenter, rectUnion } from "@/lib/geometry/bbox";
-import { copyObjects, readClipboardObjects } from "@/lib/whiteboard/clipboard";
+import { copyObjects, duplicateObjects, readClipboardObjects } from "@/lib/whiteboard/clipboard";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import type { WhiteboardKanbanFrame, WhiteboardObject } from "@/lib/stores/workspace-types";
 
 const BOARD = "board-copies";
 const note = (id: string, x: number, y: number) =>
@@ -155,5 +157,34 @@ describe("Ctrl+V on the board", () => {
     await act(() => new Promise((res) => setTimeout(res, 20)));
     expect(added()).toHaveLength(0);
     expect(useCanvasStore.getState().selection).toEqual(["join"]);
+  });
+});
+
+describe("a copied kanban", () => {
+  const kanban = kanbanFixture({ id: "k", boardId: BOARD, x: 100, y: 100, w: 600, h: 300 });
+  const card = cardFixture({
+    id: "c",
+    boardId: BOARD,
+    x: 120,
+    y: 140,
+    w: 160,
+    h: 80,
+    z: 2,
+    status: "todo",
+    frameId: "k",
+  });
+
+  it("has its cards for its own: they stay in no column of the first", async () => {
+    await copyObjects([kanban, card]);
+    const pasted = await readClipboardObjects(BOARD, { pasteAt: { x: 2000, y: 250 } });
+    for (const copies of [pasted, duplicateObjects([kanban, card], BOARD, null, 1500)]) {
+      const [k2, c2] = copies;
+      expect(c2.frameId).toBe(k2.id);
+      const board = [kanban, ...copies];
+      const held = boardList(board).filter((g) => g.rows.length > 0);
+      expect(held.map((g) => g.place)).toEqual([{ kind: "column", id: k2.id, col: 0 }]);
+      // Its first column is empty, so it can go.
+      expect(removeColumnEntries(kanban as WhiteboardKanbanFrame, 0, board)).not.toBeNull();
+    }
   });
 });
