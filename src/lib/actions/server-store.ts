@@ -50,6 +50,7 @@
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { USER_STATE_BLOB_MAX_BYTES } from "@/lib/stores/workspace-types";
+import { deleteKudosRow } from "@/lib/kudos/delete-row";
 import { jsonBytes } from "@/lib/utils/json-bytes";
 import {
   ABSENT,
@@ -588,6 +589,18 @@ export async function serverDeleteEntity(userId: string, kind: string, id: strin
     },
     { onConflict: "user_id,kind,entity_id" }
   );
+  if (error) throw error;
+}
+
+/**
+ * Delete a kudos from the `kudos` table, which holds a second copy of the
+ * wall for the header's Recent kudos and for guests' cards. Saves at once;
+ * doing it twice changes nothing, so a call that runs again may repeat it.
+ */
+export async function serverDeleteKudosRow(userId: string, id: string): Promise<void> {
+  const unit = unitForWrite(`kudos ${id}`);
+  if (unit) await flushBeforeImmediate(unit);
+  const error = await deleteKudosRow(admin(), userId, id);
   if (error) throw error;
 }
 
