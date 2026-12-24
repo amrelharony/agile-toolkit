@@ -56,7 +56,7 @@ import {
 import { readRoomPoll } from "./thumbs";
 
 /** Longest timer a snapshot may carry (a day). */
-const MAX_TIMER_SECONDS = 24 * 60 * 60;
+export const MAX_TIMER_SECONDS = 24 * 60 * 60;
 /** Assignee names, as `readRetro` caps them. */
 const MAX_ASSIGNEE_CHARS = 200;
 

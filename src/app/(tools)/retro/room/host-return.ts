@@ -8,8 +8,10 @@
  *  - a card either board has is kept, unless this host deleted it;
  *  - votes cast meanwhile are added to the ones the board had;
  *  - a card's text changes only if this host didn't change it too;
- *  - the room's phase and countdown go on, unless this host moved the phase
- *    meanwhile: then the later of the two.
+ *  - the room's phase goes on, unless this host moved it meanwhile: then the
+ *    later of the two;
+ *  - the countdown is this host's own, which may be a new one, unless whoever
+ *    hosted meanwhile changed theirs.
  *
  * A hand-over says who sent which card and vote, with their locks, so the
  * returning host can hide the others' cards and everyone can still take back
@@ -32,7 +34,7 @@ import {
   isLock,
   type RoomSnapshot,
 } from "./protocol";
-import { readRoomSnapshot } from "./snapshot";
+import { MAX_TIMER_SECONDS, readRoomSnapshot } from "./snapshot";
 
 /** Most votes one hand-over lists (20 people with 20 votes each, and some room). */
 const MAX_HANDED_VOTES = 1_000;
@@ -52,9 +54,16 @@ export interface HandedVote {
   lock: string;
 }
 
+interface Countdown {
+  running: boolean;
+  remaining: number;
+}
+
 /** What the room's own host last shared, where the room has something else now. */
 export interface HandedBefore {
   phase: BoardPhase;
+  /** Its countdown, as it would stand now. Absent from a tab on an older build. */
+  timer?: Countdown;
   texts: [cardId: string, text: string][];
   votes: [cardId: string, votes: number][];
   /** Votes each member had spent. */
@@ -81,7 +90,7 @@ export interface HandOver {
 /** `before` for a hand-over of `state`: what differs from `last`, that host's last snapshot. */
 export function beforeOf(
   state: RoomSnapshot,
-  last: { board: BoardState; votesUsed: Readonly<Record<string, number>> },
+  last: { board: BoardState; votesUsed: Readonly<Record<string, number>>; timer: Countdown },
   /** Texts of the sender's own cards as they first went out (a hidden board shows none). */
   sentTexts: ReadonlyMap<string, string>
 ): HandedBefore {
@@ -94,7 +103,13 @@ export function beforeOf(
     const had = old.get(c.id)?.votes ?? 0;
     if (had !== c.votes) votes.push([c.id, had]);
   }
-  return { phase: last.board.phase, texts, votes, spent: Object.entries(last.votesUsed) };
+  return {
+    phase: last.board.phase,
+    timer: last.timer,
+    texts,
+    votes,
+    spent: Object.entries(last.votesUsed),
+  };
 }
 
 /** `h`, in as many parts as the size limit asks for (each part is a hand-over). */
@@ -145,6 +160,12 @@ function readPairs<T>(
   return pairs;
 }
 
+function readCountdown(raw: unknown): Countdown | null {
+  const t = obj(raw);
+  if (typeof t?.running !== "boolean" || !isCount(t.remaining, MAX_TIMER_SECONDS)) return null;
+  return { running: t.running, remaining: t.remaining };
+}
+
 /** A validated hand-over, rebuilt from known fields only, or null. */
 export function readHandOver(raw: unknown): HandOver | null {
   if (!isWithinJsonSize(raw, VISITOR_LIMITS.maxPayloadChars)) return null;
@@ -191,8 +212,9 @@ export function readHandOver(raw: unknown): HandOver | null {
       isVisitorMemberId,
       (n): n is number => isCount(n, MAX_VOTES_PER_PERSON)
     );
-    if (!texts || !had || !spent) return null;
-    before = { phase, texts, votes: had, spent };
+    const timer = b.timer === undefined ? undefined : readCountdown(b.timer);
+    if (!texts || !had || !spent || timer === null) return null;
+    before = { phase, ...(timer ? { timer } : {}), texts, votes: had, spent };
   }
   return {
     v: RETRO_ROOM_PROTOCOL_VERSION,
@@ -215,7 +237,7 @@ export interface ReturnPlan {
   /** New texts, for a card that still says `was`. */
   texts: ReadonlyMap<string, { was: string; text: string }>;
   /** The phase and countdown the room goes on with. */
-  round: { phase: BoardPhase; timer: { running: boolean; remaining: number } | null } | null;
+  round: { phase: BoardPhase; timer: Countdown | null } | null;
 }
 
 export interface ReturnContext {
@@ -234,6 +256,14 @@ const later = (a: BoardPhase, b: BoardPhase): BoardPhase => {
   const at = (p: BoardPhase) => PHASES.findIndex((x) => x.key === p);
   return at(a) > at(b) ? a : b;
 };
+
+/** Two devices' clocks and the way between them put this many seconds between one countdown. */
+const SAME_COUNTDOWN_S = 3;
+
+/** Whether `a` and `b` are the same countdown. One that has run out isn't running. */
+const sameCountdown = (a: Countdown, b: Countdown): boolean =>
+  (a.running && a.remaining > 0) === (b.running && b.remaining > 0) &&
+  Math.abs(a.remaining - b.remaining) <= SAME_COUNTDOWN_S;
 
 const own = <T>(record: Readonly<Record<string, T>>, key: string): T | undefined =>
   Object.prototype.hasOwnProperty.call(record, key) ? record[key] : undefined;
@@ -333,7 +363,10 @@ export function planReturn(
   if (handed.whole && ctx.waiting) {
     const phase =
       before && mine.phase !== before.phase ? later(mine.phase, state.phase) : state.phase;
-    round = { phase, timer: phase === state.phase ? state.timer : null };
+    // Nobody touched the room's countdown: this host's may be a new one, for
+    // the next topic, and is the same one otherwise.
+    const untouched = before?.timer !== undefined && sameCountdown(before.timer, state.timer);
+    round = { phase, timer: phase === state.phase && !untouched ? state.timer : null };
   }
   return {
     plan: { add, votes, texts, round },

@@ -189,6 +189,40 @@ describe("the host's board and the room's become one", () => {
     expect(applyReturn(mine, plan).cards.map((c) => c.votes)).toEqual([3, 1]);
   });
 
+  it("the host's own countdown stays when nobody touched the room's, a new one too", () => {
+    const own = board([], { phase: "write", timerRunning: true, timerSeconds: 420 });
+    const h = (was: unknown, now: { running: boolean; remaining: number }): HandOver => {
+      const base = handed([]);
+      return JSON.parse(
+        JSON.stringify({
+          ...base,
+          state: { ...base.state, timer: { ...base.state.timer, ...now } },
+          before: { ...base.before, timer: was },
+        })
+      ) as HandOver;
+    };
+    const timerFrom = (raw: HandOver) =>
+      planReturn(own, createIntentLedger(), readHandOver(raw)!, context()).plan.round?.timer;
+    const left = { running: true, remaining: 100 };
+    // As it was, give or take the way between two devices, or run out meanwhile.
+    expect(timerFrom(h(left, { running: true, remaining: 98 }))).toBeNull();
+    expect(
+      timerFrom(h({ running: true, remaining: 0 }, { running: false, remaining: 0 }))
+    ).toBeNull();
+    // Paused, or set again: that is the room's countdown now.
+    for (const now of [
+      { running: false, remaining: 100 },
+      { running: true, remaining: 300 },
+    ]) {
+      expect(timerFrom(h(left, now))).toMatchObject(now);
+    }
+    // A stand-in on an older build doesn't say what it was.
+    expect(timerFrom(h(undefined, left))).toMatchObject(left);
+    for (const bad of [null, "x", { running: 1, remaining: 5 }, { running: true, remaining: -1 }]) {
+      expect(readHandOver(h(bad, left))).toBeNull();
+    }
+  });
+
   it("the room's countdown goes on from what the hand-over says is left", () => {
     vi.useFakeTimers({ now: 2_000_000, toFake: ["Date"] });
     try {

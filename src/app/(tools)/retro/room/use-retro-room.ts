@@ -979,7 +979,15 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
         votes,
         before:
           only === null && last !== null
-            ? beforeOf(state, last, new Map(mine.map((c) => [c.id, c.text])))
+            ? beforeOf(
+                state,
+                {
+                  board: last.board,
+                  votesUsed: last.votesUsed,
+                  timer: { running: last.timer.running, remaining: timerRemaining(last.timer) },
+                },
+                new Map(mine.map((c) => [c.id, c.text]))
+              )
             : null,
       };
     },

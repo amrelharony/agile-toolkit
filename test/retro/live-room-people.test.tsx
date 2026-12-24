@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 import { act, renderHook } from "@testing-library/react";
 import { retroFormats } from "@/lib/constants/retro-formats";
+import { boardTimerLeft, withTimerRunning, withTimerStopped } from "@/lib/retro/board-timer";
 import type { BoardPhase, BoardState } from "@/app/(tools)/retro/types";
 import { fakeHub } from "../realtime/fake-hub";
 
@@ -769,6 +770,51 @@ describe("the host's connection drops and comes back in Vote", () => {
     expect(pat.phase).toBe("discuss");
     expect(pat.board.timerSeconds).toBe(120);
     expect(pat.saved).toEqual(["Ana 1", "Ben 1, fixed", "Pat 1"]);
+  });
+
+  it("the host set the timer while away: hers goes on, unless the stand-in set it too", async () => {
+    const { pat, ana, ben } = await voting();
+    pat.edit((b) => withTimerRunning(b, 20));
+    await pass(1_000);
+    pat.drop();
+    await pass(14_000);
+    // The next topic: a new timer on her own screen, while the room's runs out.
+    pat.edit((b) => withTimerRunning(b, 300));
+    await pass(10_000);
+    pat.comeBack();
+    await pass(4_000);
+    expectOneHost(PAT, pat, ana, ben);
+    expect(pat.board.timerRunning).toBe(true);
+    expect(boardTimerLeft(pat.board)).toBe(286);
+    expect(ben.room.timer).toMatchObject({ running: true });
+
+    pat.drop();
+    await pass(14_000);
+    act(() => ana.room.setTimerSeconds(120));
+    pat.edit((b) => withTimerStopped(b));
+    pat.comeBack();
+    await pass(4_000);
+    expect([pat.board.timerRunning, boardTimerLeft(pat.board)]).toEqual([false, 120]);
+  });
+
+  it("the room's timer is the one she left: it runs on, or has run out", async () => {
+    const { pat, ana, ben } = await voting();
+    pat.edit((b) => withTimerRunning(b, 60));
+    await pass(1_000);
+    pat.drop();
+    await pass(14_000);
+    pat.comeBack();
+    await pass(4_000);
+    expect(pat.board.timerRunning).toBe(true);
+    expect(boardTimerLeft(pat.board)).toBeGreaterThanOrEqual(39);
+    expect(boardTimerLeft(pat.board)).toBeLessThanOrEqual(42);
+    pat.drop();
+    await pass(50_000);
+    expect(ana.room.isHost).toBe(true);
+    pat.comeBack();
+    await pass(4_000);
+    expectOneHost(PAT, pat, ana, ben);
+    expect(boardTimerLeft(pat.board)).toBe(0);
   });
 
   it("a vote on a card the host deleted meanwhile is free to use again", async () => {
