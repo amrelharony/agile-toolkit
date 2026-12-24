@@ -25,6 +25,7 @@ import {
   stageState,
   vsmSummary,
   vsmVerdict,
+  waitOf,
 } from "@/lib/value-stream/summary";
 import "@/lib/actions/tools/value-stream";
 
@@ -53,8 +54,11 @@ vi.mock("@/components/layout/tool-page-wrapper", () => ({
 }));
 vi.mock("@/components/shared/ai-prompt-generator", () => ({ AiPromptGenerator: () => null }));
 vi.mock("@/components/shared/export-button", () => ({
-  ExportButton: ({ markdown }: { markdown?: string }) => (
-    <pre data-testid="export-markdown">{markdown}</pre>
+  ExportButton: ({ markdown, csvData }: { markdown?: string; csvData?: { rows: unknown[][] } }) => (
+    <>
+      <pre data-testid="export-markdown">{markdown}</pre>
+      <pre data-testid="export-csv">{JSON.stringify(csvData?.rows)}</pre>
+    </>
   ),
 }));
 // Recharts has nothing to measure in jsdom; the chart's text is tested directly.
@@ -266,6 +270,44 @@ describe("lib/value-stream/summary", () => {
       ["Flow efficiency", "+17 pts", true],
       ["Rolled %C/A", "No change", null],
     ]);
+  });
+
+  it("compares the totals as they are shown, in the sentence and in the table (144)", () => {
+    const compare = (current: number[], future: number[]) => {
+      const c = compareStates(
+        current.map((lead, i) => stage(`c${i}`, lead, lead)),
+        future.map((lead, i) => stage(`f${i}`, lead, lead))
+      )!;
+      return [comparisonVerdict(c), comparisonRows(c)[0].change];
+    };
+    // The same stages in the other order: 0.6000000000000001 against 0.6.
+    expect(compare([0.1, 0.2, 0.3], [0.3, 0.2, 0.1])).toEqual([
+      "The future state keeps lead time at 0.6 days and keeps flow efficiency at 100%.",
+      "No change",
+    ]);
+    // Too small a difference to show.
+    expect(compare([12.04], [12.01])).toEqual([
+      "The future state keeps lead time at 12 days and keeps flow efficiency at 100%.",
+      "No change",
+    ]);
+    // Either side of a rounding step, both say what the two numbers say.
+    expect(compare([12.04], [12.06])).toEqual([
+      "The future state lengthens lead time from 12 to 12.1 days and keeps flow efficiency at 100%.",
+      "+0.1 d",
+    ]);
+    // A flow efficiency of 33% then 34% isn't "No change" either.
+    const c = compareStates([stage("a", 33.4, 100)], [stage("a", 33.6, 100)])!;
+    expect(comparisonVerdict(c)).toContain("lifts flow efficiency from 33% to 34%");
+    expect(comparisonRows(c)[3]).toMatchObject({ change: "+1 pts", better: true });
+  });
+
+  it("adds and subtracts typed days without binary noise", () => {
+    expect(waitOf(stage("a", 1, 1.2))).toBe(0.2);
+    expect(waitOf(stage("a", 1.1, 3.3))).toBe(2.2);
+    const s = vsmSummary([stage("a", 0.1, 0.1), stage("b", 0.2, 0.2), stage("c", 0.7, 0.7)]);
+    expect([s.totalProcess, s.totalLead, s.totalWait]).toEqual([1, 1, 0]);
+    // 1.02 days is shown as 1, so it reads "1 day".
+    expect(vsmVerdict([stage("a", 1, 2.02), stage("b", 1, 1)])).toContain("(1 day)");
   });
 
   it("leads the verdict with the bottleneck", () => {
@@ -637,6 +679,13 @@ describe("Value Stream page", () => {
     expect(screen.getAllByText("No change").length).toBeGreaterThan(0);
     undoLast();
     expect(orderedStages(stored(), "future")).toEqual([]);
+  });
+
+  it("exports a wait as the person would work it out (144)", () => {
+    useWorkspaceStore.setState({ valueStreamStages: [stage("Review", 1, 1.2)] });
+    renderPage();
+    const rows = JSON.parse(screen.getByTestId("export-csv").textContent ?? "[]");
+    expect(rows).toEqual([["current", 1, "Review", "", 1, 0.2, 1.2, 100]]);
   });
 
   it("counts distinct items moved on the boards this week, under the right label", () => {

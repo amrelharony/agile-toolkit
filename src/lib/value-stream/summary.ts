@@ -46,9 +46,12 @@ export const processOf = (s: Pick<ValueStreamStage, "processTime">): number =>
 /** Days from arriving in the stage to leaving it, waiting included. */
 export const leadOf = (s: Pick<ValueStreamStage, "leadTime">): number => nonNegative(s.leadTime);
 
+/** A sum or difference of typed days without the binary noise (1.2 − 1 is 0.2, not 0.19999999999999996). */
+const tidy = (n: number): number => Math.round(n * 1e6) / 1e6;
+
 /** Days the item waits in the stage: lead minus process, never below 0. */
 export const waitOf = (s: Pick<ValueStreamStage, "processTime" | "leadTime">): number =>
-  Math.max(0, leadOf(s) - processOf(s));
+  tidy(Math.max(0, leadOf(s) - processOf(s)));
 
 /** The stage's percent complete and accurate, 0–100. */
 export const accuracyOf = (s: Pick<ValueStreamStage, "completeAccurate">): number =>
@@ -115,9 +118,9 @@ export interface VsmSummary {
 /** The headline numbers of one map's stages. */
 export function vsmSummary(stages: readonly ValueStreamStage[]): VsmSummary {
   const list = rows(stages);
-  const totalProcess = list.reduce((sum, s) => sum + processOf(s), 0);
-  const totalLead = list.reduce((sum, s) => sum + leadOf(s), 0);
-  const totalWait = list.reduce((sum, s) => sum + waitOf(s), 0);
+  const totalProcess = tidy(list.reduce((sum, s) => sum + processOf(s), 0));
+  const totalLead = tidy(list.reduce((sum, s) => sum + leadOf(s), 0));
+  const totalWait = tidy(list.reduce((sum, s) => sum + waitOf(s), 0));
   return {
     stageCount: list.length,
     totalProcess,
@@ -306,7 +309,7 @@ export function changedStages(
   return rows(after).filter((s) => old.get(s.id) !== s);
 }
 
-const days = (n: number) => `${fmt(n)} ${n === 1 ? "day" : "days"}`;
+const days = (n: number) => `${fmt(n)} ${fmt(n) === "1" ? "day" : "days"}`;
 const pct = (n: number) => `${fmt(n, 0)}%`;
 
 /**
@@ -354,10 +357,12 @@ export function headlineVerdict(
 export function comparisonVerdict(comparison: StateComparison | null): string | null {
   if (!comparison) return null;
   const { current: a, future: b } = comparison;
+  // The totals as shown: 12.04 against 12.01 days reads as the same 12.
+  const [from, to] = [a.totalLead, b.totalLead].map((n) => Number(fmt(n)));
   const lead =
-    b.totalLead < a.totalLead
+    to < from
       ? `cuts lead time from ${fmt(a.totalLead)} to ${days(b.totalLead)}`
-      : b.totalLead > a.totalLead
+      : to > from
         ? `lengthens lead time from ${fmt(a.totalLead)} to ${days(b.totalLead)}`
         : `keeps lead time at ${days(a.totalLead)}`;
   if (a.flowEfficiency === null || b.flowEfficiency === null) return `The future state ${lead}.`;
