@@ -657,6 +657,21 @@ describe("Sprint Planning page", () => {
     expect(toastSpy.mock.calls.at(-1)?.[0]).toBe("Not undone for 1 story: moved again since.");
   });
 
+  it("leaves the stories in the new sprint when the one they came from was removed since", () => {
+    renderPlanning();
+    const left = screen.getByRole("region", { name: "Left over from Sprint 1" });
+    fireEvent.click(within(left).getByRole("button", { name: "Carry over 2 stories (8 points)" }));
+    const undo = lastUndo();
+    act(() => state().removeSprint("s1"));
+    undo();
+    // Back in a sprint that is gone, they would show in no sprint and no backlog.
+    expect(story("left-1")).toMatchObject({ sprintId: "s2", status: "in_progress" });
+    expect(story("left-2")).toMatchObject({ sprintId: "s2", status: "todo" });
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toBe(
+      "Not undone for 2 stories: the sprint they were in was removed since."
+    );
+  });
+
   it("sends left-over stories back to the backlog, stamped, with Undo", () => {
     renderPlanning();
     const left = screen.getByRole("region", { name: "Left over from Sprint 1" });
