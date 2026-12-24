@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import type { ReactNode } from "react";
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { getHandoffRoute } from "@/lib/handoffs/registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { ParkingLotItem } from "@/lib/stores/workspace-types";
 import { PARKING_LOT_ACTIONS } from "@/lib/history/event-actions";
@@ -72,7 +73,13 @@ const item = (over: Partial<ParkingLotItem> = {}): ParkingLotItem => ({
   ...over,
 });
 const seed = (parkingLotItems: ParkingLotItem[]) =>
-  useWorkspaceStore.setState({ parkingLotItems, stories: [], impediments: [], retroBoards: [] });
+  useWorkspaceStore.setState({
+    parkingLotItems,
+    stories: [],
+    impediments: [],
+    retroBoards: [],
+    kanbanBoards: [],
+  });
 
 const renderPage = () =>
   render(
@@ -351,6 +358,39 @@ describe("Send to…", () => {
       expect.objectContaining({ isActionItem: true, sourceRef: { tool: "parking-lot", id: "p1" } }),
     ]);
     expect(point("p1")?.sentTo?.map((l) => l.route)).toEqual(["impediment", "retro-action"]);
+  });
+
+  it("says done there as soon as the Kanban card its action went on to is", async () => {
+    seed([item()]);
+    renderPage();
+    await screen.findByText("Who owns the release checklist?");
+    openSendTo(/^Send to… Who owns/);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Retro action" }));
+    const cardId = point("p1")!.sentTo![0].targetId;
+    act(() => {
+      const targetId = getHandoffRoute("kanban").send({
+        sourceRef: { tool: "retro", id: cardId },
+        title: "Who owns the release checklist?",
+      });
+      const board = ws().retroBoards![0];
+      const at = "2026-11-12T10:00:00.000Z";
+      ws().upsertRetroBoard({
+        ...board,
+        cards: board.cards.map((c) => ({
+          ...c,
+          sentTo: [{ route: "kanban", targetId, at }],
+        })),
+      });
+    });
+    expect(screen.getByText(/Sent to Retro Actions/)).not.toHaveTextContent("done there");
+    act(() => {
+      const board = ws().kanbanBoards![0];
+      ws().upsertKanbanBoard({
+        ...board,
+        cards: board.cards.map((c) => ({ ...c, column: "done" as const })),
+      });
+    });
+    expect(screen.getByText(/Sent to Retro Actions/)).toHaveTextContent("done there");
   });
 });
 

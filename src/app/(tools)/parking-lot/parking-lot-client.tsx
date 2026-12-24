@@ -123,6 +123,7 @@ export function ParkingLotClient() {
   useWorkspaceStore((s) => s.stories);
   useWorkspaceStore((s) => s.impediments);
   useWorkspaceStore((s) => s.retroBoards);
+  useWorkspaceStore((s) => s.kanbanBoards); // where a retro action may have been sent on
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
   const now = useDayClock();
