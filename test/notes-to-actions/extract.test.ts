@@ -93,6 +93,34 @@ describe("extractByRules", () => {
     expect(extractByRules({ notes: "We will chase the vendor", date: FRI })).toEqual([]);
   });
 
+  it("reads an email address as an address, never as the owner", () => {
+    const one = (line: string) => extractByRules({ notes: line, date: FRI })[0];
+    expect(one("Send the invoice to billing@acme.com")).toBeUndefined();
+    expect(one("Access requests go to support@example.com")).toBeUndefined();
+    const [todo] = extractByRules({ notes: "TODO send it to b.l+x_1@acme.com", date: FRI });
+    expect(todo).toMatchObject({ kind: "action" });
+    expect(todo.owner).toBeUndefined();
+    expect(one("Ana to email billing@acme.com")).toMatchObject({ kind: "action", owner: "Ana" });
+    expect(one("Email billing@acme.com, @Sam")).toMatchObject({ kind: "action", owner: "Sam" });
+    expect(one("The support@example.com inbox is broken").kind).toBe("bug");
+  });
+
+  it.each([
+    "@Sam to review it",
+    "Ping @Sam about the keys",
+    "**@Sam** review",
+    "[@Sam] review",
+    "Ana/@Sam to pair on it",
+    "Review it (@Sam)",
+    "“@Sam” reviews it",
+    "Review:@Sam",
+  ])("still names the owner in “%s”", (line) => {
+    expect(extractByRules({ notes: line, date: FRI })[0]).toMatchObject({
+      kind: "action",
+      owner: "Sam",
+    });
+  });
+
   it("names the owner of a line after its Action:, TODO or [ ] marker", () => {
     for (const line of [
       "Action: Dana to send the release notes by Friday",
