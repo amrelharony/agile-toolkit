@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/select";
 import { Plus, Trash2, ShieldCheck, X, Link as LinkIcon, FileCheck } from "lucide-react";
 import { generateControlMapPrompts } from "@/lib/ai-prompts/control-map";
+import { evidenceLink } from "@/lib/control-map/evidence-link";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { CONTROL_MAP_ACTIONS } from "@/lib/history/event-actions";
 import { toast } from "@/lib/utils/toast";
@@ -138,29 +139,20 @@ function useDraftField(
   return { draft, setDraft, onBlur };
 }
 
-/**
- * Sanitize an evidence URL. If the user types something without a scheme,
- * default to https. Reject anything that isn't http/https (especially
- * `javascript:` / `data:` / `file:`) to prevent XSS via the rendered <a href>.
- * Returns the normalized URL string, or null if invalid.
- */
-function sanitizeEvidenceUrl(raw: string): string | null {
-  const value = raw.trim();
-  if (!value) return null;
-  // Add scheme if missing — also normalize scheme-relative "//host/...".
-  const candidate = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(value)
-    ? value
-    : `https://${value.replace(/^\/\//, "")}`;
-  let parsed: URL;
-  try {
-    parsed = new URL(candidate);
-  } catch {
-    return null;
-  }
-  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-    return null;
-  }
-  return parsed.toString();
+/** A stored link, checked again (an agent can write the document whole): one that can't be opened is text. */
+function StoredLink({ url }: { url: string }) {
+  const href = evidenceLink(url);
+  if (!href) return <span className="text-sub truncate flex-1 min-w-0">{url}</span>;
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="text-accent hover:underline truncate flex-1 min-w-0"
+    >
+      {url}
+    </a>
+  );
 }
 
 /* ── Per-control row ────────────────────────────────────────────────────── */
@@ -203,7 +195,7 @@ function ControlRow({
   const addEvidence = () => {
     const trimmed = newLink.trim();
     if (!trimmed) return;
-    const safe = sanitizeEvidenceUrl(trimmed);
+    const safe = evidenceLink(trimmed);
     if (!safe) {
       toast.error("Evidence URL must be http(s) and well-formed");
       return;
@@ -293,14 +285,7 @@ function ControlRow({
             <ul className="space-y-1">
               {c.evidenceLinks.map((url, i) => (
                 <li key={`${c.id}-evidence-${i}`} className="flex items-center gap-2 text-xs">
-                  <a
-                    href={url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-accent hover:underline truncate flex-1 min-w-0"
-                  >
-                    {url}
-                  </a>
+                  <StoredLink url={url} />
                   <Button
                     variant="ghost"
                     size="sm"

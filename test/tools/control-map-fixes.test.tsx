@@ -82,3 +82,34 @@ describe("Control map status notes", () => {
     expect(tile).toHaveTextContent(/^Verified with evidence\s*1\s*of 2 verified$/);
   });
 });
+
+/**
+ * A link an agent stored was put on the page as it was: one without https://
+ * opened a missing page of this site, and a javascript: one could be pressed.
+ */
+describe("Control map stored evidence links", () => {
+  it("opens one without https:// where it means to, and shows an unsafe one as text", () => {
+    useWorkspaceStore.setState({
+      controlMaps: [
+        {
+          id: "controlMap:current",
+          controls: [
+            control("c1", "CC6.1", "implemented", [
+              "https://example.com/audit.pdf",
+              "wiki.acme.com/access-review",
+              "javascript:void(0)",
+            ]),
+          ],
+        },
+      ] as never,
+    });
+    render(<ControlMapClient />);
+    const links = screen.getAllByRole("link");
+    expect(links.map((a) => a.getAttribute("href"))).toEqual([
+      "https://example.com/audit.pdf",
+      "https://wiki.acme.com/access-review",
+    ]);
+    expect(screen.getByText("javascript:void(0)").closest("a")).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Remove evidence link" })).toHaveLength(3);
+  });
+});
