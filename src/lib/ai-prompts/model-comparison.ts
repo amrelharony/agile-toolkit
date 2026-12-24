@@ -27,24 +27,39 @@ function unrankedNote(items: ModelEntry[]): string {
   );
 }
 
+/** The table's rows at most. */
+const MAX_ROWS = 20;
+
 export function generateModelComparisonPrompts(
   data: { items: ModelEntry[] },
   workspace?: Workspace | null
 ): PromptDefinition[] {
   if (data.items.length === 0) return [];
   const context = workspace ? buildWorkspaceContext(workspace) : "";
-  const rows = data.items
-    .slice(0, 20)
-    .map((m) => [
-      m.name,
-      m.vendor,
-      m.inputCostPer1k != null ? `$${m.inputCostPer1k}` : "—",
-      m.outputCostPer1k != null ? `$${m.outputCostPer1k}` : "—",
-      m.contextWindow?.toLocaleString() ?? "—",
-      m.latencyP95Ms ?? "—",
-      m.evalScore != null ? `${(m.evalScore * 100).toFixed(0)}%` : "—",
-      m.status,
-    ]);
+  // Too many for the table: the models in production, then the last ones
+  // added (the store adds to the end), rather than the first twenty.
+  const lastAdded = [...data.items].reverse();
+  const shown =
+    data.items.length > MAX_ROWS
+      ? [
+          ...lastAdded.filter((m) => m.status === "production"),
+          ...lastAdded.filter((m) => m.status !== "production"),
+        ].slice(0, MAX_ROWS)
+      : data.items;
+  const note =
+    data.items.length > shown.length
+      ? `\n(Showing ${shown.length} of ${data.items.length} models: the ones in production, then the last added)\n`
+      : "";
+  const rows = shown.map((m) => [
+    m.name,
+    m.vendor,
+    m.inputCostPer1k != null ? `$${m.inputCostPer1k}` : "—",
+    m.outputCostPer1k != null ? `$${m.outputCostPer1k}` : "—",
+    m.contextWindow?.toLocaleString() ?? "—",
+    m.latencyP95Ms ?? "—",
+    m.evalScore != null ? `${(m.evalScore * 100).toFixed(0)}%` : "—",
+    m.status,
+  ]);
   const table = formatTable(
     ["Model", "Vendor", "In/1k", "Out/1k", "Ctx", "p95ms", "Eval", "Status"],
     rows
@@ -60,8 +75,8 @@ export function generateModelComparisonPrompts(
           "Model Comparison Matrix",
           "It compares LLMs across cost, latency, context window, and eval score."
         ) +
-        `## Models\n\n${table}\n` +
-        unrankedNote(data.items.slice(0, 20)) +
+        `## Models\n\n${table}\n${note}` +
+        unrankedNote(shown) +
         context +
         `\n## Questions\n\n` +
         `1. For high-volume / low-stakes tasks (e.g. classification), which model is best per dollar?\n` +

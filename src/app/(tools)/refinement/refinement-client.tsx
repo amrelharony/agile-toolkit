@@ -27,6 +27,7 @@ import {
   LoadExampleButton,
   isExampleId,
 } from "@/components/tool-frame/example-data";
+import { newestFirst } from "@/lib/ai-prompts/prompt-utils";
 import { generateRefinementPrompts } from "@/lib/ai-prompts/refinement";
 import { liveLink } from "@/lib/handoffs/registry";
 import { sendHandoff } from "@/lib/handoffs/send";
@@ -677,7 +678,9 @@ export function RefinementClient() {
   }, [session, criteria, history]);
 
   const promptConfig = useMemo(() => {
-    const byName = history.map((h) => ({
+    // Stored newest first; newestFirst wants them in the order added.
+    const byName = [...history].reverse().map((h) => ({
+      at: h.date,
       storyName: h.storyName,
       passRate: h.passRate,
       checks: Object.fromEntries((h.checks ?? []).map((c) => [c.criterionId, c.checked])),
@@ -688,6 +691,7 @@ export function RefinementClient() {
         const checked = s.readiness?.checked ?? [];
         const ticked = new Set(checked);
         return {
+          at: s.readiness?.updatedAt,
           storyName: s.title,
           passRate: checkCounts(checked, criteria).passRate,
           checks: Object.fromEntries(criteria.map((c) => [c.id, ticked.has(c.id)])),
@@ -695,7 +699,11 @@ export function RefinementClient() {
       });
     return {
       toolName: "Refinement Checklist",
-      prompts: generateRefinementPrompts({ criteria, history: [...byStory, ...byName] }),
+      // The latest checks first: the prompts list 20 stories.
+      prompts: generateRefinementPrompts({
+        criteria,
+        history: newestFirst([...byStory, ...byName], (c) => c.at),
+      }),
     };
   }, [all, criteria, history]);
 
