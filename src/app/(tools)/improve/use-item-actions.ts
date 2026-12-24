@@ -437,7 +437,11 @@ export function useItemActions(itemId: string, log: Log) {
         // The next target set since stays, and the reached one with it.
         const cur = freshImprovement(itemId);
         if (cur && !stillSaved(cur.target, reached.target, "the target")) return;
-        write((c, now) => touched(c, putBackDoc(targetSnapshot(c), snapshot, reached), now));
+        // The first target reached: with no past ones before it, none stay.
+        write((c, now) => {
+          const back = putBackDoc(targetSnapshot(c), snapshot, reached);
+          return touched(c, { ...back, pastTargets: back.pastTargets }, now);
+        });
       },
     });
     return null;

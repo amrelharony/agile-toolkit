@@ -1287,6 +1287,23 @@ describe("a Kata", () => {
     expect(byId("improve_k")!.pastTargets).toHaveLength(1);
   });
 
+  it("takes the reached target off the past ones on Undo, also when where we are was edited since", () => {
+    useWorkspaceStore.setState({ improvements: [kata()] });
+    renderPage();
+    const target = byId("improve_k")!.target;
+    fireEvent.click(screen.getByRole("button", { name: "Reached it" }));
+    const item = byId("improve_k")!;
+    act(() =>
+      useWorkspaceStore
+        .getState()
+        .upsertImprovement({ ...item, current: { ...item.current, text: "Half of them" } })
+    );
+    act(() => lastUndo().revert());
+    expect(byId("improve_k")!.target).toEqual(target);
+    expect(byId("improve_k")!.current.text).toBe("Half of them");
+    expect(byId("improve_k")!.pastTargets).toBeUndefined();
+  });
+
   // Where we are is dated by the reader's day, so the day it was reached is too.
   it("dates a target reached after midnight by the reader's own day", async () => {
     await inZone("Africa/Cairo", () => {
