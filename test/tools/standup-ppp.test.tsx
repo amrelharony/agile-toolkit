@@ -466,7 +466,7 @@ describe("the digest summary", () => {
       fireEvent.click(screen.getByRole("button", { name: "Copy digest with summary" }));
     });
     const copied = clip.copy.mock.calls.at(-1)?.[0] ?? "";
-    expect(copied).toContain("Nobody is blocked today.");
+    expect(copied).toContain("No open blockers in today's updates.");
     expect(copied).not.toContain("## Blockers");
     expect(copied).toContain("Needs a DBA review (resolved)");
     expect(history.log).toHaveBeenCalledWith("digest_summarised", {

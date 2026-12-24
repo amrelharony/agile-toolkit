@@ -228,6 +228,23 @@ describe("async-standup.digest", () => {
     ]);
   });
 
+  it("without AI, never says nobody is blocked beside a blocker still open from before", () => {
+    const { headline, summary } = digestFallback(
+      digestInput({
+        date: DAY,
+        notPosted: [],
+        entries: [
+          entry("a", "Tom", { blockers: "Keys", blockerResolved: true }),
+          entry("old", "Lou", { date: "2026-11-14", blockers: "DBA review" }),
+        ],
+      })
+    );
+    expect(headline).toBe("1 update posted; 1 blocker open");
+    expect(summary).toBe(
+      "No open blockers in today's updates. The oldest open blocker is Lou's, 3 days old: DBA review."
+    );
+  });
+
   it("keeps 25 updates: everyone with a problem first", () => {
     const entries = Array.from({ length: 30 }, (_, i) =>
       entry(`e${i}`, `P${i}`, i >= 26 ? { blockers: `stuck ${i}` } : {})
