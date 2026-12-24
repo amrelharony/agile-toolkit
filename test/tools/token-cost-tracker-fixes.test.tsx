@@ -8,6 +8,7 @@ import type { TokenSpend } from "@/lib/stores/workspace-types";
  * Token-Cost Tracker:
  *  - Log used to do nothing, with no error, when Cost was blank and the
  *    model wasn't in the price table;
+ *  - a typed cost of 0 was swapped for the price table's cost;
  *  - the spend log shows the latest 50 rows and now says so.
  */
 
@@ -96,6 +97,19 @@ describe("Token-Cost Tracker: Log explains why it can't log", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(spend()).toHaveLength(1);
     expect(spend()[0].costUsd).toBeGreaterThan(0);
+  });
+
+  it("keeps a typed cost of 0 for a known model: the run was free", () => {
+    render(<TokenCostTrackerClient />);
+    type("Feature", "Search");
+    type("Model", "claude-sonnet-4-6");
+    type("Input tokens", "1000000");
+    type("Output tokens", "500000");
+    type("Cost USD", "0");
+    logSpend();
+
+    expect(spend()).toHaveLength(1);
+    expect(spend()[0]).toMatchObject({ costUsd: 0, inputTokens: 1_000_000, outputTokens: 500_000 });
   });
 
   it("asks for tokens when the model is known but they're missing", () => {

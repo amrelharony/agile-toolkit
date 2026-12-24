@@ -162,12 +162,13 @@ export function TokenCostTrackerClient() {
     // BUG-T9-token-cost-tracker-1: if the user left `costUsd` blank but
     // typed token counts AND a known model, derive cost from the price
     // table instead of forcing them to type it. Keeps the user-typed
-    // override when present (CSV-imported rows, custom-model pricing).
-    if (!Number.isFinite(c) || c <= 0) {
+    // override when present (CSV-imported rows, custom-model pricing),
+    // and a typed 0 is one: a free tier or credits.
+    if (!Number.isFinite(c)) {
       const hit = findModelEverywhere(model);
       const tokensOk = Number.isFinite(it) && it >= 0 && Number.isFinite(ot) && ot >= 0;
       if (hit && tokensOk) c = estimateCostUsd(hit.provider, hit.modelId, it, ot);
-      else if (!Number.isFinite(c)) {
+      else {
         return {
           error: hit
             ? "Enter the input and output tokens so the cost can be worked out from the price table, or type the Cost in USD."
