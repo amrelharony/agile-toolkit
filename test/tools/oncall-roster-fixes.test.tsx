@@ -165,3 +165,23 @@ describe("On-call shifts still to come", () => {
     expect(row("Omar")).toEqual(["Omar", "1", "2", "2.00", "14.00"]);
   });
 });
+
+describe("a name with no space to wrap at, on a phone", () => {
+  it("breaks where the page names who is on call, rather than widen the page", () => {
+    const person = "abdelrahman.mohamed.elsayed@engineering.example.com";
+    useWorkspaceStore.setState({
+      oncallRosters: [
+        {
+          id: "oncallRoster:current",
+          shifts: [{ id: "now", person, startDate: "2026-10-18", endDate: "2026-10-20" }],
+          pages: [],
+        },
+      ] as never,
+    });
+    render(<OncallRosterClient />);
+    const row = within(screen.getByTestId("shift-now")).getByText(person);
+    const assigned = within(screen.getByText(/^Page will be assigned to/)).getByText(person);
+    expect(row).toHaveClass("min-w-0", "[overflow-wrap:anywhere]");
+    expect(assigned).toHaveClass("[overflow-wrap:anywhere]");
+  });
+});

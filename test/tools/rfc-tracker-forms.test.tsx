@@ -33,6 +33,7 @@ interface StoredRfc {
   openedAt: string;
   decidedAt?: string;
   firstDecidedAt?: string;
+  description?: string;
   reviewers: string[];
   comments: { author: string; text: string }[];
 }
@@ -184,5 +185,19 @@ describe("decided means decided now", () => {
     pick("2026-12-10");
     await waitFor(() => expect(stored()[0].decidedAt).toBe("2026-12-10"));
     expect(screen.getByText(/ · decided 2026-12-10$/)).toBeInTheDocument();
+  });
+});
+
+describe("an address or a link with no space to wrap at, on a phone", () => {
+  it("breaks where the page shows it, rather than widen the page", async () => {
+    const mail = "abdelrahman.mohamed.elsayed@engineering.example.com";
+    const description = "https://example.com/designs/payments/gateway/2026/second-draft";
+    seed({ author: mail, reviewers: [mail], description });
+    render(<RfcTrackerClient />);
+    await screen.findByText("Adopt SSE");
+    expect(screen.getByText(mail)).toHaveClass("min-w-0", "[overflow-wrap:anywhere]");
+    expect(screen.getByText(mail).parentElement).toHaveClass("max-w-full");
+    expect(screen.getByText(/^by abdelrahman/)).toHaveClass("break-words");
+    expect(screen.getByText(description)).toHaveClass("break-words");
   });
 });
