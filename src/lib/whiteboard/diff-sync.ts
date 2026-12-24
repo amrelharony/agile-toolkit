@@ -161,16 +161,20 @@ export interface Differ {
    * its removals cascaded to (a connector, a frame's child) unless a
    * local change to it is still waiting to go, which then goes with the
    * cascade in it; an open vote the merge wrote with a teammate's ballot
-   * and my waiting one goes again too. Everything else keeps its baseline, so a local change
-   * made inside the room's gap between patches still goes out: a reset to
-   * the whole board here took it as sent, and peers got it only from a
-   * heartbeat's drift request.
+   * and my waiting one goes again too, as does a reveal the merge kept
+   * over a teammate's later copy (keptReveal). Everything else keeps its
+   * baseline, so a local change made inside the room's gap between
+   * patches still goes out: a reset to the whole board here took it as
+   * sent, and peers got it only from a heartbeat's drift request. Returns
+   * whether it left any of the merge's writes for the next diff: a kept
+   * reveal may have no send of mine waiting to carry it, so the room
+   * then sends.
    */
   settle(
     before: readonly WhiteboardObject[],
     after: readonly WhiteboardObject[],
     incoming: readonly WhiteboardObject[]
-  ): void;
+  ): boolean;
   /** Read-only view for debugging / heartbeat sampling. */
   size(): number;
 }
@@ -227,6 +231,7 @@ export function createDiffer(initial: readonly WhiteboardObject[] = []): Differ 
       const was = new Map(before.map((o) => [o.id, o]));
       const now = new Map(after.map((o) => [o.id, o]));
       const written = new Set(incoming);
+      let unsent = false;
       was.forEach((o, id) => {
         if (!now.has(id)) prevById.delete(id);
       });
@@ -234,6 +239,13 @@ export function createDiffer(initial: readonly WhiteboardObject[] = []): Differ 
         const old = was.get(id);
         // The store keeps an object it didn't write as it was.
         if (old === o) return;
+        // My reveal kept over a teammate's later copy, one version past
+        // it (mergeVoting): that version is this peer's own, and a peer
+        // holding the later copy takes the reveal only from it. It goes.
+        if (old !== undefined && keptReveal(old, o)) {
+          unsent = true;
+          return;
+        }
         // A cascade's change goes too if mine to it hasn't yet; so does a
         // vote whose teammate's ballot merged in with mine still waiting
         // (mergeVoting keeps my slot): a receiver takes only my slot from
@@ -242,15 +254,48 @@ export function createDiffer(initial: readonly WhiteboardObject[] = []): Differ 
         // the teammate's copy that won hasn't got it.
         if (!written.has(o) || openVoteMerge(old, o) || (old?.stamps && o.stamps)) {
           const base = prevById.get(id);
-          if (old && (base === undefined || base.version !== old.version)) return;
+          if (old && (base === undefined || base.version !== old.version)) {
+            unsent = true;
+            return;
+          }
         }
         prevById.set(id, { ...o });
       });
+      return unsent;
     },
     size() {
       return prevById.size;
     },
   };
+}
+
+/**
+ * A revealed vote a merge kept as it was and only moved on a version
+ * (mergeVoting: a teammate's later copy came in unrevealed). `before` and
+ * `after` are this peer's copies around the merge. It's this peer's to
+ * send (Differ.settle), and no teammate's change (the canvas room's undo
+ * notes): nothing of theirs went into it but their stamps, which merge
+ * whichever copy wins and which an undo leaves as they are (stamps.ts).
+ */
+export function keptReveal(before: WhiteboardObject, after: WhiteboardObject): boolean {
+  if (before.type !== "voting" || after.type !== "voting") return false;
+  if (!before.revealed || !after.revealed || after.version <= before.version) return false;
+  return sameButVersionAndStamps(before, after);
+}
+
+/** Two copies of an object alike in every field but their version and stamps. */
+function sameButVersionAndStamps(a: WhiteboardObject, b: WhiteboardObject): boolean {
+  const x = a as unknown as Record<string, unknown>;
+  const y = b as unknown as Record<string, unknown>;
+  return Object.keys(x)
+    .concat(Object.keys(y))
+    .every(
+      (k) =>
+        k === "version" ||
+        k === "stamps" ||
+        x[k] === y[k] ||
+        JSON.stringify(x[k]) === JSON.stringify(y[k])
+    );
 }
 
 /** A vote merged over another in the same round, neither revealed: its ballots are each voter's own (mergeVoting). */
@@ -414,7 +459,12 @@ export function applyPatch(
     }
     if (incoming.version > existing.version) {
       if (incoming.type === "voting" && existing.type === "voting") {
-        map.set(incoming.id, stamp(mergeVoting(existing, incoming, patch.by), existing));
+        const merged = mergeVoting(existing, incoming, patch.by);
+        // A reveal kept over a later, unrevealed copy takes nothing of the
+        // carrier's (mergeVoting only moves its version on): it stays this
+        // copy's writer's, so the carrier isn't made its last writer.
+        const kept = existing.revealed === true && incoming.revealed !== true;
+        map.set(incoming.id, kept ? merged : stamp(merged, existing));
       } else {
         map.set(incoming.id, stamp(incoming, existing));
       }
@@ -604,14 +654,28 @@ function mergeVoting(
     incoming = { ...incoming, votes: {} };
   }
   // Higher-version writer wins for non-vote fields (question,
-  // options, revealed).
-  const baseFromWinner = incoming.version >= existing.version ? incoming : existing;
+  // options, revealed, position). At the same version the winner is the
+  // same on every peer, whichever copy arrives last
+  // (sameVersionWinnerIsIncoming): taking the later arrival let a relayed
+  // copy flip them back and forth, and two peers that edited from the
+  // same copy each end with the other's.
+  const incomingWins =
+    incoming.version > existing.version ||
+    (incoming.version === existing.version && sameVersionWinnerIsIncoming(existing, incoming));
+  const baseFromWinner = incomingWins ? incoming : existing;
   // If EITHER side is revealed, freeze votes to the revealed snapshot.
   // Use the snapshot from whichever side flipped to revealed (it's the
   // authoritative tally).
   if (existing.revealed && !incoming.revealed) {
     // Existing already revealed — late incoming patch cannot un-reveal
-    // or add votes.
+    // or add votes. Over a later copy (a teammate voted again before the
+    // reveal reached them) it moves one version past it, as nextRound
+    // does: a peer holding that copy drops a lower version, so the
+    // reveal at its own version would never reach it, and this peer
+    // would keep merging the later copy back into its reveal.
+    if (incoming.version > existing.version) {
+      return { ...existing, version: Math.min(incoming.version + 1, MAX_VERSION) };
+    }
     return { ...existing };
   }
   if (incoming.revealed && !existing.revealed) {
