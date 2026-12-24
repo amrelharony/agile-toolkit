@@ -6,8 +6,9 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Risk } from "@/lib/stores/workspace-types";
 
 /**
- * Risk Register: deleting a risk offers Undo that puts it back, once. The
- * register lives in workspace.risks since Phase 8.
+ * Risk Register: deleting a risk offers Undo that puts it back, once, and
+ * Undo on a status takes back the status alone. The register lives in
+ * workspace.risks since Phase 8.
  */
 
 const undo = vi.hoisted(() => ({
@@ -83,5 +84,34 @@ describe("Risk Register undo", () => {
     act(() => undo.last!.revert());
     expect(screen.getAllByRole("button", { name: "Delete Vendor lock-in" })).toHaveLength(1);
     expect(stored()).toHaveLength(2);
+  });
+
+  it("keeps the plan written after a status change when that change is undone", () => {
+    renderPage();
+    fireEvent.change(screen.getByRole("combobox", { name: "Status of Vendor lock-in" }), {
+      target: { value: "mitigating" },
+    });
+    const undoStatus = undo.last!;
+    const plan = screen.getByRole("textbox", { name: "Mitigation plan for Vendor lock-in" });
+    fireEvent.change(plan, { target: { value: "Second supplier signed by 15 January" } });
+    fireEvent.blur(plan);
+
+    act(() => undoStatus.revert());
+    expect(useWorkspaceStore.getState().risks.find((r) => r.id === "r1")).toMatchObject({
+      status: "open",
+      mitigation: "Second supplier signed by 15 January",
+    });
+    expect(plan).toHaveValue("Second supplier signed by 15 January");
+  });
+
+  it("doesn't bring a risk back that was deleted after its status changed", () => {
+    renderPage();
+    fireEvent.change(screen.getByRole("combobox", { name: "Status of Vendor lock-in" }), {
+      target: { value: "closed" },
+    });
+    const undoStatus = undo.last!;
+    fireEvent.click(screen.getByRole("button", { name: "Delete Vendor lock-in" }));
+    act(() => undoStatus.revert());
+    expect(stored()).toEqual(["r2"]);
   });
 });
