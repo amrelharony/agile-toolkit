@@ -20,6 +20,7 @@ import {
   withoutBingoList,
   withoutLines,
   type IcebreakerBingoList,
+  type IcebreakerGamesState,
   type IcebreakerDrawWord,
   type SkipReason,
 } from "@/lib/icebreaker/games-state";
@@ -27,6 +28,8 @@ import { readIcebreakerGames, updateIcebreakerGames } from "@/lib/icebreaker/gam
 import { lineKey } from "@/lib/quiz/bank";
 import type { Validation } from "@/lib/utils/form";
 import { undoable } from "@/lib/utils/undoable";
+import { undoNote } from "@/lib/utils/undo-note";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
 import { AskAmrWords, type WordsAddResult } from "./ask-amr-words";
 import { useGameLists } from "./game-lists";
 import { SavedLine } from "./parts";
@@ -268,6 +271,33 @@ export function BingoLists() {
     },
   });
 
+  /**
+   * The Undo of a change to a list's words (`saved` is what it wrote, `was`
+   * the list before, null when it started the list): words added since stay,
+   * and a list deleted since stays deleted. When too few would be left for a
+   * bingo card, the list stays whole, since a shorter one can't be kept.
+   */
+  const takeWordsBack = (
+    saved: IcebreakerGamesState,
+    was: IcebreakerBingoList | null,
+    listId: string,
+    index: number
+  ) => {
+    const now = readIcebreakerGames().bingoLists.find((x) => x.id === listId);
+    const wrote = saved.bingoLists.find((x) => x.id === listId);
+    if (!now || !wrote) return;
+    const back = putBackDoc(now, was ?? { ...wrote, words: [] }, wrote);
+    if (back.words.length === 0) {
+      updateIcebreakerGames((s) => withoutBingoList(s, listId));
+    } else if (back.words.length < L.bingoWordsMin) {
+      undoNote(`Not undone: “${now.name}” has changed since.`);
+    } else {
+      updateIcebreakerGames((s) =>
+        withBingoList(s, back, was ? index : s.bingoLists.findIndex((x) => x.id === listId))
+      );
+    }
+  };
+
   const saveEdit = () => {
     if (!editing) return;
     const before = readIcebreakerGames();
@@ -283,7 +313,7 @@ export function BingoLists() {
         label: `Changed the words of ${was.name}`,
         id: `ib-bingo-edit-${was.id}`,
         apply: () => updateIcebreakerGames(() => plan.next),
-        revert: () => updateIcebreakerGames((s) => withBingoList(s, was, index)),
+        revert: () => takeWordsBack(plan.next, was, was.id, index),
       });
       logChange(plan.added, plan.removed);
     }
@@ -337,10 +367,7 @@ export function BingoLists() {
       label: `Added ${plan.added === 1 ? "a word" : `${plan.added} words`} to ${written}`,
       id: `ib-bingo-add-${listId}`,
       apply: () => updateIcebreakerGames(() => plan.next),
-      revert: () =>
-        updateIcebreakerGames((s) =>
-          before ? withBingoList(s, before, index) : withoutBingoList(s, listId)
-        ),
+      revert: () => takeWordsBack(plan.next, before, listId, index),
     });
     log(ICEBREAKER_ACTIONS.DECK_LINES_ADDED, { list: "bingo", count: plan.added, via });
     setTargetId(listId);
