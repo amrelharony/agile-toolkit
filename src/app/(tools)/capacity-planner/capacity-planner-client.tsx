@@ -89,6 +89,7 @@ import {
   hoursBreakdown,
   interruptionLabel,
   isUntouchedConfig,
+  membersPutBack,
   lastPlanFor,
   planAsIs,
   planFromSource,
@@ -589,7 +590,11 @@ function PlanEditor({
         remove
           ? useWorkspaceStore.getState().removeCapacityPlan(prev.id)
           : write((p) => ({ ...p, members: p.members.filter((m) => !isExampleId(m.id)) })),
-      revert: () => savePlan(prev),
+      revert: () =>
+        write((p) => ({
+          ...p,
+          members: membersPutBack(p.members, prev.members, (m) => isExampleId(m.id)),
+        })),
     });
   };
 
@@ -758,7 +763,14 @@ function PlanEditor({
               log(CAPACITY_ACTIONS.CAPACITY_RESET, sprint ? { sprintId: sprint.id } : {});
             }}
             onUndo={() => {
-              if (resetSnapshot.current) savePlan(resetSnapshot.current);
+              const prev = resetSnapshot.current;
+              if (!prev) return;
+              write((p) => ({
+                ...prev,
+                members: membersPutBack(p.members, prev.members),
+                // Settings typed since the reset stay too.
+                config: isUntouchedConfig(p.config, length.workingDays) ? prev.config : p.config,
+              }));
             }}
           />
         </div>

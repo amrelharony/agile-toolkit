@@ -205,6 +205,27 @@ export function emptyPlan(sprintId: string | undefined, sprintDays: number): Cap
   };
 }
 
+/**
+ * The people once "Clear example" or Reset is undone: the rows it took
+ * (`gone`) back where they were, everything done since kept. Putting the
+ * whole old list back threw away whoever was added while Undo was showing.
+ */
+export function membersPutBack(
+  now: readonly CapacityMember[],
+  before: readonly CapacityMember[],
+  gone: (m: CapacityMember) => boolean = () => true
+): CapacityMember[] {
+  const byId = new Map(now.map((m) => [m.id, m]));
+  const had = new Set(before.map((m) => m.id));
+  return [
+    ...before.flatMap((m) => {
+      const kept = byId.get(m.id);
+      return kept ? [kept] : gone(m) ? [m] : [];
+    }),
+    ...now.filter((m) => !had.has(m.id)),
+  ];
+}
+
 /* ── Adding a member ─────────────────────────────────────────────────── */
 
 export interface MemberDraft {
