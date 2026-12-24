@@ -166,6 +166,11 @@ function shiftDaysOnCall(shift: OncallShift, now: number): number {
   return Math.max(1, Math.round((end - start) / 86_400_000) + 1);
 }
 
+/** Whether the shift's first day has come. A date nobody can read counts as begun. */
+function hasStarted(shift: OncallShift, now: number): boolean {
+  return !(parseLocalDate(shift.startDate) > now);
+}
+
 function pagesPerWeek(pages: number, days: number): number {
   return (pages * 7) / Math.max(1, days);
 }
@@ -399,12 +404,15 @@ export function OncallRosterClient() {
     return state.pages.filter((p) => new Date(p.ts).getTime() >= cutoffMs).length;
   }, [state.pages, now]);
 
+  // A shift still to come can't have been paged: counting the planned ones
+  // pulled this, and each person's rate, towards zero.
   const avgPagesPerShift = useMemo(() => {
-    if (state.shifts.length === 0) return 0;
-    return state.pages.length / state.shifts.length;
-  }, [state.pages.length, state.shifts.length]);
+    const started = state.shifts.filter((s) => hasStarted(s, now)).length;
+    return started === 0 ? 0 : state.pages.length / started;
+  }, [state.pages.length, state.shifts, now]);
 
-  // Per-person aggregates.
+  // Per-person aggregates, over the shifts begun: someone with only planned
+  // ones is listed at 0.
   const personStats = useMemo(() => {
     const map = new Map<
       string,
@@ -417,9 +425,11 @@ export function OncallRosterClient() {
         shifts: 0,
         daysOnCall: 0,
       };
-      cur.shifts += 1;
       cur.totalPages += pageCountByShift.get(s.id) ?? 0;
-      cur.daysOnCall += shiftDaysOnCall(s, now);
+      if (hasStarted(s, now)) {
+        cur.shifts += 1;
+        cur.daysOnCall += shiftDaysOnCall(s, now);
+      }
       map.set(s.person, cur);
     }
     return Array.from(map.values())
