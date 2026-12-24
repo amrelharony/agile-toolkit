@@ -308,6 +308,22 @@ describe("suggested changes", () => {
     expect(find("m1")).not.toHaveProperty("verdict");
   });
 
+  it("keeps a note typed since when an accepted change is undone, and says so", async () => {
+    seed([audit({ meeting: "Daily Scrum", cadence: "daily", minutes: 30, attendees: 8 })]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Suggest changes" }));
+    const list = await screen.findByTestId("ai-suggestions");
+    fireEvent.click(within(list).getByRole("button", { name: /^Add to plan: Daily Scrum/ }));
+    const undo = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+    act(() => seed([{ ...find("m1")!, notes: "Typed since", minutes: 15 }]));
+    act(() => undo.action.onClick());
+    expect(find("m1")).toMatchObject({ notes: "Typed since", minutes: 15 });
+    expect(find("m1")).not.toHaveProperty("verdict");
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toBe(
+      "Not undone: the notes or the verdict have changed since."
+    );
+  });
+
   it("says so when the rules find nothing to change", async () => {
     seed([audit()]);
     renderPage();
@@ -347,6 +363,22 @@ describe("the ritual reset plan and a new round", () => {
     expect(logged(MEETING_AUDIT_ACTIONS.AUDIT_RESET)[0].payload).toEqual({ count: 2 });
     undoLast();
     await waitFor(() => expect(find("m1")?.verdict).toBe("drop"));
+  });
+
+  it("keeps a rating given in the new round, and a meeting deleted since, on Undo", async () => {
+    seed([
+      audit({ ratings: { outcome: 1 }, verdict: "drop" }),
+      audit({ id: "m2", meeting: "Planning", ratings: { purpose: 5 }, verdict: "keep" }),
+    ]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Start a new round" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Start a new round" })
+    );
+    act(() => seed([{ ...find("m1")!, ratings: { purpose: 4 } }]));
+    undoLast();
+    expect(find("m1")).toMatchObject({ ratings: { outcome: 1, purpose: 4 }, verdict: "drop" });
+    expect(audits().map((a) => a.id)).toEqual(["m1"]);
   });
 });
 
