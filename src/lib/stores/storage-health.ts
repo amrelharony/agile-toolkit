@@ -10,9 +10,12 @@ import { create } from "zustand";
  * failed to save are held here for that backup.
  */
 interface StorageHealth {
-  /** A write failed since the page loaded. */
+  /**
+   * Something this page holds isn't in the browser: a write failed, and that
+   * key hasn't been saved since. False again once every such key has been.
+   */
   writeFailed: boolean;
-  /** The user closed the banner for this page load. */
+  /** The user closed the banner, until the browser saves everything again. */
   dismissed: boolean;
   dismiss: () => void;
 }
@@ -32,19 +35,31 @@ export const useStorageHealth = create<StorageHealth>((set) => ({
  */
 const unsaved = new Map<string, string | null>();
 
+/** The keys whose last write failed: those in `unsaved`, and any whose value can't be held. */
+const failing = new Set<string>();
+
 /**
  * Call from any storage adapter's failed write, with the key and the value
  * it tried to store (null for a failed removal; undefined when the value
  * couldn't be turned into text, so there's nothing to hold).
  */
 export function reportStorageWriteFailure(key: string, value: string | null | undefined): void {
+  failing.add(key);
   if (value !== undefined) unsaved.set(key, value);
   if (!useStorageHealth.getState().writeFailed) useStorageHealth.setState({ writeFailed: true });
 }
 
-/** Call after a write or removal went through: the browser holds the key again. */
+/**
+ * Call after a write or removal went through: the browser holds the key
+ * again. Once it holds them all, the banner and the "Not saving" chip go,
+ * without the reload the banner warns against.
+ */
 export function reportStorageWriteSuccess(key: string): void {
+  failing.delete(key);
   unsaved.delete(key);
+  if (failing.size === 0 && useStorageHealth.getState().writeFailed) {
+    useStorageHealth.setState({ writeFailed: false, dismissed: false });
+  }
 }
 
 /** What failed to save, by key, for the backup. */
