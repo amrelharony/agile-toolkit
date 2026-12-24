@@ -211,6 +211,8 @@ export interface VersionInput {
   reducedMotion: boolean;
   /** Which packs have loaded. */
   ready: (pack: PackId) => boolean;
+  /** Which packs couldn't be fetched. */
+  failed?: (pack: PackId) => boolean;
   /** The connection is slow or saving data: nothing is fetched just to look better. */
   frugal?: boolean;
 }
@@ -225,13 +227,14 @@ export interface Version {
  * Today's version or the drawn one. The drawn one plays when its packs are in.
  * Until then today's plays, whole, while the drawn one is fetched for the next
  * time; only when today's isn't loaded either (or there is none) is the drawn one
- * worth waiting for. Reduced motion keeps today's still, so it costs no download.
+ * worth waiting for, and not once its fetch has failed. Reduced motion keeps today's
+ * still, so it costs no download.
  */
 function pick(
   today: Clip | undefined,
   todayPlays: boolean,
   upgrade: Clip | undefined,
-  { reducedMotion, ready, frugal }: VersionInput
+  { reducedMotion, ready, failed, frugal }: VersionInput
 ): Version {
   const next = shippedUpgrade(upgrade);
   if (!next || (reducedMotion && todayPlays)) return { clip: today, want: [] };
@@ -239,19 +242,21 @@ function pick(
   if (!missing.length) return { clip: next, want: [] };
   if (!todayPlays) return { clip: next, want: [] };
   if (frugal) return { clip: today, want: [] };
-  if (!today || clipPacks(today).every(ready)) return { clip: today, want: missing };
+  if (!today || clipPacks(today).every(ready) || (failed && missing.some(failed)))
+    return { clip: today, want: missing };
   return { clip: next, want: [] };
 }
 
-/** Which version of a reaction to play, picked once as it starts. */
+/**
+ * Which version of a reaction to play, picked once as it starts. A new reaction
+ * whose own sheet isn't in yet gets its stand-in's drawn version, if that one is.
+ */
 export function actVersion(reaction: MascotReaction, input: VersionInput): Version {
   const today = actClip(reaction);
-  return pick(
-    today,
-    !!today || !!liveRow(reaction),
-    ACT_UPGRADES[reaction as DrawnReaction],
-    input
-  );
+  const upgrade =
+    shippedUpgrade(ACT_UPGRADES[reaction as DrawnReaction]) ??
+    ACT_UPGRADES[standIn(reaction) as DrawnReaction];
+  return pick(today, !!today || !!liveRow(reaction), upgrade, input);
 }
 
 /** Which version of a held pose to show, picked once as it starts. */
@@ -265,8 +270,10 @@ export function microVersion(name: MicroName, ready: (pack: PackId) => boolean):
   return c && clipPacks(c).every(ready) ? c : undefined;
 }
 
+export type AheadMoment = keyof typeof AHEAD;
+
 /** The reaction sheets worth fetching ahead of this moment, of those that have shipped. */
-export function ahead(moment: keyof typeof AHEAD): PackId[] {
+export function ahead(moment: AheadMoment): PackId[] {
   const sheets: readonly string[] = AHEAD[moment];
   return sheets.filter((p): p is PackId => p in PACKS);
 }

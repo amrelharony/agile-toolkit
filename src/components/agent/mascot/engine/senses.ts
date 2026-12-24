@@ -21,7 +21,7 @@ import { useMascotStore, type MascotReaction } from "@/lib/agent/mascot/store";
 import { noteTrouble } from "@/lib/agent/mascot/companion";
 import type { PackId } from "../mascot-packs";
 import { COMPANION_SCENES, sceneReaction } from "./scenes";
-import { clipPacks, shippedScene } from "./sprite-poses";
+import { clipPacks, shippedScene, type AheadMoment } from "./sprite-poses";
 import { createDirector } from "./director";
 import { createIdleLadder, firstMorningVisit, type IdleLadder } from "./idle";
 import { installContextSenses } from "./interactions/context";
@@ -45,6 +45,8 @@ export interface SensesOptions {
   figure: () => HTMLElement | null;
   /** Load packs ahead of need. */
   want(packs: PackId[]): void;
+  /** Load the drawn reactions of a moment that's about to come. */
+  ahead?(moment: AheadMoment): void;
   /** Where the phone's pose is kept for the sprite's tick (see sensors.ts). */
   motion?: MotionFrame;
   gyroBusy?: () => boolean;
@@ -296,6 +298,7 @@ export function installSenses(opts: SensesOptions): () => void {
   // Someone he knows: a wave when they're back, a cheer on a run of days.
   const arrival = takeArrival();
   const hello = helloFor(arrival);
+  if (hello === "welcome") opts.ahead?.("hello");
   const helloTimer = hello
     ? setTimeout(() => {
         if (!director.allow("hello", 60_000, true)) return;

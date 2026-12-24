@@ -47,6 +47,7 @@ import { FRAMES, PACK_CELL, PACK_COLUMNS, type FrameId, type PackId } from "./ma
 import { createMascotDrone } from "./engine/audio/mascot-drone";
 import { playMascotSound } from "./engine/audio/mascot-audio";
 import {
+  HOLD_CLIPS,
   STROLL_FROM_LEFT,
   STROLL_FROM_RIGHT,
   clipFrameAt,
@@ -69,12 +70,14 @@ import {
   actVersion,
   ahead,
   chooseShot,
+  clipPacks,
   holdVersion,
   lookIndex,
   microVersion,
   reactionSeconds,
   standIn,
   tiltLook,
+  type AheadMoment,
   type Shot,
   type Version,
   type VersionInput,
@@ -131,6 +134,13 @@ const WAITING: ReadonlySet<MascotReaction> = new Set<MascotReaction>([
   "hangOn",
   "passTime",
 ]);
+
+/** The two that fill a long wait: over as soon as it is, whatever ended it. */
+const FILLERS: ReadonlySet<MascotReaction> = new Set<MascotReaction>(["hangOn", "passTime"]);
+
+/** A gesture with nothing left to wait for. */
+const isStale = (r: MascotReaction, s: { talking: boolean; awaiting: boolean }): boolean =>
+  (s.talking && WAITING.has(r)) || (!s.awaiting && FILLERS.has(r));
 
 const IDLE_SHOT = chooseShot({
   drag: null,
@@ -391,12 +401,21 @@ export default function MascotSprite({
       const { clip, want } = pickVersion({
         reducedMotion,
         ready: loader.isReady,
+        failed: loader.hasFailed,
         frugal: frugalConnection(),
       });
       if (want.length) loader.ensure(want);
       return clip;
     };
+    /** Fetch the drawn reactions of a moment that's coming, where that costs nobody anything. */
+    const loadAhead = (moment: AheadMoment) => {
+      if (!reducedMotion && !frugalConnection()) loader.ensure(ahead(moment));
+    };
     const heldClip = (h: PoseHold): Clip | undefined => {
+      const held = heldVersions.get(h);
+      // Picked while neither was loaded, and its sheet won't come: today's after all.
+      if (held && held !== HOLD_CLIPS[h] && clipPacks(held).some(loader.hasFailed))
+        heldVersions.delete(h);
       if (!heldVersions.has(h))
         heldVersions.set(
           h,
@@ -461,13 +480,14 @@ export default function MascotSprite({
       clearTimeout(reactionTimer);
       reactionTimer = undefined;
       reaction = null;
+      useMascotStore.getState().setActing(null);
     };
 
     /** End the playing reaction `ms` from now. */
     const armReaction = (ms: number) => {
       clearTimeout(reactionTimer);
       reactionTimer = setTimeout(() => {
-        reaction = null;
+        endReaction();
         pump();
         refresh();
       }, ms);
@@ -481,6 +501,7 @@ export default function MascotSprite({
       if (r === "land" && !reducedMotion) procedural.triggerSquashStretch("land");
       playMascotSound(standIn(r) ?? r); // reaction sound (no-op if not in the palette / muted)
       armReaction(reactionSeconds(r, speed, act) * 1000);
+      useMascotStore.getState().setActing(r);
     };
 
     /** Take the next queued reaction and micro-expression off the store. */
@@ -491,7 +512,7 @@ export default function MascotSprite({
       if (!reaction) {
         let r = store.dequeueReaction();
         // Do not play a stale thinking/listening gesture over an answer.
-        while (store.talking && r && WAITING.has(r)) {
+        while (r && isStale(r, store)) {
           r = store.dequeueReaction();
         }
         if (r) startReaction(r);
@@ -512,7 +533,7 @@ export default function MascotSprite({
         playMascotSound("mood"); // soft swell on mood change (source plays 'mood')
       }
       // playNow: cut the current reaction short for the one it queued.
-      if (s.interrupt !== lastInterrupt || (s.talking && reaction && WAITING.has(reaction))) {
+      if (s.interrupt !== lastInterrupt || (reaction && isStale(reaction, s))) {
         lastInterrupt = s.interrupt;
         endReaction();
       }
@@ -579,7 +600,7 @@ export default function MascotSprite({
       const t = e.target as HTMLElement | null;
       if (!t?.closest?.("[data-mascot-hit]")) return;
       loader.ensure([...CORE_PACKS, "social", "balance"]);
-      if (!reducedMotion && !frugalConnection()) loader.ensure(ahead("near"));
+      loadAhead("near");
     };
 
     // Springs, quirks, the look timeout and the clip layer's frames.
@@ -780,16 +801,16 @@ export default function MascotSprite({
         figure: () => containerRef.current,
         want: (packs) => {
           loader.ensure(packs);
-          if (packs.includes("rest") && !reducedMotion && !frugalConnection())
-            loader.ensure(ahead("rest"));
+          if (packs.includes("rest")) loadAhead("rest");
         },
+        ahead: loadAhead,
         gyroBusy: () => !!reaction,
         motion,
       });
       whenIdle(() => loader.ensure(CORE_PACKS));
       laterTimer = setTimeout(() => {
         if (!slowConnection()) whenIdle(() => loader.ensure(LATER_PACKS));
-        if (!reducedMotion && !frugalConnection()) whenIdle(() => loader.ensure(ahead("later")));
+        whenIdle(() => loadAhead("later"));
       }, LATER_MS);
       pump();
       refresh();
@@ -825,6 +846,7 @@ export default function MascotSprite({
       place();
       sheet.onload = null;
       sheet.onerror = null;
+      useMascotStore.getState().setActing(null);
       useMascotStore.getState().setReady(false);
     };
   }, [reducedMotion, src]);

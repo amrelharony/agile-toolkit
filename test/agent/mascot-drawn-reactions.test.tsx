@@ -27,6 +27,23 @@ vi.mock("@/components/agent/mascot/mascot-packs", async (importOriginal) => {
   return { ...real, PACKS, FRAMES };
 });
 
+// The day's own scenes (a holiday, the hour, the weather) would play in between.
+vi.mock("@/components/agent/mascot/engine/interactions/context", async (importOriginal) => {
+  const real =
+    await importOriginal<typeof import("@/components/agent/mascot/engine/interactions/context")>();
+  const quiet = () => {};
+  return {
+    ...real,
+    installContextSenses: () =>
+      new Proxy({}, { get: () => quiet }) as ReturnType<typeof real.installContextSenses>,
+  };
+});
+
+vi.mock("@/lib/agent/mascot/mind", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/agent/mascot/mind")>();
+  return { ...real, takeArrival: vi.fn(real.takeArrival) };
+});
+
 import MascotSprite from "@/components/agent/mascot/mascot-sprite";
 import { ACT_UPGRADES } from "@/components/agent/mascot/engine/reaction-clips";
 import { clipMs, type Clip } from "@/components/agent/mascot/engine/clips";
@@ -52,6 +69,8 @@ import {
   createAnswerWait,
   sayGoodbye,
 } from "@/lib/agent/mascot/drawn-moments";
+import { noteTrouble, resetCompanion } from "@/lib/agent/mascot/companion";
+import { takeArrival } from "@/lib/agent/mascot/mind";
 import { useMascotStore } from "@/lib/agent/mascot/store";
 
 const isDrawnPack = (p: PackId) => /^r\d\d$/.test(p);
@@ -90,6 +109,19 @@ describe("picking a version", () => {
     const frugal = { ...input, ready: none, frugal: true };
     expect(actVersion("wave", frugal)).toEqual({ clip: undefined, want: [] });
     expect(actVersion("bow", frugal)).toMatchObject({ clip: { name: "bow" }, want: [] });
+  });
+
+  it("doesn't wait for a drawn one that can't be fetched", () => {
+    const failed = (p: PackId) => p === ("r19" as PackId);
+    expect(actVersion("bow", { ...input, ready: none, failed })).toMatchObject({
+      clip: { name: "bow" },
+      want: ["r19"], // it may be fetched again later
+    });
+    // With nothing of today's to show, there is only the drawn one.
+    expect(
+      actVersion("goodbye", { ...input, ready: none, failed: (p) => p === ("r04" as PackId) }).clip
+        ?.name
+    ).toBe("drawn:goodbye");
   });
 
   it("keeps today's still under reduced motion", () => {
@@ -188,6 +220,9 @@ describe("<MascotSprite /> with the reaction sheets in", () => {
   const shotOf = (c: HTMLElement) =>
     c.querySelector<HTMLElement>("[data-amr-shot]")!.dataset.amrShot;
 
+  const fail = (pattern: RegExp) =>
+    act(() => images.filter((i) => pattern.test(i.src)).forEach((i) => i.onerror?.()));
+
   function mount() {
     const utils = render(<MascotSprite />);
     act(() => images[0].onload?.());
@@ -232,6 +267,56 @@ describe("<MascotSprite /> with the reaction sheets in", () => {
     act(() => useMascotStore.getState().setHold("watching", false));
     act(() => useMascotStore.getState().setHold("watching", true));
     expect(shotOf(container)).toBe("clip:drawn:hold.watching");
+  });
+
+  it("goes back to today's held pose when the drawn one can't be fetched", () => {
+    const { container } = mount();
+    act(() => useMascotStore.getState().setHold("watching", true));
+    expect(shotOf(container)).toMatch(/^waiting/); // neither is in yet: the drawn one is awaited
+    fail(/amr-r10/);
+    act(() => {
+      vi.advanceTimersByTime(100);
+    });
+    load(/amr-page/);
+    expect(shotOf(container)).toBe("clip:hold.watching");
+  });
+
+  it("opens his arms to someone back after days, whose sheet is fetched before he does", () => {
+    vi.mocked(takeArrival).mockReturnValueOnce({ kind: "back", daysAway: 6 } as ReturnType<
+      typeof takeArrival
+    >);
+    const { container } = mount();
+    expect(asked(/amr-r06/)).toBe(1);
+    load(/amr-r06/);
+    const seen: (string | undefined)[] = [];
+    for (let i = 0; i < 30; i++) {
+      act(() => {
+        vi.advanceTimersByTime(100);
+      });
+      seen.push(shotOf(container));
+    }
+    expect(seen).toContain("clip:drawn:welcome");
+  });
+
+  it("stops asking for a moment as soon as the wait is over, however it ended", () => {
+    const { container } = mount();
+    const m = () => useMascotStore.getState();
+    act(() => {
+      m().setAwaiting(true);
+      m().queueReaction("hangOn");
+    });
+    load(/amr-r03/);
+    expect(shotOf(container)).toBe("clip:drawn:hangOn");
+    expect(m().acting).toBe("hangOn");
+    act(() => m().queueReaction("concerned"));
+    act(() => m().setAwaiting(false)); // an error, Stop, or a card for the visitor
+    expect(m().acting).toBe("concerned");
+    act(() => {
+      vi.advanceTimersByTime(6000);
+    });
+    expect(m().acting).toBeNull();
+    act(() => m().queueReaction("passTime")); // too late to be of any use
+    expect(m().acting).toBeNull();
   });
 
   it("fetches the most-seen sheets once the page has settled, and not when data is being saved", () => {
@@ -319,6 +404,35 @@ describe("the moments he used to let pass", () => {
     expect(queue()).toEqual(["aha"]);
     vi.advanceTimersByTime(60_000);
     expect(queue()).toEqual(["aha"]);
+  });
+
+  it("doesn't light up over words that follow a failure", () => {
+    const wait = createAnswerWait();
+    wait.quiet(true);
+    vi.advanceTimersByTime(AHA_AFTER_MS);
+    noteTrouble();
+    wait.answered();
+    expect(queue()).toEqual([]);
+    resetCompanion();
+  });
+
+  it("marks the wait while it lasts", () => {
+    const awaiting = () => useMascotStore.getState().awaiting;
+    const wait = createAnswerWait();
+    wait.quiet(true);
+    expect(awaiting()).toBe(true);
+    wait.quiet(false);
+    expect(awaiting()).toBe(false);
+    wait.quiet(true);
+    wait.dispose();
+    expect(awaiting()).toBe(false);
+  });
+
+  it("lets a goodbye go when he's in the middle of something", () => {
+    useMascotStore.getState().setActing("dance");
+    expect(sayGoodbye("escape", false, 10_000_000)).toBe(false);
+    useMascotStore.getState().setActing(null);
+    expect(sayGoodbye("escape", false, 10_000_001)).toBe(true);
   });
 
   it("says goodbye when the panel is shut by hand, once in a while, and never while he works", () => {

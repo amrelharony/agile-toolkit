@@ -29,10 +29,10 @@ export const AHA_AFTER_MS = 6000;
 /** One goodbye in this long, however often the panel is opened and shut. */
 export const GOODBYE_EVERY_MS = 60_000;
 
-/** Queue it if he's on screen, free, and it has something to play. */
+/** Queue it if he's on screen, free, and it has something to play. It is now or not at all. */
 function offer(r: MascotReaction): boolean {
   const m = useMascotStore.getState();
-  if (!m.ready || m.reactionQueue.length || !reactionPlays(r)) return false;
+  if (!m.ready || m.acting || m.reactionQueue.length || !reactionPlays(r)) return false;
   m.queueReaction(r);
   return true;
 }
@@ -65,6 +65,8 @@ export function createAnswerWait(now: () => number = () => Date.now()): AnswerWa
     clearTimeout(timer);
     timer = undefined;
     since = null;
+    // Whatever ended it (words, a card, Stop, an error), he stops asking for a moment.
+    useMascotStore.getState().setAwaiting(false);
   };
 
   return {
@@ -73,6 +75,7 @@ export function createAnswerWait(now: () => number = () => Date.now()): AnswerWa
       if (since !== null) return;
       since = now();
       signs = 0;
+      useMascotStore.getState().setAwaiting(true);
       arm(HANG_ON_MS);
     },
     sign() {
@@ -81,7 +84,8 @@ export function createAnswerWait(now: () => number = () => Date.now()): AnswerWa
     answered() {
       const waited = since === null ? 0 : now() - since;
       stop();
-      if (waited >= AHA_AFTER_MS) offer("aha");
+      // Not when the words are likely to say that something went wrong.
+      if (waited >= AHA_AFTER_MS && !troubleRecent()) offer("aha");
     },
     dispose: stop,
   };

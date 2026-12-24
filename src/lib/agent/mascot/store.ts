@@ -187,6 +187,13 @@ interface MascotState {
   interrupt: number;
   /** What the last playNow played: a tap's reaction, or his own waking up. */
   playedNow: MascotReaction | null;
+  /** The reaction playing now (the sprite reports it), null between them. */
+  acting: MascotReaction | null;
+  /**
+   * An answer is on its way and nothing has come of it yet (drawn-moments.ts). Asking
+   * for a moment and passing the time play only while it is.
+   */
+  awaiting: boolean;
   /** Poses held right now. */
   holds: MascotHold[];
   /** FIFO of micro-expression names (smirk/wideEyes/…) the sprite consumes. */
@@ -227,6 +234,10 @@ interface MascotActions {
   queueReaction(r: MascotReaction): void;
   /** Drop anything queued, cut the current reaction short, and play this one now. */
   playNow(r: MascotReaction): void;
+  /** Report the reaction that's playing, or null as it ends. Called by the sprite. */
+  setActing(r: MascotReaction | null): void;
+  /** An answer is being waited for, or no longer is. */
+  setAwaiting(on: boolean): void;
   /** Pop the next queued reaction, or undefined. Called by the sprite. */
   dequeueReaction(): MascotReaction | undefined;
   /** Turn a held pose on or off. */
@@ -265,6 +276,8 @@ const INITIAL: MascotState = {
   reactionQueue: [],
   interrupt: 0,
   playedNow: null,
+  acting: null,
+  awaiting: false,
   holds: [],
   microQueue: [],
   auraColor: null,
@@ -338,6 +351,8 @@ export const useMascotStore = create<MascotState & MascotActions>()((set, get) =
     set({ drag: vx === null ? null : { vx: Number.isFinite(vx) ? vx : 0, at: Date.now() } }),
   queueReaction: (r) => set((s) => ({ reactionQueue: [...s.reactionQueue, r].slice(-MAX_QUEUE) })),
   playNow: (r) => set((s) => ({ reactionQueue: [r], interrupt: s.interrupt + 1, playedNow: r })),
+  setActing: (acting) => set((s) => (s.acting === acting ? s : { acting })),
+  setAwaiting: (awaiting) => set((s) => (s.awaiting === awaiting ? s : { awaiting })),
   dequeueReaction: () => {
     const [next, ...rest] = get().reactionQueue;
     if (next === undefined) return undefined;
