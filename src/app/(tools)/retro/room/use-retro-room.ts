@@ -1581,7 +1581,7 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
         board,
         ledgerRef.current,
         role === "host" ? handed : { ...handed, whole: false },
-        { selfId, waiting, counted: countedRef.current, votesPerPerson: budget() }
+        { selfId, waiting, counted: countedRef.current }
       );
       // The ledger first: it says which of the new cards this screen hides.
       setLedger(ledger);
@@ -1601,7 +1601,7 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
       }
       scheduleSnapshot();
     },
-    [budget, endHold, hostedBoard, role, scheduleSnapshot, selfId, setLedger, touch, updateView]
+    [endHold, hostedBoard, role, scheduleSnapshot, selfId, setLedger, touch, updateView]
   );
 
   /** The founder asks for the room back: whoever has it hands it over. */
@@ -2067,7 +2067,6 @@ export function useRetroRoom(opts: UseRetroRoomOptions): RetroRoom {
             selfId,
             waiting: false,
             counted: new Set(),
-            votesPerPerson: v.votesPerPerson,
           }
         );
         board = applyReturn(board, back.plan);

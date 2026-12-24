@@ -77,7 +77,6 @@ const context = () => ({
   selfId: PAT,
   waiting: true,
   counted: new Set<string>(),
-  votesPerPerson: 3,
 });
 
 describe("reading a hand-over", () => {
@@ -180,6 +179,25 @@ describe("the host's board and the room's become one", () => {
     const again = planReturn(joined, ledger, h, ctx);
     expect(applyReturn(joined, again.plan).cards[0].votes).toBe(4);
     expect(again.ledger.votesUsed).toEqual({ [BEN]: 3 });
+  });
+
+  it("a vote both heard isn't added when the card's count ends as it was", () => {
+    const lock = lockOf("a_key_0123456789");
+    // Pat heard Ben's vote and couldn't say so. Under Ana one more was taken back.
+    const mine = board([card("p1", { votes: 2 })], { phase: "vote" });
+    const h = handed([card("p1", { votes: 1 })], {
+      votes: [{ cardId: "p1", by: BEN, lock }],
+      before: { phase: "vote", texts: [], votes: [], spent: [[BEN, 1]] },
+    });
+    h.state.votesUsed = { [BEN]: 1 };
+    const start = {
+      ...createIntentLedger(),
+      votesUsed: { [BEN]: 2 },
+      voteLocks: { [BEN]: { p1: [lockOf("the_first_0123456"), lock] } },
+    };
+    const { plan, ledger } = planReturn(mine, start, h, context());
+    expect(applyReturn(mine, plan).cards[0].votes).toBe(1);
+    expect(ledger.votesUsed).toEqual({ [BEN]: 1 });
   });
 
   it("takes the bigger count from someone who joined after the host had gone", () => {

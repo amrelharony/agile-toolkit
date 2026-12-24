@@ -1029,6 +1029,32 @@ describe("the host's connection drops and comes back in Vote", () => {
     }
   );
 
+  it.each(["the stand-in", "someone else"])(
+    "a last vote only the host heard, moved by %s meanwhile, leaves them no vote to spare",
+    async (who) => {
+      const { pat, ana, ben } = await voting();
+      const voter = who === "the stand-in" ? ana : ben;
+      voter.vote("Ana 1");
+      await pass(3_000);
+      voter.vote("Ana 1");
+      await pass(20);
+      expect(pat.votes["Ana 1"]).toBe(2);
+      pat.drop();
+      await pass(1_000);
+      act(() => expect(voter.room.unvote(voter.idOf("Ana 1"))).toBe(true));
+      voter.vote("Ben 1");
+      await pass(14_000);
+      expectOneHost(ANA, ana, ben);
+      pat.comeBack();
+      await pass(8_000);
+      for (const p of [pat, ana, ben]) {
+        expect(p.votes).toEqual({ "Ana 1": 1, "Ben 1": 1, "Pat 1": 2 });
+      }
+      expect(Object.values(voter.room.myVotes)).toEqual([1, 1, 1]);
+      expect(voter.room.votesLeft).toBe(0);
+    }
+  );
+
   it("nobody casts a vote more than they have while the host's count is on its way", async () => {
     const { pat, ana } = await voting();
     ana.vote("Ana 1");

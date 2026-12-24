@@ -249,7 +249,6 @@ export interface ReturnContext {
    * was away. Filled here, so a second hand-over adds none of them twice.
    */
   counted: Set<string>;
-  votesPerPerson: number;
 }
 
 const later = (a: BoardPhase, b: BoardPhase): BoardPhase => {
@@ -337,7 +336,8 @@ export function planReturn(
     ctx.counted.add(key);
     // Without that host's last word there is only the bigger of the two.
     if (!before) return Math.max(0, now - held);
-    return was === undefined ? 0 : now - was - (heard.get(key) ?? 0);
+    // Not in `before`: the same as it was (beforeOf).
+    return now - (was ?? now) - (heard.get(key) ?? 0);
   };
   for (const c of state.cards) {
     const card = have.get(c.id);
@@ -356,7 +356,9 @@ export function planReturn(
   for (const id of Array.from(voters)) {
     const held = own(votesUsed, id) ?? 0;
     const n = extra(`member:${id}`, own(state.votesUsed, id) ?? 0, spent.get(id) ?? 0, held);
-    if (n !== 0) votesUsed[id] = Math.max(0, Math.min(ctx.votesPerPerson, held + n));
+    // Not capped at what each person has: one of these may be a vote moved
+    // since, whose take-back comes next, and the count then has to be right.
+    if (n !== 0) votesUsed[id] = Math.max(0, held + n);
   }
 
   let round: ReturnPlan["round"] = null;
