@@ -188,6 +188,8 @@ describe("<MascotSprite /> with the reaction sheets in", () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
+    // An afternoon: the day's first visit before eleven ends in a morning stretch.
+    vi.setSystemTime(new Date(2026, 11, 24, 14));
     useMascotStore.getState().reset();
     images = [];
     vi.stubGlobal(
