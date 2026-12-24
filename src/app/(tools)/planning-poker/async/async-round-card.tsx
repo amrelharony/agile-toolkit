@@ -31,6 +31,7 @@ import type { PokerAsyncRound } from "@/lib/stores/workspace-types";
 import { PLANNING_POKER_ACTIONS } from "@/lib/history/event-actions";
 import { POINTS_HINT, keptPointsLabel } from "@/lib/handoffs/poker-writeback";
 import { undoable } from "@/lib/utils/undoable";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
 import { cn } from "@/lib/utils";
 import type { ConsensusLevel } from "@/lib/estimation/consensus";
 import {
@@ -187,15 +188,19 @@ export function AsyncRoundCard({
     const before = roundById(round.id);
     if (!before) return;
     const estimated = before.stories.filter((s) => s.finalEstimate).length;
+    let closed: PokerAsyncRound | undefined;
     focusHeadingNext();
     undoable({
       label: `Closed “${shortTitle(before.title)}”`,
       description: "Names and notes were dropped. The cards stay.",
       apply: () => {
         saveRound(closeRound(before, new Date().toISOString()));
+        closed = roundById(before.id);
       },
+      // An estimate taken back since stays that way; a round deleted since stays deleted.
       revert: () => {
-        saveRound(before);
+        const now = roundById(before.id);
+        if (now && closed) saveRound(putBackDoc(now, before, closed));
       },
     });
     log(PLANNING_POKER_ACTIONS.ASYNC_CLOSED, { roundId: before.id, estimated });

@@ -550,6 +550,18 @@ describe("saving session stories to the backlog (UI)", () => {
     expect(pokerStories()).toHaveLength(2);
   });
 
+  it("keeps points given to a saved story since when Save to backlog is undone", () => {
+    startSession();
+    addStory("Search");
+    fireEvent.click(screen.getByRole("button", { name: "Save to backlog (1)" }));
+    estimate("3");
+    fireEvent.click(screen.getByRole("button", { name: "Save to backlog (1)" }));
+    expect(pokerStories()[0].points).toBe(3);
+    act(() => ws().upsertStory({ ...pokerStories()[0], points: 13 }));
+    act(() => h.undo!.revert());
+    expect(pokerStories()[0].points).toBe(13);
+  });
+
   it("leaves out the queue's stories, even after their estimate is written back", () => {
     const sentTo: HandoffLink[] = [];
     useWorkspaceStore.setState({

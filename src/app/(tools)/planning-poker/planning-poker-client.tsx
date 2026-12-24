@@ -15,6 +15,7 @@ import type { Story, Workspace } from "@/lib/stores/workspace-types";
 import { undoable } from "@/lib/utils/undoable";
 import { withRefinedPutBack } from "@/lib/sprints/story-status";
 import { toast } from "@/lib/utils/toast";
+import { undoNote } from "@/lib/utils/undo-note";
 import { POKER_LOG_ID, STORY_QUEUE_TOOL } from "@/lib/handoffs/targets/poker-queue";
 import {
   POINTS_HINT,
@@ -426,12 +427,23 @@ export function PlanningPokerClient() {
         for (const st of plan.create) if (now.some((x) => x.id === st.id)) removeStory(st.id);
         // Only the points go back, with the refinedAt from before them unless
         // the story was refined since: anything else edited since stays.
-        for (const { before } of plan.update) {
+        let kept = 0;
+        for (const { before, after } of plan.update) {
           const cur = now.find((x) => x.id === before.id);
           if (!cur) continue;
+          // Points given again since stay.
+          if (cur.points !== after.points) {
+            kept++;
+            continue;
+          }
           const restored: Story = { ...cur, points: before.points };
           if (before.points === undefined) delete restored.points;
           upsertStory(withRefinedPutBack(restored, stamps.get(before.id), before.refinedAt));
+        }
+        if (kept > 0) {
+          undoNote(
+            `Not undone for ${kept} ${kept === 1 ? "story" : "stories"}: given other points since.`
+          );
         }
       },
     });
