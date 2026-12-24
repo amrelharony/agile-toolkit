@@ -12,6 +12,7 @@ vi.mock("@/lib/realtime/use-room", () => ({ useRoom: () => wire.room }));
 
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import type { WhiteboardPatch } from "@/lib/whiteboard/diff-sync";
 import { useCanvasRoom } from "@/lib/whiteboard/use-canvas-room";
 import { freehandFixture, stickyFixture } from "./object-fixtures";
 import { FakeChannel, Peer, fakeRoom } from "./room-harness";
@@ -236,5 +237,48 @@ describe("deleted, then back on the board", () => {
     await pass(channel, 11_000);
     expect(ids(mine())).toEqual(["a", "keep"]);
     expect(ids(sam.objects)).toEqual(["a", "keep"]);
+  });
+});
+
+describe("with my tab in the background, where no frame runs", () => {
+  it("whoever asks gets the board as it is now, not as it was when I looked away", async () => {
+    vi.stubGlobal("requestAnimationFrame", () => 1);
+    vi.stubGlobal("cancelAnimationFrame", () => {});
+    const board = [note("gone"), note("moved"), note("keep")];
+    const channel = new FakeChannel();
+    const sam = new Peer("sam", channel, "new", board);
+    mount(channel, board);
+    await pass(channel, 150);
+    sam.remove("gone");
+    sam.update("moved", { x: 700 });
+    channel.deliver();
+    // Sam has left; a guest opens the invite, and only I can answer.
+    channel.away.add("sam");
+    const got = new Map<string, WhiteboardObject>();
+    channel.subscribe("guest", "whiteboard:patch", (raw) => {
+      const { upserted, removed } = raw as WhiteboardPatch;
+      for (const o of upserted) if (!removed.includes(o.id)) got.set(o.id, o);
+    });
+    channel.send("guest", "whiteboard:request", { ids: [], by: "guest", all: true });
+    await pass(channel, 400);
+    expect(Array.from(got.keys()).sort()).toEqual(["keep", "moved"]);
+    expect(got.get("moved")).toMatchObject({ x: 700, version: 2 });
+  });
+
+  it("and so does one who asks for an object by its id", async () => {
+    vi.stubGlobal("requestAnimationFrame", () => 1);
+    vi.stubGlobal("cancelAnimationFrame", () => {});
+    const board = [note("moved")];
+    const channel = new FakeChannel();
+    const sam = new Peer("sam", channel, "new", board);
+    mount(channel, board);
+    await pass(channel, 150);
+    sam.update("moved", { x: 700 });
+    channel.deliver();
+    channel.away.add("sam");
+    const guest = new Peer("guest", channel, "new", []);
+    channel.send("guest", "whiteboard:request", { ids: ["moved"], by: "guest" });
+    await pass(channel, 0);
+    expect(guest.find("moved")).toMatchObject({ x: 700, version: 2 });
   });
 });

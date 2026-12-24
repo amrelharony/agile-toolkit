@@ -601,7 +601,10 @@ export function useCanvasRoom({
         return;
       }
       // The board as this peer has it, in runs; an empty board is one
-      // empty run, which still tells the joiner it has come.
+      // empty run, which still tells the joiner it has come. What came in
+      // and waits for a frame goes on it first: a tab in the background
+      // gets no frames, and would hand on what has since been deleted.
+      flushInbound();
       const list = boardSlice(boardId);
       // A guest whose own board hasn't come yet, and that holds nothing,
       // has nothing to hand on: its empty board would tell the joiner its
@@ -863,6 +866,8 @@ export function useCanvasRoom({
       if (readOnly) return;
       // A join takes the whole board, from one peer.
       if (req.all === true) scheduleAnswer(req.by, "objects");
+      // As the board is now, what waits for a frame included (sendAnswer).
+      if (req.ids.length > 0) flushInbound();
       const requested = new Set(req.ids);
       const have = (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
         (o) => o.boardId === boardId && requested.has(o.id)
