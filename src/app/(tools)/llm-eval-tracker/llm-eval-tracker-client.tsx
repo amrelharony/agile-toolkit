@@ -30,6 +30,7 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { LLM_EVAL_ACTIONS } from "@/lib/history/event-actions";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
+import type { AiRunResult } from "@/components/shared/ai-run-panel";
 import { toast } from "@/lib/utils/toast";
 import { rangeText, VersionCompare } from "./version-compare";
 
@@ -73,6 +74,29 @@ export function LLMEvalTrackerClient() {
   const [livePromptVersion, setLivePromptVersion] = useState("");
   const [livePrompt, setLivePrompt] = useState("");
   const [liveScore, setLiveScore] = useState("");
+  /** The last run: its prompt, its answer once it has one, and what that was graded for. */
+  const [lastRun, setLastRun] = useState<{
+    prompt: string;
+    answer?: AiRunResult;
+    gradedFor?: string;
+  } | null>(null);
+  // The answer a score typed now is about: the one to this very prompt. Dataset
+  // and version may be filled in after the run, so they count from the grade
+  // on: a score for another of them needs a run of its own.
+  const gradingFor = `${liveDataset.trim()}\n${livePromptVersion.trim()}`;
+  const liveAnswer =
+    lastRun?.prompt === livePrompt && (lastRun.gradedFor ?? gradingFor) === gradingFor
+      ? lastRun.answer
+      : undefined;
+  const liveNote = liveAnswer?.note;
+  // A grade belongs to the model that answered. The provider may have passed
+  // the request on, and the settings may have changed since the run.
+  const liveModel = liveAnswer?.model ?? llm.model;
+  // The answer goes with the panel: when the prompt is cleared or the key removed.
+  const hasPanel = llm.isReady && livePrompt.trim().length > 0;
+  useEffect(() => {
+    if (!hasPanel) setLastRun(null);
+  }, [hasPanel]);
 
   function logLiveScore() {
     const sc = parseFloat(liveScore);
@@ -84,16 +108,19 @@ export function LLMEvalTrackerClient() {
       toast.error("Score must be a number between 0 and 1");
       return;
     }
-    if (!llm.model) {
+    if (!liveModel) {
       toast.error("No active AI provider");
       return;
     }
     const item: LLMEval = {
       id: crypto.randomUUID(),
       // Use the actual provider model id so future analytics can match
-      // against MODELS_BY_PROVIDER. The user typed nothing; we pull it from
-      // the BYOK store directly.
-      model: llm.model,
+      // against MODELS_BY_PROVIDER. The user typed nothing; it comes from the
+      // reply, or from the BYOK store for a grade without a run.
+      model: liveModel,
+      ...(liveAnswer?.requestedModel ? { requestedModel: liveAnswer.requestedModel } : {}),
+      ...(liveAnswer?.modelVersion ? { modelVersion: liveAnswer.modelVersion } : {}),
+      ...(liveNote ? { notes: liveNote } : {}),
       dataset: liveDataset.trim(),
       score: sc,
       promptVersion: livePromptVersion.trim() || undefined,
@@ -108,6 +135,7 @@ export function LLMEvalTrackerClient() {
       payload: item,
     });
     toast.success(`Logged ${(item.score * 100).toFixed(0)}% for ${item.model} on ${item.dataset}`);
+    setLastRun((run) => run && { ...run, gradedFor: gradingFor });
     // Clear only the score so the user can iterate (re-run, re-grade) on
     // the same prompt without re-typing dataset + prompt + version.
     setLiveScore("");
@@ -288,7 +316,17 @@ export function LLMEvalTrackerClient() {
   );
 
   const csvData = {
-    headers: ["Date", "Model", "Dataset", "Prompt Version", "Score", "Test Cases"],
+    headers: [
+      "Date",
+      "Model",
+      "Dataset",
+      "Prompt Version",
+      "Score",
+      "Test Cases",
+      "Model Asked For",
+      "Model Version",
+      "Note",
+    ],
     rows: evals.map((e) => [
       e.recordedAt.slice(0, 10),
       e.model,
@@ -296,6 +334,9 @@ export function LLMEvalTrackerClient() {
       e.promptVersion ?? "",
       e.score,
       e.cases ?? "",
+      e.requestedModel ?? "",
+      e.modelVersion ?? "",
+      e.notes ?? "",
     ]),
   };
 
@@ -410,10 +451,20 @@ export function LLMEvalTrackerClient() {
               />
               {/* AiRunPanel renders only when a prompt is typed, otherwise
                   it would show a Run button that no-ops on empty input. */}
-              {livePrompt.trim().length > 0 && (
+              {hasPanel && (
                 <div className="mt-3">
-                  <AiRunPanel prompt={livePrompt} toolName="LLM Eval Tracker (live)" />
+                  <AiRunPanel
+                    prompt={livePrompt}
+                    toolName="LLM Eval Tracker (live)"
+                    onStart={() => setLastRun({ prompt: livePrompt })}
+                    onResult={(answer) => setLastRun((run) => run && { ...run, answer })}
+                  />
                 </div>
+              )}
+              {liveNote && (
+                <p className="mt-3 text-xs text-text">
+                  Your score will be saved with this note: {liveNote}
+                </p>
               )}
               {/* Grade strip — always visible so the user grasps the full
                   flow at a glance, even before they've run anything. */}
@@ -438,10 +489,11 @@ export function LLMEvalTrackerClient() {
                 </div>
                 <Button onClick={logLiveScore} className="gap-1.5">
                   <Plus className="w-4 h-4" />
-                  Log score for {llm.providerName ?? "active provider"}
+                  Log score for {liveAnswer?.model ?? llm.providerName ?? "active provider"}
                 </Button>
                 <span className="text-xs text-sub">
-                  Model: <span className="font-mono">{llm.model ?? "—"}</span>
+                  Model: <span className="font-mono">{liveModel ?? "—"}</span>
+                  {liveAnswer?.requestedModel && `, asked for ${liveAnswer.requestedModel}`}
                 </span>
               </div>
             </>
@@ -454,7 +506,7 @@ export function LLMEvalTrackerClient() {
           <ReadyFieldset>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <Input
-                placeholder="Model (e.g. gpt-5)"
+                placeholder="Model (e.g. gpt-6-luna)"
                 aria-label="Model"
                 value={model}
                 onChange={(e) => setModel(e.target.value)}
@@ -561,8 +613,18 @@ export function LLMEvalTrackerClient() {
                     .map((e) => (
                       <tr key={e.id} className="border-t border-border">
                         <td className="p-2 font-mono text-xs">{e.recordedAt.slice(0, 10)}</td>
-                        <td className="p-2">{e.model}</td>
-                        <td className="p-2 text-sub">{e.dataset}</td>
+                        <td className="p-2">
+                          {e.model}
+                          {(e.requestedModel || e.modelVersion) && (
+                            <span className="block text-xs text-sub">
+                              {e.requestedModel ? `asked for ${e.requestedModel}` : e.modelVersion}
+                            </span>
+                          )}
+                        </td>
+                        <td className="p-2 text-sub">
+                          {e.dataset}
+                          {e.notes && <span className="block text-xs">{e.notes}</span>}
+                        </td>
                         <td className="p-2 font-mono text-xs">{e.promptVersion ?? "—"}</td>
                         <td className="p-2 text-right font-mono">{(e.score * 100).toFixed(1)}%</td>
                         <td className="p-2 text-right font-mono">{e.cases ?? "—"}</td>

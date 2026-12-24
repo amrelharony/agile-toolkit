@@ -23,23 +23,33 @@ export function generateLLMEvalPrompts(
 
   const context = workspace ? buildWorkspaceContext(workspace) : "";
 
-  const recentRows = [...data.evals]
+  const recent = [...data.evals]
     .sort((a, b) => new Date(b.recordedAt).getTime() - new Date(a.recordedAt).getTime())
-    .slice(0, 20)
-    .map((e) => [
-      e.recordedAt.slice(0, 10),
-      e.model,
-      e.dataset,
-      e.promptVersion ?? "—",
-      `${(e.score * 100).toFixed(1)}%`,
-      e.cases ?? "—",
-    ]);
+    .slice(0, 20);
+  // What a score doesn't say by itself; each only when one of these runs has it.
+  const extras = [
+    { header: "Test cases", of: (e: LLMEval) => e.cases },
+    { header: "Model asked for", of: (e: LLMEval) => e.requestedModel },
+    { header: "Model version", of: (e: LLMEval) => e.modelVersion },
+    { header: "Note", of: (e: LLMEval) => e.notes },
+  ].filter(({ of }) => recent.some(of));
+  const recentRows = recent.map((e) => [
+    e.recordedAt.slice(0, 10),
+    e.model,
+    e.dataset,
+    e.promptVersion ?? "—",
+    `${(e.score * 100).toFixed(1)}%`,
+    ...extras.map(({ of }) => of(e) || "—"),
+  ]);
   // formatTable auto-sanitizes string cells so model/dataset/promptVersion
   // are scrubbed of backticks and `<user_content>` delimiter literals.
-  const evalTable = formatTable(
-    ["Date", "Model", "Dataset", "Prompt v", "Score", "Test cases"],
+  const table = formatTable(
+    ["Date", "Model", "Dataset", "Prompt v", "Score", ...extras.map((x) => x.header)],
     recentRows
   );
+  const evalTable = recent.some((e) => e.notes)
+    ? `${table}\n\nRead the notes before you judge a score: one for an answer that was cut off or blocked says little about the model.`
+    : table;
 
   const regressionLines = data.regressions
     .map((r) => {

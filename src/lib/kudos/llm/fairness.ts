@@ -27,12 +27,13 @@
 
 import { getActiveConfig, useLlmStore } from "@/lib/stores/llm-store";
 import { getAdapter } from "@/lib/llm/registry";
+import { THINKING_ROOM_TOKENS } from "@/lib/llm/limits";
 import { deriveCached, invalidateDerivedCache } from "@/lib/signals/derived-cache";
 import { subscribeSignals } from "@/lib/signals/signal-bus";
 
 const FAIRNESS_CACHE_PREFIX = "fairness:kudos";
 const FAIRNESS_TTL_MS = 60 * 60 * 1000; // 1 hour
-const MAX_OUTPUT_TOKENS = 600;
+const MAX_OUTPUT_TOKENS = 600 + THINKING_ROOM_TOKENS;
 
 export interface FairnessProfile {
   id: string;

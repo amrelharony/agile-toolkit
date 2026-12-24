@@ -146,6 +146,7 @@ describe("AiRunPanel for the owner with a personal key", () => {
       expect(onResult).toHaveBeenCalledWith({
         text: "Own key answer.",
         usage: { inputTokens: 10, outputTokens: 4 },
+        model: "test-model",
       })
     );
   });
