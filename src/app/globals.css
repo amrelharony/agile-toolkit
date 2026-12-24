@@ -1185,6 +1185,11 @@ html[data-presenting="true"] {
    chart's own, and so does any dash: planned, forecast, a threshold, last time.
    ═══════════════════════════════════════════════════════════════════════════════ */
 
+/* Recharts measures each label in a hidden span at the page's left edge. In the
+   page's own flow, one long name there makes a phone slide sideways. */
+#recharts_measurement_span {
+  position: fixed !important;
+}
 .recharts-cartesian-grid line {
   stroke: var(--rule);
   stroke-dasharray: 0.5 5;
