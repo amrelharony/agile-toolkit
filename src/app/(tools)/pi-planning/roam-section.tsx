@@ -408,7 +408,10 @@ export function RoamSection({
       kind: "success",
       apply: () => moves.forEach(({ s }) => patch(s.itemId, (i) => ({ ...i, roam: s.roam }))),
       revert: () =>
-        moves.forEach(({ s, before }) => patch(s.itemId, (i) => withField(i, "roam", before.roam))),
+        // A risk given another ROAM since keeps it.
+        moves.forEach(({ s, before }) =>
+          patch(s.itemId, (i) => (i.roam === s.roam ? withField(i, "roam", before.roam) : i))
+        ),
     });
     for (const { s } of moves)
       log(PI_PLANNING_ACTIONS.RISK_ROAMED, { riskId: s.itemId, roam: s.roam, suggested: true });

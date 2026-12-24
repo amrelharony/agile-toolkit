@@ -467,7 +467,12 @@ export function PiPlanningClient() {
         });
       },
       revert: () => {
-        update((s) => ({ ...s, iterations: previous, items: putBack(s.items, removed) }));
+        // Iterations added again since stay, as far as the items need them.
+        update((s) => ({
+          ...s,
+          iterations: s.iterations === next ? previous : Math.max(s.iterations, previous),
+          items: putBack(s.items, removed),
+        }));
         restoreReleased(released);
       },
     });
