@@ -69,7 +69,7 @@ import { activityForWire, forWire, guardInbound } from "./private-writing";
 import { readPrivateStash } from "./private-stash";
 import { boardChanges, noteRemoteChange } from "./remote-changes";
 import { createRecentEdits } from "./recent-edits";
-import { partMoved, wireRuns, withPictures } from "./picture-wire";
+import { partMoved, wireRuns, withPictures, type MovedPicture } from "./picture-wire";
 import {
   JOIN_CHUNK,
   answerDelayMs,
@@ -164,7 +164,32 @@ type AnswerPart = "session" | "objects";
 // payload that the realtime layer would reject is also rejected at paste
 // time, and vice versa.
 
-function isValidPatch(raw: unknown): raw is WhiteboardPatch {
+/**
+ * A patch as this client takes it, or null when it is no patch. An object
+ * this board can't hold (a table over the cap, a kind from a newer build)
+ * is left out and the rest taken: refused with it, a guest never got the
+ * board it came with.
+ */
+function readPatch(raw: unknown): WhiteboardPatch | null {
+  if (!isPatchShaped(raw)) return null;
+  const { upserted, moved, ...rest } = raw;
+  const patch: WhiteboardPatch = { ...rest, upserted: upserted.filter(isValidObject) };
+  if (moved !== undefined) patch.moved = moved.filter(isValidMove);
+  return patch;
+}
+
+/** A picture that moved, without itself (picture-wire). */
+function isValidMove(m: unknown): m is MovedPicture {
+  if (!m || typeof m !== "object") return false;
+  const { srcKey, ...rest } = m as Record<string, unknown>;
+  if (typeof srcKey !== "string" || srcKey.length > 64) return false;
+  return rest.type === "image" && isValidObject({ ...rest, src: "" });
+}
+
+/** Whether `raw` is a patch, its objects not looked at yet (readPatch). */
+function isPatchShaped(
+  raw: unknown
+): raw is Omit<WhiteboardPatch, "upserted" | "moved"> & { upserted: unknown[]; moved?: unknown[] } {
   if (!raw || typeof raw !== "object") return false;
   const r = raw as Record<string, unknown>;
   if (typeof r.by !== "string" || r.by.length === 0 || r.by.length > MAX_ID_LEN) return false;
@@ -184,20 +209,8 @@ function isValidPatch(raw: unknown): raw is WhiteboardPatch {
   for (const id of r.removed) {
     if (typeof id !== "string" || id.length === 0 || id.length > MAX_ID_LEN) return false;
   }
-  for (const o of r.upserted) {
-    if (!isValidObject(o)) return false;
-  }
-  // Pictures that moved, without themselves (picture-wire).
-  if (r.moved !== undefined) {
-    if (!Array.isArray(r.moved) || r.moved.length > MAX_PATCH_ITEMS) return false;
-    for (const m of r.moved as unknown[]) {
-      if (!m || typeof m !== "object") return false;
-      const { srcKey, ...rest } = m as Record<string, unknown>;
-      if (typeof srcKey !== "string" || srcKey.length > 64) return false;
-      if (rest.type !== "image" || !isValidObject({ ...rest, src: "" })) return false;
-    }
-  }
-  return true;
+  if (r.moved === undefined) return true;
+  return Array.isArray(r.moved) && r.moved.length <= MAX_PATCH_ITEMS;
 }
 
 function isValidHeartbeat(raw: unknown): raw is WhiteboardHeartbeat {
@@ -540,7 +553,9 @@ export function useCanvasRoom({
       rest: Omit<WhiteboardPatch, "upserted">
     ) => {
       let later = 0;
-      for (const run of wireRuns(objects, JOIN_CHUNK)) {
+      // An object no board would take (readPatch) stays here: an old build
+      // refuses the whole message it comes in.
+      for (const run of wireRuns(objects.filter(isValidObject), JOIN_CHUNK)) {
         const send = () => {
           const patch: WhiteboardPatch = { ...rest, upserted: run.objects };
           roomRef.current.broadcast("whiteboard:patch", patch);
@@ -760,8 +775,8 @@ export function useCanvasRoom({
     };
 
     const offPatch = roomRef.current.subscribeToEvent("whiteboard:patch", (raw) => {
-      if (!isValidPatch(raw)) return;
-      const patch = raw;
+      const patch = readPatch(raw);
+      if (!patch) return;
       const me = roomRef.current.userId;
       if (patch.by === me) return;
       // A join's answer: the other peers hold theirs, and for its joiner
@@ -1137,7 +1152,12 @@ export function useCanvasRoom({
       }
       // A picture that only moved goes without itself, and several new ones
       // in a message each (picture-wire).
-      const { whole, moved } = partMoved(result.value.upserted, result.replaced);
+      // What no board would take isn't sent (readPatch).
+      const { whole, moved } = partMoved(
+        result.value.upserted.filter(isValidObject),
+        result.replaced
+      );
+      if (whole.length + moved.length + result.value.removed.length === 0) return;
       const [first, ...more] = wireRuns(forWire(whole, me), MAX_PATCH_ITEMS);
       const change: WhiteboardPatch = { ...result.value, upserted: first?.objects ?? [] };
       if (moved.length > 0) change.moved = moved;
@@ -1193,9 +1213,8 @@ export function useCanvasRoom({
     const tick = () => {
       if (stopped) return;
       if (typeof document !== "undefined" && document.hidden) return;
-      const list = (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
-        (o) => o.boardId === boardId
-      );
+      // What no board would take (readPatch) isn't listed: they'd ask for it for ever.
+      const list = boardSlice(boardId).filter(isValidObject);
       // Versions only, but through the wire's one way out all the same.
       const me = roomRef.current.userId;
       roomRef.current.broadcast("whiteboard:heartbeat", buildHeartbeat(forWire(list, me), me));

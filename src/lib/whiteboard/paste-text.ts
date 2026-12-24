@@ -168,6 +168,22 @@ export function pastedTable(text: string): string[][] | null {
   return rows;
 }
 
+/** `table` as a board holds it, cut to the limits above, and how much of it that leaves out. */
+export function fitTable(table: readonly string[][]): {
+  rows: string[][];
+  droppedRows: number;
+  droppedCols: number;
+} {
+  const cols = table[0]?.length ?? 0;
+  return {
+    rows: table
+      .slice(0, PASTE_TABLE_MAX_ROWS)
+      .map((r) => r.slice(0, PASTE_TABLE_MAX_COLS).map((cell) => cell.slice(0, MAX_TEXT_LEN))),
+    droppedRows: Math.max(0, table.length - PASTE_TABLE_MAX_ROWS),
+    droppedCols: Math.max(0, cols - PASTE_TABLE_MAX_COLS),
+  };
+}
+
 /** What a paste of `text` makes (see the top of this file). */
 export function readPastedText(text: string): PastedText {
   if (typeof text !== "string" || text.trim().length === 0) return { kind: "none" };
@@ -175,10 +191,8 @@ export function readPastedText(text: string): PastedText {
   if (url) return { kind: "url", url };
   const table = pastedTable(text);
   if (table) {
-    const rows = table
-      .slice(0, PASTE_TABLE_MAX_ROWS)
-      .map((r) => r.slice(0, PASTE_TABLE_MAX_COLS).map((cell) => cell.slice(0, MAX_TEXT_LEN)));
-    return { kind: "table", rows, dropped: Math.max(0, table.length - PASTE_TABLE_MAX_ROWS) };
+    const { rows, droppedRows } = fitTable(table);
+    return { kind: "table", rows, dropped: droppedRows };
   }
   const { lines, dropped } = pastedLines(text);
   return lines.length > 0 ? { kind: "lines", lines, dropped } : { kind: "none" };

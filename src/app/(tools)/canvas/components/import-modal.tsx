@@ -12,6 +12,7 @@ import {
 import { parseJiraCsv, issuesToCards, jiraSkippedText } from "@/lib/whiteboard/jira-import";
 import { parseDiagramCsv, diagramToObjects } from "@/lib/whiteboard/smart-diagrams";
 import { parseCsv, rowsToTable } from "@/lib/whiteboard/csv-to-table";
+import { fitTable, PASTE_TABLE_MAX_COLS, PASTE_TABLE_MAX_ROWS } from "@/lib/whiteboard/paste-text";
 import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
@@ -26,6 +27,16 @@ import { stampNewObjects } from "../lib/create-object";
 interface Props {
   boardId: string;
   onClose: () => void;
+}
+
+/** What the table box says of rows and columns past what a table on the board holds, or null. */
+function tableLeftOutText(rows: number, cols: number): string | null {
+  if (rows === 0 && cols === 0) return null;
+  const left = [
+    ...(rows > 0 ? [`${rows} row${rows === 1 ? "" : "s"}`] : []),
+    ...(cols > 0 ? [`${cols} column${cols === 1 ? "" : "s"}`] : []),
+  ].join(" and ");
+  return `A table on the board holds ${PASTE_TABLE_MAX_ROWS} rows and ${PASTE_TABLE_MAX_COLS} columns: ${left} will be left out.`;
 }
 
 export function ImportModal({ boardId, onClose }: Props) {
@@ -193,15 +204,19 @@ export function ImportModal({ boardId, onClose }: Props) {
   // WhiteboardTable. Row 0 is treated as a header row.
   const [tableCsv, setTableCsv] = useState("");
   const [tableRows, setTableRows] = useState<string[][] | null>(null);
+  // What doesn't fit: a bigger table wouldn't reach anyone on a shared board.
+  const [tableLeftOut, setTableLeftOut] = useState<string | null>(null);
   const onTableCsvChange = (text: string) => {
     setTableCsv(text);
+    setTableLeftOut(null);
     if (text.trim().length === 0) {
       setTableRows(null);
       return;
     }
     try {
-      const parsed = parseCsv(text);
-      setTableRows(parsed.length > 0 ? parsed : null);
+      const { rows, droppedRows, droppedCols } = fitTable(parseCsv(text));
+      setTableRows(rows.length > 0 ? rows : null);
+      setTableLeftOut(tableLeftOutText(droppedRows, droppedCols));
     } catch {
       setTableRows(null);
     }
@@ -465,7 +480,9 @@ export function ImportModal({ boardId, onClose }: Props) {
         </div>
         <textarea
           id={`${uid}-table`}
-          aria-describedby={`${uid}-table-hint`}
+          aria-describedby={
+            tableLeftOut ? `${uid}-table-hint ${uid}-table-left-out` : `${uid}-table-hint`
+          }
           value={tableCsv}
           onChange={(e) => onTableCsvChange(e.target.value)}
           placeholder={
@@ -473,6 +490,11 @@ export function ImportModal({ boardId, onClose }: Props) {
           }
           className="w-full h-24 bg-surface-deep border border-border rounded p-2 text-xs font-mono text-text resize-none focus:outline-none focus:border-accent"
         />
+        {tableLeftOut && (
+          <p id={`${uid}-table-left-out`} className="mt-1 break-words text-xs text-warning">
+            {tableLeftOut}
+          </p>
+        )}
         <button
           type="button"
           onClick={applyTable}
