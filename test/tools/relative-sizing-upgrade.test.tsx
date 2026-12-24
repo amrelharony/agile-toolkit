@@ -475,6 +475,37 @@ describe("more of the board", () => {
     toastSpy.mockClear();
   });
 
+  it("keeps the date of the later save when the first Save sizes is undone, either way round", async () => {
+    const buckets = bucketsFor("tshirt").map((b) =>
+      b.label === "M" ? { ...b, points: 5 } : b.label === "L" ? { ...b, points: 8 } : b
+    );
+    for (const order of [
+      [0, 1],
+      [1, 0],
+    ]) {
+      useWorkspaceStore.setState({ stories: [story("a"), story("b")] });
+      seedBoard(board({ bucketSet: "tshirt", buckets }));
+      const { unmount } = renderPage();
+      await screen.findByRole("heading", { name: "Checkout" });
+      const undos: { revert: () => void }[] = [];
+      moveTo("Story a", "M");
+      fireEvent.click(screen.getByRole("button", { name: "Save sizes" }));
+      undos.push(lastUndo());
+      const first = theBoard().appliedAt;
+      await new Promise((r) => setTimeout(r, 5));
+      moveTo("Story b", "L");
+      fireEvent.click(screen.getByRole("button", { name: "Save sizes" }));
+      undos.push(lastUndo());
+      const second = theBoard().appliedAt;
+      expect(second).not.toBe(first);
+      act(() => undos[order[0]].revert());
+      expect(theBoard().appliedAt).toBe(order[0] === 0 ? second : first);
+      act(() => undos[order[1]].revert());
+      expect(theBoard().appliedAt).toBeUndefined();
+      unmount();
+    }
+  });
+
   it("opens a board from ?board=", async () => {
     useRelativeSizing.setState({
       ...RELATIVE_SIZING_INITIAL,
