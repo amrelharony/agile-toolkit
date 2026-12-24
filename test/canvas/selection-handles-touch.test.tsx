@@ -18,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import {
   embedFixture,
+  freehandFixture,
   imageFixture,
   lineFixture,
   stickyFixture,
@@ -68,7 +69,7 @@ import {
   keepsProportions,
 } from "@/app/(tools)/canvas/lib/resize-proportions";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import type { WhiteboardFreehand, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { FORCE_COMPACT_ATTR, FORCE_COMPACT_STORAGE_KEY } from "@/lib/layout/breakpoints";
 import {
   QUICK_ADD_COARSE,
@@ -1177,6 +1178,52 @@ describe("a thin line's corner", () => {
     lift("mouse", 240, 108);
     expect(find("a")).toMatchObject({ x: 100, y: 100, w: 70, h: 8 });
     expect(find("b")).toMatchObject({ x: 170, y: 100, w: 70, h: 8 });
+  });
+
+  const inkBox = (o: WhiteboardObject) => {
+    const { points } = o as WhiteboardFreehand;
+    const xs = points.filter((_, i) => i % 2 === 0);
+    const ys = points.filter((_, i) => i % 2 === 1);
+    return {
+      x: [Math.min(...xs), Math.max(...xs)],
+      y: [Math.min(...ys), Math.max(...ys)],
+    };
+  };
+  /** Pulls `handle` from (x, y) to the right by 60, a few px at a time. */
+  function pullRight(handle: string, x: number, y: number) {
+    press(document.querySelector(`[data-resize-handle="${handle}"]`)!, "mouse", x, y);
+    for (const by of [10, 25, 40, 60]) move("mouse", x + by, y);
+    lift("mouse", x + 60, y);
+  }
+
+  it("lengthens a pen's wobbly underline without making it taller", () => {
+    const ink = freehandFixture({ id: "ink", boardId: BOARD, x: 100, y: 100, w: 180, h: 2 });
+    renderBoard([{ ...ink, points: [100, 100, 160, 102, 220, 100, 280, 101] }]);
+    select("ink");
+    pullRight("se", 280, 102);
+    expect(find("ink")).toMatchObject({ x: 100, y: 100, w: 240, h: 2 });
+    expect(inkBox(find("ink"))).toEqual({ x: [100, 340], y: [100, 102] });
+  });
+
+  it("stretches a stroke held straight all the way to the handle, and keeps it level", () => {
+    const ink = freehandFixture({ id: "ink", boardId: BOARD, x: 100, y: 100, w: 180, h: 0 });
+    const points = [100, 100, 190, 100, 280, 100];
+    renderBoard([{ ...ink, points }]);
+    select("ink");
+    pullRight("se", 280, 100);
+    expect(find("ink")).toMatchObject({ x: 100, y: 100, w: 240, h: 0 });
+    const box = inkBox(find("ink"));
+    expect(box.x[1]).toBeCloseTo(340);
+    expect(box.y).toEqual([100, 100]);
+
+    // Pulled up by a top corner, it has no height to give and stays put.
+    act(() => useWorkspaceStore.setState({ whiteboardObjects: [{ ...ink, points }] }));
+    press(document.querySelector('[data-resize-handle="ne"]')!, "mouse", 280, 100);
+    move("mouse", 300, 60);
+    move("mouse", 340, 40);
+    lift("mouse", 340, 40);
+    expect(find("ink")).toMatchObject({ x: 100, y: 100, w: 240, h: 0 });
+    expect(inkBox(find("ink")).y).toEqual([100, 100]);
   });
 
   it("still keeps a sticky's side from shrinking under 20", () => {
