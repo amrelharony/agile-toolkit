@@ -154,14 +154,15 @@ export function RoadmapTimeline({
                   style={{
                     gridColumn: `${bar.start + 2} / span ${bar.span}`,
                     gridRow: row + 2,
-                    background: colorTint(color, 16),
+                    background: colorTint(color, 12),
                     borderLeft: bar.clippedStart ? undefined : `3px solid ${colorVar(color)}`,
                     borderRight: bar.clippedEnd ? undefined : `3px solid ${colorVar(color)}`,
                   }}
                 >
                   <div
                     className="absolute inset-y-0 left-0"
-                    style={{ width: `${bar.fill}%`, background: colorTint(color, 45) }}
+                    // Any stronger and the figure on it falls under 4.5:1 in the dark theme.
+                    style={{ width: `${bar.fill}%`, background: colorTint(color, 30) }}
                   />
                   <span className="relative z-10 flex w-full items-center justify-between px-1.5 font-data text-xs text-text">
                     <span>{bar.clippedStart ? "‹" : ""}</span>

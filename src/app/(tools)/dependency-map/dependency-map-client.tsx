@@ -699,14 +699,15 @@ function EdgeRow({
   const late = isOverdue(edge, today);
   const name = `${sides.from} ${edge.kind} ${sides.to}`;
   return (
-    <div
-      className={cn(
-        "flex flex-wrap items-start gap-x-3 gap-y-1",
-        status === "resolved" && "opacity-70"
-      )}
-    >
+    <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
       <div className="min-w-0 flex-1 basis-56 space-y-1">
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-text">
+        {/* Quieter once resolved, by colour: faded, the chip and the day fell under 4.5:1. */}
+        <p
+          className={cn(
+            "flex flex-wrap items-center gap-x-2 gap-y-1 text-sm",
+            status === "resolved" ? "text-sub" : "text-text"
+          )}
+        >
           <span className="min-w-0 break-words">{sides.from}</span>
           <span className="text-xs font-medium uppercase text-accent">{edge.kind}</span>
           <span className="min-w-0 break-words">{sides.to}</span>
