@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
-import { offDayRanges, type BurnSeries } from "@/lib/sprints/burn";
+import { offDayRanges, type BurnSeries, type BurnStatus } from "@/lib/sprints/burn";
 import { burnAnalysis, forecastText, paceSentence, type BurnPick } from "./analysis";
 
 // Recharts loads with the chart, and only once the section is opened and has data.
@@ -22,8 +22,17 @@ const WORKING_DAYS = ["working day", "working days"] as const;
  * chart above are the headline. Each reads the working-day samples of the
  * burn shown, and says how many more days it needs until it has enough.
  */
-export function BurnAdvanced({ burn, pick }: { burn: BurnSeries; pick: BurnPick }) {
-  const analysis = useMemo(() => burnAnalysis(burn, pick), [burn, pick]);
+export function BurnAdvanced({
+  burn,
+  status,
+  pick,
+}: {
+  burn: BurnSeries;
+  /** The headline's: where it names no finish, there is no forecast here either. */
+  status: BurnStatus;
+  pick: BurnPick;
+}) {
+  const analysis = useMemo(() => burnAnalysis(burn, pick, status), [burn, pick, status]);
   const text = useMemo(() => forecastText(analysis, pick), [analysis, pick]);
   const offDays = useMemo(() => offDayRanges(burn), [burn]);
   // The samples skip days off, but the shading needs those days on the axis:
@@ -45,7 +54,9 @@ export function BurnAdvanced({ burn, pick }: { burn: BurnSeries; pick: BurnPick 
     <AdvancedAnalysis summary="Advanced analysis: forecast and pace">
       <section className="space-y-2">
         <h3 className="text-sm font-semibold text-text">Forecast</h3>
-        {analysis.forecastReady ? (
+        {analysis.quiet ? (
+          <p className="text-sm text-text">{text.summary}</p>
+        ) : analysis.forecastReady ? (
           <ChartFigure
             label={`Forecast of the ${name.toLowerCase()}`}
             summary={text.summary}

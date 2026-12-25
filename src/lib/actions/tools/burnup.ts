@@ -57,7 +57,7 @@ const ComputeParams = z
       .max(400)
       .describe("Completed points per day, oldest first. Same length as scope."),
     startDate: ISO_DATE.optional().describe(
-      "The sprint's first day. With endDate, entry i is calendar day i and the forecast counts working days, as the page does."
+      "The sprint's first day. With endDate, entry i is the end of calendar day i and the forecast counts working days, as the page does."
     ),
     endDate: ISO_DATE.optional().describe("The sprint's last day."),
     workingDays: z
@@ -124,6 +124,7 @@ function computeBurnup(params: z.infer<typeof ComputeParams>) {
       ...base,
       forecastDoneDay: remaining <= 0 ? last : status.projectedMeetDay,
       willMeetOnTime: remaining <= 0 ? last <= lengthDays : status.willMeetOnTime,
+      noProjection: status.noProjection,
       convention: burn.onWorkingDays ? ("working_days" as const) : ("calendar_days" as const),
       lengthDays,
       workingDays: burn.workingDays,
@@ -144,7 +145,7 @@ registry.register({
   name: "compute",
   category: "read",
   description:
-    "Compute burnup status from numbers you pass (pure; to read a sprint as the page shows it, use tool.burnup.status). Params: scope[] and completed[] (per elapsed day, oldest first, equal length), optional startDate/endDate (YYYY-MM-DD) with optional workingDays (0 = Sunday … 6 = Saturday, default Monday to Friday) and holidays. Returns {currentScope, currentCompleted, remaining, percentComplete (of the current scope, 0–100; 0 without scope), scopeCreep (net: scope[last]−scope[first]), scopeAdded and scopeRemoved (the day-to-day rises and falls of the scope, so a +5 then −8 reads as both), completedPerDay, forecastDoneDay (fractional day index when the completed trend meets the current scope, rounded up to a tenth so it is never before the trend gets there; the last index once met; null if not progressing), convention}. With startDate and endDate ('working_days'), entry i is calendar day i, the forecast runs on working days and is a calendar day, and willMeetOnTime, lengthDays and workingDays are added — the page's numbers.",
+    "Compute burnup status from numbers you pass (pure; to read a sprint as the page shows it, use tool.burnup.status). Params: scope[] and completed[] (per elapsed day, oldest first, equal length), optional startDate/endDate (YYYY-MM-DD) with optional workingDays (0 = Sunday … 6 = Saturday, default Monday to Friday) and holidays. Returns {currentScope, currentCompleted, remaining, percentComplete (of the current scope, 0–100; 0 without scope), scopeCreep (net: scope[last]−scope[first]), scopeAdded and scopeRemoved (the day-to-day rises and falls of the scope, so a +5 then −8 reads as both), completedPerDay, forecastDoneDay (fractional day index when the completed trend meets the current scope, rounded up to a tenth so it is never before the trend gets there; the last index once met; null if not progressing), convention}. With startDate and endDate ('working_days'), entry i is the end of calendar day i, the forecast runs on working days, counts points cut from the first scope in the pace and is a calendar day, and willMeetOnTime, lengthDays, workingDays and noProjection are added ({why: 'early' | 'unstarted' | 'stalled', days, workingDays} when it is too soon or nothing is being finished: then the two answers are null, not a miss) — the page's numbers.",
   paramsSchema: ComputeParams,
   handler: async (params) => computeBurnup(params),
 });

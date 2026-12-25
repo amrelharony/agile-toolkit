@@ -15,6 +15,8 @@ import { MIN_SAMPLE, needMore } from "@/lib/analytics/min-sample";
 import {
   DEFAULT_VELOCITY_WINDOW,
   gapLabel,
+  endedWords,
+  noProjectionWords,
   velocity,
   type SprintStatus,
 } from "@/lib/sprints/metrics";
@@ -263,24 +265,28 @@ export function hubTiles(
       tone: "success",
     });
   } else if (status.projectedFinishDay === null) {
+    const why = status.loggedDays >= 2 ? status.noProjection : null;
+    const over = sprint.status === "completed" || sprint.status === "cancelled";
+    const words = over
+      ? { ...endedWords(status.remaining ?? 0), warn: false }
+      : why && noProjectionWords(why);
     tiles.push({
       id: "finish",
       label: "Projected finish",
-      value: "No trend yet",
+      value: words?.value ?? "No trend yet",
       hint:
-        status.loggedDays < 2
+        words?.hint ??
+        (status.loggedDays < 2
           ? "Log another day to see a trend"
-          : "The points left aren't going down",
-      tone: "default",
-      empty: true,
+          : "The points left aren't going down"),
+      tone: words?.warn ? "warning" : "default",
+      empty: !over && !words?.warn,
     });
   } else {
     tiles.push({
       id: "finish",
       label: "Projected finish",
       value: `Day ${Math.ceil(status.projectedFinishDay)}`,
-      // Say which line: Burnup's "Projected done" projects the done points
-      // up to the current scope, so the two can differ after a scope change.
       hint: `Trend of points left · last day is day ${status.lengthDays}`,
       tone: status.willFinishOnTime ? "success" : "warning",
     });

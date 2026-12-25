@@ -508,7 +508,7 @@ function BurnupSprint({
   /* -- Render -------------------------------------------------------------- */
 
   const churn = churnLine(burn);
-  // Which forecast the done-day tile is, and what it assumes about the scope.
+  // How the tile's day is worked out, and what it assumes about the scope.
   const forecast = forecastNote(burn, status, "meet");
   return (
     <div className="space-y-6">
@@ -568,7 +568,7 @@ function BurnupSprint({
         />
       </ChartCard>
 
-      <BurnAdvanced burn={burn} pick="done" />
+      <BurnAdvanced burn={burn} status={status} pick="done" />
 
       {burn.source === "stories" ? (
         <SectionCard title="Daily data" icon={TrendingUp} titleSize="lg" headerClassName="pb-4">

@@ -14,6 +14,7 @@ import type {
   StandupEntry,
   Story,
 } from "@/lib/stores/workspace-types";
+import { DEFAULT_CALENDAR } from "@/lib/sprints/calendar";
 import { resetSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { blankReview } from "@/lib/sprints/review-doc";
 import { storyProgress } from "@/lib/sprints/progress";
@@ -85,6 +86,7 @@ import {
   type CockpitData,
   type CockpitSources,
 } from "@/app/(tools)/sprint/view";
+import { burndownTiles } from "@/app/(tools)/burndown/tiles";
 import { cockpitVerdict } from "@/app/(tools)/sprint/verdict";
 import { cockpitMarkdown } from "@/app/(tools)/sprint/markdown";
 import { buildExample } from "@/app/(tools)/sprint/example";
@@ -585,8 +587,9 @@ describe("done and remaining come from the board", () => {
       hint: "Ideal: 9 left on day 7 · 1 story without points",
       tone: "warning",
     });
+    // 17 left on day 7 at about 2 a day (this read has no working calendar).
     expect(tiles.finish).toMatchObject({
-      value: "Day 15",
+      value: "Day 14",
       hint: "Trend of the pointed stories · last day is day 10",
       tone: "warning",
     });
@@ -707,6 +710,125 @@ describe("done and remaining come from the board", () => {
     const data = gatherCockpitData(sources({ series, stories: [] }));
     const tiles = Object.fromEntries(cockpitTiles(data, [S2], TODAY).map((t) => [t.id, t]));
     expect(tiles.remaining).toMatchObject({ value: "27", hint: "On day 2" });
+  });
+
+  /**
+   * "Projected finish" read the typed log without knowing what day it was:
+   * it named day 4 on day 9, and a day for a sprint that was over, next to a
+   * goal check and a Burndown page that named none.
+   */
+  describe("the projected finish from the typed log", () => {
+    const LOGGED: Sprint = {
+      ...S2,
+      startDate: "2026-12-07",
+      endDate: "2026-12-20",
+      pointsPlanned: 40,
+    };
+    const readLog = (today: string, remaining: number[], over: Partial<Sprint> = {}) => {
+      const sprint = { ...LOGGED, ...over };
+      const days = remaining.map((left, i) => ({
+        day: i + 2 * Math.floor(i / 5),
+        remaining: left,
+      }));
+      const series: SprintSeries = { id: "s2", days };
+      const calendar = DEFAULT_CALENDAR;
+      const data = gatherCockpitData(
+        sources({
+          sprint,
+          series,
+          stories: [],
+          impediments: [],
+          sprints: [sprint],
+          today,
+          calendar,
+        })
+      );
+      const tile = cockpitTiles(data, [sprint], today).find((t) => t.id === "finish")!;
+      const row = cockpitMarkdown({ data, series, sprints: [sprint], today })
+        .split("\n")
+        .find((l) => l.startsWith("| Projected finish |"));
+      expect(row).toBe(`| Projected finish | ${tile.value} | ${tile.hint ?? ""} |`);
+      // Burndown's tile for the same sprint, log and day.
+      const { burn, burnStatus } = data.burndown;
+      const page = burndownTiles(sprint, burn, burnStatus).find((t) => t.id === "finish")!;
+      return { data, tile, page };
+    };
+
+    it("asks for today's number when the log is behind, as Burndown and the goal check do", () => {
+      // 8 left after day 3, read on day 9: "Day 4", in the tone of a success.
+      const { data, tile, page } = readLog("2026-12-16", [32, 24, 16, 8]);
+      expect(tile).toMatchObject({
+        value: "Log is behind",
+        hint: "Nothing logged for 3 working days",
+        tone: "default",
+        empty: true,
+      });
+      expect(page).toMatchObject({ value: tile.value, hint: tile.hint });
+      expect(data.risk.reasons.map((r) => r.text)).toEqual([
+        "Nothing has been logged for 3 working days, so the pace can't be read.",
+      ]);
+      expect(cockpitVerdict(data, "2026-12-16")).toMatch(
+        /^Day 9 of 13 \(last logged day 3\): 32 of 40 points done, ahead by 20 points, and/
+      );
+      // Five days behind, while the day it named was still to come.
+      expect(readLog("2026-12-18", [36, 32, 28, 24]).tile).toMatchObject({
+        value: "Log is behind",
+        hint: "Nothing logged for 5 working days",
+      });
+    });
+
+    it("names no day for a sprint that is over", () => {
+      // Ended on Sunday with 10 points left, read on Wednesday: "Day 17".
+      const left = [37, 34, 31, 28, 25, 22, 19, 16, 13, 10];
+      const { tile, page } = readLog("2026-12-23", left);
+      expect(tile).toMatchObject({
+        value: "Not finished",
+        hint: "10 points left at the end",
+        tone: "default",
+      });
+      expect(page).toMatchObject({ value: tile.value, hint: tile.hint });
+    });
+
+    it("names Burndown's day from a log that is kept up", () => {
+      const inTime = readLog("2026-12-10", [36, 32, 28, 24]);
+      expect(inTime.tile).toEqual({
+        id: "finish",
+        label: "Projected finish",
+        value: "Day 11",
+        hint: "Trend of the daily log · last day is day 13",
+        tone: "success",
+      });
+      expect(inTime.page.value).toBe("Day 11");
+      const late = readLog("2026-12-10", [38, 36, 34, 32]);
+      expect(late.tile).toMatchObject({ value: late.page.value, tone: "warning" });
+      expect(cockpitVerdict(inTime.data, "2026-12-10")).toMatch(/^Day 3 of 13: 16 of 40/);
+    });
+
+    it("says why there is no day, in the log's own words", () => {
+      expect(readLog("2026-12-07", [36]).tile).toMatchObject({
+        value: "No trend yet",
+        hint: "Log another day to see a trend",
+        empty: true,
+      });
+      expect(readLog("2026-12-08", [36, 32]).tile).toMatchObject({
+        value: "Too early to say",
+        hint: "Needs 1 more working day",
+      });
+      expect(readLog("2026-12-11", [20, 8, 8, 8, 8]).tile).toMatchObject({
+        value: "Stalled",
+        hint: "Nothing finished for 3 working days",
+        tone: "warning",
+      });
+      expect(readLog("2026-12-11", [30, 20, 10, 0]).tile).toMatchObject({
+        value: "Finished",
+        hint: "All done by day 3",
+        tone: "success",
+      });
+      expect(readLog("2026-12-07", []).tile).toMatchObject({
+        value: "Not logged yet",
+        empty: true,
+      });
+    });
   });
 
   it("counts blocked stories, today's async updates and unresolved blockers", () => {
@@ -893,7 +1015,7 @@ describe("the verdict", () => {
       ],
     };
     expect(verdict({ series, stories: [], impediments: [] })).toBe(
-      "Day 7 of 10: 3 of 30 points done, behind by 3 points, and nothing is blocking the team."
+      "Day 7 of 10 (last logged day 2): 3 of 30 points done, behind by 3 points, and nothing is blocking the team."
     );
     expect(verdict({ stories: [], impediments: [IMPS[1]] })).toBe(
       "Day 7 of 10: no progress recorded yet (move stories on the sprint board or log the points left), and 1 blocker is open."
@@ -902,7 +1024,7 @@ describe("the verdict", () => {
 
   it("before the start, after the end, closed, cancelled and undated", () => {
     expect(cockpitVerdict(gatherCockpitData(sources({ sprint: S3, stories: [] })), TODAY)).toBe(
-      "Sprint 3 starts in 4 days with 0 points planned."
+      "Sprint 3 starts in 4 days with no commitment recorded."
     );
     expect(verdict({}, "2026-10-28")).toBe(
       "Sprint 2 ended 3 days ago with 17 points left (not counting 1 story without points): close it and decide where the unfinished stories go."
@@ -1482,6 +1604,23 @@ describe("the cockpit page", () => {
       day: 5,
       remaining: 25,
     });
+  });
+
+  it("shows and exports no finish day from a typed log that is behind", () => {
+    vi.setSystemTime(new Date(2026, 11, 16, 8, 0, 0));
+    const days = [32, 24, 16, 8].map((remaining, day) => ({ day, remaining }));
+    const sprint = { ...S2, startDate: "2026-12-07", endDate: "2026-12-20", pointsPlanned: 40 };
+    seed({ sprints: [sprint], sprintSeries: [{ id: "s2", days }], stories: [], impediments: [] });
+    const { container } = render(<SprintCockpit />);
+    const tile = container.querySelector('[data-tile="finish"]');
+    expect(tile).toHaveTextContent("Log is behind");
+    expect(tile).toHaveTextContent("Nothing logged for 3 working days");
+    expect(container.querySelector("[data-cockpit-verdict]")).toHaveTextContent(
+      "Day 9 of 13 (last logged day 3): 32 of 40 points done"
+    );
+    expect(exported.markdown).toContain(
+      "| Projected finish | Log is behind | Nothing logged for 3 working days |"
+    );
   });
 
   it("labels the burndown's source as nothing yet when neither the board nor the log says", () => {

@@ -9,7 +9,7 @@ import { burnSeries, burnStatus } from "@/lib/sprints/burn";
 import { seriesFor } from "@/lib/sprints/series";
 import { resetSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { useSprintMigrationStore } from "@/lib/sprints/migration-status";
-import type { Sprint } from "@/lib/stores/workspace-types";
+import type { Sprint, Story } from "@/lib/stores/workspace-types";
 
 /**
  * Burndown's example is an in-memory preview of the example sprint: it is
@@ -56,6 +56,8 @@ beforeAll(() => {
 
 import { BurndownClient } from "@/app/(tools)/burndown/burndown-client";
 import { burndownMarkdown } from "@/app/(tools)/burndown/markdown";
+import { burnupMarkdown } from "@/app/(tools)/burnup/markdown";
+import { generateBurndownPrompts } from "@/lib/ai-prompts/burndown";
 
 const NOW = new Date(2026, 9, 18);
 
@@ -125,6 +127,75 @@ describe("Burndown Markdown", () => {
       "2026-10-15"
     );
     expect(md).toContain("| 1 | 15 Oct 2026 |  | 5 | 6 |  |  | API \\| DB migrated |");
+  });
+
+  it("says that no commitment is recorded, never that 0 points were, as Burnup and the prompt do", () => {
+    // Closed with 10 points; the file it was imported from says nothing of a commitment.
+    const sprint: Sprint = {
+      id: "p2",
+      name: "PAY Sprint 2",
+      startDate: "2026-11-30",
+      endDate: "2026-12-13",
+      pointsPlanned: 0,
+      pointsCompleted: 10,
+      status: "completed",
+    };
+    const stories = ["2026-12-04", "2026-12-10"].map((day, i) => ({
+      id: `st${i}`,
+      title: `Story ${i}`,
+      points: 5,
+      sprintId: "p2",
+      status: "done",
+      sprintHistory: [{ sprintId: "p2", at: "2026-11-30T09:00:00.000Z", points: 5 }],
+      doneAt: `${day}T12:00:00.000Z`,
+    })) as Story[];
+    const read = (over: Partial<Sprint>) => {
+      const s = { ...sprint, ...over };
+      const calendar = DEFAULT_CALENDAR;
+      const burn = burnSeries({
+        sprint: s,
+        series: undefined,
+        stories,
+        calendar,
+        today: "2026-12-23",
+      });
+      return { sprint: s, burn, status: burnStatus(burn, s) };
+    };
+    const line = (md: string) => md.split("\n").find((l) => l.startsWith("**Sprint:**"));
+    for (const markdown of [burndownMarkdown, burnupMarkdown]) {
+      expect(line(markdown(read({}), NOW))).toBe(
+        "**Sprint:** PAY Sprint 2: no commitment recorded, 13 days (10 working days), starting 30 Nov 2026"
+      );
+      expect(line(markdown(read({ pointsPlanned: 12 }), NOW))).toBe(
+        "**Sprint:** PAY Sprint 2: 12 points committed over 13 days (10 working days), starting 30 Nov 2026"
+      );
+    }
+    const ask = (totalPoints: number) =>
+      generateBurndownPrompts({
+        config: { totalPoints, sprintDays: 13, sprintStartDate: "2026-11-30" },
+        entries: [{ day: 4, remaining: 5, scopeChange: false }],
+      })[0].prompt;
+    expect(ask(0)).toContain("Sprint: 13 days, no commitment recorded\n");
+    expect(ask(12)).toContain("Sprint: 13 days, 12 story points planned\n");
+  });
+
+  it("says the same of a sprint still to start", () => {
+    const next = (pointsPlanned: number) => {
+      const sprint: Sprint = {
+        id: "p4",
+        name: "PAY Sprint 4",
+        startDate: "2026-12-28",
+        endDate: "2027-01-10",
+        pointsPlanned,
+        status: "planned",
+      };
+      const calendar = DEFAULT_CALENDAR;
+      const today = "2026-12-23";
+      const burn = burnSeries({ sprint, series: undefined, stories: [], calendar, today });
+      return burnStatus(burn, sprint).verdict;
+    };
+    expect(next(0)).toMatch(/^PAY Sprint 4 starts in 5 days with no commitment recorded\./);
+    expect(next(20)).toMatch(/^PAY Sprint 4 starts in 5 days with 20 points planned\./);
   });
 
   it("says nothing is recorded on a new sprint", () => {

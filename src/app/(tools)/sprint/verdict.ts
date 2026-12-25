@@ -58,7 +58,9 @@ export function cockpitVerdict(data: VerdictData, today: string): string {
   }
   if (day < 0) {
     const planned = board ? progress.scope : sprint.pointsPlanned;
-    return `${name} starts in ${plural(-day, "day")} with ${points(planned)} planned.`;
+    return `${name} starts in ${plural(-day, "day")} with ${
+      planned > 0 ? `${points(planned)} planned` : "no commitment recorded"
+    }.`;
   }
   const length = burndown.length;
   if (day > length) {
@@ -93,7 +95,10 @@ export function cockpitVerdict(data: VerdictData, today: string): string {
   if (status.done === null || status.gap === null) {
     return `${lead}: no progress recorded yet (move stories on the sprint board or log the points left), and ${inTheWay}.`;
   }
-  return `${lead}: ${fmt(status.done)} of ${points(status.scopeNow)} done, ${lower(
+  // The log's last number, named by its day when that isn't today, as Burndown does.
+  const last = burndown.burn.lastDay;
+  const readOn = last !== null && last < day ? ` (last logged day ${last})` : "";
+  return `${lead}${readOn}: ${fmt(status.done)} of ${points(status.scopeNow)} done, ${lower(
     gapLabel(status.gap)
   )}, and ${inTheWay}.`;
 }
