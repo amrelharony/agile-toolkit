@@ -260,7 +260,7 @@ export function ManualsTab({
             </>
           )}
           <div className="space-y-1">
-            <h4 className="text-sm font-semibold text-text">Common words</h4>
+            <h3 className="text-sm font-semibold text-text">Common words</h3>
             {common.length === 0 ? (
               <p className="text-sm text-sub">No common words yet.</p>
             ) : (

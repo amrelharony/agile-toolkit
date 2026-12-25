@@ -61,7 +61,7 @@ describe("More tools page", () => {
       const target = document.getElementById(href.slice(1));
       // The chip leads to its own category's heading, in page order.
       expect(target).toBe(headings[i]);
-      expect(target).toHaveClass("scroll-mt-20");
+      expect(target).toHaveClass("scroll-mt-6");
       expect(chip.textContent).toContain(target!.firstChild!.textContent!);
     });
 

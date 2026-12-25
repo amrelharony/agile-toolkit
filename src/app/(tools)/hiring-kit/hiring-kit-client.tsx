@@ -89,6 +89,7 @@ import type { HiringHandle } from "./hiring-handle";
 import { interviewGuideMarkdown } from "./markdown";
 import { PlanTab } from "./plan-tab";
 import { StartForm } from "./start-form";
+import { cantLoad } from "@/lib/utils/cant-load";
 
 const TOOL_ID = "hiring-kit";
 const NONE: readonly unknown[] = [];
@@ -387,7 +388,8 @@ export function HiringKitClient() {
         choose(EXAMPLE_PLAN_ID);
         setStarting(false);
         setTab("plan");
-      }
+      },
+      cantLoad("the example")
     );
 
   const clearExample = () => {

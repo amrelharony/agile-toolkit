@@ -96,6 +96,7 @@ import type { PlanHandle, PlanWrite } from "./plan-handle";
 import { PlanView, ROTI_PANEL_ID } from "./plan-view";
 import { advanceModuleRun, runIsLive, startModuleRun, stopModuleRun, useTrainingRun } from "./run";
 import { SkillChips, type SkillChip } from "./skill-chips";
+import { cantLoad } from "@/lib/utils/cant-load";
 
 const TOOL_ID = "training-planner";
 const NONE: readonly never[] = [];
@@ -374,7 +375,7 @@ export function TrainingPlannerClient() {
           return;
         }
         pickSkill({ skillId: skill.id, name: skill.name, text: skill.name });
-      });
+      }, cantLoad("the skill from your Team Skills Matrix"));
     }
     // The handlers read the newest state when they run.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -412,7 +413,7 @@ export function TrainingPlannerClient() {
         setCreating(null);
         setRotiFor(null);
         focus.current = "shown";
-      });
+      }, cantLoad("the example"));
     });
 
   const clearExample = () =>
@@ -804,7 +805,7 @@ export function TrainingPlannerClient() {
           )}
 
           {rotiPlanId && (
-            <div id={ROTI_PANEL_ID} ref={rotiPanelRef} className="scroll-mt-24">
+            <div id={ROTI_PANEL_ID} ref={rotiPanelRef} className="scroll-mt-10">
               <SectionCard
                 title={
                   <span

@@ -275,7 +275,7 @@ export function SprintSettings({
               <SmartInput<number>
                 predicted={prediction}
                 onAccept={(v) => commitPoints(Math.max(0, Math.round(v)))}
-                render={({ ghost, accept, chip }) => (
+                render={({ ghost, onTab, chip }) => (
                   <>
                     <DraftInput
                       {...control}
@@ -284,14 +284,7 @@ export function SprintSettings({
                       min={0}
                       value={String(sprint.pointsPlanned)}
                       placeholder={ghost}
-                      onKeyDown={(e) => {
-                        // Tab takes the suggestion only while the field is
-                        // empty, so it never replaces a typed number.
-                        if (e.key === "Tab" && e.currentTarget.value === "" && ghost) {
-                          e.preventDefault();
-                          accept();
-                        }
-                      }}
+                      onKeyDown={onTab}
                       onCommit={commitPoints}
                       className="font-data"
                     />

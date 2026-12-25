@@ -931,7 +931,7 @@ export function CycleTimeClient() {
             tabIndex={-1}
             role="group"
             aria-labelledby={TYPE_ITEM_TITLE_ID}
-            className="scroll-mt-[calc(var(--header-h,56px)+1rem)] outline-none"
+            className="scroll-mt-4 outline-none"
           >
             <SectionCard
               title={<span id={TYPE_ITEM_TITLE_ID}>Type an item</span>}

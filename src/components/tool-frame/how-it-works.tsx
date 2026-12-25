@@ -60,7 +60,7 @@ export function HowItWorks({
     >
       <summary
         ref={summaryRef}
-        className="flex scroll-mt-20 cursor-pointer select-none list-none items-center gap-2 px-4 py-3 text-sm [&::-webkit-details-marker]:hidden"
+        className="flex scroll-mt-6 cursor-pointer select-none list-none items-center gap-2 px-4 py-3 text-sm [&::-webkit-details-marker]:hidden"
       >
         <BookOpen className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
         <h2 className="text-sm font-medium text-text">How this works</h2>

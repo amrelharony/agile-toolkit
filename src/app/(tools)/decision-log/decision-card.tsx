@@ -390,7 +390,7 @@ export function DecisionCard({
     <li
       id={`decision-${d.id}`}
       className={cn(
-        "scroll-mt-24 rounded-lg border bg-card",
+        "scroll-mt-10 rounded-lg border bg-card",
         expanded ? "border-accent/40" : "border-border"
       )}
     >

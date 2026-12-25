@@ -71,6 +71,7 @@ import { RunHeader } from "./run-header";
 import { runToMarkdown } from "./run-markdown";
 import { RunSection } from "./run-section";
 import { lineSource, sendRunBatch, type RunBatchItem } from "./run-send";
+import { cantLoad } from "@/lib/utils/cant-load";
 
 const RunCollectRoom = dynamic(() => import("./run-rooms").then((m) => m.RunCollectRoom), {
   ssr: false,
@@ -353,7 +354,8 @@ export function RunPanel({
     }));
     const label =
       colour === "now" ? "Sent the Now ideas to the backlog" : "Added the Wow ideas as hypotheses";
-    const out = await sendRunBatch(route, items, label);
+    const out = await sendRunBatch(route, items, label).catch(cantLoad("what sends these ideas"));
+    if (!out) return;
     if (out.sent > 0) {
       handle.log(LIBERATING_STRUCTURES_ACTIONS.ITEM_SENT, {
         structureId: run.structureId,

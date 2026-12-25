@@ -49,6 +49,7 @@ import {
 import { TreeDrawing } from "./tree-drawing";
 import { TextForm } from "./text-form";
 import { short, writeWithUndo, type GameHandle } from "./handle";
+import { cantLoad } from "@/lib/utils/cant-load";
 
 /** The source tool, written as a constant so the hand-off scan finds every send. */
 const BAF_TOOL = "buy-a-feature";
@@ -218,9 +219,10 @@ export function FeatureTree({ handle }: { handle: GameHandle }) {
     label: string
   ) => {
     if (exampleReason || todo.length === 0) return;
-    const { sendHandoffBatch } = await import("@/lib/handoffs/send");
+    const code = await import("@/lib/handoffs/send").catch(cantLoad("what sends these ideas"));
+    if (!code) return;
     const leafOf = (id: string) => (handle.read()?.leaves ?? []).find((l) => l.id === id);
-    const sent = sendHandoffBatch(
+    const sent = code.sendHandoffBatch(
       route,
       todo.map((l) => {
         const branch = branchOf(game, l);

@@ -74,6 +74,7 @@ import { GameOutcome } from "./game-outcome";
 import { GameSetup } from "./game-setup";
 import { MEDDLERS_CREDIT, gameToMarkdown } from "./markdown";
 import { NewGameForm } from "./new-game-form";
+import { cantLoad } from "@/lib/utils/cant-load";
 
 const TOOL_ID = "meddlers";
 const NONE: readonly never[] = [];
@@ -323,7 +324,7 @@ export function MeddlersClient() {
         }
         setSelectedId(null);
         setPanel(null);
-      });
+      }, cantLoad("the example"));
     });
   const clearExample = () =>
     guard(isExampleId(liveRef.current?.gameId), "clear", () => {

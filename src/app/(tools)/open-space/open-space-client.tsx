@@ -69,6 +69,7 @@ import { EventView } from "./event-view";
 import type { LiveBoardState } from "./live-board";
 import { openSpaceToMarkdown } from "./markdown";
 import { SetupForm } from "./setup-form";
+import { cantLoad } from "@/lib/utils/cant-load";
 
 const TOOL_ID = "open-space";
 const NONE: readonly unknown[] = [];
@@ -304,7 +305,7 @@ export function OpenSpaceClient() {
           madeHere.current.add(e.id);
           ws().upsertOpenSpaceEvent(e);
           select(e.id);
-        }),
+        }, cantLoad("the example")),
       "Loading the example",
       "End it and load the example"
     );

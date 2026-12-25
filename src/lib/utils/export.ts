@@ -2,6 +2,7 @@ import { saveAs } from "file-saver";
 import { THEME_COLORS } from "@/lib/theme/boot-script";
 import { guardFormula } from "./csv";
 import { BLANK_IMAGE, keepInExport } from "./export-skip";
+import { openForPicture } from "./open-for-picture";
 
 /**
  * Strip path separators, control characters, and leading dots so a download
@@ -218,24 +219,28 @@ export async function exportToPNG(
   // The bound takes in loading the library; a library that can't load fails
   // the export the way a failed capture does.
   const dataUrl = await Promise.race([
-    loadHtmlToImage().then(({ toPng }) => {
-      const unpaint = paintSvgParts(element);
-      const unpaintPlaceholders = paintPlaceholders(element);
-      return toPng(element, {
-        backgroundColor: exportBackground(),
-        pixelRatio,
-        // A picture that can't be fetched (a kudos card's panel offline, say)
-        // is left blank instead of failing the whole export, and so is one
-        // that came back as an error page (any status but 404), which fails
-        // to decode.
-        imagePlaceholder: BLANK_IMAGE,
-        onImageErrorHandler: () => undefined,
-        // A control marked EXPORT_SKIP stays on the page and out of the picture.
-        filter: keepInExport,
-      }).finally(() => {
-        unpaint();
-        unpaintPlaceholders();
-      });
+    loadHtmlToImage().then(async ({ toPng }) => {
+      const undo: ((() => void) | null)[] = [openForPicture(element)];
+      try {
+        // A part that watches its own size draws itself again in the next frames.
+        if (undo[0]) await new Promise((resolve) => setTimeout(resolve, 120));
+        undo.push(paintSvgParts(element), paintPlaceholders(element));
+        return await toPng(element, {
+          backgroundColor: exportBackground(),
+          pixelRatio,
+          // A picture that can't be fetched (a kudos card's panel offline, say)
+          // is left blank instead of failing the whole export, and so is one
+          // that came back as an error page (any status but 404), which fails
+          // to decode.
+          imagePlaceholder: BLANK_IMAGE,
+          onImageErrorHandler: () => undefined,
+          // A control marked EXPORT_SKIP stays on the page and out of the picture.
+          filter: keepInExport,
+        });
+      } finally {
+        // Last change first: opening the picture put back the styles it found.
+        for (const back of undo.reverse()) back?.();
+      }
     }),
     new Promise<string>((_, reject) =>
       setTimeout(() => reject(new Error("PNG export timed out")), timeoutMs)

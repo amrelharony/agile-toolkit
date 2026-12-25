@@ -660,7 +660,7 @@ export function FlowBoard({
                             setWip("in_progress", v);
                             setWipEditBuffer(null);
                           }}
-                          render={({ ghost, chip, accept }) => (
+                          render={({ ghost, chip, onTab }) => (
                             <>
                               <Input
                                 type="number"
@@ -668,10 +668,7 @@ export function FlowBoard({
                                 value={wipEditBuffer ?? String(limit)}
                                 placeholder={ghost ?? "WIP"}
                                 onKeyDown={(e) => {
-                                  if (e.key === "Tab" && wipEditBuffer === "") {
-                                    e.preventDefault();
-                                    accept();
-                                  }
+                                  onTab(e);
                                   if (e.key === "Enter") e.currentTarget.blur();
                                 }}
                                 onChange={(e) => setWipEditBuffer(e.target.value)}

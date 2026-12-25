@@ -175,7 +175,7 @@ describe("Cycle Time's next step with items typed by hand (T018, S10)", () => {
     expect(within(target).getByText(/^For work tracked somewhere/)).toBeInTheDocument();
     // Its scroll margin is the header's height (notch included) and a gap,
     // not a fixed 96 px.
-    expect(target.className).toContain("scroll-mt-[calc(var(--header-h,56px)+1rem)]");
+    expect(target.className).toContain("scroll-mt-4");
     // Focused by the router, it says what it is.
     act(() => target.focus());
     expect(target).toHaveFocus();

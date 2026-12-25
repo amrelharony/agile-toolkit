@@ -45,9 +45,12 @@ export function GapChips({
   const [coverage, setCoverage] = useState<Coverage | null>(null);
   useEffect(() => {
     let live = true;
-    void import("@/lib/skills/coverage").then((m) => {
-      if (live) setCoverage(m);
-    });
+    void import("@/lib/skills/coverage").then(
+      (m) => {
+        if (live) setCoverage(m);
+      },
+      () => {}
+    );
     return () => {
       live = false;
     };

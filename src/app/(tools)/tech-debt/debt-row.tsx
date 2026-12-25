@@ -189,7 +189,7 @@ function InterestRateInput({
         setError(null);
         commit(v);
       }}
-      render={({ ghost, accept, chip }) => (
+      render={({ ghost, onTab, chip }) => (
         <div className="flex flex-col gap-1">
           <Input
             type="text"
@@ -205,16 +205,7 @@ function InterestRateInput({
               if (e.key === "Enter") {
                 e.preventDefault();
                 save();
-              } else if (
-                e.key === "Tab" &&
-                draft === "" &&
-                ghost &&
-                pred.confidence !== "low" &&
-                pred.confidence !== "none"
-              ) {
-                e.preventDefault();
-                accept();
-              }
+              } else onTab(e);
             }}
             placeholder={ghost ?? "Not estimated"}
             className="h-9 font-data"

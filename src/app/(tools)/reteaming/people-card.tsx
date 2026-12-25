@@ -59,6 +59,7 @@ import { RETEAMING_MAX, type OrgTeam, type Reteaming } from "@/lib/stores/worksp
 import { hashSeed } from "@/lib/utils/random";
 import { SELECT_CLASS } from "./fields";
 import { writeWithUndo, type ReteamingHandle } from "./reteaming-handle";
+import { cantLoad } from "@/lib/utils/cant-load";
 
 const short = (s: string, max = 40) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
 
@@ -255,8 +256,9 @@ export function PeopleCard({
 
   const suggestSplit = async () => {
     if (!split) return;
-    const { mixGroups } = await import("@/lib/team-mixer/mix");
-    const outcome = mixGroups({
+    const mixer = await import("@/lib/team-mixer/mix").catch(cantLoad("the suggested split"));
+    if (!mixer) return;
+    const outcome = mixer.mixGroups({
       people: split.people.map((p) => ({ name: p.label, ...(p.role ? { role: p.role } : {}) })),
       mode: "groups",
       split: { by: "count", n: 2 },

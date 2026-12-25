@@ -54,6 +54,7 @@ import type { PlanHandle, PlanWrite } from "./plan-handle";
 import { Timeline, WhatToCheck } from "./plan-checks";
 import { Questions } from "./questions";
 import { Sessions } from "./sessions";
+import { cantLoad } from "@/lib/utils/cant-load";
 
 /** The page's ROTI panel, which "Ask the room for a ROTI" opens. */
 export const ROTI_PANEL_ID = "training-roti-panel";
@@ -228,11 +229,13 @@ export function PlanView({
 
   const addToCalendar = async () => {
     if (calendarWhy) return;
-    const [{ trainingCalendarEntry }, { icsFile }, { exportToICS }] = await Promise.all([
+    const code = await Promise.all([
       import("@/lib/training/calendar"),
       import("@/lib/sprints/ics"),
       import("@/lib/utils/export"),
-    ]);
+    ]).catch(cantLoad("the calendar file"));
+    if (!code) return;
+    const [{ trainingCalendarEntry }, { icsFile }, { exportToICS }] = code;
     const entry = trainingCalendarEntry(
       plan,
       typeof window === "undefined" ? "" : window.location.origin

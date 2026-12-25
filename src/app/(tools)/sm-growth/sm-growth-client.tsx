@@ -51,6 +51,7 @@ import { CheckTab } from "./check-tab";
 import { SM_GROWTH_FILENAME, smGrowthToMarkdown } from "./markdown";
 import { PlanTab } from "./plan-tab";
 import { SM_TOAST_IDS, ws } from "./writes";
+import { cantLoad } from "@/lib/utils/cant-load";
 
 const TITLE = "Scrum Master Growth";
 const DESCRIPTION =
@@ -202,8 +203,9 @@ export function SmGrowthClient() {
   /* ── The example ──────────────────────────────────────────────────── */
 
   const loadExample = async () => {
-    const { buildExample } = await import("./example");
-    const ex = buildExample(new Date());
+    const code = await import("./example").catch(cantLoad("the example"));
+    if (!code) return;
+    const ex = code.buildExample(new Date());
     for (const r of ex.checks) ws().upsertAssessmentRound(r);
     for (const a of ex.audits) ws().upsertSmAudit(a);
     for (const s of ex.steps) ws().upsertSmGrowthStep(s);

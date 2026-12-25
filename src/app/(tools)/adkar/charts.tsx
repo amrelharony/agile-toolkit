@@ -25,7 +25,12 @@ export function AdkarStageFunnelChart({ data }: { data: AdkarFunnelRow[] }) {
   const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <BarChart data={data} layout="vertical" margin={{ top: 10, right: 20, left: 10, bottom: 0 }}>
+      <BarChart
+        accessibilityLayer={false}
+        data={data}
+        layout="vertical"
+        margin={{ top: 10, right: 20, left: 10, bottom: 0 }}
+      >
         <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} />
         <XAxis
           type="number"

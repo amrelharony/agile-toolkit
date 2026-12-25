@@ -83,6 +83,7 @@ import { Interactions, linkRowId } from "./interactions";
 import { LoadSection, TOO_BIG } from "./load-section";
 import { LookAt } from "./look-at";
 import { markdownFilename, topologyToMarkdown } from "./markdown";
+import { cantLoad } from "@/lib/utils/cant-load";
 
 const TITLE = "Team Types";
 const DESCRIPTION = "Your teams by type, how each pair works together, and each team's load.";
@@ -579,7 +580,7 @@ export function TeamTopologiesClient() {
           setPickedId(shown.subject);
           setShownRoundId(null);
         }
-      });
+      }, cantLoad("the example"));
     });
 
   const clearExample = () =>

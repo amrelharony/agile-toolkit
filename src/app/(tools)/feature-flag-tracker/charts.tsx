@@ -22,7 +22,11 @@ import type { AgeBucket } from "./analysis";
 export function FlagSurvivalChart({ data }: { data: readonly SurvivalCurvePoint[] }) {
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <LineChart data={[...data]} margin={{ top: 8, right: 16, left: 0, bottom: 8 }}>
+      <LineChart
+        accessibilityLayer={false}
+        data={[...data]}
+        margin={{ top: 8, right: 16, left: 0, bottom: 8 }}
+      >
         <CartesianGrid stroke={chartTheme.gridColor} strokeDasharray="3 3" />
         <XAxis
           dataKey="t"
@@ -59,7 +63,11 @@ export function FlagAgeChart({ data }: { data: readonly AgeBucket[] }) {
   const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <BarChart data={[...data]} margin={{ top: 10, right: 12, left: -8, bottom: 0 }}>
+      <BarChart
+        accessibilityLayer={false}
+        data={[...data]}
+        margin={{ top: 10, right: 12, left: -8, bottom: 0 }}
+      >
         <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} vertical={false} />
         {/* The narrow Y axis and 11 px keep the five names apart on a phone. */}
         <XAxis

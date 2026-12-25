@@ -394,6 +394,10 @@ export function textBannerAnimate(svg: SVGSVGElement, ctx: HolidayOverlayContext
   };
 }
 
+/** For white artwork: an edge and a shadow, so that it shows on the light pages. */
+export const PALE_ARTWORK =
+  "[filter:drop-shadow(0_0_1px_rgb(0_0_0/0.7))_drop-shadow(0_1px_4px_rgb(0_0_0/0.35))] dark:[filter:none]";
+
 // Convenience export — themes spread this into `overlay`
 export function makeOverlay(
   svg: string,

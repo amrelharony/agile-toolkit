@@ -149,7 +149,7 @@ export function HomePage({
         id="all-tools"
         aria-labelledby="all-tools-heading"
         tabIndex={-1}
-        className="scroll-mt-20 space-y-4"
+        className="scroll-mt-6 space-y-4"
       >
         <h2 id="all-tools-heading" className="font-display text-lg font-semibold text-text">
           All {toolCount} tools, by job

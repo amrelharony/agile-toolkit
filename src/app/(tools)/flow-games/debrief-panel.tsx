@@ -142,7 +142,7 @@ export function DebriefPanel({
               className="flex min-w-0 flex-wrap items-start gap-2 rounded-md border border-border p-2"
             >
               <p className="min-w-0 flex-1 basis-56 break-words text-sm text-text">{line.text}</p>
-              <div className="flex shrink-0 flex-wrap items-center gap-1">
+              <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1">
                 <SendToMenu
                   routes={["retro-action", "agreement-rule"]}
                   item={{

@@ -124,7 +124,7 @@ function MilestoneRow({
             )}
           </div>
           {completed && (
-            <label className="inline-flex items-center gap-1.5 text-xs text-sub">
+            <label className="inline-flex max-w-full flex-wrap items-center gap-1.5 text-xs text-sub">
               Reached on
               {/* Backdated to when it happened; never emptied, past today or before the start. */}
               <PastDayInput
@@ -133,7 +133,7 @@ function MilestoneRow({
                 max={today}
                 label={`${m.name} (${person.name}) reached on`}
                 onCommit={(completedAt) => onPatch({ completedAt })}
-                className="h-8 w-auto border-border bg-surface text-xs"
+                className="h-8 w-auto min-w-0 max-w-full border-border bg-surface text-xs"
               />
             </label>
           )}

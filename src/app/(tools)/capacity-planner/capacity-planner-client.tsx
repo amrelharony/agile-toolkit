@@ -1321,7 +1321,7 @@ function PointsCommitted({
           setError(undefined);
           onChange(String(v));
         }}
-        render={({ ghost, chip, accept }) => (
+        render={({ ghost, chip, onTab }) => (
           <div>
             <Input
               id="capacity-points-committed"
@@ -1333,13 +1333,7 @@ function PointsCommitted({
               aria-invalid={error ? true : undefined}
               aria-describedby={error ? "capacity-points-committed-error" : undefined}
               onKeyDown={(e) => {
-                // Tab takes the suggestion while the field is empty. With none
-                // to take, or going back, it moves on as it does anywhere.
-                if (e.key === "Tab" && !e.shiftKey && ghost && e.currentTarget.value === "") {
-                  if (e.currentTarget.validity?.badInput) return;
-                  e.preventDefault();
-                  accept();
-                }
+                onTab(e);
                 if (e.key === "Enter") commit(e.currentTarget);
               }}
               onChange={(e) => setDraft(e.target.value)}

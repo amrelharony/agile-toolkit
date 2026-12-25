@@ -21,7 +21,11 @@ export interface SurvivalPoint {
 export function SurvivalCurveChart({ data }: { data: SurvivalPoint[] }) {
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <LineChart data={data} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+      <LineChart
+        accessibilityLayer={false}
+        data={data}
+        margin={{ top: 8, right: 16, left: 0, bottom: 0 }}
+      >
         <CartesianGrid stroke={chartTheme.gridColor} strokeDasharray="3 3" />
         <XAxis
           dataKey="t"

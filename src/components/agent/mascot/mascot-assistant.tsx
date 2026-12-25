@@ -1313,17 +1313,26 @@ function homeHitRect(
  */
 const BESIDE_HIM = "[data-agent-sheet-root], [data-amr-bubble-region], [data-moment-region]";
 
+/** The control the keyboard is on, if its focus shows. */
+function keyboardFocus(): Element | null {
+  const el = document.activeElement;
+  return el && el !== document.body && el.matches(":focus-visible") ? el : null;
+}
+
 /**
  * On touch screens he steps aside when his figure sits on one of the page's
  * controls (mascot-nudge.ts): up from his edge, or to the other side. He looks
  * once he's placed and whenever the page settles after a scroll, resize, tap or
  * change, never mid-scroll, so he doesn't jitter, and he slides to the new spot.
  * Frozen while his panel is open or he's carried. A new corner (or box size) is a
- * new home; `reset` sends him home at once (a drop). `figure` says whether the
+ * new home; `reset` sends him home at once (a drop). With a mouse (`focusOnly`) he
+ * keeps his place, except from the control the keyboard is on: standing on that
+ * one would hide where the keyboard user is. `figure` says whether the
  * figure or the launcher is showing: he looks again when one gives way to the other.
  */
 function useStepAside({
   active,
+  focusOnly,
   frozen,
   edge,
   placeKey,
@@ -1334,6 +1343,7 @@ function useStepAside({
   insetProbeRef,
 }: {
   active: boolean;
+  focusOnly: boolean;
   frozen: boolean;
   edge: "top" | "bottom";
   placeKey: string;
@@ -1363,6 +1373,8 @@ function useStepAside({
       const button = buttonRef.current;
       if (!button || typeof document.elementsFromPoint !== "function") return;
       const { nudge: current, edge: side, placeKey: key, allowFlip: flip } = latest.current;
+      const focused = focusOnly ? keyboardFocus() : null;
+      if (focusOnly && (!focused || own(focused)) && sameNudge(current, HOME)) return;
       const vw = document.documentElement.clientWidth || window.innerWidth;
       const vh = window.innerHeight;
       const insets = readSideInsets(insetProbeRef.current);
@@ -1380,6 +1392,7 @@ function useStepAside({
         ignore: own,
         // The sticky header stacks above him (his headroom reaches under it in a top corner).
         above: (el) => !!el.closest("[data-chrome='header']"),
+        counts: focusOnly ? (control) => control === focused : undefined,
       });
       if (sameNudge(next, current)) return;
       fromRef.current = button.getBoundingClientRect();
@@ -1410,6 +1423,10 @@ function useStepAside({
     observer?.observe(document.body, { childList: true, subtree: true });
     window.addEventListener("scroll", settle, { passive: true, capture: true });
     window.addEventListener("resize", settle);
+    if (focusOnly) {
+      document.addEventListener("focusin", settle);
+      document.addEventListener("focusout", settle);
+    }
     document.addEventListener("pointerdown", down, true);
     document.addEventListener("pointerup", up, true);
     document.addEventListener("pointercancel", up, true);
@@ -1418,12 +1435,14 @@ function useStepAside({
       observer?.disconnect();
       window.removeEventListener("scroll", settle, { capture: true });
       window.removeEventListener("resize", settle);
+      document.removeEventListener("focusin", settle);
+      document.removeEventListener("focusout", settle);
       document.removeEventListener("pointerdown", down, true);
       document.removeEventListener("pointerup", up, true);
       document.removeEventListener("pointercancel", up, true);
       window.clearTimeout(timer);
     };
-  }, [active, frozen, placeKey, figure, buttonRef, hitRef, insetProbeRef]);
+  }, [active, focusOnly, frozen, placeKey, figure, buttonRef, hitRef, insetProbeRef]);
 
   // He slides to where he stepped, rather than jumping there.
   useIsomorphicLayoutEffect(() => {
@@ -1816,7 +1835,8 @@ export function MascotAssistant({
   // Once the visitor has put him on a side, he only steps up or down from it.
   const [sideChosen, setSideChosen] = useState(false);
   const { nudge, reset: resetNudge } = useStepAside({
-    active: (isPhone || coarsePointer) && (showFigure || figureFailed || dataSaver),
+    active: showFigure || figureFailed || dataSaver,
+    focusOnly: !isPhone && !coarsePointer,
     frozen: open || dragPos !== null,
     edge: bandSide,
     placeKey: `${corner}:${box.h}`,

@@ -7,6 +7,7 @@ import {
   hoverAttract,
   makeOverlay,
   polygonPath,
+  PALE_ARTWORK,
 } from "./_shared";
 
 const PRIMARY = "#e63946";
@@ -98,7 +99,7 @@ const theme: HolidayTheme = {
       hoverAttract({ distance: 150, duration: 0.5 })
     ),
   }),
-  overlay: makeOverlay(snowflakeSvg, snowflakeAnimate, "top-left"),
+  overlay: makeOverlay(snowflakeSvg, snowflakeAnimate, "top-left", PALE_ARTWORK),
   accessibility: { reducedMotionFallback: "accent-only" },
 };
 export default theme;
