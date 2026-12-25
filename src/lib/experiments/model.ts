@@ -65,6 +65,8 @@ const round = (n: number, digits = 10) => Math.round(n * 10 ** digits) / 10 ** d
 
 /** "3,841": a whole number with thousands marks. */
 export const countText = (n: number) => Math.round(n).toLocaleString("en-US");
+/** "1 day", "1,200 days". */
+export const countOf = (n: number, one: string) => `${countText(n)} ${n === 1 ? one : `${one}s`}`;
 
 /* ── The plan form ───────────────────────────────────────────────────── */
 

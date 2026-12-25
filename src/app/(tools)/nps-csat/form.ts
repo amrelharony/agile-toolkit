@@ -19,6 +19,7 @@ import {
   VERBATIM_MAX,
 } from "@/lib/nps/score";
 import { isIsoDate } from "@/lib/sprints/calendar";
+import { editedOver } from "@/lib/utils/edited-over";
 import type { Validation } from "@/lib/utils/form";
 
 /** The longest respondent and verbatim saved: one definition, in lib/nps. */
@@ -152,5 +153,24 @@ export function withResponseValues(r: NpsResponse, v: ResponseValues): NpsRespon
   else delete next.verbatim;
   if (v.tags.length > 0) next.tags = v.tags;
   else delete next.tags;
+  return next;
+}
+
+/**
+ * The response `now` with what the edit form changed since it opened on
+ * `opened`: a tag added meanwhile in another tab stays. A score reads only
+ * on its own survey's scale, so the two are written as a pair.
+ */
+export function editedResponse(
+  now: NpsResponse,
+  opened: NpsResponse,
+  v: ResponseValues
+): NpsResponse {
+  const edited = withResponseValues(opened, v);
+  const next = editedOver(now, opened, edited);
+  if (edited.kind !== opened.kind || edited.score !== opened.score) {
+    next.kind = edited.kind;
+    next.score = edited.score;
+  }
   return next;
 }

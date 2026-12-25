@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -235,13 +235,16 @@ export function DetailsEditor({
   plan: DesignSprintPlan;
   calendar: WorkingCalendar;
   offerAddToRoster: boolean;
-  onSave: (values: DetailsValues) => void;
+  /** The plan as it was when the form opened, and what the form holds. */
+  onSave: (opened: DesignSprintPlan, values: DetailsValues) => void;
   onCancel: () => void;
 }) {
+  // The words in the form are the ones it opened with, whatever another tab saves meanwhile.
+  const [opened] = useState(plan);
   const form = useItemForm<DetailsDraft, DetailsValues, DetailsField>({
     initial: () => detailsDraftFrom(plan),
     validate: validateDetails,
-    onSave,
+    onSave: (values) => onSave(opened, values),
     resetOnSave: false,
   });
   const { formRef } = form;

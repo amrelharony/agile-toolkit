@@ -8,6 +8,7 @@ import type {
   HandoffLink,
 } from "@/lib/stores/workspace-types";
 import { getHandoffRoute } from "@/lib/handoffs/registry";
+import { editedOver } from "@/lib/utils/edited-over";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { dayOutputs, dayTasks, planDay, updateDay, withOutputPatch, withTaskPatch } from "./doc";
 import {
@@ -52,22 +53,21 @@ export function addTask(day: DesignSprintDayNumber, text: string): DesignSprintT
   return ok ? task : null;
 }
 
-/** Save an edited task's text and owner; false when nothing changed. */
+/**
+ * Save an edited task's text and owner; false when nothing changed. Only what
+ * changed since the form `opened` is written: the rest may be another tab's.
+ */
 export function saveTask(
   day: DesignSprintDayNumber,
-  task: DesignSprintTask,
+  opened: DesignSprintTask,
   values: { text: string; owner?: string }
 ): boolean {
-  if (task.text === values.text && (task.owner || undefined) === values.owner) return false;
+  if (opened.text === values.text && (opened.owner || undefined) === values.owner) return false;
+  const edited: DesignSprintTask = { ...opened, text: values.text };
+  if (values.owner) edited.owner = values.owner;
+  else delete edited.owner;
   updatePlan((p) =>
-    updateDay(p, day, (d) =>
-      withTaskPatch(d, task.id, (t) => {
-        const next: DesignSprintTask = { ...t, text: values.text };
-        if (values.owner) next.owner = values.owner;
-        else delete next.owner;
-        return next;
-      })
-    )
+    updateDay(p, day, (d) => withTaskPatch(d, opened.id, (t) => editedOver(t, opened, edited)))
   );
   return true;
 }
@@ -99,18 +99,17 @@ export function addOutput(
   return ok ? output : null;
 }
 
-/** Save an edited output; false when nothing the form shows changed. */
+/** Save an edited output, as `saveTask` does; false when nothing the form shows changed. */
 export function saveOutput(
   day: DesignSprintDayNumber,
   slot: Pick<OutputSlot, "kind" | "link">,
-  output: DesignSprintOutput,
+  opened: DesignSprintOutput,
   values: OutputValues
 ): boolean {
-  if (sameOutputValues(slot, output, values)) return false;
+  if (sameOutputValues(slot, opened, values)) return false;
+  const edited = withOutputValues(slot, opened, values);
   updatePlan((p) =>
-    updateDay(p, day, (d) =>
-      withOutputPatch(d, output.id, (o) => withOutputValues(slot, o, values))
-    )
+    updateDay(p, day, (d) => withOutputPatch(d, opened.id, (o) => editedOver(o, opened, edited)))
   );
   return true;
 }

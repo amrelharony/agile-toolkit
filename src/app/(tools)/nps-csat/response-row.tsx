@@ -65,7 +65,8 @@ export function ResponseRow({
 }: {
   response: NpsResponse;
   today: string;
-  onEdit: (values: ResponseValues) => void;
+  /** `opened` is the response as it was when its form opened. */
+  onEdit: (opened: NpsResponse, values: ResponseValues) => void;
   onDelete: () => void;
   /** Filter the page by a tag. */
   onTag: (tag: string) => void;
@@ -73,6 +74,7 @@ export function ResponseRow({
   const [editing, setEditing] = useState(false);
   const editRef = useRef<HTMLButtonElement>(null);
   const refocus = useRef(false);
+  const opened = useRef(r);
   useEffect(() => {
     if (editing || !refocus.current) return;
     refocus.current = false;
@@ -100,7 +102,7 @@ export function ResponseRow({
           autoFocus
           submitLabel="Save response"
           onSave={(values) => {
-            onEdit(values);
+            onEdit(opened.current, values);
             close();
           }}
           onCancel={close}
@@ -126,7 +128,10 @@ export function ResponseRow({
             ref={editRef}
             label={`Edit ${name}`}
             icon={<Pencil className="h-3.5 w-3.5" />}
-            onClick={() => setEditing(true)}
+            onClick={() => {
+              opened.current = r;
+              setEditing(true);
+            }}
             className="text-sub hover:text-text"
           />
           <IconButton

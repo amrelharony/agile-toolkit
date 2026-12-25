@@ -56,6 +56,7 @@ import type {
   UserInterviewLog,
 } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
+import { editedOver } from "@/lib/utils/edited-over";
 import { undoable } from "@/lib/utils/undoable";
 import { putBackDoc } from "@/lib/utils/put-back-doc";
 import { keptNote } from "@/lib/utils/undo-note";
@@ -129,6 +130,8 @@ export function PersonaLibraryClient() {
   const personas = useMemo(() => readPersonas(raw), [raw]);
   const [filters, setFilters] = useState<PersonaFilters>(NO_FILTERS);
   const [editingId, setEditingId] = useState<string | null>(null);
+  /** The persona being edited, as it was when the form took it. */
+  const openedAs = useRef<Persona | null>(null);
   const [draftedBy, setDraftedBy] = useState<AiSource | null>(null);
   /** The Impact Map a `?fromMap=&actor=` link came from: its actor, and after Save the way back. */
   const [fromMap, setFromMap] = useState<{ mapId: string; actor: string; map: string } | null>(
@@ -152,7 +155,10 @@ export function PersonaLibraryClient() {
   const save = (values: PersonaValues) => {
     const at = nowIso();
     const prev = editingId ? (findPersona(editingId) ?? null) : null;
-    const persona = personaFromValues(values, prev, `${PERSONA_ID_PREFIX}${nanoid(8)}`, at);
+    const from = prev && openedAs.current?.id === prev.id ? openedAs.current : prev;
+    const edited = personaFromValues(values, from, `${PERSONA_ID_PREFIX}${nanoid(8)}`, at);
+    // Only what the form changed: an edit made in another tab meanwhile keeps the rest.
+    const persona = prev && from ? editedOver(prev, from, edited) : edited;
     savePersona(persona);
     if (prev) {
       record(persona.id, PERSONA_LIBRARY_ACTIONS.PERSONA_UPDATED);
@@ -202,8 +208,10 @@ export function PersonaLibraryClient() {
    */
   const replaceForm = (change: () => void) => {
     const draft = draftRef.current;
-    const was = { editingId, fromMap, draftedBy };
-    const unsaved = editing ? !sameFields(draft, fieldsOf(editing)) : hasTyped(draft);
+    const was = { editingId, fromMap, draftedBy, opened: openedAs.current };
+    const unsaved = editing
+      ? !sameFields(draft, fieldsOf(openedAs.current ?? editing))
+      : hasTyped(draft);
     if (!unsaved) {
       change();
       return;
@@ -223,7 +231,9 @@ export function PersonaLibraryClient() {
       revert: () => {
         const blank = editingRef.current === null && !hasTyped(draftRef.current);
         if (session.current !== opened && !blank) return;
-        setEditingId(was.editingId && findPersona(was.editingId) ? was.editingId : null);
+        const stillThere = Boolean(was.editingId && findPersona(was.editingId));
+        setEditingId(stillThere ? was.editingId : null);
+        openedAs.current = stillThere ? was.opened : null;
         setFromMap(was.fromMap);
         setSavedFor(null);
         session.current++;
@@ -237,6 +247,7 @@ export function PersonaLibraryClient() {
   const startEdit = (p: Persona) =>
     replaceForm(() => {
       setEditingId(p.id);
+      openedAs.current = p;
       setFromMap(null);
       setSavedFor(null);
       resetForm(fieldsOf(p));

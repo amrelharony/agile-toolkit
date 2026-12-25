@@ -57,7 +57,8 @@ export function TaskList({
   offerAddToRoster: boolean;
   onToggle: (task: DesignSprintTask) => void;
   onAdd: (values: TaskValues) => void;
-  onSave: (task: DesignSprintTask, values: TaskValues) => void;
+  /** The task as it was when its form opened, and what the form holds. */
+  onSave: (opened: DesignSprintTask, values: TaskValues) => void;
   onRemove: (task: DesignSprintTask, index: number) => void;
 }) {
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -95,9 +96,9 @@ export function TaskList({
                 <TaskEditor
                   task={task}
                   offerAddToRoster={offerAddToRoster}
-                  onSave={(values) => {
+                  onSave={(opened, values) => {
                     close(task);
-                    onSave(task, values);
+                    onSave(opened, values);
                   }}
                   onCancel={() => close(task)}
                 />
@@ -202,13 +203,15 @@ function TaskEditor({
 }: {
   task: DesignSprintTask;
   offerAddToRoster: boolean;
-  onSave: (values: TaskValues) => void;
+  onSave: (opened: DesignSprintTask, values: TaskValues) => void;
   onCancel: () => void;
 }) {
+  // The words in the form are the ones it opened with, whatever another tab saves meanwhile.
+  const [opened] = useState(task);
   const form = useItemForm<TaskDraft, TaskValues, TaskField>({
     initial: { text: task.text, owner: task.owner ?? "" },
     validate: validateTask,
-    onSave,
+    onSave: (values) => onSave(opened, values),
     resetOnSave: false,
   });
   const { formRef } = form;

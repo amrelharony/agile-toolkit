@@ -57,12 +57,13 @@ vi.mock("@/components/shared/ai-prompt-generator", () => ({
 // Recharts has nothing to measure in jsdom; the chart's text is tested directly.
 vi.mock("@/app/(tools)/nps-csat/charts", () => ({ ScoreTrendChart: () => null }));
 
-import { NpsCsatClient, PERIOD_KEY } from "@/app/(tools)/nps-csat/nps-csat-client";
+import { LIST_PAGE, NpsCsatClient, PERIOD_KEY } from "@/app/(tools)/nps-csat/nps-csat-client";
 import { buildExample } from "@/app/(tools)/nps-csat/example";
 import { toMarkdown, MD_VERBATIMS } from "@/app/(tools)/nps-csat/markdown";
 import {
   RESPONDENT_MAX,
   VERBATIM_MAX,
+  editedResponse,
   emptyResponse,
   newResponse,
   responseDraft,
@@ -587,6 +588,34 @@ describe("changes with Undo", () => {
     expect(logs[0].payload).toEqual({ responseId: legacy.id, fields: ["tags"] });
   });
 
+  it("keeps a tag another tab added while the edit form was open", () => {
+    const r = resp("nps", "2026-10-02", 4, { id: "two" });
+    useWorkspaceStore.setState({ npsResponses: [r] });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Edit NPS 4 of 2026-10-02" }));
+    act(() => useWorkspaceStore.setState({ npsResponses: [{ ...r, tags: ["checkout"] }] }));
+    const verbatim = screen.getAllByLabelText("Verbatim").find((el) => el.closest("li"))!;
+    fireEvent.change(verbatim, { target: { value: "too slow" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save response" }));
+    expect(stored()).toEqual([{ ...r, tags: ["checkout"], verbatim: "too slow" }]);
+  });
+
+  it("writes a survey and its score as a pair over a response changed meanwhile", () => {
+    const opened = resp("nps", "2026-10-02", 4);
+    const values = {
+      kind: "nps" as const,
+      score: 9,
+      date: opened.date,
+      respondent: "",
+      verbatim: "",
+      tags: [],
+    };
+    // Switched to CSAT in another tab: a 9 is no CSAT score.
+    const now: NpsResponse = { ...opened, kind: "csat", score: 4 };
+    expect(editedResponse(now, opened, values)).toEqual({ ...opened, score: 9 });
+    expect(editedResponse(now, opened, { ...values, score: 4 })).toEqual(now);
+  });
+
   it("keeps a stored verbatim longer than the form's cap while it isn't changed, so the row can be tagged", () => {
     const long = resp("nps", "2026-10-20", 3, {
       respondent: "r".repeat(RESPONDENT_MAX + 5),
@@ -976,6 +1005,39 @@ describe("focus", () => {
     fireEvent.click(next);
     await settle();
     expect(addForm().getByRole("radio", { name: "NPS (0–10)" })).toHaveFocus();
+  });
+});
+
+describe("focus as a control goes", () => {
+  it("moves to the figures or the list once Show every response is pressed", () => {
+    useWorkspaceStore.setState({ npsResponses: [resp("nps", "2026-10-01", 2, { tags: ["a"] })] });
+    renderPage();
+    const filter = () =>
+      fireEvent.click(
+        within(screen.getByRole("group", { name: "Filter by tag" })).getByRole("button", {
+          name: /^a/,
+        })
+      );
+    filter();
+    fireEvent.click(screen.getAllByRole("button", { name: "Show every response" })[0]);
+    expect(screen.getByText(/^NPS -100 from 1 response/)).toHaveFocus();
+    filter();
+    fireEvent.click(screen.getAllByRole("button", { name: "Show every response" })[1]);
+    expect(screen.getByRole("heading", { name: "Responses (1)" })).toHaveFocus();
+  });
+
+  it("moves to the first row added once the last Show more is pressed", async () => {
+    useWorkspaceStore.setState({
+      npsResponses: Array.from({ length: LIST_PAGE + 2 }, (_, i) =>
+        resp("nps", "2026-10-01", 9, { respondent: `p${i}` })
+      ),
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Show 2 more of 2" }));
+    await settle();
+    expect(
+      screen.getByRole("button", { name: `Edit NPS 9 of 2026-10-01, p${LIST_PAGE}` })
+    ).toHaveFocus();
   });
 });
 

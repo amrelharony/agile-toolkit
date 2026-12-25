@@ -459,6 +459,51 @@ describe("adding and editing", () => {
     expect(screen.getByText("Add a persona")).toBeInTheDocument();
   });
 
+  it("keeps what another tab saved on the persona while it was being edited", async () => {
+    seed([persona("persona_a", { evidence: "assumed" })]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Maya" }));
+    type(/^Role/, "Night-shift nurse");
+    act(() =>
+      useWorkspaceStore.setState({
+        personas: [persona("persona_a", { evidence: "researched", tags: ["mobile", "night"] })],
+      })
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save persona" }));
+    expect(stored()[0]).toMatchObject({
+      role: "Night-shift nurse",
+      evidence: "researched",
+      tags: ["mobile", "night"],
+    });
+  });
+
+  it("keeps focus on the list as a point is removed and as the list fills", async () => {
+    renderPage();
+    const input = () => screen.getByLabelText("Add a habit");
+    const removeButton = (n: number) =>
+      screen.getByRole("button", { name: `Remove habit “Habit ${n}”` });
+    const remove = (n: number) => {
+      const b = removeButton(n);
+      act(() => b.focus());
+      fireEvent.click(b);
+    };
+    await screen.findByLabelText("Add a habit");
+    for (let i = 1; i <= 8; i++) {
+      act(() => input().focus());
+      fireEvent.change(input(), { target: { value: `Habit ${i}` } });
+      fireEvent.click(screen.getByRole("button", { name: "Add habit" }));
+    }
+    // The eighth takes the line away: on to the note that says why, never to a
+    // Remove button, which a space typed for a ninth would press.
+    await waitFor(() => expect(screen.getByText(/^Full: 8 is the most/)).toHaveFocus());
+    remove(3);
+    await waitFor(() => expect(removeButton(4)).toHaveFocus());
+    remove(8);
+    await waitFor(() => expect(removeButton(7)).toHaveFocus());
+    for (const n of [7, 6, 5, 4, 2, 1]) remove(n);
+    await waitFor(() => expect(input()).toHaveFocus());
+  });
+
   it("keeps what was typed for Undo when Edit opens another persona", async () => {
     seed([persona("persona_a", { name: "Tom", tier: "secondary" })]);
     renderPage();
@@ -614,8 +659,12 @@ describe("the library", () => {
       target: { value: "primary" },
     });
     expect(screen.getByText("No persona matches these filters.")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    const clear = screen.getByRole("button", { name: "Clear filters" });
+    act(() => clear.focus());
+    fireEvent.click(clear);
     expect(screen.getAllByRole("article")).toHaveLength(3);
+    // The button goes with the filters: a keyboard is back at the first of them.
+    expect(screen.getByRole("combobox", { name: "Tier" })).toHaveFocus();
   });
 
   it("says which Impact Maps use a persona and how many interviews it is based on", async () => {

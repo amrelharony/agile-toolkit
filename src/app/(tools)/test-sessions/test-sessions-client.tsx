@@ -52,6 +52,7 @@ import type {
 } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import type { DockedTimer } from "@/lib/timer/dock-timer";
+import { editedOver } from "@/lib/utils/edited-over";
 import { toast } from "@/lib/utils/toast";
 import { undoable } from "@/lib/utils/undoable";
 import {
@@ -303,17 +304,17 @@ export function TestSessionsClient() {
 
   const debrief = (session: TestSession, v: DebriefValues) => {
     const first = !findSession(session.id)?.coverage;
-    patchSession(session.id, (s) => {
-      const { split: _split, debrief: _debrief, ...rest } = s;
-      void _split;
-      void _debrief;
-      return {
-        ...rest,
-        coverage: v.coverage,
-        ...(v.split ? { split: v.split } : {}),
-        ...(v.debrief ? { debrief: v.debrief } : {}),
-      };
-    });
+    const { split: _split, debrief: _debrief, ...rest } = session;
+    void _split;
+    void _debrief;
+    const edited: TestSession = {
+      ...rest,
+      coverage: v.coverage,
+      ...(v.split ? { split: v.split } : {}),
+      ...(v.debrief ? { debrief: v.debrief } : {}),
+    };
+    // Only what the form changed: a debrief saved in another tab meanwhile keeps the rest.
+    patchSession(session.id, (s) => editedOver(s, session, edited));
     if (first && !isExampleId(session.id)) {
       log(TEST_SESSIONS_ACTIONS.SESSION_DEBRIEFED, {
         sessionId: session.id,

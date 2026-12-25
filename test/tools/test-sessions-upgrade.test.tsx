@@ -325,11 +325,13 @@ describe("running a session", () => {
     const timer = await screen.findByRole("timer");
     expect(timer).toHaveAccessibleName(/(49|50):\d\d left/);
     expect(screen.getByText(/Counting from when it started/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Restart the timer" }));
+    press(screen.getByRole("button", { name: "Restart the timer" }));
     expect(dock()).toMatchObject({ href: "/test-sessions" });
     expect(dock()!.totalSeconds).toBeGreaterThan(49 * 60);
     expect(dock()!.totalSeconds).toBeLessThanOrEqual(50 * 60);
     expect(screen.queryByRole("button", { name: "Restart the timer" })).toBeNull();
+    // Pause took its place, and focus with it.
+    await waitFor(() => expect(screen.getByRole("button", { name: /Pause/ })).toHaveFocus());
   });
 
   it("says a timer paused on another page is paused, and resumes it here", async () => {
@@ -566,6 +568,44 @@ describe("the debrief", () => {
     fireEvent.click(within(card("tsess_a")).getByRole("button", { name: "Edit debrief" }));
     press(within(card("tsess_a")).getByRole("button", { name: "Cancel" }));
     expect(document.activeElement).toBe(within(card("tsess_a")).getByRole("heading"));
+  });
+
+  it("keeps a first debrief being written when another tab saves one", async () => {
+    const done = session({ status: "done", startedAt: ago(70), endedAt: ago(10) });
+    seed([done]);
+    renderPage();
+    await findCard("tsess_a");
+    const learned = () => screen.getByRole("textbox", { name: /What you learned/ });
+    fireEvent.change(learned(), { target: { value: "Prices follow the address." } });
+    act(() => seed([{ ...done, coverage: "little" }]));
+    expect(learned()).toHaveValue("Prices follow the address.");
+    fireEvent.click(screen.getByRole("radio", { name: "Most of it" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save debrief" }));
+    expect(stored("tsess_a")).toMatchObject({
+      coverage: "most",
+      debrief: "Prices follow the address.",
+    });
+    expect(screen.queryByRole("button", { name: "Save debrief" })).toBeNull();
+  });
+
+  it("Edit debrief moves to its form, which saves only what it changed", async () => {
+    const split = { testing: 70, bugs: 20, setup: 10 };
+    const done = session({ status: "done", startedAt: ago(70), endedAt: ago(10), split });
+    seed([{ ...done, coverage: "most", debrief: "Prices" }]);
+    renderPage();
+    press(within(await findCard("tsess_a")).getByRole("button", { name: "Edit debrief" }));
+    await waitFor(() => expect(screen.getByRole("radio", { name: "Most of it" })).toHaveFocus());
+    fireEvent.change(screen.getByRole("textbox", { name: /What you learned/ }), {
+      target: { value: "Prices follow the address." },
+    });
+    // Another tab changes the coverage meanwhile.
+    act(() => seed([{ ...done, coverage: "little", debrief: "Prices" }]));
+    fireEvent.click(screen.getByRole("button", { name: "Save debrief" }));
+    expect(stored("tsess_a")).toMatchObject({
+      coverage: "little",
+      split,
+      debrief: "Prices follow the address.",
+    });
   });
 
   it("logs all the bugs in Bug Triage with one Undo", async () => {

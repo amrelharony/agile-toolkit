@@ -2,6 +2,7 @@
 
 import { Field } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
+import { useReturnFocus } from "@/hooks/use-return-focus";
 import { PERSONA_EVIDENCE, PERSONA_TIERS } from "@/lib/stores/workspace-types";
 import { EVIDENCE_LABEL, NO_FILTERS, TIER_LABEL, type PersonaFilters } from "@/lib/personas/model";
 
@@ -23,6 +24,7 @@ export function PersonaFiltersBar({
   shown: number;
   total: number;
 }) {
+  const { refFor, returnTo } = useReturnFocus();
   const active = filters.tier !== "" || filters.evidence !== "" || filters.tag !== "";
   return (
     <div className="space-y-2">
@@ -31,6 +33,7 @@ export function PersonaFiltersBar({
           {(p) => (
             <select
               {...p}
+              ref={refFor("tier")}
               className={SELECT_CLASS}
               value={filters.tier}
               onChange={(e) =>
@@ -88,7 +91,16 @@ export function PersonaFiltersBar({
           <p role="status">
             Showing {shown} of {total} personas.
           </p>
-          <Button type="button" variant="ghost" size="sm" onClick={() => onChange(NO_FILTERS)}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              onChange(NO_FILTERS);
+              // This button goes with the filters: back to the first of them.
+              returnTo("tier", { keepPlace: true });
+            }}
+          >
             Clear filters
           </Button>
         </div>

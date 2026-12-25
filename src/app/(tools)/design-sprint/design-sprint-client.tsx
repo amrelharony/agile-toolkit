@@ -45,6 +45,7 @@ import type {
   Workspace,
 } from "@/lib/stores/workspace-types";
 import type { WorkingCalendar } from "@/lib/sprints/calendar";
+import { editedOver } from "@/lib/utils/edited-over";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
@@ -258,13 +259,14 @@ function SprintView({
     returnTo("day-heading");
   }
 
-  function saveDetails(values: DetailsValues) {
+  function saveDetails(opened: DesignSprintPlan, values: DetailsValues) {
     setEditingDetails(false);
     returnTo("details");
-    if (sameDetails(plan, values)) return;
-    updatePlan((p) => withDetails(p, values));
+    if (sameDetails(opened, values)) return;
+    // Only what the form changed: the other details may be another tab's by now.
+    updatePlan((p) => editedOver(p, opened, withDetails(opened, values)));
     // A new start date moves today's day: show that one.
-    if (values.startDate !== plan.startDate) setPicked(null);
+    if (values.startDate !== opened.startDate) setPicked(null);
     announce("Saved the sprint details.");
   }
 
@@ -480,9 +482,11 @@ function SprintView({
               <p className="whitespace-pre-wrap break-words text-sm text-sub">{plan.description}</p>
             )}
             <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-sub">
-              <Users className="h-4 w-4" aria-hidden="true" />
-              <span className="min-w-0">
-                Decider: <span className="text-text">{plan.decider || "not named"}</span>
+              <span className="flex min-w-0 items-start gap-2">
+                <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="min-w-0">
+                  Decider: <span className="text-text">{plan.decider || "not named"}</span>
+                </span>
               </span>
               <span aria-hidden="true">·</span>
               <span className="min-w-0">

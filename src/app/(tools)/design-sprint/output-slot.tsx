@@ -68,7 +68,8 @@ export interface OutputSlotProps {
   planId: string;
   /** Returns the new output (null when it couldn't be saved). */
   onAdd: (values: OutputValues) => DesignSprintOutput | null;
-  onSave: (output: DesignSprintOutput, values: OutputValues) => void;
+  /** The output as it was when its form opened, and what the form holds. */
+  onSave: (opened: DesignSprintOutput, values: OutputValues) => void;
   onRemove: (output: DesignSprintOutput) => void;
   onLinksChange: (
     output: DesignSprintOutput,
@@ -100,7 +101,7 @@ export function OutputSlotSection({
   };
   const closeAdd = () => {
     setAdding(false);
-    returnTo(addKey);
+    returnTo(canAdd ? addKey : `edit:${outputs[0].id}`);
   };
   const remove = (o: DesignSprintOutput, index: number) => {
     const neighbour = outputs[index + 1] ?? outputs[index - 1];
@@ -126,9 +127,9 @@ export function OutputSlotSection({
                 <OutputEditor
                   slot={slot}
                   output={o}
-                  onSave={(values) => {
+                  onSave={(opened, values) => {
                     closeEditor(o);
-                    onSave(o, values);
+                    onSave(opened, values);
                   }}
                   onCancel={() => closeEditor(o)}
                 />
@@ -149,7 +150,8 @@ export function OutputSlotSection({
           ))}
         </ul>
       )}
-      {canAdd &&
+      {/* An open form stays when another tab fills the slot: its words would go with it. */}
+      {(canAdd || adding) &&
         (adding ? (
           <div className="rounded border border-border bg-bg p-3">
             <OutputAddForm
@@ -430,13 +432,15 @@ function OutputEditor({
 }: {
   slot: OutputSlot;
   output: DesignSprintOutput;
-  onSave: (values: OutputValues) => void;
+  onSave: (opened: DesignSprintOutput, values: OutputValues) => void;
   onCancel: () => void;
 }) {
+  // The words in the form are the ones it opened with, whatever another tab saves meanwhile.
+  const [opened] = useState(output);
   const form = useItemForm<OutputDraft, OutputValues, OutputField>({
     initial: () => outputDraftFrom(output),
     validate: (d) => validateOutput(slot, d),
-    onSave,
+    onSave: (values) => onSave(opened, values),
     resetOnSave: false,
   });
   const { formRef } = form;

@@ -24,6 +24,7 @@ import {
 import {
   PLAN_CONFIDENCES,
   PLAN_POWERS,
+  countOf,
   countText,
   effectTable,
   planResult,
@@ -222,7 +223,7 @@ export function PlanFields({
             <p className="text-sub">
               From {rateText(plan.baseline, digits)} to {rateText(sized.treatment, digits)}
               {sized.run
-                ? `: ${sized.run.days} ${sized.run.days === 1 ? "day" : "days"} at ${countText(plan.dailyTraffic ?? 0)} a day, so run ${sized.run.weeks} whole ${sized.run.weeks === 1 ? "week" : "weeks"}.`
+                ? `: ${countOf(sized.run.days, "day")} at ${countText(plan.dailyTraffic ?? 0)} a day, so run ${countOf(sized.run.weeks, "whole week")}.`
                 : ". Add visitors a day to see how long that takes."}
             </p>
           </div>
