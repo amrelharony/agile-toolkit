@@ -20,6 +20,7 @@ import {
   type ScorecardDraft,
   type ScorecardErrors,
 } from "@/lib/hiring/candidates/model";
+import { useFollowedDraft } from "@/hooks/use-followed-draft";
 import { EVIDENCE_FLAG_TEXT, evidenceFlags } from "@/lib/hiring/flags";
 import { HIRING_SCORE_LABELS } from "@/lib/hiring/model";
 import type { HiringPlan } from "@/lib/stores/workspace-types";
@@ -65,12 +66,15 @@ export const ScorecardForm = forwardRef<
     onDirtyChange?: (dirty: boolean) => void;
   }
 >(function ScorecardForm({ plan, candidate, card, onSave, onCancel, onDirtyChange }, ref) {
-  const [initial] = useState<ScorecardDraft>(() =>
-    card
-      ? draftFromScorecard(card, stageQuestions(plan, card.stageId))
-      : { stageId: plan.stages[0]?.id ?? "", interviewer: "", choices: {}, evidence: {} }
-  );
-  const [draft, setDraft] = useState<ScorecardDraft>(initial);
+  const [blank] = useState<ScorecardDraft>(() => ({
+    stageId: plan.stages[0]?.id ?? "",
+    interviewer: "",
+    choices: {},
+    evidence: {},
+  }));
+  // A card open on the phone too: the questions not answered here follow it.
+  const initial = card ? draftFromScorecard(card, stageQuestions(plan, card.stageId)) : blank;
+  const [draft, setDraft] = useFollowedDraft<ScorecardDraft>(initial);
   const dirty = draftChanged(initial, draft);
   const dirtyRef = useRef(onDirtyChange);
   dirtyRef.current = onDirtyChange;

@@ -764,6 +764,27 @@ describe("Team Assessments: results", () => {
     expect(screen.getByText("Name the round.")).toBeInTheDocument();
   });
 
+  it("keeps another device's change to a round being edited, on Save and on Undo", async () => {
+    seed(five("asmt_c", "2026-10-01", mid));
+    renderPage();
+    const editor = await screen.findByRole("region", { name: "This round" });
+    const note = within(editor).getByLabelText("Note");
+    const name = within(editor).getByLabelText("This round's name");
+    fireEvent.change(note, { target: { value: "After the reorganisation" } });
+    act(() => ws().upsertAssessmentRound({ ...rows()[0], name: "Autumn check" }));
+    expect(name).toHaveValue("Autumn check");
+    expect(note).toHaveValue("After the reorganisation");
+    fireEvent.click(within(editor).getByRole("button", { name: "Save changes" }));
+    expect(rows()[0]).toMatchObject({ name: "Autumn check", note: "After the reorganisation" });
+    // Renamed there after the save: the Undo takes only the note back.
+    const edit = lastUndo();
+    act(() => ws().upsertAssessmentRound({ ...rows()[0], name: "Late autumn" }));
+    act(() => edit.revert());
+    expect(rows()[0].name).toBe("Late autumn");
+    expect(rows()[0].note).toBeUndefined();
+    expect(note).toHaveValue("");
+  });
+
   it("undoes an edit without undoing a send made after it", async () => {
     seed(five("asmt_c", "2026-10-01", mid));
     renderPage();

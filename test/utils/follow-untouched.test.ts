@@ -23,4 +23,13 @@ describe("followUntouched", () => {
     expect(followUntouched(draft, was, { ...was })).toBe(draft);
     expect(followUntouched(draft, was, { ...was, title: "Sign in" })).toBe(draft);
   });
+
+  it("goes answer by answer in a field that is a record", () => {
+    const from = { notes: { a: "Late", b: "Calm" } as Record<string, string> };
+    const draft = { notes: { a: "Very late", b: "Calm" } };
+    const now = { notes: { a: "Late", b: "Tense", c: "New" } };
+    expect(followUntouched(draft, from, now)).toEqual({
+      notes: { a: "Very late", b: "Tense", c: "New" },
+    });
+  });
 });
