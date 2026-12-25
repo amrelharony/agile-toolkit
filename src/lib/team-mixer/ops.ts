@@ -240,25 +240,25 @@ export function addPeople(
   names: readonly string[],
   roster: readonly TeamMember[] = [],
   newId: () => string = () => `person_${nanoid(10)}`
-): { state: MixerState; added: string[]; full: boolean } {
+): { state: MixerState; added: string[]; left: number } {
   const have = new Set(state.people.map((p) => nameKey(p.name)));
   const people = state.people.slice();
   const added: string[] = [];
-  let full = false;
+  let left = 0;
   for (const raw of names) {
     const typed = cleanLine(raw, MIXER_LIMITS.name);
     const name = findRosterMember(roster, typed)?.name.trim() || typed;
     const key = nameKey(name);
     if (!key || have.has(key)) continue;
-    if (people.length >= MIXER_LIMITS.people) {
-      full = true;
-      break;
-    }
     have.add(key);
+    if (people.length >= MIXER_LIMITS.people) {
+      left++;
+      continue;
+    }
     people.push({ id: newId(), name: cleanLine(name, MIXER_LIMITS.name) });
     added.push(name);
   }
-  return { state: { ...state, people }, added, full };
+  return { state: { ...state, people }, added, left };
 }
 
 /**

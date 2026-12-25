@@ -23,6 +23,7 @@ import { PersonPicker } from "@/components/team/person-picker";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useReturnFocus } from "@/hooks/use-return-focus";
 import { RETEAMING_ACTIONS } from "@/lib/history/event-actions";
 import {
   NOT_IN_TEAMS,
@@ -56,6 +57,7 @@ import {
   type RemovedTeam,
 } from "@/lib/reteaming/model";
 import { RETEAMING_MAX, type OrgTeam, type Reteaming } from "@/lib/stores/workspace-types";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { hashSeed } from "@/lib/utils/random";
 import { SELECT_CLASS } from "./fields";
 import { writeWithUndo, type ReteamingHandle } from "./reteaming-handle";
@@ -76,9 +78,12 @@ export function PeopleCard({
 }) {
   const { reteaming: r, write, log } = handle;
   const [note, setNote] = useState<string | null>(null);
-  const [renaming, setRenaming] = useState<{ index: number; name: string } | null>(null);
+  /** The team being renamed, by its name: another tab can take a team off above it. */
+  const [renaming, setRenaming] = useState<{ team: string; name: string } | null>(null);
+  const { refFor, returnTo } = useReturnFocus();
   const [newTeam, setNewTeam] = useState("");
   const teamsRef = useRef<HTMLUListElement>(null);
+  const personRef = useRef<HTMLFieldSetElement>(null);
   const [person, setPerson] = useState({ label: "", role: "", from: "" });
   const [personError, setPersonError] = useState<string | null>(null);
 
@@ -131,29 +136,37 @@ export function PeopleCard({
     setNewTeam("");
     log(RETEAMING_ACTIONS.RETEAMING_UPDATED, { pattern: r.pattern });
   };
+  const startRename = (team: string) => {
+    setRenaming({ team, name: team });
+    returnTo("new name");
+  };
+  const stopRename = (team: string) => {
+    setRenaming(null);
+    returnTo(`rename:${teamKey(team)}`);
+  };
   const rename = () => {
     if (!renaming) return;
-    const problem = teamProblem(r, renaming.name, renaming.index);
+    const old = renaming.team;
+    const problem = teamProblem(r, renaming.name, r.teams.indexOf(old));
     if (problem) {
       setNote(problem);
       return;
     }
-    const old = r.teams[renaming.index];
     let names: { was: string; now: string } | null = null;
     const done = undoably(
-      `Renamed “${short(old ?? "")}”`,
+      `Renamed “${short(old)}”`,
       `reteaming-rename-${r.id}`,
       (cur) => {
-        const was = cur.teams[renaming.index];
-        const next = withTeamRenamed(cur, renaming.index, renaming.name);
-        const now = next.teams[renaming.index];
-        names = was !== undefined && now !== undefined ? { was, now } : null;
+        const at = cur.teams.indexOf(old);
+        if (at < 0) return null;
+        const next = withTeamRenamed(cur, at, renaming.name);
+        names = { was: old, now: next.teams[at] };
         return next;
       },
       (cur) => (names ? withRenameUndone(cur, names.now, names.was) : null),
       () => log(RETEAMING_ACTIONS.RETEAMING_UPDATED, { pattern: r.pattern })
     );
-    if (done) setRenaming(null);
+    if (done) stopRename(renaming.name);
   };
   const removeTeam = (index: number) => {
     const name = r.teams[index];
@@ -297,7 +310,7 @@ export function PeopleCard({
                 key={`${i}-${teamKey(team)}`}
                 className="flex min-w-0 flex-wrap items-center gap-2"
               >
-                {renaming?.index === i ? (
+                {renaming?.team === team ? (
                   <>
                     <Field
                       label={`New name for ${team}`}
@@ -307,15 +320,16 @@ export function PeopleCard({
                       {(props) => (
                         <Input
                           {...props}
+                          ref={refFor("new name")}
                           value={renaming.name}
                           maxLength={RETEAMING_MAX.team}
-                          onChange={(e) => setRenaming({ index: i, name: e.target.value })}
+                          onChange={(e) => setRenaming({ team, name: e.target.value })}
                           onKeyDown={(e) => {
                             if (e.key === "Enter") {
                               e.preventDefault();
                               rename();
                             }
-                            if (e.key === "Escape") setRenaming(null);
+                            if (e.key === "Escape") stopRename(team);
                           }}
                         />
                       )}
@@ -328,7 +342,7 @@ export function PeopleCard({
                       size="sm"
                       variant="ghost"
                       className="min-touch-coarse"
-                      onClick={() => setRenaming(null)}
+                      onClick={() => stopRename(team)}
                     >
                       Cancel
                     </Button>
@@ -337,13 +351,14 @@ export function PeopleCard({
                   <>
                     <span className="min-w-0 flex-1 break-words text-sm text-text">{team}</span>
                     <Button
+                      ref={refFor(`rename:${teamKey(team)}`)}
                       type="button"
                       size="sm"
                       variant="ghost"
                       className="min-touch-coarse gap-1"
                       aria-label={`Rename ${team}`}
                       data-rename=""
-                      onClick={() => setRenaming({ index: i, name: team })}
+                      onClick={() => startRename(team)}
                     >
                       <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                       Rename
@@ -442,7 +457,17 @@ export function PeopleCard({
             className="min-touch-coarse gap-1"
             disabled={fromMap.length === 0}
             aria-describedby={fromMap.length === 0 ? `${r.id}-map-why` : undefined}
-            onClick={addFromMap}
+            onClick={(e) => {
+              const button = e.currentTarget;
+              addFromMap();
+              // It greys out with everyone on the board: on to the split, else to who joins.
+              focusSoon(() =>
+                button.disabled
+                  ? (button.parentElement?.querySelector<HTMLElement>("button:enabled") ??
+                    personRef.current?.querySelector("input"))
+                  : null
+              );
+            }}
           >
             <Users className="h-4 w-4" aria-hidden="true" />
             Add the people from the map
@@ -473,7 +498,7 @@ export function PeopleCard({
           </p>
         )}
 
-        <fieldset className="min-w-0 space-y-2 rounded-lg border border-border p-3">
+        <fieldset ref={personRef} className="min-w-0 space-y-2 rounded-lg border border-border p-3">
           <legend className="px-1 text-sm font-medium text-text">Add a person</legend>
           <div className="grid min-w-0 gap-2 sm:grid-cols-3">
             <PersonPicker

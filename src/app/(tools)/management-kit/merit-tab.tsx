@@ -59,7 +59,7 @@ import { allocationAmount } from "@/lib/realtime/vote-room/allocation";
 import { MERIT_POOL_NOTE, meritTotalsLine } from "@/lib/site/management-kit-disclosure";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { creditLine } from "./markdown-parts";
-import { MeritSlips } from "./merit-slips";
+import { MeritSlips, focusMerit } from "./merit-slips";
 
 export function MeritTab({
   state,
@@ -73,6 +73,8 @@ export function MeritTab({
   onLog: (action: string, payload?: Record<string, unknown>) => void;
 }) {
   const [asking, setAsking] = useState(false);
+  const latest = useRef(state);
+  latest.current = state;
   const round = state.round;
   const kudos = getToolById("kudos");
 
@@ -103,10 +105,7 @@ export function MeritTab({
       budget: s.example ? EMPTY_MERIT.budget : s.budget,
       unit: s.example ? EMPTY_MERIT.unit : s.unit,
     }));
-    setTimeout(
-      () => document.querySelector<HTMLInputElement>("[data-merit-setup] input")?.focus(),
-      0
-    );
+    focusMerit("[data-merit-setup] input");
   };
 
   return (
@@ -137,7 +136,7 @@ export function MeritTab({
             {results ? (
               <Results round={round} state={state} onChange={onChange} slips={slips} />
             ) : (
-              <MeritSlips state={state} onChange={onChange} />
+              <MeritSlips state={state} latest={latest} onChange={onChange} />
             )}
           </>
         )}
@@ -181,7 +180,7 @@ function SetUp({
   const form = useItemForm<MeritDraft, MeritRound, MeritField>({
     initial: { recipients: state.recipients, budget: state.budget, unit: state.unit },
     validate: validateMeritRound,
-    onSave: (round, draft) =>
+    onSave: (round, draft) => {
       onChange((s) => ({
         ...s,
         recipients: [...draft.recipients],
@@ -193,7 +192,9 @@ function SetUp({
         previous: null,
         shown: false,
         logged: false,
-      })),
+      }));
+      focusMerit("[data-merit-slips] input");
+    },
     resetOnSave: false,
   });
   return (
@@ -287,7 +288,13 @@ function Results({
   return (
     <div className="min-w-0 space-y-4">
       <div className="min-w-0 space-y-2">
-        <h3 className="text-sm font-semibold text-text">The totals</h3>
+        <h3
+          data-merit-totals
+          tabIndex={-1}
+          className="rounded-sm text-sm font-semibold text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          The totals
+        </h3>
         <p className="text-xs text-sub">{meritTotalsLine(slips, MERIT_MIN_SLIPS)}</p>
         <div className="min-w-0 overflow-x-auto">
           <table className="w-full min-w-0 text-left text-sm">
@@ -361,7 +368,10 @@ function Results({
           type="button"
           variant="outline"
           size="sm"
-          onClick={() => onChange((s) => ({ ...s, shown: false }))}
+          onClick={() => {
+            onChange((s) => ({ ...s, shown: false }));
+            focusMerit("[data-merit-slips] input");
+          }}
         >
           Back to the slips
         </Button>

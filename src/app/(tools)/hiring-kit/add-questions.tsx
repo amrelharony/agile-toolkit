@@ -74,6 +74,7 @@ export const AddQuestions = forwardRef<
   const [problem, setProblem] = useState<string | null>(null);
   const selectRef = useRef<HTMLSelectElement>(null);
   const bankRef = useRef<HTMLButtonElement>(null);
+  const writeRef = useRef<HTMLButtonElement>(null);
   const askRef = useRef<HTMLDivElement>(null);
 
   const competency =
@@ -165,6 +166,7 @@ export const AddQuestions = forwardRef<
         <>
           <div className="flex flex-wrap items-start gap-2">
             <Button
+              ref={writeRef}
               type="button"
               variant="outline"
               size="sm"
@@ -231,7 +233,10 @@ export const AddQuestions = forwardRef<
                 announce(`Added a question for ${competency.name}.`);
                 return true;
               }}
-              onCancel={() => setWriting(false)}
+              onCancel={() => {
+                setWriting(false);
+                writeRef.current?.focus();
+              }}
             />
           )}
         </>

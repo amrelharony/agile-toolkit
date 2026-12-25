@@ -43,6 +43,7 @@ import {
   type ValuesSortPile,
 } from "@/lib/stores/workspace-types";
 import { cutText } from "@/lib/utils/cut-text";
+import { editedOver } from "@/lib/utils/edited-over";
 import { isExampleId } from "@/lib/utils/example-id";
 import type { Validation } from "@/lib/utils/form";
 import { jsonBytes } from "@/lib/utils/json-bytes";
@@ -295,14 +296,23 @@ export function teamSortFromSorts(
   };
 }
 
-/** A team sort's order with each card's average place (null where it has no points). */
+/**
+ * A team sort's order with each card's average place (null where it has no
+ * points) and its place in the order: equal averages share one, and the next
+ * place follows directly.
+ */
 export function teamOrder(
   sort: Pick<MotivatorSort, "order" | "points" | "ballots">
-): { id: MotivatorId; averagePlace: number | null }[] {
+): { id: MotivatorId; place: number; averagePlace: number | null }[] {
+  let place = 0;
+  let last: number | null = null;
   return sort.order.map((id) => {
     const p = sort.points?.[MOTIVATOR_IDS.indexOf(id)];
-    const avg = p === undefined ? null : averagePlace(p, sort.ballots ?? 0);
-    return { id, averagePlace: avg === null ? null : Math.round(avg * 10) / 10 };
+    const exact = p === undefined ? null : averagePlace(p, sort.ballots ?? 0);
+    const avg = exact === null ? null : Math.round(exact * 10) / 10;
+    if (avg === null || avg !== last) place++;
+    last = avg;
+    return { id, place, averagePlace: avg };
   });
 }
 
@@ -581,6 +591,14 @@ export interface ValueSetDraft {
 
 export type ValueSetField = "title" | "note" | "shortlist";
 
+/** What the set's form opens on. */
+export const valueSetDraftOf = (s: TeamValueSet): ValueSetDraft => ({
+  title: s.title,
+  note: s.note ?? "",
+  shortlist: s.shortlist,
+  custom: s.custom ?? [],
+});
+
 /** A team value set's form, one plain sentence per field it refuses. */
 export function validateValueSet(d: ValueSetDraft): Validation<ValueSetDraft, ValueSetField> {
   const known = new Set(allValueIds(d.custom));
@@ -641,10 +659,12 @@ const sameMembers = (a: readonly string[], b: readonly string[]) =>
  */
 export function withValueSetDetails(
   set: TeamValueSet,
-  v: ValueSetDraft,
+  values: ValueSetDraft,
   now: string,
-  fromSorts?: { sorts: number; counts: Record<string, number> } | null
+  fromSorts?: { sorts: number; counts: Record<string, number> } | null,
+  opened?: ValueSetDraft
 ): TeamValueSet {
+  const v = opened ? editedOver(valueSetDraftOf(set), opened, values) : values;
   const changed = !sameMembers(set.shortlist, v.shortlist);
   const {
     note: _note,
@@ -697,13 +717,24 @@ export function rankedShortlist(
     .map(({ id, score: s }) => ({ id, score: s }));
 }
 
-/** The values agree checks by default: the top three of the ranked shortlist (all of a shorter one). */
+/**
+ * The values agree checks by default: the first three of the shortlist, or,
+ * once there are scores, the top three with any level with the third. A
+ * value nobody picked is never one, and a tie too long for the agreement
+ * isn't split: its values are left for the team to pick.
+ */
 export function defaultAgreed(
   set: Pick<TeamValueSet, "shortlist" | "points" | "counts">
 ): string[] {
-  return rankedShortlist(set)
-    .slice(0, 3)
-    .map((x) => x.id);
+  const ranked = rankedShortlist(set);
+  const third = ranked[2]?.score ?? 0;
+  const top = ranked.filter((x, i) => i < 3 || x.score === third);
+  const fits = ranked.some((x) => x.score === null)
+    ? ranked.slice(0, 3)
+    : top.length > MANAGEMENT_KIT_MAX.teamValues
+      ? top.filter((x) => x.score !== third)
+      : top.filter((x) => x.score);
+  return fits.map((x) => x.id);
 }
 
 /** Why these values can't be agreed, or null. */

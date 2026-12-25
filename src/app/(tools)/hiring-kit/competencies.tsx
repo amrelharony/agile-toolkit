@@ -55,6 +55,7 @@ export function CompetenciesSection({
   const [adding, setAdding] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const addRef = useRef<HTMLButtonElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
   const room = competencyRoomProblem(plan);
   const numbers = new Map(plan.questions.map((q, i) => [q.id, i + 1]));
 
@@ -112,6 +113,7 @@ export function CompetenciesSection({
         <div className="space-y-3">
           {adding && !room ? (
             <CompetencyForm
+              ref={nameRef}
               others={plan.competencies}
               locked={false}
               submitLabel="Add competency"
@@ -136,7 +138,9 @@ export function CompetenciesSection({
                 aria-disabled={room ? true : undefined}
                 aria-describedby={room ? "hiring-competency-room" : undefined}
                 onClick={() => {
-                  if (!room) setAdding(true);
+                  if (room) return;
+                  setAdding(true);
+                  focusSoon(() => nameRef.current);
                 }}
               >
                 <Plus aria-hidden="true" />
@@ -188,8 +192,8 @@ function CompetencyCard({
   const questions = questionsOf(plan, c.id);
 
   /** Null once saved, else why not (shown under the card). */
-  const change = (values: CompetencyValues): string | null => {
-    const out = handle.write(plan.id, (p) => withCompetencyChanged(p, c.id, values));
+  const change = (values: CompetencyValues, opened?: HiringCompetency): string | null => {
+    const out = handle.write(plan.id, (p) => withCompetencyChanged(p, c.id, values, opened));
     setProblem(out);
     if (out) return out;
     handle.log(plan.id, HIRING_KIT_ACTIONS.PLAN_UPDATED, { planId: plan.id });
@@ -294,10 +298,10 @@ function CompetencyCard({
           others={plan.competencies.filter((x) => x.id !== c.id)}
           locked={locked}
           submitLabel="Save"
-          onSave={(values) => {
+          onSave={(values, opened) => {
             // Refused (the plan was locked or removed meanwhile): the form
             // stays open with the warning under it, and nothing says Saved.
-            if (change({ ...values, weight: c.weight })) return false;
+            if (change({ ...values, weight: c.weight }, opened)) return false;
             setEditing(false);
             announce(`Saved ${values.name}.`);
             focusSoon(() => editRef.current);
@@ -449,8 +453,8 @@ function QuestionItem({
           current={q}
           locked={locked}
           submitLabel="Save"
-          onSave={(values) => {
-            const out = handle.write(plan.id, (p) => withQuestionChanged(p, q.id, values));
+          onSave={(values, opened) => {
+            const out = handle.write(plan.id, (p) => withQuestionChanged(p, q.id, values, opened));
             setProblem(out);
             if (out) return;
             handle.log(plan.id, HIRING_KIT_ACTIONS.PLAN_UPDATED, { planId: plan.id });

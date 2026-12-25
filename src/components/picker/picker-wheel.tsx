@@ -60,7 +60,9 @@ function PickerWheelImpl({
     <div
       role="img"
       aria-label={label}
-      className={cn("relative mx-auto aspect-square w-full max-w-xs", className)}
+      // The disc is a square box: turned, its corners reach past the wheel and
+      // would make a phone's page wider than its screen. They hold no drawing.
+      className={cn("relative mx-auto aspect-square w-full max-w-xs overflow-x-clip", className)}
     >
       <div
         className="h-full w-full"

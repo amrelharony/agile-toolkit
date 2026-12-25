@@ -20,6 +20,7 @@ import { SectionCard } from "@/components/shared/section-card";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
+import { useReturnFocus } from "@/hooks/use-return-focus";
 import { cheer } from "@/lib/celebrate/cheer";
 import { getToolById } from "@/lib/constants/tools";
 import { teamStability } from "@/lib/flow/stability";
@@ -57,7 +58,7 @@ import { savedDay } from "@/lib/utils/formatters";
 import { undoNote } from "@/lib/utils/undo-note";
 import { mapChangeUndone } from "./map-undo";
 import { ChecklistCard } from "./checklist-card";
-import { DetailsForm, type DetailsValues } from "./details-form";
+import { DetailsForm, withDetails, type DetailsValues } from "./details-form";
 import { SELECT_CLASS } from "./fields";
 import { PeopleCard } from "./people-card";
 import type { ReteamingHandle } from "./reteaming-handle";
@@ -89,6 +90,7 @@ export function ReteamingView({
 }) {
   const { reteaming: r, example, write, log } = handle;
   const [editing, setEditing] = useState(false);
+  const { refFor, returnTo } = useReturnFocus();
   const [note, setNote] = useState<string | null>(null);
   const sprints = useWorkspaceStore((s) => s.sprints) ?? NONE;
   const plans = useWorkspaceStore((s) => s.capacityPlans);
@@ -133,21 +135,18 @@ export function ReteamingView({
     }
   };
 
-  const saveDetails = (values: DetailsValues) => {
-    const w = write((cur) => {
-      const next: Reteaming = { ...cur, title: values.title };
-      for (const key of ["why", "date", "checkInOn", "notes"] as const) {
-        if (values[key]) next[key] = values[key];
-        else delete next[key];
-      }
-      return next;
-    });
+  const closeDetails = () => {
+    setEditing(false);
+    returnTo("details");
+  };
+  const saveDetails = (values: DetailsValues, opened: Reteaming) => {
+    const w = write((cur) => withDetails(cur, opened, values));
     if (!w.ok) {
       if (w.message) setNote(w.message);
       return;
     }
     setNote(null);
-    setEditing(false);
+    closeDetails();
     log(RETEAMING_ACTIONS.RETEAMING_UPDATED, { pattern: r.pattern });
   };
 
@@ -318,6 +317,7 @@ export function ReteamingView({
           </Field>
           {!editing && (
             <Button
+              ref={refFor("details")}
               type="button"
               variant="outline"
               size="sm"
@@ -340,12 +340,7 @@ export function ReteamingView({
           </Button>
         </div>
         {editing && (
-          <DetailsForm
-            reteaming={r}
-            today={today}
-            onSave={saveDetails}
-            onCancel={() => setEditing(false)}
-          />
+          <DetailsForm reteaming={r} today={today} onSave={saveDetails} onCancel={closeDetails} />
         )}
         {note && (
           <p role="status" className="text-sm text-warning">

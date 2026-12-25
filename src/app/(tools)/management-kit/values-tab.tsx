@@ -100,6 +100,7 @@ import {
   withAgreed,
   withLineText,
   withOwnValue,
+  valueSetDraftOf,
   withValueSetDetails,
   withoutLine,
   type ValueSetDraft,
@@ -122,6 +123,7 @@ import {
 } from "@/lib/stores/workspace-types";
 import { findRosterMember, useTeamRoster } from "@/lib/team/use-team-roster";
 import { cutText } from "@/lib/utils/cut-text";
+import { editedOver } from "@/lib/utils/edited-over";
 import { isExampleId } from "@/lib/utils/example-id";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { undoable } from "@/lib/utils/undoable";
@@ -268,6 +270,12 @@ function MySort({
 }) {
   const roster = useTeamRoster();
   const [draft, setDraft] = useState<Draft>(blankDraft);
+  /** The sort as it was when it opened here: a save writes only what was changed since. */
+  const base = useRef<Draft>(blankDraft());
+  const show = (d: Draft) => {
+    base.current = d;
+    setDraft(d);
+  };
   const [status, setStatus] = useState<string | null>(null);
   const opened = draft.id ? sorts.find((s) => s.id === draft.id) : undefined;
   // Read only while an example sort is open and still here.
@@ -300,7 +308,9 @@ function MySort({
   useEffect(() => {
     if (!open) return;
     const s = readValuesSorts(ws().valuesSorts).find((x) => x.id === open.id);
-    if (s) setDraft(draftOf(s));
+    if (!s) return;
+    base.current = draftOf(s);
+    setDraft(base.current);
   }, [open]);
 
   // An example sort open when Clear example takes it away: back to a new sort.
@@ -330,14 +340,15 @@ function MySort({
 
   const save = () => {
     if (readOnly) return;
-    const member = findRosterMember(roster, draft.person);
-    const teamMemberId = member && !isExampleId(member.id) ? member.id : undefined;
     const existing = draft.id
       ? readValuesSorts(ws().valuesSorts).find((s) => s.id === draft.id)
       : undefined;
+    const now = existing ? editedOver(draftOf(existing), base.current, draft) : draft;
+    const member = findRosterMember(roster, now.person);
+    const teamMemberId = member && !isExampleId(member.id) ? member.id : undefined;
     const id = existing?.id ?? newValuesSortId();
     const row = personalValuesSort(
-      { ...draft, teamMemberId },
+      { ...now, teamMemberId },
       id,
       nowIso(),
       todayLocalISO(),
@@ -349,12 +360,13 @@ function MySort({
       kind: "personal",
       moves: sortedCount(row),
     });
-    setDraft((d) => ({ ...d, id }));
+    base.current = draftOf(row);
+    setDraft({ ...now, id });
     setStatus(existing ? "Saved the changes." : "Saved the sort.");
   };
 
   const newSort = () => {
-    setDraft(blankDraft());
+    show(blankDraft());
     setStatus(null);
     focusLater("[data-values-board] button");
   };
@@ -488,7 +500,7 @@ function MySort({
                   data-values-open={s.id}
                   aria-label={`Open values sort: ${names.get(s.id)}`}
                   onClick={() => {
-                    setDraft(draftOf(s));
+                    show(draftOf(s));
                     setStatus(null);
                     focusLater("[data-values-board] button");
                   }}
@@ -686,9 +698,10 @@ function TeamValues({
   const saveDetails = (
     s: TeamValueSet,
     v: ValueSetDraft,
-    fromSorts: { sorts: number; counts: Record<string, number> } | null
+    fromSorts: { sorts: number; counts: Record<string, number> } | null,
+    opened: ValueSetDraft
   ) => {
-    const next = write(s.id, (cur, now) => withValueSetDetails(cur, v, now, fromSorts));
+    const next = write(s.id, (cur, now) => withValueSetDetails(cur, v, now, fromSorts, opened));
     if (next && !isExampleId(s.id)) {
       onLog(MANAGEMENT_KIT_ACTIONS.TEAM_VALUES_SAVED, {
         setId: s.id,
@@ -823,15 +836,10 @@ function TeamValues({
       {form === "edit" && shown && (
         <SetForm
           key={shown.id}
-          initial={{
-            title: shown.title,
-            note: shown.note ?? "",
-            shortlist: shown.shortlist,
-            custom: shown.custom ?? [],
-          }}
+          initial={valueSetDraftOf(shown)}
           sorts={sorts}
           submitLabel="Save"
-          onSave={(v, fromSorts) => saveDetails(shown, v, fromSorts)}
+          onSave={(v, fromSorts, opened) => saveDetails(shown, v, fromSorts, opened)}
           onCancel={() => {
             setForm(null);
             focusLater("[data-set-edit]");
@@ -848,7 +856,7 @@ function TeamValues({
       {shown && (
         <>
           <Agree
-            key={`${shown.id}-${shown.agreed.join(",")}-${shown.source ?? ""}-${shown.ballots ?? 0}-${shown.shortlist.join(",")}`}
+            key={`${shown.id}-${shown.agreed.join(",")}-${shown.source ?? ""}-${shown.ballots ?? 0}-${shown.shortlist.join(",")}-${defaultAgreed(shown).join(",")}`}
             set={shown}
             liveHere={liveHere}
             write={write}
@@ -874,12 +882,15 @@ function SetForm({
   initial: ValueSetDraft;
   sorts: readonly ValuesSort[];
   submitLabel: string;
+  /** `opened` is what the form started from. */
   onSave: (
     v: ValueSetDraft,
-    fromSorts: { sorts: number; counts: Record<string, number> } | null
+    fromSorts: { sorts: number; counts: Record<string, number> } | null,
+    opened: ValueSetDraft
   ) => void;
   onCancel: () => void;
 }) {
+  const [opened] = useState(initial);
   const [fromSorts, setFromSorts] = useState<{
     sorts: number;
     counts: Record<string, number>;
@@ -887,7 +898,7 @@ function SetForm({
   const form = useItemForm<ValueSetDraft, ValueSetDraft, ValueSetField>({
     initial,
     validate: validateValueSet,
-    onSave: (v) => onSave(v, fromSorts),
+    onSave: (v) => onSave(v, fromSorts, opened),
     resetOnSave: false,
   });
   const fromSaved = useMemo(() => shortlistFromSorts(sorts), [sorts]);
@@ -1067,6 +1078,18 @@ function Shortlist({ set }: { set: TeamValueSet }) {
   );
 }
 
+/** Which values start checked (see `defaultAgreed`), in words. */
+function checkedToStart(set: TeamValueSet): string {
+  const n = defaultAgreed(set).length;
+  if (n === set.shortlist.length) return "All are checked to start with.";
+  if (!set.points && !set.counts) return "The first three are checked to start with.";
+  if (n === 0) return "None is checked to start with: too many have equal scores.";
+  if (n === 3) return "The top three are checked to start with.";
+  return n > 3
+    ? `The top ${n} are checked to start with, as equal scores share a place.`
+    : `Only the top ${n === 1 ? "one is" : "two are"} checked to start with: the others have equal scores, or none.`;
+}
+
 /** Agree these values (1 to 7, the top three checked), or Back to draft with Undo. */
 function Agree({
   set,
@@ -1155,7 +1178,7 @@ function Agree({
       <legend className="text-sm font-semibold text-text">Values to agree</legend>
       {liveHere && <p className="text-xs text-sub">{LIVE_PICKER_REASON}</p>}
       <p className="text-xs text-sub">
-        Pick up to {MANAGEMENT_KIT_MAX.teamValues}. The top three are checked to start with.
+        Pick up to {MANAGEMENT_KIT_MAX.teamValues}. {checkedToStart(set)}
       </p>
       <ul className="grid min-w-0 gap-1 sm:grid-cols-2">
         {ranked.map((x) => {

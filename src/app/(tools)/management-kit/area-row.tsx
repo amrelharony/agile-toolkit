@@ -15,9 +15,10 @@
  * the area's text. Edit swaps the row for its form.
  */
 
-import { useEffect, useId } from "react";
+import { useEffect, useId, useState } from "react";
 import { Check, Pencil, Trash2 } from "lucide-react";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
+import { DayInput } from "@/components/shared/day-input";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { ScalePicker, type ScaleStep } from "@/components/shared/scale-picker";
 import { Button } from "@/components/ui/button";
@@ -27,6 +28,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { DELEGATION_LEVELS, levelDef, levelStepName } from "@/lib/management-kit/decks";
 import {
+  areaEditOf,
   areaRuleDescription,
   areaRuleTitle,
   areaSendProblem,
@@ -217,6 +219,10 @@ export function AreaRow({
   );
 }
 
+/** What's wrong with a typed check-again day, or null (none is fine). A half-typed year reads as a day too. */
+const reviewDayProblem = (day: string): string | null =>
+  day && (!isCalendarDay(day) || day < "2000-01-01") ? "Check the year." : null;
+
 function LevelPanel({
   id,
   board,
@@ -231,7 +237,6 @@ function LevelPanel({
   handlers: AreaRowHandlers;
 }) {
   const a = area;
-  const dateId = useId();
   const reason = areaSendProblem(board, a);
   return (
     <div
@@ -253,21 +258,17 @@ function LevelPanel({
         optionsClassName="grid grid-cols-4 sm:inline-flex"
       />
       <div className="min-w-0 space-y-1.5">
-        <label htmlFor={dateId} className="block text-sm text-text">
+        <p aria-hidden="true" className="text-sm text-text">
           Check again by
-        </label>
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <Input
-            id={dateId}
-            type="date"
+        </p>
+        <div className="flex min-w-0 flex-wrap items-start gap-2">
+          <DayInput
+            label="Check again by"
             value={a.reviewBy ?? ""}
             disabled={!a.level}
-            onChange={(e) => {
-              const v = e.target.value;
-              if (!v) handlers.onReviewBy(null);
-              else if (isCalendarDay(v)) handlers.onReviewBy(v);
-            }}
-            className="w-auto min-w-0 basis-40"
+            validate={reviewDayProblem}
+            onCommit={(day) => handlers.onReviewBy(day || null)}
+            className="basis-40"
           />
           <Button
             type="button"
@@ -328,16 +329,17 @@ export function AreaEditForm({
 }: {
   board: DelegationBoard;
   area: DelegationArea;
-  /** The edit to save, or null for Cancel. */
-  onDone: (edit: AreaEdit | null) => void;
+  /** The edit to save, or null for Cancel; `opened` is what the form started from. */
+  onDone: (edit: AreaEdit | null, opened: AreaEdit) => void;
 }) {
+  const [opened] = useState(() => areaEditOf(area));
   const form = useItemForm<AreaEdit, AreaEdit, keyof AreaEdit>({
-    initial: { text: area.text, situation: area.situation ?? "", note: area.note ?? "" },
+    initial: opened,
     validate: (d) => {
       const problem = areaTextProblem(board, d.text, area.id);
       return problem ? { ok: false, errors: { text: problem } } : { ok: true, values: d };
     },
-    onSave: (values) => onDone(values),
+    onSave: (values) => onDone(values, opened),
     resetOnSave: false,
   });
   useEffect(() => {
@@ -345,7 +347,7 @@ export function AreaEditForm({
   }, [form.formRef]);
   return (
     <li className="min-w-0 rounded-md border border-accent bg-surface p-3">
-      <ItemForm form={form} submitLabel="Save" onCancel={() => onDone(null)}>
+      <ItemForm form={form} submitLabel="Save" onCancel={() => onDone(null, opened)}>
         <div className="grid min-w-0 gap-3">
           <Field label={`Decision area: ${area.text}`} error={form.errors.text} className="min-w-0">
             {(props) => (

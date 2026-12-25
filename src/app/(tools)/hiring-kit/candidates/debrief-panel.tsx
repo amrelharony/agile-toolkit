@@ -232,7 +232,18 @@ function Decision({
           variant="ghost"
           size="sm"
           data-decision-change={candidate.id}
-          onClick={() => setChanging(true)}
+          onClick={() => {
+            setChanging(true);
+            setTimeout(
+              () =>
+                (
+                  document.querySelector<HTMLElement>(
+                    '[data-decision-form] [role="radio"][aria-checked="true"]'
+                  ) ?? document.querySelector<HTMLElement>('[data-decision-form] [role="radio"]')
+                )?.focus(),
+              0
+            );
+          }}
         >
           Change decision
         </Button>
@@ -304,6 +315,7 @@ function DecisionForm({
     >
       <div
         className="flex min-w-0 flex-col gap-1.5"
+        data-decision-form=""
         data-scale-invalid={errors.outcome ? "true" : undefined}
       >
         <span className="text-sm text-text" aria-hidden="true">

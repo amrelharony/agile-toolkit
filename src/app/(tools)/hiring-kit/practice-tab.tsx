@@ -23,6 +23,7 @@ import {
   useDockTimer,
 } from "@/lib/timer/dock-timer";
 import { createBag, drawFromBag, type Bag } from "@/lib/utils/random";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { cn } from "@/lib/utils";
 import { SELECT_CLASS } from "./fields";
 
@@ -84,6 +85,7 @@ export function PracticeTab({ plan }: { plan: HiringPlan | null }) {
   const [reveal, setReveal] = useState(false);
   const [ticks, setTicks] = useState<ReadonlySet<number>>(new Set());
   const questionRef = useRef<HTMLParagraphElement>(null);
+  const answerRef = useRef<HTMLDivElement>(null);
 
   // A new deck (another source, or the plan's questions changed) starts afresh.
   useEffect(() => {
@@ -153,7 +155,7 @@ export function PracticeTab({ plan }: { plan: HiringPlan | null }) {
           </p>
           <PracticeTimer onStart={(m) => announce(`Timer started: ${m} minutes.`)} />
           {reveal ? (
-            <div className="space-y-2">
+            <div ref={answerRef} className="space-y-2">
               <fieldset className="min-w-0 space-y-1">
                 <legend className="text-sm font-medium text-text">
                   What a strong answer covers
@@ -192,7 +194,15 @@ export function PracticeTab({ plan }: { plan: HiringPlan | null }) {
               )}
             </div>
           ) : (
-            <Button type="button" variant="outline" size="sm" onClick={() => setReveal(true)}>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setReveal(true);
+                focusSoon(() => answerRef.current?.querySelector("input"));
+              }}
+            >
               <Eye aria-hidden="true" />
               Show what a strong answer covers
             </Button>
@@ -215,6 +225,9 @@ function PracticeTimer({ onStart }: { onStart: (minutes: number) => void }) {
   const mine = dockOwnedBy(HREF, dock);
   const [now, setNow] = useState(() => Date.now());
   const [blocked, setBlocked] = useState<string | null>(null);
+  // The chips and the running clock take each other's place: focus goes with them.
+  const boxRef = useRef<HTMLDivElement>(null);
+  const focusTimer = () => focusSoon(() => boxRef.current?.querySelector("button"));
   const running = Boolean(mine && mine.endsAt !== null);
   useVisibilityTick(running, 1000, () => setNow(Date.now()));
   // A resume shows at once, not on the next tick.
@@ -232,6 +245,7 @@ function PracticeTimer({ onStart }: { onStart: (minutes: number) => void }) {
     setBlocked(null);
     setNow(Date.now());
     onStart(minutes);
+    focusTimer();
   };
 
   if (mine) {
@@ -239,6 +253,7 @@ function PracticeTimer({ onStart }: { onStart: (minutes: number) => void }) {
     const over = remaining === 0;
     return (
       <div
+        ref={boxRef}
         role="group"
         aria-label="Answer timer"
         className={cn(
@@ -264,7 +279,10 @@ function PracticeTimer({ onStart }: { onStart: (minutes: number) => void }) {
           <IconButton
             label="Stop the timer"
             icon={<Square aria-hidden="true" />}
-            onClick={() => useDockTimer.getState().stop()}
+            onClick={() => {
+              useDockTimer.getState().stop();
+              focusTimer();
+            }}
           />
         </span>
       </div>
@@ -272,7 +290,7 @@ function PracticeTimer({ onStart }: { onStart: (minutes: number) => void }) {
   }
 
   return (
-    <div className="space-y-1.5">
+    <div ref={boxRef} className="space-y-1.5">
       <div role="group" aria-label="Time your answer" className="flex flex-wrap items-center gap-2">
         <span className="text-sm text-sub">Time your answer:</span>
         {PRACTICE_MINUTES.map((m) => (

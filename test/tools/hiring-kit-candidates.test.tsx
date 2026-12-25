@@ -666,6 +666,9 @@ describe("the debrief", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Change decision" })).toHaveFocus()
     );
+    // The button goes as the form opens: focus is on the decision made.
+    fireEvent.click(screen.getByRole("button", { name: "Change decision" }));
+    await waitFor(() => expect(screen.getByRole("radio", { name: "No hire" })).toHaveFocus());
   });
 
   it("names the stage on two notes from one interviewer on a question in two stages, each its own row", async () => {

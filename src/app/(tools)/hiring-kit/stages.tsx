@@ -53,11 +53,12 @@ export function StagesSection({
   const [adding, setAdding] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const addRef = useRef<HTMLButtonElement>(null);
+  const sectionRef = useRef<HTMLElement>(null);
   const warnings = stageWarnings(plan);
   const room = stageRoomProblem(plan);
 
   return (
-    <section aria-labelledby="hiring-stages" className="space-y-3">
+    <section ref={sectionRef} aria-labelledby="hiring-stages" className="space-y-3">
       <h3 id="hiring-stages" className="font-display text-base text-text">
         Interview stages
       </h3>
@@ -102,24 +103,26 @@ export function StagesSection({
       )}
       {!locked &&
         (adding && !room ? (
-          <StageForm
-            plan={plan}
-            locked={false}
-            submitLabel="Add stage"
-            onSave={(values) => {
-              const out = handle.write(plan.id, (p) => withStage(p, values, newStageId()));
-              setProblem(out);
-              if (out) return;
-              handle.log(plan.id, HIRING_KIT_ACTIONS.PLAN_UPDATED, { planId: plan.id });
-              announce(`Added ${values.name}.`);
-              setAdding(false);
-              focusSoon(() => addRef.current);
-            }}
-            onCancel={() => {
-              setAdding(false);
-              focusSoon(() => addRef.current);
-            }}
-          />
+          <div data-new-stage="">
+            <StageForm
+              plan={plan}
+              locked={false}
+              submitLabel="Add stage"
+              onSave={(values) => {
+                const out = handle.write(plan.id, (p) => withStage(p, values, newStageId()));
+                setProblem(out);
+                if (out) return;
+                handle.log(plan.id, HIRING_KIT_ACTIONS.PLAN_UPDATED, { planId: plan.id });
+                announce(`Added ${values.name}.`);
+                setAdding(false);
+                focusSoon(() => addRef.current);
+              }}
+              onCancel={() => {
+                setAdding(false);
+                focusSoon(() => addRef.current);
+              }}
+            />
+          </div>
         ) : (
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -130,7 +133,9 @@ export function StagesSection({
               aria-disabled={room ? true : undefined}
               aria-describedby={room ? "hiring-stage-room" : undefined}
               onClick={() => {
-                if (!room) setAdding(true);
+                if (room) return;
+                setAdding(true);
+                focusSoon(() => sectionRef.current?.querySelector("[data-new-stage] input"));
               }}
             >
               <Plus aria-hidden="true" />
@@ -225,8 +230,8 @@ function StageCard({
           current={s}
           locked={locked}
           submitLabel="Save"
-          onSave={(values) => {
-            const out = handle.write(plan.id, (p) => withStageChanged(p, s.id, values));
+          onSave={(values, opened) => {
+            const out = handle.write(plan.id, (p) => withStageChanged(p, s.id, values, opened));
             setProblem(out);
             if (out) return;
             handle.log(plan.id, HIRING_KIT_ACTIONS.PLAN_UPDATED, { planId: plan.id });
@@ -267,13 +272,15 @@ function StageForm({
   current?: HiringStage;
   locked: boolean;
   submitLabel: string;
-  onSave: (values: StageValues) => void;
+  /** `opened` is the stage as the form opened on it. */
+  onSave: (values: StageValues, opened?: HiringStage) => void;
   onCancel: () => void;
 }) {
+  const [opened] = useState(current);
   const form = useItemForm<StageDraft, StageValues, keyof StageDraft>({
     initial: () => draftOf(current),
     validate: (d) => validateStage(d, plan),
-    onSave,
+    onSave: (values) => onSave(values, opened),
     resetOnSave: !current,
   });
   const { draft, update, errors } = form;

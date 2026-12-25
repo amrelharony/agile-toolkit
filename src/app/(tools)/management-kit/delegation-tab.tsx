@@ -64,6 +64,7 @@ import {
   areaKey,
   areaTextProblem,
   areasText,
+  boardDraftOf,
   fitsBoardRow,
   newAreaId,
   newBoard,
@@ -204,8 +205,8 @@ export function DelegationTab({
     focusLater("[data-area-add] input");
   };
 
-  const saveDetails = (b: DelegationBoard, v: BoardDraft) => {
-    write(b.id, (cur, now) => withBoardDetails(cur, v, now));
+  const saveDetails = (b: DelegationBoard, v: BoardDraft, opened: BoardDraft) => {
+    write(b.id, (cur, now) => withBoardDetails(cur, v, now, opened));
     setForm(null);
     focusLater("[data-board-edit]");
   };
@@ -323,14 +324,9 @@ export function DelegationTab({
       {form === "edit" && shown && (
         <BoardForm
           key={shown.id}
-          initial={{
-            title: shown.title,
-            note: shown.note ?? "",
-            leader: shown.leader || BOARD_DEFAULTS.leader,
-            team: shown.team || BOARD_DEFAULTS.team,
-          }}
+          initial={boardDraftOf(shown)}
           submitLabel="Save"
-          onSave={(v) => saveDetails(shown, v)}
+          onSave={(v, opened) => saveDetails(shown, v, opened)}
           onCancel={() => {
             setForm(null);
             focusLater("[data-board-edit]");
@@ -699,8 +695,8 @@ function BoardView({
                   key={a.id}
                   board={board}
                   area={a}
-                  onDone={(edit) => {
-                    if (edit) write(board.id, (b, now) => withAreaEdit(b, a.id, edit, now));
+                  onDone={(edit, opened) => {
+                    if (edit) write(board.id, (b, now) => withAreaEdit(b, a.id, edit, now, opened));
                     setEditId(null);
                     focusLater(`[data-area-edit="${a.id}"]`);
                   }}

@@ -55,6 +55,7 @@ import { ReteamingClient } from "@/app/(tools)/reteaming/reteaming-client";
 import { buildExample } from "@/app/(tools)/reteaming/example";
 import { reteamingToMarkdown } from "@/app/(tools)/reteaming/markdown";
 import { validateStart } from "@/app/(tools)/reteaming/start-form";
+import { validateDetails } from "@/app/(tools)/reteaming/details-form";
 import { loadSendToMenuItems } from "@/components/handoff/send-to-menu";
 import { RETEAMING_ACTIONS } from "@/lib/history/event-actions";
 import { EXAMPLE_ON_MAP, addDays, normalizeReteaming } from "@/lib/reteaming/model";
@@ -356,6 +357,23 @@ describe("the people board", () => {
     expect(byId("reteam_1").teams).toEqual(["Payments", "Cards", "Refunds"]);
   });
 
+  it("renames the team it opened on when another tab takes a team off above it", () => {
+    seed(change());
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Rename Cards" }));
+    const field = screen.getByLabelText("New name for Cards");
+    expect(field).toHaveFocus();
+    fireEvent.change(field, { target: { value: "Card payments" } });
+    act(() => seed(change({ teams: ["Cards", "Refunds"], people: [] })));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(byId("reteam_1").teams).toEqual(["Card payments", "Refunds"]);
+    expect(screen.getByRole("button", { name: "Rename Card payments" })).toHaveFocus();
+    // Escape goes back to the button too, not to Remove, which takes its place.
+    fireEvent.click(screen.getByRole("button", { name: "Rename Refunds" }));
+    fireEvent.keyDown(screen.getByLabelText("New name for Refunds"), { key: "Escape" });
+    expect(screen.getByRole("button", { name: "Rename Refunds" })).toHaveFocus();
+  });
+
   it("suggests a split over the two empty teams, balanced, with Undo", async () => {
     seed(change());
     renderPage();
@@ -501,6 +519,24 @@ describe("the checklist", () => {
     fireEvent.blur(owner);
     expect(byId("reteam_1").checklist[0].owner).toBe("Kim");
     expect(actions(RETEAMING_ACTIONS.RETEAMING_UPDATED)).toHaveLength(2);
+  });
+
+  it("saves a line's due day once it's whole: a year typed in part or an emptied part changes nothing", () => {
+    seed(
+      change({ checklist: [{ id: "c1", text: "Book a room", when: "before", due: "2027-03-10" }] })
+    );
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Edit “Book a room”" }));
+    const due = screen.getByLabelText("Due");
+    fireEvent.change(due, { target: { value: "" } });
+    fireEvent.change(due, { target: { value: "0202-03-10" } });
+    expect(byId("reteam_1").checklist[0].due).toBe("2027-03-10");
+    fireEvent.blur(due);
+    expect(byId("reteam_1").checklist[0].due).toBe("2027-03-10");
+    expect(screen.getByRole("alert")).toHaveTextContent("Check the year.");
+    fireEvent.change(due, { target: { value: "2028-03-10" } });
+    fireEvent.blur(due);
+    expect(byId("reteam_1").checklist[0].due).toBe("2028-03-10");
   });
 
   it("suggests lines without AI, writing nothing until one is accepted", async () => {
@@ -924,6 +960,51 @@ describe("the status, the map and the decision", () => {
     fireEvent.change(again, { target: { value: addDays(TODAY, -2) } });
     fireEvent.change(status, { target: { value: "done" } });
     expect(again).toHaveValue(addDays(TODAY, -2));
+  });
+
+  it("saves only the details that were changed: a title saved in another tab stays", () => {
+    seed(change({ why: "Too big" }));
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Edit details" }));
+    expect(screen.getByLabelText(/^Title/)).toHaveFocus();
+    fireEvent.change(screen.getByLabelText("Notes"), { target: { value: "Room 4" } });
+    fireEvent.change(screen.getByLabelText("Why it's happening"), { target: { value: "" } });
+    act(() => ws().upsertReteaming({ ...byId("reteam_1"), title: "Payments in two" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+    expect(byId("reteam_1")).toMatchObject({ title: "Payments in two", notes: "Room 4" });
+    expect(byId("reteam_1").why).toBeUndefined();
+    expect(screen.getByRole("button", { name: "Edit details" })).toHaveFocus();
+  });
+
+  it("saves a day or check-in put back as it was after the status moved it in the open details", () => {
+    seed(change({ date: addDays(TODAY, -5) }));
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Edit details" }));
+    // Done works out a check-in that wasn't there when the form opened.
+    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "done" } });
+    const checkIn = screen.getByLabelText(/^Check-in day/);
+    expect(checkIn).toHaveValue(addDays(TODAY, 23));
+    fireEvent.change(checkIn, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+    expect(byId("reteam_1").status).toBe("done");
+    expect(byId("reteam_1").checkInOn).toBeUndefined();
+  });
+
+  it("asks to check a year typed in part", () => {
+    const at = { title: "Payments splits", why: "", checkInOn: "", notes: "" };
+    expect(validateDetails({ ...at, date: "0202-03-10" }, "planned", TODAY)).toEqual({
+      ok: false,
+      errors: { date: "Check the year." },
+    });
+    expect(
+      validateStart({
+        pattern: "grow-and-split",
+        title: "Split",
+        why: "",
+        date: "0202-03-10",
+        teams: ["Payments"],
+      })
+    ).toEqual({ ok: false, errors: { date: "Check the year." } });
   });
 
   it("refuses a done change dated after today in its details", () => {

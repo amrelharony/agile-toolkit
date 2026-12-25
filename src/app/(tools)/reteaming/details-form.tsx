@@ -5,13 +5,14 @@
  * A change that's done can't be dated after today.
  */
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { doneDateProblem, isDay, oneLine } from "@/lib/reteaming/model";
+import { doneDateProblem, oneLine, typedDayProblem } from "@/lib/reteaming/model";
 import { RETEAMING_MAX, type Reteaming } from "@/lib/stores/workspace-types";
+import { editedOver } from "@/lib/utils/edited-over";
 import type { Validation } from "@/lib/utils/form";
 
 export interface DetailsDraft {
@@ -48,12 +49,12 @@ export function validateDetails(
   }
   if (why.length > RETEAMING_MAX.why)
     errors.why = `Why is ${RETEAMING_MAX.why} characters at most.`;
-  if (draft.date && !isDay(draft.date)) errors.date = "Pick a day.";
-  else if (status === "done") {
-    const problem = doneDateProblem(draft.date || undefined, today);
-    if (problem) errors.date = problem;
-  }
-  if (draft.checkInOn && !isDay(draft.checkInOn)) errors.checkInOn = "Pick a day.";
+  const dateProblem =
+    typedDayProblem(draft.date) ??
+    (status === "done" ? doneDateProblem(draft.date || undefined, today) : null);
+  if (dateProblem) errors.date = dateProblem;
+  const checkInProblem = typedDayProblem(draft.checkInOn);
+  if (checkInProblem) errors.checkInOn = checkInProblem;
   if (notes.length > RETEAMING_MAX.notes) {
     errors.notes = `Notes are ${RETEAMING_MAX.notes} characters at most.`;
   }
@@ -70,6 +71,17 @@ export function validateDetails(
   };
 }
 
+/** The change `now` with what the form changed since it opened on `opened`; the rest stays as it is. */
+export const withDetails = (now: Reteaming, opened: Reteaming, v: DetailsValues): Reteaming =>
+  editedOver(now, opened, {
+    ...opened,
+    title: v.title,
+    why: v.why,
+    date: v.date,
+    checkInOn: v.checkInOn,
+    notes: v.notes,
+  });
+
 export function DetailsForm({
   reteaming: r,
   today,
@@ -78,9 +90,11 @@ export function DetailsForm({
 }: {
   reteaming: Reteaming;
   today: string;
-  onSave: (values: DetailsValues) => void;
+  /** `opened` is the change as it was when the form opened. */
+  onSave: (values: DetailsValues, opened: Reteaming) => void;
   onCancel: () => void;
 }) {
+  const [opened] = useState(r);
   const form = useItemForm<DetailsDraft, DetailsValues, DetailsField>({
     initial: () => ({
       title: r.title,
@@ -90,10 +104,13 @@ export function DetailsForm({
       notes: r.notes ?? "",
     }),
     validate: (d) => validateDetails(d, r.status, today),
-    onSave,
+    // The day and the check-in follow the status below, so they're held against what's there now.
+    onSave: (values) => onSave(values, { ...opened, date: r.date, checkInOn: r.checkInOn }),
     resetOnSave: false,
   });
-  const { draft, update, errors } = form;
+  const { draft, update, errors, formRef } = form;
+  // Edit details went from the page as this opened: start on the title.
+  useEffect(() => formRef.current?.querySelector("input")?.focus(), [formRef]);
   // The status can change while this is open, and moves the day and the
   // check-in: a box nobody typed in follows, or Save writes the old day back.
   const { date = "", checkInOn = "" } = r;

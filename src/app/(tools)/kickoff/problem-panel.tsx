@@ -8,6 +8,7 @@
  * with Undo.
  */
 
+import { useRef } from "react";
 import { Lightbulb, Quote } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { SectionCard } from "@/components/shared/section-card";
@@ -21,8 +22,13 @@ import {
   statementFrom,
   withSectionItems,
 } from "@/lib/kickoff/model";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { undoable } from "@/lib/utils/undoable";
 import type { KickoffHandle } from "./kickoff-handle";
+
+/** A line that takes focus when the button that wrote it has gone or greyed out. */
+const NOTE_CLASS =
+  "text-xs text-sub rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 export function ProblemPanel({ handle }: { handle: KickoffHandle }) {
   const { kickoff: k, write, log } = handle;
@@ -30,8 +36,10 @@ export function ProblemPanel({ handle }: { handle: KickoffHandle }) {
   const statement = statementFrom(k);
   const current = answerOf(k, "statement");
   const starters = hmwStarters(k);
+  const statementNote = useRef<HTMLParagraphElement>(null);
+  const startersNote = useRef<HTMLSpanElement>(null);
 
-  const useStatement = () => {
+  const writeStatement = () => {
     if (!statement) return;
     const was = itemsOf(k, "statement");
     const id = newKickoffItemId();
@@ -98,11 +106,19 @@ export function ProblemPanel({ handle }: { handle: KickoffHandle }) {
             {statement}
           </blockquote>
           {current === statement ? (
-            <p className="text-xs text-sub" role="status">
+            <p ref={statementNote} tabIndex={-1} className={NOTE_CLASS} role="status">
               This is the statement now.
             </p>
           ) : (
-            <Button type="button" variant="outline" size="sm" onClick={useStatement}>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                writeStatement();
+                focusSoon(() => statementNote.current);
+              }}
+            >
               Use it
             </Button>
           )}
@@ -120,12 +136,16 @@ export function ProblemPanel({ handle }: { handle: KickoffHandle }) {
           size="sm"
           className="gap-1.5"
           disabled={starters.length === 0}
-          onClick={addStarters}
+          onClick={(e) => {
+            const button = e.currentTarget;
+            addStarters();
+            focusSoon(() => (button.disabled ? startersNote.current : null));
+          }}
         >
           <Lightbulb className="h-4 w-4" aria-hidden="true" />
           Add starter questions
         </Button>
-        <span className="text-xs text-sub">
+        <span ref={startersNote} tabIndex={-1} className={NOTE_CLASS}>
           {starters.length > 0
             ? `Up to ${starters.length} How might we… ${starters.length === 1 ? "question" : "questions"} from your answers.`
             : itemsOf(k, "hmw").length > 0

@@ -8,7 +8,7 @@
  * credit line.
  */
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { CheckCircle2, CircleDot, Copy, MessagesSquare, Sparkles, Trash2 } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
@@ -32,6 +32,7 @@ import {
 } from "@/lib/kickoff/model";
 import { KICKOFF_BRIEF_MAX, TOOL_LIST_MAX, TOOL_TEXT_MAX } from "@/lib/stores/workspace-types";
 import { cutText } from "@/lib/utils/cut-text";
+import { focusPastDisabled, focusSoon } from "@/lib/utils/focus-soon";
 import { DraftPanel } from "./draft-panel";
 import type { LiveCollectRoom } from "./collect-room";
 import type { KickoffHandle } from "./kickoff-handle";
@@ -101,12 +102,28 @@ function AgreeBar({ handle }: { handle: KickoffHandle }) {
       </p>
       <div className="flex flex-wrap gap-2">
         {(!agreed || changed) && (
-          <Button type="button" variant="toolkit" size="sm" onClick={agree}>
+          <Button
+            type="button"
+            variant="toolkit"
+            size="sm"
+            onClick={(e) => {
+              agree();
+              focusPastDisabled(e.currentTarget);
+            }}
+          >
             {agreed ? "Agree again" : "Agree it"}
           </Button>
         )}
         {agreed && (
-          <Button type="button" variant="outline" size="sm" onClick={back}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={(e) => {
+              back();
+              focusPastDisabled(e.currentTarget);
+            }}
+          >
             Back to draft
           </Button>
         )}
@@ -133,7 +150,8 @@ function Details({ handle }: { handle: KickoffHandle }) {
       <summary className="-m-3 cursor-pointer rounded-lg p-3 text-sm font-medium text-text">
         Name, brief, date and people
       </summary>
-      <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+      {/* What was wrong with a box goes once someone types again. */}
+      <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2" onChange={() => setProblem(null)}>
         <div className="space-y-1">
           <label htmlFor={`${k.id}-title`} className="text-sm text-text">
             Name
@@ -235,6 +253,7 @@ export function KickoffView({
   const format = formatOf(k);
   const gaps = kickoffGaps(k);
   const [roomOpen, setRoomOpen] = useState(false);
+  const roomRef = useRef<HTMLDivElement>(null);
 
   return (
     <div className="space-y-4">
@@ -287,7 +306,9 @@ export function KickoffView({
         ) : roomOpen ? (
           // Stays once opened. While it is live the page asks before anything
           // ends it (another kickoff shown, this one deleted): see kickoff-client.
-          <CollectRoomLazy key={k.id} handle={handle} onLiveChange={onRoomChange} />
+          <div ref={roomRef} tabIndex={-1} className="outline-none">
+            <CollectRoomLazy key={k.id} handle={handle} onLiveChange={onRoomChange} />
+          </div>
         ) : (
           <>
             <p className="text-sm text-sub">
@@ -297,7 +318,10 @@ export function KickoffView({
               type="button"
               variant="outline"
               className="gap-1.5"
-              onClick={() => setRoomOpen(true)}
+              onClick={() => {
+                setRoomOpen(true);
+                focusSoon(() => roomRef.current);
+              }}
             >
               <MessagesSquare className="h-4 w-4" aria-hidden="true" />
               Collect answers from phones

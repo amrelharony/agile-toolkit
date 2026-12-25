@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, type Ref } from "react";
+import { forwardRef, useState, type Ref } from "react";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -48,16 +48,20 @@ export const CompetencyForm = forwardRef<
     others: readonly HiringCompetency[];
     locked: boolean;
     submitLabel: string;
-    /** False when the save was refused: the form keeps the draft. */
-    onSave: (values: CompetencyValues) => boolean | void;
+    /**
+     * `opened` is the competency as the form opened on it. False when the
+     * save was refused: the form keeps the draft.
+     */
+    onSave: (values: CompetencyValues, opened?: HiringCompetency) => boolean | void;
     onCancel?: () => void;
   }
 >(function CompetencyForm({ current, others, locked, submitLabel, onSave, onCancel }, ref) {
+  const [opened] = useState(current);
   const form = useItemForm<CompetencyDraft, CompetencyValues, keyof CompetencyDraft>({
     initial: current ? competencyDraft(current) : EMPTY,
     validate: (d) => validateCompetency(d, others),
     onSave: (values) => {
-      if (onSave(values) !== false && !current) form.reset();
+      if (onSave(values, opened) !== false && !current) form.reset();
     },
     resetOnSave: false,
   });

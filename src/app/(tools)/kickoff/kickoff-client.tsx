@@ -58,6 +58,7 @@ import {
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Kickoff } from "@/lib/stores/workspace-types";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { undoable } from "@/lib/utils/undoable";
 import { cn } from "@/lib/utils";
 import { buildExample } from "./example";
@@ -135,6 +136,7 @@ export function KickoffClient() {
   const [startKey, setStartKey] = useState(0);
   const headingRef = useRef<HTMLSpanElement>(null);
   const startRef = useRef<HTMLDivElement>(null);
+  const newRef = useRef<HTMLButtonElement>(null);
   const focus = useRef<"shown" | "start" | null>(null);
   const select = (id: string | null) => {
     focus.current = "shown";
@@ -298,7 +300,15 @@ export function KickoffClient() {
           key={startKey}
           initial={creating ?? undefined}
           onStart={create}
-          onCancel={kickoffs.length > 0 ? () => setCreating(null) : undefined}
+          onCancel={
+            kickoffs.length > 0
+              ? () => {
+                  setCreating(null);
+                  // Cancel goes with the form; New kickoff is back.
+                  focusSoon(() => newRef.current);
+                }
+              : undefined
+          }
         />
       </div>
     </SectionCard>
@@ -366,6 +376,7 @@ export function KickoffClient() {
                 </ul>
                 {creating === null && (
                   <Button
+                    ref={newRef}
                     type="button"
                     variant="outline"
                     size="sm"

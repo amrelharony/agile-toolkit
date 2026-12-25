@@ -307,6 +307,8 @@ describe("who is in the mix", () => {
     seed(SIX);
     await mount();
     expect(screen.getByText(/4 of 6 have a role or skills on the Team page/)).toBeInTheDocument();
+    act(() => useWorkspaceStore.setState({ teamMembers: ROSTER.slice(0, 1) }));
+    expect(screen.getByText(/1 of 6 has a role or skills on the Team page/)).toBeInTheDocument();
   });
 });
 

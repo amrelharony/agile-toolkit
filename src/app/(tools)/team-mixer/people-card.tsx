@@ -156,7 +156,7 @@ export function PeopleCard({
           <p className="text-xs text-sub">
             {withTraits === 0
               ? "Nobody here has a role or skills on the Team page, so groups can't be balanced yet."
-              : `${withTraits} of ${people.length} have a role or skills on the Team page, for balancing.`}
+              : `${withTraits} of ${people.length} ${withTraits === 1 ? "has" : "have"} a role or skills on the Team page, for balancing.`}
           </p>
         )}
       </div>

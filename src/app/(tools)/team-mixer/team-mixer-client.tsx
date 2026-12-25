@@ -134,11 +134,8 @@ export function TeamMixerClient() {
   const addNames = (names: string[]) => {
     const r = addPeople(readMixer(), names, roster);
     writeMixer(r.state);
-    const notice = r.full
-      ? `Team Mixer mixes up to ${MIXER_LIMITS.people} people, so ${plural(
-          names.length - r.added.length,
-          "name"
-        )} didn't fit.`
+    const notice = r.left
+      ? `Team Mixer mixes up to ${MIXER_LIMITS.people} people, so ${plural(r.left, "name")} didn't fit.`
       : names.length > 1
         ? r.added.length === 0
           ? "Everyone named is already in the mix."

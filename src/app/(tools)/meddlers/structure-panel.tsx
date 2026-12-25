@@ -51,6 +51,7 @@ import {
   type OrgTeamType,
   type TeamMember,
 } from "@/lib/stores/workspace-types";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { hashSeed } from "@/lib/utils/random";
 import { SELECT_CLASS } from "./fields";
 import { writeWithUndo, type GameHandle } from "./game-handle";
@@ -200,6 +201,10 @@ export function StructurePanel({
       },
     });
     report(w);
+    // The button goes with nobody left to place: on to the board, where they are now.
+    if (w.ok) {
+      focusSoon(() => panelRef.current?.querySelector<HTMLElement>("[data-board-focus]"));
+    }
   };
 
   const copy = () => {

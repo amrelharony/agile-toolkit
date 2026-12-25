@@ -27,6 +27,7 @@ import {
   type HiringPlan,
   type HiringPlanStatus,
 } from "@/lib/stores/workspace-types";
+import { editedOver } from "@/lib/utils/edited-over";
 import { AddQuestions, type AddQuestionsHandle } from "./add-questions";
 import { CompetenciesSection } from "./competencies";
 import { CloseOffer } from "./candidates/close-offer";
@@ -176,8 +177,10 @@ export const PlanTab = forwardRef<
         {editing && (
           <RoleForm
             plan={plan}
-            onSave={(values) => {
+            onSave={(edited, opened) => {
               const out = handle.write(plan.id, (p) => {
+                // Only what was changed here: another tab may have saved the other one.
+                const values = editedOver(roleValues(p), opened, roleValues(edited));
                 const { summary: _s, ...rest } = p;
                 void _s;
                 return {
@@ -229,19 +232,27 @@ export const PlanTab = forwardRef<
   );
 });
 
+/** What the role's form holds. */
+const roleValues = (p: Pick<PlanValues, "role" | "summary">) => ({
+  role: p.role,
+  summary: p.summary ?? "",
+});
+
 function RoleForm({
   plan,
   onSave,
   onCancel,
 }: {
   plan: HiringPlan;
-  onSave: (values: PlanValues) => void;
+  /** `opened` is what the form started from. */
+  onSave: (values: PlanValues, opened: { role: string; summary: string }) => void;
   onCancel: () => void;
 }) {
+  const [opened] = useState(() => roleValues(plan));
   const form = useItemForm<PlanDraft, PlanValues, keyof PlanDraft>({
     initial: () => ({ role: plan.role, template: plan.template, summary: plan.summary ?? "" }),
     validate: validateHiringPlan,
-    onSave,
+    onSave: (values) => onSave(values, opened),
     resetOnSave: false,
   });
   const { draft, update, errors } = form;

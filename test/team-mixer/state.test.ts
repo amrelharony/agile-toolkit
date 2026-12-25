@@ -291,14 +291,16 @@ describe("people", () => {
     const r = addPeople(MIXER_INITIAL, ["ana", "Ana", " Cy ", "", "Bo"], ROSTER, id);
     expect(r.state.people.map((p) => p.name)).toEqual(["Ana", "Cy", "Bo"]);
     expect(r.added).toEqual(["Ana", "Cy", "Bo"]);
-    expect(r.full).toBe(false);
+    expect(r.left).toBe(0);
   });
 
   it("stops at the limit and says so", () => {
     const names = Array.from({ length: MIXER_LIMITS.people + 3 }, (_, i) => `P${i}`);
     const r = addPeople(MIXER_INITIAL, names, [], id);
     expect(r.state.people).toHaveLength(MIXER_LIMITS.people);
-    expect(r.full).toBe(true);
+    expect(r.left).toBe(names.length - MIXER_LIMITS.people);
+    // Someone already in the mix, or named twice, isn't one who didn't fit.
+    expect(addPeople(r.state, [names[0], names[1], "New", "new"], [], id).left).toBe(1);
   });
 
   it("reads a pasted list: lines, commas, bullets and numbers", () => {

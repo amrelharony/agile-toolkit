@@ -212,6 +212,7 @@ export const ScorecardForm = forwardRef<
                     type="button"
                     variant="outline"
                     size="sm"
+                    className="h-auto max-w-full whitespace-normal py-1.5 text-left [overflow-wrap:anywhere] md-fine:h-auto"
                     aria-pressed={name.toLowerCase() === n.trim().toLowerCase()}
                     onClick={() => update({ interviewer: n })}
                   >

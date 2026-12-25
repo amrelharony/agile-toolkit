@@ -24,6 +24,7 @@ import {
   type DelegationRound,
 } from "@/lib/stores/workspace-types";
 import { cutText } from "@/lib/utils/cut-text";
+import { editedOver } from "@/lib/utils/edited-over";
 import { isExampleId } from "@/lib/utils/example-id";
 import type { Validation } from "@/lib/utils/form";
 import { jsonBytes } from "@/lib/utils/json-bytes";
@@ -91,8 +92,22 @@ export function newBoard(v: BoardDraft, id: string, now: string): DelegationBoar
   };
 }
 
-/** The board with its form's values. */
-export function withBoardDetails(b: DelegationBoard, v: BoardDraft, now: string): DelegationBoard {
+/** What the board's form opens on. */
+export const boardDraftOf = (b: DelegationBoard): BoardDraft => ({
+  title: b.title,
+  note: b.note ?? "",
+  leader: b.leader || BOARD_DEFAULTS.leader,
+  team: b.team || BOARD_DEFAULTS.team,
+});
+
+/** The board with its form's values: with `opened`, only those changed since the form opened on it. */
+export function withBoardDetails(
+  b: DelegationBoard,
+  values: BoardDraft,
+  now: string,
+  opened?: BoardDraft
+): DelegationBoard {
+  const v = opened ? editedOver(boardDraftOf(b), opened, values) : values;
   const { note: _old, ...rest } = b;
   void _old;
   return {
@@ -191,17 +206,29 @@ export interface AreaEdit {
   note: string;
 }
 
-/** The area with its edited text, situation and note (blank ones dropped). */
+/** What an area's form opens on. */
+export const areaEditOf = (a: DelegationArea): AreaEdit => ({
+  text: a.text,
+  situation: a.situation ?? "",
+  note: a.note ?? "",
+});
+
+/**
+ * The area with its edited text, situation and note (blank ones dropped):
+ * with `opened`, only those changed since the form opened on it.
+ */
 export function withAreaEdit(
   b: DelegationBoard,
   areaId: string,
-  e: AreaEdit,
-  now: string
+  edit: AreaEdit,
+  now: string,
+  opened?: AreaEdit
 ): DelegationBoard {
   return mapArea(
     b,
     areaId,
     (a) => {
+      const e = opened ? editedOver(areaEditOf(a), opened, edit) : edit;
       const { situation: _s, note: _n, ...rest } = a;
       void _s;
       void _n;
