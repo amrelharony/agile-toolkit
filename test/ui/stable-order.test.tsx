@@ -87,6 +87,9 @@ describe("ResortChip", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Ratings changed since the last sort.");
     fireEvent.click(screen.getByRole("button", { name: "Re-sort" }));
     expect(onResort).toHaveBeenCalledTimes(1);
+    // The button goes with the sort: focus stays here, not on the page's body.
+    rerender(<ResortChip isStale={false} onResort={onResort} what="Ratings" />);
+    expect(screen.getByRole("status")).toHaveFocus();
   });
 
   it("keeps its place above the rows, so showing up doesn't push them down", () => {

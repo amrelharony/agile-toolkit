@@ -61,21 +61,45 @@ export function hasErrors(errors: FormErrors): boolean {
 const EDGE_ROOM = 96;
 
 /**
- * Move focus to the first invalid control under `root`: an input marked
- * aria-invalid, or the checked/first option of a scale with an error. Focus
- * alone leaves a box that is half off the screen, or under the page's
- * header, where it is, so on a phone the box and its message stayed unseen;
- * one that close to the edge is brought to the middle.
+ * Focus `el`, and bring it to the middle when it is close to the screen's
+ * edge: focus alone leaves a box that is half off the screen, or under the
+ * page's header, where it is, so on a phone the box and its message stayed
+ * unseen.
  */
-export function focusFirstInvalid(root: HTMLElement | null): void {
-  const el = root?.querySelector<HTMLElement>(
-    '[aria-invalid="true"], [data-scale-invalid="true"] [role="radio"][tabindex="0"]'
-  );
-  if (!el) return;
+export function focusInView(el: HTMLElement): void {
   el.focus();
   const { top, bottom } = el.getBoundingClientRect();
   if (top < EDGE_ROOM || bottom > window.innerHeight - EDGE_ROOM) {
     // jsdom has no scrollIntoView.
     el.scrollIntoView?.({ block: "center" });
   }
+}
+
+/**
+ * Move focus to the first invalid control under `root`: an input marked
+ * aria-invalid, or the checked/first option of a scale with an error.
+ */
+export function focusFirstInvalid(root: HTMLElement | null): void {
+  const el = root?.querySelector<HTMLElement>(
+    '[aria-invalid="true"], [data-scale-invalid="true"] [role="radio"][tabindex="0"]'
+  );
+  if (el) focusInView(el);
+}
+
+/**
+ * The number and date boxes under `root` holding text the browser can't read
+ * ("1e", a date with a part missing). Such a box gives "" as its value, the
+ * same as an empty one, so a form where the field is optional took it for
+ * cleared and dropped what was saved without a word.
+ */
+export function unreadableInputs(root: ParentNode | null | undefined): HTMLInputElement[] {
+  return Array.from(root?.querySelectorAll("input") ?? []).filter(
+    (el) => el.validity?.badInput === true
+  );
+}
+
+/** What to do about a box `unreadableInputs` found. */
+export function unreadableMessage(el: Pick<HTMLInputElement, "type">): string {
+  if (el.type === "number") return "Enter a number, or clear it.";
+  return el.type === "time" ? "Finish the time, or clear it." : "Finish the date, or clear it.";
 }

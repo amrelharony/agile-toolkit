@@ -82,8 +82,9 @@ export function SmartInput<T extends string | number>({
       <button
         type="button"
         onClick={accept}
-        // `flex-wrap`, with each part `whitespace-nowrap`: in a narrow column
-        // "· usual start" moves under "Suggested: 3" whole, never word by word.
+        // `flex-wrap`, with each part whole: in a narrow column "· usual start"
+        // moves under "Suggested: 3", never word by word. Only a source wider
+        // than the chip ("Mean across 4 prior tech-debt items") wraps in itself.
         className={`min-touch-coarse inline-flex max-w-full flex-wrap items-center gap-x-1.5 mt-1 text-xs font-mono tracking-wider uppercase px-2 py-0.5 rounded-md border transition ${tone}`}
         // Starts with the visible chip text ("Suggested: …" / "Predicted: …")
         // so speech-input users can say what they see.
@@ -94,7 +95,7 @@ export function SmartInput<T extends string | number>({
         </span>
         {conf !== "low" && <span className="whitespace-nowrap text-xs">Tab</span>}
         {"source" in predicted && predicted.source && (
-          <span className="hidden whitespace-nowrap text-xs sm:inline">
+          <span className="hidden min-w-0 text-left text-xs sm:inline">
             · {sourceWords(predicted.source)}
           </span>
         )}

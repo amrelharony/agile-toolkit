@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { unreadableMessage } from "@/lib/utils/form";
 
 export interface DayInputProps {
   /** The field's accessible name (the label is visually hidden). */
@@ -27,8 +28,9 @@ export interface DayInputProps {
  * which each saved an edit (re-sorting the list, or briefly changing the
  * team's level) or cleared the field mid-typing. A day `validate` refuses
  * isn't saved: the stored one stays, and the reason shows under the field
- * (an alert, so it is announced) until the day is fixed. Escape puts the
- * stored day back.
+ * (an alert, so it is announced) until the day is fixed. A day with a part
+ * missing reads as "" to the page, the same as a cleared field: it is never
+ * saved as one. Escape puts the stored day back.
  *
  * Used by the Maturity, ADKAR and Skills Matrix pages.
  */
@@ -51,7 +53,11 @@ export function DayInput({
     setError(null);
   }, [value]);
 
-  const commit = () => {
+  const commit = (el: HTMLInputElement) => {
+    if (el.validity?.badInput) {
+      setError(validate("") ?? unreadableMessage(el));
+      return;
+    }
     if (draft === value) {
       setError(null);
       return;
@@ -76,13 +82,16 @@ export function DayInput({
             // Once refused, the message follows the typing, so a fixed day clears it.
             if (error) setError(e.target.value === value ? null : validate(e.target.value));
           }}
-          onBlur={commit}
+          onBlur={(e) => commit(e.currentTarget)}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault();
-              commit();
+              commit(e.currentTarget);
             } else if (e.key === "Escape") {
               e.preventDefault();
+              // A half-typed day over an empty one leaves the draft at "": React sees no
+              // change, so the box is put back by hand.
+              e.currentTarget.value = value;
               setDraft(value);
               setError(null);
             }

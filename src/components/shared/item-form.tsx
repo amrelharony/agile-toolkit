@@ -12,7 +12,14 @@ import {
 } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { focusFirstInvalid, type FormErrors, type Validation } from "@/lib/utils/form";
+import {
+  focusFirstInvalid,
+  focusInView,
+  unreadableInputs,
+  unreadableMessage,
+  type FormErrors,
+  type Validation,
+} from "@/lib/utils/form";
 
 export interface UseItemFormOptions<D, V, K extends string> {
   /** The empty draft (add forms) or the item's current values (edit forms). */
@@ -36,6 +43,19 @@ export interface ItemFormState<D, K extends string> {
   /** Back to `initial` (or `next`) with no errors showing. */
   reset: (next?: D) => void;
   formRef: RefObject<HTMLFormElement>;
+  /** Why a save stopped at a box the browser can't read, naming the box; null once it's fixed. */
+  unreadable?: string | null;
+  /** Look at that box again as it is typed in. */
+  recheck?: () => void;
+}
+
+/** "Due by: finish the date, or clear it." for the first box the browser can't read. */
+function unreadableNote(el: HTMLInputElement): string {
+  const label = (el.labels?.[0]?.textContent ?? el.getAttribute("aria-label") ?? "")
+    .replace(/\*\s*$/, "")
+    .trim();
+  const what = unreadableMessage(el);
+  return label ? `${label}: ${what[0].toLowerCase()}${what.slice(1)}` : what;
 }
 
 /**
@@ -45,7 +65,9 @@ export interface ItemFormState<D, K extends string> {
  * with a missing field. Here nothing reaches `onSave` until `validate`
  * passes; a failed save shows each field's message and focuses the first
  * invalid control, and from then on the messages update as the user types,
- * so fixing a field clears its error at once.
+ * so fixing a field clears its error at once. A number or date the browser
+ * can't read ("1e", a half-typed date) stops the save too: it reads as
+ * blank, so an optional field was saved as none.
  *
  *   const form = useItemForm({ initial: EMPTY, validate, onSave: add });
  *   <ItemForm form={form} submitLabel="Add idea">…fields…</ItemForm>
@@ -65,6 +87,7 @@ export function useItemForm<D extends object, V, K extends string = Extract<keyo
 
   const [draft, setDraft] = useState<D>(fresh);
   const [attempt, setAttempt] = useState(0);
+  const [unreadable, setUnreadable] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
@@ -80,23 +103,43 @@ export function useItemForm<D extends object, V, K extends string = Extract<keyo
     (next?: D) => {
       setDraft(next ?? fresh());
       setAttempt(0);
+      setUnreadable(null);
     },
     [fresh]
   );
 
+  // Typing in the box fires no change while it still reads as "": the form
+  // listens to input instead.
+  const recheck = useCallback(() => {
+    const [el] = unreadableInputs(formRef.current);
+    setUnreadable((was) => (was === null || !el ? null : unreadableNote(el)));
+  }, []);
+  // A chip or a suggestion fills the box without an input event.
+  useEffect(recheck, [draft, recheck]);
+
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
     if (!result.ok) {
+      setUnreadable(null);
       setAttempt((a) => a + 1);
       return false;
     }
+    const [unread] = unreadableInputs(formRef.current);
+    if (unread) {
+      setUnreadable(unreadableNote(unread));
+      focusInView(unread);
+      // A tool's own <form> has no line for the note: the browser says it at the box.
+      if (!formRef.current?.hasAttribute("data-item-form")) unread.reportValidity?.();
+      return false;
+    }
+    setUnreadable(null);
     onSave(result.values, draft);
     if (resetOnSave) reset();
     else setAttempt(0);
     return true;
   };
 
-  return { draft, update, errors, submit, reset, formRef };
+  return { draft, update, errors, submit, reset, formRef, unreadable, recheck };
 }
 
 /**
@@ -141,10 +184,17 @@ export function ItemForm<D, K extends string>({
       ref={form.formRef}
       onSubmit={form.submit}
       onKeyDown={onKeyDown}
+      onInput={form.recheck}
+      data-item-form=""
       noValidate
       className={cn("space-y-3", className)}
     >
       {children}
+      {form.unreadable && (
+        <p role="alert" className="text-xs text-danger [overflow-wrap:anywhere]">
+          {form.unreadable}
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" className={cn("gap-1", submitClassName)}>
           {submitIcon}

@@ -58,6 +58,58 @@ export function move(from: number, to: number, show: (v: number) => string = fmt
   return `${to > from ? "rose" : "fell"} from ${a} to ${b}`;
 }
 
+/** A generous width at 12 px semibold: a capital is a third wider than a small letter. */
+function glyphWidth(ch: string): number {
+  if (/[iljtfrI.,:;'’|!()[\] ]/.test(ch)) return 4.5;
+  if (/[MWmw@%&…]/.test(ch)) return 11.5;
+  const code = ch.codePointAt(0) ?? 0;
+  // Emoji, then Chinese, Japanese and Korean.
+  if (code >= 0x1f000) return 16;
+  if (code >= 0x2e80) return 13;
+  return ch === ch.toLowerCase() ? 7 : 8.8;
+}
+
+/**
+ * A name at 12 px, or as much of it as `room` pixels hold, ending in "…".
+ * By width, not letter count: a name in capitals ran past a cut that fits
+ * small letters. Never through an emoji.
+ */
+export function cutToWidth(name: string, room: number): string {
+  let used = 0;
+  let kept = "";
+  for (const ch of Array.from(name)) {
+    used += glyphWidth(ch);
+    // The "…" needs its own room, unless the name ends here.
+    if (used > room) return `${kept.trimEnd()}…`;
+    if (used <= room - glyphWidth("…")) kept += ch;
+  }
+  return name;
+}
+
+/**
+ * A name for a chart's axis `room` pixels wide (12 px type), over at most
+ * `lines` lines, the rest as "…". The axis wraps at spaces only: a word longer
+ * than its line lost its start at the chart's edge, and a name of many lines
+ * ran over the rows beside it.
+ */
+export function axisName(name: string, room: number, lines = 2): string {
+  const out: string[] = [];
+  for (const raw of name.trim().split(/\s+/)) {
+    const word = cutToWidth(raw, room);
+    const last = out[out.length - 1];
+    const joined = `${last} ${word}`;
+    if (last !== undefined && cutToWidth(joined, room) === joined) {
+      out[out.length - 1] = joined;
+    } else if (out.length < lines) {
+      out.push(word);
+    } else {
+      if (!last.endsWith("…")) out[out.length - 1] = cutToWidth(joined, room);
+      break;
+    }
+  }
+  return out.join(" ");
+}
+
 /** "a, b and c". */
 export function listAnd(parts: string[]): string {
   if (parts.length <= 1) return parts.join("");

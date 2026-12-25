@@ -58,13 +58,13 @@ const LAYOUTS: [name: string, file: string, columns: string, byScreen: RegExp][]
   [
     "a teammate's row in the Capacity Planner",
     "app/(tools)/capacity-planner/member-row.tsx",
-    "@xl:grid-cols-[1.2fr_1fr_0.6fr_0.6fr_0.5fr_auto]",
+    "@xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.6fr)_minmax(0,0.6fr)_minmax(0,0.5fr)_auto]",
     /[" ]md:/,
   ],
   [
     "the row that adds a teammate",
     "app/(tools)/capacity-planner/member-row.tsx",
-    "@xl:grid-cols-[1.2fr_1fr_0.6fr_0.6fr]",
+    "@xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.6fr)_minmax(0,0.6fr)]",
     /[" ]md:/,
   ],
   [
