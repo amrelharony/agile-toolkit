@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { FacilitatorTally } from "@/components/collab/vote-room/facilitator-tally";
 import type { SaveVoteRound } from "@/components/collab/vote-room/save-round";
 import { QUESTIONNAIRE } from "../realtime/vote-room-fixtures";
@@ -113,6 +113,17 @@ describe("FacilitatorTally", () => {
     fireEvent.click(screen.getByRole("button", { name: "Enter another round" }));
     expect(box(/Fun/, "Green")).toBeEnabled();
     expect(box(/Fun/, "Green")).toHaveValue(null);
+  });
+
+  it("keeps a keyboard's place after Save round and Enter another round", async () => {
+    const { type, show, box } = setup();
+    type(/Fun/, "Green", "3");
+    show();
+    fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    const again = screen.getByRole("button", { name: "Enter another round" });
+    await waitFor(() => expect(again).toHaveFocus());
+    fireEvent.click(again);
+    await waitFor(() => expect(box(/Fun/, "Green")).toHaveFocus());
   });
 
   it("shows the totals, withholds thin questions, and saves once with source 'facilitator'", () => {

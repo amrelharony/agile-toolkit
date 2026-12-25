@@ -77,6 +77,7 @@ import type {
 } from "@/lib/stores/workspace-types";
 import { findRosterMember, useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { cn } from "@/lib/utils";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { undoable } from "@/lib/utils/undoable";
 import { AgreementForm } from "./agreement-form";
@@ -201,6 +202,9 @@ export function CoachingStudioClient() {
   const agreementHeading = useRef<HTMLSpanElement>(null);
   const newSessionRef = useRef<HTMLDivElement>(null);
   const newAgreementRef = useRef<HTMLDivElement>(null);
+  // Cancel takes the form away: back to the button that opened it.
+  const newSessionButton = useRef<HTMLButtonElement>(null);
+  const newAgreementButton = useRef<HTMLButtonElement>(null);
   const focus = useRef<"session" | "agreement" | "new-session" | "new-agreement" | null>(null);
 
   const session = sessions.find((s) => s.id === sessionId) ?? sessions[0] ?? null;
@@ -472,6 +476,7 @@ export function CoachingStudioClient() {
               ? () => {
                   sessionTyped.current = null;
                   setCreatingSession(false);
+                  focusSoon(() => newSessionButton.current);
                 }
               : undefined
           }
@@ -490,6 +495,7 @@ export function CoachingStudioClient() {
               ? () => {
                   agreementTyped.current = null;
                   setCreatingAgreement(false);
+                  focusSoon(() => newAgreementButton.current);
                 }
               : undefined
           }
@@ -580,6 +586,7 @@ export function CoachingStudioClient() {
                     </ul>
                     {!creatingSession && (
                       <Button
+                        ref={newSessionButton}
                         type="button"
                         variant="outline"
                         size="sm"
@@ -686,6 +693,7 @@ export function CoachingStudioClient() {
                     </ul>
                     {!creatingAgreement && (
                       <Button
+                        ref={newAgreementButton}
                         type="button"
                         variant="outline"
                         size="sm"

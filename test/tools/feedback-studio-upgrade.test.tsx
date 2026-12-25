@@ -605,6 +605,17 @@ describe("Feedback Studio: the Write tab", () => {
     expect(screen.getByRole("button", { name: "Save note" })).toBeInTheDocument();
   });
 
+  it("keeps a keyboard's place as Mark as given and Stop editing go", async () => {
+    seed({ notes: [note()] });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Mark the note for Lee as given" }));
+    const edit = screen.getByRole("button", { name: "Edit the note for Lee" });
+    await waitFor(() => expect(edit).toHaveFocus());
+    fireEvent.click(edit);
+    fireEvent.click(screen.getByRole("button", { name: "Stop editing" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save note" })).toHaveFocus());
+  });
+
   it("says nothing is kept when the boxes held no new words", async () => {
     seed({ notes: [note(), note({ id: "n_2", for: "Kim" })] });
     renderPage();
@@ -803,6 +814,28 @@ describe("Feedback Studio: the Ask tab", () => {
       about: "colleague",
       role: "scrum-master",
     });
+  });
+
+  it("keeps a keyboard's place through New round, Cancel and Set up the round", async () => {
+    seed({ asks: [ask({ subject: "Alex" })] });
+    renderPage();
+    await openAskTab();
+    fireEvent.click(screen.getByRole("button", { name: "New round" }));
+    await waitFor(() => expect(screen.getByRole("radio", { name: /^Me/ })).toHaveFocus());
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "New round" })).toHaveFocus());
+
+    fireEvent.click(screen.getByRole("button", { name: "New round" }));
+    fireEvent.change(screen.getByRole("textbox", { name: /^How the room will see you/ }), {
+      target: { value: "Sam" },
+    });
+    fireEvent.change(screen.getByRole("spinbutton", { name: /^How many people/ }), {
+      target: { value: "6" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Set up the round" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /^Open the round about Sam/ })).toHaveFocus()
+    );
   });
 
   it("warns about a round about you asked days ago, whatever its subject text", async () => {

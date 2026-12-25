@@ -423,7 +423,7 @@ function Rhythm({ handle, today }: { handle: CommunityHandle; today: string }) {
         <Button
           type="button"
           variant="outline"
-          className="gap-1.5"
+          className="h-auto max-w-full gap-1.5 whitespace-normal py-1.5 md-fine:h-auto"
           disabled={noTime || next.length === 0}
           aria-describedby={noTime ? `${c.id}-calendar-why` : undefined}
           onClick={() => void addToCalendar()}

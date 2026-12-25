@@ -77,6 +77,7 @@ import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { readTrainingPlans, realPlans } from "@/lib/training/read";
 import { undoable } from "@/lib/utils/undoable";
 import { cn } from "@/lib/utils";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { CommunityView, type CommunityTab } from "./community-view";
 import {
   COMMUNITY_GONE,
@@ -183,6 +184,7 @@ export function CommunityOfPracticeClient() {
 
   const headingRef = useRef<HTMLSpanElement>(null);
   const startRef = useRef<HTMLDivElement>(null);
+  const newButton = useRef<HTMLButtonElement>(null);
   const focus = useRef<"shown" | "start" | null>(null);
   useEffect(() => {
     const want = focus.current;
@@ -444,7 +446,14 @@ export function CommunityOfPracticeClient() {
         <StartCommunity
           key={startKey}
           onStart={create}
-          onCancel={communities.length > 0 ? () => setCreating(false) : undefined}
+          onCancel={
+            communities.length > 0
+              ? () => {
+                  setCreating(false);
+                  focusSoon(() => newButton.current);
+                }
+              : undefined
+          }
         />
       </div>
     </SectionCard>
@@ -560,6 +569,7 @@ export function CommunityOfPracticeClient() {
                 </ul>
                 {!creating && (
                   <Button
+                    ref={newButton}
                     type="button"
                     variant="outline"
                     size="sm"

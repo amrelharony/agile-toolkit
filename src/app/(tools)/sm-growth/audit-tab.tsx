@@ -85,6 +85,8 @@ export function AuditTab({
   const formHeadingRef = useRef<HTMLSpanElement>(null);
   const resultsRef = useRef<HTMLSpanElement>(null);
   const [formOpen, setFormOpen] = useState(false);
+  /** A save that was undone: its answers go back in the form when it opens again. */
+  const [undone, setUndone] = useState<SmAudit | null>(null);
   const shown =
     (shownId ? audits.find((a) => a.id === shownId) : undefined) ??
     audits[audits.length - 1] ??
@@ -137,9 +139,14 @@ export function AuditTab({
       label: "Saved the audit",
       id: SM_TOAST_IDS.auditSaved,
       apply: () => {},
-      revert: () => ws().removeSmAudit(audit.id),
+      revert: () => {
+        ws().removeSmAudit(audit.id);
+        setUndone(audit);
+        setFormOpen(true);
+      },
     });
     onShow(audit.id);
+    setUndone(null);
     setFormOpen(false);
     setFocusTo("results");
   };
@@ -209,6 +216,7 @@ export function AuditTab({
           size="sm"
           aria-expanded={false}
           onClick={() => {
+            setUndone(null);
             setFormOpen(true);
             setFocusTo("form");
           }}
@@ -226,12 +234,16 @@ export function AuditTab({
           contentClassName="space-y-4"
         >
           <AuditForm
+            // Undone while a blank form was open already: it starts over with the answers.
+            key={undone?.id ?? "new"}
             content={content}
             today={today}
+            start={undone}
             onSave={saved}
             onCancel={
               audits.length > 0
                 ? () => {
+                    setUndone(null);
                     setFormOpen(false);
                     setFocusTo("again");
                   }
@@ -419,16 +431,21 @@ function LineLinks({ item, section }: { item: SmAuditItem; section: string }) {
 function AuditForm({
   content,
   today,
+  start,
   onSave,
   onCancel,
 }: {
   content: SmAuditContent;
   today: string;
+  /** The audit whose answers and day the form opens with (null: a blank form). */
+  start: SmAudit | null;
   onSave: (audit: SmAudit) => void;
   onCancel?: () => void;
 }) {
-  const [answers, setAnswers] = useState<Record<string, SmAuditAnswer>>({});
-  const [day, setDay] = useState("");
+  const [answers, setAnswers] = useState<Record<string, SmAuditAnswer>>(() =>
+    Object.fromEntries((start?.lines ?? []).map((l) => [l.itemId, l.answer]))
+  );
+  const [day, setDay] = useState(start?.day ?? "");
   const [dayProblem, setDayProblem] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
@@ -481,7 +498,10 @@ function AuditForm({
           value={day || today}
           max={today}
           problem={(d) => pastDayProblem(d, today)}
-          onChange={setDay}
+          onChange={(d) => {
+            setDay(d);
+            setError(null);
+          }}
           onProblem={setDayProblem}
         />
       )}
@@ -509,7 +529,11 @@ function AuditForm({
                     label={item.text}
                     options={ANSWER_OPTIONS}
                     value={answers[item.id] ?? null}
-                    onValueChange={(v) => setAnswers((a) => ({ ...a, [item.id]: v }))}
+                    onValueChange={(v) => {
+                      setAnswers((a) => ({ ...a, [item.id]: v }));
+                      // Its count was of the last press: each line without an answer still says so.
+                      setError(null);
+                    }}
                     className="min-w-0"
                   />
                   {missing && <p className="text-xs text-danger">No answer yet.</p>}

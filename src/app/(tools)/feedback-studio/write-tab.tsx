@@ -54,6 +54,7 @@ import {
 import type { TeamMember } from "@/lib/stores/workspace-types";
 import { findRosterMember } from "@/lib/team/names";
 import { cn } from "@/lib/utils";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { savedDay, todayLocalISO } from "@/lib/utils/formatters";
 import { toast } from "@/lib/utils/toast";
 import { undoable } from "@/lib/utils/undoable";
@@ -188,6 +189,7 @@ export function WriteTab({
   const boxRefs = useRef(new Map<string, HTMLTextAreaElement>());
   const rowRefs = useRef(new Map<string, HTMLElement>());
   const listHeading = useRef<HTMLHeadingElement>(null);
+  const saveButton = useRef<HTMLButtonElement>(null);
   const cRef = useRef(c);
   cRef.current = c;
 
@@ -352,6 +354,8 @@ export function WriteTab({
     if (!w.ok) return;
     log(FEEDBACK_STUDIO_ACTIONS.NOTE_GIVEN, { noteId: n.id, model: n.model }, n.id);
     say(`Marked ${names.get(n.id)} as given.`);
+    // The button goes with the draft: on to the same note's Edit.
+    focusSoon(() => rowRefs.current.get(n.id)?.querySelector("button"));
   };
 
   const remove = (n: FeedbackNote) => {
@@ -623,7 +627,7 @@ export function WriteTab({
         />
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" onClick={save}>
+          <Button ref={saveButton} type="button" onClick={save}>
             <Save aria-hidden="true" />
             {editing ? "Save changes" : "Save note"}
           </Button>
@@ -631,7 +635,12 @@ export function WriteTab({
             <Button
               type="button"
               variant="outline"
-              onClick={() => setStatus(leaveNote() ? WORDS_BACK : null)}
+              onClick={(e) => {
+                const button = e.currentTarget;
+                setStatus(leaveNote() ? WORDS_BACK : null);
+                // It stays while another note waits aside, and goes with the last one.
+                focusSoon(() => (button.isConnected ? button : saveButton.current));
+              }}
             >
               <X aria-hidden="true" />
               {/* The note being edited can go (deleted, another tab) while words wait aside. */}

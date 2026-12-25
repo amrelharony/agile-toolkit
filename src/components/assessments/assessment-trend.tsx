@@ -27,6 +27,13 @@ import type { AssessmentRound } from "@/lib/stores/workspace-types";
 
 /** Rounds before the trend draws at all. */
 export const TREND_MIN_ROUNDS = 2;
+/** The chart colours that are each their own: the seventh is a darker first, as lines too close to tell apart. */
+const LINE_COLORS = 6;
+/** Line `i`'s look. Past the last colour a line takes one again, dashed: no two look the same. */
+export const lineLook = (i: number) => ({
+  color: CHART_COLORS[i % LINE_COLORS],
+  dash: i < LINE_COLORS ? undefined : "6 3",
+});
 /** Rounds at either end compared for a direction. */
 const ENDS = 3;
 
@@ -186,9 +193,11 @@ export function AssessmentTrend({
                     type="monotone"
                     dataKey={d.id}
                     name={d.label}
-                    stroke={CHART_COLORS[i % CHART_COLORS.length]}
+                    stroke={lineLook(i).color}
                     strokeWidth={2}
-                    dot={{ r: 3, fill: CHART_COLORS[i % CHART_COLORS.length] }}
+                    strokeDasharray={lineLook(i).dash}
+                    legendType={lineLook(i).dash ? "plainline" : "line"}
+                    dot={{ r: 3, fill: lineLook(i).color, strokeDasharray: "" }}
                     connectNulls={false}
                     isAnimationActive={false}
                   />

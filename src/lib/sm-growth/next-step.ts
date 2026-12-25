@@ -107,14 +107,19 @@ export function smGrowthNextSteps(s: SmGrowthStepsInput, today: string): NextSte
   // 4. A check, and nothing open on the plan: the lowest area is a place to start.
   if (!steps.some(isOpenStep)) {
     const score = scoreRound(smCompetency, latest);
-    const lowest = score.dimensions
+    const scored = score.dimensions
       .filter((d) => d.score !== null)
-      .sort((a, b) => (a.score as number) - (b.score as number))[0];
+      .sort((a, b) => (a.score as number) - (b.score as number));
+    const [lowest] = scored;
     if (lowest) {
+      const ties = scored.filter((d) => d.score === lowest.score).length;
+      const allTie = ties > 1 && ties === scored.length;
       out.push({
         id: "sm-growth-pick-step",
-        label: `Pick a step for ${lowest.label}`,
-        detail: "It's the lowest area in your latest check, and your plan has no open step.",
+        label: allTie ? "Pick a step for your plan" : `Pick a step for ${lowest.label}`,
+        detail: allTie
+          ? "Every area scores the same in your latest check, and your plan has no open step."
+          : `It's ${ties > 1 ? "one of the lowest areas" : "the lowest area"} in your latest check, and your plan has no open step.`,
         href: "/sm-growth?tab=plan",
       });
     }

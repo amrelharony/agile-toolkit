@@ -42,7 +42,11 @@ vi.mock("@/app/(tools)/onboarding-tracker/charts", () => ({
 
 import { OnboardingTrackerClient } from "@/app/(tools)/onboarding-tracker/onboarding-tracker-client";
 import { buildExample } from "@/app/(tools)/onboarding-tracker/example";
-import { onboardingToMarkdown, rampText } from "@/app/(tools)/onboarding-tracker/markdown";
+import {
+  onboardingCsvRows,
+  onboardingToMarkdown,
+  rampText,
+} from "@/app/(tools)/onboarding-tracker/markdown";
 import { validatePerson } from "@/app/(tools)/onboarding-tracker/person-form";
 import { dayLabel } from "@/app/(tools)/onboarding-tracker/person-card";
 import { validateTemplate, withMark } from "@/app/(tools)/onboarding-tracker/template-section";
@@ -310,6 +314,21 @@ describe("KPIs and the ramp", () => {
     expect(onboardingVerdict([risky], TODAY)).toBe("No milestone is overdue; 1 is at risk.");
   });
 
+  it("tells two people of one name apart, and never says at risk is on track", () => {
+    const late = person("Ana 1", 10, [{ targetDays: 3 }], { name: "Ana" });
+    const fine = person("Ana 2", 1, [{ targetDays: 30 }], { name: "Ana" });
+    expect(onboardingVerdict([late, fine], TODAY)).toBe(
+      "Ana has 1 milestone overdue; Ana is on track."
+    );
+    const risky = person("Dev", 6, [{ targetDays: 10 }]);
+    expect(onboardingVerdict([late, risky], TODAY)).toBe(
+      "Ana has 1 milestone overdue; Dev has nothing overdue."
+    );
+    expect(onboardingVerdict([late, fine, risky], TODAY)).toBe(
+      "Ana has 1 milestone overdue; Ana and Dev have nothing overdue."
+    );
+  });
+
   it("labels a future start", () => {
     expect(dayLabel(-3)).toBe("Starts in 3 days");
     expect(dayLabel(0)).toBe("Day 0");
@@ -383,7 +402,7 @@ describe("forms", () => {
 describe("Markdown", () => {
   it("exports the KPIs, each person's milestones and the ramp", () => {
     const md = onboardingToMarkdown(buildExample(TODAY), TODAY);
-    expect(md).toContain("> Ana has 1 milestone overdue; Ben and Cleo are on track.");
+    expect(md).toContain("> Ana has 1 milestone overdue; Ben and Cleo have nothing overdue.");
     expect(md).toContain("- Time to first PR: 5.0 days (3 people)");
     expect(md).toContain("- Time to productivity: not enough data (1 of 3 people)");
     expect(md).toContain("### Ana");
@@ -393,6 +412,15 @@ describe("Markdown", () => {
     expect(md).toContain("| 20 | 3 |");
     const ramp = rampText(rampCurve(buildExample(TODAY), TODAY));
     expect(ramp.summary).toMatch(/^By day 20, the 3 people who have reached it/);
+  });
+
+  it("keeps a joiner with no milestones in the CSV", () => {
+    const ana = person("Ana", 2, [], { role: "Designer", buddy: "Ben" });
+    const cleo = person("Cleo", 9, [{ name: "First PR", targetDays: 7, completedAt: ago(4) }]);
+    expect(onboardingCsvRows([ana, cleo])).toEqual([
+      ["Ana", "Designer", "Ben", ago(2), "", "", "", "", "", ""],
+      ["Cleo", "", "", ago(9), "", "First PR", 7, ago(4), 5, ""],
+    ]);
   });
 });
 
@@ -499,6 +527,38 @@ describe("Onboarding page", () => {
     expect(stored()).toEqual([]);
     undoLast();
     expect(stored().map((p) => p.id)).toEqual(["Ana", "Ben"]);
+  });
+
+  it("keeps a keyboard's place when a person or a template milestone is removed", async () => {
+    seed([person("Ana", 2, []), person("Ben", 4, [])]);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Remove Ana" }));
+    // The next person's first control, then the Add form's name once nobody is left.
+    await waitFor(() =>
+      expect(document.activeElement?.closest("[data-person]")).toHaveAttribute("data-person", "Ben")
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Remove Ben" }));
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Name" })).toHaveFocus());
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove First PR from the template" }));
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Remove First merge from the template" })
+      ).toHaveFocus()
+    );
+  });
+
+  it("says what a joiner starts with when the template holds one milestone or none", () => {
+    seed([person("Ana", 2, [])], [{ id: "t1", name: "Laptop ready", targetDays: 1 }]);
+    renderPage();
+    expect(
+      screen.getByText("They start with the 1 milestone of the template below.")
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Day 2 · no milestones/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Remove Laptop ready from the template" }));
+    expect(
+      screen.getByText("They start with no milestones: the template below is empty.")
+    ).toBeInTheDocument();
   });
 
   it("keeps someone added since when Clear all is undone", async () => {

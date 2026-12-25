@@ -19,6 +19,7 @@ import { Calculator, Check, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { focusFirstInvalid } from "@/lib/utils/form";
 import {
   effectiveMinN,
@@ -89,6 +90,7 @@ export function FacilitatorTally({
   const [focusPending, setFocusPending] = useState(false);
   const { save, isSaved } = useSaveRound(onSave);
   const formRef = useRef<HTMLFormElement>(null);
+  const againRef = useRef<HTMLButtonElement>(null);
   const saved = isSaved(result?.roundId);
 
   const signature = questionnaire.id + questionnaire.questions.map((x) => x.id).join("|");
@@ -189,6 +191,7 @@ export function FacilitatorTally({
     setErrors({});
     setFormError(null);
     setResult(null);
+    focusSoon(() => formRef.current?.querySelector("input"));
   };
 
   return (
@@ -279,14 +282,24 @@ export function FacilitatorTally({
               type="button"
               variant="toolkit"
               className="gap-1.5"
-              onClick={() => save(result)}
+              onClick={() => {
+                save(result);
+                // Saved, this button greys out: on to the one for the next round.
+                focusSoon(() => againRef.current);
+              }}
               disabled={saved}
             >
               <Check className="h-4 w-4" aria-hidden="true" />
               {saved ? "Round saved" : "Save round"}
             </Button>
             {saved && (
-              <Button type="button" variant="outline" className="gap-1.5" onClick={startOver}>
+              <Button
+                ref={againRef}
+                type="button"
+                variant="outline"
+                className="gap-1.5"
+                onClick={startOver}
+              >
                 <RotateCcw className="h-4 w-4" aria-hidden="true" />
                 Enter another round
               </Button>

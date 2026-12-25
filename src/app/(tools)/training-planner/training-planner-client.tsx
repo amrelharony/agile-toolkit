@@ -794,6 +794,7 @@ export function TrainingPlannerClient() {
                         rotiFocus.current = opening;
                         setRotiFor(opening ? selected.id : null);
                       }}
+                      rotiRef={refFor("roti")}
                       rotiOpen={rotiOpenHere}
                       onRun={(m) => startRun(selected.id, m)}
                       runBlocked={runBlocked}
@@ -831,6 +832,7 @@ export function TrainingPlannerClient() {
                       guard(Boolean(liveRef.current), "close", () => {
                         setRotiFor(null);
                         setRotiNote("");
+                        returnTo("roti", { keepPlace: true });
                       })
                     }
                   >

@@ -175,6 +175,39 @@ function DueForm({ onSave }: { onSave: (v: DueDraft) => void }) {
   );
 }
 
+describe("typing", () => {
+  it("renders once for each key, so a fast burst never nears React's update limit", () => {
+    let renders = 0;
+    function Note() {
+      renders++;
+      const form = useItemForm<{ text: string }, { text: string }>({
+        initial: { text: "" },
+        validate: (d) => ({ ok: true, values: d }),
+        onSave: () => {},
+      });
+      return (
+        <ItemForm form={form} submitLabel="Save">
+          <Field label="Note">
+            {(p) => (
+              <Input
+                {...p}
+                value={form.draft.text}
+                onChange={(e) => form.update({ text: e.target.value })}
+              />
+            )}
+          </Field>
+        </ItemForm>
+      );
+    }
+    render(<Note />);
+    const box = screen.getByLabelText("Note");
+    const before = renders;
+    for (const text of ["a", "ab", "abc", "abcd"])
+      fireEvent.change(box, { target: { value: text } });
+    expect(renders - before).toBe(4);
+  });
+});
+
 describe("a box the browser can't read", () => {
   it("stops the save, says which box and focuses it, then clears as it is fixed", () => {
     const onSave = vi.fn();

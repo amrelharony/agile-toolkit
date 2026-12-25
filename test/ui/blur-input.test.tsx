@@ -40,6 +40,23 @@ describe("BlurInput", () => {
     }
   });
 
+  it("never commits text a number box can't read as a cleared box: the value comes back", () => {
+    const onCommit = vi.fn();
+    render(<BlurInput value="12" onCommit={onCommit} type="number" aria-label="Votes" />);
+    const box = screen.getByRole("spinbutton", { name: "Votes" });
+    // A browser reports "12-" in a number box as "" with validity.badInput.
+    fireEvent.change(box, { target: { value: "" } });
+    Object.defineProperty(box, "validity", { configurable: true, value: { badInput: true } });
+    fireEvent.blur(box);
+    expect(onCommit).not.toHaveBeenCalled();
+    expect(box).toHaveValue(12);
+    // Really cleared, it commits as before.
+    Object.defineProperty(box, "validity", { configurable: true, value: { badInput: false } });
+    fireEvent.change(box, { target: { value: "" } });
+    fireEvent.blur(box);
+    expect(onCommit).toHaveBeenCalledWith("");
+  });
+
   it("commits once on blur or Enter, never per keystroke", () => {
     const onCommit = vi.fn();
     render(<BlurInput value="5" onCommit={onCommit} type="number" aria-label="Dollars" />);

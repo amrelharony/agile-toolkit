@@ -510,6 +510,32 @@ describe("modules and parts", () => {
     expect(stored().modules[0].parts[2].minutes).toBe(150);
   });
 
+  it("never saves minutes it can't read as none: the saved ones come back", async () => {
+    seed(plan({ modules: [mod("a", [10, 20, 30, 10], { breakAfter: 15 })] }));
+    renderPage();
+    await screen.findByRole("heading", { name: "Scrum basics" });
+    // A browser reports "30-" in a number box as "" with validity.badInput.
+    const slip = (el: HTMLElement) => {
+      fireEvent.change(el, { target: { value: "" } });
+      Object.defineProperty(el, "validity", { configurable: true, value: { badInput: true } });
+      fireEvent.blur(el);
+      Object.defineProperty(el, "validity", { configurable: true, value: { badInput: false } });
+    };
+    const part = screen.getByLabelText("Minutes for Concrete practice in “Module a”");
+    slip(part);
+    expect(screen.getByText("Minutes are a whole number from 0 to 240.")).toBeInTheDocument();
+    expect(part).toHaveValue(30);
+    const rest = screen.getByLabelText("Break after “Module a” (minutes)");
+    slip(rest);
+    expect(screen.getByText(/^A break is a whole number of minutes/)).toBeInTheDocument();
+    expect(rest).toHaveValue(15);
+    expect(stored().modules[0]).toMatchObject({ breakAfter: 15 });
+    expect(stored().modules[0].parts[2].minutes).toBe(30);
+    // A cleared box means none, as before.
+    typeAndLeave(part, "");
+    expect(stored().modules[0].parts[2].minutes).toBe(0);
+  });
+
   it("says once, beside the part, why a part's change wasn't saved", async () => {
     seed(plan({ modules: [mod("a", [10, 20, 30, 10])] }));
     renderPage();
@@ -886,6 +912,8 @@ describe("running a module", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Log this session" }));
     expect(await screen.findByRole("button", { name: "Log the session" })).toBeInTheDocument();
+    // The form opens far below the run's panel, which goes: focus goes to it.
+    await waitFor(() => expect(screen.getByLabelText(/^Day it ran/)).toHaveFocus());
   });
 
   it("says who holds the timer when another page does", async () => {
@@ -959,6 +987,16 @@ describe("the ROTI and Log a session", () => {
     expect(stored().deliveries ?? []).toEqual([]);
   });
 
+  it("puts focus back on the ROTI's button when its panel is closed", async () => {
+    seed(plan());
+    renderPage();
+    await screen.findByRole("heading", { name: "Scrum basics" });
+    const ask = screen.getByRole("button", { name: "Ask the room for a ROTI" });
+    fireEvent.click(ask);
+    fireEvent.click(await screen.findByRole("button", { name: "Close the ROTI" }));
+    await waitFor(() => expect(ask).toHaveFocus());
+  });
+
   it("logs a session once, with the cheer, and an edit later is a plain change", async () => {
     seed(plan({ modules: [mod("a", [5, 5, 20, 5])] }));
     renderPage();
@@ -1007,6 +1045,7 @@ describe("the ROTI and Log a session", () => {
     await screen.findByRole("heading", { name: "Scrum basics" });
     const log = screen.getByRole("button", { name: "Log a session" });
     fireEvent.click(log);
+    await waitFor(() => expect(screen.getByLabelText(/^Day it ran/)).toHaveFocus());
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByRole("button", { name: "Log a session" }))

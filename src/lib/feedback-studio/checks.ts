@@ -44,12 +44,16 @@ export function noteWords(model: FeedbackModel, parts: FeedbackParts): number {
 const QUESTION_START =
   /^(how|what|why|when|where|who|which|could|would|can|will|shall|should|do|does|did|is|are|was|were|have|has)\b/i;
 
+/** A link or an e-mail address at the start: its letters stay as they were typed. */
+const ADDRESS_START = /^(https?:\/\/|www\.|[^\s@]+@[^\s@]+\.)/i;
+
 /**
  * One part as a tidy sentence: spaces collapsed, trimmed, its first letter
- * a capital, a lone "i" made "I", and a closing mark added when it has none:
- * a full stop, or a question mark for a part meant as a question (`question`,
- * the model's closing ask) that opens like one. Only those parts: a
- * Situation of "when we demoed…" or "Will spoke over…" is no question.
+ * a capital (a link's stays as typed), a lone "i" made "I", and a closing
+ * mark added when it has none: a full stop, or a question mark for a part
+ * meant as a question (`question`, the model's closing ask) that opens like
+ * one. Only those parts: a Situation of "when we demoed…" or "Will spoke
+ * over…" is no question.
  * "" stays "".
  */
 export function tidyPart(text: string, opts: { question?: boolean } = {}): string {
@@ -58,8 +62,8 @@ export function tidyPart(text: string, opts: { question?: boolean } = {}): strin
     .trim()
     .replace(/(^|\s)i(?=['’]|\s|$)/g, "$1I");
   if (!t) return "";
-  const first = t.charAt(0).toUpperCase() + t.slice(1);
-  if (/[.!?…:;]["'”’)]*$/.test(first)) return first;
+  const first = ADDRESS_START.test(t) ? t : t.charAt(0).toUpperCase() + t.slice(1);
+  if (/[.!?…:;؟؛۔]["'”’)]*$/.test(first)) return first;
   return `${first}${opts.question && QUESTION_START.test(first) ? "?" : "."}`;
 }
 

@@ -253,6 +253,16 @@ describe("starting a community", () => {
     expect(screen.getByRole("heading", { level: 2, name: /Product chapter/ })).toBeInTheDocument();
   });
 
+  it("goes back to New community on Cancel", async () => {
+    seed([community()]);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "New community" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "New community" })).toHaveFocus()
+    );
+  });
+
   it("shows six tabs, by role and name", () => {
     seed([community()]);
     renderPage();
@@ -422,6 +432,29 @@ describe("topics", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Add topic" }));
     expect(screen.getByText("This community already has that topic.")).toBeInTheDocument();
+  });
+
+  it("keeps focus on a stepper that can't step, and the votes when a slip is typed", () => {
+    seed([community({ topics: [topic("t1", { title: "Contract tests", votes: 1 })] })]);
+    renderPage();
+    tab("Topics");
+    const take = screen.getByRole("button", { name: "Take a vote from Contract tests" });
+    take.focus();
+    fireEvent.click(take);
+    expect(byId("cop_1").topics![0].votes).toBe(0);
+    expect(take).toHaveAttribute("aria-disabled", "true");
+    expect(take).toBeEnabled();
+    expect(take).toHaveFocus();
+    const box = screen.getByRole("spinbutton", { name: "Votes for Contract tests" });
+    fireEvent.change(box, { target: { value: "12" } });
+    fireEvent.blur(box);
+    expect(byId("cop_1").topics![0].votes).toBe(12);
+    // A browser reports "12-" in a number box as "" with validity.badInput.
+    fireEvent.change(box, { target: { value: "" } });
+    Object.defineProperty(box, "validity", { configurable: true, value: { badInput: true } });
+    fireEvent.blur(box);
+    expect(byId("cop_1").topics![0].votes).toBe(12);
+    expect(box).toHaveValue(12);
   });
 
   it("keeps every vote on the topic under the pointer", () => {

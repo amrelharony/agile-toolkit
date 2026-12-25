@@ -93,6 +93,9 @@ function usePollModule(): PollModule | null {
   return mod;
 }
 
+/** A stepper that can't step: greyed, but still focusable. */
+const STEP_OFF = "aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
+
 /** What the page says when the kit's topic rule refuses a topic. */
 export const TOPIC_REFUSAL_TEXT: Record<TopicRefusal | "blank", string> = {
   // The cap counts every stored topic, dropped and done ones too: only a delete frees a place.
@@ -210,12 +213,14 @@ function TopicRow({
             </p>
           )}
         </div>
+        {/* A stepper that can't step stays focusable, so the last press never drops focus. */}
         <div className="flex shrink-0 flex-wrap items-center gap-1.5">
           <IconButton
             label={`Take a vote from ${words}`}
             icon={<Minus className="h-4 w-4" />}
-            disabled={topic.votes <= 0}
+            aria-disabled={topic.votes <= 0 || undefined}
             onClick={() => setVotes(topic.votes - 1)}
+            className={STEP_OFF}
           />
           <BlurInput
             aria-label={`Votes for ${words}`}
@@ -233,8 +238,9 @@ function TopicRow({
           <IconButton
             label={`Add a vote to ${words}`}
             icon={<Plus className="h-4 w-4" />}
-            disabled={topic.votes >= 999}
+            aria-disabled={topic.votes >= 999 || undefined}
             onClick={() => setVotes(topic.votes + 1)}
+            className={STEP_OFF}
           />
         </div>
       </div>

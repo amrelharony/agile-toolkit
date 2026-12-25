@@ -445,9 +445,11 @@ function ItemRow<I extends SectionItem>({
   return (
     <li
       data-section-item={item.id}
-      className="flex flex-col gap-2 rounded-md border border-border bg-surface p-2.5 sm:flex-row sm:items-start"
+      // In a narrow column the actions wrap under the text, as below `sm`: a
+      // date in the extras would lie over them.
+      className="flex flex-col gap-2 rounded-md border border-border bg-surface p-2.5 sm:flex-row sm:flex-wrap sm:items-start"
     >
-      <div data-slot="text" className="min-w-0 flex-1 space-y-1.5">
+      <div data-slot="text" className="min-w-0 flex-1 space-y-1.5 sm:basis-40">
         <div className="flex min-w-0 items-start gap-1.5">
           {label != null && label !== false && (
             <span data-slot="label" className="shrink-0 text-sm text-sub">
@@ -508,11 +510,12 @@ function ItemRow<I extends SectionItem>({
         {extras != null && extras !== false && <div data-slot="extras">{extras}</div>}
       </div>
       {/* Never wider than about half the row: a send's reason beside its
-          menu wraps under it rather than squeezing the line's words. */}
+          menu wraps under it rather than squeezing the line's words. Wrapped
+          under the text, a menu and Delete still fit on one line. */}
       {(actions != null && actions !== false) || !disabled ? (
         <div
           data-slot="actions"
-          className="flex flex-wrap items-center gap-1 sm:max-w-[45%] sm:shrink-0"
+          className="flex flex-wrap items-center gap-1 sm:max-w-[max(45%,10rem)] sm:shrink-0"
         >
           {actions}
           {!disabled && (

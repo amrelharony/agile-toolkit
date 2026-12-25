@@ -6,7 +6,7 @@
  * open questions, Add to calendar and the 4Cs credit.
  */
 
-import { useRef, useState } from "react";
+import { useRef, useState, type Ref } from "react";
 import {
   AlertTriangle,
   CalendarPlus,
@@ -71,6 +71,8 @@ export interface PlanViewProps {
   onRemove: () => void;
   /** Open (or close) the page's ROTI panel on this plan, or go to the one a live room holds open. */
   onAskRoti: () => void;
+  /** Its button, which closing the panel goes back to. */
+  rotiRef: Ref<HTMLButtonElement>;
   rotiOpen: boolean;
   onRun: (module: TrainingModule) => void;
   /** Why a module can't be run now (another run is on), if anything. */
@@ -86,6 +88,7 @@ export function PlanView({
   today,
   onRemove,
   onAskRoti,
+  rotiRef,
   rotiOpen,
   onRun,
   runBlocked,
@@ -414,6 +417,7 @@ export function PlanView({
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
             <Button
+              ref={rotiRef}
               type="button"
               variant="outline"
               size="sm"

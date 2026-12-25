@@ -68,6 +68,13 @@ const short = (s: string, max = 40) => {
   return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
 };
 
+/**
+ * The minutes typed in a box, where a cleared one means none. A slip the
+ * browser can't read ("10-") gives "" too: that is no number, not none.
+ */
+const minutesIn = (el: HTMLInputElement, typed: string) =>
+  el.validity?.badInput ? Number.NaN : Number(typed.trim() || "0");
+
 /** Where a part's tool chip goes: the tool's own page (Liberating Structures opens the structure). */
 function toolLink(part: TrainingPart): { href: string; name: string } | null {
   const tool = part.tool ? getToolById(part.tool) : undefined;
@@ -127,8 +134,8 @@ export function ModuleCard({
     }
     if (next !== title) save({ ...module, title: next });
   };
-  const commitBreak = () => {
-    const n = Number(breakDraft.trim() || "0");
+  const commitBreak = (el: HTMLInputElement) => {
+    const n = minutesIn(el, breakDraft);
     if (!Number.isInteger(n) || n < 0 || n > BREAK_MAX) {
       setProblem(`A break is a whole number of minutes, 0 to ${BREAK_MAX}.`);
       setBreakDraft(String(module.breakAfter ?? 0));
@@ -305,9 +312,9 @@ export function ModuleCard({
             max={BREAK_MAX}
             value={breakDraft}
             onChange={(e) => setBreakDraft(e.target.value)}
-            onBlur={commitBreak}
+            onBlur={(e) => commitBreak(e.currentTarget)}
             onKeyDown={(e) => {
-              if (e.key === "Enter") commitBreak();
+              if (e.key === "Enter") commitBreak(e.currentTarget);
             }}
           />
         </label>
@@ -491,8 +498,8 @@ function PartCard({
   const link = toolLink(part);
   const errorId = `${moduleId}-${part.c}-error`;
 
-  const commitMinutes = () => {
-    const n = Number(minutes.trim() || "0");
+  const commitMinutes = (el: HTMLInputElement) => {
+    const n = minutesIn(el, minutes);
     if (!Number.isInteger(n) || n < 0 || n > TRAINING_MODULE_MAX_MINUTES) {
       setError(`Minutes are a whole number from 0 to ${TRAINING_MODULE_MAX_MINUTES}.`);
       setMinutes(String(part.minutes));
@@ -542,9 +549,9 @@ function PartCard({
           aria-describedby={error ? errorId : undefined}
           value={minutes}
           onChange={(e) => setMinutes(e.target.value)}
-          onBlur={commitMinutes}
+          onBlur={(e) => commitMinutes(e.currentTarget)}
           onKeyDown={(e) => {
-            if (e.key === "Enter") commitMinutes();
+            if (e.key === "Enter") commitMinutes(e.currentTarget);
           }}
         />
       </label>
