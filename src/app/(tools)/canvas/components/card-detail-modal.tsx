@@ -30,7 +30,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
 import { latinCommas } from "@/lib/utils/typed-list";
 import { BOARD_Z } from "../lib/layers";
-import { useBackdropClose } from "../hooks/use-backdrop-close";
+import { useBackdropClose } from "@/hooks/use-backdrop-close";
 import { DIALOG_MAX_H, HEADER_END } from "./board-dialog-frame";
 
 interface Props {

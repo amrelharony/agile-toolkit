@@ -4,7 +4,7 @@ import type { ReactNode, RefObject } from "react";
 import { useCompactBoard } from "@/hooks/use-compact-board";
 import { cn } from "@/lib/utils";
 import { BOARD_Z } from "../lib/layers";
-import { useBackdropClose } from "../hooks/use-backdrop-close";
+import { useBackdropClose } from "@/hooks/use-backdrop-close";
 import { CanvasSheet } from "./canvas-sheet";
 
 /**

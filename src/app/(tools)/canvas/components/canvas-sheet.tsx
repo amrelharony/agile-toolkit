@@ -30,7 +30,7 @@ import {
   isTextEntryTarget,
 } from "@/lib/whiteboard/keyboard";
 import { BOARD_Z } from "../lib/layers";
-import { useBackdropClose } from "../hooks/use-backdrop-close";
+import { useBackdropClose } from "@/hooks/use-backdrop-close";
 import { KEYBOARD_PROXY_SELECTOR } from "../hooks/use-edit-on-touch";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { useBoardPortalState } from "./board-portal-host";

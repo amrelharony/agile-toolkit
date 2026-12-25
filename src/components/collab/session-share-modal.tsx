@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/lib/utils/toast";
 import { useFlash } from "@/hooks/use-flash";
 import { signalGamification } from "@/lib/gamification/signal";
+import { useBackdropClose } from "@/hooks/use-backdrop-close";
 import { useFocusTrap } from "@/hooks/use-focus-trap";
 
 interface SquadOption {
@@ -461,6 +462,7 @@ export function SessionShareModal({ toolId, entityId, onClose }: ModalProps) {
 
   const dialogRef = useRef<HTMLDivElement>(null);
   useFocusTrap(dialogRef, { active: true });
+  const backdrop = useBackdropClose(onClose);
 
   return (
     // Backdrop: clicking outside the panel closes it (a mouse shortcut —
@@ -469,9 +471,7 @@ export function SessionShareModal({ toolId, entityId, onClose }: ModalProps) {
     <div
       role="presentation"
       className="fixed inset-0 z-modal flex items-center justify-center bg-bg/80 backdrop-blur-sm"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+      {...backdrop}
     >
       <div
         role="dialog"
