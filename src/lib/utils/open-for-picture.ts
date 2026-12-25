@@ -13,21 +13,19 @@ const TALLEST = 8000;
 const SLACK = 2;
 const ROUNDS = 6;
 
-type Styled = HTMLElement;
-
 /** Writes inline styles, remembering what each replaced. */
 function styleBook() {
-  const before = new Map<Styled, string | null>();
+  const before = new Map<HTMLElement, string | null>();
   return {
-    set(el: Styled, styles: Record<string, string>) {
+    set(el: HTMLElement, styles: Record<string, string>) {
       if (!before.has(el)) before.set(el, el.getAttribute("style"));
       for (const [name, value] of Object.entries(styles)) el.style.setProperty(name, value);
     },
     undo() {
-      for (const [el, was] of before) {
+      before.forEach((was, el) => {
         if (was === null) el.removeAttribute("style");
         else el.setAttribute("style", was);
-      }
+      });
     },
   };
 }
@@ -87,7 +85,7 @@ function open(root: HTMLElement): (() => void) | null {
 
   const book = styleBook();
   const page = { x: window.scrollX, y: window.scrollY };
-  const places = [...new Set([...wide, ...tall])].map((el) => ({
+  const places = Array.from(new Set([...wide, ...tall])).map((el) => ({
     el,
     left: el.scrollLeft,
     top: el.scrollTop,
