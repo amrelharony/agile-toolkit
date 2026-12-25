@@ -448,7 +448,11 @@ export function HistoryTable({ rows }: { rows: readonly BufferHistoryRow[] }) {
         <tbody>
           {rows.map((r) => (
             <tr key={r.sprint.id} className="border-b border-rule last:border-0">
-              <th scope="row" className="py-1.5 pr-2 text-left font-normal text-text">
+              <th
+                scope="row"
+                // A long name wraps: on one line it pushed the numbers out of sight.
+                className="py-1.5 pr-2 text-left font-normal text-text [overflow-wrap:anywhere]"
+              >
                 {r.sprint.name}
                 {r.status.over && <span className="ml-1 text-xs text-danger">over</span>}
               </th>

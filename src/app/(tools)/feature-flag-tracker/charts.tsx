@@ -61,9 +61,10 @@ export function FlagAgeChart({ data }: { data: readonly AgeBucket[] }) {
     <ResponsiveContainer width="100%" height="100%">
       <BarChart data={[...data]} margin={{ top: 10, right: 12, left: -8, bottom: 0 }}>
         <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} vertical={false} />
+        {/* The narrow Y axis and 11 px keep the five names apart on a phone. */}
         <XAxis
           dataKey="bucket"
-          tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
+          tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
           axisLine={{ stroke: chartTheme.gridColor }}
           interval={0}
           tickFormatter={(v: string) => v.replace(" days", "d").replace("Over ", ">")}
@@ -72,6 +73,7 @@ export function FlagAgeChart({ data }: { data: readonly AgeBucket[] }) {
           tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
           axisLine={{ stroke: chartTheme.gridColor }}
           allowDecimals={false}
+          width={44}
         />
         <Tooltip
           contentStyle={chartTheme.tooltipStyle}

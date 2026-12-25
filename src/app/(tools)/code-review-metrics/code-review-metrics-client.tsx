@@ -163,8 +163,16 @@ const finite = (xs: readonly (number | null)[]) =>
 
 const MERGED: [string, string] = ["merged PR", "merged PRs"];
 
-const prName = (s: PrSample) =>
-  s.prNumber ? `PR ${s.prNumber}` : `the PR opened ${whenText(s.openedAt)}`;
+const prName = (s: PrSample, today: string) =>
+  s.prNumber ? `PR ${s.prNumber}` : `the PR opened ${whenText(s.openedAt, today)}`;
+
+/**
+ * A link or an email typed as a PR or an author wraps, or it pushes the
+ * dates and Edit off the table. Only those: a name that may break anywhere
+ * is broken in the middle ("Moham/med") as soon as the table is tight.
+ */
+const longText = (text: string) =>
+  /[^\s-]{20,}/.test(text) ? "[overflow-wrap:anywhere]" : undefined;
 
 interface Row {
   sample: PrSample;
@@ -240,7 +248,7 @@ export function CodeReviewMetricsClient() {
       commentCount: sample.commentCount,
       linesChanged: sample.linesChanged,
     });
-    announce(`Logged ${prName(sample)}`);
+    announce(`Logged ${prName(sample, today)}`);
   }
 
   function save(s: PrSample, draft: SampleDraftText) {
@@ -251,7 +259,7 @@ export function CodeReviewMetricsClient() {
     if (fields.length === 0) return;
     write((d) => ({ ...d, samples: d.samples.map((x) => (x.id === s.id ? next : x)) }));
     log(CODE_REVIEW_ACTIONS.PR_UPDATED, { sampleId: s.id, fields });
-    announce(`Saved ${prName(next)}`);
+    announce(`Saved ${prName(next, today)}`);
   }
 
   function closeEditor(id: string) {
@@ -266,12 +274,12 @@ export function CodeReviewMetricsClient() {
     const near = neighbourPr(s.id);
     focusSoon(() => (near && editButtonOf(near)) || firstFieldOf(formRef.current));
     removeWithUndo<PrSample>({
-      label: `Deleted ${prName(s)}`,
+      label: `Deleted ${prName(s, today)}`,
       update: (fn) => write((d) => ({ ...d, samples: fn(d.samples) })),
       match: (x) => x.id === s.id,
     });
     log(CODE_REVIEW_ACTIONS.PR_REMOVED, { sampleId: s.id, prNumber: s.prNumber });
-    announce(`Deleted ${prName(s)}`);
+    announce(`Deleted ${prName(s, today)}`);
   }
 
   function importRows(checked: PrSample[], skipped: number) {
@@ -413,7 +421,7 @@ export function CodeReviewMetricsClient() {
       ? []
       : [
           {
-            label: s.prNumber ?? whenText(s.openedAt),
+            label: s.prNumber ?? whenText(s.openedAt, today),
             linesChanged: s.linesChanged,
             cycleWorkingH: t.cycleWorkingH,
           },
@@ -436,14 +444,23 @@ export function CodeReviewMetricsClient() {
       key: "pr",
       header: "PR",
       primary: true,
-      cell: (r) => r.sample.prNumber ?? <span className="text-sub">No number</span>,
+      cell: (r) =>
+        r.sample.prNumber ? (
+          <span className={longText(r.sample.prNumber)}>{r.sample.prNumber}</span>
+        ) : (
+          <span className="text-sub">No number</span>
+        ),
     },
-    { key: "author", header: "Author", cell: (r) => r.sample.author },
+    {
+      key: "author",
+      header: "Author",
+      cell: (r) => <span className={longText(r.sample.author)}>{r.sample.author}</span>,
+    },
     {
       key: "opened",
       header: "Opened",
       sortValue: (r) => r.sample.openedAt,
-      cell: (r) => <span className="font-data">{whenText(r.sample.openedAt)}</span>,
+      cell: (r) => <span className="font-data">{whenText(r.sample.openedAt, today)}</span>,
     },
     {
       key: "review",
@@ -451,7 +468,7 @@ export function CodeReviewMetricsClient() {
       hiddenBelow: "lg",
       cell: (r) => (
         <span className="font-data">
-          {whenText(r.sample.firstReviewAt)}
+          {whenText(r.sample.firstReviewAt, today)}
           {r.times.reviewOutOfOrder && <span className="ml-1 text-warning">(out of order)</span>}
         </span>
       ),
@@ -460,7 +477,7 @@ export function CodeReviewMetricsClient() {
       key: "merged",
       header: "Merged",
       hiddenBelow: "lg",
-      cell: (r) => <span className="font-data">{whenText(r.sample.mergedAt)}</span>,
+      cell: (r) => <span className="font-data">{whenText(r.sample.mergedAt, today)}</span>,
     },
     {
       key: "state",
@@ -497,7 +514,7 @@ export function CodeReviewMetricsClient() {
             variant="ghost"
             size="sm"
             data-edit-pr={r.sample.id}
-            aria-label={`Edit ${prName(r.sample)}`}
+            aria-label={`Edit ${prName(r.sample, today)}`}
             aria-expanded={editingId === r.sample.id}
             onClick={() => setEditingId(r.sample.id)}
           >
@@ -505,7 +522,7 @@ export function CodeReviewMetricsClient() {
             Edit
           </Button>
           <IconButton
-            label={`Delete ${prName(r.sample)}`}
+            label={`Delete ${prName(r.sample, today)}`}
             icon={<Trash2 aria-hidden="true" />}
             onClick={() => remove(r.sample)}
             className="text-sub hover:text-danger"
@@ -731,7 +748,7 @@ export function CodeReviewMetricsClient() {
                 defaultSort={{ key: "opened", dir: "desc" }}
               />
               {editing && (
-                <EditPanel key={editing.id} title={`Edit ${prName(editing)}`}>
+                <EditPanel key={editing.id} title={`Edit ${prName(editing, today)}`}>
                   <SampleForm
                     samples={samples}
                     editing={editing}

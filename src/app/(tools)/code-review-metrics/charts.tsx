@@ -77,7 +77,8 @@ export function WeeklyMedianChart({
   const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <LineChart data={data} margin={{ top: 8, right: 16, left: -8, bottom: 0 }}>
+      {/* Right: room for the limits' names beside the plot. */}
+      <LineChart data={data} margin={{ top: 8, right: 32, left: -8, bottom: 0 }}>
         <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} vertical={false} />
         <XAxis dataKey="week" tick={axisTick} axisLine={false} tickLine={false} />
         <YAxis tick={axisTick} axisLine={false} tickLine={false} unit="h" />

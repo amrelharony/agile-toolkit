@@ -46,7 +46,7 @@ function removeByHint(purpose: FeatureFlagPurpose | null, createdAt: string): st
   if (purpose === "kill_switch") return "Optional. Kill switches can stay: they're never stale.";
   if (days === null) return "Optional. A permission flag goes stale only once this day passes.";
   const due = addDays(createdAt, days);
-  const typical = due ? ` (${dayLabel(due)} for this one)` : "";
+  const typical = due ? ` (${dayLabel(due, true)} for this one)` : "";
   return `Optional. ${PURPOSE_LABEL[purpose]}s usually go within ${days} days${typical}; without a date it goes stale after that.`;
 }
 

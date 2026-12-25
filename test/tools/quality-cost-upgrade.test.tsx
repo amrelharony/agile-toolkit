@@ -430,6 +430,54 @@ describe("the page", () => {
     await waitFor(() => expect(blob().periods).toHaveLength(1));
   });
 
+  it("says which quarter an Undo left alone, when it was logged again since", async () => {
+    seed({ periods: [period("a", q(1), { prevention: 1 }), period("b", q(2), { prevention: 2 })] });
+    renderPage();
+    const logAgain = () => {
+      const form = screen.getByRole("button", { name: "Save quarter" }).closest("form")!;
+      fireEvent.change(within(form).getByLabelText(/^Quarter/), { target: { value: q(1) } });
+      fireEvent.change(within(form).getByLabelText("Prevention"), { target: { value: "9" } });
+      fireEvent.click(within(form).getByRole("button", { name: "Save quarter" }));
+    };
+    const note = [`Not undone for ${q(1)}: logged again since.`, { kind: "warning" }];
+    fireEvent.click((await screen.findAllByRole("button", { name: `Delete ${q(1)}` }))[0]);
+    await waitFor(() => expect(blob().periods).toHaveLength(1));
+    logAgain();
+    await waitFor(() => expect(blob().periods).toHaveLength(2));
+    undoLast();
+    expect(toastSpy.mock.calls.at(-1)).toEqual(note);
+    expect(blob().periods).toHaveLength(2);
+
+    // Clear history puts the other quarter back, and says the same of this one.
+    toastSpy.mockReset();
+    fireEvent.click(screen.getByRole("button", { name: "Clear history" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Clear history" })
+    );
+    await waitFor(() => expect(blob().periods).toEqual([]));
+    logAgain();
+    await waitFor(() => expect(blob().periods).toHaveLength(1));
+    undoLast();
+    expect(toastSpy.mock.calls.at(-1)).toEqual(note);
+    await waitFor(() =>
+      expect(blob().periods.map((p: QualityCostPeriod) => p.costs.prevention)).toEqual([9, 2])
+    );
+  });
+
+  it("an Undo pressed with the example on screen checks the team's own quarters", async () => {
+    // The example has this quarter too, and it isn't the team's.
+    const last = buildExample().periods!.at(-1)!.period;
+    seed({ periods: [period("a", last, { prevention: 1 })] });
+    renderPage();
+    fireEvent.click((await screen.findAllByRole("button", { name: `Delete ${last}` }))[0]);
+    const deleted = toastSpy.mock.calls.at(-1);
+    fireEvent.click(await screen.findByRole("button", { name: /Load an example/ }));
+    await screen.findByText(/Example data\./);
+    act(() => deleted?.[1]?.action?.onClick());
+    await waitFor(() => expect(blob().periods).toHaveLength(1));
+    expect(toastSpy.mock.calls.map((c) => c[0]).join()).not.toMatch(/Not undone/);
+  });
+
   it("offers the old figures as a period, only once a quarter is picked", async () => {
     seed({
       preventionCost: 400,

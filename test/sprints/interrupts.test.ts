@@ -255,6 +255,9 @@ describe("the forms' checks", () => {
       ok: true,
       values: { pct: 20 },
     });
+    // Under 1 it would round to 0, which is no buffer at all.
+    const tooLittle = validateBufferDraft({ mode: "pct", value: "0.04" });
+    expect(tooLittle.ok || tooLittle.errors.value).toMatch(/from 1 to 90%/);
     const tooMuch = validateBufferDraft({ mode: "pct", value: String(BUFFER_PCT_MAX + 1) });
     expect(tooMuch.ok || tooMuch.errors.value).toMatch(/from 1 to 90%/);
     expect(validateBufferDraft({ mode: "points", value: "0" })).toEqual({

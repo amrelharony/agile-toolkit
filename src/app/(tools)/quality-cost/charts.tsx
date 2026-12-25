@@ -87,7 +87,8 @@ export function FailureShareChart({
   const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <LineChart data={data} margin={{ top: 8, right: 16, left: -12, bottom: 0 }}>
+      {/* Right: room for the mark's "30%" beside the plot. */}
+      <LineChart data={data} margin={{ top: 8, right: 36, left: -12, bottom: 0 }}>
         <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} vertical={false} />
         <XAxis
           dataKey="period"

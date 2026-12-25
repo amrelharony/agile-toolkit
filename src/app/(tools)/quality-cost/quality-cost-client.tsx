@@ -27,6 +27,7 @@ import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { generateQualityCostPrompts } from "@/lib/ai-prompts/quality-cost";
+import { listAnd } from "@/lib/charts/chart-text";
 import { QUALITY_COST_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import {
@@ -52,6 +53,7 @@ import {
 import { currentQuarter } from "@/lib/roadmap/quarters";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace } from "@/lib/stores/workspace-types";
+import { undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import { usePersisted } from "@/lib/utils/use-persisted";
 import { buildExample } from "./example";
@@ -87,6 +89,12 @@ type Update = (fn: (s: QualityCostState) => QualityCostState) => void;
 /** Whether `period` is logged already (a revert never puts back a second copy of a quarter). */
 const taken = (s: QualityCostState, period: string) =>
   (s.periods ?? []).some((p) => p.period === period);
+
+/** Says which quarters an Undo left alone: logged again since, and a quarter is kept once. */
+const loggedAgainNote = (kept: readonly QualityCostPeriod[]) =>
+  undoNote(
+    `Not undone for ${kept.length <= 3 ? listAnd(kept.map((p) => p.period)) : `${kept.length} quarters`}: logged again since.`
+  );
 
 /** Focus what `find` returns once React has re-rendered (the focused control may have gone). */
 function focusSoon(find: () => HTMLElement | null | undefined) {
@@ -151,6 +159,12 @@ export function QualityCostClient() {
     [example, saved]
   );
   const periods = useMemo(() => state.periods ?? [], [state.periods]);
+  // What an Undo checks against: the quarters as they are when it is pressed,
+  // where the change was made (as `write` below), the example or the team's.
+  const latest = useRef({ example, saved });
+  latest.current = { example, saved };
+  const quartersNow = () =>
+    preview ? normalizeQualityCostState(latest.current.example) : latest.current.saved;
   const legacy = preview ? null : legacyCosts(saved);
 
   const { log: logHistory } = useHistoryLogger("quality-cost");
@@ -220,8 +234,10 @@ export function QualityCostClient() {
         write((s) => ({ ...s, periods: (s.periods ?? []).filter((x) => x.id !== p.id) }));
         log(QUALITY_COST_ACTIONS.PERIOD_REMOVED, { periodId: p.id, period: p.period });
       },
-      revert: () =>
-        write((s) => (taken(s, p.period) ? s : { ...s, periods: [...(s.periods ?? []), p] })),
+      revert: () => {
+        if (taken(quartersNow(), p.period)) loggedAgainNote([p]);
+        write((s) => (taken(s, p.period) ? s : { ...s, periods: [...(s.periods ?? []), p] }));
+      },
     });
     announce(`Deleted ${p.period}`);
   }
@@ -236,11 +252,14 @@ export function QualityCostClient() {
         write((s) => ({ ...s, periods: [] }));
         log(QUALITY_COST_ACTIONS.QUALITY_COST_RESET, { periods: removed.length });
       },
-      revert: () =>
+      revert: () => {
+        const kept = removed.filter((p) => taken(quartersNow(), p.period));
+        if (kept.length > 0) loggedAgainNote(kept);
         write((s) => ({
           ...s,
           periods: [...(s.periods ?? []), ...removed.filter((p) => !taken(s, p.period))],
-        })),
+        }));
+      },
     });
     // The history and its Clear button give way to the empty state.
     focusSoon(() => firstFieldOf(formRef.current));

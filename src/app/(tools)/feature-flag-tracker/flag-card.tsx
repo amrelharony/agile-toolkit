@@ -130,7 +130,7 @@ export function FlagCard({
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
-          <h3 id={titleId} className="break-all font-data text-sm text-text">
+          <h3 id={titleId} className="font-data text-sm text-text [overflow-wrap:anywhere]">
             {name}
           </h3>
           {f.description && (

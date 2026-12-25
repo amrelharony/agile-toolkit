@@ -136,6 +136,11 @@ describe("the forms' checks", () => {
       ok: true,
       values: { unit: 4, e2e: 26.46 },
     });
+    // A phone's decimal key can be a comma.
+    expect(validateRuntime({ unit: "4,5", integration: "", e2e: "" })).toEqual({
+      ok: true,
+      values: { unit: 4.5 },
+    });
     expect(validateRuntime({ unit: "-1", integration: "", e2e: "" })).toEqual({
       ok: false,
       errors: { unit: "Enter minutes of 0 or more." },
@@ -322,5 +327,22 @@ describe("the page", () => {
     await waitFor(() => expect(doc()).toBeNull());
     undoLast();
     await waitFor(() => expect(doc()).toEqual(TEST_PYRAMID));
+  });
+
+  it("keeps tests counted again since a clear, and the Undo says so", async () => {
+    seed(TEST_PYRAMID);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Clear" }));
+    await waitFor(() => expect(doc()).toBeNull());
+    typeCounts("5", "4", "3");
+    fireEvent.click(screen.getByRole("button", { name: "Save counts" }));
+    await waitFor(() => expect(doc()?.unit).toBe(5));
+    undoLast();
+    expect(toastSpy.mock.calls.at(-1)).toEqual([
+      "Not undone: the tests were counted again since.",
+      { kind: "warning" },
+    ]);
+    expect(doc()?.unit).toBe(5);
   });
 });

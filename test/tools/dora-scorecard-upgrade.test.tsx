@@ -332,6 +332,18 @@ describe("the draft", () => {
     expect(!neg.ok && neg.errors.mttrHours).toMatch(/0 or more/);
   });
 
+  it("reads 2,5 as 2.5 and 1,200 as 1200: a phone's decimal key can be a comma", () => {
+    const r = validateDoraDraft(
+      filled({ deployFreqPerWeek: "2,5", leadTimeHours: "1,200", changeFailRatePct: "12,5%" }),
+      { samples: [], today: TODAY }
+    );
+    expect(r.ok && r.values).toMatchObject({
+      deployFreqPerWeek: 2.5,
+      leadTimeHours: 1200,
+      changeFailRate: 0.125,
+    });
+  });
+
   it("refuses a logged quarter, except the sample's own", () => {
     const list = [s("a", LAST_Q)];
     const dup = validateDoraDraft(filled(), { samples: list, today: TODAY });
