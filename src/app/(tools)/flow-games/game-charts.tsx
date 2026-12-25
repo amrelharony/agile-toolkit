@@ -51,7 +51,13 @@ export function FlowAreaChart({ chart, summary }: { chart: RunChart; summary: st
                   strokeDasharray="3 3"
                   vertical={false}
                 />
-                <XAxis dataKey="name" tick={axis} axisLine={false} tickLine={false} />
+                <XAxis
+                  dataKey="name"
+                  tick={axis}
+                  interval="preserveStartEnd"
+                  axisLine={false}
+                  tickLine={false}
+                />
                 <YAxis tick={axis} axisLine={false} tickLine={false} allowDecimals={false} />
                 <Tooltip
                   contentStyle={chartTheme.tooltipStyle}
@@ -116,7 +122,13 @@ export function DebtChartView({ chart, summary }: { chart: RunChart; summary: st
                   strokeDasharray="3 3"
                   vertical={false}
                 />
-                <XAxis dataKey="name" tick={axis} axisLine={false} tickLine={false} />
+                <XAxis
+                  dataKey="name"
+                  tick={axis}
+                  interval="preserveStartEnd"
+                  axisLine={false}
+                  tickLine={false}
+                />
                 <YAxis yAxisId="value" tick={axis} axisLine={false} tickLine={false} />
                 <YAxis
                   yAxisId="debt"

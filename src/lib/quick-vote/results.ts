@@ -19,6 +19,7 @@
 
 import type { VoteRoomTool, VoteScale } from "@/lib/realtime/vote-room/protocol";
 import type { HandoffLink, HandoffRouteId } from "@/lib/stores/workspace-types";
+import { unitAfter } from "@/lib/utils/unit-after";
 import { cleanLine } from "./draft";
 import { gridRoundSummary, type GridLayout } from "./grid";
 import { isPresetId, presetById, type PresetId, type QuickVoteKind } from "./presets";
@@ -482,10 +483,11 @@ function listAnd(items: readonly string[]): string {
   return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 }
 
-/** A number with its unit: "40%", "12 days". */
+/** A number with its unit: "40%", "12 days", "1 day". */
 export function withUnit(n: number, unit: string): string {
   const num = n.toLocaleString("en-US", { maximumFractionDigits: 2 });
   if (!unit) return num;
+  if (num === "1" || num === "-1") unit = unitAfter(1, unit);
   return /[0-9A-Za-zÀ-ɏ]/.test(unit) ? `${num} ${unit}` : `${num}${unit}`;
 }
 

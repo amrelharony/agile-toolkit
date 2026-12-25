@@ -35,6 +35,23 @@ function setup(onSave = vi.fn<SavePairRound>()) {
 }
 
 describe("FacilitatorPair", () => {
+  it("shows the totals again for an item reworded since, so it is saved as it reads now", () => {
+    const onSave = vi.fn();
+    const view = (sheet: PairSheet) => (
+      <FacilitatorPair tool="kano-model" sheet={sheet} onSave={onSave} />
+    );
+    const { rerender } = render(view(PAIR_SHEET));
+    fireEvent.change(screen.getAllByRole("spinbutton")[0], { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Show totals" }));
+    const items = PAIR_SHEET.items.map((x, i) => (i === 0 ? { ...x, text: "Night mode" } : x));
+    rerender(view({ ...PAIR_SHEET, items }));
+    expect(screen.queryByRole("button", { name: "Save round" })).toBeNull();
+    expect(screen.getAllByRole("spinbutton")[0]).toHaveValue(3);
+    fireEvent.click(screen.getByRole("button", { name: "Show totals" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    expect(onSave.mock.calls[0][0].items[0].text).toBe("Night mode");
+  });
+
   it("starts with 25 blank boxes per feature", () => {
     const { cell } = setup();
     expect(screen.getAllByRole("spinbutton")).toHaveLength(75);

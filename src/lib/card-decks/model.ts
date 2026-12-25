@@ -19,6 +19,7 @@
 
 import type { Rng } from "@/lib/utils/random";
 import type { Validation } from "@/lib/utils/form";
+import { sameStored } from "@/lib/utils/put-back";
 import {
   BUILT_IN_DECKS,
   DEFAULT_DECK_ID,
@@ -548,6 +549,42 @@ export function mergeCards(
     const prev = byText.get(text.toLowerCase());
     return prev ? { id: prev.id, text } : { id: newId(), text };
   });
+}
+
+/**
+ * The deck as it is `now` with an edit saved over it. The form holds the deck
+ * as it was `opened`, so only what it changed is written: a card added or
+ * taken out, or a name given, in another tab meanwhile stays that way.
+ */
+export function withEditSaved(
+  now: CustomDeck,
+  opened: CustomDeck,
+  values: DeckValues,
+  newId: () => string
+): CustomDeck {
+  const was = new Set(opened.cards.map((c) => c.id));
+  const nowById = new Map(now.cards.map((c) => [c.id, c]));
+  const kept = mergeCards(opened.cards, values.cards, newId).flatMap((c) => {
+    if (!was.has(c.id)) return [c];
+    const card = nowById.get(c.id);
+    // Same words but another case is an edit of the card; else its words now.
+    const typed = opened.cards.some((o) => o.id === c.id && o.text === c.text);
+    return card ? [typed ? card : c] : [];
+  });
+  const since = now.cards.filter((c) => !was.has(c.id));
+  const texts = new Set(since.map((c) => c.text.toLowerCase()));
+  // The card list wasn't touched in the form: it stays as it is now, its order too.
+  const untouched = sameStored(
+    values.cards,
+    opened.cards.map((c) => c.text)
+  );
+  return {
+    ...now,
+    name: values.name === opened.name ? now.name : values.name,
+    cards: untouched
+      ? now.cards
+      : [...kept.filter((c) => was.has(c.id) || !texts.has(c.text.toLowerCase())), ...since],
+  };
 }
 
 /**

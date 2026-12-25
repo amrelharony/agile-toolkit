@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { labelInSentence } from "@/lib/assessments/format";
-import { wrapLabel } from "@/app/(tools)/flow-games/run-chart";
+import { groupLabel, wrapLabel } from "@/app/(tools)/flow-games/run-chart";
 import { boxLines } from "@/app/(tools)/team-topologies/components/team-map";
 import { markersByBucket } from "@/app/(tools)/cycle-time/charts";
 import { PERCENTILE_MARKERS } from "@/app/(tools)/cycle-time/chart-text";
@@ -30,6 +30,16 @@ describe("labelInSentence", () => {
     expect(labelInSentence("Q4 check")).toBe("Q4 check");
     expect(labelInSentence("SAFe round")).toBe("SAFe round");
     expect(labelInSentence("A round")).toBe("A round");
+  });
+});
+
+describe("groupLabel", () => {
+  it("shortens a group's name to what its width holds", () => {
+    const name = "Round 2: one at a time";
+    expect(groupLabel(name, 12)).toEqual(["Round 2: one", "at a time"]);
+    expect(groupLabel(name, 5)).toEqual(["Round", "2"]);
+    expect(groupLabel(name, 3)).toEqual(["2"]);
+    expect(groupLabel("Batches of 20", 5)).toEqual(["20"]);
   });
 });
 

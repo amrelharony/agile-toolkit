@@ -28,9 +28,16 @@ import { newQuizItemId, questionRoomLeft } from "@/lib/quiz/bank";
 import { QUIZ_CAPS } from "@/lib/quiz/limits";
 import { closeToGuide, loadGuideShingles } from "@/lib/quiz-tool/closeness";
 import { plural } from "@/lib/quiz-tool/format";
-import { draftOf, questionChanged, type QuestionValues } from "@/lib/quiz-tool/form";
+import {
+  draftOf,
+  questionChanged,
+  questionValues,
+  type QuestionValues,
+} from "@/lib/quiz-tool/form";
 import { readyLine, toCheckCount } from "@/lib/quiz-tool/pick";
 import type { QuizBank, QuizItem } from "@/lib/stores/workspace-types";
+import { editedOver } from "@/lib/utils/edited-over";
+import { sameStored } from "@/lib/utils/put-back";
 import { undoable } from "@/lib/utils/undoable";
 import { QuestionForm } from "./question-form";
 import { QuestionRow, questionStatus, type GuideCheck } from "./question-row";
@@ -59,12 +66,35 @@ const DraftPanel = dynamic(
 const shortText = (s: string, max = 40) =>
   s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s;
 
-/** A question with its new words and answer, its `checked` flag as an edit leaves it. */
-export function editedQuestion(was: QuizItem, values: QuestionValues): QuizItem {
-  const next: QuizItem = { ...was, ...values };
-  if (!values.explain) delete next.explain;
-  if (!values.tags) delete next.tags;
-  if (was.checked !== undefined && questionChanged(values, was)) next.checked = false;
+/**
+ * A question with its new words and answer, its `checked` flag as an edit
+ * leaves it. Only what the form changed since it opened (`opened`) is
+ * written, so what another tab saved meanwhile stays. Its kind, options and
+ * answer go together: an answer counts places in the options.
+ */
+export function editedQuestion(
+  was: QuizItem,
+  values: QuestionValues,
+  opened: QuizItem = was
+): QuizItem {
+  const before = questionValues(draftOf(opened));
+  const { kind, options, answer, prompt, explain, tags } = values;
+  const answerOf = (q: Pick<QuizItem, "kind" | "options" | "answer">) => [
+    q.kind,
+    q.options,
+    q.answer,
+  ];
+  const next = editedOver<QuizItem>(
+    was,
+    { ...was, prompt: before.prompt, explain: before.explain, tags: before.tags },
+    { ...was, prompt, explain, tags }
+  );
+  if (
+    !sameStored(answerOf(before), answerOf(values)) ||
+    sameStored(answerOf(was), answerOf(opened))
+  )
+    Object.assign(next, { kind, options, answer });
+  if (was.checked !== undefined && questionChanged(next, was)) next.checked = false;
   return next;
 }
 
@@ -90,7 +120,8 @@ export function QuizView({
 }) {
   const announce = useAnnounce();
   const [panel, setPanel] = useState<Panel>(null);
-  const [editing, setEditing] = useState<string | null>(null);
+  /** The question in the edit form, as it was when the form opened. */
+  const [editing, setEditing] = useState<QuizItem | null>(null);
   const [checking, setChecking] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [shingles, setShingles] = useState<ReadonlySet<string> | null>(null);
@@ -98,7 +129,8 @@ export function QuizView({
   const [guideTry, setGuideTry] = useState(0);
   const prompts = useRef(new Map<string, HTMLParagraphElement | null>());
   const addRef = useRef<HTMLButtonElement>(null);
-  const focusNext = useRef<string | "add" | null>(null);
+  const editRef = useRef<HTMLLIElement>(null);
+  const focusNext = useRef<string | "add" | "edit" | null>(null);
 
   const needsGuide = bank.questions.some((q) => q.checked === false || !q.ref);
   useEffect(() => {
@@ -130,12 +162,14 @@ export function QuizView({
     [shingles, guideFailed, needsGuide]
   );
 
-  // Focus after a change: a question's words, or "Add a question" when the list empties.
+  // Focus after a change: a question's words, its edit form, or "Add a question"
+  // when the list empties.
   useEffect(() => {
     const want = focusNext.current;
     if (!want) return;
     focusNext.current = null;
     if (want === "add") addRef.current?.focus();
+    else if (want === "edit") editRef.current?.querySelector("textarea")?.focus();
     else prompts.current.get(want)?.focus();
   });
 
@@ -172,7 +206,7 @@ export function QuizView({
   const saveEdit = (was: QuizItem, values: QuestionValues) => {
     const ok = write((cur, at) => ({
       ...cur,
-      questions: cur.questions.map((q) => (q.id === was.id ? editedQuestion(q, values) : q)),
+      questions: cur.questions.map((q) => (q.id === was.id ? editedQuestion(q, values, was) : q)),
       updatedAt: at,
     }));
     if (!ok) return;
@@ -242,7 +276,7 @@ export function QuizView({
       },
     });
     if (checking === q.id) setChecking(null);
-    if (editing === q.id) setEditing(null);
+    if (editing?.id === q.id) setEditing(null);
     focusNext.current = after ? after.id : "add";
   };
 
@@ -264,12 +298,16 @@ export function QuizView({
       ) : (
         <ol className="min-w-0 space-y-2" aria-label={`Questions in ${bank.title}`}>
           {bank.questions.map((q, i) =>
-            editing === q.id ? (
-              <li key={q.id} className="min-w-0 rounded-lg border border-accent/40 bg-card p-3">
+            editing?.id === q.id ? (
+              <li
+                key={q.id}
+                ref={editRef}
+                className="min-w-0 rounded-lg border border-accent/40 bg-card p-3"
+              >
                 <QuestionForm
-                  initial={draftOf(q)}
+                  initial={draftOf(editing)}
                   submitLabel="Save question"
-                  onSave={(values) => saveEdit(q, values)}
+                  onSave={(values) => saveEdit(editing, values)}
                   onCancel={() => {
                     setEditing(null);
                     focusNext.current = q.id;
@@ -288,7 +326,10 @@ export function QuizView({
                 status={questionStatus(q, guide)}
                 guide={guide}
                 checking={checking === q.id}
-                onCheckOpen={() => setChecking(q.id)}
+                onCheckOpen={() => {
+                  setChecking(q.id);
+                  focusNext.current = q.id;
+                }}
                 onCheckClose={() => {
                   setChecking(null);
                   focusNext.current = q.id;
@@ -296,7 +337,8 @@ export function QuizView({
                 onMarkChecked={() => markChecked(q)}
                 onEdit={() => {
                   setChecking(null);
-                  setEditing(q.id);
+                  setEditing(q);
+                  focusNext.current = "edit";
                 }}
                 onMove={(dir) => move(q, dir)}
                 onDelete={() => remove(q)}
@@ -357,7 +399,10 @@ export function QuizView({
             <QuestionForm
               submitLabel="Add question"
               onSave={addQuestion}
-              onCancel={() => setPanel(null)}
+              onCancel={() => {
+                setPanel(null);
+                focusNext.current = "add";
+              }}
             />
           )}
         </section>

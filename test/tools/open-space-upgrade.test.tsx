@@ -311,6 +311,94 @@ describe("empty state, example and set up", () => {
   });
 });
 
+describe("what another tab saved meanwhile, and where focus goes", () => {
+  it("saves only what was changed in the set up, then puts focus on Save changes again", async () => {
+    seed(event());
+    renderPage();
+    tab("Set up");
+    fireEvent.change(screen.getByLabelText(/^Theme, as a question/), {
+      target: { value: "What do we do well?" },
+    });
+    act(() => ws().upsertOpenSpaceEvent({ ...stored()!, title: "Autumn day", date: "2026-12-05" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(stored()).toMatchObject({
+      title: "Autumn day",
+      date: "2026-12-05",
+      theme: "What do we do well?",
+    });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save changes" })).toHaveFocus());
+  });
+
+  it("saves only what was changed on a session", () => {
+    seed(event({ sessions: [session("a", "Docs", { interest: 2, owner: "Ana" })] }));
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Docs" }));
+    fireEvent.change(screen.getAllByLabelText(/^Going/)[1], { target: { value: "9" } });
+    act(() =>
+      ws().upsertOpenSpaceEvent({
+        ...stored()!,
+        sessions: [{ ...stored()!.sessions[0], note: "From the other tab" }],
+      })
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save session" }));
+    expect(stored()!.sessions[0]).toMatchObject({
+      interest: 9,
+      owner: "Ana",
+      note: "From the other tab",
+    });
+  });
+
+  it("keeps focus in the list when a space or a slot is removed", async () => {
+    renderPage();
+    const remove = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    remove("Remove space 4, Space D");
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Remove space 3, Space C" })).toHaveFocus()
+    );
+    remove("Remove slot 3, 13:30");
+    remove("Remove slot 1, 10:00");
+    // The last slot can't be removed: its name takes the focus.
+    await waitFor(() => expect(screen.getByLabelText("Slot 1 name")).toHaveFocus());
+  });
+
+  it("takes back only the last move, and says so on an event with no sessions", async () => {
+    seed(event({ sessions: [session("a", "Tests"), session("b", "Docs", { order: 1 })] }));
+    renderPage();
+    tab("Agenda");
+    await screen.findByRole("button", { name: "Move to…: Tests" });
+    openMenu("Move to…: Tests");
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Big room, 10:00" }));
+    openMenu("Move to…: Docs");
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Big room, 11:00" }));
+    undo("Moved “Docs”");
+    expect(stored()!.sessions.map((s) => [s.id, s.col, s.row])).toEqual([
+      ["a", "big", "s1"],
+      ["b", null, null],
+    ]);
+    cleanup();
+    seed(event());
+    renderPage();
+    tab("Agenda");
+    expect(
+      await screen.findByText("No sessions yet: add them in the Marketplace.")
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Every session has a place/)).toBeNull();
+  });
+
+  it("keeps a session's proceedings open when its last note goes", async () => {
+    seed(event({ sessions: [session("one-note", "Docs", { notes: ["One"] })] }));
+    renderPage();
+    tab("Proceedings");
+    const del = await screen.findByRole("button", { name: "Delete note 1 of Docs" });
+    const box = del.closest("details")!;
+    expect(box.open).toBe(true);
+    fireEvent.click(del);
+    expect(stored()!.sessions[0].notes).toBeUndefined();
+    expect(box.open).toBe(true);
+    expect(within(box).getByRole("textbox", { name: "Note: Docs" })).toHaveFocus();
+  });
+});
+
 describe("the events list", () => {
   it("shows the newest first, deletes with Undo and moves focus to the next", async () => {
     seed(

@@ -102,6 +102,39 @@ export function FacilitatorTally({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signature]);
 
+  // A custom scale changed under the form has other boxes: each answer that
+  // is still there keeps its counts, and so does one that was reworded.
+  const answers = questionnaire.scale.points.map((p) => p.label);
+  const answersWas = useRef(answers);
+  const answersKey = answers.join("|");
+  useEffect(() => {
+    const was = answersWas.current;
+    answersWas.current = answers;
+    if (was.join("|") === answersKey) return;
+    const gone = was.filter((a) => !answers.includes(a));
+    const reworded = was.length === answers.length && gone.length === 1;
+    const from = answers.map((a) => was.indexOf(reworded && !was.includes(a) ? gone[0] : a));
+    setCells((c) =>
+      saved
+        ? blankCells(questionnaire)
+        : Object.fromEntries(
+            Object.entries(c).map(([id, row]) => [id, from.map((i) => row[i] ?? "")])
+          )
+    );
+    setErrors({});
+    setFormError(null);
+    setResult(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [answersKey]);
+
+  // A question reworded after its totals were shown: they'd be saved under
+  // the old words. The counts stay, and Show totals gives them again.
+  const words = [questionnaire.title, ...questionnaire.questions.map((x) => x.text)].join("|");
+  useEffect(() => {
+    setResult((r) => (isSaved(r?.roundId) ? r : null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [words]);
+
   useEffect(() => {
     if (!focusPending) return;
     setFocusPending(false);

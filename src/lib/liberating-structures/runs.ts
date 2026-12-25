@@ -396,6 +396,43 @@ export function coveringItems(
   return covering.flatMap((d) => itemsOf(run, d.id).filter((i) => i.covers === itemId));
 }
 
+/** For lines that went: which lines answered each of them. */
+export type AnswersOf = Map<string, readonly string[]>;
+
+/**
+ * The run with a section's lines changed by `fn`, for a delete and its Undo.
+ * A line that goes takes with it the pick of every line that answers it (a
+ * step's "Weakens"): `answers` remembers those, and the change that brings the
+ * line back points them at it again, unless they answer another by then.
+ */
+export function withLinesChanged(
+  run: WorkshopRun,
+  sectionId: string,
+  fn: (items: readonly WorkshopRunItem[]) => WorkshopRunItem[],
+  answers: AnswersOf,
+  now: string
+): WorkshopRun {
+  const was = itemsOf(run, sectionId);
+  const items = fn(was);
+  const had = new Set(was.map((i) => i.id));
+  const has = new Set(items.map((i) => i.id));
+  for (const { id } of was) {
+    if (has.has(id)) continue;
+    answers.set(
+      id,
+      coveringItems(run, sectionId, id).map((i) => i.id)
+    );
+  }
+  let next = withSectionItems(run, sectionId, items, now);
+  for (const { id } of items) {
+    if (had.has(id)) continue;
+    for (const by of answers.get(id) ?? []) {
+      next = withItemPatch(next, by, (i) => (i.covers ? i : { ...i, covers: id }), now);
+    }
+  }
+  return next;
+}
+
 /* ── Force Field ──────────────────────────────────────────────────── */
 
 export interface ForceBalance {

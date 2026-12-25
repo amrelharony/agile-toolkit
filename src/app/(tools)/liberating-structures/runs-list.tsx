@@ -73,7 +73,7 @@ export const RunsList = forwardRef<
             >
               <div className="min-w-0 flex-1 basis-48">
                 <p className="break-words text-sm font-medium text-text">{h.title}</p>
-                <p className="flex flex-wrap items-center gap-1.5 text-xs text-sub">
+                <div className="flex flex-wrap items-center gap-1.5 text-xs text-sub">
                   <span className="min-w-0">{meta}</span>
                   {isExampleId(h.id) && (
                     <Badge variant="outline" className="text-xs">
@@ -85,7 +85,7 @@ export const RunsList = forwardRef<
                       Showing
                     </Badge>
                   )}
-                </p>
+                </div>
               </div>
               <div className="flex shrink-0 items-center gap-1">
                 <Button

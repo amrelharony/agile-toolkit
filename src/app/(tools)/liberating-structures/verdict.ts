@@ -58,6 +58,21 @@ function scope(f: LsFilters): string {
     .join(" ");
 }
 
+/** "TRIZ is the quickest (35 min)", with every structure that ties for it. */
+function quickestText(matches: readonly LsStructure[]): string {
+  const least = Math.min(...matches.map((s) => s.timingMinutes));
+  const first = matches.filter((s) => s.timingMinutes === least);
+  const same = first.every((s) => s.timing === first[0].timing);
+  const time = same ? first[0].timing : `about ${least} min`;
+  if (first.length === 1) return `${first[0].name} is the quickest (${time})`;
+  const names = first.map((s) => s.name);
+  const who =
+    names.length > 3
+      ? `${names.length} of them`
+      : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  return `${who} are the quickest (${time})`;
+}
+
 /**
  * The one-sentence answer above the cards: how many structures fit, and
  * which is quickest to run; with none, which filter to relax.
@@ -77,12 +92,11 @@ export function lsVerdict({
     if (!relax) return `${lead}. Clear the filters to see all of them.`;
     return `${lead}. Remove the ${LS_FILTER_NAME[relax.filter]} filter to see ${relax.count}.`;
   }
-  const quickest = matches.reduce((a, b) => (b.timingMinutes < a.timingMinutes ? b : a));
   if (!where) {
-    return `${plural(matches.length, "structure")} to choose from; ${quickest.name} is the quickest (${quickest.timing}).`;
+    return `${plural(matches.length, "structure")} to choose from; ${quickestText(matches)}.`;
   }
   if (matches.length === 1) {
-    return `1 structure fits ${where}: ${quickest.name} (${quickest.timing}).`;
+    return `1 structure fits ${where}: ${matches[0].name} (${matches[0].timing}).`;
   }
-  return `${matches.length} structures fit ${where}; ${quickest.name} is the quickest (${quickest.timing}).`;
+  return `${matches.length} structures fit ${where}; ${quickestText(matches)}.`;
 }

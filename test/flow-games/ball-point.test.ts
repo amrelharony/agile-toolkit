@@ -62,6 +62,15 @@ describe("the rounds compared", () => {
     expect(ballTakeaway([{ n: 1, estimate: 5 }])).toBe("");
   });
 
+  it("names every round that ties for the most, and none when no ball was passed", () => {
+    const of = (...counts: number[]) => counts.map((actual, i) => ({ n: i + 1, actual }));
+    expect(ballTakeaway(of(2, 2, 1))).toBe("Rounds 1 and 2 passed the most: 2 balls each.");
+    expect(ballTakeaway(of(2, 5, 5))).toBe(
+      "Rounds 2 and 3 passed the most: 5 balls each, 3 more than round 1."
+    );
+    expect(ballTakeaway(of(0, 0))).toBe("No ball has been passed yet.");
+  });
+
   it("plans, plays and improves on the step timer", () => {
     expect(BALL_STEPS.map((s) => [s.label, s.seconds])).toEqual([
       ["Plan", 120],

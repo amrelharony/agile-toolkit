@@ -244,4 +244,15 @@ describe("never investing, and the expected totals", () => {
     ).toBe(teamLine("Red", red));
     expect(debtTakeaway([{ name: "Blue", team: blue }])).toBe("");
   });
+
+  it("names every team that ties for the most", () => {
+    const line = debtTakeaway([
+      { name: "Red", team: plain(3) },
+      { name: "Blue", team: plain(3) },
+      { name: "Green", team: plain(2) },
+    ]);
+    expect(line).toMatch(
+      /^Red and Blue delivered the most: \d+ each over 3 sprints; never investing would/
+    );
+  });
 });

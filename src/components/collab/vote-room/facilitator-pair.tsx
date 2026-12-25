@@ -152,6 +152,19 @@ export function FacilitatorPair({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signature]);
 
+  // The round reworded after its totals were shown: they'd be saved under
+  // the old words. The counts stay, and Show totals gives them again.
+  const words = [
+    sheet.title,
+    sheet.prompts.first,
+    sheet.prompts.second,
+    ...sheet.items.map((x) => x.text),
+  ].join("|");
+  useEffect(() => {
+    setResult((r) => (isSaved(r?.roundId) ? r : null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [words]);
+
   useEffect(() => {
     if (!focusPending) return;
     setFocusPending(false);

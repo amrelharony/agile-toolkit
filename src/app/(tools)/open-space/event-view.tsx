@@ -23,12 +23,12 @@ import {
   dayLabel,
   quoted,
   quotedList,
-  readSessions,
   sessionsText,
   unplacedSessions,
   withStatus,
 } from "@/lib/open-space/model";
-import { setupOf } from "@/lib/open-space/setup";
+import { setupOf, withSetup } from "@/lib/open-space/setup";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import type { OpenSpaceHandle } from "./event-handle";
 import type { LiveBoardState } from "./live-board";
 import { Marketplace } from "./marketplace";
@@ -74,6 +74,34 @@ const TAB_CLASS =
 
 const nowIso = () => new Date().toISOString();
 
+/** The set up form of an event that has started: saves over what is stored only what was changed in it. */
+function SetupTab({ handle, onSaved }: { handle: OpenSpaceHandle; onSaved: () => void }) {
+  const [opened] = useState(handle.event);
+  const [refused, setRefused] = useState<string | null>(null);
+  return (
+    <>
+      <SetupForm
+        initial={() => setupOf(opened)}
+        submitLabel="Save changes"
+        editing
+        stored={handle.read}
+        onSave={(v) => {
+          const w = handle.write((ev) => withSetup(ev, opened, v));
+          setRefused(w.ok ? null : w.message);
+          if (!w.ok) return;
+          handle.log(OPEN_SPACE_ACTIONS.EVENT_UPDATED, { eventId: opened.id });
+          onSaved();
+        }}
+      />
+      {refused && (
+        <p role="alert" className="mt-2 text-sm text-danger">
+          {refused}
+        </p>
+      )}
+    </>
+  );
+}
+
 export function EventView({
   handle,
   headingRef,
@@ -90,6 +118,7 @@ export function EventView({
   const [boardOpen, setBoardOpen] = useState(false);
   /** Bumped on each save, so the form starts again from the event as saved (new lanes keep their ids). */
   const [setupKey, setSetupKey] = useState(0);
+  const setupRef = useRef<HTMLDivElement>(null);
   const closed = e.status === "closed";
   const unplaced = unplacedSessions(e);
   const waiting = unplaced.length;
@@ -208,32 +237,20 @@ export function EventView({
             <ProceedingsPanel handle={handle} />
           </TabsContent>
           <TabsContent value="setup">
-            <SetupForm
-              key={setupKey}
-              initial={setupOf(e)}
-              submitLabel="Save changes"
-              editing
-              stored={handle.read}
-              onSave={(v) => {
-                const w = handle.write((ev) => {
-                  const { date: _d, ...rest } = ev;
-                  void _d;
-                  return {
-                    ...rest,
-                    ...(v.date ? { date: v.date } : {}),
-                    title: v.title,
-                    theme: v.theme,
-                    spaces: v.spaces,
-                    slots: v.slots,
-                    sessions: readSessions(ev.sessions, v),
-                  };
-                });
-                if (!w.ok) return;
-                handle.log(OPEN_SPACE_ACTIONS.EVENT_UPDATED, { eventId: e.id });
-                setSetupKey((n) => n + 1);
-                announce("Saved the changes.");
-              }}
-            />
+            <div ref={setupRef}>
+              <SetupTab
+                key={setupKey}
+                handle={handle}
+                onSaved={() => {
+                  setSetupKey((n) => n + 1);
+                  announce("Saved the changes.");
+                  // The form starts again, and the pressed button went with the old one.
+                  focusSoon(() =>
+                    setupRef.current?.querySelector<HTMLElement>("button[type=submit]")
+                  );
+                }}
+              />
+            </div>
           </TabsContent>
         </div>
       </Tabs>

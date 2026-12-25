@@ -28,6 +28,7 @@
  */
 
 import { savedDay } from "@/lib/utils/formatters";
+import { unitAfter } from "@/lib/utils/unit-after";
 import { isWithinJsonSize, shareableText } from "../sanitize";
 import {
   PER_ROUND_STATE_VERSION,
@@ -177,10 +178,11 @@ export function numberBucketRange(k: number, s: NumberSheet): [number, number] |
   return [stepsToNumber(lo, s), stepsToNumber(hi, s)];
 }
 
-/** A number with its unit: "40%" for a symbol, "12 days" for a word, "3.5" without. */
+/** A number with its unit: "40%" for a symbol, "12 days" or "1 day" for a word, "3.5" without. */
 export function numberAmount(n: number, unit: string, decimals = 2): string {
   const num = n.toLocaleString("en-US", { maximumFractionDigits: decimals });
   if (!unit) return num;
+  if (num === "1" || num === "-1") unit = unitAfter(1, unit);
   return /[0-9A-Za-zÀ-ɏͰ-ӿ]/.test(unit) ? `${num} ${unit}` : `${num}${unit}`;
 }
 

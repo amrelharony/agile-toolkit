@@ -302,6 +302,14 @@ export function LiberatingStructuresClient() {
     });
   };
 
+  /** From its chip, which goes with it: focus to the next one's button, or the strip's heading. */
+  const removeFavoriteChip = (s: LsStructure) => {
+    const at = shownFavorites.findIndex((f) => f.structure.id === s.id);
+    const next = shownFavorites[at + 1] ?? shownFavorites[at - 1];
+    removeFavorite(s);
+    returnTo(next ? `fav-remove:${next.structure.id}` : "favorites-heading");
+  };
+
   const toggleFavorite = (s: LsStructure) => {
     if (favSet.has(s.id)) {
       removeFavorite(s);
@@ -829,7 +837,12 @@ export function LiberatingStructuresClient() {
         <div className="flex items-center gap-2 mb-2">
           {/* The Heart the cards' Save button uses, so one feature has one icon. */}
           <Heart className="w-4 h-4 text-accent" aria-hidden="true" />
-          <h2 id="ls-favorites-heading" className="text-sm font-semibold text-text">
+          <h2
+            id="ls-favorites-heading"
+            ref={refFor("favorites-heading") as (el: HTMLHeadingElement | null) => void}
+            tabIndex={-1}
+            className="rounded-sm text-sm font-semibold text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
             Your favorites ({shownFavorites.length})
           </h2>
         </div>
@@ -857,10 +870,11 @@ export function LiberatingStructuresClient() {
                   {s.name}
                 </button>
                 <IconButton
+                  ref={refFor(`fav-remove:${s.id}`) as (el: HTMLButtonElement | null) => void}
                   label={`Remove ${s.name} from favorites`}
                   icon={<X className="h-3.5 w-3.5" />}
                   className="text-accent hover:text-text"
-                  onClick={() => removeFavorite(s)}
+                  onClick={() => removeFavoriteChip(s)}
                 />
               </li>
             ))}

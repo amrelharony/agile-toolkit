@@ -463,18 +463,21 @@ export function SessionScreen({
     onUpdateSession((s) => editStory(s, id, next));
   };
 
-  // Undo puts the story back in its place in the queue.
+  // Undo puts the story back in its place in the queue, with its round.
   const deleteStory = (id: string) => {
     if (!isHost) return;
     const index = session.stories.findIndex((st) => st.id === id);
     if (index === -1) return;
     const story = session.stories[index];
     const wasCurrent = index === session.currentStoryIdx;
+    const round = wasCurrent
+      ? { participants: session.participants, revealed: session.revealed }
+      : null;
     if (wasCurrent) closeDecks();
     undoable({
       label: `Deleted “${shortName(story.title)}”`,
       apply: () => onUpdateSession((s) => removeStory(s, id)),
-      revert: () => onUpdateSession((s) => restoreStory(s, story, index, wasCurrent)),
+      revert: () => onUpdateSession((s) => restoreStory(s, story, index, round)),
     });
   };
 

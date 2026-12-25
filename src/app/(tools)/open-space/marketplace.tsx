@@ -36,6 +36,7 @@ import {
   withoutSession,
 } from "@/lib/open-space/model";
 import type { OpenSpaceEvent, OpenSpaceSession } from "@/lib/stores/workspace-types";
+import { editedOver } from "@/lib/utils/edited-over";
 import type { FormErrors, Validation } from "@/lib/utils/form";
 import { undoable } from "@/lib/utils/undoable";
 import { putBackDoc } from "@/lib/utils/put-back-doc";
@@ -255,26 +256,24 @@ function EditSessionForm({
   onDone: () => void;
 }) {
   const [problem, setProblem] = useState<string | null>(null);
+  /** The session as the form opened on it: what changed elsewhere since stays. */
+  const [opened] = useState(session);
   const form = useItemForm<SessionDraft, SessionValues, keyof SessionDraft>({
-    initial: () => draftOf(session),
+    initial: () => draftOf(opened),
     validate: (d) => validateSession(d, handle.event, session.id),
     resetOnSave: false,
     onSave: (v) => {
       const w = handle.write((e) => ({
         ...e,
-        sessions: withSession(e, session.id, (s) => {
-          const { owner: _o, note: _n, interest: _i, ...rest } = s;
-          void _o;
-          void _n;
-          void _i;
-          return {
-            ...rest,
+        sessions: withSession(e, session.id, (s) =>
+          editedOver(s, opened, {
+            ...opened,
             text: v.title,
-            ...(v.convener ? { owner: v.convener } : {}),
-            ...(v.detail ? { note: v.detail } : {}),
-            ...(v.going !== undefined ? { interest: v.going } : {}),
-          };
-        }),
+            owner: v.convener || undefined,
+            note: v.detail || undefined,
+            interest: v.going,
+          })
+        ),
       }));
       if (!w.ok && w.message) {
         setProblem(w.message);

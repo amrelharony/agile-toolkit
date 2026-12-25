@@ -10,7 +10,7 @@
  */
 
 import { lazyAiTask } from "../task-ref";
-import { fmt } from "@/lib/charts/chart-text";
+import { fmt, plural } from "@/lib/charts/chart-text";
 import { FLOW_GAME_IDS } from "@/lib/flow-games/games";
 import type { FlowDebriefInput, FlowDebriefOutput } from "./flow-games";
 export type { FlowDebriefInput, FlowDebriefOutput } from "./flow-games";
@@ -143,7 +143,7 @@ function dots(rows: readonly Row[]): FlowDebriefOutput {
   const piled = pick(rows, (r) => value(r, "in_progress"));
   if (piled && (value(piled, "in_progress") ?? 0) > 0)
     q.push(
-      `${piled.label} left ${fmt(value(piled, "in_progress")!)} notes in progress. Where does our own work pile up half done?`
+      `${piled.label} left ${plural(value(piled, "in_progress")!, "note")} in progress. Where does our own work pile up half done?`
     );
   if (sum(rows, "rejected") > 0)
     q.push("Rejected notes were found at the end. How soon do we find our own mistakes?");
@@ -161,9 +161,9 @@ function ballPoint(rows: readonly Row[]): FlowDebriefOutput {
   let takeaway = "";
   if (best && first && best !== first) {
     q.push(
-      `We went from ${fmt(value(first, "actual")!)} balls in ${lower(first.label)} to ${fmt(value(best, "actual")!)} in ${lower(best.label)}. Which change helped most?`
+      `We went from ${plural(value(first, "actual")!, "ball")} in ${lower(first.label)} to ${fmt(value(best, "actual")!)} in ${lower(best.label)}. Which change helped most?`
     );
-    takeaway = `${best.label} passed ${fmt(value(best, "actual")!)} balls, up from ${fmt(value(first, "actual")!)} in ${lower(first.label)}.`;
+    takeaway = `${best.label} passed ${plural(value(best, "actual")!, "ball")}, up from ${fmt(value(first, "actual")!)} in ${lower(first.label)}.`;
   }
   const misses = rows
     .map((r) => {
@@ -175,11 +175,13 @@ function ballPoint(rows: readonly Row[]): FlowDebriefOutput {
   if (misses.length > 0) {
     const avg = misses.reduce((t, m) => t + m, 0) / misses.length;
     q.push(
-      `Our estimates were off by about ${fmt(avg)} balls a round. What made them hard to get right?`
+      fmt(avg) === "0"
+        ? "Our estimates were right every round. What made them easy to get right?"
+        : `Our estimates were off by about ${plural(avg, "ball")} a round. What made them hard to get right?`
     );
   }
   if (sum(rows, "dropped") > 0)
-    q.push(`Balls fell ${fmt(sum(rows, "dropped"))} times. What did going faster cost us?`);
+    q.push(`${plural(sum(rows, "dropped"), "ball")} fell. What did going faster cost us?`);
   q.push("Did everyone's idea get heard when we planned each round?");
   if (!takeaway) takeaway = "Small changes between rounds add up.";
   return { questions: q, takeaway };
@@ -192,8 +194,14 @@ function featureban(rows: readonly Row[]): FlowDebriefOutput {
   const q: string[] = [];
   let takeaway = "";
   if (quick && slow && quick !== slow) {
+    // "Round 1: no limits": two rounds under the same limits differ by the coins alone.
+    const limits = (r: Row) => r.label.slice(r.label.indexOf(":"));
+    const ask =
+      limits(quick) === limits(slow)
+        ? "What made the difference?"
+        : "What did the limits make us do differently?";
     q.push(
-      `Lead time was about ${fmt(value(slow, "lead_days")!)} days in ${lower(slow.label)} and ${fmt(value(quick, "lead_days")!)} in ${lower(quick.label)}. What did the limits make us do differently?`
+      `Lead time was about ${fmt(value(slow, "lead_days")!)} days in ${lower(slow.label)} and ${fmt(value(quick, "lead_days")!)} in ${lower(quick.label)}. ${ask}`
     );
     takeaway = `${quick.label} finished cards in about ${fmt(value(quick, "lead_days")!)} days, against ${fmt(value(slow, "lead_days")!)}.`;
   }
@@ -201,7 +209,7 @@ function featureban(rows: readonly Row[]): FlowDebriefOutput {
   const left = pick(rows, (r) => value(r, "unfinished"));
   if (left && (value(left, "unfinished") ?? 0) > 0)
     q.push(
-      `${left.label} left ${fmt(value(left, "unfinished")!)} cards unfinished. What work of ours is started and waiting?`
+      `${left.label} left ${plural(value(left, "unfinished")!, "card")} unfinished. What work of ours is started and waiting?`
     );
   q.push("Where would a work in progress limit help our own board?");
   if (!takeaway) takeaway = "Limiting work in progress finishes work sooner.";
@@ -214,8 +222,15 @@ function debt(rows: readonly Row[]): FlowDebriefOutput {
   const best = pick(rows, (r) => value(r, "total_value"));
   let takeaway = "";
   if (best && value(best, "baseline_value") !== undefined) {
+    const more = value(best, "total_value")! - value(best, "baseline_value")!;
+    const ask =
+      more > 0
+        ? "When did investing start to pay off?"
+        : more === 0
+          ? "What would investing have changed?"
+          : "What kept us from doing better?";
     q.push(
-      `${best.label} delivered ${fmt(value(best, "total_value")!)} against ${fmt(value(best, "baseline_value")!)} without investing. When did investing start to pay off?`
+      `${best.label} delivered ${fmt(value(best, "total_value")!)} against ${fmt(value(best, "baseline_value")!)} without investing. ${ask}`
     );
     takeaway = `${best.label} delivered ${fmt(value(best, "total_value")!)}; never investing would have delivered ${fmt(value(best, "baseline_value")!)}.`;
   }

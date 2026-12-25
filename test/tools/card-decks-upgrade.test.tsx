@@ -236,8 +236,17 @@ describe("the table", () => {
   it("says a fresh deck is already shuffled, without an Undo", async () => {
     await mount();
     click(button("Shuffle"));
-    expect(tableStatus()).toContain("The deck is shuffled");
+    expect(tableStatus()).toContain(
+      `The deck is shuffled. All ${retro.cards.length} cards can be dealt.`
+    );
     expect(h.toast).not.toHaveBeenCalled();
+  });
+
+  it("counts only the starred cards when a fresh deck is shuffled under starred-only", async () => {
+    useCardDecks.setState({ starredOnly: true, starred: [`retro/${retro.cards[0].id}`] });
+    await mount();
+    click(button("Shuffle"));
+    expect(tableStatus()).toContain("The deck is shuffled. The starred card can be dealt.");
   });
 
   it("ends the round when every card is dealt, cheers once, and keeps focus on Deal", async () => {
@@ -351,6 +360,19 @@ describe("marks", () => {
       })
     );
     expect(counts()).toBe(`0 of ${n - 1} cards dealt this round · ${n - 1} left · 1 set aside`);
+  });
+
+  it("says how many starred cards a shuffle brings back under starred-only", async () => {
+    useCardDecks.setState({
+      starredOnly: true,
+      starred: [`retro/${retro.cards[0].id}`, `retro/${retro.cards[1].id}`],
+      rounds: { retro: [[retro.cards[0].id]] },
+    });
+    await mount();
+    click(button("Shuffle"));
+    expect(tableStatus()).toContain("Shuffled. All 2 starred cards can be dealt again.");
+    undoOf("Shuffled Retro prompts: 1 card back in the deck")();
+    expect(tableStatus()).not.toContain("Shuffled");
   });
 
   it("counts the starred cards under starred-only", async () => {
@@ -475,6 +497,44 @@ describe("the team's own decks", () => {
     expect(cards[1].text).toBe("Third?");
     await undoOf("Saved Offsite: 1 card taken out")();
     expect(readCardDecks().decks[0].cards).toEqual(OWN.cards);
+  });
+
+  it("writes only what the form changed, so another tab's cards and name stay", async () => {
+    useCardDecks.setState({ decks: [OWN], deckId: "deck_own" });
+    await mount();
+    click(button("Edit Offsite"));
+    // Another tab takes the first card out and adds one, while the form is open.
+    act(() =>
+      useCardDecks.setState({
+        decks: [{ ...OWN, cards: [OWN.cards[1], { id: "c9", text: "From the other tab?" }] }],
+      })
+    );
+    fireEvent.change(screen.getByLabelText(/Deck name/), { target: { value: "Away day" } });
+    click(button("Save the deck"));
+    const deck = readCardDecks().decks[0];
+    expect(deck.name).toBe("Away day");
+    expect(deck.cards.map((c) => c.text)).toEqual(["Second question?", "From the other tab?"]);
+    expect(h.toast).not.toHaveBeenCalled();
+  });
+
+  it("offers New deck again when the deck being edited is deleted in another tab", async () => {
+    useCardDecks.setState({ decks: [OWN], deckId: "deck_own" });
+    await mount();
+    click(button("Edit Offsite"));
+    expect(screen.queryByRole("button", { name: "New deck" })).toBeNull();
+    act(() => useCardDecks.setState({ decks: [], deckId: "retro" }));
+    expect(button("New deck")).toBeTruthy();
+    expect(screen.getByText(/No decks of your own yet/)).toBeTruthy();
+  });
+
+  it("keeps a new deck's draft when another deck is deleted", async () => {
+    useCardDecks.setState({ decks: [OWN], deckId: "deck_own" });
+    await mount();
+    click(button("New deck"));
+    fireEvent.change(cardsField(), { target: { value: "One?\nTwo?\none?" } });
+    expect(screen.getByText(/2 so far/)).toBeTruthy();
+    click(button("Delete Offsite"));
+    expect((cardsField() as HTMLTextAreaElement).value).toBe("One?\nTwo?\none?");
   });
 
   // Finding 213: the card taken out was back in the deck, but no longer dealt.

@@ -6,7 +6,7 @@
  * Pure: no store, no React.
  */
 
-import { fmt, mean } from "@/lib/charts/chart-text";
+import { fmt, listAnd, mean } from "@/lib/charts/chart-text";
 import { FLOW_GAMES_LIMITS, lineOf, wholeIn, type BallRound } from "./state";
 
 export const BALL_RULES: readonly string[] = [
@@ -95,19 +95,25 @@ export function ballSummary(rounds: readonly BallRound[]): BallSummary {
 const balls = (n: number) => `${fmt(n)} ${n === 1 ? "ball" : "balls"}`;
 
 /**
- * What changed, in a sentence: the best round against round 1, and how far
- * the estimates were off. Empty before a round has a count.
+ * What changed, in a sentence: the best round (or every round that ties for
+ * it) against round 1, and how far the estimates were off. Empty before a
+ * round has a count.
  */
 export function ballTakeaway(rounds: readonly BallRound[]): string {
   const s = ballSummary(rounds);
   if (!s.best) return "";
   const first = rounds.find((r) => r.actual !== undefined)!;
+  const most = s.best.actual!;
+  const tied = rounds.filter((r) => r.actual === most).map((r) => String(r.n));
+  const more = `, ${fmt(most - first.actual!)} more than round ${first.n}`;
   const head =
-    s.best === first
-      ? `Round ${s.best.n} passed the most: ${balls(s.best.actual!)}.`
-      : `The best round was round ${s.best.n} with ${balls(s.best.actual!)}, ${fmt(
-          s.best.actual! - first.actual!
-        )} more than round ${first.n}.`;
+    most === 0
+      ? "No ball has been passed yet."
+      : tied.length > 1
+        ? `Rounds ${listAnd(tied)} passed the most: ${balls(most)} each${s.best === first ? "" : more}.`
+        : s.best === first
+          ? `Round ${s.best.n} passed the most: ${balls(most)}.`
+          : `The best round was round ${s.best.n} with ${balls(most)}${more}.`;
   return s.meanError === null
     ? head
     : `${head} Estimates were off by ${balls(Math.round(s.meanError * 10) / 10)} on average.`;

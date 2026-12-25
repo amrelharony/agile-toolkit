@@ -23,7 +23,7 @@
  * Pure: no store, no React.
  */
 
-import { fmt, plural } from "@/lib/charts/chart-text";
+import { fmt, listAnd, plural } from "@/lib/charts/chart-text";
 import { createRng, rollDie } from "@/lib/utils/random";
 import { FLOW_GAMES_LIMITS, wholeIn, type DebtSprint, type DebtTeam } from "./state";
 
@@ -328,15 +328,21 @@ export function teamLine(name: string, team: Pick<DebtTeam, "played">): string {
 
 /**
  * What changed, in a sentence: the team (of those that played) that
- * delivered the most, against the never-invests line over the same
- * sprints. Empty before a sprint.
+ * delivered the most, or every team that ties for it, against the
+ * never-invests line over the same sprints. Empty before a sprint.
  */
 export function debtTakeaway(teams: readonly { name: string; team: DebtTeam }[]): string {
   const played = teams.filter((t) => t.team.played.length > 0);
   if (played.length === 0) return "";
   if (played.length === 1) return teamLine(played[0].name, played[0].team);
   const best = played.reduce((a, b) => (teamValue(b.team) > teamValue(a.team) ? b : a));
-  return `${best.name} delivered the most: ${fmt(teamValue(best.team))} over ${plural(best.team.played.length, "sprint")}; ${baselineWords(best.team)}.`;
+  const over = (t: DebtTeam) => `over ${plural(t.played.length, "sprint")}; ${baselineWords(t)}`;
+  // The dice are the same for every team, so the same choices tie.
+  const tied = played.filter((t) => teamValue(t.team) === teamValue(best.team));
+  if (tied.length === 1)
+    return `${best.name} delivered the most: ${fmt(teamValue(best.team))} ${over(best.team)}.`;
+  const same = tied.every((t) => over(t.team) === over(best.team)) ? ` ${over(best.team)}` : "";
+  return `${listAnd(tied.map((t) => t.name))} delivered the most: ${fmt(teamValue(best.team))} each${same}.`;
 }
 
 /** The sprints a game can have: 6 to 12. */

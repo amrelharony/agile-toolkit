@@ -204,6 +204,16 @@ describe("picking a format", () => {
     expect(screen.getByLabelText("People who picked it: Cafe")).toBeInTheDocument();
   });
 
+  it("says when a line of the list is longer than a round can carry", async () => {
+    await renderPage();
+    pickFormat("Poll");
+    const box = screen.getByLabelText(/Options, one per line/);
+    fireEvent.change(box, { target: { value: `Cafe\n${"a".repeat(120)}` } });
+    expect(screen.queryByText(/is cut there/)).toBeNull();
+    fireEvent.change(box, { target: { value: `Cafe\n- ${"a".repeat(121)}` } });
+    expect(screen.getByText(/One line is over 120 characters: it is cut there\./)).toBeVisible();
+  });
+
   it("lets a poll take several picks, starting at two", async () => {
     await renderPage();
     pickFormat("Poll");
@@ -891,6 +901,40 @@ describe("saved results", () => {
     await waitFor(() =>
       expect(screen.getByTestId("live-polite")).toHaveTextContent(/The real answer was 14 days/)
     );
+  });
+
+  it("names three tied values as one list", async () => {
+    useWorkspaceStore.setState({ backlogItems: [{ id: "b1", name: "Search" }] as never });
+    const tied = {
+      id: "qvr-tied",
+      presetId: "value-poker" as const,
+      savedAt: "2026-11-12T10:00:00.000Z",
+      backlogItemId: "b1",
+      result: {
+        kind: "choice" as const,
+        roundId: "round-tied",
+        tool: "quick-vote" as const,
+        sheetId: "qv:value-poker:b1",
+        title: "How much value does “Search” bring?",
+        mode: "single" as const,
+        limit: 1,
+        closedAt: "2026-11-12T10:00:00.000Z",
+        minN: 3,
+        ballots: 3,
+        source: "facilitator" as const,
+        options: [1, 2, 3, 5, 8, 13, 20].map((v, i) => ({
+          id: `o${i + 1}`,
+          text: String(v),
+          total: v === 3 || v === 5 || v === 8 ? 1 : 0,
+          backers: null,
+        })),
+      },
+    };
+    useQuickVote.setState({ results: [tied as never] });
+    await renderPage();
+    expect(
+      screen.getByText("Tied between 3, 5 and 8: agree one before you save it.")
+    ).toBeInTheDocument();
   });
 
   it("saves value poker's value to its backlog item only on Save, with Undo", async () => {

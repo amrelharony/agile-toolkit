@@ -73,6 +73,7 @@ import { runToMarkdown } from "./run-markdown";
 import { RunSection } from "./run-section";
 import { lineSource, sendRunBatch, type RunBatchItem } from "./run-send";
 import { cantLoad } from "@/lib/utils/cant-load";
+import { focusSoon } from "@/lib/utils/focus-soon";
 
 const RunCollectRoom = dynamic(
   part(() => import("./run-rooms").then((m) => m.RunCollectRoom)),
@@ -332,7 +333,7 @@ export function RunPanel({
   };
 
   /** How-Now-Wow: send every idea of a colour on one route, one Undo. */
-  const sendColour = async (colour: "now" | "wow") => {
+  const sendColour = async (colour: "now" | "wow", button: HTMLButtonElement) => {
     const route = colour === "now" ? "backlog-story" : "hypothesis";
     const def = format.sections.find((d) => d.id === "ideas");
     if (!def) return;
@@ -376,6 +377,17 @@ export function RunPanel({
         route,
       });
       setBatchNote(null);
+      // All sent, the button greys out: on to the other batch, else to the last idea's own menu.
+      focusSoon(() => {
+        if (!button.disabled) return null;
+        const own = button
+          .closest("section")
+          ?.querySelectorAll<HTMLElement>('li button[aria-label^="Send to"]:enabled');
+        return (
+          button.parentElement?.querySelector<HTMLElement>("button:enabled") ??
+          own?.[own.length - 1]
+        );
+      });
     } else {
       setBatchNote(out.problem ?? BATCH_ALL_SENT);
     }
@@ -454,7 +466,7 @@ export function RunPanel({
               variant="outline"
               disabled={example || now.count === 0}
               aria-describedby={now.held ? heldId : undefined}
-              onClick={() => void sendColour("now")}
+              onClick={(e) => void sendColour("now", e.currentTarget)}
             >
               {SEND_NOW_LABEL} ({now.count})
             </Button>
@@ -464,7 +476,7 @@ export function RunPanel({
               variant="outline"
               disabled={example || wow.count === 0}
               aria-describedby={wow.held ? heldId : undefined}
-              onClick={() => void sendColour("wow")}
+              onClick={(e) => void sendColour("wow", e.currentTarget)}
             >
               {TEST_WOW_LABEL} ({wow.count})
             </Button>
