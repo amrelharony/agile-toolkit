@@ -91,8 +91,8 @@ export function StageSection({
           {sentence && <p className="text-sm font-medium text-text">{sentence}</p>}
 
           <div className="relative overflow-x-auto rounded-lg border border-border">
-            {/* Tighter cells on a phone, and each figure on one line, so all four
-                columns fit the card: Share was cut at the right edge. */}
+            {/* Tighter cells and smaller figures on a phone, each on one line, so all
+                four columns fit the card: Share was cut at the right edge. */}
             <table className="w-full text-sm">
               <caption className="sr-only">Time in each status, over the finished items</caption>
               <thead>
@@ -106,13 +106,13 @@ export function StageSection({
                   >
                     Items
                   </th>
-                  <th scope="col" className="px-2 py-2.5 sm:px-3 text-right font-medium">
+                  <th scope="col" className="px-1 py-2.5 sm:px-3 text-right font-medium">
                     Median
                   </th>
-                  <th scope="col" className="px-2 py-2.5 sm:px-3 text-right font-medium">
+                  <th scope="col" className="px-1 py-2.5 sm:px-3 text-right font-medium">
                     P85
                   </th>
-                  <th scope="col" className="px-2 py-2.5 sm:px-3 text-right font-medium">
+                  <th scope="col" className="pl-1 pr-2 py-2.5 sm:px-3 text-right font-medium">
                     Share
                   </th>
                 </tr>
@@ -135,13 +135,13 @@ export function StageSection({
                     <td className="hidden px-2 py-2.5 sm:px-3 text-right font-data text-sub sm:table-cell">
                       {s.items}
                     </td>
-                    <td className="whitespace-nowrap px-2 py-2.5 text-right font-data text-text sm:px-3">
+                    <td className="whitespace-nowrap px-1 py-2.5 text-right font-data text-xs text-text sm:px-3 sm:text-sm">
                       {stageDuration(s.median)}
                     </td>
-                    <td className="whitespace-nowrap px-2 py-2.5 text-right font-data text-text sm:px-3">
+                    <td className="whitespace-nowrap px-1 py-2.5 text-right font-data text-xs text-text sm:px-3 sm:text-sm">
                       {stageDuration(s.p85)}
                     </td>
-                    <td className="whitespace-nowrap px-2 py-2.5 text-right font-data text-text sm:px-3">
+                    <td className="whitespace-nowrap pl-1 pr-2 py-2.5 text-right font-data text-xs text-text sm:px-3 sm:text-sm">
                       {s.share === null ? "—" : `${Math.round(s.share)}%`}
                     </td>
                   </tr>

@@ -199,6 +199,43 @@ describe("the DEEP scan", () => {
     expect(h.flagged).toBe(3);
   });
 
+  it("words one story, one point and one week as one", () => {
+    const reasons = (backlog: Story[], options = {}) =>
+      Object.fromEntries(
+        backlogHealth(backlog, { today: TODAY, ...options }).checks.map((c) => [c.id, c.reasons])
+      );
+    const bare = reasons(
+      [story({ acceptanceCriteria: undefined, createdAt: "2026-11-10T09:00:00.000Z" })],
+      { tooBigPoints: 1, staleWeeks: 1 }
+    );
+    expect(bare.detailed[0]).toBe(
+      "The top story doesn't have acceptance criteria and a clear title."
+    );
+    expect(bare.estimated).toEqual([
+      "The top story doesn't have points that fit a sprint.",
+      "1 is above 1 point: split it.",
+    ]);
+    expect(bare.emergent[0]).toBe(
+      "100% of the dated stories were added or changed in the last week."
+    );
+    expect(bare.prioritized[0]).toBe("The one story has no rank or priority score yet.");
+    expect(reasons([story()]).detailed[0]).toBe(
+      "The top story has acceptance criteria and a clear title."
+    );
+    const four = reasons([
+      story({ id: "a", backlogRank: 1 }),
+      ...["b", "c", "d"].map((id) =>
+        story({ id, acceptanceCriteria: undefined, points: undefined })
+      ),
+    ]);
+    expect(four.detailed[0]).toBe(
+      "1 of the top 4 stories has acceptance criteria and a clear title."
+    );
+    expect(four.prioritized[0]).toBe(
+      "1 of 4 stories has a rank or a priority score; the rest have no place yet."
+    );
+  });
+
   it("can't tell emergence with no dates, and leaves it out of the score", () => {
     const h = backlogHealth([story({ createdAt: undefined, backlogRank: 1 })], { today: TODAY });
     const emergent = h.checks.find((c) => c.id === "emergent");

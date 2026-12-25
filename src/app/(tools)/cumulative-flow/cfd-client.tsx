@@ -21,14 +21,13 @@ import { Field } from "@/components/ui/field";
 import { useToday } from "@/hooks/use-today";
 import { generateCFDPrompts } from "@/lib/ai-prompts/cumulative-flow";
 import { enoughData } from "@/lib/analytics/min-sample";
-import { fmt } from "@/lib/charts/chart-text";
+import { fmt, plural } from "@/lib/charts/chart-text";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { CFD_ACTIONS } from "@/lib/history/event-actions";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { KANBAN_BOARD_ID, type Story } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
-import { parseNumber } from "@/lib/utils/form";
 import { undoable } from "@/lib/utils/undoable";
 import { undoNote } from "@/lib/utils/undo-note";
 import { cn } from "@/lib/utils";
@@ -55,6 +54,7 @@ import { WipControlChart } from "./components/wip-control-chart";
 import { DataEntryTable } from "./components/data-entry-table";
 import { SnapshotForm } from "./components/snapshot-form";
 import { ColumnsCard } from "./components/columns-card";
+import { wipLimitError } from "./form";
 
 export const TOOL_ID = "cumulative-flow";
 
@@ -286,12 +286,10 @@ export function CFDClient() {
   const [wipDraft, setWipDraft] = useState("");
   const [wipError, setWipError] = useState<string | null>(null);
   const applyWip = () => {
-    const n = parseNumber(wipDraft);
-    if (n === undefined || !Number.isInteger(n) || n < 1) {
-      setWipError("Enter the most items you allow in progress: a whole number from 1.");
-      return;
-    }
-    setWipError(null);
+    const err = wipLimitError(wipDraft);
+    setWipError(err);
+    if (err) return;
+    const n = Number(wipDraft);
     setWipLimit(n);
     setWipDraft("");
     announce(`WIP limit set to ${n}`);
@@ -550,7 +548,7 @@ export function CFDClient() {
                         <ResetButton
                           label="Clear snapshots"
                           title="Clear every typed snapshot?"
-                          description={`All ${entries.length} snapshots and the WIP limit go; the columns stay. You can undo this for a few seconds.`}
+                          description={`${entries.length === 1 ? "The one snapshot" : `All ${entries.length} snapshots`} and the WIP limit go; the columns stay. You can undo this for a few seconds.`}
                           confirmLabel="Clear snapshots"
                           doneLabel="Cleared the typed snapshots"
                           onReset={() => {
@@ -732,7 +730,7 @@ export function CFDClient() {
                     className={cn("mt-2 text-xs", wipLimit !== null ? "text-warning" : "text-sub")}
                   >
                     {wipLimit !== null
-                      ? `WIP limit set at ${wipLimit} items — shown as a dashed line on the WIP control chart (Advanced analysis).`
+                      ? `WIP limit set at ${plural(wipLimit, "item")} — shown as a dashed line on the WIP control chart (Advanced analysis).`
                       : "Shown as a dashed line on the WIP control chart, under Advanced analysis."}
                   </p>
                 </SectionCard>

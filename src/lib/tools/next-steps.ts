@@ -1309,10 +1309,11 @@ const RULES: Record<string, NextStepRule<object>> = {
       const steps: NextStep[] = [];
       const red = kpis.find((k) => k.status === "red");
       if (red) {
+        const reading = kpiReading(red);
         steps.push({
           id: "health-dashboard-red",
           label: `Look into ${red.name.toLowerCase()}`,
-          detail: kpiReading(red),
+          detail: `${reading.charAt(0).toUpperCase()}${reading.slice(1)}.`,
           href: red.source.href,
         });
       }

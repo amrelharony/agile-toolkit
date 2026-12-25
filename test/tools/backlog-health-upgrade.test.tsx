@@ -294,7 +294,7 @@ describe("fixing a story", () => {
     );
     expect(screen.queryByText("No story is flagged.")).toBeNull();
     // Changing the filter lets it go.
-    fireEvent.click(screen.getByRole("button", { name: "All 1 stories" }));
+    fireEvent.click(screen.getByRole("button", { name: "All stories" }));
     fireEvent.click(screen.getByRole("button", { name: "Only flagged stories" }));
     expect(row("st1")).toBeNull();
     expect(screen.getByText("No story is flagged.")).toBeInTheDocument();

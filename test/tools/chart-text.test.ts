@@ -224,6 +224,8 @@ describe("cumulative flow", () => {
     );
     expect(text.table.columns).toEqual(["Date", "To Do", "In Progress", "In Review", "Done"]);
     expect(text.table.rows[1]).toEqual(["2026-10-12", 4, 5, 4, 14]);
+    const one = [rows[0], { date: "2026-10-12", counts: { "1": 4, "2": 5, "3": 4, "4": 1 } }];
+    expect(flowChartText(one, stages).summary).toMatch(/^Done fell from 2 to 1 item between /);
   });
 
   it("counts out-of-control points once and checks the WIP limit", () => {

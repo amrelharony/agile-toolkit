@@ -251,6 +251,8 @@ function FlowInsightsBody({ onPreviewChange }: NextStepPreviewProps = {}) {
         );
         writer.putStories(undo.stories);
         if (undo.board) writer.putBoard(undo.board);
+        // "Sorted 8 items." is no longer so.
+        setStatus("");
       },
     });
     return w.before.length;
@@ -331,6 +333,7 @@ function FlowInsightsBody({ onPreviewChange }: NextStepPreviewProps = {}) {
         // Only while the target is still the one saved here (Kanban may have changed it since).
         if (cur && sameSplit(targetSplitOf(cur), split)) {
           writer.putWorkflow(withTargetSplit(cur, was));
+          setStatus("");
         }
       },
     });

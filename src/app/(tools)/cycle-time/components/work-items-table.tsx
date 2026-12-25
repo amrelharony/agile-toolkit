@@ -110,7 +110,10 @@ function TitleCell({
   if (!row.typed) {
     return (
       <span className="flex flex-wrap items-center gap-2">
-        <span className="min-w-0 text-sm text-text">{row.title}</span>
+        {/* A long link breaks, so the other columns stay in view beside it. */}
+        <span className="min-w-[10rem] text-sm text-text [overflow-wrap:anywhere]">
+          {row.title}
+        </span>
         <Badge variant="outline" className="border-border text-xs text-sub">
           {SOURCE_LABEL[row.source]}
         </Badge>

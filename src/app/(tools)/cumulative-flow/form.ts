@@ -38,6 +38,16 @@ export function countError(
   return null;
 }
 
+/** Why a typed WIP limit can't be set, or null: past MAX_COUNT the store would drop it. */
+export function wipLimitError(raw: string): string | null {
+  const n = parseNumber(raw);
+  if (n === undefined || !Number.isInteger(n) || n < 1) {
+    return "Enter the most items you allow in progress: a whole number from 1.";
+  }
+  if (n > MAX_COUNT) return `The limit can't be more than ${MAX_COUNT.toLocaleString()}.`;
+  return null;
+}
+
 /**
  * Why a snapshot date can't be used, or null: it must be a date, not after
  * today, and not one another snapshot already has (two points on one date

@@ -15,9 +15,11 @@ import {
   ResponsiveContainer,
   LineChart,
   Line,
+  useYAxisScale,
 } from "recharts";
 import { CausalLine, type CausalAnnotationData } from "@/components/charts/causal-annotation";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { liftSideLabels } from "@/components/charts/side-labels";
 import { useChartMotion } from "@/components/charts/use-chart-motion";
 import { isoDayNumber } from "@/lib/sprints/calendar";
 import type { FlowDay, FlowStage } from "@/lib/flow";
@@ -82,6 +84,16 @@ export function CumulativeFlowAreaChart({
         <Legend
           wrapperStyle={{ ...chartTheme.legendStyle, paddingTop: 12 }}
           itemSorter={(item) => workflowIndex(item.value)}
+          // A long name on one line: wrapped, a few of them took the plot's height on a phone.
+          formatter={(value) => (
+            <span
+              dir="auto"
+              title={String(value)}
+              className="inline-block max-w-[12rem] truncate align-bottom sm:max-w-[20rem]"
+            >
+              {value}
+            </span>
+          )}
         />
         {order.map(({ stage, fill }) => (
           <Area
@@ -100,6 +112,40 @@ export function CumulativeFlowAreaChart({
       </AreaChart>
     </ResponsiveContainer>
   );
+}
+
+/** The XmR lines from the lowest up, each with its name for the right of the plot. */
+const limitLines = (limits: WipLimits) =>
+  [
+    { name: "LCL", y: limits.lcl, color: colors.red, dash: "4 2" },
+    { name: "X̄", y: limits.centerLine, color: chartTheme.axisColor, dash: "2 4" },
+    { name: "UCL", y: limits.ucl, color: colors.red, dash: "4 2" },
+  ].map((l) => ({ ...l, label: `${l.name} ${l.y.toFixed(1)}` }));
+
+/** The px beside the plot that "UCL 12.3" takes, more for a WIP of hundreds. */
+const limitNamesWidth = (limits: WipLimits | null): number =>
+  Math.max(64, ...(limits ? limitLines(limits).map((l) => 8 + 7 * l.label.length) : []));
+
+/** The XmR lines, each named to the right of the plot. */
+function LimitLines({ limits }: { limits: WipLimits }) {
+  const yOf = useYAxisScale();
+  const lines = limitLines(limits).map((l) => ({ ...l, at: yOf?.(l.y) ?? 0 }));
+  const at = liftSideLabels(lines.map((l) => l.at));
+  return lines.map((l, i) => (
+    <ReferenceLine
+      key={l.name}
+      y={l.y}
+      stroke={l.color}
+      strokeDasharray={l.dash}
+      label={{
+        value: l.label,
+        fill: l.color,
+        fontSize: 12,
+        position: "right",
+        dy: at[i] - l.at,
+      }}
+    />
+  ));
 }
 
 /**
@@ -125,12 +171,14 @@ export function WipControlLineChart({
       {/* ChartFigure hides the plot from assistive tech (see above). */}
       <LineChart
         data={wipSeries}
-        margin={{ top: 10, right: 16, left: 0, bottom: 0 }}
+        margin={{ top: 10, right: limitNamesWidth(wipLimits), left: 0, bottom: 0 }}
         accessibilityLayer={false}
       >
         <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} />
         <XAxis
           dataKey="date"
+          // The dates print wider than Recharts measures them: without a gap they ran together.
+          minTickGap={24}
           tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
           axisLine={{ stroke: chartTheme.gridColor }}
           tickLine={false}
@@ -145,43 +193,7 @@ export function WipControlLineChart({
           contentStyle={chartTheme.tooltipStyle}
           labelStyle={{ color: chartTheme.axisColor }}
         />
-        {wipLimits && (
-          <>
-            <ReferenceLine
-              y={wipLimits.centerLine}
-              stroke={chartTheme.axisColor}
-              strokeDasharray="2 4"
-              label={{
-                value: `X̄ ${wipLimits.centerLine.toFixed(1)}`,
-                fill: chartTheme.axisColor,
-                fontSize: 12,
-                position: "right",
-              }}
-            />
-            <ReferenceLine
-              y={wipLimits.ucl}
-              stroke={colors.red}
-              strokeDasharray="4 2"
-              label={{
-                value: `UCL ${wipLimits.ucl.toFixed(1)}`,
-                fill: colors.red,
-                fontSize: 12,
-                position: "right",
-              }}
-            />
-            <ReferenceLine
-              y={wipLimits.lcl}
-              stroke={colors.red}
-              strokeDasharray="4 2"
-              label={{
-                value: `LCL ${wipLimits.lcl.toFixed(1)}`,
-                fill: colors.red,
-                fontSize: 12,
-                position: "right",
-              }}
-            />
-          </>
-        )}
+        {wipLimits && <LimitLines limits={wipLimits} />}
         {wipLimit !== null && (
           <ReferenceLine
             y={wipLimit}

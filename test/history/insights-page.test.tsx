@@ -148,6 +148,17 @@ describe("the heatmap", () => {
     expect(screen.getByText(`${day(30)}: 1 event`)).toBeInTheDocument();
     expect(screen.getByText(`${day(29)}: 1 event`)).toBeInTheDocument();
     expect(screen.getByRole("list", { name: "Events per day" }).children).toHaveLength(35);
+    // The hover text counts one event as one too.
+    expect(screen.getByTitle(`${day(30)}: 1 event`)).toBeInTheDocument();
+  });
+});
+
+describe("the busiest tool", () => {
+  it("is named in full, on as many lines as it needs", () => {
+    history.events = [{ ...daysAgo(0), toolId: "hitl-quality" }];
+    render(<InsightsPage />);
+    const card = screen.getByText("Busiest tool").parentElement!.parentElement!;
+    expect(card.lastElementChild).not.toHaveClass("truncate");
   });
 });
 

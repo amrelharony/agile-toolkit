@@ -411,6 +411,62 @@ describe("the verdict", () => {
   });
 });
 
+describe("one day", () => {
+  it("is '1 day' in the export and on the SLE tab, and one typed item is 'the one'", () => {
+    const rows = [1, 1, 1, 1, 1].map((d, i) => row(`r${i}`, d, day(i + 1)));
+    const md = cycleTimeToMarkdown({
+      today: TODAY,
+      rows,
+      sources: ALL,
+      stats: cycleStats(rows),
+      ageing: [],
+      sle: { pct: 85, days: 1 },
+    });
+    expect(md).toContain("- Median: 1 day\n");
+    expect(md).toContain("85% of items finish within 1 day.");
+    expect(md).toContain("| 50th | 1 day |");
+    expect(md).not.toMatch(/\b1 days/);
+    // An average of 1.04 prints as 1.
+    const near = Array.from({ length: 25 }, (_, i) => row(`n${i}`, i === 0 ? 2 : 1, day(i + 1)));
+    expect(
+      cycleTimeToMarkdown({
+        today: TODAY,
+        rows: near,
+        sources: ALL,
+        stats: cycleStats(near),
+        ageing: [],
+        sle: { pct: 85, days: 1 },
+      })
+    ).toContain("- Average: 1 day\n");
+
+    useCycleTimeStore.setState({
+      items: [{ id: "a", name: "A", startDate: day(2), endDate: day(2) }],
+      sleTargetDays: 1,
+    });
+    useWorkspaceStore.setState({
+      stories: ["s", "t", "u", "v"].map((id) => doneStory(id, 1, 1)),
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Clear typed items" }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText(/^The one item you typed goes; /)).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "SLE" }));
+    fireEvent.click(screen.getByRole("tab", { name: "SLE" }));
+    expect(screen.getByText(/5 of 5 finished items \(100%\) made it within 1 day/)).toBeVisible();
+    // Five equal items resample to one number, not "between 1 and 1 days".
+    expect(document.body.textContent).toContain(
+      "the median is likely 1 day and the 85th percentile 1 day"
+    );
+    expect(document.body.textContent).not.toMatch(/\b1 days/);
+    expect(scatterText(scatterPoints(rows), { median: 1, p85: 1, p95: 1 }).summary).toMatch(
+      /, in order of completion, are all 1 day; the median is 1 day/
+    );
+    // The unit beside the figure on the Average, Median and P85 cards; the spread is 0.
+    expect(screen.getAllByText("day", { exact: true })).toHaveLength(3);
+  });
+});
+
 /* ── Typed items ────────────────────────────────────────────────────── */
 
 describe("typed items", () => {

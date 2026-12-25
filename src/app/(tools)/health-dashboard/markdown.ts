@@ -2,6 +2,8 @@ import type { HealthKpi, OverallHealth } from "@/lib/health-dashboard/kpis";
 import { limitText, type HealthSettings } from "@/lib/health-dashboard/settings";
 import { STATUS_LABEL } from "./status-config";
 
+const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
+
 /** A table cell: one line, pipes escaped. */
 function md(v: unknown): string {
   return String(v ?? "")
@@ -13,7 +15,7 @@ function md(v: unknown): string {
 const value = (k: HealthKpi) => {
   if (k.value === null) return k.hasData ? "Not enough data" : "No data";
   if (k.unit === "percent") return `${k.value}%`;
-  if (k.unit === "days") return `${k.value} ${k.value === 1 ? "day" : "days"}`;
+  if (k.unit === "days") return plural(k.value, "day");
   return String(k.value);
 };
 
@@ -52,7 +54,7 @@ export function toMarkdown({
         )} | ${limitText(k.id, k.threshold.amber)} | ${md(k.detail ? `${k.basis} ${k.detail}` : k.basis)} |`
     ),
     "",
-    `Windows: predictability over the latest ${settings.windows.sprintWindow} pointed sprints; standup blockers from the last ${settings.windows.blockerWindowDays} days; cycle time over work finished in the last ${settings.windows.cycleWindowDays} days.`
+    `Windows: predictability over the latest ${plural(settings.windows.sprintWindow, "pointed sprint")}; standup blockers from the last ${plural(settings.windows.blockerWindowDays, "day")}; cycle time over work finished in the last ${plural(settings.windows.cycleWindowDays, "day")}.`
   );
   return `${lines.join("\n")}\n`;
 }

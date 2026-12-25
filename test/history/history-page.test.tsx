@@ -21,6 +21,7 @@ vi.mock("file-saver", () => ({
 }));
 
 import HistoryPage from "@/app/(meta)/history/page";
+import { useHistoryStore } from "@/lib/history/history-store";
 
 const event = (toolId: string, action: string, payload: unknown = {}): HistoryEvent =>
   ({
@@ -100,5 +101,34 @@ describe("the History page's search", () => {
     render(<HistoryPage />);
     search(text);
     expect(screen.getByText(`${count} / 3 events`)).toBeInTheDocument();
+  });
+});
+
+describe("the History page's words", () => {
+  afterEach(() => useHistoryStore.setState({ events: [] }));
+
+  it("don't say nothing was recorded when the range hides older events", () => {
+    history.events = [];
+    useHistoryStore.setState({ events: [event("retro", "card_added")] });
+    render(<HistoryPage />);
+    expect(screen.getByText("No matches")).toBeInTheDocument();
+    expect(screen.queryByText("Nothing here yet")).toBeNull();
+    // Nor "0 / 0 events".
+    expect(screen.getByText("0 events")).toBeInTheDocument();
+  });
+
+  it("say so when nothing was recorded at all", () => {
+    history.events = [];
+    render(<HistoryPage />);
+    expect(screen.getByText("Nothing here yet")).toBeInTheDocument();
+  });
+
+  it("count one event as one, and put no event in the future", () => {
+    // A clock that ran two days fast and was put right.
+    const ahead = new Date(Date.now() + 2 * 86_400_000).toISOString();
+    history.events = [{ ...event("retro", "card_added"), occurredAt: ahead }];
+    render(<HistoryPage />);
+    expect(screen.getByText("1 / 1 event")).toBeInTheDocument();
+    expect(screen.getByText("0s ago")).toBeInTheDocument();
   });
 });

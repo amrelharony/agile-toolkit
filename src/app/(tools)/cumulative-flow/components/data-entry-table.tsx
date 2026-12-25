@@ -190,7 +190,8 @@ export function DataEntryTable({
     ...columns.map(
       (c): DataTableColumn<DataEntry> => ({
         key: `count-${c.id}`,
-        header: c.name,
+        // A link for a name wraps, so the counts after it stay in view.
+        header: <span className="inline-block max-w-[10rem]">{c.name}</span>,
         align: "center",
         cell: (e) => <CountCell entry={e} column={c} onCommit={(n) => onUpdateCount(e, c.id, n)} />,
       })

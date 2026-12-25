@@ -87,15 +87,22 @@ export function StabilitySection({
                 {rows.map((r) => (
                   <tr key={r.sprintId} className="border-b border-border last:border-0">
                     <th scope="row" className="px-3 py-2 text-left font-normal text-text">
-                      {r.name}
-                      {r.rough && <span className="text-xs text-sub"> (rough)</span>}
+                      {/* A link for a name wraps, so its numbers stay beside it. */}
+                      <span className="inline-block max-w-[14rem]">
+                        {r.name}
+                        {r.rough && <span className="text-xs text-sub"> (rough)</span>}
+                      </span>
                     </th>
                     <td className="px-2 py-2 text-right font-data">{r.people}</td>
                     <td className="px-2 py-2 text-right font-data">
                       {r.pct === null ? "—" : r.stayed}
                     </td>
-                    <td className="px-2 py-2 text-left">{names(r.joined)}</td>
-                    <td className="px-2 py-2 text-left">{names(r.left)}</td>
+                    <td className="px-2 py-2 text-left">
+                      <span className="inline-block max-w-[14rem]">{names(r.joined)}</span>
+                    </td>
+                    <td className="px-2 py-2 text-left">
+                      <span className="inline-block max-w-[14rem]">{names(r.left)}</span>
+                    </td>
                     <td className="px-2 py-2 text-right font-data">
                       {r.pct === null ? "—" : `${r.pct}%`}
                     </td>

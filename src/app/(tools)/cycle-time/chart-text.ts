@@ -88,9 +88,7 @@ export function scatterText(
     summary =
       points.length === 1
         ? `One item, finished on ${first}, with a cycle time of ${days(values[0])}.`
-        : `Cycle times of ${plural(points.length, "item")} finished from ${first} to ${last}, in order of completion, range from ${fmt(
-            min
-          )} to ${days(max)}${quoted}.`;
+        : `Cycle times of ${plural(points.length, "item")} finished from ${first} to ${last}, in order of completion, ${min === max ? "are all" : `range from ${fmt(min)} to`} ${days(max)}${quoted}.`;
     if (shifts.length > 0) {
       summary = `${summary} Marked on the chart: ${shifts.map((s) => s.detail).join(" ")}`;
     }

@@ -52,7 +52,8 @@ const toolName = (toolId: string) => TOOL_NAMES.get(toolId) ?? toolId;
 
 function timeAgo(iso: string): string {
   const diffMs = Date.now() - new Date(iso).getTime();
-  const sec = Math.round(diffMs / 1000);
+  // Not below 0: a clock that ran fast leaves events a little ahead of now.
+  const sec = Math.max(0, Math.round(diffMs / 1000));
   if (sec < 60) return `${sec}s ago`;
   const min = Math.round(sec / 60);
   if (min < 60) return `${min}m ago`;
@@ -66,6 +67,7 @@ export default function HistoryPage() {
   const { status } = useAuth();
   const syncStatus = useHistoryStore((s) => s.syncStatus);
   const lastSyncAt = useHistoryStore((s) => s.lastSyncAt);
+  const hasAnyEvents = useHistoryStore((s) => s.events.length > 0);
 
   const [rangeId, setRangeId] = useState<RangeId>("30d");
   const [toolFilter, setToolFilter] = useState<string>("all");
@@ -196,7 +198,10 @@ export default function HistoryPage() {
             setPage(0);
           }}
         >
-          <SelectTrigger aria-label="Filter by tool" className="w-full sm:w-48 bg-surface-deep">
+          <SelectTrigger
+            aria-label="Filter by tool"
+            className="w-full sm:w-60 lg:w-72 bg-surface-deep"
+          >
             <SelectValue placeholder="All tools" />
           </SelectTrigger>
           <SelectContent>
@@ -251,7 +256,9 @@ export default function HistoryPage() {
 
         <div className="flex items-center gap-2">
           <span className="text-xs text-sub">
-            {filtered.length} / {total} events
+            {total === 0
+              ? "0 events"
+              : `${filtered.length} / ${total} ${total === 1 ? "event" : "events"}`}
           </span>
           {/* A menu, not a Select: a Select remembers its last pick and
               ignores the same one, so a second JSON never downloaded. */}
@@ -283,7 +290,7 @@ export default function HistoryPage() {
       {/* Results list */}
       <div className="bg-[var(--card)] border border-border rounded-lg overflow-hidden">
         {filtered.length === 0 ? (
-          <EmptyState hasAnyEvents={total > 0} />
+          <EmptyState hasAnyEvents={total > 0 || hasAnyEvents} />
         ) : (
           <>
             <ScrollArea className="max-h-[60vh]">
@@ -379,15 +386,15 @@ function EventRow({ event, toolName, expanded, onToggle }: EventRowProps) {
         )}
       >
         <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-2 min-w-0">
-            <Badge variant="outline" className="text-xs shrink-0">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+            <Badge variant="outline" className="text-xs max-w-full break-words">
               {toolName}
             </Badge>
-            <span className="text-sm font-medium text-text truncate">
+            <span className="min-w-0 break-words text-sm font-medium text-text">
               {formatActionLabel(event.action)}
             </span>
             {event.isMilestone && (
-              <Badge variant="secondary" className="text-xs px-1 py-0">
+              <Badge variant="secondary" className="text-xs px-1 py-0 shrink-0">
                 milestone
               </Badge>
             )}
