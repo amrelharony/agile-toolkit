@@ -25,6 +25,10 @@ export function TimeToPublishChart({ data }: { data: PublishSurvivalPoint[] }) {
         <CartesianGrid stroke={chartTheme.gridColor} strokeDasharray="3 3" />
         <XAxis
           dataKey="t"
+          // To scale: as categories, 2 to 3 days took the same width as 5 to 30.
+          type="number"
+          domain={[0, (last: number) => Math.max(1, last)]}
+          allowDecimals={false}
           tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
           axisLine={{ stroke: chartTheme.gridColor }}
           // Room under the numbers for the axis name, which was cut in half.
