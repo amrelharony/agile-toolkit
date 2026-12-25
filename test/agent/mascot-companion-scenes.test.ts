@@ -25,17 +25,7 @@ import {
   type IntentHooks,
 } from "@/components/agent/mascot/engine/interactions/intent";
 import {
-  handleMascotCommand,
-  PLAY_NOTE,
-  storyFor,
-} from "@/components/agent/mascot/engine/customization/chat-commands";
-import {
-  awaitDecision,
   CALM_AFTER_TROUBLE,
-  DECISION_END_MS,
-  DECISION_HOLD,
-  decisionWaiting,
-  isDeclined,
   noteTrouble,
   QUIET_HOLD,
   resetCompanion,
@@ -55,6 +45,8 @@ import {
 } from "@/lib/agent/mascot/context/moments";
 import { TOOL_SCENES } from "@/lib/agent/mascot/context/tool-scenes";
 import { DEFAULT_NOTIFICATION_PREFS } from "@/lib/notify/prefs";
+
+const DECISION_HOLD = sceneHold(COMPANION_SCENES.decision);
 
 const NAMES = spec.sheets.map((s) => s.pack);
 const SLOT = (sheet: (typeof spec.sheets)[number], n: number) => sheet.slots[n - 2].id;
@@ -123,7 +115,6 @@ describe("the companion scenes and their spec", () => {
   });
 
   it("names the same holds in the engine and in the hooks that set them", () => {
-    expect(DECISION_HOLD).toBe(sceneHold(COMPANION_SCENES.decision));
     expect(QUIET_HOLD).toBe(sceneHold(COMPANION_SCENES.quiet));
     expect(HOLD_SCENES[COMPANION_SCENES.decision]).toBe("decision");
     expect(HOLD_SCENES[COMPANION_SCENES.quiet]).toBe("calm");
@@ -131,7 +122,7 @@ describe("the companion scenes and their spec", () => {
   });
 
   it("never plays the AI reviewer, the retry or the decision on its own", () => {
-    // No review service exists, no chat offers a Try again, and the decision is only for a real card.
+    // No review service exists, and nothing on the site asks him for a retry or a decision.
     const automatic = new Set<string>([
       ...PLAY_SCENES,
       ...PAGE_PASTIMES.map((p) => p.scene),
@@ -189,77 +180,6 @@ describe("a held companion scene among his poses", () => {
 
   it("ignores a held scene that isn't one of the held kind", () => {
     expect(chooseShot({ ...CALM, holds: ["scene:rabbit"] }).key).toMatch(/^idle/);
-  });
-});
-
-describe("waiting for the visitor's decision", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    resetCompanion();
-    useMascotStore.getState().reset();
-  });
-  afterEach(() => {
-    resetCompanion();
-    vi.useRealTimers();
-  });
-  const holding = () => useMascotStore.getState().holds.includes(DECISION_HOLD);
-
-  it("holds while a card waits, and lets go once it's answered or gone", () => {
-    awaitDecision("approve", true);
-    expect(holding()).toBe(true);
-    expect(decisionWaiting()).toBe(true);
-    awaitDecision("approve", false);
-    expect(holding()).toBe(true); // a tick, in case another card follows
-    vi.advanceTimersByTime(DECISION_END_MS);
-    expect(holding()).toBe(false);
-  });
-
-  it("keeps waiting through two cards back to back, without offering the options anew", () => {
-    awaitDecision("approve", true);
-    awaitDecision("approve", false);
-    awaitDecision("approve", true);
-    vi.advanceTimersByTime(DECISION_END_MS * 2);
-    expect(holding()).toBe(true);
-  });
-
-  it("waits while any card does", () => {
-    awaitDecision("consent", true);
-    awaitDecision("approve", true);
-    awaitDecision("consent", false);
-    vi.advanceTimersByTime(DECISION_END_MS);
-    expect(holding()).toBe(true);
-    awaitDecision("approve", false);
-    vi.advanceTimersByTime(DECISION_END_MS);
-    expect(holding()).toBe(false);
-  });
-
-  it("has no timer of its own: a card left alone keeps him waiting", () => {
-    awaitDecision("approve", true);
-    vi.advanceTimersByTime(60 * 60_000);
-    expect(holding()).toBe(true);
-  });
-});
-
-describe("the visitor saying no", () => {
-  it("is a decision, not a failure: Deny, a closed card, a stopped turn", () => {
-    expect(
-      isDeclined({ is_error: true, content: "User denied execution of tasks.add_card." })
-    ).toBe(true);
-    expect(isDeclined({ is_error: true, content: "Cancelled." })).toBe(true);
-    // Stopped while the action ran.
-    expect(isDeclined({ is_error: true, content: "Handler error: cancelled" })).toBe(true);
-    expect(
-      isDeclined({
-        is_error: true,
-        content: [{ type: "text", text: "User denied execution of x." }],
-      })
-    ).toBe(true);
-  });
-
-  it("leaves a real failure, and a success, as they were", () => {
-    expect(isDeclined({ is_error: true, content: "Tool not available: x" })).toBe(false);
-    expect(isDeclined({ is_error: true, content: "Invalid input" })).toBe(false);
-    expect(isDeclined({ content: "User denied execution of x." })).toBe(false);
   });
 });
 
@@ -435,32 +355,8 @@ describe("someone stuck", () => {
   });
 });
 
-describe("/play", () => {
-  beforeEach(() => useMascotStore.getState().reset());
-
-  it("acts out the story asked for, by its name or a plain word for it", () => {
-    expect(storyFor("reviewer", null)).toBe("reviewer");
-    expect(storyFor("dinosaur", null)).toBe("dino");
-    expect(storyFor("sticky", null)).toBe("escape");
-    expect(storyFor("bell", null)).toBe("quiet");
-  });
-
-  it("takes them in turn when none is named, or the name isn't one", () => {
-    const first = storyFor(undefined, null);
-    expect(first).toBe(COMPANION_SCENES.play[0]);
-    expect(storyFor(undefined, first)).toBe(COMPANION_SCENES.play[1]);
-    expect(storyFor("nonsense", COMPANION_SCENES.play.at(-1)!)).toBe(COMPANION_SCENES.play[0]);
-  });
-
-  it("never offers the decision: that waits for a real card", () => {
-    expect(storyFor("decide", null)).not.toBe("decide");
-  });
-
-  it("plays it now, and keeps the command out of the AI chat", () => {
-    expect(handleMascotCommand("/play reviewer")).toEqual({ note: PLAY_NOTE });
-    expect(useMascotStore.getState().reactionQueue).toEqual(["scene:reviewer"]);
-    expect(handleMascotCommand("/PLAY")).toEqual({ note: PLAY_NOTE });
-    expect(handleMascotCommand("/playful")).toBeNull();
+describe("the stories a visitor can play", () => {
+  it("are shipped, every one", () => {
     for (const s of COMPANION_SCENES.play) expect(shippedScene(s), s).toBeDefined();
   });
 });

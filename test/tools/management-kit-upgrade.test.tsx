@@ -1525,9 +1525,9 @@ describe("motivators", () => {
 });
 
 describe("values", () => {
-  it("words the values sort's person note for what Amr sees of it (appended for owner approval, D14)", () => {
+  it("words the values sort's person note for what a connected AI agent sees of it (appended for owner approval, D14)", () => {
     expect(VALUES_SORT_NOTE).toBe(
-      "A sort with a name says what matters to that person. Save one under a name only if they agree, and delete it when they ask. It's saved in this browser, and in your account too when you're signed in. Amr sees only how many sorts there are and, from 3 sorts with a top five, how many top fives hold each value, never a name or one person's sort."
+      "A sort with a name says what matters to that person. Save one under a name only if they agree, and delete it when they ask. It's saved in this browser, and in your account too when you're signed in. An AI agent you connect sees only how many sorts there are and, from 3 sorts with a top five, how many top fives hold each value, never a name or one person's sort."
     );
     expect(VALUES_SORT_NOTE).not.toMatch(/[—–]| - |average order/);
     expect(meritTotalsLine(4, 3)).toBe("From 4 slips, in name order. They show from 3 slips.");

@@ -3,7 +3,7 @@
 import { create } from "zustand";
 
 /**
- * A short line Amr says beside himself, outside the chat: an offer ("Tilt your
+ * A short line Amr says beside himself: an offer ("Tilt your
  * phone, I'll feel it"), a greeting, a word when someone seems stuck. One at a
  * time; a new one replaces the one showing. The bubble is drawn by
  * components/agent/mascot/mascot-bubble.tsx, where the moment chip stands, and

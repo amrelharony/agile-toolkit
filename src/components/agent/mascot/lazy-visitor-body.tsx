@@ -1,20 +1,19 @@
 "use client";
 
 /**
- * The open panel's visitor body (visitor-body: the tool finder, the consent
- * card and the visitor panel), loaded on demand so Amr's own chunk, which
- * every page loads, doesn't carry it.
+ * The open panel's body, the tool finder (visitor-guide), loaded on demand so
+ * Amr's own chunk, which every page loads, doesn't carry it.
  *
  * One import, shared: mascot-assistant fetches it ahead (prefetchVisitorBody)
  * when the browser is idle after Amr mounts and when a pointer or focus first
  * reaches him, so opening the panel almost never waits. Once it has loaded,
  * a panel opening draws the body at once. Until then a pen scribbles in the
  * body's place (PanelLoading), at the same size (the panel keeps its height,
- * nothing jumps), named for screen readers. If the import fails (offline, or a tab left open
- * across a deploy), a narration caption says so and Try again imports it
- * again; a failed import is never kept, so the next try or prefetch starts
- * afresh. Try again goes when pressed, so it hands focus to Amr's name plate
- * first, and to the new Try again if the import fails once more.
+ * nothing jumps), named for screen readers. If the import fails (offline, or a
+ * tab left open across a deploy), a narration caption says so and Try again
+ * imports it again; a failed import is never kept, so the next try or prefetch
+ * starts afresh. Try again goes when pressed, so it hands focus to Amr's name
+ * plate first, and to the new Try again if the import fails once more.
  */
 
 import { useEffect, useRef, useState } from "react";
@@ -23,9 +22,8 @@ import { Narration } from "@/components/agent/comic/comic-parts";
 import { Button } from "@/components/ui/button";
 import { AMR_PANEL_TITLE_ID } from "./panel-header";
 import { PanelLoading } from "./panel-parts";
-import type { VisitorBodyProps } from "./visitor-body";
 
-type VisitorBodyModule = typeof import("./visitor-body");
+type VisitorBodyModule = typeof import("./visitor-guide");
 
 /** Read by screen readers in the body's place while it loads. */
 export const VISITOR_BODY_LOADING = "Loading the tool finder…";
@@ -37,10 +35,10 @@ export const VISITOR_BODY_LOAD_NOTE =
 let loaded: VisitorBodyModule | null = null;
 let loading: Promise<VisitorBodyModule> | null = null;
 
-/** Imports the visitor body once; after a failure the next call tries again. */
+/** Imports the tool finder once; after a failure the next call tries again. */
 export function loadVisitorBody(): Promise<VisitorBodyModule> {
   if (!loading) {
-    loading = import("./visitor-body").then(
+    loading = import("./visitor-guide").then(
       (m) => (loaded = m),
       (err: unknown) => {
         loading = null;
@@ -51,12 +49,12 @@ export function loadVisitorBody(): Promise<VisitorBodyModule> {
   return loading;
 }
 
-/** Fetches the visitor body ahead of the panel. A failure waits for the panel to try again. */
+/** Fetches the tool finder ahead of the panel. A failure waits for the panel to try again. */
 export function prefetchVisitorBody(): void {
   loadVisitorBody().catch(() => {});
 }
 
-export function LazyVisitorBody(props: VisitorBodyProps) {
+export function LazyVisitorBody({ onNavigate }: { onNavigate: () => void }) {
   const [body, setBody] = useState(() => loaded);
   const [failed, setFailed] = useState(false);
   const announce = useAnnounce();
@@ -92,7 +90,7 @@ export function LazyVisitorBody(props: VisitorBodyProps) {
     if (!at || at === document.body || at.id === AMR_PANEL_TITLE_ID) retryRef.current?.focus();
   }, [failed]);
 
-  if (body) return <body.VisitorBody {...props} />;
+  if (body) return <body.VisitorGuide onNavigate={onNavigate} />;
   if (failed) {
     return (
       <div className="px-4 py-3">

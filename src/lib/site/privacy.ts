@@ -50,7 +50,6 @@ import {
   VISITOR_AI_KEPT,
   VISITOR_AI_SENT,
   VISITOR_ROOM_CONSENT_TEXT,
-  VOICE_INPUT_DISCLOSURE,
   VOTE_ROOM_CONSENT_TEXT,
   WALL_ROOM_CONSENT_TEXT,
   YOUR_DATA_SAVED_HERE,
@@ -256,7 +255,7 @@ export function privacyRows(): PrivacyRow[] {
       when: "Only if you agree on the card he shows first",
       leaves: [
         {
-          says: "The card before your first message or your first Ask Amr says:",
+          says: "The card before your first Ask Amr says:",
           text: VISITOR_AI_SENT,
         },
         // What a tool's own Ask Amr line names, where the tools plan's phase 3
@@ -275,22 +274,6 @@ export function privacyRows(): PrivacyRow[] {
         { says: "The same card says:", text: VISITOR_AI_KEPT },
         {
           text: "Site-wide totals, with nothing that points to a visitor, are kept for 30 days.",
-        },
-      ],
-    });
-    rows.push({
-      id: "amr-voice",
-      part: "Dictation in Amr's AI chat",
-      when: "Only if you choose Use voice in his chat",
-      leaves: [
-        {
-          text: "Nothing to this site. Your browser's own speech recognition hears you, and it may send the sound of your voice to the company that makes the browser.",
-        },
-        { says: "Before your first dictation, the chat says:", text: VOICE_INPUT_DISCLOSURE },
-      ],
-      kept: [
-        {
-          text: "Nothing by us. This browser remembers that you chose Use voice, so the chat asks only once, and a backup file never includes that choice. What the browser's maker keeps is up to it.",
         },
       ],
     });
@@ -378,8 +361,7 @@ export function hostingRegion(): { code: string; place: string | null } {
  * network, near whoever makes the request. test/site/privacy-facts.test.ts
  * lists the edge routes, so a new one fails it until it is named here.
  */
-const EDGE_CODE =
-  "The middleware that checks each request, the tools' share images and the owner's AI stream";
+const EDGE_CODE = "The middleware that checks each request and the tools' share images";
 
 /**
  * Who processes what, and where. The Supabase project's region is not in this

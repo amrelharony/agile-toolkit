@@ -74,7 +74,7 @@
   will-change: transform;
 }
 
-/* His aura (the /mascot-aura command, the Konami sweep) is a hard 2px offset in
+/* His aura (the Konami sweep) is a hard 2px offset in
    its colour, set inline on the swing wrapper with data-amr-aura. High contrast
    has no offset shadows, so it is off there, whatever the inline style says. */
 :global(.hc) .swing[data-amr-aura],
@@ -236,7 +236,7 @@
   animation: amrEnter 0.2s ease-out;
 }
 
-/* His chat panel's entrance (DNA-SPEC §8: a surface opened on request may fade
+/* His panel's entrance (DNA-SPEC §8: a surface opened on request may fade
    and scale from 96%). It grows from where its tail meets the panel, the
    --panel-origin the panel sets from amr-geometry's panelOrigin, so it comes
    out of Amr. Opacity and the scale property only, never transform, so it

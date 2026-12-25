@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
-import type { ConfirmPrompt, ConversationMeta } from "@/lib/agent/types";
 import type { Sprint } from "@/lib/stores/workspace-types";
 
 /**
@@ -10,9 +9,8 @@ import type { Sprint } from "@/lib/stores/workspace-types";
  * close it too (design §1.3 item 9, PR 8; audits critic2-2, critic2-1).
  *
  * With a CloseWatcher (stubbed here as the browser behaves: Back closes the
- * newest watcher, and so does an Escape nothing prevented), the sheet has one,
- * History a second on top, and no history entry is added, so a link pushes
- * its page. Without one, a marker entry is pushed as the sheet opens: Back
+ * newest watcher, and so does an Escape nothing prevented), the sheet has one
+ * and no history entry is added, so a link pushes its page. Without one, a marker entry is pushed as the sheet opens: Back
  * leaves it and the sheet closes; a link's page replaces it; any other close
  * takes it back out with history.back(), once; and an address changed while
  * the sheet was open comes back after.
@@ -20,7 +18,6 @@ import type { Sprint } from "@/lib/stores/workspace-types";
 
 const h = vi.hoisted(() => ({
   auth: null as { status: string; user: { id: string } | null } | null,
-  conversations: [] as ConversationMeta[],
 }));
 
 vi.mock("@/lib/auth/auth-provider", () => ({
@@ -28,33 +25,11 @@ vi.mock("@/lib/auth/auth-provider", () => ({
   useAuth: () => ({ user: h.auth?.user ?? null }),
 }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/retro" }));
-vi.mock("@/lib/agent/client", () => ({
-  abortInFlight: vi.fn(),
-  sendUserMessage: vi.fn(async () => {}),
-  generateTitle: vi.fn(async () => null),
-  retryLastTurn: vi.fn(async () => true),
-  goOn: vi.fn(async () => true),
-  canRetryLastTurn: vi.fn(() => false),
-}));
-vi.mock("@/lib/agent/persist", () => ({
-  listConversations: vi.fn(async () => ({ ok: true, data: h.conversations })),
-  loadMessages: vi.fn(async () => ({ ok: true, data: [] })),
-  deleteConversation: vi.fn(async () => {}),
-  renameConversation: vi.fn(async () => {}),
-  createConversation: vi.fn(async () => null),
-  conversationTitle: (t: string) => t,
-  conversationToMarkdown: () => "",
-  titleSlug: () => "thread",
-}));
 vi.mock("@/lib/auth/supabase-browser", () => ({ getAuthBrowserClient: () => null }));
-vi.mock("@/lib/actions/register-all", () => ({}));
 vi.mock("@/components/agent/mascot/mascot-sprite", () => ({
   default: () => <div data-testid="mascot-sprite" />,
 }));
-vi.mock("@/components/agent/mascot/rate-limit-bar", () => ({ RateLimitBar: () => null }));
 
-// Loaded here, so the owner's chunk is ready when the panel opens.
-import "@/components/agent/mascot/owner-agent-panel";
 import { MascotAssistant } from "@/components/agent/mascot/mascot-assistant";
 import { VISITOR_BODY_LOADING } from "@/components/agent/mascot/lazy-visitor-body";
 import {
@@ -62,27 +37,16 @@ import {
   NO_AMR_PANEL,
   type AmrPanelLayout,
 } from "@/components/agent/mascot/panel-context";
-import { VisitorAiConsent } from "@/components/agent/mascot/visitor-ai-consent";
 import { VisitorGuide } from "@/components/agent/mascot/visitor-guide";
-import { Markdown } from "@/components/agent/markdown";
 import { replaceUrl } from "@/components/shared/on-search-params";
 import { BACK_MARKER, URL_CHECK_MS } from "@/lib/agent/mascot/use-back-closes";
 import { useAgentStore } from "@/lib/agent/store";
 import { resetSelectedSprint, useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { useLlmUiStore } from "@/lib/stores/llm-ui-store";
-import { PRIVACY_TITLE } from "@/lib/site/owner";
 
 const OWNER = { status: "authenticated", user: { id: "owner-1" } };
 const VISITOR = { status: "anonymous", user: null };
-
-const ADD: ConfirmPrompt = {
-  verb: "Add card",
-  title: "Retro Board",
-  question: "Add a card to Retro Board?",
-  detail: "Text: “flaky CI”",
-  destructive: false,
-};
 
 // ── The browser around the panel ─────────────────────────────────────────
 
@@ -165,8 +129,8 @@ const dialog = () => screen.queryByRole("dialog", { name: "Amr" });
 const isOpen = () => useAgentStore.getState().open;
 const escape = (el: Element | Document) => fireEvent.keyDown(el, { key: "Escape" });
 
-async function openToolFinder(): Promise<void> {
-  h.auth = VISITOR;
+async function openToolFinder(who: typeof OWNER | typeof VISITOR = VISITOR): Promise<void> {
+  h.auth = who;
   render(withRouter(<MascotAssistant />));
   fireEvent.click(amr(), { detail: 1 });
   // The visitor body is a chunk of its own: the first import can be slow.
@@ -176,46 +140,10 @@ async function openToolFinder(): Promise<void> {
   await screen.findByTestId("mascot-visitor-guide");
 }
 
-async function openOwnerChat(): Promise<HTMLElement> {
-  h.auth = OWNER;
-  render(withRouter(<MascotAssistant />));
-  fireEvent.click(amr(), { detail: 1 });
-  const box = await screen.findByLabelText("Message");
-  await waitFor(() => expect(box).toHaveFocus());
-  return box;
-}
-
-async function openHistory(): Promise<void> {
-  fireEvent.click(screen.getByRole("button", { name: "Conversation history" }));
-  await screen.findByRole("button", { name: "Back to chat" });
-}
-
 /** The tool finder's first popular task: a link to a tool's page. */
 function firstTile(): HTMLAnchorElement {
   const list = screen.getByRole("list", { name: "Popular tasks" });
   return within(list).getAllByRole("link")[0] as HTMLAnchorElement;
-}
-
-/** A change waiting for the OK; the answers it got are returned. */
-function cardWaits(): boolean[] {
-  const answers: boolean[] = [];
-  let settled = false;
-  act(() => {
-    useAgentStore.getState().setPendingToolUse({
-      toolUseId: "c1",
-      actionId: "tool_retro_add_card",
-      resolvedActionId: "tool.retro.add_card",
-      input: {},
-      prompt: ADD,
-      resolve: (approved) => {
-        if (settled) return;
-        settled = true;
-        answers.push(approved);
-        useAgentStore.getState().setPendingToolUse(null);
-      },
-    });
-  });
-  return answers;
 }
 
 const markerState = () => (window.history.state as Record<string, unknown> | null)?.[BACK_MARKER];
@@ -228,24 +156,12 @@ beforeEach(() => {
   uprightPhone();
   for (const fn of Object.values(router)) fn.mockClear();
   h.auth = VISITOR;
-  h.conversations = [
-    {
-      id: "t1",
-      title: "Sprint plan",
-      toolId: null,
-      createdAt: "2026-11-10T09:00:00Z",
-      updatedAt: "2026-11-10T09:00:00Z",
-      lastMessageAt: "2026-11-10T09:00:00Z",
-    },
-  ];
-  useAgentStore.getState().reset();
   useAgentStore.getState().closeSheet();
 });
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
-  useAgentStore.getState().reset();
   useAgentStore.getState().closeSheet();
   useLlmUiStore.getState().closeSettings();
   document.body.replaceChildren();
@@ -285,44 +201,12 @@ describe("Back with a CloseWatcher", () => {
     expect(watchers()).toBe(0);
   });
 
-  it("nests a second watcher while History shows: Back leaves History, then closes", async () => {
-    await openOwnerChat();
-    expect(watchers()).toBe(1);
-    await openHistory();
-    expect(watchers()).toBe(2);
-
-    pressBack();
-    expect(screen.queryByRole("button", { name: "Back to chat" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Conversation history" })).toBeInTheDocument();
-    expect(isOpen()).toBe(true);
-    expect(watchers()).toBe(1);
-
-    pressBack();
+  it("leaves Escape to the panel, for the owner as for a visitor: one close, no second one", async () => {
+    await openToolFinder(OWNER);
+    // Prevented by the panel, so the watchers never hear it.
+    expect(escape(screen.getByRole("searchbox"))).toBe(false);
     expect(isOpen()).toBe(false);
     expect(watchers()).toBe(0);
-  });
-
-  it("leaves Escape in History to the panel: History goes, the sheet stays open", async () => {
-    await openOwnerChat();
-    await openHistory();
-    const row = await screen.findByRole("button", { name: /^Sprint plan/ });
-    row.focus();
-
-    // Prevented by the panel, so the watchers never hear it.
-    expect(escape(row)).toBe(false);
-    expect(screen.queryByRole("button", { name: "Back to chat" })).toBeNull();
-    expect(isOpen()).toBe(true);
-    expect(watchers()).toBe(1);
-  });
-
-  it("denies a waiting card on Escape, and the sheet stays open", async () => {
-    const box = await openOwnerChat();
-    const answers = cardWaits();
-
-    expect(escape(box)).toBe(false);
-    expect(answers).toEqual([false]);
-    expect(isOpen()).toBe(true);
-    expect(watchers()).toBe(1);
   });
 
   it("closes the sheet for AI settings with no step back in history", async () => {
@@ -382,7 +266,7 @@ describe("Back with the history marker (no CloseWatcher)", () => {
     await addressChecked();
     expect(markerState()).toEqual(expect.any(String)); // flagged again
 
-    fireEvent.click(screen.getByRole("button", { name: "Close assistant" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close panel" }));
     expect(isOpen()).toBe(false);
     // Closing again, any way, takes nothing more out of history.
     act(() => useAgentStore.getState().closeSheet());
@@ -430,7 +314,7 @@ describe("Back with the history marker (no CloseWatcher)", () => {
       fireEvent.click(amr(), { detail: 1 });
       await screen.findByTestId("mascot-visitor-guide", undefined, { timeout: 5000 });
 
-      // Amr (or the visitor) picks another sprint while the sheet is open.
+      // The visitor picks another sprint while the sheet is open.
       fireEvent.click(screen.getByRole("button", { name: "On s1" }));
       expect(window.location.search).toBe("?sprint=s2");
       await addressChecked();
@@ -464,7 +348,7 @@ describe("Back with the history marker (no CloseWatcher)", () => {
     expect(markerState()).toEqual(expect.any(String));
 
     // Close takes out the fresh marker only: the visitor stays on the new page.
-    fireEvent.click(screen.getByRole("button", { name: "Close assistant" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close panel" }));
     expect(back).toHaveBeenCalledTimes(1);
     await act(() => new Promise((r) => setTimeout(r, 30)));
     expect(window.location.pathname).toBe("/kudos");
@@ -486,8 +370,8 @@ describe("Back with the history marker (no CloseWatcher)", () => {
 
   it("takes the marker out once for Escape as well", async () => {
     const back = vi.spyOn(window.history, "back");
-    const box = await openOwnerChat();
-    expect(escape(box)).toBe(false);
+    await openToolFinder();
+    expect(escape(screen.getByRole("searchbox"))).toBe(false);
     expect(isOpen()).toBe(false);
     expect(back).toHaveBeenCalledTimes(1);
   });
@@ -510,41 +394,15 @@ describe("links close the sheet through the panel context", () => {
     return onNavigate;
   }
 
-  it("a link in Amr's answer, in the sheet with the marker on top: closes and replaces", () => {
-    const onNavigate = inPanel("sheet", true, <Markdown source="Open [Retro](/retro) now." />);
-    fireEvent.click(screen.getByRole("link", { name: "Retro" }));
+  it("a tool picked in the sheet with a CloseWatcher closes through the context and pushes", () => {
+    const onNavigate = inPanel("sheet", false, <VisitorGuide />);
+    const tile = firstTile();
+    fireEvent.click(tile);
     expect(onNavigate).toHaveBeenCalledTimes(1);
-    expect(router.replace).toHaveBeenCalledWith("/retro", expect.anything());
-    expect(router.push).not.toHaveBeenCalled();
+    expect(router.push).toHaveBeenCalledWith(tile.getAttribute("href"), expect.anything());
   });
 
-  it("a link in Amr's answer, in the sheet with a CloseWatcher: closes and pushes", () => {
-    const onNavigate = inPanel("sheet", false, <Markdown source="Open [Retro](/retro) now." />);
-    fireEvent.click(screen.getByRole("link", { name: "Retro" }));
-    expect(onNavigate).toHaveBeenCalledTimes(1);
-    expect(router.push).toHaveBeenCalledWith("/retro", expect.anything());
-  });
-
-  it("a link in Amr's answer beside a floating panel: the chat stays open", () => {
-    const onNavigate = inPanel("float", false, <Markdown source="Open [Retro](/retro) now." />);
-    fireEvent.click(screen.getByRole("link", { name: "Retro" }));
-    expect(onNavigate).not.toHaveBeenCalled();
-    expect(router.push).toHaveBeenCalledWith("/retro", expect.anything());
-  });
-
-  it("the consent card's privacy link closes through the context and replaces the marker", () => {
-    const onNavigate = inPanel(
-      "sheet",
-      true,
-      <VisitorAiConsent question="" onAgree={() => {}} onDecline={() => {}} />
-    );
-    const link = screen.getByRole("link", { name: PRIVACY_TITLE });
-    fireEvent.click(link);
-    expect(onNavigate).toHaveBeenCalledTimes(1);
-    expect(router.replace).toHaveBeenCalledWith(link.getAttribute("href"), expect.anything());
-  });
-
-  it("a tool picked in the tool finder closes through the context and replaces the marker", () => {
+  it("a tool picked with the marker on top closes through the context and replaces the marker", () => {
     const onNavigate = inPanel("sheet", true, <VisitorGuide />);
     const tile = firstTile();
     fireEvent.click(tile);

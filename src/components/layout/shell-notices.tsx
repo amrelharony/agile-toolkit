@@ -31,7 +31,7 @@ function publish() {
  * board fills the screen under the header, so a notice pushed the board's
  * bottom bar (zoom, Help, Ask Amr) off the screen. So their height together
  * goes on <html>, and the board leaves it out (canvas
- * hooks/use-board-fill-screen), as do its sheets and dialogs and Amr's chat.
+ * hooks/use-board-fill-screen), as do its sheets and dialogs and Amr's panel.
  *
  * No box of its own (`contents`): each notice stays a child of the shell's
  * column, so one that sticks to the top of the screen does for the whole

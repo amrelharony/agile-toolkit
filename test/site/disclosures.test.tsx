@@ -15,12 +15,6 @@ vi.mock("@/components/shared/on-search-params", () => ({
 
 import { LlmSettingsDialog } from "@/components/ai/llm-settings-dialog";
 import {
-  VISITOR_AI_CONSENT_TEXT as CARD_TEXT,
-  VISITOR_AI_DAILY_MESSAGES as CARD_DAILY,
-  VisitorAiConsent,
-} from "@/components/agent/mascot/visitor-ai-consent";
-import { VoiceNotice } from "@/components/agent/mascot/voice-notice";
-import {
   VISITOR_ROOM_CONSENT_TEXT as ROOM_DIALOG_TEXT,
   VOTE_ROOM_CONSENT_TEXT as VOTE_DIALOG_TEXT,
 } from "@/components/collab/visitor-room-consent";
@@ -56,35 +50,26 @@ describe("the disclosure wording", () => {
     expect(VOTE_DIALOG_TEXT).toBe(disclosures.VOTE_ROOM_CONSENT_TEXT);
   });
 
-  it("is the card before Amr's AI, with what is sent first and what is kept second", () => {
-    expect(CARD_TEXT).toBe(disclosures.VISITOR_AI_CONSENT_TEXT);
-    expect(CARD_DAILY).toBe(disclosures.VISITOR_AI_DAILY_MESSAGES);
-    expect(CARD_TEXT[0]).toBe(disclosures.VISITOR_AI_SENT);
-    expect(CARD_TEXT[1]).toBe(disclosures.VISITOR_AI_KEPT);
-    const { rerender } = render(
-      <VisitorAiConsent question="" onAgree={() => {}} onDecline={() => {}} />
-    );
-    const points = () => screen.getAllByRole("listitem").map((li) => li.textContent);
-    expect(points()).toEqual([...disclosures.VISITOR_AI_CONSENT_TEXT]);
-    expect(points()[4]).toContain(
-      `${disclosures.VISITOR_AI_DAILY_MESSAGES} AI uses a day, shared by the chat and the Ask Amr buttons`
-    );
-    // The panel's search is the tool finder, the name the panel itself uses.
-    expect(points()[4]).toContain("The tools and the tool finder always work without AI.");
-    expect(disclosures.VISITOR_AI_CONSENT_TEXT.join(" ")).not.toMatch(/offline/i);
-    // A question is shown in its own caption, never as one of the points.
-    rerender(<VisitorAiConsent question="retro" onAgree={() => {}} onDecline={() => {}} />);
-    expect(points()).toEqual([...disclosures.VISITOR_AI_CONSENT_TEXT]);
-  });
-
-  it("is the compact card before a tool's first Ask Amr, the same points in the same order", () => {
+  it("is the card before a tool's first Ask Amr, with what is sent first and what is kept second", () => {
+    expect(disclosures.VISITOR_AI_CONSENT_TEXT[0]).toBe(disclosures.VISITOR_AI_SENT);
+    expect(disclosures.VISITOR_AI_CONSENT_TEXT[1]).toBe(disclosures.VISITOR_AI_KEPT);
     render(<AiConsentCompact onAgree={() => {}} onDecline={() => {}} />);
     const points = screen.getAllByRole("listitem").map((li) => li.textContent);
     expect(points).toEqual([...disclosures.VISITOR_AI_CONSENT_TEXT]);
+    expect(points[4]).toContain(`${disclosures.VISITOR_AI_DAILY_MESSAGES} AI uses a day`);
+    // The panel's search is the tool finder, the name the panel itself uses.
+    expect(points[4]).toContain("The tools and the tool finder always work without AI.");
+    expect(points.join(" ")).not.toMatch(/offline/i);
   });
 
-  it("says, in v2 of the card, that the Ask Amr buttons send tool content and count as AI uses", () => {
-    expect(disclosures.VISITOR_AI_SENT).toContain("press Ask Amr in a tool");
+  it("names the Ask Amr buttons as the one way anything reaches the AI, and no chat", () => {
+    for (const text of [...disclosures.VISITOR_AI_CONSENT_TEXT, disclosures.YOUR_DATA_AI]) {
+      expect(text).not.toMatch(/\bchat\b/i);
+    }
+  });
+
+  it("says that the Ask Amr buttons send tool content and count as AI uses", () => {
+    expect(disclosures.VISITOR_AI_SENT).toMatch(/^When you press Ask Amr in a tool,/);
     expect(disclosures.VISITOR_AI_KEPT).toContain("a count of today's AI uses");
     expect(disclosures.VISITOR_AI_CONSENT_TEXT[2]).toBe(
       "Amr never changes your work without you accepting it."
@@ -111,20 +96,6 @@ describe("the disclosure wording", () => {
           "Share the link only with your team."
       );
     }
-  });
-
-  it("is the voice notice before a visitor's first dictation, which the group reads as its description", () => {
-    render(<VoiceNotice onChoose={() => {}} />);
-    const group = screen.getByRole("group", { name: "Use your voice?" });
-    expect(group).toHaveAccessibleDescription(disclosures.VOICE_INPUT_DISCLOSURE);
-    expect(group.textContent).toContain(disclosures.VOICE_INPUT_DISCLOSURE);
-    // What may leave, and to whom; and what this site never gets.
-    expect(disclosures.VOICE_INPUT_DISCLOSURE).toContain(
-      "may send the sound of your voice to the company that makes it"
-    );
-    expect(disclosures.VOICE_INPUT_DISCLOSURE).toContain("This site never gets the sound");
-    // The narrator's words, never Amr's own.
-    expect(disclosures.VOICE_INPUT_DISCLOSURE).not.toMatch(/\b(I|me|my)\b/);
   });
 
   it("is the count note under the comics and kudos pages, and under a weekly story", () => {

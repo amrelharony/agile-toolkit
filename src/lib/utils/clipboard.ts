@@ -1,6 +1,6 @@
 /**
  * Copy text to the clipboard. On its own, with no imports, so a Copy button
- * (ui/copy-button, the chat's Copy reply) doesn't pull export.ts's PNG and
+ * (ui/copy-button) doesn't pull export.ts's PNG and
  * file-saver code into its chunk. export.ts re-exports it for older callers.
  *
  * Resolves true when the text reached the clipboard, false when neither path

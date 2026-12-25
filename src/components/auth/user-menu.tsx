@@ -31,6 +31,7 @@ import { isOwnerOnlyPage } from "@/lib/auth/owner-routes";
 import { useLlmUiStore } from "@/lib/stores/llm-ui-store";
 import { useHistoryStore } from "@/lib/history/history-store";
 import { syncEngine } from "@/lib/sync/engine";
+import { loadToolStores } from "@/lib/sync/load-tool-stores";
 import { useOwnerSeen, useVisitorDataPending } from "@/lib/sync/owner-sync-gate";
 import { clearLocalWorkspaceData } from "@/lib/utils/clear-local-data";
 import { firstChars } from "@/lib/utils/first-chars";
@@ -82,9 +83,26 @@ function getInitials(name: string | null | undefined, email: string): string {
  *  leave the sign-out dialog spinning. */
 const FLUSH_TIMEOUT_MS = 4_000;
 
+/**
+ * Sends what isn't in the account yet: at once for the stores that sync
+ * already, and for the tools not opened since signing in as soon as their
+ * stores have loaded and pulled (tool-stores.ts). Usually they have: they
+ * load right after sync starts.
+ */
+async function pushEverything(): Promise<void> {
+  if (!syncEngine.isRunning()) return;
+  // Both to their end: a store chunk that won't load doesn't cut the first short.
+  await Promise.allSettled([
+    syncEngine.flushAllNow(),
+    loadToolStores()
+      .then(() => syncEngine.firstPullsDone())
+      .then(() => syncEngine.flushAllNow()),
+  ]);
+}
+
 function flushCloudSync(): Promise<void> {
   return Promise.race([
-    syncEngine.flushAllNow().catch(() => {}),
+    pushEverything(),
     new Promise<void>((resolve) => setTimeout(resolve, FLUSH_TIMEOUT_MS)),
   ]);
 }

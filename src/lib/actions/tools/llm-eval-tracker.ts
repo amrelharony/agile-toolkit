@@ -61,7 +61,7 @@
  * next pull-from-server, and vice versa. The MCP-path read/write is
  * internally consistent (record_eval → list_state via MCP both see the
  * same rows), the browser-path read/write is internally consistent
- * (record_eval → list_state via the in-app agent both see
+ * (record_eval → list_state in the browser both see
  * `useWorkspaceStore.getState().llmEvals`), and cross-path round-trips.
  *
  * Use server kind "workspace:llmEval" for all serverGetEntity /

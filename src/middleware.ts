@@ -126,12 +126,11 @@ export async function probeSession(supabase: SessionVerifier): Promise<SessionPr
  *   /auth/*           — sign-in, callback, sign-out flows
  *   /not-authorized   — the denied page itself
  *   /api/health       — uptime probes
- *   /api/mcp, /api/agent/stream — bearer-token / self-gated endpoints
- *   /api/agent/visitor — Amr's AI for visitors; same-site, rate-limited and
- *                     metered by its handler, reads no session
- *   /api/ai/tool/visitor — the tools' Ask Amr for visitors; gated the same
- *                     way by its handler. The owner's /api/ai/tool beside it
- *                     is NOT bypassed: the owner check here applies to it.
+ *   /api/mcp          — bearer-token endpoint, gated by its handler
+ *   /api/ai/tool/visitor — the tools' Ask Amr for visitors; same-site,
+ *                     rate-limited and metered by its handler, reads no
+ *                     session. The owner's /api/ai/tool beside it is NOT
+ *                     bypassed: the owner check here applies to it.
  *   /api/comics/hit, /api/comics/licence, /api/comics/guestbook,
  *   /api/comics/taps, /api/comics/stats — public reads and writes, gated by
  *                       their handlers
@@ -300,11 +299,10 @@ function comicRewriteUrl(request: NextRequest): URL | null {
 }
 
 // Bypass paths that must remain reachable for the auth flow itself,
-// for trivial static assets, AND for the MCP / agent endpoints that
-// perform their own bearer-token authentication. Middleware can't
-// enforce a Supabase session on those routes — external agents
-// (Claude Desktop, Claude Code) never carry one. Those routes' POST
-// handlers gate on `requireAuthorizedUser` or `verifyBearer` directly.
+// for trivial static assets, AND for the MCP endpoint, which performs its
+// own bearer-token authentication. Middleware can't enforce a Supabase
+// session there: external agents (Claude Desktop, Claude Code) never carry
+// one. Its handlers gate on `verifyBearer` directly.
 function isBypassPath(pathname: string): boolean {
   return (
     pathname.startsWith("/auth/") ||
@@ -312,10 +310,7 @@ function isBypassPath(pathname: string): boolean {
     pathname === "/api/health" ||
     pathname === "/api/mcp" ||
     pathname.startsWith("/api/mcp/") ||
-    pathname === "/api/agent/stream" ||
-    // Exact match: anything under it stays owner-only.
-    pathname === "/api/agent/visitor" ||
-    // Exact match too: /api/ai/tool itself (the owner's) stays checked here.
+    // Exact match: /api/ai/tool itself (the owner's) stays checked here.
     pathname === "/api/ai/tool/visitor" ||
     // Exact matches, never a prefix: a future /api/comics/* route stays
     // owner-only until it is listed here on purpose.

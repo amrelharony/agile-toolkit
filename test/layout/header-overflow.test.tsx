@@ -311,7 +311,7 @@ describe("the controls taking width between md and xl", () => {
     "Level chip",
     "More: sound, AI and weather",
     "Kudos beacon",
-    "Open agent chat",
+    "Ask Amr: find a tool or get help",
     "Theme",
     "Visitor menu",
   ];
@@ -340,7 +340,7 @@ describe("the controls taking width between md and xl", () => {
 });
 
 /*
- * The narrowest phone the site supports, 320 px, where Amr's chat opens as a
+ * The narrowest phone the site supports, 320 px, where Amr's panel opens as a
  * full-height sheet under this bar: the bar stays in view and in reach above
  * it (the controls that open a surface close the sheet first), so it must
  * still fit. Below xs only icon buttons stay inline, each a 44 px touch target.

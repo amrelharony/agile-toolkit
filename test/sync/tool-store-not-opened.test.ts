@@ -1,8 +1,9 @@
 /**
  * A tool store syncs from the moment its module loads, but it reads this
- * browser's saved copy only when its tool opens (skipHydration). The owner
- * assistant loads every tool's module (register-all) before those tools are
- * opened, so a store can sync while it still holds its starting state.
+ * browser's saved copy only when its tool opens (skipHydration). For the
+ * owner, the sync provider loads the tool stores (sync/tool-stores.ts) before
+ * those tools are opened, so a store can sync while it still holds its
+ * starting state.
  *
  * Its push and its reconcile read that starting state, not the saved copy:
  *   - a tool an owner's restore wrote here without sending (on the
@@ -75,9 +76,8 @@ const settle = () => new Promise((r) => setTimeout(r, 20));
 let stop: (() => void) | null = null;
 
 /**
- * A page load with sync running and Team Mixer's store loaded by another
- * module (register-all), not by its tool: it registers and pulls, and its
- * saved copy is still unread.
+ * A page load with sync running and Team Mixer's store loaded by sync, not by
+ * its tool: it registers and pulls, and its saved copy is still unread.
  */
 async function pageWithToolNotOpened(rows: Map<string, Row>) {
   vi.resetModules();

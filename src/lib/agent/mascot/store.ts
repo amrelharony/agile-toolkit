@@ -12,10 +12,9 @@ export type GyroReaction =
  * Imperative control surface for Amr, the site's mascot.
  *
  * The sprite (src/components/agent/mascot/mascot-sprite.tsx) subscribes to this
- * store and picks its pose from it; the chat layer, the tool bridge and his
- * senses (touch, page, phone motion, idle) push intent here — talking while
- * streaming, a mood from sentiment, a one-off reaction, a pose held while
- * something lasts — without prop-drilling into the component. Ported from the
+ * store and picks its pose from it; the tool bridge and his senses (touch,
+ * page, phone motion, idle) push intent here — a mood, a one-off reaction, a
+ * pose held while something lasts — without prop-drilling into the component. Ported from the
  * vanilla mascot's global state (mascot-assistant.js) into a typed store.
  */
 
@@ -167,17 +166,17 @@ export interface MascotPlacement {
   edge: "top" | "bottom";
 }
 
-/** How his chat panel is laid out on this screen (amr-geometry's panelLayout). */
+/** How his panel is laid out on this screen (amr-geometry's panelLayout). */
 export type MascotPanelLayout = "float" | "sheet" | "side";
 
 interface MascotState {
   /** True once the sprite sheet has loaded and Amr is on screen. */
   ready: boolean;
-  /** True while the assistant is "speaking" (streaming). */
+  /** True while he is speaking: his talking clip plays (engine/talk.ts). */
   talking: boolean;
-  /** Bumped on every streamed chunk: the rhythm his mouth follows. */
+  /** Bumped on every chunk of his words: the rhythm his mouth follows. */
   speechPulse: number;
-  /** Current sentiment-derived mood. */
+  /** His mood now. */
   mood: MascotMood;
   /** Set while he's being dragged, null when he isn't. */
   drag: MascotDrag | null;
@@ -198,7 +197,7 @@ interface MascotState {
   holds: MascotHold[];
   /** FIFO of micro-expression names (smirk/wideEyes/…) the sprite consumes. */
   microQueue: string[];
-  /** Aura colour (hex), or null for none. */
+  /** Aura colour (CSS), or null for none. */
   auraColor: string | null;
   /**
    * Whether he may feel the phone's tilt and shakes: the visitor's choice, or
@@ -219,7 +218,7 @@ interface MascotState {
   placed: MascotPlacement;
   /** How far (px) he has stepped up off his edge: his bubble and chips rise this much with him. */
   lift: number;
-  /** The layout his chat panel is open in, null while it is closed: the toaster keeps off it. */
+  /** The layout his panel is open in, null while it is closed: the toaster keeps off it. */
   panel: MascotPanelLayout | null;
 }
 
@@ -246,7 +245,7 @@ interface MascotActions {
   queueMicroExpression(name: string): void;
   /** Pop the next queued micro-expression, or undefined. */
   dequeueMicroExpression(): string | undefined;
-  /** Set the aura colour (hex, or null for none); persisted. */
+  /** Set the aura colour (a CSS colour, or null for none), for as long as the page is up. */
   setAuraColor(hex: string | null): void;
   /** Let him feel the phone's motion, or stop; persisted. */
   setFeelPhone(on: boolean): void;
@@ -262,7 +261,7 @@ interface MascotActions {
   setPlacement(placed: MascotPlacement, lift: number): void;
   /** Report the layout his panel is open in, or null as it closes (the assistant calls it). */
   setPanel(panel: MascotPanelLayout | null): void;
-  /** Load the persisted aura, the motion choice and the "already offered" mark from localStorage. */
+  /** Load the motion choice and the "already offered" mark from localStorage. */
   hydrateAppearance(): void;
   reset(): void;
 }
@@ -300,8 +299,12 @@ const APPEARANCE_KEY = "mascot_appearance";
  */
 export const MOTION_ASKED_KEY = "agile-toolkit:mascot:motion-asked";
 
+/**
+ * What is saved: the tilt choice. An aura colour, which the removed AI chat's
+ * /mascot-aura could set, may still be in here; it is not read, as nothing can
+ * change it any more (the Konami sweep's lasts seconds and is never saved).
+ */
 interface Appearance {
-  auraColor: string | null;
   feelPhone: boolean | null;
 }
 
@@ -310,23 +313,6 @@ function saveAppearance(data: Appearance): void {
     localStorage.setItem(APPEARANCE_KEY, JSON.stringify(data));
   } catch {
     /* storage unavailable — ignore */
-  }
-}
-
-/**
- * What is saved now, by any tab; nothing when it can't be read. The two are
- * saved together, so a change to one starts from this: an older tab's colour
- * must not switch back on what the visitor switched off in another.
- */
-function savedAppearance(): Partial<Appearance> {
-  try {
-    const data = JSON.parse(localStorage.getItem(APPEARANCE_KEY) ?? "") as Partial<Appearance>;
-    return {
-      auraColor: data.auraColor ?? null,
-      feelPhone: typeof data.feelPhone === "boolean" ? data.feelPhone : null,
-    };
-  } catch {
-    return {};
   }
 }
 
@@ -389,13 +375,10 @@ export const useMascotStore = create<MascotState & MascotActions>()((set, get) =
     set({ microQueue: rest });
     return next;
   },
-  setAuraColor: (hex) => {
-    set({ ...savedAppearance(), auraColor: hex });
-    saveAppearance(appearance(get()));
-  },
-  setFeelPhone: (on) => {
-    set({ ...savedAppearance(), feelPhone: on });
-    saveAppearance(appearance(get()));
+  setAuraColor: (auraColor) => set({ auraColor }),
+  setFeelPhone: (feelPhone) => {
+    set({ feelPhone });
+    saveAppearance({ feelPhone });
   },
   setMotionAsked: () => {
     if (get().motionAsked) return;
@@ -417,7 +400,6 @@ export const useMascotStore = create<MascotState & MascotActions>()((set, get) =
       if (raw) {
         const data = JSON.parse(raw) as Partial<Appearance> & { motionAsked?: unknown };
         const stored: Appearance = {
-          auraColor: data.auraColor ?? null,
           feelPhone: typeof data.feelPhone === "boolean" ? data.feelPhone : null,
         };
         set(stored);
@@ -436,10 +418,6 @@ export const useMascotStore = create<MascotState & MascotActions>()((set, get) =
   },
   reset: () => set({ ...INITIAL }),
 }));
-
-function appearance(s: MascotState): Appearance {
-  return { auraColor: s.auraColor, feelPhone: s.feelPhone };
-}
 
 function clamp01(n: number): number {
   if (!Number.isFinite(n)) return 0.5;

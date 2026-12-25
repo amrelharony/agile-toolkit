@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mergeBlobPayloads } from "@/lib/sync/unsynced-blobs";
 
 /**
- * The Picker's store is created by the action registry on every page where
- * Amr's chat opens, not only on the Picker page, and cloud sync registers
- * it a moment later. It must hold this browser's saved copy before sync
+ * For the owner, sync creates the Picker's store on every page
+ * (sync/tool-stores.ts), not only on the Picker page, and registers it a
+ * moment later. It must hold this browser's saved copy before sync
  * can read it: a first sync after signing in merges the cloud row with what
  * is in memory, and merging with the defaults would write the cloud row
  * alone over the lists and turns saved while signed out.

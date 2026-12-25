@@ -12,7 +12,6 @@ import {
   zoneAt,
   type TouchPoint,
 } from "@/components/agent/mascot/engine/interactions/touch";
-import { isThanks } from "@/lib/agent/mascot/use-chat-reactions";
 
 const BOX = { left: 100, top: 100, width: 60, height: 120 };
 const at = (x: number, y: number, pointerType = "mouse"): TouchPoint => ({
@@ -242,15 +241,5 @@ describe("touching without tapping", () => {
       touch.move(at(x, HEAD), false);
     }
     expect(played).toEqual([]);
-  });
-});
-
-describe("thanks", () => {
-  it("knows a thank-you when it sees one", () => {
-    expect(isThanks("Thanks Amr!")).toBe(true);
-    expect(isThanks("thank you, that worked")).toBe(true);
-    expect(isThanks("shukran")).toBe(true);
-    expect(isThanks("make a retro board")).toBe(false);
-    expect(isThanks("tyranny")).toBe(false);
   });
 });

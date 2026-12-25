@@ -16,11 +16,11 @@
  *   5. get_pattern   — one pattern: our summary, symptoms, tools and its mark.
  *   6. mark_pattern  — mark a pattern using, trying or not now, or clear it.
  *
- * Every verb is open to a visitor's chat: it reads the Guide (public text
- * under its licence) or writes the visitor's own browser log. The Guide's
+ * Every verb reads the Guide (public text under its licence) or writes the
+ * caller's own log. The Guide's
  * text and the pattern catalog load on first use (import()), because the
  * registry loads every action file. Every answer stays under 5,500
- * characters (the visitor cut is 6,000). The page logs history, not these.
+ * characters. The page logs history, not these.
  */
 
 import { z } from "zod";

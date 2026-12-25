@@ -21,7 +21,6 @@ import {
   Sun,
   Menu,
   Contrast,
-  MessageSquare,
   CloudOff,
   X,
   CircleHelp,
@@ -34,11 +33,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { SonificationToggle } from "@/components/shared/sonification-toggle";
 import { LlmStatusChip } from "@/components/ai/llm-status-chip";
 import { useAgentStore } from "@/lib/agent/store";
-import {
-  AMR_PANEL_ID,
-  AMR_VISITOR_PURPOSE,
-  platformShortcut,
-} from "@/components/agent/mascot/panel-ids";
+import { AMR_PANEL_ID, AMR_PURPOSE, platformShortcut } from "@/components/agent/mascot/panel-ids";
 import { closeAmrSheet } from "@/lib/layout/amr-sheet";
 import { ShellNotices } from "@/components/layout/shell-notices";
 import { XpBar } from "@/components/gamification/xp-bar";
@@ -65,8 +60,8 @@ import { useKudosSettingsStore } from "@/lib/stores/kudos-settings-store";
 import { cn } from "@/lib/utils";
 import { setThemePreference, useAppliedTheme, type AppliedTheme } from "@/lib/theme/theme";
 
-/** A visitor's "?" button: the "Ask Amr" of Amr's own button, and what his panel is for. */
-const VISITOR_AMR_OPENER = `Ask Amr: ${AMR_VISITOR_PURPOSE}`;
+/** The "?" button: the "Ask Amr" of Amr's own button, and what his panel is for. */
+const AMR_OPENER = `Ask Amr: ${AMR_PURPOSE}`;
 
 /** What each theme is called, here and in Settings → Appearance. */
 const THEME_LABEL: Record<AppliedTheme, string> = {
@@ -138,12 +133,11 @@ export function Header({ onOpenSearch, onOpenSidebar }: HeaderProps) {
   const onVipTool = Boolean(pathTool && isVipOnly(pathTool));
   const tool = onVipTool ? undefined : pathTool;
   const pageTitle = pageTitleFor(pathname);
-  const openAgent = useAgentStore((s) => s.openSheet);
+  const openAmr = useAgentStore((s) => s.openSheet);
   // The opener says whether Amr's panel is open (it may be: Amr's own button
-  // and Ctrl/Cmd+J open it too), and which panel it opens.
-  const agentOpen = useAgentStore((s) => s.open);
-  // The agent and the Cairo weather are the owner's; visitors get the
-  // mascot's help panel behind the same button instead.
+  // and Ctrl/Cmd+J open it too).
+  const amrOpen = useAgentStore((s) => s.open);
+  // The Cairo weather is the owner's.
   const isOwner = useIsOwner();
   // Kudos settings → "Header beacon". The store defers its localStorage
   // read (skipHydration), so SSR and the first client render both see
@@ -165,7 +159,7 @@ export function Header({ onOpenSearch, onOpenSidebar }: HeaderProps) {
   }, []);
 
   // Ctrl until mounted, on the server too, so the first render matches it.
-  const agentKey = platformShortcut("J", mounted && isMac);
+  const amrKey = platformShortcut("J", mounted && isMac);
 
   const nextTheme = theme === "light" ? "dark" : theme === "dark" ? "hc" : "light";
   const cycleTheme = () => {
@@ -381,7 +375,7 @@ export function Header({ onOpenSearch, onOpenSidebar }: HeaderProps) {
           Appearance), Kudos from the navigation, Amr from his own button on
           the page. The XpBar
           was previously gated at `xs` (375px) but the ~110px pill plus
-          search + agent + theme + menu pushed the right edge off-screen
+          search + Amr + theme + menu pushed the right edge off-screen
           on iPhone-mini-class viewports; bumping to `sm` keeps it
           legible while keeping the trophy case reachable via user menu.
           `min-w-0` + `justify-end` (not shrink-0): should the bar still
@@ -427,30 +421,26 @@ export function Header({ onOpenSearch, onOpenSidebar }: HeaderProps) {
             <KudosHeaderBeacon />
           </div>
         )}
-        {/* Agent chat button. Visible from xs+ — keyboard users can also
-            hit ⌘J / Ctrl J to toggle (matches ChatGPT / Claude.ai). It and
-            the theme button are 36×36 for a mouse, 44×44 on touch. */}
+        {/* Amr's panel, the tool finder. Visible from xs+; keyboard users can
+            also hit ⌘J / Ctrl J to toggle. It and the theme button are 36×36
+            for a mouse, 44×44 on touch. */}
         <button
           // A key press clicks with detail 0, so the focus owner of the panel
           // can tell a keyboard open from a pointer one. It only opens: a key
           // press while the panel is open brings focus into it instead.
-          onClick={(e) => openAgent({ via: e.detail === 0 ? "keyboard" : "pointer" })}
+          onClick={(e) => openAmr({ via: e.detail === 0 ? "keyboard" : "pointer" })}
           data-no-sound="true"
           className="[@container_(max-width:11rem)]:hidden pointer-coarse:min-h-11 pointer-coarse:min-w-11 w-9 h-9 rounded-lg flex items-center justify-center text-sub hover:text-accent hover:bg-accent/5 transition-all duration-fast"
-          // A visitor's opens the same panel as Amr's own "Ask Amr" button, so
-          // it says so, and what the panel is for (it opens on the tool finder).
-          aria-label={isOwner ? "Open agent chat" : VISITOR_AMR_OPENER}
-          aria-expanded={agentOpen}
+          // It opens the same panel as Amr's own "Ask Amr" button, so it says
+          // so, and what the panel is for (the tool finder).
+          aria-label={AMR_OPENER}
+          aria-expanded={amrOpen}
           // The panel is in the page only while it is open.
-          aria-controls={agentOpen ? AMR_PANEL_ID : undefined}
+          aria-controls={amrOpen ? AMR_PANEL_ID : undefined}
           // Spelled like the search keycap and Amr's panel: ⌘J on Apple, Ctrl J elsewhere.
-          title={isOwner ? `Open agent (${agentKey})` : `${VISITOR_AMR_OPENER} (${agentKey})`}
+          title={`${AMR_OPENER} (${amrKey})`}
         >
-          {isOwner ? (
-            <MessageSquare className="w-4 h-4" aria-hidden="true" />
-          ) : (
-            <CircleHelp className="w-4 h-4" aria-hidden="true" />
-          )}
+          <CircleHelp className="w-4 h-4" aria-hidden="true" />
         </button>
         <button
           onClick={cycleTheme}

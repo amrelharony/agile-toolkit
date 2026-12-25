@@ -12,7 +12,7 @@ import { keyboardHeight } from "@/lib/layout/use-visible-area";
  * shows never lands under a bar.
  *
  * The board is the whole page at every width, its bars over it. Amr is a
- * button on the bottom bar, or a phone's dock, until his chat is open, and
+ * button on the bottom bar, or a phone's dock, until his panel is open, and
  * that doesn't move the board.
  */
 

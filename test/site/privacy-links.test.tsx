@@ -1,7 +1,7 @@
 /**
  * The privacy page (/privacy) is reachable from the places a visitor asks
  * "where does my work go?": the sidebar under "Built by", the home page's
- * trust badge, the "Your data" dialog and the card before Amr's AI.
+ * trust badge, the "Your data" dialog and the card before a tool's first Ask Amr.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -36,12 +36,13 @@ vi.mock("@/components/home/continue-section", () => ({ ContinueSection: () => nu
 vi.mock("@/components/home/tool-sections", () => ({ ToolSections: () => null }));
 vi.mock("@/lib/team/use-team-roster", () => ({ useWorkspaceHydrated: () => true }));
 
-import { VisitorAiConsent } from "@/components/agent/mascot/visitor-ai-consent";
+import { AiConsentCompact } from "@/components/ai/ai-consent-compact";
 import { YourDataDialog } from "@/components/data/your-data-dialog";
 import { HomePage } from "@/components/home/home-page";
 import { Sidebar } from "@/components/layout/sidebar";
 import { TOUCH_LINK } from "@/components/ui/touch-target";
 import { PRIVACY_PATH, PRIVACY_TITLE } from "@/lib/site/owner";
+import { hasVisitorAiConsent } from "@/lib/visitor-ai/consent";
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -121,23 +122,19 @@ describe("the Your data dialog", () => {
   });
 });
 
-describe("the card before Amr's AI", () => {
-  it("links the page after its points, and closes the panel when it is followed", () => {
-    const onNavigate = vi.fn();
+describe("the card before a tool's first Ask Amr", () => {
+  it("links the page after its points, without agreeing to anything", () => {
     const onAgree = vi.fn();
-    render(
-      <VisitorAiConsent
-        question=""
-        onAgree={onAgree}
-        onDecline={() => {}}
-        onNavigate={onNavigate}
-      />
-    );
-    const card = screen.getByRole("region", { name: "Before you chat with Amr's AI" });
-    const link = within(card).getByRole("link", { name: PRIVACY_TITLE });
+    render(<AiConsentCompact onAgree={onAgree} onDecline={() => {}} />);
+    const card = screen.getByRole("region", { name: "Before Amr's AI helps here" });
+    // In a new tab: what the tool's form holds isn't saved yet.
+    const link = within(card).getByRole("link", {
+      name: /^What leaves your browser ?\(opens in a new tab\)$/,
+    });
     expect(link).toHaveAttribute("href", PRIVACY_PATH);
+    expect(link).toHaveAttribute("target", "_blank");
     // In a sentence after the points, so it keeps the inline touch exception.
-    expect(link.closest("p")).toHaveTextContent(`More in ${PRIVACY_TITLE}.`);
+    expect(link.closest("p")).toHaveTextContent(`More in ${PRIVACY_TITLE} (opens in a new tab).`);
     const list = within(card).getByRole("list");
     expect(list).not.toContainElement(link);
     expect(list.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -149,7 +146,7 @@ describe("the card before Amr's AI", () => {
     } finally {
       document.removeEventListener("click", stay);
     }
-    expect(onNavigate).toHaveBeenCalledTimes(1);
     expect(onAgree).not.toHaveBeenCalled();
+    expect(hasVisitorAiConsent()).toBe(false);
   });
 });

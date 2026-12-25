@@ -6,12 +6,11 @@
  * The companion stories the visitor may ask for (COMPANION_SCENES.play), then
  * the expansion scenes X001–X124 by family, each with a small picture of the
  * pose a tap leaves him in (one atlas for them all, engine/scene-thumbs.ts) and
- * its title. Only scenes whose packs ship. Tapping one plays it now and closes the
- * panel so he's in view (while a turn is still running, MascotAssistant goes back
- * to the chat instead, since closing would stop it): the visitor asked for it,
- * which is the one way these scenes play outside the real moments their rules
- * name. Reduced motion shows the scene's still (the engine's rule), and Quiet
- * silences his speech only.
+ * its title. Only scenes whose packs ship. Tapping one plays it now and closes
+ * the panel so he's in view: the visitor asked for it, which is the one way
+ * these scenes play outside the real moments their rules name. Reduced motion
+ * shows the scene's still (the engine's rule), and Quiet silences his speech
+ * only.
  *
  * MascotAssistant loads this with next/dynamic when the view first opens, so
  * the titles and the atlas cost nothing until then.
@@ -140,7 +139,7 @@ const NAV_KEYS = new Set(["ArrowDown", "ArrowUp", "Home", "End"]);
 export default function ScenesTab({
   onPlay,
 }: {
-  /** Called once a scene starts: the panel closes so he's in view, or goes back to a running turn. */
+  /** Called once a scene starts: the panel closes so he's in view. */
   onPlay: () => void;
 }) {
   const uid = useId();
@@ -249,8 +248,8 @@ export default function ScenesTab({
       >
         {shown.map((group) => (
           <div key={group.id} className="pt-2">
-            {/* Under the name plate's h2, as History's groups are; sentence
-                case, on the strip's own paper so no band shows over it. */}
+            {/* Under the name plate's h2; sentence case, on the panel's own
+                paper so no band shows over it. */}
             <Eyebrow
               as="h3"
               id={`${uid}-${group.id}`}

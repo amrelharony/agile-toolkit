@@ -713,20 +713,17 @@ html.dark body {
    * .balloon (EmptyState, the VIP intro) keeps the page's round corners and its
    * tail on the lower-left edge, towards the speaker standing beside it.
    *
-   * A balloon with data-tail is the chat's: capped corners (--balloon-radius,
+   * A balloon with data-tail is Amr's own: capped corners (--balloon-radius,
    * every corner 12px or less, so a one-line reply is never a pill) and the tail
    * on the edge it names.
-   *   data-tail       left | right | up | down | none | amr
+   *   data-tail       left | right | up | down | none
    *   data-tail-from  the end --tail-at counts from: bottom (the default) or
    *                   top for a left or right tail; left (the default) or right
    *                   for an up or down tail
    *   --tail-at       how far along that edge the tail sits; 1rem unless set
    *   --balloon-fill  the balloon's paper, shared by the tail's inner triangle
-   * `amr` points at the real Amr beside the panel: the nearest [data-amr-side]
-   * (left or right) picks the edge and [data-amr-edge] (top or bottom) the end,
-   * so nothing re-renders when he moves; with neither it is a left tail. Both
-   * properties are declared on every balloon, so a panel's own --tail-at never
-   * reaches the balloons inside it.
+   * Both properties are declared on every balloon, so a panel's own --tail-at
+   * never reaches a balloon inside it.
    */
   .balloon {
     --tail-at: 1rem;
@@ -763,28 +760,24 @@ html.dark body {
     border-right-color: var(--balloon-fill);
   }
   /* Right: the left tail, mirrored. */
-  .balloon[data-tail="right"]::before,
-  [data-amr-side="right"] .balloon[data-tail="amr"]::before {
+  .balloon[data-tail="right"]::before {
     left: auto;
     right: -0.8rem;
     border-width: 0.4rem 0 0.4rem 0.8rem;
     border-color: transparent transparent transparent var(--border);
   }
-  .balloon[data-tail="right"]::after,
-  [data-amr-side="right"] .balloon[data-tail="amr"]::after {
+  .balloon[data-tail="right"]::after {
     left: auto;
     right: -0.6rem;
     border-width: 0.3rem 0 0.3rem 0.65rem;
     border-color: transparent transparent transparent var(--balloon-fill);
   }
   /* A side tail counted from the top edge. */
-  .balloon[data-tail-from="top"]::before,
-  [data-amr-edge="top"] .balloon[data-tail="amr"]::before {
+  .balloon[data-tail-from="top"]::before {
     top: var(--tail-at);
     bottom: auto;
   }
-  .balloon[data-tail-from="top"]::after,
-  [data-amr-edge="top"] .balloon[data-tail="amr"]::after {
+  .balloon[data-tail-from="top"]::after {
     top: calc(var(--tail-at) + 0.1rem);
     bottom: auto;
   }
@@ -836,14 +829,7 @@ html.dark body {
    * .comic-caption
    * A caption box: all but square, a fine ink line on the narrator's deeper
    * paper. It holds every line that isn't Amr's own words, told in the third
-   * person: status, tool steps, notes, errors, limits, the empty and resume
-   * lines. Its words stay in the body face.
-   *   data-voice="you"    the reader's own words: a light --accent2 wash on the
-   *                       card inside the same ink outline. When forced colours
-   *                       take the wash away, the outline stays and gains a
-   *                       heavier start edge, so it never reads as narration
-   *   data-voice="scene"  a change of time or place: no paper, a quiet rule,
-   *                       muted words, centred
+   * person: notes and errors. Its words stay in the body face.
    *   data-tone="error"   something went wrong: the danger line, and words that
    *                       say so
    */
@@ -853,37 +839,13 @@ html.dark body {
     border: var(--line-w) solid var(--border);
     border-radius: var(--caption-radius);
   }
-  .comic-caption[data-voice="you"] {
-    background-color: var(--surface);
-    border: var(--line-w) solid var(--border);
-  }
-  @supports (background-color: color-mix(in srgb, red 50%, blue)) {
-    .comic-caption[data-voice="you"] {
-      background-color: color-mix(in srgb, var(--accent2) 14%, var(--card));
-    }
-  }
-  /* Forced colours paint both captions' fills as Canvas, which would leave the
-     reader's words in narration's frame. Widths survive, so the you caption
-     keeps a heavier start edge. Inside the layer, so it is purged with
-     .comic-caption. */
-  @media (forced-colors: active) {
-    .comic-caption[data-voice="you"] {
-      border-inline-start-width: calc(var(--line-w) * 3);
-    }
-  }
-  .comic-caption[data-voice="scene"] {
-    background-color: transparent;
-    color: var(--sub);
-    border-color: var(--rule);
-    text-align: center;
-  }
   .comic-caption[data-tone="error"] {
     border-color: var(--danger);
   }
 
   /**
    * .comic-tailed
-   * A panel that speaks for the real Amr standing beside it (his chat panel):
+   * A panel that speaks for the real Amr standing beside it (his panel):
    * the balloon's own tail, the same two triangles at the same size, on the
    * edge that faces him. The ink triangle is the panel's line (--border, sized
    * for a --panel-w outline like the balloon's), the paper one the panel's
@@ -998,7 +960,7 @@ html.dark body {
 
   /**
    * .comic-name-plate
-   * A lettered plate: "Amr" in his chat panel's header (a heading that can take
+   * A lettered plate: "Amr" in his panel's header (a heading that can take
    * focus) and, with data-launcher, the "Ask Amr" plate that stands in his
    * corner while his figure isn't there. Hand lettering on the card in a fine
    * ink outline, with a 1px hard shadow and a slight tilt, like a label stuck
@@ -1052,7 +1014,7 @@ html.dark body {
    ink, the see-through ones too, so a tail drawn from transparent borders would
    turn into a solid block: the tails go, the balloons' and the panel's. Every
    box keeps its own outline: a balloon stands apart by its heavier line and
-   rounder corners, a you caption by the heavier start edge the layer gives it.
+   rounder corners.
    A name plate loses its paper and its shadow, so its outline is held solid at
    its own width, whatever a call site says. Outside the layer, so it is never
    purged and comes after every balloon, panel and plate rule. */
@@ -2044,7 +2006,7 @@ body:has(dialog[open]) [data-sonner-toaster] {
 
 /* ═══════════════════════════════════════════════════════════════════════════════
    VIEW TRANSITIONS — lib/motion/view-transition.ts starts every one and sets
-   html[data-vt] while it runs. Amr, his bubble and chat panel, the docked
+   html[data-vt] while it runs. Amr, his bubble and panel, the docked
    timer and the top bar are held: they never move or fade in a page change.
    ═══════════════════════════════════════════════════════════════════════════════ */
 
@@ -2649,7 +2611,7 @@ body:has(dialog[open]) [data-sonner-toaster] {
   }
 }
 
-/* AMR SHEET — Amr's chat as the phone's full-height sheet (components/agent/
+/* AMR SHEET — Amr's panel as the phone's full-height sheet (components/agent/
    mascot/mascot-assistant sets html[data-amr-sheet] while it is open in that
    layout, and makes main inert; the docked timer makes itself inert). The
    sheet covers the page, so the page
@@ -2657,7 +2619,7 @@ body:has(dialog[open]) [data-sonner-toaster] {
    swipe on the sheet's own chrome (its header, a footer) moves nothing. Its
    scrollers ([data-amr-scroll]) pan up and down and keep their scrolling to
    themselves, never handing it on to the page. Two fingers still zoom
-   everywhere in the sheet, so a reader can enlarge the chat and pinch back
+   everywhere in the sheet, so a reader can enlarge the panel and pinch back
    out (WCAG 1.4.4, as on /canvas and the comics overlay): touch-action
    narrows along ancestors, so each rule names pinch-zoom itself. The
    floating card and the side panel leave the page live, so none of this
@@ -2694,7 +2656,7 @@ html[data-presenting="true"] [data-chrome] {
 html[data-presenting-layer] {
   --shell-notice-h: 0px !important;
 }
-/* Amr's open chat, which a notice lifts over the site's header (there's none
+/* Amr's open panel, which a notice lifts over the site's header (there's none
    now), goes back under those two (z-90), off the shared screen; and the
    floating card under Exit and the soundboard (z-95). Not a phone's sheet or
    the panel down a short window's side: Exit would cover their Close. */
@@ -2740,7 +2702,7 @@ html:has([data-board-page]) [data-shell-notices] > * {
 }
 /* Its bottom-right bar, or a phone's dock, has a button to Amr
    (canvas/components/ask-amr), so his figure doesn't stand over the board:
-   he comes with his chat. */
+   he comes with his panel. */
 html:has([data-board-page]) [data-amr-button]:not([aria-expanded="true"]),
 html:has([data-board-page]):not(:has([data-agent-sheet-root])) [data-amr-bubble-region] {
   display: none;

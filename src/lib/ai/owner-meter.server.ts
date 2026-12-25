@@ -1,7 +1,6 @@
 /**
  * The owner's tool AI limiter: check_tool_ai_rate_limit (migration 0040),
  * called through the owner's own Supabase client, so auth.uid() is the owner.
- * Kept apart from Amr's chat limit (check_chat_rate_limit).
  *
  * Fails closed: an error, a timeout or an answer of the wrong shape all come
  * back as null, and the route refuses (503 meter_unavailable) rather than

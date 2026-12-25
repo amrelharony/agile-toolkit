@@ -22,7 +22,7 @@ const securityHeaders = [
   { key: "X-Frame-Options", value: "DENY" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  // microphone=(self): the agent composer's voice dictation (Web Speech API)
+  // microphone=(self): the canvas's voice typing (Web Speech API)
   // needs the mic for our OWN origin. An empty allowlist `microphone=()` forbids
   // it everywhere — including us — so clicking Dictate fails with no permission
   // prompt at all. camera + geolocation stay fully disabled (unused).

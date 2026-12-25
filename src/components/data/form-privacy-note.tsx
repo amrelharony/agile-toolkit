@@ -7,25 +7,17 @@ import { PRIVACY_PATH, PRIVACY_TITLE } from "@/lib/site/owner";
  * The link sits in a sentence, so it keeps the inline touch exception.
  *
  * Without a `note` it is the link's sentence alone, for a card whose own
- * points already say what is kept (the one before Amr's AI). `onNavigate`
- * runs as the link is followed, so a panel or dialog it sits in can close,
- * and `replace` has the privacy page take the newest history entry's place
- * (Amr's phone sheet, while its Back marker is that entry).
+ * points already say what is kept (the one before a tool's first Ask Amr).
+ * `newTab` keeps the page, and what was typed on it, where it is.
  */
-export function FormPrivacyNote({
-  note,
-  onNavigate,
-  replace = false,
-}: {
-  note?: string;
-  onNavigate?: () => void;
-  replace?: boolean;
-}) {
+export function FormPrivacyNote({ note, newTab }: { note?: string; newTab?: boolean }) {
+  const target = newTab ? { target: "_blank", rel: "noopener" } : {};
   return (
     <p data-privacy-note="" className="text-xs text-sub">
       {note && `${note} `}More in{" "}
-      <Link href={PRIVACY_PATH} replace={replace} onClick={onNavigate}>
+      <Link href={PRIVACY_PATH} {...target}>
         {PRIVACY_TITLE}
+        {newTab && <span className="sr-only"> (opens in a new tab)</span>}
       </Link>
       .
     </p>

@@ -4,8 +4,9 @@
  * tells the person. Both sides import it. No server or browser APIs.
  *
  *   POST /api/ai/tool          the signed-in owner (the middleware and the
- *                              handler both check the session)
- *   POST /api/ai/tool/visitor  signed-out visitors, metered like Amr's chat
+ *                              handler both check the session); GET says
+ *                              which backend the server has, never its key
+ *   POST /api/ai/tool/visitor  signed-out visitors, metered (visitor_ai_meter)
  *
  * The body is `{ task, input }`: the task's id and its input. The browser
  * never sends a prompt; the server builds it from the task's server half.
@@ -89,7 +90,6 @@ export const TOOL_AI_ERROR_TEXT: Record<ToolAiErrorCode, string> = {
   slow_down: "That was a lot of AI requests at once. Wait a minute and try again.",
   too_large: "That's too much for Amr in one go. Choose less and try again.",
   bad_request: "Amr couldn't read that request. Try again.",
-  round_limit: "Amr couldn't read that request. Try again.",
   meter_unavailable:
     "Amr can't check today's AI count right now, so his AI is paused. The tool still works without AI.",
   visitor_limit: "Amr has used today's AI answers. The tool still works without AI.",
@@ -107,7 +107,8 @@ export const TOOL_AI_ERROR_TEXT: Record<ToolAiErrorCode, string> = {
   owner_only: "Only the owner can use this AI feature.",
   bad_input: "That's too long or incomplete for Amr. Check it and try again.",
   rate_limited: "You've reached the AI limit for now. The tool still works without AI.",
-  no_backend: "No AI service is set up on the server. Add your own key in AI settings instead.",
+  no_backend:
+    "No AI service is set up on the server, so Amr's AI can't answer. The tool still works without AI.",
   network: "Couldn't reach the site. Check your connection and try again.",
   load_failed:
     "Couldn't load Amr's help. Check your connection and try again. The tool still works without AI.",

@@ -206,7 +206,7 @@ describe("tool.planning_poker.three_point", () => {
   const run = async (params: Record<string, unknown>) =>
     (await action().handler(params, ctx())) as R;
 
-  it("is a pure read a visitor's chat may use", () => {
+  it("is a pure read, and the caller's own", () => {
     expect(action().category).toBe("read");
     expect(action().visitor).not.toBe(false);
     expect(action().mcpHandler).toBeUndefined();

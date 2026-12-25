@@ -71,22 +71,16 @@ export function helloFor(arrival: ReturnType<typeof takeArrival>): MascotReactio
   return arrival.streak === 3 || arrival.streak === 7 ? "cheer" : "wave";
 }
 
-/**
- * The chat has him busy: the panel is open, a turn runs, or his words stream.
- * A turn counts with the panel shut too: it outlives the panel, and `talking`
- * covers only the moments his words stream (not a tool run, the gap between
- * rounds, or a card waiting for the user's OK). Exported for tests.
- */
-export function chatBusy(): boolean {
-  const chat = useAgentStore.getState();
-  return chat.open || chat.streaming || useMascotStore.getState().talking;
+/** Someone's engaged with him: his panel is open, or he is talking. Exported for tests. */
+export function engaged(): boolean {
+  return useAgentStore.getState().open || useMascotStore.getState().talking;
 }
 
 /**
  * Whether he may take a stroll along the bottom of the screen now: on a
  * desktop with a mouse, parked at the bottom, motion allowed, and never while
  * his panel is open, so he doesn't wander off from the panel beside him. The
- * idle ladder pauses while it is open too (chatBusy); the rule sits here as
+ * idle ladder pauses while it is open too (engaged); the rule sits here as
  * well, with the stroll itself, for whatever asks. Exported for tests.
  */
 export function canStroll(opts: { reducedMotion: boolean; parkedTop: () => boolean }): boolean {
@@ -123,8 +117,7 @@ export function installSenses(opts: SensesOptions): () => void {
       if (r === "offline") noteTrouble(); // the connection dropped
       if (r === "attentive" || r === "consider" || r === "concerned") {
         const m = mascot();
-        if (!m.talking && !m.drag && !m.holds.length && !useAgentStore.getState().streaming)
-          m.playNow(r);
+        if (!m.talking && !m.drag && !m.holds.length) m.playNow(r);
         return;
       }
       mascot().queueReaction(r);
@@ -150,7 +143,7 @@ export function installSenses(opts: SensesOptions): () => void {
         gyroBusy: () => {
           const m = mascot();
           return (
-            chatBusy() ||
+            engaged() ||
             !!m.drag ||
             !!m.reactionQueue.length ||
             !!opts.gyroBusy?.() ||
@@ -187,7 +180,7 @@ export function installSenses(opts: SensesOptions): () => void {
   const busy = () => {
     const m = mascot();
     return (
-      chatBusy() ||
+      engaged() ||
       m.drag !== null ||
       // Waiting on the visitor's decision, or settled because they chose Quiet:
       // nothing unprompted (a pastime, a yawn) takes that moment over.

@@ -82,7 +82,7 @@ export function momentChipPosition(corner: MascotCorner, phone: boolean, lift = 
  * has stepped (`lift`): the same spot as his outside bubble, which waits while
  * the chip is up. When he steps up or aside, the chip goes with him.
  *
- * His open chat panel has that spot first: the scheduler holds a moment while
+ * His open panel has that spot first: the scheduler holds a moment while
  * the panel is open (isAmrBusy), and a chip still up when it opens goes (its
  * row is in Activity), so it never sits on the panel.
  */

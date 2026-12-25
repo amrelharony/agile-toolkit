@@ -22,8 +22,6 @@ vi.mock("@/lib/actions/server-store", async (importOriginal) => {
 
 import * as serverStore from "@/lib/actions/server-store";
 import { registry } from "@/lib/actions/registry";
-import { FAILURE_FLAGS } from "@/lib/agent/tool-result-text";
-import { readsOnly, toolLabel } from "@/lib/agent/tool-label";
 import { OVERALL_RETRO_FORMAT, retroFormats } from "@/lib/constants/retro-formats";
 import { blankRetroBoard } from "@/lib/retro/board";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -80,11 +78,6 @@ describe("registration", () => {
     expect(action?.requiresConfirmation).toBe(false);
     expect(action?.mcpHandler).toBeTypeOf("function");
     expect(action?.visitor).not.toBe(false);
-    expect(readsOnly(toolLabel("tool.retro.set_card_team"))).toBe(false);
-    expect(readsOnly(toolLabel("tool.retro.list_state"))).toBe(true);
-    expect(FAILURE_FLAGS).toContain("set");
-    expect(FAILURE_FLAGS).toContain("started");
-    expect(FAILURE_FLAGS).toContain("updated");
     expect(registry.get("tool.retro.start")?.description).toContain("formatId 'overall'");
   });
 });

@@ -1,7 +1,7 @@
 /**
  * Where Amr stands, and how the things beside him point back at him.
  *
- * The sizes and gaps that place his button and his chat panel (mascot-assistant
+ * The sizes and gaps that place his button and his panel (mascot-assistant
  * reads them back), plus small pure helpers for the comic tails: which side of
  * the screen he's on, which edge of the panel faces him and how far along it his
  * centre line runs, which way his outside bubble's tail points, and where the
@@ -88,7 +88,7 @@ export const HEAD_TRIM = 16;
 export const HIT_SIDE = 0.28;
 /** Breathing room between the mascot's silhouette and the panel. */
 export const PANEL_GAP = 6;
-/** Offset of the chat panel from his side of the screen (past any safe area). */
+/** Offset of the panel from his side of the screen (past any safe area). */
 export const PANEL_SIDE = 16;
 /** On a short screen the panel gets shorter, down to this: its title row, a few lines, the input. */
 export const PANEL_MIN_H = 160;
@@ -99,7 +99,7 @@ export const PANEL_MARGIN = 8;
 export type PanelSizeName = "normal" | "large";
 
 /**
- * The chat panel's width and height, as CSS lengths. The one place they live:
+ * The panel's width and height, as CSS lengths. The one place they live:
  * the panel's style sets them, and panelPos fits that height between Amr and
  * the header (it gets shorter, down to PANEL_MIN_H, when there isn't room).
  * Enlarge switches to `large`, only on screens md and wider.
@@ -457,8 +457,6 @@ export function sideToastRoom(
  * bottom edge, his figure in from its side edge.
  */
 export const DOCK_INSET = BUTTON_INSET;
-/** Room kept between the docked Amr's figure and the views beside him, px. */
-export const DOCK_GAP = 8;
 
 /** The docked button's place: fixed, offset from the screen's bottom and his side. */
 export interface DockedButtonPos {
@@ -476,9 +474,8 @@ export interface DockedButtonPos {
  * box's clear sides, which may run past the screen's edge) DOCK_INSET in from
  * its side edge.
  *
- * `box` is the visible box while he rides the keyboard (the composer has
- * focus). Otherwise pass its `bottom` at use-visible-area's `restBottom`, where
- * the box's bottom is with no keyboard: he stays put.
+ * Pass `box` with its `bottom` at use-visible-area's `restBottom`, where the
+ * box's bottom is with no keyboard: he stays put when one comes up.
  *
  * With `figure` false the launcher plate stands in for him (his figure still
  * loading, Data Saver, or one that gave up): its whole box is drawn, so it
@@ -501,43 +498,33 @@ export function dockedButtonPos(
 
 /** What the sheet's views keep clear for the docked Amr. */
 export interface DockInsets {
-  /** The side he docks on: the gutter goes on this side. */
+  /** The side he docks on. */
   side: AmrSide;
   /**
-   * px to keep clear on that side, from the sheet's outer edge: his figure (its
-   * hit span, DOCK_INSET in from the edge), or the launcher plate standing in
-   * for it, plus DOCK_GAP. The views' own padding and the panel's line only
-   * add to the room.
-   */
-  gutter: number;
-  /**
-   * The least height of the views' footer (the composer's row), px from the
-   * sheet's bottom edge: his feet's inset plus his figure's height (or the
-   * plate's), so he stands beside the composer, never over the log.
+   * The height the views keep clear at the sheet's bottom, px from its edge:
+   * his feet's inset plus his figure's height (or the plate's), so he never
+   * stands over a row.
    */
   footer: number;
 }
 
 /**
- * The gutter and footer the sheet's views keep for Amr docked on `c`'s side:
- * for his figure, or (`figure` false) the launcher plate, as dockedButtonPos
- * stands it. The plate's are its floor (LAUNCHER_PLATE): mascot-assistant
- * writes them with launcherPlateCss, so they grow with the plate.
+ * The footer the sheet's views keep for Amr docked on `c`'s side: for his
+ * figure, or (`figure` false) the launcher plate, as dockedButtonPos stands
+ * it. The plate's is its floor (LAUNCHER_PLATE): mascot-assistant writes it
+ * with launcherPlateCss, so it grows with the plate.
  */
 export function dockInsets(c: AmrCorner, figure = true): DockInsets {
   if (!figure) {
     return {
       side: amrSide(c),
-      gutter: Math.ceil(DOCK_INSET + LAUNCHER_PLATE.w + DOCK_GAP),
       footer: Math.ceil(DOCK_INSET + LAUNCHER_PLATE.h),
     };
   }
   const scale = MASCOT_BOX_PHONE.h / SHEET.cellH;
-  const hitWidth = MASCOT_BOX_PHONE.w * (1 - 2 * HIT_SIDE);
   const figureHeight = (FIGURE_BOTTOM - FIGURE_TOP) * scale;
   return {
     side: amrSide(c),
-    gutter: Math.ceil(DOCK_INSET + hitWidth + DOCK_GAP),
     footer: Math.ceil(DOCK_INSET + figureHeight),
   };
 }

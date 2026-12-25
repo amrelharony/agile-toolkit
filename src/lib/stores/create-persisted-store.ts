@@ -102,9 +102,9 @@ function registerForCloudSync(
  * The store's state as it is once it has read this browser's saved copy.
  *
  * A store skips hydration: its tool reads the saved copy when it opens. But
- * it registers for sync as soon as its module loads, and the owner
- * assistant loads every tool's module (register-all) before those tools
- * are opened. Until then the store holds its starting state, and a push or
+ * it registers for sync as soon as its module loads, and for the owner the
+ * sync provider loads the tool stores (sync/tool-stores.ts) before those
+ * tools are opened. Until then the store holds its starting state, and a push or
  * a reconcile sent that, not what this browser holds: a tool an owner's
  * restore wrote here without sending (restored-blobs.ts) went to the
  * account empty, and a tool edited while signed out was merged from empty,

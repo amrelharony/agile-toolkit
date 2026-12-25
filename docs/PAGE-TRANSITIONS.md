@@ -2,7 +2,7 @@
 
 Tapping an internal link whose page is already loaded ahead cross-fades the
 page in 0.24 s instead of cutting. Picking a tool in the Ctrl/Cmd+K finder does
-the same. Amr, his speech bubble and chat panel, the docked timer and the top
+the same. Amr, his speech bubble and panel, the docked timer and the top
 bar stay where they are, fully opaque and live: they are held layers, outside
 the moving picture. Everything else changes instantly, exactly as before.
 
@@ -294,7 +294,7 @@ On the preview build, in Comic, Night and High contrast, upright and sideways:
       `hasUAVisualTransition` as false, which is not checked.
 - [ ] The finder (Ctrl/Cmd+K on a keyboard, the header search on a phone):
       picking a tool cross-fades; the finder's own close plays on top.
-- [ ] Amr, his bubble, his open chat panel, the docked timer and the top bar
+- [ ] Amr, his bubble, his open panel, the docked timer and the top bar
       never move, fade or blink during a change. Amr stays draggable straight
       after it.
 - [ ] A comics link (banner, gallery, a story's previous or next), a link to

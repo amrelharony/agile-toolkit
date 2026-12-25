@@ -121,10 +121,10 @@ export function HolidayEngine() {
   const previewThemeId = useHolidayStore((s) => s.previewThemeId);
   const dismiss = useHolidayStore((s) => s.dismiss);
   // The dismiss chip keeps out of Amr's way: beside him while the bottom right
-  // is his corner, and gone while his chat is open. His own corner, not where
+  // is his corner, and gone while his panel is open. His own corner, not where
   // he has stepped aside to, so the chip never takes the spot he comes back to.
   const amrInCorner = useMascotStore((s) => s.corner === "bottomRight");
-  const amrChatOpen = useMascotStore((s) => s.panel !== null);
+  const amrPanelOpen = useMascotStore((s) => s.panel !== null);
 
   // Rehydrate the store, then mark hydrated. rehydrate() can return a Promise
   // on async storages — set hydrated only after it resolves so the first
@@ -319,7 +319,7 @@ export function HolidayEngine() {
 
   // One element per set of options. Particles starts over whenever it renders
   // again, so a new one on every render had all the dots jump each time Amr's
-  // chat opened or closed, and each minute as the weather badge ticks.
+  // panel opened or closed, and each minute as the weather badge ticks.
   const particles = useMemo(
     () =>
       theme && particleOptions ? (
@@ -475,9 +475,9 @@ export function HolidayEngine() {
       ) : null}
 
       {/* Dismiss chip — bottom right, beside Amr. Above the particles, below him
-          and his chat (z-50): on top of his phone sheet it took the taps meant
+          and his panel (z-50): on top of his phone sheet it took the taps meant
           for Send and Dictate. */}
-      {amrChatOpen ? null : (
+      {amrPanelOpen ? null : (
         <button
           type="button"
           onClick={() => {

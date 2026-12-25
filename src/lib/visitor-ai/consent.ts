@@ -1,12 +1,12 @@
 /**
  * A visitor's agreement to Amr's AI, kept in this browser only. One agreement
- * covers the chat and the tools' Ask Amr buttons: the card in the mascot panel
- * (components/agent/mascot/visitor-ai-consent.tsx) and the compact one on
- * tool pages (components/ai/ai-consent-compact.tsx) both read and write it
- * here.
+ * covers every tool's Ask Amr buttons: the card on tool pages
+ * (components/ai/ai-consent-compact.tsx) reads and writes it here.
  *
- * The key holds a version, so a change to what the card says asks again: v2
- * added the Ask Amr buttons. data/backup.ts leaves the key out of backups, so
+ * The key holds a version, so the card asks again when it covers something
+ * new: v2 added the Ask Amr buttons to the AI chat, which has since been
+ * removed. A card that covers less than was agreed keeps its version.
+ * data/backup.ts leaves the key out of backups, so
  * each browser is asked for itself.
  *
  * No imports: safe in either bundle, and light enough for any page.

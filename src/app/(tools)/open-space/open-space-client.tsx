@@ -189,7 +189,8 @@ export function OpenSpaceClient() {
     announce(`Put ${quoted(e.title)} back.`);
   };
 
-  // An event that appears while the board is live, and wasn't made here, is Amr's.
+  // An event that appears while the board is live, and wasn't made here, came from another tab,
+  // another device or a connected AI agent.
   useEffect(() => {
     if (!hydrated) return;
     if (!known.current) {
@@ -200,7 +201,7 @@ export function OpenSpaceClient() {
       if (known.current.has(e.id)) continue;
       known.current.add(e.id);
       if (!madeHere.current.has(e.id) && boardRef.current?.live) {
-        setAmrNote("Amr started an event. Open it when the board is closed.");
+        setAmrNote("A new event was added. Open it when the board is closed.");
       }
     }
   }, [events, hydrated]);

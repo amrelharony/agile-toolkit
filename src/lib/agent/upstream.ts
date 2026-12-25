@@ -1,11 +1,11 @@
 /**
- * Which model server the agent talks to, and how a request to it is built.
+ * Which model server Amr's AI talks to, and how a request to it is built.
  *
- * Shared by the owner's agent route (`/api/agent/stream`) and, later, the
- * visitor route. Edge-safe: plain Web APIs only (fetch, AbortController,
- * TransformStream, setTimeout), no Node imports, so the Edge route can use it.
+ * Shared by the tools' Ask Amr routes (lib/ai/contract.ts: the owner's and the
+ * visitors'). Plain Web APIs only (fetch, AbortController, ReadableStream,
+ * setTimeout), no Node imports.
  *
- * Backends, in the order the owner route tries them:
+ * Backends, in the order the owner's route tries them:
  *   1. OpenClaw, the owner's own gateway (OPENCLAW_API_KEY). It holds the GLM
  *      key on the VPS and maps `openclaw` → GLM-5.3, `openclaw-flash` →
  *      GLM-5.3-Flash. Requests carry `X-Caller: agile-toolkit` so nginx can
@@ -52,18 +52,12 @@ export const CALLER_NAME = "agile-toolkit";
  */
 export const VISITOR_CALLER_NAME = "agile-toolkit-visitor";
 
-/**
- * No response headers within this long ⇒ give up with a 504. Vercel Edge
- * functions must start their response within 25s of the request, or the
- * platform answers 504 itself (without the route's error body or X-RateLimit-*
- * headers, though the turn was already metered). 20s leaves room for the
- * sign-in check, the rate-limit call and the body parse that run first.
- */
+/** No response headers within this long ⇒ give up, unless the caller gives its own limit. */
 export const FIRST_BYTE_TIMEOUT_MS = 20_000;
-/** No new stream chunk within this long ⇒ end the stream. Edge has no cap on a stream once it has started. */
+/** No new stream chunk within this long ⇒ end the stream. */
 export const IDLE_TIMEOUT_MS = 30_000;
 
-/** Ceiling the route clamps `max_tokens` to (the reply plus GLM's reasoning). */
+/** Ceiling a request's `max_tokens` is clamped to (the reply plus GLM's reasoning). */
 export const MAX_TOKENS_CEILING = 8192;
 const MAX_TOKENS_FLOOR = 64;
 const DEFAULT_MAX_TOKENS = 4096;
@@ -154,8 +148,7 @@ export function resolveVisitorBackend(e: Env = process.env): UpstreamBackend | n
 export type ModelTier = "flash" | "full";
 
 /**
- * The model id for one tool AI task (lib/ai), by tier. The owner's chat keeps
- * using `backend.model` as it is; only the tool routes call this.
+ * The model id for one tool AI task (lib/ai), by tier.
  *
  * - OpenClaw, owner: `openclaw-flash` for "flash", OPENCLAW_MODEL (default
  *   `openclaw`, which is `backend.model`) for "full".
@@ -216,82 +209,21 @@ export function upstreamHeaders(
   return headers;
 }
 
-export interface OpenAiToolDef {
-  type: "function";
-  function: { name: string; description?: string; parameters?: unknown };
-}
-
 /**
- * Keep only well-formed function tools: `{type:"function", function:{name}}`
- * with a 1–`maxNameLen` character name. Anything else a client sends is
- * dropped rather than forwarded (BUG-G12). Entries that pass are forwarded as
- * sent, in order.
+ * Build the body sent upstream. Only whitelisted fields of `raw` are copied;
+ * the model, streaming and usage reporting are set here:
  *
- * At most `max` of them, not counting those named in `keep` (the functions the
- * history's tool_calls call): the endpoint rejects a request whose history
- * calls a function missing from `tools`, so cutting one would fail the turn,
- * and every later turn of that conversation, with a 400.
- */
-export function sanitizeTools(
-  raw: unknown,
-  {
-    max = Number.POSITIVE_INFINITY,
-    maxNameLen = 128,
-    keep,
-  }: { max?: number; maxNameLen?: number; keep?: ReadonlySet<string> } = {}
-): OpenAiToolDef[] {
-  if (!Array.isArray(raw)) return [];
-  const out: OpenAiToolDef[] = [];
-  let capped = 0;
-  for (const t of raw) {
-    if (!t || typeof t !== "object") continue;
-    const tt = t as Record<string, unknown>;
-    if (tt.type !== "function") continue;
-    const fn = tt.function as Record<string, unknown> | undefined;
-    if (!fn || typeof fn !== "object" || typeof fn.name !== "string") continue;
-    if (fn.name.length === 0 || fn.name.length > maxNameLen) continue;
-    if (!keep?.has(fn.name)) {
-      if (capped >= max) continue;
-      capped++;
-    }
-    out.push(t as OpenAiToolDef);
-  }
-  return out;
-}
-
-/** Function names the assistant tool_calls in a chat-completions `messages` array call. */
-export function toolCallNames(messages: unknown): Set<string> {
-  const names = new Set<string>();
-  if (!Array.isArray(messages)) return names;
-  for (const m of messages) {
-    if (!m || typeof m !== "object") continue;
-    const calls = (m as { role?: unknown; tool_calls?: unknown }).tool_calls;
-    if ((m as { role?: unknown }).role !== "assistant" || !Array.isArray(calls)) continue;
-    for (const c of calls) {
-      const name = (c as { function?: { name?: unknown } } | null)?.function?.name;
-      if (typeof name === "string") names.add(name);
-    }
-  }
-  return names;
-}
-
-/**
- * Build the body sent upstream from what the browser posted. Only whitelisted
- * fields are copied; the model, streaming and usage reporting are set here:
- *
- * - `tool_choice` is always "auto" when tools are offered and left out
- *   otherwise. GLM-5.3 documents only "auto", so the client's "none",
- *   "required" or a named function are not forwarded.
  * - `reasoning_effort` is forwarded only as "low", "high" or "max", and only
  *   to OpenClaw and Z.AI (GLM-5.3), never to a direct bigmodel key.
  * - `thinking` is forwarded only to a direct bigmodel key (provider "glm").
  *   GLM-5.3's thinking is always on and can't be switched off, so it means
  *   nothing to OpenClaw or Z.AI.
+ *
+ * No tools: Amr's AI answers a task and calls nothing.
  */
 export function buildUpstreamBody(
   raw: Record<string, unknown>,
-  backend: Pick<UpstreamBackend, "provider" | "model">,
-  opts: { maxTools?: number } = {}
+  backend: Pick<UpstreamBackend, "provider" | "model">
 ): Record<string, unknown> {
   const forward: Record<string, unknown> = {
     model: backend.model,
@@ -308,19 +240,10 @@ export function buildUpstreamBody(
         )
       : DEFAULT_MAX_TOKENS,
   };
-  // generateTitle sends a low temperature for stable titles; clamp to [0, 2].
   if (typeof raw.temperature === "number" && Number.isFinite(raw.temperature)) {
     forward.temperature = Math.min(2, Math.max(0, raw.temperature));
   }
   if (Array.isArray(raw.messages)) forward.messages = raw.messages;
-  const tools = sanitizeTools(raw.tools, {
-    max: opts.maxTools,
-    keep: toolCallNames(raw.messages),
-  });
-  if (tools.length > 0) {
-    forward.tools = tools;
-    forward.tool_choice = "auto";
-  }
   if (
     REASONING_PROVIDERS.has(backend.provider) &&
     typeof raw.reasoning_effort === "string" &&
@@ -328,7 +251,7 @@ export function buildUpstreamBody(
   ) {
     forward.reasoning_effort = raw.reasoning_effort;
   }
-  // BUG-G13: validate the shape (boolean or plain object) so the client can't
+  // BUG-G13: validate the shape (boolean or plain object) so a caller can't
   // pass arbitrary upstream parameters through it.
   if (backend.provider === "glm") {
     if (typeof raw.thinking === "boolean") {
@@ -376,8 +299,8 @@ export async function fetchWithFirstByteTimeout(
 
 /**
  * `source` passed through untouched, but errored when no chunk arrives for
- * `timeoutMs` (a stalled gateway would otherwise hold the browser's turn open
- * until the platform kills the function). The timer restarts on every chunk;
+ * `timeoutMs` (a stalled gateway would otherwise hold the request open until
+ * the platform kills the function). The timer restarts on every chunk;
  * `onIdle` runs once on a timeout so the caller can abort the upstream fetch.
  *
  * The timer stops for good however the stream ends: the source closes or

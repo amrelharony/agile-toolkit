@@ -14,7 +14,7 @@ import type { Sprint, Whiteboard, WhiteboardFrame } from "@/lib/stores/workspace
  *   3. Seed the board with three Start/Stop/Continue columns as frames.
  *
  * Return value includes the new boardId so the caller can navigate
- * (the in-app agent UI handles the navigation; MCP returns the id).
+ * (MCP returns the id; the person opens the board).
  */
 
 registry.register({

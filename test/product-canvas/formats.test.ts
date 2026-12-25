@@ -137,7 +137,7 @@ describe("the format catalog", () => {
   });
 
   it("names no format with the words that would pull a whiteboard ask its way", () => {
-    // test/agent/visitor-tools.test.ts ranks "add a sticky to my canvas board".
+    // An AI client picks a tool by its words: "add a sticky to my canvas board" is the whiteboard's.
     for (const f of formats) {
       for (const d of f.sections) expect(`${d.label} ${d.prompt}`).not.toMatch(/\bsticky\b/i);
     }

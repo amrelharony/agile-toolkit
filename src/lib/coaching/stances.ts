@@ -8,10 +8,8 @@
  * turn either into shares, the misread stances' share, and the change
  * between two readings. The round's choice sheet is in stance-sheet.ts.
  *
- * Pure and server-safe, so Amr's verbs, the Markdown and Scrum Master
- * Growth can read it as the page does. Amr's verbs import it, so it
- * imports no realtime module, not even for a type
- * (test/agent/actions-visitor-safe.test.ts).
+ * Pure and server-safe, so the action files, the Markdown and Scrum Master
+ * Growth can read it as the page does. It imports no realtime module.
  */
 
 import {

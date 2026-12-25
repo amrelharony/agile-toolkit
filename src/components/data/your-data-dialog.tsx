@@ -184,9 +184,9 @@ interface PendingRestore {
 }
 
 /**
- * What a visitor is told about where their work goes. A live room and a chat
- * with Amr's AI both send text off this browser, so with either one on the
- * text names it and no longer says that nothing is sent. The sentences are
+ * What a visitor is told about where their work goes. A live room and Amr's AI
+ * both send text off this browser, so with either one on the text names it and
+ * no longer says that nothing is sent. The sentences are
  * lib/site/disclosures.ts's, which the privacy page quotes too.
  */
 function visitorDescription(): string {
@@ -200,7 +200,7 @@ function visitorDescription(): string {
     rooms ? YOUR_DATA_ROOMS : "",
     ai ? YOUR_DATA_AI : "",
     YOUR_DATA_COUNTS,
-    // "None of it" would now read as covering the messages too.
+    // "None of it" would now read as covering those texts too.
     "Those counts don't say who you are.",
   ]
     .filter(Boolean)

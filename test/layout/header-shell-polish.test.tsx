@@ -38,7 +38,7 @@ vi.mock("@/components/auth/visitor-data-merge-dialog", () => ({
 vi.mock("@/lib/kudos/beacon/header-beacon", () => ({ KudosHeaderBeacon: () => null }));
 
 import { Header } from "@/components/layout/header";
-import { AMR_PANEL_ID, AMR_VISITOR_PURPOSE } from "@/components/agent/mascot/panel-ids";
+import { AMR_PANEL_ID, AMR_PURPOSE } from "@/components/agent/mascot/panel-ids";
 import { LAUNCHER_LABEL } from "@/components/agent/mascot/panel-parts";
 import { useAgentStore } from "@/lib/agent/store";
 import { OWNER_SEEN_KEY } from "@/lib/auth/use-is-owner";
@@ -140,7 +140,7 @@ describe("the header's icon buttons on touch", () => {
   it.each([
     ["Open search", false],
     ["Ask Amr: find a tool or get help", false],
-    ["Open agent chat", true],
+    ["Ask Amr: find a tool or get help", true],
     [/^Switch to .* theme/, false],
   ] as const)("%s is 44 px on touch and keeps its 36 px mouse size", (name, owner) => {
     h.owner = owner;
@@ -163,37 +163,39 @@ describe("the header's icon buttons on touch", () => {
 
 /**
  * The header's second way into Amr's panel (Amr's own button is the first).
- * It keeps its name (header-overflow pins it), says whether the panel is open
- * and which one it opens, and tells the panel how it was opened, so a key
+ * It has one name for everyone (header-overflow pins it), says whether the
+ * panel is open and which one it opens, and tells the panel how it was opened, so a key
  * press can move focus in where a pointer leaves it be.
  */
 describe("the header's Amr opener", () => {
+  const OPENER = "Ask Amr: find a tool or get help";
+
   // Audit V3 S05: a visitor's "?" was "Open help" and Amr's own button "Ask
   // Amr", for the same panel. Now both name Amr and say what it is for.
   it("tells a visitor it is Amr's panel and what it does, in Amr's button's words", () => {
     render(<Header onOpenSearch={() => {}} />);
     const opener = screen.getByRole("button", { name: /^Ask Amr/ });
-    expect(opener).toHaveAccessibleName(`${LAUNCHER_LABEL}: ${AMR_VISITOR_PURPOSE}`);
+    expect(opener).toHaveAccessibleName(`${LAUNCHER_LABEL}: ${AMR_PURPOSE}`);
     expect(opener).toHaveAccessibleName("Ask Amr: find a tool or get help");
     expect(screen.queryByRole("button", { name: "Open help" })).toBeNull();
   });
 
   it.each([
-    ["Ask Amr: find a tool or get help", false],
-    ["Open agent chat", true],
+    ["a visitor", false],
+    ["the owner", true],
   ] as const)(
-    "%s says whether Amr's panel is open, and names it only while it is",
-    (name, owner) => {
+    "tells %s whether Amr's panel is open, and names it only while it is",
+    (_who, owner) => {
       h.owner = owner;
       render(<Header onOpenSearch={() => {}} />);
-      const opener = screen.getByRole("button", { name });
+      const opener = screen.getByRole("button", { name: OPENER });
       expect(opener).toHaveAttribute("aria-expanded", "false");
       // Closed, the panel isn't in the page: no reference to an id that isn't there.
       expect(opener).not.toHaveAttribute("aria-controls");
 
       // Opened from anywhere (Amr's own button, Ctrl/Cmd+J), the opener follows.
       act(() => useAgentStore.getState().openSheet({ via: "pointer" }));
-      expect(screen.getByRole("button", { name })).toBe(opener);
+      expect(screen.getByRole("button", { name: OPENER })).toBe(opener);
       expect(opener).toHaveAttribute("aria-expanded", "true");
       expect(opener).toHaveAttribute("aria-controls", AMR_PANEL_ID);
 
@@ -217,7 +219,7 @@ describe("the header's Amr opener", () => {
   it("only opens: a press while the panel is open leaves it open", () => {
     h.owner = true;
     render(<Header onOpenSearch={() => {}} />);
-    const opener = screen.getByRole("button", { name: "Open agent chat" });
+    const opener = screen.getByRole("button", { name: OPENER });
     fireEvent.click(opener, { detail: 1 });
     const before = useAgentStore.getState().focusRequest;
     fireEvent.click(opener, { detail: 0 });
@@ -228,15 +230,18 @@ describe("the header's Amr opener", () => {
   });
 
   it.each([
-    ["Ask Amr: find a tool or get help", false, "Ask Amr: find a tool or get help"],
-    ["Open agent chat", true, "Open agent"],
+    ["a visitor", false],
+    ["the owner", true],
   ] as const)(
-    "%s spells Amr's shortcut the way the search keycap spells its own",
-    (name, owner, words) => {
+    "for %s, spells Amr's shortcut the way the search keycap spells its own",
+    (_who, owner) => {
       h.owner = owner;
       render(<Header onOpenSearch={() => {}} />);
       // jsdom is no Mac: Ctrl, with a space, as in the keycap's "Ctrl K" and Amr's panel.
-      expect(screen.getByRole("button", { name })).toHaveAttribute("title", `${words} (Ctrl J)`);
+      expect(screen.getByRole("button", { name: OPENER })).toHaveAttribute(
+        "title",
+        `${OPENER} (Ctrl J)`
+      );
       expect(screen.getByText("Ctrl K").tagName).toBe("KBD");
     }
   );
@@ -246,9 +251,9 @@ describe("the header's Amr opener", () => {
     try {
       h.owner = true;
       render(<Header onOpenSearch={() => {}} />);
-      expect(screen.getByRole("button", { name: "Open agent chat" })).toHaveAttribute(
+      expect(screen.getByRole("button", { name: OPENER })).toHaveAttribute(
         "title",
-        "Open agent (⌘J)"
+        `${OPENER} (⌘J)`
       );
       expect(screen.getByText("⌘K").tagName).toBe("KBD");
     } finally {

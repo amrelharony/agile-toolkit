@@ -30,15 +30,15 @@ export const MERIT_SLIPS_NOTE =
 
 /** Under the person field on Motivators. */
 export const PERSON_SORT_NOTE =
-  "A sort with a name says what matters to that person. Save one under a name only if they agree, and delete it when they ask. It's saved in this browser, and in your account too when you're signed in. Amr sees only how many sorts there are and, from 3 sorts, the team's average order, never a name or one person's order.";
+  "A sort with a name says what matters to that person. Save one under a name only if they agree, and delete it when they ask. It's saved in this browser, and in your account too when you're signed in. An AI agent you connect sees only how many sorts there are and, from 3 sorts, the team's average order, never a name or one person's order.";
 
 /** Under the team values heading. */
 export const TEAM_VALUES_KICKOFF_NOTE =
   "Your Team Canvas in Kickoff keeps its own list under What we hold to. Agreeing values here doesn't change it, so copy them across if you want one list.";
 
-/** Under the person field on Values: what Amr sees of values sorts (chain C23; owner approval, D14). */
+/** Under the person field on Values: what a connected AI agent sees of values sorts (chain C23; owner approval, D14). */
 export const VALUES_SORT_NOTE =
-  "A sort with a name says what matters to that person. Save one under a name only if they agree, and delete it when they ask. It's saved in this browser, and in your account too when you're signed in. Amr sees only how many sorts there are and, from 3 sorts with a top five, how many top fives hold each value, never a name or one person's sort.";
+  "A sort with a name says what matters to that person. Save one under a name only if they agree, and delete it when they ask. It's saved in this browser, and in your account too when you're signed in. An AI agent you connect sees only how many sorts there are and, from 3 sorts with a top five, how many top fives hold each value, never a name or one person's sort.";
 
 /** Over Merit Money's totals: how many slips they're from, and the floor they show from. */
 export function meritTotalsLine(slips: number, minSlips: number): string {
