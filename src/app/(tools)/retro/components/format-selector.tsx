@@ -498,7 +498,7 @@ export function FormatSelector({
           <Button
             size="lg"
             onClick={() => onSelect(retroFormats[0])}
-            className="h-auto min-h-10 max-w-full whitespace-normal py-2 bg-accent-cyan text-bg font-bold hover:bg-accent-cyan/90 shadow-neon-cyan"
+            className="h-auto md-fine:h-auto min-h-10 max-w-full whitespace-normal py-2 bg-accent-cyan text-bg font-bold hover:bg-accent-cyan/90 shadow-neon-cyan"
           >
             Quick Start: Start / Stop / Continue
           </Button>

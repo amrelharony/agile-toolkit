@@ -83,7 +83,7 @@ export function MethodCell({
             size="sm"
             aria-label={`Edit ${m.label} for ${name} (${text})`}
             className={cn(
-              "h-auto min-h-8 justify-start gap-1.5 whitespace-normal px-2 py-1 text-left",
+              "h-auto md-fine:h-auto min-h-8 justify-start gap-1.5 whitespace-normal px-2 py-1 text-left",
               unscored ? "text-xs text-sub" : "font-data text-sm text-text"
             )}
           >

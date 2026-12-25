@@ -391,7 +391,7 @@ export function HostWallRoom({
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="h-auto max-w-full whitespace-normal py-1 text-left [overflow-wrap:anywhere]"
+                  className="h-auto md-fine:h-auto max-w-full whitespace-normal py-1 text-left [overflow-wrap:anywhere]"
                   aria-pressed={prompt === s}
                   onClick={() => {
                     setPrompt(s);

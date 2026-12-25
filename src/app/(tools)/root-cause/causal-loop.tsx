@@ -759,7 +759,7 @@ export function CausalLoop({
                     type="button"
                     size="sm"
                     variant="outline"
-                    className="h-auto min-h-8 max-w-full gap-1 whitespace-normal px-2 py-1 text-left text-xs [overflow-wrap:anywhere]"
+                    className="h-auto md-fine:h-auto min-h-8 max-w-full gap-1 whitespace-normal px-2 py-1 text-left text-xs [overflow-wrap:anywhere]"
                     aria-label={`Add “${c.text}” to the loop`}
                     onClick={() => {
                       addNode(c.text, c.from);

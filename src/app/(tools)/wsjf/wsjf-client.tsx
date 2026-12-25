@@ -170,7 +170,7 @@ function WsjfColumnScoring({ rows }: { rows: readonly RankedRow[] }) {
                 size="sm"
                 // A part's full name (55 characters for RR/OE) is wider than a
                 // phone: the label wraps inside the button instead.
-                className="h-auto max-w-full whitespace-normal py-1.5 text-left md:h-auto"
+                className="h-auto md-fine:h-auto max-w-full whitespace-normal py-1.5 text-left"
                 onClick={() => open(k)}
               >
                 Score {WSJF_LABEL[k]} by column
