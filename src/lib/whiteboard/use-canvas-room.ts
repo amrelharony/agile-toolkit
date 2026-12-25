@@ -57,6 +57,7 @@ import {
   createDiffer,
   deletedBefore,
   detectDrift,
+  keptReveal,
   mergeInbound,
   outgoingPatches,
   removalPatches,
@@ -480,6 +481,13 @@ export function useCanvasRoom({
   // waiting out the gap between patches keeps its timer.
   const applyingInboundRef = useRef(false);
 
+  // Sends what the differ holds unsent, now or at the end of the gap
+  // between patches, as a local change would be (the outbound effect sets
+  // it while it runs). The inbound flush calls it when its settle left a
+  // write of its own to send: a reveal it kept over a teammate's later
+  // copy, which no change of mine may be waiting to carry.
+  const sendSoonRef = useRef<(() => void) | null>(null);
+
   // A join: whether this board has come yet (state for the page, a ref
   // for the handlers), and when it was last asked for.
   const joinRef = useRef(join);
@@ -765,11 +773,13 @@ export function useCanvasRoom({
         const mine = recentEdits.keep(o, local, now);
         if (mine) kept.push(bumpVersion(mine, me));
       }
-      differRef.current?.settle(before, after, toUpsert);
+      const unsent = differRef.current?.settle(before, after, toUpsert) === true;
       // Teammates' changes, cascades too, for the undo to keep
       // (lib/whiteboard/remote-changes). Who: a written object's carrier
       // (applyPatch stamps it as updatedBy), a removal's sender, or the
-      // batch's one sender for what a cascade moved.
+      // batch's one sender for what a cascade moved. A reveal kept over a
+      // teammate's later copy took nothing of theirs (keptReveal): it isn't
+      // noted, so it never holds my undo of the Reveal back as theirs.
       const senders = new Set(batch.map((p) => p.by));
       const only = senders.size === 1 ? batch[0].by : undefined;
       const written = new Set(toUpsert.map((o) => o.id));
@@ -779,9 +789,10 @@ export function useCanvasRoom({
           if (batch[i].removed.includes(id)) return batch[i].by;
         }
         return only;
-      });
+      }).filter((c) => !(c.before && c.after && keptReveal(c.before, c.after)));
       noteRemoteChange({ boardId, changes });
       if (kept.length > 0) upsertMany(kept);
+      if (unsent) sendSoonRef.current?.();
     };
 
     /** The picture of an object here, or of one that came and is still to be merged. */
@@ -1186,21 +1197,26 @@ export function useCanvasRoom({
       // A change that took several messages spends their share of the budget.
       lastSentAt += (patches.length - 1 + more.length) * BROADCAST_MIN_GAP_MS;
     };
-    const unsub = useWorkspaceStore.subscribe((state) => {
-      if (state.whiteboardObjects === prevObjectsRef) return;
-      prevObjectsRef = state.whiteboardObjects;
-      // The room's own writes (an inbound flush) are settled there, never
-      // sent back; a change of mine still waiting has its timer already.
-      if (applyingInboundRef.current) return;
+    const sendSoon = () => {
       const elapsed = Date.now() - lastSentAt;
       if (elapsed >= BROADCAST_MIN_GAP_MS) {
         sendNow();
       } else if (pendingTimer === null) {
         pendingTimer = setTimeout(sendNow, BROADCAST_MIN_GAP_MS - elapsed);
       }
+    };
+    sendSoonRef.current = sendSoon;
+    const unsub = useWorkspaceStore.subscribe((state) => {
+      if (state.whiteboardObjects === prevObjectsRef) return;
+      prevObjectsRef = state.whiteboardObjects;
+      // The room's own writes (an inbound flush) are settled there, never
+      // sent back; a change of mine still waiting has its timer already.
+      if (applyingInboundRef.current) return;
+      sendSoon();
     });
     return () => {
       unsub();
+      if (sendSoonRef.current === sendSoon) sendSoonRef.current = null;
       if (pendingTimer !== null) clearTimeout(pendingTimer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
