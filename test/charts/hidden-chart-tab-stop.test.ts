@@ -32,7 +32,7 @@ describe("a chart with a table beside it", () => {
       if (!/\btable=\{/.test(all)) continue;
       // The prop may stand anywhere in the tag.
       const text = readFileSync(charts, "utf8");
-      for (const m of text.matchAll(CHART)) {
+      for (const m of Array.from(text.matchAll(CHART))) {
         const tag = text.slice(m.index, text.indexOf(">\n", m.index));
         if (!tag.includes("accessibilityLayer={false}")) left.push(`${name}: ${m[0]}`);
       }
