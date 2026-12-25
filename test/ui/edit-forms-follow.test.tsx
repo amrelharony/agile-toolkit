@@ -1,3 +1,4 @@
+import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { InlineItemEditor } from "@/components/shared/inline-item-editor";
@@ -51,6 +52,37 @@ describe("an edit form while its item changes elsewhere", () => {
     expect(screen.getByLabelText("owner")).toHaveValue("Omar");
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(onSave).toHaveBeenCalledWith({ title: "Log in", owner: "Omar" }, expect.anything());
+  });
+
+  it("has followed by the time the page shows the change", async () => {
+    function Watch({ row }: { row: Row }) {
+      const form = useItemForm<Row, Row>({
+        initial: () => row,
+        validate: (d) => ({ ok: true, values: d }),
+        onSave: () => {},
+        resetOnSave: false,
+      });
+      return <p>{`${row.title} / ${form.draft.title}`}</p>;
+    }
+    // Without act(), which runs every effect before anyone can look.
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    env.IS_REACT_ACT_ENVIRONMENT = false;
+    const box = document.createElement("div");
+    const root = createRoot(box);
+    const shown: (string | null)[] = [];
+    const watcher = new MutationObserver(() => shown.push(box.textContent));
+    watcher.observe(box, { childList: true, characterData: true, subtree: true });
+    try {
+      root.render(<Watch row={{ title: "Login", owner: "" }} />);
+      await vi.waitFor(() => expect(box.textContent).toBe("Login / Login"));
+      root.render(<Watch row={{ title: "Sign in", owner: "" }} />);
+      await vi.waitFor(() => expect(box.textContent).toBe("Sign in / Sign in"));
+    } finally {
+      watcher.disconnect();
+      root.unmount();
+      env.IS_REACT_ACT_ENVIRONMENT = true;
+    }
+    expect(shown).not.toContain("Sign in / Login");
   });
 
   it("starts from a kept draft once, and follows the item after it", () => {

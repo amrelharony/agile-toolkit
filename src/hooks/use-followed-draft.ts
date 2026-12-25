@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type Dispatch,
@@ -8,6 +9,9 @@ import {
 } from "react";
 import { followUntouched } from "@/lib/utils/follow-untouched";
 import { sameStored } from "@/lib/utils/put-back";
+
+// useLayoutEffect warns when React renders on the server (the prerender).
+const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 /**
  * How a form's `draft` takes a change made elsewhere: `was` is what it last
@@ -44,9 +48,10 @@ export function useFollowedDraft<D extends object>(
   const [first] = useState(fresh);
   const [draft, setDraft] = useState<D>(start ?? first);
   const seen = useRef(first);
-  // Looks after every render: `initial` is mostly a new object each time.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => {
+  // Looks after every render: `initial` is mostly a new object each time. Before
+  // the page is painted, so that a Save pressed at that moment never holds the
+  // new item beside the old draft and takes the change for something typed.
+  useIsomorphicLayoutEffect(() => {
     const was = seen.current;
     const now = fresh();
     // An `initial` that reads otherwise each time (a new id) isn't a change.
