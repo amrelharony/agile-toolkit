@@ -61,6 +61,8 @@ export function LLMEvalTrackerClient() {
   const [score, setScore] = useState("");
   const [promptVersion, setPromptVersion] = useState("");
   const [cases, setCases] = useState("");
+  /** Test cases holds text the browser can't read as a number ("1e"): its value is "" then. */
+  const [casesUnreadable, setCasesUnreadable] = useState(false);
   /** After a refused Log: why shows under the form and updates as it is filled in. */
   const [attempted, setAttempted] = useState(false);
   const formErrorId = useId();
@@ -123,7 +125,7 @@ export function LLMEvalTrackerClient() {
         ? `Enter the score from 0 to 1: ${sc}% is ${sc / 100}.`
         : "Enter a score from 0 to 1.";
     }
-    if (cases.trim() && validCases(Number(cases)) === undefined) {
+    if (casesUnreadable || (cases.trim() && validCases(Number(cases)) === undefined)) {
       return "Test cases is a whole number, 1 or more. Leave it empty if you don't know.";
     }
     return null;
@@ -493,6 +495,7 @@ export function LLMEvalTrackerClient() {
                 aria-label="Test cases (optional)"
                 value={cases}
                 onChange={(e) => setCases(e.target.value)}
+                onInput={(e) => setCasesUnreadable(e.currentTarget.validity.badInput)}
               />
               <Button
                 onClick={addEval}
@@ -564,9 +567,17 @@ export function LLMEvalTrackerClient() {
                     .map((e) => (
                       <tr key={e.id} className="border-t border-border">
                         <td className="p-2 font-mono text-xs">{savedDay(e.recordedAt)}</td>
-                        <td className="p-2">{e.model}</td>
-                        <td className="p-2 text-sub">{e.dataset}</td>
-                        <td className="p-2 font-mono text-xs">{e.promptVersion ?? "—"}</td>
+                        <td className="p-2">
+                          <span className="block max-w-56 break-words">{e.model}</span>
+                        </td>
+                        <td className="p-2 text-sub">
+                          <span className="block max-w-56 break-words">{e.dataset}</span>
+                        </td>
+                        <td className="p-2 font-mono text-xs">
+                          <span className="block max-w-56 break-words">
+                            {e.promptVersion ?? "—"}
+                          </span>
+                        </td>
                         <td className="p-2 text-right font-mono">{(e.score * 100).toFixed(1)}%</td>
                         <td className="p-2 text-right font-mono">{e.cases ?? "—"}</td>
                         <td className="whitespace-nowrap p-2 text-right font-mono">

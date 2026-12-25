@@ -613,7 +613,8 @@ export function ModelComparisonClient() {
 
         {list.length > 0 && (
           <SectionCard
-            title={`Models (${list.length}) — sorted by eval score`}
+            title={`Models (${list.length})`}
+            titleSuffix={<span className="text-xs text-sub">sorted by eval score</span>}
             icon={Cpu}
             actions={
               <>
@@ -651,12 +652,14 @@ export function ModelComparisonClient() {
                     return (
                       <tr key={m.id} className="border-t border-border">
                         <td className="p-2 font-mono text-xs">
-                          {m.name}
+                          <span className="block max-w-56 break-words">{m.name}</span>
                           {note && (
                             <span className="block font-sans text-xs text-warning">{note}</span>
                           )}
                         </td>
-                        <td className="p-2">{m.vendor}</td>
+                        <td className="p-2">
+                          <span className="block max-w-56 break-words">{m.vendor}</span>
+                        </td>
                         <td className="p-2 text-right font-mono text-xs">
                           {m.inputCostPer1k != null ? `$${m.inputCostPer1k}` : "—"}
                         </td>

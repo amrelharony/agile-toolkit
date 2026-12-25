@@ -2,6 +2,7 @@
 
 // Recharts lives here so the Maturity page loads it only when a chart
 // mounts. Import this module through next/dynamic.
+import { useState } from "react";
 import {
   CartesianGrid,
   Legend,
@@ -18,6 +19,7 @@ import {
   YAxis,
 } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { ReportChartWidth } from "@/components/charts/report-chart-width";
 import { useChartMotion } from "@/components/charts/use-chart-motion";
 import { MATURITY_LEVEL_LABELS } from "@/lib/constants/maturity-model";
 import type { RadarPoint, TrendPoint } from "./chart-text";
@@ -63,12 +65,14 @@ function AngleTick({
   x,
   y,
   textAnchor,
+  verticalAnchor,
   payload,
   narrow,
 }: {
   x?: number;
   y?: number;
   textAnchor?: "start" | "middle" | "end" | "inherit";
+  verticalAnchor?: "start" | "middle" | "end";
   payload?: { value: string };
   narrow: boolean;
 }) {
@@ -79,6 +83,15 @@ function AngleTick({
     narrow && words.length > 1
       ? [words.slice(0, half).join(" "), words.slice(half).join(" ")]
       : [name];
+  // Two lines grow away from the radar: up over its top, down under its foot.
+  const first =
+    lines.length === 1
+      ? "0.35em"
+      : verticalAnchor === "end"
+        ? "-1.1em"
+        : verticalAnchor === "start"
+          ? "0.7em"
+          : "-0.2em";
   return (
     <text
       x={x}
@@ -89,7 +102,7 @@ function AngleTick({
       fontFamily="Inter, sans-serif"
     >
       {lines.map((line, i) => (
-        <tspan key={i} x={x} dy={i === 0 ? (lines.length > 1 ? "-0.2em" : "0.35em") : "1.1em"}>
+        <tspan key={i} x={x} dy={i === 0 ? first : "1.1em"}>
           {line}
         </tspan>
       ))}
@@ -99,7 +112,7 @@ function AngleTick({
 
 interface MaturityRadarChartProps {
   data: RadarPoint[];
-  /** Injected by ChartCard's ResponsiveContainer. */
+  /** A fixed size; in ChartCard the chart takes the size of its box. */
   width?: number;
   height?: number;
 }
@@ -108,7 +121,8 @@ interface MaturityRadarChartProps {
 export function MaturityRadarChart({ data, width, height }: MaturityRadarChartProps) {
   const chartMotion = useChartMotion();
   const withPrevious = data.some((d) => d.previous !== undefined);
-  const narrow = width !== undefined && width < NARROW_PLOT;
+  const [plotWidth, setPlotWidth] = useState(width);
+  const narrow = plotWidth !== undefined && plotWidth < NARROW_PLOT;
   return (
     <RadarChart
       width={width}
@@ -121,6 +135,7 @@ export function MaturityRadarChart({ data, width, height }: MaturityRadarChartPr
           : { top: 10, right: 24, bottom: 10, left: 24 }
       }
     >
+      <ReportChartWidth onWidth={setPlotWidth} />
       <PolarGrid gridType="polygon" stroke={chartTheme.gridColor} />
       <PolarAngleAxis dataKey="subject" tick={<AngleTick narrow={narrow} />} />
       <PolarRadiusAxis domain={[0, 5]} tickCount={6} tick={false} axisLine={false} />
