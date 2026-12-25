@@ -199,6 +199,17 @@ describe("refused before the meter", () => {
     expect(h.rpc).toHaveBeenCalledTimes(30);
   });
 
+  it("counts a whole IPv6 /64 as one address, so switching inside it dodges nothing", async () => {
+    for (let i = 0; i < 30; i++) {
+      const address = `2001:db8:77:1:${(i + 1).toString(16)}::9`;
+      expect((await POST(post(ASK, { "x-real-ip": address }))).status).toBe(200);
+    }
+    const res = await POST(post(ASK, { "x-real-ip": "2001:db8:77:1:ffff::9" }));
+    await expectRefusal(res, 429, "slow_down");
+    // The next /64 along is someone else.
+    expect((await POST(post(ASK, { "x-real-ip": "2001:db8:77:2::9" }))).status).toBe(200);
+  });
+
   it("caps the body at 64 KiB", async () => {
     const big = { task: TASK, input: { question: "x".repeat(TOOL_AI_VISITOR_MAX_BODY_BYTES) } };
     await expectRefusal(await POST(post(big)), 413, "too_large");
@@ -242,7 +253,8 @@ describe("refused before the meter", () => {
 describe("the meter", () => {
   it("counts each use as a new turn, under the visitor's daily code", async () => {
     const address = "10.7.7.7";
-    await POST(post(ASK, { "x-real-ip": address }));
+    // x-real-ip is the platform's; x-forwarded-for can be the caller's own.
+    await POST(post(ASK, { "x-real-ip": address, "x-forwarded-for": "198.51.100.9" }));
     expect(h.rpc).toHaveBeenCalledWith("visitor_ai_meter", {
       p_visitor: visitorKey(address, cairoDay(), SECRET),
       p_new_turn: true,
@@ -281,6 +293,44 @@ describe("the meter", () => {
       expect(res.headers.get(VISITOR_HEADERS.limit), reason).toBe("100");
     }
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("the busy hours", () => {
+  const PEAK_ENDS = "2026-11-09T10:00:00+00:00";
+  const during = (over: Record<string, unknown>) =>
+    h.rpc.mockResolvedValue({
+      data: meterReply({ peak: true, peak_ends_at: PEAK_ENDS, ...over }),
+      error: null,
+    });
+
+  it("adds what is left of them, and when they end, to an answer", async () => {
+    during({ peak_turns_used: 5 });
+    const res = await POST(post(ASK));
+    expect(res.status).toBe(200);
+    expect(res.headers.get(VISITOR_HEADERS.peak)).toBe("1");
+    expect(res.headers.get(VISITOR_HEADERS.peakRemaining)).toBe("20");
+    expect(res.headers.get(VISITOR_HEADERS.peakLimit)).toBe("25");
+    expect(res.headers.get(VISITOR_HEADERS.peakEnds)).toBe("2026-11-09T10:00:00.000Z");
+  });
+
+  it.each([
+    ["visitor_peak_limit", 25, "0"],
+    ["site_peak_limit", 3, "22"],
+  ])("and to the refusal %s", async (reason, used, left) => {
+    during({ allowed: false, reason, peak_turns_used: used });
+    const res = await POST(post(ASK));
+    await expectRefusal(res, 429, reason);
+    expect(res.headers.get(VISITOR_HEADERS.peak)).toBe("1");
+    expect(res.headers.get(VISITOR_HEADERS.peakRemaining)).toBe(left);
+    expect(res.headers.get(VISITOR_HEADERS.peakEnds)).toBe("2026-11-09T10:00:00.000Z");
+  });
+
+  it("says nothing of them outside them", async () => {
+    const res = await POST(post(ASK));
+    expect(res.headers.get(VISITOR_HEADERS.peak)).toBe("0");
+    expect(res.headers.get(VISITOR_HEADERS.peakRemaining)).toBeNull();
+    expect(res.headers.get(VISITOR_HEADERS.peakEnds)).toBeNull();
   });
 });
 
