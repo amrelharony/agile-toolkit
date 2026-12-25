@@ -38,7 +38,11 @@ export function BandChart({
   const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <BarChart data={data} margin={{ top: 8, right: 12, left: -8, bottom: 0 }}>
+      <BarChart
+        accessibilityLayer={false}
+        data={data}
+        margin={{ top: 8, right: 12, left: -8, bottom: 0 }}
+      >
         <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} vertical={false} />
         <XAxis dataKey="band" tick={axisTick} axisLine={false} tickLine={false} />
         <YAxis tick={axisTick} axisLine={false} tickLine={false} unit="h" />
@@ -78,7 +82,11 @@ export function WeeklyMedianChart({
   return (
     <ResponsiveContainer width="100%" height="100%">
       {/* Right: room for the limits' names beside the plot. */}
-      <LineChart data={data} margin={{ top: 8, right: 32, left: -8, bottom: 0 }}>
+      <LineChart
+        accessibilityLayer={false}
+        data={data}
+        margin={{ top: 8, right: 32, left: -8, bottom: 0 }}
+      >
         <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} vertical={false} />
         <XAxis dataKey="week" tick={axisTick} axisLine={false} tickLine={false} />
         <YAxis tick={axisTick} axisLine={false} tickLine={false} unit="h" />
@@ -128,6 +136,7 @@ export function PrSizeScatterChart({
   const chartMotion = useChartMotion();
   return (
     <ScatterChart
+      accessibilityLayer={false}
       width={width}
       height={height}
       margin={{ top: 10, right: 16, left: 0, bottom: 10 }}

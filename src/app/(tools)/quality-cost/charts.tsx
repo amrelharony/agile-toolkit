@@ -45,7 +45,7 @@ export function CostDistributionChart({
 }: CostDistributionChartProps) {
   const chartMotion = useChartMotion();
   return (
-    <PieChart width={width} height={height}>
+    <PieChart accessibilityLayer={false} width={width} height={height}>
       <Pie
         {...chartMotion}
         data={data}
@@ -88,7 +88,11 @@ export function FailureShareChart({
   return (
     <ResponsiveContainer width="100%" height="100%">
       {/* Right: room for the mark's "30%" beside the plot. */}
-      <LineChart data={data} margin={{ top: 8, right: 36, left: -12, bottom: 0 }}>
+      <LineChart
+        accessibilityLayer={false}
+        data={data}
+        margin={{ top: 8, right: 36, left: -12, bottom: 0 }}
+      >
         <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} vertical={false} />
         <XAxis
           dataKey="period"

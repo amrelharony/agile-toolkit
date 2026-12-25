@@ -254,7 +254,7 @@ export function StructurePanel({
       </div>
 
       <div className="space-y-2">
-        <h4 className="text-sm font-medium text-text">Teams</h4>
+        <h3 className="text-sm font-medium text-text">Teams</h3>
         {s.teams.length === 0 && (
           <p className="text-sm text-sub">No teams yet. Add the first below.</p>
         )}

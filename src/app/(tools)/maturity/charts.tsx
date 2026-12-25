@@ -125,6 +125,7 @@ export function MaturityRadarChart({ data, width, height }: MaturityRadarChartPr
   const narrow = plotWidth !== undefined && plotWidth < NARROW_PLOT;
   return (
     <RadarChart
+      accessibilityLayer={false}
       width={width}
       height={height}
       data={data}
@@ -171,7 +172,11 @@ export function MaturityTrendChart({ data }: { data: TrendPoint[] }) {
   const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <LineChart data={data} margin={{ top: 10, right: 16, left: 0, bottom: 0 }}>
+      <LineChart
+        accessibilityLayer={false}
+        data={data}
+        margin={{ top: 10, right: 16, left: 0, bottom: 0 }}
+      >
         <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} />
         <XAxis
           dataKey="label"
