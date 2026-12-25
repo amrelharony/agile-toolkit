@@ -86,6 +86,8 @@ export function MiniBurndown({
     initial: () => ({ day: asText(lastDay), remaining: asText(storedAt(lastDay)) }),
     validate: (draft) => validateDayLog(draft, days),
     resetOnSave: false,
+    // The effects below say when the day and its number move on.
+    follow: false,
     onSave: ({ day, remaining: left }) => onLog?.(day, left),
   });
   const chosen = form.draft.day === "" ? null : Number(form.draft.day);

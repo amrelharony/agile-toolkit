@@ -64,6 +64,7 @@ export function QuestionForm({
     initial: initial ?? blankQuestion(),
     validate: validateQuizQuestion,
     onSave: (values) => onSave(values),
+    follow: initial !== undefined,
   });
   const { draft, errors, update } = form;
   const id = useId();

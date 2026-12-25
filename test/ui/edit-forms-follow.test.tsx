@@ -1,0 +1,136 @@
+import { describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { InlineItemEditor } from "@/components/shared/inline-item-editor";
+import { ItemForm, useItemForm } from "@/components/shared/item-form";
+
+/**
+ * An edit form open on the phone while the same item changes on the PC: the
+ * form held every field as it was when it opened, and Save put the old ones
+ * back over the newer change.
+ */
+
+interface Row {
+  title: string;
+  owner: string;
+}
+
+function EditRow({ row, onSave }: { row: Row; onSave: (v: Row) => void }) {
+  const form = useItemForm<Row, Row>({
+    initial: () => ({ title: row.title, owner: row.owner }),
+    validate: (d) => ({ ok: true, values: d }),
+    onSave,
+    resetOnSave: false,
+  });
+  return (
+    <ItemForm form={form} submitLabel="Save">
+      {(["title", "owner"] as const).map((k) => (
+        <input
+          key={k}
+          aria-label={k}
+          value={form.draft[k]}
+          onChange={(e) => form.update({ [k]: e.target.value })}
+        />
+      ))}
+    </ItemForm>
+  );
+}
+
+const type = (label: string, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+describe("an edit form while its item changes elsewhere", () => {
+  it("saves the edited field over the item as it is now", () => {
+    const onSave = vi.fn();
+    const { rerender } = render(
+      <EditRow row={{ title: "Login", owner: "Sara" }} onSave={onSave} />
+    );
+    type("title", "Log in");
+    rerender(<EditRow row={{ title: "Sign in", owner: "Omar" }} onSave={onSave} />);
+    // The box in hand keeps what was typed; the other one shows the change.
+    expect(screen.getByLabelText("title")).toHaveValue("Log in");
+    expect(screen.getByLabelText("owner")).toHaveValue("Omar");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(onSave).toHaveBeenCalledWith({ title: "Log in", owner: "Omar" }, expect.anything());
+  });
+
+  it("settles when what it starts from reads otherwise every time", () => {
+    let n = 0;
+    function New() {
+      const form = useItemForm({
+        initial: () => ({ id: `row_${n++}`, title: "" }),
+        validate: (d: { id: string; title: string }) => ({ ok: true as const, values: d }),
+        onSave: () => {},
+        resetOnSave: false,
+      });
+      return <output>{form.draft.id}</output>;
+    }
+    const { rerender } = render(<New />);
+    const id = screen.getByRole("status").textContent;
+    rerender(<New />);
+    expect(screen.getByRole("status")).toHaveTextContent(id!);
+    expect(n).toBeLessThan(20);
+  });
+
+  it("an add form keeps the defaults it opened with", () => {
+    // Another tab logs Q3, so the next quarter to log is Q4: the numbers typed
+    // here were Q3's and mustn't move.
+    const onSave = vi.fn();
+    function Add({ quarter }: { quarter: string }) {
+      const form = useItemForm({
+        initial: () => ({ quarter, deploys: "" }),
+        validate: (d: { quarter: string; deploys: string }) => ({ ok: true as const, values: d }),
+        onSave,
+      });
+      return (
+        <ItemForm form={form} submitLabel="Add">
+          <output>{form.draft.quarter}</output>
+          <input
+            aria-label="deploys"
+            value={form.draft.deploys}
+            onChange={(e) => form.update({ deploys: e.target.value })}
+          />
+        </ItemForm>
+      );
+    }
+    const { rerender } = render(<Add quarter="Q3" />);
+    type("deploys", "12");
+    rerender(<Add quarter="Q4" />);
+    expect(screen.getByRole("status")).toHaveTextContent("Q3");
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(onSave).toHaveBeenCalledWith({ quarter: "Q3", deploys: "12" }, expect.anything());
+    // Started again, it takes the default of now.
+    expect(screen.getByRole("status")).toHaveTextContent("Q4");
+  });
+
+  it("InlineItemEditor saves the edited text and the other one as it is now", () => {
+    const onDone = vi.fn();
+    const editor = (title: string, description: string) => (
+      <InlineItemEditor
+        withDescription
+        title={title}
+        description={description}
+        titleLabel="Title"
+        onDone={onDone}
+      />
+    );
+    const { rerender } = render(editor("Login", "By email"));
+    type("Title", "Log in");
+    rerender(editor("Login", "By email or phone"));
+    fireEvent.keyDown(screen.getByLabelText("Title"), { key: "Enter" });
+    expect(onDone).toHaveBeenCalledWith(
+      { title: "Log in", description: "By email or phone" },
+      { refocus: true }
+    );
+  });
+
+  it("InlineItemEditor left untouched doesn't put an old title back", () => {
+    const onDone = vi.fn();
+    const editor = (title: string) => (
+      <InlineItemEditor title={title} titleLabel="Title" onDone={onDone} />
+    );
+    const { rerender } = render(editor("Login"));
+    rerender(editor("Sign in"));
+    act(() => screen.getByLabelText("Title").blur());
+    expect(onDone).toHaveBeenCalledWith(null, { refocus: false });
+  });
+});

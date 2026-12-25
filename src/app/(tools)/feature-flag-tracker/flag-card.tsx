@@ -363,8 +363,8 @@ function FlagEditor({
   onCancel: () => void;
 }) {
   const retired = flag.status === "retired";
-  // What the editor opened with: dates still holding it aren't judged again.
-  const [stored] = useState(() => draftFrom(flag));
+  // As it is stored: dates still holding it aren't judged again.
+  const stored = draftFrom(flag);
   const form = useItemForm<FlagDraft, FlagValues, FlagField>({
     initial: stored,
     validate: (d) => validateFlag(d, today, { retired, stored }),

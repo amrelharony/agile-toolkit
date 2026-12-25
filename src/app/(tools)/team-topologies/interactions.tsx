@@ -102,7 +102,8 @@ export function Interactions({ teams, links, today, onSave, onEnd, onRemove }: I
       <div ref={formRef}>
         <LinkForm
           key={`${editing?.id ?? "new"}-${formKey}`}
-          link={editing}
+          // As it is now, not as it was when Edit was pressed.
+          link={editing && (links.find((l) => l.id === editing.id) ?? editing)}
           teams={teams}
           links={links}
           onSave={(link, added) => {

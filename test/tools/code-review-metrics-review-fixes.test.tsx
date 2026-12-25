@@ -135,7 +135,10 @@ describe("the working-hours form", () => {
     fireEvent.change(start, { target: { value: "10:00" } });
     act(() => seed({ ...CODE_REVIEW_LOG, workingWindow: { start: "07:00", end: "15:00" } }));
     expect(start).toHaveValue("10:00");
-    expect(screen.getByLabelText(/^Day ends/)).toHaveValue("16:00");
+    // The end nobody typed in follows, so saving keeps the agent's 15:00.
+    expect(screen.getByLabelText(/^Day ends/)).toHaveValue("15:00");
+    press(screen.getByRole("button", { name: "Save working hours" }));
+    expect(doc()?.workingWindow).toEqual({ start: "10:00", end: "15:00" });
   });
 });
 

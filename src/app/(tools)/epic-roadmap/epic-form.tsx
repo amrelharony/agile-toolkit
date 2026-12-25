@@ -289,6 +289,7 @@ export function useEpicAddForm(
     onSave: onAdd,
     // The client resets with the next colour once the epic is added.
     resetOnSave: false,
+    follow: false,
   });
 }
 

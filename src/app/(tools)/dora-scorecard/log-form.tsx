@@ -64,6 +64,8 @@ export function LogForm({
       form.reset(emptyDraft(nextQuarterToLog([...samples, { id: "", ...values }], now)));
     },
     resetOnSave: false,
+    // Numbers typed for one quarter stay with it when another tab logs one.
+    follow: false,
   });
   const logged = loggedQuarters(samples);
   const existing = form.draft.quarter ? sampleFor(samples, form.draft.quarter) : undefined;

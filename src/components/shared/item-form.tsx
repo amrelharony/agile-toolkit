@@ -11,6 +11,7 @@ import {
   type RefObject,
 } from "react";
 import { Button } from "@/components/ui/button";
+import { useFollowedDraft } from "@/hooks/use-followed-draft";
 import { cn } from "@/lib/utils";
 import {
   focusFirstInvalid,
@@ -22,7 +23,12 @@ import {
 } from "@/lib/utils/form";
 
 export interface UseItemFormOptions<D, V, K extends string> {
-  /** The empty draft (add forms) or the item's current values (edit forms). */
+  /**
+   * The empty draft (add forms) or the item's current values (edit forms).
+   * Read from the item as it is now, not as it was when the form opened: in
+   * an edit form, a field nobody has typed in follows a change made elsewhere
+   * meanwhile (`follow`).
+   */
   initial: D | (() => D);
   /** Check a draft. Blank values are errors, never silent defaults. */
   validate: (draft: D) => Validation<V, K>;
@@ -30,6 +36,13 @@ export interface UseItemFormOptions<D, V, K extends string> {
   onSave: (values: V, draft: D) => void;
   /** Start again from `initial` after a save. Default true (add forms). */
   resetOnSave?: boolean;
+  /**
+   * Whether a field nobody has typed in follows `initial` when that changes.
+   * Default: an edit form does (`resetOnSave: false`); an add form doesn't,
+   * as its defaults may move while someone is typing. Pass it for the others:
+   * an edit form that resets, an add form that doesn't.
+   */
+  follow?: boolean;
 }
 
 export interface ItemFormState<D, K extends string> {
@@ -77,15 +90,9 @@ export function useItemForm<D extends object, V, K extends string = Extract<keyo
   validate,
   onSave,
   resetOnSave = true,
+  follow = !resetOnSave,
 }: UseItemFormOptions<D, V, K>): ItemFormState<D, K> {
-  const initialRef = useRef(initial);
-  initialRef.current = initial;
-  const fresh = useCallback(() => {
-    const i = initialRef.current;
-    return typeof i === "function" ? (i as () => D)() : i;
-  }, []);
-
-  const [draft, setDraft] = useState<D>(fresh);
+  const [draft, setDraft, fresh] = useFollowedDraft<D>(initial, follow);
   const [attempt, setAttempt] = useState(0);
   const [unreadable, setUnreadable] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -97,7 +104,10 @@ export function useItemForm<D extends object, V, K extends string = Extract<keyo
   const result = validate(draft);
   const errors: FormErrors<K> = attempt > 0 && !result.ok ? result.errors : {};
 
-  const update = useCallback((patch: Partial<D>) => setDraft((d) => ({ ...d, ...patch })), []);
+  const update = useCallback(
+    (patch: Partial<D>) => setDraft((d) => ({ ...d, ...patch })),
+    [setDraft]
+  );
 
   const reset = useCallback(
     (next?: D) => {
@@ -105,7 +115,7 @@ export function useItemForm<D extends object, V, K extends string = Extract<keyo
       setAttempt(0);
       setUnreadable(null);
     },
-    [fresh]
+    [fresh, setDraft]
   );
 
   // Typing in the box fires no change while it still reads as "": the form

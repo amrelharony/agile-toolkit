@@ -741,7 +741,8 @@ export function TeamTopologiesClient() {
           >
             <TeamForm
               key={form.team?.id ?? "new"}
-              team={form.team}
+              // As it is now, not as it was when the form opened.
+              team={form.team && (storedTeam(form.team.id) ?? form.team)}
               teams={map.teams}
               onSave={saveTeam}
               onCancel={closeForm}
