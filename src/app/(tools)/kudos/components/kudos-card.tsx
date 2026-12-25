@@ -448,7 +448,8 @@ export const KudosCard = forwardRef<HTMLDivElement, KudosCardProps>(function Kud
             <p className="text-xs">{dateLabelOf(kudos.sentAt)}</p>
           ) : (
             <p className="text-xs">
-              From: <span className="font-semibold">{senderOf(kudos)}</span> ·{" "}
+              {/* bdi: after an Arabic name the date would come first, as if it were the sender. */}
+              From: <bdi className="font-semibold">{senderOf(kudos)}</bdi> ·{" "}
               {dateLabelOf(kudos.sentAt)}
             </p>
           )}

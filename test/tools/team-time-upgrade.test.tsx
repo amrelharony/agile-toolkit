@@ -73,6 +73,7 @@ vi.mock("@/components/shared/export-button", () => ({
 }));
 
 import { TeamTimeClient } from "@/app/(tools)/team-time/team-time-client";
+import { peopleCsv } from "@/app/(tools)/team-time/markdown";
 
 // The shared-hours lines name the clock they're on, and say "your time" when
 // that clock is this browser's own. The example and these fixtures show UTC,
@@ -512,6 +513,20 @@ describe("Find a time", () => {
     await waitFor(() =>
       expect(screen.getByTestId("live-polite")).toHaveTextContent(
         "Created the poll “Review” with 2 times"
+      )
+    );
+  });
+
+  it("says one time, not times, for a poll with a single time", async () => {
+    await renderPage("find");
+    fireEvent.click(screen.getByRole("button", { name: "New poll" }));
+    const form = screen.getByRole("form", { name: "New poll" });
+    fireEvent.change(within(form).getByLabelText(/What it's for/), { target: { value: "Review" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Add time" }));
+    fireEvent.click(within(form).getByRole("button", { name: "Create poll with 1 time" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("live-polite").textContent).toMatch(
+        /Created the poll “Review” with 1 time$/
       )
     );
   });
@@ -966,6 +981,11 @@ describe("export and clear", () => {
     expect(md).toContain("- Everyone: 14:00–17:30 (UTC), Mon–Fri");
     expect(md).toContain("### Review (1 h, open)");
     expect(md).toContain("### Retro (every week, in turn)");
+  });
+
+  it("names a zone in the CSV as the page and the Markdown do", () => {
+    const zone = canonicalZone("Asia/Kolkata") ?? "";
+    expect(peopleCsv([{ ...london, timeZone: zone }], []).rows[0][1]).toBe("Asia/Kolkata");
   });
 
   it("clears Team Time with Undo, logging the counts", async () => {

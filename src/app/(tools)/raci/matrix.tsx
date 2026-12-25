@@ -27,6 +27,13 @@ interface MatrixProps extends MatrixHandlers {
   onTeam: (memberId: string) => boolean;
 }
 
+/**
+ * A name in the matrix wraps instead of being cut: one long name on a single
+ * line set the whole column's width and pushed the letters off the table, and
+ * an Arabic one lost its first words on a phone.
+ */
+const NAME_CLASS = "min-w-0 flex-1 whitespace-normal [overflow-wrap:anywhere]";
+
 /** "Person · on the team", "Group role", or a person who has left the roster. */
 function RoleKind({ role, onTeam }: { role: RaciRole; onTeam: (memberId: string) => boolean }) {
   if (!role.memberId) {
@@ -74,7 +81,7 @@ export function RaciMatrixView({ doc, flagged, onTeam, ...h }: MatrixProps) {
                 <EditableName
                   value={a.name}
                   onChange={(name) => h.onRenameActivity(a, name)}
-                  className="min-w-0 flex-1 font-medium text-text"
+                  className={cn(NAME_CLASS, "font-medium text-text")}
                   ariaLabel={`Rename activity ${a.name}`}
                 />
                 <IconButton
@@ -100,7 +107,9 @@ export function RaciMatrixView({ doc, flagged, onTeam, ...h }: MatrixProps) {
                     key={r.id}
                     className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-card px-2 py-1.5"
                   >
-                    <span className="min-w-0 truncate text-xs font-medium text-text">{r.name}</span>
+                    <span className="min-w-0 break-words text-xs font-medium text-text">
+                      {r.name}
+                    </span>
                     <CellChips
                       letters={cellOf(doc, a.id, r.id)}
                       label={`${a.name}, ${r.name}`}
@@ -124,7 +133,7 @@ export function RaciMatrixView({ doc, flagged, onTeam, ...h }: MatrixProps) {
                     <EditableName
                       value={r.name}
                       onChange={(name) => h.onRenameRole(r, name)}
-                      className="min-w-0 flex-1 font-medium text-text"
+                      className={cn(NAME_CLASS, "font-medium text-text")}
                       ariaLabel={`Rename role ${r.name}`}
                     />
                     <IconButton
@@ -173,7 +182,7 @@ export function RaciMatrixView({ doc, flagged, onTeam, ...h }: MatrixProps) {
                     <EditableName
                       value={r.name}
                       onChange={(name) => h.onRenameRole(r, name)}
-                      className="min-w-0 flex-1 font-bold text-text"
+                      className={cn(NAME_CLASS, "font-bold text-text")}
                       ariaLabel={`Rename role ${r.name}`}
                     />
                     <IconButton
@@ -212,7 +221,7 @@ export function RaciMatrixView({ doc, flagged, onTeam, ...h }: MatrixProps) {
                     <EditableName
                       value={a.name}
                       onChange={(name) => h.onRenameActivity(a, name)}
-                      className="min-w-0 flex-1 font-medium text-text"
+                      className={cn(NAME_CLASS, "font-medium text-text")}
                       ariaLabel={`Rename activity ${a.name}`}
                     />
                     <IconButton

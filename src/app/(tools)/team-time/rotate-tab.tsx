@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { Pencil, Plus, Repeat, SkipForward, Trash2, CheckCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
@@ -691,7 +691,13 @@ function RotationCard({
         <div className="space-y-1">
           <p className="text-xs text-sub">
             Late or night points, held and planned (1 early or late, 2 at night or on a day off):{" "}
-            {totals.totals.map((t) => `${ctx.name(t.personId)} ${t.points}`).join(", ")}
+            {/* bdi: an Arabic name's points would sit before it, next to the last person's. */}
+            {totals.totals.map((t, i) => (
+              <Fragment key={t.personId}>
+                {i > 0 && ", "}
+                <bdi>{ctx.name(t.personId)}</bdi> {t.points}
+              </Fragment>
+            ))}
           </p>
           <p className="text-sm text-text" role="status">
             {fairnessLine(totals, ctx.name, ctx.place)}

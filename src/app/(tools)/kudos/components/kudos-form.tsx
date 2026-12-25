@@ -641,7 +641,7 @@ export function KudosForm({
               </div>
             )}
 
-            <div className="flex flex-col sm:flex-row gap-2">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2">
               <Button
                 type="submit"
                 disabled={submitting}

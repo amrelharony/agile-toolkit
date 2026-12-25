@@ -777,6 +777,38 @@ describe("1:1 page", () => {
     );
   });
 
+  it("shows who, by when and the day it was done in a past 1:1, also without an action text", () => {
+    const item = { action: "", owner: "", dueDate: "" };
+    seed([
+      meeting("m2", "Raj", 2),
+      meeting("m1", "Raj", 9, {
+        agenda: [
+          {
+            ...item,
+            id: "a",
+            text: "Plan",
+            status: "action_required",
+            action: "Draft it",
+            owner: "Raj",
+            dueDate: "2026-11-20",
+          },
+          { ...item, id: "b", text: "Budget", status: "action_required", owner: "Mia" },
+          { ...item, id: "c", text: "Leave", status: "action_required", dueDate: "2026-11-21" },
+          { ...item, id: "d", text: "Tools", status: "done", doneAt: "2026-11-22" },
+          { ...item, id: "e", text: "Travel", status: "discussed" },
+        ],
+      }),
+    ]);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: /5 items$/ }));
+    const line = (text: string) => screen.getByText(text).parentElement!.textContent;
+    expect(line("Plan")).toBe("ActionPlan→ Draft it (Raj) · due 2026-11-20");
+    expect(line("Budget")).toBe("ActionBudget→ Mia");
+    expect(line("Leave")).toBe("ActionLeave→ due 2026-11-21");
+    expect(line("Tools")).toBe("DoneTools→ done 2026-11-22");
+    expect(line("Travel")).toBe("DiscussedTravel");
+  });
+
   it("shows an example in memory only, and exports what's on screen", () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
