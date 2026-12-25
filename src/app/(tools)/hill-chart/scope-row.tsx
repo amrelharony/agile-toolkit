@@ -72,9 +72,8 @@ export interface ScopeRowProps {
 }
 
 export function ScopeRow(props: ScopeRowProps) {
-  const { scope, editing } = props;
-  if (editing) return <ScopeEditor {...props} />;
-  return <ScopeView {...props} key={`${scope.id}:${scope.position}`} />;
+  if (props.editing) return <ScopeEditor {...props} />;
+  return <ScopeView {...props} />;
 }
 
 function ScopeView({
@@ -96,6 +95,13 @@ function ScopeView({
 }: ScopeRowProps) {
   const [typed, setTyped] = useState(String(scope.position));
   const [error, setError] = useState<string | null>(null);
+  // The box follows the dot. The row stays as it is, so focus stays in the box (or where Tab took it).
+  const [shown, setShown] = useState(scope.position);
+  if (shown !== scope.position) {
+    setShown(scope.position);
+    setTyped(String(scope.position));
+    setError(null);
+  }
   const inputId = useId();
   const errorId = useId();
   const side = sideOf(scope.position);
@@ -168,6 +174,7 @@ function ScopeView({
             label={`Edit ${scope.title}`}
             icon={<Pencil className="h-4 w-4" />}
             className="text-sub hover:text-text"
+            data-scope-edit={scope.id}
             onClick={() => onEdit(true)}
           />
           <IconButton

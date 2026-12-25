@@ -250,6 +250,78 @@ describe("the type board and the map", () => {
     for (const n of layout.nodes) expect(n.x + layout.nodeW).toBeLessThanOrEqual(layout.width);
   });
 
+  it("takes a line round the other teams' boxes, never behind one", () => {
+    const types = ["stream-aligned", "platform", "enabling", "complicated-subsystem"] as const;
+    const teams = types.flatMap((type) =>
+      ["a", "b", "c", "d", "e"].map((n) => team(`${type}-${n}`, n, { type }))
+    );
+    const links = teams.flatMap((a, i) =>
+      teams.slice(i + 1).map((b) => link(`${a.id}>${b.id}`, a.id, b.id))
+    );
+    for (const opts of [{}, { perRow: MAP_PER_ROW_NARROW }]) {
+      const { edges, nodes, nodeW, nodeH } = layoutTopology(teams, links, opts);
+      const inside = (n: (typeof nodes)[number], [x, y]: [number, number], room: number) =>
+        x > n.x - room && x < n.x + nodeW + room && y > n.y - room && y < n.y + nodeH + room;
+      for (const e of edges) {
+        const [from, to] = e.id.split(">");
+        const [a, b] = [nodes.find((n) => n.id === from)!, nodes.find((n) => n.id === to)!];
+        // From one team's edge to the other's.
+        expect(inside(a, e.points[0], 1) && !inside(a, e.points[0], -1)).toBe(true);
+        expect(inside(b, e.points.at(-1)!, 1) && !inside(b, e.points.at(-1)!, -1)).toBe(true);
+        for (let i = 1; i < e.points.length; i++) {
+          const [[x1, y1], [x2, y2]] = [e.points[i - 1], e.points[i]];
+          for (let s = 1; s < 40; s++) {
+            const at: [number, number] = [x1 + ((x2 - x1) * s) / 40, y1 + ((y2 - y1) * s) / 40];
+            const hit = nodes.find((n) => inside(n, at, -0.5));
+            if (hit) throw new Error(`${e.id} runs behind ${hit.id}`);
+          }
+        }
+      }
+    }
+  });
+
+  it("keeps a line within one column by that column, apart from the next line", () => {
+    const teams = [
+      team("checkout", "Checkout", { type: "stream-aligned" }),
+      team("payments", "Payments", { type: "stream-aligned" }),
+      team("platform", "Platform", { type: "platform" }),
+      team("coaches", "Coaches", { type: "enabling" }),
+      team("fraud", "Fraud", { type: "complicated-subsystem" }),
+    ];
+    const { edges, nodeW, nodes } = layoutTopology(teams, [
+      link("beside", "coaches", "checkout"),
+      link("across", "payments", "fraud"),
+      link("back", "fraud", "payments"),
+    ]);
+    const [left, right] = [nodes[0].x + nodeW, nodes[1].x];
+    const [beside, across, back] = edges.map((e) => e.points[1][0]);
+    expect(beside - left).toBeLessThan(right - beside);
+    expect(across - beside).toBeGreaterThanOrEqual(4);
+    expect(back).not.toBe(across);
+  });
+
+  it("moves the columns apart for the lines between them, each a stroke from the next", () => {
+    const teams = [
+      ...["a", "b", "c", "d", "e"].map((n) => team(n, n, { type: "stream-aligned" })),
+      team("platform", "Platform", { type: "platform" }),
+      team("fraud", "Fraud", { type: "complicated-subsystem" }),
+    ];
+    const opts = { perRow: MAP_PER_ROW_NARROW };
+    const { edges, width } = layoutTopology(
+      teams,
+      [
+        ...["a", "b", "c"].map((n) => link(`p-${n}`, "platform", n)),
+        ...["a", "b"].map((n) => link(`f-${n}`, "fraud", n)),
+      ],
+      opts
+    );
+    expect(width).toBeGreaterThan(layoutTopology(teams, [], opts).width);
+    const down = edges.map((e) => e.points[1][0]).sort((x, y) => x - y);
+    expect(edges.every((e) => e.points.length > 2)).toBe(true);
+    // A line is 2 wide.
+    for (let i = 1; i < down.length; i++) expect(down[i] - down[i - 1]).toBeGreaterThan(2);
+  });
+
   it("lays out two boxes a row on a phone, about 320 units wide", () => {
     const teams = Array.from({ length: 5 }, (_, i) =>
       team(`t${i}`, `T${i}`, { type: "stream-aligned" })
@@ -548,6 +620,7 @@ describe("the Markdown", () => {
     expect(md).toContain("| Team | Type | People | Areas | Latest load |");
     expect(md).toContain("| Payments | Stream-aligned | 6 |");
     expect(md).toContain("| Cloud Platform | As a service | Checkout |  | Active |");
+    expect(md).toContain("| Active | Hosting and the build pipeline |");
     expect(md).toContain("## Load checks");
     expect(md).toContain("### Payments");
     expect(md).toContain("people answered; totals only, nothing per person.");
@@ -566,5 +639,27 @@ describe("the Markdown", () => {
       gaps: [],
     });
     expect(md).toContain("| A \\| B C |");
+  });
+
+  it("holds what was typed about a team", () => {
+    const md = topologyToMarkdown({
+      teams: [
+        team("a", "Payments", {
+          purpose: "Takes card payments",
+          offers: "A payments API",
+          contact: "#payments",
+        }),
+        team("b", "Checkout"),
+      ],
+      links: [],
+      rounds: [],
+      today: TODAY,
+      inst: null,
+      gaps: [],
+    });
+    expect(md).toContain(
+      "\nPayments:\n\n- Purpose: Takes card payments\n- Offers other teams: A payments API\n- How to reach them: #payments\n"
+    );
+    expect(md).not.toContain("\nCheckout:");
   });
 });

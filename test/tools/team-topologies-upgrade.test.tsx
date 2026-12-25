@@ -311,6 +311,25 @@ describe("Team Types: the team form", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Add a team" })).toHaveFocus());
   });
 
+  it("keeps the keyboard's place when an area is removed", async () => {
+    const area = (id: string, name: string) => ({ id, name, complexity: "simple" as const });
+    seed({ teams: [team("a", "Payments", { areas: [area("1", "Cards"), area("2", "Refunds")] })] });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Payments" }));
+    await waitFor(() => expect(document.activeElement?.id).toBe("tt-form-heading"));
+    const remove = (name: string) => {
+      const button = screen.getByRole("button", { name });
+      button.focus();
+      fireEvent.click(button);
+    };
+    remove("Remove area 1: Cards");
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Remove area 1: Refunds" })).toHaveFocus()
+    );
+    remove("Remove area 1: Refunds");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Add an area" })).toHaveFocus());
+  });
+
   it("closes a form open on an example team when Clear example removes it", async () => {
     const ex = buildExample(todayLocalISO());
     seed({ teams: [...ex.teams, team("m", "Mobile")], links: ex.links });
@@ -440,6 +459,19 @@ describe("Team Types: how teams work together and the map", () => {
     expect(lastUndo().id).toBe("team-topologies-link-removed");
     act(() => lastUndo().revert());
     expect(links()).toHaveLength(1);
+  });
+
+  it("goes to the form on a link's Edit: it opens above the list", async () => {
+    seed({
+      teams: [team("a", "Enablement", { type: "enabling" }), team("b", "Checkout")],
+      links: [link("l", "a", "b")],
+    });
+    renderPage();
+    const edit = screen.getByRole("button", { name: "Edit: Enablement → Checkout, as a service" });
+    edit.focus();
+    fireEvent.click(edit);
+    await waitFor(() => expect(screen.getByRole("combobox", { name: /From:/ })).toHaveFocus());
+    expect(screen.getByRole("button", { name: "Save link" })).toBeInTheDocument();
   });
 
   it("keeps focus on the link after Add link, End, Save link and Cancel", async () => {

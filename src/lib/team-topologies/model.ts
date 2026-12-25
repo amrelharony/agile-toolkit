@@ -629,10 +629,8 @@ export interface TopologyEdge {
   id: string;
   mode: TeamInteractionMode;
   status: TeamInteractionStatus;
-  x1: number;
-  y1: number;
-  x2: number;
-  y2: number;
+  /** The line's points, from edge to edge: two, or more when it goes round other teams' boxes. */
+  points: [number, number][];
 }
 
 export interface TopologyLayout {
@@ -650,6 +648,8 @@ const MAP = {
   nodeW: 140,
   nodeH: 40,
   gapX: 16,
+  /** Between the columns once lines go down there: room to tell one from the next. */
+  gapLines: 36,
   perRow: 4,
   label: 26,
   rowGap: 12,
@@ -665,8 +665,10 @@ export const MAP_PER_ROW_NARROW = 2;
  * passes MAP_PER_ROW_NARROW on a phone, so the picture isn't scaled down
  * to unreadable text), and a line per link that hasn't ended, from box
  * edge to box edge (an "as a service" line runs from the team that offers
- * to the team that uses). Pure numbers in the SVG's own units: the SVG
- * scales them through its viewBox.
+ * to the team that uses). A line goes round the other teams' boxes: behind
+ * one, it would read as two links with that team. The columns move apart
+ * for it. Pure numbers in the SVG's own units: the SVG scales them through
+ * its viewBox.
  */
 export function layoutTopology(
   teams: readonly OrgTeam[],
@@ -674,7 +676,19 @@ export function layoutTopology(
   opts: { perRow?: number } = {}
 ): TopologyLayout {
   const perRow = Math.max(1, Math.floor(opts.perRow ?? MAP.perRow));
-  const width = MAP.pad * 2 + perRow * MAP.nodeW + (perRow - 1) * MAP.gapX;
+  const layout = layoutWith(teams, links, perRow, MAP.gapX);
+  return layout.edges.some((e) => e.points.length > 2)
+    ? layoutWith(teams, links, perRow, MAP.gapLines)
+    : layout;
+}
+
+function layoutWith(
+  teams: readonly OrgTeam[],
+  links: readonly TeamInteraction[],
+  perRow: number,
+  gapX: number
+): TopologyLayout {
+  const width = MAP.pad * 2 + perRow * MAP.nodeW + (perRow - 1) * gapX;
   const lanes: TopologyLayout["lanes"] = [];
   const nodes: TopologyNode[] = [];
   let y = MAP.pad;
@@ -692,7 +706,7 @@ export function layoutTopology(
         id: t.id,
         name: t.name,
         lane: id || "none",
-        x: MAP.pad + col * (MAP.nodeW + MAP.gapX),
+        x: MAP.pad + col * (MAP.nodeW + gapX),
         y: y + MAP.label + row * (MAP.nodeH + MAP.rowGap),
       });
     });
@@ -700,14 +714,17 @@ export function layoutTopology(
   }
   const at = new Map(nodes.map((n) => [n.id, n]));
   const edges: TopologyEdge[] = [];
+  const inGap = new Map<string, number>();
   for (const l of links) {
     if (l.status === "ended") continue;
     const a = at.get(l.from);
     const b = at.get(l.to);
     if (!a || !b || a === b) continue;
-    const [x1, y1] = edgePoint(a, b);
-    const [x2, y2] = edgePoint(b, a);
-    edges.push({ id: l.id, mode: l.mode, status: l.status, x1, y1, x2, y2 });
+    const from = edgePoint(a, b);
+    const to = edgePoint(b, a);
+    const behind = nodes.some((n) => n !== a && n !== b && crossesBox(from, to, n));
+    const points = behind ? wayRound(a, b, gapX, inGap) : [from, to];
+    edges.push({ id: l.id, mode: l.mode, status: l.status, points });
   }
   return {
     width,
@@ -732,6 +749,67 @@ function edgePoint(a: TopologyNode, b: TopologyNode): [number, number] {
     dy === 0 ? Infinity : MAP.nodeH / 2 / Math.abs(dy)
   );
   return [Math.round((cx + dx * t) * 10) / 10, Math.round((cy + dy * t) * 10) / 10];
+}
+
+/** Whether the line from `p` to `q` passes over a team's box. */
+function crossesBox(p: [number, number], q: [number, number], n: TopologyNode): boolean {
+  let start = 0;
+  let end = 1;
+  const sides: [number, number, number, number][] = [
+    [p[0], q[0], n.x, n.x + MAP.nodeW],
+    [p[1], q[1], n.y, n.y + MAP.nodeH],
+  ];
+  for (const [at, to, low, high] of sides) {
+    const run = to - at;
+    if (run === 0) {
+      if (at <= low || at >= high) return false;
+      continue;
+    }
+    start = Math.max(start, Math.min((low - at) / run, (high - at) / run));
+    end = Math.min(end, Math.max((low - at) / run, (high - at) / run));
+  }
+  return start < end;
+}
+
+/** How far each next line down a gap sits from its middle: within one column, or between two. */
+const WITHIN_STEPS = [6, 10, 14];
+const BETWEEN_STEPS = [0, 3, -3];
+
+/**
+ * A line from `a` to `b` that passes no box: out of `a`'s side, along the
+ * gap beside its column, then into `b`'s side when that is on the same gap,
+ * else along the free strip by `b`'s row and in from above or below. In the
+ * gap a line within one column keeps by that column, so it doesn't seem to
+ * reach the team across; `inGap` counts the lines there, so they don't lie
+ * on each other.
+ */
+function wayRound(
+  a: TopologyNode,
+  b: TopologyNode,
+  gapX: number,
+  inGap: Map<string, number>
+): [number, number][] {
+  const step = MAP.nodeW + gapX;
+  const right = b.x > a.x || (b.x === a.x && a.x === MAP.pad);
+  const middle = right ? a.x + MAP.nodeW + gapX / 2 : a.x - gapX / 2;
+  // Which side of the gap the line's one column is on; 0 between two columns.
+  const side = a.x !== b.x ? 0 : right ? -1 : 1;
+  const key = `${middle} ${side}`;
+  const nth = (inGap.get(key) ?? 0) % WITHIN_STEPS.length;
+  inGap.set(key, nth + 1);
+  const gap = middle + (side ? side * WITHIN_STEPS[nth] : BETWEEN_STEPS[nth]);
+  const [ay, by] = [a.y + MAP.nodeH / 2, b.y + MAP.nodeH / 2];
+  const out: [number, number][] = [
+    [right ? a.x + MAP.nodeW : a.x, ay],
+    [gap, ay],
+  ];
+  if (Math.abs(b.x - a.x) <= step) {
+    return [...out, [gap, by], [b.x < middle ? b.x + MAP.nodeW : b.x, by]];
+  }
+  const below = b.y < a.y;
+  const strip = below ? b.y + MAP.nodeH + MAP.rowGap / 2 : b.y - MAP.rowGap / 2;
+  const bx = b.x + MAP.nodeW / 2;
+  return [...out, [gap, strip], [bx, strip], [bx, below ? b.y + MAP.nodeH : b.y]];
 }
 
 /* ── The forms' checks (the page's and the verbs') ───────────────────── */

@@ -5,12 +5,13 @@
  * type yet"), each team a box, and a line for each link that hasn't ended:
  * solid for collaborating, dashed with an arrow from the team that offers
  * to the team that uses it for "as a service", dotted for facilitating
- * (planned links fainter). Our own drawing, not the book's shapes. It sits
- * in a ChartFigure whose text alternative is a table (From, Mode, To,
- * Until, Status), and scales through its viewBox, so a phone never scrolls
- * sideways; below `sm` it lays out two boxes a row (about 320 units wide),
- * so the names and lane labels stay near their own size rather than
- * shrinking to about 7 px. Loaded on first use (next/dynamic).
+ * (planned links fainter). A line goes round the other teams' boxes. Our
+ * own drawing, not the book's shapes. It sits in a ChartFigure whose text
+ * alternative is a table (From, Mode, To, Until, Status), and scales
+ * through its viewBox, so a phone never scrolls sideways; below `sm` it
+ * lays out two boxes a row (about 320 units wide), so the names and lane
+ * labels stay near their own size rather than shrinking to about 7 px.
+ * Loaded on first use (next/dynamic).
  */
 
 import { useId } from "react";
@@ -123,12 +124,11 @@ export function TeamMap({
           </g>
         ))}
         {layout.edges.map((e) => (
-          <line
+          <polyline
             key={e.id}
-            x1={e.x1}
-            y1={e.y1}
-            x2={e.x2}
-            y2={e.y2}
+            points={e.points.map((p) => p.join(",")).join(" ")}
+            fill="none"
+            strokeLinejoin="round"
             className="stroke-text"
             strokeWidth={2}
             strokeDasharray={DASH[e.mode]}

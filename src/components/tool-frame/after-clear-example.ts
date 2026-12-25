@@ -73,18 +73,25 @@ export function keepFocusAfterClearing(): void {
  * For the shared "Load an example", called as it is pressed: it goes with the
  * empty state, so focus moves to the notice of the example just loaded (else
  * the page's heading) and the next Tab goes on from there. The page stays
- * where it is scrolled to.
+ * where it is scrolled to. Some tools fetch their example's code first, so it
+ * waits for the pressed `button` to leave the page.
  */
-export function keepFocusAfterLoading(): void {
+export function keepFocusAfterLoading(button: HTMLElement): void {
   const before = shown("[data-example-notice]");
-  ifFocusLost(() => {
+  const place = () => {
     const notices = shown("[data-example-notice]");
-    const place =
+    const to =
       notices.find((el) => !before.includes(el)) ??
       notices[0] ??
       document.querySelector<HTMLElement>("h1");
-    if (!place) return;
-    if (!place.hasAttribute("tabindex")) place.setAttribute("tabindex", "-1");
-    place.focus({ preventScroll: true });
+    if (!to) return;
+    if (!to.hasAttribute("tabindex")) to.setAttribute("tabindex", "-1");
+    to.focus({ preventScroll: true });
+  };
+  const watch = new MutationObserver(() => {
+    if (button.isConnected) return;
+    watch.disconnect();
+    ifFocusLost(place);
   });
+  watch.observe(document.body, { childList: true, subtree: true });
 }

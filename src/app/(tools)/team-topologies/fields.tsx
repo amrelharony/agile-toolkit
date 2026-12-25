@@ -39,6 +39,7 @@ import {
 import { useTeamRoster } from "@/lib/team/use-team-roster";
 import { cn } from "@/lib/utils";
 import { isExampleId } from "@/lib/utils/example-id";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 
 /** Native selects sized as <Input>: 44px on touch, smaller only for a mouse at md+. */
 export const SELECT_CLASS =
@@ -61,6 +62,7 @@ export function TeamForm({ team, teams, onSave, onCancel }: TeamFormProps) {
   const uid = useId();
   const roster = useTeamRoster();
   const idRef = useRef(team?.id ?? newTeamId());
+  const addAreaRef = useRef<HTMLButtonElement>(null);
   const form = useItemForm<TeamDraft, OrgTeam, TeamField>({
     initial: () => (team ? teamDraftOf(team) : EMPTY_TEAM_DRAFT),
     validate: (d) =>
@@ -247,7 +249,14 @@ export function TeamForm({ team, teams, onSave, onCancel }: TeamFormProps) {
                 size="sm"
                 className="min-touch-coarse gap-1 text-sub"
                 aria-label={`Remove area ${i + 1}${a.name.trim() ? `: ${a.name.trim()}` : ""}`}
-                onClick={() => update({ areas: draft.areas.filter((_, n) => n !== i) })}
+                data-remove-row
+                onClick={(e) =>
+                  removeFocusedRow(
+                    e.currentTarget,
+                    () => update({ areas: draft.areas.filter((_, n) => n !== i) }),
+                    () => addAreaRef.current
+                  )
+                }
               >
                 <Trash2 aria-hidden="true" />
                 Remove
@@ -257,6 +266,7 @@ export function TeamForm({ team, teams, onSave, onCancel }: TeamFormProps) {
         </ul>
         {draft.areas.length < TEAM_TOPOLOGY_MAX.areas && (
           <Button
+            ref={addAreaRef}
             type="button"
             variant="outline"
             size="sm"

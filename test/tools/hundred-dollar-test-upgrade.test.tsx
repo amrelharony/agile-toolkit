@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -9,6 +9,7 @@ import {
   ALLOCATION_ROUND_KIND,
   type AllocationRound,
   type PrioritizationItem,
+  type WhiteboardObject,
 } from "@/lib/stores/workspace-types";
 import {
   addAllocation,
@@ -186,7 +187,7 @@ beforeEach(() => {
   logs.length = 0;
   server.clear();
   vi.unstubAllEnvs();
-  useWorkspaceStore.setState({ prioritizations: [], allocationRounds: [] });
+  useWorkspaceStore.setState({ prioritizations: [], allocationRounds: [], whiteboardObjects: [] });
 });
 
 /* ── The library ────────────────────────────────────────────────────── */
@@ -408,17 +409,43 @@ describe("$100 Test page: the agreed split", () => {
     expect(shownOrder()).toEqual(["Search", "Themes", "Exports"]);
   });
 
-  it("deletes an item with Undo", () => {
+  it("deletes an item with Undo, back in its own place and on the canvas card pinned to it", () => {
+    const pinned = { tool: "prioritizations", entityId: "b" };
+    useWorkspaceStore.setState({
+      whiteboardObjects: [
+        { id: "k1", version: 1, sourceRef: pinned } as unknown as WhiteboardObject,
+      ],
+    });
+    const cardRef = () => useWorkspaceStore.getState().whiteboardObjects?.[0].sourceRef;
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Delete Exports" }));
     expect(rowsInStore().map((x) => x.id)).toEqual(["a", "c"]);
     expect(logs.at(-1)?.action).toBe("item_removed");
+    expect(cardRef()).toBeUndefined();
     undo("Deleted “Exports”");
-    expect(
-      rowsInStore()
-        .map((x) => x.id)
-        .sort()
-    ).toEqual(["a", "b", "c"]);
+    expect(rowsInStore().map((x) => x.id)).toEqual(["a", "b", "c"]);
+    expect(cardRef()).toEqual(pinned);
+  });
+
+  it("keeps the keyboard beside a deleted item, then at the example button", async () => {
+    renderPage();
+    const press = (name: string) => {
+      const button = screen.getByRole("button", { name });
+      button.focus();
+      fireEvent.click(button);
+    };
+    press("Delete Exports");
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Delete Themes" })).toHaveFocus()
+    );
+    press("Delete Themes");
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Delete Search" })).toHaveFocus()
+    );
+    press("Delete Search");
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Load an example" })).toHaveFocus()
+    );
   });
 
   it("renames an item in place", () => {
@@ -610,6 +637,25 @@ describe("$100 Test page: team rounds", () => {
     expect(roundsInStore()).toHaveLength(0);
     undo(`Deleted the round of 20 Oct 2026 · 5 people · live`);
     expect(roundsInStore()).toHaveLength(1);
+  });
+
+  it("keeps the keyboard beside a deleted round, then in the card above", async () => {
+    useWorkspaceStore.setState({
+      allocationRounds: [
+        foldedRound(rowsInStore(), SPLITS, "allocationRound_test0001"),
+        foldedRound(rowsInStore(), SPLITS.slice(0, 3), "allocationRound_test0002"),
+      ],
+    });
+    renderPage();
+    const five = screen.getByRole("button", { name: /^Delete the round of .* 5 people/ });
+    five.focus();
+    fireEvent.click(five);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /^Delete the round of .* 3 people/ })).toHaveFocus()
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Delete the round of .* 3 people/ }));
+    await waitFor(() => expect(screen.queryByText("Team results")).toBeNull());
+    await waitFor(() => expect(document.activeElement?.tagName).toBe("BUTTON"));
   });
 
   it("holds the round back with fewer than two items", () => {

@@ -551,8 +551,8 @@ export function ebmVerdict(
   if (count === 0) return "No measures yet: add one or two for each key value area.";
   const weakest = weakestArea(progress);
   const days = daysSinceReview(board, today);
-  const review =
-    days === null ? "No review yet." : `Last review ${days === 0 ? "today" : `${days} days ago`}.`;
+  const ago = days === 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`;
+  const review = days === null ? "No review yet." : `Last review ${ago}.`;
   if (measured.length === 0) {
     return `${count} ${count === 1 ? "measure" : "measures"}, none with a reading and a target yet. ${review}`;
   }
@@ -561,9 +561,18 @@ export function ebmVerdict(
       measured.length === 1 ? "at its targets" : "all at their targets"
     }. ${review}`;
   }
-  return `${measured.length} of 4 areas measured; ${AREA_LABEL[weakest]} is the weakest at ${scoreText(
-    progress[weakest]
-  )}. ${review}`;
+  const at = scoreText(progress[weakest]);
+  const level = measured.filter((a) => progress[a] === progress[weakest]);
+  // Every area starts at 0%, on its first reading: none of them is the weakest then.
+  if (level.length > 1 && level.length === measured.length) {
+    return `${measured.length} of 4 areas measured, ${level.length === 2 ? "both" : "all"} at ${at}. ${review}`;
+  }
+  const names = level.map((a) => AREA_LABEL[a]);
+  const who =
+    names.length === 1
+      ? `${names[0]} is`
+      : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]} are`;
+  return `${measured.length} of 4 areas measured; ${who} the weakest at ${at}. ${review}`;
 }
 
 /** Whether the EBM example is loaded: any `example-ebm-` measure or review. */

@@ -49,10 +49,16 @@ import {
 import type { AiSource } from "@/lib/ai/task-types";
 import { MetricForm, SELECT_CLASS } from "@/app/(tools)/product-metrics/metric-form";
 import { MetricNumbers } from "@/app/(tools)/product-metrics/views";
+import { focusSoon } from "@/lib/utils/focus-soon";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 
 type Suggested = EbmMeasuresOutput["measures"][number];
 
 const nameKey = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
+
+/** The buttons that open a measure's editor above the areas, where focus goes back to. */
+export const editButtonId = (id: string) => `ebm-edit-${id}`;
+export const readingButtonId = (id: string) => `ebm-reading-${id}`;
 
 export interface AreaPanelProps {
   area: EbmValueArea;
@@ -93,6 +99,7 @@ export function AreaPanel({
   const [problem, setProblem] = useState("");
   const [answer, setAnswer] = useState<{ items: Suggested[]; source: AiSource } | null>(null);
   const askRef = useRef<HTMLDivElement>(null);
+  const addRef = useRef<HTMLDivElement>(null);
   const progress = areaProgress(measures);
   const names = new Set(measures.map((m) => nameKey(m.name)));
   const ideas = MEASURE_IDEAS[area].filter((i) => !names.has(nameKey(i.name)));
@@ -101,6 +108,13 @@ export function AreaPanel({
   const sources = sourcesFor(area);
   const headingId = `ebm-area-${area}`;
   const removeId = (id: string) => `${headingId}-remove-${id}`;
+
+  const addButton = () => askRef.current?.querySelector("button");
+  /** "Add a measure" and its form take each other's place: focus the one now shown. */
+  const showAdd = (on: boolean) => {
+    setAdding(on);
+    focusSoon(() => (on ? addRef.current?.querySelector("input") : addButton()));
+  };
 
   /** Remove `m`; its row goes, so focus moves to the area's heading. */
   const remove = (m: ProductMetric) => {
@@ -161,11 +175,18 @@ export function AreaPanel({
                     )}
                   </p>
                   <div className="flex flex-wrap gap-1">
-                    <Button type="button" size="sm" variant="outline" onClick={() => onReading(m)}>
+                    <Button
+                      id={readingButtonId(m.id)}
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => onReading(m)}
+                    >
                       <Plus aria-hidden="true" />
                       Reading <span className="sr-only">for “{m.name}”</span>
                     </Button>
                     <IconButton
+                      id={editButtonId(m.id)}
                       label={`Edit “${m.name}”`}
                       icon={<Pencil className="h-4 w-4" aria-hidden="true" />}
                       onClick={() => onEdit(m)}
@@ -194,7 +215,10 @@ export function AreaPanel({
                         type="button"
                         size="sm"
                         variant="ghost"
-                        onClick={() => onAcceptSource(m, reading)}
+                        onClick={() => {
+                          onAcceptSource(m, reading);
+                          focusSoon(() => document.getElementById(readingButtonId(m.id)));
+                        }}
                       >
                         Add this reading <span className="sr-only">to “{m.name}”</span>
                       </Button>
@@ -230,61 +254,63 @@ export function AreaPanel({
       )}
 
       {adding ? (
-        <MetricForm
-          initial={EMPTY_METRIC_DRAFT}
-          id="metric_new"
-          all={allMetrics}
-          views={false}
-          directionLockedBy={source ? SOURCE_INFO[source].label : undefined}
-          submitLabel={`Add to ${AREA_LABEL[area]}`}
-          onSave={(values) => {
-            const why = onAdd(values, source || undefined);
-            if (why) setProblem(why);
-            else {
-              setProblem("");
-              setAdding(false);
+        <div ref={addRef}>
+          <MetricForm
+            initial={EMPTY_METRIC_DRAFT}
+            id="metric_new"
+            all={allMetrics}
+            views={false}
+            directionLockedBy={source ? SOURCE_INFO[source].label : undefined}
+            submitLabel={`Add to ${AREA_LABEL[area]}`}
+            onSave={(values) => {
+              const why = onAdd(values, source || undefined);
+              if (why) setProblem(why);
+              else {
+                setProblem("");
+                setAdding(false);
+                setSource("");
+              }
+            }}
+            onCancel={() => {
+              showAdd(false);
               setSource("");
-            }
-          }}
-          onCancel={() => {
-            setAdding(false);
-            setSource("");
-          }}
-        >
-          {sources.length > 0
-            ? ({ draft, update }) => (
-                <Field
-                  label="Read it from the toolkit"
-                  hint="Optional. The page offers that tool's number as a reading, and it sets which way is better."
-                >
-                  {(props) => (
-                    <select
-                      {...props}
-                      className={SELECT_CLASS}
-                      value={source}
-                      onChange={(e) => {
-                        const id = e.target.value as MetricSourceId | "";
-                        setSource(id);
-                        if (!id) return;
-                        const info = SOURCE_INFO[id];
-                        update({ direction: info.direction, unit: info.unit ?? draft.unit });
-                      }}
-                    >
-                      <option value="">No, I&apos;ll type the readings</option>
-                      {sources.map((id) => (
-                        <option key={id} value={id}>
-                          {SOURCE_INFO[id].label}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                </Field>
-              )
-            : null}
-        </MetricForm>
+            }}
+          >
+            {sources.length > 0
+              ? ({ draft, update }) => (
+                  <Field
+                    label="Read it from the toolkit"
+                    hint="Optional. The page offers that tool's number as a reading, and it sets which way is better."
+                  >
+                    {(props) => (
+                      <select
+                        {...props}
+                        className={SELECT_CLASS}
+                        value={source}
+                        onChange={(e) => {
+                          const id = e.target.value as MetricSourceId | "";
+                          setSource(id);
+                          if (!id) return;
+                          const info = SOURCE_INFO[id];
+                          update({ direction: info.direction, unit: info.unit ?? draft.unit });
+                        }}
+                      >
+                        <option value="">No, I&apos;ll type the readings</option>
+                        {sources.map((id) => (
+                          <option key={id} value={id}>
+                            {SOURCE_INFO[id].label}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </Field>
+                )
+              : null}
+          </MetricForm>
+        </div>
       ) : (
         <div ref={askRef} className="flex flex-wrap items-center gap-2">
-          <Button type="button" size="sm" variant="outline" onClick={() => setAdding(true)}>
+          <Button type="button" size="sm" variant="outline" onClick={() => showAdd(true)}>
             <Plus aria-hidden="true" />
             Add a measure
           </Button>
@@ -318,7 +344,7 @@ export function AreaPanel({
           onAccept={(s) => onAddIdeas([s])}
           onAcceptAll={(items) => onAddIdeas(items)}
           onDismiss={() => setAnswer(null)}
-          returnFocus={() => askRef.current?.querySelector("button")}
+          returnFocus={addButton}
         />
       )}
 
@@ -328,7 +354,15 @@ export function AreaPanel({
           <ul className="mt-1 flex flex-wrap gap-1">
             {ideas.map((i) => (
               <li key={i.name}>
-                <Button type="button" size="sm" variant="ghost" onClick={() => onAddIdeas([i])}>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  data-remove-row
+                  onClick={(e) =>
+                    removeFocusedRow(e.currentTarget, () => onAddIdeas([i]), addButton)
+                  }
+                >
                   <Plus aria-hidden="true" />
                   {i.name}
                 </Button>

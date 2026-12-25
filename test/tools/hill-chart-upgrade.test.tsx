@@ -159,7 +159,7 @@ describe("starting out", () => {
     expect(screen.getByLabelText(/Chart name/)).toBeInTheDocument();
   });
 
-  it("refuses a blank chart name, then starts a chart and logs it without its name", () => {
+  it("refuses a blank chart name, then starts a chart, logs it without its name and goes on to its first scope", async () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Start chart" }));
     expect(ws().hillCharts).toEqual([]);
@@ -171,6 +171,8 @@ describe("starting out", () => {
     expect(ws().hillCharts?.[0].id).toMatch(/^hill_/);
     const [payload] = logged("chart_created");
     expect(payload).toEqual({ chartId: ws().hillCharts?.[0].id });
+    const add = screen.getByRole("region", { name: "Add a scope" });
+    await waitFor(() => expect(within(add).getByLabelText(/^Scope/)).toHaveFocus());
   });
 
   it("loads the example: six scopes, the payment API stuck, nothing logged", () => {
@@ -198,6 +200,17 @@ describe("starting out", () => {
     undoLast();
     expect(ws().hillCharts).toHaveLength(1);
   });
+
+  it("shows the example again on that Undo, beside a newer chart of your own", () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    const example = ws().hillCharts?.[0].id;
+    act(() => ws().upsertHillChart(chart({ createdAt: ago(0) })));
+    fireEvent.click(screen.getByRole("button", { name: /Clear example/ }));
+    expect(screen.getByLabelText("Chart")).toHaveValue("hill_a");
+    undoLast();
+    expect(screen.getByLabelText("Chart")).toHaveValue(example);
+  });
 });
 
 describe("moving scopes", () => {
@@ -210,6 +223,15 @@ describe("moving scopes", () => {
     expect(d).toHaveAttribute("aria-valuetext", "Scope s1: 30, uphill");
     expect(d).toHaveAttribute("aria-valuemin", "0");
     expect(d).toHaveAttribute("aria-valuemax", "100");
+  });
+
+  it("says how many are over the hill: 1 is, 0 or 2 are", () => {
+    renderPage();
+    expect(screen.getByText(/^1 of 2 scopes is over the hill/)).toBeInTheDocument();
+    const box = () => within(rowOf("Scope s2")).getByRole("textbox", { name: /Position/ });
+    fireEvent.change(box(), { target: { value: "10" } });
+    fireEvent.blur(box());
+    expect(screen.getByText(/^0 of 2 scopes are over the hill/)).toBeInTheDocument();
   });
 
   it("moves 5 per arrow key, announced each time, and saves once when the move ends", async () => {
@@ -275,6 +297,20 @@ describe("moving scopes", () => {
     expect(stored()?.scopes[0].doneAt).toBeUndefined();
   });
 
+  it("keeps focus in the number box once Enter has moved the scope, and follows the dot", () => {
+    renderPage();
+    const box = screen.getByLabelText<HTMLInputElement>("Position of Scope s1");
+    box.focus();
+    fireEvent.change(box, { target: { value: "55" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(stored()?.scopes[0].position).toBe(55);
+    expect(screen.getByLabelText("Position of Scope s1")).toHaveFocus();
+    // The dot moves again, on the hill: the box says where it is now.
+    fireEvent.keyDown(dot("Scope s1"), { key: "End" });
+    fireEvent.keyDown(dot("Scope s1"), { key: "Enter" });
+    expect(screen.getByLabelText("Position of Scope s1")).toHaveValue("100");
+  });
+
   it("marks a scope done at 100 with Amr's cheer, in the tick of its log", () => {
     renderPage();
     const box = screen.getByLabelText("Position of Scope s2");
@@ -331,6 +367,26 @@ describe("scopes", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save scope" }));
     expect(stored()?.scopes[1].title).toBe("Receipts");
     expect(stored()?.scopes[1].position).toBe(60);
+  });
+
+  it("goes back to a scope's Edit when its form closes, and to the form once the last scope goes", async () => {
+    renderPage();
+    for (const close of ["Cancel", "Save scope"]) {
+      fireEvent.click(screen.getByRole("button", { name: "Edit Scope s2" }));
+      const button = screen.getByRole("button", { name: close });
+      button.focus();
+      fireEvent.click(button);
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Edit Scope s2" })).toHaveFocus()
+      );
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Delete Scope s2" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Delete Scope s1" })).toHaveFocus()
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Delete Scope s1" }));
+    const add = screen.getByRole("region", { name: "Add a scope" });
+    await waitFor(() => expect(within(add).getByLabelText(/^Scope/)).toHaveFocus());
   });
 
   it("doesn't send a dot back when the form that is open saves another change", () => {
@@ -432,6 +488,15 @@ describe("check-ins", () => {
     expect(stored()?.checkIns).toHaveLength(2);
     undoLast();
     expect(stored()?.checkIns.at(-1)?.note).toBe("Receipts moved");
+  });
+
+  it("counts one scope as one", async () => {
+    seed([chart({ scopes: [scope("s1", 30, 9)] })]);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Check in" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("live-polite")).toHaveTextContent("Checked in: 1 scope saved,")
+    );
   });
 
   /** An earlier toast's Undo, by its label. */
@@ -636,6 +701,31 @@ describe("charts", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Load an example" })).toHaveFocus()
     );
+  });
+
+  it("stays on the chart shown when one is started in a second tab, with what is being typed", () => {
+    seed([chart()]);
+    renderPage();
+    const add = () => screen.getByRole("region", { name: "Add a scope" });
+    fireEvent.change(within(add()).getByLabelText(/^Scope/), { target: { value: "Emails" } });
+    act(() =>
+      ws().upsertHillChart(chart({ id: "hill_new", title: "From tab two", createdAt: ago(0) }))
+    );
+    expect(screen.getByLabelText("Chart")).toHaveValue("hill_a");
+    fireEvent.click(within(add()).getByRole("button", { name: "Add scope" }));
+    expect(stored("hill_new")?.scopes).toHaveLength(2);
+    expect(stored()?.scopes.at(-1)?.title).toBe("Emails");
+  });
+
+  it("shows a chart again when its archive or delete is undone", () => {
+    seed([chart(), chart({ id: "hill_b", title: "Search", createdAt: ago(30) })]);
+    renderPage();
+    for (const button of ["Archive", "Delete the hill chart Refunds"]) {
+      fireEvent.click(screen.getByRole("button", { name: button }));
+      expect(screen.getByLabelText("Chart")).toHaveValue("hill_b");
+      undoLast();
+      expect(screen.getByLabelText("Chart")).toHaveValue("hill_a");
+    }
   });
 
   it("opens the chart a ?chart= link names", async () => {

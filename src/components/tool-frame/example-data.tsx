@@ -33,8 +33,8 @@ export function LoadExampleButton({
       variant="outline"
       size="sm"
       data-load-example=""
-      onClick={() => {
-        keepFocusAfterLoading();
+      onClick={(e) => {
+        keepFocusAfterLoading(e.currentTarget);
         onLoad();
       }}
       className={className}

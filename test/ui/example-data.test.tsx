@@ -20,7 +20,7 @@ describe("example data helpers", () => {
     expect(hasExampleItems(null)).toBe(false);
   });
 
-  it("offers loading and clearing as named buttons", () => {
+  it("offers loading and clearing as named buttons", async () => {
     const onLoad = vi.fn();
     const onClear = vi.fn();
     render(
@@ -34,6 +34,10 @@ describe("example data helpers", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Example data.");
     fireEvent.click(screen.getByRole("button", { name: "Clear example" }));
     expect(onClear).toHaveBeenCalledTimes(1);
+    // Focus is placed a moment later: not in the next test.
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Load an example" })).toHaveFocus()
+    );
   });
 
   // T014, T107, T108: a read-only preview was told "edit it" right above
@@ -52,7 +56,7 @@ describe("example data helpers", () => {
   });
 
   /** A tool that shows the notice and its rows in place of the empty state. */
-  function Tool({ placesFocus = false }: { placesFocus?: boolean }) {
+  function Tool({ placesFocus = false, wait = 0 }: { placesFocus?: boolean; wait?: number }) {
     const [loaded, setLoaded] = useState(false);
     const add = useRef<HTMLButtonElement>(null);
     return (
@@ -67,7 +71,9 @@ describe("example data helpers", () => {
             }}
           />
         ) : (
-          <LoadExampleButton onLoad={() => setLoaded(true)} />
+          <LoadExampleButton
+            onLoad={() => (wait ? setTimeout(() => setLoaded(true), wait) : setLoaded(true))}
+          />
         )}
       </>
     );
@@ -86,6 +92,12 @@ describe("example data helpers", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Load an example" })).toHaveFocus()
     );
+  });
+
+  it("keeps it too when the example's code takes a while to arrive", async () => {
+    render(<Tool wait={150} />);
+    press("Load an example");
+    await waitFor(() => expect(screen.getByRole("status")).toHaveFocus());
   });
 
   it("stays with the example pressed on a page that holds two", async () => {
