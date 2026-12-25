@@ -652,7 +652,7 @@ export function StrategyTreeClient() {
               <nav aria-label="Your strategy trees">
                 <ul className="flex flex-wrap gap-2">
                   {trees.map((t) => (
-                    <li key={t.id}>
+                    <li key={t.id} className="min-w-0 max-w-full">
                       <Button
                         type="button"
                         size="sm"

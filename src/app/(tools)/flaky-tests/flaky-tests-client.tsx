@@ -63,6 +63,7 @@ import {
   weeklyChartText,
   type SortKey,
 } from "./view";
+import { pText } from "@/lib/analytics/p-text";
 
 // Recharts loads with each chart, not the page. ChartCard reserves the
 // chart's height while the chunk loads.
@@ -553,7 +554,7 @@ export function FlakyTestsClient() {
                   {trend.trend === "none" || !trend.significant
                     ? "no clear trend in new flaky tests"
                     : `new flaky tests are trending ${trend.trend}`}{" "}
-                  (p = {trend.pValue.toFixed(3)}).
+                  ({pText(trend.pValue, 3)}).
                 </p>
               ) : (
                 <NotEnoughData

@@ -67,6 +67,7 @@ import {
   windowSize,
   type TrendWindow,
 } from "./view";
+import { pText } from "@/lib/analytics/p-text";
 
 const SayDoChart = dynamic(
   part(() => import("./charts").then((m) => m.SayDoChart)),
@@ -530,8 +531,8 @@ export function SprintMetricsClient() {
             <p className="text-sm text-text">
               Say/do:{" "}
               {tests.sayDo.significant
-                ? `trending ${tests.sayDo.trend} (Mann-Kendall, p = ${tests.sayDo.pValue.toFixed(2)}).`
-                : `no significant trend (Mann-Kendall, p = ${tests.sayDo.pValue.toFixed(2)}).`}
+                ? `trending ${tests.sayDo.trend} (Mann-Kendall, ${pText(tests.sayDo.pValue)}).`
+                : `no significant trend (Mann-Kendall, ${pText(tests.sayDo.pValue)}).`}
             </p>
           ) : (
             <NotEnoughData
@@ -546,8 +547,8 @@ export function SprintMetricsClient() {
             <p className="text-sm text-text">
               Scope churn:{" "}
               {tests.churn.significant
-                ? `trending ${tests.churn.trend} (Mann-Kendall, p = ${tests.churn.pValue.toFixed(2)}).`
-                : `no significant trend (Mann-Kendall, p = ${tests.churn.pValue.toFixed(2)}).`}
+                ? `trending ${tests.churn.trend} (Mann-Kendall, ${pText(tests.churn.pValue)}).`
+                : `no significant trend (Mann-Kendall, ${pText(tests.churn.pValue)}).`}
             </p>
           ) : (
             <NotEnoughData

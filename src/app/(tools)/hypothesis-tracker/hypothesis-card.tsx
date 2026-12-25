@@ -416,7 +416,7 @@ export function HypothesisCard({
                 type="button"
                 size="sm"
                 variant="ghost"
-                className="h-auto px-1.5 py-0.5 text-xs"
+                className="h-auto md-fine:h-auto px-1.5 py-0.5 text-xs"
                 // The visible words first, so speech input can say them.
                 aria-label={`${h.measuredBy ? "Change" : "Set it:"} how “${title}” is measured`}
                 onClick={() => setMeasuring(true)}

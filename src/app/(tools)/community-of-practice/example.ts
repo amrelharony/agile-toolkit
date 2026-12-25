@@ -17,12 +17,12 @@ import type {
   PracticeCommunity,
 } from "@/lib/stores/workspace-types";
 import { exampleId } from "@/lib/utils/example-id";
+import { localDayFrom } from "@/lib/utils/local-day";
 
 const DAY_MS = 86_400_000;
 
-/** A day `days` before `now`, "YYYY-MM-DD" (UTC). */
-const daysAgo = (now: Date, days: number) =>
-  new Date(now.getTime() - days * DAY_MS).toISOString().slice(0, 10);
+/** A day `days` before `now`, "YYYY-MM-DD". */
+const daysAgo = (now: Date, days: number) => localDayFrom(now, -days);
 /** A time `days` before `now`, as an ISO time. */
 const timeAgo = (now: Date, days: number) => new Date(now.getTime() - days * DAY_MS).toISOString();
 

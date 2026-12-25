@@ -19,6 +19,7 @@ import { mannKendall } from "@/lib/analytics/trend-test";
 import { enoughData } from "@/lib/analytics/min-sample";
 import { weeklyReadings } from "@/lib/flow/weekly-readings";
 import type { WipLimits, WipSeriesPoint, WipSignal } from "./types";
+import { pText } from "@/lib/analytics/p-text";
 
 export interface WipAnalysis {
   /** The weekly counts everything below is read from. */
@@ -69,9 +70,9 @@ export function analyseWip(daily: readonly WipSeriesPoint[]): WipAnalysis {
 export function trendSentence(trend: WipAnalysis["trend"]): string | null {
   if (!trend) return null;
   if (!trend.significant || trend.trend === "none") {
-    return `No clear trend in WIP (Mann-Kendall p = ${trend.pValue.toFixed(3)}).`;
+    return `No clear trend in WIP (Mann-Kendall ${pText(trend.pValue, 3)}).`;
   }
   return trend.trend === "up"
-    ? `WIP is trending up (Mann-Kendall p = ${trend.pValue.toFixed(3)}): more is being started than finished.`
-    : `WIP is trending down (Mann-Kendall p = ${trend.pValue.toFixed(3)}).`;
+    ? `WIP is trending up (Mann-Kendall ${pText(trend.pValue, 3)}): more is being started than finished.`
+    : `WIP is trending down (Mann-Kendall ${pText(trend.pValue, 3)}).`;
 }

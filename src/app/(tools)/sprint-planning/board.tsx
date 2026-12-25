@@ -76,6 +76,7 @@ import {
   improvementsFor,
   isClosed,
   leftoverGroups,
+  leftoverReason,
   leftoverTitle,
   notRefinedText,
   planFill,
@@ -1304,10 +1305,8 @@ function LeftoverSection({
         </span>
       </h3>
       <p className="mt-1 text-xs text-sub">
-        {group.sprint
-          ? `Not done when ${group.sprint.name} closed, so they are`
-          : "Planned or started, but their sprint was removed or they never had one, so they are"}{" "}
-        in neither {planning.name} nor the backlog until you move them.
+        {leftoverReason(group)} in neither {planning.name} nor the backlog until you move{" "}
+        {group.stories.length === 1 ? "it" : "them"}.
       </p>
       <div className="mt-2 flex flex-wrap gap-2">
         {canCarry && (

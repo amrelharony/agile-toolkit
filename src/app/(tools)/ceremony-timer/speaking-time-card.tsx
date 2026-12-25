@@ -148,7 +148,7 @@ export function SpeakingTimeCard({
         {!exportNames && (
           <p className="text-xs text-sub">
             The export gives the range of shares across meetings, with no names, unless you turn
-            this on. The meeting on screen still lists its own turns by name.
+            this on. This meeting&apos;s own turns are listed by name, on screen and in the export.
           </p>
         )}
       </div>

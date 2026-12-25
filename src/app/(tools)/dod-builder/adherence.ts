@@ -10,6 +10,7 @@ import { mannKendall, type MannKendallResult } from "@/lib/analytics/trend-test"
 import { enoughData } from "@/lib/analytics/min-sample";
 import { NO_VALUE, fmt, plural, type ChartText } from "@/lib/charts/chart-text";
 import type { SprintAdherenceRow } from "@/lib/dod/model";
+import { pText } from "@/lib/analytics/p-text";
 
 /** Sprints with done stories before the chart shows: one sprint has no direction. */
 export const CHART_MIN_SPRINTS = 2;
@@ -119,10 +120,7 @@ export function adherenceTrend(points: readonly AdherencePoint[]): MannKendallRe
 
 export function trendSentence(trend: MannKendallResult): string {
   if (!trend.significant) return "No significant trend in adherence across the sprints.";
-  return `Adherence is trending ${trend.trend === "up" ? "up" : "down"} (Mann-Kendall p = ${fmt(
-    trend.pValue,
-    3
-  )}).`;
+  return `Adherence is trending ${trend.trend === "up" ? "up" : "down"} (Mann-Kendall ${pText(trend.pValue, 3)}).`;
 }
 
 /** A table cell for a percentage that may be missing. */

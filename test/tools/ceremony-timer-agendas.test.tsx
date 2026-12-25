@@ -683,12 +683,13 @@ describe("speaking time across runs", () => {
     // Well above an even share is said in words, not by its colour alone.
     expect(within(shares).getByText(/well above/)).toBeInTheDocument();
     // With names off, the section across meetings names nobody; the card
-    // says the meeting on screen still lists its own turns by name.
+    // says this meeting's own turns are listed by name all the same.
+    expect(exported.markdown).toMatch(/\| 1 \| Ann \|/);
     const across = exported.markdown.split("## Speaking time across runs")[1] ?? "";
     expect(across).toContain("shares ran from 20% to 80%");
     expect(across).not.toMatch(/Ann|Bo/);
     expect(
-      screen.getByText(/The meeting on screen still lists its own turns by name/)
+      screen.getByText(/own turns are listed by name, on screen and in the export/)
     ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("switch", { name: "Name people in the export" }));

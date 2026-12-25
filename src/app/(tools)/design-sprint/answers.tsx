@@ -43,7 +43,13 @@ export function QuestionAnswers({
       {questions.length === 0 ? (
         <div className="flex flex-wrap items-center gap-2 text-sm text-sub">
           <p>No sprint questions on Map day, so there is nothing to answer.</p>
-          <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={onOpenMap}>
+          <Button
+            type="button"
+            variant="link"
+            size="sm"
+            className="h-auto md-fine:h-auto p-0"
+            onClick={onOpenMap}
+          >
             Open Map day
           </Button>
         </div>

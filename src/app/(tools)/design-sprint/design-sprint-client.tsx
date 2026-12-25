@@ -526,7 +526,7 @@ function SprintView({
               type="button"
               variant="link"
               size="sm"
-              className="h-auto p-0"
+              className="h-auto md-fine:h-auto p-0"
               onClick={reopen}
             >
               Reopen

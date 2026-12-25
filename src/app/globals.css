@@ -2681,8 +2681,11 @@ html:has([data-board-page]) {
    line; there it may be wider than the screen, so it wraps. */
 @media (max-width: 20rem) {
   main :is(button, a).whitespace-nowrap {
-    max-width: 100%;
     white-space: normal;
+  }
+  /* A button that has a widest size of its own keeps it. */
+  main :is(button, a).whitespace-nowrap:not([class*="max-w-"]) {
+    max-width: 100%;
   }
   main :is(button, a).whitespace-nowrap:not([aria-label]) {
     height: auto;

@@ -149,6 +149,7 @@ import { useBackCloses } from "@/lib/agent/mascot/use-back-closes";
 import { sayGoodbye } from "@/lib/agent/mascot/drawn-moments";
 import { createClickInteraction } from "./engine/interactions/clicks";
 import { createTouchInteraction, zoneAt, type TouchPoint } from "./engine/interactions/touch";
+import { part } from "@/components/shared/page-part";
 import { usePrefersReducedMotion } from "@/hooks/use-media-query";
 import { canFeelPhone, feelsPhone } from "./engine/interactions/sensors";
 import { installKonami } from "./engine/customization/commands";
@@ -216,7 +217,6 @@ import { AMR_PANEL_ID, AMR_VISITOR_PURPOSE } from "./panel-ids";
 import { PANEL_SUBTITLE, PanelChrome, PanelIconButton } from "./panel-chrome";
 import { AmrPanelContext, type AmrPanelContextValue } from "./panel-context";
 import { Narration } from "@/components/agent/comic/comic-parts";
-import { part } from "@/components/shared/page-part";
 import { PHONE_MEDIA_QUERY } from "@/lib/layout/breakpoints";
 import { SHELL_NOTICE_EVENT, SHELL_NOTICE_VAR } from "@/lib/layout/shell-notices";
 import {
@@ -233,6 +233,7 @@ import {
   chooseNudge,
   otherSideLeft,
   sameNudge,
+  shownControl,
   type Nudge,
   type Rect,
   type SideInsets,
@@ -1382,6 +1383,7 @@ function useStepAside({
       const home = homeHitRect(button, hitRef.current, current, side, vw, vh, insets);
       if (!home) return;
       const header = document.querySelector("[data-chrome='header']")?.getBoundingClientRect();
+      const shown = focused && shownControl(focused);
       const next = chooseNudge({
         home,
         current,
@@ -1393,7 +1395,8 @@ function useStepAside({
         ignore: own,
         // The sticky header stacks above him (his headroom reaches under it in a top corner).
         above: (el) => !!el.closest("[data-chrome='header']"),
-        counts: focusOnly ? (control) => control === focused : undefined,
+        counts: focusOnly ? (control) => control === shown : undefined,
+        look: shown,
       });
       if (sameNudge(next, current)) return;
       fromRef.current = button.getBoundingClientRect();

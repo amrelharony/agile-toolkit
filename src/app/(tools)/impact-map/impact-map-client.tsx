@@ -827,7 +827,7 @@ export function ImpactMapClient() {
                 <nav aria-label="Your impact maps">
                   <ul className="flex flex-wrap gap-2">
                     {maps.map((m) => (
-                      <li key={m.id}>
+                      <li key={m.id} className="min-w-0 max-w-full">
                         <Button
                           type="button"
                           size="sm"

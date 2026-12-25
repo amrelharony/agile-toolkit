@@ -1784,7 +1784,7 @@ function SliceFooter({ slice, steps, log }: { slice: Slice; steps: Step[]; log: 
           }}
           // Wraps in the 140 px slice column at 375 px rather than running
           // past its border (the base Button is nowrap).
-          className="h-auto w-full justify-start gap-1 whitespace-normal px-1.5 py-1 text-left text-xs text-sub hover:bg-accent/10 hover:text-accent md:h-auto"
+          className="h-auto md-fine:h-auto w-full justify-start gap-1 whitespace-normal px-1.5 py-1 text-left text-xs text-sub hover:bg-accent/10 hover:text-accent"
         >
           <Send className="h-3.5 w-3.5" aria-hidden="true" />
           <span>

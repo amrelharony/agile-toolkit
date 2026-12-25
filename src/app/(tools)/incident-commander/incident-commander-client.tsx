@@ -63,6 +63,7 @@ import {
 import { mttrHours, nowIso, statusEntryText, toLocalInput } from "./helpers";
 import { useIncidentCommander } from "./use-incident-commander";
 import { ActiveIncidentCard } from "./components/active-incident-card";
+import { pText } from "@/lib/analytics/p-text";
 
 // Recharts loads with the survival chart, not the page.
 const RecoveryChart = dynamic(
@@ -418,7 +419,7 @@ export function IncidentCommanderClient() {
                 className={`w-3 h-3 ${incidentTrend.trend === "down" ? "rotate-180" : ""}`}
               />
               Weekly incidents trending {incidentTrend.trend} significantly
-              <span className="opacity-60">· p={incidentTrend.pValue.toFixed(3)}</span>
+              <span className="opacity-60">· {pText(incidentTrend.pValue, 3)}</span>
             </span>
           ) : (
             <span className="inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider px-2 py-1 rounded-md border border-border text-sub bg-surface">

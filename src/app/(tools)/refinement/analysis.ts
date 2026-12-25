@@ -11,6 +11,7 @@ import { enoughData, MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { mannKendall, type MannKendallResult } from "@/lib/analytics/trend-test";
 import { fmt, mean, move, type ChartText } from "@/lib/charts/chart-text";
 import type { PassRecord } from "./session";
+import { pText } from "@/lib/analytics/p-text";
 
 /** The chart and the tests look at the latest checks only. */
 export const PASS_RATE_WINDOW = 20;
@@ -79,11 +80,11 @@ export function passRateAnalysis(records: readonly PassRecord[]): PassRateAnalys
 
 /** The trend test's result as a sentence. */
 export function trendSentence(trend: MannKendallResult): string {
-  const p = trend.pValue.toFixed(2);
+  const p = pText(trend.pValue);
   if (!trend.significant || trend.trend === "none") {
-    return `No clear trend in the pass rate (Mann-Kendall p = ${p}).`;
+    return `No clear trend in the pass rate (Mann-Kendall ${p}).`;
   }
   return trend.trend === "up"
-    ? `Stories are arriving readier over time (Mann-Kendall p = ${p}).`
-    : `Stories are arriving less ready over time (Mann-Kendall p = ${p}).`;
+    ? `Stories are arriving readier over time (Mann-Kendall ${p}).`
+    : `Stories are arriving less ready over time (Mann-Kendall ${p}).`;
 }

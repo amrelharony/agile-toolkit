@@ -128,7 +128,7 @@ function RuleOrigin({
               type="button"
               size="sm"
               variant="ghost"
-              className="h-auto min-h-9 px-2 text-xs"
+              className="h-auto md-fine:h-auto min-h-9 px-2 text-xs"
               aria-label={`Edit in template: ${templateName(template.id)}`}
               onClick={() => onEditTemplate(template.id)}
             >

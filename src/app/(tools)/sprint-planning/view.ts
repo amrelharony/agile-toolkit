@@ -163,6 +163,16 @@ export function leftoverTitle(group: Pick<LeftoverGroup, "sprint">): string {
   return group.sprint ? `Left over from ${group.sprint.name}` : "In no sprint";
 }
 
+/** Why its stories are left over: "Not done when Sprint 4 closed, so they are". */
+export function leftoverReason(group: Pick<LeftoverGroup, "sprint" | "stories">): string {
+  const one = group.stories.length === 1;
+  const soItIs = one ? "so it is" : "so they are";
+  if (group.sprint) return `Not done when ${group.sprint.name} closed, ${soItIs}`;
+  return one
+    ? `Planned or started, but its sprint was removed or it never had one, ${soItIs}`
+    : `Planned or started, but their sprint was removed or they never had one, ${soItIs}`;
+}
+
 /** "Carry over 2 stories (8 points)" */
 export function carryOverLabel(group: Pick<LeftoverGroup, "stories" | "points">): string {
   return `Carry over ${storiesCount(group.stories.length)} (${pointsCount(group.points)})`;

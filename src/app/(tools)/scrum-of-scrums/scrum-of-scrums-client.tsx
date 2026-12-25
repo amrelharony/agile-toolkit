@@ -742,7 +742,11 @@ function EntryRow({
           {edge ? (
             <>
               <DependencyStatusChip status={edgeStatus(edge)} overdue={isOverdue(edge, today)} />
-              {edge.due && <span className="text-sub">due {dayLabel(edge.due)}</span>}
+              {edge.due && (
+                <span className="text-sub">
+                  due {dayLabel(edge.due, edge.due.slice(0, 4) !== today.slice(0, 4))}
+                </span>
+              )}
               <Link
                 ref={refFor(`sent:${entry.id}`)}
                 href="/dependency-map"

@@ -88,7 +88,7 @@ export function GapChips({
               type="button"
               variant="outline"
               size="sm"
-              className="h-auto max-w-full whitespace-normal text-left [overflow-wrap:anywhere]"
+              className="h-auto md-fine:h-auto max-w-full whitespace-normal text-left [overflow-wrap:anywhere]"
               onClick={() => onAdd(chip.name, chip.kind === "gap" ? GAP_WHY : ONE_PERSON_WHY)}
             >
               <Plus aria-hidden="true" />

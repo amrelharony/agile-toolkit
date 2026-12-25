@@ -52,6 +52,7 @@ import {
   forecastText,
   targetError,
   leftoverGroups,
+  leftoverReason,
   leftoverTitle,
   planFill,
   planWarnings,
@@ -229,6 +230,17 @@ describe("stories no sprint and no backlog holds", () => {
       ["Left over from Sprint 1", ["left-1", "left-2"], 8],
       ["In no sprint", ["st-todo", "st-wip", "st-dead"], 8],
     ]);
+  });
+
+  it("says why in the singular for a single story", () => {
+    const [group] = leftoverGroups([S1, S2], STORIES, "s2");
+    expect(leftoverReason(group)).toBe("Not done when Sprint 1 closed, so they are");
+    expect(leftoverReason({ ...group, stories: group.stories.slice(0, 1) })).toBe(
+      "Not done when Sprint 1 closed, so it is"
+    );
+    expect(leftoverReason({ stories: strays.slice(0, 1) })).toBe(
+      "Planned or started, but its sprint was removed or it never had one, so it is"
+    );
   });
 
   it("offers them on the page, to plan or to send back, with Undo", () => {
