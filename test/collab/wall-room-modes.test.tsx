@@ -693,6 +693,14 @@ describe("WallRoomHost: the session signal (onSessionChange)", () => {
       fireEvent.click(screen.getByRole("button", { name: "Save round" }));
     });
     expect(last(onSessionChange)).toMatchObject({ live: true, unsaved: false });
+    // Greyed out, it hands the keyboard's place to a button beside it.
+    expect(screen.getByRole("button", { name: "Round saved" })).toBeDisabled();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(50);
+    });
+    expect(document.activeElement?.parentElement).toBe(
+      screen.getByRole("button", { name: "Round saved" }).parentElement
+    );
     // One end function for the whole session.
     const ends = new Set(onSessionChange.mock.calls.map(([s]) => s?.end));
     expect(ends.size).toBe(1);

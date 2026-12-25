@@ -34,6 +34,7 @@ import {
 } from "@/lib/realtime/wall-room/protocol";
 import { useWallRoom, type WallRoundScreen } from "@/lib/realtime/wall-room/use-wall-room";
 import { cn } from "@/lib/utils";
+import { focusPastDisabled } from "@/lib/utils/focus-soon";
 import { undoable } from "@/lib/utils/undoable";
 import { WallPostList } from "./wall-post-list";
 import type { WallRoomHostProps } from "./wall-room-host";
@@ -281,7 +282,10 @@ export function HostWallRoom({
               type="button"
               variant="toolkit"
               className="gap-1.5"
-              onClick={() => save(result)}
+              onClick={(e) => {
+                save(result);
+                focusPastDisabled(e.currentTarget);
+              }}
             >
               <Check className="h-4 w-4" aria-hidden="true" />
               Save round
@@ -505,7 +509,10 @@ export function HostWallRoom({
                 variant="toolkit"
                 className="gap-1.5"
                 disabled={!result || saved}
-                onClick={() => save(result)}
+                onClick={(e) => {
+                  save(result);
+                  focusPastDisabled(e.currentTarget);
+                }}
               >
                 <Check className="h-4 w-4" aria-hidden="true" />
                 {saved ? "Round saved" : "Save round"}

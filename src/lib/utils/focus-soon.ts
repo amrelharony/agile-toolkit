@@ -20,3 +20,15 @@ export function focusBeside(
   const near = row?.nextElementSibling ?? row?.previousElementSibling;
   focusSoon(() => near?.querySelector<HTMLElement>("button, a[href]") ?? empty());
 }
+
+/**
+ * Call as `button` is pressed, when that may grey it out or take it away for
+ * good ("Save round" becomes "Round saved"): focus then goes to the button
+ * beside it. One that stays, as nothing was saved, keeps its focus.
+ */
+export function focusPastDisabled(button: HTMLButtonElement): void {
+  const beside = button.parentElement;
+  focusSoon(() =>
+    button.disabled || !button.isConnected ? beside?.querySelector("button:enabled") : null
+  );
+}

@@ -55,6 +55,7 @@ import {
   type VoteEndReason,
   type VoteRoomStatus,
 } from "@/lib/realtime/vote-room/use-vote-room";
+import { focusPastDisabled } from "@/lib/utils/focus-soon";
 import { toast } from "@/lib/utils/toast";
 import {
   LiveRoundResults,
@@ -487,7 +488,10 @@ export function HostVoteRoom({
               type="button"
               variant="toolkit"
               className="gap-1.5"
-              onClick={() => save(result)}
+              onClick={(e) => {
+                save(result);
+                focusPastDisabled(e.currentTarget);
+              }}
               disabled={!result || saved}
             >
               <Check className="h-4 w-4" aria-hidden="true" />
@@ -639,7 +643,10 @@ function ClosedHostRoom({
             type="button"
             variant="toolkit"
             className="gap-1.5"
-            onClick={onSave}
+            onClick={(e) => {
+              onSave();
+              focusPastDisabled(e.currentTarget);
+            }}
             disabled={saved}
           >
             <Check className="h-4 w-4" aria-hidden="true" />

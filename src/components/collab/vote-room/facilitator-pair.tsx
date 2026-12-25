@@ -25,6 +25,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import { Calculator, Check, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { focusPastDisabled, focusSoon } from "@/lib/utils/focus-soon";
 import { focusFirstInvalid } from "@/lib/utils/form";
 import { effectiveMinN } from "@/lib/realtime/vote-room/aggregate";
 import {
@@ -240,6 +241,7 @@ export function FacilitatorPair({
     setBad({});
     setFormError(null);
     setResult(null);
+    focusSoon(() => formRef.current?.querySelector("input"));
   };
 
   return (
@@ -410,7 +412,10 @@ export function FacilitatorPair({
               type="button"
               variant="toolkit"
               className="gap-1.5"
-              onClick={() => save(result)}
+              onClick={(e) => {
+                save(result);
+                focusPastDisabled(e.currentTarget);
+              }}
               disabled={saved}
             >
               <Check className="h-4 w-4" aria-hidden="true" />
