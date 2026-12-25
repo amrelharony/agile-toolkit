@@ -233,6 +233,7 @@ import {
   chooseNudge,
   otherSideLeft,
   sameNudge,
+  shownControl,
   type Nudge,
   type Rect,
   type SideInsets,
@@ -1382,6 +1383,7 @@ function useStepAside({
       const home = homeHitRect(button, hitRef.current, current, side, vw, vh, insets);
       if (!home) return;
       const header = document.querySelector("[data-chrome='header']")?.getBoundingClientRect();
+      const shown = focused && shownControl(focused);
       const next = chooseNudge({
         home,
         current,
@@ -1393,8 +1395,8 @@ function useStepAside({
         ignore: own,
         // The sticky header stacks above him (his headroom reaches under it in a top corner).
         above: (el) => !!el.closest("[data-chrome='header']"),
-        counts: focusOnly ? (control) => control === focused : undefined,
-        look: focusOnly ? focused : undefined,
+        counts: focusOnly ? (control) => control === shown : undefined,
+        look: shown,
       });
       if (sameNudge(next, current)) return;
       fromRef.current = button.getBoundingClientRect();

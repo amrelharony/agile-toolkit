@@ -6,6 +6,7 @@ import {
   controlsUnder,
   otherSideLeft,
   placeRect,
+  shownControl,
   type NudgeInput,
   type Rect,
 } from "@/components/agent/mascot/mascot-nudge";
@@ -153,6 +154,28 @@ describe("controlsUnder", () => {
     expect(found.map((c) => c.control)).toEqual([remove]);
     expect(found[0].share).toBeCloseTo(1);
     expect(chooseNudge(input(looking))).not.toEqual(HOME);
+  });
+
+  it("steps aside for a colour or a pill whose own box is hidden", () => {
+    setup();
+    const label = control("label", { left: 290, top: 560, width: 28, height: 28 }) as HTMLElement;
+    const radio = document.createElement("input");
+    radio.type = "radio";
+    place(radio, { left: 290, top: 560, width: 1, height: 1 }, label);
+    const found = controlsUnder(HOME_BOX, input());
+    expect(found.map((c) => c.control)).toEqual([label]);
+    expect(shownControl(radio)).toBe(label);
+    radio.disabled = true;
+    expect(controlsUnder(HOME_BOX, input())).toEqual([]);
+  });
+
+  it("leaves the text of a field's label alone when the field itself is drawn", () => {
+    setup();
+    const label = control("label", { left: 290, top: 560, width: 28, height: 28 }) as HTMLElement;
+    const box = document.createElement("input");
+    place(box, { left: 20, top: 560, width: 200, height: 40 }, label);
+    expect(controlsUnder(HOME_BOX, input())).toEqual([]);
+    expect(shownControl(box)).toBe(box);
   });
 
   it("doesn't look for a focused button that isn't under him", () => {

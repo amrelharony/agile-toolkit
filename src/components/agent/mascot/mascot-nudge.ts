@@ -148,8 +148,29 @@ function contains(r: Rect, x: number, y: number): boolean {
 }
 
 function isEnabled(control: Element): boolean {
-  if (control.matches(":disabled")) return false;
-  return !control.closest("[aria-disabled='true'], [inert]");
+  const field = control instanceof HTMLLabelElement ? (control.control ?? control) : control;
+  if (field.matches(":disabled")) return false;
+  return !field.closest("[aria-disabled='true'], [inert]");
+}
+
+/** A field kept only for screen readers and the keyboard (sr-only): its label is what's drawn. */
+function drawnByLabel(field: Element): boolean {
+  const r = field.getBoundingClientRect();
+  return r.width * r.height <= 4;
+}
+
+/** What the visitor sees of a control: a colour's or a pill's label, else the control itself. */
+export function shownControl(control: Element): Element {
+  const label = control instanceof HTMLInputElement ? control.labels?.[0] : undefined;
+  return label && drawnByLabel(control) ? label : control;
+}
+
+/** The control a tap on `el` is meant for. */
+function controlOf(el: Element): Element | null {
+  const control = el.closest(CONTROL_SELECTOR);
+  if (control) return control;
+  const label = el.closest("label");
+  return label?.control && drawnByLabel(label.control) ? label : null;
 }
 
 /** A control under his box, with how much of it he covers. */
@@ -213,7 +234,7 @@ export function controlsUnder(rect: Rect, hit: HitTesting): Covered[] {
     if ((his >= 0 && his > at) || hit.above?.(top)) continue;
     // Board content he looks through (AMR_PASS_ATTR).
     if (top.closest(`[${AMR_PASS_ATTR}]`)) continue;
-    const control = top.closest(CONTROL_SELECTOR);
+    const control = controlOf(top);
     if (!control || seen.has(control)) continue;
     if (hit.counts && !hit.counts(control)) continue;
     if (!isEnabled(control)) {
