@@ -175,7 +175,7 @@ export default function AiPromptDrawerContent({ config }: AiPromptDrawerContentP
 
       {/* A phone on its side leaves about 100 px under the title: there the
           whole sheet scrolls instead. */}
-      <ScrollArea className="h-[calc(100dvh-160px)] [@media(max-height:30rem)]:h-auto px-4 sm:px-6 py-4">
+      <ScrollArea className="h-[calc(100dvh-160px)] [@media(max-height:30rem)]:h-auto [@media(max-height:30rem)]:shrink-0 px-4 sm:px-6 py-4">
         {hasPrompts ? (
           <div className="space-y-4 pb-6">
             {config.prompts.map((p) => (
