@@ -8,6 +8,7 @@ import { ActionRow } from "@/components/shared/action-row";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { StatCard } from "@/components/shared/stat-card";
 import { SectionCard } from "@/components/shared/section-card";
+import { DayInput } from "@/components/shared/day-input";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
@@ -32,7 +33,10 @@ import type { Runbook, ScoreValue, RunbookScorer } from "@/lib/stores/workspace-
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { RUNBOOK_SCORER_ACTIONS } from "@/lib/history/event-actions";
 import { generateRunbookScorerPrompts } from "@/lib/ai-prompts/runbook-scorer";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { removeWithUndo } from "@/lib/utils/undoable";
+import { useRequiredBoxes } from "@/hooks/use-required-boxes";
+import { useToday } from "@/hooks/use-today";
 
 interface RunbookState {
   runbooks: Runbook[];
@@ -83,6 +87,13 @@ function daysSinceReview(iso: string | undefined, now: Date = new Date()): numbe
   // Round: a DST change makes one day 23 or 25 hours long. A future date
   // (a typo) counts as reviewed today.
   return Math.max(0, Math.round((today - reviewed) / 86_400_000));
+}
+
+/** Why a day can't be the last review, or null. None is fine: not reviewed yet. */
+function reviewDayError(day: string, today: string): string | null {
+  if (!day) return null;
+  if (day > today) return "That day hasn't happened yet.";
+  return day < "2000" ? "Check the year." : null;
 }
 
 /**
@@ -162,10 +173,12 @@ export function RunbookScorerClient() {
   const [draft, setDraft] = useState<RunbookDraft>(emptyDraft);
   const [sortKey, setSortKey] = useState<SortKey>("hygiene");
   const [sortDir, setSortDir] = useState<SortDir>("asc");
+  const formRef = useRef<HTMLDivElement>(null);
+  const needs = useRequiredBoxes(formRef, { name: draft.name }, { name: "Enter a name." });
 
   const addRunbook = () => {
     const name = draft.name.trim();
-    if (!name) return;
+    if (!needs.filled()) return;
     const description = draft.description.trim() || undefined;
     // Not scored yet: Freshness, Completeness and Tested stay absent until
     // someone answers them in Per-runbook detail.
@@ -379,7 +392,7 @@ export function RunbookScorerClient() {
       <SectionCard title="Add a runbook" icon={Plus} titleSize="lg" className="mb-6">
         {/* Disabled until hydration: text typed earlier would be lost. */}
         <ReadyFieldset>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div ref={formRef} className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="sm:col-span-2">
               <Label htmlFor="rb-name" className="text-xs text-sub">
                 Name
@@ -393,7 +406,14 @@ export function RunbookScorerClient() {
                 }}
                 placeholder="e.g. Checkout 5xx triage"
                 className="bg-surface border-border"
+                aria-invalid={needs.missing.name ? true : undefined}
+                aria-describedby={needs.missing.name ? "rb-name-error" : undefined}
               />
+              {needs.missing.name && (
+                <p id="rb-name-error" role="alert" className="mt-1.5 text-xs text-danger">
+                  {needs.missing.name}
+                </p>
+              )}
             </div>
             <div>
               <Label htmlFor="rb-owner" className="text-xs text-sub">
@@ -553,8 +573,10 @@ function RunbookRow({
 
   return (
     <tr className="border-b border-border">
-      <td className="py-2 pr-3 text-text">{runbook.name}</td>
-      <td className="py-2 pr-3 text-sub">{runbook.owner ?? "—"}</td>
+      <td className="min-w-40 py-2 pr-3 text-text [overflow-wrap:anywhere]">{runbook.name}</td>
+      <td className="min-w-28 py-2 pr-3 text-sub [overflow-wrap:anywhere]">
+        {runbook.owner ?? "—"}
+      </td>
       <td className="py-2 pr-3 font-data">{runbook.freshness ?? "—"}</td>
       <td className="py-2 pr-3 font-data">{runbook.completeness ?? "—"}</td>
       <td className="py-2 pr-3">
@@ -577,7 +599,10 @@ function RunbookRow({
         <Button
           variant="ghost"
           size="sm"
-          onClick={onRemove}
+          data-remove-row
+          onClick={(e) =>
+            removeFocusedRow(e.currentTarget, onRemove, () => document.getElementById("rb-name"))
+          }
           aria-label={`Remove ${runbook.name}`}
           className="h-7 w-7 p-0 text-sub hover:text-danger min-touch-coarse"
         >
@@ -605,15 +630,14 @@ function RunbookEditor({
     runbook.testedRecently !== undefined,
   ].filter(Boolean).length;
   const [descriptionDraft, setDescriptionDraft] = useState(runbook.description ?? "");
-  const [reviewedDraft, setReviewedDraft] = useState(runbook.lastReviewedAt ?? "");
   useEffect(() => setDescriptionDraft(runbook.description ?? ""), [runbook.description]);
-  useEffect(() => setReviewedDraft(runbook.lastReviewedAt ?? ""), [runbook.lastReviewedAt]);
+  const today = useToday();
   const reviewAgeDays = daysSinceReview(runbook.lastReviewedAt);
   const suggestedFreshness = reviewAgeDays === null ? null : freshnessFromReviewAge(reviewAgeDays);
 
   return (
     <div className="rounded-md border border-border bg-bg p-3">
-      <div className="flex items-center justify-between mb-3 gap-3">
+      <div className="flex flex-wrap items-center justify-between mb-3 gap-x-3 gap-y-1">
         <div className="min-w-0">
           <div className="text-sm font-semibold text-text">{runbook.name}</div>
           {runbook.owner && <div className="text-xs text-sub">{runbook.owner}</div>}
@@ -697,26 +721,25 @@ function RunbookEditor({
         </div>
         <div className="space-y-3">
           <div>
-            <Label htmlFor={`${uid}-reviewed`} className="text-xs text-sub">
+            {/* The box carries the same name; this is the visible label. */}
+            <span className="block text-xs text-sub" aria-hidden="true">
               Last reviewed
-            </Label>
-            <Input
-              id={`${uid}-reviewed`}
-              type="date"
-              value={reviewedDraft}
-              onChange={(e) => setReviewedDraft(e.target.value)}
-              onBlur={() => {
-                if (reviewedDraft !== (runbook.lastReviewedAt ?? "")) {
-                  // A new review date re-derives freshness from its age;
-                  // picking a level still overrides afterwards.
-                  const days = daysSinceReview(reviewedDraft);
-                  onUpdate({
-                    lastReviewedAt: reviewedDraft || undefined,
-                    ...(days === null ? {} : { freshness: freshnessFromReviewAge(days) }),
-                  });
-                }
+            </span>
+            <DayInput
+              label="Last reviewed"
+              value={runbook.lastReviewedAt ?? ""}
+              max={today}
+              validate={(day) => reviewDayError(day, today)}
+              onCommit={(day) => {
+                // A new review date re-derives freshness from its age;
+                // picking a level still overrides afterwards.
+                const days = daysSinceReview(day);
+                onUpdate({
+                  lastReviewedAt: day || undefined,
+                  ...(days === null ? {} : { freshness: freshnessFromReviewAge(days) }),
+                });
               }}
-              className="bg-surface border-border font-data"
+              inputClassName="bg-surface border-border font-data"
             />
           </div>
           <div>

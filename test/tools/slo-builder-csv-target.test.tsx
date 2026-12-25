@@ -71,6 +71,15 @@ describe("SLO builder CSV target (E08)", () => {
     expect(rows[1][col]).toBe(99.999);
   });
 
+  it("gives the window the budget was read over, for one saved past ten years", () => {
+    const [doc] = useWorkspaceStore.getState().sloBuilders ?? [];
+    const slos = doc.slos.map((slo) => ({ ...slo, windowDays: 99_999_999 }));
+    useWorkspaceStore.setState({ sloBuilders: [{ ...doc, slos }] });
+    render(<SloBuilderClient />);
+    expect(exported.csv!.rows[0][exported.csv!.headers.indexOf("Window (days)")]).toBe(3650);
+    expect(screen.getAllByText("3650-day window")).toHaveLength(2);
+  });
+
   // The card and the AI prompt rounded to two decimals: five nines read as
   // 100.00%, a target that allows no errors, beside a 0.4 minute budget.
   it("shows the same percentage on the SLO's card", () => {

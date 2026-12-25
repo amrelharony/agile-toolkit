@@ -27,7 +27,15 @@ import type { ReleaseGateDef } from "@/lib/stores/workspace-types";
 import { DOD_GATE } from "@/lib/releases/gates";
 import { newGateId } from "@/lib/releases/auto-gates";
 import { undoable } from "@/lib/utils/undoable";
-import { EMPTY_GATE, validateGate, type GateDraft, type GateField, type GateValues } from "./form";
+import {
+  EMPTY_GATE,
+  editedGate,
+  gateDraftFrom,
+  validateGate,
+  type GateDraft,
+  type GateField,
+  type GateValues,
+} from "./form";
 
 const AUTO_BADGE: Record<"flags" | "dod", string> = {
   flags: "Auto: feature flags",
@@ -338,10 +346,11 @@ function GateEditor({
   onSave: (values: GateValues) => void;
   onCancel: () => void;
 }) {
+  const [opened] = useState(() => gateDraftFrom(gate));
   const form = useItemForm<GateDraft, GateValues, GateField>({
-    initial: () => ({ label: gate.label, description: gate.description ?? "" }),
+    initial: opened,
     validate: (d) => validateGate(d, taken),
-    onSave,
+    onSave: (v) => onSave(editedGate(gateDraftFrom(gate), opened, v)),
     resetOnSave: false,
   });
   const { formRef } = form;

@@ -22,7 +22,7 @@ import { registry } from "../registry";
 import { countWords, detailLine, percentWords, quotedWords } from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverUpsertEntity } from "../server-store";
-import { budgetMinutes, budgetState } from "@/lib/slo/budget";
+import { budgetMinutes, budgetState, windowOf, WINDOW_DAYS_MAX } from "@/lib/slo/budget";
 import { isIsoDate } from "@/lib/sprints/calendar";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import type { SloBuilder, SloDefinition, SloBurn } from "@/lib/stores/workspace-types";
@@ -56,7 +56,7 @@ function summarize(doc: SloBuilder | null) {
       sloId: slo.id,
       name: slo.name,
       target: slo.target,
-      windowDays: slo.windowDays,
+      windowDays: windowOf(slo),
       budgetMinutes: round2(s.budget),
       burnedMinutes: round2(s.used),
       budgetRemainingMinutes: round2(s.left),
@@ -107,7 +107,7 @@ registry.register({
     "Compute the error budget for an SLO: (1 - target) × windowDays × 24 × 60 minutes. Returns {budgetMinutes}. Pure — no persistence.",
   paramsSchema: z.object({
     target: z.number().min(0).max(1).describe("0..1, e.g. 0.999 for 99.9%."),
-    windowDays: z.number().positive(),
+    windowDays: z.number().positive().max(WINDOW_DAYS_MAX),
   }),
   handler: async (params) => ({
     budgetMinutes: round2(budgetMinutes(params)),
@@ -148,7 +148,7 @@ registry.register({
     name: z.string().min(1).max(200),
     sliDescription: z.string().min(1).max(1000),
     target: z.number().min(0).max(1),
-    windowDays: z.number().positive(),
+    windowDays: z.number().positive().max(WINDOW_DAYS_MAX),
     description: z.string().max(2000).optional(),
   }),
   confirmDetail: addSloConfirmDetail,

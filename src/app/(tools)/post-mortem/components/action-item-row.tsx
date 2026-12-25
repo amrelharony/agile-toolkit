@@ -6,7 +6,7 @@
  * unchecking "done" falls back to in_progress rather than open.
  */
 
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -20,6 +20,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Trash2 } from "lucide-react";
+import { useStoredBox } from "@/hooks/use-stored-box";
 import { unreadableMessage } from "@/lib/utils/form";
 import type { ActionItem, ActionStatus } from "../types";
 import { ACTION_STATUS_BADGE } from "../constants";
@@ -36,14 +37,12 @@ export function ActionItemRow({
   /** Takes the row away; the button that was pressed goes with it. */
   onRemove: (button: HTMLElement) => void;
 }) {
-  const [textDraft, setTextDraft] = useState(action.text);
-  const [ownerDraft, setOwnerDraft] = useState(action.owner ?? "");
-  const [dueDraft, setDueDraft] = useState(action.dueDate ?? "");
+  // An edit made elsewhere shows here, but not over what is being typed.
+  const [textDraft, setTextDraft] = useStoredBox(action.text);
+  const [ownerDraft, setOwnerDraft] = useStoredBox(action.owner ?? "");
+  const [dueDraft, setDueDraft] = useStoredBox(action.dueDate ?? "");
   const [dueError, setDueError] = useState<string | null>(null);
   const fieldId = useId();
-  useEffect(() => setTextDraft(action.text), [action.text]);
-  useEffect(() => setOwnerDraft(action.owner ?? ""), [action.owner]);
-  useEffect(() => setDueDraft(action.dueDate ?? ""), [action.dueDate]);
 
   return (
     <li
@@ -76,8 +75,8 @@ export function ActionItemRow({
           onChange={(e) => setTextDraft(e.target.value)}
           onBlur={() => {
             const next = textDraft.trim();
+            setTextDraft(next || action.text);
             if (next && next !== action.text) onUpdate({ text: next });
-            else if (!next) setTextDraft(action.text);
           }}
           rows={2}
           className="bg-surface border-border resize-y text-xs flex-1 basis-[calc(100%-3.5rem)] sm:basis-0 min-h-[44px]"
@@ -108,6 +107,7 @@ export function ActionItemRow({
             onChange={(e) => setOwnerDraft(e.target.value)}
             onBlur={() => {
               const next = ownerDraft.trim();
+              setOwnerDraft(next);
               if (next !== (action.owner ?? "")) {
                 onUpdate({ owner: next || undefined });
               }

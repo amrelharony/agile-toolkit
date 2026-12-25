@@ -59,6 +59,7 @@ import {
   vulnVerdict,
 } from "@/lib/vulns/burndown";
 import { fmt, plural } from "@/lib/charts/chart-text";
+import { focusAfterRemoval } from "../sprint-goal/focus";
 import { RiskFields, VulnEditor, foundError, vulnLabel } from "./vuln-fields";
 
 // Recharts loads with the chart, not the page; ChartCard's fixed-height box
@@ -122,6 +123,7 @@ export function VulnBurndownClient() {
   const [state, setState] = useVulnBurndown();
   const { log } = useHistoryLogger("vuln-burndown");
   const chartRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   // "" in the first HTML, built on another day: a date box's latest day
   // would stay stuck on it.
   const day = useClientToday();
@@ -359,7 +361,8 @@ export function VulnBurndownClient() {
               v.severity,
               v.status,
               v.openedAt,
-              v.resolvedAt ?? "",
+              // Opened again it isn't fixed, though it keeps the day of the last fix.
+              v.status === "resolved" ? (v.resolvedAt ?? "") : "",
               ageDays(v, today),
               v.slaTargetDays,
               missedDeadline(v, today) ? "YES" : "no",
@@ -601,11 +604,11 @@ export function VulnBurndownClient() {
         </ChartCard>
       )}
 
-      <div className="space-y-2">
+      <div ref={listRef} className="space-y-2">
         {state.vulns
           .slice()
           .sort(byUrgency(today))
-          .map((v) => {
+          .map((v, at) => {
             const age = ageDays(v, today);
             const breaching = isOverdue(v, today);
             return (
@@ -671,7 +674,13 @@ export function VulnBurndownClient() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        onClick={() => remove(v)}
+                        data-remove-vuln
+                        onClick={() => {
+                          remove(v);
+                          focusAfterRemoval(listRef, "[data-remove-vuln]", at, () =>
+                            document.getElementById("vuln-cve")
+                          );
+                        }}
                         className="text-sub hover:text-danger min-touch-coarse"
                         aria-label={`Remove ${vulnLabel(v)}`}
                       >

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { OncallPage, OncallShift } from "@/lib/stores/workspace-types";
@@ -110,9 +110,42 @@ describe("On-call top-paged person", () => {
     expect(card()).not.toHaveTextContent(/Indigo|Yellow/);
   });
 
-  it("names the person with the most pages once someone is paged", () => {
+  it("names who has the most pages once someone is paged", () => {
     render(<OncallRosterClient />);
-    expect(card()).toHaveTextContent("Top-paged personana4 pages");
+    expect(card()).toHaveTextContent("Top-paged personana and ben4 pages each");
+  });
+
+  it("names everybody who ties, not just the first, and counts one page as one", () => {
+    const people = ["Ana", "Bob", "Cy", "Di"];
+    const seed = (n: number) =>
+      useWorkspaceStore.setState({
+        oncallRosters: [
+          {
+            id: "oncallRoster:current",
+            shifts: people.map((person) => ({
+              id: person,
+              person,
+              startDate: "2026-10-19",
+              endDate: "2026-10-19",
+            })),
+            pages: people.slice(0, n).map((person) => ({
+              id: `p-${person}`,
+              shiftId: person,
+              ts: "2026-10-19T09:00:00",
+              severity: "sev3" as const,
+            })),
+          },
+        ],
+      });
+    seed(1);
+    render(<OncallRosterClient />);
+    expect(card()).toHaveTextContent("Top-paged personAna1 page");
+    expect(card()).not.toHaveTextContent("1 pages");
+    expect(screen.getByTestId("shift-Ana")).toHaveTextContent(/1page(?!s)/);
+    act(() => seed(2));
+    expect(card()).toHaveTextContent("Top-paged personAna and Bob1 page each");
+    act(() => seed(4));
+    expect(card()).toHaveTextContent("Top-paged person4 people1 page each");
   });
 });
 

@@ -6,7 +6,7 @@
  * and the Edit form itself, for a date, a deadline or an owner put right.
  */
 
-import { useState, type FormEvent } from "react";
+import type { FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -97,12 +97,13 @@ export function VulnEditor({
   onSave: (patch: Partial<Vulnerability>) => void;
   onCancel: () => void;
 }) {
-  const [foundOn, setFoundOn] = useState(vuln.openedAt.slice(0, 10));
+  // Save writes them all: a box nobody typed in has to follow another tab.
+  const [foundOn, setFoundOn] = useStoredBox(vuln.openedAt.slice(0, 10));
   const [fixedOn, setFixedOn] = useStoredBox((vuln.resolvedAt ?? "").slice(0, 10));
-  const [sla, setSla] = useState(String(vuln.slaTargetDays));
-  const [owner, setOwner] = useState(vuln.owner ?? "");
-  const [exploited, setExploited] = useState(vuln.exploited ?? false);
-  const [exposed, setExposed] = useState(vuln.exposed ?? false);
+  const [sla, setSla] = useStoredBox(String(vuln.slaTargetDays));
+  const [owner, setOwner] = useStoredBox(vuln.owner ?? "");
+  const [exploited, setExploited] = useStoredBox<boolean>(vuln.exploited ?? false);
+  const [exposed, setExposed] = useStoredBox<boolean>(vuln.exposed ?? false);
 
   const resolved = vuln.status === "resolved";
   const days = Number(sla.trim());

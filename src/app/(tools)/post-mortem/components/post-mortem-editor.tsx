@@ -1,9 +1,10 @@
 "use client";
 
 /**
- * Editor card for one post-mortem: status select + delete, summary, contributing
- * factors, incident timeline, and action items. All mutations bubble up through
- * the parent-supplied callbacks (the parent owns the synced store).
+ * Editor card for one post-mortem: title and incident date (edited in place),
+ * status select + delete, summary, contributing factors, incident timeline, and
+ * action items. All mutations bubble up through the parent-supplied callbacks
+ * (the parent owns the synced store).
  *
  * Each contributing factor can be analysed in Root Cause (`onAnalyze`): once
  * it has been, the factor links to its analysis instead, and focus moves to
@@ -14,6 +15,8 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type RefObject } from "react";
 import Link from "@/components/motion/transition-link";
+import { DayInput } from "@/components/shared/day-input";
+import { EditableName } from "@/components/shared/editable-name";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -30,9 +33,11 @@ import {
 import { Plus, Trash2, ScrollText, ListChecks, Search, X } from "lucide-react";
 import type { ActionItem, PMStatus, PostMortem } from "../types";
 import { STATUS_BADGE } from "../constants";
-import { isOverdue, sortByEventTime } from "../helpers";
+import { eventTimeError, incidentDayError, isOverdue, sortByEventTime } from "../helpers";
 import { useRequiredBoxes } from "@/hooks/use-required-boxes";
+import { useStoredBox } from "@/hooks/use-stored-box";
 import { publishGaps, publishGapsNote } from "@/lib/post-mortem/readiness";
+import { savedDay } from "@/lib/utils/formatters";
 import { unreadableInputs, unreadableMessage } from "@/lib/utils/form";
 import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { ActionItemRow } from "./action-item-row";
@@ -107,6 +112,7 @@ function AddLine({
 
 export function PostMortemEditor({
   pm,
+  today,
   onUpdate,
   onSetStatus,
   onRemove,
@@ -122,6 +128,8 @@ export function PostMortemEditor({
   analyses = [],
 }: {
   pm: PostMortem;
+  /** Today, "YYYY-MM-DD": the latest day an incident can have. */
+  today: string;
   onUpdate: (patch: Partial<PostMortem>) => void;
   onSetStatus: (s: PMStatus) => void;
   onRemove: () => void;
@@ -140,7 +148,8 @@ export function PostMortemEditor({
   /** Analyses linked to this post-mortem. */
   analyses?: readonly LinkedAnalysis[];
 }) {
-  const [summaryDraft, setSummaryDraft] = useState(pm.summary ?? "");
+  // A summary written elsewhere shows here, but not over one being typed.
+  const [summaryDraft, setSummaryDraft] = useStoredBox(pm.summary ?? "");
   const summaryId = useId();
   /** Each factor's "Analysis · Open" link, by index, and the one to focus next. */
   const analysisLinks = useRef(new Map<number, HTMLAnchorElement>());
@@ -152,11 +161,11 @@ export function PostMortemEditor({
     focusLinkOf.current = null;
     analysisLinks.current.get(at)?.focus();
   });
-  useEffect(() => setSummaryDraft(pm.summary ?? ""), [pm.summary]);
 
   const factorRef = useRef<HTMLInputElement>(null);
   const actionRef = useRef<HTMLInputElement>(null);
   const tlTextRef = useRef<HTMLInputElement>(null);
+  const tlTimeRef = useRef<HTMLInputElement>(null);
   const [tlAuthor, setTlAuthor] = useState("");
   const [tlText, setTlText] = useState("");
   // When the event happened (datetime-local). Blank = now.
@@ -187,6 +196,12 @@ export function PostMortemEditor({
       unread.focus();
       return;
     }
+    const badTime = eventTimeError(tlTime, Date.now());
+    if (badTime) {
+      setTlTimeError(badTime);
+      tlTimeRef.current?.focus();
+      return;
+    }
     onAddTimelineEntry(tlAuthor, tlText, tlTime || undefined);
     setTlText("");
     setTlTime("");
@@ -195,7 +210,18 @@ export function PostMortemEditor({
   return (
     <SectionCard
       // Wrapped, not cut: this heading is the only place the whole title is.
-      title={<span className="block whitespace-normal [overflow-wrap:anywhere]">{pm.title}</span>}
+      title={
+        // The heading clips what sticks out: room for the focus outline.
+        <span className="block p-1">
+          <EditableName
+            value={pm.title}
+            onChange={(title) => onUpdate({ title })}
+            ariaLabel="Post-mortem title"
+            className="max-w-full whitespace-normal text-lg font-semibold text-text [overflow-wrap:anywhere]"
+            inputClassName="w-96"
+          />
+        </span>
+      }
       icon={ScrollText}
       titleSize="lg"
       titleSuffix={
@@ -232,11 +258,22 @@ export function PostMortemEditor({
       }
     >
       <div className="space-y-5">
-        <div className="text-xs text-sub flex items-center gap-3">
-          <span>
-            Incident date: <span className="font-data text-text">{pm.incidentDate}</span>
-          </span>
-          <span>
+        <div className="text-xs text-sub flex flex-wrap items-start gap-x-3 gap-y-1">
+          <div className="flex items-start gap-2">
+            {/* The box carries a name of its own; this is the visible label. */}
+            <span className="flex h-9 items-center pointer-coarse:h-11" aria-hidden="true">
+              Incident date
+            </span>
+            <DayInput
+              label={`Incident date of ${pm.title}`}
+              value={savedDay(pm.incidentDate)}
+              max={today}
+              validate={(day) => incidentDayError(day, today)}
+              onCommit={(incidentDate) => onUpdate({ incidentDate })}
+              inputClassName="h-8 w-40 bg-surface border-border font-data text-xs"
+            />
+          </div>
+          <span className="flex h-9 items-center">
             {pm.actions.length} {pm.actions.length === 1 ? "action" : "actions"} · {openCount} open
           </span>
         </div>
@@ -254,9 +291,9 @@ export function PostMortemEditor({
             value={summaryDraft}
             onChange={(e) => setSummaryDraft(e.target.value)}
             onBlur={() => {
-              if (summaryDraft.trim() !== (pm.summary ?? "")) {
-                onUpdate({ summary: summaryDraft.trim() || undefined });
-              }
+              const next = summaryDraft.trim();
+              setSummaryDraft(next);
+              if (next !== (pm.summary ?? "")) onUpdate({ summary: next || undefined });
             }}
             placeholder="What happened, in plain language. Skip blame."
             rows={4}
@@ -426,6 +463,7 @@ export function PostMortemEditor({
               aria-label="Timeline entry author"
             />
             <Input
+              ref={tlTimeRef}
               type="datetime-local"
               value={tlTime}
               onChange={(e) => {
@@ -434,7 +472,8 @@ export function PostMortemEditor({
               }}
               // Emptying a half-typed time changes nothing the page can read, so it's checked on leaving.
               onBlur={(e) => {
-                if (!e.currentTarget.validity?.badInput) setTlTimeError(null);
+                const { validity, value } = e.currentTarget;
+                if (!validity?.badInput && !value) setTlTimeError(null);
               }}
               className="bg-surface border-border font-data sm:w-52"
               aria-label="Event time"

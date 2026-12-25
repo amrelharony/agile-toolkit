@@ -29,8 +29,12 @@ import { generateControlMapPrompts } from "@/lib/ai-prompts/control-map";
 import { evidenceLink } from "@/lib/control-map/evidence-link";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { CONTROL_MAP_ACTIONS } from "@/lib/history/event-actions";
+import { putBackList } from "@/lib/utils/put-back-list";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { toast } from "@/lib/utils/toast";
-import { removeWithUndo } from "@/lib/utils/undoable";
+import { removeWithUndo, undoable } from "@/lib/utils/undoable";
+import { useRequiredBoxes } from "@/hooks/use-required-boxes";
+import { focusAfterRemoval } from "../sprint-goal/focus";
 import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
@@ -135,6 +139,10 @@ function useDraftField(
     if (draft !== lastRef.current) {
       lastRef.current = draft;
       commit(draft);
+    } else if (value !== draft) {
+      // Changed in another tab while this box had the focus, and not typed in.
+      lastRef.current = value;
+      setDraft(value);
     }
   };
   return { draft, setDraft, onBlur };
@@ -158,6 +166,9 @@ function StoredLink({ url }: { url: string }) {
 
 /* ── Per-control row ────────────────────────────────────────────────────── */
 
+/** Fields to write, or what to write given the control as it is by then. */
+type ControlPatch = Partial<Control> | ((c: Control) => Partial<Control>);
+
 function ControlRow({
   c,
   update,
@@ -166,7 +177,7 @@ function ControlRow({
   remove,
 }: {
   c: Control;
-  update: (id: string, patch: Partial<Control>) => void;
+  update: (id: string, patch: ControlPatch) => void;
   logUpdate: (id: string, fields: string[]) => void;
   logEvidence: (id: string, url: string) => void;
   remove: (id: string) => void;
@@ -192,23 +203,30 @@ function ControlRow({
     ownerRef
   );
   const [newLink, setNewLink] = useState("");
+  const newLinkRef = useRef<HTMLInputElement>(null);
 
   const addEvidence = () => {
-    const trimmed = newLink.trim();
-    if (!trimmed) return;
-    const safe = evidenceLink(trimmed);
+    const safe = evidenceLink(newLink.trim());
     if (!safe) {
       toast.error("Evidence URL must be http(s) and well-formed");
       return;
     }
-    update(c.id, { evidenceLinks: [...c.evidenceLinks, safe] });
+    update(c.id, (now) => ({ evidenceLinks: [...now.evidenceLinks, safe] }));
     logEvidence(c.id, safe);
     setNewLink("");
   };
 
   const removeEvidence = (idx: number) => {
-    update(c.id, {
-      evidenceLinks: c.evidenceLinks.filter((_, i) => i !== idx),
+    const was = c.evidenceLinks;
+    const left = was.filter((_, i) => i !== idx);
+    undoable({
+      label: `Removed an evidence link from ${c.controlId}`,
+      apply: () => update(c.id, { evidenceLinks: left }),
+      // Back at its place; a link added since stays.
+      revert: () =>
+        update(c.id, (now) => ({
+          evidenceLinks: putBackList(now.evidenceLinks, was, left, (url) => url),
+        })),
     });
     logUpdate(c.id, ["evidenceLinks"]);
   };
@@ -223,7 +241,9 @@ function ControlRow({
             {FRAMEWORK_LABEL[c.framework]}
           </Badge>
           <span className="min-w-0 font-data text-text text-sm">{c.controlId}</span>
-          <span className="text-text font-medium text-sm flex-1 min-w-0 truncate">{c.title}</span>
+          <span className="text-text font-medium text-sm flex-1 basis-40 min-w-0 [overflow-wrap:anywhere]">
+            {c.title}
+          </span>
           <Select
             value={c.status}
             onValueChange={(v) => {
@@ -248,6 +268,7 @@ function ControlRow({
           <Button
             variant="ghost"
             size="sm"
+            data-remove-control
             onClick={() => remove(c.id)}
             className="text-sub hover:text-danger"
             aria-label={`Remove ${c.controlId}`}
@@ -290,7 +311,14 @@ function ControlRow({
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => removeEvidence(i)}
+                    data-remove-row
+                    onClick={(e) =>
+                      removeFocusedRow(
+                        e.currentTarget,
+                        () => removeEvidence(i),
+                        () => newLinkRef.current
+                      )
+                    }
                     className="h-6 w-6 p-0 text-sub hover:text-danger"
                     aria-label="Remove evidence link"
                   >
@@ -300,8 +328,9 @@ function ControlRow({
               ))}
             </ul>
           )}
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex gap-1.5">
             <Input
+              ref={newLinkRef}
               value={newLink}
               onChange={(e) => setNewLink(e.target.value)}
               onKeyDown={(e) => {
@@ -311,14 +340,13 @@ function ControlRow({
                 }
               }}
               placeholder="https://wiki/runbook..."
-              className="bg-bg border-border text-xs h-8"
+              className="min-w-0 bg-bg border-border text-xs h-8"
               aria-label={`New evidence link for ${c.controlId}`}
             />
             <Button
               size="sm"
               onClick={addEvidence}
-              disabled={!newLink.trim()}
-              className="h-8 px-2 bg-accent text-bg hover:bg-accent/90 disabled:opacity-40"
+              className="h-8 shrink-0 px-2 bg-accent text-bg hover:bg-accent/90"
               aria-label={`Add evidence link to ${c.controlId}`}
             >
               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
@@ -345,8 +373,16 @@ export function ControlMapClient() {
   const [status, setStatus] = useState<Status>("not_started");
   const [description, setDescription] = useState("");
 
+  const formRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const needs = useRequiredBoxes(
+    formRef,
+    { controlId, title },
+    { controlId: "Enter the control ID.", title: "Enter a title." }
+  );
+
   const addControl = () => {
-    if (!controlId.trim() || !title.trim()) return;
+    if (!needs.filled()) return;
     const control: Control = {
       id: crypto.randomUUID(),
       controlId: controlId.trim(),
@@ -372,9 +408,11 @@ export function ControlMapClient() {
     setStatus("not_started");
   };
 
-  const update = (id: string, patch: Partial<Control>) => {
+  const update = (id: string, patch: ControlPatch) => {
     setState((s) => ({
-      controls: s.controls.map((c) => (c.id === id ? { ...c, ...patch } : c)),
+      controls: s.controls.map((c) =>
+        c.id === id ? { ...c, ...(typeof patch === "function" ? patch(c) : patch) } : c
+      ),
     }));
   };
   const logUpdate = (id: string, fields: string[]) => {
@@ -601,7 +639,7 @@ export function ControlMapClient() {
       <SectionCard title="New control" icon={ShieldCheck} className="mb-6 bg-surface border-border">
         {/* Disabled until hydration: text typed earlier would be lost. */}
         <ReadyFieldset>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div ref={formRef} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="space-y-1">
               <Label htmlFor="cm-control-id" className="text-xs text-sub">
                 Control ID
@@ -612,7 +650,14 @@ export function ControlMapClient() {
                 onChange={(e) => setControlId(e.target.value)}
                 placeholder="CC6.1, A.9.4.2..."
                 className="bg-bg border-border font-data"
+                aria-invalid={needs.missing.controlId ? true : undefined}
+                aria-describedby={needs.missing.controlId ? "cm-control-id-error" : undefined}
               />
+              {needs.missing.controlId && (
+                <p id="cm-control-id-error" role="alert" className="text-xs text-danger">
+                  {needs.missing.controlId}
+                </p>
+              )}
             </div>
             <div className="space-y-1">
               <Label htmlFor="cm-framework" className="text-xs text-sub">
@@ -641,7 +686,14 @@ export function ControlMapClient() {
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="Logical access removal on termination"
                 className="bg-bg border-border"
+                aria-invalid={needs.missing.title ? true : undefined}
+                aria-describedby={needs.missing.title ? "cm-title-error" : undefined}
               />
+              {needs.missing.title && (
+                <p id="cm-title-error" role="alert" className="text-xs text-danger">
+                  {needs.missing.title}
+                </p>
+              )}
             </div>
             <div className="space-y-1">
               <Label htmlFor="cm-owner" className="text-xs text-sub">
@@ -686,11 +738,7 @@ export function ControlMapClient() {
               />
             </div>
             <div className="sm:col-span-2 lg:col-span-4 flex justify-end">
-              <Button
-                onClick={addControl}
-                disabled={!controlId.trim() || !title.trim()}
-                className="gap-2 bg-accent text-bg hover:bg-accent/90 disabled:opacity-40"
-              >
+              <Button onClick={addControl} className="gap-2 bg-accent text-bg hover:bg-accent/90">
                 <Plus className="w-4 h-4" />
                 Add control
               </Button>
@@ -699,15 +747,20 @@ export function ControlMapClient() {
         </ReadyFieldset>
       </SectionCard>
 
-      <div className="space-y-2">
-        {sorted.map((c) => (
+      <div ref={listRef} className="space-y-2">
+        {sorted.map((c, at) => (
           <ControlRow
             key={c.id}
             c={c}
             update={update}
             logUpdate={logUpdate}
             logEvidence={logEvidence}
-            remove={remove}
+            remove={(id) => {
+              remove(id);
+              focusAfterRemoval(listRef, "[data-remove-control]", at, () =>
+                document.getElementById("cm-control-id")
+              );
+            }}
           />
         ))}
         {state.controls.length === 0 && (

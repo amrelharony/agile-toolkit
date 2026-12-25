@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -425,5 +425,69 @@ describe("after a reopen, the example and the export", () => {
     expect(within(card("v3.4 Checkout redesign")).getByText("9 / 11 gates")).toBeInTheDocument();
     expect(ws().stories).toEqual([]);
     expect(h.logs).toEqual([]);
+  });
+});
+
+describe("typing and focus in the stories and release notes", () => {
+  beforeEach(() => seed([shipped(), planning()], STORIES));
+  const press = (button: HTMLElement) => {
+    act(() => button.focus());
+    fireEvent.click(button);
+  };
+
+  it("notes saved in another tab don't throw away what is typed here", () => {
+    renderPage();
+    const panel = openNotes("v2");
+    const box = panel.getByLabelText<HTMLTextAreaElement>(/^Release notes for v2/);
+    const saveElsewhere = (text: string) =>
+      act(() =>
+        seed(
+          [
+            shipped(),
+            planning({ releaseNotes: { audience: "team", text, updatedAt: `${text} time` } }),
+          ],
+          STORIES
+        )
+      );
+    // Nothing typed: the box follows what is saved.
+    saveElsewhere("From tab 2");
+    expect(box.value).toBe("From tab 2");
+    fireEvent.change(box, { target: { value: "Ten minutes of typing" } });
+    saveElsewhere("From tab 2 again");
+    expect(box).toBeInTheDocument();
+    expect(box.value).toBe("Ten minutes of typing");
+  });
+
+  it("saving goes on to Copy notes, clearing back to the box, and Undo shows the old notes", async () => {
+    renderPage();
+    const panel = openNotes("v2");
+    const box = panel.getByLabelText<HTMLTextAreaElement>(/^Release notes for v2/);
+    fireEvent.change(box, { target: { value: "First words " } });
+    press(panel.getByRole("button", { name: "Save notes" }));
+    await waitFor(() => expect(panel.getByRole("button", { name: /^Copy notes/ })).toHaveFocus());
+    fireEvent.change(box, { target: { value: "" } });
+    press(panel.getByRole("button", { name: "Clear notes" }));
+    expect(box).toHaveFocus();
+    undoLast();
+    expect(box.value).toBe("First words");
+  });
+
+  it("linking and unlinking go on to the next story to add, else to the panel's line", async () => {
+    renderPage();
+    const panel = openNotes("v2");
+    fireEvent.click(panel.getByLabelText(/^Search by name/));
+    press(panel.getByRole("button", { name: "Link 1 story" }));
+    await waitFor(() => expect(panel.getByLabelText(/^Fix the login crash/)).toHaveFocus());
+    fireEvent.click(panel.getByLabelText(/^Fix the login crash/));
+    press(panel.getByRole("button", { name: "Link 1 story" }));
+    await waitFor(() =>
+      expect(
+        within(card("v2")).getByRole("button", { name: /^Stories and release notes/ })
+      ).toHaveFocus()
+    );
+    press(panel.getByRole("button", { name: "Unlink Search by name" }));
+    await waitFor(() =>
+      expect(panel.getByRole("button", { name: "Unlink Fix the login crash" })).toHaveFocus()
+    );
   });
 });

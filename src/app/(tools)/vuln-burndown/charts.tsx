@@ -42,7 +42,8 @@ export function OpenVulnsChart({ data, colors, width, height }: OpenVulnsChartPr
         allowDecimals={false}
       />
       <Tooltip contentStyle={chartTheme.tooltipStyle} />
-      <Legend wrapperStyle={chartTheme.legendStyle} />
+      {/* Worst first, as drawn: sorted by name, Low came before Medium and Minor before Serious. */}
+      <Legend wrapperStyle={chartTheme.legendStyle} itemSorter={null} />
       <Area
         {...chartMotion}
         type="stepAfter"

@@ -25,7 +25,14 @@ import { POST_MORTEM_ACTIONS } from "@/lib/history/event-actions";
 import { generatePostMortemPrompts } from "@/lib/ai-prompts/post-mortem";
 import { durationsFromTimeRanges, kaplanMeier, medianSurvivalTime } from "@/lib/analytics/survival";
 import type { ActionItem, PMStatus, PostMortem, TimelineEntry } from "./types";
-import { insertByEventTime, isOverdue, isThisQuarter, todayIso } from "./helpers";
+import {
+  incidentDayError,
+  insertByEventTime,
+  isOverdue,
+  isThisQuarter,
+  shortText,
+  todayIso,
+} from "./helpers";
 import { usePostMortemLog } from "./use-post-mortem-log";
 import { PostMortemEditor, type LinkedAnalysis } from "./components/post-mortem-editor";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -41,7 +48,8 @@ import {
 } from "@/lib/root-cause/model";
 import { unreadableInputs, unreadableMessage } from "@/lib/utils/form";
 import { savedDay } from "@/lib/utils/formatters";
-import { removeWithUndo } from "@/lib/utils/undoable";
+import { putBackList } from "@/lib/utils/put-back-list";
+import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { focusAfterRemoval } from "../sprint-goal/focus";
 
 // Recharts loads with the survival chart, not the page.
@@ -111,6 +119,7 @@ export function PostMortemClient() {
 
   const formRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
+  const dateRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const needs = useRequiredBoxes(
     formRef,
@@ -126,6 +135,12 @@ export function PostMortemClient() {
     setDateError(unread ? unreadableMessage(unread) : null);
     if (unread) {
       unread.focus();
+      return;
+    }
+    const badDay = draft.incidentDate ? incidentDayError(draft.incidentDate, today) : null;
+    if (badDay) {
+      setDateError(badDay);
+      dateRef.current?.focus();
       return;
     }
     const title = draft.title.trim();
@@ -214,17 +229,26 @@ export function PostMortemClient() {
     });
   };
 
-  const removeContributingFactor = (id: string, idx: number) => {
+  /** Change one list of a post-mortem, as it is at that moment. */
+  const changeList = <K extends "contributingFactors" | "timeline" | "actions">(
+    id: string,
+    key: K,
+    fn: (list: PostMortem[K]) => PostMortem[K]
+  ) =>
     setState((s) => ({
-      postmortems: s.postmortems.map((p) =>
-        p.id === id
-          ? {
-              ...p,
-              contributingFactors: p.contributingFactors.filter((_, i) => i !== idx),
-            }
-          : p
-      ),
+      postmortems: s.postmortems.map((p) => (p.id === id ? { ...p, [key]: fn(p[key]) } : p)),
     }));
+
+  const removeContributingFactor = (id: string, idx: number) => {
+    // A factor is only its text, and two can read the same: this one goes by its place.
+    const was = state.postmortems.find((p) => p.id === id)?.contributingFactors ?? [];
+    const left = was.filter((_, i) => i !== idx);
+    undoable({
+      label: `Removed “${shortText(was[idx] ?? "the factor")}”`,
+      apply: () => changeList(id, "contributingFactors", () => left),
+      revert: () =>
+        changeList(id, "contributingFactors", (now) => putBackList(now, was, left, (f) => f)),
+    });
     log(POST_MORTEM_ACTIONS.POSTMORTEM_UPDATED, {
       postmortemId: id,
       fields: ["contributingFactors"],
@@ -260,11 +284,14 @@ export function PostMortemClient() {
   };
 
   const removeTimelineEntry = (id: string, entryId: string) => {
-    setState((s) => ({
-      postmortems: s.postmortems.map((p) =>
-        p.id === id ? { ...p, timeline: p.timeline.filter((e) => e.id !== entryId) } : p
-      ),
-    }));
+    const entry = state.postmortems
+      .find((p) => p.id === id)
+      ?.timeline.find((e) => e.id === entryId);
+    removeWithUndo<TimelineEntry>({
+      label: `Removed “${shortText(entry?.text ?? "the entry")}”`,
+      update: (fn) => changeList(id, "timeline", fn),
+      match: (e) => e.id === entryId,
+    });
     log(POST_MORTEM_ACTIONS.POSTMORTEM_UPDATED, {
       postmortemId: id,
       fields: ["timeline"],
@@ -310,11 +337,14 @@ export function PostMortemClient() {
   };
 
   const removeAction = (id: string, actionId: string) => {
-    setState((s) => ({
-      postmortems: s.postmortems.map((p) =>
-        p.id === id ? { ...p, actions: p.actions.filter((a) => a.id !== actionId) } : p
-      ),
-    }));
+    const action = state.postmortems
+      .find((p) => p.id === id)
+      ?.actions.find((a) => a.id === actionId);
+    removeWithUndo<ActionItem>({
+      label: `Removed “${shortText(action?.text ?? "the action")}”`,
+      update: (fn) => changeList(id, "actions", fn),
+      match: (a) => a.id === actionId,
+    });
     log(POST_MORTEM_ACTIONS.ACTION_REMOVED, {
       postmortemId: id,
       actionId,
@@ -557,7 +587,9 @@ export function PostMortemClient() {
                 </Label>
                 <Input
                   id="pm-date"
+                  ref={dateRef}
                   type="date"
+                  max={today}
                   value={draft.incidentDate}
                   aria-invalid={dateError ? true : undefined}
                   aria-describedby={dateError ? "pm-date-error" : undefined}
@@ -567,7 +599,8 @@ export function PostMortemClient() {
                   }}
                   // Emptying a half-typed day changes nothing the page can read, so it's checked on leaving.
                   onBlur={(e) => {
-                    if (!e.currentTarget.validity?.badInput) setDateError(null);
+                    const { validity, value } = e.currentTarget;
+                    if (!validity?.badInput && !value) setDateError(null);
                   }}
                   className="bg-surface border-border font-data"
                 />
@@ -612,6 +645,7 @@ export function PostMortemClient() {
             <PostMortemEditor
               key={pm.id}
               pm={pm}
+              today={today}
               onUpdate={(patch) => updatePostMortem(pm.id, patch)}
               onSetStatus={(status) => setStatus(pm.id, status)}
               onRemove={() => removePostMortem(pm.id)}

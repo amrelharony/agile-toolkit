@@ -11,6 +11,7 @@
 
 import type { Release } from "@/lib/stores/workspace-types";
 import { isIsoDate } from "@/lib/sprints/calendar";
+import { editedOver } from "@/lib/utils/edited-over";
 import type { FormErrors, Validation } from "@/lib/utils/form";
 
 /** Caps, as the agent actions enforce them (tool.release_readiness.add_release). */
@@ -48,6 +49,8 @@ export function validateRelease(d: ReleaseDraft): Validation<ReleaseValues, Rele
   else if (name.length > NAME_MAX) errors.name = `Keep the name to ${NAME_MAX} characters.`;
   if (!d.plannedDate) errors.plannedDate = "Pick the day it is planned to ship.";
   else if (!isIsoDate(d.plannedDate)) errors.plannedDate = "Use a date like 2026-11-05.";
+  // A slip in the year ("0202") is a date to a date box.
+  else if (!/^20\d\d-/.test(d.plannedDate)) errors.plannedDate = "Check the year.";
   if (description.length > DESCRIPTION_MAX)
     errors.description = `Keep the description to ${DESCRIPTION_MAX} characters.`;
   if (Object.keys(errors).length > 0) return { ok: false, errors };
@@ -64,6 +67,19 @@ export function draftFrom(r: Release): ReleaseDraft {
     plannedDate: isIsoDate(r.plannedDate) ? r.plannedDate.slice(0, 10) : "",
     description: r.description ?? "",
   };
+}
+
+/**
+ * What the editor saves: its values over the release as it is now (`now`),
+ * only where they differ from what it opened with. Saving every box put back
+ * a date that another tab had changed since.
+ */
+export function editedRelease(now: Release, opened: ReleaseDraft, v: ReleaseValues): ReleaseValues {
+  const { description, ...rest } = editedOver<ReleaseDraft>(draftFrom(now), opened, {
+    ...v,
+    description: v.description ?? "",
+  });
+  return description ? { ...rest, description } : rest;
 }
 
 /** A new release in planning, every gate open. */
@@ -105,6 +121,18 @@ export interface GateValues {
 }
 
 export const EMPTY_GATE: GateDraft = { label: "", description: "" };
+
+/** The editor's draft for a gate on the list. */
+export const gateDraftFrom = (g: { label: string; description?: string }): GateDraft => ({
+  label: g.label,
+  description: g.description ?? "",
+});
+
+/** `editedRelease` for a gate. */
+export function editedGate(now: GateDraft, opened: GateDraft, v: GateValues): GateValues {
+  const { label, description } = editedOver<GateDraft>(now, opened, gateDraftFrom(v));
+  return description ? { label, description } : { label };
+}
 
 /** A gate needs a name; `taken` holds the labels of the gates already on the list. */
 export function validateGate(

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -64,5 +64,59 @@ describe("Threat Model: what coverage means (T063)", () => {
         "A dash means no threat is logged in that category yet, not that it was reviewed and found clean."
       )
     ).toBeInTheDocument();
+  });
+});
+
+describe("Threat Model: the form, the focus and two tabs", () => {
+  const page = () =>
+    render(
+      <TooltipProvider>
+        <ThreatModelClient />
+      </TooltipProvider>
+    );
+  const stored = () => useWorkspaceStore.getState().threatModels![0].threats;
+
+  it("asks for the service instead of doing nothing", () => {
+    page();
+    fireEvent.click(screen.getByRole("button", { name: "Add threat" }));
+    expect(stored()).toHaveLength(2);
+    expect(screen.getByRole("alert")).toHaveTextContent("Name the service.");
+    expect(screen.getByLabelText("Service")).toHaveFocus();
+    fireEvent.change(screen.getByLabelText("Service"), { target: { value: "gateway" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("removing one hands the focus to the next, then to the service box", async () => {
+    page();
+    const press = (name: string) => {
+      const button = screen.getByRole("button", { name });
+      act(() => button.focus());
+      fireEvent.click(button);
+    };
+    press("Remove auth-api threat");
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Remove billing threat" })).toHaveFocus()
+    );
+    press("Remove billing threat");
+    await waitFor(() => expect(screen.getByLabelText("Service")).toHaveFocus());
+  });
+
+  it("a box left without typing shows what the other tab saved", () => {
+    page();
+    const box = screen.getByLabelText("Mitigation plan for auth-api");
+    act(() => box.focus());
+    act(() =>
+      useWorkspaceStore.setState({
+        threatModels: [
+          {
+            id: "threatModel:current",
+            threats: [{ ...threat("t1", "auth-api"), mitigation: "Rotate the keys" }],
+          },
+        ],
+      })
+    );
+    act(() => box.blur());
+    expect(box).toHaveValue("Rotate the keys");
+    expect(stored()[0].mitigation).toBe("Rotate the keys");
   });
 });

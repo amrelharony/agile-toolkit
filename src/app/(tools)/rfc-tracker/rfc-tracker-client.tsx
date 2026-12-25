@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -48,6 +48,8 @@ import { toast } from "@/lib/utils/toast";
 import { removeWithUndo } from "@/lib/utils/undoable";
 import { decisionLabel } from "@/lib/decisions/model";
 import { isIsoDate } from "@/lib/sprints/calendar";
+import { focusBeside } from "@/lib/utils/focus-soon";
+import { focusAfterRemoval } from "../sprint-goal/focus";
 import { pushRfcDecision } from "./push-decision";
 
 type RfcStatus = "draft" | "in_review" | "decided" | "withdrawn";
@@ -131,11 +133,16 @@ function validateComment(d: CommentDraft): Validation<CommentDraft, "author" | "
 type ReviewerDraft = { name: string };
 const EMPTY_REVIEWER: ReviewerDraft = { name: "" };
 
-function validateReviewer(d: ReviewerDraft): Validation<ReviewerDraft, "name"> {
+function validateReviewer(
+  d: ReviewerDraft,
+  reviewers: readonly string[]
+): Validation<ReviewerDraft, "name"> {
   const name = d.name.trim();
-  return name
-    ? { ok: true, values: { name } }
-    : { ok: false, errors: { name: "Add the reviewer's name." } };
+  if (!name) return { ok: false, errors: { name: "Add the reviewer's name." } };
+  const there = reviewers.find((x) => x.toLowerCase() === name.toLowerCase());
+  return there
+    ? { ok: false, errors: { name: `${there} is a reviewer already.` } }
+    : { ok: true, values: { name } };
 }
 
 /** Why a day can't be the one an RFC was decided, or null. */
@@ -208,6 +215,7 @@ export function RfcTrackerClient() {
     });
   };
   const newRfc = useItemForm({ initial: EMPTY_RFC, validate: validateRfc, onSave: addRfc });
+  const listRef = useRef<HTMLDivElement>(null);
 
   const removeRfc = (id: string) => {
     const rfc = rfcs.find((r) => r.id === id);
@@ -279,11 +287,14 @@ export function RfcTrackerClient() {
   };
 
   const removeReviewer = (id: string, name: string) => {
-    setRfcs((prev) =>
-      prev.map((r) =>
-        r.id === id ? { ...r, reviewers: r.reviewers.filter((n) => n !== name) } : r
-      )
-    );
+    removeWithUndo<string>({
+      label: `Removed ${name} from the reviewers`,
+      update: (fn) =>
+        setRfcs((prev) =>
+          prev.map((r) => (r.id === id ? { ...r, reviewers: fn(r.reviewers) } : r))
+        ),
+      match: (n) => n === name,
+    });
     log(RFC_TRACKER_ACTIONS.RFC_UPDATED, { rfcId: id, fields: ["reviewers"] });
   };
 
@@ -498,8 +509,8 @@ export function RfcTrackerClient() {
           No RFCs yet. Open your first one above to start the discussion.
         </EmptyState>
       ) : (
-        <div className="space-y-3">
-          {rfcs.map((r) => {
+        <div ref={listRef} className="space-y-3">
+          {rfcs.map((r, at) => {
             const ageDays = daysSince(r.openedAt);
             return (
               <Card key={r.id} className="bg-surface border-border">
@@ -541,7 +552,13 @@ export function RfcTrackerClient() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        onClick={() => removeRfc(r.id)}
+                        data-remove-rfc
+                        onClick={() => {
+                          removeRfc(r.id);
+                          focusAfterRemoval(listRef, "[data-remove-rfc]", at, () =>
+                            newRfc.formRef.current?.querySelector("input")
+                          );
+                        }}
                         className="text-sub hover:text-danger min-touch-coarse"
                         aria-label={`Remove ${r.title}`}
                       >
@@ -551,7 +568,7 @@ export function RfcTrackerClient() {
                   </div>
 
                   {/* Reviewers */}
-                  <div>
+                  <div data-reviewers>
                     <p className="mb-2 text-xs font-medium leading-none text-sub">Reviewers</p>
                     <div className="flex flex-wrap gap-1.5 mb-2">
                       {r.reviewers.length === 0 && (
@@ -566,7 +583,12 @@ export function RfcTrackerClient() {
                           <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
                           <button
                             type="button"
-                            onClick={() => removeReviewer(r.id, name)}
+                            onClick={(e) => {
+                              const button = e.currentTarget;
+                              const box = button.closest("[data-reviewers]");
+                              focusBeside(button.parentElement, () => box?.querySelector("input"));
+                              removeReviewer(r.id, name);
+                            }}
                             className="text-sub hover:text-danger min-touch-coarse inline-flex items-center justify-center"
                             aria-label={`Remove ${name}`}
                           >
@@ -575,7 +597,10 @@ export function RfcTrackerClient() {
                         </span>
                       ))}
                     </div>
-                    <ReviewerForm onAdd={(name) => addReviewer(r.id, name)} />
+                    <ReviewerForm
+                      reviewers={r.reviewers}
+                      onAdd={(name) => addReviewer(r.id, name)}
+                    />
                   </div>
 
                   {/* Comments */}
@@ -663,10 +688,16 @@ export function RfcTrackerClient() {
 }
 
 /** An RFC's reviewer box: one name at a time. */
-function ReviewerForm({ onAdd }: { onAdd: (name: string) => void }) {
+function ReviewerForm({
+  reviewers,
+  onAdd,
+}: {
+  reviewers: readonly string[];
+  onAdd: (name: string) => void;
+}) {
   const form = useItemForm({
     initial: EMPTY_REVIEWER,
-    validate: validateReviewer,
+    validate: (d: ReviewerDraft) => validateReviewer(d, reviewers),
     onSave: ({ name }: ReviewerDraft) => onAdd(name),
   });
   return (

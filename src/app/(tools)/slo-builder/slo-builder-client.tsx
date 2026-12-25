@@ -32,6 +32,8 @@ import {
   rateText,
   targetPercent,
   weeklyTrend,
+  windowOf,
+  WINDOW_DAYS_MAX,
 } from "@/lib/slo/budget";
 import { generateSloPrompts } from "@/lib/ai-prompts/slo-builder";
 import { useShallow } from "zustand/react/shallow";
@@ -40,6 +42,8 @@ import type { SloDefinition, SloBurn } from "@/lib/stores/workspace-types";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { SLO_ACTIONS } from "@/lib/history/event-actions";
 import { formatDate, todayLocalISO } from "@/lib/utils/formatters";
+import { focusBeside } from "@/lib/utils/focus-soon";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { budgetChartText } from "./chart-text";
 
@@ -126,7 +130,7 @@ function sloDraftErrors(d: SloDraft): string[] {
     errors.push("Target must be a percentage from 0 to 100, e.g. 99.9.");
   }
   if (draftWindowDays(d) === null) {
-    errors.push("Window must be at least 1 day.");
+    errors.push(`Window must be from 1 to ${WINDOW_DAYS_MAX} days.`);
   }
   return errors;
 }
@@ -139,20 +143,25 @@ function draftTargetPct(d: SloDraft): number | null {
     : null;
 }
 
-/** The draft's window in days (1 or more), or null while it isn't one. */
+/** The draft's window in days (1 to WINDOW_DAYS_MAX), or null while it isn't one. */
 function draftWindowDays(d: SloDraft): number | null {
   const windowDays = Number(d.windowDays);
-  return d.windowDays.trim() && Number.isFinite(windowDays) && windowDays >= 1 ? windowDays : null;
+  return d.windowDays.trim() && windowDays >= 1 && windowDays <= WINDOW_DAYS_MAX
+    ? windowDays
+    : null;
 }
 
 /**
  * Why a draft burn can't be logged yet. A blank "Error minutes" used to log
  * a 0-minute burn (`Number("") === 0`); invalid values were dropped silently.
+ * One in the future, or in the year 0202, stayed in the log and never counted.
  */
-function burnDraftErrors(d: BurnDraft): string[] {
+function burnDraftErrors(d: BurnDraft, today: string): string[] {
   const errors: string[] = [];
   if (!d.sloId) errors.push("Pick an SLO.");
   if (!d.date) errors.push("Pick a date.");
+  else if (d.date > today) errors.push("That day hasn't happened yet.");
+  else if (d.date < "2000") errors.push("Check the year.");
   const minutes = Number(d.errorMinutes);
   if (!d.errorMinutes.trim() || !Number.isFinite(minutes) || minutes < 0) {
     errors.push("Error minutes must be a number of 0 or more, e.g. 4.5.");
@@ -231,13 +240,14 @@ export function SloBuilderClient() {
   };
   const [burnDraft, setBurnDraft] = useState<BurnDraft>(() => makeBurnDraft(""));
   // Validation shows after the first failed submit, then tracks the draft
-  // live so each message clears as soon as its field is fixed.
+  // live so each message clears as soon as its field is fixed: cleared only
+  // on leaving the field, it moved Add SLO away from the press that left it.
   const [sloTried, setSloTried] = useState(false);
   const [burnTried, setBurnTried] = useState(false);
-  const sloErrors = sloTried ? sloDraftErrors(sloDraft) : [];
-  const burnErrors = burnTried ? burnDraftErrors(burnDraft) : [];
+  const sloErrors = sloTried ? sloDraftErrors({ ...sloDraft, ...typing }) : [];
   const { log } = useHistoryLogger("slo-builder");
   const today = useToday();
+  const burnErrors = burnTried ? burnDraftErrors(burnDraft, today) : [];
   useDraftDay(
     { draft: burnDraft, update: (patch) => setBurnDraft((b) => ({ ...b, ...patch })) },
     "date",
@@ -332,7 +342,7 @@ export function SloBuilderClient() {
   };
 
   const addBurn = () => {
-    if (burnDraftErrors(burnDraft).length > 0) {
+    if (burnDraftErrors(burnDraft, today).length > 0) {
       setBurnTried(true);
       return;
     }
@@ -403,7 +413,7 @@ export function SloBuilderClient() {
         slos: sloRows.map(({ slo, budget, consumed, remainingPct, state: b, outlook }) => ({
           name: slo.name,
           target: slo.target,
-          windowDays: slo.windowDays,
+          windowDays: windowOf(slo),
           errorBudgetMinutes: budget,
           consumedMinutes: consumed,
           remainingPct,
@@ -448,7 +458,7 @@ export function SloBuilderClient() {
               // E08: the percentage, as the header says, not the stored ratio
               // (99.99 % is 0.9998999999999999).
               targetPercent(slo.target),
-              slo.windowDays,
+              windowOf(slo),
               slo.sliDescription,
               budget.toFixed(2),
               consumed.toFixed(2),
@@ -607,6 +617,7 @@ export function SloBuilderClient() {
                     id="burn-date"
                     type="date"
                     value={burnDraft.date}
+                    max={today}
                     onChange={(e) => setBurnDraft((b) => ({ ...b, date: e.target.value }))}
                     className="bg-surface border-border"
                   />
@@ -616,6 +627,7 @@ export function SloBuilderClient() {
                   label="Error minutes"
                   value={burnDraft.errorMinutes}
                   onChange={(v) => setBurnDraft((b) => ({ ...b, errorMinutes: v }))}
+                  onTyping={(v) => setBurnDraft((b) => ({ ...b, errorMinutes: v }))}
                   placeholder="e.g. 4.5"
                 />
               </div>
@@ -624,10 +636,11 @@ export function SloBuilderClient() {
                 label="Share failing (%)"
                 value={burnDraft.sharePct}
                 onChange={(v) => setBurnDraft((b) => ({ ...b, sharePct: v }))}
+                onTyping={(v) => setBurnDraft((b) => ({ ...b, sharePct: v }))}
                 placeholder="100"
               />
               <p className="text-xs text-sub" aria-live="polite">
-                {burnDraftErrors(burnDraft).length === 0 && Number(burnDraft.sharePct) < 100
+                {burnDraftErrors(burnDraft, today).length === 0 && Number(burnDraft.sharePct) < 100
                   ? `Counts as ${minutesText(draftBurnMinutes(burnDraft))} of the budget.`
                   : "100% is a full outage. If only some requests failed, enter that share."}
               </p>
@@ -664,7 +677,7 @@ export function SloBuilderClient() {
                     ? "border-warning/40 bg-warning/5"
                     : "border-border bg-surface";
               return (
-                <div key={slo.id} className={`rounded-lg border p-3 ${cardCls}`}>
+                <div key={slo.id} data-slo className={`rounded-lg border p-3 ${cardCls}`}>
                   <div className="flex items-start justify-between gap-3 flex-wrap">
                     <div className="min-w-0 flex-1">
                       <div className="text-sm font-medium text-text">{slo.name}</div>
@@ -678,7 +691,11 @@ export function SloBuilderClient() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => removeSlo(slo.id)}
+                      onClick={(e) => {
+                        const card = e.currentTarget.closest("[data-slo]");
+                        focusBeside(card, () => document.getElementById("slo-name"));
+                        removeSlo(slo.id);
+                      }}
                       aria-label={`Remove ${slo.name}`}
                       className="h-7 w-7 p-0 text-sub hover:text-danger"
                     >
@@ -689,12 +706,12 @@ export function SloBuilderClient() {
                     <div>
                       <div className="text-sub uppercase tracking-wider">Target</div>
                       <div className="font-data text-text">{targetPercent(slo.target)}%</div>
-                      <div className="text-sub">{slo.windowDays}-day window</div>
+                      <div className="text-sub">{windowOf(slo)}-day window</div>
                     </div>
                     <div>
                       <div className="text-sub uppercase tracking-wider">Budget</div>
-                      <div className="font-data text-text">{budget.toFixed(1)} min</div>
-                      <div className="text-sub">{consumed.toFixed(1)} consumed</div>
+                      <div className="font-data text-text">{minutesWords(budget)} min</div>
+                      <div className="text-sub">{minutesWords(consumed)} consumed</div>
                     </div>
                     <div>
                       <div className="text-sub uppercase tracking-wider">Remaining</div>
@@ -796,7 +813,14 @@ export function SloBuilderClient() {
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => removeBurn(burn, sloName)}
+                  data-remove-row
+                  onClick={(e) =>
+                    removeFocusedRow(
+                      e.currentTarget,
+                      () => removeBurn(burn, sloName),
+                      () => document.getElementById("burn-minutes")
+                    )
+                  }
                   aria-label={`Delete ${minutesText(burn.errorMinutes)} on ${formatDate(burn.date)} from ${sloName}`}
                   className="h-9 w-9 shrink-0 p-0 text-sub hover:text-danger"
                 >

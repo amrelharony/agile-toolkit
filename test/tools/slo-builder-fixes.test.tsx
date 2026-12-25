@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 
@@ -85,14 +85,61 @@ describe("SLO builder validation", () => {
     expect(doc()?.slos[0].target).toBeCloseTo(0.999);
   });
 
-  it("rejects a window under one day with a message", () => {
+  it("rejects a window under one day, or over ten years, with a message", () => {
+    render(<SloBuilderClient />);
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "api" } });
+    fireEvent.change(screen.getByLabelText("SLI description"), { target: { value: "2xx" } });
+    // 99999999 was taken, and the first burn against it then took the page down.
+    for (const days of ["0", "3651", "99999999"]) {
+      typeNumber("Window (days)", days);
+      fireEvent.click(screen.getByRole("button", { name: /Add SLO/ }));
+      expect(screen.getByRole("alert")).toHaveTextContent("Window must be from 1 to 3650 days.");
+      expect(doc()?.slos ?? []).toHaveLength(0);
+    }
+  });
+
+  // Cleared on leaving the field, a message moved the button up from under
+  // the press that left it: the first press after a fix did nothing.
+  it("clears a message as the number is typed, before the button is pressed", () => {
     render(<SloBuilderClient />);
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "api" } });
     fireEvent.change(screen.getByLabelText("SLI description"), { target: { value: "2xx" } });
     typeNumber("Window (days)", "0");
     fireEvent.click(screen.getByRole("button", { name: /Add SLO/ }));
-    expect(screen.getByRole("alert")).toHaveTextContent("Window must be at least 1 day.");
-    expect(doc()?.slos ?? []).toHaveLength(0);
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Window (days)"), { target: { value: "30" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.blur(screen.getByLabelText("Window (days)"));
+    fireEvent.click(screen.getByRole("button", { name: /Add SLO/ }));
+    expect(doc()?.slos).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: /Log burn/ }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/Error minutes must be a number/);
+    fireEvent.change(screen.getByLabelText("Error minutes"), { target: { value: "5" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Share failing (%)"), { target: { value: "20" } });
+    expect(screen.getByText("Counts as 1.0 min of the budget.")).toBeInTheDocument();
+  });
+
+  it("refuses a burn dated in the future or in the year 0202, which would never count", () => {
+    useWorkspaceStore.setState({
+      sloBuilders: [
+        {
+          id: "sloBuilder:current",
+          slos: [{ id: "s1", name: "api", sliDescription: "2xx", target: 0.999, windowDays: 30 }],
+          burns: [],
+        },
+      ] as never,
+    });
+    render(<SloBuilderClient />);
+    typeNumber("Error minutes", "5");
+    fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2999-01-01" } });
+    fireEvent.click(screen.getByRole("button", { name: "Log burn" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("That day hasn't happened yet.");
+    fireEvent.change(screen.getByLabelText("Date"), { target: { value: "0202-10-18" } });
+    fireEvent.click(screen.getByRole("button", { name: "Log burn" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Check the year.");
+    expect(doc()?.burns).toEqual([]);
   });
 
   it("refuses a blank or negative burn instead of logging 0 minutes", () => {
@@ -336,6 +383,44 @@ describe("SLO builder burn log and outlook", () => {
     expect(doc().burns).toEqual([]);
     act(() => undo());
     expect(doc().burns.map((b) => b.id)).toEqual(["x"]);
+  });
+
+  it("deleting a burn or an SLO hands the focus on, not to the page body", async () => {
+    seed([1, 2].map((n) => ({ id: `b${n}`, date: daysAgo(n), errorMinutes: n })));
+    render(<SloBuilderClient />);
+    const press = (name: RegExp) => {
+      const button = screen.getByRole("button", { name });
+      button.focus();
+      fireEvent.click(button);
+    };
+    press(/^Delete 1\.0 min/);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /^Delete 2\.0 min/ })).toHaveFocus()
+    );
+    press(/^Delete 2\.0 min/);
+    await waitFor(() => expect(screen.getByLabelText("Error minutes")).toHaveFocus());
+    press(/^Remove checkout$/);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Remove search" })).toHaveFocus()
+    );
+    press(/^Remove search$/);
+    await waitFor(() => expect(screen.getByLabelText("Name")).toHaveFocus());
+  });
+
+  it("a budget too small for one decimal doesn't read as none", () => {
+    useWorkspaceStore.setState({
+      sloBuilders: [
+        {
+          id: "sloBuilder:current",
+          slos: [{ id: "s", name: "tiny", sliDescription: "2xx", target: 0.99999, windowDays: 1 }],
+          burns: [{ id: "x", sloId: "s", date: todayLocalISO(), errorMinutes: 0.01 }],
+        },
+      ],
+    });
+    render(<SloBuilderClient />);
+    // In the snapshot, and in the burn log below it.
+    expect(screen.getAllByText("under 0.1 min")).toHaveLength(2);
+    expect(screen.getByText("under 0.1 consumed")).toBeVisible();
   });
 
   it("Undo of a deleted SLO restores its burns and place, and keeps what was added since", () => {

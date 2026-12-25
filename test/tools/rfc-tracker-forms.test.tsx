@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 
 /**
@@ -199,5 +199,56 @@ describe("an address or a link with no space to wrap at, on a phone", () => {
     expect(screen.getByText(mail).parentElement).toHaveClass("max-w-full");
     expect(screen.getByText(/^by abdelrahman/)).toHaveClass("break-words");
     expect(screen.getByText(description)).toHaveClass("break-words");
+  });
+});
+
+describe("removing a reviewer or an RFC", () => {
+  const press = (name: string) => {
+    const button = screen.getByRole("button", { name });
+    act(() => button.focus());
+    fireEvent.click(button);
+  };
+  const focused = (name: string) =>
+    waitFor(() => expect(screen.getByRole("button", { name })).toHaveFocus());
+  const undo = () => {
+    const [label, options] = toastSpy.mock.calls.at(-1)!;
+    act(() => options.action.onClick());
+    return label;
+  };
+
+  it("a reviewer has Undo, at the old place, and hands the focus on", async () => {
+    seed({ reviewers: ["Ben", "Cara", "Dan"] });
+    render(<RfcTrackerClient />);
+    await screen.findByText("Adopt SSE");
+    press("Remove Cara");
+    await waitFor(() => expect(stored()[0].reviewers).toEqual(["Ben", "Dan"]));
+    await focused("Remove Dan");
+    type("Reviewer name", "Eve");
+    fireEvent.click(screen.getByRole("button", { name: "Add reviewer" }));
+    expect(undo()).toBe("Removed Cara from the reviewers");
+    await waitFor(() => expect(stored()[0].reviewers).toEqual(["Ben", "Cara", "Dan", "Eve"]));
+    for (const name of ["Ben", "Cara", "Dan", "Eve"]) press(`Remove ${name}`);
+    await waitFor(() => expect(screen.getByLabelText("Reviewer name")).toHaveFocus());
+  });
+
+  it("an RFC hands the focus to the next, then to the title box", async () => {
+    seed({}, { id: "r2", title: "Drop IE" });
+    render(<RfcTrackerClient />);
+    await screen.findByText("Adopt SSE");
+    press("Remove Adopt SSE");
+    await focused("Remove Drop IE");
+    press("Remove Drop IE");
+    await waitFor(() => expect(screen.getByLabelText("RFC title")).toHaveFocus());
+  });
+
+  it("a reviewer who is there already is said, not dropped", async () => {
+    seed({});
+    render(<RfcTrackerClient />);
+    await screen.findByText("Adopt SSE");
+    type("Reviewer name", "ben");
+    fireEvent.click(screen.getByRole("button", { name: "Add reviewer" }));
+    expect(screen.getByText("Ben is a reviewer already.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Reviewer name")).toHaveValue("ben");
+    expect(stored()[0].reviewers).toEqual(["Ben"]);
   });
 });

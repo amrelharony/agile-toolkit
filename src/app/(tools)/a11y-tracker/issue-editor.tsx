@@ -6,7 +6,7 @@
  * without deleting the issue.
  */
 
-import { useId, useState, type FormEvent } from "react";
+import { useId, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -35,10 +35,13 @@ export function CriterionInput({
   id,
   value,
   onChange,
+  error,
 }: {
   id: string;
   value: string;
   onChange: (v: string) => void;
+  /** Why it can't be saved: said under the box. */
+  error?: string;
 }) {
   const list = useId();
   return (
@@ -48,7 +51,8 @@ export function CriterionInput({
         list={list}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        aria-describedby={`${id}-hint`}
+        aria-describedby={`${id}-hint${error ? ` ${id}-error` : ""}`}
+        aria-invalid={error ? true : undefined}
         placeholder="1.4.3, 2.1.1..."
         className="bg-bg border-border font-data"
       />
@@ -60,6 +64,11 @@ export function CriterionInput({
       <p id={`${id}-hint`} aria-live="polite" className="min-h-4 text-xs text-sub">
         {criterionHint(value)}
       </p>
+      {error && (
+        <p id={`${id}-error`} role="alert" className="text-xs text-danger">
+          {error}
+        </p>
+      )}
     </>
   );
 }
@@ -101,12 +110,13 @@ export function IssueEditor({
   onSave: (patch: Partial<A11yIssue>) => void;
   onCancel: () => void;
 }) {
-  const [component, setComponent] = useState(issue.component);
-  const [criterion, setCriterion] = useState(issue.wcagCriterion);
-  const [severity, setSeverity] = useState<A11ySeverity>(issue.severity);
-  const [foundOn, setFoundOn] = useState(issue.openedAt.slice(0, 10));
+  // Save writes them all: a box nobody typed in has to follow another tab.
+  const [component, setComponent] = useStoredBox(issue.component);
+  const [criterion, setCriterion] = useStoredBox(issue.wcagCriterion);
+  const [severity, setSeverity] = useStoredBox<A11ySeverity>(issue.severity);
+  const [foundOn, setFoundOn] = useStoredBox(issue.openedAt.slice(0, 10));
   const [fixedOn, setFixedOn] = useStoredBox((issue.resolvedAt ?? "").slice(0, 10));
-  const [description, setDescription] = useState(issue.description ?? "");
+  const [description, setDescription] = useStoredBox(issue.description ?? "");
 
   const resolved = issue.status === "resolved";
   const fixedError = !resolved

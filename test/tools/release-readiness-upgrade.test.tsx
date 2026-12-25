@@ -419,6 +419,13 @@ describe("the release form", () => {
     });
   });
 
+  it("asks to check a year nobody plans for, which a date box takes", () => {
+    expect(validateRelease({ name: "v3", plannedDate: "0202-12-01", description: "" })).toEqual({
+      ok: false,
+      errors: { plannedDate: "Check the year." },
+    });
+  });
+
   it("leaves an unchanged release as it is, and clears an emptied description", () => {
     const r = release({ description: "Scope" });
     expect(applyRelease(r, { name: "v1", plannedDate: r.plannedDate, description: "Scope" })).toBe(
@@ -495,6 +502,22 @@ describe("the verdicts", () => {
         labelOf: (id) => labels.get(id) ?? id,
       })
     ).toBe("3 of 5 ships were on time; 2 were rolled back; Rollback tested is skipped most.");
+  });
+
+  it("names every gate that ties for the most skipped, and one ship was on time", () => {
+    const stats = (skips: Record<string, number>) => ({
+      ...releaseStats(buildExample(TODAY).doc),
+      onTime: 1,
+      rolledBack: 0,
+      skippedByGate: Object.entries(skips).map(([gateId, skipped]) => ({ gateId, skipped, of: 5 })),
+    });
+    const say = (skips: Record<string, number>) =>
+      overallVerdict({ releases: [release()], stats: stats(skips), labelOf: (id) => id });
+    const start = "1 of 5 ships was on time; none was rolled back; ";
+    expect(say({ A: 3, B: 2 })).toBe(`${start}A is skipped most.`);
+    expect(say({ A: 3, B: 3, C: 1 })).toBe(`${start}A and B are skipped most.`);
+    expect(say({ A: 3, B: 3, C: 3, D: 3, E: 0 })).toBe(`${start}4 gates tie as the most skipped.`);
+    expect(say({ A: 0, B: 0 })).toBe(`${start}no gate was skipped.`);
   });
 });
 
@@ -749,6 +772,17 @@ describe("the page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(releases()).toEqual([expect.objectContaining({ id: "r1", name: "v1.1 Hotfix" })]);
     expect(card("v1.1 Hotfix")).toBeInTheDocument();
+  });
+
+  it("an edit keeps what another tab changed while the form was open", () => {
+    seed({ releases: [release()] });
+    renderPage();
+    fireEvent.click(within(card("v1")).getByRole("button", { name: "Edit v1" }));
+    const form = within(screen.getByRole("group", { name: "Edit v1" }));
+    fireEvent.change(form.getByLabelText(/^Description/), { target: { value: "Scope" } });
+    act(() => seed({ releases: [release({ plannedDate: on(9) })] }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(releases()[0]).toMatchObject({ plannedDate: on(9), description: "Scope" });
   });
 
   it("deletes with Undo, back in its place with its id (a premortem link resolves again)", () => {
@@ -1141,6 +1175,22 @@ describe("the gate list, by keyboard", () => {
     fireEvent.keyDown(screen.getByLabelText(/^Gate name/), { key: "Escape" });
     expect(screen.queryByRole("group", { name: "Edit gate Beta" })).not.toBeInTheDocument();
     expect(document.activeElement).toBe(gateButton("Rename Beta"));
+  });
+
+  it("a rename keeps the meaning another tab gave the gate meanwhile", () => {
+    seed({ releases: [], gates: three });
+    renderPage();
+    fireEvent.click(gateButton("Rename Alpha"));
+    const editor = within(screen.getByRole("group", { name: "Edit gate Alpha" }));
+    fireEvent.change(editor.getByLabelText(/^Gate name/), { target: { value: "Smoke test" } });
+    act(() =>
+      seed({ releases: [], gates: [{ ...three[0], description: "Checkout passes" }, three[1]] })
+    );
+    fireEvent.click(editor.getByRole("button", { name: "Save" }));
+    expect(teamGates(doc())[0]).toMatchObject({
+      label: "Smoke test",
+      description: "Checkout passes",
+    });
   });
 
   it("passes focus to the next gate after an archive, and to the Add gate field after the last", () => {

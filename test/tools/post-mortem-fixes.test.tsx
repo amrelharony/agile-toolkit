@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { insertByEventTime, sortByEventTime } from "@/app/(tools)/post-mortem/helpers";
@@ -22,6 +22,14 @@ vi.mock("@/components/shared/export-button", () => ({
 }));
 vi.mock("@/lib/history/use-history-logger", () => ({
   useHistoryLogger: () => ({ log: () => {} }),
+}));
+const toasts = vi.hoisted(() => [] as { label: string; undo?: () => void }[]);
+vi.mock("@/lib/utils/toast", () => ({
+  toast: Object.assign(
+    (label: string, opts?: { action?: { onClick: () => void } }) =>
+      toasts.push({ label, undo: opts?.action?.onClick }),
+    { dismiss: vi.fn() }
+  ),
 }));
 vi.stubGlobal(
   "ResizeObserver",
@@ -47,6 +55,7 @@ function addEntry(text: string, eventTime?: string) {
 }
 
 beforeEach(() => {
+  toasts.length = 0;
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
   useWorkspaceStore.setState({
@@ -230,6 +239,144 @@ describe("Post-mortem forms", () => {
     await waitFor(() => expect(screen.getByLabelText("Timeline entry text")).toHaveFocus());
     fireEvent.click(screen.getByRole("button", { name: "Delete Checkout outage" }));
     await waitFor(() => expect(screen.getByLabelText("Title")).toHaveFocus());
+  });
+
+  it("refuses an incident day or an event time that hasn't come yet", () => {
+    render(<PostMortemClient />);
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Login outage" } });
+    const day = screen.getByLabelText("Incident date");
+    fireEvent.change(day, { target: { value: "2030-01-01" } });
+    fireEvent.click(screen.getByRole("button", { name: /Create post-mortem/ }));
+    expect(day).toHaveAccessibleDescription("That day hasn't happened yet.");
+    expect(day).toHaveFocus();
+    expect(postMortems()).toHaveLength(1);
+    // Still so on leaving it: only a new day, or none, takes the message away.
+    fireEvent.blur(day);
+    expect(day).toHaveAccessibleDescription("That day hasn't happened yet.");
+    fireEvent.change(day, { target: { value: "0202-10-18" } });
+    fireEvent.click(screen.getByRole("button", { name: /Create post-mortem/ }));
+    expect(day).toHaveAccessibleDescription("Check the year.");
+    expect(postMortems()).toHaveLength(1);
+
+    addEntry("Alert fired", "2031-01-01T10:00");
+    expect(timeline()).toEqual([]);
+    const time = screen.getByLabelText("Event time");
+    expect(time).toHaveAccessibleDescription(/^That time hasn't come yet\./);
+    expect(time).toHaveFocus();
+    // The minute that is running is now.
+    addEntry("Alert fired", "2026-10-19T12:00");
+    expect(timeline()).toHaveLength(1);
+  });
+
+  it("corrects the title and the incident date after it was created", () => {
+    render(<PostMortemClient />);
+    fireEvent.click(screen.getByRole("button", { name: "Checkout outage" }));
+    const title = screen.getByLabelText("Post-mortem title");
+    fireEvent.change(title, { target: { value: "  Checkout 500s " } });
+    fireEvent.keyDown(title, { key: "Enter" });
+    expect(postMortems()[0].title).toBe("Checkout 500s");
+    expect(screen.getByRole("button", { name: "Checkout 500s" })).toHaveFocus();
+
+    const day = screen.getByLabelText("Incident date of Checkout 500s");
+    expect(day).toHaveValue("2026-10-18");
+    fireEvent.change(day, { target: { value: "2026-10-12" } });
+    fireEvent.blur(day);
+    expect(postMortems()[0].incidentDate).toBe("2026-10-12");
+    fireEvent.change(day, { target: { value: "2026-12-12" } });
+    fireEvent.blur(day);
+    expect(day).toHaveAccessibleDescription("That day hasn't happened yet.");
+    halfType(day);
+    fireEvent.blur(day);
+    expect(day).toHaveAccessibleDescription("Pick the day of the incident.");
+    expect(postMortems()[0].incidentDate).toBe("2026-10-12");
+  });
+
+  it("keeps a title being typed when another tab saves one, and writes back none left as it was", () => {
+    render(<PostMortemClient />);
+    fireEvent.click(screen.getByRole("button", { name: "Checkout outage" }));
+    fireEvent.change(screen.getByLabelText("Post-mortem title"), { target: { value: "Typed " } });
+    act(() => seed({ title: "From another tab" }));
+    expect(screen.getByLabelText("Post-mortem title")).toHaveValue("Typed ");
+    fireEvent.blur(screen.getByLabelText("Post-mortem title"));
+    expect(postMortems()[0].title).toBe("Typed");
+
+    fireEvent.click(screen.getByRole("button", { name: "Typed" }));
+    expect(screen.getByLabelText("Post-mortem title")).toHaveValue("Typed");
+    act(() => seed({ title: "Another tab again" }));
+    fireEvent.blur(screen.getByLabelText("Post-mortem title"));
+    expect(postMortems()[0].title).toBe("Another tab again");
+  });
+
+  it("puts back a removed factor, timeline entry or action, and nothing else", () => {
+    const entry = (id: string, hour: string, text: string) => ({
+      id,
+      ts: `2026-10-18T${hour}:00:00.000Z`,
+      author: "Sam",
+      text,
+    });
+    seed({
+      contributingFactors: ["No canary", "Slow alert", "No canary"],
+      timeline: [entry("t1", "10", "Alert fired"), entry("t2", "11", "Rolled back")],
+      actions: [
+        { id: "a1", text: "Add a canary", status: "open", owner: "Ana" },
+        { id: "a2", text: "Write a runbook", status: "open" },
+      ],
+    });
+    render(<PostMortemClient />);
+    const undo = () => act(() => toasts[toasts.length - 1].undo?.());
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove factor 1" }));
+    expect(postMortems()[0].contributingFactors).toEqual(["Slow alert", "No canary"]);
+    expect(toasts[0].label).toBe("Removed “No canary”");
+    // Added while the notice is open: it stays.
+    const factor = screen.getByLabelText("New contributing factor");
+    fireEvent.change(factor, { target: { value: "Friday deploy" } });
+    fireEvent.keyDown(factor, { key: "Enter" });
+    undo();
+    expect(postMortems()[0].contributingFactors).toEqual([
+      "No canary",
+      "Slow alert",
+      "No canary",
+      "Friday deploy",
+    ]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove timeline entry: Alert fired" }));
+    expect(timeline().map((e) => e.text)).toEqual(["Rolled back"]);
+    expect(toasts[1].label).toBe("Removed “Alert fired”");
+    undo();
+    expect(timeline().map((e) => e.text)).toEqual(["Alert fired", "Rolled back"]);
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Remove action" })[0]);
+    expect(postMortems()[0].actions.map((a) => a.id)).toEqual(["a2"]);
+    expect(toasts[2].label).toBe("Removed “Add a canary”");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Toggle done for Write a runbook" }));
+    undo();
+    expect(postMortems()[0].actions).toEqual([
+      { id: "a1", text: "Add a canary", status: "open", owner: "Ana" },
+      { id: "a2", text: "Write a runbook", status: "done" },
+    ]);
+  });
+
+  it("keeps a summary or an action being typed when another tab saves one", () => {
+    const saved = (text: string) => ({
+      summary: text,
+      actions: [{ id: "a1", text, status: "open", owner: text }],
+    });
+    seed(saved("First"));
+    render(<PostMortemClient />);
+    for (const label of ["Summary", "Action text", "Owner"]) {
+      const box = screen.getByLabelText(label);
+      act(() => seed(saved("From another tab")));
+      expect(box).toHaveValue("From another tab");
+      fireEvent.change(box, { target: { value: "Typed for ten minutes " } });
+      act(() => seed(saved("Another tab again")));
+      expect(box).toHaveValue("Typed for ten minutes ");
+      // Saved, it follows the other tab again.
+      fireEvent.blur(box);
+      expect(box).toHaveValue("Typed for ten minutes");
+      act(() => seed(saved("First")));
+      expect(box).toHaveValue("First");
+    }
   });
 
   it("counts a post-mortem in the quarter it was published, not the incident's", () => {

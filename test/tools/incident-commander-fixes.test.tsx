@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Incident } from "@/lib/stores/workspace-types";
@@ -205,5 +205,100 @@ describe("Incident commander: Undo takes back only its own change", () => {
       mitigatedAt: expect.any(String),
     });
     expect(lines()).toEqual(["Paged", "Paged the DB team", "Status set to mitigated."]);
+  });
+});
+
+describe("Incident commander: a button never does nothing without a word", () => {
+  it("asks for a title, and for what happened, and goes to the box", () => {
+    render(<IncidentCommanderClient />);
+    fireEvent.click(screen.getByRole("button", { name: "Declare incident" }));
+    expect(ids()).toHaveLength(2);
+    expect(screen.getByText("Name the incident.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Title")).toHaveFocus();
+    expect(screen.getByLabelText("Title")).toHaveAttribute("aria-invalid", "true");
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "x" } });
+    expect(screen.queryByText("Name the incident.")).toBeNull();
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Entry" })[0]);
+    expect(screen.getByText("Say what happened.")).toBeInTheDocument();
+    expect(screen.getAllByLabelText("Timeline entry text")[0]).toHaveFocus();
+    expect(first().timeline).toHaveLength(1);
+  });
+
+  it("doesn't declare it as started now when the start is half typed", () => {
+    render(<IncidentCommanderClient />);
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Payments slow" } });
+    const start = screen.getByLabelText("Started (blank for now)");
+    // What the browser says of a date box with a part missing; its value is "".
+    Object.defineProperty(start, "validity", { configurable: true, value: { badInput: true } });
+    fireEvent.click(screen.getByRole("button", { name: "Declare incident" }));
+    expect(ids()).toHaveLength(2);
+    expect(screen.getByText("Finish the date, or clear it.")).toBeInTheDocument();
+    expect(start).toHaveFocus();
+    Object.defineProperty(start, "validity", { configurable: true, value: { badInput: false } });
+    fireEvent.click(screen.getByRole("button", { name: "Declare incident" }));
+    expect(ids()).toHaveLength(3);
+  });
+});
+
+describe("Incident commander roles in two tabs", () => {
+  /** What the other tab saves, while this one has the box focused. */
+  const elsewhere = (commander: string) =>
+    act(() =>
+      useWorkspaceStore.setState({
+        incidentCommanders: [
+          {
+            id: "incidentCommander:current",
+            incidents: [{ ...incident("i1", "Checkout down"), commander }],
+          },
+        ] as never,
+      })
+    );
+
+  it("leaving a box nothing was typed in keeps the name set elsewhere, and shows it", () => {
+    elsewhere("Ann");
+    render(<IncidentCommanderClient />);
+    const box = screen.getByDisplayValue("Ann");
+    act(() => box.focus());
+    elsewhere("Bob");
+    act(() => box.blur());
+    expect(first().commander).toBe("Bob");
+    expect(box).toHaveValue("Bob");
+    // Typed, it is saved on leaving, as before.
+    act(() => box.focus());
+    fireEvent.change(box, { target: { value: "Cy " } });
+    act(() => box.blur());
+    expect(first().commander).toBe("Cy");
+  });
+});
+
+describe("Incident commander: the focus follows the incident", () => {
+  const press = (name: string, at = 0) => {
+    const button = screen.getAllByRole("button", { name })[at];
+    act(() => button.focus());
+    fireEvent.keyDown(button, { key: "Enter" });
+    fireEvent.click(button);
+  };
+  const focused = (name: string) =>
+    waitFor(() => expect(document.activeElement).toBe(screen.getAllByRole("button", { name })[0]));
+
+  it("through its statuses", async () => {
+    render(<IncidentCommanderClient />);
+    press("Mark mitigated");
+    await focused("Back to active");
+    press("Back to active");
+    await focused("Mark mitigated");
+    press("Mark resolved");
+    await focused("Reopen Checkout down");
+    press("Reopen Checkout down");
+    await focused("Mark resolved");
+  });
+
+  it("to the next one, or the title box, when one is deleted", async () => {
+    render(<IncidentCommanderClient />);
+    press("Delete Checkout down");
+    await focused("Delete Search slow");
+    press("Remove Search slow");
+    await waitFor(() => expect(screen.getByLabelText("Title")).toHaveFocus());
   });
 });
