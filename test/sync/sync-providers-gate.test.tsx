@@ -125,6 +125,43 @@ describe("CloudSyncProvider", () => {
     expect(h.loadToolStores).not.toHaveBeenCalled();
   });
 
+  it("loads the tool stores again when the connection is back or the tab is, until they load", async () => {
+    h.loadToolStores
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockRejectedValueOnce(new Error("still offline"));
+    h.gate = true;
+    render(<CloudSyncProvider>{null}</CloudSyncProvider>);
+    await waitFor(() => expect(h.loadToolStores).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r, 0));
+
+    window.dispatchEvent(new Event("focus"));
+    // One wake is one try, however many events tell of it.
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(h.loadToolStores).toHaveBeenCalledTimes(2);
+    await new Promise((r) => setTimeout(r, 0));
+
+    window.dispatchEvent(new Event("online"));
+    expect(h.loadToolStores).toHaveBeenCalledTimes(3);
+    await new Promise((r) => setTimeout(r, 0));
+
+    window.dispatchEvent(new Event("online"));
+    window.dispatchEvent(new Event("focus"));
+    expect(h.loadToolStores).toHaveBeenCalledTimes(3);
+  });
+
+  it("stops trying for the tool stores once signed out", async () => {
+    h.loadToolStores.mockRejectedValueOnce(new Error("offline"));
+    h.gate = true;
+    const { rerender } = render(<CloudSyncProvider>{null}</CloudSyncProvider>);
+    await waitFor(() => expect(h.loadToolStores).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r, 0));
+    h.gate = false;
+    rerender(<CloudSyncProvider>{null}</CloudSyncProvider>);
+    window.dispatchEvent(new Event("online"));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(h.loadToolStores).toHaveBeenCalledTimes(1);
+  });
+
   it("clears the registry when a different user signs in on the same tab (BUG-S6)", () => {
     h.gate = true;
     const { rerender } = render(<CloudSyncProvider>{null}</CloudSyncProvider>);

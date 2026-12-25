@@ -56,14 +56,32 @@ export function CloudSyncProvider({ children }: { children: React.ReactNode }) {
     }
     lastUserIdRef.current = user.id;
     let stopped = false;
-    void syncEngine.start(supabase, user.id).then(() => {
-      if (stopped) return;
+    // No connection when they were due: they are tried again once it's back,
+    // or when the person comes back to the tab. Sign-out tries too.
+    const loadStores = () => {
       loadToolStores().catch(() => {
-        /* no connection: sign-out tries again, and so does the next page */
+        if (stopped) return;
+        window.addEventListener("online", onWake);
+        window.addEventListener("focus", onWake);
+        document.addEventListener("visibilitychange", onWake);
       });
+    };
+    const stopListening = () => {
+      window.removeEventListener("online", onWake);
+      window.removeEventListener("focus", onWake);
+      document.removeEventListener("visibilitychange", onWake);
+    };
+    const onWake = () => {
+      if (document.visibilityState === "hidden") return;
+      stopListening();
+      loadStores();
+    };
+    void syncEngine.start(supabase, user.id).then(() => {
+      if (!stopped) loadStores();
     });
     return () => {
       stopped = true;
+      stopListening();
       // Engine.stop is idempotent; safe to call on unmount or status flip.
       syncEngine.stop();
     };
