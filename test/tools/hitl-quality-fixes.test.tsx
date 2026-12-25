@@ -113,7 +113,9 @@ describe("HITL Quality: no judgment the reviewer didn't make (E16/T096)", () => 
     expect(ratingSelect()).toHaveAttribute("aria-invalid", "true");
     expect(ratingSelect()).toHaveFocus();
     // Nothing logged, so no metric moved.
-    expect(screen.queryByText("Mean rating")?.parentElement).toHaveTextContent("0.00");
+    // A dash, not 0.00 and "0 of 0 reviews": that read as the worst rating there is.
+    expect(screen.getByText("Mean rating").parentElement).toHaveTextContent("Mean rating—");
+    expect(screen.queryByText(/of 0 reviews/)).toBeNull();
   });
 
   it("4/agreed + 2/disagreed gives mean 3.00 and agreement 1 of 2", () => {

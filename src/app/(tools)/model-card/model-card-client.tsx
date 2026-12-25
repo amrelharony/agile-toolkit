@@ -20,6 +20,7 @@ import { modelCardShortIds } from "@/lib/model-cards/short-ids";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { MODEL_CARD_ACTIONS } from "@/lib/history/event-actions";
 import { emitSignal } from "@/lib/signals/signal-bus";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { undoable } from "@/lib/utils/undoable";
 
 /** A canvas card's link to a model card, as the delete found it. */
@@ -297,7 +298,14 @@ export function ModelCardClient() {
                     <div className="flex items-center justify-between gap-2 mb-1">
                       <span className="min-w-0 font-mono text-sm text-text">{c.modelName}</span>
                       <button
-                        onClick={() => remove(c.id)}
+                        data-remove-row
+                        onClick={(e) =>
+                          removeFocusedRow(
+                            e.currentTarget,
+                            () => remove(c.id),
+                            () => exportRef.current?.querySelector<HTMLElement>("input")
+                          )
+                        }
                         aria-label={`Remove model card ${cardName(c, ids)}`}
                         className="text-sub hover:text-danger min-touch-coarse inline-flex items-center justify-center"
                       >

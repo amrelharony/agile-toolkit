@@ -21,10 +21,12 @@ import { generateHitlPrompts } from "@/lib/ai-prompts/hitl-quality";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { HITL_ACTIONS } from "@/lib/history/event-actions";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
+import { NO_VALUE, plural } from "@/lib/charts/chart-text";
 import { themed } from "@/lib/utils/theme-color";
 import { focusFirstInvalid, hasErrors, type FormErrors } from "@/lib/utils/form";
 import { hasReviewContext, REVIEW_CONTEXT_MESSAGE } from "@/lib/hitl/review";
 import { savedDay } from "@/lib/utils/formatters";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 
 // Lazy-load — keep adapter chunks out of the eager bundle for users who
 // only manually log reviewer ratings.
@@ -172,13 +174,16 @@ export function HitlQualityClient() {
       ),
     [list]
   );
+  // null until something is rated: 0.00 read as the worst rating there is.
   const meanRating =
-    validList.length === 0 ? 0 : validList.reduce((s, x) => s + x.rating, 0) / validList.length;
+    validList.length === 0 ? null : validList.reduce((s, x) => s + x.rating, 0) / validList.length;
   // Agreement over the reviews that answered it, shown with its own count.
   const agreementAnswered = validList.filter((x) => typeof x.agreedWithModel === "boolean");
   const agreedCount = agreementAnswered.filter((x) => x.agreedWithModel).length;
   const agreementRate =
-    agreementAnswered.length === 0 ? 0 : Math.round((agreedCount / agreementAnswered.length) * 100);
+    agreementAnswered.length === 0
+      ? null
+      : Math.round((agreedCount / agreementAnswered.length) * 100);
 
   // Per-day rolling
   const trendData = useMemo(() => {
@@ -259,14 +264,18 @@ export function HitlQualityClient() {
                 : `${validList.length} / ${list.length}`
             }
           />
-          <KPI label="Mean rating" value={meanRating.toFixed(2)} />
+          <KPI label="Mean rating" value={meanRating === null ? NO_VALUE : meanRating.toFixed(2)} />
           {/* The share of reviews where the reviewer agreed with the model's
               output, not agreement between reviewers. */}
           <KPI
             label="Reviewer–model agreement"
-            value={`${agreementRate}%`}
-            detail={`${agreedCount} of ${agreementAnswered.length} reviews`}
-            tone={agreementRate > 80 ? "ok" : "default"}
+            value={agreementRate === null ? NO_VALUE : `${agreementRate}%`}
+            detail={
+              agreementRate === null
+                ? undefined
+                : `${agreedCount} of ${plural(agreementAnswered.length, "review")}`
+            }
+            tone={agreementRate !== null && agreementRate > 80 ? "ok" : "default"}
           />
         </div>
 
@@ -335,7 +344,8 @@ export function HitlQualityClient() {
               value={reviewer}
               onChange={(e) => setReviewer(e.target.value)}
             />
-            <div className="min-w-0">
+            {/* The phone's whole row: half of it cut "Choose a rating" short. */}
+            <div className="col-span-2 min-w-0 sm:col-span-1">
               <select
                 aria-label="Reviewer rating, 1 to 5"
                 className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm"
@@ -476,7 +486,14 @@ export function HitlQualityClient() {
                         {x.agreedWithModel ? "agreed" : "disagreed"}
                       </span>
                       <button
-                        onClick={() => remove(x)}
+                        data-remove-row
+                        onClick={(e) =>
+                          removeFocusedRow(
+                            e.currentTarget,
+                            () => remove(x),
+                            () => formRef.current?.querySelector<HTMLElement>("input")
+                          )
+                        }
                         aria-label="Remove review"
                         className="min-touch-coarse -m-1 p-1 text-sub hover:text-danger"
                       >

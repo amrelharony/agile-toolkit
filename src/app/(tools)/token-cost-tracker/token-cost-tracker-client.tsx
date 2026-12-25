@@ -9,16 +9,22 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
+import { unreadableNote } from "@/components/shared/item-form";
 import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useClientToday } from "@/hooks/use-client-today";
 import { useDayPick, useToday } from "@/hooks/use-today";
+import { removeRowWithUndo } from "@/lib/stores/remove-row";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { TokenSpend, Workspace } from "@/lib/stores/workspace-types";
 import { generateTokenCostPrompts } from "@/lib/ai-prompts/token-cost-tracker";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { TOKEN_COST_ACTIONS } from "@/lib/history/event-actions";
+import { isoDayNumber } from "@/lib/sprints/calendar";
+import { focusInView, unreadableInputs } from "@/lib/utils/form";
 import { todayLocalISO } from "@/lib/utils/formatters";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { otherTabsFollower } from "@/lib/stores/follow-other-tabs";
@@ -72,7 +78,7 @@ function findModelEverywhere(needle: string): { provider: ProviderId; modelId: s
   return matches.length === 1 ? matches[0] : null;
 }
 
-/** The spend log table shows this many of the most recent entries. */
+/** Entries in the spend log table before "Show all". */
 const SPEND_LOG_ROWS = 50;
 
 interface Cfg {
@@ -103,10 +109,11 @@ function BudgetInput({ value, onCommit }: { value: number; onCommit: (v: number)
   useEffect(() => setDraft(String(value)), [value]);
   const commit = () => {
     const n = parseFloat(draft);
-    if (Number.isFinite(n) && n >= 0 && n !== value) {
-      onCommit(n);
-    } else if (!Number.isFinite(n)) {
-      // Invalid input — revert the draft to the live value.
+    if (Number.isFinite(n) && n >= 0) {
+      if (n !== value) onCommit(n);
+    } else {
+      // Invalid input — revert the draft to the live value. A "-5" too: it
+      // stayed in the box, as if it were the budget the page checks against.
       setDraft(String(value));
     }
   };
@@ -142,6 +149,8 @@ export function TokenCostTrackerClient() {
   // relative to the user's local day. Use the local-day helper.
   const today = useToday();
   const [date, setDate] = useDayPick(today);
+  // "" in the first HTML, built on another day: see useClientToday.
+  const latestDay = useClientToday();
   const [inputTokens, setInputTokens] = useState("");
   const [outputTokens, setOutputTokens] = useState("");
   const [costUsd, setCostUsd] = useState("");
@@ -151,6 +160,15 @@ export function TokenCostTrackerClient() {
   // updates as the fields change.
   const [attempted, setAttempted] = useState(false);
   const logErrorId = useId();
+  const formRef = useRef<HTMLDivElement>(null);
+  /** Why Log stopped at a box the browser can't read ("5-"), naming it; null once it's fixed. */
+  const [unreadable, setUnreadable] = useState<string | null>(null);
+  const recheck = () => {
+    if (unreadable === null) return;
+    const [box] = unreadableInputs(formRef.current);
+    setUnreadable(box ? unreadableNote(box) : null);
+  };
+  const [allEntries, setAllEntries] = useState(false);
 
   /** The entry's cost, or why it can't be logged yet. */
   function resolveEntry(): { cost: number; error?: undefined } | { error: string } {
@@ -162,10 +180,14 @@ export function TokenCostTrackerClient() {
     // A date box can be cleared. Spend with no day counts in the total but
     // never in the last 30 days, so the budget check would miss it.
     if (!date) return { error: "Enter the date of this spend." };
+    // Nor would it see a later day, or a half-typed year ("0026-12-25").
+    if (date > today) return { error: "Spend can't be dated in the future." };
+    if (date < "2000-01-01") return { error: "Check the year." };
     // Reject obviously-bad inputs at the entry point: negative tokens / cost
     // would otherwise sneak into totals and the projection (which is the
     // budget signal), where a single typo turns the alert green forever.
     if (Number.isFinite(c) && c < 0) return { error: "Cost can't be negative." };
+    if (it < 0 || ot < 0) return { error: "Tokens can't be negative." };
     // BUG-T9-token-cost-tracker-1: if the user left `costUsd` blank but
     // typed token counts AND a known model, derive cost from the price
     // table instead of forcing them to type it. Keeps the user-typed
@@ -185,9 +207,16 @@ export function TokenCostTrackerClient() {
     }
     return { cost: c };
   }
-  const logError = attempted ? resolveEntry().error : undefined;
+  const logError = unreadable ?? (attempted ? resolveEntry().error : undefined);
 
   function add() {
+    // Such a box reads as empty: "5-" in Cost was saved as the price table's cost.
+    const [box] = unreadableInputs(formRef.current);
+    if (box) {
+      setUnreadable(unreadableNote(box));
+      focusInView(box);
+      return;
+    }
     const resolved = resolveEntry();
     if (resolved.error !== undefined) {
       setAttempted(true);
@@ -224,8 +253,12 @@ export function TokenCostTrackerClient() {
     return estimateCostUsd(hit.provider, hit.modelId, it, ot);
   }, [model, inputTokens, outputTokens]);
 
-  function remove(id: string) {
-    removeOne(id);
+  function remove({ id, feature, date }: TokenSpend) {
+    removeRowWithUndo({
+      name: `${feature} on ${date}`,
+      lists: ["tokenSpend"],
+      remove: () => removeOne(id),
+    });
     log(TOKEN_COST_ACTIONS.SPEND_REMOVED, { id });
   }
 
@@ -303,25 +336,19 @@ export function TokenCostTrackerClient() {
       .map((x) => x.date);
     if (dateStrings.length === 0) return { projected: last30Spend, daysObserved: null };
     const earliestStr = dateStrings.reduce((min, d) => (d < min ? d : min), dateStrings[0]);
-    // Parse the earliest local date string as a local Date (not UTC), then
-    // compare against local "today" so the day-count is in the user's wall
-    // clock.
-    const [ey, em, ed] = earliestStr.split("-").map(Number);
-    const earliestMs = new Date(ey, em - 1, ed).getTime();
-    // `earliestMs` is local MIDNIGHT of the earliest entry, so the elapsed
-    // span is already a partial day. `Math.ceil` rounded that partial up to 1
-    // and the `+ 1` then added a second day, overstating days-observed by one
-    // at every moment except exactly midnight — which HALVES the projection on
-    // day one. A user who logs $50 today against a $1000 budget should project
-    // $1500 and trip the over-budget banner; instead they saw $750 and no
-    // warning. Inclusive day count is `floor(elapsed) + 1`.
-    const daysObserved = Math.min(
-      30,
-      Math.max(1, Math.floor((Date.now() - earliestMs) / (1000 * 60 * 60 * 24)) + 1)
-    );
+    // Both ends counted, by the calendar: a user who logs $50 today against a
+    // $1000 budget projects $1500 and trips the over-budget banner. Counted in
+    // hours, the night the clocks went forward cost a day.
+    const elapsed = (isoDayNumber(today) ?? 0) - (isoDayNumber(earliestStr) ?? 0);
+    const daysObserved = Math.min(30, Math.max(1, elapsed + 1));
     return { projected: (last30Spend / daysObserved) * 30, daysObserved };
   }, [last30Spend, list, today]);
   const overBudget = projected > cfg.monthlyBudgetUsd;
+  // The chart's budget line. Far above the spend it would press every day flat
+  // against the axis, so the page says it in words instead.
+  const dailyBudget = cfg.monthlyBudgetUsd / 30;
+  const topDay = dailyData.reduce((top, d) => Math.max(top, d.cost), 0);
+  const budgetOnChart = dailyBudget <= topDay * 4;
 
   const workspace = useWorkspaceStore(
     useShallow(
@@ -396,9 +423,11 @@ export function TokenCostTrackerClient() {
 
         {overBudget && (
           <div className="rounded border border-danger/30 bg-danger/5 p-3 text-sm text-danger flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4" />
-            Projected spend {formatSignedCostUsd(projected)} exceeds monthly budget{" "}
-            {formatSignedCostUsd(cfg.monthlyBudgetUsd)}.
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span className="min-w-0">
+              Projected spend {formatSignedCostUsd(projected)} exceeds monthly budget{" "}
+              {formatSignedCostUsd(cfg.monthlyBudgetUsd)}.
+            </span>
           </div>
         )}
 
@@ -417,7 +446,7 @@ export function TokenCostTrackerClient() {
         </div>
 
         <SectionCard title="Log spend" icon={Plus} gateUntilHydrated>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          <div ref={formRef} onInput={recheck} className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             <Input
               placeholder="Feature"
               aria-label="Feature"
@@ -433,6 +462,8 @@ export function TokenCostTrackerClient() {
             <Input
               type="date"
               aria-label="Date"
+              min="2000-01-01"
+              max={latestDay || undefined}
               value={date}
               onChange={(e) => setDate(e.target.value)}
             />
@@ -506,8 +537,17 @@ export function TokenCostTrackerClient() {
             }
           >
             <div className="-mx-2 h-72">
-              <DailySpendChart data={dailyData} dailyBudgetUsd={cfg.monthlyBudgetUsd / 30} />
+              <DailySpendChart
+                data={dailyData}
+                dailyBudgetUsd={budgetOnChart ? dailyBudget : null}
+              />
             </div>
+            {!budgetOnChart && (
+              <p className="mt-2 text-xs text-sub">
+                The daily budget, {formatSignedCostUsd(dailyBudget)}, is more than four times the
+                highest day, so its line isn&apos;t drawn.
+              </p>
+            )}
           </SectionCard>
         )}
 
@@ -517,7 +557,7 @@ export function TokenCostTrackerClient() {
               {featureBreakdown.map((f) => (
                 <li key={f.feature} className="flex justify-between gap-3">
                   <span className="min-w-0">{f.feature}</span>
-                  <span className="font-mono">{formatSignedCostUsd(f.cost)}</span>
+                  <span className="shrink-0 font-mono">{formatSignedCostUsd(f.cost)}</span>
                 </li>
               ))}
             </ul>
@@ -526,11 +566,23 @@ export function TokenCostTrackerClient() {
 
         {list.length > 0 && (
           <SectionCard title={`Spend log (${list.length})`} icon={CircleDollarSign}>
+            {/* An older entry still counts, so it can be found and removed too. */}
             {list.length > SPEND_LOG_ROWS && (
-              <p className="mb-2 text-xs text-sub">
-                Showing the latest {SPEND_LOG_ROWS} of {list.length} entries. Totals, charts and the
-                export include them all.
-              </p>
+              <div className="mb-2 flex flex-wrap items-center gap-2">
+                <p className="text-xs text-sub">
+                  {allEntries
+                    ? `Showing all ${list.length} entries.`
+                    : `Showing the latest ${SPEND_LOG_ROWS} of ${list.length} entries. Totals, charts and the export include them all.`}
+                </p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  aria-expanded={allEntries}
+                  onClick={() => setAllEntries((v) => !v)}
+                >
+                  {allEntries ? `Show the latest ${SPEND_LOG_ROWS}` : `Show all ${list.length}`}
+                </Button>
+              </div>
             )}
             <div className="table-wrap-responsive">
               <table className="w-full text-sm">
@@ -549,12 +601,16 @@ export function TokenCostTrackerClient() {
                 <tbody>
                   {[...list]
                     .sort((a, b) => b.date.localeCompare(a.date))
-                    .slice(0, SPEND_LOG_ROWS)
+                    .slice(0, allEntries ? undefined : SPEND_LOG_ROWS)
                     .map((x) => (
                       <tr key={x.id} className="border-t border-border">
                         <td className="p-2 font-mono text-xs">{x.date}</td>
-                        <td className="p-2">{x.feature}</td>
-                        <td className="p-2 text-sub">{x.model}</td>
+                        <td className="p-2">
+                          <span className="block max-w-56 break-words">{x.feature}</span>
+                        </td>
+                        <td className="p-2 text-sub">
+                          <span className="block max-w-56 break-words">{x.model}</span>
+                        </td>
                         {/* R11-fix: NaN-guard. The add() path validates
                           inputs, but a persisted entry from an older
                           schema or corrupted localStorage can carry
@@ -575,7 +631,14 @@ export function TokenCostTrackerClient() {
                         <td className="p-2">
                           <button
                             type="button"
-                            onClick={() => remove(x.id)}
+                            data-remove-row
+                            onClick={(e) =>
+                              removeFocusedRow(
+                                e.currentTarget,
+                                () => remove(x),
+                                () => formRef.current?.querySelector<HTMLElement>("input")
+                              )
+                            }
                             aria-label={`Remove spend entry: ${x.feature} on ${x.date}`}
                             className="min-touch-coarse -m-1 p-1 text-sub hover:text-danger"
                           >

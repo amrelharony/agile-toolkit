@@ -10,10 +10,16 @@
  *   5. workspace.token_spend create/update — the same day rule.
  */
 
-import { describe, it, expect, beforeEach } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { registry } from "@/lib/actions/registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { TokenSpend } from "@/lib/stores/workspace-types";
+
+const { saved } = vi.hoisted(() => ({ saved: vi.fn(async () => {}) }));
+vi.mock("@/lib/actions/server-store", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/actions/server-store")>()),
+  serverUpsertEntity: saved,
+}));
 
 import "@/lib/actions/tools/token-cost-tracker";
 import "@/lib/actions/workspace/index";
@@ -152,6 +158,41 @@ describe("tool.token_cost_tracker.record_spend", () => {
     expect(stored).toHaveLength(1);
     expect(stored[0].costUsd).toBe(1.25);
     expect(stored[0].date).toBeTruthy();
+  });
+
+  it("refuses a day in the future, which the budget check would not see", async () => {
+    const r = await registry.get("tool.token_cost_tracker.record_spend")!.handler(
+      {
+        feature: "chat",
+        model: "opus",
+        inputTokens: 1,
+        outputTokens: 1,
+        costUsd: 1,
+        date: "2999-01-01",
+      },
+      ctx()
+    );
+    expect(r).toEqual({ added: false, reason: "future_date" });
+    expect(useWorkspaceStore.getState().tokenSpend).toEqual([]);
+  });
+
+  describe("over MCP", () => {
+    afterEach(() => vi.useRealTimers());
+
+    it("takes the day after the server's, which has begun further east, and no later one", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-12-31T23:30:00Z"));
+      const record = (date: string) =>
+        registry.get("tool.token_cost_tracker.record_spend")!.mcpHandler!(
+          { feature: "chat", model: "opus", inputTokens: 1, outputTokens: 1, costUsd: 1, date },
+          ctx()
+        );
+      saved.mockClear();
+      expect(await record("2027-01-02")).toEqual({ added: false, reason: "future_date" });
+      expect(saved).not.toHaveBeenCalled();
+      expect(await record("2027-01-01")).toMatchObject({ added: true });
+      expect(saved).toHaveBeenCalledOnce();
+    });
   });
 
   it("takes a real day or none, never an empty or badly formed one", () => {

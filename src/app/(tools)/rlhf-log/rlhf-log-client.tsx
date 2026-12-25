@@ -8,6 +8,7 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
+import { LongText } from "@/components/shared/long-text";
 import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -21,6 +22,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useRequiredBoxes } from "@/hooks/use-required-boxes";
+import { removeRowWithUndo } from "@/lib/stores/remove-row";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { RlhfPair, Workspace } from "@/lib/stores/workspace-types";
 import { generateRlhfPrompts } from "@/lib/ai-prompts/rlhf-log";
@@ -33,6 +35,7 @@ import { PROVIDER_META, MODELS_BY_PROVIDER, findModel } from "@/lib/llm/pricing"
 import type { ProviderId } from "@/lib/llm/types";
 import { themed, tint } from "@/lib/utils/theme-color";
 import { savedDay } from "@/lib/utils/formatters";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 
 // Lazy-load — adapter chunks stay async for users who only log
 // pairs they generated elsewhere.
@@ -46,7 +49,7 @@ const AiRunPanel = dynamic(
   }
 );
 
-/** The Pairs list shows this many of the most recent pairs. */
+/** Pairs listed before "Show all". */
 const PAIRS_SHOWN = 30;
 
 // A single (provider, model) pick that the user can switch independently
@@ -84,6 +87,8 @@ export function RlhfLogClient() {
       winner: "Choose the winner.",
     }
   );
+  const promptRef = useRef<HTMLDivElement>(null);
+  const [allPairs, setAllPairs] = useState(false);
   const [reviewer, setReviewer] = useState("");
   const [reason, setReason] = useState("");
   // BUG-T7-rlhf-log-1: opt-in PII redaction. When true, emails, common
@@ -213,8 +218,12 @@ export function RlhfLogClient() {
   const pendingPii =
     rlhfPiiFields({ prompt, responseA: a, responseB: b, reviewer, reason }).length > 0;
 
-  function remove(id: string) {
-    removeOne(id);
+  function remove({ id, prompt }: RlhfPair) {
+    removeRowWithUndo({
+      name: prompt,
+      lists: ["rlhfPairs"],
+      remove: () => removeOne(id),
+    });
     log(RLHF_ACTIONS.PAIR_REMOVED, { id });
   }
 
@@ -379,19 +388,21 @@ export function RlhfLogClient() {
         </SectionCard>
 
         <SectionCard title="Log pairwise comparison" icon={Plus} gateUntilHydrated>
-          <Field label="Prompt" hideLabel error={needs.missing.prompt}>
-            {(field) => (
-              <Textarea
-                {...field}
-                aria-required
-                placeholder="Prompt"
-                value={prompt}
-                onChange={(e) => setPrompt(e.target.value)}
-                className="font-mono text-xs"
-                rows={2}
-              />
-            )}
-          </Field>
+          <div ref={promptRef}>
+            <Field label="Prompt" hideLabel error={needs.missing.prompt}>
+              {(field) => (
+                <Textarea
+                  {...field}
+                  aria-required
+                  placeholder="Prompt"
+                  value={prompt}
+                  onChange={(e) => setPrompt(e.target.value)}
+                  className="font-mono text-xs"
+                  rows={2}
+                />
+              )}
+            </Field>
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
             <Field label="Response A" hideLabel error={needs.missing.a}>
               {(field) => (
@@ -500,16 +511,28 @@ export function RlhfLogClient() {
               </>
             }
           >
+            {/* An older pair logged wrong still counts, so it can be found and removed too. */}
             {list.length > PAIRS_SHOWN && (
-              <p className="mb-2 text-xs text-sub">
-                Showing the latest {PAIRS_SHOWN} of {list.length} pairs. The win counts and the
-                export include them all.
-              </p>
+              <div className="mb-2 flex flex-wrap items-center gap-2">
+                <p className="text-xs text-sub">
+                  {allPairs
+                    ? `Showing all ${list.length} pairs.`
+                    : `Showing the latest ${PAIRS_SHOWN} of ${list.length} pairs. The win counts and the export include them all.`}
+                </p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  aria-expanded={allPairs}
+                  onClick={() => setAllPairs((v) => !v)}
+                >
+                  {allPairs ? `Show the latest ${PAIRS_SHOWN}` : `Show all ${list.length}`}
+                </Button>
+              </div>
             )}
             <ul className="space-y-2">
               {[...list]
                 .sort((a, b) => new Date(b.loggedAt).getTime() - new Date(a.loggedAt).getTime())
-                .slice(0, PAIRS_SHOWN)
+                .slice(0, allPairs ? undefined : PAIRS_SHOWN)
                 .map((x) => (
                   <li
                     key={x.id}
@@ -530,7 +553,14 @@ export function RlhfLogClient() {
                           {x.winner}
                         </span>
                         <button
-                          onClick={() => remove(x.id)}
+                          data-remove-row
+                          onClick={(e) =>
+                            removeFocusedRow(
+                              e.currentTarget,
+                              () => remove(x),
+                              () => promptRef.current?.querySelector<HTMLElement>("textarea")
+                            )
+                          }
                           aria-label="Remove pair"
                           className="min-touch-coarse -m-1 p-1 text-sub hover:text-danger"
                         >
@@ -538,15 +568,21 @@ export function RlhfLogClient() {
                         </button>
                       </span>
                     </div>
-                    <p className="text-xs text-text mb-2 truncate">Prompt: {x.prompt}</p>
+                    <p className="text-xs text-text mb-2">
+                      Prompt: <LongText text={x.prompt} max={200} of="the prompt" />
+                    </p>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                       <div className="bg-surface rounded p-2 border border-accent/40">
                         <span className="text-accent text-xs uppercase">A</span>
-                        <div className="text-sub mt-1">{x.responseA.slice(0, 200)}</div>
+                        <div className="text-sub mt-1">
+                          <LongText text={x.responseA} max={200} of="response A" />
+                        </div>
                       </div>
                       <div className="bg-surface rounded p-2 border border-accent-magenta/40">
                         <span className="text-accent-magenta text-xs uppercase">B</span>
-                        <div className="text-sub mt-1">{x.responseB.slice(0, 200)}</div>
+                        <div className="text-sub mt-1">
+                          <LongText text={x.responseB} max={200} of="response B" />
+                        </div>
                       </div>
                     </div>
                     {x.reason && <p className="text-xs text-sub mt-2 italic">Reason: {x.reason}</p>}

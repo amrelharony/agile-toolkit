@@ -20,6 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { removeRowWithUndo } from "@/lib/stores/remove-row";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { ModelEntry, Workspace } from "@/lib/stores/workspace-types";
 import { generateModelComparisonPrompts } from "@/lib/ai-prompts/model-comparison";
@@ -29,6 +30,7 @@ import { useLlmStore } from "@/lib/stores/llm-store";
 import { useLlmUiStore } from "@/lib/stores/llm-ui-store";
 import { PROVIDER_META, findModel } from "@/lib/llm/pricing";
 import type { ProviderId } from "@/lib/llm/types";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { undoable } from "@/lib/utils/undoable";
 import { toast } from "@/lib/utils/toast";
 import { focusFirstInvalid, hasErrors, parseNumber, requiredErrors } from "@/lib/utils/form";
@@ -298,8 +300,8 @@ export function ModelComparisonClient() {
   const existing = rowToReplace(list, name, vendor);
   const replaceNoteId = useId();
 
-  function remove(id: string) {
-    removeOne(id);
+  function remove({ id, name }: ModelEntry) {
+    removeRowWithUndo({ name, lists: ["models"], remove: () => removeOne(id) });
     log(MODEL_COMPARISON_ACTIONS.MODEL_REMOVED, { id });
   }
 
@@ -686,7 +688,14 @@ export function ModelComparisonClient() {
                         <td className="p-2">
                           <button
                             type="button"
-                            onClick={() => remove(m.id)}
+                            data-remove-row
+                            onClick={(e) =>
+                              removeFocusedRow(
+                                e.currentTarget,
+                                () => remove(m),
+                                () => addFormRef.current?.querySelector<HTMLElement>("input")
+                              )
+                            }
                             aria-label={`Remove ${m.name}`}
                             className="text-sub hover:text-danger min-touch-coarse inline-flex items-center justify-center"
                           >

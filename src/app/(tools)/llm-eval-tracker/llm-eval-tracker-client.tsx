@@ -14,6 +14,7 @@ import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { removeRowWithUndo } from "@/lib/stores/remove-row";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { LLMEval, Workspace } from "@/lib/stores/workspace-types";
 import {
@@ -31,6 +32,7 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { LLM_EVAL_ACTIONS } from "@/lib/history/event-actions";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { toast } from "@/lib/utils/toast";
 import { savedDay } from "@/lib/utils/formatters";
 import { rangeText, VersionCompare } from "./version-compare";
@@ -73,6 +75,7 @@ export function LLMEvalTrackerClient() {
   /** After a refused Log: why shows under the form and updates as it is filled in. */
   const [attempted, setAttempted] = useState(false);
   const formErrorId = useId();
+  const formRef = useRef<HTMLDivElement>(null);
 
   // --- Live Eval Run state ---
   // BYOK active provider/model — single shot here (A/B comparison lives in
@@ -166,8 +169,12 @@ export function LLMEvalTrackerClient() {
     setScore("");
   }
 
-  function remove(id: string) {
-    removeLLMEval(id);
+  function remove({ id, model, dataset }: LLMEval) {
+    removeRowWithUndo({
+      name: `${model} on ${dataset}`,
+      lists: ["llmEvals"],
+      remove: () => removeLLMEval(id),
+    });
     log(LLM_EVAL_ACTIONS.EVAL_REMOVED, { id });
   }
 
@@ -464,7 +471,7 @@ export function LLMEvalTrackerClient() {
         <SectionCard title="Log eval run" icon={Plus}>
           {/* Disabled until hydration: text typed earlier would be lost. */}
           <ReadyFieldset>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div ref={formRef} className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <Input
                 placeholder="Model (e.g. gpt-5)"
                 aria-label="Model"
@@ -593,7 +600,14 @@ export function LLMEvalTrackerClient() {
                         <td className="p-2">
                           <button
                             type="button"
-                            onClick={() => remove(e.id)}
+                            data-remove-row
+                            onClick={(click) =>
+                              removeFocusedRow(
+                                click.currentTarget,
+                                () => remove(e),
+                                () => formRef.current?.querySelector<HTMLElement>("input")
+                              )
+                            }
                             className="text-sub hover:text-danger min-touch-coarse inline-flex items-center justify-center"
                             aria-label={`Remove eval: ${e.model} on ${e.dataset}`}
                           >

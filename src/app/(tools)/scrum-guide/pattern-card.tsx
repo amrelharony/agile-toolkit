@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { ExternalLink, Trash2 } from "lucide-react";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
@@ -77,12 +77,16 @@ export function PatternCard({
   const example = mark ? isExampleId(mark.id) : false;
   const [note, setNote] = useState(mark?.note ?? "");
   const [noteError, setNoteError] = useState<string | null>(null);
-  // A note changed elsewhere (Amr, another tab) shows here when it isn't being typed.
+  const noteRef = useRef<HTMLTextAreaElement>(null);
+  // A note changed elsewhere (Amr, another tab) shows here when it isn't being
+  // typed: words not saved yet stay in the box, also when a status button
+  // takes an example's note away.
   const stored = mark?.note ?? "";
   const [lastStored, setLastStored] = useState(stored);
   if (stored !== lastStored) {
     setLastStored(stored);
-    setNote(stored);
+    // Trimmed, as a note is saved: words with a space at the end count as saved.
+    if ([lastStored, stored].some((text) => text.trim() === note.trim())) setNote(stored);
   }
   useEffect(() => setNoteError(null), [mark?.id]);
   const tools = card.tools.flatMap((id) => {
@@ -190,6 +194,10 @@ export function PatternCard({
             onSubmit={(e) => {
               e.preventDefault();
               setNoteError(onSaveNote(note));
+              // "Save note" greys out once saved and drops the keyboard's place. Not
+              // after a tap: focus in the box would open the phone's keyboard.
+              const { submitter } = e.nativeEvent as SubmitEvent;
+              if (submitter?.matches(":focus-visible")) noteRef.current?.focus();
             }}
           >
             <Label htmlFor={noteId} className="text-xs">
@@ -197,6 +205,7 @@ export function PatternCard({
             </Label>
             <Textarea
               id={noteId}
+              ref={noteRef}
               value={note}
               rows={2}
               placeholder="e.g. what we changed and when"

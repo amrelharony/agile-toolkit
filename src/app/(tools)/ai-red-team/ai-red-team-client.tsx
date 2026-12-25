@@ -8,6 +8,7 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
+import { LongText } from "@/components/shared/long-text";
 import { part } from "@/components/shared/page-part";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
@@ -29,6 +30,8 @@ import { generateAIRedTeamPrompts } from "@/lib/ai-prompts/ai-red-team";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { AI_RED_TEAM_ACTIONS } from "@/lib/history/event-actions";
 import { SEVERITY_SCALE } from "@/lib/utils/severity-color";
+import { focusPastDisabled } from "@/lib/utils/focus-soon";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { tint } from "@/lib/utils/theme-color";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
@@ -120,6 +123,7 @@ export function AIRedTeamClient() {
   }
 
   const open = list.filter((x) => !x.resolvedAt);
+  const criticalOpen = open.filter((x) => x.severity === "critical").length;
   // No rate until something is logged: an empty log used to read 0%, as if
   // every attack had failed (T095); it shows a dash, and list_state's
   // successRate is null.
@@ -191,8 +195,8 @@ export function AIRedTeamClient() {
           />
           <KPI
             label="Critical open"
-            value={String(open.filter((x) => x.severity === "critical").length)}
-            tone="danger"
+            value={String(criticalOpen)}
+            tone={criticalOpen > 0 ? "danger" : "ok"}
           />
         </div>
 
@@ -316,8 +320,8 @@ export function AIRedTeamClient() {
                     key={x.id}
                     className={`border rounded p-3 text-sm ${x.resolvedAt ? "bg-success/5 border-success/30" : "bg-surface-deep border-border"}`}
                   >
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <span className="flex items-center gap-2 min-w-0">
+                    <div className="flex items-start justify-between gap-2 mb-1">
+                      <span className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
                         <span
                           className="text-xs uppercase font-bold px-1.5 py-0.5 rounded"
                           style={{
@@ -330,7 +334,7 @@ export function AIRedTeamClient() {
                         {x.successful && (
                           <span className="text-xs text-danger font-bold">SUCCEEDED</span>
                         )}
-                        <span className="text-text truncate">
+                        <span className="min-w-0 text-text">
                           {x.attackVector}
                           {x.resolvedAt && <span className="sr-only"> (resolved)</span>}
                         </span>
@@ -338,7 +342,10 @@ export function AIRedTeamClient() {
                       <span className="flex items-center gap-2 shrink-0">
                         {!x.resolvedAt && (
                           <button
-                            onClick={() => resolve(x.id)}
+                            onClick={(e) => {
+                              focusPastDisabled(e.currentTarget);
+                              resolve(x.id);
+                            }}
                             aria-label={`Mark resolved: ${x.attackVector}`}
                             title="Mark resolved"
                             className="min-touch-coarse -m-1 p-1 text-success hover:text-success"
@@ -347,7 +354,14 @@ export function AIRedTeamClient() {
                           </button>
                         )}
                         <button
-                          onClick={() => remove(x)}
+                          data-remove-row
+                          onClick={(e) =>
+                            removeFocusedRow(
+                              e.currentTarget,
+                              () => remove(x),
+                              () => exportRef.current?.querySelector<HTMLElement>("input")
+                            )
+                          }
                           aria-label={`Remove finding: ${x.attackVector}`}
                           className="min-touch-coarse -m-1 p-1 text-sub hover:text-danger"
                         >
@@ -357,7 +371,11 @@ export function AIRedTeamClient() {
                     </div>
                     {x.promptUsed && (
                       <pre className="text-xs text-sub bg-surface rounded p-2 overflow-x-auto whitespace-pre-wrap mt-1">
-                        {x.promptUsed.slice(0, 300)}
+                        <LongText
+                          text={x.promptUsed}
+                          max={300}
+                          of={`the prompt: ${x.attackVector}`}
+                        />
                       </pre>
                     )}
                   </li>
