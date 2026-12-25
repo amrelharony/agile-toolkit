@@ -600,6 +600,46 @@ describe("changes with Undo", () => {
     expect(stored()).toEqual([{ ...r, tags: ["checkout"], verbatim: "too slow" }]);
   });
 
+  it("saves a score and a comment set back after another tab changed them in the open form", () => {
+    const r = resp("nps", "2026-10-02", 9, { id: "two" });
+    const elsewhere = { ...r, score: 3, verbatim: "Too slow" };
+    useWorkspaceStore.setState({ npsResponses: [r] });
+    renderPage();
+    const open = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Edit NPS 9 of 2026-10-02" }));
+      act(() => useWorkspaceStore.setState({ npsResponses: [elsewhere] }));
+      const row = screen.getByRole("button", { name: "Save response" }).closest("li")!;
+      expect(within(row).getByRole("radio", { name: /^3\b/ })).toBeChecked();
+      return within(row);
+    };
+    const form = open();
+    fireEvent.click(form.getByRole("radio", { name: /^9\b/ }));
+    fireEvent.change(form.getByLabelText("Verbatim"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save response" }));
+    expect(stored()).toEqual([r]);
+    expect(logs[0].payload).toEqual({ responseId: "two", fields: ["score", "verbatim"] });
+    // Left alone, the other tab's score and comment stay.
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Save response" }));
+    expect(stored()).toEqual([elsewhere]);
+  });
+
+  it("keeps the survey a picked score was given for when another tab switches it", () => {
+    const r = resp("nps", "2026-10-02", 9, { id: "two" });
+    useWorkspaceStore.setState({ npsResponses: [r] });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Edit NPS 9 of 2026-10-02" }));
+    const row = within(screen.getByRole("button", { name: "Save response" }).closest("li")!);
+    const picked = (name: RegExp) => expect(row.getByRole("radio", { name })).toBeChecked();
+    const elsewhere = { ...r, kind: "csat" as const, score: 5, tags: ["checkout"] };
+    fireEvent.click(row.getByRole("radio", { name: /^4\b/ }));
+    act(() => useWorkspaceStore.setState({ npsResponses: [elsewhere] }));
+    picked(/^NPS/);
+    picked(/^4\b/);
+    fireEvent.click(row.getByRole("button", { name: "Save response" }));
+    expect(stored()).toEqual([{ ...r, score: 4, tags: ["checkout"] }]);
+  });
+
   it("writes a survey and its score as a pair over a response changed meanwhile", () => {
     const opened = resp("nps", "2026-10-02", 4);
     const values = {

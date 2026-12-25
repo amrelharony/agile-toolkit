@@ -363,6 +363,30 @@ describe("Kano fixes: announcements and focus", () => {
     expect(stored("k1")?.fields).toMatchObject({ kanoA: 9, kanoO: 7, kanoN: 16 });
   });
 
+  it("saves a count or a title set back after another tab changed it in the open editor", () => {
+    const start = feature("k1", "Search", counts(8, 5, 0, 0, 0, 0));
+    const elsewhere = feature("k1", "Find", counts(9, 5, 0, 0, 0, 0));
+    useWorkspaceStore.setState({ prioritizations: [start] });
+    renderPage();
+    const open = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Edit Search" }));
+      act(() => useWorkspaceStore.setState({ prioritizations: [elsewhere] }));
+      const editor = within(screen.getByRole("button", { name: "Save" }).closest("form")!);
+      expect(editor.getByLabelText(/^Feature title/)).toHaveValue("Find");
+      expect(editor.getByLabelText(/^Attractive/)).toHaveValue(9);
+      return editor;
+    };
+    const editor = open();
+    fireEvent.change(editor.getByLabelText(/^Feature title/), { target: { value: "Search" } });
+    fireEvent.change(editor.getByLabelText(/^Attractive/), { target: { value: "8" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(stored("k1")).toMatchObject({ title: "Search", fields: { kanoA: 8 } });
+    // Left alone, the other tab's title and count stay.
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(stored("k1")).toMatchObject({ title: "Find", fields: { kanoA: 9 } });
+  });
+
   it("puts focus back on the row's Edit button after Save and after Cancel", () => {
     useWorkspaceStore.setState({
       prioritizations: [

@@ -15,6 +15,7 @@ import {
   ORDER_MAX,
   TOPIC_MAX,
   emptySessionDraft,
+  followSession,
   moveHat,
   removeHatAt,
   sameRoundIn,
@@ -54,6 +55,7 @@ export function SessionForm({
     validate: validateSession,
     onSave,
     resetOnSave: !session,
+    follow: session ? followSession : false,
   });
   const { draft, update, errors, formRef } = form;
 

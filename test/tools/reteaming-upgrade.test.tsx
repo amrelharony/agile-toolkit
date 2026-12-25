@@ -976,6 +976,29 @@ describe("the status, the map and the decision", () => {
     expect(screen.getByRole("button", { name: "Edit details" })).toHaveFocus();
   });
 
+  it("saves a title set back, and notes cleared, after another tab changed them", () => {
+    seed(change({ title: "Payments splits" }));
+    renderPage();
+    const open = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Edit details" }));
+      act(() =>
+        ws().upsertReteaming({ ...byId("reteam_1"), title: "Payments in two", notes: "Room 4" })
+      );
+      expect(screen.getByLabelText(/^Title/)).toHaveValue("Payments in two");
+      expect(screen.getByLabelText("Notes")).toHaveValue("Room 4");
+    };
+    open();
+    fireEvent.change(screen.getByLabelText(/^Title/), { target: { value: "Payments splits" } });
+    fireEvent.change(screen.getByLabelText("Notes"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+    expect(byId("reteam_1").title).toBe("Payments splits");
+    expect(byId("reteam_1").notes).toBeUndefined();
+    // Left alone, the other tab's words stay.
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+    expect(byId("reteam_1")).toMatchObject({ title: "Payments in two", notes: "Room 4" });
+  });
+
   it("saves a day or check-in put back as it was after the status moved it in the open details", () => {
     seed(change({ date: addDays(TODAY, -5) }));
     renderPage();

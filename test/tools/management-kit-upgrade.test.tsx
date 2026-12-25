@@ -636,6 +636,48 @@ describe("delegation", () => {
     );
   });
 
+  it("saves a board's field set back or cleared after another tab changed it", async () => {
+    const start = board("dlg_a", [], { note: undefined });
+    const elsewhere = board("dlg_a", [], { leader: "Team lead", note: "Until spring" });
+    useWorkspaceStore.setState({ delegationBoards: [start] });
+    await renderPage();
+    const leader = () => screen.getByRole("textbox", { name: "Leader" });
+    const note = () => screen.getByRole("textbox", { name: "What this board is for" });
+    const open = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Edit board: Checkout" }));
+      act(() => ws().upsertDelegationBoard(elsewhere));
+      expect(leader()).toHaveValue("Team lead");
+      expect(note()).toHaveValue("Until spring");
+    };
+    open();
+    fireEvent.change(leader(), { target: { value: "Manager" } });
+    fireEvent.change(note(), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(stored("dlg_a")?.leader).toBe("Manager");
+    expect(stored("dlg_a")?.note).toBeUndefined();
+    // Left alone, the other tab's values stay.
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(stored("dlg_a")).toMatchObject({ leader: "Team lead", note: "Until spring" });
+  });
+
+  it("closes the board form when its board is deleted elsewhere, instead of editing the next one", async () => {
+    const other = board("dlg_b", [], { title: "Payments" });
+    useWorkspaceStore.setState({ delegationBoards: [board("dlg_a", []), other] });
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Edit board: Checkout" }));
+    act(() => ws().removeDelegationBoard("dlg_a"));
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    // Another board picked while the form is open takes the form with it, as before.
+    act(() => ws().upsertDelegationBoard(board("dlg_c", [])));
+    fireEvent.click(screen.getByRole("button", { name: "Edit board: Payments" }));
+    fireEvent.change(screen.getByLabelText("Board"), { target: { value: "dlg_c" } });
+    expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue("Checkout");
+    act(() => ws().removeDelegationBoard("dlg_c"));
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    expect(ws().delegationBoards).toEqual([other]);
+  });
+
   it("edits a board's details and deletes it with Undo, focus back on the picker", async () => {
     useWorkspaceStore.setState({
       delegationBoards: [board("dlg_a", []), board("dlg_b", [], { title: "Payments" })],
@@ -1733,6 +1775,44 @@ describe("values", () => {
       )
     );
     expect(items().slice(0, 2)).toEqual(["Openness · 3 top fives", "Focus · 1 top five"]);
+  });
+
+  it("saves a value set's title and shortlist set back after another tab changed them", async () => {
+    const start = valueSet();
+    const elsewhere = valueSet({ title: "Ours", shortlist: ["openness", "focus", "courage"] });
+    useWorkspaceStore.setState({ teamValueSets: [start] });
+    await renderPage({ boards: false });
+    await openTab("Values", /^My values/);
+    const title = () => screen.getByLabelText("Title");
+    const shortlist = () => screen.getByRole("group", { name: /^Shortlist \(/ });
+    const open = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Edit value set: What we work by" }));
+      act(() => ws().upsertTeamValueSet(elsewhere));
+      expect(title()).toHaveValue("Ours");
+      expect(within(shortlist()).getByRole("checkbox", { name: "Fun" })).not.toBeChecked();
+    };
+    open();
+    fireEvent.change(title(), { target: { value: "What we work by" } });
+    fireEvent.click(within(shortlist()).getByRole("checkbox", { name: "Fun" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(storedSet()).toMatchObject({ title: start.title, shortlist: start.shortlist });
+    // Left alone, the other tab's title and shortlist stay.
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(storedSet()).toMatchObject({ title: "Ours", shortlist: elsewhere.shortlist });
+  });
+
+  it("closes the value set form when its set is deleted elsewhere, instead of editing the next one", async () => {
+    const other = valueSet({ id: "tvs_b", title: "How we meet", date: "2026-11-01" });
+    useWorkspaceStore.setState({ teamValueSets: [valueSet(), other] });
+    await renderPage({ boards: false });
+    await openTab("Values", /^My values/);
+    fireEvent.click(screen.getByRole("button", { name: "Edit value set: What we work by" }));
+    expect(screen.getByLabelText("Title")).toHaveValue("What we work by");
+    act(() => ws().removeTeamValueSet("tvs_a"));
+    expect(screen.queryByLabelText("Title")).toBeNull();
+    expect(screen.getByRole("button", { name: "Edit value set: How we meet" })).toBeInTheDocument();
+    expect(ws().teamValueSets).toEqual([other]);
   });
 
   it("refuses a shortlist under 2 values", async () => {

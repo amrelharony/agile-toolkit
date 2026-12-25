@@ -230,10 +230,10 @@ function NpsCsatTracker() {
     );
   };
 
-  const edit = (opened: NpsResponse, values: ResponseValues) => {
+  const edit = (was: NpsResponse, values: ResponseValues) => {
     const now = useWorkspaceStore.getState().npsResponses ?? NONE;
-    const before = now.find((r) => r.id === opened.id) ?? opened;
-    const after = editedResponse(before, opened, values);
+    const before = now.find((r) => r.id === was.id) ?? was;
+    const after = editedResponse(before, was, values);
     upsert(after);
     const fields = (["kind", "score", "date", "respondent", "verbatim"] as const).filter(
       (k) => before[k] !== after[k]

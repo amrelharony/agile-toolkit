@@ -134,6 +134,7 @@ import type { DocRequest } from "./management-kit-client";
 import type { MkLiveRoom, MkLiveRoomRef } from "./live-slot";
 import { slug, valueSetMarkdown, valuesSortMarkdown } from "./markdown";
 import { AGREEMENT_RULE_LABEL, liveSentTo } from "./send-links";
+import { useShownForm } from "./use-shown-form";
 import { ValuesSlot } from "./values-slot";
 
 const KIT_TOOL = "management-kit";
@@ -652,18 +653,13 @@ function TeamValues({
   focusLater: (selector: string, fallback?: string) => void;
   slot: React.ReactNode;
 }) {
-  const [form, setForm] = useState<"new" | "edit" | null>(null);
+  const [form, setForm] = useShownForm(shown, sets);
   const [problem, setProblem] = useState<string | null>(null);
   const kickoff = getToolById("kickoff");
   const liveHere = Boolean(live && shown && live.setId === shown.id);
   const ordered = [...sets].sort(
     (a, b) => b.date.localeCompare(a.date) || (b.createdAt ?? "").localeCompare(a.createdAt ?? "")
   );
-
-  // Edit closes once its set has gone.
-  useEffect(() => {
-    if (form === "edit" && !shown) setForm(null);
-  }, [form, shown]);
 
   /** Read clean, change, check the size, store. The set as stored after; null when nothing was. */
   const write = (id: string, fn: (s: TeamValueSet, now: string) => TeamValueSet) => {
@@ -699,9 +695,9 @@ function TeamValues({
     s: TeamValueSet,
     v: ValueSetDraft,
     fromSorts: { sorts: number; counts: Record<string, number> } | null,
-    opened: ValueSetDraft
+    was: ValueSetDraft
   ) => {
-    const next = write(s.id, (cur, now) => withValueSetDetails(cur, v, now, fromSorts, opened));
+    const next = write(s.id, (cur, now) => withValueSetDetails(cur, v, now, fromSorts, was));
     if (next && !isExampleId(s.id)) {
       onLog(MANAGEMENT_KIT_ACTIONS.TEAM_VALUES_SAVED, {
         setId: s.id,
@@ -839,7 +835,7 @@ function TeamValues({
           initial={valueSetDraftOf(shown)}
           sorts={sorts}
           submitLabel="Save"
-          onSave={(v, fromSorts, opened) => saveDetails(shown, v, fromSorts, opened)}
+          onSave={(v, fromSorts, was) => saveDetails(shown, v, fromSorts, was)}
           onCancel={() => {
             setForm(null);
             focusLater("[data-set-edit]");
@@ -882,15 +878,14 @@ function SetForm({
   initial: ValueSetDraft;
   sorts: readonly ValuesSort[];
   submitLabel: string;
-  /** `opened` is what the form started from. */
+  /** `was` is the set as the form last read it: what the values are held against. */
   onSave: (
     v: ValueSetDraft,
     fromSorts: { sorts: number; counts: Record<string, number> } | null,
-    opened: ValueSetDraft
+    was: ValueSetDraft
   ) => void;
   onCancel: () => void;
 }) {
-  const [opened] = useState(initial);
   const [fromSorts, setFromSorts] = useState<{
     sorts: number;
     counts: Record<string, number>;
@@ -898,7 +893,7 @@ function SetForm({
   const form = useItemForm<ValueSetDraft, ValueSetDraft, ValueSetField>({
     initial,
     validate: validateValueSet,
-    onSave: (v) => onSave(v, fromSorts, opened),
+    onSave: (v) => onSave(v, fromSorts, initial),
     resetOnSave: false,
   });
   const fromSaved = useMemo(() => shortlistFromSorts(sorts), [sorts]);

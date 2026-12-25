@@ -57,8 +57,8 @@ export function editedEntries(
 
 /**
  * The list `now` with an edit form's values over it. Only what the form
- * changed since it opened is written: a name, or names, another tab saved
- * meanwhile stay.
+ * changed in `opened`, the list as it last read it, is written: a name, or
+ * names, another tab saved meanwhile stay.
  */
 export function editedList(
   now: PickerList,

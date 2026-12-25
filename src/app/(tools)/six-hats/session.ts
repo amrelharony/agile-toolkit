@@ -12,7 +12,9 @@
 import type { SixHatsHat, SixHatsSession, SixHatsThought } from "@/lib/stores/workspace-types";
 import type { DockedTimer } from "@/lib/timer/dock-timer";
 import { startSteps, stepDock, type StepRun } from "@/lib/timer/step-timer";
+import { followUntouched } from "@/lib/utils/follow-untouched";
 import type { Validation } from "@/lib/utils/form";
+import { sameStored } from "@/lib/utils/put-back";
 import { hatInfo, hatName, isHat } from "./hats";
 
 /** The page that owns a round's docked clock. */
@@ -268,8 +270,8 @@ export function hatColumns(
 /* ── Forms ── */
 
 /**
- * Editing a session mid-round: the round being worn when the form opened
- * (`from`) and where the edits have put it (`at`; null once it is removed).
+ * Editing a session mid-round: the round being worn (`from`) and where the
+ * edits have put it in the form's order (`at`; null once it is removed).
  * Followed through each move and removal, so taking out or moving a hat
  * before it never makes another hat the one being worn.
  */
@@ -371,9 +373,27 @@ export function sameRoundIn(
 }
 
 /**
+ * An open edit form's draft after the session changed elsewhere, or its round
+ * moved on: each field nobody edited follows. Where the worn round is belongs
+ * to the order in the form, not to the stored one, so it is looked up there.
+ */
+export function followSession(
+  draft: SessionDraft,
+  was: SessionDraft,
+  now: SessionDraft
+): SessionDraft {
+  const next = followUntouched(draft, was, now);
+  if (sameStored([was.order, was.worn], [now.order, now.worn])) return next;
+  const from = now.worn?.from;
+  const worn =
+    from === undefined ? undefined : { from, at: sameRoundIn(now.order, from, next.order) };
+  return { ...next, worn };
+}
+
+/**
  * Where the round on now is in the edited order: as the form followed it,
- * or (the round moved on while the form was open) the same hat. Null when
- * no round is on, or the round being worn was removed.
+ * or (the round moved on since) the same hat. Null when no round is on, or
+ * the round being worn was removed.
  */
 export function editedRound(s: SixHatsSession, v: SessionValues): number | null {
   const i = currentIndex(s);
@@ -408,9 +428,9 @@ export const sameSessionValues = (s: SixHatsSession, v: SessionValues): boolean 
   s.order.every((h, i) => h === v.order[i]);
 
 /**
- * What an edit form that opened on `opened` changed, over the session as it
- * is `now`: the form holds every field, and saving all of them put back a
- * topic or an order changed since in another tab.
+ * What an edit form changed in `opened`, the session as it last read it,
+ * over the session as it is `now`: the form holds every field, and saving all
+ * of them put back a topic or an order changed since in another tab.
  */
 export function changedValues(
   now: SixHatsSession,

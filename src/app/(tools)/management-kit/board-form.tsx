@@ -7,7 +7,7 @@
  * in the title.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -23,15 +23,14 @@ export function BoardForm({
 }: {
   initial: BoardDraft;
   submitLabel: string;
-  /** `opened` is what the form started from. */
-  onSave: (values: BoardDraft, opened: BoardDraft) => void;
+  /** `was` is the board as the form last read it: what the values are held against. */
+  onSave: (values: BoardDraft, was: BoardDraft) => void;
   onCancel: () => void;
 }) {
-  const [opened] = useState(initial);
   const form = useItemForm<BoardDraft, BoardDraft, BoardField>({
     initial,
     validate: validateBoard,
-    onSave: (values) => onSave(values, opened),
+    onSave: (values) => onSave(values, initial),
     resetOnSave: false,
   });
   useEffect(() => {

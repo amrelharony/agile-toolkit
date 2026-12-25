@@ -299,12 +299,12 @@ export function PickerClient() {
   };
 
   // ── Lists ─────────────────────────────────────────────────
-  const saveList = (values: { name: string; names: string[] }, opened?: PickerList) => {
+  const saveList = (values: { name: string; names: string[] }, was?: PickerList) => {
     const at = new Date().toISOString();
-    if (opened) {
+    if (was) {
       updatePicker((s) => ({
         ...s,
-        lists: s.lists.map((l) => (l.id === opened.id ? editedList(l, opened, values, at) : l)),
+        lists: s.lists.map((l) => (l.id === was.id ? editedList(l, was, values, at) : l)),
       }));
     } else {
       const list: PickerList = {
@@ -315,8 +315,8 @@ export function PickerClient() {
       };
       updatePicker((s) => ({ ...s, lists: [...s.lists, list], source: list.id }));
     }
-    log(PICKER_ACTIONS.LIST_SAVED, { size: values.names.length, edited: Boolean(opened) });
-    announce(opened ? `Saved ${values.name}.` : `Saved ${values.name}. The wheel spins it now.`);
+    log(PICKER_ACTIONS.LIST_SAVED, { size: values.names.length, edited: Boolean(was) });
+    announce(was ? `Saved ${values.name}.` : `Saved ${values.name}. The wheel spins it now.`);
   };
 
   const deleteList = (list: PickerList) => {

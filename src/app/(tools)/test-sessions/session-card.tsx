@@ -51,7 +51,7 @@ export interface SessionActions {
   /** `typed` is a note still in its box as End session is pressed: it goes in too. */
   end: (s: TestSession, typed?: NoteDraft) => void;
   addNote: (s: TestSession, kind: TestNoteKind, text: string) => void;
-  /** `s` is the session as it was when the debrief's form opened. */
+  /** `s` is the session as the debrief's form last read it: what the values are held against. */
   debrief: (s: TestSession, values: DebriefValues) => void;
   remove: (s: TestSession) => void;
   followUp: (s: TestSession, note: TestSessionNote) => void;
@@ -201,15 +201,13 @@ function DebriefForm({
   session: TestSession;
   /** Something was filled in: the form holds words nobody has saved. */
   onTyped: () => void;
-  /** `opened` is the session as it was when the form opened. */
-  onSave: (opened: TestSession, v: DebriefValues) => void;
+  onSave: (v: DebriefValues) => void;
   onCancel?: () => void;
 }) {
-  const [opened] = useState(session);
   const form = useItemForm<DebriefDraft, DebriefValues, DebriefField>({
     initial: () => debriefDraftOf(session),
     validate: validateDebrief,
-    onSave: (v) => onSave(opened, v),
+    onSave,
     resetOnSave: false,
   });
   const { draft, errors } = form;
@@ -492,8 +490,8 @@ export function SessionCard({
               session={session}
               // A first debrief saved in another tab must not take this one's words.
               onTyped={() => setEditingDebrief(true)}
-              onSave={(opened, v) => {
-                actions.debrief(opened, v);
+              onSave={(v) => {
+                actions.debrief(session, v);
                 setEditingDebrief(false);
               }}
               onCancel={

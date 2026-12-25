@@ -5,7 +5,7 @@
  * A change that's done can't be dated after today.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -71,7 +71,10 @@ export function validateDetails(
   };
 }
 
-/** The change `now` with what the form changed since it opened on `opened`; the rest stays as it is. */
+/**
+ * The change `now` with what the form changed in `opened`, the change as it
+ * last read it; the rest stays as it is.
+ */
 export const withDetails = (now: Reteaming, opened: Reteaming, v: DetailsValues): Reteaming =>
   editedOver(now, opened, {
     ...opened,
@@ -90,11 +93,10 @@ export function DetailsForm({
 }: {
   reteaming: Reteaming;
   today: string;
-  /** `opened` is the change as it was when the form opened. */
-  onSave: (values: DetailsValues, opened: Reteaming) => void;
+  /** `was` is the change as the form last read it: what the values are held against. */
+  onSave: (values: DetailsValues, was: Reteaming) => void;
   onCancel: () => void;
 }) {
-  const [opened] = useState(r);
   const form = useItemForm<DetailsDraft, DetailsValues, DetailsField>({
     initial: () => ({
       title: r.title,
@@ -104,8 +106,7 @@ export function DetailsForm({
       notes: r.notes ?? "",
     }),
     validate: (d) => validateDetails(d, r.status, today),
-    // The day and the check-in follow the status below, so they're held against what's there now.
-    onSave: (values) => onSave(values, { ...opened, date: r.date, checkInOn: r.checkInOn }),
+    onSave: (values) => onSave(values, r),
     resetOnSave: false,
   });
   const { draft, update, errors, formRef } = form;

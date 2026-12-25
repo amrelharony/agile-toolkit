@@ -16,6 +16,7 @@ import {
   RESPONDENT_MAX,
   VERBATIM_MAX,
   emptyResponse,
+  followResponse,
   validateResponse,
   type ResponseDraft,
   type ResponseField,
@@ -95,6 +96,7 @@ export function ResponseForm({
       onSave(values, d);
     },
     resetOnSave: !onCancel,
+    follow: onCancel ? followResponse : false,
   });
   const { draft, update, errors, formRef } = form;
   useDraftDay(form, onCancel ? null : "date", today);

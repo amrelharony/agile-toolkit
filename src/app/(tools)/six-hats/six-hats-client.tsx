@@ -111,9 +111,12 @@ export function SixHatsClient() {
   // Pin the session on screen once it shows: closing it, an agent starting
   // another one, a sync or a clock never switches the view, or the drafts
   // in it, to a different session. Only "Open a session", a new one or a
-  // delete do.
+  // delete do. The form of a session deleted in another tab goes with it: it
+  // never opens on the next one.
   useEffect(() => {
-    if (sessionId && sessionId !== pickedId) setPickedId(sessionId);
+    if (!sessionId || sessionId === pickedId) return;
+    setPickedId(sessionId);
+    setMode((m) => (m === "edit" ? "view" : m));
   }, [sessionId, pickedId]);
   const sorted = useMemo(() => sortSessions(sessions), [sessions]);
   const own = useMemo(
@@ -140,9 +143,6 @@ export function SixHatsClient() {
     focusSoon('[data-focus="start-round"]');
   }
 
-  /** The session as the edit form opened on it. */
-  const editOpened = useRef<SixHatsSession | null>(null);
-
   /** Back from editing a session: on the Edit button, now on screen again. */
   function closeEdit() {
     setMode("view");
@@ -151,10 +151,10 @@ export function SixHatsClient() {
 
   function saveEdit(typed: SessionValues) {
     closeEdit();
-    const cur = sessionId ? freshSession(sessionId) : undefined;
-    if (!cur) return;
-    const opened = editOpened.current;
-    const values = opened?.id === cur.id ? changedValues(cur, opened, typed) : typed;
+    const cur = session ? freshSession(session.id) : undefined;
+    if (!session || !cur) return;
+    // Held against the session as the form last read it, the one on screen.
+    const values = changedValues(cur, session, typed);
     if (sameSessionValues(cur, values)) return;
     const next = editedSession(cur, values);
     const i = currentIndex(cur);
@@ -406,6 +406,7 @@ export function SixHatsClient() {
       },
     });
     setPickedId(s.id);
+    setMode((m) => (m === "edit" ? "view" : m));
     // The Earlier thoughts card goes; the session they became is up top.
     focusSoon('[data-focus="edit-session"]');
   }
@@ -546,7 +547,7 @@ export function SixHatsClient() {
                   )}
                 </Field>
               )}
-              {mode === "edit" ? (
+              {mode === "edit" && session.id === pickedId ? (
                 <SessionForm
                   key={session.id}
                   session={session}
@@ -565,10 +566,7 @@ export function SixHatsClient() {
                       icon={<Pencil className="h-4 w-4" />}
                       className="text-sub hover:text-text"
                       data-focus="edit-session"
-                      onClick={() => {
-                        editOpened.current = session;
-                        setMode("edit");
-                      }}
+                      onClick={() => setMode("edit")}
                     />
                     <IconButton
                       label={`Delete session “${shortText(session.topic)}”`}

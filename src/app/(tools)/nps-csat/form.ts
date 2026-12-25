@@ -20,6 +20,7 @@ import {
 } from "@/lib/nps/score";
 import { isIsoDate } from "@/lib/sprints/calendar";
 import { editedOver } from "@/lib/utils/edited-over";
+import { followUntouched } from "@/lib/utils/follow-untouched";
 import type { Validation } from "@/lib/utils/form";
 
 /** The longest respondent and verbatim saved: one definition, in lib/nps. */
@@ -157,9 +158,25 @@ export function withResponseValues(r: NpsResponse, v: ResponseValues): NpsRespon
 }
 
 /**
- * The response `now` with what the edit form changed since it opened on
- * `opened`: a tag added meanwhile in another tab stays. A score reads only
- * on its own survey's scale, so the two are written as a pair.
+ * An open edit form's draft after the response changed elsewhere: each field
+ * nobody edited follows. The survey and its score move together or not at
+ * all: a 4 picked on the NPS scale must not turn into a CSAT 4.
+ */
+export function followResponse(
+  draft: ResponseDraft,
+  was: ResponseDraft,
+  now: ResponseDraft
+): ResponseDraft {
+  const next = followUntouched(draft, was, now);
+  if (draft.kind === was.kind && draft.score === was.score) return next;
+  return { ...next, kind: draft.kind, score: draft.score };
+}
+
+/**
+ * The response `now` with what the edit form changed in `opened`, the
+ * response as the form last read it: a tag added meanwhile in another tab
+ * stays. A score reads only on its own survey's scale, so the two are
+ * written as a pair.
  */
 export function editedResponse(
   now: NpsResponse,

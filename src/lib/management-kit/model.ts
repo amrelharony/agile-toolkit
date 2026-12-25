@@ -100,7 +100,10 @@ export const boardDraftOf = (b: DelegationBoard): BoardDraft => ({
   team: b.team || BOARD_DEFAULTS.team,
 });
 
-/** The board with its form's values: with `opened`, only those changed since the form opened on it. */
+/**
+ * The board with its form's values: with `opened`, the board as the form
+ * last read it, only those changed in it.
+ */
 export function withBoardDetails(
   b: DelegationBoard,
   values: BoardDraft,

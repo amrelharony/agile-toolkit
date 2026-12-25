@@ -126,8 +126,9 @@ const words = <K extends string>(key: K, text: string | undefined) =>
   (text?.trim() ? { [key]: text.trim() } : {}) as { [P in K]?: string };
 
 /**
- * The stored objective `now` with what its form changed since it opened on
- * `opened`: a field changed since in another tab stays as it is there.
+ * The stored objective `now` with what its form changed in `opened`, the
+ * objective as the form last read it: a field changed since in another tab
+ * stays as it is there.
  */
 export function withObjectiveEdits(now: Okr, opened: Okr, v: ObjectiveValues): Okr {
   const valuesOf = (o: Okr): ObjectiveValues => ({
@@ -293,10 +294,10 @@ export function withKeyResultValues(kr: KeyResult, v: KeyResultValues): KeyResul
 }
 
 /**
- * The stored key result `now` with what its form changed since it opened on
- * `opened`: a field changed since in another tab stays as it is there. The
- * direction, baseline and target are checked against each other, so a change
- * to one of them writes all three.
+ * The stored key result `now` with what its form changed in `opened`, the
+ * key result as the form last read it: a field changed since in another tab
+ * stays as it is there. The direction, baseline and target are checked
+ * against each other, so a change to one of them writes all three.
  */
 export function withKeyResultEdits(
   now: KeyResult,

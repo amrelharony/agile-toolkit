@@ -608,6 +608,34 @@ describe("the debrief", () => {
     });
   });
 
+  it("saves a debrief's answer set back, and words cleared, after another tab changed them", async () => {
+    const done = session({ status: "done", startedAt: ago(70), endedAt: ago(10) });
+    const split = { testing: 70, bugs: 20, setup: 10 };
+    seed([{ ...done, coverage: "most" }]);
+    renderPage();
+    await findCard("tsess_a");
+    const learned = () => screen.getByRole("textbox", { name: /What you learned/ });
+    const open = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Edit debrief" }));
+      act(() => seed([{ ...done, coverage: "little", split, debrief: "Prices" }]));
+      expect(learned()).toHaveValue("Prices");
+    };
+    open();
+    fireEvent.click(screen.getByRole("radio", { name: "Most of it" }));
+    fireEvent.change(learned(), { target: { value: "" } });
+    for (const box of [/^Testing/, /^Bugs/, /^Setup/]) {
+      fireEvent.change(screen.getByRole("spinbutton", { name: box }), { target: { value: "" } });
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Save debrief" }));
+    expect(stored("tsess_a")?.coverage).toBe("most");
+    expect(stored("tsess_a")?.split).toBeUndefined();
+    expect(stored("tsess_a")?.debrief).toBeUndefined();
+    // Left alone, the other tab's debrief stays.
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Save debrief" }));
+    expect(stored("tsess_a")).toMatchObject({ coverage: "little", split, debrief: "Prices" });
+  });
+
   it("logs all the bugs in Bug Triage with one Undo", async () => {
     seed([
       session({

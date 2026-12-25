@@ -56,6 +56,7 @@ import {
   editedRound,
   editedSession,
   emptySessionDraft,
+  followSession,
   halfTimeHint,
   hatColumns,
   isAdoptedSession,
@@ -69,6 +70,7 @@ import {
   roundDock,
   roundsLeft,
   sameRoundIn,
+  sessionDraftFrom,
   sessionRun,
   sessionStatus,
   sessionThoughts,
@@ -275,6 +277,92 @@ describe("starting a session", () => {
     screen.getByRole("button", { name: "Edit session “Adopt trunk-based development?”" });
   const orderRows = () =>
     within(screen.getByRole("list", { name: "Order of the hats" })).getAllByRole("listitem");
+
+  it("saves a topic, minutes and an order set back after another tab changed them", () => {
+    const start = session();
+    const elsewhere = session({ topic: "Trunk?", roundMinutes: 9, order: ["blue", "red"] });
+    seed([start]);
+    renderHats();
+    const open = () => {
+      fireEvent.click(editButton());
+      act(() => ws().upsertSixHatsSession(elsewhere));
+      expect(screen.getByLabelText(/^Topic/)).toHaveValue("Trunk?");
+      expect(screen.getByLabelText(/Minutes per round/)).toHaveValue(9);
+      expect(orderRows()).toHaveLength(2);
+    };
+    open();
+    fireEvent.change(screen.getByLabelText(/^Topic/), { target: { value: start.topic } });
+    fireEvent.change(screen.getByLabelText(/Minutes per round/), { target: { value: "5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Use the common order" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(sessionById("s1")).toEqual(start);
+    // Left alone, the other tab's values stay.
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(sessionById("s1")).toEqual(elsewhere);
+  });
+
+  it("closes the edit form when its session is deleted elsewhere, instead of editing the next one", () => {
+    const other = session({ id: "s2", topic: "Weekly releases?" });
+    seed([session({ startedAt: "2026-10-21T09:00:00.000Z" }), other]);
+    renderHats();
+    fireEvent.click(editButton());
+    fireEvent.change(screen.getByLabelText(/^Topic/), { target: { value: "Trunk?" } });
+    act(() => seed([other]));
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    expect(screen.getByRole("heading", { name: "Weekly releases?" })).toBeInTheDocument();
+    expect(sessions()).toEqual([other]);
+  });
+
+  it("closes the edit form when earlier thoughts become the session shown", async () => {
+    seed([session()], [thought("t1", "white", "Two rollbacks", { sessionId: undefined })]);
+    renderHats();
+    fireEvent.click(editButton());
+    const topic = screen.getAllByRole("textbox", { name: /^Topic/ }).at(-1)!;
+    fireEvent.change(topic, { target: { value: "Rollbacks" } });
+    fireEvent.click(screen.getByRole("button", { name: "Give these a topic" }));
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Edit session “Rollbacks”" })).toHaveFocus()
+    );
+  });
+
+  it("keeps the hat the team wears when the round moves on while the order is being edited", () => {
+    seed([session({ currentRound: 0 })]);
+    renderHats();
+    fireEvent.click(editButton());
+    fireEvent.click(screen.getByRole("button", { name: "Move White hat, round 2 later" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next hat: White" }));
+    expect(currentHat(sessionById("s1"))).toBe("white");
+    expect(orderRows()[2]).toHaveTextContent(/White.*being worn/);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(sessionById("s1").order.slice(0, 3)).toEqual(["blue", "green", "white"]);
+    expect(currentHat(sessionById("s1"))).toBe("white");
+    expect(dock()!.label).toBe("Six Hats · White hat (3/7)");
+  });
+
+  it("keeps the hat on when another tab moves the round while the order is being edited", () => {
+    seed([session({ currentRound: 1 })]);
+    renderHats();
+    fireEvent.click(editButton());
+    fireEvent.click(screen.getByRole("button", { name: "Move White hat, round 2 later" }));
+    act(() => ws().upsertSixHatsSession(session({ currentRound: 2 })));
+    expect(orderRows()[1]).toHaveTextContent(/Green.*being worn/);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(currentHat(sessionById("s1"))).toBe("green");
+
+    // The round being worn is taken out, then the team moves on: nothing worn goes.
+    const s = sessionById("s1");
+    act(() => ws().upsertSixHatsSession({ ...s, order: [...DEFAULT_ORDER], currentRound: 1 }));
+    fireEvent.click(editButton());
+    fireEvent.click(screen.getByRole("button", { name: "Remove White hat, round 2" }));
+    expect(screen.getByText(/The round being worn is removed/)).toBeInTheDocument();
+    act(() => ws().upsertSixHatsSession(session({ currentRound: 2 })));
+    expect(screen.queryByText(/The round being worn is removed/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(sessionById("s1").order).not.toContain("white");
+    expect(currentHat(sessionById("s1"))).toBe("green");
+  });
 
   it("keeps the hat being worn when a hat before it goes, and its clock follows the round", async () => {
     seed([session({ currentRound: 2, summary: "Go." })]);
@@ -1052,6 +1140,28 @@ describe("session logic", () => {
     expect(sameRoundIn(DEFAULT_ORDER, 6, ["white", "blue"])).toBe(1);
     expect(sameRoundIn(DEFAULT_ORDER, 2, ["white", "red"])).toBeNull();
     expect(sameRoundIn([], 0, DEFAULT_ORDER)).toBeNull();
+  });
+
+  it("looks the worn round up in the form's order when the round or the stored order changes", () => {
+    const at = (over: Partial<SixHatsSession>) => sessionDraftFrom(session(over));
+    const was = at({ currentRound: 0 });
+    // Untouched, the order and the round follow together.
+    const shorter = at({ order: ["white", "green"], currentRound: 1 });
+    expect(followSession(was, was, shorter)).toEqual(shorter);
+    // Yellow moved after Black here; the team goes on to Black, now one place earlier.
+    const moved = { ...was, order: moveHat(was.order, 3, 1) };
+    expect(followSession(moved, was, at({ currentRound: 4 }))).toEqual({
+      ...moved,
+      worn: { from: 4, at: 3 },
+    });
+    // Another field changed: the round stays where the edits put it.
+    const opening = { ...was, order: moveHat(was.order, 0, 1), worn: { from: 0, at: 1 } };
+    expect(followSession(opening, was, at({ currentRound: 0, topic: "New" }))).toEqual({
+      ...opening,
+      topic: "New",
+    });
+    // The session is closed: no round is on.
+    expect(followSession(moved, was, at({ closedAt: "x" })).worn).toBeUndefined();
   });
 
   it("edits a session mid-round without making another hat current", () => {

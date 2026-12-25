@@ -398,6 +398,39 @@ describe("saved lists", () => {
     expect(readPicker().lists[0].entries.map((e) => e.name)).toContain("Falafel");
   });
 
+  it("saves a list's name and a name set back after another tab changed them", async () => {
+    await mount();
+    newList();
+    fill("Lunch spots", "Pizza\nTacos\nRamen");
+    fireEvent.click(screen.getByRole("button", { name: "Save list" }));
+    const saved = readPicker().lists[0];
+    const names = () => readPicker().lists[0].entries.map((e) => e.name);
+    const open = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Edit Lunch spots" }));
+      act(() =>
+        updatePicker((s) => ({
+          ...s,
+          lists: [{ ...saved, name: "Places to eat", entries: saved.entries.slice(0, 2) }],
+        }))
+      );
+      expect(screen.getByLabelText(/List name/)).toHaveValue("Places to eat");
+      expect(screen.getByRole("textbox", { name: /^Names/ })).toHaveValue("Pizza\nTacos");
+    };
+    open();
+    fireEvent.change(screen.getByLabelText(/List name/), { target: { value: "Lunch spots" } });
+    fireEvent.change(screen.getByRole("textbox", { name: /^Names/ }), {
+      target: { value: "Pizza\nTacos\nRamen" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(readPicker().lists[0].name).toBe("Lunch spots");
+    expect(names()).toEqual(["Pizza", "Tacos", "Ramen"]);
+    // Left alone, the other tab's list stays.
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(readPicker().lists[0].name).toBe("Places to eat");
+    expect(names()).toEqual(["Pizza", "Tacos"]);
+  });
+
   it("deletes a list with Undo, and the wheel goes back to the team", async () => {
     await mount();
     newList();

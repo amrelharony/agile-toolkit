@@ -923,6 +923,21 @@ describe("the objective card", () => {
 });
 
 describe("the quarter filter", () => {
+  it("doesn't move the quarter of an objective being added", () => {
+    useWorkspaceStore.setState({
+      okrs: [okr("a"), okr("b", { objective: "Last quarter", quarter: "2026 Q3" })],
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "New objective" }));
+    const quarter = () => screen.getByLabelText(/^Quarter/, { selector: "select" });
+    expect(quarter()).toHaveValue("2026 Q4");
+    const chips = within(screen.getByRole("group", { name: "Quarter" }));
+    fireEvent.click(chips.getByRole("button", { name: /2026 Q3/ }));
+    expect(quarter()).toHaveValue("2026 Q4");
+    fireEvent.click(chips.getByRole("button", { name: /^All/ }));
+    expect(quarter()).toHaveValue("2026 Q4");
+  });
+
   it("opens on today's quarter, with chips for the others and All", () => {
     useWorkspaceStore.setState({
       okrs: [
@@ -1372,6 +1387,58 @@ describe("a form open while another tab saves", () => {
     fireEvent.change(screen.getByLabelText(/^Description/), { target: { value: "Why now" } });
     fireEvent.click(screen.getByRole("button", { name: "Save objective" }));
     expect(stored()[0]).toMatchObject({ owner: "Omar", description: "Why now" });
+  });
+
+  it("saves an objective's field set back or cleared after another tab changed it", () => {
+    const start = okr("o1", { owner: "Dana" });
+    const elsewhere = { ...start, owner: "Omar", description: "Why" };
+    useWorkspaceStore.setState({ okrs: [start] });
+    renderPage();
+    const open = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Edit objective: Objective o1" }));
+      act(() => useWorkspaceStore.setState({ okrs: [elsewhere] }));
+      expect(screen.getByLabelText("Owner")).toHaveValue("Omar");
+      expect(screen.getByLabelText(/^Description/)).toHaveValue("Why");
+    };
+    open();
+    fireEvent.change(screen.getByLabelText("Owner"), { target: { value: "Dana" } });
+    fireEvent.change(screen.getByLabelText(/^Description/), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save objective" }));
+    expect(stored()).toEqual([start]);
+    expect(logs[0].payload).toMatchObject({ fields: ["owner", "description"] });
+    expect(screen.getByRole("button", { name: "Edit objective: Objective o1" })).toHaveFocus();
+    // Left alone, the other tab's values stay.
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Save objective" }));
+    expect(stored()).toEqual([elsewhere]);
+  });
+
+  it("saves a key result's target set back after another tab changed it", () => {
+    const start = kr("k1", {
+      title: "Churn",
+      direction: "increase",
+      baseline: 0,
+      target: 100,
+      current: 0,
+    });
+    const withKr = (k: KeyResult) => ({ okrs: [okr("o1", { keyResults: [k] })] });
+    const elsewhere = { ...start, target: 80, unit: "points" };
+    useWorkspaceStore.setState(withKr(start));
+    renderPage();
+    const open = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Edit key result: Churn" }));
+      act(() => useWorkspaceStore.setState(withKr(elsewhere)));
+      expect(screen.getByLabelText(/^Target/)).toHaveValue(80);
+    };
+    open();
+    fireEvent.change(screen.getByLabelText(/^Target/), { target: { value: "100" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save key result" }));
+    expect(storedKr("o1", "k1")).toMatchObject({ target: 100, unit: "points" });
+    expect(logs[0].payload).toMatchObject({ fields: ["target"] });
+    // Left alone, the other tab's target stays.
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Save key result" }));
+    expect(storedKr("o1", "k1")).toMatchObject({ target: 80, unit: "points" });
   });
 
   it("writes only what the key result's form changed, and keeps a check-in made since", () => {

@@ -430,6 +430,26 @@ describe("what another tab saved meanwhile, and where focus goes", () => {
     expect(bankOf("quiz_a").about).toBeUndefined();
   });
 
+  it("saves a title set back, and an about text cleared, after another tab changed them", async () => {
+    await openQuizzes(quiz({ id: "quiz_a", title: "Alpha" }));
+    const open = async () => {
+      await click(button("Edit quiz"));
+      elsewhere((b) => ({ ...b, title: "Beta", about: "From the other tab" }));
+      expect(screen.getByLabelText(/^Title/)).toHaveValue("Beta");
+      expect(screen.getByLabelText(/^About/)).toHaveValue("From the other tab");
+    };
+    await open();
+    fireEvent.change(screen.getByLabelText(/^Title/), { target: { value: "Alpha" } });
+    fireEvent.change(screen.getByLabelText(/^About/), { target: { value: "" } });
+    await click(button("Save quiz"));
+    expect(bankOf("quiz_a").title).toBe("Alpha");
+    expect(bankOf("quiz_a").about).toBeUndefined();
+    // Left alone, the other tab's words stay.
+    await open();
+    await click(button("Save quiz"));
+    expect(bankOf("quiz_a")).toMatchObject({ title: "Beta", about: "From the other tab" });
+  });
+
   it("closes the quiz form when the quiz is deleted elsewhere, instead of renaming the next one", async () => {
     await openQuizzes(
       quiz({ id: "quiz_a", title: "Mine" }),

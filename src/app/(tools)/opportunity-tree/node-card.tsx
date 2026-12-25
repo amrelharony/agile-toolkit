@@ -32,18 +32,15 @@ export interface NodeCardProps {
   testable: boolean;
   /** An example node takes nothing of the user's: "Clear example" would leave it orphaned. */
   example: boolean;
-  /** `opened` is the node as it was when its editor opened. */
-  onSave: (opened: TreeNode, values: NodeValues) => void;
+  /** `was` is the node as its editor last read it: what the values are held against. */
+  onSave: (was: TreeNode, values: NodeValues) => void;
   onAdd: (parent: TreeNode, kind: TreeNodeKind, values: NodeValues) => void;
   onToggleTarget: (node: TreeNode) => void;
   onTest: (node: TreeNode) => void;
   onDelete: (node: TreeNode) => void;
 }
 
-type Mode =
-  | { name: "view" }
-  | { name: "edit"; opened: TreeNode }
-  | { name: "add"; kind: TreeNodeKind };
+type Mode = { name: "view" } | { name: "edit" } | { name: "add"; kind: TreeNodeKind };
 
 export function NodeCard({
   node,
@@ -84,7 +81,7 @@ export function NodeCard({
         node={node}
         kind={kind}
         onSave={(values) => {
-          onSave(mode.opened, values);
+          onSave(node, values);
           close("edit");
         }}
         onCancel={() => close("edit")}
@@ -148,7 +145,7 @@ export function NodeCard({
               icon={<Pencil className="h-4 w-4" />}
               className="text-sub hover:text-text"
               data-node-edit={node.id}
-              onClick={() => setMode({ name: "edit", opened: node })}
+              onClick={() => setMode({ name: "edit" })}
             />
             <IconButton
               label={`Delete ${title}`}

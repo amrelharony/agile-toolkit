@@ -71,12 +71,12 @@ const OUTCOME_TONE = {
 } as const;
 
 export interface ObjectiveHandlers {
-  /** `opened` is the objective as it was when its form opened. */
-  onEdit: (opened: Okr, values: ObjectiveValues) => void;
+  /** `was` is the objective as its form last read it: what the values are held against. */
+  onEdit: (was: Okr, values: ObjectiveValues) => void;
   onDelete: () => void;
   onAddKr: (values: KeyResultValues) => void;
-  /** `opened` is the key result as it was when its form opened. */
-  onEditKr: (opened: KeyResult, values: KeyResultValues) => void;
+  /** `was` is the key result as its form last read it. */
+  onEditKr: (was: KeyResult, values: KeyResultValues) => void;
   onDeleteKr: (krId: string) => void;
   onCheckIn: (krId: string, values: Omit<KeyResultCheckIn, "id">) => void;
   onRemoveCheckIn: (krId: string, checkIn: KeyResultCheckIn) => void;
@@ -115,8 +115,7 @@ export function ObjectiveCard({
   example: boolean;
   handlers: ObjectiveHandlers;
 }) {
-  // The objective as it was when its form opened, or null while it isn't open.
-  const [editing, setEditing] = useState<Okr | null>(null);
+  const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
   const editRef = useRef<HTMLButtonElement>(null);
   const addRef = useRef<HTMLButtonElement>(null);
@@ -167,13 +166,13 @@ export function ObjectiveCard({
           autoFocus
           submitLabel="Save objective"
           onSave={(values) => {
-            handlers.onEdit(editing, values);
+            handlers.onEdit(okr, values);
             returnTo.current = "edit";
-            setEditing(null);
+            setEditing(false);
           }}
           onCancel={() => {
             returnTo.current = "edit";
-            setEditing(null);
+            setEditing(false);
           }}
         />
       </article>
@@ -213,7 +212,7 @@ export function ObjectiveCard({
               ref={editRef}
               label={`Edit objective: ${name}`}
               icon={<Pencil className="h-3.5 w-3.5" />}
-              onClick={() => setEditing(okr)}
+              onClick={() => setEditing(true)}
               className="text-sub hover:text-text"
             />
             <IconButton
@@ -256,7 +255,7 @@ export function ObjectiveCard({
                 key={kr.id}
                 kr={kr}
                 today={today}
-                onEdit={(opened, values) => handlers.onEditKr(opened, values)}
+                onEdit={(was, values) => handlers.onEditKr(was, values)}
                 onDelete={() => deleteKr(kr.id)}
                 onCheckIn={(values) => handlers.onCheckIn(kr.id, values)}
                 onRemoveCheckIn={(c) => handlers.onRemoveCheckIn(kr.id, c)}

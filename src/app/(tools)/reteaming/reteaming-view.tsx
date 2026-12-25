@@ -139,8 +139,8 @@ export function ReteamingView({
     setEditing(false);
     returnTo("details");
   };
-  const saveDetails = (values: DetailsValues, opened: Reteaming) => {
-    const w = write((cur) => withDetails(cur, opened, values));
+  const saveDetails = (values: DetailsValues, was: Reteaming) => {
+    const w = write((cur) => withDetails(cur, was, values));
     if (!w.ok) {
       if (w.message) setNote(w.message);
       return;

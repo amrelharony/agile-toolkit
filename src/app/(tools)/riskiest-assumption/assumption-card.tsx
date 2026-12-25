@@ -52,8 +52,8 @@ export interface AssumptionCardProps {
   example: boolean;
   /** The first in the ranking: test this one first. */
   first: boolean;
-  /** `opened` is the assumption as it was when its editor opened. */
-  onWords: (opened: Assumption, values: AssumptionValues) => void;
+  /** `was` is the assumption as its editor last read it: what the values are held against. */
+  onWords: (was: Assumption, values: AssumptionValues) => void;
   onRate: (
     a: Assumption,
     key: "riskLevel" | "evidenceLevel",
@@ -78,8 +78,7 @@ export function AssumptionCard({
   onTest,
   onRemove,
 }: AssumptionCardProps) {
-  /** The assumption as it was when its editor opened; null while it is shown. */
-  const [editing, setEditing] = useState<Assumption | null>(null);
+  const [editing, setEditing] = useState(false);
   const titleId = useId();
   const editRef = useRef<HTMLButtonElement>(null);
   const refocus = useRef(false);
@@ -101,13 +100,13 @@ export function AssumptionCard({
       <AssumptionEditor
         assumption={a}
         onSave={(values) => {
-          onWords(editing, values);
+          onWords(a, values);
           refocus.current = true;
-          setEditing(null);
+          setEditing(false);
         }}
         onCancel={() => {
           refocus.current = true;
-          setEditing(null);
+          setEditing(false);
         }}
       />
     );
@@ -170,7 +169,7 @@ export function AssumptionCard({
             icon={<Pencil className="h-4 w-4" />}
             className="text-sub hover:text-text"
             data-assumption-edit={a.id}
-            onClick={() => setEditing(a)}
+            onClick={() => setEditing(true)}
           />
           <IconButton
             label={`Delete ${title}`}

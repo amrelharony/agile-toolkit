@@ -214,11 +214,11 @@ function OkrTracker() {
     focusSoon(() => newRef.current);
   };
 
-  const editObjective = (opened: Okr, values: ObjectiveValues) => {
-    const okrId = opened.id;
+  const editObjective = (was: Okr, values: ObjectiveValues) => {
+    const okrId = was.id;
     const before = okrs.find((o) => o.id === okrId);
     // Only what the form changed is written: a field changed since in another tab stays.
-    const next = write(okrId, (o) => withObjectiveEdits(o, opened, values));
+    const next = write(okrId, (o) => withObjectiveEdits(o, was, values));
     if (!before || !next) return;
     const fields = changed(before, next, ["objective", "quarter", "owner", "description"]);
     if (fields.length > 0) record(okrId, OKR_ACTIONS.OBJECTIVE_UPDATED, { okrId, fields });
@@ -276,11 +276,11 @@ function OkrTracker() {
     announce(`Added key result “${shortName(kr.title)}”`);
   };
 
-  const editKr = (okrId: string, opened: KeyResult, values: KeyResultValues) => {
-    const krId = opened.id;
+  const editKr = (okrId: string, was: KeyResult, values: KeyResultValues) => {
+    const krId = was.id;
     const before = findKr(okrId, krId);
     if (!before) return;
-    const after = withKeyResultEdits(before, opened, values);
+    const after = withKeyResultEdits(before, was, values);
     writeKr(okrId, krId, () => after);
     const fields = changed(before, after, [
       "title",
@@ -496,6 +496,7 @@ function OkrTracker() {
             <ObjectiveForm
               initial={emptyObjective(filter === ALL_QUARTERS ? "" : normalizeQuarter(filter))}
               quarters={quarters}
+              follow={false}
               autoFocus
               submitLabel="Add objective"
               onSave={addObjective}
@@ -560,7 +561,7 @@ function OkrTracker() {
                     onEdit: editObjective,
                     onDelete: () => deleteObjective(o.id),
                     onAddKr: (v) => addKr(o.id, v),
-                    onEditKr: (opened, v) => editKr(o.id, opened, v),
+                    onEditKr: (was, v) => editKr(o.id, was, v),
                     onDeleteKr: (krId) => deleteKr(o.id, krId),
                     onCheckIn: (krId, v) => checkIn(o.id, krId, v),
                     onRemoveCheckIn: (krId, c) => removeCheckIn(o.id, krId, c),

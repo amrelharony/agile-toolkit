@@ -70,15 +70,15 @@ export function QuizzesTab({
 }) {
   const announce = useAnnounce();
   const [creating, setCreating] = useState(false);
-  /** The quiz in the edit form, as it was when the form opened. */
-  const [opened, setOpened] = useState<QuizBank | null>(null);
+  /** The quiz in the edit form. */
+  const [editingId, setEditingId] = useState<string | null>(null);
   const headingRef = useRef<HTMLSpanElement>(null);
   const newRef = useRef<HTMLButtonElement>(null);
   const focus = useRef<"heading" | "new" | "form" | null>(null);
   const formRef = useRef<HTMLDivElement>(null);
   const selected = quizzes.find((b) => b.id === selectedId) ?? quizzes[0] ?? null;
   // Another tab may delete the quiz being edited: the form goes with it.
-  const editingQuiz = opened !== null && opened.id === selected?.id;
+  const editingQuiz = editingId !== null && editingId === selected?.id;
   // Pin what shows: a quiz Amr or another tab adds lands first in the list,
   // and the one shown stays put.
   useEffect(() => {
@@ -113,14 +113,14 @@ export function QuizzesTab({
     announce(`Made the quiz “${shortText(bank.title)}”.`);
   };
 
+  /** `bank` is the quiz as the form last read it: only what differs from it is written. */
   const saveQuiz = (bank: QuizBank, values: QuizValues) => {
-    const from = opened ?? bank;
     const w = writeQuiz(bank.id, (cur, at) => ({
-      ...editedOver<QuizBank>(cur, from, { ...from, title: values.title, about: values.about }),
+      ...editedOver<QuizBank>(cur, bank, { ...bank, title: values.title, about: values.about }),
       updatedAt: at,
     }));
     if (!w.ok) return;
-    setOpened(null);
+    setEditingId(null);
     focus.current = "heading";
     logFor(bank.id)(QUIZ_ACTIONS.QUIZ_UPDATED, { quizId: bank.id });
   };
@@ -143,7 +143,7 @@ export function QuizzesTab({
         onSelect(bank.id);
       },
     });
-    setOpened(null);
+    setEditingId(null);
     onSelect(neighbour?.id ?? null);
     focus.current = neighbour ? "heading" : "new";
   };
@@ -227,7 +227,7 @@ export function QuizzesTab({
                   aria-current={current ? "true" : undefined}
                   onClick={() => {
                     setCreating(false);
-                    setOpened(null);
+                    setEditingId(null);
                     onSelect(b.id);
                     focus.current = "heading";
                   }}
@@ -274,7 +274,7 @@ export function QuizzesTab({
                   submitLabel="Save quiz"
                   onSave={(values) => saveQuiz(selected, values)}
                   onCancel={() => {
-                    setOpened(null);
+                    setEditingId(null);
                     focus.current = "heading";
                   }}
                 />
@@ -290,7 +290,7 @@ export function QuizzesTab({
                   size="sm"
                   className="gap-1.5"
                   onClick={() => {
-                    setOpened(selected);
+                    setEditingId(selected.id);
                     focus.current = "form";
                   }}
                 >

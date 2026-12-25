@@ -601,6 +601,31 @@ describe("after review", () => {
 });
 
 describe("an assumption's form open while another tab saves", () => {
+  it("saves a field set back or cleared after another tab changed it", () => {
+    const start = as("a1", "Leads read it");
+    const elsewhere = as("a1", "Leads read it daily", { description: "From two calls" });
+    seed([start]);
+    renderPage();
+    const open = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Edit Leads read it" }));
+      act(() => seed([elsewhere]));
+      const form = within(screen.getByRole("button", { name: "Save" }).closest("form")!);
+      expect(form.getByDisplayValue("Leads read it daily")).toBeInTheDocument();
+      return form;
+    };
+    const form = open();
+    fireEvent.change(form.getByDisplayValue("Leads read it daily"), {
+      target: { value: "Leads read it" },
+    });
+    fireEvent.change(form.getByDisplayValue("From two calls"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(one("a1")).toEqual(start);
+    // Left alone, the other tab's words stay.
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(one("a1")).toEqual(elsewhere);
+  });
+
   it("writes only what the form changed", () => {
     seed([as("a1", "Leads read it")]);
     renderPage();

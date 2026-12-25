@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -8,8 +8,8 @@ import { ToggleGroup } from "@/components/ui/toggle-group";
 import { MethodInputs } from "@/components/prioritization/method-inputs";
 import {
   draftFrom,
-  editedDraft,
   validateMethodDraft,
+  withClears,
   type MethodDraft,
   type MethodInputsSlotProps,
 } from "@/components/prioritization/method-tool";
@@ -178,12 +178,12 @@ export function KanoRowEditor({
   onSave: (draft: MethodDraft) => void;
   onCancel: () => void;
 }) {
-  const [opened] = useState(() => draftFrom(ranked.row.title, ranked.values));
   const form = useItemForm<MethodDraft, MethodDraft, string>({
     initial: kanoDraftFrom(ranked),
     validate: validateKanoDraft,
-    // Every input goes to the save, a blanked one as a clear.
-    onSave: (values) => onSave(editedDraft(KANO, ranked, opened, values)),
+    // Every input goes to the save, a blanked one as a clear: one nobody
+    // typed in reads as the row does now.
+    onSave: (values) => onSave(withClears(KANO, values)),
     resetOnSave: false,
   });
   const { formRef } = form;
