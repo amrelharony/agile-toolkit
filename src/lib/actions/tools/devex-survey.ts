@@ -22,6 +22,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { readDevexSurvey, type DevexRound } from "@/lib/devex/rounds";
 import { serverGetEntity, serverUpsertEntity } from "../server-store";
 import type { DevexSurvey, DevexResponse } from "@/lib/stores/workspace-types";
+import { isIsoDate, isoDayNumber, isoFromDayNumber } from "@/lib/sprints/calendar";
 import { todayLocalISO } from "@/lib/utils/formatters";
 
 const KIND_DEVEX = "workspace:devexSurvey";
@@ -86,6 +87,8 @@ registry.register({
   },
 });
 
+const FUTURE = { added: false, reason: "future_date" } as const;
+
 // ──────── tool.devex_survey.record_response ────────
 registry.register({
   id: "tool.devex_survey.record_response",
@@ -94,25 +97,37 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Record a DevEx survey response. flowState/feedbackLoops/cognitiveLoad are 1..5 (cognitiveLoad higher = more load = worse). respondent defaults to '' (anonymous); date defaults to today. Creates the doc if absent. Returns {added: true, id}.",
+    "Record a DevEx survey response. flowState/feedbackLoops/cognitiveLoad are 1..5 (cognitiveLoad higher = more load = worse). respondent defaults to '' (anonymous); date defaults to today, never in the future: a later day would become the latest round. Creates the doc if absent. Returns {added: true, id} or {added: false, reason: 'future_date'}.",
   paramsSchema: z.object({
     flowState: z.number().int().min(1).max(5),
     feedbackLoops: z.number().int().min(1).max(5),
     cognitiveLoad: z.number().int().min(1).max(5),
     respondent: z.string().max(200).optional(),
-    date: z.string().optional().describe("YYYY-MM-DD; defaults to today."),
+    date: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .refine(isIsoDate, {
+        message: "a day on the calendar (YYYY-MM-DD)",
+      })
+      .optional()
+      .describe("YYYY-MM-DD; defaults to today, never in the future."),
     comments: z.string().max(2000).optional(),
   }),
   handler: async (params) => {
     const base = browserDoc() ?? emptyDoc();
-    const response = newResponse(params, todayLocalISO());
+    const today = todayLocalISO();
+    if (params.date && params.date > today) return FUTURE;
+    const response = newResponse(params, today);
     ws().upsertDevexSurvey({ ...base, id: DX_ID, responses: [...base.responses, response] });
     return { added: true, id: response.id };
   },
   mcpHandler: async (params, ctx) => {
+    // The server's (UTC) day: an MCP agent has no locale. Its own may be a day on.
+    const today = new Date().toISOString().slice(0, 10);
+    const latest = isoFromDayNumber((isoDayNumber(today) as number) + 1);
+    if (params.date && params.date > latest) return FUTURE;
     const base = (await serverGetEntity<DevexSurvey>(ctx.userId, KIND_DEVEX, DX_ID)) ?? emptyDoc();
-    // The server's (UTC) day: an MCP agent has no locale.
-    const response = newResponse(params, new Date().toISOString().slice(0, 10));
+    const response = newResponse(params, today);
     await serverUpsertEntity<DevexSurvey>(ctx.userId, KIND_DEVEX, {
       ...base,
       id: DX_ID,

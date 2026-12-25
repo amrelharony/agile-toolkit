@@ -45,6 +45,22 @@ describe("tool.devex_survey.record_response + list_state", () => {
     expect(r.averages.cognitiveLoad).toBe(2); // (3+1)/2
   });
 
+  it("refuses a day in the future, which would become the latest round", async () => {
+    const action = registry.get("tool.devex_survey.record_response")!;
+    const answers = { flowState: 4, feedbackLoops: 2, cognitiveLoad: 3 };
+    expect(await action.handler({ ...answers, date: "2999-01-01" }, ctx())).toEqual({
+      added: false,
+      reason: "future_date",
+    });
+    expect(useWorkspaceStore.getState().devexSurveys).toEqual([]);
+    const fits = (date: string) => action.paramsSchema.safeParse({ ...answers, date }).success;
+    expect([fits("2026-09-01"), fits("2026-02-30"), fits("next week")]).toEqual([
+      true,
+      false,
+      false,
+    ]);
+  });
+
   it("reports the latest round and what changed since the one before", async () => {
     const add = (date: string, flowState: number) =>
       registry
