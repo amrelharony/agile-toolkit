@@ -43,12 +43,14 @@ import { isShapeObject, isShapeVariant, opacityOf, shapePath } from "@/lib/white
 import { diagramKind } from "./diagram-kinds";
 import { branchColors, hiddenTopics, mindMapEdges } from "./mind-map-layout";
 import {
+  atMost,
   cardWordsSvg,
   diagramShapeSvg,
   escapeAttr,
   escapeXml,
   linesSvg,
   noteWordsSvg,
+  oneLine,
   shapeWordsSvg,
   tableSvg,
   topicSvg,
@@ -675,8 +677,9 @@ function opaqueSvgForObject(
       }
       return `<image x="${x}" y="${y}" width="${o.w}" height="${o.h}" href="${escapeAttr(sanitizeUrl(o.src))}" preserveAspectRatio="${o.fit === "cover" ? "xMidYMid slice" : "xMidYMid meet"}" />`;
     case "frame":
+      // Its name over it, as on the board: inside, the notes there hid it.
       return `<g><rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="${escapeAttr(o.fill ?? "none")}" stroke="${c.line}" stroke-dasharray="4 4" rx="8" />
-<text x="${x + 12}" y="${y + 20}" font-size="14" fill="${c.soft}">${escapeXml(o.label)}</text></g>`;
+<text x="${x + 12}" y="${y - 8}" font-size="14" fill="${c.soft}">${escapeXml(oneLine(o.label, o.w - 24, 14))}</text></g>`;
     case "embed":
       return `<rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="${c.card}" stroke="${c.line}" />
 <text x="${x + o.w / 2}" y="${y + o.h / 2}" font-size="12" fill="${c.soft}" text-anchor="middle">${escapeXml(o.kind)}: ${escapeXml((o.src ?? "").slice(0, 40))}</text>`;
@@ -692,14 +695,20 @@ function opaqueSvgForObject(
       const label = `${m}:${s.toString().padStart(2, "0")}`;
       return `<g><rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="${c.ground}" stroke="${c.line}" stroke-width="2" rx="10" />
 <text x="${x + o.w / 2}" y="${y + o.h / 2 + 6}" font-size="${Math.min(36, o.h * 0.45)}" fill="${c.ink}" text-anchor="middle" font-family="ui-monospace, monospace" font-weight="700">${label}</text>
-${o.label ? `<text x="${x + o.w / 2}" y="${y + 14}" font-size="11" fill="${c.soft}" text-anchor="middle">${escapeXml(o.label)}</text>` : ""}</g>`;
+${o.label ? `<text x="${x + o.w / 2}" y="${y + 14}" font-size="11" fill="${c.soft}" text-anchor="middle">${escapeXml(oneLine(o.label, o.w - 16, 11))}</text>` : ""}</g>`;
     }
     case "voting": {
       // Render the question + option list. Tallies only shown if revealed.
       const total = Object.keys(o.votes).length;
       const column = { x: x + 10, w: o.w - 20 };
-      const asked = wrapLines(o.question || "Untitled vote", column.w, 13);
-      const offered = wrapLines(o.options.join(" · "), column.w, 11);
+      // What fits over the count at its foot.
+      const room = o.h - 34;
+      const question = wrapLines(o.question || "Untitled vote", column.w, 13);
+      const asked = atMost(question, Math.max(1, Math.floor(room / 17)));
+      const offered = atMost(
+        wrapLines(o.options.join(" · "), column.w, 11),
+        Math.max(0, Math.floor((room - asked.length * 17) / 15))
+      );
       const words =
         linesSvg(asked, column, y + 7, { size: 13, lineHeight: 1.3, fill: c.ink, weight: 600 }) +
         linesSvg(offered, column, y + 12 + asked.length * 17, {
@@ -730,13 +739,13 @@ ${cardWordsSvg(o, x, y, c, chips)}</g>`;
       const cols = o.columns;
       const colWidth = o.w / cols.length;
       let segments = `<g><rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="rgba(96, 165, 250, 0.05)" stroke="#60a5fa" stroke-width="1.5" stroke-dasharray="6 4" rx="8" />
-<text x="${x + 12}" y="${y - 6}" font-size="14" fill="${c.blue}">▣ ${escapeXml(o.label)}</text>`;
+<text x="${x + 12}" y="${y - 6}" font-size="14" fill="${c.blue}">▣ ${escapeXml(oneLine(o.label, o.w - 40, 14))}</text>`;
       for (let i = 0; i < cols.length; i++) {
         if (i > 0) {
           segments += `<line x1="${x + i * colWidth}" y1="${y}" x2="${x + i * colWidth}" y2="${y + o.h}" stroke="rgba(96, 165, 250, 0.3)" />`;
         }
         const label = (o.columnLabels?.[i] ?? cols[i]).replace(/_/g, " ").toUpperCase();
-        segments += `<text x="${x + i * colWidth + 8}" y="${y + 18}" font-size="10" fill="${c.blue}" letter-spacing="0.5">${escapeXml(label)}</text>`;
+        segments += `<text x="${x + i * colWidth + 8}" y="${y + 18}" font-size="10" fill="${c.blue}" letter-spacing="0.5">${escapeXml(oneLine(label, colWidth - 16, 11))}</text>`;
       }
       return segments + "</g>";
     }

@@ -199,7 +199,13 @@ function TimerObjectImpl({
     >
       {(o.label || editing) && (
         <div
+          dir={editing ? undefined : "auto"}
+          className={editing ? undefined : "truncate"}
+          title={editing ? undefined : o.label}
           style={{
+            maxWidth: "100%",
+            // Cut at its end, never across its letters, in a low timer.
+            flexShrink: 0,
             fontSize: LABEL_FONT_PX,
             color: "var(--wb-soft, #94a3b8)",
             fontFamily: "ui-sans-serif, system-ui, sans-serif",

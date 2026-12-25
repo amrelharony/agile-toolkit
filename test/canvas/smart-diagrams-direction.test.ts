@@ -50,4 +50,13 @@ describe("diagramToObjects — tree edge direction (unchanged)", () => {
     expect(titleOf(objects, connector!.fromId)).toBe("Root");
     expect(titleOf(objects, connector!.toId)).toBe("Leaf");
   });
+
+  it("leaves the parent at its foot and comes in at the child's top, not behind the cards", () => {
+    const parsed = parseDiagramCsv("name,parent\nCEO,\nVP Eng,CEO\nVP Sales,CEO");
+    const wires = diagramToObjects("board-1", parsed, { x: 0, y: 0 }).filter(
+      (o) => o.type === "connector"
+    );
+    expect(wires).toHaveLength(2);
+    for (const wire of wires) expect(wire).toMatchObject({ fromAnchor: "bottom", toAnchor: "top" });
+  });
 });

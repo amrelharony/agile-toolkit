@@ -23,6 +23,7 @@ import { boardInsights, boardInsightsCross } from "@/lib/analytics/board-insight
 import { clusterObjects } from "@/lib/whiteboard/cluster-bridge";
 import { resolveShareToken } from "@/lib/whiteboard/share-link";
 import { useOwnerState } from "@/lib/auth/use-is-owner";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { toast } from "@/lib/utils/toast";
 import { wbId } from "@/lib/whiteboard/clipboard";
 import { saysStory, storyStickyText } from "@/lib/whiteboard/cross-tool-import";
@@ -37,6 +38,7 @@ import { ViewMenu } from "./components/view-menu";
 import { HelpMenu, HelpSheets } from "./components/help-menu";
 import { AskAmr } from "./components/ask-amr";
 import { ZoomControls } from "./components/zoom-controls";
+import type { Rect } from "@/lib/geometry/bbox";
 import { orderedFrames } from "@/lib/whiteboard/frame-order";
 import { firstFrameToRead } from "./lib/frame-to-read";
 import { FramePager } from "./components/frame-pager";
@@ -55,6 +57,7 @@ import { SharedInSheet } from "./components/shared-in-sheet";
 import { BoardMenuSheet } from "./components/board-menu-sheet";
 import { BOARD_SIZE_CONTAINER, BoardBottomRow } from "./components/thumb-dock";
 import { BottomRowBar } from "./components/selection-action-bar";
+import { focusBoard } from "./components/delete-board-dialog";
 import { ZoomChip } from "./components/zoom-chip";
 import { useBoardBottomRow } from "./hooks/use-board-bottom-row";
 import { useBoardChromeStore } from "./hooks/use-board-chrome-store";
@@ -375,6 +378,9 @@ export function CanvasClient() {
       });
       return;
     }
+    // There's a board now, so the latch has done its work: deleting that
+    // one, the last, makes a new one again.
+    lazyCreatedRef.current = false;
     if (!activeBoardId || !boards.some((b) => b.id === activeBoardId)) {
       setActiveBoard(boards[0].id);
     }
@@ -661,6 +667,20 @@ export function CanvasClient() {
   const toolArmed = useCanvasStore((s) => s.tool !== "select" && s.tool !== "hand");
   const closeSheet = useBoardChromeStore((s) => s.closeSheet);
   const boardView = useBoardViewApi();
+  // What a template or an import added, into the board's safe rect
+  // (lib/board-safe-rect), at 100% at most: a small saved template isn't
+  // blown up past it. A phone opens a retro on its first column, large
+  // enough to write in, with the pager to the rest (FramePager).
+  const showAdded = (rect: Rect) => {
+    const all = useWorkspaceStore.getState().whiteboardObjects ?? [];
+    const first = compact
+      ? firstFrameToRead(orderedFrames(all.filter((o) => o.boardId === activeBoardId)), rect)
+      : null;
+    boardView?.fitRect(first ?? rect, first ? 0.05 : 0.1, 1);
+    // The empty board's Import or Templates button is gone with the first
+    // object, so the closing dialog has nothing to give focus back to.
+    focusSoon(() => (document.activeElement === document.body ? focusBoard() : null));
+  };
 
   // Selection setter pulled from canvas store so the find-bar can
   // select an object after panning to it.
@@ -866,24 +886,15 @@ export function CanvasClient() {
             <TemplateGallery
               boardId={activeBoardId}
               onClose={() => closePanel("templates")}
-              // Into the board's safe rect (lib/board-safe-rect), at 100% at
-              // most: a small saved template isn't blown up past it. A phone
-              // opens a retro on its first column, large enough to write
-              // in, with the pager to the rest (FramePager).
-              onApplied={(rect) => {
-                const all = useWorkspaceStore.getState().whiteboardObjects ?? [];
-                const first = compact
-                  ? firstFrameToRead(
-                      orderedFrames(all.filter((o) => o.boardId === activeBoardId)),
-                      rect
-                    )
-                  : null;
-                boardView?.fitRect(first ?? rect, first ? 0.05 : 0.1, 1);
-              }}
+              onApplied={showAdded}
             />
           )}
           {panels.import && activeBoardId && (
-            <ImportModal boardId={activeBoardId} onClose={() => closePanel("import")} />
+            <ImportModal
+              boardId={activeBoardId}
+              onClose={() => closePanel("import")}
+              onApplied={showAdded}
+            />
           )}
           {panels.share && activeBoardId && activeBoard && (
             <ShareModal

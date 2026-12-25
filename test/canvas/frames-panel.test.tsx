@@ -171,6 +171,38 @@ describe("the Frames panel", () => {
     expect(names()).toEqual(["Intro", "Plan", "Close"]);
   });
 
+  it("gives focus back to the row as its name or notes close", async () => {
+    panel();
+    const grip = () => screen.getByRole("button", { name: /^Move Intro/ });
+    const frameAfter = () => act(() => new Promise<void>((r) => requestAnimationFrame(() => r())));
+    for (const [item, field, key] of [
+      ["Rename", "Frame name", { key: "Enter" }],
+      ["Rename", "Frame name", { key: "Escape" }],
+      ["Add speaker notes", "Speaker notes for Intro", { key: "Enter", ctrlKey: true }],
+    ] as const) {
+      await pick("Intro", item);
+      const box = screen.getByRole("textbox", { name: field });
+      box.focus();
+      fireEvent.keyDown(box, key);
+      await frameAfter();
+      expect(grip()).toHaveFocus();
+    }
+  });
+
+  it("leaves a name and notes changed elsewhere alone when its fields close as they opened", async () => {
+    const { rerender } = panel();
+    const changed = { ...intro, label: "Welcome", presenterNotes: "From the other tab" };
+    const others = objects.filter((o) => o !== intro);
+    await pick("Intro", "Rename");
+    rerender(<FramesPanel objects={[...others, changed]} onExport={onExport} onClose={onClose} />);
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Frame name" }), { key: "Enter" });
+    rerender(<FramesPanel objects={objects} onExport={onExport} onClose={onClose} />);
+    await pick("Intro", "Add speaker notes");
+    rerender(<FramesPanel objects={[...others, changed]} onExport={onExport} onClose={onClose} />);
+    fireEvent.blur(screen.getByRole("textbox", { name: "Speaker notes for Welcome" }));
+    expect(api.edit!.patchStyles).not.toHaveBeenCalled();
+  });
+
   it("gives a viewer the list, the slides and the files, not the order or the words", async () => {
     api.edit = null;
     panel();

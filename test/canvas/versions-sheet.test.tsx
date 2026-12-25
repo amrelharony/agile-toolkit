@@ -218,7 +218,8 @@ describe("the sheet", () => {
     const { whiteboards, whiteboardObjects } = useWorkspaceStore.getState();
     expect(whiteboards).toHaveLength(2);
     const id = whiteboards![1].id;
-    expect(whiteboards![1].name).toMatch(/^Retro, Today, 2:59/);
+    // The date itself: a board named "Today" is wrong the day after.
+    expect(whiteboards![1].name).toMatch(/^Retro, (23 Dec|Dec 23), 2:59/);
     expect(useCanvasStore.getState().activeBoardId).toBe(id);
     expect(whiteboardObjects!.filter((o) => o.boardId === id)).toHaveLength(2);
     expect(whiteboardObjects!.filter((o) => o.boardId === BOARD)).toHaveLength(1);

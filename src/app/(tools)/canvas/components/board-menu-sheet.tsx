@@ -291,6 +291,8 @@ export function BoardMenuSheet({
   const showAuthors = useShowAuthorsSetting();
   const [renaming, setRenaming] = useState(false);
   const [nameDraft, setNameDraft] = useState("");
+  // The board as Rename… opened on it: what the name's saved against.
+  const [renamed, setRenamed] = useState(board);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
   // A mouse or a trackpad (a narrow window, a tablet's keyboard cover):
@@ -311,7 +313,7 @@ export function BoardMenuSheet({
   const run = (id: BoardActionId) => then(() => actions[id].run());
 
   const commitRename = () => {
-    renameBoard(nameDraft);
+    renameBoard(nameDraft, renamed);
     setRenaming(false);
   };
 
@@ -337,7 +339,7 @@ export function BoardMenuSheet({
           if (!next) onClose();
         }}
         size="full"
-        title={board?.name ?? "Board"}
+        title={<span className="min-w-0 truncate">{board?.name ?? "Board"}</span>}
         label="Board menu"
         closeLabel="Close board menu"
         data-testid="board-menu-sheet"
@@ -508,7 +510,11 @@ export function BoardMenuSheet({
                   value={nameDraft}
                   onChange={(e) => setNameDraft(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter") commitRename();
+                    if (e.key === "Enter") {
+                      // Focus is on Rename… by the end of this key, which would press it.
+                      e.preventDefault();
+                      commitRename();
+                    }
                     if (e.key === "Escape") {
                       e.preventDefault();
                       setRenaming(false);
@@ -542,6 +548,7 @@ export function BoardMenuSheet({
                 onClick={() => {
                   if (!board) return;
                   setNameDraft(board.name);
+                  setRenamed(board);
                   setRenaming(true);
                 }}
               />

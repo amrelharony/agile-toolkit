@@ -23,6 +23,7 @@ import {
   shapeFixture,
   stickyFixture,
   tableFixture,
+  timerFixture,
   votingFixture,
 } from "./object-fixtures";
 
@@ -321,6 +322,49 @@ describe("what the drawing has of the board", () => {
       cardFixture({ title: "Pay", assignee: "منى", points: 5, status: undefined }),
     ]);
     expect(svg).toContain(">@منى\u200e · 5pt<");
+  });
+
+  it("a name on one line no longer than its box, a frame's over it as on the board", async () => {
+    const long = "Everything the whole team said went well in the sprint ".repeat(4);
+    const box = { x: 0, y: 0, w: 200, h: 200 };
+    const objects = [
+      frameFixture({ ...box, id: "f", label: `Frame ${long}` }),
+      frameFixture({ ...box, id: "short", x: 300, label: "What next" }),
+      kanbanFixture({
+        ...box,
+        id: "k",
+        y: 300,
+        label: `Kanban ${long}`,
+        columns: ["a", "b"],
+        columnLabels: [long, long],
+      }),
+      timerFixture({ ...box, id: "t", y: 600, label: `Timer ${long}` }),
+    ];
+    for (const svg of [svgOf(objects), await slideOf(objects)]) {
+      const names = Array.from(
+        svg.matchAll(/<text x="[\d.]+" y="([\d.]+)" font-size="(\d+)"[^>]*>([^<]*[a-zA-Z][^<]*)</g),
+        ([, y, size, words]) => ({ y: Number(y), size: Number(size), words })
+      );
+      expect(names).toHaveLength(6);
+      for (const { size, words } of names) {
+        // A letter is about half as wide as it's tall.
+        expect(words.length * size * 0.5).toBeLessThan(200);
+        expect(words === "What next" || words.endsWith("…")).toBe(true);
+      }
+      // The drawing starts 40 px over the frames.
+      for (const frame of names.slice(0, 2)) expect(frame.y).toBeLessThan(40);
+    }
+  });
+
+  it("a vote's question and options over the count at its foot", () => {
+    const options = Array.from({ length: 30 }, (_, i) => `Option ${i} that was typed in full`);
+    const question = "Which of these should the team do first, and why? ".repeat(8);
+    const lines = linesOf(
+      svgOf([votingFixture({ x: 0, y: 0, w: 260, h: 180, question, options, votes: {} })])
+    );
+    expect(lines.length).toBeGreaterThan(3);
+    // The box ends at 220, and the count is written at 210.
+    expect(Math.max(...lines.map((l) => l.y))).toBeLessThan(202);
   });
 
   it("words with a character no file may hold, and still opens", () => {

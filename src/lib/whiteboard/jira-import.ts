@@ -23,6 +23,7 @@ import {
   type JiraRowError,
 } from "@/lib/jira/csv-export";
 import { wbId } from "./clipboard";
+import { IMPORT_PART_TOOL } from "./cross-tool-import";
 import {
   MAX_SHORT_LEN,
   MAX_TAGS_PER_OBJ,
@@ -137,15 +138,21 @@ export function issuesToCards(
   const ORIGIN_X = 80;
   const ORIGIN_Y = 80;
 
-  // Kanban frame: container with column metadata.
+  // Bucket by column.
+  const buckets: Record<string, JiraIssue[]> = { todo: [], in_progress: [], done: [] };
+  for (const j of issues) buckets[normaliseStatus(j.status)].push(j);
+
+  const most = Math.max(...cols.map((col) => buckets[col].length));
+  // Kanban frame: container with column metadata. The canvas stacks the
+  // cards in it (canvas/lib/import-place).
   const kanban: WhiteboardKanbanFrame = {
     id: id(),
     boardId,
     type: "kanban",
-    x: ORIGIN_X - 16,
+    x: ORIGIN_X - (COL_W - CARD_W) / 2,
     y: ORIGIN_Y - 30,
-    w: COL_W * cols.length + 32,
-    h: COL_H + 60,
+    w: COL_W * cols.length,
+    h: Math.max(COL_H, most * (CARD_H + 12)) + 60,
     z: 1,
     label: `Jira import (${issues.length})`,
     columns: cols,
@@ -153,12 +160,9 @@ export function issuesToCards(
     version: 1,
     createdAt: now,
     updatedAt: now,
+    sourceRef: { tool: IMPORT_PART_TOOL, entityId: JIRA_SOURCE_TOOL },
   };
   out.push(kanban);
-
-  // Bucket by column.
-  const buckets: Record<string, JiraIssue[]> = { todo: [], in_progress: [], done: [] };
-  for (const j of issues) buckets[normaliseStatus(j.status)].push(j);
 
   let z = 2;
   cols.forEach((col, colIdx) => {

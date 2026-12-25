@@ -77,19 +77,24 @@ export function BoardBar({
   // Null while the name isn't being changed. A draft of its own, so a
   // rename landing from another tab doesn't change what's being typed.
   const [draft, setDraft] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState(board);
   const [deleting, setDeleting] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [backupOpen, setBackupOpen] = useState(false);
 
-  const endRename = (save: boolean) => {
-    if (save && draft !== null) renameBoard(draft);
-    setDraft(null);
-    // The field goes, and focus with it, unless it went elsewhere first.
+  /** Focus back to the menu's button from what it opened, unless it went elsewhere first. */
+  const focusBack = () =>
     requestAnimationFrame(() => {
       if (document.activeElement === document.body) {
         buttonRef.current?.focus({ preventScroll: true });
       }
     });
+
+  const endRename = (save: boolean) => {
+    if (save && draft !== null) renameBoard(draft, renaming);
+    setDraft(null);
+    // The field goes, and focus with it.
+    focusBack();
   };
 
   return (
@@ -179,7 +184,10 @@ export function BoardBar({
                 <MenuRow
                   icon={Pencil}
                   disabled={!board}
-                  onSelect={after(() => setDraft(board?.name ?? ""))}
+                  onSelect={after(() => {
+                    setRenaming(board);
+                    setDraft(board?.name ?? "");
+                  })}
                 >
                   Rename…
                 </MenuRow>
@@ -288,7 +296,15 @@ export function BoardBar({
           returnFocus={() => buttonRef.current}
         />
       )}
-      <ToolHistoryDrawer toolId="canvas" open={historyOpen} onOpenChange={setHistoryOpen} />
+      <ToolHistoryDrawer
+        toolId="canvas"
+        open={historyOpen}
+        onOpenChange={(open) => {
+          setHistoryOpen(open);
+          // With no button of its own it has nowhere to give focus back to.
+          if (!open) focusBack();
+        }}
+      />
       {backupOpen && <YourDataDialog open onOpenChange={setBackupOpen} />}
     </div>
   );

@@ -13,7 +13,7 @@
  */
 
 import { wbId } from "./clipboard";
-import { padRows, parseCsv as parseCsvCells } from "@/lib/utils/csv";
+import { padRows, parseCsv as parseCsvCells, unguardFormula } from "@/lib/utils/csv";
 import type { WhiteboardObject, WhiteboardTable } from "@/lib/stores/workspace-types";
 
 /**
@@ -27,10 +27,11 @@ export function tableDelimiter(input: string): "," | "\t" {
 
 /**
  * Parse a CSV string into a 2D array for a table: lib/utils/csv's rows,
- * split on tabs or commas (tableDelimiter), padded to the widest one.
+ * split on tabs or commas (tableDelimiter), padded to the widest one. A
+ * cell this site's own exports guard ("'=SUM(A1)") reads as it was typed.
  */
 export function parseCsv(input: string): string[][] {
-  return padRows(parseCsvCells(input, tableDelimiter(input)));
+  return padRows(parseCsvCells(input, tableDelimiter(input))).map((row) => row.map(unguardFormula));
 }
 
 /**

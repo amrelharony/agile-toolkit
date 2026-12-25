@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { fitToRects } from "@/lib/whiteboard/canvas-transform";
-import { controlOwnsKey } from "@/lib/whiteboard/keyboard";
+import { CANVAS_BOARD_ATTR, controlOwnsKey } from "@/lib/whiteboard/keyboard";
 import type { Camera } from "@/lib/geometry/bbox";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useCanvasStore } from "../use-canvas-store";
@@ -52,14 +52,34 @@ export function usePresentationMode(params: {
   usePresentFullScreen(presenting, () => setPresentationFrameIndex(null));
 
   // The slides are the board without its tools: nothing selected or open
-  // for editing. When they end the board is where it was.
+  // for editing. When they end the board is where it was, and focus is back
+  // on what started them: the button pressed goes with the board's bars
+  // while they run, so the board has focus, a Tab away from their own bar.
   useEffect(() => {
     if (!presenting) return;
     const { camera, clearSelection, setEditingObjectId } = useCanvasStore.getState();
     clearSelection();
     setEditingObjectId(null);
-    return () => setCamera(camera);
+    const board = () => document.querySelector<HTMLElement>(`[${CANVAS_BOARD_ATTR}]`);
+    const from = document.activeElement;
+    board()?.focus({ preventScroll: true });
+    return () => {
+      setCamera(camera);
+      const at = document.activeElement;
+      if (at && at !== document.body && at !== board()) return;
+      const back = from instanceof HTMLElement && from !== document.body && from.isConnected;
+      (back ? from : board())?.focus({ preventScroll: true });
+    };
   }, [presenting, setCamera]);
+
+  // The slide shown was the last, and its frame went (deleted in another
+  // tab, or by someone else): the one that's last now.
+  const count = orderedFrames.length;
+  useEffect(() => {
+    if (presentationFrameIndex !== null && count > 0 && presentationFrameIndex >= count) {
+      setPresentationFrameIndex(count - 1);
+    }
+  }, [presentationFrameIndex, count, setPresentationFrameIndex]);
 
   // Whenever presentationFrameIndex changes, fit the camera to that frame.
   // On a touch screen the bar stays, so the frame keeps clear of it.
