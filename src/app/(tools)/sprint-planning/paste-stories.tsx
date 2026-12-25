@@ -86,6 +86,8 @@ export function PasteStories({
         form={form}
         submitLabel={count > 0 ? `Add ${storiesCount(count)} to ${where}` : `Add to ${where}`}
         submitIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+        // The sprint's name is in the label: a long one wraps instead of widening the page.
+        submitClassName="h-auto max-w-full whitespace-normal [overflow-wrap:anywhere] md-fine:h-auto"
         onCancel={onClose}
       >
         <Field
@@ -115,7 +117,9 @@ export function PasteStories({
               checked={form.draft.intoSprint}
               onChange={(e) => form.update({ intoSprint: e.target.checked })}
             />
-            Put them straight into {sprintName}
+            <span className="min-w-0 [overflow-wrap:anywhere]">
+              Put them straight into {sprintName}
+            </span>
           </label>
         )}
       </ItemForm>

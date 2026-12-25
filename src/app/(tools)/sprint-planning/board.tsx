@@ -1116,6 +1116,10 @@ export function PlanningBoard({
                       value={form.draft.points}
                       placeholder="Points"
                       onChange={(e) => form.update({ points: e.target.value })}
+                      // Not onChange: clearing "5-" leaves the value blank, so that never fires.
+                      onInput={(e) =>
+                        form.update({ pointsBad: e.currentTarget.validity?.badInput === true })
+                      }
                     />
                   )}
                 </Field>

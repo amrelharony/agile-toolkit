@@ -17,7 +17,7 @@ import { perDayText, shouldOfferClose, sprintDates, statusLabel, type VelocityRo
 const numberCls =
   "bg-surface-deep border-border text-text font-data focus:border-accent/50 focus:ring-accent/20";
 
-const POINTS_ERROR = "Enter 0 or more points.";
+export const POINTS_ERROR = "Enter 0 or more points.";
 
 /**
  * A points draft checked before it is saved: the number, null for a blank
@@ -61,7 +61,13 @@ function PointsCell({
     setDraft(shown);
     setError(null);
   }, [shown]);
-  const commit = () => {
+  const commit = (input: HTMLInputElement) => {
+    // A number box gives text it can't read ("5-", "1e") as blank, which
+    // would clear the saved points without a word.
+    if (input.validity?.badInput) {
+      setError(POINTS_ERROR);
+      return;
+    }
     const check = validatePoints(draft, allowBlank);
     if (!check.ok) {
       setError(check.error);
@@ -85,7 +91,7 @@ function PointsCell({
             setDraft(e.target.value);
             if (error) setError(null);
           }}
-          onBlur={commit}
+          onBlur={(e) => commit(e.currentTarget)}
           onKeyDown={(e) => {
             if (e.key === "Enter") e.currentTarget.blur();
             if (e.key === "Escape") {

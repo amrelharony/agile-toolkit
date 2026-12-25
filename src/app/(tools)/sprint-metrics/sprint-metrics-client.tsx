@@ -82,6 +82,14 @@ const CHECKED_CAP = 200;
 
 const isOpen = (s: Sprint) => s.status === "planned" || s.status === "active";
 
+/**
+ * A name longer than its column breaks, so the table keeps its other columns
+ * in view. The cap is a width: free to break anywhere, the column shrank and
+ * split everyday words ("Personali-sation").
+ */
+const NAME_CLASS =
+  "inline-block max-w-full break-words font-medium text-text md:max-w-[8rem] lg:max-w-[16rem]";
+
 /** The trend table; in the example preview the names are plain text (its sprints aren't the team's). */
 const columnsFor = (preview: boolean): DataTableColumn<SprintTrendRow>[] => [
   {
@@ -90,12 +98,12 @@ const columnsFor = (preview: boolean): DataTableColumn<SprintTrendRow>[] => [
     primary: true,
     cell: (r) =>
       preview ? (
-        <span className="font-medium text-text">{r.sprint.name}</span>
+        <span className={NAME_CLASS}>{r.sprint.name}</span>
       ) : (
         <Link
           href={sprintHref("/sprint", r.sprint.id)}
           aria-label={`${r.sprint.name} (open in the cockpit)`}
-          className="font-medium text-text underline-offset-2 hover:text-accent hover:underline"
+          className={`${NAME_CLASS} underline-offset-2 hover:text-accent hover:underline`}
         >
           {r.sprint.name}
         </Link>

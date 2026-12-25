@@ -10,7 +10,7 @@
  * sprint now, before they are committed.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { Shield } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -96,8 +96,12 @@ export function PlanningBuffer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, sprint.id]);
 
+  const valueInput = useRef<HTMLInputElement>(null);
   const save = () => {
-    const v = validateBufferDraft(draft);
+    // A number field gives text it can't read ("5-") as blank, which would
+    // clear the buffer without a word: it is checked as typed instead.
+    const unreadable = valueInput.current?.validity?.badInput === true;
+    const v = validateBufferDraft(unreadable ? { ...draft, value: "?" } : draft);
     if (!v.ok) {
       setError(v.errors.value);
       return;
@@ -139,6 +143,7 @@ export function PlanningBuffer({
           {(control) => (
             <Input
               {...control}
+              ref={valueInput}
               type="number"
               inputMode="decimal"
               min={0}

@@ -57,4 +57,28 @@ describe("exportToPNG", () => {
     expect(filter(document.createTextNode("Grow repeat orders"))).toBe(true);
     expect(filter(document.createElementNS("http://www.w3.org/2000/svg", "path"))).toBe(true);
   });
+
+  it("gives an SVG's parts the colours of their classes while the picture is taken", async () => {
+    // html-to-image copies a part without its stylesheet: the dependency map's
+    // boxes and the ink drawings came out black.
+    const el = document.createElement("div");
+    el.innerHTML = `<style>.box { fill: rgb(1, 2, 3); stroke: rgb(4, 5, 6); }</style>
+      <svg><rect class="box" /><path class="box" style="opacity: 0.5" /><line stroke="red" /></svg>`;
+    document.body.appendChild(el);
+    const [rect, path, line] = ["rect", "path", "line"].map(
+      (q) => el.querySelector<SVGElement>(q)!
+    );
+    h.toPng.mockImplementation(async () => {
+      expect(rect.style.getPropertyValue("fill")).toBe("rgb(1, 2, 3)");
+      expect(rect.style.getPropertyValue("stroke")).toBe("rgb(4, 5, 6)");
+      expect(path.style.getPropertyValue("opacity")).toBe("0.5");
+      return "data:image/png;base64,AAAA";
+    });
+    await exportToPNG(el, "dependency-map");
+    expect(h.saveAs).toHaveBeenCalled();
+    // The page's own parts are left as they were.
+    expect(rect.hasAttribute("style")).toBe(false);
+    expect(path.getAttribute("style")).toBe("opacity: 0.5");
+    expect(line.hasAttribute("style")).toBe(false);
+  });
 });

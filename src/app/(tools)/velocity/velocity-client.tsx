@@ -47,7 +47,7 @@ import { changepointMarkers as buildChangepointMarkers } from "./changepoints";
 import { forecastChartText, velocityChartText } from "./chart-text";
 import type { VelocityChartRow } from "./charts";
 import { buildExample, type VelocityExample } from "./example";
-import { SprintRow, validatePoints } from "./sprint-row";
+import { POINTS_ERROR, SprintRow, validatePoints } from "./sprint-row";
 import { velocityVerdict } from "./verdict";
 import {
   completedPointsPatch,
@@ -385,7 +385,10 @@ export function VelocityClient() {
   const planInput = useRef<HTMLInputElement>(null);
   const planNext = (e: React.FormEvent) => {
     e.preventDefault();
-    const check = validatePoints(planDraft, true);
+    // Text a number box can't read ("5-") comes as blank, which here means the velocity.
+    const check = planInput.current?.validity?.badInput
+      ? { ok: false as const, error: POINTS_ERROR }
+      : validatePoints(planDraft, true);
     if (!check.ok) {
       setPlanError(check.error);
       // Submitted with the button: take the user to the field that's wrong.

@@ -155,8 +155,12 @@ function RatingInput({
   const [draft, setDraft] = useState(shown);
   useEffect(() => setDraft(shown), [shown]);
 
-  const commit = () => {
-    const check = validateRating(draft);
+  const commit = (input: HTMLInputElement) => {
+    // A number box gives text it can't read ("5-", "1e") as blank, which
+    // would clear the team's rating without a word.
+    const check = input.validity?.badInput
+      ? ({ ok: false, error: RATING_ERROR } as const)
+      : validateRating(draft);
     if (!check.ok) {
       onError(check.error);
       return;
@@ -181,7 +185,7 @@ function RatingInput({
         setDraft(e.target.value);
         if (error) onError(null);
       }}
-      onBlur={commit}
+      onBlur={(e) => commit(e.currentTarget)}
       onKeyDown={(e) => {
         if (e.key === "Enter") e.currentTarget.blur();
         if (e.key === "Escape") {
@@ -846,7 +850,8 @@ function ComparisonTable({ rows }: { rows: CompareRow[] }) {
               className="border-b border-border px-4 py-2 text-center text-xs font-medium uppercase tracking-wider"
               style={{ color: r.color }}
             >
-              {r.name}
+              {/* A name without spaces breaks: whole, it pushed the scores off the screen. */}
+              <span className="mx-auto block max-w-[10rem] break-words">{r.name}</span>
             </th>
           ))}
         </tr>

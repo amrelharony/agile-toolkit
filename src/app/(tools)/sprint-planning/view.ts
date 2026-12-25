@@ -474,9 +474,11 @@ export interface StoryDraft {
   title: string;
   /** As typed: blank means "not sized yet". */
   points: string;
+  /** The number field holds text it can't read ("5-"), which it gives as blank. */
+  pointsBad?: boolean;
 }
 
-export type StoryField = keyof StoryDraft;
+export type StoryField = "title" | "points";
 export interface StoryValues {
   title: string;
   points?: number;
@@ -490,7 +492,7 @@ export function validateStory(d: StoryDraft): Validation<StoryValues, StoryField
   const title = d.title.trim().replace(/\s+/g, " ").slice(0, 200);
   if (!title) errors.title = "Enter the story's title.";
   const points = parseNumber(d.points);
-  if (points !== undefined && (!Number.isFinite(points) || points < 0)) {
+  if (d.pointsBad || (points !== undefined && (!Number.isFinite(points) || points < 0))) {
     errors.points = "Points are a number, 0 or more. Leave it blank if it isn't sized yet.";
   }
   if (Object.keys(errors).length > 0) return { ok: false, errors };

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { isPartialNumber, type NumberCheck } from "./validate";
+import { isPartialNumber, yearProblem, type NumberCheck } from "./validate";
 import { validateVelocities } from "./velocity-source";
 
 export const inputCls =
@@ -128,7 +128,12 @@ export function NumberField({
   );
 }
 
-/** A date field; clearing it saves "" (the page then uses its default). Backdating is allowed. */
+/**
+ * A date field; clearing it saves "" (the page then uses its default).
+ * Backdating is allowed. A date still being typed, or whose year is a typo,
+ * stays in the box and saves nothing; leaving the box says so. Saved as blank
+ * at its first "0", the box took the default date in the middle of "01/04".
+ */
 export function DateField({
   label,
   hint,
@@ -142,14 +147,42 @@ export function DateField({
   onCommit: (value: string) => void;
   className?: string;
 }) {
+  const [held, setHeld] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  // A saved date (Undo, the example) replaces what was held.
+  useEffect(() => {
+    setHeld(null);
+    setError(null);
+  }, [value]);
   return (
-    <Field label={label} hint={hint} className={className}>
+    <Field label={label} hint={hint} error={error ?? undefined} className={className}>
       {(props) => (
         <Input
           {...props}
           type="date"
-          value={value}
-          onChange={(e) => onCommit(e.target.value)}
+          value={held ?? value}
+          onChange={(e) => {
+            const day = e.target.value;
+            // A date with a part missing is blank too, but isn't cleared.
+            if (yearProblem(day) || (!day && e.currentTarget.validity?.badInput)) {
+              setHeld(day);
+              return;
+            }
+            setHeld(null);
+            setError(null);
+            onCommit(day);
+          }}
+          onBlur={(e) => {
+            if (held === null) return;
+            if (held) setError(yearProblem(held));
+            else if (e.currentTarget.validity?.badInput) setError("Finish the date, or clear it.");
+            else {
+              // Its last part was cleared: blank before and after, so no change event.
+              setHeld(null);
+              setError(null);
+              onCommit("");
+            }
+          }}
           className={inputCls}
         />
       )}

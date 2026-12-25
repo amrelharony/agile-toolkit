@@ -241,6 +241,20 @@ describe("ratings", () => {
     expect(seriesOf("s3")?.ratings).toEqual({ Velocity: 7 });
   });
 
+  it("keeps the rating when the box holds text it can't read", () => {
+    window.localStorage.setItem(PINS_KEY, JSON.stringify(["s3"]));
+    seed(ALL, [rated("s3", { Quality: 6 })]);
+    render(<SprintCompareClient />);
+
+    // As the browser reports "5-" in a number box: blank, with badInput set.
+    const quality = screen.getByRole("spinbutton", { name: "Quality for Sprint 3" });
+    fireEvent.change(quality, { target: { value: "" } });
+    Object.defineProperty(quality, "validity", { value: { badInput: true } });
+    fireEvent.blur(quality);
+    expect(screen.getByRole("alert")).toHaveTextContent("Rate 1 to 10.");
+    expect(seriesOf("s3")?.ratings).toEqual({ Quality: 6 });
+  });
+
   it("'Rate' chooses the sprint for every sprint tool and opens it for rating", () => {
     window.localStorage.setItem(PINS_KEY, JSON.stringify(["s3"]));
     seed(ALL);

@@ -493,6 +493,11 @@ describe("the add-story form", () => {
       errors: { points: expect.stringContaining("0 or more") },
     });
     expect(validateStory({ title: "x", points: "abc" })).toMatchObject({ ok: false });
+    // "5-" in the number box: it reads as blank, and isn't one.
+    expect(validateStory({ title: "x", points: "", pointsBad: true })).toMatchObject({
+      ok: false,
+      errors: { points: expect.stringContaining("0 or more") },
+    });
     const long = validateStory({ title: "y".repeat(500), points: "1e6" });
     expect(long).toMatchObject({ ok: true, values: { points: 1e6 } });
     expect(long.ok && long.values.title).toHaveLength(200);
@@ -614,6 +619,38 @@ describe("Sprint Planning page", () => {
     );
     expect(hint()).toMatch(/enter that as days off/);
     expect(screen.getByTestId("export-markdown").textContent).toContain(hint());
+  });
+
+  it("refuses text a number box can't read, instead of taking it as blank", () => {
+    renderPlanning();
+    // As the browser reports "5-": blank, with badInput set.
+    const type = (field: HTMLElement, value: string, badInput = false) => {
+      Object.defineProperty(field, "validity", { configurable: true, value: { badInput } });
+      fireEvent.input(field, { target: { value } });
+    };
+    const unreadable = (field: HTMLElement) => {
+      type(field, "5");
+      type(field, "", true);
+    };
+    const sprint2 = () => state().sprints.find((s) => s.id === "s2");
+    const share = screen.getByLabelText("Buffer share (%)");
+    fireEvent.change(share, { target: { value: "20" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save the buffer" }));
+    unreadable(share);
+    fireEvent.click(screen.getByRole("button", { name: "Save the buffer" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter a number.");
+    expect(sprint2()?.interruptBuffer).toEqual({ pct: 20 });
+
+    const count = state().stories.length;
+    fireEvent.change(screen.getByLabelText("New story"), { target: { value: "Pay by link" } });
+    const points = screen.getByRole("spinbutton", { name: "Points" });
+    unreadable(points);
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(state().stories).toHaveLength(count);
+    // The box cleared again is blank: a story not sized yet.
+    type(points, "");
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(state().stories).toHaveLength(count + 1);
   });
 
   it("carries the left-over stories over with their status, and Undo sends them back", () => {
