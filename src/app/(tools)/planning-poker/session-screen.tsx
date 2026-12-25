@@ -212,20 +212,10 @@ function calcStats(votes: string[]): {
     sorted.length % 2 === 0 ? tidyNumber((sorted[mid - 1] + sorted[mid]) / 2) : sorted[mid];
   const freq: Record<string, number> = {};
   for (const v of votes) freq[v] = (freq[v] ?? 0) + 1;
-  let topCount = 0;
-  let modeVal = votes[0];
-  for (const val of Object.keys(freq)) {
-    const count = freq[val];
-    if (count > topCount) {
-      topCount = count;
-      modeVal = val;
-      continue;
-    }
-    if (count === topCount && isNumeric(val) && isNumeric(modeVal)) {
-      if (Number(val) < Number(modeVal)) modeVal = val;
-    }
-  }
-  return { average, median, mode: modeVal };
+  // Two cards played equally often: no one card is the most common.
+  const topCount = Math.max(...Object.values(freq));
+  const top = Object.keys(freq).filter((v) => freq[v] === topCount);
+  return { average, median, mode: top.length === 1 ? top[0] : null };
 }
 
 const CONSENSUS_TONES: Record<ConsensusLevel, { box: string; dot: string; text: string }> = {
@@ -894,7 +884,9 @@ export function SessionScreen({
                     />
                     <div className="flex items-center gap-1.5">
                       <Avatar name={p.name} size={20} />
-                      <span className="text-xs text-sub max-w-[80px] truncate">{p.name}</span>
+                      <span dir="auto" className="text-xs text-sub max-w-[80px] truncate">
+                        {p.name}
+                      </span>
                       {p.vote !== null && !session.revealed && !facilitating && (
                         <Check className="h-3 w-3 text-accent-green" />
                       )}
@@ -1220,7 +1212,9 @@ export function SessionScreen({
                 <Avatar name={p.name} size={28} />
                 {/* The name is cut, never its (host) or (you): they sit outside the cut. */}
                 <span className="flex min-w-0 flex-1 items-baseline gap-1.5 text-sm text-text">
-                  <span className="truncate">{p.name}</span>
+                  <span dir="auto" className="truncate">
+                    {p.name}
+                  </span>
                   {p.id === session.hostId && (
                     <span className="shrink-0 text-xs text-sub">(host)</span>
                   )}

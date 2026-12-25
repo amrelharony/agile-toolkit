@@ -71,7 +71,9 @@ export function FundingChart({
                 key={f.id}
                 className="grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-2 text-xs"
               >
-                <span className="truncate text-sub">{f.title}</span>
+                <span dir="auto" className="truncate text-sub">
+                  {f.title}
+                </span>
                 <span className="h-3 rounded bg-card-hover">
                   <span
                     className={`block h-3 rounded ${isFunded(f) ? "bg-success" : "bg-accent/70"}`}

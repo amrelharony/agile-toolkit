@@ -311,6 +311,17 @@ describe("the game's rules (lib/buy-a-feature/game)", () => {
     expect(nextRound(nearlyDone, { ...GAME, players: 100, budgetPerPlayer: 10 }, []).blocked).toBe(
       "Only $0 is left per player, too little for another round. Buy the last features at the table."
     );
+    // Nothing left at all: the table refuses purchases too, so it isn't offered.
+    const spentPool = [feature("a", "A", 1000, 990), feature("b", "B", 1000, 10)].map(
+      featureLedger
+    );
+    expect(nextRound(spentPool, { ...GAME, players: 100, budgetPerPlayer: 10 }, []).blocked).toBe(
+      "The pool is spent, so there is nothing left for another round."
+    );
+    // Too few players for a round are sent to the table only while it can sell.
+    expect(nextRound(spentPool, { ...GAME, players: 2, budgetPerPlayer: 500 }, []).blocked).toBe(
+      "The pool is spent, so there is nothing left for another round."
+    );
     const oneLeft = [features[0], featureLedger(feature("f", "F", 200, 200))];
     expect(nextRound(oneLeft, GAME, []).blocked).toBe(
       "A round needs at least two priced features that aren't funded yet."

@@ -144,7 +144,9 @@ function OwnerInPlace({
       )}
     >
       <User className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-      <span className="truncate">{name || "No owner"}</span>
+      <span dir="auto" className="truncate">
+        {name || "No owner"}
+      </span>
     </button>
   );
 }

@@ -59,7 +59,7 @@ import {
 } from "./follow-through";
 import { actionsToCsv } from "./csv";
 import { actionsToMarkdown } from "./markdown";
-import { EVERYONE, NO_OWNER, matchesOwner, ownerOptions } from "./owners";
+import { EVERYONE, NO_OWNER, matchesOwner, ownerLabel, ownerOptions } from "./owners";
 import { QuickAddForm } from "./quick-add";
 import { retroActionsVerdict } from "./verdict";
 import { archivedRetroCount, recurringThemes } from "@/lib/retro/recurring-themes";
@@ -532,11 +532,15 @@ export function RetroActionsTracker({ onPreviewChange }: NextStepPreviewProps = 
                 >
                   <option value={EVERYONE}>Everyone</option>
                   {owners.map((o) => (
-                    <option key={o.name} value={o.name}>
-                      {o.open > 0 ? `${o.name} (${o.open} open)` : o.name}
+                    <option key={o.name} value={o.name} dir="auto">
+                      {ownerLabel(o)}
                     </option>
                   ))}
-                  {ownerMissing && <option value={owner}>{owner}</option>}
+                  {ownerMissing && (
+                    <option value={owner} dir="auto">
+                      {owner}
+                    </option>
+                  )}
                   <option value={NO_OWNER}>
                     {unowned > 0 ? `No owner (${unowned} open)` : "No owner"}
                   </option>

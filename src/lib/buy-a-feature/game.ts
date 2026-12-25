@@ -350,9 +350,10 @@ export function nextRound(
   );
   if (problem) return no(problem);
   // The kit shows a round's totals from 3 answers: a smaller game could
-  // never reveal one, so say so before anyone collects splits.
+  // never reveal one, so say so before anyone collects splits. (With the pool
+  // spent the table can't sell either: that is said below.)
   const floor = voteMinNFloor("buy-a-feature");
-  if (p.players < floor) {
+  if (p.players < floor && p.left > 0) {
     return no(
       `A round needs at least ${floor} players, so no one's split shows. Buy at the table instead.`
     );
@@ -360,6 +361,8 @@ export function nextRound(
   if (openFeatures(features).length < VOTE_LIMITS.minAllocationItems) {
     return no("A round needs at least two priced features that aren't funded yet.");
   }
+  // Nothing left to buy with: the table can't take a purchase either.
+  if (p.left === 0) return no("The pool is spent, so there is nothing left for another round.");
   if (budget < BUDGET_MIN) {
     return no(
       `Only ${allocationAmount(budget, unit)} is left per player, too little for another round. Buy the last features at the table.`

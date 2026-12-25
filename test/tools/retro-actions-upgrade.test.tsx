@@ -52,7 +52,13 @@ import {
   OWNER_MAX,
   validateQuickAdd,
 } from "@/app/(tools)/retro-actions/quick-add";
-import { EVERYONE, NO_OWNER, matchesOwner, ownerOptions } from "@/app/(tools)/retro-actions/owners";
+import {
+  EVERYONE,
+  NO_OWNER,
+  matchesOwner,
+  ownerLabel,
+  ownerOptions,
+} from "@/app/(tools)/retro-actions/owners";
 import {
   CHART_MIN_RETROS,
   followThroughPoints,
@@ -958,6 +964,13 @@ describe("the owner filter", () => {
     expect(screen.getByText("Fix the staging sandbox")).toBeInTheDocument();
     expect(screen.getByText("Retro notes in the wiki")).toBeInTheDocument();
     expect(screen.queryByText("Pair on the flaky tests")).toBeNull();
+  });
+
+  it("keeps the count in order after an Arabic name", () => {
+    // The left-to-right mark stops the number joining the right-to-left name.
+    expect(ownerLabel({ name: "أحمد", open: 2 })).toBe("أحمد (\u200E2 open)");
+    expect(ownerLabel({ name: "أحمد", open: 0 })).toBe("أحمد");
+    expect(ownerLabel({ name: "Sam", open: 2 })).toBe("Sam (2 open)");
   });
 
   it("keeps showing the chosen owner when the option's spelling changes under it", () => {
