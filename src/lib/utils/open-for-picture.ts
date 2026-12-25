@@ -43,7 +43,7 @@ function scrollers(root: HTMLElement): { wide: HTMLElement[]; tall: HTMLElement[
     const w = wideBy(el) > SLACK;
     const h = tallBy(el) > SLACK;
     if (!w && !h) continue;
-    if (el.closest('[data-export-skip], [role="tablist"], [aria-hidden="true"], input')) continue;
+    if (el.closest('[data-export-skip], [role="tablist"], input')) continue;
     const { overflowX, overflowY } = getComputedStyle(el);
     if (w && scrolls(overflowX) && el.tagName !== "TEXTAREA") wide.push(el);
     if (h && scrolls(overflowY)) tall.push(el);
