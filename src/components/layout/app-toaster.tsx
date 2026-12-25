@@ -56,7 +56,7 @@ export const COMICS_OFFSET: Offset = {
 };
 
 /**
- * Amr's chat open as the phone's full-height sheet, which fills the screen
+ * Amr's panel open as the phone's full-height sheet, which fills the screen
  * from just under the header: the stack goes over the site header, from the
  * notch down (8 px without one). A toast there is one row no taller than the
  * header's 56 px row (globals.css "AMR SHEET" trims its padding around a
@@ -83,7 +83,7 @@ export const SIDE_TOAST_STYLE = {
   "--width": `min(${TOAST_W}px, var(${AMR_TOAST_ROOM_VAR}, ${TOAST_W}px))`,
 } as React.CSSProperties;
 
-/** Where Amr's chat panel is open: its layout, and the side and edge he is drawn on. */
+/** Where Amr's panel is open: its layout, and the side and edge he is drawn on. */
 export interface AmrPanelSpot extends MascotPlacement {
   layout: MascotPanelLayout;
 }
@@ -107,7 +107,7 @@ function useIsPhone(): boolean {
 
 /**
  * The props for the app's toast stack on this route and screen, with Amr's
- * chat panel open (`amr`) or not (null).
+ * panel open (`amr`) or not (null).
  */
 export function toasterLayout(
   pathname: string | null,
@@ -169,7 +169,7 @@ export function toasterLayout(
 /**
  * The app-wide toast stack. Bottom-centre and above Amr's band on phones,
  * bottom-centre 24 px up on larger screens, at the top under /comics. While
- * Amr's chat panel is open it keeps off the panel: over the site header in the
+ * Amr's panel is open it keeps off the panel: over the site header in the
  * phone's sheet (under its header row while compact), in the corner across
  * from him otherwise, in the strip beside the side panel (the mascot store's
  * `panel` and `placed`, and what the panel publishes on <html>). Toasts can be

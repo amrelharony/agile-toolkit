@@ -13,7 +13,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PEAK } from "@/lib/visitor-ai/peak";
 
 const sql = readFileSync(
   path.join(process.cwd(), "supabase/migrations/0037_visitor_ai_usage.sql"),
@@ -103,13 +102,13 @@ describe("migration 0037", () => {
     );
   });
 
-  it("has the same default peak window as the panel's note (DEFAULT_PEAK)", () => {
+  it("has Z.AI's peak window as its default: weekdays, 14:00 to 18:00 in Singapore", () => {
     const column = (name: string) =>
       new RegExp(`\\n\\s+${name}\\s+[a-z\\[\\]]+ not null default ('[^']*'|\\d+)`).exec(sql)?.[1];
-    expect(column("peak_tz")).toBe(`'${DEFAULT_PEAK.tz}'`);
-    expect(column("peak_days")).toBe(`'{${DEFAULT_PEAK.days.join(",")}}'`);
-    expect(column("peak_start")).toBe(String(DEFAULT_PEAK.start));
-    expect(column("peak_end")).toBe(String(DEFAULT_PEAK.end));
+    expect(column("peak_tz")).toBe("'Asia/Singapore'");
+    expect(column("peak_days")).toBe("'{1,2,3,4,5}'");
+    expect(column("peak_start")).toBe("14");
+    expect(column("peak_end")).toBe("18");
   });
 
   it("locks the day row before the visitor row", () => {

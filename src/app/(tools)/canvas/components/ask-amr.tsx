@@ -18,9 +18,9 @@ const DOCK_SIZE = 24;
 /**
  * Amr on a board that is the whole page: his head at the end of the
  * bottom-right bar, or of a phone's dock (`slot`, its classes, with his
- * name under him), which opens his chat. His figure would stand over the
+ * name under him), which opens his panel. His figure would stand over the
  * bar, so it's out of sight there (globals.css, [data-board-page]) until
- * his chat is open, when he stands by it as on any page.
+ * his panel is open, when he stands by it as on any page.
  */
 export function AskAmr({ slot }: { slot?: { button: string; name: string } }) {
   const size = slot ? DOCK_SIZE : SIZE;

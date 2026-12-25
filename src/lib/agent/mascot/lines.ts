@@ -1,7 +1,7 @@
 /**
- * Everything Amr says beside himself, outside the chat (lib/agent/mascot/bubble.ts
- * shows it; say.ts decides whether he may). Kept in one file so his voice stays
- * one voice: short, plain, warm, a handful of words at most, and never a demand.
+ * Everything Amr says beside himself (lib/agent/mascot/bubble.ts shows it;
+ * say.ts decides whether he may). Kept in one file so his voice stays one
+ * voice: short, plain, warm, a handful of words at most, and never a demand.
  */
 
 import type { CelebrationLevel } from "@/lib/notify/prefs";

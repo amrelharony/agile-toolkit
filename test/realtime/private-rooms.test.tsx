@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { act, render, renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { AuthContextValue } from "@/lib/auth/types";
@@ -61,15 +61,6 @@ vi.mock("@/lib/auth/supabase-browser", () => ({
   getAuthBrowserClient: () => h.authClient,
 }));
 
-vi.mock("@/lib/agent/persist", () => ({
-  listConversations: async () => ({ ok: true, data: [] }),
-  loadMessages: async () => ({ ok: true, data: [] }),
-  deleteConversation: async () => {},
-  renameConversation: async () => {},
-  conversationToMarkdown: () => "",
-  titleSlug: () => "thread",
-}));
-
 import { useRoom } from "@/lib/realtime/use-room";
 import { useCanvasPresence } from "@/lib/whiteboard/use-canvas-presence";
 import { activeRoomAuthTopics, resetRoomAuth } from "@/lib/realtime/room-auth";
@@ -77,7 +68,6 @@ import { inLiveVisitorRoom } from "@/lib/realtime/live-visitor-room";
 import { ownerFeedChannel, privateRoomsEnabled } from "@/lib/realtime/private-rooms";
 import { syncEngine } from "@/lib/sync/engine";
 import { subscribeToHistory } from "@/lib/history/sync";
-import { ConversationList } from "@/components/agent/conversation-list";
 
 const owner = { id: "owner-1", email: "owner@example.com" } as AuthContextValue["user"];
 
@@ -445,18 +435,6 @@ describe("owner feeds", () => {
     ]);
     off();
     on();
-  });
-
-  it("agent conversations: the live channel is private only with the flag on", () => {
-    const first = render(<ConversationList onClose={() => {}} />);
-    first.unmount();
-    vi.stubEnv("NEXT_PUBLIC_PRIVATE_ROOMS", "1");
-    const second = render(<ConversationList onClose={() => {}} />);
-    second.unmount();
-    expect(h.authClient.channel.mock.calls).toEqual([
-      ["agent-conversations-live"],
-      ["agent-conversations-live", { config: { private: true } }],
-    ]);
   });
 
   it("no feed asks for a room token", () => {

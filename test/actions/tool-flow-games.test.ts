@@ -39,7 +39,6 @@ vi.mock("@/lib/actions/server-store", async (importOriginal) => {
 
 import * as serverStore from "@/lib/actions/server-store";
 import { registry } from "@/lib/actions/registry";
-import { readsOnly, toolLabel } from "@/lib/agent/tool-label";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { RetroBoard } from "@/lib/stores/workspace-types";
 import { buildExample } from "@/app/(tools)/flow-games/example";
@@ -322,10 +321,7 @@ describe("tool.flow_games: the coin-flip kanban and debt dice figures", () => {
       expect(action?.mcpHandler, name).toBeTypeOf("function");
       expect(action?.visitor, name).not.toBe(false);
     }
-    // The chat and the MCP list show the neutral name, never the one not yet cleared.
-    const label = toolLabel("tool_flow_games_compute_coin_flip_kanban");
-    expect(label.verb).toBe("Compute coin flip kanban");
-    expect(readsOnly(label)).toBe(true);
+    // The MCP list shows the neutral name, never the one not yet cleared.
     expect(registry.get("tool.flow_games.compute_featureban")).toBeUndefined();
   });
 

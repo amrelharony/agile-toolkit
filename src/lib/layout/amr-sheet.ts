@@ -1,5 +1,5 @@
 /**
- * Amr's chat as the phone's full-height sheet, as every-page code sees it,
+ * Amr's panel as the phone's full-height sheet, as every-page code sees it,
  * without importing any of Amr's code: mascot-assistant sets
  * `html[data-amr-sheet]` while his panel is open in that layout (and only
  * then), and closes the sheet when asked to here.
@@ -18,7 +18,7 @@ export const AMR_SHEET_ATTR = "data-amr-sheet";
 /** The document event that asks the open sheet to close: something else is opening over it. */
 export const AMR_SHEET_CLOSE_EVENT = "amr-sheet-close";
 
-/** Whether Amr's chat is open as the phone's full-height sheet right now. */
+/** Whether Amr's panel is open as the phone's full-height sheet right now. */
 export function isAmrSheetOpen(): boolean {
   return typeof document !== "undefined" && document.documentElement.hasAttribute(AMR_SHEET_ATTR);
 }

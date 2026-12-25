@@ -6,18 +6,17 @@
  * - `source` lets handlers branch on caller: a write action invoked from
  *   the UI might trigger a toast; the same action invoked over MCP
  *   skips the toast.
- * - `confirm` is supplied by the in-app agent runtime so handlers
- *   marked `requiresConfirmation: true` can request approval inline
- *   (the UI shows a card; the user clicks Approve/Deny).
+ * - `confirm` lets a caller with a person in front of it approve a handler
+ *   marked `requiresConfirmation: true`. Nothing supplies it now: the in-app
+ *   chat that asked was removed.
  */
 export type ActionSource = "ui" | "agent" | "mcp";
 
 export interface ActionContext {
   userId: string;
   source: ActionSource;
-  /** Resolves true if approved, false if denied. Only the agent runtime
-   *  supplies this; MCP and UI callers leave it undefined and the
-   *  handler must assume approval.
+  /** Resolves true if approved, false if denied. MCP and UI callers leave it
+   *  undefined and the handler must assume approval.
    *
    *  SECURITY NOTE: over MCP there is no interactive channel, so
    *  `requiresConfirmation` / `ctx.confirm` gates are NOT enforced — a valid

@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode, type Ref } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { usePathname } from "next/navigation";
-import { ArrowRight, ChevronDown, KeyRound, MessageCircle, Search } from "lucide-react";
+import { ArrowRight, ChevronDown, KeyRound, Search } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { Button } from "@/components/ui/button";
 import { Eyebrow } from "@/components/ui/eyebrow";
@@ -25,12 +25,8 @@ export const SHRUG_AFTER_MS = 900;
 /** How long typing has to stop before the match count is read out. */
 export const SEARCH_ANNOUNCE_MS = 450;
 
-/**
- * At most this many results. With Amr's AI on, one fewer, so the two-line
- * rows leave the Ask button and the first rows in a phone's view of the panel.
- */
+/** At most this many results. */
 export const RESULTS_CAP = 6;
-export const RESULTS_CAP_WITH_AI = 5;
 
 /** The results list; Enter in the search moves focus to its first link. */
 const RESULTS_ID = "mascot-tool-results";
@@ -83,68 +79,27 @@ function useToolGuide(toolId: string | undefined): ToolGuide | null {
 }
 
 /**
- * What the mascot's panel shows a visitor: the tool finder.
+ * What Amr's panel shows, to visitors and the owner alike: the tool finder.
  *
- * The agent chat is the owner's (it runs on the owner's server key), so a
- * visitor's panel helps them find the right tool instead: a task search, how
- * to run the current tool's method (its guide), the common jobs as tiles, and
- * the bring-your-own-key AI settings that power every tool's built-in prompts.
- * It makes no network requests.
+ * A task search, how to run the current tool's method (its guide), the common
+ * jobs as tiles, and the bring-your-own-key AI settings that power every
+ * tool's built-in prompts. It makes no network requests.
  *
  * The search is a `role=search` form. Enter (the phone keyboard's Search key)
  * moves focus to the first result, which drops the keyboard and lets a screen
- * reader read the tool's name; with no match it asks Amr (visitor AI on), the
- * same as the Ask button, or else leaves focus in the box. The match count
- * is read out through the app's one announcer once typing stops, so the guide
- * mounts no live region of its own. Escape in a non-empty search clears it
- * and stops there (`preventDefault`, which the panel's own Escape respects);
- * only an empty search lets Escape close the panel. An input method's Escape
- * is left to it.
+ * reader read the tool's name; with no match it leaves focus in the box. The
+ * match count is read out through the app's one announcer once typing stops,
+ * so the guide mounts no live region of its own. Escape in a non-empty search
+ * clears it and stops there (`preventDefault`, which the panel's own Escape
+ * respects); only an empty search lets Escape close the panel. An input
+ * method's Escape is left to it.
  *
- * With visitor AI on, VisitorPanel passes `onAskAmr`: the guide then shows one
- * primary Ask button under the search. It reads "Chat with Amr" while the
- * search is empty, and "Ask Amr about '…'" once something is typed. With
- * `resumeChat` it reads "Back to chat" instead while the search is empty or
- * still holds the question that chat opened with (`resumeQuery`), which was
- * sent already and is never asked twice. It only calls back; the guide itself
- * still sends nothing.
+ * A chunk of its own, never part of Amr's: mascot-assistant loads on every
+ * page and stays small, so it reaches this module only through the import()
+ * in lazy-visitor-body. Its data (the jobs, the tool search, the guides index)
+ * and its icons come with it.
  */
-export function VisitorGuide({
-  onNavigate,
-  onAskAmr,
-  guideRef,
-  note,
-  initialQuery,
-  resumeChat = false,
-  resumeQuery,
-}: {
-  onNavigate?: () => void;
-  /** Ask Amr's AI instead (visitor AI on); `query` may be empty. */
-  onAskAmr?: (query: string) => void;
-  /** The guide's wrapper, so VisitorPanel can move focus to it. */
-  guideRef?: Ref<HTMLDivElement>;
-  /**
-   * Shown above the search, inside the guide's own scroll area: in a short
-   * panel it scrolls away with the guide and takes no height from it.
-   */
-  note?: ReactNode;
-  /**
-   * The search to start with, such as the question a visitor took to the
-   * consent card or the chat and came back from. It is not read out again.
-   */
-  initialQuery?: string;
-  /**
-   * The visitor has a chat with Amr under way: while the search is empty or
-   * still holds `resumeQuery`, the Ask button reads "Back to chat", and
-   * `onAskAmr("")` takes them back to it.
-   */
-  resumeChat?: boolean;
-  /**
-   * The question the chat under way opened with. It was sent already, so a
-   * search that still holds it goes back to the chat instead of asking again.
-   */
-  resumeQuery?: string;
-}) {
+export function VisitorGuide({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   const vip = useVipHint();
   const onPath = pathname ? getToolByPath(pathname) : undefined;
@@ -153,26 +108,15 @@ export function VisitorGuide({
   const guide = useToolGuide(current?.id);
   const openSettings = useLlmUiStore((s) => s.openSettings);
   const announce = useAnnounce();
-  const [query, setQuery] = useState(initialQuery ?? "");
+  const [query, setQuery] = useState("");
   const trimmed = query.trim();
-  const cap = onAskAmr ? RESULTS_CAP_WITH_AI : RESULTS_CAP;
   // One more than the cap, to know whether the list was cut.
-  const found = useMemo(() => (trimmed ? searchTools(trimmed, cap + 1) : []), [trimmed, cap]);
-  const more = found.length > cap;
-  const results = useMemo(() => (more ? found.slice(0, cap) : found), [found, more, cap]);
-  // Only what the visitor types is read out: a search the guide opened with
-  // (coming back from the consent card) was theirs already.
-  const [typed, setTyped] = useState(false);
-  // Back to the chat under way, with an empty search or one that still holds
-  // the question that chat opened with: it was sent already, so the Ask button
-  // asks nothing again.
-  const backToChat = resumeChat && (!trimmed || trimmed === (resumeQuery ?? "").trim());
-  const askQuery = backToChat ? "" : trimmed;
+  const found = useMemo(() => (trimmed ? searchTools(trimmed, RESULTS_CAP + 1) : []), [trimmed]);
+  const more = found.length > RESULTS_CAP;
+  const results = useMemo(() => (more ? found.slice(0, RESULTS_CAP) : found), [found, more]);
 
   // Amr shrugs at a search that finds nothing, once the visitor stops typing.
-  // A search the guide opened with (back from the consent card or the chat)
-  // gets none: the visitor typed nothing.
-  const noMatch = typed && trimmed.length > 0 && results.length === 0;
+  const noMatch = trimmed.length > 0 && results.length === 0;
   useEffect(() => {
     if (!noMatch) return;
     const id = setTimeout(() => useMascotStore.getState().queueReaction("shrug"), SHRUG_AFTER_MS);
@@ -183,10 +127,10 @@ export function VisitorGuide({
   // announcer; each key press starts the wait again.
   const count = results.length;
   useEffect(() => {
-    if (!typed || !trimmed) return;
+    if (!trimmed) return;
     const id = setTimeout(() => announce(matchCountNote(count, trimmed, more)), SEARCH_ANNOUNCE_MS);
     return () => clearTimeout(id);
-  }, [typed, trimmed, count, more, announce]);
+  }, [trimmed, count, more, announce]);
 
   // A tool picked closes the panel: the caller's way, else the panel
   // context's (its links replace the phone sheet's Back marker, ToolLink).
@@ -203,44 +147,32 @@ export function VisitorGuide({
   };
 
   return (
-    // Focusable from code only (tabIndex -1): coming back from the consent
-    // card or the chat, focus lands here, not on the search box, which would
-    // open a phone's keyboard.
     <div
-      ref={guideRef}
-      tabIndex={-1}
       data-testid="mascot-visitor-guide"
       // It ends above Amr docked in the phone's sheet: no tile scrolls under him.
       data-amr-scroll=""
       // scroll-py-2: Tab scrolls a tile, a result or AI settings 8 px clear of
       // the scroller's edge, so its focus ring (drawn up to 5 px outside it, the
       // only sign of focus in forced colours) is never cut off there.
-      className={`flex h-full scroll-py-2 flex-col gap-4 overflow-y-auto overscroll-contain px-4 py-3 focus:outline-none ${DOCK_END_FULL}`}
+      className={`flex h-full scroll-py-2 flex-col gap-4 overflow-y-auto overscroll-contain px-4 py-3 ${DOCK_END_FULL}`}
     >
-      {note}
       {/* The search comes first. A phone shows about 360 px of this panel, and
           the current tool's card alone can be longer than that, so the search
-          used to sit two to four screens down. The Ask button and the results
-          show right under the field; the common jobs follow the tool's card. */}
+          used to sit two to four screens down. The results show right under the
+          field; the common jobs follow the tool's card. */}
       <section className="flex flex-col gap-2">
         <form
           role="search"
           aria-label="Find a tool"
           // Enter (or the keyboard's Search key): on to the first result. A
           // link is not a text field, so a phone's keyboard closes and the
-          // results show. With no match and Amr's AI on, it asks him, the same
-          // as the Ask button. With no match and no AI, focus stays in the box
-          // to try again.
+          // results show. With no match, focus stays in the box to try again.
           onSubmit={(e) => {
             e.preventDefault();
-            if (results.length > 0) {
-              e.currentTarget.ownerDocument
-                .getElementById(RESULTS_ID)
-                ?.querySelector<HTMLAnchorElement>("a[href]")
-                ?.focus();
-            } else if (trimmed && onAskAmr) {
-              onAskAmr(askQuery);
-            }
+            e.currentTarget.ownerDocument
+              .getElementById(RESULTS_ID)
+              ?.querySelector<HTMLAnchorElement>("a[href]")
+              ?.focus();
           }}
           className="flex flex-col gap-2"
         >
@@ -262,10 +194,7 @@ export function VisitorGuide({
               dir="auto"
               enterKeyHint="search"
               value={query}
-              onChange={(e) => {
-                setTyped(true);
-                setQuery(e.target.value);
-              }}
+              onChange={(e) => setQuery(e.target.value)}
               // Escape clears a search first; only an empty one lets the
               // panel close. An input method's Escape cancels its
               // composition, nothing else.
@@ -282,7 +211,6 @@ export function VisitorGuide({
             />
           </div>
         </form>
-        {onAskAmr && <AskButton query={askQuery} resume={backToChat} onAskAmr={onAskAmr} />}
         {trimmed &&
           (results.length > 0 ? (
             <ul id={RESULTS_ID} className="flex flex-col gap-1" aria-label="Matching tools">
@@ -384,44 +312,6 @@ export function VisitorGuide({
         </Button>
       </section>
     </div>
-  );
-}
-
-/**
- * The guide's one way into Amr's AI: "Chat with Amr" with an empty search,
- * "Back to chat" (`resume`, with `query` empty) when it goes back to the chat
- * under way, and "Ask Amr about '…'" with a new search in it.
- */
-function AskButton({
-  query,
-  resume,
-  onAskAmr,
-}: {
-  query: string;
-  resume: boolean;
-  onAskAmr: (query: string) => void;
-}) {
-  return (
-    <Button
-      type="button"
-      size="sm"
-      // The label holds up to 40 characters of the search, wider than the
-      // panel on one line: it wraps inside the button instead. Size "sm"
-      // still gives it 44 px on touch.
-      className="h-auto max-w-full self-start whitespace-normal py-1.5 text-left [overflow-wrap:anywhere] md-fine:h-auto"
-      onClick={() => onAskAmr(query)}
-    >
-      <MessageCircle aria-hidden="true" />
-      {query ? (
-        <span>
-          Ask Amr about “<bdi>{query.length > 40 ? `${query.slice(0, 39)}…` : query}</bdi>”
-        </span>
-      ) : resume ? (
-        "Back to chat"
-      ) : (
-        "Chat with Amr"
-      )}
-    </Button>
   );
 }
 

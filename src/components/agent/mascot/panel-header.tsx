@@ -1,16 +1,13 @@
 "use client";
 
 /**
- * The top row of Amr's chat panel (DNA-SPEC §6 "Chat strip").
+ * The top row of Amr's panel (DNA-SPEC §6 "Amr's panel").
  *
- *   back slot   a view's way back (panel-fills' <PanelBack>)
  *   name plate  "Amr", lettered: the dialog's title, an h2 that can take focus
- *               (tabIndex -1) when a keyboard opens a view with no field to
- *               start in. Always his name, never a role or "assistant".
- *   subtitle    one truncated line of context: the shell's default for the step
- *               until the view fills it (<PanelSubtitle>)
- *   actions     the view's own icons (<PanelActions>), then the shell's controls
- *               (Amr's scenes)
+ *               (tabIndex -1) when a keyboard opens the panel. Always his name,
+ *               never a role or "assistant".
+ *   subtitle    one truncated line of context: what the panel shows
+ *   controls    the shell's own icons (Amr's scenes)
  *   More        a menu of Amr's own settings, when it has one to offer: Move
  *               Amr (a radio group of his four corners, named in words, so he
  *               moves without dragging), the tilt switch (a phone that can send
@@ -18,33 +15,28 @@
  *               open/close shortcut. Without a menu the shortcut follows the
  *               subtitle instead, also hidden on touch screens.
  *   Enlarge     md and up only, when the shell offers it; a toggle (aria-pressed)
- *               whose name stays "Enlarge chat" whatever its state, as a toggle's
+ *               whose name stays "Enlarge panel" whatever its state, as a toggle's
  *               name should; the mouse tooltip says what a press does
  *   Close
  *
- * At least 52 px tall. Icons are ghost Buttons, 44 px on touch screens. The
- * slots fill only inside a <PanelChrome> (panel-chrome.tsx); without one the
- * header shows its defaults.
+ * At least 52 px tall. Icons are ghost Buttons, 44 px on touch screens.
  *
  * In compact mode (the panel's data-amr-compact: a phone's keyboard is up, or
- * there is little room) it folds to one 44 px row: the back slot, the plate,
- * the view's icons, More and Close, every one still in reach (a landscape
- * phone is always compact, and History, New chat and Move Amr live there);
- * only the subtitle's line (and Enlarge, float-only anyway) waits until there
- * is room again. Under 360 px wide, the shell can hand it New chat
- * (onNewChat), which then heads the More menu instead of sitting beside
- * History. Small on purpose: it ships in the mascot chunk.
+ * there is little room) it folds to one 44 px row: the plate, the scenes, More
+ * and Close, every one still in reach (a landscape phone is always compact,
+ * and Move Amr lives there); only the subtitle's line (and Enlarge, float-only
+ * anyway) waits until there is room again. Small on purpose: it ships in the
+ * mascot chunk.
  * The menu is the site's dropdown (ui/dropdown-menu), which the page header's
  * account menu already loads on every page.
  */
 
-import { useId, useRef, type ReactNode } from "react";
-import { Ellipsis, Maximize2, Minimize2, Plus, X } from "lucide-react";
+import { useId, type ReactNode } from "react";
+import { Ellipsis, Maximize2, Minimize2, X } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -53,7 +45,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { AMR_CORNERS, cornerName, type AmrCorner } from "./amr-geometry";
-import { PanelIconButton, usePanelHosts } from "./panel-chrome";
+import { PanelIconButton } from "./panel-chrome";
 import { COMPACT_HIDDEN } from "./panel-context";
 import { platformShortcut } from "./panel-ids";
 
@@ -93,11 +85,11 @@ export interface PanelMove {
 export interface PanelHeaderProps {
   /** The name plate's id, for the dialog's aria-labelledby. */
   plateId?: string;
-  /** What the panel shows at this step, until the view fills the subtitle. */
+  /** What the panel shows now. */
   subtitle?: ReactNode;
   /** The open/close shortcut as this platform writes it (shortcutLabel("J")). */
   shortcut?: string;
-  /** The shell's own controls (Amr's scenes), after the view's actions and before More. */
+  /** The shell's own controls (Amr's scenes), before More. */
   controls?: ReactNode;
   /** The tilt switch, on a phone that can send its tilt. Without it there is none. */
   tilt?: PanelTilt;
@@ -107,11 +99,6 @@ export interface PanelHeaderProps {
   enlarged?: boolean;
   /** Toggles the enlarged size. Without it there is no Enlarge button. */
   onToggleEnlarge?: () => void;
-  /**
-   * New chat, at the head of the More menu: the shell passes it under 360 px
-   * wide, where the owner's own New chat icon hides. Without it, none.
-   */
-  onNewChat?: () => void;
   onClose: () => void;
 }
 
@@ -124,12 +111,9 @@ export function PanelHeader({
   move,
   enlarged = false,
   onToggleEnlarge,
-  onNewChat,
   onClose,
 }: PanelHeaderProps) {
-  const slots = usePanelHosts();
-  const filled = slots.filled("subtitle");
-  const hasSubtitle = filled || (subtitle != null && subtitle !== false && subtitle !== "");
+  const hasSubtitle = subtitle != null && subtitle !== false && subtitle !== "";
   // A menu needs a choice in it: a role=menu with only a line of text has no
   // item to land on. Amr's panel always offers Move Amr, so everyone has one.
   const hasMenu = tilt != null || move != null;
@@ -143,19 +127,12 @@ export function PanelHeader({
       data-panel-header=""
       className="flex min-h-[52px] shrink-0 flex-wrap items-center gap-1 border-b border-border px-3 py-1 group-data-[amr-compact]/amr:min-h-11 group-data-[amr-compact]/amr:py-0"
     >
-      <span
-        ref={slots.ref("back")}
-        data-panel-slot="back"
-        className="flex shrink-0 items-center empty:hidden"
-      />
       <div className="flex min-w-min flex-1 flex-col items-start gap-0.5">
         <h2 id={plateId} className="comic-name-plate max-w-full" tabIndex={-1}>
           Amr
         </h2>
         <p className={cn("w-0 min-w-full truncate text-xs text-sub", COMPACT_HIDDEN)}>
-          {!filled && subtitle}
-          {/* dir=auto: a thread title in Arabic keeps its own direction. */}
-          <span ref={slots.ref("subtitle")} data-panel-slot="subtitle" dir="auto" />
+          {subtitle}
           {shortcut && !hasMenu && (
             <span className="pointer-coarse:hidden">
               {hasSubtitle ? " · " : ""}
@@ -165,17 +142,12 @@ export function PanelHeader({
         </p>
       </div>
       <div className="ms-auto flex shrink-0 items-center gap-0.5">
-        <span
-          ref={slots.ref("actions")}
-          data-panel-slot="actions"
-          className="flex items-center gap-0.5 empty:hidden"
-        />
         {controls}
-        {hasMenu && <PanelMore shortcut={shortcut} tilt={tilt} move={move} onNewChat={onNewChat} />}
+        {hasMenu && <PanelMore shortcut={shortcut} tilt={tilt} move={move} />}
         {onToggleEnlarge && (
           <PanelIconButton
-            label="Enlarge chat"
-            title={enlarged ? "Make chat smaller" : "Enlarge chat"}
+            label="Enlarge panel"
+            title={enlarged ? "Make panel smaller" : "Enlarge panel"}
             aria-pressed={enlarged}
             onClick={onToggleEnlarge}
             className={cn("hidden md:inline-flex", COMPACT_HIDDEN)}
@@ -183,7 +155,7 @@ export function PanelHeader({
             {enlarged ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}
           </PanelIconButton>
         )}
-        <PanelIconButton label="Close assistant" onClick={onClose}>
+        <PanelIconButton label="Close panel" onClick={onClose}>
           <X aria-hidden="true" />
         </PanelIconButton>
       </div>
@@ -192,7 +164,7 @@ export function PanelHeader({
 }
 
 /**
- * The More menu: Amr's own settings, apart from the chat's controls.
+ * The More menu: Amr's own settings.
  *
  * Radix gives the button aria-haspopup and aria-expanded, opens it from Enter,
  * Space or the down arrow, moves through it with the arrows, and closes it on
@@ -208,26 +180,12 @@ function PanelMore({
   shortcut,
   tilt,
   move,
-  onNewChat,
 }: {
   shortcut?: string;
   tilt?: PanelTilt;
   move?: PanelMove;
-  onNewChat?: () => void;
 }) {
   const moveLabelId = useId();
-  // New chat means "let me type", even on a touch screen: as the menu closes,
-  // the fresh chat's box (emptied by New chat) takes focus in place of More.
-  // Found by its DOM mark, so no chat code ships here. With no box, More.
-  const newChatPicked = useRef(false);
-  const toBox = (e: Event) => {
-    const box = newChatPicked.current && document.querySelector<HTMLElement>("[data-amr-composer]");
-    newChatPicked.current = false;
-    if (box) {
-      e.preventDefault();
-      box.focus();
-    }
-  };
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -235,21 +193,7 @@ function PanelMore({
           <Ellipsis aria-hidden="true" />
         </PanelIconButton>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-64" onCloseAutoFocus={toBox}>
-        {onNewChat && (
-          <>
-            <DropdownMenuItem
-              onSelect={() => {
-                newChatPicked.current = true;
-                onNewChat();
-              }}
-            >
-              <Plus aria-hidden="true" className="h-4 w-4" />
-              New chat
-            </DropdownMenuItem>
-            {(move || tilt) && <DropdownMenuSeparator />}
-          </>
-        )}
+      <DropdownMenuContent align="end" className="w-64">
         {move && (
           <>
             <DropdownMenuLabel id={moveLabelId} className="text-xs text-sub">

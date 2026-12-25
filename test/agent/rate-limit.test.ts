@@ -1,58 +1,64 @@
 /**
- * Parsing of the stream route's X-RateLimit-* headers into the usage snapshot
- * the mascot panel's bar renders. Pure; no network.
+ * The visitor route's x-visitor-ai-* headers as the allowance the Ask Amr
+ * buttons show. Pure; no network.
  */
 
-import { describe, it, expect } from "vitest";
-import { parseRateLimitHeaders } from "@/lib/agent/rate-limit";
+import { describe, expect, it } from "vitest";
+import { parseVisitorQuota } from "@/lib/agent/rate-limit";
+import { VISITOR_HEADERS as H } from "@/lib/visitor-ai/contract";
 
-function hdrs(entries: Record<string, string>): Headers {
-  const h = new Headers();
-  for (const [k, v] of Object.entries(entries)) h.set(k, v);
-  return h;
-}
+const NOW = Date.parse("2026-12-25T10:00:00Z");
+const quota = (entries: Record<string, string>) => parseVisitorQuota(new Headers(entries), NOW);
 
-describe("parseRateLimitHeaders", () => {
-  it("returns null when the headers are absent (BYOK / continuation round)", () => {
-    expect(parseRateLimitHeaders(hdrs({}))).toBeNull();
-    expect(parseRateLimitHeaders(hdrs({ "content-type": "text/event-stream" }))).toBeNull();
-  });
-
-  it("parses a full usage snapshot", () => {
-    const r = parseRateLimitHeaders(
-      hdrs({
-        "x-ratelimit-daily": "12",
-        "x-ratelimit-daily-max": "200",
-        "x-ratelimit-weekly": "40",
-        "x-ratelimit-weekly-max": "1000",
-        "x-ratelimit-monthly": "120",
-        "x-ratelimit-monthly-max": "4000",
-      })
-    );
-    expect(r).toEqual({
-      dailyUsed: 12,
-      dailyMax: 200,
-      weeklyUsed: 40,
-      weeklyMax: 1000,
-      monthlyUsed: 120,
-      monthlyMax: 4000,
-      limited: false,
+describe("parseVisitorQuota", () => {
+  it("reads the day's allowance outside the busy hours", () => {
+    expect(quota({ [H.remaining]: "42", [H.limit]: "100", [H.peakLimit]: "25" })).toEqual({
+      remaining: 42,
+      limit: 100,
+      peak: false,
+      peakRemaining: null,
+      peakLimit: 25,
+      peakEndsAt: null,
+      receivedAt: NOW,
     });
   });
 
-  it("flags limited when told (429)", () => {
-    const r = parseRateLimitHeaders(
-      hdrs({ "x-ratelimit-daily": "200", "x-ratelimit-daily-max": "200" }),
-      true
-    );
-    expect(r?.limited).toBe(true);
+  it("reads what is left in the busy hours, and when they end, only while they are on", () => {
+    const busy = {
+      [H.remaining]: "42",
+      [H.limit]: "100",
+      [H.peakRemaining]: "7",
+      [H.peakLimit]: "25",
+      [H.peakEnds]: "2026-12-25T10:30:00.000Z",
+    };
+    expect(quota({ ...busy, [H.peak]: "1" })).toMatchObject({
+      peak: true,
+      peakRemaining: 7,
+      peakEndsAt: "2026-12-25T10:30:00.000Z",
+    });
+    expect(quota({ ...busy, [H.peak]: "0" })).toMatchObject({
+      peak: false,
+      peakRemaining: null,
+      peakLimit: 25,
+      peakEndsAt: null,
+    });
   });
 
-  it("coerces missing/garbage secondary values to 0", () => {
-    const r = parseRateLimitHeaders(
-      hdrs({ "x-ratelimit-daily": "1", "x-ratelimit-daily-max": "200", "x-ratelimit-weekly": "x" })
-    );
-    expect(r?.weeklyUsed).toBe(0);
-    expect(r?.monthlyMax).toBe(0);
+  it("is null without a readable daily pair: a refusal that came before the meter", () => {
+    expect(quota({})).toBeNull();
+    expect(quota({ [H.remaining]: "42" })).toBeNull();
+    expect(quota({ [H.remaining]: "x", [H.limit]: "100" })).toBeNull();
+    expect(quota({ [H.remaining]: "-1", [H.limit]: "100" })).toBeNull();
+    expect(quota({ [H.remaining]: " ", [H.limit]: "100" })).toBeNull();
+  });
+
+  it("drops an end time that isn't a date, and whole numbers only", () => {
+    const got = quota({
+      [H.remaining]: "3.9",
+      [H.limit]: "100",
+      [H.peak]: "1",
+      [H.peakEnds]: "soon",
+    });
+    expect(got).toMatchObject({ remaining: 3, peak: true, peakEndsAt: null });
   });
 });

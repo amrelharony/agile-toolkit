@@ -23,9 +23,6 @@ import { installKudosReceiveBridge } from "@/lib/kudos/receive-bridge";
 import { KudosOwnerBridge } from "@/lib/kudos/owner-bridge";
 import { LegacySprintMigration } from "@/components/sprints/legacy-sprint-migration";
 import { LegacyToolMigrations } from "@/components/data/legacy-tool-migrations";
-// The tool action registry is populated by the owner's agent panel
-// (components/agent/mascot/owner-agent-panel) when it loads — only the
-// agent reads it client-side, so visitors never download it.
 
 // The holiday engine (its Hijri and Coptic calendars) renders nothing until
 // a theme applies after hydration, so it loads right after the page is up
@@ -35,9 +32,8 @@ const HolidayEngine = dynamic(() => import("@/lib/holiday/engine").then((m) => m
   ssr: false,
 });
 
-// Floating 3D mascot + agent chat — dynamic-imported (ssr:false) so the WebGL
-// mascot + agent runtime (SSE parser, tool-execution machinery) only load
-// client-side. Replaces the old right-side agent sheet.
+// Amr and his panel (the tool finder): dynamic-imported (ssr:false), so they
+// only load client-side.
 const MascotAssistant = dynamic(
   () => import("@/components/agent/mascot/mascot-assistant").then((m) => m.MascotAssistant),
   { ssr: false }

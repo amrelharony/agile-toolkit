@@ -15,7 +15,7 @@
 
 /** Under the page's tabs. */
 export const COACHING_RECORDS_NOTICE =
-  "Your sessions, agreements, practice plans and stance readings are saved with the rest of your toolkit. Amr's chat, and any AI agent you connect, see what kind each one is, its dates and counts, the titles of sessions about your own situation, and your own stance split; never what's written in them. A line you send to another tool is copied there.";
+  "Your sessions, agreements, practice plans and stance readings are saved with the rest of your toolkit. Any AI agent you connect sees what kind each one is, its dates and counts, the titles of sessions about your own situation, and your own stance split; never what's written in them. A line you send to another tool is copied there.";
 
 /** On the Talk it through card. */
 export const COACHING_TALK_NOTICE =

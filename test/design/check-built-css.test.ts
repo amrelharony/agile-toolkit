@@ -2,7 +2,7 @@
 /**
  * scripts/check-built-css.mjs reads the minified build; this holds its markers
  * to what they claim, on hand-written sheets and on the sources themselves
- * (globals.css, and the mascot's CSS module for the chat panel's entrance).
+ * (globals.css, and the mascot's CSS module for his panel's entrance).
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -45,7 +45,7 @@ const vtBlock = (inner: string) => `@supports (view-transition-name:none){@media
 const VT = vtBlock(READY + NAMES + HOLD + STACK + TAPS + CALM);
 
 /**
- * The chat strip's rules (AMR), minified the way the build writes them: one colon
+ * The balloon's rules (AMR), minified the way the build writes them: one colon
  * before before/after, no quotes, no leading zeros, the forced-colours pair reordered.
  */
 const RIGHT =
@@ -54,15 +54,9 @@ const RIGHT =
 const TOP =
   ".balloon[data-tail-from=top]:before,[data-amr-edge=top] .balloon[data-tail=amr]:before{top:var(--tail-at);bottom:auto}" +
   ".balloon[data-tail-from=top]:after,[data-amr-edge=top] .balloon[data-tail=amr]:after{top:calc(var(--tail-at) + .1rem);bottom:auto}";
-const YOU =
-  ".comic-caption[data-voice=you]{background-color:var(--surface);border:var(--line-w) solid var(--border)}";
-const WASH =
-  "@supports (background-color:color-mix(in srgb,red 50%,blue)){.comic-caption[data-voice=you]{background-color:color-mix(in srgb,var(--accent2) 14%,var(--card))}}";
 const TAILS_OFF = "@media (forced-colors:active){.balloon:after,.balloon:before{display:none}}";
-const EDGE =
-  "@media (forced-colors:active){.comic-caption[data-voice=you]{border-inline-start-width:calc(var(--line-w)*3)}}";
-/** PR 1's chat strip: balloons and captions. */
-const STRIP = RIGHT + TOP + YOU + WASH + EDGE + TAILS_OFF;
+/** The balloon's tails. */
+const STRIP = RIGHT + TOP + TAILS_OFF;
 /** PR 5's panel frame: the panel's down tail and the name plate (globals.css). */
 const DOWN =
   '.comic-tailed[data-tail=down]:before{content:"";bottom:-.8rem;left:var(--tail-at);border-width:.8rem .4rem 0;border-color:var(--border) transparent transparent}' +
@@ -94,12 +88,12 @@ describe("check-built-css", () => {
     expect(Object.keys(MARKERS)).toEqual(["F1", "F2", "AMR"]);
     expect(MARKERS.F1).toHaveLength(5);
     expect(MARKERS.F2).toHaveLength(4);
-    expect(MARKERS.AMR).toHaveLength(8);
+    expect(MARKERS.AMR).toHaveLength(6);
   });
 
   it("finds every marker in the sources as written: globals.css, and the entrance in the mascot's module", () => {
     expect(failing(globals, mascotModule)).toEqual([]);
-    const ENTRANCE_MARKER = MARKERS.AMR[7].name;
+    const ENTRANCE_MARKER = MARKERS.AMR[5].name;
     expect(failing(globals)).toEqual([ENTRANCE_MARKER]);
   });
 
@@ -183,18 +177,16 @@ describe("check-built-css: F2's held layers", () => {
   });
 });
 
-describe("check-built-css: the chat strip (AMR)", () => {
-  // The panel frame's rules stay in, so each case below flags only the strip's.
+describe("check-built-css: the balloon (AMR)", () => {
+  // The panel frame's rules stay in, so each case below flags only the balloon's.
   const OTHERS = FALLBACK + LINEAR + GRAIN + OFF + VT + FRAME;
-  const [RIGHT_TAIL, YOU_CAPTION, ALIAS, GUARD, YOU_EDGE] = MARKERS.AMR.map(
-    (m: { name: string }) => m.name
-  );
+  const [RIGHT_TAIL, ALIAS, GUARD] = MARKERS.AMR.map((m: { name: string }) => m.name);
 
-  it("lists every AMR marker as missing without the chat rules", () => {
+  it("lists every AMR marker as missing without its rules", () => {
     expect(failing(FALLBACK + LINEAR + GRAIN + OFF + VT)).toEqual(
       MARKERS.AMR.map((m: { name: string }) => m.name)
     );
-    expect(failing(OTHERS)).toEqual([RIGHT_TAIL, YOU_CAPTION, ALIAS, GUARD, YOU_EDGE]);
+    expect(failing(OTHERS)).toEqual([RIGHT_TAIL, ALIAS, GUARD]);
   });
 
   it("reads the source's quotes, double colons and leading zeros as the build's", () => {
@@ -205,62 +197,31 @@ describe("check-built-css: the chat strip (AMR)", () => {
     expect(source).toContain('[data-tail="right"]::before');
     expect(source).toContain("right:-0.8rem");
     expect(source).toContain("+ 0.1rem");
-    expect(failing(OTHERS + source + YOU + WASH + EDGE + TAILS_OFF)).toEqual([]);
+    expect(failing(OTHERS + source + TAILS_OFF)).toEqual([]);
   });
 
   it("flags a right tail that lost its paper colour, and an alias left out of it", () => {
     const card = RIGHT.replace("var(--balloon-fill)", "var(--card)");
-    expect(failing(OTHERS + card + TOP + YOU + WASH + EDGE + TAILS_OFF)).toEqual([
-      RIGHT_TAIL,
-      ALIAS,
-    ]);
+    expect(failing(OTHERS + card + TOP + TAILS_OFF)).toEqual([RIGHT_TAIL, ALIAS]);
     const noAlias = RIGHT.replace(/,\[data-amr-side=right\] \.balloon\[data-tail=amr\]:\w+/g, "");
     expect(noAlias).not.toContain("data-amr-side");
-    expect(failing(OTHERS + noAlias + TOP + YOU + WASH + EDGE + TAILS_OFF)).toEqual([ALIAS]);
+    expect(failing(OTHERS + noAlias + TOP + TAILS_OFF)).toEqual([ALIAS]);
     const noTop = TOP.replace(/,\[data-amr-edge=top\] \.balloon\[data-tail=amr\]:\w+/g, "");
     expect(noTop).not.toContain("data-amr-edge");
-    expect(failing(OTHERS + RIGHT + noTop + YOU + WASH + EDGE + TAILS_OFF)).toEqual([ALIAS]);
-  });
-
-  it("flags a you wash outside @supports or before its fallback, and a lost outline", () => {
-    const bare =
-      ".comic-caption[data-voice=you]{background-color:color-mix(in srgb,var(--accent2) 14%,var(--card))}";
-    expect(failing(OTHERS + RIGHT + TOP + YOU + bare + EDGE + TAILS_OFF)).toEqual([YOU_CAPTION]);
-    expect(failing(OTHERS + RIGHT + TOP + WASH + YOU + EDGE + TAILS_OFF)).toEqual([YOU_CAPTION]);
-    const unlined = YOU.replace(";border:var(--line-w) solid var(--border)", "");
-    expect(failing(OTHERS + RIGHT + TOP + unlined + WASH + EDGE + TAILS_OFF)).toEqual([
-      YOU_CAPTION,
-    ]);
+    expect(failing(OTHERS + RIGHT + noTop + TAILS_OFF)).toEqual([ALIAS]);
   });
 
   it("flags tails hidden only for print, or only one of the two", () => {
     const print = TAILS_OFF.replace("(forced-colors:active)", "print");
-    expect(failing(OTHERS + RIGHT + TOP + YOU + WASH + EDGE + print)).toEqual([GUARD]);
+    expect(failing(OTHERS + RIGHT + TOP + print)).toEqual([GUARD]);
     const half = "@media (forced-colors:active){.balloon:before{display:none}}";
-    expect(failing(OTHERS + RIGHT + TOP + YOU + WASH + EDGE + half)).toEqual([GUARD]);
-  });
-
-  it("flags a you caption edge outside forced colours, missing, or no heavier than narration's", () => {
-    const CHAT = OTHERS + RIGHT + TOP + YOU + WASH + TAILS_OFF;
-    expect(failing(CHAT)).toEqual([YOU_EDGE]);
-    const unguarded =
-      ".comic-caption[data-voice=you]{border-inline-start-width:calc(var(--line-w)*3)}";
-    expect(failing(CHAT + unguarded)).toEqual([YOU_EDGE]);
-    expect(failing(CHAT + EDGE.replace("(forced-colors:active)", "print"))).toEqual([YOU_EDGE]);
-    expect(failing(CHAT + EDGE.replace("calc(var(--line-w)*3)", "var(--line-w)"))).toEqual([
-      YOU_EDGE,
-    ]);
-    expect(failing(CHAT + EDGE.replace("data-voice=you", "data-voice=narration"))).toEqual([
-      YOU_EDGE,
-    ]);
-    // The source keeps the attribute's quotes; the marker reads both.
-    expect(failing(CHAT + EDGE.replace("data-voice=you", 'data-voice="you"'))).toEqual([]);
+    expect(failing(OTHERS + RIGHT + TOP + half)).toEqual([GUARD]);
   });
 });
 
 describe("check-built-css: the panel frame (AMR)", () => {
   const OTHERS = FALLBACK + LINEAR + GRAIN + OFF + VT + STRIP;
-  const [PANEL_TAIL, PLATE_FLAT, ENTRANCE_MARKER] = MARKERS.AMR.slice(5).map(
+  const [PANEL_TAIL, PLATE_FLAT, ENTRANCE_MARKER] = MARKERS.AMR.slice(3).map(
     (m: { name: string }) => m.name
   );
 

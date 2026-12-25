@@ -4,7 +4,7 @@
  *   1. registration: list_state reads; add_team, update_team,
  *      set_interaction, end_interaction, record_load and remove_team write
  *      without a confirmation, each with an MCP handler, none kept from
- *      visitors; every flag reads as a failure in the chat when false
+ *      visitors
  *   2. list_state: the map as the page reads it, each team's latest load
  *      scored, examples marked and left out of the total, what to look at,
  *      and never who is on a team
@@ -34,7 +34,6 @@ vi.mock("@/lib/actions/server-store", async (importOriginal) => {
 
 import * as serverStore from "@/lib/actions/server-store";
 import { registry } from "@/lib/actions/registry";
-import { FAILURE_FLAGS } from "@/lib/agent/tool-result-text";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   ASSESSMENT_ROUND_KIND,
@@ -98,12 +97,6 @@ describe("registration", () => {
       expect(a!.mcpHandler, name).toBeTypeOf("function");
       expect(a!.visitor, name).not.toBe(false);
       if (name !== "list_state") expect(a!.requiresConfirmation).toBe(false);
-    }
-  });
-
-  it("answers only with flags the chat reads as failures when false", () => {
-    for (const flag of ["added", "updated", "set", "ended", "recorded", "removed"]) {
-      expect(FAILURE_FLAGS as readonly string[]).toContain(flag);
     }
   });
 });

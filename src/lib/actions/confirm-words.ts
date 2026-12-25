@@ -1,8 +1,6 @@
 /**
- * How a confirm card says a value, shared by the card's own reader of the
- * arguments (lib/agent/execute-tool.ts describeParams) and the actions that
- * write their detail line themselves (ToolAction.confirmDetail), so a value
- * reads the same whoever writes it: free text quoted and cut short, a date
+ * How an action's detail line (ToolAction.confirmDetail) says a value, so a
+ * value reads the same whichever action writes it: free text quoted and cut short, a date
  * the way a person writes one, a 0..1 rate as the percent the page shows,
  * and an id never at all.
  *

@@ -11,10 +11,10 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
  * - He keeps clear of a landscape iPhone's notch and home indicator.
  * - On touch screens he steps aside when his figure sits on a control
  *   (the helper itself is covered in mascot-nudge.test.ts).
- * - His panel is his balloon (the chat revamp): a tail on the edge facing his
+ * - His panel is his balloon: a tail on the edge facing his
  *   figure, none while he's carried or the launcher stands in for him; its
  *   size comes from PANEL_SIZE, and Enlarge (md and up) is remembered.
- * - On phones (chat revamp PR 8): upright, the panel is a full-height sheet in
+ * - On phones: upright, the panel is a full-height sheet in
  *   the visible box and he docks in its bottom corner, his phone size, still
  *   carried; a short screen gets the panel down one side beside him; the page
  *   behind the sheet holds still; he never leaves the page while a field has
@@ -29,8 +29,6 @@ vi.mock("@/lib/auth/auth-provider", () => ({
   useAuthOptional: () => ({ status: "anonymous", user: null }),
 }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/retro" }));
-vi.mock("@/lib/agent/client", () => ({ abortInFlight: vi.fn() }));
-vi.mock("@/lib/actions/register-all", () => ({}));
 // The sprite stand-in; with `sprite.fail` set its sheet can't load (the launcher stays).
 const sprite = vi.hoisted(() => ({ fail: false }));
 vi.mock("@/components/agent/mascot/mascot-sprite", async () => {
@@ -65,7 +63,6 @@ import {
 import {
   BUTTON_SIDE,
   COMPACT_TOP,
-  DOCK_GAP,
   DOCK_INSET,
   FEET_TRIM,
   HIT_SIDE,
@@ -84,10 +81,6 @@ import {
 } from "@/components/agent/mascot/amr-geometry";
 import { FIGURE_BOTTOM, FIGURE_TOP, SHEET } from "@/components/agent/mascot/engine/figure-metrics";
 import { DOCK_END_FULL } from "@/components/agent/mascot/panel-context";
-import {
-  VISITOR_AI_CONSENT_KEY,
-  VISITOR_AI_CONSENT_VERSION,
-} from "@/components/agent/mascot/visitor-ai-consent";
 import { VISIBLE_GAP } from "@/lib/layout/use-visible-area";
 import { APP_RAIL_EVENT, APP_RAIL_VAR } from "@/lib/layout/amr-sheet";
 import { momentChipPosition } from "@/components/notify/moment-chip";
@@ -336,7 +329,7 @@ describe("his panel stays on screen when he has stepped aside", () => {
           for (const corner of ["bottomRight", "bottomLeft", "topRight", "topLeft"] as Corner[]) {
             const box = panelBox(panelPos(corner, true, s.boxH, lift), s.h, insetBottom);
             const where = `${corner} lift ${lift}`;
-            // Its title row (Close, New chat, History) clears the header...
+            // Its title row (Close, More, his scenes) clears the header...
             expect(box.top, where).toBeGreaterThanOrEqual(HEADER_H + 8 - 0.01);
             // ...its input or footer stays on screen, past the home indicator...
             expect(box.bottom, where).toBeLessThanOrEqual(s.h - insetBottom + 0.01);
@@ -375,7 +368,7 @@ describe("his panel stays on screen when he has stepped aside", () => {
     }
   });
 
-  it("keeps a chat to use when large text makes the notices fill half the screen", () => {
+  it("keeps a panel to use when large text makes the notices fill half the screen", () => {
     // Twice the text (a 112 px header): one notice is 209 to 289 px tall, both
     // 530, and the panel was down to its title row, or off the screen's bottom.
     for (const [screenH, floor] of [
@@ -1173,7 +1166,7 @@ describe("his panel doesn't jump when his figure arrives (audit critic2-5)", () 
 });
 
 describe("Enlarge", () => {
-  const enlarge = () => screen.getByRole("button", { name: "Enlarge chat" });
+  const enlarge = () => screen.getByRole("button", { name: "Enlarge panel" });
   const dialog = () => screen.getByRole("dialog", { name: "Amr" });
   /** The size the panel's style gives it (its w-/h- classes read these). */
   const size = (side: "width" | "height") => dialog().style.getPropertyValue(`--amr-panel-${side}`);
@@ -1266,7 +1259,7 @@ describe("beside the app's rail, md and up (end-to-end check after PR 12)", () =
     { key: "ArrowRight", corner: "topRight" },
   ];
   const dialog = () => screen.getByRole("dialog", { name: "Amr" });
-  const enlarge = () => screen.getByRole("button", { name: "Enlarge chat" });
+  const enlarge = () => screen.getByRole("button", { name: "Enlarge panel" });
 
   beforeEach(() => {
     vi.stubGlobal("innerWidth", W);
@@ -1373,7 +1366,7 @@ describe("beside the app's rail, md and up (end-to-end check after PR 12)", () =
   });
 });
 
-describe("on a phone: the sheet, the side panel and his dock (chat revamp PR 8)", () => {
+describe("on a phone: the sheet, the side panel and his dock", () => {
   /** The visual viewport, as a phone reports it: resize events as a keyboard moves. */
   class StubViewport extends EventTarget {
     width = 0;
@@ -1539,7 +1532,7 @@ describe("on a phone: the sheet, the side panel and his dock (chat revamp PR 8)"
         expect(panel).not.toHaveAttribute("data-amr-compact");
         // No tail and no Enlarge: he stands inside it, and it fills its room.
         expect(panel).toHaveAttribute("data-tail", "none");
-        expect(screen.queryByRole("button", { name: "Enlarge chat" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Enlarge panel" })).toBeNull();
 
         // Docked in its bottom right corner: the phone's figure, never scaled.
         const button = amrButton();
@@ -1561,19 +1554,13 @@ describe("on a phone: the sheet, the side panel and his dock (chat revamp PR 8)"
         expect(hitRight).toBeCloseTo(s.w - BUTTON_SIDE - DOCK_INSET, 1);
         expect(hitBottom).toBeCloseTo(sheetBottom - DOCK_INSET, 1);
         expect(hitTop).toBeGreaterThan(header + VISIBLE_GAP + 52);
-        // The views keep his gutter beside the footer, and the footer is as tall as he is.
+        // The views keep a footer for him, as tall as he is.
         const dock = dockInsets("bottomRight");
         expect(panel).toHaveAttribute("data-amr-dock", "right");
-        expect(panel.style.getPropertyValue("--amr-dock-gutter")).toBe(
-          `calc(${dock.gutter}px - var(--panel-w) - 0.375rem)`
-        );
         expect(panel.style.getPropertyValue("--amr-dock-footer")).toBe(
           `calc(${dock.footer}px - var(--panel-w) - 0.375rem)`
         );
         expect(dock.footer).toBeGreaterThanOrEqual(sheetBottom - hitTop);
-        // ...and DOCK_GAP clear of his figure: the footer's inner edge never reaches him.
-        const hitLeft = hitRight - MASCOT_BOX_PHONE.w * (1 - 2 * HIT_SIDE);
-        expect(s.w - BUTTON_SIDE - dock.gutter).toBeLessThanOrEqual(hitLeft - DOCK_GAP);
         // The page behind holds still, in this layout only.
         expect(document.documentElement).toHaveAttribute("data-amr-sheet");
         expect(main).toHaveAttribute("inert");
@@ -1608,7 +1595,6 @@ describe("on a phone: the sheet, the side panel and his dock (chat revamp PR 8)"
       "data-w",
       String(MASCOT_BOX_PHONE.w)
     );
-    expect(panel.style.getPropertyValue("--amr-dock-gutter")).not.toBe("");
     expect(panel.style.getPropertyValue("--amr-dock-footer")).not.toBe("");
     expect(document.documentElement).toHaveAttribute("data-amr-sheet");
     expect(main).toHaveAttribute("inert");
@@ -1639,84 +1625,6 @@ describe("on a phone: the sheet, the side panel and his dock (chat revamp PR 8)"
           expect(finderBottom).toBeLessThanOrEqual(top + 1e-6);
         });
       }
-    }
-  }
-
-  for (const w of [320, 360, 375]) {
-    for (const inset of [0, 34]) {
-      it(`${w}x812${inset ? ", home indicator" : ""}, his figure docked: the chat's Latest button stands above the composer's row, so it is never his`, async () => {
-        vi.stubEnv("NEXT_PUBLIC_VISITOR_AI", "1");
-        window.localStorage.setItem(VISITOR_AI_CONSENT_KEY, VISITOR_AI_CONSENT_VERSION);
-        try {
-          screenAt(w, 812, { insetTop: inset ? 44 : 0, insetBottom: inset, header: HEADER_H });
-          render(<MascotAssistant />);
-          await withFigure();
-          const panel = openPanel();
-          await guide();
-          fireEvent.click(screen.getByRole("button", { name: "Chat with Amr" }));
-          const log = await screen.findByRole("log", { name: "Conversation" });
-          act(() => {
-            useAgentStore.setState({
-              chatProfile: "visitor",
-              messages: [
-                {
-                  id: "u1",
-                  role: "user",
-                  content: [{ type: "text", text: "How do I run a retro?" }],
-                  createdAt: "2026-11-16T09:00:00Z",
-                },
-                {
-                  id: "a1",
-                  role: "assistant",
-                  content: [{ type: "text", text: "Start with what went well." }],
-                  createdAt: "2026-11-16T09:00:01Z",
-                },
-              ],
-            });
-          });
-          // The visitor's runtime brings the parts that draw messages: the
-          // reader scrolls a log that shows them, not one they arrive in later.
-          await screen.findByText("Start with what went well.");
-          // The reader goes up the log (jsdom lays nothing out: its scroll is stubbed).
-          Object.defineProperty(log, "scrollHeight", { configurable: true, get: () => 900 });
-          Object.defineProperty(log, "clientHeight", { configurable: true, get: () => 300 });
-          Object.defineProperty(log, "scrollTop", { configurable: true, get: () => 120, set() {} });
-          fireEvent.wheel(log, { deltaY: -120 });
-          const latest = await screen.findByRole("button", { name: "Latest" });
-          await frames();
-          const button = amrButton();
-          expect(button).toHaveAttribute("data-amr-docked");
-
-          // In the chat's flow, after the log and before the composer's row:
-          // never over the log, and never in the footer, whose gutter he stands in.
-          const frame = log.parentElement!;
-          const footer = frame.querySelector<HTMLElement>("[data-chat-footer]")!;
-          expect(latest.closest("[data-chat-frame]")).toBe(frame);
-          expect(log.contains(latest)).toBe(false);
-          expect(footer.contains(latest)).toBe(false);
-          expect(
-            log.compareDocumentPosition(latest) & Node.DOCUMENT_POSITION_FOLLOWING
-          ).toBeTruthy();
-          expect(
-            latest.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING
-          ).toBeTruthy();
-          // The footer is at least as tall as his room while he is docked...
-          expect(footer.className).toContain(
-            "group-data-[amr-dock]/amr:min-h-[var(--amr-dock-footer)]"
-          );
-          // ...so the 44 px Latest, 8 px above it, has its centre above his figure's top.
-          const dockBottom = px(button, "--amr-dock-bottom");
-          const hitTop = 812 - dockBottom - MASCOT_BOX_PHONE.h + FIGURE_TOP * scale;
-          const sheetBottom = 812 - px(panel, "--amr-vv-bottom");
-          const footerTop = sheetBottom - dockRoom(panel, "--amr-dock-footer");
-          const latestCentre = footerTop - 8 - 22;
-          expect(latestCentre).toBeLessThan(hitTop);
-        } finally {
-          window.localStorage.removeItem(VISITOR_AI_CONSENT_KEY);
-          vi.unstubAllEnvs();
-          act(() => useAgentStore.getState().reset());
-        }
-      });
     }
   }
 
@@ -1758,28 +1666,16 @@ describe("on a phone: the sheet, the side panel and his dock (chat revamp PR 8)"
     expect(inline).toBeGreaterThanOrEqual(0);
     expect(inline).toBeCloseTo(BUTTON_SIDE + DOCK_INSET, 1);
     expect(bottom).toBeCloseTo(inset + VISIBLE_GAP + DOCK_INSET, 1);
-    // The views keep the plate's gutter and footer, as it is drawn: its
-    // inner edge stays DOCK_GAP clear of them, and it stands beside the
-    // composer's row, never over the log.
-    const gutter = dockRoom(panel, "--amr-dock-gutter", rem);
+    // The views keep the plate's footer, as it is drawn, so none of their rows
+    // is ever under it.
     const footer = dockRoom(panel, "--amr-dock-footer", rem);
     const floor = dockInsets("bottomRight", false);
-    expect(gutter).toBeGreaterThanOrEqual(floor.gutter);
     expect(footer).toBeGreaterThanOrEqual(floor.footer);
-    expect(gutter).toBeGreaterThanOrEqual(DOCK_INSET + plate.w + DOCK_GAP);
     expect(footer).toBeGreaterThanOrEqual(DOCK_INSET + plate.h);
-    const plateLeft = w - inline - plate.w;
-    const gutterEdge = w - BUTTON_SIDE - gutter;
-    expect(plateLeft).toBeGreaterThanOrEqual(gutterEdge + DOCK_GAP);
+    expect(w - inline - plate.w).toBeGreaterThanOrEqual(BUTTON_SIDE);
     const sheetBottom = h - inset - VISIBLE_GAP;
     const plateTop = h - bottom - plate.h;
     expect(plateTop).toBeGreaterThanOrEqual(sheetBottom - footer);
-    // A 44 px Send at the end of the composer's row, at the gutter's edge:
-    // its centre is never on the plate.
-    const send = { x: gutterEdge - 22, y: sheetBottom - 8 - 22 };
-    const onPlate =
-      send.x >= plateLeft && send.x <= w - inline && send.y >= plateTop && send.y <= h - bottom;
-    expect(onPlate).toBe(false);
   }
 
   for (const inset of [0, 34]) {
@@ -1808,9 +1704,6 @@ describe("on a phone: the sheet, the side panel and his dock (chat revamp PR 8)"
         1
       );
       const fig = dockInsets("bottomRight");
-      expect(panel.style.getPropertyValue("--amr-dock-gutter")).toBe(
-        `calc(${fig.gutter}px - var(--panel-w) - 0.375rem)`
-      );
       expect(panel.style.getPropertyValue("--amr-dock-footer")).toBe(
         `calc(${fig.footer}px - var(--panel-w) - 0.375rem)`
       );
@@ -1828,7 +1721,6 @@ describe("on a phone: the sheet, the side panel and his dock (chat revamp PR 8)"
     await frames();
     expect(px(panel, "--amr-plate-w")).toBe(200);
     expect(px(panel, "--amr-plate-h")).toBe(88);
-    expect(dockRoom(panel, "--amr-dock-gutter")).toBe(DOCK_INSET + 200 + DOCK_GAP);
     expect(dockRoom(panel, "--amr-dock-footer")).toBe(DOCK_INSET + 88);
     expectPlateDocked(375, 812, 0, { plate: { w: 200, h: 88 } });
   });
@@ -1840,7 +1732,6 @@ describe("on a phone: the sheet, the side panel and his dock (chat revamp PR 8)"
     await frames();
     // jsdom draws nothing (a reading of 0): the rem box alone grows the room.
     const plate = { w: LAUNCHER_PLATE.w * 2, h: LAUNCHER_PLATE.h * 2 };
-    expect(dockRoom(dialog(), "--amr-dock-gutter", 32)).toBe(DOCK_INSET + plate.w + DOCK_GAP);
     expect(dockRoom(dialog(), "--amr-dock-footer", 32)).toBe(DOCK_INSET + plate.h);
     expectPlateDocked(375, 812, 0, { plate, rem: 32 });
   });
@@ -2135,8 +2026,7 @@ describe("on a phone: the sheet, the side panel and his dock (chat revamp PR 8)"
       expect(rest).toBeCloseTo(VISIBLE_GAP + DOCK_INSET - FEET_TRIM * scale, 1);
 
       // The tool finder's search has the keyboard: the sheet goes compact
-      // above it, and he stays where he stands (he rides it only beside the
-      // chat's composer).
+      // above it, and he stays where he stands.
       act(() => screen.getByLabelText("What do you need to do?").focus());
       keyboard(300);
       await frames();

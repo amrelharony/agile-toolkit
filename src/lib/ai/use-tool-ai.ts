@@ -24,7 +24,7 @@
  *     host, may still run tasks; components show a preview before anything
  *     reaches the room.
  *
- * A visitor's answers carry the quota headers: they update the chat panel's
+ * A visitor's answers carry the quota headers: they update the visitor's
  * count (useAgentStore().visitorQuota) and `remaining`.
  *
  * The task is a def or a page's lazy ref (lib/ai/task-ref, from

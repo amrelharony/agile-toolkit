@@ -6,7 +6,6 @@ import {
   BUTTON_SIDE,
   COMPACT_BELOW_H,
   COMPACT_TOP,
-  DOCK_GAP,
   DOCK_INSET,
   FEET_TRIM,
   HEAD_TRIM,
@@ -297,11 +296,10 @@ describe("panelOrigin", () => {
 });
 
 /*
- * Phone layouts (chat revamp PR 8, audits phone-sheet-layout,
- * phone-keyboard-covers-composer, owner-chat-clips-when-short): the layout is
- * picked by height first, the sheet fills the visible box under the header and
- * above the keyboard, and Amr docks full size in its bottom corner beside the
- * composer, with a gutter and a footer kept for him.
+ * Phone layouts (audit phone-sheet-layout): the layout is picked by height
+ * first, the sheet fills the visible box under the header and above the
+ * keyboard, and Amr docks full size in its bottom corner, with a footer kept
+ * for him.
  */
 
 /** The header's bottom on these phones: --header-h, 3.5rem with no top safe area. */
@@ -603,9 +601,9 @@ describe("dockedButtonPos", () => {
         expect(pos[side]).toBe(box[side] + DOCK_INSET);
         expect(pos[side]).toBeGreaterThanOrEqual(BUTTON_SIDE + DOCK_INSET);
         expect(pos[side === "left" ? "right" : "left"]).toBeUndefined();
-        // Its inner edge stays in the plate's gutter, DOCK_GAP clear of the views.
-        const { gutter } = dockInsets(c, false);
-        expect(pos[side]! + LAUNCHER_PLATE.w + DOCK_GAP).toBeLessThanOrEqual(box[side] + gutter);
+        // Its top stays in the room the views keep for it.
+        const { footer } = dockInsets(c, false);
+        expect(pos.bottom + LAUNCHER_PLATE.h).toBeLessThanOrEqual(box.bottom + footer);
       });
     }
   }
@@ -613,17 +611,13 @@ describe("dockedButtonPos", () => {
 
 describe("dockInsets", () => {
   const scale = MASCOT_BOX_PHONE.h / metrics.SHEET.cellH;
-  const hitWidth = MASCOT_BOX_PHONE.w * (1 - 2 * HIT_SIDE);
   const figureHeight = (metrics.FIGURE_BOTTOM - metrics.FIGURE_TOP) * scale;
 
-  it("a gutter on his side as wide as his figure plus 8 px, and a footer as tall as him", () => {
+  it("a footer as tall as him, on his side", () => {
     expect(DOCK_INSET).toBe(BUTTON_INSET);
-    expect(DOCK_GAP).toBe(8);
     for (const c of CORNERS) {
       const d = dockInsets(c);
       expect(d.side).toBe(amrSide(c));
-      expect(d.gutter).toBe(55);
-      expect(d.gutter).toBeGreaterThanOrEqual(DOCK_INSET + hitWidth + DOCK_GAP);
       expect(d.footer).toBe(93);
       expect(d.footer).toBeGreaterThanOrEqual(DOCK_INSET + figureHeight);
     }
@@ -644,8 +638,6 @@ describe("dockInsets", () => {
     for (const c of CORNERS) {
       const d = dockInsets(c, false);
       expect(d.side).toBe(amrSide(c));
-      expect(d.gutter).toBe(120);
-      expect(d.gutter).toBeGreaterThanOrEqual(DOCK_INSET + LAUNCHER_PLATE.w + DOCK_GAP);
       expect(d.footer).toBe(48);
       expect(d.footer).toBeGreaterThanOrEqual(DOCK_INSET + LAUNCHER_PLATE.h);
     }
@@ -653,32 +645,21 @@ describe("dockInsets", () => {
 
   for (const s of PHONES) {
     for (const c of ["bottomLeft", "bottomRight"] as const) {
-      it(`${s.name}, ${c}: Send at the gutter's edge is never under him, and the footer holds him`, () => {
+      it(`${s.name}, ${c}: the footer holds him, so a row that ends above it is never under him`, () => {
         const box = boxOf(s);
         const compact = isCompact(areaOf(s).keyboardUp, box);
         const sheet = sheetRect(s, compact);
-        const { gutter, footer } = dockInsets(c);
+        const { footer } = dockInsets(c);
         const hit = dockedHit(c, s, box);
-        // A 44 px Send at the end of the composer's row, on his side, past the gutter.
-        const edge = amrSide(c) === "right" ? sheet.right - gutter : sheet.left + gutter;
-        const send: Rect = {
-          left: amrSide(c) === "right" ? edge - 44 : edge,
-          right: amrSide(c) === "right" ? edge : edge + 44,
-          top: sheet.bottom - 8 - 44,
-          bottom: sheet.bottom - 8,
+        // The last 44 px row the views can show, right across the sheet.
+        const row: Rect = {
+          left: sheet.left,
+          right: sheet.right,
+          top: sheet.bottom - footer - 44,
+          bottom: sheet.bottom - footer,
         };
-        expect(overlaps(send, hit)).toBe(false);
-        const cx = (send.left + send.right) / 2;
-        const cy = (send.top + send.bottom) / 2;
-        const onHim = cx >= hit.left && cx <= hit.right && cy >= hit.top && cy <= hit.bottom;
-        expect(onHim).toBe(false);
-        // DOCK_GAP between him and the gutter's edge.
-        const gap = amrSide(c) === "right" ? hit.left - edge : edge - hit.right;
-        expect(gap).toBeGreaterThanOrEqual(DOCK_GAP);
-        // He stands within the footer's height, never over the log above it.
+        expect(overlaps(row, hit)).toBe(false);
         expect(hit.top).toBeGreaterThanOrEqual(sheet.bottom - footer);
-        // Room is left for the composer beside him.
-        expect(sheet.right - sheet.left - gutter).toBeGreaterThan(200);
       });
     }
   }

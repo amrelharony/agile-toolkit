@@ -143,7 +143,7 @@ beforeEach(async () => {
   useHapticsStore.setState({ enabled: true, mode: "essential" });
   useMascotStore.getState().reset();
   useMascotStore.getState().setReady(true);
-  useAgentStore.setState({ open: false, streaming: false });
+  useAgentStore.setState({ open: false });
   useInboxStore.setState({ items: [], seeded: true });
   await useInboxStore.persist.rehydrate();
   vi.mocked(emitFeedback).mockClear();
@@ -344,25 +344,8 @@ describe("held, never dropped", () => {
     expect(current()?.title).toBe("Level 8");
   });
 
-  it("holds while a chat turn runs with the panel shut, and plays once it ends", () => {
-    // Not talking (no words stream: a tool runs, or a card waits for the OK),
-    // but the turn outlived the panel and Amr is at work on it.
-    useAgentStore.setState({ open: false, streaming: true });
-    try {
-      levelUp(8);
-      advance(RETRY_MIN_MS);
-      expect(current()).toBeNull();
-      expect(pending()).toHaveLength(1);
-      useAgentStore.setState({ streaming: false });
-      advance(RETRY_MAX_MS);
-      expect(current()?.title).toBe("Level 8");
-    } finally {
-      useAgentStore.setState({ streaming: false });
-    }
-  });
-
-  it("holds while his chat panel is open, and plays soon after it closes", () => {
-    // The chip would land on the open panel (on phones, on its composer), and
+  it("holds while his panel is open, and plays soon after it closes", () => {
+    // The chip would land on the open panel (on phones, on its last rows), and
     // the panel isn't a modal, so the dialog check doesn't see it.
     useAgentStore.getState().openSheet();
     try {
@@ -382,29 +365,11 @@ describe("held, never dropped", () => {
     }
   });
 
-  it("a chat turn ending kicks a short check too", () => {
-    useAgentStore.setState({ streaming: true });
-    try {
-      levelUp(8);
-      advance(RETRY_MIN_MS);
-      advance(2_000);
-      advance(4_000);
-      expect(current()).toBeNull();
-      useAgentStore.setState({ streaming: false });
-      advance(RETRY_MIN_MS);
-      expect(current()?.title).toBe("Level 8");
-    } finally {
-      useAgentStore.setState({ streaming: false });
-    }
-  });
-
-  it("isAmrBusy: his panel open or a chat turn running counts, as do his own reactions", () => {
+  it("isAmrBusy: his panel open counts, as do his own reactions", () => {
     expect(isAmrBusy()).toBe(false);
     useAgentStore.setState({ open: true });
     expect(isAmrBusy()).toBe(true);
-    useAgentStore.setState({ open: false, streaming: true });
-    expect(isAmrBusy()).toBe(true);
-    useAgentStore.setState({ streaming: false });
+    useAgentStore.setState({ open: false });
     useMascotStore.getState().setTalking(true);
     expect(isAmrBusy()).toBe(true);
     useMascotStore.getState().setTalking(false);

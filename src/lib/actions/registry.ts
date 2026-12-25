@@ -5,9 +5,8 @@ import { isDestructiveAction } from "./destructive";
 
 /**
  * Singleton registry of all callable actions. Populated by side-effect
- * imports from `register-all.ts`. Both the in-app agent runtime and
- * the MCP server consume the same registry instance, so a single
- * action definition is reachable from every entry point.
+ * imports from `register-all.ts`. The MCP server reads it, so one
+ * definition is all an action needs to be reachable by an agent.
  */
 class ToolActionRegistry {
   private actions = new Map<string, AnyToolAction>();
@@ -181,10 +180,10 @@ export interface McpToolAnnotations {
  * - `readOnlyHint` is true for a `read` action, the actions a read-only PAT
  *   may call (lib/mcp/capability.ts), and false for writes and intents.
  * - `destructiveHint` is true for a write or intent that deletes, removes,
- *   resets, clears or archives (isDestructiveAction, the rule that makes the
- *   in-app agent always ask). Other writes leave it out: MCP reads a missing
- *   `destructiveHint` as "may be destructive", while `false` would promise
- *   only additive changes, which an update that overwrites a field is not.
+ *   resets, clears or archives (isDestructiveAction). Other writes leave it
+ *   out: MCP reads a missing `destructiveHint` as "may be destructive", while
+ *   `false` would promise only additive changes, which an update that
+ *   overwrites a field is not.
  */
 export function mcpToolAnnotations(
   action: Pick<AnyToolAction, "name" | "category">

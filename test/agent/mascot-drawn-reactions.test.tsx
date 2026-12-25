@@ -60,13 +60,8 @@ import {
 } from "@/components/agent/mascot/engine/sprite-poses";
 import type { PackId } from "@/components/agent/mascot/mascot-packs";
 import {
-  AHA_AFTER_MS,
   GOODBYE_EVERY_MS,
-  HANG_ON_MS,
-  MAX_SIGNS,
-  PASS_TIME_MS,
   __resetGoodbyeForTests,
-  createAnswerWait,
   sayGoodbye,
 } from "@/lib/agent/mascot/drawn-moments";
 import { noteTrouble, resetCompanion } from "@/lib/agent/mascot/companion";
@@ -357,8 +352,7 @@ describe("<MascotSprite /> with the reaction sheets in", () => {
   });
 });
 
-describe("the moments he used to let pass", () => {
-  const queue = () => useMascotStore.getState().reactionQueue;
+describe("his goodbye", () => {
   const take = () => useMascotStore.getState().dequeueReaction();
 
   beforeEach(() => {
@@ -372,92 +366,28 @@ describe("the moments he used to let pass", () => {
     useMascotStore.getState().reset();
   });
 
-  it("asks for a moment, passes the time, and stops at some point", () => {
-    const wait = createAnswerWait();
-    wait.quiet(true);
-    vi.advanceTimersByTime(HANG_ON_MS - 1);
-    expect(queue()).toEqual([]);
-    vi.advanceTimersByTime(1);
-    expect(take()).toBe("hangOn");
-    const rest = [];
-    for (let i = 0; i < MAX_SIGNS + 2; i++) {
-      vi.advanceTimersByTime(PASS_TIME_MS);
-      rest.push(take());
-    }
-    expect(rest).toEqual([
-      "passTime",
-      "passTime",
-      "hangOn",
-      "passTime",
-      undefined,
-      undefined,
-      undefined,
-    ]);
-    wait.dispose();
-  });
-
-  it("starts counting again when a tool answers", () => {
-    const wait = createAnswerWait();
-    wait.quiet(true);
-    vi.advanceTimersByTime(HANG_ON_MS - 500);
-    wait.sign();
-    vi.advanceTimersByTime(HANG_ON_MS - 500);
-    expect(queue()).toEqual([]);
-    wait.dispose();
-  });
-
-  it("lights up when the words come after a wait, and not when they come at once", () => {
-    const wait = createAnswerWait();
-    wait.quiet(true);
-    vi.advanceTimersByTime(1000);
-    wait.answered();
-    expect(queue()).toEqual([]);
-    wait.quiet(true);
-    vi.advanceTimersByTime(AHA_AFTER_MS);
-    wait.answered();
-    expect(queue()).toEqual(["aha"]);
-    vi.advanceTimersByTime(60_000);
-    expect(queue()).toEqual(["aha"]);
-  });
-
-  it("doesn't light up over words that follow a failure", () => {
-    const wait = createAnswerWait();
-    wait.quiet(true);
-    vi.advanceTimersByTime(AHA_AFTER_MS);
-    noteTrouble();
-    wait.answered();
-    expect(queue()).toEqual([]);
-    resetCompanion();
-  });
-
-  it("marks the wait while it lasts", () => {
-    const awaiting = () => useMascotStore.getState().awaiting;
-    const wait = createAnswerWait();
-    wait.quiet(true);
-    expect(awaiting()).toBe(true);
-    wait.quiet(false);
-    expect(awaiting()).toBe(false);
-    wait.quiet(true);
-    wait.dispose();
-    expect(awaiting()).toBe(false);
-  });
-
   it("lets a goodbye go when he's in the middle of something", () => {
     useMascotStore.getState().setActing("dance");
-    expect(sayGoodbye("escape", false, 10_000_000)).toBe(false);
+    expect(sayGoodbye("escape", 10_000_000)).toBe(false);
     useMascotStore.getState().setActing(null);
-    expect(sayGoodbye("escape", false, 10_000_001)).toBe(true);
+    expect(sayGoodbye("escape", 10_000_001)).toBe(true);
   });
 
-  it("says goodbye when the panel is shut by hand, once in a while, and never while he works", () => {
+  it("says goodbye when the panel is shut by hand, once in a while", () => {
     const now = 10_000_000;
-    expect(sayGoodbye("close-button", true, now)).toBe(false);
-    expect(sayGoodbye("navigate", false, now)).toBe(false);
-    expect(sayGoodbye("toggle", false, now)).toBe(false); // a tap on him has its own answer
-    expect(sayGoodbye("escape", false, now)).toBe(true);
+    expect(sayGoodbye("navigate", now)).toBe(false);
+    expect(sayGoodbye("toggle", now)).toBe(false); // a tap on him has its own answer
+    expect(sayGoodbye("escape", now)).toBe(true);
     expect(take()).toBe("goodbye");
-    expect(sayGoodbye("escape", false, now + GOODBYE_EVERY_MS - 1)).toBe(false);
-    expect(sayGoodbye("close-button", false, now + GOODBYE_EVERY_MS)).toBe(true);
+    expect(sayGoodbye("escape", now + GOODBYE_EVERY_MS - 1)).toBe(false);
+    expect(sayGoodbye("close-button", now + GOODBYE_EVERY_MS)).toBe(true);
+  });
+
+  it("says none just after something went wrong", () => {
+    noteTrouble();
+    expect(sayGoodbye("escape")).toBe(false);
+    resetCompanion();
+    expect(sayGoodbye("escape")).toBe(true);
   });
 });
 

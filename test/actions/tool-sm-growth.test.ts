@@ -4,8 +4,7 @@
  *   1. registration: list_state and get_step read; record_check,
  *      record_audit, add_step and set_step write without a confirmation,
  *      each with an MCP handler, none kept from visitors (the person's own
- *      data); every refusal flag reads as a failure in the chat; the
- *      descriptions' ids are the content's
+ *      data); the descriptions' ids are the content's
  *   2. list_state: the latest check and the one before, the latest audit's
  *      sections and open lines (sent only while the card is there), the
  *      open steps; examples left out; under 5,500 characters at its caps
@@ -32,8 +31,6 @@ vi.mock("@/lib/actions/server-store", async (importOriginal) => {
 import * as serverStore from "@/lib/actions/server-store";
 import { registry } from "@/lib/actions/registry";
 import { SM_GROWTH_RESULT_MAX } from "@/lib/actions/tools/sm-growth";
-import { FAILURE_FLAGS } from "@/lib/agent/tool-result-text";
-import { readsOnly } from "@/lib/agent/tool-label";
 import { loadInstrument } from "@/lib/assessments/catalog";
 import { SM_AUDIT_ITEMS } from "@/lib/sm-growth/audit";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -192,12 +189,10 @@ describe("tool.sm_growth: registration", () => {
   it("reads with list_state and get_step, writes with the four others, all open to visitors", () => {
     for (const name of ["list_state", "get_step"]) {
       expect(action(name).category, name).toBe("read");
-      expect(readsOnly({ verb: name.replace("_", " ") } as never), name).toBe(true);
     }
     for (const name of ["record_check", "record_audit", "add_step", "set_step"]) {
       expect(action(name).category, name).toBe("write");
       expect(action(name).requiresConfirmation, name).toBe(false);
-      expect(readsOnly({ verb: name.replace("_", " ") } as never), name).toBe(false);
     }
     for (const name of [
       "list_state",
@@ -209,12 +204,6 @@ describe("tool.sm_growth: registration", () => {
     ]) {
       expect(action(name).mcpHandler, name).toBeTypeOf("function");
       expect(action(name).visitor, name).not.toBe(false);
-    }
-  });
-
-  it("refuses only with flags the chat reads as a failure", () => {
-    for (const flag of ["recorded", "added", "updated"]) {
-      expect(FAILURE_FLAGS as readonly string[]).toContain(flag);
     }
   });
 

@@ -1,21 +1,19 @@
 // @vitest-environment node
 /**
- * The chat strip's CSS contract (globals.css, PANELS; DNA-SPEC §4 and §6):
+ * The CSS contract of Amr's balloons and panel (globals.css, PANELS; DNA-SPEC §4 and §6):
  *  - radius tokens in every mode, plain in high contrast;
  *  - a bare .balloon (EmptyState, the VIP intro) looks as it always has;
- *  - a chat balloon (.balloon[data-tail]) has capped corners, never a pill, and
+ *  - Amr's own balloon (.balloon[data-tail]) has capped corners, never a pill, and
  *    its tail on the edge it names, or toward the real Amr for `amr`;
- *  - the caption voices: narration, you (with its outline) and scene, plus the
- *    error tone;
- *  - the chat panel's own tail (.comic-tailed[data-tail]): the balloon's
+ *  - the narration caption and its error tone;
+ *  - the panel's own tail (.comic-tailed[data-tail]): the balloon's
  *    triangles in the panel's ink and paper, on the edge it names, and none
  *    without a side;
  *  - the name plate (.comic-name-plate): lettered, a 1px hard shadow and a
  *    slight tilt, a token focus outline, a launcher variant, flat in high
  *    contrast;
  *  - forced colours hide the tails, which are drawn from transparent borders,
- *    hold the plate's outline, and give the you caption a heavier start edge,
- *    so it never reads as narration once both fills turn to Canvas;
+ *    and hold the plate's outline;
  *  - the panel's entrance (.panelEnter, mascot-assistant.module.css): opacity
  *    and the scale property from its tail (the phone's sheet slides up from its
  *    edge on translate instead), never transform, and nothing at all under
@@ -39,7 +37,7 @@ const ROOT = path.resolve(__dirname, "../..");
 const SOURCE = readFileSync(path.join(ROOT, "src/app/globals.css"), "utf8");
 const COMMENTS = /\/\*[\s\S]*?\*\//g;
 const CSS = SOURCE.replace(COMMENTS, "");
-/** Amr's CSS module, which holds his chat panel's entrance. */
+/** Amr's CSS module, which holds his panel's entrance. */
 const MODULE_SOURCE = readFileSync(
   path.join(ROOT, "src/components/agent/mascot/mascot-assistant.module.css"),
   "utf8"
@@ -168,7 +166,7 @@ describe("radius tokens", () => {
     );
   });
 
-  it("caps every corner of a chat balloon at 12px, inside DNA's 2-12px", () => {
+  it("caps every corner of Amr's own balloon at 12px, inside DNA's 2-12px", () => {
     const corners = lengths(NIGHT["balloon-radius"]);
     expect(corners).toHaveLength(8);
     for (const c of corners) {
@@ -198,7 +196,7 @@ describe("radius tokens", () => {
 });
 
 describe("the balloon", () => {
-  it("keeps a bare balloon on the page radius and caps a chat balloon's", () => {
+  it("keeps a bare balloon on the page radius and caps Amr's own", () => {
     expect(style(".balloon")["border-radius"]).toBe("var(--balloon-radius-page)");
     // :where keeps it at one class, so a call site's rounded-* still wins.
     expect(style(".balloon:where([data-tail])")["border-radius"]).toBe("var(--balloon-radius)");
@@ -343,31 +341,6 @@ describe("captions", () => {
     expect(caption.border).toBe("var(--line-w) solid var(--border)");
     expect(caption["border-radius"]).toBe("var(--caption-radius)");
     expect(caption.color).toBe("var(--text)");
-  });
-
-  it("outlines the you caption and washes it with --accent2 behind an @supports", () => {
-    // The third is its forced-colours edge (the "forced colours" block below).
-    const you = naming('.comic-caption[data-voice="you"]');
-    expect(you).toHaveLength(3);
-    const [fallback, wash] = you;
-    expect(fallback.body.border).toBe("var(--line-w) solid var(--border)");
-    expect(fallback.body["background-color"]).toBe("var(--surface)");
-    expect(wash.body["background-color"]).toBe(
-      "color-mix(in srgb, var(--accent2) 14%, var(--card))"
-    );
-    const guard = PANELS.lastIndexOf("@supports", wash.at);
-    expect(guard).toBeGreaterThan(fallback.at);
-    expect(PANELS.slice(guard, wash.at)).toMatch(
-      /^@supports \(background-color: color-mix\(in srgb, red 50%, blue\)\) \{\s*$/
-    );
-  });
-
-  it("sets a scene apart with no paper, a quiet rule and muted, centred words", () => {
-    const scene = style('.comic-caption[data-voice="scene"]');
-    expect(scene["background-color"]).toBe("transparent");
-    expect(scene["border-color"]).toBe("var(--rule)");
-    expect(scene.color).toBe("var(--sub)");
-    expect(scene["text-align"]).toBe("center");
   });
 
   it("marks an error with the danger line", () => {
@@ -690,35 +663,10 @@ describe("forced colours", () => {
     expect(style(".comic-name-plate[data-launcher]")["--plate-line"]).toBe("var(--panel-w)");
   });
 
-  it("give the you caption a heavier start edge, inside the layer after its wash", () => {
-    // Both fills turn to Canvas, so only a width can keep the reader's words
-    // out of narration's frame. In the layer, so it is purged with the caption.
-    const edges = blocks.filter((b) =>
-      b.rules.some((r) => r.selectors.includes('.comic-caption[data-voice="you"]'))
-    );
-    expect(edges).toHaveLength(1);
-    const [edge] = edges;
-    expect(edge.at).toBeGreaterThan(layer);
-    expect(edge.at).toBeLessThan(layerEnd);
-    const wash = naming('.comic-caption[data-voice="you"]')[1];
-    expect(edge.at).toBeGreaterThan(wash.at);
-    expect(edge.rules).toHaveLength(1);
-    const width = edge.rules[0].body["border-inline-start-width"];
-    expect(width).toBe("calc(var(--line-w) * 3)");
-    expect(width).not.toBe(style(".comic-caption").border.split(" ")[0]);
-  });
-
-  it("leave narration's frame as it is, so the two captions differ", () => {
+  it("leave narration's frame as it is", () => {
     for (const b of blocks) {
       for (const r of b.rules) {
-        expect(r.selectors, "a forced-colours rule on the base caption").not.toContain(
-          ".comic-caption"
-        );
-        for (const s of r.selectors.filter((x) => x.includes(".comic-caption"))) {
-          expect(s, "only the you caption changes in forced colours").toBe(
-            '.comic-caption[data-voice="you"]'
-          );
-        }
+        expect(r.selectors.filter((s) => s.includes(".comic-caption"))).toEqual([]);
       }
     }
   });
@@ -995,7 +943,7 @@ describe("the built CSS", () => {
     expect(failing(globals, mascot)).toEqual([]);
     // The entrance comes from the module alone, its class hashed but still named.
     expect(mascot).toContain("@starting-style{.mascot-assistant_panelEnter__Ab1c2{");
-    expect(failing(globals)).toEqual([MARKERS.AMR[7].name]);
+    expect(failing(globals)).toEqual([MARKERS.AMR[5].name]);
   }, 60_000);
 
   it("keeps Amr's high-contrast aura switch and his hit-span focus, their classes hashed", async () => {
@@ -1012,8 +960,7 @@ describe("the built CSS", () => {
   it("keeps the forced-colours guard where no caption is used: it is outside the layer", async () => {
     const css = await build("balloon comic-tailed comic-name-plate");
     expect(css).not.toContain(".comic-caption");
-    // The you caption's markers go with it: its forced-colours edge is in the layer.
-    expect(failing(css, await buildModule())).toEqual([MARKERS.AMR[1].name, MARKERS.AMR[4].name]);
+    expect(failing(css, await buildModule())).toEqual([]);
   }, 60_000);
 
   it("keeps the panel's tails hidden and the plate's outline held in forced colours", async () => {

@@ -8,9 +8,8 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
  * When a part of Amr crashes, it stops at him (audit critic1-1, critic1-2):
  * - his figure: its own boundary, and the "Ask Amr" plate takes his spot,
  *   still dragged and moved by Move Amr and the arrow keys;
- * - his panel's body: a narration caption inside the panel with Reload page
- *   (and, for the owner, Start a new chat), the header left working;
- * - the owner's chat chunk: tried once more, then the same caption;
+ * - his panel's body: a narration caption inside the panel with Reload page,
+ *   the header left working;
  * - anything else in him: the app shell's last resort keeps his plate up, and
  *   a tap tries him again, or reloads the page when his code never loaded.
  * Never the app's full-screen error, and never a blank panel while loading.
@@ -18,53 +17,31 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 
 const h = vi.hoisted(() => ({
   auth: null as { status: string; user: { id: string } | null } | null,
-  chatCrash: false,
-  visitorCrash: false,
+  bodyCrash: false,
   amrCrash: false,
 }));
 
 vi.mock("@/lib/auth/auth-provider", () => ({ useAuthOptional: () => h.auth }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/retro" }));
-vi.mock("@/lib/agent/client", () => ({ abortInFlight: vi.fn() }));
-vi.mock("@/lib/actions/register-all", () => ({}));
 vi.mock("@/components/agent/mascot/mascot-sprite", () => ({
   default: () => <div data-testid="mascot-sprite" />,
 }));
-// The owner's chat: a saved reply that crashes it when drawn, with `chatCrash`.
-vi.mock("@/components/agent/agent-conversation", () => ({
-  AgentConversation: () => {
-    if (h.chatCrash) throw new Error("A reply that can't be drawn");
-    return <div data-testid="agent-conversation" />;
-  },
-}));
-vi.mock("@/components/agent/conversation-list", () => ({
-  ConversationList: () => <div data-testid="conversation-list" />,
-}));
-vi.mock("@/components/agent/mascot/rate-limit-bar", () => ({ RateLimitBar: () => null }));
-// The visitor's tool finder, crashing with `visitorCrash`.
+// The tool finder, crashing with `bodyCrash`.
 vi.mock("@/components/agent/mascot/lazy-visitor-body", async (importOriginal) => {
   const actual =
     await importOriginal<typeof import("@/components/agent/mascot/lazy-visitor-body")>();
   return {
     ...actual,
     LazyVisitorBody: (props: Parameters<typeof actual.LazyVisitorBody>[0]) => {
-      if (h.visitorCrash) throw new Error("The tool finder broke");
+      if (h.bodyCrash) throw new Error("The tool finder broke");
       return <actual.LazyVisitorBody {...props} />;
     },
   };
 });
 
-// Loaded here, so the owner chunk's first import never runs out a test's clock.
-import "@/components/agent/mascot/owner-agent-panel";
-import {
-  MascotAssistant,
-  type LoadOwnerPanel,
-  type LoadSprite,
-} from "@/components/agent/mascot/mascot-assistant";
+import { MascotAssistant, type LoadSprite } from "@/components/agent/mascot/mascot-assistant";
 import {
   PANEL_FAILED_NOTE,
-  PANEL_FAILED_OWNER_NOTE,
-  PANEL_LOADING,
   PanelFailed,
   PanelLoading,
 } from "@/components/agent/mascot/panel-parts";
@@ -101,8 +78,7 @@ function expectPageCarriesOn() {
 
 beforeEach(() => {
   h.auth = VISITOR;
-  h.chatCrash = false;
-  h.visitorCrash = false;
+  h.bodyCrash = false;
   h.amrCrash = false;
   // The crashes are on purpose: keep React's and jsdom's reports of them quiet.
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -124,7 +100,6 @@ beforeEach(() => {
 
 afterEach(() => {
   window.removeEventListener("error", quiet);
-  act(() => useAgentStore.getState().reset());
   act(() => useAgentStore.setState({ open: false }));
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -192,78 +167,29 @@ describe("his figure crashes", { timeout: SLOW }, () => {
 });
 
 describe("his panel's body crashes", { timeout: SLOW }, () => {
-  it("leaves the owner a narration caption in the panel, with Reload page and Start a new chat", async () => {
-    h.auth = OWNER;
-    h.chatCrash = true;
-    useAgentStore.setState({
-      open: true,
-      messages: [{ id: "m1", role: "user", content: [], createdAt: "2026-11-12T08:00:00Z" }],
-    });
+  it.each([
+    ["the owner", OWNER],
+    ["a visitor", VISITOR],
+  ])("leaves %s a narration caption in the panel, with Reload page", async (_who, auth) => {
+    h.auth = auth;
+    h.bodyCrash = true;
+    useAgentStore.setState({ open: true });
     renderOnPage();
 
-    const note = await screen.findByText(PANEL_FAILED_OWNER_NOTE, {}, SETTLE);
+    const note = await screen.findByText(PANEL_FAILED_NOTE, {}, SETTLE);
     // The narrator's line, in the third person, marked as an error, in the panel.
     const caption = note.closest(".comic-caption")!;
     expect(caption).toHaveAttribute("data-voice", "narration");
     expect(caption).toHaveAttribute("data-tone", "error");
-    expect(PANEL_FAILED_OWNER_NOTE).not.toMatch(/\b(I|me|my)\b/i);
+    expect(PANEL_FAILED_NOTE).not.toMatch(/\b(I|me|my)\b/i);
     expect(dialog()).toContainElement(note);
     // The crash took focus with it: the caption takes it, so it is read. It does
     // so in an effect, which on a busy machine runs a moment after the text is there.
     await waitFor(() => expect(note.closest("[tabindex='-1']")).toHaveFocus(), SETTLE);
     const panel = within(dialog());
     expect(panel.getByRole("button", { name: "Reload page" })).toBeInTheDocument();
-    // The header still works.
-    expect(panel.getByRole("button", { name: "Close assistant" })).toBeInTheDocument();
-    expectPageCarriesOn();
-
-    // A new chat leaves the thread that crashed behind, and draws the chat again.
-    h.chatCrash = false;
-    fireEvent.click(panel.getByRole("button", { name: "Start a new chat" }));
-    expect(await screen.findByTestId("agent-conversation", {}, SETTLE)).toBeInTheDocument();
-    expect(useAgentStore.getState().messages).toEqual([]);
-    expect(screen.queryByText(PANEL_FAILED_OWNER_NOTE)).toBeNull();
-  });
-
-  it("tries the owner's chat chunk once more, then says so; Start a new chat imports it again", async () => {
-    h.auth = OWNER;
-    useAgentStore.setState({ open: true });
-    const load = vi
-      .fn<LoadOwnerPanel>()
-      .mockRejectedValueOnce(new Error("Loading chunk owner-agent-panel failed"))
-      .mockRejectedValueOnce(new Error("Loading chunk owner-agent-panel failed"))
-      .mockImplementation(() => import("@/components/agent/mascot/owner-agent-panel"));
-    renderOnPage(<MascotAssistant loadOwnerPanel={load} />);
-
-    // While it loads: a pen scribbles in the body's place, named for screen readers.
-    const loading = screen.getByText(PANEL_LOADING);
-    expect(loading).toHaveClass("sr-only");
-    expect(loading.parentElement).toHaveAttribute("aria-busy", "true");
-    expect(loading.parentElement).toHaveClass("min-h-0", "flex-1");
-    expect(loading.parentElement!.querySelector(".ink-scribble")).not.toBeNull();
-
-    expect(await screen.findByText(PANEL_FAILED_OWNER_NOTE, {}, SETTLE)).toBeVisible();
-    expect(load).toHaveBeenCalledTimes(2);
-    expectPageCarriesOn();
-
-    fireEvent.click(within(dialog()).getByRole("button", { name: "Start a new chat" }));
-    expect(await screen.findByTestId("agent-conversation", {}, SETTLE)).toBeInTheDocument();
-    expect(load).toHaveBeenCalledTimes(3);
-  });
-
-  it("leaves a visitor the caption with Reload page only", async () => {
-    h.auth = VISITOR;
-    h.visitorCrash = true;
-    useAgentStore.setState({ open: true });
-    renderOnPage();
-
-    const note = await screen.findByText(PANEL_FAILED_NOTE, {}, SETTLE);
-    expect(note.closest(".comic-caption")).toHaveAttribute("data-voice", "narration");
-    expect(PANEL_FAILED_NOTE).not.toMatch(/\b(I|me|my)\b/i);
-    const panel = within(dialog());
-    expect(panel.getByRole("button", { name: "Reload page" })).toBeInTheDocument();
-    expect(panel.queryByRole("button", { name: "Start a new chat" })).toBeNull();
-    // Amr himself is untouched.
+    // The header still works, and Amr himself is untouched.
+    expect(panel.getByRole("button", { name: "Close panel" })).toBeInTheDocument();
     expect(amrButton()).toBeInTheDocument();
     expectPageCarriesOn();
   });
@@ -271,9 +197,8 @@ describe("his panel's body crashes", { timeout: SLOW }, () => {
 
 describe("the panel's parts", () => {
   it("PanelLoading: a scribble and its words for screen readers, never a likeness of him", () => {
-    const { container } = render(<PanelLoading />);
-    expect(screen.getByText(PANEL_LOADING)).toHaveClass("sr-only");
-    expect(PANEL_LOADING).toBe("Loading Amr's chat");
+    const { container } = render(<PanelLoading label="Loading the tool finder…" />);
+    expect(screen.getByText("Loading the tool finder…")).toHaveClass("sr-only");
     expect(container.querySelector(".ink-scribble")).toHaveAttribute("aria-hidden", "true");
     expect(container.querySelector("img, canvas")).toBeNull();
   });
@@ -295,13 +220,13 @@ describe("the panel's parts", () => {
     elsewhere.focus();
     render(
       <LiveAnnouncerProvider>
-        <PanelFailed onNewChat={() => {}} />
+        <PanelFailed />
       </LiveAnnouncerProvider>
     );
     expect(elsewhere).toHaveFocus();
     await waitFor(() =>
       expect(screen.getAllByTestId("live-assertive").map((n) => n.textContent)).toContain(
-        PANEL_FAILED_OWNER_NOTE
+        PANEL_FAILED_NOTE
       )
     );
   });

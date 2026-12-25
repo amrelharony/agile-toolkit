@@ -4,18 +4,16 @@ import { act, render, screen } from "@testing-library/react";
 /**
  * A phone has no spare margin, so space is kept for Amr at the bottom: main's
  * padding and the pinned bars clear him. He stays a full figure rather than
- * shrinking to a launcher, and nothing is drawn behind him: an opaque strip there
- * read as a bar across the bottom of the screen (8 November 2026). He and his
- * space stay while a page field has the keyboard (chat revamp PR 8: he used to
- * step off the page then), and behind the open phone sheet.
+ * shrinking to a launcher, and nothing is drawn behind him: an opaque strip
+ * there read as a bar across the bottom of the screen (8 November 2026). He and
+ * his space stay while a page field has the keyboard (he used to step off the
+ * page then), and behind the open phone sheet.
  */
 
 vi.mock("@/lib/auth/auth-provider", () => ({
   useAuthOptional: () => ({ status: "anonymous", user: null }),
 }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/" }));
-vi.mock("@/lib/agent/client", () => ({ abortInFlight: vi.fn() }));
-vi.mock("@/lib/actions/register-all", () => ({}));
 vi.mock("@/components/agent/mascot/mascot-sprite", () => ({
   default: () => <div data-testid="mascot-sprite" />,
 }));

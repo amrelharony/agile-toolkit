@@ -4,7 +4,7 @@
  *   1. registration: list_state and get_instrument read; log_round,
  *      set_round and remove_round write without a confirmation, each with
  *      an MCP handler, none kept from visitors (it's the visitor's own
- *      data); every failure flag reads as a failure in the chat
+ *      data)
  *   2. list_state: the checks, and the rounds newest first, scored and
  *      worded as the page reads them; examples marked and left out of the
  *      totals; a stray row skipped; sends live only while their card or
@@ -38,7 +38,6 @@ vi.mock("@/lib/actions/server-store", async (importOriginal) => {
 
 import * as serverStore from "@/lib/actions/server-store";
 import { registry } from "@/lib/actions/registry";
-import { FAILURE_FLAGS } from "@/lib/agent/tool-result-text";
 import { addDays } from "@/lib/impediments/model";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
@@ -139,12 +138,6 @@ describe("tool.team_assessments: registration", () => {
       const action = registry.get(`tool.team_assessments.${name}`)!;
       expect(action.mcpHandler, name).toBeTypeOf("function");
       expect(action.visitor, name).not.toBe(false);
-    }
-  });
-
-  it("refuses only with flags the chat reads as a failure", () => {
-    for (const flag of ["logged", "updated", "removed", "ok"]) {
-      expect(FAILURE_FLAGS as readonly string[]).toContain(flag);
     }
   });
 });

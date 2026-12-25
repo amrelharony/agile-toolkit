@@ -3,8 +3,7 @@
  *
  *   1. registration: list_product_games reads; start_product_game,
  *      add_product_game_items, move_leaf and set_box write without a
- *      confirmation, each with an MCP handler, none kept from visitors;
- *      every first word reads as Amr's chat expects
+ *      confirmation, each with an MCP handler; a refusal says so and why
  *   2. list_product_games: every game newest first, example ones marked and
  *      left out of the total, `sentTo` only for targets that still exist
  *   3. start_product_game: each kind empty, a look-back's default day and
@@ -28,9 +27,7 @@ vi.mock("@/lib/actions/server-store", async (importOriginal) => {
 });
 
 import * as serverStore from "@/lib/actions/server-store";
-import { claudeNameFromId, registry } from "@/lib/actions/registry";
-import { readsOnly, toolLabel } from "@/lib/agent/tool-label";
-import { classifyResult } from "@/lib/agent/tool-result-text";
+import { registry } from "@/lib/actions/registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { PRODUCT_GAME_KIND, type ProductGame } from "@/lib/stores/workspace-types";
 import { HYPOTHESIS_TRACKER_ID } from "@/lib/hypotheses/model";
@@ -84,25 +81,15 @@ describe("registration", () => {
     }
   });
 
-  it("a refusal reads as one in Amr's chat, a partial add doesn't", async () => {
-    const failed = (value: unknown) =>
-      classifyResult({ content: JSON.stringify(value), is_error: false });
-    const refused = await run("add_product_game_items", { gameId: "nope", items: [{ text: "x" }] });
-    expect(failed(refused)).toBe(failed({ added: false, reason: "x" }));
-    expect(failed(refused)).not.toBe(failed({ added: 2, skipped: 0 }));
-    expect(failed(await run("move_leaf", { gameId: "nope", leafId: "l", ring: "near" }))).toBe(
-      failed(refused)
-    );
-    expect(failed(await run("set_box", { gameId: "nope", box: { team: "T", name: "" } }))).toBe(
-      failed(refused)
-    );
-  });
-
-  it("each verb's first word reads as Amr's chat expects (a read, or a change)", () => {
-    const reads = (name: string) =>
-      readsOnly(toolLabel(claudeNameFromId(`tool.buy_a_feature.${name}`)));
-    expect(reads("list_product_games")).toBe(true);
-    for (const name of NAMES) expect(reads(name), name).toBe(false);
+  it("a refusal carries its flag as false, with a reason", async () => {
+    const box = { team: "T", name: "" };
+    for (const [verb, params, flag] of [
+      ["add_product_game_items", { gameId: "nope", items: [{ text: "x" }] }, "added"],
+      ["move_leaf", { gameId: "nope", leafId: "l", ring: "near" }, "moved"],
+      ["set_box", { gameId: "nope", box }, "set"],
+    ] as const) {
+      expect(await run(verb, params), verb).toMatchObject({ [flag]: false, reason: "not_found" });
+    }
   });
 });
 
@@ -220,8 +207,6 @@ describe("start_product_game", () => {
   });
 
   it("refuses a look-back's day that isn't on the calendar or isn't after today, starting nothing", async () => {
-    const failed = (value: unknown) =>
-      classifyResult({ content: JSON.stringify(value), is_error: false });
     const today = todayLocalISO();
     for (const [date, reason] of [
       ["2099-02-30", "2099-02-30 isn't a day on the calendar. Use YYYY-MM-DD."],
@@ -230,7 +215,6 @@ describe("start_product_game", () => {
     ]) {
       const r = await run("start_product_game", { kind: "future", title: "App", date });
       expect(r, date).toEqual({ started: false, reason });
-      expect(failed(r)).toBe(failed({ added: false, reason: "x" }));
     }
     // Over MCP too, where the day is the earliest anywhere.
     expect(

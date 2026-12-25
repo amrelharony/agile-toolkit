@@ -63,7 +63,7 @@ function description(): string {
 const ROOMS =
   "If you start or join a live room, what you type there passes through our realtime provider (Supabase) to everyone with the link, and we don't store it.";
 const AI =
-  "If you choose to chat with Amr's AI or press Ask Amr in a tool, what you type and the tool content you choose or Amr reads to answer are sent to write the reply, and the site keeps only a daily count of AI uses. A tool sends nothing until you press Ask Amr.";
+  "If you press Ask Amr in a tool, what you type and the tool content you choose or Amr reads to answer are sent to write the reply, and the site keeps only a daily count of AI uses. A tool sends nothing until you press Ask Amr.";
 
 // What the dialog tells a visitor must stay true when live rooms or visitor AI
 // are on: both send what the visitor types off this browser.
@@ -84,7 +84,7 @@ describe("YourDataDialog: what a visitor is told", () => {
     );
   });
 
-  it("with visitor AI on, names the chat with Amr's AI and drops the absolute", () => {
+  it("with visitor AI on, names the Ask Amr buttons and drops the absolute", () => {
     vi.stubEnv("NEXT_PUBLIC_VISITOR_AI", "1");
     const text = description();
     expect(text).toBe(
@@ -103,7 +103,7 @@ describe("YourDataDialog: what a visitor is told", () => {
     expect(text).not.toContain("none of it is sent to our servers");
   });
 
-  it("with both on, names the rooms and then the chat", () => {
+  it("with both on, names the rooms and then the Ask Amr buttons", () => {
     vi.stubEnv("NEXT_PUBLIC_VISITOR_AI", "1");
     vi.stubEnv("NEXT_PUBLIC_VISITOR_ROOMS", "1");
     expect(description()).toBe(
