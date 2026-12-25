@@ -42,8 +42,10 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ImportFromBacklog, useBacklogImport } from "@/components/prioritization/backlog-link";
 import {
+  ADD_TITLE,
   draftFrom,
   exportRows,
+  focusAfterRemove,
   useMethodActions,
   withClears,
   type MethodDraft,
@@ -216,6 +218,10 @@ export function KanoModelClient() {
 
   const rows = ranked.map((r) => r.row);
   const groups = kanoGroups(ordered).filter((g) => g.features.length > 0);
+  // The features on screen with an Edit button, in order: delete hands focus to a neighbour.
+  const shownIds = groups
+    .flatMap((g) => g.features.map((f) => f.ranked.row.id))
+    .filter((id) => id !== editingId);
   const survey = kanoSurvey(all);
   const onlyExamples = rows.length > 0 && survey.sheet === null && hasExampleItems(rows);
 
@@ -242,6 +248,7 @@ export function KanoModelClient() {
                 {(props) => (
                   <Input
                     {...props}
+                    ref={refFor(ADD_TITLE)}
                     value={form.draft.title}
                     onChange={(e) => form.update({ title: e.target.value })}
                     placeholder={KANO_CONFIG.titlePlaceholder}
@@ -344,7 +351,10 @@ export function KanoModelClient() {
                           <FeatureRow
                             feature={f}
                             onEdit={() => setEditingId(f.ranked.row.id)}
-                            onRemove={() => actions.remove(f.ranked.row)}
+                            onRemove={() => {
+                              returnTo(focusAfterRemove(shownIds, f.ranked.row.id));
+                              actions.remove(f.ranked.row);
+                            }}
                             editRef={refFor(`edit:${f.ranked.row.id}`)}
                           />
                         )}

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -32,7 +32,9 @@ vi.mock("@/lib/history/use-history-logger", () => ({
 
 import { KanoModelClient } from "@/app/(tools)/kano-model/kano-model-client";
 import { kanoVerdict } from "@/app/(tools)/kano-model/verdict";
-import { featureView, kanoRows, shownCoefficients } from "@/app/(tools)/kano-model/model";
+import { featureView, kanoRows, shownCoefficients, toCsv } from "@/app/(tools)/kano-model/model";
+import { toMarkdown } from "@/app/(tools)/kano-model/markdown";
+import { dotOffsets, plotSummary, plotted } from "@/app/(tools)/kano-model/results";
 import { applyKanoRound, kanoSurvey } from "@/app/(tools)/kano-model/survey";
 import "@/lib/actions/tools/kano-model";
 
@@ -344,6 +346,23 @@ describe("Kano fixes: announcements and focus", () => {
     );
   });
 
+  it("keeps counts another tab saved while the editor was open", () => {
+    useWorkspaceStore.setState({
+      prioritizations: [feature("k1", "Search", counts(8, 5, 0, 0, 0, 0))],
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Search" }));
+    const editor = screen.getByRole("button", { name: "Save" }).closest("form") as HTMLElement;
+    act(() =>
+      useWorkspaceStore.setState({
+        prioritizations: [feature("k1", "Search", counts(9, 5, 0, 0, 0, 0))],
+      })
+    );
+    fireEvent.change(within(editor).getByLabelText(/^Performance/), { target: { value: "7" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(stored("k1")?.fields).toMatchObject({ kanoA: 9, kanoO: 7, kanoN: 16 });
+  });
+
   it("puts focus back on the row's Edit button after Save and after Cancel", () => {
     useWorkspaceStore.setState({
       prioritizations: [
@@ -373,5 +392,48 @@ describe("Kano fixes: announcements and focus", () => {
     editor = screen.getByRole("button", { name: "Save" }).closest("form") as HTMLElement;
     fireEvent.click(within(editor).getByRole("button", { name: "Cancel" }));
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Edit Dark mode" }));
+  });
+});
+
+describe("Kano fixes: the list, the exports and the plot agree", () => {
+  const half = feature("a", "Half missed", counts(0, 5, 5, 5, 0, 0));
+  const missed = feature("b", "Missed most", counts(0, 0, 20, 0, 0, 0));
+  const same = feature("c", "Same as half", counts(0, 5, 5, 5, 0, 0));
+
+  it("exports in list order, and numbers the plot the same way", () => {
+    const ranked = kanoRows([half, missed, same]);
+    const order = ["Missed most", "Half missed", "Same as half"];
+    expect(toCsv(ranked).rows.map((r) => r[0])).toEqual(order);
+    expect(plotted(ranked).map((f) => f.ranked.row.title)).toEqual(order);
+    const md = toMarkdown(ranked);
+    expect(md.indexOf("| Missed most")).toBeLessThan(md.indexOf("| Half missed"));
+  });
+
+  it("stands dots with the same Better and Worse side by side", () => {
+    const [alone, first, second] = dotOffsets(plotted(kanoRows([half, missed, same])));
+    for (const at of [alone, first]) expect(Math.hypot(at.dx, at.dy)).toBe(0);
+    // A dot is 20 px across.
+    expect(Math.hypot(second.dx, second.dy)).toBeGreaterThanOrEqual(20);
+  });
+
+  it("names every feature of a tie, and none for a Better or Worse of 0", () => {
+    expect(plotSummary(plotted(kanoRows([half, same])))).toBe(
+      "2 features with enough answers. " +
+        "Most satisfying to have: “Half missed” and “Same as half” (Better 0.33). " +
+        "Most missed when absent: “Half missed” and “Same as half” (Worse -0.67)."
+    );
+    expect(plotSummary(plotted(kanoRows([missed])))).toBe(
+      "1 feature with enough answers. None satisfies more for being there (Better 0). " +
+        "Most missed when absent: “Missed most” (Worse -1)."
+    );
+  });
+
+  it("moves focus after a delete to a neighbour's Edit button, else the form", () => {
+    useWorkspaceStore.setState({ prioritizations: [half, missed] });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Delete Missed most" }));
+    expect(screen.getByRole("button", { name: "Edit Half missed" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Delete Half missed" }));
+    expect(screen.getByLabelText(/Feature title/)).toHaveFocus();
   });
 });

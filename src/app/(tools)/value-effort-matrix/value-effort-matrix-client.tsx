@@ -46,8 +46,10 @@ import { Input } from "@/components/ui/input";
 import { ImportFromBacklog, useBacklogImport } from "@/components/prioritization/backlog-link";
 import { MethodInputs } from "@/components/prioritization/method-inputs";
 import {
+  ADD_TITLE,
   draftFrom,
   exportRows,
+  focusAfterRemove,
   useLegacyChoice,
   useMethodActions,
   useMethodRows,
@@ -313,6 +315,10 @@ export function ValueEffortMatrixClient() {
   const rows = ranked.map((r) => r.row);
   const verdict = veVerdict(ranked);
   const groups = veGroups(ordered);
+  // The rows on screen with an Edit button, in order: delete hands focus to a neighbour.
+  const shownIds = groups
+    .flatMap((g) => g.rows.map((r) => r.row.id))
+    .filter((id) => id !== editingId);
 
   return (
     <ToolPageWrapper
@@ -337,6 +343,7 @@ export function ValueEffortMatrixClient() {
                 {(props) => (
                   <Input
                     {...props}
+                    ref={refFor(ADD_TITLE)}
                     value={form.draft.title}
                     onChange={(e) => form.update({ title: e.target.value })}
                     placeholder={VE_CONFIG.titlePlaceholder}
@@ -448,7 +455,10 @@ export function ValueEffortMatrixClient() {
                                 ranked={r}
                                 selected={selectedId === r.row.id}
                                 onEdit={() => setEditingId(r.row.id)}
-                                onRemove={() => actions.remove(r.row)}
+                                onRemove={() => {
+                                  returnTo(focusAfterRemove(shownIds, r.row.id));
+                                  actions.remove(r.row);
+                                }}
                                 onUseRow={(values) => legacy.takeRow(r, values)}
                                 onKeepItem={() => legacy.keepItem(r)}
                                 editRef={refFor(`edit:${r.row.id}`)}

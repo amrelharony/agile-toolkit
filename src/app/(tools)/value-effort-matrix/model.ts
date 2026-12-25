@@ -31,6 +31,7 @@ import {
   type ValueEffortQuadrant,
 } from "@/lib/prioritization/methods/value-effort";
 import type { RankedRow } from "@/lib/prioritization/rank";
+import { cutText } from "@/lib/utils/cut-text";
 
 export const FRAMEWORK = "value-effort" as const;
 
@@ -50,7 +51,7 @@ export interface VeGroup {
 /** A name short enough for a sentence or a toast. */
 export function shortName(name: string, max = 40): string {
   const t = name.trim() || "Untitled item";
-  return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
+  return t.length > max ? `${cutText(t, max - 1).trimEnd()}…` : t;
 }
 
 /** A row's derived quadrant; null while it isn't placed. */

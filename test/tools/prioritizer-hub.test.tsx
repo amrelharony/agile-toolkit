@@ -322,6 +322,29 @@ describe("MoSCoW tab", () => {
     expect(within(unsorted).getByText("Legacy default")).toBeInTheDocument();
     expect(within(unsorted).getByText("1 item")).toBeInTheDocument();
   });
+
+  it("shows whole names, so two stories that start the same can be told apart", () => {
+    const story = (id: string, pay: string, rank: number): BacklogItem => ({
+      id,
+      name: `As a customer I want to be able to pay with ${pay}`,
+      moscow: "must",
+      rank,
+      updatedAt: "2026-10-01T09:00:00Z",
+    });
+    render(
+      <TooltipProvider>
+        <MoSCoWTab
+          items={[story("a", "Apple Pay", 1), story("g", "Google Pay", 2)]}
+          onReorder={() => {}}
+        />
+      </TooltipProvider>
+    );
+    for (const pay of ["Apple Pay", "Google Pay"]) {
+      const name = `As a customer I want to be able to pay with ${pay}`;
+      expect(screen.getByText(name)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: `Move “${name}” up` })).toBeInTheDocument();
+    }
+  });
 });
 
 describe("editing the backlog", () => {
@@ -359,7 +382,7 @@ describe("editing the backlog", () => {
     expect(undo.last?.label).toBe("Deleted “Auth”");
 
     act(() => undo.last!.revert());
-    expect(ids()).toEqual(["b2", "b1"]);
+    expect(ids()).toEqual(["b1", "b2"]);
     expect(storedRow("r1")?.backlogItemId).toBe("b1");
   });
 });

@@ -40,15 +40,16 @@ vi.stubGlobal(
   }
 );
 
+import { MoscowClient } from "@/app/(tools)/moscow/moscow-client";
 import { WsjfClient } from "@/app/(tools)/wsjf/wsjf-client";
 import { RiceScoringClient } from "@/app/(tools)/rice-scoring/rice-scoring-client";
 
 const item = (
   id: string,
-  framework: "wsjf" | "rice",
+  framework: "wsjf" | "rice" | "moscow",
   title: string,
-  score: number,
-  fields: Record<string, number>
+  score: number | undefined,
+  fields: NonNullable<PrioritizationItem["fields"]>
 ): PrioritizationItem => ({
   id,
   framework,
@@ -102,5 +103,22 @@ describe("RICE item delete", () => {
     act(() => undo.last!.revert());
     expect(stored("r1")).toEqual(r1);
     expect(screen.getByRole("button", { name: "Delete Saved searches" })).toBeInTheDocument();
+  });
+});
+
+describe("Undo keeps the row's place", () => {
+  it("puts a deleted MoSCoW row back above the ones it stood above", () => {
+    useWorkspaceStore.setState({
+      prioritizations: ["Sign in", "Pay", "Refund"].map((t) =>
+        item(t, "moscow", t, undefined, { bucket: "must" })
+      ),
+    });
+    render(<MoscowClient />);
+    fireEvent.click(screen.getByRole("button", { name: "Delete Sign in" }));
+    act(() => undo.last!.revert());
+    const order = screen
+      .getAllByRole("button", { name: /^Edit / })
+      .map((b) => b.getAttribute("aria-label"));
+    expect(order).toEqual(["Edit Sign in", "Edit Pay", "Edit Refund"]);
   });
 });

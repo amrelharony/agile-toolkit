@@ -25,6 +25,7 @@ import { FIBONACCI_STEPS } from "@/lib/prioritization/methods/fibonacci";
 import { extraPlaces, rankByMethod } from "@/lib/prioritization/rank";
 import type { PrioritizationItem } from "@/lib/stores/workspace-types";
 import type { BacklogItem } from "../types";
+import { NAME_MAX } from "../hub-form";
 import { itemName } from "../method-text";
 import { placeText } from "../order";
 import { useTableName } from "../use-table-name";
@@ -84,14 +85,15 @@ export function WSJFTab({
       header: "Item",
       primary: true,
       cell: (r) => (
-        <>
-          <span className="font-medium text-text">{itemName(r.item.name, 80)}</span>
+        // Breaks anywhere: a link in the name or the description pushed the scores off the table.
+        <span className="block min-w-40 [overflow-wrap:anywhere]">
+          <span className="font-medium text-text">{itemName(r.item.name, NAME_MAX)}</span>
           {r.item.description && (
-            <span className="mt-0.5 block whitespace-pre-wrap break-words text-xs text-sub">
+            <span className="mt-0.5 block whitespace-pre-wrap text-xs text-sub">
               {r.item.description}
             </span>
           )}
-        </>
+        </span>
       ),
       sortValue: (r) => r.item.name.trim().toLowerCase(),
     },

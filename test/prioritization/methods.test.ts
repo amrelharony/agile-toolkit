@@ -28,6 +28,7 @@ import {
   readKano,
 } from "@/lib/prioritization/methods/kano";
 import { cd3, latestStart } from "@/lib/prioritization/methods/cost-of-delay";
+import { formatNumber } from "@/lib/prioritization/methods/fields";
 import { dueText, eisenhowerQuadrant, urgency } from "@/lib/prioritization/methods/eisenhower";
 import {
   mustBudget,
@@ -689,6 +690,36 @@ describe("Cost of Delay", () => {
     const v = COST_OF_DELAY.validate({ perWeekUsd: 10, durationWeeks: 2, urgency: "fixed_date" });
     expect(v.ok).toBe(false);
     if (!v.ok) expect(v.errors.fixedDate).toBe("Enter the date it must land by.");
+  });
+
+  it("asks for the year of a half-typed date, and never holds one against another profile", () => {
+    const draft = { perWeekUsd: 10, durationWeeks: 2, fixedDate: "0202-03-05" };
+    const fixed = COST_OF_DELAY.validate({ ...draft, urgency: "fixed_date" });
+    expect(fixed).toEqual({ ok: false, errors: { fixedDate: "Check the year." } });
+    // The form hides the date for these, so an error on it had nowhere to show.
+    const standard = COST_OF_DELAY.validate({ ...draft, urgency: "standard" });
+    expect(standard).toEqual({
+      ok: true,
+      values: { perWeekUsd: 10, durationWeeks: 2, urgency: "standard" },
+    });
+  });
+});
+
+describe("Shared reading", () => {
+  it("rounds a negative number by its size, as the positive one", () => {
+    expect(formatNumber(0.375, 2)).toBe("0.38");
+    expect(formatNumber(-0.375, 2)).toBe("-0.38");
+    expect(formatNumber(-0.001, 2)).toBe("0");
+  });
+
+  it("refuses a due date whose year is half typed or a digit too long", () => {
+    for (const dueAt of ["0002-12-29", "0202-12-29", "20270-12-29"]) {
+      const v = EISENHOWER.validate({ urgent: "false", important: "true", dueAt });
+      expect(v).toEqual({ ok: false, errors: { dueAt: "Check the year." } });
+    }
+    expect(
+      EISENHOWER.validate({ urgent: "false", important: "true", dueAt: "1999-01-01" }).ok
+    ).toBe(true);
   });
 });
 

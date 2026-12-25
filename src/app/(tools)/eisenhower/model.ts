@@ -15,6 +15,7 @@
 import type { PrioritizationItem } from "@/lib/stores/workspace-types";
 import { toChoice, toDay, toText } from "@/lib/prioritization/methods/fields";
 import { isoDayNumber, isoFromDayNumber } from "@/lib/sprints/calendar";
+import { cutText } from "@/lib/utils/cut-text";
 import { formatDate } from "@/lib/utils/formatters";
 import {
   EISENHOWER_LABEL,
@@ -65,7 +66,7 @@ export type EisGroupId = EisenhowerQuadrant | typeof UNSORTED;
 /** A name short enough for a sentence or a toast. */
 export function shortName(name: string, max = 40): string {
   const t = name.trim() || "Untitled task";
-  return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
+  return t.length > max ? `${cutText(t, max - 1).trimEnd()}…` : t;
 }
 
 /**
@@ -115,6 +116,12 @@ export function compareTasks(today: string) {
     }
     return a.row.title.localeCompare(b.row.title);
   };
+}
+
+/** The tasks pane by pane, due soonest first in each: the page's own order, for the exports. */
+export function listed(rows: readonly RankedRow[], today: string): RankedRow[] {
+  const sorted = [...rows].sort(compareTasks(today));
+  return eisGroups(sorted, today).flatMap((g) => g.tasks.map((t) => t.ranked));
 }
 
 export interface EisGroup {
@@ -215,7 +222,7 @@ export function toCsv(
 ): { headers: string[]; rows: (string | number)[][] } {
   return {
     headers: ["Quadrant", "Task", "Urgent", "Important", "Due", "Delegate to", "Urgent because"],
-    rows: rows.map((r) => {
+    rows: listed(rows, today).map((r) => {
       const t = taskView(r, today);
       return [
         t.quadrant ? EISENHOWER_LABEL[t.quadrant] : UNSORTED_LABEL,

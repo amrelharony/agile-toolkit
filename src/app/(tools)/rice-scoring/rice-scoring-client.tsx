@@ -25,6 +25,7 @@ import {
 } from "@/lib/prioritization/methods/rice";
 import type { RankedRow } from "@/lib/prioritization/rank";
 import { leadSentence, leaders, sameRank } from "@/lib/prioritization/ties";
+import { cutText } from "@/lib/utils/cut-text";
 import { OUTLIER_MIN, outliersOf, scoredRows } from "./analysis";
 import { buildExample } from "./example";
 import { toMarkdown } from "./markdown";
@@ -92,7 +93,7 @@ function RicePanels({ rows }: { rows: readonly RankedRow[] }) {
               data={top.map((r) => {
                 // Rank-prefixed, so two initiatives with the same (or the
                 // same truncated) title stay two bars.
-                const t = r.row.title.length > 16 ? `${r.row.title.slice(0, 16)}…` : r.row.title;
+                const t = r.row.title.length > 16 ? `${cutText(r.row.title, 16)}…` : r.row.title;
                 return {
                   title: `#${r.rank} ${t}`,
                   score: Number((r.result.score as number).toFixed(1 + r.extraPlaces)),
@@ -104,7 +105,7 @@ function RicePanels({ rows }: { rows: readonly RankedRow[] }) {
           <NotEnoughData
             have={scored.length}
             need={2}
-            unit={["scored initiative", "scored initiatives"]}
+            unit={["initiative", "initiatives"]}
             action="Score"
             what="them side by side"
           />
@@ -115,7 +116,7 @@ function RicePanels({ rows }: { rows: readonly RankedRow[] }) {
           <NotEnoughData
             have={scored.length}
             need={OUTLIER_MIN}
-            unit={["scored initiative", "scored initiatives"]}
+            unit={["initiative", "initiatives"]}
             action="Score"
             what="which scores sit far from the rest"
           />

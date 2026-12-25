@@ -18,7 +18,8 @@ type RowList =
   | "redTeamFindings"
   | "hitlReviews"
   | "agentWorkflows"
-  | "agentNodes";
+  | "agentNodes"
+  | "prioritizations";
 
 type Cards = readonly WhiteboardObject[] | undefined;
 

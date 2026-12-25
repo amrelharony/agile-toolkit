@@ -9,9 +9,10 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { Input } from "@/components/ui/input";
-import { BlurTextarea } from "@/components/shared/blur-fields";
+import { Textarea } from "@/components/ui/textarea";
+import { BlurTextarea, ONE_LINE_AREA, oneLineText } from "@/components/shared/blur-fields";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { cn } from "@/lib/utils";
 import { NAME_MAX } from "../hub-form";
 import { itemName } from "../method-text";
 
@@ -53,13 +54,20 @@ export function NameCell({
 
   return (
     <div className="flex min-w-0 flex-col gap-1.5 md:min-w-[12rem]">
-      <Input
+      {/* Wraps: two stories that start alike read the same in a one-line box.
+          w-0 min-w-full: the box fills its column and never widens it, which
+          a box sized by its words would do to the table. */}
+      <Textarea
+        rows={1}
         value={draft}
         maxLength={NAME_MAX}
-        onChange={(e) => setDraft(e.target.value)}
+        onChange={(e) => setDraft(oneLineText(e.target.value))}
         onBlur={commit}
         onKeyDown={(e) => {
-          if (e.key === "Enter") e.currentTarget.blur();
+          if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            e.currentTarget.blur();
+          }
           if (e.key === "Escape") {
             cancelled.current = true;
             setDraft(name);
@@ -67,7 +75,7 @@ export function NameCell({
           }
         }}
         aria-label={`Name of ${label}`}
-        className="h-8 bg-surface-deep text-sm"
+        className={cn(ONE_LINE_AREA, "w-0 min-w-full bg-surface-deep text-sm")}
       />
       {note && <p className="text-xs text-warning">{note}</p>}
       <BlurTextarea

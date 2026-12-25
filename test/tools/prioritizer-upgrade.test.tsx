@@ -73,7 +73,7 @@ import {
 import { usePrioritizerStore } from "@/app/(tools)/prioritizer/use-prioritizer-store";
 import { scorePatch, validateNewItem, validateScores } from "@/app/(tools)/prioritizer/hub-form";
 import { matrixPoints, matrixText, valueAt } from "@/app/(tools)/prioritizer/matrix";
-import { itemName as shownName, methodText } from "@/app/(tools)/prioritizer/method-text";
+import { methodText } from "@/app/(tools)/prioritizer/method-text";
 import { evaluateItemIn, evaluateRow } from "@/lib/prioritization/methods";
 import { bordaConsensus, rankByMethod, rankMethodRows } from "@/lib/prioritization/rank";
 import { importCandidates, storyFromBacklogItem } from "@/app/(tools)/sprint-planning/view";
@@ -669,6 +669,40 @@ describe("the items table", () => {
     fireEvent.change(beta, { target: { value: "Zebra" } });
     fireEvent.blur(beta);
     expect(screen.getByText(/^Names changed since the last sort/)).toBeInTheDocument();
+  });
+
+  it("keeps a score another tab saved while the popover was open", () => {
+    useWorkspaceStore.setState({
+      backlogItems: [
+        item("a", "Alpha", { businessValue: 1, timeCriticality: 2, riskReduction: 3, jobSize: 5 }),
+      ],
+    });
+    renderHub();
+    fireEvent.click(first("button", /^Edit WSJF for Alpha/));
+    const d = dialog("WSJF for Alpha");
+    act(() =>
+      useWorkspaceStore.setState({ backlogItems: [{ ...stored("a")!, businessValue: 20 }] })
+    );
+    pick(d, "Job size", "1");
+    fireEvent.click(within(d).getByRole("button", { name: "Save" }));
+    expect(stored("a")).toMatchObject({ businessValue: 20, timeCriticality: 2, jobSize: 1 });
+  });
+
+  it("shows whole names in the All methods, WSJF and RICE tabs", () => {
+    const story =
+      "As a returning customer on a slow mobile connection I want to be able to pay with ";
+    useWorkspaceStore.setState({
+      backlogItems: [item("a", `${story}Apple Pay`), item("g", `${story}Google Pay`)],
+    });
+    renderHub();
+    for (const tab of ["All methods", "WSJF", "RICE"]) {
+      openTab(tab);
+      const panel = within(screen.getByRole("tabpanel", { name: tab }));
+      for (const pay of ["Apple Pay", "Google Pay"]) {
+        // The desktop table and the phone cards.
+        expect(panel.getAllByText(`${story}${pay}`)).toHaveLength(2);
+      }
+    }
   });
 
   it("moves focus to the next row's Delete after a delete", () => {
@@ -1290,7 +1324,7 @@ describe("the order elsewhere", () => {
     openTab("Decide order");
     const consensusColumn = 2 + page.used.length; // #, Item, a column per method, Consensus
     for (const i of state.items.filter((x) => x.consensus !== null)) {
-      const name = shownName(items().find((x) => x.id === i.id)!.name);
+      const { name } = items().find((x) => x.id === i.id)!;
       const row = within(consensusTable())
         .getAllByRole("row")
         .find((r) => within(r).queryByText(name))!;
@@ -1509,7 +1543,7 @@ describe("pure helpers", () => {
     expect(points[0].quadrant).toBe("quick_wins");
     const text = matrixText(points, unplaced.length);
     expect(text.summary).toBe(
-      "6 items placed: 3 Quick Wins, 1 Big Bets, 1 Fill-Ins and 1 Time Wasters; do first: “Clearer card-declined message” (value 8, effort 2); 2 items not placed yet."
+      "6 items placed: 3 Quick Wins, 1 Big Bet, 1 Fill-In and 1 Time Waster; do first: “Clearer card-declined message” (value 8, effort 2); 2 items not placed yet."
     );
     expect(text.table.columns).toEqual(["Item", "Value", "Effort", "Quadrant"]);
     expect(text.table.rows).toHaveLength(6);
