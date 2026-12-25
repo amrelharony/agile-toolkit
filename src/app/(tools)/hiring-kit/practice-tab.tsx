@@ -101,7 +101,7 @@ export function PracticeTab({ plan }: { plan: HiringPlan | null }) {
     setCurrent(drawn.item ?? null);
     setReveal(false);
     setTicks(new Set());
-    setTimeout(() => questionRef.current?.focus(), 0);
+    focusSoon(() => questionRef.current);
   };
 
   const done = bag ? deck.length - bag.remaining.length : 0;
