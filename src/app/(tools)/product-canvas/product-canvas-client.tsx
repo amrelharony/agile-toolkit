@@ -47,7 +47,10 @@ import {
   hasExampleItems,
   isExampleId,
 } from "@/components/tool-frame/example-data";
-import { focusAfterClearingExample } from "@/components/tool-frame/after-clear-example";
+import {
+  focusAfterClearingExample,
+  placeOnEmptiedPage,
+} from "@/components/tool-frame/after-clear-example";
 import { Button } from "@/components/ui/button";
 import { useToday } from "@/hooks/use-today";
 import { useProductGoalPrefs } from "@/app/(tools)/product-goal/store";
@@ -71,6 +74,8 @@ import {
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Hypothesis, ProductCanvas, ProductCanvasFormat } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
+import { cutText } from "@/lib/utils/cut-text";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { undoable } from "@/lib/utils/undoable";
 import { cn } from "@/lib/utils";
 import type { CanvasHandle } from "./boxes";
@@ -121,7 +126,7 @@ const worldOf = (c: Pick<ProductCanvas, "id">, all: readonly ProductCanvas[]) =>
 const nowIso = () => new Date().toISOString();
 const short = (s: string, max = 40) => {
   const t = s.replace(/\s+/g, " ").trim();
-  return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
+  return t.length > max ? `${cutText(t, max - 1).trimEnd()}…` : t;
 };
 const putRows = (rows: readonly ProductCanvas[]) => {
   for (const r of rows) ws().upsertProductCanvas(r);
@@ -174,11 +179,33 @@ export function ProductCanvasClient() {
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  /**
+   * The canvas last on screen in this view. It stays until another is picked:
+   * the first in the list changes with a change to another canvas (in another
+   * tab, say), and the page went to that one in the middle of typing; so did
+   * an idea accepted while only new ones were listed.
+   */
+  const lastShown = useRef<{ view: string; id: string | null }>({ view: "", id: null });
   /** The new-canvas form: open with this format chosen ("" for none yet), or closed (null). */
   const [creating, setCreating] = useState<ProductCanvasFormat | "" | null>(null);
   const headingRef = useRef<HTMLSpanElement>(null);
   const startRef = useRef<HTMLDivElement>(null);
+  const newRef = useRef<HTMLButtonElement>(null);
   const focusShown = useRef(false);
+  /** Set by "Open the betting table", which loads on its own: its heading takes focus as it comes. */
+  const focusTable = useRef(false);
+  const tableHeadingRef = useCallback((el: HTMLElement | null) => {
+    if (!el || !focusTable.current) return;
+    focusTable.current = false;
+    el.focus();
+  }, []);
+  /** The inbox loads on its own too: its first box takes focus as it comes, when that waits for it. */
+  const focusCapture = useRef(false);
+  const captureRef = useCallback((el: HTMLElement | null) => {
+    if (!el || !focusCapture.current) return;
+    focusCapture.current = false;
+    el.querySelector("input")?.focus();
+  }, []);
   const select = (id: string | null) => {
     focusShown.current = true;
     setSelectedId(id);
@@ -218,17 +245,27 @@ export function ProductCanvasClient() {
     : canvases.filter((c) => c.format !== "idea");
   // What the list shows: the inbox's ideas by its filter, or the pool.
   const shown = inbox ? inboxView(pool, inboxFilter) : pool;
-  const selected = pool.find((c) => c.id === selectedId) ?? shown[0] ?? null;
+  const view = `${filter}|${inboxFilter}`;
+  const keptId = lastShown.current.view === view ? lastShown.current.id : null;
+  const selected =
+    pool.find((c) => c.id === selectedId) ?? pool.find((c) => c.id === keptId) ?? shown[0] ?? null;
+  useEffect(() => {
+    lastShown.current = { view, id: selected?.id ?? null };
+  });
   const example = hasExampleItems(canvases);
 
   useEffect(() => {
     if (!focusShown.current) return;
     focusShown.current = false;
+    const start = startRef.current;
     const target =
       headingRef.current ??
-      startRef.current?.querySelector<HTMLElement>("input, textarea, button") ??
-      null;
-    target?.focus();
+      (start
+        ? start.querySelector<HTMLElement>("input, textarea, button")
+        : (newRef.current ?? placeOnEmptiedPage()));
+    // An inbox still loading has nothing to focus yet: captureRef does it.
+    if (target) target.focus();
+    else focusCapture.current = true;
   });
 
   /** Log a change unless it's to the example. */
@@ -462,7 +499,10 @@ export function ProductCanvasClient() {
       key={creating ?? ""}
       format={creating ?? ""}
       onCreate={(v) => create(v)}
-      onCancel={() => setCreating(null)}
+      onCancel={() => {
+        setCreating(null);
+        focusSoon(() => newRef.current ?? placeOnEmptiedPage());
+      }}
       ideas={ideasOf(canvases.filter((c) => !isExampleId(c.id)))}
       onOpenIdea={openCanvas}
     />
@@ -507,6 +547,7 @@ export function ProductCanvasClient() {
                   writer={betWriter}
                   onOpen={openCanvas}
                   example={tableExample}
+                  headingRef={tableHeadingRef}
                 />
               )}
               <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]">
@@ -547,6 +588,7 @@ export function ProductCanvasClient() {
                         onWithRequesters={setWithRequesters}
                         onLog={(v) => create(v, { quick: true })}
                         writer={inboxWriter}
+                        captureRef={captureRef}
                       />
                     </div>
                   ) : (
@@ -588,6 +630,7 @@ export function ProductCanvasClient() {
                         </div>
                       ) : (
                         <Button
+                          ref={newRef}
                           type="button"
                           variant="outline"
                           size="sm"
@@ -615,7 +658,10 @@ export function ProductCanvasClient() {
                     onRemove={() => remove(selected)}
                     onOpenTable={
                       selected.format === "shape-up" && filter !== "shape-up"
-                        ? () => setLastFormat("shape-up")
+                        ? () => {
+                            focusTable.current = true;
+                            setLastFormat("shape-up");
+                          }
                         : undefined
                     }
                   />

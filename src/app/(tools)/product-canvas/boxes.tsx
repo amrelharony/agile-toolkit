@@ -52,6 +52,7 @@ import type { HandoffLink, HandoffRouteId } from "@/lib/handoffs/types";
 import { todayIso } from "@/lib/sprints/series";
 import type { Hypothesis, ProductCanvas, ProductCanvasItem } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
+import { cutText } from "@/lib/utils/cut-text";
 
 /** What a canvas's parts get from the page. */
 export interface CanvasHandle {
@@ -78,7 +79,7 @@ export interface CanvasHandle {
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 export const shortText = (text: string, max = 48) => {
   const t = oneLine(text);
-  return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
+  return t.length > max ? `${cutText(t, max - 1).trimEnd()}…` : t;
 };
 
 /** A chip-style choice: a native radio or checkbox, hidden, with its label as the target. */
@@ -238,16 +239,20 @@ function HypothesisParts({ canvas, item }: { canvas: ProductCanvas; item: Produc
   const picks = hypothesisPicks(canvas, item);
   const learn = lineLinkedTo(canvas, "learn-first", item.id);
   const test = lineLinkedTo(canvas, "smallest-test", item.id);
+  // One typed by hand was built from no lines: none of them is "gone".
+  const built = Boolean(item.links?.length);
+  const parts = [
+    ["Outcome", picks.outcomes],
+    ["User", picks.users],
+    ["Benefit", picks.benefits],
+    ["Solution", picks.solutions],
+  ] as const;
   return (
-    <ul className="flex flex-wrap gap-1.5 text-xs text-sub" aria-label="Built from">
-      {(
-        [
-          ["Outcome", picks.outcomes],
-          ["User", picks.users],
-          ["Benefit", picks.benefits],
-          ["Solution", picks.solutions],
-        ] as const
-      ).map(([label, pick]) => (
+    <ul
+      className="flex flex-wrap gap-1.5 text-xs text-sub"
+      aria-label={built ? "Built from" : "Learn-first and test"}
+    >
+      {(built ? parts : []).map(([label, pick]) => (
         <li key={label} className="min-w-0 rounded-md border border-border px-2 py-0.5">
           {label}: {pick ? shortText(pick.text, 32) : "gone"}
         </li>

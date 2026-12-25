@@ -81,12 +81,14 @@ export function KeyResultRow({
 }: {
   kr: KeyResult;
   today: string;
-  onEdit: (values: KeyResultValues) => void;
+  /** `opened` is the key result as it was when its form opened. */
+  onEdit: (opened: KeyResult, values: KeyResultValues) => void;
   onDelete: () => void;
   onCheckIn: (values: Omit<KeyResultCheckIn, "id">) => void;
   onRemoveCheckIn: (checkIn: KeyResultCheckIn) => void;
 }) {
   const [mode, setMode] = useState<Mode>("view");
+  const [opened, setOpened] = useState(kr);
   const editRef = useRef<HTMLButtonElement>(null);
   const checkInRef = useRef<HTMLButtonElement>(null);
   const historyRef = useRef<HTMLUListElement>(null);
@@ -126,7 +128,7 @@ export function KeyResultRow({
           autoFocus
           submitLabel="Save key result"
           onSave={(values) => {
-            onEdit(values);
+            onEdit(opened, values);
             close("edit");
           }}
           onCancel={() => close("edit")}
@@ -162,7 +164,10 @@ export function KeyResultRow({
             ref={editRef}
             label={`Edit key result: ${title}`}
             icon={<Pencil className="h-3.5 w-3.5" />}
-            onClick={() => setMode("edit")}
+            onClick={() => {
+              setOpened(kr);
+              setMode("edit");
+            }}
             className="text-sub hover:text-text"
           />
           <IconButton

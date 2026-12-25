@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import type { MetricReading, ProductMetric } from "@/lib/stores/workspace-types";
+import type { AarrrStage, MetricReading, ProductMetric } from "@/lib/stores/workspace-types";
 import {
   EMPTY_METRIC_DRAFT,
   READINGS_MAX,
@@ -27,6 +27,7 @@ import {
   metricRuleProblems,
   metricTrend,
   metricsVerdict,
+  noLeakText,
   northStarView,
   northStarWrites,
   parseReadingsPaste,
@@ -288,6 +289,22 @@ describe("the funnel", () => {
     expect(f.leakiest).toBeNull();
   });
 
+  it("names no leakiest stage when the lowest share still reads 100%", () => {
+    const at = (stage: AarrrStage, value: number) =>
+      metric({ id: `m_${stage}`, aarrr: stage, readings: [r("2026-11-01", value)] });
+    const all = funnelView([at("acquisition", 1000), at("activation", 997), at("retention", 997)]);
+    expect(all.nested).toBe(true);
+    expect(all.leakiest).toBeNull();
+    expect(noLeakText(all)).toBe(
+      "No leak: Activation and Retention are at 100% of the stage before."
+    );
+    const one = funnelView([at("acquisition", 10), at("activation", 10)]);
+    expect(noLeakText(one)).toBe("No leak: Activation is at 100% of the stage before.");
+    // Nothing to weigh: it says what to add.
+    const none = funnelView([at("acquisition", 10), at("referral", 1)]);
+    expect(noLeakText(none)).toMatch(/^Add counts for Activation and Retention/);
+  });
+
   it("aligns periods: the latest day with Acquisition and another stage", () => {
     const rows = example().map((m) =>
       m.aarrr && m.aarrr !== "acquisition" ? { ...m, readings: m.readings.slice(0, 2) } : m
@@ -450,6 +467,14 @@ describe("the forms", () => {
       expect(bad.errors.name).toBeDefined();
       expect(bad.errors.unit).toMatch(/40/);
     }
+    // Grouped thousands and Arabic digits are numbers here as they are in a reading.
+    const typed = validateMetric({
+      ...EMPTY_METRIC_DRAFT,
+      name: "A",
+      baseline: "1,200",
+      target: "٢٥٠٠",
+    });
+    expect(typed.ok && [typed.values.baseline, typed.values.target]).toEqual([1200, 2500]);
     const order = validateMetric({ ...EMPTY_METRIC_DRAFT, name: "A", baseline: "10", target: "5" });
     expect(order.ok).toBe(false);
     if (!order.ok) expect(order.errors.target).toMatch(/above the baseline/);
@@ -560,5 +585,12 @@ describe("the forms", () => {
         has
       )
     ).toEqual({ ok: true, values: { date: TODAY, counts: { acquisition: 100, activation: 30 } } });
+    expect(
+      validateFunnelPeriod(
+        { ...emptyFunnelDraft(TODAY), acquisition: "1,200", activation: "٣٠" },
+        TODAY,
+        has
+      )
+    ).toEqual({ ok: true, values: { date: TODAY, counts: { acquisition: 1200, activation: 30 } } });
   });
 });

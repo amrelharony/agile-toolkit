@@ -102,7 +102,9 @@ export function HypothesesPanel({ handle }: { handle: CanvasHandle }) {
                       }}
                       className="peer sr-only"
                     />
-                    <span className={`${CHIP} truncate`}>{shortText(item.text, 60)}</span>
+                    <span className={`${CHIP} [overflow-wrap:anywhere]`}>
+                      {shortText(item.text, 60)}
+                    </span>
                   </label>
                 ))}
               </div>

@@ -7,7 +7,7 @@
  * "Add to internal questions" adds the question to the internal questions, to answer there.
  */
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Check, Plus } from "lucide-react";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
@@ -20,6 +20,7 @@ import {
 } from "@/lib/product-canvas/formats";
 import { answerOf, hardQuestions, releaseWords, withItem } from "@/lib/product-canvas/model";
 import { isIsoDay } from "@/lib/product-goal/model";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import type { CanvasHandle } from "../boxes";
 
 export function PressReleasePanel({ handle }: { handle: CanvasHandle }) {
@@ -32,7 +33,9 @@ export function PressReleasePanel({ handle }: { handle: CanvasHandle }) {
   const asked = questions.filter((q) => q.asked).length;
   const answered = questions.filter((q) => q.answered).length;
 
-  const ask = (id: string, text: string) => {
+  const listRef = useRef<HTMLUListElement>(null);
+
+  const ask = (id: string, text: string, at: number) => {
     const w = write((c, now) => withItem(c, "internal-faq", { text, promptId: id }, now));
     if (!w.ok) {
       setProblem(w.message);
@@ -40,12 +43,19 @@ export function PressReleasePanel({ handle }: { handle: CanvasHandle }) {
     }
     setProblem(null);
     log(PRODUCT_CANVAS_ACTIONS.CANVAS_UPDATED, { canvasId: canvas.id, section: "internal-faq" });
+    // Its button goes: on to the next question to add, else the list.
+    const next = [...questions.slice(at + 1), ...questions.slice(0, at)].find((q) => !q.asked);
+    focusSoon(() =>
+      next
+        ? listRef.current?.querySelector<HTMLElement>(`[data-question="${next.id}"] button`)
+        : listRef.current
+    );
   };
 
   return (
     <SectionCard title="Check the press release" contentClassName="space-y-3">
       <p className="text-sm text-text" data-field="release-words">
-        {words.words} words. About {RELEASE_WORDS_AIM} reads well.
+        {words.words} {words.words === 1 ? "word" : "words"}. About {RELEASE_WORDS_AIM} reads well.
         {words.words > RELEASE_WORDS_NOTE && (
           <span className="text-warning">
             {" "}
@@ -73,10 +83,16 @@ export function PressReleasePanel({ handle }: { handle: CanvasHandle }) {
         <p className="text-sm font-medium text-text">
           Hard questions: {asked} of {questions.length} asked, {answered} answered
         </p>
-        <ul aria-label="Hard questions" className="space-y-1.5">
-          {questions.map((q) => (
+        <ul
+          ref={listRef}
+          tabIndex={-1}
+          aria-label="Hard questions"
+          className="space-y-1.5 focus:outline-none"
+        >
+          {questions.map((q, at) => (
             <li
               key={q.id}
+              data-question={q.id}
               className="flex flex-col gap-1.5 rounded-md border border-border p-2 sm:flex-row sm:items-center"
             >
               <span className="min-w-0 flex-1 break-words text-sm text-text">{q.text}</span>
@@ -91,7 +107,7 @@ export function PressReleasePanel({ handle }: { handle: CanvasHandle }) {
                   size="sm"
                   variant="outline"
                   aria-label={`Add to internal questions: ${q.text}`}
-                  onClick={() => ask(q.id, q.text)}
+                  onClick={() => ask(q.id, q.text, at)}
                 >
                   <Plus aria-hidden="true" />
                   Add to internal questions

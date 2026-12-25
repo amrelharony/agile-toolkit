@@ -599,3 +599,22 @@ describe("after review", () => {
     expect(document.activeElement).toBe(other);
   });
 });
+
+describe("an assumption's form open while another tab saves", () => {
+  it("writes only what the form changed", () => {
+    seed([as("a1", "Leads read it")]);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Leads read it" }));
+    act(() => seed([as("a1", "Leads read it", { description: "From two calls", riskLevel: 4 })]));
+    const form = screen.getByRole("button", { name: "Save" }).closest("form")!;
+    fireEvent.change(within(form).getByLabelText(/^Test idea/), {
+      target: { value: "Ask five leads" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(one("a1")).toMatchObject({
+      testIdea: "Ask five leads",
+      description: "From two calls",
+      riskLevel: 4,
+    });
+  });
+});

@@ -13,6 +13,7 @@
  * inside each.
  */
 
+import { useRef, type Ref } from "react";
 import Link from "@/components/motion/transition-link";
 import { Merge, Vote } from "lucide-react";
 import { undoNote } from "@/lib/utils/undo-note";
@@ -32,6 +33,7 @@ import {
 import { canvasPoll } from "@/lib/product-canvas/poll";
 import type { ProductCanvas } from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";
+import { focusBeside } from "@/lib/utils/focus-soon";
 import { undoable } from "@/lib/utils/undoable";
 import { cn } from "@/lib/utils";
 import { shortText } from "../boxes";
@@ -55,6 +57,7 @@ export function InboxPanel({
   onWithRequesters,
   onLog,
   writer,
+  captureRef,
 }: {
   /** Every canvas (ideas are picked out). */
   canvases: readonly ProductCanvas[];
@@ -66,7 +69,10 @@ export function InboxPanel({
   onWithRequesters: (on: boolean) => void;
   onLog: (values: NewCanvasValues) => void;
   writer: InboxWriter;
+  /** The box to log an idea in. */
+  captureRef?: Ref<HTMLDivElement>;
 }) {
+  const filtersRef = useRef<HTMLDivElement>(null);
   const counts = inboxCounts(canvases);
   const shown = inboxView(canvases, filter);
   const team = canvases.filter((c) => !isExampleId(c.id));
@@ -117,7 +123,7 @@ export function InboxPanel({
 
   return (
     <div className="space-y-4">
-      <div className="rounded-lg border border-border bg-card p-3">
+      <div ref={captureRef} className="rounded-lg border border-border bg-card p-3">
         <NewCanvasForm
           format="idea"
           lockFormat
@@ -127,7 +133,12 @@ export function InboxPanel({
         />
       </div>
 
-      <div role="group" aria-label="Ideas to show" className="flex flex-wrap gap-1.5">
+      <div
+        ref={filtersRef}
+        role="group"
+        aria-label="Ideas to show"
+        className="flex flex-wrap gap-1.5"
+      >
         {/* A status with no ideas has no chip, unless it is the one shown. */}
         {INBOX_FILTERS.filter(
           (f) => f === "open" || f === "all" || f === filter || counts[f] > 0
@@ -220,10 +231,17 @@ export function InboxPanel({
                     variant="outline"
                     className="gap-1.5"
                     aria-label={`Merge “${dup.title}” into “${g.keep.title}”`}
-                    onClick={() => merge(dup.id, g.keep.id)}
+                    onClick={(e) => {
+                      focusBeside(e.currentTarget.closest("li"), () =>
+                        filtersRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]')
+                      );
+                      merge(dup.id, g.keep.id);
+                    }}
                   >
                     <Merge aria-hidden="true" />
-                    Merge into the one asked for more
+                    {(g.keep.intake?.demand ?? 1) > (dup.intake?.demand ?? 1)
+                      ? "Merge into the one asked for more"
+                      : "Merge the first into the second"}
                   </Button>
                 </li>
               ))

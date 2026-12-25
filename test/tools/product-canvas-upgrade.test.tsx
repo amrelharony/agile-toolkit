@@ -638,6 +638,48 @@ describe("the Lean UX canvas", () => {
   });
 });
 
+describe("a hypothesis typed by hand, and words cut short", () => {
+  it("names no picks as gone when it was built from none", async () => {
+    seed(
+      canvas({
+        id: "pcanvas_h",
+        format: "lean-ux",
+        sections: { hypotheses: [item("h1", "We think shops want one phone for all of it.")] },
+      })
+    );
+    renderPage();
+    expect(await screen.findByText("No learn-first yet")).toBeInTheDocument();
+    expect(screen.queryByText(/: gone$/)).toBeNull();
+  });
+
+  it("shows a builder's long line cut to its words, never clipped", async () => {
+    const long = `Shops with ${"many ".repeat(20)}tills`;
+    seed(
+      canvas({
+        id: "pcanvas_h",
+        format: "lean-ux",
+        sections: Object.fromEntries(
+          ["outcomes", "users", "benefits", "solutions"].map((s) => [s, [item(s, long)]])
+        ),
+      })
+    );
+    renderPage();
+    const builder = await screen.findByRole("group", { name: "User" });
+    const chip = within(builder).getByRole("radio").nextElementSibling!;
+    expect(chip).toHaveTextContent(/^Shops with many .*…$/);
+    expect(chip.className).toContain("[overflow-wrap:anywhere]");
+    expect(chip.className).not.toContain("truncate");
+  });
+
+  it("never cuts an emoji in half in a delete's words", () => {
+    // The 39th and 40th units are one emoji's two halves.
+    seed(canvas({ id: "pcanvas_e", format: "vision-board", title: `${"a".repeat(38)}🚀 launch` }));
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Delete canvas" }));
+    expect(toastSpy.mock.calls.at(-1)![0]).toBe(`Deleted “${"a".repeat(38)}…”`);
+  });
+});
+
 describe("the PR/FAQ", () => {
   const pr = (over: Partial<ProductCanvas["sections"]> = {}) =>
     canvas({
@@ -658,6 +700,12 @@ describe("the PR/FAQ", () => {
     expect(
       screen.getAllByText("The launch date 2020-01-01 has passed. Move it, or say what launched.")
     ).toHaveLength(2);
+  });
+
+  it("says one word as one word", async () => {
+    seed(pr({ headline: [item("h", "Tapline")] }));
+    renderPage();
+    expect(await screen.findByText(/^1 word\./)).toBeInTheDocument();
   });
 
   it("refuses a typed launch date in the past", () => {
@@ -682,6 +730,12 @@ describe("the PR/FAQ", () => {
       promptId: "hq-cost",
     });
     expect(screen.getByText("Hard questions: 1 of 8 asked, 0 answered")).toBeInTheDocument();
+    // Its button went: focus is on the next question to add.
+    await waitFor(() =>
+      expect(document.activeElement).toHaveAccessibleName(
+        /^Add to internal questions: (?!What will it cost)/
+      )
+    );
     commit(
       screen.getByLabelText("Answer to “What will it cost to build, and to keep running?”"),
       "Two people for a quarter."

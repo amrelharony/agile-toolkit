@@ -5,7 +5,7 @@
  * heading. Nothing is saved blank; Escape or Cancel closes it.
  */
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -19,9 +19,11 @@ export function MapDetailsForm({
   onCancel,
 }: {
   map: StrategyMap;
-  onSave: (title: string, targetDate: string) => void;
+  /** `opened` is the map as it was when the form opened. */
+  onSave: (opened: StrategyMap, title: string, targetDate: string) => void;
   onCancel: () => void;
 }) {
+  const [opened] = useState(map);
   const form = useItemForm<
     MapDetailsDraft,
     { title: string; targetDate?: string },
@@ -29,7 +31,7 @@ export function MapDetailsForm({
   >({
     initial: () => ({ title: map.title, targetDate: map.targetDate ?? "" }),
     validate: validateMapDetails,
-    onSave: (v) => onSave(v.title, v.targetDate ?? ""),
+    onSave: (v) => onSave(opened, v.title, v.targetDate ?? ""),
     resetOnSave: false,
   });
   const { draft, update, errors, formRef } = form;

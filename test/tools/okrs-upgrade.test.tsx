@@ -47,10 +47,23 @@ const sounds = vi.hoisted(() => [] as string[]);
 vi.mock("@/lib/sonification/emit", () => ({
   emit: (tool: string, event: string) => sounds.push(`${tool}:${event}`),
 }));
-const exported = vi.hoisted(() => ({ markdown: "", shareState: undefined as unknown }));
+const exported = vi.hoisted(() => ({
+  markdown: "",
+  shareState: undefined as unknown,
+  rows: [] as (string | number)[][],
+}));
 vi.mock("@/components/shared/export-button", () => ({
-  ExportButton: ({ markdown, shareState }: { markdown?: string; shareState?: unknown }) => {
+  ExportButton: ({
+    markdown,
+    shareState,
+    csvData,
+  }: {
+    markdown?: string;
+    shareState?: unknown;
+    csvData?: { rows: (string | number)[][] };
+  }) => {
     exported.markdown = markdown ?? "";
+    exported.rows = csvData?.rows ?? [];
     exported.shareState = shareState;
     return null;
   },
@@ -1343,5 +1356,68 @@ describe("a page left open past midnight", () => {
       document.dispatchEvent(new Event("visibilitychange"));
     });
     expect(screen.getByLabelText(/^Day/)).toHaveAttribute("max", "2026-10-28");
+  });
+});
+
+describe("a form open while another tab saves", () => {
+  it("writes only what the objective's form changed", () => {
+    useWorkspaceStore.setState({ okrs: [okr("o1", { owner: "Dana", description: "Why" })] });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Edit objective: Objective o1" }));
+    act(() =>
+      useWorkspaceStore.setState({
+        okrs: [okr("o1", { owner: "Omar", description: "Why" })],
+      })
+    );
+    fireEvent.change(screen.getByLabelText(/^Description/), { target: { value: "Why now" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save objective" }));
+    expect(stored()[0]).toMatchObject({ owner: "Omar", description: "Why now" });
+  });
+
+  it("writes only what the key result's form changed, and keeps a check-in made since", () => {
+    const start = kr("k1", { title: "Churn", unit: "%", baseline: 0, target: 100, current: 0 });
+    useWorkspaceStore.setState({ okrs: [okr("o1", { keyResults: [start] })] });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Edit key result: Churn" }));
+    act(() =>
+      useWorkspaceStore.setState({
+        okrs: [
+          okr("o1", {
+            keyResults: [
+              {
+                ...start,
+                unit: "points",
+                target: 80,
+                current: 40,
+                checkIns: [ci("c1", TODAY, 40)],
+              },
+            ],
+          }),
+        ],
+      })
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: /^Key result/ }), {
+      target: { value: "Monthly churn" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save key result" }));
+    expect(storedKr("o1", "k1")).toMatchObject({
+      title: "Monthly churn",
+      unit: "points",
+      target: 80,
+      current: 40,
+      checkIns: [{ id: "c1" }],
+    });
+  });
+});
+
+describe("the CSV", () => {
+  it("has a row for an objective with no key results yet", () => {
+    useWorkspaceStore.setState({
+      okrs: [okr("o1", { keyResults: [kr("k1")] }), okr("o2", { owner: "Dana" })],
+    });
+    renderPage();
+    expect(exported.rows.map((r) => r[1])).toEqual(["Objective o1", "Objective o2"]);
+    expect(exported.rows[1]).toHaveLength(exported.rows[0].length);
+    expect(exported.rows[1].slice(2)).toEqual(["Dana", ...Array(11).fill("")]);
   });
 });

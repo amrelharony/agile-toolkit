@@ -198,7 +198,8 @@ export function NewCanvasForm({
         </div>
       )}
       {idea && (
-        <div className="grid gap-3 sm:grid-cols-2">
+        // Side by side only with room for both: the inbox's column is as narrow as a phone.
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-3">
           <Field label="Who asked" hint="A role or a name: optional." error={errors.requester}>
             {(props) => (
               <Input

@@ -43,12 +43,13 @@ import {
   type ProductCanvasItem,
   type ProductGoal,
 } from "@/lib/stores/workspace-types";
+import { cutText } from "@/lib/utils/cut-text";
 import { savedDay } from "@/lib/utils/formatters";
 
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 const short = (text: string, max = 60) => {
   const t = oneLine(text);
-  return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
+  return t.length > max ? `${cutText(t, max - 1).trimEnd()}…` : t;
 };
 
 export interface CanvasMarkdownOptions {

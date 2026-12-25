@@ -104,6 +104,7 @@ import {
 import { deliverableSource, impactHypothesisSource } from "@/lib/strategy-map/send";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { cn } from "@/lib/utils";
+import { editedOver } from "@/lib/utils/edited-over";
 import { EXPORT_SKIP } from "@/lib/utils/export-skip";
 import { jsonBytes } from "@/lib/utils/json-bytes";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
@@ -200,6 +201,13 @@ export function ImpactMapClient() {
   const open = maps.find((m) => m.id === openId) ?? maps[0];
   const today = useToday();
 
+  // Stay on the map that is shown: the newest comes first, so a change to another
+  // one (in a second tab) would put that one here and drop what was being typed.
+  const shownId = open?.id;
+  useEffect(() => {
+    if (shownId && shownId !== openId) setOpenId(shownId);
+  }, [shownId, openId]);
+
   // A ?map= link opens that map once it has loaded, then leaves the address,
   // so the same link works again.
   useEffect(() => {
@@ -270,7 +278,10 @@ export function ImpactMapClient() {
     undoable({
       label: `Deleted the impact map “${snapshot.title}”`,
       apply: () => ws().removeStrategyMap(map.id),
-      revert: () => ws().upsertStrategyMap(snapshot),
+      revert: () => {
+        ws().upsertStrategyMap(snapshot);
+        setOpenId(snapshot.id);
+      },
     });
     if (openId === map.id) setOpenId(null);
     setSuggested(null);
@@ -282,12 +293,10 @@ export function ImpactMapClient() {
   function saveDetails(map: StrategyMap, title: string, targetDate: string) {
     const t = cleanText(title, MAP_TITLE_MAX);
     if (!t) return;
-    const next = write(map.id, (m) => {
-      const out: StrategyMap = { ...m, title: t };
-      if (targetDate) out.targetDate = targetDate;
-      else delete out.targetDate;
-      return out;
-    });
+    // Only what the form changed is written: a field changed since in another tab stays.
+    const next = write(map.id, (m) =>
+      editedOver(m, map, { ...map, title: t, targetDate: targetDate || undefined })
+    );
     if (!next) return;
     record(map.id, IMPACT_MAP_ACTIONS.MAP_UPDATED, { mapId: map.id });
     announce("Saved the map");
@@ -317,7 +326,8 @@ export function ImpactMapClient() {
     const saved = write(map.id, (m) => ({
       ...m,
       ...(retitle ? { title: next.text } : {}),
-      nodes: m.nodes.map((n) => (n.id === node.id ? applyNodeValues(n, values, FORMAT) : n)),
+      // Only what the form changed is written: a field changed since in another tab stays.
+      nodes: m.nodes.map((n) => (n.id === node.id ? editedOver(n, node, next) : n)),
     }));
     if (!saved) return;
     record(map.id, IMPACT_MAP_ACTIONS.NODE_UPDATED, { mapId: map.id, nodeId: node.id });
@@ -882,8 +892,8 @@ export function ImpactMapClient() {
                     <MapDetailsForm
                       key={open.id}
                       map={open}
-                      onSave={(t, d) => {
-                        saveDetails(open, t, d);
+                      onSave={(opened, t, d) => {
+                        saveDetails(opened, t, d);
                         closeDetails();
                       }}
                       onCancel={closeDetails}

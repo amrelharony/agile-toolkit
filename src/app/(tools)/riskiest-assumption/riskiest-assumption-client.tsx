@@ -46,6 +46,7 @@ import type {
 } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { cn } from "@/lib/utils";
+import { editedOver } from "@/lib/utils/edited-over";
 import { removeWithUndo } from "@/lib/utils/undoable";
 import { AssumptionCard, type AssumptionCardProps } from "./assumption-card";
 import { AddAssumptionForm } from "./assumption-form";
@@ -230,13 +231,8 @@ export function RiskiestAssumptionClient() {
       evidenceLevel: a.evidenceLevel,
     });
     if (JSON.stringify(next) === JSON.stringify(a)) return;
-    patch(a.id, (x) =>
-      applyAssumptionValues(x, {
-        ...values,
-        riskLevel: x.riskLevel,
-        evidenceLevel: x.evidenceLevel,
-      })
-    );
+    // Only what the form changed is written: a field changed since in another tab stays.
+    patch(a.id, (x) => editedOver(x, a, next));
     record(a.id, RISKIEST_ASSUMPTION_ACTIONS.ASSUMPTION_UPDATED, {
       assumptionId: a.id,
       statement: next.statement,

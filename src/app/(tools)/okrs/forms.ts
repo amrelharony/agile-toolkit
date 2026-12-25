@@ -22,7 +22,9 @@ import { CHECK_IN_NOTE_MAX, krBaseline, krDirection } from "@/lib/okrs/progress"
 import { normalizeQuarter, quarterIndex } from "@/lib/roadmap/quarters";
 import { isIsoDate } from "@/lib/sprints/calendar";
 import { fmt } from "@/lib/charts/chart-text";
+import { editedOver } from "@/lib/utils/edited-over";
 import { parseNumber, type Validation } from "@/lib/utils/form";
+import { sameStored } from "@/lib/utils/put-back";
 
 /** The longest objective or key-result title saved. */
 export const TITLE_MAX = 200;
@@ -117,6 +119,24 @@ export function withObjectiveValues(okr: Okr, v: ObjectiveValues): Okr {
   if (v.description) next.description = v.description;
   else delete next.description;
   return next;
+}
+
+/** `text` as an optional field: left out when it holds no words. */
+const words = <K extends string>(key: K, text: string | undefined) =>
+  (text?.trim() ? { [key]: text.trim() } : {}) as { [P in K]?: string };
+
+/**
+ * The stored objective `now` with what its form changed since it opened on
+ * `opened`: a field changed since in another tab stays as it is there.
+ */
+export function withObjectiveEdits(now: Okr, opened: Okr, v: ObjectiveValues): Okr {
+  const valuesOf = (o: Okr): ObjectiveValues => ({
+    objective: oneLine(o.objective ?? ""),
+    quarter: normalizeQuarter(o.quarter),
+    ...words("owner", o.owner),
+    ...words("description", o.description),
+  });
+  return withObjectiveValues(now, editedOver(valuesOf(now), valuesOf(opened), v));
 }
 
 /* ── Key result ─────────────────────────────────────────────────────── */
@@ -270,6 +290,40 @@ export function withKeyResultValues(kr: KeyResult, v: KeyResultValues): KeyResul
   if (v.description) next.description = v.description;
   else delete next.description;
   return next;
+}
+
+/**
+ * The stored key result `now` with what its form changed since it opened on
+ * `opened`: a field changed since in another tab stays as it is there. The
+ * direction, baseline and target are checked against each other, so a change
+ * to one of them writes all three.
+ */
+export function withKeyResultEdits(
+  now: KeyResult,
+  opened: KeyResult,
+  v: KeyResultValues
+): KeyResult {
+  const valuesOf = (kr: KeyResult): KeyResultValues => {
+    const base = krBaseline(kr);
+    return {
+      title: oneLine(kr.title ?? ""),
+      direction: krDirection(kr),
+      ...(base !== null ? { baseline: base } : {}),
+      target: kr.target,
+      ...words("unit", kr.unit),
+      ...words("description", kr.description),
+    };
+  };
+  const was = valuesOf(opened);
+  const merged = editedOver(valuesOf(now), was, v);
+  const measure = ["direction", "baseline", "target"] as const;
+  if (measure.some((k) => !sameStored(was[k], v[k]))) {
+    merged.direction = v.direction;
+    merged.target = v.target;
+    if (v.baseline === undefined) delete merged.baseline;
+    else merged.baseline = v.baseline;
+  }
+  return withKeyResultValues(now, merged);
 }
 
 /* ── Check-in ───────────────────────────────────────────────────────── */

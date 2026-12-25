@@ -518,7 +518,7 @@ describe("deliverable ideas", () => {
     expect(ideas).toEqual([
       "A change in the product that makes it easier for busy parents to skip a week instead",
       "A message, guide or training that shows busy parents how",
-      "A small test to see whether busy parents really does it",
+      "A small test to see whether busy parents would really do it",
     ]);
     expect(deliverableIdeas("Busy parents", "Skip", [ideas[1].toUpperCase()])).toHaveLength(2);
     expect(deliverableIdeas("x".repeat(200), "y".repeat(200)).every((i) => i.length <= 200)).toBe(

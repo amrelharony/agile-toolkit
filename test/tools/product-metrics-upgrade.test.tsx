@@ -902,3 +902,147 @@ describe("the export", () => {
     expect(md).toContain("## All metrics");
   });
 });
+
+describe("where the page goes, and what it keeps", () => {
+  const three = () => [
+    metric({ id: "metric_a", name: "Weekly teams" }),
+    metric({ id: "metric_b", name: "Retros a team" }),
+    metric({ id: "metric_c", name: "Lead time", kva: "time-to-market" }),
+  ];
+
+  it("writes only what the form changed when another tab saved meanwhile", async () => {
+    seed(three());
+    renderPage();
+    view("All metrics");
+    fireEvent.click(await screen.findByRole("button", { name: "Edit “Retros a team”" }));
+    act(() =>
+      useWorkspaceStore.getState().upsertProductMetric(
+        metric({
+          id: "metric_b",
+          name: "Retros a team",
+          unit: "retros",
+          readings: [{ id: "r1", date: "2026-10-01", value: 3 }],
+        })
+      )
+    );
+    type(/^Name/, "Retros each team holds");
+    fireEvent.click(screen.getByRole("button", { name: "Save the metric" }));
+    expect(metrics().find((m) => m.id === "metric_b")).toMatchObject({
+      name: "Retros each team holds",
+      unit: "retros",
+      readings: [{ id: "r1", value: 3 }],
+    });
+  });
+
+  it("keeps the HEART boxes another tab changed too", async () => {
+    const heart = { category: "happiness", feature: "Setup", goal: "Easy", signal: "Low" } as const;
+    seed([metric({ heart })]);
+    renderPage();
+    view("All metrics");
+    fireEvent.click(await screen.findByRole("button", { name: "Edit “Weekly teams”" }));
+    act(() =>
+      useWorkspaceStore
+        .getState()
+        .upsertProductMetric(metric({ heart: { ...heart, goal: "Setup feels easy" } }))
+    );
+    type(/^Signal/, "They rate it high");
+    fireEvent.click(screen.getByRole("button", { name: "Save the metric" }));
+    expect(metrics()[0].heart).toEqual({
+      ...heart,
+      goal: "Setup feels easy",
+      signal: "They rate it high",
+    });
+  });
+
+  it("goes to the form or the readings it opens, and back to the button that opened them", async () => {
+    seed(three());
+    renderPage();
+    view("All metrics");
+    const press = (name: string) => {
+      const button = screen.getByRole("button", { name });
+      button.focus();
+      fireEvent.click(button);
+    };
+    await screen.findByRole("button", { name: "Edit “Retros a team”" });
+    press("Edit “Retros a team”");
+    await waitFor(() => expect(screen.getByLabelText(/^Name/)).toHaveFocus());
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Edit “Retros a team”" })).toHaveFocus()
+    );
+    press("Reading for “Weekly teams”");
+    await waitFor(() => expect(screen.getByLabelText(/^Day/)).toHaveFocus());
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Reading for “Weekly teams”" })).toHaveFocus()
+    );
+    // A linked one asks first, above the list too.
+    press("Delete “Lead time”");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Keep it" })).toHaveFocus());
+    fireEvent.click(screen.getByRole("button", { name: "Keep it" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Delete “Lead time”" })).toHaveFocus()
+    );
+  });
+
+  it("goes to the first reading of a metric just added", async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Add the North Star" }));
+    type(/^Name/, "Teams with a weekly retro");
+    fireEvent.click(screen.getByRole("button", { name: "Add the metric" }));
+    await waitFor(() => expect(screen.getByLabelText(/^Day/)).toHaveFocus());
+  });
+
+  it("moves the new metric being written to the place another Add names, words kept", async () => {
+    seed(three());
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Add the North Star" }));
+    type(/^Name/, "Rate setup well");
+    expect(screen.getByLabelText("North Star")).toHaveValue("north-star");
+    view("HEART");
+    fireEvent.click(screen.getByRole("button", { name: "Add a HEART goal" }));
+    expect(screen.getByLabelText("HEART category")).toHaveValue("happiness");
+    expect(screen.getByLabelText("North Star")).toHaveValue("");
+    expect(screen.getByLabelText(/^Name/)).toHaveValue("Rate setup well");
+  });
+
+  it("goes to the period's form once the funnel is set up", async () => {
+    seed(three());
+    renderPage();
+    view("AARRR funnel");
+    fireEvent.click(await screen.findByRole("button", { name: "Set up the funnel" }));
+    await waitFor(() => expect(screen.getByLabelText(/^Day/)).toHaveFocus());
+  });
+
+  it("names no leakiest stage when nobody is lost", async () => {
+    const at = (stage: ProductMetric["aarrr"]) =>
+      metric({
+        id: `metric_${stage}`,
+        name: `People at ${stage}`,
+        aarrr: stage,
+        readings: [{ id: "r", date: "2026-10-01", value: 10 }],
+      });
+    seed([at("acquisition"), at("activation"), at("retention")]);
+    renderPage();
+    view("AARRR funnel");
+    const words = "No leak: Activation and Retention are at 100% of the stage before.";
+    expect(await screen.findByText(new RegExp(`Period of 2026-10-01\\. ${words}`))).toBeVisible();
+    expect(screen.queryByRole("link", { name: "Test a fix" })).toBeNull();
+    expect(screen.getByTestId("export-markdown")).toHaveTextContent(words);
+  });
+
+  it("breaks a long link in a HEART table's cell rather than widen the page", async () => {
+    seed([
+      metric({
+        id: "metric_h",
+        heart: { category: "happiness", feature: "Setup", goal: "https://example.com/a-long-link" },
+      }),
+    ]);
+    renderPage();
+    view("HEART");
+    const table = await screen.findByRole("table");
+    expect(within(table).getByText("https://example.com/a-long-link").className).toContain(
+      "[overflow-wrap:anywhere]"
+    );
+  });
+});

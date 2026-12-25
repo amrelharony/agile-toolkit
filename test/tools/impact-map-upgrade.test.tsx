@@ -687,7 +687,7 @@ describe("checks and ideas without AI", () => {
     expect(use.map((b) => b.getAttribute("aria-label"))).toEqual([
       "Use: A change in the product that makes it easier for busy parents to reorder in two taps",
       "Use: A message, guide or training that shows busy parents how",
-      "Use: A small test to see whether busy parents really does it",
+      "Use: A small test to see whether busy parents would really do it",
     ]);
     fireEvent.click(use[1]);
     expect(stored()!.nodes).toHaveLength(5);
@@ -1115,5 +1115,70 @@ describe("export and links", () => {
       expect(JSON.stringify(l.payload)).not.toMatch(/Skip a week|Pause instead/);
     }
     expect(logs.length).toBeGreaterThan(1);
+  });
+});
+
+describe("two tabs", () => {
+  const other = (at: string, title = "Fewer late boxes"): StrategyMap =>
+    map({
+      id: "strategyMap_2",
+      title,
+      nodes: [node("g2", null, 0, title)],
+      updatedAt: at,
+    });
+
+  it("stays on the map shown when another one changes, and keeps what is being typed", async () => {
+    seed([map(), other("2026-11-19T09:00:00.000Z")]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Busy parents" }));
+    fireEvent.change(screen.getByLabelText(/^Actor/), { target: { value: "Busy fathers" } });
+    act(() => ws().upsertStrategyMap(other("2026-11-22T09:00:00.000Z", "No late boxes")));
+    expect(screen.getByRole("heading", { level: 2, name: "Grow repeat orders" })).toBeVisible();
+    expect(screen.getByLabelText(/^Actor/)).toHaveValue("Busy fathers");
+  });
+
+  it("opens a deleted map again when its delete is undone", async () => {
+    // The other one is the newest, so it is first in the list.
+    seed([
+      map({ nodes: [node("g", null, 0, "Grow repeat orders")] }),
+      other("2026-11-22T09:00:00.000Z"),
+    ]);
+    renderPage();
+    fireEvent.click(
+      within(await screen.findByRole("navigation", { name: "Your impact maps" })).getByRole(
+        "button",
+        { name: /Grow repeat orders/ }
+      )
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Delete the map/ }));
+    expect(screen.getByRole("heading", { level: 2, name: "Fewer late boxes" })).toBeVisible();
+    lastToast().undo();
+    expect(screen.getByRole("heading", { level: 2, name: "Grow repeat orders" })).toBeVisible();
+  });
+
+  it("writes only what a part's form changed", async () => {
+    seed([map()]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Grow repeat orders" }));
+    act(() =>
+      ws().upsertStrategyMap(
+        map({
+          nodes: map().nodes.map((n) => (n.id === "g" ? { ...n, measure: "Orders a month" } : n)),
+        })
+      )
+    );
+    fireEvent.change(screen.getByLabelText(/^Detail/), { target: { value: "By spring" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(nodeOf("g")).toMatchObject({ measure: "Orders a month", detail: "By spring" });
+  });
+
+  it("writes only what the name and date form changed", async () => {
+    seed([map()]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /^Edit the map's name and date/ }));
+    act(() => ws().upsertStrategyMap(map({ targetDate: "2027-06-30" })));
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: "Grow orders" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(stored()).toMatchObject({ title: "Grow orders", targetDate: "2027-06-30" });
   });
 });

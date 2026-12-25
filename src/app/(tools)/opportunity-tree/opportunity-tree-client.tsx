@@ -43,6 +43,7 @@ import type {
 } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { cn } from "@/lib/utils";
+import { editedOver } from "@/lib/utils/edited-over";
 import { removeWithUndo } from "@/lib/utils/undoable";
 import { buildExample } from "./example";
 import { applyNodeValues, type NodeValues } from "./form";
@@ -154,7 +155,8 @@ export function OpportunityTreeClient() {
   function save(node: TreeNode, values: NodeValues) {
     const next = applyNodeValues(node, values);
     if (JSON.stringify(next) === JSON.stringify(node)) return;
-    patch(node.id, (n) => applyNodeValues(n, values));
+    // Only what the form changed is written: a field changed since in another tab stays.
+    patch(node.id, (n) => editedOver(n, node, next));
     const fields = (["text", "description", "evidence"] as const).filter(
       (k) => next[k] !== node[k]
     );

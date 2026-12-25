@@ -573,3 +573,17 @@ describe("after review", () => {
     ).toBe(1);
   });
 });
+
+describe("a node's form open while another tab saves", () => {
+  it("writes only what the form changed", () => {
+    seed(TREE);
+    renderPage();
+    fireEvent.click(
+      within(card("Leads can't see blocked work")).getByRole("button", { name: /^Edit/ })
+    );
+    act(() => seed(TREE.map((n) => (n.id === "op1" ? { ...n, evidence: "8 of 8 leads" } : n))));
+    fireEvent.change(screen.getByLabelText(/^Description/), { target: { value: "Every day" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(one("op1")).toMatchObject({ evidence: "8 of 8 leads", description: "Every day" });
+  });
+});
