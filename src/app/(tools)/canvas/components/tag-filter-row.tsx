@@ -88,7 +88,7 @@ function TagFilterRowImpl({ objects }: Props) {
             type="button"
             aria-pressed={active}
             onClick={() => toggleTagFilter(t)}
-            className={`min-touch-coarse inline-flex items-center justify-center gap-1 rounded-full px-2 py-0.5 text-xs font-mono transition-colors ${
+            className={`min-touch-coarse inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-mono transition-colors ${
               active
                 ? "bg-accent/20 text-accent border border-accent/50"
                 : "bg-surface-deep text-sub border border-transparent hover:text-text hover:border-border"
@@ -104,7 +104,7 @@ function TagFilterRowImpl({ objects }: Props) {
           type="button"
           aria-label="Clear tag filter"
           onClick={() => setTagFilter([])}
-          className="min-touch-coarse -m-1 p-1 ml-1 text-sub hover:text-text"
+          className="min-touch-coarse -m-1 p-1 ml-1 shrink-0 text-sub hover:text-text"
         >
           <X className="w-3 h-3" aria-hidden="true" />
         </button>

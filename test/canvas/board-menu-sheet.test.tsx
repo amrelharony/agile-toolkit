@@ -295,7 +295,8 @@ describe("BoardMenuSheet", () => {
     fireEvent.click(rename());
     expect(field()).toHaveFocus();
     fireEvent.change(field(), { target: { value: "Retro 2" } });
-    fireEvent.keyDown(field(), { key: "Enter" });
+    // The key ends there: left to go on, it pressed Rename… and opened the field again.
+    expect(fireEvent.keyDown(field(), { key: "Enter" })).toBe(false);
     expect(rename()).toHaveFocus();
     expect(useWorkspaceStore.getState().whiteboards!.find((b) => b.id === A)!.name).toBe("Retro 2");
     // Escape, Save and Cancel too.

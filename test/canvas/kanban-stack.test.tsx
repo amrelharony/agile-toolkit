@@ -286,6 +286,14 @@ describe("on the board", () => {
     fireEvent.keyDown(field, { key: "Enter" });
     expect((find("k") as unknown as WhiteboardKanbanFrame).limits).toEqual({ doing: 3 });
     expect(count(1)).toBe("1/3");
+    // "3-" reads as a blank, but it's no number: the limit stays.
+    fireEvent.change(field, { target: { value: "" } });
+    const validity = vi.spyOn(field as HTMLInputElement, "validity", "get");
+    validity.mockReturnValue({ badInput: true } as ValidityState);
+    fireEvent.blur(field);
+    expect(count(1)).toBe("1/3");
+    expect(field).toHaveValue(3);
+    validity.mockRestore();
     fireEvent.change(field, { target: { value: "" } });
     fireEvent.blur(field);
     expect(count(1)).toBe("1");

@@ -156,6 +156,9 @@ export function KanbanObject({
           background: "var(--wb-ground, #0b0f17)",
           padding: "1px 6px",
           borderRadius: 3,
+          display: "flex",
+          // A long name ends in "…" at the board's side, off its neighbours.
+          maxWidth: Math.max(60, o.w - 12),
           ...(editingName ? { minWidth: 140, minHeight: 20 } : null),
         }}
         onPointerDown={editingName ? stop : undefined}
@@ -172,7 +175,17 @@ export function KanbanObject({
             padding={2}
           />
         ) : (
-          <>▣ {o.label || <span style={{ opacity: 0.6 }}>Kanban</span>}</>
+          <>
+            <span style={{ flexShrink: 0, whiteSpace: "pre" }}>▣ </span>
+            <span
+              dir="auto"
+              className="truncate"
+              title={o.label || undefined}
+              style={o.label ? undefined : { opacity: 0.6 }}
+            >
+              {o.label || "Kanban"}
+            </span>
+          </>
         )}
       </div>
       {/* A finger's grip on the column headers, 44 px on screen: their

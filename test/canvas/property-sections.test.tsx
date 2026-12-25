@@ -770,10 +770,10 @@ describe("locked objects", () => {
     renderBar([shapeFixture("rect", { locked: true })], { actions });
     const group = screen.getByRole("group", { name: "Locked" });
     expect(screen.queryByRole("button", { name: /^Fill/ })).toBeNull();
-    // Its key as every board tooltip writes one.
+    // Its key as every board tooltip writes one: Ctrl here, ⌘ on a Mac.
     expect(within(group).getByRole("button", { name: "Unlock" })).toHaveAttribute(
       "title",
-      "Unlock (Cmd+L)"
+      "Unlock (Ctrl+L)"
     );
     fireEvent.click(within(group).getByRole("button", { name: "Unlock" }));
     expect(actions.toggleLock).toHaveBeenCalledTimes(1);

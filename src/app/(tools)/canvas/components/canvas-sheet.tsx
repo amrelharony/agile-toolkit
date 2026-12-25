@@ -30,6 +30,7 @@ import {
   isTextEntryTarget,
 } from "@/lib/whiteboard/keyboard";
 import { BOARD_Z } from "../lib/layers";
+import { useBackdropClose } from "../hooks/use-backdrop-close";
 import { KEYBOARD_PROXY_SELECTOR } from "../hooks/use-edit-on-touch";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { useBoardPortalState } from "./board-portal-host";
@@ -645,19 +646,7 @@ export function CanvasSheet({
 
   if (!open) return null;
 
-  const scrim = modal ? (
-    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
-    <div
-      aria-hidden="true"
-      data-testid="canvas-sheet-scrim"
-      data-canvas-export-ignore="true"
-      className={cn(
-        "fixed inset-0 bg-black/40 motion-safe:animate-in motion-safe:fade-in-0",
-        BOARD_Z.boardScrim
-      )}
-      onClick={close}
-    />
-  ) : null;
+  const scrim = modal ? <SheetScrim onClose={close} /> : null;
 
   const header = (
     <SheetHeader
@@ -776,6 +765,24 @@ export function CanvasSheet({
     </>
   );
   return host ? createPortal(nodes, host) : nodes;
+}
+
+/** Closes the sheet at a tap of its own (hooks/use-backdrop-close). */
+function SheetScrim({ onClose }: { onClose: () => void }) {
+  const closing = useBackdropClose(onClose);
+  return (
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+    <div
+      aria-hidden="true"
+      data-testid="canvas-sheet-scrim"
+      data-canvas-export-ignore="true"
+      className={cn(
+        "fixed inset-0 bg-black/40 motion-safe:animate-in motion-safe:fade-in-0",
+        BOARD_Z.boardScrim
+      )}
+      {...closing}
+    />
+  );
 }
 
 function SheetHeader({

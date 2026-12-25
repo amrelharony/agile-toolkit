@@ -38,6 +38,7 @@ import type {
 } from "@/lib/stores/workspace-types";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { useAlarmPrefs } from "@/lib/celebrate/alarm-prefs";
+import { shortcutLabel } from "@/lib/whiteboard/keyboard";
 import { MAX_SHORT_LEN } from "@/lib/whiteboard/object-validator";
 import { cn } from "@/lib/utils";
 import { TOUCH, patchAll, sharedValue, type PatchStyles, type SectionProps } from "./shared";
@@ -114,7 +115,7 @@ export function CardDetailsSection({
     <button
       type="button"
       onClick={() => onOpenCardDetail(sel.cards[0].id)}
-      title="Open full card details (Cmd+E)"
+      title={`Open full card details (${shortcutLabel("Mod+e")})`}
       className={cn(
         sheet ? "min-h-11 px-3" : `${TOUCH} px-2 py-1`,
         "shrink-0 text-xs uppercase font-mono rounded border border-accent/40 text-accent hover:bg-accent/10 transition-colors"
@@ -887,7 +888,13 @@ function ColumnLimitField({
   const shown = limit === null ? "" : String(limit);
   const [draft, setDraft] = useState(shown);
   useEffect(() => setDraft(shown), [shown]);
-  const commit = () => {
+  const commit = (field: HTMLInputElement) => {
+    // "3-" reads as "" here, as a blank does: it's no number, not no limit.
+    if (field.validity.badInput) {
+      field.value = shown;
+      setDraft(shown);
+      return;
+    }
     const typed = draft.trim();
     const n = typed === "" ? null : Number(typed);
     const patch =
@@ -912,9 +919,9 @@ function ColumnLimitField({
       onKeyDown={(e) => {
         if (e.key !== "Enter") return;
         e.preventDefault();
-        commit();
+        commit(e.currentTarget);
       }}
-      onBlur={commit}
+      onBlur={(e) => commit(e.currentTarget)}
       className={cn(COLUMN_FIELD, "w-[3.75rem] flex-none px-1.5 text-center")}
     />
   );

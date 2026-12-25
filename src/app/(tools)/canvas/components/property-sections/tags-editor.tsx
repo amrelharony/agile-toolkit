@@ -210,7 +210,7 @@ function TagsPanel({
           e.preventDefault();
           addTag(input);
         }}
-        className="flex items-center gap-1"
+        className="flex flex-wrap items-center gap-1"
       >
         <input
           type="text"
@@ -226,7 +226,7 @@ function TagsPanel({
           maxLength={24}
           placeholder="Add tag…"
           aria-label="Add tag"
-          className="flex-1 bg-surface-deep border border-border rounded px-2 py-1 text-xs text-text focus:outline-none focus:border-accent"
+          className="min-w-0 flex-1 bg-surface-deep border border-border rounded px-2 py-1 text-xs text-text focus:outline-none focus:border-accent"
         />
         <button
           type="submit"
@@ -236,7 +236,7 @@ function TagsPanel({
           Add
         </button>
         {capWarning && (
-          <span role="status" className="text-xs font-mono text-warning ml-1">
+          <span role="status" className="basis-full text-xs font-mono text-warning">
             ⚠ Some objects at 8-tag limit
           </span>
         )}

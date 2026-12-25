@@ -4,6 +4,7 @@ import type { ReactNode, RefObject } from "react";
 import { useCompactBoard } from "@/hooks/use-compact-board";
 import { cn } from "@/lib/utils";
 import { BOARD_Z } from "../lib/layers";
+import { useBackdropClose } from "../hooks/use-backdrop-close";
 import { CanvasSheet } from "./canvas-sheet";
 
 /**
@@ -66,6 +67,7 @@ export function BoardDialogFrame({
   children: ReactNode;
 }) {
   const compact = useCompactBoard();
+  const backdrop = useBackdropClose(onClose);
   if (compact) {
     return (
       <CanvasSheet
@@ -97,9 +99,7 @@ export function BoardDialogFrame({
       role="presentation"
       className={`fixed inset-0 ${layer} flex items-center justify-center bg-bg/80 backdrop-blur-sm p-3`}
       style={{ top: HEADER_END }}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+      {...backdrop}
     >
       <div
         role="dialog"

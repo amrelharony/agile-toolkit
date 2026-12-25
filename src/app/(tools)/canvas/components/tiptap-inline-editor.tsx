@@ -471,6 +471,15 @@ export function TiptapInlineEditor({
       role="presentation"
       onPointerDown={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
+      // A press on the note round its text (under it, most often) is still
+      // in it: focus would go to the board and end the edit. Under the text,
+      // it puts the caret at the end.
+      onMouseDown={(e) => {
+        const text = contentRef.current;
+        if (!text || (e.target instanceof Node && text.contains(e.target))) return;
+        e.preventDefault();
+        if (e.clientY > text.getBoundingClientRect().bottom) editor?.commands.focus("end");
+      }}
       onBlur={(e) => {
         // Into the format bar, for a link's address: the edit goes on.
         const to = e.relatedTarget;

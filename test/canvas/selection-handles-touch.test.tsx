@@ -378,6 +378,8 @@ describe("the handles' size", () => {
     const k = knob();
     expect(k.style.width).toBe("12px");
     expect(px(k.style.top) + 6).toBe(100 - 24);
+    // Its press takes no focus: it goes while it turns them, and focus with it.
+    expect(fireEvent.mouseDown(k)).toBe(false);
   });
 
   it("renders only the handles it's given; the rest are out of reach and out of the Tab order", () => {

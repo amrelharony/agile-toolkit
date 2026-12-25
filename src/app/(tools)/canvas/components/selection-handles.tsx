@@ -3,6 +3,7 @@
 import { memo } from "react";
 import { RotateCw } from "lucide-react";
 import type { Camera, Rect } from "@/lib/geometry/bbox";
+import { keepBoardFocus } from "@/lib/whiteboard/keyboard";
 import type { ResizeHandle } from "../use-canvas-store";
 import { BOARD_Z } from "../lib/layers";
 import {
@@ -184,6 +185,9 @@ function SelectionHandlesImpl({
       {showResizeHandles && onRotateStart && (
         <div
           tabIndex={0}
+          // It goes while it turns them: focus stays on the board, so Delete
+          // and the arrows still work after a mouse's drag.
+          onMouseDown={keepBoardFocus}
           onPointerDown={(e) => {
             e.stopPropagation();
             onRotateStart(e);

@@ -167,13 +167,17 @@ function CardObjectImpl({
                   display: "inline-flex",
                   alignItems: "center",
                   gap: 3,
+                  maxWidth: "100%",
+                  boxSizing: "border-box",
                   padding: "2px 6px",
                   borderRadius: 10,
                   background: "color-mix(in srgb, var(--accent) 10%, transparent)",
                 }}
               >
-                <User style={{ width: 9, height: 9 }} />
-                {o.assignee}
+                <User style={{ width: 9, height: 9, flexShrink: 0 }} />
+                <span dir="auto" className="truncate">
+                  {o.assignee}
+                </span>
               </span>
             )}
             {due && (
@@ -231,14 +235,18 @@ function CardObjectImpl({
                   display: "inline-flex",
                   alignItems: "center",
                   gap: 3,
+                  maxWidth: "100%",
+                  boxSizing: "border-box",
                   padding: "2px 6px",
                   borderRadius: 10,
                   background: "rgba(52,211,153,0.1)",
                   color: "var(--wb-green, #6ee7b7)",
                 }}
               >
-                <TagIcon style={{ width: 9, height: 9 }} />
-                {tag}
+                <TagIcon style={{ width: 9, height: 9, flexShrink: 0 }} />
+                <span dir="auto" className="truncate">
+                  {tag}
+                </span>
               </span>
             ))}
           </div>
