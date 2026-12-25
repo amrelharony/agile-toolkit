@@ -79,7 +79,13 @@ export function premortemVerdict(
         ? `No votes yet: give everyone ${plural(p.dotsPerPerson, "dot")} for the causes most likely to sink it.`
         : "No votes yet: give everyone a few dots for the causes most likely to sink it.";
     }
-    const lead = `${quoteCause(top[0])} leads with ${votesText(top[0])}.`;
+    // Everyone at the top is at the cut-off too: the tie says it all.
+    if (tied.some((c) => c.id === top[0].id)) return tie;
+    const first = causes.filter((c) => votesOf(c) === votesOf(top[0]));
+    const lead =
+      first.length === 1
+        ? `${quoteCause(top[0])} leads with ${votesText(top[0])}.`
+        : `${listAnd(first.map((c) => quoteCause(c, 40)))} lead with ${votesText(top[0])} each.`;
     const next =
       top.length === 1
         ? "The top cause goes to the Risk Register."
@@ -98,7 +104,8 @@ export function premortemVerdict(
     return `Rate likelihood and impact for ${which} before ${unrated === 1 ? "it goes" : "they go"} to the Risk Register.`;
   }
   const lead = `Top risk: ${quoteCause(top[0])} (${standing(top[0])}).`;
-  if (tie) return `${lead} ${tie}`;
+  // Once every one of them is in the register there is no tie left to break.
+  if (tie && !top.every(isSent)) return `${lead} ${tie}`;
   // A risk needs a title: the old Add Cause saved some causes blank.
   const blank = top.filter((c) => !c.text.trim() && !isSent(c)).length;
   if (blank > 0) {

@@ -377,6 +377,7 @@ export function Board({
   const hasVotes = state.cards.some((c) => voteCount(c.votes) > 0);
   // Votes each person has: the board's "Votes each", else 3.
   const budget = retroVotes(state);
+  const votesLeft = Math.max(0, budget - votesUsed);
   // Which cards each voter voted on this visit, so a vote can be taken back.
   const [voteRecord, setVoteRecord] = useState<VoteRecord>({});
   const myVotes = votesIn(voteRecord, activeVoter);
@@ -1122,9 +1123,7 @@ export function Board({
               </span>
               {state.phase === "vote" && (
                 <span className="min-w-0 text-accent font-semibold">
-                  {activeVoter
-                    ? `${Math.max(0, budget - votesUsed)} votes remaining for ${activeVoter}`
-                    : `${Math.max(0, budget - state.userVotes)} votes remaining`}
+                  {`${votesLeft} ${votesLeft === 1 ? "vote" : "votes"} remaining${activeVoter ? ` for ${activeVoter}` : ""}`}
                 </span>
               )}
               {(state.phase === "write" || state.phase === "vote") && (

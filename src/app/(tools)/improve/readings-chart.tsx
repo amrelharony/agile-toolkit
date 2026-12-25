@@ -53,7 +53,7 @@ export function ReadingsChart({
     <ResponsiveContainer width="100%" height={220}>
       <LineChart
         data={data}
-        margin={{ top: 12, right: 8, left: -16, bottom: 0 }}
+        margin={{ top: 12, right: 8, left: 0, bottom: 0 }}
         accessibilityLayer={false}
       >
         <CartesianGrid stroke={chartTheme.gridColor} strokeDasharray="3 3" vertical={false} />
@@ -69,7 +69,8 @@ export function ReadingsChart({
           tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
           axisLine={false}
           tickLine={false}
-          width={44}
+          // As wide as its longest number: "12500" or "0.004" as well as "8".
+          width="auto"
           domain={[floor, "auto"]}
         />
         <Tooltip

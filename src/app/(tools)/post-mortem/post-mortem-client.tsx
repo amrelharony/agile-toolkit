@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ChartSketch } from "@/components/charts/chart-sketch";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { useRequiredBoxes } from "@/hooks/use-required-boxes";
 import { useDraftDay, useToday } from "@/hooks/use-today";
 import { Plus, ScrollText, AlertTriangle, BookOpenCheck, Activity } from "lucide-react";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
@@ -37,7 +38,10 @@ import {
   readAnalyses,
   type LinkIsLive,
 } from "@/lib/root-cause/model";
+import { unreadableInputs, unreadableMessage } from "@/lib/utils/form";
+import { savedDay } from "@/lib/utils/formatters";
 import { removeWithUndo } from "@/lib/utils/undoable";
+import { focusAfterRemoval } from "../sprint-goal/focus";
 
 // Recharts loads with the survival chart, not the page.
 const TimeToPublishChart = dynamic(() => import("./charts").then((m) => m.TimeToPublishChart), {
@@ -101,9 +105,26 @@ export function PostMortemClient() {
     today
   );
 
+  const formRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const needs = useRequiredBoxes(
+    formRef,
+    { title: draft.title },
+    { title: "Name the incident first." }
+  );
+  const [dateError, setDateError] = useState<string | null>(null);
+
   const addPostMortem = () => {
+    if (!needs.filled()) return;
+    // A half-typed day reads as blank, and the incident would be saved on today.
+    const [unread] = unreadableInputs(formRef.current);
+    setDateError(unread ? unreadableMessage(unread) : null);
+    if (unread) {
+      unread.focus();
+      return;
+    }
     const title = draft.title.trim();
-    if (!title) return;
     const pm: PostMortem = {
       id: crypto.randomUUID(),
       title,
@@ -126,12 +147,14 @@ export function PostMortemClient() {
   };
 
   const removePostMortem = (id: string) => {
-    const pm = state.postmortems.find((p) => p.id === id);
+    const at = state.postmortems.findIndex((p) => p.id === id);
+    const pm = state.postmortems[at];
     removeWithUndo<PostMortem>({
       label: `Deleted “${pm?.title ?? "the post-mortem"}”`,
       update: (fn) => setState((s) => ({ postmortems: fn(s.postmortems) })),
       match: (p) => p.id === id,
     });
+    focusAfterRemoval(listRef, "[data-remove-pm]", at, () => titleRef.current);
     log(POST_MORTEM_ACTIONS.POSTMORTEM_REMOVED, {
       postmortemId: id,
       title: pm?.title,
@@ -304,8 +327,12 @@ export function PostMortemClient() {
   );
   const publishedThisQuarter = useMemo(
     () =>
-      state.postmortems.filter((p) => p.status === "published" && isThisQuarter(p.incidentDate))
-        .length,
+      // By the day it was published; an old one without that day, by its incident's.
+      state.postmortems.filter(
+        (p) =>
+          p.status === "published" &&
+          isThisQuarter(p.publishedAt ? savedDay(p.publishedAt) : p.incidentDate)
+      ).length,
     [state.postmortems]
   );
   const overdueActions = useMemo(
@@ -495,7 +522,7 @@ export function PostMortemClient() {
       <SectionCard title="Create a post-mortem" icon={Plus} titleSize="lg" className="mb-6">
         {/* Disabled until hydration: text typed earlier would be lost. */}
         <ReadyFieldset>
-          <div className="space-y-3">
+          <div ref={formRef} className="space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="sm:col-span-2">
                 <Label htmlFor="pm-title" className="text-xs text-sub">
@@ -503,7 +530,10 @@ export function PostMortemClient() {
                 </Label>
                 <Input
                   id="pm-title"
+                  ref={titleRef}
                   value={draft.title}
+                  aria-invalid={needs.missing.title ? true : undefined}
+                  aria-describedby={needs.missing.title ? "pm-title-error" : undefined}
                   onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))}
                   onKeyDown={(e) => {
                     if (e.key === "Enter") addPostMortem();
@@ -511,6 +541,11 @@ export function PostMortemClient() {
                   placeholder="e.g. Checkout 500 spike"
                   className="bg-surface border-border"
                 />
+                {needs.missing.title && (
+                  <p id="pm-title-error" className="mt-1 text-xs text-danger">
+                    {needs.missing.title}
+                  </p>
+                )}
               </div>
               <div>
                 <Label htmlFor="pm-date" className="text-xs text-sub">
@@ -520,9 +555,23 @@ export function PostMortemClient() {
                   id="pm-date"
                   type="date"
                   value={draft.incidentDate}
-                  onChange={(e) => setDraft((d) => ({ ...d, incidentDate: e.target.value }))}
+                  aria-invalid={dateError ? true : undefined}
+                  aria-describedby={dateError ? "pm-date-error" : undefined}
+                  onChange={(e) => {
+                    setDraft((d) => ({ ...d, incidentDate: e.target.value }));
+                    setDateError(null);
+                  }}
+                  // Emptying a half-typed day changes nothing the page can read, so it's checked on leaving.
+                  onBlur={(e) => {
+                    if (!e.currentTarget.validity?.badInput) setDateError(null);
+                  }}
                   className="bg-surface border-border font-data"
                 />
+                {dateError && (
+                  <p id="pm-date-error" role="alert" className="mt-1 text-xs text-danger">
+                    {dateError}
+                  </p>
+                )}
               </div>
             </div>
             <div>
@@ -554,7 +603,7 @@ export function PostMortemClient() {
           factors, and follow-up actions.
         </EmptyState>
       ) : (
-        <div className="space-y-4">
+        <div ref={listRef} className="space-y-4">
           {state.postmortems.map((pm) => (
             <PostMortemEditor
               key={pm.id}

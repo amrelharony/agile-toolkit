@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useToday } from "@/hooks/use-today";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -37,6 +37,8 @@ import {
 } from "./example";
 import { votesFreedBy, withVotesSpent } from "./helpers";
 import { clearPlan } from "./plan-store";
+import { placeOnEmptiedPage } from "@/components/tool-frame/after-clear-example";
+import { focusSoon } from "../sprint-goal/focus";
 
 // ── Root Client ──────────────────────────────────────────────
 
@@ -59,6 +61,15 @@ export function RetroClient() {
   // RetroBoard is structurally BoardState + id, so it reads as BoardState here.
   const boardState: BoardState | null = board ?? null;
   const logger = useHistoryLogger("retro");
+  // Starting a retro and New Retro swap the whole page, the pressed button
+  // with it: focus goes to the new page's heading.
+  const swapped = useRef(false);
+  const hasBoard = boardState !== null;
+  useEffect(() => {
+    if (!swapped.current) return;
+    swapped.current = false;
+    focusSoon(placeOnEmptiedPage);
+  }, [hasBoard]);
 
   // ── The sprint a new board looks back on ──
   const allSprints = useWorkspaceStore((s) => s.sprints) ?? NO_SPRINTS;
@@ -95,6 +106,7 @@ export function RetroClient() {
       // The new retro follows the newest archived one, whose actions it
       // offers to carry over, and looks back on the sprint shown above.
       const previous = newestArchivedRetro(useWorkspaceStore.getState().retroBoards ?? []);
+      swapped.current = true;
       upsertRetroBoard(
         blankRetroBoard(format, {
           ...(previous ? { previousRetroId: previous.id } : {}),
@@ -126,6 +138,7 @@ export function RetroClient() {
         ...(previous ? { previousRetroId: previous.id } : {}),
         teams,
       });
+      swapped.current = true;
       upsertRetroBoard(board);
       setOurs(oursTeam);
       setSprintChoice(undefined);
@@ -146,6 +159,7 @@ export function RetroClient() {
     const boards = useWorkspaceStore.getState().retroBoards ?? [];
     const cur = boards.find((b) => b.id === RB_ID);
     if (!cur) return;
+    swapped.current = true;
     if (cur.cards.length === 0) {
       // An empty board has nothing to keep or to undo.
       removeRetroBoard(RB_ID);

@@ -147,7 +147,7 @@ export function KataView({
   const backToCoach = useRef(false);
   const targetRef = useRef<HTMLDivElement>(null);
   const reachedRef = useRef<HTMLButtonElement>(null);
-  /** After a past target's delete: the row to focus, or Reached it ("reached"). */
+  /** After Reached it, or a past target's delete: the row to focus, or Reached it ("reached"). */
   const [pastFocus, setPastFocus] = useState<number | "reached" | null>(null);
   const checks = kataChecks(item, today);
   const due = coachingDue(item, today);
@@ -268,7 +268,11 @@ export function KataView({
               type="button"
               variant="outline"
               size="sm"
-              onClick={actions.reachTarget}
+              onClick={() => {
+                actions.reachTarget();
+                // It turns off once the target is a past one: focus goes on to the next target.
+                setPastFocus("reached");
+              }}
               disabled={!hasCondition(item.target)}
               className="gap-1.5"
             >

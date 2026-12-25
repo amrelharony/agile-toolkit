@@ -75,6 +75,7 @@ import {
   useRetroFormatsStore,
   useSavedFormats,
 } from "../custom-formats-store";
+import { focusAfterRemoval } from "../../sprint-goal/focus";
 import { useFormatSuggestion } from "../use-format-suggestion";
 import { recentFormatIds } from "@/lib/retro/surprise";
 import { savePlan } from "../plan-store";
@@ -276,6 +277,7 @@ export function FormatSelector({
     [onSelect]
   );
 
+  const formatsRef = useRef<HTMLDivElement>(null);
   const deleteSaved = useCallback((format: SavedCustomFormat) => {
     const before = readSavedFormats();
     undoable({
@@ -284,6 +286,8 @@ export function FormatSelector({
       // Back where it was, and nothing else drops off for it.
       revert: () => updateSavedFormats((list) => withRestoredFormat(list, format, before)),
     });
+    const at = before.findIndex((f) => f.id === format.id);
+    focusAfterRemoval(formatsRef, "[data-remove-format]", at, () => customButton.current);
   }, []);
 
   // Surprise me: the built-in formats and the saved ones, never the last three used.
@@ -361,7 +365,10 @@ export function FormatSelector({
           sprintId={sprintId}
           onStart={startSurprise}
         />
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+        <div
+          ref={formatsRef}
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"
+        >
           {retroFormats.map((fmt) => (
             <FormatCard
               key={fmt.id}
@@ -380,6 +387,7 @@ export function FormatSelector({
                   type="button"
                   variant="ghost"
                   size="sm"
+                  data-remove-format=""
                   onClick={() => deleteSaved(s)}
                   aria-label={`Delete the ${s.name} format`}
                   className="min-touch-coarse h-7 gap-1.5 px-2 text-xs text-sub hover:bg-danger/10 hover:text-danger"

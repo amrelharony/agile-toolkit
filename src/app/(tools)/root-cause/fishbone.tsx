@@ -53,6 +53,7 @@ import {
 import { cn } from "@/lib/utils";
 import { undoable } from "@/lib/utils/undoable";
 import { setCategoryHidden, useHiddenCategories } from "./checks-store";
+import { markRootFrom } from "./mark-root";
 
 /** A native select the size of the other fields: 44 px and 16 px text on a phone (no iOS zoom). */
 const SELECT_CLASS =
@@ -208,7 +209,11 @@ function CauseRow({
           </Button>
         </div>
         {isRoot ? (
-          <span className="inline-flex items-center gap-1 text-xs font-semibold text-accent">
+          <span
+            data-root-mark=""
+            tabIndex={-1}
+            className="inline-flex items-center gap-1 rounded-sm text-xs font-semibold text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
             <Target className="h-3.5 w-3.5" aria-hidden="true" />
             Root cause
           </span>
@@ -218,7 +223,7 @@ function CauseRow({
             size="sm"
             variant="ghost"
             className="h-7 gap-1 px-2 text-xs"
-            onClick={onMarkRoot}
+            onClick={(e) => markRootFrom(e.currentTarget, onMarkRoot)}
             aria-label={`Mark “${cause.text}” as the root cause`}
           >
             <Target className="h-3.5 w-3.5" aria-hidden="true" />
@@ -565,7 +570,7 @@ export function Fishbone({
           </p>
         ))}
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {categories.map((category) => {
           const list = causesIn(analysis.causes, category);
           return (

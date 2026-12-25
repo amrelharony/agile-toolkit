@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { insertByEventTime, sortByEventTime } from "@/app/(tools)/post-mortem/helpers";
@@ -124,5 +124,122 @@ describe("Timeline ordering helpers", () => {
     const tl = [e("late", "2026-10-18T12:00:00Z"), e("early", "2026-10-18T09:00:00Z")];
     expect(sortByEventTime(tl).map((x) => x.id)).toEqual(["early", "late"]);
     expect(tl.map((x) => x.id)).toEqual(["late", "early"]);
+  });
+});
+
+/** What a browser reports for a day or time with a part missing: "" and badInput. */
+function halfType(el: HTMLElement) {
+  Object.defineProperty(el, "validity", { value: { badInput: true }, configurable: true });
+  fireEvent.change(el, { target: { value: "" } });
+}
+
+const postMortems = () => (useWorkspaceStore.getState().postMortemLogs ?? [])[0]?.postmortems ?? [];
+
+function seed(over: Record<string, unknown>) {
+  const [log] = useWorkspaceStore.getState().postMortemLogs ?? [];
+  useWorkspaceStore.setState({
+    postMortemLogs: [
+      { ...log, postmortems: log.postmortems.map((p) => ({ ...p, ...over })) },
+    ] as never,
+  });
+}
+
+describe("Post-mortem forms", () => {
+  it("says what is missing instead of doing nothing", () => {
+    render(<PostMortemClient />);
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "   " } });
+    fireEvent.click(screen.getByRole("button", { name: /Create post-mortem/ }));
+    expect(screen.getByLabelText("Title")).toHaveAccessibleDescription("Name the incident first.");
+    expect(screen.getByLabelText("Title")).toHaveFocus();
+    expect(postMortems()).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: /^Factor$/ }));
+    expect(screen.getByLabelText("New contributing factor")).toHaveAccessibleDescription(
+      "Write the factor first."
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Entry$/ }));
+    expect(screen.getByLabelText("Timeline entry text")).toHaveAccessibleDescription(
+      "Say what happened."
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Action$/ }));
+    expect(screen.getByLabelText("New action item")).toHaveAccessibleDescription(
+      "Write the action first."
+    );
+  });
+
+  it("never saves a half-typed day or time as today, as now, or as no day", () => {
+    seed({ actions: [{ id: "a1", text: "Add an alert", status: "open", dueDate: "2026-11-01" }] });
+    render(<PostMortemClient />);
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Login outage" } });
+    halfType(screen.getByLabelText("Incident date"));
+    fireEvent.click(screen.getByRole("button", { name: /Create post-mortem/ }));
+    expect(screen.getByLabelText("Incident date")).toHaveAccessibleDescription(
+      "Finish the date, or clear it."
+    );
+    expect(postMortems()).toHaveLength(1);
+
+    halfType(screen.getByLabelText("Event time"));
+    addEntry("Alert fired");
+    expect(timeline()).toEqual([]);
+    expect(screen.getByLabelText("Event time")).toHaveAccessibleDescription(
+      /^Finish the date, or clear it\./
+    );
+
+    // With the words gone too, it's the words that are asked for, and focused.
+    fireEvent.change(screen.getByLabelText("Timeline entry text"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Entry$/ }));
+    expect(screen.getByLabelText("Timeline entry text")).toHaveAccessibleDescription(
+      "Say what happened."
+    );
+    expect(screen.getByLabelText("Timeline entry text")).toHaveFocus();
+    addEntry("Alert fired");
+    expect(timeline()).toEqual([]);
+
+    const due = screen.getByLabelText("Due date");
+    halfType(due);
+    fireEvent.blur(due);
+    expect(due).toHaveAccessibleDescription("Finish the date, or clear it.");
+    expect(postMortems()[0].actions[0].dueDate).toBe("2026-11-01");
+
+    // Emptied again, each box takes its message away as it's left.
+    for (const label of ["Incident date", "Event time", "Due date"]) {
+      const box = screen.getByLabelText(label);
+      Object.defineProperty(box, "validity", { value: { badInput: false }, configurable: true });
+      fireEvent.blur(box);
+      expect(box).not.toHaveAttribute("aria-invalid");
+    }
+  });
+
+  it("moves focus on when the row or the post-mortem that was pressed goes", async () => {
+    seed({
+      actions: [
+        { id: "a1", text: "Add an alert", status: "open" },
+        { id: "a2", text: "Write a runbook", status: "open" },
+      ],
+      timeline: [{ id: "t1", ts: "2026-10-18T10:00:00.000Z", author: "Sam", text: "Alert fired" }],
+    });
+    render(<PostMortemClient />);
+    expect(screen.getByText(/2 actions · 2 open/)).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole("button", { name: "Remove action" })[0]);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Remove action" })).toHaveFocus()
+    );
+    expect(screen.getByText(/1 action · 1 open/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Remove action" }));
+    await waitFor(() => expect(screen.getByLabelText("New action item")).toHaveFocus());
+    fireEvent.click(screen.getByRole("button", { name: "Remove timeline entry: Alert fired" }));
+    await waitFor(() => expect(screen.getByLabelText("Timeline entry text")).toHaveFocus());
+    fireEvent.click(screen.getByRole("button", { name: "Delete Checkout outage" }));
+    await waitFor(() => expect(screen.getByLabelText("Title")).toHaveFocus());
+  });
+
+  it("counts a post-mortem in the quarter it was published, not the incident's", () => {
+    seed({
+      status: "published",
+      incidentDate: "2026-09-28",
+      publishedAt: new Date(2026, 9, 2, 10).toISOString(),
+    });
+    render(<PostMortemClient />);
+    const card = () => screen.getByText("Published (qtr)").parentElement!.parentElement!;
+    expect(card()).toHaveTextContent("1");
   });
 });

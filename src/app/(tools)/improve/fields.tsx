@@ -20,6 +20,7 @@ import {
 } from "@/lib/stores/workspace-types";
 import { STATUS_LABEL, isDay } from "@/lib/improve/model";
 import { cn } from "@/lib/utils";
+import { numberText } from "@/lib/utils/typed-number";
 
 /** Matches <Input>: 44 px / 16 px on touch, 36 px / 14 px for a mouse at md+. */
 export const SELECT_CLASS =
@@ -160,9 +161,9 @@ export function ItemStatusSelect({
   );
 }
 
-/** A number typed into a box: undefined when blank, NaN when it isn't one. */
+/** A number typed into a box ("2,5" and "1,200" too): undefined when blank, NaN when it isn't one. */
 export function parseValue(raw: string): number | undefined {
-  const t = raw.trim().replace(",", ".");
+  const t = numberText(raw);
   if (!t) return undefined;
   return Number(t);
 }

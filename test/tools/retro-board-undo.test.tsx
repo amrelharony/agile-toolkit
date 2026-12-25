@@ -210,7 +210,7 @@ describe("Retro Clear Board undo", () => {
     act(() => undo.last!.revert());
     expect(latest.cards).toEqual(initial.cards);
     expect(latest).toMatchObject({ phase: "vote", userVotes: 2 });
-    expect(screen.getByText("1 votes remaining")).toBeInTheDocument();
+    expect(screen.getByText("1 vote remaining")).toBeInTheDocument();
   });
 
   it("adds the votes given since the clear to the ones it brings back", () => {

@@ -40,7 +40,7 @@ export function paretoText(rows: readonly ParetoRow[]): ChartText {
       ? "No cause has a count yet."
       : vital.length === rows.length
         ? `The counts are spread out: no few causes stand out, so weigh them all (${rows.length} causes).`
-        : `${vital.length === 1 ? "One cause" : `${vital.length} of ${rows.length} causes`} account for ${pct(covered)} of the counts: ${list}.`;
+        : `${vital.length === 1 ? "One cause" : `${vital.length} of ${rows.length} causes`} ${vital.length === 1 ? "accounts" : "account"} for ${pct(covered)} of the counts: ${list}.`;
   return {
     summary,
     table: {
@@ -93,7 +93,7 @@ export function Pareto({ causes }: { causes: readonly RootCauseCause[] }) {
       <ol className="space-y-0.5 text-xs text-sub" aria-label="Causes in Pareto order">
         {rows.map((r, i) => (
           <li key={r.id} className={r.vital ? "font-medium text-text" : undefined}>
-            {i + 1}. {r.text} · {r.count} · {pct(r.cumulative)}
+            {i + 1}. <bdi>{r.text}</bdi> · {r.count} · {pct(r.cumulative)}
             {r.vital ? " · vital few" : ""}
           </li>
         ))}

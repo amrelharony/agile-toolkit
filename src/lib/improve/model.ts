@@ -810,13 +810,17 @@ export function progressToTarget(item: Improvement): number | null {
   return progressPercent(krProgress({ baseline, current: now, target }));
 }
 
-const fmtValue = (n: number) => String(Math.round(n * 100) / 100);
+/** Two decimals, and for a number under 0.01 its first two digits, so 0.004 isn't shown as 0. */
+const rounded = (n: number) =>
+  n !== 0 && Math.abs(n) < 0.01 ? Number(n.toPrecision(2)) : Math.round(n * 100) / 100;
+
+const fmtValue = (n: number) => String(rounded(n));
 
 /** A value with its unit: "19 h". */
 export function valueText(c: Pick<ImprovementCondition, "value" | "unit">): string {
   if (!finite(c.value)) return "";
   // "1 day", not "1 days", for the common plurals.
-  const n = Math.round(c.value * 100) / 100;
+  const n = rounded(c.value);
   return c.unit ? `${fmtValue(c.value)} ${unitAfter(n, c.unit)}` : fmtValue(c.value);
 }
 

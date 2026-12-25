@@ -27,12 +27,14 @@ export function TimeToPublishChart({ data }: { data: PublishSurvivalPoint[] }) {
           dataKey="t"
           tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
           axisLine={{ stroke: chartTheme.gridColor }}
+          // Room under the numbers for the axis name, which was cut in half.
+          height={42}
           label={{
             value: "days",
             fill: chartTheme.axisColor,
             fontSize: 10,
             position: "insideBottom",
-            offset: -2,
+            offset: 4,
           }}
         />
         <YAxis

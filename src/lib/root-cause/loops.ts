@@ -623,10 +623,31 @@ export function withLoopName(
 
 /* ── Laying it out ─────────────────────────────────────────────────── */
 
-/** The diagram's drawing box. */
+/** The diagram's drawing box while the things fit on a circle. */
 export const LOOP_VIEWBOX = { width: 360, height: 360 } as const;
 /** A thing's box on the diagram. */
 export const LOOP_NODE_BOX = { width: 104, height: 40 } as const;
+/** The most things a circle holds with room for an arrow and its sign between any two boxes. */
+const CIRCLE_MAX = 6;
+/** From one row of boxes to the next, past a circle: a box and the room for an arrow with its sign. */
+const ROW_STEP = 84;
+/** The least room between the two boxes of a row, for the sign of the arrow from one to the other. */
+const PAIR_GAP = 36;
+/** Between a box and the drawing's edge. */
+const BOX_EDGE = 4;
+/** Under the last row when it has two boxes: the arrow between them dips below their middle. */
+const PAIR_DIP = 14;
+
+/** The drawing box for `count` things: it grows down once a circle can't hold them. */
+export function loopViewBox(count: number): { width: number; height: number } {
+  if (count <= CIRCLE_MAX) return LOOP_VIEWBOX;
+  const rows = Math.floor(count / 2);
+  return {
+    width: LOOP_VIEWBOX.width,
+    height:
+      LOOP_NODE_BOX.height + 2 * BOX_EDGE + rows * ROW_STEP + (count % 2 === 1 ? PAIR_DIP : 0),
+  };
+}
 
 export interface LoopPoint {
   id: string;
@@ -637,13 +658,31 @@ export interface LoopPoint {
 
 /**
  * The things on a circle in list order, the first at the top, going
- * clockwise; every box stays inside LOOP_VIEWBOX.
+ * clockwise. Past CIRCLE_MAX of them the circle is drawn out into a tall
+ * oval, two boxes a row, so none covers another. Every box stays inside
+ * `loopViewBox`.
  */
 export function loopLayout(nodes: readonly Pick<RootCauseLoopNode, "id">[]): LoopPoint[] {
   const { width, height } = LOOP_VIEWBOX;
   const cx = width / 2;
   const cy = height / 2;
-  const r = Math.min(cx - LOOP_NODE_BOX.width / 2, cy - LOOP_NODE_BOX.height / 2) - 4;
+  const r = Math.min(cx - LOOP_NODE_BOX.width / 2, cy - LOOP_NODE_BOX.height / 2) - BOX_EDGE;
+  if (nodes.length > CIRCLE_MAX) {
+    const n = nodes.length;
+    return nodes.map(({ id }, i) => {
+      // Down the right side, then up the left; the first (and the last of an
+      // even number's rows) sits alone in the middle.
+      const row = Math.min(i, n - i);
+      const side = row === 0 || row * 2 === n ? 0 : i < n / 2 ? 1 : -1;
+      const down = (4 * row) / n - 1;
+      const out = Math.max((LOOP_NODE_BOX.width + PAIR_GAP) / 2, r * Math.sqrt(1 - down * down));
+      return {
+        id,
+        x: Math.round((cx + side * out) * 10) / 10,
+        y: LOOP_NODE_BOX.height / 2 + BOX_EDGE + row * ROW_STEP,
+      };
+    });
+  }
   if (nodes.length === 1) return [{ id: nodes[0].id, x: cx, y: cy }];
   return nodes.map((n, i) => {
     const angle = -Math.PI / 2 + (2 * Math.PI * i) / nodes.length;

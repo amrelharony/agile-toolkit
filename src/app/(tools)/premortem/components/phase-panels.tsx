@@ -26,6 +26,7 @@ import { liveLink } from "@/lib/handoffs/registry";
 import type { HandoffLinkStore } from "@/lib/handoffs/send";
 import { useTeamRoster } from "@/lib/team/use-team-roster";
 import { parseNumber } from "@/lib/utils/form";
+import { focusSoon } from "../../sprint-goal/focus";
 import {
   TOP_N,
   causeScore,
@@ -286,8 +287,9 @@ function VoteGuide({
   const dots = premortem.dotsPerPerson;
   const budget = dots && roster.length > 0 ? dots * roster.length : null;
 
-  const commit = () => {
-    const n = parseNumber(draft);
+  const commit = (el: HTMLInputElement) => {
+    // "5-" reads as "" to the page, as an empty box does: it never clears the number.
+    const n = el.validity?.badInput ? Number.NaN : parseNumber(draft);
     if (n === undefined) {
       setError(undefined);
       if (dots !== undefined) onDots(undefined);
@@ -318,11 +320,11 @@ function VoteGuide({
             max={99}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
-            onBlur={commit}
+            onBlur={(e) => commit(e.currentTarget)}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 e.preventDefault();
-                commit();
+                commit(e.currentTarget);
               }
             }}
           />
@@ -363,6 +365,8 @@ export function VotePanel({
   const topIds = new Set(top.map((c) => c.id));
   const rankOf = new Map([...causes].sort(compareCauses).map((c, i) => [c.id, i + 1]));
   const placed = totalVotes(causes);
+  // Taking the last vote disables the minus just pressed: focus goes to its plus.
+  const { refFor, returnTo } = useReturnFocus();
   if (causes.length === 0) return null;
   return (
     <div className="space-y-4">
@@ -388,13 +392,17 @@ export function VotePanel({
                 label={`Take a vote from ${causeName(c)}`}
                 icon={<Minus className="h-4 w-4" />}
                 disabled={votesOf(c) === 0}
-                onClick={() => actions.vote(c.id, votesOf(c) - 1)}
+                onClick={() => {
+                  actions.vote(c.id, votesOf(c) - 1);
+                  if (votesOf(c) === 1) returnTo(`plus:${c.id}`);
+                }}
               />
               <span className="w-8 text-center font-mono text-sm text-text">
                 {votesOf(c)}
                 <span className="sr-only"> {votesOf(c) === 1 ? "vote" : "votes"}</span>
               </span>
               <IconButton
+                ref={refFor(`plus:${c.id}`)}
                 label={`Add a vote to ${causeName(c)}`}
                 icon={<Plus className="h-4 w-4" />}
                 onClick={() => actions.vote(c.id, votesOf(c) + 1)}
@@ -447,6 +455,7 @@ export function SendTop({
   onSend: (causes: PremortemCause[]) => void;
 }) {
   const reasonId = useId();
+  const reasonRef = useRef<HTMLParagraphElement>(null);
   const { top } = topCauses(premortem.causes);
   if (premortem.causes.length === 0) return null;
   const unsent = top.filter((c) => !isSent(c));
@@ -481,13 +490,23 @@ export function SendTop({
         className="max-w-full gap-2 self-start whitespace-normal sm:whitespace-nowrap"
         disabled={pending.length === 0 || blank.length > 0 || unrated.length > 0}
         aria-describedby={reasonId}
-        onClick={() => onSend(pending)}
+        onClick={(e) => {
+          const button = e.currentTarget;
+          onSend(pending);
+          // Sent, there is nothing left to press here: focus goes to the line that says so.
+          focusSoon(() => (button.disabled ? reasonRef.current : null));
+        }}
       >
         <ShieldAlert aria-hidden="true" />
         {`Send ${label} to the Risk Register`}
       </Button>
       <div className="flex min-w-0 flex-col gap-1">
-        <p id={reasonId} className="text-xs text-sub">
+        <p
+          id={reasonId}
+          ref={reasonRef}
+          tabIndex={-1}
+          className="rounded-sm text-xs text-sub focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        >
           {reason}
         </p>
         <p className="text-xs text-sub">{TOP_RANKING_NOTE}</p>

@@ -585,6 +585,11 @@ describe("an A3", () => {
     commit(screen.getAllByLabelText("Number")[1], "lots");
     expect(screen.getByRole("alert")).toHaveTextContent("Give a number, such as 6 or 1.5.");
     expect(byId("improve_a3")!.target.value).toBeUndefined();
+    // A comma marks thousands or decimals, as the number says.
+    commit(screen.getAllByLabelText("Number")[1], "1,200");
+    expect(byId("improve_a3")!.target.value).toBe(1200);
+    commit(screen.getAllByLabelText("Number")[1], "2,5");
+    expect(byId("improve_a3")!.target.value).toBe(2.5);
   });
 
   it("adds, edits and deletes a countermeasure with Undo, and focus moves on", () => {
@@ -1222,6 +1227,45 @@ describe("a Kata", () => {
     expect(byId("improve_k")!.obstacles.map((o) => o.status)).toEqual(["working", "open"]);
   });
 
+  it("stays in the talk on a half-typed day, instead of dropping the target's day", () => {
+    useWorkspaceStore.setState({ improvements: [kata()] });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Coach me" }));
+    const next = () => fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    next();
+    next();
+    fireEvent.click(screen.getByRole("radio", { name: "Change it" }));
+    const day = screen.getByLabelText("Target day");
+    Object.defineProperty(day, "validity", { value: { badInput: true }, configurable: true });
+    fireEvent.change(day, { target: { value: "" } });
+    next();
+    expect(screen.getByRole("alert")).toHaveTextContent("Finish the date, or clear it.");
+    expect(day).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Save and stop" }));
+    expect(byId("improve_k")!.target.date).toBe("2099-12-04");
+  });
+
+  it("plans an experiment against the obstacle being worked on, also one picked since", () => {
+    useWorkspaceStore.setState({
+      improvements: [kata({ steps: [], obstacles: [{ id: "o1", text: "Slow", status: "open" }] })],
+    });
+    renderPage();
+    const worksOn = screen.getByLabelText("Works on");
+    expect(worksOn).toHaveValue("");
+    fireEvent.click(screen.getByRole("button", { name: /^Work on this/ }));
+    expect(worksOn).toHaveValue("o1");
+    const add = (text: string) => {
+      fireEvent.change(screen.getByLabelText(/^What you'll try/), { target: { value: text } });
+      fireEvent.click(screen.getByRole("button", { name: "Add experiment" }));
+    };
+    add("Pair on reviews");
+    expect(byId("improve_k")!.steps[0].obstacleId).toBe("o1");
+    // "No obstacle" picked by hand stays so.
+    fireEvent.change(screen.getAllByLabelText("Works on").at(-1)!, { target: { value: "" } });
+    add("Try without one");
+    expect(byId("improve_k")!.steps[1].obstacleId).toBeUndefined();
+  });
+
   it("saves nothing when the talk is left midway, and what was answered with Save and stop", () => {
     useWorkspaceStore.setState({ improvements: [kata()] });
     renderPage();
@@ -1279,6 +1323,8 @@ describe("a Kata", () => {
     });
     expect(cheers).toEqual([["improve", "milestone"]]);
     expect(screen.getByText(/reached \d{4}-\d{2}-\d{2}/)).toBeInTheDocument();
+    // The button turned off with the target reached: focus goes on to the next one.
+    expect(screen.getByLabelText("The next target, a few weeks away")).toHaveFocus();
     lastUndo().revert();
     expect(byId("improve_k")!.target).toEqual(kata().target);
     expect(byId("improve_k")!.pastTargets).toBeUndefined();
@@ -1472,9 +1518,15 @@ describe("delete, export and the forms' checks", () => {
     expect(md).toContain("> One line.");
     expect(md).toContain("## Releases wait six days after merge");
     expect(md).toContain("A3 · Open");
-    expect(md).toContain("| What | Owner | Due | Status |");
+    expect(md).toContain("| What | How we'll know | Owner | Due | Status |");
     expect(md).toContain("Improvement Kata · Open");
-    expect(md).toContain("| Try | Expect | Happened | Learned | Status |");
+    expect(md).toContain("| Try | Works on | Expect | Happened | Learned | Status |");
+    expect(improveToMarkdown([a3({ steps: [step("s1", { expect: "No rollback" })] })])).toContain(
+      "| Step s1 | No rollback |"
+    );
+    expect(improveToMarkdown([kata()])).toContain(
+      "| Review slot after standup | Only one reviewer | Wait drops |"
+    );
     expect(md).toContain("- ~~Nobody sees a new review request until the afternoon~~ (cleared)");
     const piped = improveToMarkdown([a3({ steps: [step("s1", { text: "A | B" })] })]);
     expect(piped).toContain("| A \\| B |");
@@ -1509,7 +1561,7 @@ describe("delete, export and the forms' checks", () => {
       ] as unknown as RetroBoard[],
     });
     renderPage();
-    expect(exported.markdown).toContain("| Automate checks | — | — | Done in Retro Actions |");
+    expect(exported.markdown).toContain("| Automate checks | — | — | — | Done in Retro Actions |");
   });
 
   it("checks each form's draft before saving", () => {

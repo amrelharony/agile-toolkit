@@ -79,6 +79,7 @@ import { undoable } from "@/lib/utils/undoable";
 import { stillSaved } from "@/lib/utils/still-saved";
 import { cn } from "@/lib/utils";
 import { PM_ID } from "../post-mortem/constants";
+import { focusSoon } from "../sprint-goal/focus";
 import { setWhyCheck, useRootCauseChecks, useWhyChecks, type WhyCheck } from "./checks-store";
 import { buildExample } from "./example";
 import { FiveWhys } from "./five-whys";
@@ -151,6 +152,8 @@ function AnalysisView({
 }) {
   const announce = useAnnounce();
   const [view, setView] = useState<RootCauseMethod>(analysis.method);
+  // A title left blank isn't saved: a new round puts the saved words back.
+  const [titleRound, setTitleRound] = useState(0);
   const checks = useWhyChecks(analysis.id);
   const example = isExampleId(analysis.id);
   const id = analysis.id;
@@ -353,13 +356,18 @@ function AnalysisView({
               The problem
             </label>
             <BlurInput
+              key={titleRound}
               id={`rca-title-${id}`}
               value={analysis.title}
               maxLength={TOOL_TEXT_MAX.short}
               className="font-semibold"
               onCommit={(text) => {
                 const title = text.replace(/\s+/g, " ").trim();
-                if (!title) return;
+                if (!title) {
+                  setTitleRound((r) => r + 1);
+                  announce("The problem needs a name, so its old one stays.");
+                  return;
+                }
                 onWrite((a, now) => touched(a, { title }, now));
                 onLog(ROOT_CAUSE_ACTIONS.ANALYSIS_UPDATED, { analysisId: id, field: "title" });
               }}
@@ -524,8 +532,14 @@ export function RootCauseClient() {
   // (on a phone it opens below the list, out of sight), or to the start form.
   const headingRef = useRef<HTMLSpanElement>(null);
   const startRef = useRef<HTMLDivElement>(null);
+  const newRef = useRef<HTMLButtonElement>(null);
   const focusShown = useRef(false);
   const select = (analysisId: string | null) => {
+    // Picked again: nothing re-renders, and the next edit would have taken the focus to the heading.
+    if (analysisId !== null && analysisId === selectedId) {
+      headingRef.current?.focus();
+      return;
+    }
     focusShown.current = true;
     setSelectedId(analysisId);
   };
@@ -695,16 +709,26 @@ export function RootCauseClient() {
                     })}
                   </ul>
                   {creating ? (
-                    <div className="rounded-lg border border-border bg-card p-3">
-                      <NewAnalysisForm onCreate={create} onCancel={() => setCreating(false)} />
+                    <div ref={startRef} className="rounded-lg border border-border bg-card p-3">
+                      <NewAnalysisForm
+                        onCreate={create}
+                        onCancel={() => {
+                          setCreating(false);
+                          focusSoon(() => newRef.current);
+                        }}
+                      />
                     </div>
                   ) : (
                     <Button
+                      ref={newRef}
                       type="button"
                       variant="outline"
                       size="sm"
                       className="w-full gap-1.5"
-                      onClick={() => setCreating(true)}
+                      onClick={() => {
+                        setCreating(true);
+                        focusSoon(() => startRef.current?.querySelector("input"));
+                      }}
                     >
                       <Plus className="h-4 w-4" aria-hidden="true" />
                       New analysis

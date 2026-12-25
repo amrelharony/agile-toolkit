@@ -448,6 +448,33 @@ describe("Premortem verdict", () => {
     );
   });
 
+  it("names everyone who leads, not only the first of them", () => {
+    const vote = (...votes: number[]) =>
+      premortemVerdict(
+        pm({
+          phase: "vote",
+          causes: votes.map((v, i) => cause("abcd"[i], "ABCD"[i], { votes: v })),
+        })
+      );
+    expect(vote(3, 3, 1)).toBe(
+      "“A” and “B” lead with 3 votes each. The top 3 go to the Risk Register."
+    );
+    expect(vote(1, 1, 1, 1)).toBe(
+      "“A”, “B”, “C” and “D” tie at the cut-off with 1 vote, so break the tie before you act."
+    );
+  });
+
+  it("doesn't ask to break a tie once every one of the top 3 is in the Risk Register", () => {
+    const rated = { likelihood: 3, impact: 3, preventiveAction: "x" };
+    const causes = ["a", "b", "c", "d"].map((id) =>
+      cause(id, id.toUpperCase(), { votes: 1, ...rated })
+    );
+    expect(premortemVerdict(pm({ causes }))).toMatch(/so break the tie before you act\.$/);
+    expect(premortemVerdict(pm({ causes }), (c) => c.id !== "d")).toBe(
+      "Top risk: “A” (1 vote, L3 × I3 = 9). All 3 are in the Risk Register."
+    );
+  });
+
   it("in the Act phase, asks for ratings first, then names the top risk and what's missing", () => {
     const top = [
       cause("a", "A", { votes: 3, likelihood: 4, impact: 4, preventiveAction: "x" }),

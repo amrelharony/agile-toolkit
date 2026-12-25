@@ -23,6 +23,7 @@ import type { RetroCard as StoredRetroCard } from "@/lib/stores/workspace-types"
 import type { HandoffLink } from "@/lib/handoffs/types";
 import type { RetroCard } from "../types";
 import { pastRetros, retroActionItems } from "../archive";
+import { focusSoon } from "../../sprint-goal/focus";
 import { ExampleNotSent, RETRO_ACTION_ROUTES } from "./retro-card-item";
 
 /** Whether a hand-off target (an impediment, a Kanban card, a story) is finished. */
@@ -122,7 +123,11 @@ export function LastRetroActions({
               )}
               {/* A done action isn't carried: its copy would be open work again. */}
               {carried.has(action.id) ? (
-                <span className="inline-flex items-center gap-1 text-xs text-success">
+                <span
+                  data-carried=""
+                  tabIndex={-1}
+                  className="inline-flex items-center gap-1 rounded-sm text-xs text-success focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
                   <Check className="h-3.5 w-3.5" aria-hidden="true" />
                   Carried over
                 </span>
@@ -131,7 +136,12 @@ export function LastRetroActions({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  onClick={() => onCarryOver(action)}
+                  onClick={(e) => {
+                    // "Carried over" takes the button's place, and its focus.
+                    const row = e.currentTarget.closest("li");
+                    onCarryOver(action);
+                    focusSoon(() => row?.querySelector<HTMLElement>("[data-carried]"));
+                  }}
                   aria-label={`Carry over ${action.text}`}
                   className="min-touch-coarse h-7 px-2 text-xs text-sub hover:text-accent"
                 >

@@ -20,6 +20,7 @@ import {
   findLoops,
   loopKeyDrawn,
   loopLayout,
+  loopViewBox,
   loopPath,
   loopToAct,
   readLoop,
@@ -555,9 +556,24 @@ describe("loopLayout", () => {
         expect(p.x - LOOP_NODE_BOX.width / 2).toBeGreaterThanOrEqual(0);
         expect(p.x + LOOP_NODE_BOX.width / 2).toBeLessThanOrEqual(LOOP_VIEWBOX.width);
         expect(p.y - LOOP_NODE_BOX.height / 2).toBeGreaterThanOrEqual(0);
-        expect(p.y + LOOP_NODE_BOX.height / 2).toBeLessThanOrEqual(LOOP_VIEWBOX.height);
+        expect(p.y + LOOP_NODE_BOX.height / 2).toBeLessThanOrEqual(loopViewBox(n).height);
       }
       if (n > 1) expect(points[0].y).toBe(Math.min(...points.map((p) => p.y)));
+    }
+    expect(loopViewBox(5)).toEqual(LOOP_VIEWBOX);
+  });
+
+  it("never puts one box over another, however many things there are", () => {
+    for (let n = 2; n <= TOOL_LIST_MAX.loopNodes; n++) {
+      const points = loopLayout(Array.from({ length: n }, (_, i) => ({ id: `n${i}` })));
+      points.forEach((a, i) =>
+        points.slice(i + 1).forEach((b) => {
+          const apart =
+            Math.abs(a.x - b.x) >= LOOP_NODE_BOX.width ||
+            Math.abs(a.y - b.y) >= LOOP_NODE_BOX.height;
+          expect(apart, `${a.id} and ${b.id} of ${n}`).toBe(true);
+        })
+      );
     }
   });
 });

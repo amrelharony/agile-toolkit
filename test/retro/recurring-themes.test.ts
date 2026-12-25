@@ -60,6 +60,23 @@ describe("the shared words", () => {
     ]);
   });
 
+  it("never come from a link or an email address", () => {
+    const groups = keywordRecurring([
+      { id: "1", retro: "r1", text: "Staging down https://ci.example.com/1" },
+      { id: "2", retro: "r2", text: "Staging slow, ask sam@example.com" },
+      { id: "3", retro: "r3", text: "Staging again www.example.com/3" },
+      { id: "4", retro: "r1", text: "https://git.example.com/4" },
+    ]);
+    expect(groups.map((g) => [g.name, g.cardIds])).toEqual([["staging", ["1", "2", "3"]]]);
+    expect(
+      keywordRecurring([
+        { id: "1", retro: "r1", text: "https://ci.example.com/1" },
+        { id: "2", retro: "r2", text: "https://git.example.com/2" },
+        { id: "3", retro: "r3", text: "sam@example.com" },
+      ])
+    ).toEqual([]);
+  });
+
   it("put each card in one theme, the widest first", () => {
     const groups = keywordRecurring(
       [

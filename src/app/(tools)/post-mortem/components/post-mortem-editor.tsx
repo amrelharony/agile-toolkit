@@ -12,7 +12,7 @@
  * linked to this post-mortem from Root Cause are listed under the factors.
  */
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type RefObject } from "react";
 import Link from "@/components/motion/transition-link";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
@@ -31,7 +31,10 @@ import { Plus, Trash2, ScrollText, ListChecks, Search, X } from "lucide-react";
 import type { ActionItem, PMStatus, PostMortem } from "../types";
 import { STATUS_BADGE } from "../constants";
 import { isOverdue, sortByEventTime } from "../helpers";
+import { useRequiredBoxes } from "@/hooks/use-required-boxes";
 import { publishGaps, publishGapsNote } from "@/lib/post-mortem/readiness";
+import { unreadableInputs, unreadableMessage } from "@/lib/utils/form";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { ActionItemRow } from "./action-item-row";
 
 /** An analysis in Root Cause, as the post-mortem links to it. */
@@ -41,6 +44,65 @@ export interface LinkedAnalysis {
   /** Where it stands: "Root cause named", … */
   stage: string;
   href: string;
+}
+
+/** One line to add (a factor, an action), with Enter or the button; a blank one says what to write. */
+function AddLine({
+  inputRef,
+  label,
+  placeholder,
+  button,
+  blank,
+  onAdd,
+}: {
+  inputRef: RefObject<HTMLInputElement>;
+  label: string;
+  placeholder: string;
+  button: string;
+  /** What to say when it's added empty. */
+  blank: string;
+  onAdd: (text: string) => void;
+}) {
+  const [text, setText] = useState("");
+  const boxRef = useRef<HTMLDivElement>(null);
+  const errorId = useId();
+  const needs = useRequiredBoxes(boxRef, { text }, { text: blank });
+  const add = () => {
+    if (!needs.filled()) return;
+    onAdd(text);
+    setText("");
+  };
+  return (
+    <div ref={boxRef}>
+      <div className="flex flex-col sm:flex-row gap-2">
+        <Input
+          ref={inputRef}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") add();
+          }}
+          placeholder={placeholder}
+          className="bg-surface border-border flex-1"
+          aria-label={label}
+          aria-invalid={needs.missing.text ? true : undefined}
+          aria-describedby={needs.missing.text ? errorId : undefined}
+        />
+        <Button
+          onClick={add}
+          variant="outline"
+          className="border-border text-sub hover:text-accent hover:border-accent/40"
+        >
+          <Plus className="w-4 h-4 mr-1" aria-hidden="true" /> {button}
+        </Button>
+      </div>
+      {needs.missing.text && (
+        <p id={errorId} className="mt-1 text-xs text-danger">
+          {needs.missing.text}
+        </p>
+      )}
+    </div>
+  );
 }
 
 export function PostMortemEditor({
@@ -92,13 +154,19 @@ export function PostMortemEditor({
   });
   useEffect(() => setSummaryDraft(pm.summary ?? ""), [pm.summary]);
 
-  const [factorDraft, setFactorDraft] = useState("");
+  const factorRef = useRef<HTMLInputElement>(null);
+  const actionRef = useRef<HTMLInputElement>(null);
+  const tlTextRef = useRef<HTMLInputElement>(null);
   const [tlAuthor, setTlAuthor] = useState("");
   const [tlText, setTlText] = useState("");
   // When the event happened (datetime-local). Blank = now.
   const [tlTime, setTlTime] = useState("");
   const tlTimeHintId = useId();
-  const [actionDraft, setActionDraft] = useState("");
+  const [tlTimeError, setTlTimeError] = useState<string | null>(null);
+  const tlFormRef = useRef<HTMLDivElement>(null);
+  const tlNeeds = useRequiredBoxes(tlFormRef, { text: tlText }, { text: "Say what happened." });
+  const tlError = tlNeeds.missing.text ?? tlTimeError;
+  const tlErrorId = useId();
 
   const openCount = pm.actions.filter((a) => a.status !== "done").length;
   // Publishing isn't refused; a published post-mortem says what it still
@@ -107,7 +175,18 @@ export function PostMortemEditor({
   const timeline = useMemo(() => sortByEventTime(pm.timeline), [pm.timeline]);
 
   const submitTimelineEntry = () => {
-    if (!tlText.trim()) return;
+    if (!tlNeeds.filled()) {
+      // One thing at a time: a time refused before would take the focus from the empty box.
+      setTlTimeError(null);
+      return;
+    }
+    // A half-typed time reads as blank, and the entry would be stamped with now.
+    const [unread] = unreadableInputs(tlFormRef.current);
+    setTlTimeError(unread ? unreadableMessage(unread) : null);
+    if (unread) {
+      unread.focus();
+      return;
+    }
     onAddTimelineEntry(tlAuthor, tlText, tlTime || undefined);
     setTlText("");
     setTlTime("");
@@ -115,7 +194,8 @@ export function PostMortemEditor({
 
   return (
     <SectionCard
-      title={pm.title}
+      // Wrapped, not cut: this heading is the only place the whole title is.
+      title={<span className="block whitespace-normal [overflow-wrap:anywhere]">{pm.title}</span>}
       icon={ScrollText}
       titleSize="lg"
       titleSuffix={
@@ -142,6 +222,7 @@ export function PostMortemEditor({
             variant="ghost"
             size="sm"
             onClick={onRemove}
+            data-remove-pm=""
             aria-label={`Delete ${pm.title}`}
             className="h-8 w-8 p-0 text-sub hover:text-danger min-touch-coarse"
           >
@@ -156,7 +237,7 @@ export function PostMortemEditor({
             Incident date: <span className="font-data text-text">{pm.incidentDate}</span>
           </span>
           <span>
-            {pm.actions.length} actions · {openCount} open
+            {pm.actions.length} {pm.actions.length === 1 ? "action" : "actions"} · {openCount} open
           </span>
         </div>
         {gaps.length > 0 && <p className="text-xs text-warning">{publishGapsNote(gaps)}</p>}
@@ -246,7 +327,14 @@ export function PostMortemEditor({
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => onRemoveFactor(i)}
+                    data-remove-row=""
+                    onClick={(e) =>
+                      removeFocusedRow(
+                        e.currentTarget,
+                        () => onRemoveFactor(i),
+                        () => factorRef.current
+                      )
+                    }
                     className="h-6 w-6 p-0 text-sub hover:text-danger min-touch-coarse"
                     aria-label={`Remove factor ${i + 1}`}
                   >
@@ -256,31 +344,14 @@ export function PostMortemEditor({
               ))}
             </ul>
           )}
-          <div className="flex flex-col sm:flex-row gap-2">
-            <Input
-              value={factorDraft}
-              onChange={(e) => setFactorDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  onAddFactor(factorDraft);
-                  setFactorDraft("");
-                }
-              }}
-              placeholder="A contributing factor…"
-              className="bg-surface border-border flex-1"
-              aria-label="New contributing factor"
-            />
-            <Button
-              onClick={() => {
-                onAddFactor(factorDraft);
-                setFactorDraft("");
-              }}
-              variant="outline"
-              className="border-border text-sub hover:text-accent hover:border-accent/40"
-            >
-              <Plus className="w-4 h-4 mr-1" aria-hidden="true" /> Factor
-            </Button>
-          </div>
+          <AddLine
+            inputRef={factorRef}
+            label="New contributing factor"
+            placeholder="A contributing factor…"
+            button="Factor"
+            blank="Write the factor first."
+            onAdd={onAddFactor}
+          />
           {analyses.length > 0 && (
             <div className="mt-3 space-y-1">
               <p className="text-xs uppercase tracking-wider text-sub">Root-cause analyses</p>
@@ -329,7 +400,14 @@ export function PostMortemEditor({
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => onRemoveTimelineEntry(e.id)}
+                    data-remove-row=""
+                    onClick={(event) =>
+                      removeFocusedRow(
+                        event.currentTarget,
+                        () => onRemoveTimelineEntry(e.id),
+                        () => tlTextRef.current
+                      )
+                    }
                     className="h-6 w-6 p-0 text-sub hover:text-danger min-touch-coarse"
                     aria-label={`Remove timeline entry: ${e.text}`}
                   >
@@ -339,7 +417,7 @@ export function PostMortemEditor({
               ))}
             </ul>
           )}
-          <div className="flex flex-col sm:flex-row gap-2">
+          <div ref={tlFormRef} className="flex flex-col sm:flex-row gap-2">
             <Input
               value={tlAuthor}
               onChange={(e) => setTlAuthor(e.target.value)}
@@ -350,12 +428,21 @@ export function PostMortemEditor({
             <Input
               type="datetime-local"
               value={tlTime}
-              onChange={(e) => setTlTime(e.target.value)}
+              onChange={(e) => {
+                setTlTime(e.target.value);
+                setTlTimeError(null);
+              }}
+              // Emptying a half-typed time changes nothing the page can read, so it's checked on leaving.
+              onBlur={(e) => {
+                if (!e.currentTarget.validity?.badInput) setTlTimeError(null);
+              }}
               className="bg-surface border-border font-data sm:w-52"
               aria-label="Event time"
-              aria-describedby={tlTimeHintId}
+              aria-invalid={tlTimeError ? true : undefined}
+              aria-describedby={tlTimeError ? `${tlErrorId} ${tlTimeHintId}` : tlTimeHintId}
             />
             <Input
+              ref={tlTextRef}
               value={tlText}
               onChange={(e) => setTlText(e.target.value)}
               onKeyDown={(e) => {
@@ -364,6 +451,8 @@ export function PostMortemEditor({
               placeholder="What happened…"
               className="bg-surface border-border flex-1"
               aria-label="Timeline entry text"
+              aria-invalid={tlNeeds.missing.text ? true : undefined}
+              aria-describedby={tlNeeds.missing.text ? tlErrorId : undefined}
             />
             <Button
               onClick={submitTimelineEntry}
@@ -373,6 +462,11 @@ export function PostMortemEditor({
               <Plus className="w-4 h-4 mr-1" aria-hidden="true" /> Entry
             </Button>
           </div>
+          {tlError && (
+            <p id={tlErrorId} role="alert" className="mt-1 text-xs text-danger">
+              {tlError}
+            </p>
+          )}
           <p id={tlTimeHintId} className="text-xs text-sub mt-1">
             Event time is when it happened. Leave it blank to use the current time. The timeline
             sorts by event time.
@@ -393,36 +487,25 @@ export function PostMortemEditor({
                   action={a}
                   overdue={isOverdue(a)}
                   onUpdate={(patch) => onUpdateAction(a.id, patch)}
-                  onRemove={() => onRemoveAction(a.id)}
+                  onRemove={(button) =>
+                    removeFocusedRow(
+                      button,
+                      () => onRemoveAction(a.id),
+                      () => actionRef.current
+                    )
+                  }
                 />
               ))}
             </ul>
           )}
-          <div className="flex flex-col sm:flex-row gap-2">
-            <Input
-              value={actionDraft}
-              onChange={(e) => setActionDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  onAddAction(actionDraft);
-                  setActionDraft("");
-                }
-              }}
-              placeholder="A follow-up action…"
-              className="bg-surface border-border flex-1"
-              aria-label="New action item"
-            />
-            <Button
-              onClick={() => {
-                onAddAction(actionDraft);
-                setActionDraft("");
-              }}
-              variant="outline"
-              className="border-border text-sub hover:text-accent hover:border-accent/40"
-            >
-              <Plus className="w-4 h-4 mr-1" aria-hidden="true" /> Action
-            </Button>
-          </div>
+          <AddLine
+            inputRef={actionRef}
+            label="New action item"
+            placeholder="A follow-up action…"
+            button="Action"
+            blank="Write the action first."
+            onAdd={onAddAction}
+          />
         </div>
       </div>
     </SectionCard>

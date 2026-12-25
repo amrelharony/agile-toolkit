@@ -205,12 +205,18 @@ export function LeanCoffeeRunner({
   // leaves focus on Ask), so a vote opened later at time's up takes none.
   const closeRef = useRef<HTMLButtonElement>(null);
   const totalsRef = useRef<HTMLParagraphElement>(null);
-  const focusNextRef = useRef<"close" | "totals" | null>(null);
+  // Start, Keep going, the last Done and Count again go too: focus goes to
+  // the topic being discussed (or the line that says there's none left), and
+  // to the thumbs being counted.
+  const nowRef = useRef<HTMLParagraphElement>(null);
+  const countRef = useRef<HTMLButtonElement>(null);
+  const focusNextRef = useRef<"close" | "totals" | "now" | "count" | null>(null);
   useEffect(() => {
     const next = focusNextRef.current;
     if (!next) return;
     focusNextRef.current = null;
-    (next === "close" ? closeRef : totalsRef).current?.focus();
+    const places = { close: closeRef, totals: totalsRef, now: nowRef, count: countRef };
+    places[next].current?.focus();
   });
   const askRoom = (text: string) => {
     if (!thumbs) return;
@@ -225,6 +231,7 @@ export function LeanCoffeeRunner({
 
   const start = (topic: LeanTopic) => {
     const seconds = settings.timeboxMin * 60;
+    focusNextRef.current = "now";
     onUpdate((prev) => withTopicStarted(prev, topic.id, seconds));
     setExtensions({ topicId: topic.id, count: 0 });
     setHand({ keep: 0, move: 0 });
@@ -236,6 +243,7 @@ export function LeanCoffeeRunner({
   const keepGoing = () => {
     if (!current) return;
     const seconds = settings.extendMin * 60;
+    focusNextRef.current = "now";
     onUpdate((prev) => withTopicExtended(prev, seconds));
     setExtensions({ topicId: current.id, count: extendedTimes + 1 });
     setHand({ keep: 0, move: 0 });
@@ -247,6 +255,7 @@ export function LeanCoffeeRunner({
   const moveOn = () => {
     if (!current) return;
     const following = queue.find((t) => t.id !== current.id) ?? null;
+    if (timeUp || !following) focusNextRef.current = "now";
     onUpdate((prev) => {
       const finished = withTopicDone(prev, current.id);
       return following
@@ -500,7 +509,7 @@ export function LeanCoffeeRunner({
 
       {current ? (
         <div className="space-y-2">
-          <p className="text-sm text-text">
+          <p ref={nowRef} tabIndex={-1} className={totalsClass}>
             <span className="font-semibold">Now:</span> {current.text}{" "}
             <span className="text-xs text-sub">
               · {current.votes} {current.votes === 1 ? "vote" : "votes"}
@@ -537,6 +546,7 @@ export function LeanCoffeeRunner({
                     type="button"
                     size="sm"
                     variant="outline"
+                    ref={countRef}
                     className="gap-1"
                     onClick={() => setHand((h) => ({ ...h, keep: h.keep + 1 }))}
                     aria-label={`One more thumb up, ${hand.keep} so far`}
@@ -565,7 +575,10 @@ export function LeanCoffeeRunner({
                         size="sm"
                         variant="ghost"
                         className="h-7 px-2 text-xs"
-                        onClick={() => setHand({ keep: 0, move: 0 })}
+                        onClick={() => {
+                          focusNextRef.current = "count";
+                          setHand({ keep: 0, move: 0 });
+                        }}
                       >
                         Count again
                       </Button>
@@ -643,7 +656,7 @@ export function LeanCoffeeRunner({
           </Button>
         </div>
       ) : (
-        <p className="text-sm text-sub">
+        <p ref={nowRef} tabIndex={-1} className={cn(totalsClass, "text-sub")}>
           {done.length > 0
             ? "Every topic has been discussed. Move on to Actions to agree what you'll do."
             : "No topics in To Discuss yet. Go back to Write to add some."}

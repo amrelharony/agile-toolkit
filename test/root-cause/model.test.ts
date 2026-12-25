@@ -205,6 +205,11 @@ describe("where an analysis stands", () => {
       /isn't in Retro Actions yet/
     );
     expect(rootCauseVerdict([blank(), blank({ id: "b" })])).toMatch(/2 analyses are still looking/);
+    const sentTo = [{ route: "retro-action" as const, targetId: "card", at: NOW }];
+    expect(rootCauseVerdict([blank({ sentTo })])).toBe("The countermeasure is in Retro Actions.");
+    expect(rootCauseVerdict([blank({ sentTo }), blank({ id: "b", sentTo })])).toBe(
+      "All 2 countermeasures are in Retro Actions."
+    );
   });
 
   it("counts a send only while its action is still on a retro board", () => {

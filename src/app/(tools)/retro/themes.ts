@@ -105,6 +105,11 @@ export function cardWords(text: string): string[] {
     .filter((w) => w.length >= 3 && w.length <= 30 && !/^\d+$/.test(w) && !STOP_WORDS.has(w));
 }
 
+const LINKS = /(?:https?:\/\/|www\.)\S+|[^\s@]+@[^\s@]+\.\S+/gi;
+
+/** A card without its links and email addresses: two cards that each have one don't share a subject ("https", "com"). */
+export const withoutLinks = (text: string): string => text.replace(LINKS, " ");
+
 interface Item {
   /** The top-level card. */
   id: string;
@@ -145,7 +150,7 @@ function boardItems(cards: readonly RetroCard[]): Item[] {
       items.set(top, item);
     }
     item.votes += Number.isFinite(c.votes) ? Math.max(0, c.votes) : 0;
-    for (const word of cardWords(c.text)) {
+    for (const word of cardWords(withoutLinks(c.text))) {
       const s = stem(word);
       item.stems.set(s, [...(item.stems.get(s) ?? []), word]);
       if (c.id === top || !item.usedBy.has(s)) item.usedBy.set(s, c.id);

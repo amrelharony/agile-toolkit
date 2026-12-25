@@ -65,7 +65,16 @@ export function VoterPicker({
     { value: SINGLE_VOTER, label: "Me (single voter)" },
     ...names.map((name) => {
       const left = Math.max(0, votesPerPerson - votesCastBy(votesBy, name));
-      return { value: name, label: `${name} · ${left} left` };
+      return {
+        value: name,
+        // The name on its own, so an Arabic one doesn't pull the count into its line.
+        label: (
+          <span className="min-w-0 [overflow-wrap:anywhere]">
+            <bdi>{name}</bdi> · {left} left
+          </span>
+        ),
+        ariaLabel: `${name} · ${left} left`,
+      };
     }),
   ];
 
