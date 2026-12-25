@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { PredictedValue } from "@/lib/predictions/registry";
 
 interface SmartInputProps<T extends string | number> {
@@ -13,14 +13,15 @@ interface SmartInputProps<T extends string | number> {
    *
    * - `ghost` is the prediction's display value when the user's field is
    *   empty; tool can render it as placeholder, suffix, or inline ghost text.
-   * - `accept` triggers `onAccept(predicted.value)` — bind to your input's
-   *   onKeyDown for Tab handling.
+   * - `onTab` goes in your input's onKeyDown: Tab in an empty field takes the
+   *   prediction. It returns true when it did, and leaves every other key and
+   *   every other Tab alone.
    * - `chip` renders the confidence label + source; show it below the input
    *   when prediction has confidence !== "none".
    */
   render: (api: {
     ghost: string | undefined;
-    accept: () => void;
+    onTab: (e: KeyboardEvent<HTMLInputElement>) => boolean;
     chip: ReactNode;
     isAccepting: boolean;
   }) => ReactNode;
@@ -77,6 +78,20 @@ export function SmartInput<T extends string | number>({
   const conf = "confidence" in predicted ? predicted.confidence : "none";
   const tone = CONFIDENCE_TONE[conf] ?? "";
 
+  /**
+   * Tab takes the prediction only where the chip says so ("Tab"): with nothing
+   * predicted there is nothing to take, and holding the key back anyway would
+   * leave a keyboard user stuck in the field. Shift+Tab always goes back, and
+   * text the browser can't read as a number ("5-") is not an empty field.
+   */
+  const onTab = (e: KeyboardEvent<HTMLInputElement>): boolean => {
+    if (e.key !== "Tab" || e.shiftKey || conf === "none" || conf === "low") return false;
+    if (e.currentTarget.value !== "" || e.currentTarget.validity.badInput) return false;
+    e.preventDefault();
+    accept();
+    return true;
+  };
+
   const chip =
     conf === "none" ? null : (
       <button
@@ -101,7 +116,7 @@ export function SmartInput<T extends string | number>({
       </button>
     );
 
-  return <>{render({ ghost, accept, chip, isAccepting })}</>;
+  return <>{render({ ghost, onTab, chip, isAccepting })}</>;
 }
 
 /**

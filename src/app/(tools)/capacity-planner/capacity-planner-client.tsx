@@ -1272,7 +1272,7 @@ function PointsCommitted({
       <SmartInput<number>
         predicted={predicted}
         onAccept={(v) => onChange(String(v))}
-        render={({ ghost, chip, accept }) => (
+        render={({ ghost, chip, onTab }) => (
           <div>
             <Input
               id="capacity-points-committed"
@@ -1280,12 +1280,7 @@ function PointsCommitted({
               min={0}
               value={value}
               placeholder={ghost ?? "e.g. 30"}
-              onKeyDown={(e) => {
-                if (e.key === "Tab" && value === "") {
-                  e.preventDefault();
-                  accept();
-                }
-              }}
+              onKeyDown={onTab}
               onChange={(e) => onChange(e.target.value)}
               className="font-data"
             />

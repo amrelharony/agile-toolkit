@@ -276,7 +276,7 @@ function ExpectedPagesInput({
         lastSyncedRef.current = v;
         commit(v);
       }}
-      render={({ ghost, accept, chip }) => (
+      render={({ ghost, onTab, chip }) => (
         <div className="flex flex-col gap-1">
           <Input
             id={id}
@@ -298,12 +298,7 @@ function ExpectedPagesInput({
                 commit(n);
               }
             }}
-            onKeyDown={(e) => {
-              if (e.key === "Tab" && draft === "") {
-                e.preventDefault();
-                accept();
-              }
-            }}
+            onKeyDown={onTab}
             placeholder={ghost ?? "e.g. 5"}
             className="bg-surface border-border font-data"
             aria-label="Expected pages per week"

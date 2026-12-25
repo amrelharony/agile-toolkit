@@ -479,7 +479,7 @@ export function VulnBurndownClient() {
                     slaOverriddenRef.current.add(severity);
                     setSlaDraft(String(v));
                   }}
-                  render={({ ghost, chip, accept }) => (
+                  render={({ ghost, chip, onTab }) => (
                     <>
                       <Input
                         id="vuln-sla"
@@ -487,12 +487,7 @@ export function VulnBurndownClient() {
                         inputMode="numeric"
                         value={slaDraft}
                         placeholder={ghost ?? "e.g. 7"}
-                        onKeyDown={(e) => {
-                          if (e.key === "Tab" && slaDraft === "") {
-                            e.preventDefault();
-                            accept();
-                          }
-                        }}
+                        onKeyDown={onTab}
                         onChange={(e) => {
                           slaOverriddenRef.current.add(severity);
                           setSlaDraft(e.target.value);
