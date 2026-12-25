@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import { part } from "@/components/shared/page-part";
 import { useSearchParams } from "next/navigation";
 import { X, Sparkles } from "lucide-react";
 import { useHolidayStore } from "@/lib/stores/holiday-store";
@@ -63,10 +64,13 @@ async function initParticles(): Promise<boolean> {
   return particlesInitPromise;
 }
 
-const Particles = dynamic(() => import("@tsparticles/react").then((m) => m.default), {
-  ssr: false,
-  loading: () => null,
-});
+const Particles = dynamic(
+  part(() => import("@tsparticles/react").then((m) => m.default)),
+  {
+    ssr: false,
+    loading: () => null,
+  }
+);
 
 function prefersReducedMotion(): boolean {
   if (typeof window === "undefined") return false;

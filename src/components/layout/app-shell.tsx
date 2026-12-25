@@ -31,9 +31,12 @@ import { LegacyToolMigrations } from "@/components/data/legacy-tool-migrations";
 // a theme applies after hydration, so it loads right after the page is up
 // instead of in every page's first download. The tool finder, the trophy case
 // and the BYOK settings dialog load when first opened (see ShellDialogs).
-const HolidayEngine = dynamic(() => import("@/lib/holiday/engine").then((m) => m.HolidayEngine), {
-  ssr: false,
-});
+const HolidayEngine = dynamic(
+  part(() => import("@/lib/holiday/engine").then((m) => m.HolidayEngine), { quiet: true }),
+  {
+    ssr: false,
+  }
+);
 
 // Floating 3D mascot + agent chat — dynamic-imported (ssr:false) so the WebGL
 // mascot + agent runtime (SSE parser, tool-execution machinery) only load
@@ -63,7 +66,9 @@ import { Suspense } from "react";
 // framer-motion + KudosCard subtree doesn't land in the eager bundle
 // for users who never send a kudos.
 const FlyingCardPortal = dynamic(
-  () => import("@/lib/kudos/beacon/flying-card").then((m) => m.FlyingCardPortal),
+  part(() => import("@/lib/kudos/beacon/flying-card").then((m) => m.FlyingCardPortal), {
+    quiet: true,
+  }),
   { ssr: false }
 );
 import { ActivityPanel } from "@/components/notify/activity-panel";
@@ -71,6 +76,7 @@ import { MomentChip } from "@/components/notify/moment-chip";
 import { useActivityUiStore } from "@/lib/stores/activity-ui-store";
 import { RecentToolTracker } from "@/lib/tools/tool-prefs";
 import { RouteSignal } from "@/components/motion/route-signal";
+import { part } from "@/components/shared/page-part";
 
 // Routes that bypass the full app chrome (sidebar/header/providers).
 // Every page is reachable signed-out now, so that is no longer what sets

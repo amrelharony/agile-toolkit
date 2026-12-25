@@ -13,6 +13,7 @@ import { useRef, useState, type RefObject } from "react";
 import dynamic from "next/dynamic";
 import { CheckCircle2, LayoutGrid, RotateCcw } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { part } from "@/components/shared/page-part";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -43,14 +44,20 @@ const loading = (what: string) =>
     );
   };
 
-const AgendaPanel = dynamic(() => import("./agenda").then((m) => m.AgendaPanel), {
-  ssr: false,
-  loading: loading("agenda"),
-});
-const ProceedingsPanel = dynamic(() => import("./proceedings").then((m) => m.ProceedingsPanel), {
-  ssr: false,
-  loading: loading("proceedings"),
-});
+const AgendaPanel = dynamic(
+  part(() => import("./agenda").then((m) => m.AgendaPanel)),
+  {
+    ssr: false,
+    loading: loading("agenda"),
+  }
+);
+const ProceedingsPanel = dynamic(
+  part(() => import("./proceedings").then((m) => m.ProceedingsPanel)),
+  {
+    ssr: false,
+    loading: loading("proceedings"),
+  }
+);
 
 const TABS = [
   { value: "marketplace", label: "Marketplace" },

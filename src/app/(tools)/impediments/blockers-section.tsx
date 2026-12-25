@@ -16,6 +16,7 @@ import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Layers, Plus } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
 import { ChartFigure } from "@/components/shared/chart-card";
+import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -72,7 +73,7 @@ import { dayLabel, impedimentsText } from "./helpers";
 
 // Recharts loads with the chart, not the page.
 const BlockersParetoChart = dynamic(
-  () => import("./blockers-chart").then((m) => m.BlockersParetoChart),
+  part(() => import("./blockers-chart").then((m) => m.BlockersParetoChart)),
   { ssr: false }
 );
 

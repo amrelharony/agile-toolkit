@@ -48,6 +48,7 @@ import { enoughData } from "@/lib/analytics/min-sample";
 import { mannKendall } from "@/lib/analytics/trend-test";
 import { cusum } from "@/lib/analytics/changepoint";
 import type { CausalAnnotationData } from "@/components/charts/causal-annotation";
+import { part } from "@/components/shared/page-part";
 import { useDraftDay, useToday } from "@/hooks/use-today";
 // Which shift a page is credited to: shared with the agent's log_page.
 import { parseLocalDate, rankedOnCall, shiftsOnCallAt } from "@/lib/oncall/shifts";
@@ -56,10 +57,13 @@ import { todayLocalISO } from "@/lib/utils/formatters";
 import { undoable } from "@/lib/utils/undoable";
 
 // Recharts loads with the paging chart, not the page.
-const PagingFrequencyChart = dynamic(() => import("./charts").then((m) => m.PagingFrequencyChart), {
-  ssr: false,
-  loading: () => <ChartSketch />,
-});
+const PagingFrequencyChart = dynamic(
+  part(() => import("./charts").then((m) => m.PagingFrequencyChart)),
+  {
+    ssr: false,
+    loading: () => <ChartSketch />,
+  }
+);
 
 type Severity = "sev1" | "sev2" | "sev3" | "sev4";
 

@@ -22,6 +22,7 @@ import { DayInput } from "@/components/shared/day-input";
 import { EditableName } from "@/components/shared/editable-name";
 import { useInlineEdit } from "@/components/shared/inline-item-editor";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
+import { part } from "@/components/shared/page-part";
 import { ScalePicker } from "@/components/shared/scale-picker";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useDayPick } from "@/hooks/use-today";
@@ -67,18 +68,27 @@ const tabLoading = () => (
 );
 
 // The lenses load the first time their tab opens, not with the page.
-const KotterCheck = dynamic(() => import("./components/kotter-check").then((m) => m.KotterCheck), {
-  ssr: false,
-  loading: tabLoading,
-});
-const LeanChange = dynamic(() => import("./components/lean-change").then((m) => m.LeanChange), {
-  ssr: false,
-  loading: tabLoading,
-});
-const ChangeCurve = dynamic(() => import("./components/change-curve").then((m) => m.ChangeCurve), {
-  ssr: false,
-  loading: tabLoading,
-});
+const KotterCheck = dynamic(
+  part(() => import("./components/kotter-check").then((m) => m.KotterCheck)),
+  {
+    ssr: false,
+    loading: tabLoading,
+  }
+);
+const LeanChange = dynamic(
+  part(() => import("./components/lean-change").then((m) => m.LeanChange)),
+  {
+    ssr: false,
+    loading: tabLoading,
+  }
+);
+const ChangeCurve = dynamic(
+  part(() => import("./components/change-curve").then((m) => m.ChangeCurve)),
+  {
+    ssr: false,
+    loading: tabLoading,
+  }
+);
 
 /** The card's tabs: today's ADKAR view first, then the three lenses. */
 const TABS = [

@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState } from "react";
 import dynamic from "next/dynamic";
+import { part } from "@/components/shared/page-part";
 import { Sparkles, Copy, Check, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
@@ -18,7 +19,10 @@ import { useIsOwner } from "@/lib/auth/use-is-owner";
  * bundle when a user actually clicks "Run with AI". Non-AI users get only
  * the original copy-paste path with no additional code.
  */
-const AiRunPanel = dynamic(() => import("./ai-run-panel"), { ssr: false });
+const AiRunPanel = dynamic(
+  part(() => import("./ai-run-panel")),
+  { ssr: false }
+);
 
 /**
  * Heavy body of the AI prompt drawer. Split into its own file so it can be

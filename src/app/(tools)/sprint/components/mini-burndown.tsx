@@ -6,6 +6,7 @@ import Link from "@/components/motion/transition-link";
 import { ArrowRight, TrendingDown } from "lucide-react";
 import { ChartCard } from "@/components/shared/chart-card";
 import { useItemForm } from "@/components/shared/item-form";
+import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -26,7 +27,7 @@ import {
 
 // Recharts loads with the chart, not the page (see components/charts/lazy-chart.tsx).
 const BurndownChart = dynamic(
-  () => import("@/app/(tools)/burndown/charts").then((m) => m.BurndownChart),
+  part(() => import("@/app/(tools)/burndown/charts").then((m) => m.BurndownChart)),
   { ssr: false, loading: () => null }
 );
 

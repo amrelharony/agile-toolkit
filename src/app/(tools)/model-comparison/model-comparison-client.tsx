@@ -8,6 +8,7 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
+import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -49,12 +50,15 @@ import {
 
 // Lazy-load the run panel so the OpenAI/Anthropic/Gemini/GLM adapter chunks
 // stay out of the eager bundle for users who never touch Live Compare.
-const AiRunPanel = dynamic(() => import("@/components/shared/ai-run-panel"), {
-  ssr: false,
-  loading: () => (
-    <div className="text-xs text-sub p-2 border border-border rounded">Loading panel…</div>
-  ),
-});
+const AiRunPanel = dynamic(
+  part(() => import("@/components/shared/ai-run-panel")),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="text-xs text-sub p-2 border border-border rounded">Loading panel…</div>
+    ),
+  }
+);
 
 const STATUSES: ModelEntry["status"][] = ["production", "evaluation", "experimental", "deprecated"];
 

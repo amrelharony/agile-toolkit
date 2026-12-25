@@ -11,6 +11,7 @@ import { ChartSketch } from "@/components/charts/chart-sketch";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
+import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { generateRicePrompts } from "@/lib/ai-prompts/rice-scoring";
@@ -34,10 +35,13 @@ import { riceVerdict } from "./verdict";
 
 // Recharts loads with the chart, not the page; the placeholder fills the
 // chart's fixed-height box while it does.
-const RiceScoreChart = dynamic(() => import("./charts").then((m) => m.RiceScoreChart), {
-  ssr: false,
-  loading: () => <ChartSketch />,
-});
+const RiceScoreChart = dynamic(
+  part(() => import("./charts").then((m) => m.RiceScoreChart)),
+  {
+    ssr: false,
+    loading: () => <ChartSketch />,
+  }
+);
 
 /** The chart shows this many initiatives, highest first. */
 const CHART_TOP = 10;

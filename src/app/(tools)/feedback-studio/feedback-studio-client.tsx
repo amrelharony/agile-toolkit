@@ -8,6 +8,7 @@ import { usePresentation } from "@/components/presentation/presentation-mode";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ExportButton } from "@/components/shared/export-button";
 import { OnSearchParams, dropSearchParams } from "@/components/shared/on-search-params";
+import { part } from "@/components/shared/page-part";
 import { WorkspaceLoading } from "@/components/shared/workspace-loading";
 import { ExampleNotice, isExampleId } from "@/components/tool-frame/example-data";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -41,9 +42,12 @@ import { cantLoad } from "@/lib/utils/cant-load";
 export const TOOL_ID = "feedback-studio";
 
 /** The Ask tab, with the assessment engine, loaded the first time it shows. */
-const AskTab = dynamic(() => import("./ask-tab").then((m) => m.AskTab), {
-  loading: () => <WorkspaceLoading>Loading the rounds…</WorkspaceLoading>,
-});
+const AskTab = dynamic(
+  part(() => import("./ask-tab").then((m) => m.AskTab)),
+  {
+    loading: () => <WorkspaceLoading>Loading the rounds…</WorkspaceLoading>,
+  }
+);
 
 type Tab = "write" | "ask";
 

@@ -17,6 +17,7 @@ import { ChartFigure } from "@/components/shared/chart-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { ResetButton } from "@/components/shared/reset-button";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { part } from "@/components/shared/page-part";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
 import { useToday } from "@/hooks/use-today";
 import { usePersisted } from "@/lib/utils/use-persisted";
@@ -56,10 +57,13 @@ import { PersonForm, type PersonValues } from "./person-form";
 import { TemplateSection } from "./template-section";
 
 // Recharts loads with the ramp curve, not the page.
-const RampCurveChart = dynamic(() => import("./charts").then((m) => m.RampCurveChart), {
-  ssr: false,
-  loading: () => <ChartSketch />,
-});
+const RampCurveChart = dynamic(
+  part(() => import("./charts").then((m) => m.RampCurveChart)),
+  {
+    ssr: false,
+    loading: () => <ChartSketch />,
+  }
+);
 
 type ListUpdate<T> = (list: readonly T[]) => T[];
 

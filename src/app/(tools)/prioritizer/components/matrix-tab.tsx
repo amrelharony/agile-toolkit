@@ -14,6 +14,7 @@ import { useMemo } from "react";
 import dynamic from "next/dynamic";
 import Link from "@/components/motion/transition-link";
 import { ChartFigure } from "@/components/shared/chart-card";
+import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { VE_LABEL, VE_MEANING, VE_QUADRANTS } from "@/lib/prioritization/methods/value-effort";
 import { cn } from "@/lib/utils";
@@ -29,7 +30,7 @@ const NO_ROWS: readonly PrioritizationItem[] = [];
 // Recharts loads with the scatter, not the page. The fixed-height box holds
 // the space while it loads.
 const ValueEffortScatter = dynamic(
-  () => import("./matrix-tab-charts").then((m) => m.ValueEffortScatter),
+  part(() => import("./matrix-tab-charts").then((m) => m.ValueEffortScatter)),
   { ssr: false }
 );
 

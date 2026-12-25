@@ -9,6 +9,7 @@ import { ActionRow } from "@/components/shared/action-row";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { OnSearchParams, dropSearchParams } from "@/components/shared/on-search-params";
+import { part } from "@/components/shared/page-part";
 import { ExampleNotice, hasExampleItems, isExampleId } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -74,10 +75,13 @@ const byId = new Map(icebreakers.map((ib) => [ib.id, ib]));
 const nameOf = (id: string) => byId.get(id)?.name ?? id;
 
 /** The game panel ("Now playing"), loaded on the first Play it here or a game that was open in this tab. */
-const GamePanel = dynamic(() => import("./game-panel").then((m) => m.GamePanel), {
-  ssr: false,
-  loading: () => <p className="text-sm text-sub">Getting the game ready…</p>,
-});
+const GamePanel = dynamic(
+  part(() => import("./game-panel").then((m) => m.GamePanel)),
+  {
+    ssr: false,
+    loading: () => <p className="text-sm text-sub">Getting the game ready…</p>,
+  }
+);
 
 /** Where a game plays, beside Play it here. */
 function playHintOf(game: IcebreakerGame): string {

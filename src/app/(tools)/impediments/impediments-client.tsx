@@ -10,6 +10,7 @@ import { ChartFigure } from "@/components/shared/chart-card";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
+import { part } from "@/components/shared/page-part";
 import { ResortChip } from "@/components/shared/resort-chip";
 import { SectionCard } from "@/components/shared/section-card";
 import {
@@ -88,17 +89,20 @@ import { impedimentVerdict } from "./verdict";
 // Recharts loads with the chart, not the page; the fixed-height box
 // reserves the space while it does.
 const WeeklyImpedimentsChart = dynamic(
-  () => import("./charts").then((m) => m.WeeklyImpedimentsChart),
+  part(() => import("./charts").then((m) => m.WeeklyImpedimentsChart)),
   { ssr: false }
 );
 
 // The Blockers section (its clustering, the AI kit and the retro themes)
 // loads after the page, as Kanban's workflow section does: nothing above it
 // needs that code, so the tracker's first load doesn't carry it.
-const BlockersSection = dynamic(() => import("./blockers-section").then((m) => m.BlockersSection), {
-  ssr: false,
-  loading: () => <div className="h-40 animate-pulse rounded-lg bg-muted/30" aria-hidden="true" />,
-});
+const BlockersSection = dynamic(
+  part(() => import("./blockers-section").then((m) => m.BlockersSection)),
+  {
+    ssr: false,
+    loading: () => <div className="h-40 animate-pulse rounded-lg bg-muted/30" aria-hidden="true" />,
+  }
+);
 
 // A stable empty list: zustand re-renders forever on a selector that
 // returns a fresh array each call.

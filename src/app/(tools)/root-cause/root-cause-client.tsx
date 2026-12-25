@@ -36,6 +36,7 @@ import {
   isExampleId,
 } from "@/components/tool-frame/example-data";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { part } from "@/components/shared/page-part";
 import { generateRootCausePrompts } from "@/lib/ai-prompts/root-cause";
 import { cheer } from "@/lib/celebrate/cheer";
 import { sendHandoff } from "@/lib/handoffs/send";
@@ -90,10 +91,13 @@ import { Outcome, type PostMortemOption } from "./outcome";
 import { Pareto } from "./pareto";
 
 // The loop view loads when it's opened, not with the page.
-const CausalLoop = dynamic(() => import("./causal-loop").then((m) => m.CausalLoop), {
-  ssr: false,
-  loading: () => <p className="text-xs text-sub">Loading the causal loop…</p>,
-});
+const CausalLoop = dynamic(
+  part(() => import("./causal-loop").then((m) => m.CausalLoop)),
+  {
+    ssr: false,
+    loading: () => <p className="text-xs text-sub">Loading the causal loop…</p>,
+  }
+);
 
 /** The three views, each with its icon. */
 const METHOD_ICON: Record<RootCauseMethod, typeof ListTree> = {

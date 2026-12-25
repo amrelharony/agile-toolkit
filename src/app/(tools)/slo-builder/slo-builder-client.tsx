@@ -9,6 +9,7 @@ import { ActionRow } from "@/components/shared/action-row";
 import { SectionCard } from "@/components/shared/section-card";
 import { ChartCard } from "@/components/shared/chart-card";
 import { CalloutAlert } from "@/components/shared/callout-alert";
+import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -44,9 +45,12 @@ import { budgetChartText } from "./chart-text";
 
 // Recharts loads with the chart, not the page; ChartCard's fixed-height box
 // reserves the space while it does.
-const BudgetUsedChart = dynamic(() => import("./charts").then((m) => m.BudgetUsedChart), {
-  ssr: false,
-});
+const BudgetUsedChart = dynamic(
+  part(() => import("./charts").then((m) => m.BudgetUsedChart)),
+  {
+    ssr: false,
+  }
+);
 
 interface SloState {
   slos: SloDefinition[];

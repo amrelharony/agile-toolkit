@@ -14,6 +14,7 @@ import { CheckCircle2, CircleDot, Copy, MessagesSquare, Sparkles, Trash2 } from 
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { SectionCreditLine } from "@/components/sectioned/section-credit";
 import { BlurInput, BlurTextarea } from "@/components/shared/blur-fields";
+import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { PeoplePicker } from "@/components/team/person-picker";
 import { Button } from "@/components/ui/button";
@@ -42,14 +43,17 @@ import { SlidersCard } from "./sliders";
  * The room (an Audience Wall room) loads only when asked for, so the page
  * doesn't carry the room kit for everyone.
  */
-const CollectRoomLazy = dynamic(() => import("./collect-room").then((m) => m.CollectRoom), {
-  ssr: false,
-  loading: () => (
-    <p role="status" className="text-sm text-sub">
-      Loading the room…
-    </p>
-  ),
-});
+const CollectRoomLazy = dynamic(
+  part(() => import("./collect-room").then((m) => m.CollectRoom)),
+  {
+    ssr: false,
+    loading: () => (
+      <p role="status" className="text-sm text-sub">
+        Loading the room…
+      </p>
+    ),
+  }
+);
 
 function AgreeBar({ handle }: { handle: KickoffHandle }) {
   const { kickoff: k, write, log, example } = handle;

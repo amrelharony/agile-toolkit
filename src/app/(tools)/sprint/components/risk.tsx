@@ -2,6 +2,7 @@
 
 import { useId } from "react";
 import dynamic from "next/dynamic";
+import { part } from "@/components/shared/page-part";
 import { AlertTriangle, CheckCircle2, Eye } from "lucide-react";
 import { RISK_LEVEL_LABEL, type SprintRisk } from "@/lib/sprints/risk";
 import type { Sprint } from "@/lib/stores/workspace-types";
@@ -12,10 +13,13 @@ import { cn } from "@/lib/utils";
  * the AI kit and the task's schemas stay out of the Cockpit's first load.
  * Its space is held meanwhile, so the card doesn't jump.
  */
-const RiskNote = dynamic(() => import("./risk-note").then((m) => m.RiskNote), {
-  ssr: false,
-  loading: () => <div className="h-9" aria-hidden="true" />,
-});
+const RiskNote = dynamic(
+  part(() => import("./risk-note").then((m) => m.RiskNote)),
+  {
+    ssr: false,
+    loading: () => <div className="h-9" aria-hidden="true" />,
+  }
+);
 
 /**
  * The goal check: whether the sprint goal is at risk, the reasons the rule

@@ -35,6 +35,7 @@ import { VisitorRoomConsent } from "@/components/collab/visitor-room-consent";
 import { LiveRoomLimits } from "@/components/collab/run-modes";
 import { liveOnlyReason } from "@/components/collab/live-room-reasons";
 import type { EndLiveRoomRef } from "@/components/collab/vote-room/host-vote-room";
+import { part } from "@/components/shared/page-part";
 import { signalGamification } from "@/lib/gamification/signal";
 import type { QuizGame } from "@/lib/quiz/game";
 import type { QuizRoundResult } from "@/lib/quiz/result";
@@ -88,10 +89,13 @@ export interface QuizRoomHostProps {
 }
 
 /** The open room (./host-quiz-room): it loads once the host has agreed to open one. */
-const HostQuizRoom = dynamic(() => import("./host-quiz-room").then((m) => m.HostQuizRoom), {
-  ssr: false,
-  loading: () => <p className="text-sm text-sub">Preparing the quiz…</p>,
-});
+const HostQuizRoom = dynamic(
+  part(() => import("./host-quiz-room").then((m) => m.HostQuizRoom)),
+  {
+    ssr: false,
+    loading: () => <p className="text-sm text-sub">Preparing the quiz…</p>,
+  }
+);
 
 export function QuizRoomHost({
   startLabel = "Run a live quiz",

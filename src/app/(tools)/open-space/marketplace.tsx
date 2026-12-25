@@ -14,6 +14,7 @@ import dynamic from "next/dynamic";
 import { Combine, MessagesSquare, Pencil, Plus, Trash2 } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
+import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { PersonPicker } from "@/components/team/person-picker";
 import { Button } from "@/components/ui/button";
@@ -43,14 +44,17 @@ import type { OpenSpaceHandle } from "./event-handle";
 import type { LiveBoardState } from "./live-board";
 
 /** The live board, an Audience Wall room: it loads only when asked for. */
-const LiveBoard = dynamic(() => import("./live-board").then((m) => m.LiveBoard), {
-  ssr: false,
-  loading: () => (
-    <p role="status" className="text-sm text-sub">
-      Loading the live board…
-    </p>
-  ),
-});
+const LiveBoard = dynamic(
+  part(() => import("./live-board").then((m) => m.LiveBoard)),
+  {
+    ssr: false,
+    loading: () => (
+      <p role="status" className="text-sm text-sub">
+        Loading the live board…
+      </p>
+    ),
+  }
+);
 
 /** A session as the add and edit forms hold it. */
 export interface SessionDraft {

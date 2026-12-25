@@ -18,6 +18,7 @@
  */
 
 import dynamic from "next/dynamic";
+import { part } from "@/components/shared/page-part";
 import { numberSheetOf } from "@/lib/realtime/vote-room/number";
 import type { PairSheet } from "@/lib/realtime/vote-room/pair";
 import { pairLayoutOf } from "@/lib/realtime/vote-room/pair-layout";
@@ -53,19 +54,19 @@ const loadingGrid = () => <p className="text-sm text-sub">Loading the grid…</p
 
 /** A grid round's answer form: loads the first time a grid round asks. */
 const PairGridAnswerForm = dynamic<PairGridAnswerFormProps>(
-  () => import("./pair-grid-answer-form").then((m) => m.PairGridAnswerForm),
+  part(() => import("./pair-grid-answer-form").then((m) => m.PairGridAnswerForm)),
   { ssr: false, loading: loadingGrid }
 );
 
 /** A grid round's results: load the first time a grid round shows them. */
 const PairGridResults = dynamic<PairGridResultsProps>(
-  () => import("./pair-grid-results").then((m) => m.PairGridResults),
+  part(() => import("./pair-grid-results").then((m) => m.PairGridResults)),
   { ssr: false, loading: loadingGrid }
 );
 
 /** A picture with its grid: loads the first time a pin round shows it. */
 const PairGridBoard = dynamic<PairGridBoardProps>(
-  () => import("./pair-grid-board").then((m) => m.PairGridBoard),
+  part(() => import("./pair-grid-board").then((m) => m.PairGridBoard)),
   { ssr: false, loading: () => null }
 );
 

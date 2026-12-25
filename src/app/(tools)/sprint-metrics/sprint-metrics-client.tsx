@@ -13,6 +13,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { SectionCard } from "@/components/shared/section-card";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { part } from "@/components/shared/page-part";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
 import { nextSprintName } from "@/components/sprints/sprint-picker";
@@ -67,8 +68,14 @@ import {
   type TrendWindow,
 } from "./view";
 
-const SayDoChart = dynamic(() => import("./charts").then((m) => m.SayDoChart), { ssr: false });
-const ChurnChart = dynamic(() => import("./charts").then((m) => m.ChurnChart), { ssr: false });
+const SayDoChart = dynamic(
+  part(() => import("./charts").then((m) => m.SayDoChart)),
+  { ssr: false }
+);
+const ChurnChart = dynamic(
+  part(() => import("./charts").then((m) => m.ChurnChart)),
+  { ssr: false }
+);
 
 const TOOL_ID = "sprint-metrics";
 const NO_SERIES: SprintSeries[] = [];

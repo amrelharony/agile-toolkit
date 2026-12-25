@@ -216,6 +216,7 @@ import { AMR_PANEL_ID, AMR_VISITOR_PURPOSE } from "./panel-ids";
 import { PANEL_SUBTITLE, PanelChrome, PanelIconButton } from "./panel-chrome";
 import { AmrPanelContext, type AmrPanelContextValue } from "./panel-context";
 import { Narration } from "@/components/agent/comic/comic-parts";
+import { part } from "@/components/shared/page-part";
 import { PHONE_MEDIA_QUERY } from "@/lib/layout/breakpoints";
 import { SHELL_NOTICE_EVENT, SHELL_NOTICE_VAR } from "@/lib/layout/shell-notices";
 import {
@@ -1508,10 +1509,13 @@ function retryableLazy<L extends object, P>(
 const spriteFor = retryableLazy((load: LoadSprite) => load());
 
 // Amr's scenes: its titles and thumbnail atlas load only when the view first opens.
-const ScenesTab = dynamic(() => import("./scenes-tab"), {
-  ssr: false,
-  loading: () => <div className="min-h-0 flex-1" aria-busy="true" />,
-});
+const ScenesTab = dynamic(
+  part(() => import("./scenes-tab")),
+  {
+    ssr: false,
+    loading: () => <div className="min-h-0 flex-1" aria-busy="true" />,
+  }
+);
 
 /** After the owner's chat fails to import, it is tried once more, this long after. */
 export const OWNER_RETRY_MS = 1000;

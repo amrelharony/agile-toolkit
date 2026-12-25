@@ -15,6 +15,7 @@ import { ExportButton } from "@/components/shared/export-button";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
+import { part } from "@/components/shared/page-part";
 import { ResortChip } from "@/components/shared/resort-chip";
 import { SectionCard } from "@/components/shared/section-card";
 import { StatCard } from "@/components/shared/stat-card";
@@ -75,14 +76,20 @@ import { flagVerdict } from "./verdict";
 // Recharts loads with each chart, not the page. The fixed-height boxes
 // around them reserve the space while the chunk loads.
 const chartPlaceholder = () => <ChartSketch />;
-const FlagSurvivalChart = dynamic(() => import("./charts").then((m) => m.FlagSurvivalChart), {
-  ssr: false,
-  loading: chartPlaceholder,
-});
-const FlagAgeChart = dynamic(() => import("./charts").then((m) => m.FlagAgeChart), {
-  ssr: false,
-  loading: chartPlaceholder,
-});
+const FlagSurvivalChart = dynamic(
+  part(() => import("./charts").then((m) => m.FlagSurvivalChart)),
+  {
+    ssr: false,
+    loading: chartPlaceholder,
+  }
+);
+const FlagAgeChart = dynamic(
+  part(() => import("./charts").then((m) => m.FlagAgeChart)),
+  {
+    ssr: false,
+    loading: chartPlaceholder,
+  }
+);
 
 // A stable empty list: zustand re-renders forever on a selector that
 // returns a fresh array each call.

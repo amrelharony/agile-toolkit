@@ -21,6 +21,7 @@ import { useItemForm } from "@/components/shared/item-form";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { LoadExampleButton } from "@/components/tool-frame/example-data";
 import { RunModeChoice } from "@/components/collab/run-modes";
+import { part } from "@/components/shared/page-part";
 import { cn } from "@/lib/utils";
 import { SCALE_LABELS, type ScaleType } from "./types";
 import type { AsyncLiveStart } from "./async/async-round-card";
@@ -46,7 +47,7 @@ export type { AsyncLiveStart };
 // "Estimate without a meeting" loads with the lobby's first paint done: the
 // rounds, their links and reply codes aren't part of a session.
 const AsyncRoundsPanel = dynamic(
-  () => import("./async/async-rounds-panel").then((m) => m.AsyncRoundsPanel),
+  part(() => import("./async/async-rounds-panel").then((m) => m.AsyncRoundsPanel)),
   { ssr: false }
 );
 

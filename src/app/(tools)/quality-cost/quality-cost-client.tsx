@@ -17,6 +17,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
+import { part } from "@/components/shared/page-part";
 import { QuarterPicker } from "@/components/shared/quarter-picker";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { SectionCard } from "@/components/shared/section-card";
@@ -74,12 +75,15 @@ import {
 // Recharts loads with each chart, not the page; the fixed-height boxes
 // reserve the space while it does.
 const CostDistributionChart = dynamic(
-  () => import("./charts").then((m) => m.CostDistributionChart),
+  part(() => import("./charts").then((m) => m.CostDistributionChart)),
   { ssr: false }
 );
-const FailureShareChart = dynamic(() => import("./charts").then((m) => m.FailureShareChart), {
-  ssr: false,
-});
+const FailureShareChart = dynamic(
+  part(() => import("./charts").then((m) => m.FailureShareChart)),
+  {
+    ssr: false,
+  }
+);
 
 /** Quarters with a failure share before the line is drawn: one point is the verdict's job. */
 const CHART_MIN_POINTS = 2;

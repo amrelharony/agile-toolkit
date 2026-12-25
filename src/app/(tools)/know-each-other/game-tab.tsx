@@ -36,6 +36,7 @@ import { Dices, Eye, Lock, Play, RotateCcw, Square } from "lucide-react";
 import type { EndLiveRoomRef } from "@/components/collab/vote-room/host-vote-room";
 import { SectionItemsCard } from "@/components/sectioned/section-items-card";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
 import { cheer } from "@/lib/celebrate/cheer";
@@ -91,11 +92,11 @@ const loading = (what: string) =>
 // The runner pulls in the vote kit's answer forms, and the room host the
 // consent and realtime checks: both load on first use.
 const PracticeRunner = dynamic(
-  () => import("@/components/quiz/practice-runner").then((m) => m.PracticeRunner),
+  part(() => import("@/components/quiz/practice-runner").then((m) => m.PracticeRunner)),
   { ssr: false, loading: loading("the game") }
 );
 const QuizRoomHost = dynamic(
-  () => import("@/components/collab/quiz-room/quiz-room-host").then((m) => m.QuizRoomHost),
+  part(() => import("@/components/collab/quiz-room/quiz-room-host").then((m) => m.QuizRoomHost)),
   { ssr: false, loading: loading("the room") }
 );
 

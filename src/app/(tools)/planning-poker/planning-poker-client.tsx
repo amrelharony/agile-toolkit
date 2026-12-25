@@ -28,6 +28,7 @@ import { ExportButton } from "@/components/shared/export-button";
 import { SessionShareButton } from "@/components/collab/session-share-button";
 import { VisitorRoomConsent } from "@/components/collab/visitor-room-consent";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { part } from "@/components/shared/page-part";
 import {
   VISITOR_LIMITS,
   clearVisitorIdentity,
@@ -77,20 +78,28 @@ import type { AsyncLiveStart } from "./lobby-screen";
 
 // A visitor's live room only: the room's bar (its timer, big screen and
 // chip) and the reactions load when a room opens, not with the page.
-const PokerRoomBar = dynamic(() => import("./poker-room-bar").then((m) => m.PokerRoomBar), {
-  ssr: false,
-});
+const PokerRoomBar = dynamic(
+  part(() => import("./poker-room-bar").then((m) => m.PokerRoomBar)),
+  {
+    ssr: false,
+  }
+);
 // A reply to a round without a meeting, opened from its link (#reply=).
-const ReplyImport = dynamic(() => import("./async/reply-import").then((m) => m.ReplyImport), {
-  ssr: false,
-});
+const ReplyImport = dynamic(
+  part(() => import("./async/reply-import").then((m) => m.ReplyImport)),
+  {
+    ssr: false,
+  }
+);
 
 /** The reply code in a #reply= address, or null. */
 function replyCodeIn(hash: string): string | null {
   return hash.startsWith("#reply=") && hash.length > 7 ? hash.slice(7) : null;
 }
 const RoomReactions = dynamic(
-  () => import("@/components/collab/room-reactions").then((m) => m.RoomReactions),
+  part(() => import("@/components/collab/room-reactions").then((m) => m.RoomReactions), {
+    quiet: true,
+  }),
   { ssr: false }
 );
 

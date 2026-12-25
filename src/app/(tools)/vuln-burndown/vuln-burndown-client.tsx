@@ -11,6 +11,7 @@ import { StatCard } from "@/components/shared/stat-card";
 import { SectionCard } from "@/components/shared/section-card";
 import { ChartCard } from "@/components/shared/chart-card";
 import { EmptyState } from "@/components/shared/empty-state";
+import { part } from "@/components/shared/page-part";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -62,9 +63,12 @@ import { RiskFields, VulnEditor, foundError, vulnLabel } from "./vuln-fields";
 
 // Recharts loads with the chart, not the page; ChartCard's fixed-height box
 // reserves the space while it does.
-const OpenVulnsChart = dynamic(() => import("./charts").then((m) => m.OpenVulnsChart), {
-  ssr: false,
-});
+const OpenVulnsChart = dynamic(
+  part(() => import("./charts").then((m) => m.OpenVulnsChart)),
+  {
+    ssr: false,
+  }
+);
 
 /* ── Types ──────────────────────────────────────────────────────────────── */
 

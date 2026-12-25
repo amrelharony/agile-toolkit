@@ -10,6 +10,7 @@ import { KpiGrid } from "@/components/shared/kpi-grid";
 import { StatCard } from "@/components/shared/stat-card";
 import { SectionCard } from "@/components/shared/section-card";
 import { ChartCard } from "@/components/shared/chart-card";
+import { part } from "@/components/shared/page-part";
 import { QuarterPicker } from "@/components/shared/quarter-picker";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -34,9 +35,12 @@ import { ReplacePulseDialog, type PendingReplace } from "./replace-pulse-dialog"
 
 // Recharts loads with the chart, not the page; ChartCard's fixed-height box
 // reserves the space while it does.
-const SpaceRadarChart = dynamic(() => import("./charts").then((m) => m.SpaceRadarChart), {
-  ssr: false,
-});
+const SpaceRadarChart = dynamic(
+  part(() => import("./charts").then((m) => m.SpaceRadarChart)),
+  {
+    ssr: false,
+  }
+);
 
 type SpaceDimensionKey =
   | "satisfaction"

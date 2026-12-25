@@ -9,6 +9,7 @@ import { ChartCard } from "@/components/shared/chart-card";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
+import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
@@ -58,9 +59,12 @@ import { burndownView } from "./view";
 
 // Recharts loads with the chart, not the page. ChartCard reserves the
 // chart's height while the chunk loads.
-const BurndownChart = dynamic(() => import("./charts").then((m) => m.BurndownChart), {
-  ssr: false,
-});
+const BurndownChart = dynamic(
+  part(() => import("./charts").then((m) => m.BurndownChart)),
+  {
+    ssr: false,
+  }
+);
 
 type Log = HistoryLogger["log"];
 

@@ -14,6 +14,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
+import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -27,9 +28,12 @@ import type { Validation } from "@/lib/utils/form";
 import { parseValue } from "./fields";
 import type { ItemActions } from "./use-item-actions";
 
-const ReadingsChart = dynamic(() => import("./readings-chart").then((m) => m.ReadingsChart), {
-  ssr: false,
-});
+const ReadingsChart = dynamic(
+  part(() => import("./readings-chart").then((m) => m.ReadingsChart)),
+  {
+    ssr: false,
+  }
+);
 
 /** Readings before the run chart has a line to draw. */
 export const READINGS_MIN = 2;

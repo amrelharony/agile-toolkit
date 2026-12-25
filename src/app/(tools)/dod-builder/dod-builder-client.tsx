@@ -19,6 +19,7 @@ import { SectionCard } from "@/components/shared/section-card";
 import { StatCard } from "@/components/shared/stat-card";
 import { Button } from "@/components/ui/button";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { part } from "@/components/shared/page-part";
 import { SprintPicker } from "@/components/sprints/sprint-picker";
 import { ExampleNotice, LoadExampleButton, exampleId } from "@/components/tool-frame/example-data";
 import { useToday } from "@/hooks/use-today";
@@ -67,12 +68,18 @@ import { dodMarkdown } from "./markdown";
 import { COMMON_CRITERIA } from "./starter";
 
 // Recharts loads with the charts, not the page.
-const DodAdherenceChart = dynamic(() => import("./charts").then((m) => m.DodAdherenceChart), {
-  ssr: false,
-});
-const DodControlChart = dynamic(() => import("./charts").then((m) => m.DodControlChart), {
-  ssr: false,
-});
+const DodAdherenceChart = dynamic(
+  part(() => import("./charts").then((m) => m.DodAdherenceChart)),
+  {
+    ssr: false,
+  }
+);
+const DodControlChart = dynamic(
+  part(() => import("./charts").then((m) => m.DodControlChart)),
+  {
+    ssr: false,
+  }
+);
 
 export const TOOL_ID = "dod-builder";
 

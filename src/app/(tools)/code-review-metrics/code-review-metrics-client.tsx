@@ -17,6 +17,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
+import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { StatCard } from "@/components/shared/stat-card";
 import { ExampleNotice, LoadExampleButton, exampleId } from "@/components/tool-frame/example-data";
@@ -72,13 +73,22 @@ import { WorkingWindowForm } from "./working-window";
 
 // Recharts loads with each chart, not the page. The fixed-height boxes
 // reserve the space while the chunk loads.
-const BandChart = dynamic(() => import("./charts").then((m) => m.BandChart), { ssr: false });
-const WeeklyMedianChart = dynamic(() => import("./charts").then((m) => m.WeeklyMedianChart), {
-  ssr: false,
-});
-const PrSizeScatterChart = dynamic(() => import("./charts").then((m) => m.PrSizeScatterChart), {
-  ssr: false,
-});
+const BandChart = dynamic(
+  part(() => import("./charts").then((m) => m.BandChart)),
+  { ssr: false }
+);
+const WeeklyMedianChart = dynamic(
+  part(() => import("./charts").then((m) => m.WeeklyMedianChart)),
+  {
+    ssr: false,
+  }
+);
+const PrSizeScatterChart = dynamic(
+  part(() => import("./charts").then((m) => m.PrSizeScatterChart)),
+  {
+    ssr: false,
+  }
+);
 
 // A stable empty list: zustand re-renders forever on a selector that
 // returns a fresh array each call.

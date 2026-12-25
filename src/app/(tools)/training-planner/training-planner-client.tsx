@@ -36,6 +36,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { OnSearchParams, dropSearchParam } from "@/components/shared/on-search-params";
+import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { WorkspaceLoading } from "@/components/shared/workspace-loading";
 import { focusAfterClearingExample } from "@/components/tool-frame/after-clear-example";
@@ -108,10 +109,13 @@ const PLAN_GONE = "That plan isn't here any more.";
 const ROTI_PLAN_GONE = "A round can't start for a plan that's gone.";
 
 /** The ROTI panel, and the vote kit with it, load on "Ask the room for a ROTI". */
-const RotiRound = dynamic(() => import("./roti-round").then((m) => m.RotiRound), {
-  ssr: false,
-  loading: () => <p className="text-sm text-sub">Preparing the ROTI…</p>,
-});
+const RotiRound = dynamic(
+  part(() => import("./roti-round").then((m) => m.RotiRound)),
+  {
+    ssr: false,
+    loading: () => <p className="text-sm text-sub">Preparing the ROTI…</p>,
+  }
+);
 
 const ws = () => useWorkspaceStore.getState();
 const fresh = (id: string) =>

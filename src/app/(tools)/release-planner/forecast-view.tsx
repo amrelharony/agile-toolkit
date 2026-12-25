@@ -11,6 +11,7 @@ import { DataTable, type DataTableColumn } from "@/components/shared/data-table"
 import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
 import { CalloutAlert } from "@/components/shared/callout-alert";
+import { part } from "@/components/shared/page-part";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { fmt, plural } from "@/lib/charts/chart-text";
 import { simulationHistogramText } from "./chart-text";
@@ -23,7 +24,7 @@ import { cappedSprintsNote, releaseVerdict } from "./verdict";
 // Recharts loads with the chart, not the page; the placeholder holds the
 // chart's 350px height while it does.
 const SimulationHistogramChart = dynamic(
-  () => import("./charts").then((m) => m.SimulationHistogramChart),
+  part(() => import("./charts").then((m) => m.SimulationHistogramChart)),
   {
     ssr: false,
     loading: () => <ChartSketch className="h-[350px]" />,

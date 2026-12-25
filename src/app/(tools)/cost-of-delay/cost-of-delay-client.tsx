@@ -10,6 +10,7 @@ import {
 import { ChartSketch } from "@/components/charts/chart-sketch";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
+import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useToday } from "@/hooks/use-today";
@@ -31,10 +32,13 @@ import { codVerdict } from "./verdict";
 
 // Recharts loads with the chart, not the page; the placeholder fills the
 // chart's fixed-height box while it does.
-const CostOfDelayChart = dynamic(() => import("./charts").then((m) => m.CostOfDelayChart), {
-  ssr: false,
-  loading: () => <ChartSketch />,
-});
+const CostOfDelayChart = dynamic(
+  part(() => import("./charts").then((m) => m.CostOfDelayChart)),
+  {
+    ssr: false,
+    loading: () => <ChartSketch />,
+  }
+);
 
 /** The chart shows this many initiatives, highest CD3 first. */
 const CHART_TOP = 10;

@@ -21,6 +21,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { Copy, PenLine, Plus } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { QUIZ_ACTIONS } from "@/lib/history/event-actions";
 import { newQuizItemId, questionRoomLeft } from "@/lib/quiz/bank";
@@ -40,14 +41,20 @@ const Loading = () => (
     Loading…
   </p>
 );
-const CopyPanel = dynamic(() => import("./copy-panel").then((m) => m.CopyPanel), {
-  ssr: false,
-  loading: Loading,
-});
-const DraftPanel = dynamic(() => import("./draft-panel").then((m) => m.DraftPanel), {
-  ssr: false,
-  loading: Loading,
-});
+const CopyPanel = dynamic(
+  part(() => import("./copy-panel").then((m) => m.CopyPanel)),
+  {
+    ssr: false,
+    loading: Loading,
+  }
+);
+const DraftPanel = dynamic(
+  part(() => import("./draft-panel").then((m) => m.DraftPanel)),
+  {
+    ssr: false,
+    loading: Loading,
+  }
+);
 
 const shortText = (s: string, max = 40) =>
   s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s;

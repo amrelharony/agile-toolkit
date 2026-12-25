@@ -11,6 +11,7 @@ import { StatCard } from "@/components/shared/stat-card";
 import { SectionCard } from "@/components/shared/section-card";
 import { ChartCard } from "@/components/shared/chart-card";
 import { EmptyState } from "@/components/shared/empty-state";
+import { part } from "@/components/shared/page-part";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -58,9 +59,12 @@ import { CriterionInput, FoundOnField, IssueEditor, foundError } from "./issue-e
 
 // Recharts loads with the chart, not the page. ChartCard reserves the
 // chart's height while the chunk loads.
-const A11yOpenIssuesChart = dynamic(() => import("./charts").then((m) => m.A11yOpenIssuesChart), {
-  ssr: false,
-});
+const A11yOpenIssuesChart = dynamic(
+  part(() => import("./charts").then((m) => m.A11yOpenIssuesChart)),
+  {
+    ssr: false,
+  }
+);
 
 /* ── Types ──────────────────────────────────────────────────────────────── */
 

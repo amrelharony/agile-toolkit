@@ -9,6 +9,7 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
+import { part } from "@/components/shared/page-part";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -36,18 +37,24 @@ import { rangeText, VersionCompare } from "./version-compare";
 
 // Lazy-loaded — the BYOK adapter chunks should never land in the eager
 // bundle of users who only manually log scores.
-const AiRunPanel = dynamic(() => import("@/components/shared/ai-run-panel"), {
-  ssr: false,
-  loading: () => (
-    <div className="text-xs text-sub p-2 border border-border rounded">Loading panel…</div>
-  ),
-});
+const AiRunPanel = dynamic(
+  part(() => import("@/components/shared/ai-run-panel")),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="text-xs text-sub p-2 border border-border rounded">Loading panel…</div>
+    ),
+  }
+);
 
 // Recharts loads with the score chart, not the page.
-const ScoreOverTimeChart = dynamic(() => import("./charts").then((m) => m.ScoreOverTimeChart), {
-  ssr: false,
-  loading: () => <ChartSketch />,
-});
+const ScoreOverTimeChart = dynamic(
+  part(() => import("./charts").then((m) => m.ScoreOverTimeChart)),
+  {
+    ssr: false,
+    loading: () => <ChartSketch />,
+  }
+);
 
 export function LLMEvalTrackerClient() {
   const evals = useWorkspaceStore((s) => s.llmEvals ?? []);

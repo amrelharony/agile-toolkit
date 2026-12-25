@@ -15,6 +15,7 @@ import { LayoutTemplate, FileInput, Sparkles } from "lucide-react";
 import { hydrateWorkspace, useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace } from "@/lib/stores/workspace-types";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
+import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { useCompactBoard } from "@/hooks/use-compact-board";
 import { generateCanvasPrompts } from "@/lib/ai-prompts/canvas";
@@ -127,9 +128,18 @@ const EMPTY_CARD_ROOM =
 type CanvasMode = "editor" | "commenter" | "viewer";
 
 // Its sortable list comes with it, when it opens.
-const FramesPanel = dynamic(() => import("./components/frames-panel"), { ssr: false });
-const BoardListSheet = dynamic(() => import("./components/board-list-sheet"), { ssr: false });
-const VersionsSheet = dynamic(() => import("./components/versions-sheet"), { ssr: false });
+const FramesPanel = dynamic(
+  part(() => import("./components/frames-panel")),
+  { ssr: false }
+);
+const BoardListSheet = dynamic(
+  part(() => import("./components/board-list-sheet")),
+  { ssr: false }
+);
+const VersionsSheet = dynamic(
+  part(() => import("./components/versions-sheet")),
+  { ssr: false }
+);
 
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 

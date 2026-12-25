@@ -27,6 +27,7 @@ import Link from "@/components/motion/transition-link";
 import { ListPlus, RotateCcw } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { Field, type FieldControlProps } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -72,7 +73,7 @@ import type { ComposerSources } from "./model";
 
 /** The picture with its grid: loads only once a pin round is set up. */
 const PairGridBoard = dynamic(
-  () => import("@/components/collab/vote-room/pair-grid-board").then((m) => m.PairGridBoard),
+  part(() => import("@/components/collab/vote-room/pair-grid-board").then((m) => m.PairGridBoard)),
   { ssr: false, loading: () => null }
 );
 

@@ -9,6 +9,7 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
+import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useDayPick, useToday } from "@/hooks/use-today";
@@ -27,10 +28,13 @@ import type { ProviderId } from "@/lib/llm/types";
 
 // Recharts loads with the chart, not the page; the placeholder fills the
 // chart's fixed-height box while it does.
-const DailySpendChart = dynamic(() => import("./charts").then((m) => m.DailySpendChart), {
-  ssr: false,
-  loading: () => <ChartSketch />,
-});
+const DailySpendChart = dynamic(
+  part(() => import("./charts").then((m) => m.DailySpendChart)),
+  {
+    ssr: false,
+    loading: () => <ChartSketch />,
+  }
+);
 
 /**
  * BUG-T9-token-cost-tracker-1: look up a model by its id across every

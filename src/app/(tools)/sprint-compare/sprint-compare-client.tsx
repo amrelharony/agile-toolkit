@@ -11,6 +11,7 @@ import { SectionCard } from "@/components/shared/section-card";
 import { ChartCard } from "@/components/shared/chart-card";
 import { EmptyState } from "@/components/shared/empty-state";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { part } from "@/components/shared/page-part";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -64,9 +65,12 @@ import { compareVerdict } from "./verdict";
 
 // Recharts loads with the chart, not the page; ChartCard's fixed-height box
 // reserves the space while it does.
-const SprintRadarChart = dynamic(() => import("./charts").then((m) => m.SprintRadarChart), {
-  ssr: false,
-});
+const SprintRadarChart = dynamic(
+  part(() => import("./charts").then((m) => m.SprintRadarChart)),
+  {
+    ssr: false,
+  }
+);
 
 const NO_STORIES: Story[] = [];
 const RATING_ERROR = `Rate ${MIN_RATING} to ${MAX_RATING}.`;

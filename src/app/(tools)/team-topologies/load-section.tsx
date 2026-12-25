@@ -23,6 +23,7 @@ import { LIVE_PICKER_REASON } from "@/components/assessments/use-loaded-instrume
 import { RoundCompare } from "@/components/assessments/round-compare";
 import type { SummaryRemoved } from "@/components/assessments/summary-panel";
 import type { EndLiveRoomRef } from "@/components/collab/vote-room/host-vote-room";
+import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { teamTopologiesLoadTask } from "@/lib/ai/tasks/team-topologies.lite";
 import type { AssessmentRoundDraft, AssessmentSaveMeta } from "@/lib/assessments/rounds";
@@ -53,13 +54,15 @@ import { SELECT_CLASS } from "./fields";
 
 /** The run panel (and the vote kit behind it) loads when a team is first picked. */
 const AssessmentRunPanel = dynamic(
-  () => import("@/components/assessments/run-panel").then((m) => m.AssessmentRunPanel),
+  part(() => import("@/components/assessments/run-panel").then((m) => m.AssessmentRunPanel)),
   { loading: () => <p className="text-sm text-sub">Preparing the check…</p> }
 );
 
 /** The summary panel (and the AI kit with it) loads when a saved round first shows one. */
 const AssessmentSummaryPanel = dynamic(
-  () => import("@/components/assessments/summary-panel").then((m) => m.AssessmentSummaryPanel),
+  part(() =>
+    import("@/components/assessments/summary-panel").then((m) => m.AssessmentSummaryPanel)
+  ),
   { loading: () => <p className="text-sm text-sub">Loading the summary…</p> }
 );
 

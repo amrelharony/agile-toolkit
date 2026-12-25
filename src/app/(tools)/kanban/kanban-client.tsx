@@ -10,6 +10,7 @@ import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ActionRow } from "@/components/shared/action-row";
 import { EmptyState } from "@/components/shared/empty-state";
+import { part } from "@/components/shared/page-part";
 import { WorkspaceLoading } from "@/components/shared/workspace-loading";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup } from "@/components/ui/toggle-group";
@@ -62,7 +63,7 @@ import { useWorkflow } from "./workflow/use-workflow";
 
 // The Definition of Workflow, STATIK and versions load with their card, not the board.
 const WorkflowSection = dynamic(
-  () => import("./workflow/workflow-section").then((m) => m.WorkflowSection),
+  part(() => import("./workflow/workflow-section").then((m) => m.WorkflowSection)),
   {
     ssr: false,
     loading: () => (

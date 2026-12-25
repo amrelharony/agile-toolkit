@@ -19,6 +19,7 @@ import { DataTable, type DataTableColumn } from "@/components/shared/data-table"
 import { ResetButton } from "@/components/shared/reset-button";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { part } from "@/components/shared/page-part";
 import { ExampleNotice, LoadExampleButton, exampleId } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
 import { useToday } from "@/hooks/use-today";
@@ -69,10 +70,13 @@ import type { StageValues } from "./form";
 export const TOOL_ID = "value-stream";
 
 // Recharts loads with the chart, not the page.
-const StageTimesChart = dynamic(() => import("./charts").then((m) => m.StageTimesChart), {
-  ssr: false,
-  loading: () => <ChartSketch className="h-40" />,
-});
+const StageTimesChart = dynamic(
+  part(() => import("./charts").then((m) => m.StageTimesChart)),
+  {
+    ssr: false,
+    loading: () => <ChartSketch className="h-40" />,
+  }
+);
 
 const NO_STAGES: ValueStreamStage[] = [];
 const NO_RETROS: RetroBoard[] = [];

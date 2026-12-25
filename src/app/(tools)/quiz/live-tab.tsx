@@ -33,6 +33,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Play, Plus, Target, X } from "lucide-react";
 import type { EndLiveRoomRef } from "@/components/collab/vote-room/host-vote-room";
+import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -89,13 +90,16 @@ const loadingLine = (what: string) =>
 // The room host brings the consent and the realtime checks, and the game on
 // one screen the engine's runner: both load on first use.
 const QuizRoomHost = dynamic(
-  () => import("@/components/collab/quiz-room/quiz-room-host").then((m) => m.QuizRoomHost),
+  part(() => import("@/components/collab/quiz-room/quiz-room-host").then((m) => m.QuizRoomHost)),
   { ssr: false, loading: loadingLine("the live quiz") }
 );
-const ScreenRun = dynamic(() => import("./screen-run").then((m) => m.ScreenRun), {
-  ssr: false,
-  loading: loadingLine("the questions"),
-});
+const ScreenRun = dynamic(
+  part(() => import("./screen-run").then((m) => m.ScreenRun)),
+  {
+    ssr: false,
+    loading: loadingLine("the questions"),
+  }
+);
 
 /** The two ways' names, as `RUN_MODES` (components/collab/run-modes) has them everywhere. */
 export const LIVE_WAY_NAMES = {

@@ -25,6 +25,7 @@ import { useAnnounce } from "@/components/a11y/live-announcer";
 import type { EndLiveRoomRef } from "@/components/collab/vote-room/host-vote-room";
 import { SectionCard } from "@/components/shared/section-card";
 import { SectionCreditLine } from "@/components/sectioned/section-credit";
+import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import type { RunPromptData } from "@/lib/ai-prompts/liberating-structures";
@@ -73,22 +74,34 @@ import { RunSection } from "./run-section";
 import { lineSource, sendRunBatch, type RunBatchItem } from "./run-send";
 import { cantLoad } from "@/lib/utils/cant-load";
 
-const RunCollectRoom = dynamic(() => import("./run-rooms").then((m) => m.RunCollectRoom), {
-  ssr: false,
-  loading: () => <p className="text-sm text-sub">Loading the room…</p>,
-});
-const RunVoteRoom = dynamic(() => import("./run-rooms").then((m) => m.RunVoteRoom), {
-  ssr: false,
-  loading: () => <p className="text-sm text-sub">Loading the room…</p>,
-});
-const RunReframe = dynamic(() => import("./run-reframe").then((m) => m.RunReframe), {
-  ssr: false,
-  loading: () => <p className="text-xs text-sub">Loading Ask Amr…</p>,
-});
-const EffortImpactMatrix = dynamic(() => import("./run-matrix").then((m) => m.EffortImpactMatrix), {
-  ssr: false,
-  loading: () => <p className="text-xs text-sub">Loading the grid…</p>,
-});
+const RunCollectRoom = dynamic(
+  part(() => import("./run-rooms").then((m) => m.RunCollectRoom)),
+  {
+    ssr: false,
+    loading: () => <p className="text-sm text-sub">Loading the room…</p>,
+  }
+);
+const RunVoteRoom = dynamic(
+  part(() => import("./run-rooms").then((m) => m.RunVoteRoom)),
+  {
+    ssr: false,
+    loading: () => <p className="text-sm text-sub">Loading the room…</p>,
+  }
+);
+const RunReframe = dynamic(
+  part(() => import("./run-reframe").then((m) => m.RunReframe)),
+  {
+    ssr: false,
+    loading: () => <p className="text-xs text-sub">Loading Ask Amr…</p>,
+  }
+);
+const EffortImpactMatrix = dynamic(
+  part(() => import("./run-matrix").then((m) => m.EffortImpactMatrix)),
+  {
+    ssr: false,
+    loading: () => <p className="text-xs text-sub">Loading the grid…</p>,
+  }
+);
 
 /** The labels guides and tests name. */
 export const COLLECT_LABEL = "Collect from the room";

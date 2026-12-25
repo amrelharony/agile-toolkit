@@ -40,6 +40,7 @@ import { OnSearchParams, dropSearchParam } from "@/components/shared/on-search-p
 import { SectionCard } from "@/components/shared/section-card";
 import { WorkspaceLoading } from "@/components/shared/workspace-loading";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { part } from "@/components/shared/page-part";
 import {
   ExampleNotice,
   LoadExampleButton,
@@ -93,12 +94,18 @@ import {
   useProductCanvasPrefs,
 } from "./store";
 
-const InboxPanel = dynamic(() => import("./panels/inbox-panel").then((m) => m.InboxPanel), {
-  ssr: false,
-});
-const BettingTable = dynamic(() => import("./panels/betting-table").then((m) => m.BettingTable), {
-  ssr: false,
-});
+const InboxPanel = dynamic(
+  part(() => import("./panels/inbox-panel").then((m) => m.InboxPanel)),
+  {
+    ssr: false,
+  }
+);
+const BettingTable = dynamic(
+  part(() => import("./panels/betting-table").then((m) => m.BettingTable)),
+  {
+    ssr: false,
+  }
+);
 
 const TOOL_ID = "product-canvas";
 const NONE: readonly unknown[] = [];

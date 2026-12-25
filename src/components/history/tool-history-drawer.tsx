@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import dynamic from "next/dynamic";
+import { part } from "@/components/shared/page-part";
 import { Sheet, SheetTrigger } from "@/components/ui/sheet";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -27,9 +28,12 @@ interface ToolHistoryDrawerProps {
  * The trigger button still pulls `useHistory` so the badge count is
  * accurate from first paint; the hook is small and mostly shared.
  */
-const ToolHistoryDrawerContent = dynamic(() => import("./tool-history-drawer-content"), {
-  ssr: false,
-});
+const ToolHistoryDrawerContent = dynamic(
+  part(() => import("./tool-history-drawer-content")),
+  {
+    ssr: false,
+  }
+);
 
 export function ToolHistoryDrawer({ toolId, open, onOpenChange }: ToolHistoryDrawerProps) {
   if (open === undefined) return <HistoryButtonAndDrawer toolId={toolId} />;

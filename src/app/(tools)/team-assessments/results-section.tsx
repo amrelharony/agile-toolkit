@@ -22,6 +22,7 @@ import { AssessmentTrend } from "@/components/assessments/assessment-trend";
 import { RoundCompare } from "@/components/assessments/round-compare";
 import type { SummaryRemoved } from "@/components/assessments/summary-panel";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
+import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -56,7 +57,9 @@ import { ROUND_NAME_MAX, SELECT_CLASS } from "./details-form";
 
 /** The summary panel (and the AI kit with it) loads when a round first shows one. */
 const AssessmentSummaryPanel = dynamic(
-  () => import("@/components/assessments/summary-panel").then((m) => m.AssessmentSummaryPanel),
+  part(() =>
+    import("@/components/assessments/summary-panel").then((m) => m.AssessmentSummaryPanel)
+  ),
   { loading: () => <p className="text-sm text-sub">Loading the summary…</p> }
 );
 

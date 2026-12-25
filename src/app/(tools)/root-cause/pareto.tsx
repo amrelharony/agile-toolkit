@@ -10,6 +10,7 @@
 import dynamic from "next/dynamic";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
+import { part } from "@/components/shared/page-part";
 import type { RootCauseCause } from "@/lib/stores/workspace-types";
 import {
   PARETO_CUTOFF,
@@ -20,9 +21,12 @@ import {
 import type { ChartText } from "@/lib/charts/chart-text";
 import type { ParetoPoint } from "./pareto-chart";
 
-const ParetoChart = dynamic(() => import("./pareto-chart").then((m) => m.ParetoChart), {
-  ssr: false,
-});
+const ParetoChart = dynamic(
+  part(() => import("./pareto-chart").then((m) => m.ParetoChart)),
+  {
+    ssr: false,
+  }
+);
 
 const pct = (share: number) => `${Math.round(share * 100)}%`;
 

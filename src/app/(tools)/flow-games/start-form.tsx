@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { Play } from "lucide-react";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
+import { part } from "@/components/shared/page-part";
 import { PeoplePicker } from "@/components/team/person-picker";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -20,8 +21,10 @@ import { DEBT_DEFAULT_TEAMS, TEAMS_FULL } from "@/lib/flow-games/model";
 import { DEFAULT_PLAYERS, FLOW_GAMES_LIMITS, playerRange } from "@/lib/flow-games/state";
 
 // A game's credit line loads only once the owner cleared one (none ships yet).
-const SectionCreditLine = dynamic(() =>
-  import("@/components/sectioned/section-credit").then((m) => m.SectionCreditLine)
+const SectionCreditLine = dynamic(
+  part(() => import("@/components/sectioned/section-credit").then((m) => m.SectionCreditLine), {
+    quiet: true,
+  })
 );
 
 /**

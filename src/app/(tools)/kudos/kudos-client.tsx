@@ -34,6 +34,7 @@ import { useHistoryStore } from "@/lib/history/history-store";
 import { KUDOS_ACTIONS } from "@/lib/history/event-actions";
 import { emit } from "@/lib/sonification/emit";
 import { OnSearchParams } from "@/components/shared/on-search-params";
+import { part } from "@/components/shared/page-part";
 import { useToday } from "@/hooks/use-today";
 import { parseEp } from "@/lib/comics/entry";
 import { cardImage, cardImageName, downloadBlob } from "@/lib/kudos/card-image";
@@ -67,9 +68,12 @@ import { NotThankedSection, type WindowMode } from "./not-thanked-section";
 
 // The owner's screen (its picker and the wall view) loads on the first
 // click of Show on a screen: visitors never download it.
-const KudosScreen = dynamic(() => import("./components/kudos-screen").then((m) => m.KudosScreen), {
-  ssr: false,
-});
+const KudosScreen = dynamic(
+  part(() => import("./components/kudos-screen").then((m) => m.KudosScreen)),
+  {
+    ssr: false,
+  }
+);
 
 /**
  * Owner-side Kudos client.

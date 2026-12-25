@@ -10,6 +10,7 @@ import { KpiGrid } from "@/components/shared/kpi-grid";
 import { StatCard } from "@/components/shared/stat-card";
 import { SectionCard } from "@/components/shared/section-card";
 import { ChartCard } from "@/components/shared/chart-card";
+import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -31,7 +32,7 @@ import type { Workspace, DevexResponse } from "@/lib/stores/workspace-types";
 // Recharts loads with the chart, not the page. ChartCard reserves the
 // chart's height while the chunk loads.
 const DevexScoreDistributionChart = dynamic(
-  () => import("./charts").then((m) => m.DevexScoreDistributionChart),
+  part(() => import("./charts").then((m) => m.DevexScoreDistributionChart)),
   { ssr: false }
 );
 

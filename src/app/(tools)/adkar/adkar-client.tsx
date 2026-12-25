@@ -21,6 +21,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { SectionCard } from "@/components/shared/section-card";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
 import { useToday } from "@/hooks/use-today";
@@ -94,14 +95,17 @@ export const TOOL_ID = "adkar";
 
 // The live round's card (and the vote kit) load the first time someone
 // presses Ask the group.
-const CurveRound = dynamic(() => import("./components/curve-round").then((m) => m.CurveRound), {
-  ssr: false,
-  loading: () => (
-    <p role="status" className="rounded-lg border border-border bg-card p-4 text-sm text-sub">
-      Preparing the round…
-    </p>
-  ),
-});
+const CurveRound = dynamic(
+  part(() => import("./components/curve-round").then((m) => m.CurveRound)),
+  {
+    ssr: false,
+    loading: () => (
+      <p role="status" className="rounded-lg border border-border bg-card p-4 text-sm text-sub">
+        Preparing the round…
+      </p>
+    ),
+  }
+);
 
 /** While a round is live, every other Ask the group waits for it. */
 const LIVE_REASON = "End the live round to change this.";
@@ -137,7 +141,7 @@ const ENDED_CONFIRM: Record<RoomEnder, string> = {
 
 // Recharts loads with the chart, not the page.
 const AdkarStageFunnelChart = dynamic(
-  () => import("./charts").then((m) => m.AdkarStageFunnelChart),
+  part(() => import("./charts").then((m) => m.AdkarStageFunnelChart)),
   {
     ssr: false,
     loading: () => <ChartSketch />,

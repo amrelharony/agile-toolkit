@@ -27,6 +27,7 @@ import dynamic from "next/dynamic";
 import { Activity } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ChartFigure } from "@/components/shared/chart-card";
+import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { isExampleId } from "@/components/tool-frame/example-data";
 import type { ChartTable } from "@/lib/charts/chart-text";
@@ -46,12 +47,15 @@ import type { BoardState, RetroCard } from "../types";
 import type { SeismographPoint } from "./seismograph-chart";
 
 const SeismographChart = dynamic(
-  () => import("./seismograph-chart").then((m) => m.SeismographChart),
+  part(() => import("./seismograph-chart").then((m) => m.SeismographChart)),
   { ssr: false }
 );
-const MoodStripChart = dynamic(() => import("./seismograph-chart").then((m) => m.MoodStripChart), {
-  ssr: false,
-});
+const MoodStripChart = dynamic(
+  part(() => import("./seismograph-chart").then((m) => m.MoodStripChart)),
+  {
+    ssr: false,
+  }
+);
 
 /** A native select the size of the other fields: 44 px and 16 px text on a phone (no iOS zoom). */
 const SELECT_CLASS =

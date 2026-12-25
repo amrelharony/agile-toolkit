@@ -17,6 +17,7 @@ import dynamic from "next/dynamic";
 import { HeartPulse, Trash2 } from "lucide-react";
 import type { EndLiveRoomRef } from "@/components/collab/vote-room";
 import type { LiveVoteRoom } from "@/components/collab/vote-room/vote-round-panel";
+import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { dayLabel, plural, uniqueNames } from "@/lib/community/model";
@@ -37,14 +38,17 @@ import {
 import { removeWithUndo } from "@/lib/utils/undoable";
 import type { CommunityHandle, PulseSave } from "./handle";
 
-const PulseRoom = dynamic(() => import("./pulse-room").then((m) => m.PulseRoom), {
-  ssr: false,
-  loading: () => (
-    <p role="status" className="text-sm text-sub">
-      Loading the pulse round…
-    </p>
-  ),
-});
+const PulseRoom = dynamic(
+  part(() => import("./pulse-room").then((m) => m.PulseRoom)),
+  {
+    ssr: false,
+    loading: () => (
+      <p role="status" className="text-sm text-sub">
+        Loading the pulse round…
+      </p>
+    ),
+  }
+);
 
 const signed = (n: number) => (n > 0 ? `up ${n}` : n < 0 ? `down ${Math.abs(n)}` : "no change");
 

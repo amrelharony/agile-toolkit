@@ -18,6 +18,7 @@ import { useFlash } from "@/hooks/use-flash";
 import { useDayPick } from "@/hooks/use-today";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
+import { part } from "@/components/shared/page-part";
 import { LoadExampleButton } from "@/components/tool-frame/example-data";
 import { standupDigest, type StandupPlaces } from "@/lib/standup/entries";
 import type { StandupEntry, StandupMode } from "@/lib/stores/workspace-types";
@@ -45,9 +46,12 @@ import { ParticipationChart } from "./participation-chart";
 
 // The async digest's summary, with the AI kit, loads once today has updates
 // there: the live /standup page shares this view and never shows it.
-const DigestSummary = dynamic(() => import("./digest-summary").then((m) => m.DigestSummary), {
-  ssr: false,
-});
+const DigestSummary = dynamic(
+  part(() => import("./digest-summary").then((m) => m.DigestSummary)),
+  {
+    ssr: false,
+  }
+);
 
 function Stat({ value, label, tone }: { value: number | string; label: string; tone: string }) {
   return (

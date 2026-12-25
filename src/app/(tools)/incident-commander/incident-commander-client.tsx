@@ -11,6 +11,7 @@ import { KpiGrid } from "@/components/shared/kpi-grid";
 import { StatCard } from "@/components/shared/stat-card";
 import { SectionCard } from "@/components/shared/section-card";
 import { EmptyState } from "@/components/shared/empty-state";
+import { part } from "@/components/shared/page-part";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -64,10 +65,13 @@ import { useIncidentCommander } from "./use-incident-commander";
 import { ActiveIncidentCard } from "./components/active-incident-card";
 
 // Recharts loads with the survival chart, not the page.
-const RecoveryChart = dynamic(() => import("./charts").then((m) => m.RecoveryChart), {
-  ssr: false,
-  loading: () => <ChartSketch />,
-});
+const RecoveryChart = dynamic(
+  part(() => import("./charts").then((m) => m.RecoveryChart)),
+  {
+    ssr: false,
+    loading: () => <ChartSketch />,
+  }
+);
 
 interface IncidentDraft {
   title: string;

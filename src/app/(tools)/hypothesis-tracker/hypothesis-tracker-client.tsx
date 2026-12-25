@@ -15,6 +15,7 @@ import { ExportButton } from "@/components/shared/export-button";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { OnSearchParams, dropSearchParam } from "@/components/shared/on-search-params";
+import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { StatCard } from "@/components/shared/stat-card";
 import {
@@ -101,10 +102,13 @@ import {
 } from "./view";
 
 // Recharts loads with the survival chart, not the page.
-const SurvivalCurveChart = dynamic(() => import("./charts").then((m) => m.SurvivalCurveChart), {
-  ssr: false,
-  loading: () => <ChartSketch />,
-});
+const SurvivalCurveChart = dynamic(
+  part(() => import("./charts").then((m) => m.SurvivalCurveChart)),
+  {
+    ssr: false,
+    loading: () => <ChartSketch />,
+  }
+);
 
 // Stable empty lists: zustand re-renders forever on a selector that
 // returns a fresh array each call.

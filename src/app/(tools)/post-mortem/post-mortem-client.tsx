@@ -11,6 +11,7 @@ import { KpiGrid } from "@/components/shared/kpi-grid";
 import { StatCard } from "@/components/shared/stat-card";
 import { SectionCard } from "@/components/shared/section-card";
 import { EmptyState } from "@/components/shared/empty-state";
+import { part } from "@/components/shared/page-part";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -44,10 +45,13 @@ import { removeWithUndo } from "@/lib/utils/undoable";
 import { focusAfterRemoval } from "../sprint-goal/focus";
 
 // Recharts loads with the survival chart, not the page.
-const TimeToPublishChart = dynamic(() => import("./charts").then((m) => m.TimeToPublishChart), {
-  ssr: false,
-  loading: () => <ChartSketch />,
-});
+const TimeToPublishChart = dynamic(
+  part(() => import("./charts").then((m) => m.TimeToPublishChart)),
+  {
+    ssr: false,
+    loading: () => <ChartSketch />,
+  }
+);
 
 interface NewPMDraft {
   title: string;

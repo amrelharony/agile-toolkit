@@ -21,6 +21,7 @@ import { CloseSprintDialog, type CarryOverPlan } from "@/components/sprints/clos
 import { NewSprintDialog } from "@/components/sprints/new-sprint-dialog";
 import { nextSprintName } from "@/components/sprints/sprint-picker";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -62,12 +63,18 @@ import {
 
 // Recharts loads with the chart, not the page; the chart boxes reserve the
 // space while it does.
-const VelocityChart = dynamic(() => import("./charts").then((m) => m.VelocityChart), {
-  ssr: false,
-});
-const ForecastChart = dynamic(() => import("./charts").then((m) => m.ForecastChart), {
-  ssr: false,
-});
+const VelocityChart = dynamic(
+  part(() => import("./charts").then((m) => m.VelocityChart)),
+  {
+    ssr: false,
+  }
+);
+const ForecastChart = dynamic(
+  part(() => import("./charts").then((m) => m.ForecastChart)),
+  {
+    ssr: false,
+  }
+);
 
 const NO_PLANS: CapacityPlan[] = [];
 const NO_STORIES: Story[] = [];

@@ -7,6 +7,7 @@ import { Square } from "lucide-react";
 import { QuizRoomHost, type SaveQuizResult } from "@/components/collab/quiz-room";
 import type { EndLiveRoomRef } from "@/components/collab/vote-room/host-vote-room";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import type { IceBreaker } from "@/lib/constants/icebreakers";
@@ -30,24 +31,42 @@ const loading = () => <p className="text-sm text-sub">Getting the game ready…<
 
 /** One chunk per game, loaded when that game opens. */
 const GAMES: Partial<Record<IcebreakerGame, ComponentType<GameApi>>> = {
-  "two-truths": dynamic(() => import("./games/two-truths").then((m) => m.TwoTruthsGame), {
-    ssr: false,
-    loading,
-  }),
-  rather: dynamic(() => import("./games/rather").then((m) => m.RatherGame), {
-    ssr: false,
-    loading,
-  }),
-  spectrum: dynamic(() => import("./games/spectrum").then((m) => m.SpectrumGame), {
-    ssr: false,
-    loading,
-  }),
-  draw: dynamic(() => import("./games/draw").then((m) => m.DrawGame), { ssr: false, loading }),
-  bingo: dynamic(() => import("./games/bingo").then((m) => m.BingoGame), { ssr: false, loading }),
-  escape: dynamic(() => import("./games/escape").then((m) => m.EscapeGame), {
-    ssr: false,
-    loading,
-  }),
+  "two-truths": dynamic(
+    part(() => import("./games/two-truths").then((m) => m.TwoTruthsGame)),
+    {
+      ssr: false,
+      loading,
+    }
+  ),
+  rather: dynamic(
+    part(() => import("./games/rather").then((m) => m.RatherGame)),
+    {
+      ssr: false,
+      loading,
+    }
+  ),
+  spectrum: dynamic(
+    part(() => import("./games/spectrum").then((m) => m.SpectrumGame)),
+    {
+      ssr: false,
+      loading,
+    }
+  ),
+  draw: dynamic(
+    part(() => import("./games/draw").then((m) => m.DrawGame)),
+    { ssr: false, loading }
+  ),
+  bingo: dynamic(
+    part(() => import("./games/bingo").then((m) => m.BingoGame)),
+    { ssr: false, loading }
+  ),
+  escape: dynamic(
+    part(() => import("./games/escape").then((m) => m.EscapeGame)),
+    {
+      ssr: false,
+      loading,
+    }
+  ),
 };
 
 /** What would end a live room: another game, Close the game, or a new start. */

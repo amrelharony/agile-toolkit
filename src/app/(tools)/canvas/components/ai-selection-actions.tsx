@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import dynamic from "next/dynamic";
+import { part } from "@/components/shared/page-part";
 import { Languages, Wand2, ListTodo } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
@@ -16,7 +17,10 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { extractJson } from "@/lib/utils/extract-json";
 
-const AiRunPanel = dynamic(() => import("@/components/shared/ai-run-panel"), { ssr: false });
+const AiRunPanel = dynamic(
+  part(() => import("@/components/shared/ai-run-panel")),
+  { ssr: false }
+);
 
 /**
  * Find the JSON payload inside an LLM response.

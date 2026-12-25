@@ -12,6 +12,7 @@ import { ChartFigure } from "@/components/shared/chart-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { WorkspaceLoading } from "@/components/shared/workspace-loading";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { part } from "@/components/shared/page-part";
 import {
   ExampleNotice,
   LoadExampleButton,
@@ -68,14 +69,17 @@ export const TOOL_ID = "retro-actions";
 
 // Recharts loads with the chart, not the page; the fixed-height box
 // reserves the space while it does.
-const FollowThroughChart = dynamic(() => import("./charts").then((m) => m.FollowThroughChart), {
-  ssr: false,
-});
+const FollowThroughChart = dynamic(
+  part(() => import("./charts").then((m) => m.FollowThroughChart)),
+  {
+    ssr: false,
+  }
+);
 
 // The recurring themes load with their panel, not the page: its Ask Amr
 // brings the AI kit and the task's schemas, which the page needs no sooner.
 const RecurringThemesPanel = dynamic(
-  () => import("./recurring-themes-panel").then((m) => m.RecurringThemesPanel),
+  part(() => import("./recurring-themes-panel").then((m) => m.RecurringThemesPanel)),
   { ssr: false }
 );
 

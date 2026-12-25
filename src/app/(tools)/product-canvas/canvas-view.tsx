@@ -17,6 +17,7 @@ import { ProductGoalLine } from "@/components/product-goal/product-goal-line";
 import { BlurInput } from "@/components/shared/blur-fields";
 import { SectionCard } from "@/components/shared/section-card";
 import { SectionCreditLine } from "@/components/sectioned/section-credit";
+import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import type { DraftContext } from "@/lib/ai/tasks/product-canvas.lite";
 import { PRODUCT_CANVAS_ACTIONS } from "@/lib/history/event-actions";
@@ -33,34 +34,46 @@ import { CanvasBox, type CanvasHandle } from "./boxes";
 import { CheckPanel } from "./check-panel";
 import { DraftPanel } from "./draft-panel";
 
-const VisionPanel = dynamic(() => import("./panels/vision-panel").then((m) => m.VisionPanel), {
-  ssr: false,
-});
-const FitPanel = dynamic(() => import("./panels/fit-panel").then((m) => m.FitPanel), {
-  ssr: false,
-});
+const VisionPanel = dynamic(
+  part(() => import("./panels/vision-panel").then((m) => m.VisionPanel)),
+  {
+    ssr: false,
+  }
+);
+const FitPanel = dynamic(
+  part(() => import("./panels/fit-panel").then((m) => m.FitPanel)),
+  {
+    ssr: false,
+  }
+);
 const HypothesesPanel = dynamic(
-  () => import("./panels/hypotheses-panel").then((m) => m.HypothesesPanel),
+  part(() => import("./panels/hypotheses-panel").then((m) => m.HypothesesPanel)),
   { ssr: false }
 );
 const PressReleasePanel = dynamic(
-  () => import("./panels/press-release-panel").then((m) => m.PressReleasePanel),
+  part(() => import("./panels/press-release-panel").then((m) => m.PressReleasePanel)),
   { ssr: false }
 );
-const IntakePanel = dynamic(() => import("./panels/intake-panel").then((m) => m.IntakePanel), {
-  ssr: false,
-});
+const IntakePanel = dynamic(
+  part(() => import("./panels/intake-panel").then((m) => m.IntakePanel)),
+  {
+    ssr: false,
+  }
+);
 const DecisionPanel = dynamic(
-  () => import("./panels/decision-panel").then((m) => m.DecisionPanel),
+  part(() => import("./panels/decision-panel").then((m) => m.DecisionPanel)),
   { ssr: false }
 );
 const AppetitePanel = dynamic(
-  () => import("./panels/appetite-panel").then((m) => m.AppetitePanel),
+  part(() => import("./panels/appetite-panel").then((m) => m.AppetitePanel)),
   { ssr: false }
 );
-const BetPanel = dynamic(() => import("./panels/bet-panel").then((m) => m.BetPanel), {
-  ssr: false,
-});
+const BetPanel = dynamic(
+  part(() => import("./panels/bet-panel").then((m) => m.BetPanel)),
+  {
+    ssr: false,
+  }
+);
 
 /** Each group's heading on the page. */
 const GROUP_TITLE: Record<string, string> = {

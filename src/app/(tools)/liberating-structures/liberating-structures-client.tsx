@@ -12,6 +12,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { OnSearchParams, dropSearchParam } from "@/components/shared/on-search-params";
+import { part } from "@/components/shared/page-part";
 import {
   ExampleNotice,
   LoadExampleButton,
@@ -84,10 +85,13 @@ import { RunsList } from "./runs-list";
 import { cantLoad } from "@/lib/utils/cant-load";
 
 /** A workshop run open on the page: loaded with the capture formats when a run opens. */
-const RunPanel = dynamic(() => import("./run-panel").then((m) => m.RunPanel), {
-  ssr: false,
-  loading: () => <p className="text-sm text-sub">Loading the run…</p>,
-});
+const RunPanel = dynamic(
+  part(() => import("./run-panel").then((m) => m.RunPanel)),
+  {
+    ssr: false,
+    loading: () => <p className="text-sm text-sub">Loading the run…</p>,
+  }
+);
 
 const NO_FAVORITES: LsFavorite[] = [];
 const NO_RUNS: WorkshopRun[] = [];

@@ -25,6 +25,7 @@ import { ChartPie, Users } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import type { LiveVoteRoom } from "@/components/collab/vote-room/vote-round-panel";
 import { SectionCreditLine } from "@/components/sectioned/section-credit";
+import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
 import { dayLabel, fitsRow, newReadingId } from "@/lib/coaching/model";
@@ -44,14 +45,17 @@ import { StanceForm, type StanceFormValues } from "./stance-form";
 import { StanceReadings, readingName } from "./stance-readings";
 
 /** The team round (the vote kit and Quick Vote's slip count) loads on Ask the team. */
-const TeamRoundLazy = dynamic(() => import("./team-round").then((m) => m.TeamRound), {
-  ssr: false,
-  loading: () => (
-    <p role="status" className="text-sm text-sub">
-      Loading the team round…
-    </p>
-  ),
-});
+const TeamRoundLazy = dynamic(
+  part(() => import("./team-round").then((m) => m.TeamRound)),
+  {
+    ssr: false,
+    loading: () => (
+      <p role="status" className="text-sm text-sub">
+        Loading the team round…
+      </p>
+    ),
+  }
+);
 
 export interface StancesTabProps {
   /** The page's history log (the tab leaves examples out). */

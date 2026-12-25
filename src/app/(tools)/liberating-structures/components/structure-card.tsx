@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import Link from "@/components/motion/transition-link";
 import { ClipboardList, Clock, Heart, Play, Timer, Users } from "lucide-react";
 import { SectionCreditLine } from "@/components/sectioned/section-credit";
+import { part } from "@/components/shared/page-part";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -21,10 +22,13 @@ import type { DockedTimer } from "@/lib/timer/dock-timer";
 import { cn } from "@/lib/utils";
 
 /** The question to ask and its AI load when a card opens, never with the catalog. */
-const InvitePanel = dynamic(() => import("./invite-panel").then((m) => m.InvitePanel), {
-  ssr: false,
-  loading: () => <p className="text-xs text-sub">Loading the question to ask…</p>,
-});
+const InvitePanel = dynamic(
+  part(() => import("./invite-panel").then((m) => m.InvitePanel)),
+  {
+    ssr: false,
+    loading: () => <p className="text-xs text-sub">Loading the question to ask…</p>,
+  }
+);
 
 /** Start a run's label (the guide names it). */
 export const START_RUN_LABEL = "Start a run";

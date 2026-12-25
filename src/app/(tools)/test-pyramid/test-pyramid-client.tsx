@@ -17,6 +17,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
+import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { StatCard } from "@/components/shared/stat-card";
 import { ExampleNotice, LoadExampleButton, exampleId } from "@/components/tool-frame/example-data";
@@ -82,9 +83,12 @@ import {
 
 // Recharts loads with the chart, not the page; the fixed-height box
 // reserves the space while it does.
-const ShapeOverTimeChart = dynamic(() => import("./charts").then((m) => m.ShapeOverTimeChart), {
-  ssr: false,
-});
+const ShapeOverTimeChart = dynamic(
+  part(() => import("./charts").then((m) => m.ShapeOverTimeChart)),
+  {
+    ssr: false,
+  }
+);
 
 /** Snapshots before the shape-over-time chart is drawn: one is a dot. */
 const CHART_MIN_SNAPSHOTS = 2;

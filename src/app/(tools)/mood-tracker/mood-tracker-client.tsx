@@ -20,6 +20,7 @@ import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
 import { VoteRoundPanel } from "@/components/collab/vote-room";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { part } from "@/components/shared/page-part";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
@@ -79,10 +80,13 @@ import { moodVerdict, shortDay, streakSpan } from "./verdict";
 
 // Recharts loads with the daily-average chart, not the page. The placeholder
 // matches the chart's fixed 220px height so the card doesn't jump.
-const DailyMoodChart = dynamic(() => import("./charts").then((m) => m.DailyMoodChart), {
-  ssr: false,
-  loading: () => <ChartSketch className="h-[220px]" />,
-});
+const DailyMoodChart = dynamic(
+  part(() => import("./charts").then((m) => m.DailyMoodChart)),
+  {
+    ssr: false,
+    loading: () => <ChartSketch className="h-[220px]" />,
+  }
+);
 
 const MOOD_EVENT: Record<MoodScore, string> = {
   1: "mood-rough",

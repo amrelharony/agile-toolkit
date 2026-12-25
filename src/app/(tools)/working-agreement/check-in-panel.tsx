@@ -12,6 +12,7 @@ import { BlurInput } from "@/components/shared/blur-fields";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
+import { part } from "@/components/shared/page-part";
 import { SprintPicker } from "@/components/sprints/sprint-picker";
 import { useDraftDay } from "@/hooks/use-today";
 import type { CharterCheckIn, Sprint } from "@/lib/stores/workspace-types";
@@ -40,9 +41,12 @@ import {
 } from "./trend";
 
 // Recharts loads with the chart, not the page.
-const AdherenceChart = dynamic(() => import("./charts").then((m) => m.AdherenceChart), {
-  ssr: false,
-});
+const AdherenceChart = dynamic(
+  part(() => import("./charts").then((m) => m.AdherenceChart)),
+  {
+    ssr: false,
+  }
+);
 
 /**
  * "Save check-in round": the marks on the rules become a dated round

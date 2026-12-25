@@ -19,6 +19,7 @@ import Link from "@/components/motion/transition-link";
 import { BookCheck, MessageSquare, MessagesSquare, Pencil, Trash2 } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
+import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -51,14 +52,17 @@ const ROUTES = ["backlog-story"] as const;
  * The feedback room (an Audience Wall room) loads only when asked for, so
  * the review page doesn't carry the room kit for everyone.
  */
-const FeedbackRoomLazy = dynamic(() => import("./feedback-room").then((m) => m.FeedbackRoom), {
-  ssr: false,
-  loading: () => (
-    <p role="status" className="text-sm text-sub">
-      Loading the feedback room…
-    </p>
-  ),
-});
+const FeedbackRoomLazy = dynamic(
+  part(() => import("./feedback-room").then((m) => m.FeedbackRoom)),
+  {
+    ssr: false,
+    loading: () => (
+      <p role="status" className="text-sm text-sub">
+        Loading the feedback room…
+      </p>
+    ),
+  }
+);
 
 export function FeedbackTab({
   source,

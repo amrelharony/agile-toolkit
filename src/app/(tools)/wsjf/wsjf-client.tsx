@@ -15,6 +15,7 @@ import {
 } from "@/components/prioritization/method-tool";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
+import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -34,10 +35,13 @@ import { WsjfInputs, WsjfRowValues } from "./wsjf-inputs";
 
 // Recharts loads with the chart, not the page; the placeholder fills the
 // chart's fixed-height box while it does.
-const WsjfScoreChart = dynamic(() => import("./charts").then((m) => m.WsjfScoreChart), {
-  ssr: false,
-  loading: () => <ChartSketch />,
-});
+const WsjfScoreChart = dynamic(
+  part(() => import("./charts").then((m) => m.WsjfScoreChart)),
+  {
+    ssr: false,
+    loading: () => <ChartSketch />,
+  }
+);
 
 /** The chart shows this many features, highest first. */
 const CHART_TOP = 10;

@@ -31,6 +31,7 @@ import {
 import { SourceLink } from "@/components/handoff/source-link";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import type { ItemText } from "@/components/shared/inline-item-editor";
+import { part } from "@/components/shared/page-part";
 import {
   ExampleNotice,
   LoadExampleButton,
@@ -102,7 +103,7 @@ import {
 
 // Recharts loads with the throughput chart, not the page.
 const WeeklyThroughputChart = dynamic(
-  () => import("./charts").then((m) => m.WeeklyThroughputChart),
+  part(() => import("./charts").then((m) => m.WeeklyThroughputChart)),
   {
     ssr: false,
     loading: () => <ChartSketch />,

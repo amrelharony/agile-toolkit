@@ -85,6 +85,7 @@ import { RETRO_ACTIONS } from "@/lib/history/event-actions";
 import { undoable } from "@/lib/utils/undoable";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { part } from "@/components/shared/page-part";
 import type { RetroBoard, RetroCard as StoredRetroCard } from "@/lib/stores/workspace-types";
 import type { HandoffLink } from "@/lib/handoffs/types";
 import { type BoardState, type RetroCard, PHASES, phaseDescription } from "../types";
@@ -150,15 +151,18 @@ import {
 // Only an overall retro shows its teams panel, with its Ask Amr. Its room is
 // held while it loads (about the example's panel: 868 px on a phone, 589 px
 // wide), so the columns under it don't jump when it arrives.
-const OverallPanel = dynamic(() => import("./overall-panel").then((m) => m.OverallPanel), {
-  ssr: false,
-  loading: () => (
-    <div
-      className="min-h-[54rem] rounded-lg border border-border bg-card sm:min-h-[37rem]"
-      aria-hidden="true"
-    />
-  ),
-});
+const OverallPanel = dynamic(
+  part(() => import("./overall-panel").then((m) => m.OverallPanel)),
+  {
+    ssr: false,
+    loading: () => (
+      <div
+        className="min-h-[54rem] rounded-lg border border-border bg-card sm:min-h-[37rem]"
+        aria-hidden="true"
+      />
+    ),
+  }
+);
 
 /**
  * The teams panel: drawn with the columns, in one paint, when the Overall
@@ -175,18 +179,23 @@ function OverallPanelSlot(props: ComponentProps<typeof OverallPanel>) {
 // Only a Lean Coffee board runs it: it loads with that board, not the page,
 // and its Ask Amr brings the AI kit and the task's schemas along.
 const LeanCoffeeRunner = dynamic(
-  () => import("./lean-coffee-runner").then((m) => m.LeanCoffeeRunner),
+  part(() => import("./lean-coffee-runner").then((m) => m.LeanCoffeeRunner)),
   { ssr: false }
 );
 
 // Only an Emotional Seismograph board draws it, with its chart.
-const SeismographView = dynamic(() => import("./seismograph-view").then((m) => m.SeismographView), {
-  ssr: false,
-});
+const SeismographView = dynamic(
+  part(() => import("./seismograph-view").then((m) => m.SeismographView)),
+  {
+    ssr: false,
+  }
+);
 
 // Only a Celebration Grid board shows its learning zones.
 const CelebrationGridSummary = dynamic(
-  () => import("@/components/retro/celebration-grid-summary").then((m) => m.CelebrationGridSummary),
+  part(() =>
+    import("@/components/retro/celebration-grid-summary").then((m) => m.CelebrationGridSummary)
+  ),
   { ssr: false }
 );
 

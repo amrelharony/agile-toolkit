@@ -9,6 +9,7 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
+import { part } from "@/components/shared/page-part";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -39,24 +40,33 @@ import { ResolveDialog, resolveActionId } from "./resolve-dialog";
 
 // Lazy-load — keeps the adapter chunks async for users who only paste
 // in hallucinations they spotted in production.
-const AiRunPanel = dynamic(() => import("@/components/shared/ai-run-panel"), {
-  ssr: false,
-  loading: () => (
-    <div className="text-xs text-sub p-2 border border-border rounded">Loading panel…</div>
-  ),
-});
+const AiRunPanel = dynamic(
+  part(() => import("@/components/shared/ai-run-panel")),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="text-xs text-sub p-2 border border-border rounded">Loading panel…</div>
+    ),
+  }
+);
 
 // Recharts loads with each chart, not the page. The fixed-height boxes
 // around them reserve the space while the chunk loads.
 const chartPlaceholder = () => <ChartSketch />;
-const SeverityCountsChart = dynamic(() => import("./charts").then((m) => m.SeverityCountsChart), {
-  ssr: false,
-  loading: chartPlaceholder,
-});
-const CauseCountsChart = dynamic(() => import("./charts").then((m) => m.CauseCountsChart), {
-  ssr: false,
-  loading: chartPlaceholder,
-});
+const SeverityCountsChart = dynamic(
+  part(() => import("./charts").then((m) => m.SeverityCountsChart)),
+  {
+    ssr: false,
+    loading: chartPlaceholder,
+  }
+);
+const CauseCountsChart = dynamic(
+  part(() => import("./charts").then((m) => m.CauseCountsChart)),
+  {
+    ssr: false,
+    loading: chartPlaceholder,
+  }
+);
 
 const SEVERITIES: Hallucination["severity"][] = ["low", "medium", "high", "critical"];
 const CAUSES: NonNullable<Hallucination["rootCause"]>[] = [

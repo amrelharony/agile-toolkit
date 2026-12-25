@@ -9,6 +9,7 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
+import { part } from "@/components/shared/page-part";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,10 +25,13 @@ import { isMetric, metricProblem } from "@/lib/metrics/validate";
 
 // Recharts loads with the chart, not the page; the placeholder fills the
 // chart's fixed-height box while it does.
-const StaceyScatterChart = dynamic(() => import("./charts").then((m) => m.StaceyScatterChart), {
-  ssr: false,
-  loading: () => <ChartSketch />,
-});
+const StaceyScatterChart = dynamic(
+  part(() => import("./charts").then((m) => m.StaceyScatterChart)),
+  {
+    ssr: false,
+    loading: () => <ChartSketch />,
+  }
+);
 
 /**
  * Why a 0–1 axis as typed can't be plotted, or null when it can (0 and 1

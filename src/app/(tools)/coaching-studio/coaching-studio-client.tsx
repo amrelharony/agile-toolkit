@@ -30,6 +30,7 @@ import { useAnnounce } from "@/components/a11y/live-announcer";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { OnSearchParams, dropSearchParams } from "@/components/shared/on-search-params";
+import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { WorkspaceLoading } from "@/components/shared/workspace-loading";
 import {
@@ -101,14 +102,20 @@ const loadingTab = () => (
   </p>
 );
 /** Practise and Stances load the first time they show. */
-const PractiseTabLazy = dynamic(() => import("./practise-tab").then((m) => m.PractiseTab), {
-  ssr: false,
-  loading: loadingTab,
-});
-const StancesTabLazy = dynamic(() => import("./stances-tab").then((m) => m.StancesTab), {
-  ssr: false,
-  loading: loadingTab,
-});
+const PractiseTabLazy = dynamic(
+  part(() => import("./practise-tab").then((m) => m.PractiseTab)),
+  {
+    ssr: false,
+    loading: loadingTab,
+  }
+);
+const StancesTabLazy = dynamic(
+  part(() => import("./stances-tab").then((m) => m.StancesTab)),
+  {
+    ssr: false,
+    loading: loadingTab,
+  }
+);
 
 /**
  * One of the four tabs: 44 px on touch, the selected one outlined in the

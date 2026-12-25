@@ -12,6 +12,7 @@ import { InkMoment } from "@/components/ink/ink-moment";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
+import { part } from "@/components/shared/page-part";
 import type { KeyResultCheckIn, Okr, Sprint, SprintGoal } from "@/lib/stores/workspace-types";
 import {
   confidenceTrend,
@@ -41,14 +42,20 @@ import { quarterKey } from "./view";
 
 // Recharts loads with the chart, not the page; the fixed-height box
 // reserves the space while it does.
-const ConfidenceTrendChart = dynamic(() => import("./charts").then((m) => m.ConfidenceTrendChart), {
-  ssr: false,
-  loading: () => <div className="h-[200px]" aria-hidden="true" />,
-});
-const ProgressTrendChart = dynamic(() => import("./charts").then((m) => m.ProgressTrendChart), {
-  ssr: false,
-  loading: () => <div className="h-[200px]" aria-hidden="true" />,
-});
+const ConfidenceTrendChart = dynamic(
+  part(() => import("./charts").then((m) => m.ConfidenceTrendChart)),
+  {
+    ssr: false,
+    loading: () => <div className="h-[200px]" aria-hidden="true" />,
+  }
+);
+const ProgressTrendChart = dynamic(
+  part(() => import("./charts").then((m) => m.ProgressTrendChart)),
+  {
+    ssr: false,
+    loading: () => <div className="h-[200px]" aria-hidden="true" />,
+  }
+);
 
 const OUTCOME_TONE = {
   met: "border-success/40 text-success",

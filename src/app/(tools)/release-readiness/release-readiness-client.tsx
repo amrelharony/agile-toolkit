@@ -16,6 +16,7 @@ import { ExportButton } from "@/components/shared/export-button";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
+import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { StatCard } from "@/components/shared/stat-card";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
@@ -96,14 +97,20 @@ import { nextRelease, overallVerdict, releaseVerdict } from "./verdict";
 // Recharts loads with the charts, not the page. Each chart sits in a
 // fixed-height box, so the placeholder fills it and the layout holds still.
 const chartPlaceholder = () => <ChartSketch />;
-const GatePassControlChart = dynamic(() => import("./charts").then((m) => m.GatePassControlChart), {
-  ssr: false,
-  loading: chartPlaceholder,
-});
-const SkippedGatesChart = dynamic(() => import("./charts").then((m) => m.SkippedGatesChart), {
-  ssr: false,
-  loading: chartPlaceholder,
-});
+const GatePassControlChart = dynamic(
+  part(() => import("./charts").then((m) => m.GatePassControlChart)),
+  {
+    ssr: false,
+    loading: chartPlaceholder,
+  }
+);
+const SkippedGatesChart = dynamic(
+  part(() => import("./charts").then((m) => m.SkippedGatesChart)),
+  {
+    ssr: false,
+    loading: chartPlaceholder,
+  }
+);
 
 const NO_FLAGS: FeatureFlag[] = [];
 const NO_BOARDS: RetroBoard[] = [];

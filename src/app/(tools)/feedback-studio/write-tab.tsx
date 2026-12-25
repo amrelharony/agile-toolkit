@@ -19,6 +19,7 @@ import Link from "@/components/motion/transition-link";
 import { Check, Pencil, Save, Trash2, X } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { EmptyState } from "@/components/shared/empty-state";
+import { part } from "@/components/shared/page-part";
 import { LoadExampleButton, isExampleId } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
@@ -60,9 +61,12 @@ import { Chip, Panel } from "./fields";
 import { dayLabel } from "./markdown";
 import type { RewriteSuggestion } from "@/lib/feedback-studio/rewrite";
 
-const RewritePanel = dynamic(() => import("./rewrite-panel").then((m) => m.RewritePanel), {
-  loading: () => <p className="text-sm text-sub">Loading Ask Amr…</p>,
-});
+const RewritePanel = dynamic(
+  part(() => import("./rewrite-panel").then((m) => m.RewritePanel)),
+  {
+    loading: () => <p className="text-sm text-sub">Loading Ask Amr…</p>,
+  }
+);
 
 /** The Undo toasts' ids, so these actions never merge with another's toast. */
 export const WRITE_TOAST_IDS = {

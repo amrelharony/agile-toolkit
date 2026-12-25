@@ -10,6 +10,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import { part } from "@/components/shared/page-part";
 import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { AssessmentInstrument } from "@/lib/assessments/types";
@@ -18,9 +19,12 @@ import type { TeamMap, TopologyGap } from "@/lib/team-topologies/model";
 import type { ReviewPanelProps } from "./review-panel";
 
 /** The review and the AI kit with it load when this section first shows. */
-const ReviewPanel = dynamic(() => import("./review-panel").then((m) => m.ReviewPanel), {
-  loading: () => <p className="text-sm text-sub">Loading the review…</p>,
-});
+const ReviewPanel = dynamic(
+  part(() => import("./review-panel").then((m) => m.ReviewPanel)),
+  {
+    loading: () => <p className="text-sm text-sub">Loading the review…</p>,
+  }
+);
 
 export interface LookAtProps {
   map: TeamMap;

@@ -16,6 +16,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
+import { part } from "@/components/shared/page-part";
 import { ResetButton } from "@/components/shared/reset-button";
 import { ResortChip } from "@/components/shared/resort-chip";
 import { SectionCard } from "@/components/shared/section-card";
@@ -71,10 +72,13 @@ import { surveyVerdict, thinPeriodWarning } from "./verdict";
 
 // Recharts loads with the score trend chart, not the page. The placeholder
 // matches the chart's fixed 240px height so the card doesn't jump.
-const ScoreTrendChart = dynamic(() => import("./charts").then((m) => m.ScoreTrendChart), {
-  ssr: false,
-  loading: () => <ChartSketch className="h-[240px]" />,
-});
+const ScoreTrendChart = dynamic(
+  part(() => import("./charts").then((m) => m.ScoreTrendChart)),
+  {
+    ssr: false,
+    loading: () => <ChartSketch className="h-[240px]" />,
+  }
+);
 
 /** The period grouping, remembered per viewer on this device. */
 export const PERIOD_KEY = "agile-toolkit:nps-csat:period";

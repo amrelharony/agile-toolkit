@@ -8,6 +8,7 @@ import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
+import { part } from "@/components/shared/page-part";
 import { getHandoffRoute, liveLink } from "@/lib/handoffs/registry";
 import type { HandoffLink } from "@/lib/handoffs/types";
 import type { WeightedMatrix } from "@/lib/stores/workspace-types";
@@ -24,10 +25,13 @@ import {
 import { totalsChartText } from "./markdown";
 
 // Recharts loads with the chart, not the page; the box keeps the space meanwhile.
-const WeightedScoreChart = dynamic(() => import("./charts").then((m) => m.WeightedScoreChart), {
-  ssr: false,
-  loading: () => <ChartSketch />,
-});
+const WeightedScoreChart = dynamic(
+  part(() => import("./charts").then((m) => m.WeightedScoreChart)),
+  {
+    ssr: false,
+    loading: () => <ChartSketch />,
+  }
+);
 
 const ROUTES = ["decision"] as const;
 

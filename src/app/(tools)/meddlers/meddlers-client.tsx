@@ -35,6 +35,7 @@ import { OnSearchParams, dropSearchParam } from "@/components/shared/on-search-p
 import { SectionCard } from "@/components/shared/section-card";
 import { WorkspaceLoading } from "@/components/shared/workspace-loading";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { part } from "@/components/shared/page-part";
 import {
   ExampleNotice,
   LoadExampleButton,
@@ -92,10 +93,13 @@ const GAME_INDEPENDENT =
 const CHALLENGE_GONE = "That challenge was removed, so the result wasn't saved.";
 
 /** The rating panel, and the vote kit with it, load on "Rate on phones". */
-const RateLive = dynamic(() => import("./rate-live").then((m) => m.RateLive), {
-  ssr: false,
-  loading: () => <p className="text-sm text-sub">Preparing the round…</p>,
-});
+const RateLive = dynamic(
+  part(() => import("./rate-live").then((m) => m.RateLive)),
+  {
+    ssr: false,
+    loading: () => <p className="text-sm text-sub">Preparing the round…</p>,
+  }
+);
 
 const ws = () => useWorkspaceStore.getState();
 const fresh = (id: string) => normalizeGame((ws().meddlersGames ?? []).find((g) => g.id === id));

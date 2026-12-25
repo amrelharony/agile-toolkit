@@ -13,6 +13,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
+import { part } from "@/components/shared/page-part";
 import { ResortChip } from "@/components/shared/resort-chip";
 import { SectionCard } from "@/components/shared/section-card";
 import { StatCard } from "@/components/shared/stat-card";
@@ -88,9 +89,12 @@ export const TOOL_ID = "risk-register";
 
 // Recharts loads with the chart, not the page; the fixed-height box
 // reserves the space while it does.
-const OpenRisksChart = dynamic(() => import("./charts").then((m) => m.OpenRisksChart), {
-  ssr: false,
-});
+const OpenRisksChart = dynamic(
+  part(() => import("./charts").then((m) => m.OpenRisksChart)),
+  {
+    ssr: false,
+  }
+);
 
 const keyOf = (r: Risk) => r.id;
 

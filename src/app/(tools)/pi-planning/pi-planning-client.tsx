@@ -21,6 +21,7 @@ import { CalloutAlert } from "@/components/shared/callout-alert";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { KpiGrid } from "@/components/shared/kpi-grid";
+import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
 import { StatCard } from "@/components/shared/stat-card";
 import { Button } from "@/components/ui/button";
@@ -90,24 +91,30 @@ import { piVerdict } from "./verdict";
  * The confidence vote loads only when the board has teams to vote, so the
  * vote kit doesn't come down with every visit to the board.
  */
-const ConfidenceVote = dynamic(() => import("./confidence-vote").then((m) => m.ConfidenceVote), {
-  ssr: false,
-  loading: () => (
-    <p role="status" className="text-sm text-sub">
-      Loading the confidence vote…
-    </p>
-  ),
-});
+const ConfidenceVote = dynamic(
+  part(() => import("./confidence-vote").then((m) => m.ConfidenceVote)),
+  {
+    ssr: false,
+    loading: () => (
+      <p role="status" className="text-sm text-sub">
+        Loading the confidence vote…
+      </p>
+    ),
+  }
+);
 
 /** The votes kept with no teams left on the board: loaded only when there are some. */
-const SavedVotes = dynamic(() => import("./saved-votes").then((m) => m.SavedVotes), {
-  ssr: false,
-  loading: () => (
-    <p role="status" className="text-sm text-sub">
-      Loading the saved votes…
-    </p>
-  ),
-});
+const SavedVotes = dynamic(
+  part(() => import("./saved-votes").then((m) => m.SavedVotes)),
+  {
+    ssr: false,
+    loading: () => (
+      <p role="status" className="text-sm text-sub">
+        Loading the saved votes…
+      </p>
+    ),
+  }
+);
 
 type Placed<T> = { item: T; index: number }[];
 
