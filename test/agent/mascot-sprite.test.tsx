@@ -198,6 +198,23 @@ describe("<MascotSprite />", () => {
   const shotOf = (c: HTMLElement) =>
     c.querySelector<HTMLElement>("[data-amr-shot]")!.dataset.amrShot;
 
+  it("shows a small first frame on untouched pages and wakes on a tap", () => {
+    vi.stubGlobal("navigator", { ...navigator, userActivation: { hasBeenActive: false } });
+    const images = stubImage();
+    const { container } = render(<MascotSprite />);
+    expect(images[0].src).toBe("");
+    expect(images[1].src).toContain("/mascot/amr-faces.");
+    act(() => images[1].onload?.());
+    expect(useMascotStore.getState().ready).toBe(true);
+    expect(container.innerHTML).not.toContain("/mascot/amr.");
+    act(() => {
+      window.dispatchEvent(new Event("pointerdown"));
+    });
+    expect(images[0].src).toContain("/mascot/amr.");
+    act(() => images[0].onload?.());
+    expect(container.innerHTML).toContain("/mascot/amr.");
+  });
+
   it("calls setReady once the sheet loads, and clears it on unmount", () => {
     const images = stubImage();
     const { unmount } = render(<MascotSprite />);

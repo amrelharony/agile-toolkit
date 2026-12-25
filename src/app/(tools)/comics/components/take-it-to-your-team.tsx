@@ -6,6 +6,7 @@ import { thankSomeoneHref } from "@/lib/comics/entry";
 import { toolForStory } from "@/lib/comics/try-tool";
 import { DiscussInRetro } from "./story-actions";
 import { ToolLink } from "./tool-link";
+import { weeklyLogHref } from "@/lib/decisions/exercises";
 import { WeeklyExercise } from "./weekly-exercise";
 
 /**
@@ -46,16 +47,17 @@ export function TakeItToYourTeam({
       <CardContent className="flex flex-col gap-3 p-4 sm:p-6">
         {weeklyTitle ? (
           <WeeklyExercise
+            ep={ep}
             title={weeklyTitle}
             themes={themes}
             logLink={
               logIsTool && tool ? (
-                <ToolLink ep={ep} href={tool.path}>
+                <ToolLink ep={ep} href={weeklyLogHref(ep, themes)}>
                   {tool.name}
                 </ToolLink>
               ) : (
                 <Link
-                  href="/decision-log"
+                  href={weeklyLogHref(ep, themes)}
                   prefetch={false}
                   className="font-medium text-accent underline underline-offset-4"
                 >

@@ -43,7 +43,7 @@ import { useSonificationStore } from "@/lib/stores/sonification-store";
 import { createBalance, paintBalance } from "./engine/balance";
 import { drawWeather, weatherPack, weatherPosture } from "./engine/weather-balance";
 import { MASCOT_SPRITE_URL } from "./mascot-asset";
-import { FRAMES, PACK_CELL, PACK_COLUMNS, type FrameId, type PackId } from "./mascot-packs";
+import { FRAMES, PACK_CELL, PACK_COLUMNS, PACKS, type FrameId, type PackId } from "./mascot-packs";
 import { createMascotDrone } from "./engine/audio/mascot-drone";
 import { playMascotSound } from "./engine/audio/mascot-audio";
 import {
@@ -214,6 +214,15 @@ export default function MascotSprite({
 
   const [{ shot, take }, setPlaying] = useState({ shot: IDLE_SHOT, take: 0 });
   const [loaded, setLoaded] = useState(false);
+  // The launcher already waits for page load. On untouched pages, show the
+  // first smiling frame from the small face pack before fetching animations.
+  const [stageArt] = useState(
+    () =>
+      typeof navigator !== "undefined" &&
+      navigator.userActivation?.hasBeenActive === false &&
+      src === MASCOT_SPRITE_URL &&
+      !slowConnection()
+  );
   const reducedMotion = usePrefersReducedMotion();
   const auraColor = useMascotStore((s) => s.auraColor);
   // The air around him for a weather or fireworks scene; it clears after the scene.
@@ -524,7 +533,9 @@ export default function MascotSprite({
       pumping = false;
     };
 
+    let waitingForSheet = stageArt;
     const unsub = useMascotStore.subscribe((s) => {
+      if (waitingForSheet) return;
       const mood = moodFor(s.mood.valence, s.mood.energy);
       if (mood !== currentMood) {
         currentMood = mood;
@@ -786,6 +797,7 @@ export default function MascotSprite({
     const sheet = new Image();
     sheet.onload = () => {
       if (disposed) return;
+      waitingForSheet = false;
       setLoaded(true);
       useMascotStore.getState().setReady(true);
       playMascotSound("open"); // entrance chime (source plays 'open')
@@ -821,10 +833,37 @@ export default function MascotSprite({
       // Leave the launcher up; the panel still works.
       if (!disposed) latestRef.current.onLoadError?.();
     };
-    sheet.src = src;
+    const events = ["pointerdown", "pointermove", "keydown", "touchstart", "scroll"] as const;
+    let wait: number | undefined;
+    let starter: HTMLImageElement | undefined;
+    let started = false;
+    const cancelWarmup = () => {
+      events.forEach((event) => window.removeEventListener(event, startSheet));
+      window.clearTimeout(wait);
+    };
+    function startSheet() {
+      if (disposed || started) return;
+      started = true;
+      cancelWarmup();
+      sheet.src = src;
+    }
+    if (stageArt && navigator.userActivation?.hasBeenActive === false) {
+      starter = new Image();
+      starter.onload = () => {
+        if (!disposed && waitingForSheet) useMascotStore.getState().setReady(true);
+      };
+      starter.onerror = startSheet;
+      starter.src = PACKS.faces.src;
+      events.forEach((event) =>
+        window.addEventListener(event, startSheet, { once: true, passive: true })
+      );
+      wait = window.setTimeout(() => whenIdle(startSheet), 8000);
+    } else startSheet();
 
     return () => {
       disposed = true;
+      cancelWarmup();
+      if (starter) starter.onload = starter.onerror = null;
       cancelAnimationFrame(raf);
       clearTimeout(reactionTimer);
       clearTimeout(laterTimer);
@@ -851,7 +890,7 @@ export default function MascotSprite({
       useMascotStore.getState().setActing(null);
       useMascotStore.getState().setReady(false);
     };
-  }, [reducedMotion, src]);
+  }, [reducedMotion, src, stageArt]);
 
   const isClip = shot.anim === "clip";
   const dozing = shot.clip?.name === "hold.dozing";
@@ -866,12 +905,17 @@ export default function MascotSprite({
     const t = setTimeout(() => setFx(null), FX_FADE_MS);
     return () => clearTimeout(t);
   }, [fxNow]);
+  const still = stageArt && !loaded;
   const sheetStyle = {
     width,
     height,
-    backgroundImage: `url(${src})`,
-    backgroundSize: `${width * SHEET.columns}px ${height * SHEET.rows}px`,
-    backgroundPosition: `${-shot.col * width}px ${-shot.row * height}px`,
+    backgroundImage: `url(${still ? PACKS.faces.src : src})`,
+    backgroundSize: still
+      ? `${width * PACK_COLUMNS}px ${(height * PACK_CELL.h) / SHEET.cellH}px`
+      : `${width * SHEET.columns}px ${height * SHEET.rows}px`,
+    backgroundPosition: still
+      ? `0px ${(-height * PACK_CELL.headroom) / SHEET.cellH}px`
+      : `${-shot.col * width}px ${-shot.row * height}px`,
     visibility: isClip ? "hidden" : undefined,
     "--cell-w": `${width}px`,
     "--cell-h": `${height}px`,
@@ -882,7 +926,7 @@ export default function MascotSprite({
   return (
     <div
       ref={containerRef}
-      className={cn(loaded && styles.enter, className)}
+      className={cn(loaded && !stageArt && styles.enter, className)}
       style={{ width, height, position: "relative" }}
       aria-hidden="true"
       data-amr-shot={shot.key}
@@ -905,7 +949,7 @@ export default function MascotSprite({
           }}
         >
           <div ref={bodyRef} className={styles.body}>
-            <div className={cn(styles.sheet, animClass(shot, take))} style={sheetStyle} />
+            <div className={cn(styles.sheet, !still && animClass(shot, take))} style={sheetStyle} />
             <canvas ref={rigRef} hidden width={384} height={416} className={styles.rig} />
             <div
               ref={clipRef}

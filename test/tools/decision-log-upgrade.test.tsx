@@ -208,6 +208,73 @@ afterEach(() => {
 
 /* ── Routes ─────────────────────────────────────────────────────────── */
 
+describe("voluntary team exercise handoff", () => {
+  it("offers a standup proposal, discards edits on cancel and never sends answers to the URL", () => {
+    const href = "/decision-log?exercise=standup&from=books";
+    window.history.replaceState(null, "", href);
+    renderPage();
+    expect(screen.getByRole("link", { name: "Back to the team exercise" })).toHaveAttribute(
+      "href",
+      "https://amrelharony.com/books#team-exercise"
+    );
+    fireEvent.click(screen.getByText("Start a decision draft"));
+    expect(screen.getByLabelText(/Proposed decision/)).toHaveValue(
+      "Ask the release owner to confirm the date before sharing the AI summary."
+    );
+    fireEvent.change(screen.getByLabelText(/Owner/), { target: { value: "Private sample" } });
+    fireEvent.click(screen.getByText("Cancel draft"));
+    expect(useWorkspaceStore.getState().decisions).toHaveLength(0);
+    fireEvent.click(screen.getByText("Start a decision draft"));
+    expect(screen.getByLabelText(/Owner/)).toHaveValue("");
+    expect(window.location.pathname + window.location.search).toBe(href);
+  });
+
+  it("stores the selected episode's proposal once with a review date and a safe return", () => {
+    const href = "/decision-log?exercise=weekly&ep=36&from=other";
+    window.history.replaceState(null, "", href);
+    const outcomes: unknown[] = [];
+    const observe = (e: Event) => outcomes.push((e as CustomEvent).detail);
+    document.addEventListener("ae:outcome", observe);
+    try {
+      renderPage();
+      expect(screen.getByRole("link", { name: "Back to episode 36" })).toHaveAttribute(
+        "href",
+        "/comics?ep=36#team-exercise"
+      );
+      fireEvent.click(screen.getByText("Start a decision draft"));
+      expect(screen.getByText("Save proposal")).toBeDisabled();
+      expect(screen.getByLabelText(/Review date/)).toHaveValue("2026-11-03");
+      fireEvent.change(screen.getByLabelText(/Owner/), { target: { value: "Private sample" } });
+      fireEvent.change(screen.getByLabelText(/Review date/), { target: { value: "2025-01-01" } });
+      expect(screen.getByText("Save proposal")).toBeDisabled();
+      fireEvent.change(screen.getByLabelText(/Review date/), { target: { value: "2026-11-08" } });
+      fireEvent.click(screen.getByText("Save proposal"));
+      const decisions = useWorkspaceStore.getState().decisions;
+      expect(decisions).toHaveLength(1);
+      expect(decisions[0]).toMatchObject({
+        title: expect.stringContaining("count interruptions"),
+        status: "proposed",
+        template: "adr",
+      });
+      expect(decisions[0].context).toContain("Owner: Private sample");
+      expect(decisions[0].context).toContain("Review date: 2026-11-08");
+      expect(window.location.pathname + window.location.search).toBe(href);
+      expect(outcomes).toEqual([
+        { action: "started", content: "decision-log" },
+        { action: "completed", content: "decision-log" },
+      ]);
+    } finally {
+      document.removeEventListener("ae:outcome", observe);
+    }
+  });
+
+  it("ignores ambiguous episode numbers", () => {
+    window.history.replaceState(null, "", "/decision-log?exercise=weekly&ep=36&ep=27");
+    renderPage();
+    expect(screen.queryByText("Start a decision draft")).toBeNull();
+  });
+});
+
 describe("each route opens its own form", () => {
   it("titles the page, logs under the route's tool and defaults New to its template", () => {
     renderPage("daci");
