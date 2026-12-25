@@ -208,6 +208,10 @@ describe("<MascotSprite />", () => {
     expect(useMascotStore.getState().ready).toBe(true);
     expect(container.innerHTML).not.toContain("/mascot/amr.");
     act(() => {
+      window.dispatchEvent(new Event("scroll"));
+    });
+    expect(images[0].src).toBe("");
+    act(() => {
       window.dispatchEvent(new Event("pointerdown"));
     });
     expect(images[0].src).toContain("/mascot/amr.");

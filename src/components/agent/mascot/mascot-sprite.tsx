@@ -833,7 +833,8 @@ export default function MascotSprite({
       // Leave the launcher up; the panel still works.
       if (!disposed) latestRef.current.onLoadError?.();
     };
-    const events = ["pointerdown", "pointermove", "keydown", "touchstart", "scroll"] as const;
+    // An anchor or history restoration can scroll the page without user input.
+    const events = ["pointerdown", "pointermove", "keydown", "touchstart", "wheel"] as const;
     let wait: number | undefined;
     let starter: HTMLImageElement | undefined;
     let started = false;

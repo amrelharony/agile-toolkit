@@ -188,6 +188,7 @@ export function Header({ onOpenSearch, onOpenSidebar }: HeaderProps) {
       queued = true;
       raf = requestAnimationFrame(compute);
     };
+    compute(); // Restored scroll and hash links can arrive before hydration.
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       cancelAnimationFrame(raf);
@@ -221,7 +222,9 @@ export function Header({ onOpenSearch, onOpenSidebar }: HeaderProps) {
         "min-h-[var(--header-h)] pt-safe",
         "sticky top-0 z-header",
         "transition-all duration-default ease-spring",
-        scrolled ? "bg-card border-b border-border" : "bg-transparent border-b border-transparent"
+        // The author bar scrolls under here when a keyboard opens or focus
+        // moves. Keep both ends of the colour transition opaque.
+        scrolled ? "bg-card border-b border-border" : "bg-bg border-b border-transparent"
       )}
     >
       {/* Mobile hamburger — hidden on md+. Touch-target compliant (44×44).
