@@ -2,6 +2,7 @@
 
 import type { ReactNode, Ref } from "react";
 import { Field } from "@/components/ui/field";
+import { useHydrated } from "@/hooks/use-hydrated";
 import { currentQuarter, dashQuarter, quarterIndex, quarterOptions } from "@/lib/roadmap/quarters";
 
 const SELECT_CLASS =
@@ -23,6 +24,10 @@ const written = (index: number, format: QuarterFormat, space: string) =>
  * `earliest` the quarters before it (an epic can't end before it starts).
  * `yearsBack` reaches further back than the usual two years (history to
  * backdate), and `currentLabel` names the current quarter ("in progress").
+ *
+ * The list arrives once the page is live: the prerendered HTML is built once,
+ * so its quarters are the build's, and from the next quarter on they were other
+ * words than the browser's (React #418/#425).
  */
 export function QuarterPicker({
   label,
@@ -68,6 +73,7 @@ export function QuarterPicker({
   required?: boolean;
   className?: string;
 }) {
+  const hydrated = useHydrated();
   const last = latest ? quarterIndex(latest) : 0;
   const first = earliest ? quarterIndex(earliest) : 0;
   const thisQuarter = quarterIndex(currentQuarter(now));
@@ -95,7 +101,7 @@ export function QuarterPicker({
               Pick a quarter
             </option>
           )}
-          {options.map((o) => {
+          {(hydrated ? options : []).map((o) => {
             const notes = [
               o.index === thisQuarter ? currentLabel : null,
               marked?.has(o.value) ? markLabel : null,
