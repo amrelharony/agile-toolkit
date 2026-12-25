@@ -58,7 +58,7 @@ const KIND_TEAM = "workspace:teamMember";
 
 /** Over MCP: what the tool can't do from here, in plain words. */
 export const NOT_SAVED_NOTE =
-  "Team Mixer keeps its rounds in the browser, so this mix wasn't saved. Open Team Mixer and ask again there to keep it.";
+  "Team Mixer keeps its rounds in the browser, so this mix wasn't saved. To keep one, mix it on the Team Mixer page (/team-mixer).";
 
 /* ── The store adapter ───────────────────────────────────────────────── */
 

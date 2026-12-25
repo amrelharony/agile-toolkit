@@ -107,7 +107,8 @@ export const TOOL_AI_ERROR_TEXT: Record<ToolAiErrorCode, string> = {
   owner_only: "Only the owner can use this AI feature.",
   bad_input: "That's too long or incomplete for Amr. Check it and try again.",
   rate_limited: "You've reached the AI limit for now. The tool still works without AI.",
-  no_backend: "No AI service is set up on the server. Add your own key in AI settings instead.",
+  no_backend:
+    "No AI service is set up on the server, so Amr's AI can't answer. The tool still works without AI.",
   network: "Couldn't reach the site. Check your connection and try again.",
   load_failed:
     "Couldn't load Amr's help. Check your connection and try again. The tool still works without AI.",

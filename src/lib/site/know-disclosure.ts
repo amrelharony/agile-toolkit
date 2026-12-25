@@ -19,7 +19,7 @@ export const KNOW_KEPT_TEXT_VISITOR =
 
 /** The same, for the signed-in owner. */
 export const KNOW_KEPT_TEXT_OWNER =
-  "What you add about people is saved in this browser and synced to your own account. An AI agent you connect reads only names and how much each person has filled in. Ask Amr sends only the prompt lists, never anyone's answers.";
+  "What you add about people is saved in this browser and synced to your own account. An AI agent you connect sees names and how much each person has filled in, not their answers. An answer you propose to the Working Agreement is copied there, where an agent can read it. Ask Amr sends only the prompt lists, never anyone's answers.";
 
 /** Remove's Undo description, for a visitor. */
 export const KNOW_REMOVE_TEXT_VISITOR =

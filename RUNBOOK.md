@@ -42,8 +42,10 @@ The owner's AI (the tools' **Ask Amr** buttons) uses the first of these that is
 set (see the "The owner's AI" block in `.env.example`): `OPENCLAW_API_KEY` (the
 OpenClaw gateway, which holds the GLM key itself), `GLM_API_KEY`
 (open.bigmodel.cn) or `ZAI_API_KEY` (api.z.ai; the two GLM keys are not
-interchangeable). With none set, a press says that no AI service is set up:
-add your own key in AI settings, or take the answer that needs no AI.
+interchangeable). With none set, a press says that no AI service is set up, and
+the tool still works without AI. A key added in AI settings doesn't change that:
+it is for the AI Prompts drawer, the canvas's AI and the tools that run a prompt
+themselves, such as Prompt Registry.
 
 Restart `npm run dev` so the new env loads.
 
@@ -431,7 +433,7 @@ A third kind on the signed-room core (`src/lib/realtime/quiz-room/`), for named,
 - **Board modes.** The leaderboard (names and points) shows **At the end** by default, **After each question** (the host presses Leaderboard), or **Never**. Each person still sees how they did. Nothing of it is saved.
 - **Timed answers and WCAG 2.2.1.** A question's limit is 10 s to 2 minutes, 30 s by default, or **No time limit**, for anyone who needs longer; the host then closes each question. A timed answer is a real-time exception. The host takes answers until the timer's end plus 1.5 s, refuses later ones as late, and with auto-reveal closes and reveals by itself, timed on the host's own clock. **Faster answers score more** is off by default (network speeds differ) and needs a time limit. There is one timer per room: it rides in the quiz's state, and the room-extras timer stays off.
 - **The host's tab.** The game, the scores and who picked what live in the host's tab only: closing or reloading it ends the game, and participants see "The host left". **Save results** hands the tool how many answered each question, how many got it right and how many picked each option, in the quiz's own order: no names, no member ids. Guess the teammate, whose options are names, saves nothing.
-- **Amr.** The room verbs (`tool.quiz.room_status`, `next`, `reveal`, `open_board`, `close_question`, `add_time`) reach the room on the host's page only, hand out counts only, and are closed to visitors. No file of the room imports the AI kit (`test/quiz/no-ai-in-room.test.ts`).
+- **Agents.** The room lives in the host's tab, so the room verbs (`tool.quiz.room_status`, `next`, `reveal`, `open_board`, `close_question`, `add_time`) always refuse over MCP; the host runs the quiz with the page's own buttons. They are closed to visitors. No file of the room imports the AI kit (`test/quiz/no-ai-in-room.test.ts`).
 - Consent text for quiz rooms: _"Your answers travel encrypted to the host's browser, which scores them under the name you give here; a nickname is fine. Others in the room see your name and whether you've answered, not what you picked. After each question everyone sees how many picked each answer; in a small room that can show who picked what, so a poll's picks stay hidden until 3 people have answered. If the host shows a leaderboard, everyone sees names and points, so they can tell who got a question right. The host's browser forgets who answered what when the room ends or the host closes the page. The host can save how many got each question right, without player names. Nothing anyone sends in the room goes to an AI service. It all passes through our realtime provider (Supabase), and we don't store it. Emoji reactions carry your room id, so others in the room could tell who sent one. Share the link only with your team."_ The box people tick: _"I understand that everyone in the room sees my name, and my points if the host shows a leaderboard."_
 
 ### What every room adds: countdown, reactions, big screen, typed codes
