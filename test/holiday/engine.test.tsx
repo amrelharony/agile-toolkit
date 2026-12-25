@@ -95,7 +95,7 @@ describe("the holiday artwork", () => {
 });
 
 describe("the drifting dots", () => {
-  it("drift on while Amr's chat opens and closes and the page renders", async () => {
+  it("drift on while Amr's panel opens and closes and the page renders", async () => {
     const page = await onHoliday("2027-02-20T21:00:00+02:00");
     await screen.findByTestId("dots");
     expect(h.dotsStarted).toEqual(["holiday-particles-ramadan"]);
@@ -117,7 +117,7 @@ describe("the chip that dismisses the theme", () => {
   /** The z-50 of `z-50`, the z-[45] of `z-[45]`. */
   const layer = (el: HTMLElement) => Number(el.className.match(/\bz-\[?(\d+)/)?.[1]);
 
-  it("is gone while Amr's chat is open, so it never takes a tap on Send", async () => {
+  it("is gone while Amr's panel is open, so it never takes a tap meant for it", async () => {
     await onHoliday(RAMADAN);
     for (const layout of ["sheet", "float", "side"] as const) {
       act(() => useMascotStore.getState().setPanel(layout));

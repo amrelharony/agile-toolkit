@@ -797,7 +797,7 @@ async function startGame(
 ) {
   if (params.kind === "future" && params.date !== undefined) {
     const problem = lookBackDayProblem(params.date, todayFor(inBrowser));
-    // A refusal reads as one in Amr's chat: `started: false` with its reason.
+    // A refusal says so: `started: false` with its reason.
     if (problem) return { started: false as const, reason: problem };
   }
   const date = params.kind === "future" ? (params.date ?? aYearOn(todayLocalISO())) : undefined;
@@ -889,7 +889,7 @@ function wrongKind(kind: ProductGame["kind"], i: z.infer<typeof ItemParam>): boo
 async function addItems(store: GamesStore, params: z.infer<typeof addItemsParams>) {
   const all = params.items.length;
   const found = await writableGame(store, params.gameId);
-  // A refusal reads as one in Amr's chat: `added: false` with its reason.
+  // A refusal says so: `added: false` with its reason.
   if (!("game" in found)) return { added: false, skipped: all, reason: found.reason };
   let game = found.game;
   if (params.items.some((i) => wrongKind(game.kind, i))) {

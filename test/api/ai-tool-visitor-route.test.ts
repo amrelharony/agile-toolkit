@@ -2,8 +2,8 @@
 /**
  * POST /api/ai/tool/visitor: a tool's Ask Amr for signed-out visitors.
  *
- * The service-role client is a one-line fake whose rpc is the visitor meter
- * (the same one Amr's chat uses), and fetch is stubbed, so nothing leaves the
+ * The service-role client is a one-line fake whose rpc is the visitor meter,
+ * and fetch is stubbed, so nothing leaves the
  * machine (placeholder env values only). What matters here: the kill switch,
  * the same-site check, the burst brake, the size and task checks refuse
  * before anything is metered; an owner-only task never runs for a visitor;

@@ -168,7 +168,7 @@ describe("decide: a dialog is open", () => {
   });
 });
 
-describe("decide: Amr's chat is open as the phone's sheet", () => {
+describe("decide: Amr's panel is open as the phone's sheet", () => {
   // Over the site header, one at a time (app-toaster): what can wait does.
   it.each([
     ["error", "toast"],

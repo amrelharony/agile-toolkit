@@ -7,8 +7,8 @@ import type { RoomAuthLease } from "@/lib/realtime/room-auth";
 
 /**
  * useRoom marks the tab as in a visitor live room (live-visitor-room.ts)
- * while one of its visitor channels is open, so the visitor chat can offer
- * Amr no actions meanwhile:
+ * while one of its visitor channels is open, so the tools' Ask Amr is off for
+ * visitors meanwhile:
  *
  *  - marked from the moment a visitor room opens until the hook unmounts or
  *    its room id goes away, on both the public and the private-rooms path;

@@ -560,7 +560,7 @@ export function useRoom<T>(
     };
 
     // A visitor room marks this tab as in a live room from here until the
-    // effect cleans up: meanwhile the visitor chat offers Amr no actions
+    // effect cleans up: meanwhile the tools' Ask Amr is off for visitors
     // (live-visitor-room.ts), and the tab asks the browser to keep the
     // screen on (screen-wake-lock.ts), so hosting or joining asks and leaving
     // or ending lets go. A room left early because it was full stays marked

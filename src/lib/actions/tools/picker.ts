@@ -18,8 +18,7 @@
  *   5. roll_dice   — roll 1 to 6 dice of 4 to 20 sides.
  *
  * Every rule is lib/picker/model's, as on the page. Nothing here reaches
- * anyone else: a spin for a live room's screens is the page's own button, so
- * every verb is open to a visitor's chat (on their own browser's data).
+ * anyone else: a spin for a live room's screens is the page's own button.
  *
  * Over MCP the store is read from the user's synced copy (read-only: the
  * page owns the writes). `spin` and `roll_dice` still answer there, without

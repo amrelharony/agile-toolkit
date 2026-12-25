@@ -91,7 +91,7 @@ Subset of MCP 2024-11-05 implemented (`initialize` reports `protocolVersion: "20
 
 Anything else → `-32601 method not found`.
 
-Each tool's `annotations` (MCP 2025-03-26 tool annotations) come from what the action declares, never a hand list. `readOnlyHint` is true for a `read` action (the actions a read-only PAT may call) and false for writes and intents. `destructiveHint` is true for a write or intent whose name starts with delete, remove, reset, clear or archive, the same rule that makes the in-app agent always ask (`src/lib/actions/destructive.ts`). Other writes leave `destructiveHint` out, which MCP reads as "may be destructive".
+Each tool's `annotations` (MCP 2025-03-26 tool annotations) come from what the action declares, never a hand list. `readOnlyHint` is true for a `read` action (the actions a read-only PAT may call) and false for writes and intents. `destructiveHint` is true for a write or intent whose name starts with delete, remove, reset, clear or archive (`src/lib/actions/destructive.ts`). Other writes leave `destructiveHint` out, which MCP reads as "may be destructive".
 
 ## 6. Result envelope
 

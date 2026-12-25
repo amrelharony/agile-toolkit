@@ -24,7 +24,7 @@ import { cssPx } from "./css-px";
  * under the header on a page that can't scroll, one pushed the board's bottom
  * bar (zoom, Help, Ask Amr) off the screen until it was closed. Their height
  * is on <html> now, and the board leaves it out (canvas-stage.test), as do the
- * sheets and dialogs over it and Amr's chat.
+ * sheets and dialogs over it and Amr's panel.
  */
 
 const read = (file: string) => readFileSync(path.join(process.cwd(), file), "utf8");

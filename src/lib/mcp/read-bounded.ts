@@ -14,8 +14,7 @@
  * force unbounded buffering — regardless of what the client advertised.
  *
  * Implemented with Web APIs only (ReadableStream / TextDecoder / Uint8Array,
- * no Node `Buffer`) so it is safe in BOTH the Node and Edge runtimes — the MCP
- * route runs on Node, the agent stream route on Edge.
+ * no Node `Buffer`) so it is safe in BOTH the Node and Edge runtimes.
  */
 
 export class PayloadTooLargeError extends Error {

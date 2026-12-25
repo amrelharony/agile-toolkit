@@ -2,7 +2,7 @@
 /**
  * pickModel and minEffort (lib/agent/upstream.ts): the model a tool AI task
  * gets on each backend, and the effort cap that keeps the visitor config row
- * working as a brake. The owner's chat keeps using `backend.model` unchanged.
+ * working as a brake.
  */
 
 import { describe, expect, it } from "vitest";

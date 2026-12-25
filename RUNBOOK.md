@@ -2,7 +2,7 @@
 
 Everything required to bring the toolkit online, in roughly the order you'll touch each system. Five steps, ~30 min start-to-finish if you've never used Supabase before; ~10 min if you have.
 
-**Access model in one paragraph.** The site is public: every tool page works without signing in, and a visitor's data is saved only in their browser. Only the owner — a Google account listed in `AUTHORIZED_EMAILS`, with a verified email — gets cloud and history sync, the agent's server path, MCP, personal access tokens, the kudos/squads/sessions APIs and realtime multiplayer (the two exceptions are opt-in: the [visitor live rooms](#visitor-live-rooms), off unless `NEXT_PUBLIC_VISITOR_ROOMS=1`, and [visitor AI](#visitor-ai), off unless `VISITOR_AI_ENABLED=1` and `NEXT_PUBLIC_VISITOR_AI=1`). The middleware lets pages through and answers every non-bypassed `/api/*` request without an owner session with JSON (`401 unauthenticated`, `403 not_authorized | wrong_provider | email_unverified`, `503 auth_unavailable | auth_unreachable`), never a redirect. The owner-only pages (`OWNER_ONLY_PAGES` in `src/lib/auth/owner-routes.ts`: `/settings/access-tokens`, `/settings/squads`) redirect to `/auth/sign-in` or `/not-authorized`. The browser asks `GET /api/auth/owner` before starting anything owner-only.
+**Access model in one paragraph.** The site is public: every tool page works without signing in, and a visitor's data is saved only in their browser. Only the owner — a Google account listed in `AUTHORIZED_EMAILS`, with a verified email — gets cloud and history sync, the tools' AI on the server, MCP, personal access tokens, the kudos/squads/sessions APIs and realtime multiplayer (the two exceptions are opt-in: the [visitor live rooms](#visitor-live-rooms), off unless `NEXT_PUBLIC_VISITOR_ROOMS=1`, and [visitor AI](#visitor-ai), off unless `VISITOR_AI_ENABLED=1` and `NEXT_PUBLIC_VISITOR_AI=1`). The middleware lets pages through and answers every non-bypassed `/api/*` request without an owner session with JSON (`401 unauthenticated`, `403 not_authorized | wrong_provider | email_unverified`, `503 auth_unavailable | auth_unreachable`), never a redirect. The owner-only pages (`OWNER_ONLY_PAGES` in `src/lib/auth/owner-routes.ts`: `/settings/access-tokens`, `/settings/squads`) redirect to `/auth/sign-in` or `/not-authorized`. The browser asks `GET /api/auth/owner` before starting anything owner-only.
 
 ---
 
@@ -38,12 +38,12 @@ SUPABASE_SERVICE_ROLE_KEY=eyJhbGciOi...    # KEEP SECRET — never expose to cli
 OPENCLAW_API_KEY=...                        # the OpenClaw gateway's bearer key (GLM-5.3)
 ```
 
-The agent's server backend is the first of these that is set (see the
-"In-app chat agent" block in `.env.example`): `OPENCLAW_API_KEY` (the OpenClaw
-gateway, which holds the GLM key itself), `GLM_API_KEY` (open.bigmodel.cn) or
-`ZAI_API_KEY` (api.z.ai; the two GLM keys are not interchangeable). With none
-set, the agent falls back to the client BYOK path — configure a GLM provider
-in the in-app AI Settings dialog and the chat sidebar picks it up.
+The owner's AI (the tools' **Ask Amr** buttons) uses the first of these that is
+set (see the "The owner's AI" block in `.env.example`): `OPENCLAW_API_KEY` (the
+OpenClaw gateway, which holds the GLM key itself), `GLM_API_KEY`
+(open.bigmodel.cn) or `ZAI_API_KEY` (api.z.ai; the two GLM keys are not
+interchangeable). With none set, each button uses its task's fallback, which
+needs no model.
 
 Restart `npm run dev` so the new env loads.
 
@@ -102,10 +102,7 @@ select tablename from pg_tables where schemaname = 'public' order by tablename;
 2. Open http://localhost:3000 → the home page loads as a visitor (no redirect). The header's account button is the visitor menu (person icon).
 3. Visitor menu → **Owner sign in** → **Continue with Google** → sign in with the email in `AUTHORIZED_EMAILS`.
 4. You should land back where you started, with your avatar in the header (the server confirmed you as the owner) — cloud sync is running.
-5. Try a write through the chat agent (header → message-square icon, or Cmd/Ctrl+K twice):
-   - Ask: _"Create a sprint called Sprint 47 starting today for 2 weeks at 30 points."_
-   - Expect a card asking "Create a sprint in your workspace?" (its tab reads "Workspace · Create sprint"). Click **Create sprint** ("Not now" denies it).
-   - Navigate to `/sprint-goal` → the sprint should appear.
+5. Try a write: open `/sprint-goal` and create a sprint ("Sprint 47", starting today, two weeks, 30 points).
 6. Reload the page → sprint persists (came back from Supabase, not just localStorage).
 7. Open the same URL in a second browser (Chrome + Firefox, or one normal + one private window) → sign in same account → the sprint appears within ~2 s.
 
@@ -119,7 +116,7 @@ select tablename from pg_tables where schemaname = 'public' order by tablename;
 If any of those steps fails, check:
 
 - Browser console for errors
-- Network tab → look for 401/403 from `/api/agent/stream` or `/api/access-tokens`
+- Network tab → look for 401/403 from `/api/ai/tool` or `/api/access-tokens`
 - Supabase logs → **Logs → Postgres** for RLS denials
 
 ---
@@ -162,8 +159,8 @@ If any of those steps fails, check:
 | Sign-in lands on "Owner sign-in unavailable"    | `AUTHORIZED_EMAILS` empty on that deployment                | Set it (e.g. Vercel → Preview env); no session was created, nothing to undo                       |
 | Header says "Cloud sync is paused"              | Signed-out work in this browser awaits merge/discard        | Click **Review** in the notice, then **Merge** or **Discard**                                     |
 | `/auth/sign-in` works but bounces back unauth'd | Google redirect URI mismatch                                | Add `http://localhost:3000` to Supabase Auth → URL config                                         |
-| Agent sheet won't open / says "no GLM key"      | No server agent key set and no BYOK key configured          | Set `OPENCLAW_API_KEY`, or click avatar → **AI settings (BYOK)** and paste a GLM key              |
-| Agent returns "Insufficient balance"            | z.ai account has no credit AND you picked a paid model      | Top up at z.ai/manage-pricing OR set `ZAI_AGENT_MODEL=glm-4.5-flash` (free tier)                  |
+| The owner's Ask Amr only gives the no-AI answer | No server AI key set                                        | Set `OPENCLAW_API_KEY` (or `GLM_API_KEY` / `ZAI_API_KEY`) and restart                             |
+| Ask Amr fails with "Insufficient balance"       | z.ai account has no credit AND you picked a paid model      | Top up at z.ai/manage-pricing OR set `ZAI_AGENT_MODEL=glm-4.5-flash` (free tier)                  |
 | MCP returns 401                                 | PAT typo, revoked, or `SUPABASE_SERVICE_ROLE_KEY` missing   | Verify token in `/settings/access-tokens`; verify env on server                                   |
 | `tools/list` returns empty over MCP             | Action registry didn't load on the API route runtime        | Restart dev server; check `src/app/api/mcp/route.ts` still imports `register-all`                 |
 | Two tabs show different workspace               | Sync not running (owner unverified, or prompt pending)      | Check console for `[sync:*]` errors; verify Supabase and `/api/auth/owner`                        |
@@ -511,25 +508,27 @@ If abuse shows up, the planned next step is short-lived room tokens minted by a 
 
 ## Visitor AI
 
-Signed-out visitors can chat with Amr's AI from the mascot panel: questions about agile, Scrum and the toolkit, and changes in their own tools (which run in their browser, on their own data, and ask before each change). The browser posts the conversation to `POST /api/agent/visitor` (`src/app/api/agent/visitor/route.ts`), which adds the server's own system prompt (`src/lib/visitor-ai/prompt.ts`), meters the request and forwards it to the OpenClaw gateway on `VISITOR_AI_MODEL`. The browser never picks the model, the prompt, `max_tokens` or the reasoning effort. The feature is **off** until both flags below are `1`.
+Signed-out visitors can use the tools' **Ask Amr** buttons: small, fixed AI tasks, described under [Tool AI](#tool-ai). A press sends the task's name and its input to `POST /api/ai/tool/visitor` (`src/app/api/ai/tool/visitor/route.ts`), which builds the prompt, meters the request and forwards it to the OpenClaw gateway on `VISITOR_AI_MODEL`. The browser never picks the model, the prompt, `max_tokens` or the reasoning effort. The feature is **off** until both flags below are `1`.
 
-### In a live room Amr uses no tools
+There is no AI chat. It was removed in December 2026, for visitors and for the owner: Amr's panel is a tool finder that uses no AI. The owner's old conversations stay in Supabase (`agent_conversations`, `agent_messages`), where nothing reads them any more.
 
-While the visitor's browser has a [visitor live room](#visitor-live-rooms) open (hosting or joining a retro, a planning poker session or a vote round), the chat offers Amr no actions, so nothing from the board goes to the AI provider and Amr changes nothing the room would see. He still answers questions, and the chat says so. The people in a room agreed to the room notice, which lets the host send the room's answers, without names, to an AI service for a summary (a tool's AI, which the host previews before the room sees anything). It doesn't cover Amr's chat reading the board, names and all, or changing what the room sees.
+### In a live room visitors get no AI
+
+While the visitor's browser has a [visitor live room](#visitor-live-rooms) open (hosting or joining a retro, a planning poker session or a vote round), the Ask Amr buttons are off, so nothing from the board goes to the AI provider. The people in a room agreed to the room notice, not to an AI reading their words. The owner, as host, may still run a task and previews the result before the room sees anything.
 
 - **Every tab of that browser.** The host's board is saved in localStorage, which all tabs of the site share, so the mark is shared too. The tab with the room keeps a time stamp there (`agile-toolkit:live-room:<tab>`, renewed every 20 seconds, left out of backups) and the other tabs read it. A stamp that is no longer renewed stops counting after 150 seconds, so a tab that crashed, or that the browser froze, does not hold the mark for good. If the browser blocks storage, only the tab's own room counts, and the tabs then share no board either. The mark does not reach another browser or device.
-- **Only while the room is open.** When the room ends, the mark goes. The participants' retro cards stay on the host's own board (see [How the rooms behave](#how-the-rooms-behave)), and from then on Amr can read them when the host asks, like the rest of the host's work. The room notice does not say this.
-- **Owner and squad-guest rooms are not marked.** The visitor chat can't be open in one: those rooms open only for the signed-in owner, who has the owner's chat, and for invited guests, whose pages (`/guest/…`) don't show Amr.
+- **Only while the room is open.** When the room ends, the mark goes. The participants' retro cards stay on the host's own board (see [How the rooms behave](#how-the-rooms-behave)), and from then on the host can use Ask Amr on them, like the rest of the host's work. The room notice does not say this.
+- **Owner and squad-guest rooms are not marked.** Those rooms open only for the signed-in owner and for invited guests, whose pages (`/guest/…`) have no Ask Amr.
 
-Code: `src/lib/realtime/live-visitor-room.ts` (set by `src/lib/realtime/use-room.ts`; read by `src/lib/agent/visitor-tools.ts` and the visitor loop in `src/lib/agent/client.ts`).
+Code: `src/lib/realtime/live-visitor-room.ts` (set by `src/lib/realtime/use-room.ts`; read by `src/lib/ai/use-tool-ai.ts`).
 
 ### Before turning it on (VPS prerequisites)
 
-The gateway must pass all five checks of `node scripts/probe-openclaw.mjs` (streaming, a tool-call round trip, reasoning deltas, usage, a 60 KB body) with these in place on the VPS:
+The gateway must pass `node scripts/probe-openclaw.mjs` (streaming, a tool-call round trip, which nothing here needs any more, reasoning deltas, usage, a 60 KB body) with these in place on the VPS:
 
 - `openclaw-flash` on `openclaw-sandbox-api` is a plain pass-through to `glm-5.3-flash`: no agent prompt, memory, shell, browser or SSH tools. Visitors' text must never reach the main OpenClaw agent.
-- The gateway forwards OpenAI `tools` and returns native `tool_calls` (and forwards `reasoning_effort` if it can).
-- nginx on the `chat-sandbox` vhost: `client_max_body_size 512k` on `/v1/chat/completions`, and `limit_req` zones keyed on the `X-Caller` header. The owner's agent sends `X-Caller: agile-toolkit` (about 120 requests a minute, burst 40); the visitor route sends `X-Caller: agile-toolkit-visitor`, which needs its own, smaller zone (for example 60 a minute, burst 20), so a burst of visitors can never use up the owner's budget. One way, with a `map` so each caller only meets its own zone:
+- The gateway forwards `reasoning_effort` if it can.
+- nginx on the `chat-sandbox` vhost: `client_max_body_size 512k` on `/v1/chat/completions`, and `limit_req` zones keyed on the `X-Caller` header. The owner's route sends `X-Caller: agile-toolkit` (about 120 requests a minute, burst 40); the visitor route sends `X-Caller: agile-toolkit-visitor`, which needs its own, smaller zone (for example 60 a minute, burst 20), so a burst of visitors can never use up the owner's budget. One way, with a `map` so each caller only meets its own zone:
 
   ```nginx
   map $http_x_caller $toolkit_owner   { "agile-toolkit" "owner"; default ""; }
@@ -547,18 +546,18 @@ The gateway must pass all five checks of `node scripts/probe-openclaw.mjs` (stre
 
 | Variable                    | What it does                                                                                                                                         |
 | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `OPENCLAW_API_KEY`          | The gateway's bearer key (shared with the owner's agent).                                                                                            |
+| `OPENCLAW_API_KEY`          | The gateway's bearer key (shared with the owner's route).                                                                                            |
 | `VISITOR_AI_MODEL`          | Optional; default `openclaw-flash`.                                                                                                                  |
 | `VISITOR_AI_HASH_SECRET`    | Random, at least 16 characters (`openssl rand -base64 32`). Makes the daily visitor code. Without it every request is refused (`meter_unavailable`). |
 | `SUPABASE_SERVICE_ROLE_KEY` | Already set for the guest routes; the meter needs it. Without it every request is refused.                                                           |
 | `VISITOR_AI_ENABLED`        | `1` lets the route answer. Anything else: `503 disabled`, no meter, no gateway call.                                                                 |
-| `NEXT_PUBLIC_VISITOR_AI`    | `1` shows the chat in the panel. Inlined at build time, so redeploy after changing it.                                                               |
+| `NEXT_PUBLIC_VISITOR_AI`    | `1` shows the Ask Amr buttons to visitors. Inlined at build time, so redeploy after changing it.                                                     |
 
 Set the two `1` flags last. Migration `0037_visitor_ai_usage.sql` must be pushed first, or the meter fails and every request is refused.
 
 ### The brake
 
-Stops the next message for everyone, no redeploy:
+Stops the next Ask Amr for every visitor, no redeploy:
 
 ```sql
 update public.visitor_ai_config set enabled = false;
@@ -572,11 +571,11 @@ Everything lives in the one `visitor_ai_config` row and applies from the next re
 
 | Column                                           | Default                                 | Meaning                                                                                                                                                          |
 | ------------------------------------------------ | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `turns_per_visitor`                              | 100                                     | Messages per visitor per Cairo day                                                                                                                               |
+| `turns_per_visitor`                              | 100                                     | AI uses per visitor per Cairo day                                                                                                                                |
 | `peak_turns_per_visitor`                         | 25                                      | …of which in the peak window                                                                                                                                     |
-| `turns_per_day`                                  | 20000                                   | Messages per Cairo day, site-wide                                                                                                                                |
+| `turns_per_day`                                  | 20000                                   | AI uses per Cairo day, site-wide                                                                                                                                 |
 | `peak_turns_per_day`                             | 2000                                    | …of which in the peak window                                                                                                                                     |
-| `calls_per_visitor`                              | 300                                     | Model calls per visitor per day (a message with tool rounds is several calls)                                                                                    |
+| `calls_per_visitor`                              | 300                                     | Model calls per visitor per day (a use whose answer needs a repair is two calls)                                                                                 |
 | `calls_per_day`                                  | 60000                                   | Model calls per day, site-wide                                                                                                                                   |
 | `calls_per_5h`                                   | 6000                                    | Model calls in the last 5 hours, site-wide (counted by UTC hour, so between 5 and 6 hours, never less): keeps room on the Coding Plan for Claude Code and Hermes |
 | `reasoning_effort`                               | `high`                                  | `low`, `high` or `max`                                                                                                                                           |
@@ -585,33 +584,12 @@ Everything lives in the one `visitor_ai_config` row and applies from the next re
 ```sql
 update public.visitor_ai_config set turns_per_visitor = 60, peak_turns_per_visitor = 15;
 update public.visitor_ai_config set reasoning_effort = 'low';
--- Try the peak note: make the window cover now (then put it back).
+-- Try the peak limit: make the window cover now (then put it back).
 update public.visitor_ai_config set peak_days = '{1,2,3,4,5,6,7}', peak_start = 0, peak_end = 24;
 update public.visitor_ai_config set peak_days = '{1,2,3,4,5}', peak_start = 14, peak_end = 18;
 ```
 
-A limit answers 429 with its code (`visitor_limit`, `visitor_peak_limit`, `site_limit`, `site_peak_limit`, `site_busy`) and the panel falls back to the offline guide. A gateway 429 or 5xx is `503 upstream_busy`, never counted as a limit.
-
-### When an answer runs long
-
-The route may run for 300 s (`maxDuration`; the project's function limit on Vercel must allow at least that). Three clocks end an answer before then, and the visitor is told each time:
-
-| Clock                                                                                      | What the route does                                                                    | What the visitor sees                                                                                                 |
-| ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| No response from the gateway in 30 s                                                       | `504 timeout`                                                                          | "Amr's AI service took too long to answer. Try again in a moment."                                                    |
-| 30 s without a chunk, once streaming                                                       | Ends the stream with an error, and turns the 285 s clock off                           | What arrived stays, with "Amr couldn't finish answering. Try again, and check your connection if it keeps happening." |
-| 285 s since the request arrived (`VISITOR_STREAM_DEADLINE_MS`, `visitor-ai/time-limit.ts`) | Ends the answer itself: a last event with `finish_reason: "time_limit"`, then `[DONE]` | What arrived stays, with "Amr ran out of time, so his answer stops here. Ask him to go on."                           |
-
-The 285 s clock also goes off as soon as the gateway's stream is over for any other reason (it finished, or its connection broke), whether or not the browser is still reading. The time-limit ending is never added to an answer that already ended another way.
-
-A stream that stops with neither a finish event nor `[DONE]` (the platform or a proxy cut it) shows "Amr's answer may have been cut off. Ask him to go on." Depending on how the platform passes a broken stream on, the browser may see the 30 s stop this way too. The same note shows when the model's side stops a reply that already has text (`finish_reason` of `content_filter`, `sensitive` or `network_error`), and when the gateway reports an error of its own inside the stream (an event with an `error` and no finish before it); with no text yet, the note is "Amr didn't manage an answer that time. Try asking again." A tool call that was cut half way is dropped and never runs. A cut answer still counts as a message: the meter counts when the request arrives.
-
-"Amr couldn't finish answering" is the one wording for any failure in the browser (a request that never got through, a stream that broke). The real error goes to the visitor's browser console as `[visitor-ai] the answer stopped: …`, which is the line to ask for when someone reports it. Two cases are not failures and show nothing:
-
-- **The connection breaks after `[DONE]`.** The answer was whole already, so it ends as a finished one, and a finished round's tool calls still run. This holds for the owner's chat too. A break after the finish event but before `[DONE]` still counts as a failure.
-- **The visitor pressed Stop.** Whatever the browser reports afterwards (a refusal still arriving, a network error from the closing connection), the chat says nothing and keeps the text so far.
-
-The time limit leaves one server log line, `[visitor-ai] answer ended at the time limit`, with no text, address or code. An answer that stopped for another reason (the 30 s clock, the visitor leaving) never leaves that line. If it shows up often, answers are too slow for the limit: lower `reasoning_effort` in the config row first. Keep `VISITOR_STREAM_DEADLINE_MS` at least 10 s under `maxDuration`, so the last event is out before the platform stops the function; `test/api/agent-visitor-route.test.ts` checks the gap.
+A limit answers 429 with its code (`visitor_limit`, `visitor_peak_limit`, `site_limit`, `site_peak_limit`, `site_busy`) and the button offers the task's fallback instead. A gateway 429 or 5xx is `503 upstream_busy`, never counted as a limit.
 
 ### Watching usage
 
@@ -635,7 +613,7 @@ select cron.schedule('visitor_ai_housekeeping_hourly', '7 * * * *', 'select publ
 
 - The burst brake is 30 requests a minute per address and server instance; a whole IPv6 /64 counts as one address, as in the meter, so a host can't dodge it by switching addresses inside its /64.
 - A refused request (over a limit) is answered without taking the site-wide lock, so a flood of refused requests doesn't slow everyone else down.
-- Someone with many /64s (a routed /48 is common on VPS hosts) still gets one budget per /64, enough to use up `calls_per_5h` and `calls_per_day` and so switch the AI off for everyone until the window rolls on. If that happens, lower those caps or use the brake. The next step, if it's ever needed, is a Cloudflare Turnstile check before the chat opens.
+- Someone with many /64s (a routed /48 is common on VPS hosts) still gets one budget per /64, enough to use up `calls_per_5h` and `calls_per_day` and so switch the AI off for everyone until the window rolls on. If that happens, lower those caps or use the brake. The next step, if it's ever needed, is a Cloudflare Turnstile check before the first use.
 
 ### Rotating the secret
 
@@ -653,7 +631,7 @@ The tools' **Ask Amr** buttons run small, fixed AI tasks (suggest options, clust
 | Route                       | Who                 | Gate                                                                                                                 | Meter                                                                                                 |
 | --------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | `POST /api/ai/tool`         | the signed-in owner | the middleware's owner check (not on the bypass list) and `requireAuthorizedUser()` in the handler; body cap 256 KiB | `check_tool_ai_rate_limit` (migration 0040): 300 a day, 1,500 a week, 5,000 a month; **fails closed** |
-| `POST /api/ai/tool/visitor` | signed-out visitors | exact-match middleware bypass; kill switch, same-site, 30 a minute per address (`tool-ai` bucket), body cap 64 KiB   | `visitor_ai_meter` (0037), the **same daily allowance as Amr's chat**                                 |
+| `POST /api/ai/tool/visitor` | signed-out visitors | exact-match middleware bypass; kill switch, same-site, 30 a minute per address (`tool-ai` bucket), body cap 64 KiB   | `visitor_ai_meter` (0037), the daily allowance under [Visitor AI](#visitor-ai)                        |
 
 Both run on Node with `maxDuration` 300 s and an internal deadline of 240 s: past it the repair call is skipped and the gateway call is aborted. The owner route also serves the AI Prompts drawer's **Run with AI** for the owner with no personal key (special task `prompt.run`, streamed back as plain text). Visitors keep their own key for that.
 
@@ -663,7 +641,7 @@ Both run on Node with `maxDuration` 300 s and an internal deadline of 240 s: pas
 
 ### The switches
 
-- **Visitors**: the visitor route follows the same switches as Amr's chat: `VISITOR_AI_ENABLED=1` plus `OPENCLAW_API_KEY` on the server, `NEXT_PUBLIC_VISITOR_AI=1` for the buttons to show, and `visitor_ai_config.enabled` as the instant brake (see [Visitor AI](#visitor-ai)). Visitors agree once to the card (v2 of the consent key `agile-toolkit:amr-ai-consent`, which also covers the chat). In a live room visitors get no AI; the owner, as host, previews any summary before it reaches the room.
+- **Visitors**: the visitor route needs `VISITOR_AI_ENABLED=1` plus `OPENCLAW_API_KEY` on the server and `NEXT_PUBLIC_VISITOR_AI=1` for the buttons to show, with `visitor_ai_config.enabled` as the instant brake (see [Visitor AI](#visitor-ai)). Visitors agree once to the card (v2 of the consent key `agile-toolkit:amr-ai-consent`). In a live room visitors get no AI; the owner, as host, previews any summary before it reaches the room.
 - **Owner**: on whenever the owner backend is set (`OPENCLAW_API_KEY`, or `GLM_API_KEY` / `ZAI_API_KEY`). Push migration `0040_tool_ai_rate_limit.sql` **before** deploying: the route refuses every task (`503 meter_unavailable`) until `check_tool_ai_rate_limit` exists.
 
 ```sql
@@ -775,11 +753,10 @@ The old weekly stories (episodes 27 on) give way to the editions, AAW-n as episo
 
 ---
 
-## Deploy hardening (Amr + the agent gateway)
+## Deploy hardening (Amr + the AI gateway)
 
-Three things must be handled **before the mascot/agent ships publicly**. #1 is
-done in the repo; #2 and #3 run against infrastructure you control and need
-your SSH / dashboard login, so they're documented here rather than automated.
+#1 is done in the repo; #2 runs against infrastructure you control and needs
+your dashboard login, so it's documented here rather than automated.
 
 ### 1. Amr's sprite sheet is committed (no CDN needed)
 
@@ -804,42 +781,7 @@ directly under `/mascot`, so loading it costs the owner no session check.
   skipped for visitors with Save-Data on, and falls back to the launcher if the
   sheet can't load.
 
-### 2. Raise the OpenClaw gateway upload limit (nginx → 413 fix)
-
-The agent advertises **~620 tools**; that request body exceeds nginx's default
-`client_max_body_size` of **1 MB**, so the gateway (`chat.amrelharony.com`)
-returns **413 Request Entity Too Large** and the agent silently fails to stream.
-
-On the gateway host, in the `server { }` block that proxies to the chat
-completions backend (e.g. `/etc/nginx/sites-available/chat.amrelharony.com` or
-`/etc/nginx/conf.d/*.conf`):
-
-```nginx
-server {
-    server_name chat.amrelharony.com;
-    # … existing TLS + location blocks …
-
-    client_max_body_size 10M;   # was the implicit 1M default → 413 on big tool lists
-}
-```
-
-Then:
-
-```bash
-sudo nginx -t            # validate config
-sudo systemctl reload nginx
-```
-
-Also check the layers **behind** nginx don't re-impose a limit:
-
-- The OpenClaw app server (uvicorn/gunicorn `--limit-request-*`, Node body-parser
-  `limit`, etc.) — raise to ≥10 MB if set.
-- If Cloudflare fronts the domain, its body limit (100 MB on free) is fine.
-
-Verify: from the toolkit, send one agent message and confirm `/api/agent/stream`
-no longer 413s and the gateway streams a reply.
-
-### 3. Rotate the leaked credentials (do this promptly)
+### 2. Rotate the leaked credentials (do this promptly)
 
 During development two secrets were pasted into a chat transcript: the
 **OpenClaw gateway key** (`OPENCLAW_API_KEY`) and a **Supabase secret**. They are

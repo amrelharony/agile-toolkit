@@ -27,7 +27,7 @@
  *
  * They reach other people's screens, so they're closed to visitors
  * (`visitor: false`), and they hand out counts only: never a player's name,
- * a question, an option or a pick, because Amr's chat goes to an AI service
+ * a question, an option or a pick, because an answer may go to an AI service
  * (`liveQuizStatus`). Every answer is `{ ok: true, tool, ...status }` or
  * `{ ok: false, reason }`. Over MCP there is no page, so they say the quiz
  * runs in the host's browser tab.
