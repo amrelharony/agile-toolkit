@@ -1,7 +1,7 @@
 import type { DependencyEdge, DependencyMap, ISODateString } from "@/lib/stores/workspace-types";
 import { edgeStatus, edgeSummary, isOverdue } from "@/lib/dependencies/edges";
 import { plural } from "@/lib/charts/chart-text";
-import { dayLabel } from "./format";
+import { dayNear } from "./format";
 import { cleanEdges, flow } from "./graph";
 
 type Graph = Pick<DependencyMap, "nodes" | "edges">;
@@ -43,9 +43,9 @@ export function dependencyVerdict(map: Graph, today: ISODateString): string {
   if (overdue.length > 0) {
     const first = overdue[0];
     const which = overdue.length > 1 ? ", the oldest" : "";
-    return `${lead}, ${overdue.length} overdue${which}: ${flowText(map, first)}, due ${dayLabel(first.due)}.`;
+    return `${lead}, ${overdue.length} overdue${which}: ${flowText(map, first)}, due ${dayNear(first.due, today)}.`;
   }
   const next = open.filter((e) => e.due).sort(byDue)[0];
   if (!next) return `${lead}, none with a due date yet.`;
-  return `${lead}, none overdue; next due: ${flowText(map, next)}, ${dayLabel(next.due)}.`;
+  return `${lead}, none overdue; next due: ${flowText(map, next)}, ${dayNear(next.due, today)}.`;
 }

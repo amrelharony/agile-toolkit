@@ -57,6 +57,7 @@ import {
   WEEK_CAP,
   buildWeeklyImpedimentSeries,
   dayLabel,
+  dayNear,
   matchesFilters,
   openByCategory,
   resolutionDays,
@@ -593,16 +594,20 @@ describe("the Markdown export", () => {
     expect(open).toBeGreaterThan(escalated);
     expect(resolved).toBeGreaterThan(open);
     expect(md).toContain(
-      `| Build server down | Critical | Technical | Priya | ${dayLabel(ago(5))} | 5 days | ${dayLabel(
-        ago(3)
+      `| Build server down | Critical | Technical | Priya | ${dayNear(ago(5), TODAY)} | 5 days | ${dayNear(
+        ago(3),
+        TODAY
       )}, overdue by 3 days |`
     );
     // Due by its expected days; no owner shows a dash.
-    expect(md).toContain(`| ${dayLabel(ago(3))} | 3 days | ${dayLabel(addDays(TODAY, 2))} |`);
+    expect(md).toContain(
+      `| ${dayNear(ago(3), TODAY)} | 3 days | ${dayNear(addDays(TODAY, 2), TODAY)} |`
+    );
     expect(md).toContain("| Flaky end-to-end tests on mobile Safari | Low | Technical | — |");
     expect(md).toContain(
-      `| Design sign-off delayed | High | External | Sam | ${dayLabel(ago(20))} | ${dayLabel(
-        ago(11)
+      `| Design sign-off delayed | High | External | Sam | ${dayNear(ago(20), TODAY)} | ${dayNear(
+        ago(11),
+        TODAY
       )} | 9 days |`
     );
   });
@@ -719,7 +724,7 @@ describe("Impediments first run", () => {
     expect(within(agent).getByText("4 days old")).toBeInTheDocument();
     expect(within(agent).getByRole("link", { name: "From standup" })).toBeInTheDocument();
     // Raised on the timestamp's day.
-    expect(within(agent).getByText(dayLabel(ago(4)))).toBeInTheDocument();
+    expect(within(agent).getByText(dayNear(ago(4), TODAY))).toBeInTheDocument();
     expect(card("Untitled impediment")).toBeInTheDocument();
     expect(listTitles()).toHaveLength(2);
   });
@@ -924,7 +929,7 @@ describe("ageing, due dates and filters", () => {
     expect(within(card("Build server down")).getByText("Overdue by 4 days")).toBeInTheDocument();
     expect(within(card("Build server down")).getByText("5 days old")).toBeInTheDocument();
     expect(
-      within(card("Shared test env")).getByText(`Due ${dayLabel(addDays(TODAY, 1))}`)
+      within(card("Shared test env")).getByText(`Due ${dayNear(addDays(TODAY, 1), TODAY)}`)
     ).toBeInTheDocument();
     expect(within(card("Unclear criteria")).getByText("Due today")).toBeInTheDocument();
     expect(within(card("Unclear criteria")).getByText("Raised today")).toBeInTheDocument();
@@ -934,6 +939,14 @@ describe("ageing, due dates and filters", () => {
     expect(
       screen.getByText("3 open; 1 overdue: Build server down, by 4 days.")
     ).toBeInTheDocument();
+  });
+
+  it("names the year of a day that isn't this year's", () => {
+    seed(imp("far", "Licence renewal", { raisedAt: "1990-12-03", dueDate: "2091-11-30" }));
+    renderPage();
+    expect(within(card("Licence renewal")).getByText("3 Dec 1990")).toBeInTheDocument();
+    expect(within(card("Licence renewal")).getByText("Due 30 Nov 2091")).toBeInTheDocument();
+    expect(toMarkdown(ws().impediments, TODAY)).toMatch(/\| 3 Dec 1990 \| .* \| 30 Nov 2091 \|/);
   });
 
   it("filters to overdue, by category and severity, and clears", () => {
@@ -947,11 +960,13 @@ describe("ageing, due dates and filters", () => {
     expect(screen.getByText("No impediments match these filters.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
     expect(listTitles()).toHaveLength(4);
+    // The button went with the filters: focus stays beside them.
+    expect(screen.getByRole("radio", { name: "All (4)" })).toHaveFocus();
   });
 
   it("keeps the due date it showed when the raised day is moved back", () => {
     renderPage();
-    const due = `Due ${dayLabel(addDays(TODAY, 1))}`;
+    const due = `Due ${dayNear(addDays(TODAY, 1), TODAY)}`;
     expect(within(card("Shared test env")).getByText(due)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Edit Shared test env" }));
     const form = screen.getByRole("button", { name: "Save" }).closest("form")!;

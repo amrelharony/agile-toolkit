@@ -41,6 +41,8 @@ export function WipLimitInput({
     const n = Number(draft);
     if (Number.isFinite(n) && n >= 0 && n !== value) {
       onCommit(n);
+      // 2.5 over a limit of 2 saves the same 2: show what is kept.
+      setDraft(String(clampWipLimit(n)));
     } else if (!Number.isFinite(n) || n < 0) {
       setDraft(String(value));
     }

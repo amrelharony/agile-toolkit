@@ -74,7 +74,7 @@ export function toMarkdown(
         ? // Never "about 0 points": nothing is estimated, as the page's "—" says.
           " None of the open debt has an interest estimate."
         : ` Interest on the open debt: about ${fmt(s.interestPerSprint)} ${
-            s.interestPerSprint === 1 ? "point" : "points"
+            fmt(s.interestPerSprint) === "1" ? "point" : "points"
           } a sprint${s.unestimated > 0 ? ` (${s.unestimated} not estimated)` : ""}.`;
   const leftOut =
     left > 0 ? ` The example's ${left} ${left === 1 ? "item is" : "items are"} left out.` : "";

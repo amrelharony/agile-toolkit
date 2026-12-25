@@ -560,7 +560,7 @@ describe("the statistics on the page", () => {
     seed([debt({ id: "a", title: "Alpha", resolvedAt: ago(1) })]);
     renderPage();
     expect(
-      screen.getByText("Pay down 4 more paid-down items to see how long debt takes to pay down.")
+      screen.getByText("Pay down 4 more items to see how long debt takes to pay down.")
     ).toBeInTheDocument();
   });
 

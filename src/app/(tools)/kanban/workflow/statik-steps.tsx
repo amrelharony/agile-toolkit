@@ -33,6 +33,7 @@ import { cycleWindowDaysOf } from "@/lib/health-dashboard/settings";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { KANBAN_ACTIONS } from "@/lib/history/event-actions";
 import { cn } from "@/lib/utils";
+import { useReturnFocus } from "@/hooks/use-return-focus";
 import { useToday } from "../../health-check/use-today";
 import { EMPTY_CADENCE, validateCadence, type CadenceDraft, type CadenceValues } from "./form";
 import { NoteField, SELECT_CLASS, TextField } from "./fields";
@@ -212,6 +213,7 @@ function Cadences({
   log: (action: string, payload: Record<string, unknown>) => void;
 }) {
   const announce = useAnnounce();
+  const { refFor, returnTo } = useReturnFocus();
   const cadences = controller.def?.cadences ?? [];
   const full = cadences.length >= KANBAN_CADENCES_MAX;
   const form = useItemForm<CadenceDraft, CadenceValues, "name" | "minutes" | "purpose">({
@@ -239,6 +241,11 @@ function Cadences({
   });
 
   const remove = (c: KanbanCadence) => {
+    // Its button goes with it: focus the next cadence's, else the one before, else the add form.
+    const at = cadences.findIndex((x) => x.id === c.id);
+    const next = cadences[at + 1] ?? cadences[at - 1];
+    if (next) returnTo(`remove:${next.id}`);
+    else form.formRef.current?.querySelector<HTMLElement>("textarea, input")?.focus();
     controller.save(
       (cur) =>
         cur
@@ -270,6 +277,7 @@ function Cadences({
                 </span>
               </span>
               <IconButton
+                ref={refFor(`remove:${c.id}`)}
                 label={`Remove ${c.name}`}
                 icon={<Trash2 className="h-4 w-4" />}
                 className="shrink-0 text-sub hover:text-danger"

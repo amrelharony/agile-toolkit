@@ -34,7 +34,7 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { VALUE_STREAM_ACTIONS } from "@/lib/history/event-actions";
 import { RETRO_CURRENT_ID } from "@/lib/retro/board";
 import { cardItems, recentMoves, storyItems } from "@/lib/flow";
-import { fmt } from "@/lib/charts/chart-text";
+import { fmt, plural } from "@/lib/charts/chart-text";
 import { ragTone } from "@/lib/utils/rag-tone";
 import { undoable, removeWithUndo } from "@/lib/utils/undoable";
 import type { HandoffLink } from "@/lib/handoffs/types";
@@ -315,7 +315,7 @@ export function ValueStreamClient() {
     });
     record(VALUE_STREAM_ACTIONS.FUTURE_STATE_STARTED, { stages: copies.length });
     setView("future");
-    announce(`Copied ${copies.length} stages into the future state`);
+    announce(`Copied ${plural(copies.length, "stage")} into the future state`);
     // The button goes once the copies land: focus the first future stage.
     focusSoon(firstStageField);
   };
@@ -326,6 +326,8 @@ export function ValueStreamClient() {
     cleared = stages.filter((s) => stageState(s) === state);
     write((list) => list.filter((s) => stageState(s) !== state));
     record(VALUE_STREAM_ACTIONS.VALUE_STREAM_RESET, { state, stages: cleared.length });
+    // The Clear button goes with the stages: focus the form that starts the map again.
+    setTimeout(() => addRef.current?.querySelector<HTMLElement>("input")?.focus(), 0);
   };
   const undoReset = () => {
     const back = cleared;
@@ -559,7 +561,7 @@ export function ValueStreamClient() {
               <SendToMenu
                 routes={["retro-topic"]}
                 item={{
-                  title: `Work waits ${fmt(currentNeck.waitDays)} days in ${
+                  title: `Work waits ${plural(currentNeck.waitDays, "day")} in ${
                     currentNeck.stage.name.trim() || "one stage"
                   } (${fmt(currentNeck.sharePct, 0)}% of our lead time)`,
                   description: verdict,
@@ -608,7 +610,7 @@ export function ValueStreamClient() {
               <ResetButton
                 label={view === "current" ? "Clear the current state" : "Clear the future state"}
                 title={`Clear the ${mapLabel}?`}
-                description={`All ${shown.length} of its stages go${
+                description={`${shown.length === 1 ? "Its one stage goes" : `All ${shown.length} of its stages go`}${
                   view === "current" && future.length > 0 ? "; the future state stays" : ""
                 }. You can undo this for a few seconds.`}
                 confirmLabel="Clear stages"

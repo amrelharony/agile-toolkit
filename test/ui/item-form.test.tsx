@@ -129,6 +129,96 @@ describe("useItemForm + ItemForm", () => {
   });
 });
 
+/** What a browser says of a box holding text it can't read (jsdom drops such text). */
+function unreadable(el: HTMLElement, bad: boolean) {
+  Object.defineProperty(el, "validity", { value: { badInput: bad }, configurable: true });
+  fireEvent.input(el);
+}
+
+interface DueDraft {
+  due: string;
+  minutes: string;
+}
+
+function DueForm({ onSave }: { onSave: (v: DueDraft) => void }) {
+  const form = useItemForm<DueDraft, DueDraft>({
+    initial: { due: "2026-12-24", minutes: "" },
+    validate: (d) => ({ ok: true, values: d }),
+    onSave,
+  });
+  return (
+    <ItemForm form={form} submitLabel="Save">
+      <Field label="Due by">
+        {(p) => (
+          <Input
+            {...p}
+            type="date"
+            value={form.draft.due}
+            onChange={(e) => form.update({ due: e.target.value })}
+          />
+        )}
+      </Field>
+      <button type="button" onClick={() => form.update({ due: "2026-12-31" })}>
+        Due 31 Dec
+      </button>
+      <Field label="Minutes">
+        {(p) => (
+          <Input
+            {...p}
+            type="number"
+            value={form.draft.minutes}
+            onChange={(e) => form.update({ minutes: e.target.value })}
+          />
+        )}
+      </Field>
+    </ItemForm>
+  );
+}
+
+describe("a box the browser can't read", () => {
+  it("stops the save, says which box and focuses it, then clears as it is fixed", () => {
+    const onSave = vi.fn();
+    render(<DueForm onSave={onSave} />);
+    const due = screen.getByLabelText("Due by");
+    // Part of the saved date deleted: the box reads as "", like a cleared one.
+    fireEvent.change(due, { target: { value: "" } });
+    unreadable(due, true);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent("Due by: finish the date, or clear it.");
+    expect(due).toHaveFocus();
+
+    unreadable(due, false);
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(onSave).toHaveBeenCalledWith({ due: "", minutes: "" }, { due: "", minutes: "" });
+  });
+
+  it("takes the message away when a suggestion fills the box", () => {
+    render(<DueForm onSave={vi.fn()} />);
+    const due = screen.getByLabelText("Due by");
+    fireEvent.change(due, { target: { value: "" } });
+    unreadable(due, true);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+
+    // No input event comes from a value the page sets itself.
+    Object.defineProperty(due, "validity", { value: { badInput: false }, configurable: true });
+    fireEvent.click(screen.getByRole("button", { name: "Due 31 Dec" }));
+    expect(due).toHaveValue("2026-12-31");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("asks for a number in a number box", () => {
+    const onSave = vi.fn();
+    render(<DueForm onSave={onSave} />);
+    unreadable(screen.getByLabelText("Minutes"), true);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent("Minutes: enter a number, or clear it.");
+  });
+});
+
 describe("ScalePicker", () => {
   it("describes its radio group by the hint and the error, showing them as before", () => {
     const steps = [{ value: 1 }, { value: 2 }];

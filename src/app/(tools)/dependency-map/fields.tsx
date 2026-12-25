@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, type ReactNode } from "react";
+import { useId, type ReactNode, type Ref } from "react";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup, type ToggleOption } from "@/components/ui/toggle-group";
@@ -79,6 +79,7 @@ export function SelectField({
   required,
   hideLabel,
   className,
+  selectRef,
 }: {
   label: string;
   value: string;
@@ -91,6 +92,7 @@ export function SelectField({
   required?: boolean;
   hideLabel?: boolean;
   className?: string;
+  selectRef?: Ref<HTMLSelectElement>;
 }) {
   return (
     <Field
@@ -104,6 +106,7 @@ export function SelectField({
       {(props) => (
         <select
           {...props}
+          ref={selectRef}
           className={SELECT_CLASS}
           value={value}
           onChange={(e) => onChange(e.target.value)}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Trash2, Waves } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -25,6 +25,7 @@ function NumberCell({
   label,
   subject,
   value,
+  other,
   check,
   onCommit,
   max,
@@ -33,6 +34,8 @@ function NumberCell({
   /** The stage's name, so the field is named "Lead time (days) of Code review", not one of many alike. */
   subject: string;
   value: number;
+  /** The card's other time, which `check` reads. */
+  other?: number;
   /** Why the typed text can't be saved, or null. */
   check: (raw: string) => string | null;
   onCommit: (n: number) => void;
@@ -41,11 +44,26 @@ function NumberCell({
   const id = useId();
   const [draft, setDraft] = useState(String(value));
   const [error, setError] = useState<string | null>(null);
-  // A change from elsewhere (an agent, another device, Undo) replaces the draft.
+  const latest = useRef({ draft, error, check, onCommit });
+  latest.current = { draft, error, check, onCommit };
+  const seen = useRef(value);
   useEffect(() => {
-    setDraft(String(value));
-    setError(null);
-  }, [value]);
+    // A change from elsewhere (an agent, another device, Undo) replaces the draft.
+    if (seen.current !== value) {
+      seen.current = value;
+      setDraft(String(value));
+      setError(null);
+      return;
+    }
+    // Refused for the card's other time (a process time over the lead time),
+    // which has changed since: the message follows it, and once the typed
+    // value fits it is saved, not left on screen under a reason that is gone.
+    const now = latest.current;
+    if (!now.error) return;
+    const err = now.check(now.draft);
+    setError(err);
+    if (!err) now.onCommit(Number(now.draft));
+  }, [value, other]);
   const commit = () => {
     if (draft.trim() === String(value)) {
       setError(null);
@@ -196,6 +214,7 @@ export function StageCard({
           label="Process time (days)"
           subject={name}
           value={stage.processTime}
+          other={stage.leadTime}
           check={(raw) => editError(stage, "processTime", raw)}
           onCommit={(n) => onNumber("processTime", n)}
         />
@@ -203,6 +222,7 @@ export function StageCard({
           label="Lead time (days)"
           subject={name}
           value={stage.leadTime}
+          other={stage.processTime}
           check={(raw) => editError(stage, "leadTime", raw)}
           onCommit={(n) => onNumber("leadTime", n)}
         />

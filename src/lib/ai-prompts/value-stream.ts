@@ -1,4 +1,5 @@
 import type { PromptDefinition } from "./types";
+import { waitOf } from "@/lib/value-stream/summary";
 import { buildPreamble, formatTable } from "./prompt-utils";
 
 interface Stage {
@@ -18,7 +19,7 @@ export function generateValueStreamPrompts(data: {
   if (data.stages.length === 0) return [];
   const table = formatTable(
     ["Stage", "Process", "Lead", "Wait", "%C/A"],
-    data.stages.map((s) => [s.name, s.processTime, s.leadTime, Math.max(0, s.leadTime - s.processTime), `${s.completeAccurate}%`])
+    data.stages.map((s) => [s.name, s.processTime, s.leadTime, waitOf(s), `${s.completeAccurate}%`])
   );
   return [
     {

@@ -19,7 +19,7 @@ import {
 } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
-import { ToggleGroup, type ToggleOption } from "@/components/ui/toggle-group";
+import { ToggleGroup, focusFirstOption, type ToggleOption } from "@/components/ui/toggle-group";
 import { useStableOrder } from "@/hooks/use-stable-order";
 import { useDayClock, useToday } from "@/hooks/use-today";
 import { generateImpedimentPrompts } from "@/lib/ai-prompts/impediments";
@@ -212,6 +212,7 @@ export function ImpedimentsClient() {
   const exportRef = useRef<HTMLDivElement>(null);
   const logRef = useRef<HTMLDivElement>(null);
   const clearFiltersRef = useRef<HTMLButtonElement>(null);
+  const showRef = useRef<HTMLDivElement>(null);
   const [filters, setFilters] = useState<ImpedimentFilters>(NO_FILTERS);
   const [confirmDeleteAll, setConfirmDeleteAll] = useState(false);
 
@@ -561,7 +562,7 @@ export function ImpedimentsClient() {
               </div>
 
               <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
-                <div className="flex min-w-0 flex-col gap-1.5">
+                <div ref={showRef} className="flex min-w-0 flex-col gap-1.5">
                   <span className="text-sm text-text" aria-hidden="true">
                     Show
                   </span>
@@ -612,7 +613,11 @@ export function ImpedimentsClient() {
                       variant="ghost"
                       size="sm"
                       className="gap-1"
-                      onClick={() => setFilters(NO_FILTERS)}
+                      onClick={() => {
+                        setFilters(NO_FILTERS);
+                        // This button goes with the filters: on to "All".
+                        focusFirstOption(showRef.current);
+                      }}
                     >
                       <X aria-hidden="true" />
                       Clear filters

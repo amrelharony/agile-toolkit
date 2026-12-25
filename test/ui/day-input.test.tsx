@@ -77,4 +77,23 @@ describe("DayInput", () => {
     );
     expect(day.value).toBe("2026-02-02");
   });
+
+  it("never saves a half-typed day as a cleared one", () => {
+    const onCommit = vi.fn();
+    render(<DayInput label="Due" value="2026-12-24" onCommit={onCommit} validate={() => null} />);
+    const day = screen.getByLabelText("Due") as HTMLInputElement;
+    const half = (bad: boolean) =>
+      Object.defineProperty(day, "validity", { value: { badInput: bad }, configurable: true });
+    // The month deleted: the browser gives "" and says it can't read the rest.
+    half(true);
+    fireEvent.change(day, { target: { value: "" } });
+    fireEvent.blur(day);
+    expect(onCommit).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent("Finish the date, or clear it.");
+
+    // Really cleared, it is saved as none.
+    half(false);
+    fireEvent.blur(day);
+    expect(onCommit).toHaveBeenCalledWith("");
+  });
 });

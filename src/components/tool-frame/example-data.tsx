@@ -2,6 +2,7 @@
 
 import { FlaskConical, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { keepFocusAfterClearing, keepFocusAfterLoading } from "./after-clear-example";
 
 /**
  * Example data for empty tools.
@@ -27,7 +28,17 @@ export function LoadExampleButton({
   className?: string;
 }) {
   return (
-    <Button type="button" variant="outline" size="sm" onClick={onLoad} className={className}>
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      data-load-example=""
+      onClick={() => {
+        keepFocusAfterLoading();
+        onLoad();
+      }}
+      className={className}
+    >
       <Sparkles aria-hidden="true" />
       {label}
     </Button>
@@ -50,7 +61,9 @@ export function ExampleNotice({
   return (
     <div
       role="status"
-      className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-info/30 bg-info/10 px-4 py-2.5 text-sm text-text"
+      data-example-notice=""
+      tabIndex={-1}
+      className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-info/30 bg-info/10 px-4 py-2.5 text-sm text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
     >
       <FlaskConical className="h-4 w-4 shrink-0 text-info" aria-hidden="true" />
       {/* A real basis: in a narrow card, Clear example wraps under the text rather than squeeze it. */}
@@ -60,7 +73,15 @@ export function ExampleNotice({
           ? "Explore it, or clear it and start with your own."
           : "Explore it, edit it, or clear it and start with your own."}
       </p>
-      <Button type="button" size="sm" variant="ghost" onClick={onClear}>
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        onClick={() => {
+          keepFocusAfterClearing();
+          onClear();
+        }}
+      >
         <X aria-hidden="true" />
         Clear example
       </Button>

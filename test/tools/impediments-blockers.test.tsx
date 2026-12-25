@@ -363,9 +363,11 @@ describe("Blockers: where the time goes", () => {
       // Two blocked spells and the resolved impediment in the cluster.
       payload: { impedimentId: raised?.id, size: 3 },
     });
-    expect(
-      await screen.findByRole("button", { name: "Open “Keeps blocking us: Another team”" })
-    ).toBeInTheDocument();
+    const link = await screen.findByRole("button", {
+      name: "Open “Keeps blocking us: Another team”",
+    });
+    // It took the pressed button's place, and focus with it.
+    await waitFor(() => expect(link).toHaveFocus());
     undoLast();
     expect(ws().impediments.some((i) => i.title.startsWith("Keeps blocking us"))).toBe(false);
   });
@@ -377,6 +379,9 @@ describe("Blockers: where the time goes", () => {
     });
     renderPage();
     const s = within(await screen.findByRole("region", { name: "Blockers: where the time goes" }));
+    expect(
+      s.getByText("Inside the team: 1 impediment. Outside it: 0 impediments (0%).")
+    ).toBeInTheDocument();
     const button = s.getByRole("button", { name: `Raise “${long}” as an impediment` });
     // Button is whitespace-nowrap by default: at 375 px this label alone is wider than the card.
     expect(button.className).toMatch(/\bwhitespace-normal\b/);

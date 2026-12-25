@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, type Ref } from "react";
 import { Plus } from "lucide-react";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -74,7 +74,13 @@ export function validateNode(
   };
 }
 
-function NodeFields({ form }: { form: ItemFormState<NodeDraft, NodeField> }) {
+function NodeFields({
+  form,
+  firstRef,
+}: {
+  form: ItemFormState<NodeDraft, NodeField>;
+  firstRef?: Ref<HTMLInputElement>;
+}) {
   const { draft, update, errors } = form;
   return (
     <>
@@ -83,6 +89,7 @@ function NodeFields({ form }: { form: ItemFormState<NodeDraft, NodeField> }) {
           {(props) => (
             <Input
               {...props}
+              ref={firstRef}
               maxLength={LABEL_MAX}
               value={draft.label}
               onChange={(e) => update({ label: e.target.value })}
@@ -121,9 +128,12 @@ function NodeFields({ form }: { form: ItemFormState<NodeDraft, NodeField> }) {
 export function NodeAddForm({
   nodes,
   onAdd,
+  firstRef,
 }: {
   nodes: readonly DependencyNode[];
   onAdd: (values: NodeValues) => void;
+  /** Its first field, where focus goes when the last node is removed. */
+  firstRef?: Ref<HTMLInputElement>;
 }) {
   const form = useItemForm<NodeDraft, NodeValues, NodeField>({
     initial: EMPTY_NODE,
@@ -138,7 +148,7 @@ export function NodeAddForm({
         submitLabel="Add node"
         submitIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
       >
-        <NodeFields form={form} />
+        <NodeFields form={form} firstRef={firstRef} />
       </ItemForm>
     </ReadyFieldset>
   );
@@ -310,10 +320,13 @@ export function EdgeAddForm({
   nodes,
   edges,
   onAdd,
+  firstRef,
 }: {
   nodes: readonly DependencyNode[];
   edges: readonly DependencyEdge[];
   onAdd: (values: EdgeValues) => void;
+  /** Its first field, where focus goes when the last dependency is removed. */
+  firstRef?: Ref<HTMLSelectElement>;
 }) {
   const form = useItemForm<EdgeDraft, EdgeValues, EdgeField>({
     initial: EMPTY_EDGE,
@@ -335,6 +348,7 @@ export function EdgeAddForm({
     >
       <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-[1fr_auto_1fr]">
         <SelectField
+          selectRef={firstRef}
           label="From"
           required
           placeholder="Choose a node"

@@ -43,7 +43,7 @@ import {
   type ImpedimentField,
   type ImpedimentValues,
 } from "../form";
-import { categoryLabel, dayLabel, titleOf } from "../helpers";
+import { categoryLabel, dayNear, titleOf } from "../helpers";
 import { AgeBadge, DueBadge, SeverityBadge, StatusBadge } from "./badges";
 import { ImpedimentFields } from "./impediment-fields";
 
@@ -172,12 +172,12 @@ export function ImpedimentCard({
 
       <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-sub">
         <Meta term="Raised">
-          {dayLabel(i.raisedAt)}
+          {dayNear(i.raisedAt, today)}
           {i.raisedBy && ` by ${i.raisedBy}`}
         </Meta>
         <Meta term="Owner">{i.owner || "Nobody yet"}</Meta>
-        {i.escalatedAt && <Meta term="Escalated">{dayLabel(i.escalatedAt)}</Meta>}
-        {i.resolvedAt && <Meta term="Resolved">{dayLabel(i.resolvedAt)}</Meta>}
+        {i.escalatedAt && <Meta term="Escalated">{dayNear(i.escalatedAt, today)}</Meta>}
+        {i.resolvedAt && <Meta term="Resolved">{dayNear(i.resolvedAt, today)}</Meta>}
       </dl>
 
       {mode === "resolve" ? (

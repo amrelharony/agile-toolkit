@@ -512,7 +512,10 @@ export function TechDebtClient() {
                   variant="compact"
                   label="Top hotspot"
                   value={summary.hotspot?.area ?? "—"}
-                  valueClassName="truncate"
+                  // An area can be 120 characters: it wraps in full, a long one in smaller type.
+                  valueClassName={
+                    (summary.hotspot?.area.length ?? 0) > 24 ? "text-base" : undefined
+                  }
                   hint={
                     summary.hotspot
                       ? `${summary.hotspot.impact} impact points of open debt`
@@ -562,7 +565,7 @@ export function TechDebtClient() {
                     summary={chart.summary}
                     table={chart.table}
                     caption="Debt still open, Kaplan-Meier"
-                    plotClassName="h-[180px]"
+                    plotClassName="h-[196px]"
                   >
                     <ResolutionSurvivalChart data={survival.points} />
                   </ChartFigure>
@@ -570,7 +573,7 @@ export function TechDebtClient() {
                   <NotEnoughData
                     have={survival.resolved}
                     need="distribution"
-                    unit={["paid-down item", "paid-down items"]}
+                    unit={["item", "items"]}
                     action="Pay down"
                     what="how long debt takes to pay down"
                   />
