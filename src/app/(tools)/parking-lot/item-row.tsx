@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { Check, CircleSlash, Pencil, RotateCcw, Send, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -168,18 +168,19 @@ function EditForm({
   offerAddToRoster,
 }: {
   item: ParkingLotItem;
-  onSave: (values: ParkingValues) => void;
+  onSave: (opened: ParkingLotItem, values: ParkingValues) => void;
   onCancel: () => void;
   offerAddToRoster: boolean;
 }) {
+  const [opened] = useState(item);
   const form = useItemForm<ParkingDraft, ParkingValues, ParkingField>({
     initial: () => ({
-      text: item.text,
-      meeting: item.meeting ?? "",
-      raisedBy: item.raisedBy ?? "",
+      text: opened.text,
+      meeting: opened.meeting ?? "",
+      raisedBy: opened.raisedBy ?? "",
     }),
     validate: validateParkingDraft,
-    onSave,
+    onSave: (values) => onSave(opened, values),
     resetOnSave: false,
   });
   const { draft, update, errors } = form;
@@ -236,7 +237,8 @@ export interface ParkingRowProps {
   onReopen: (item: ParkingLotItem) => void;
   onSend: (item: ParkingLotItem, route: ParkingRoute) => void;
   onEdit: (item: ParkingLotItem | null) => void;
-  onSave: (item: ParkingLotItem, values: ParkingValues) => void;
+  /** `opened` is the point as it was when its editor opened. */
+  onSave: (opened: ParkingLotItem, values: ParkingValues) => void;
   onDelete: (item: ParkingLotItem) => void;
 }
 
@@ -276,7 +278,7 @@ export function ParkingRow({
         <EditForm
           item={item}
           offerAddToRoster={offerAddToRoster}
-          onSave={(values) => onSave(item, values)}
+          onSave={onSave}
           onCancel={() => onEdit(null)}
         />
       ) : (

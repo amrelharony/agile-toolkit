@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -12,7 +12,14 @@ import type { SosEntry } from "@/lib/stores/workspace-types";
 import type { Validation } from "@/lib/utils/form";
 import { ChoiceField, TeamField } from "../dependency-map/fields";
 import { parseDay } from "../dependency-map/format";
-import { KIND_LABEL, KIND_ORDER, isTracked, meetingDay, type EntryKind } from "./agenda";
+import {
+  KIND_LABEL,
+  KIND_ORDER,
+  isLikelyYear,
+  isTracked,
+  meetingDay,
+  type EntryKind,
+} from "./agenda";
 
 const TEAM_MAX = 120;
 const TEXT_MAX = 2000;
@@ -72,6 +79,7 @@ const KIND_OPTIONS = KIND_ORDER.map((k) => ({
 export function validateEntry(d: EntryDraft): Validation<EntryValues, EntryField> {
   const errors: Partial<Record<EntryField, string>> = {};
   if (!parseDay(d.meetingDate)) errors.meetingDate = "Pick the meeting date.";
+  else if (!isLikelyYear(d.meetingDate)) errors.meetingDate = "Check the year.";
   const team = d.team.trim();
   if (!team) errors.team = "Name the team.";
   if (!d.kind) errors.kind = "Pick what kind of entry it is.";
@@ -218,13 +226,15 @@ export function EntryEditor({
 }: {
   entry: SosEntry;
   teams: readonly string[];
-  onSave: (v: EntryValues) => void;
+  /** `opened` is the entry as it was when the editor opened. */
+  onSave: (opened: SosEntry, v: EntryValues) => void;
   onCancel: () => void;
 }) {
+  const [opened] = useState(entry);
   const form = useItemForm<EntryDraft, EntryValues, EntryField>({
-    initial: () => entryDraftFrom(entry),
+    initial: () => entryDraftFrom(opened),
     validate: validateEntry,
-    onSave,
+    onSave: (v) => onSave(opened, v),
     resetOnSave: false,
   });
   const { formRef } = form;

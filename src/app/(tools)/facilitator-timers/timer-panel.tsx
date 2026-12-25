@@ -178,7 +178,8 @@ export function TimerPanel({
         {run.finished || !step ? (
           // The page says it aloud as the run ends, so this isn't a live region too.
           <p className="text-base text-text">
-            {run.title} done: all {run.steps.length} steps ({lengthText(stepsSeconds(run.steps))}).
+            {run.title} done{run.steps.length > 1 && `: all ${run.steps.length} steps`} (
+            {lengthText(stepsSeconds(run.steps))}).
           </p>
         ) : (
           <>

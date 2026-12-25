@@ -122,7 +122,7 @@ export function RunSummary({
               return (
                 <li key={i} className="grid gap-1 text-xs">
                   <div className="flex min-w-0 items-baseline justify-between gap-2">
-                    <span className="min-w-0 truncate text-text">{s.label}</span>
+                    <span className="min-w-0 text-text [overflow-wrap:anywhere]">{s.label}</span>
                     <span className={cn("shrink-0 font-data", over ? "text-warning" : "text-sub")}>
                       {formatClock(actual)} / {formatClock(s.plannedSeconds)}
                     </span>
@@ -159,8 +159,9 @@ export function RunSummary({
           </p>
         </ChartFigure>
 
-        {rounds.map((s) => (
-          <div key={s.label} className="flex flex-col gap-2">
+        {rounds.map((s, i) => (
+          // By place: two segments can have the same name.
+          <div key={i} className="flex flex-col gap-2">
             <h3 className="text-sm font-medium text-text">
               {report.segments.length > 1 ? `Turns in ${s.label}` : "Turns"}
             </h3>

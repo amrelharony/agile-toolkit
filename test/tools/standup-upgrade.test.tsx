@@ -70,6 +70,7 @@ import { buildExample, buildExampleBoard, EXAMPLE_MEMBERS } from "@/app/(tools)/
 import { toMarkdown, weeklyMarkdown } from "@/app/(tools)/standup/markdown";
 import { standupVerdict } from "@/app/(tools)/standup/verdict";
 import {
+  CSV_HEADERS,
   ageLabel,
   ageTone,
   awayOn,
@@ -219,6 +220,12 @@ describe("validateEntry", () => {
     expect(!broken.ok && broken.errors.date).toBe("Pick the day this update is for.");
   });
 
+  it("refuses a day whose year was typed short: 26 is the year 26", () => {
+    const r = validateEntry({ ...emptyDraft("0026-12-21", "Al"), today: "ok" }, TODAY);
+    expect(!r.ok && r.errors.date).toBe("Check the year.");
+    expect(validateEntry({ ...emptyDraft("2019-01-02", "Al"), today: "ok" }, TODAY).ok).toBe(true);
+  });
+
   it("caps each field at what the agent actions accept", () => {
     const huge = "x".repeat(ENTRY_TEXT_MAX + 1);
     const r = validateEntry({ ...emptyDraft(TODAY, "Al"), today: "ok", notes: huge }, TODAY);
@@ -351,9 +358,13 @@ describe("blockers, people and participation", () => {
     const rows = csvRows([
       entry("a", "A", { blockers: "x" }, day(-1)),
       entry("b", "B", { mode: "async", description: "note" }),
+      entry("c", "C", { blockers: "z", blockerDri: "Mona", handoff: "Over to you" }, day(-2)),
     ]);
-    expect(rows[0]).toEqual([TODAY, "B", "async", "y", "t", "", "", "note"]);
-    expect(rows[1]).toEqual([day(-1), "A", "live", "y", "t", "x", "open", ""]);
+    expect(rows[0]).toEqual([TODAY, "B", "async", "y", "t", "", "", "note", "", ""]);
+    expect(rows[1]).toEqual([day(-1), "A", "live", "y", "t", "x", "open", "", "", ""]);
+    // Who can clear it and the hand-over, typed in async mode, are in there too.
+    const byName = Object.fromEntries(CSV_HEADERS.map((h, i) => [h, rows[2][i]]));
+    expect(byName).toMatchObject({ "Who can clear it": "Mona", "Hand-over": "Over to you" });
   });
 });
 
@@ -690,7 +701,7 @@ describe("live mode: walking the board", () => {
     fireEvent.click(screen.getByRole("button", { name: "Start the standup" }));
     expect(name().closest("li")).toHaveClass("max-sm:flex-wrap");
     // All of the line but the number's place.
-    expect(name()).toHaveClass("max-sm:basis-[calc(100%-2rem)]", "truncate");
+    expect(name()).toHaveClass("max-sm:basis-[calc(100%-2rem)]");
   });
 
   it("keeps skipped people as 'not yet' and gives them a turn after the others", () => {
@@ -1330,6 +1341,35 @@ describe("editing and deleting in place", () => {
     expect(byId("b")?.description).toBe("From a Mac");
   });
 
+  it("keeps what another tab changed while the editor was open", () => {
+    renderStandup();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Alice's update" }));
+    act(() => ws().upsertStandupEntry({ ...byId("a")!, description: "From the other tab" }));
+    const field = within(card("Alice")).getByLabelText(/^Today/);
+    fireEvent.change(field, { target: { value: "Edited here" } });
+    fireEvent.click(within(card("Alice")).getByRole("button", { name: "Save" }));
+    expect(byId("a")).toMatchObject({
+      yesterday: "y",
+      today: "Edited here",
+      description: "From the other tab",
+    });
+  });
+
+  it("still edits an update stored under a mistyped year", () => {
+    useWorkspaceStore.setState({
+      standupEntries: [entry("old", "Alice", { blockers: "Stuck" }, "0026-12-21")],
+    });
+    renderStandup();
+    openTab(/History/);
+    const pick = screen.getByRole<HTMLSelectElement>("combobox", { name: "Day" });
+    fireEvent.change(pick, { target: { value: "0026-12-21" } });
+    fireEvent.click(screen.getByRole("button", { name: "Edit Alice's update" }));
+    const field = within(card("Alice")).getByLabelText(/^Today/);
+    fireEvent.change(field, { target: { value: "Edited" } });
+    fireEvent.click(within(card("Alice")).getByRole("button", { name: "Save" }));
+    expect(byId("old")).toMatchObject({ today: "Edited", date: "0026-12-21" });
+  });
+
   it("cancels with Escape, back on Edit", async () => {
     renderStandup();
     fireEvent.click(screen.getByRole("button", { name: "Edit Bo's update" }));
@@ -1533,5 +1573,47 @@ describe("async mode: Post for, old duplicates and Undo", () => {
     openTab(/History/);
     expect(screen.getByRole("group", { name: "Day digest" })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Week" })).toBeInTheDocument();
+  });
+});
+
+describe("the History tab", () => {
+  it("shows everyone again once the person filtered on has no updates left", () => {
+    useWorkspaceStore.setState({
+      standupEntries: [entry("a", "Alice"), entry("b", "Bo")],
+    });
+    renderStandup();
+    openTab(/History/);
+    const filter = () =>
+      screen.getByRole<HTMLSelectElement>("combobox", { name: "Filter by person" });
+    fireEvent.change(filter(), { target: { value: "Alice" } });
+    expect(screen.queryByRole("article", { name: "Bo's update" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Delete Alice's update" }));
+    expect(filter()).toHaveValue("all");
+    expect(card("Bo")).toBeInTheDocument();
+  });
+
+  it("keeps the person picked when their name is left in another spelling only", () => {
+    useWorkspaceStore.setState({
+      standupEntries: [entry("a", "Alice"), entry("a1", "alice", {}, day(-1)), entry("b", "Bo")],
+    });
+    renderStandup();
+    openTab(/History/);
+    const filter = () =>
+      screen.getByRole<HTMLSelectElement>("combobox", { name: "Filter by person" });
+    fireEvent.change(filter(), { target: { value: "Alice" } });
+    fireEvent.click(screen.getByRole("button", { name: "Delete Alice's update" }));
+    expect(filter()).toHaveValue("alice");
+    expect(screen.queryByRole("article", { name: "Bo's update" })).toBeNull();
+  });
+
+  it("counts the whole team in the average, someone out today included", () => {
+    localStorage.setItem(AWAY_KEY, JSON.stringify({ date: TODAY, names: ["Cy"] }));
+    useWorkspaceStore.setState({
+      teamMembers: ["Alice", "Bo", "Cy"].map((name) => ({ id: name, name })),
+      standupEntries: [0, -1, -2].map((n) => entry(`a${n}`, "Alice", {}, day(n))),
+    });
+    renderStandup();
+    openTab(/History/);
+    expect(screen.getAllByText(/for a team of 3\./).length).toBeGreaterThan(0);
   });
 });

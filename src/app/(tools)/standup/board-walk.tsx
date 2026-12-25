@@ -554,7 +554,7 @@ export function BoardWalk({
                 </span>
                 <span
                   className={cn(
-                    "min-w-0 flex-1 truncate text-sm text-text",
+                    "min-w-0 flex-1 text-sm text-text [overflow-wrap:anywhere]",
                     walk && "max-sm:basis-[calc(100%-2rem)]"
                   )}
                 >

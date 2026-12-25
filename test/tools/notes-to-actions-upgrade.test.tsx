@@ -362,6 +362,49 @@ describe("finding and keeping", () => {
     expect(screen.getByText(/Owner ana/)).toBeInTheDocument();
   });
 
+  it("keeps what another tab changed while the editor was open", () => {
+    seed([note({ items: [item("a1")] })]);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Item a1" }));
+    act(() => seed([note({ items: [item("a1", { owner: "Bea" })] })]));
+    fireEvent.change(screen.getByLabelText(/^Detail/), { target: { value: "By phone" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save item" }));
+    expect(storedItem("a1")).toMatchObject({ owner: "Bea", detail: "By phone" });
+  });
+
+  it("focuses the item's words when the button pressed has gone", async () => {
+    const quote = "Do we demo on staging or live?";
+    seed([
+      note({
+        items: [
+          item("a1", { kind: "question", text: "Live?", quote }),
+          item("a2"),
+          item("a3", { text: "Item a3" }),
+        ],
+      }),
+    ]);
+    renderPage();
+    const words = (text: string) => waitFor(() => expect(screen.getByText(text)).toHaveFocus());
+    const press = (name: string) => {
+      act(() => (document.activeElement as HTMLElement | null)?.blur());
+      fireEvent.click(screen.getByRole("button", { name }));
+    };
+    press("Answered");
+    await words("Live?");
+    press("Open again");
+    await words("Live?");
+    press("Drop Live?");
+    await words("Live?");
+    press("Edit Item a2");
+    press("Cancel");
+    await words("Item a2");
+    press("Edit Item a2");
+    press("Save item");
+    await words("Item a2");
+    press("Send all 2 to Retro Actions");
+    await words("Item a2");
+  });
+
   it("edits a kept item in place", () => {
     seed([note({ items: [item("a1")] })]);
     renderPage();
@@ -593,7 +636,9 @@ describe("forgetting, deleting and exporting", () => {
     forgetButton.focus();
     fireEvent.click(forgetButton);
     const card = within(screen.getByRole("region", { name: "Sprint Review notes, 2026-11-20" }));
-    await waitFor(() => expect(card.getByText("Sprint Review · 2026-11-20")).toHaveFocus());
+    const heading = card.getByRole("heading", { name: "Sprint Review · 2026-11-20" });
+    await waitFor(() => expect(heading).toContainElement(document.activeElement as HTMLElement));
+    expect(document.activeElement).toHaveAttribute("data-note-heading");
   });
 
   it("focuses the next note in Past notes after a delete, and the paste box after the last", async () => {

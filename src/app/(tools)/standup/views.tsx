@@ -261,8 +261,10 @@ export function HistoryView({
     return Array.from(byKey.values()).sort((a, b) => a.localeCompare(b));
   }, [entries]);
   const [date, setDate] = useDayPick(today);
-  const [person, setPerson] = useState("all");
+  const [picked, setPerson] = useState("all");
   const day = dates.includes(date) ? date : today;
+  // Someone whose last update was deleted drops out of the filter, as a day does.
+  const person = people.find((m) => personKey(m) === personKey(picked)) ?? "all";
   const shown = entries
     .filter(
       (e) => e.date === day && (person === "all" || personKey(e.member) === personKey(person))
@@ -273,7 +275,7 @@ export function HistoryView({
   const dayExportId = useId();
   const weekExportId = useId();
   const select =
-    "h-11 max-w-full rounded-md border border-border bg-surface-deep px-3 text-sm text-text focus:border-accent/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-fine:md:h-9";
+    "h-11 min-w-0 max-w-full rounded-md border border-border bg-surface-deep px-3 text-sm text-text focus:border-accent/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-fine:md:h-9";
 
   return (
     <div className="space-y-4">

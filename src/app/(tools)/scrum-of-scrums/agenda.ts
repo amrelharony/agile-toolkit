@@ -50,6 +50,9 @@ export function statusOf(entry: SosEntry, edge?: DependencyEdge): TrackedStatus 
 
 const isDay = (d: string | undefined): d is string => Boolean(parseDay(d));
 
+/** A year typed as "26" is the year 26, which a date box takes: no meeting was held there. */
+export const isLikelyYear = (day: string): boolean => /^20\d\d-/.test(day);
+
 const DAY_PREFIX = /^(\d{4}-\d{2}-\d{2})/;
 
 /**

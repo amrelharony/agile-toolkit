@@ -420,6 +420,22 @@ describe("editing and deleting", () => {
     });
   });
 
+  it("keeps what another tab changed while the editor was open", async () => {
+    seed([item()]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /^Edit: Who owns/ }));
+    act(() => ws().upsertParkingLotItem({ ...point("p1")!, meeting: "Sprint Review" }));
+    const row = document.getElementById("parking-p1")!;
+    fireEvent.change(within(row).getByRole("textbox", { name: /^Point/ }), {
+      target: { value: "Who owns releases now?" },
+    });
+    fireEvent.click(within(row).getByRole("button", { name: "Save" }));
+    expect(point("p1")).toMatchObject({
+      text: "Who owns releases now?",
+      meeting: "Sprint Review",
+    });
+  });
+
   it("deletes a point with Undo", async () => {
     seed([item()]);
     renderPage();

@@ -32,6 +32,7 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { MeetingAudit, MeetingVerdict } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
+import { editedOver } from "@/lib/utils/edited-over";
 import { undoable } from "@/lib/utils/undoable";
 import { putBackDoc } from "@/lib/utils/put-back-doc";
 import { putBack, sameStored } from "@/lib/utils/put-back";
@@ -190,18 +191,22 @@ export function MeetingAuditClient() {
     if (v && !isExampleId(a.id)) cheerIfAllDecided();
   };
 
-  const save = (a: MeetingAudit, values: MeetingValues) => {
-    const prev = findAudit(a.id);
+  /**
+   * `opened` is the meeting as it was when the form opened: only what was
+   * edited is written, so a field changed since in another tab stays.
+   */
+  const save = (opened: MeetingAudit, values: MeetingValues) => {
+    const now = findAudit(opened.id);
     setEditingId(null);
-    if (prev) {
-      const fields = changedFields(prev, values);
+    if (now) {
+      const fields = changedFields(opened, values);
       if (fields.length > 0) {
-        saveAudit(editedMeetingAudit(prev, values, nowIso()));
-        record(a, MEETING_AUDIT_ACTIONS.MEETING_UPDATED, { meetingId: a.id, fields });
+        saveAudit(editedOver(now, opened, editedMeetingAudit(opened, values, nowIso())));
+        record(opened, MEETING_AUDIT_ACTIONS.MEETING_UPDATED, { meetingId: opened.id, fields });
         announce(`Saved “${shortName(values.meeting)}”`);
       }
     }
-    focusSoon(a.id);
+    focusSoon(opened.id);
   };
 
   const startEdit = (a: MeetingAudit | null) => {

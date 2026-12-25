@@ -213,6 +213,14 @@ describe("validation", () => {
       values: { meetingDate: D2, team: "Mobile", kind: "update", text: "x" },
     });
   });
+
+  it("refuses a year typed short: the entry went to a meeting in the year 26", () => {
+    const draft = { ...emptyEntry("0026-12-21"), team: "Mobile", text: "x" };
+    expect(validateEntry({ ...draft, kind: "blocker" })).toEqual({
+      ok: false,
+      errors: { meetingDate: "Check the year." },
+    });
+  });
 });
 
 describe("links to the Dependency Map", () => {
@@ -775,5 +783,66 @@ describe("Scrum of Scrums page, after review", () => {
     fireEvent.submit(form);
     expect(saved("s1")?.text).toBe("Live");
     expect(edit()).toHaveFocus();
+  });
+});
+
+describe("Scrum of Scrums page, keeping your place and your words", () => {
+  const today = () => todayLocalISO();
+  const seedTwo = () =>
+    useWorkspaceStore.setState({
+      sosEntries: [
+        entry({ kind: "blocker", text: "Sandbox down", meetingDate: D1 }),
+        entry({ kind: "dependency", text: "Refund API", blockedBy: "Payments", meetingDate: D1 }),
+        entry({ kind: "update", text: "News", meetingDate: today() }),
+      ],
+    });
+  const button = (name: RegExp) => screen.getByRole("button", { name });
+
+  it("moves focus on when the pressed button goes", () => {
+    seedTwo();
+    renderSos();
+    fireEvent.click(button(/^Raise impediment: Sandbox/));
+    expect(screen.getByRole("link", { name: /Raised as an impediment/ })).toHaveFocus();
+    fireEvent.click(button(/^Add dependency to the map/));
+    expect(screen.getByRole("link", { name: "On the Dependency Map" })).toHaveFocus();
+    // Resolved, a carried-forward blocker leaves the agenda: on to the next entry.
+    fireEvent.click(button(/^Resolve blocker/));
+    expect(button(/^Edit dependency/)).toHaveFocus();
+    fireEvent.click(button(/^Delete dependency/));
+    expect(button(/^Edit update/)).toHaveFocus();
+    fireEvent.click(button(/^Delete update/));
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it("passes over an entry open for editing: it has no Edit button to focus", () => {
+    seedTwo();
+    renderSos();
+    fireEvent.click(button(/^Edit dependency/));
+    fireEvent.click(button(/^Delete blocker/));
+    expect(button(/^Edit update/)).toHaveFocus();
+  });
+
+  it("keeps what another tab changed while the editor was open", () => {
+    seedTwo();
+    renderSos();
+    fireEvent.click(button(/^Edit blocker/));
+    act(() => ws().upsertSosEntry({ ...saved("s1")!, team: "Web", blockedBy: "Ops" }));
+    const form = screen.getByRole("button", { name: "Save" }).closest("form")!;
+    fireEvent.change(within(form).getByLabelText(/^Details/), { target: { value: "Still down" } });
+    fireEvent.submit(form);
+    expect(saved("s1")).toMatchObject({ team: "Web", blockedBy: "Ops", text: "Still down" });
+  });
+
+  it("starts no meeting in a year typed short", () => {
+    renderSos();
+    const box = screen.getByLabelText(/^New meeting on/);
+    fireEvent.change(box, { target: { value: "0026-12-21" } });
+    fireEvent.click(button(/Start a meeting/));
+    expect(screen.getByText("Check the year.")).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Show meeting" })).toBeNull();
+    fireEvent.change(box, { target: { value: D2 } });
+    expect(screen.queryByText("Check the year.")).toBeNull();
+    fireEvent.click(button(/Start a meeting/));
+    expect(screen.getByRole("combobox", { name: "Show meeting" })).toHaveValue(D2);
   });
 });

@@ -95,9 +95,15 @@ export function SpeakingTimeCard({
               const above = p.share - p.even >= WELL_ABOVE;
               return (
                 <li key={p.key} className="grid gap-1 text-xs">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="min-w-0 truncate text-text">{p.name}</span>
-                    <span className={cn("shrink-0 font-data", above ? "text-warning" : "text-sub")}>
+                  {/* The figures take most of the line: they go under a name that doesn't fit beside them. */}
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+                    <span className="min-w-0 text-text [overflow-wrap:anywhere]">{p.name}</span>
+                    <span
+                      className={cn(
+                        "ml-auto shrink-0 font-data",
+                        above ? "text-warning" : "text-sub"
+                      )}
+                    >
                       {percent(p.share)}
                       {/* Said in words too, not by the colour alone. */}
                       {above && <span> · well above</span>}

@@ -73,6 +73,7 @@ import {
 } from "@/lib/stores/workspace-types";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { cn } from "@/lib/utils";
+import { editedOver } from "@/lib/utils/edited-over";
 import { undoable } from "@/lib/utils/undoable";
 import { buildExample } from "./example";
 import {
@@ -119,6 +120,8 @@ const byData = (attr: string, id: string) =>
   Array.from(document.querySelectorAll<HTMLElement>(`[${attr}]`)).find(
     (e) => e.getAttribute(attr) === id
   );
+/** An item whose pressed button has gone (Save, Answered, Drop, Send all): focus its words. */
+const focusItem = (id: string) => focusSoon(() => byData("data-item-text", id));
 
 /** Whether the item a send made still exists there. */
 const linkLive = (l: HandoffLink) =>
@@ -320,6 +323,7 @@ export function NotesToActionsClient() {
       record(n.id, NOTES_TO_ACTIONS_ACTIONS.ITEMS_SENT, { route, count: sent });
       announce(`Sent ${plural(sent, "item")} to ${ROUTE_PLACE[route]}`);
       cheerIfDone(n.id, wasDone);
+      focusItem(open[0].id);
     }
   };
 
@@ -350,22 +354,22 @@ export function NotesToActionsClient() {
       },
     });
     announce(label);
+    focusItem(item.id);
     if (status !== "open") cheerIfDone(n.id, wasDone);
   };
 
+  /** Only what was edited is written: a field changed since in another tab stays. */
   const saveItem = (
     n: MeetingNote,
-    item: MeetingNoteItem,
+    opened: MeetingNoteItem,
     v: { kind: MeetingNoteItemKind; text: string; owner?: string; due?: string; detail?: string }
   ) => {
-    patchItem(n.id, item.id, (x) => {
-      const next: MeetingNoteItem = { ...x, kind: v.kind, text: v.text };
-      for (const k of ["owner", "due", "detail"] as const) {
-        if (v[k]) next[k] = v[k];
-        else delete next[k];
-      }
-      return next;
-    });
+    const edited: MeetingNoteItem = { ...opened, kind: v.kind, text: v.text };
+    for (const k of ["owner", "due", "detail"] as const) {
+      if (v[k]) edited[k] = v[k];
+      else delete edited[k];
+    }
+    patchItem(n.id, opened.id, (x) => editedOver(x, opened, edited));
     announce(`Saved “${short(v.text)}”`);
   };
 
@@ -588,7 +592,7 @@ export function NotesToActionsClient() {
                 menuLinks={(item) => menuLinks(note, item)}
                 onSendAll={(kind) => sendAll(note, kind)}
                 onStatus={(item, status) => setStatus(note, item, status)}
-                onSaveItem={(item, v) => saveItem(note, item, v)}
+                onSaveItem={(opened, v) => saveItem(note, opened, v)}
                 onForget={() => forget(note)}
                 onDelete={() => removeWholeNote(note)}
               />
@@ -621,7 +625,7 @@ export function NotesToActionsClient() {
                         }}
                       >
                         <span className="min-w-0 break-words font-medium text-text">
-                          {n.meeting || "No meeting named"} · {n.date}
+                          <bdi>{n.meeting || "No meeting named"}</bdi> · {n.date}
                         </span>
                         <span className="text-xs text-sub">
                           {c.open} open, {c.sent} sent{n.forgottenAt ? ", notes forgotten" : ""}
@@ -657,7 +661,7 @@ interface NoteViewProps {
   onSendAll: (kind: MeetingNoteItemKind) => void;
   onStatus: (item: MeetingNoteItem, status: MeetingNoteItemStatus) => void;
   onSaveItem: (
-    item: MeetingNoteItem,
+    opened: MeetingNoteItem,
     v: { kind: MeetingNoteItemKind; text: string; owner?: string; due?: string; detail?: string }
   ) => void;
   onForget: () => void;
@@ -696,8 +700,14 @@ function NoteView({
       <SectionCard
         title={
           // Focus lands here once "Forget the notes" (in the card's header) is gone.
-          <span tabIndex={-1} data-note-heading={note.id}>
-            {`${note.meeting || "Meeting"} · ${note.date}`}
+          // A card's title is one line: a long meeting name pushed the day out of it.
+          <span
+            tabIndex={-1}
+            data-note-heading={note.id}
+            className="whitespace-normal [overflow-wrap:anywhere]"
+          >
+            {/* bdi: after an Arabic name the day would read 10-12-2026. */}
+            <bdi>{note.meeting || "Meeting"}</bdi> · {note.date}
           </span>
         }
         icon={ListTodo}
@@ -835,8 +845,11 @@ function NoteView({
                       getLinks={links.getLinks}
                       onLinksChange={links.onLinksChange}
                       offerAddToRoster={offerAddToRoster}
-                      onEdit={(on) => setEditingItem(on ? item.id : null)}
-                      onSave={(v) => onSaveItem(item, v)}
+                      onEdit={(on) => {
+                        setEditingItem(on ? item.id : null);
+                        if (!on) focusItem(item.id);
+                      }}
+                      onSave={onSaveItem}
                       onDrop={() => onStatus(item, "dropped")}
                       onAnswer={() => onStatus(item, "answered")}
                       onReopen={() => onStatus(item, "open")}

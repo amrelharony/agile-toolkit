@@ -40,6 +40,7 @@ vi.mock("@/app/(tools)/ceremony-timer/alarm", () => ({
 }));
 
 import { CeremonyTimerClient } from "@/app/(tools)/ceremony-timer/ceremony-timer-client";
+import { RunSummary } from "@/app/(tools)/ceremony-timer/run-summary";
 import {
   MAX_NAMED_AGENDAS,
   MAX_SEGMENTS,
@@ -619,7 +620,7 @@ describe("speaking time across runs", () => {
     expect(shares.people[0].name).toBe("ann");
     expect(speakingShares(history, 1).runs).toBe(1);
     expect(anonymousSharesText(shares)).toBe(
-      "Over the last 2 meetings with turns, 3 people spoke; shares ran from 0% to 63% of the speaking time (an even share was about 39%)."
+      "Over the last 2 meetings with turns, 3 people had a turn; shares ran from 0% to 63% of the speaking time (an even share was about 39%)."
     );
   });
 
@@ -740,5 +741,17 @@ describe("speaking time across runs", () => {
     expect(useTimerSettings.getState().history).toEqual([]);
     lastToast().undo();
     expect(useTimerSettings.getState().history).toHaveLength(1);
+  });
+});
+
+describe("the run's turns by segment", () => {
+  it("lists both of two segments with one name", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const segments = ["Ann", "Bo"].flatMap((name) => dailyReport([[name, 60]]).segments);
+    render(<RunSummary report={{ ...dailyReport([]), segments }} />);
+    expect(screen.getAllByRole("heading", { name: "Turns in Round the team" })).toHaveLength(2);
+    // React warns about two children with the same key.
+    expect(error).not.toHaveBeenCalled();
+    error.mockRestore();
   });
 });

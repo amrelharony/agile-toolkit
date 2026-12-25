@@ -188,7 +188,11 @@ const RULES: readonly Rule[] = [
 function itemText(line: string, strip?: RegExp): string {
   const t = (strip ? line.replace(strip, "") : line).replace(CHECKBOX, "").trim();
   const words = t || line.trim();
-  return cut(words.charAt(0).toUpperCase() + words.slice(1), FOUND_TEXT_MAX);
+  // A link or an email address first keeps its own letters: "https://…", not "Https://…".
+  const first = /^(?:\S*(?::\/\/|@)|www\.)/.test(words)
+    ? words.charAt(0)
+    : words.charAt(0).toUpperCase();
+  return cut(first + words.slice(1), FOUND_TEXT_MAX);
 }
 
 /**
