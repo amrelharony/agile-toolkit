@@ -53,6 +53,66 @@ describe("an edit form while its item changes elsewhere", () => {
     expect(onSave).toHaveBeenCalledWith({ title: "Log in", owner: "Omar" }, expect.anything());
   });
 
+  it("starts from a kept draft once, and follows the item after it", () => {
+    const kept: Row = { title: "Log in", owner: "Sara" };
+    function Kept({ row }: { row: Row }) {
+      const form = useItemForm<Row, Row>({
+        initial: () => row,
+        start: kept,
+        validate: (d) => ({ ok: true, values: d }),
+        onSave: () => {},
+        resetOnSave: false,
+      });
+      return (
+        <>
+          <input
+            aria-label="title"
+            value={form.draft.title}
+            onChange={(e) => form.update({ title: e.target.value })}
+          />
+          <output>{form.draft.owner}</output>
+        </>
+      );
+    }
+    const { rerender } = render(<Kept row={{ title: "Login", owner: "Sara" }} />);
+    expect(screen.getByLabelText("title")).toHaveValue("Log in");
+    type("title", "Log inn");
+    type("title", "Log in");
+    expect(screen.getByLabelText("title")).toHaveValue("Log in");
+    rerender(<Kept row={{ title: "Sign in", owner: "Omar" }} />);
+    expect(screen.getByLabelText("title")).toHaveValue("Log in");
+    expect(screen.getByRole("status")).toHaveTextContent("Omar");
+  });
+
+  it("moves fields that belong together with the form's own rule", () => {
+    interface Split {
+      minutes: number[];
+      total: number;
+    }
+    const seen = vi.fn();
+    function Agenda({ row }: { row: Split }) {
+      const form = useItemForm<Split, Split>({
+        initial: () => row,
+        validate: (d) => ({ ok: true, values: d }),
+        onSave: () => {},
+        resetOnSave: false,
+        follow: (draft, was, now) => (JSON.stringify(draft) === JSON.stringify(was) ? now : draft),
+      });
+      seen(form.draft);
+      return (
+        <button type="button" onClick={() => form.update({ minutes: [20, 10], total: 30 })}>
+          Swap
+        </button>
+      );
+    }
+    const { rerender } = render(<Agenda row={{ minutes: [10, 20], total: 30 }} />);
+    rerender(<Agenda row={{ minutes: [10, 30], total: 40 }} />);
+    expect(seen).toHaveBeenLastCalledWith({ minutes: [10, 30], total: 40 });
+    fireEvent.click(screen.getByRole("button", { name: "Swap" }));
+    rerender(<Agenda row={{ minutes: [10, 50], total: 60 }} />);
+    expect(seen).toHaveBeenLastCalledWith({ minutes: [20, 10], total: 30 });
+  });
+
   it("settles when what it starts from reads otherwise every time", () => {
     let n = 0;
     function New() {

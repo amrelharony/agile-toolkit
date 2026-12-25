@@ -11,7 +11,7 @@ import {
   type RefObject,
 } from "react";
 import { Button } from "@/components/ui/button";
-import { useFollowedDraft } from "@/hooks/use-followed-draft";
+import { useFollowedDraft, type FollowDraft } from "@/hooks/use-followed-draft";
 import { cn } from "@/lib/utils";
 import {
   focusFirstInvalid,
@@ -40,9 +40,12 @@ export interface UseItemFormOptions<D, V, K extends string> {
    * Whether a field nobody has typed in follows `initial` when that changes.
    * Default: an edit form does (`resetOnSave: false`); an add form doesn't,
    * as its defaults may move while someone is typing. Pass it for the others:
-   * an edit form that resets, an add form that doesn't.
+   * an edit form that resets, an add form that doesn't. A function moves the
+   * fields that only make sense together (`FollowDraft`).
    */
-  follow?: boolean;
+  follow?: boolean | FollowDraft<D>;
+  /** A draft kept from an earlier visit: fills the form once, on opening. */
+  start?: D;
 }
 
 export interface ItemFormState<D, K extends string> {
@@ -94,8 +97,9 @@ export function useItemForm<D extends object, V, K extends string = Extract<keyo
   onSave,
   resetOnSave = true,
   follow = !resetOnSave,
+  start,
 }: UseItemFormOptions<D, V, K>): ItemFormState<D, K> {
-  const [draft, setDraft, fresh] = useFollowedDraft<D>(initial, follow);
+  const [draft, setDraft, fresh] = useFollowedDraft<D>(initial, follow, start);
   const [attempt, setAttempt] = useState(0);
   const [unreadable, setUnreadable] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);

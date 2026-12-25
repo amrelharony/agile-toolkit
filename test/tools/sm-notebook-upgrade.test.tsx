@@ -558,6 +558,27 @@ describe("the page", () => {
     expect(one("a")).toMatchObject({ title: "Very quiet", body: "Rewritten at length." });
   });
 
+  it("takes a letter typed and taken out again, and an event picked and put back", () => {
+    seed(THREE);
+    renderPage();
+    const edit = () => within(screen.getByRole("group", { name: /^Edit note/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit note: Quiet standup" }));
+    const { body } = THREE[0];
+    type("Note", `${body} One more l`, edit());
+    type("Note", `${body} One more li`, edit());
+    type("Note", `${body} One more l`, edit());
+    expect(edit().getByRole("textbox", { name: /^Note/ })).toHaveValue(`${body} One more l`);
+    type("Note", body, edit());
+    expect(edit().getByRole("textbox", { name: /^Note/ })).toHaveValue(body);
+    // And after the other tab, where the form starts from what was kept.
+    type("Note", `${body} Kept`, edit());
+    openWeek();
+    type("Note", `${body} Kept.`, edit());
+    type("Note", `${body} Kept`, edit());
+    fireEvent.click(edit().getByRole("button", { name: "Save note" }));
+    expect(one("a")!.body).toBe(`${body} Kept`);
+  });
+
   it("forgets a cancelled edit: Edit opens on the note as saved", () => {
     seed(THREE);
     renderPage();

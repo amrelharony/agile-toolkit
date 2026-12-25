@@ -58,6 +58,7 @@ interface Suggested {
 
 export function NoteForm({
   initial,
+  start,
   today,
   stored,
   knownTags,
@@ -69,6 +70,8 @@ export function NoteForm({
   className,
 }: {
   initial: () => NoteDraft;
+  /** What was left in the form when it was last closed with its tab. */
+  start?: NoteDraft;
   today: string;
   /** The saved note, when editing. */
   stored?: NotebookEntry;
@@ -85,6 +88,7 @@ export function NoteForm({
   const [suggested, setSuggested] = useState<Suggested | null>(null);
   const form = useItemForm<NoteDraft, NoteValues, NoteField>({
     initial,
+    start,
     validate: (d) => validateNote(d, today, stored),
     onSave: (values) => {
       setSuggested(null);
