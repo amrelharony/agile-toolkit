@@ -51,6 +51,24 @@ describe("DayInput", () => {
     expect(onCommit).toHaveBeenCalledWith("2026-04-20");
   });
 
+  it("shows the stored day again, with no message, once the field is closed", () => {
+    const { rerender, day } = setup();
+    fireEvent.change(day, { target: { value: "2027-01-01" } });
+    fireEvent.blur(day);
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    rerender(
+      <DayInput
+        label="Taken on"
+        value="2026-03-01"
+        onCommit={() => {}}
+        validate={notAfter2026}
+        disabled
+      />
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(day).toHaveValue("2026-03-01");
+  });
+
   it("an emptied field reaches validate as an empty day", () => {
     const { onCommit, day } = setup();
     fireEvent.change(day, { target: { value: "" } });

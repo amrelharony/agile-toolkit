@@ -16,6 +16,8 @@
  *  - Back, a reload or a tab that takes the field away counts as a blur
  *    too, once, for every field that saves this way
  *    (hooks/use-save-typing-on-leave)
+ *  - text a number box can't read ("12-") gives "", the same as a cleared
+ *    box: it is never committed, and the committed value comes back
  *  - external `value` changes re-sync the draft (so cross-tab updates
  *    aren't clobbered by a stale local draft)
  */
@@ -53,8 +55,12 @@ export function BlurInput(props: BlurInputProps) {
       type={props.type}
       value={draft}
       onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => {
-        if (draft !== props.value) props.onCommit(draft);
+      onBlur={(e) => {
+        if (e.currentTarget.validity?.badInput) {
+          // By hand too: React sees no change where the committed value is "".
+          e.currentTarget.value = props.value;
+          setDraft(props.value);
+        } else if (draft !== props.value) props.onCommit(draft);
       }}
       onKeyDown={(e) => {
         if (e.key === "Enter" && props.type !== "textarea") {

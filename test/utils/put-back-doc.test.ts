@@ -243,5 +243,16 @@ describe("stillSaved", () => {
         (r) => r.name
       )
     ).toBe(other);
+    // An old row renamed to another old one's name isn't that one written again.
+    const two: Doc = { rows: [...was.rows, { id: "b", name: "Bo" }], cells: { a: "x", b: "z" } };
+    const renamed: Doc = { rows: [{ id: "a", name: "Bo" }], cells: { a: "x", b: "z" } };
+    expect(
+      withOldIds(
+        renamed,
+        two,
+        (d) => d.rows,
+        (r) => r.name
+      )
+    ).toBe(renamed);
   });
 });

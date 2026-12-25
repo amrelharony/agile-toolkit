@@ -18,6 +18,9 @@ export interface DayInputProps {
   /** The date picker's bounds; `validate` still checks a typed day. */
   min?: string;
   max?: string;
+  /** A line under the field that also describes it. */
+  hint?: string;
+  disabled?: boolean;
   className?: string;
   inputClassName?: string;
 }
@@ -32,7 +35,7 @@ export interface DayInputProps {
  * missing reads as "" to the page, the same as a cleared field: it is never
  * saved as one. Escape puts the stored day back.
  *
- * Used by the Maturity, ADKAR and Skills Matrix pages.
+ * Used by the Maturity, ADKAR, Skills Matrix and Coaching Studio pages.
  */
 export function DayInput({
   label,
@@ -41,17 +44,20 @@ export function DayInput({
   validate,
   min,
   max,
+  hint,
+  disabled,
   className,
   inputClassName,
 }: DayInputProps) {
   const [draft, setDraft] = useState(value);
   const [error, setError] = useState<string | null>(null);
 
-  // A change from elsewhere (another device, an Undo) replaces the draft.
+  // A change from elsewhere (another device, an Undo) replaces the draft, and so
+  // does closing the field: nobody could finish a half-typed day in it.
   useEffect(() => {
     setDraft(value);
     setError(null);
-  }, [value]);
+  }, [value, disabled]);
 
   const commit = (el: HTMLInputElement) => {
     if (el.validity?.badInput) {
@@ -68,13 +74,20 @@ export function DayInput({
   };
 
   return (
-    <Field label={label} hideLabel error={error ?? undefined} className={cn("gap-1", className)}>
+    <Field
+      label={label}
+      hideLabel
+      hint={hint}
+      error={error ?? undefined}
+      className={cn("gap-1", className)}
+    >
       {(props) => (
         <Input
           {...props}
           type="date"
           min={min}
           max={max}
+          disabled={disabled}
           className={inputClassName}
           value={draft}
           onChange={(e) => {

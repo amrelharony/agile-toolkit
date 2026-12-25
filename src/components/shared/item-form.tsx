@@ -109,11 +109,13 @@ export function useItemForm<D extends object, V, K extends string = Extract<keyo
   );
 
   // Typing in the box fires no change while it still reads as "": the form
-  // listens to input instead.
+  // listens to input instead. With no note up it sets nothing: an update after
+  // every key of a fast burst ran into React's limit of 50 in a row.
   const recheck = useCallback(() => {
+    if (unreadable === null) return;
     const [el] = unreadableInputs(formRef.current);
-    setUnreadable((was) => (was === null || !el ? null : unreadableNote(el)));
-  }, []);
+    setUnreadable(el ? unreadableNote(el) : null);
+  }, [unreadable]);
   // A chip or a suggestion fills the box without an input event.
   useEffect(recheck, [draft, recheck]);
 

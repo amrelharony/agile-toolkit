@@ -104,7 +104,8 @@ export function putBackDoc<T>(now: T, was: T, saved: T, onKept?: () => void): T 
  * `now` with each item written again since a clear (the same column, skill or
  * rule, by `keyOf`) under the id it had in `was`, wherever the document names
  * it. For a page that never holds two of one name: putBackDoc tells records
- * apart by their id, and would leave the old one beside the new one.
+ * apart by their id, and would leave the old one beside the new one. An item
+ * `was` holds itself keeps its own id: it was renamed since, not written again.
  */
 export function withOldIds<D extends object, I extends { id: string }>(
   now: D,
@@ -113,11 +114,12 @@ export function withOldIds<D extends object, I extends { id: string }>(
   keyOf: (item: I) => string
 ): D {
   const old = new Map(listOf(was).map((item) => [keyOf(item), item.id]));
+  const had = new Set(listOf(was).map((item) => item.id));
   const here = new Set(listOf(now).map((item) => item.id));
   const ids = new Map<string, string>();
   for (const item of listOf(now)) {
     const id = old.get(keyOf(item));
-    if (id !== undefined && !here.has(id)) ids.set(item.id, id);
+    if (id !== undefined && !here.has(id) && !had.has(item.id)) ids.set(item.id, id);
   }
   const renamed = (v: unknown): unknown => {
     if (typeof v === "string") return ids.get(v) ?? v;
