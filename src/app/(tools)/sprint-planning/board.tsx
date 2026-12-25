@@ -67,6 +67,7 @@ import { putBack } from "@/lib/utils/put-back";
 import {
   EMPTY_STORY_DRAFT,
   PASTE_STORIES_CAP,
+  backlogPlaces,
   backlogStories,
   carryOverLabel,
   fmt,
@@ -216,6 +217,7 @@ export function PlanningBoard({
   const inSprint = useMemo(() => sprintStories(stories, sprint.id), [stories, sprint.id]);
   // In the backlog's decided order as it is now (a story reads its item's live rank).
   const backlog = useMemo(() => backlogStories(stories, backlogItems), [stories, backlogItems]);
+  const places = useMemo(() => backlogPlaces(backlog, backlogItems), [backlog, backlogItems]);
   const leftovers = useMemo(
     () => leftoverGroups(sprints, stories, sprint.id),
     [sprints, stories, sprint.id]
@@ -1199,6 +1201,7 @@ export function PlanningBoard({
                 removalOf={removalOf}
                 keptNoteOf={keptNoteOf}
                 showPriority
+                places={places}
                 cantAdd={cantAdd}
               />
             )}

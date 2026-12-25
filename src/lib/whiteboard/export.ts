@@ -41,6 +41,7 @@ import { cardStatusLabel } from "@/app/(tools)/canvas/lib/kanban-columns";
 import { LIGHT_PAPER, inkOnLight, onPaper, type BoardPaper } from "@/lib/whiteboard/paper-ink";
 import { isShapeObject, isShapeVariant, opacityOf, shapePath } from "@/lib/whiteboard/shape-kinds";
 import { diagramKind } from "./diagram-kinds";
+import { embedAddress, embedName } from "./embed-name";
 import { branchColors, hiddenTopics, mindMapEdges } from "./mind-map-layout";
 import {
   atMost,
@@ -554,7 +555,8 @@ function opaqueSvgForObject(
   // are safe.
   switch (o.type) {
     case "sticky":
-      return `<g><rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="${escapeAttr(o.color)}" rx="6" />${noteWordsSvg(o, x, y)}</g>`;
+      // One that came without a colour is see-through, as on the board: an empty fill draws black.
+      return `<g><rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="${escapeAttr(o.color || "none")}" rx="6" />${noteWordsSvg(o, x, y)}</g>`;
     case "rect":
     case "ellipse":
     case "diamond":
@@ -680,9 +682,24 @@ function opaqueSvgForObject(
       // Its name over it, as on the board: inside, the notes there hid it.
       return `<g><rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="${escapeAttr(o.fill ?? "none")}" stroke="${c.line}" stroke-dasharray="4 4" rx="8" />
 <text x="${x + 12}" y="${y - 8}" font-size="14" fill="${c.soft}">${escapeXml(oneLine(o.label, o.w - 24, 14))}</text></g>`;
-    case "embed":
-      return `<rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="${c.card}" stroke="${c.line}" />
-<text x="${x + o.w / 2}" y="${y + o.h / 2}" font-size="12" fill="${c.soft}" text-anchor="middle">${escapeXml(o.kind)}: ${escapeXml((o.src ?? "").slice(0, 40))}</text>`;
+    case "embed": {
+      // Its name with its address under it, as on the board, but on as many
+      // lines as fit: a drawing has no link to open, so the address is all there is.
+      const column = { x: x + 8, w: Math.max(1, o.w - 16) };
+      // A box too flat for both has the address alone.
+      const name = o.h < 42 ? [] : atMost(wrapLines(embedName(o.kind), column.w, 14), 1);
+      const under = name.length * 24;
+      const address = atMost(
+        wrapLines(embedAddress(o.src), column.w, 12),
+        Math.max(1, Math.floor((o.h - under - 16) / 18))
+      );
+      const top = y + (o.h - under - address.length * 18) / 2;
+      const words =
+        linesSvg(name, column, top, { size: 14, lineHeight: 1.4, fill: c.ink, weight: 500 }, true) +
+        linesSvg(address, column, top + under, { size: 12, lineHeight: 1.5, fill: c.soft }, true);
+      return `<g><rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="${c.card}" stroke="${c.line}" />
+${words}</g>`;
+    }
     case "timer": {
       // Static snapshot of the timer's current remaining seconds. The
       // exported SVG won't tick — exports are point-in-time.

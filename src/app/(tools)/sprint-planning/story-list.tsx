@@ -10,7 +10,7 @@ import { InlineItemEditor, useInlineEdit } from "@/components/shared/inline-item
 import { StoryDetailsPanel, StoryTicket } from "@/components/stories/story-details";
 import { cn } from "@/lib/utils";
 import type { Story, StoryGwt } from "@/lib/stores/workspace-types";
-import { isRankedStory, storyPoints } from "@/lib/sprints/plan";
+import { storyPoints } from "@/lib/sprints/plan";
 import {
   hasStoryDetails,
   hasStoryGwt,
@@ -165,6 +165,7 @@ function StoryRow({
   keptNote,
   showStatus,
   showPriority,
+  place,
   cantAdd,
 }: {
   story: Story;
@@ -183,6 +184,8 @@ function StoryRow({
   keptNote?: string;
   showStatus?: boolean;
   showPriority?: boolean;
+  /** Its place in the backlog's decided order, if it has one. */
+  place?: number;
   /** Why the box can't tick the story into the sprint (a closed sprint), if it can't. */
   cantAdd?: string;
 }) {
@@ -208,7 +211,7 @@ function StoryRow({
   if (showPriority) {
     // The backlog's decided order (the Prioritizer's Decide order) comes
     // first, so a row's place reads right even when its score is lower.
-    if (isRankedStory(story)) meta.push(`Rank ${story.backlogRank}`);
+    if (place !== undefined) meta.push(`Rank ${place}`);
     meta.push(
       typeof story.priorityScore === "number" ? `Priority ${story.priorityScore}` : "Not scored"
     );
@@ -394,6 +397,7 @@ export function StoryList({
   keptNoteOf,
   showStatus,
   showPriority,
+  places,
   label,
   listKey,
   cantAdd,
@@ -416,6 +420,8 @@ export function StoryList({
   keptNoteOf?: (story: Story) => string | undefined;
   showStatus?: boolean;
   showPriority?: boolean;
+  /** Each story's place in the decided order, by its id (`backlogPlaces`), for `showPriority`. */
+  places?: ReadonlyMap<string, number>;
   /** The list's accessible name. */
   label: string;
   /** Names the list for `focusAfterMove`. */
@@ -444,6 +450,7 @@ export function StoryList({
           keptNote={keptNoteOf?.(story)}
           showStatus={showStatus}
           showPriority={showPriority}
+          place={places?.get(story.id)}
           cantAdd={cantAdd}
         />
       ))}

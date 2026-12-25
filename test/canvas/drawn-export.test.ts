@@ -231,6 +231,12 @@ describe("what the drawing has of the board", () => {
     expect(Math.max(...lines.map((l) => l.y))).toBeLessThan(240);
   });
 
+  it.each([undefined, ""])("a note without a colour (%j) see-through, not black", (color) => {
+    const svg = svgOf([stickyFixture({ x: 0, y: 0, w: 200, h: 200, color, content: "Ship it" })]);
+    expect(svg).toMatch(/<rect x="40" y="40" width="200" height="200" fill="none"/);
+    expect(wordsOf(svg)).toEqual(["Ship it"]);
+  });
+
   it("a shape's words as they were typed, a tag among them too, and a line each", () => {
     const svg = svgOf([shapeFixture("rect", { w: 400, content: "<b> is bold\nR&D" })]);
     expect(wordsOf(svg)).toEqual(["&lt;b&gt; is bold", "R&amp;D"]);
@@ -418,6 +424,50 @@ describe("what the drawing has of the board", () => {
     expect(words.split(title)).toHaveLength(3);
     expect(words).toContain("Option 11");
     expect(svg).toContain("due 2026-12-24 · wallet");
+  });
+
+  it("an embed's name and whole address as on the board, in the SVG and the PowerPoint file", async () => {
+    const video = embedFixture({ x: 0, y: 0, w: 480, h: 270 });
+    for (const svg of [svgOf([video]), await slideOf([video])]) {
+      expect(wordsOf(svg)).toEqual(["YouTube video", "youtube.com/watch?v=dQw4w9WgXcQ"]);
+    }
+  });
+
+  it("an embed's long address over more lines, in the middle of its box", () => {
+    const address = `figma.com/design/AbC123/${"Checkout-flow-".repeat(8)}end`;
+    const src = `https://www.${address}`;
+    const lines = linesOf(
+      svgOf([embedFixture({ x: 0, y: 0, w: 240, h: 200, src, kind: "figma" })])
+    );
+    const [name, ...rest] = lines;
+    expect(name.words).toBe("Figma file");
+    expect(rest.length).toBeGreaterThan(2);
+    expect(rest.map((l) => l.words).join("")).toBe(address);
+    // Its box starts 40 px in.
+    for (const l of lines) expect(l.x).toBe(160);
+    expect(lines[0].y).toBeGreaterThan(40);
+    expect(lines[lines.length - 1].y).toBeLessThan(240);
+  });
+
+  it("an embed's address with no room for all of it ends in an ellipsis, inside the box", () => {
+    const src = `https://www.figma.com/design/AbC123/${"Checkout-flow-".repeat(8)}end`;
+    const lines = linesOf(svgOf([embedFixture({ x: 0, y: 0, w: 240, h: 80, src, kind: "figma" })]));
+    expect(lines[lines.length - 1].words).toMatch(/…$/);
+    expect(lines[0].y).toBeGreaterThan(40);
+    expect(lines[lines.length - 1].y).toBeLessThan(120);
+  });
+
+  it("an embed too flat for its name and its address: the address, inside the box", () => {
+    const lines = linesOf(svgOf([embedFixture({ x: 0, y: 0, w: 320, h: 20 })]));
+    expect(lines.map((l) => l.words)).toEqual(["youtube.com/watch?v=dQw4w9WgXcQ"]);
+    // The foot of its letters, in a box from 40 to 60: their heads are about 9 px up.
+    expect(lines[0].y).toBeGreaterThan(49);
+    expect(lines[0].y).toBeLessThan(57);
+  });
+
+  it("an embed that came without a kind or an address, and still opens", () => {
+    const bare = embedFixture({ src: "", kind: undefined });
+    expect(wordsOf(svgOf([bare]))).toEqual(["Web page", "No address"]);
   });
 
   it("what's turned, turned about its middle, with room for its corners", () => {

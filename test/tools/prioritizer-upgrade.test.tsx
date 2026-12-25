@@ -55,6 +55,7 @@ vi.stubGlobal(
 import { PrioritizerClient } from "@/app/(tools)/prioritizer/prioritizer-client";
 import { buildExample } from "@/app/(tools)/prioritizer/example";
 import { toMarkdown } from "@/app/(tools)/prioritizer/markdown";
+import { generatePrioritizerPrompts } from "@/lib/ai-prompts/prioritizer";
 import {
   DISAGREE_SPREAD,
   analyseOrder,
@@ -1309,6 +1310,51 @@ describe("the order elsewhere", () => {
         verdict: "v",
       })
     ).toContain("A \\| B");
+  });
+
+  // Search was deleted from between them: the saved ranks keep its gap.
+  const withGap = () => [
+    item("b1", "Auth", { rank: 1 }),
+    item("b3", "Refunds", { rank: 3 }),
+    item("b4", "Exports"),
+  ];
+
+  it("numbers the Markdown's decided order as the page does, without a deleted item's gap", () => {
+    const md = toMarkdown({
+      items: withGap(),
+      rows: [],
+      analysis: analyseOrder(withGap(), []),
+      verdict: "v",
+    });
+    expect(md).toContain("| 1 | Auth |");
+    expect(md).toContain("| 2 | Refunds |");
+    expect(md).not.toContain("| 3 |");
+  });
+
+  it("gives the AI prompt and the agent the places the page shows, without a deleted item's gap", async () => {
+    const [prompt] = generatePrioritizerPrompts({ items: withGap() });
+    expect(prompt.prompt).toContain("| 1 | Auth |");
+    expect(prompt.prompt).toContain("| 2 | Refunds |");
+    expect(prompt.prompt).toContain("| Not ordered yet | Exports |");
+
+    useWorkspaceStore.setState({ backlogItems: withGap(), prioritizations: [] });
+    const run = (name: string) =>
+      registry.get(`tool.prioritizer.${name}`)!.handler({}, makeContext("u", "agent"));
+    const ranks = (rows: { name: string; rank: number | null }[]) =>
+      Object.fromEntries(rows.map((r) => [r.name, r.rank]));
+    const places = { Auth: 1, Refunds: 2, Exports: null };
+    const state = (await run("list_state")) as Record<
+      "items" | "ordered" | "rankedByWsjf",
+      { name: string; rank: number | null }[]
+    >;
+    expect(ranks(state.items)).toEqual(places);
+    expect(state.ordered.map((r) => r.rank)).toEqual([1, 2, null]);
+    const decided = (await run("decide_order")) as {
+      consensus: { name: string; rank: number | null }[];
+    };
+    expect(ranks(decided.consensus)).toEqual(places);
+    // Only the answer counts so: the stored ranks, which Undo compares, stay.
+    expect(items().map((i) => i.rank)).toEqual([1, 3, undefined]);
   });
 
   it("the agent's list_state and decide_order read the page's places and consensus", async () => {

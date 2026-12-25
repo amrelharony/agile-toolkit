@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render } from "@testing-library/react";
+import { act, render } from "@testing-library/react";
 import { CSP_HOSTS } from "@/lib/site/csp.mjs";
 import type { WhiteboardEmbed } from "@/lib/stores/workspace-types";
 import { embedFixture } from "./object-fixtures";
@@ -19,6 +19,7 @@ vi.mock("@/app/(tools)/canvas/lib/frame-allowed", async (original) => {
 });
 
 import { EmbedObject } from "@/app/(tools)/canvas/components/objects/embed-object";
+import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 
 const draw = (src: string, kind: WhiteboardEmbed["kind"]) =>
   render(
@@ -31,6 +32,7 @@ const draw = (src: string, kind: WhiteboardEmbed["kind"]) =>
 
 beforeEach(() => {
   h.allow = null;
+  useCanvasStore.setState({ presentationFrameIndex: null });
 });
 
 describe("an embed on the board", () => {
@@ -71,6 +73,34 @@ describe("an embed on the board", () => {
       "https://www.youtube.com/embed/dQw4w9WgXcQ"
     );
     expect(box.textContent).not.toContain("Open link");
+  });
+
+  it("keeps how it opens out of an exported picture, and its name and address in it", () => {
+    const box = draw("https://www.youtube.com/watch?v=dQw4w9WgXcQ", "youtube");
+    // What the picture exports leave out (lib/whiteboard/export's capture).
+    box.querySelectorAll("[data-canvas-export-ignore]").forEach((el) => el.remove());
+    expect(box.textContent).toBe("YouTube videoyoutube.com/watch?v=dQw4w9WgXcQ");
+  });
+
+  it("says how it opens only while there is a menu to open it from, not while presenting", () => {
+    const box = draw("https://www.youtube.com/watch?v=dQw4w9WgXcQ", "youtube");
+    act(() => useCanvasStore.setState({ presentationFrameIndex: 0 }));
+    expect(box.textContent).toBe("YouTube videoyoutube.com/watch?v=dQw4w9WgXcQ");
+    act(() => useCanvasStore.setState({ presentationFrameIndex: null }));
+    expect(box.textContent).toContain("Open link");
+  });
+
+  it("names its frame for a screen reader as the board does", () => {
+    h.allow = true;
+    const box = draw("https://www.loom.com/share/0123456789abcdef0123456789abcdef", "loom");
+    expect(box.querySelector("iframe")?.title).toBe("Loom video");
+  });
+
+  it("gives a link it can't show the same name, and its whole address", () => {
+    const channel = `https://www.youtube.com/@agile-coaching/playlists?view=${"x".repeat(60)}`;
+    const box = draw(channel, "youtube");
+    expect(box.textContent).toBe(`YouTube video${channel.slice("https://www.".length)}`);
+    expect(draw("", "generic").textContent).toBe("Web pageNo address");
   });
 
   it("doesn't offer to open a link it can't use", () => {

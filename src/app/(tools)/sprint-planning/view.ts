@@ -44,6 +44,7 @@ import {
 } from "@/lib/sprints/capacity";
 import { hasExampleItems, isExampleId } from "@/components/tool-frame/example-data";
 import { isExampleOnly } from "@/app/(tools)/capacity-planner/model";
+import { orderPlaces } from "@/app/(tools)/prioritizer/order";
 import { listAnd } from "@/lib/charts/chart-text";
 import { storyNotes } from "@/lib/stories/fields";
 import { parseNumber, type Validation } from "@/lib/utils/form";
@@ -104,6 +105,27 @@ export function backlogStories(
     stories.filter((s) => !s.sprintId && s.status === "backlog"),
     backlogItems
   ).sort(compareBacklogOrder);
+}
+
+/**
+ * The place each backlog story shows, by its id: its item's place in the
+ * decided order as the Prioritizer counts it (`orderPlaces`), not the stored
+ * rank the list is sorted by. A story whose item was deleted shows none, as
+ * its number may be another row's now. With no backlog items to read, each
+ * shows the rank it holds.
+ */
+export function backlogPlaces(
+  stories: readonly Story[],
+  backlogItems: readonly BacklogItem[]
+): ReadonlyMap<string, number> {
+  const places = orderPlaces(backlogItems);
+  const out = new Map<string, number>();
+  for (const s of stories) {
+    const itemId = s.sourceRef?.tool === BACKLOG_SOURCE_TOOL ? s.sourceRef.id : undefined;
+    const place = backlogItems.length === 0 ? s.backlogRank : itemId && places.get(itemId);
+    if (typeof place === "number" && Number.isFinite(place)) out.set(s.id, place);
+  }
+  return out;
 }
 
 /* ── Left over from a closed sprint ──────────────────────────────────── */

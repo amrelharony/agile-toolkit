@@ -8,6 +8,7 @@
  * many tab stops each bar has.
  */
 import { useState } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { WhiteboardConnector, WhiteboardObject } from "@/lib/stores/workspace-types";
@@ -29,8 +30,16 @@ import { setScroll } from "./scroll-metrics";
 
 import { PropertyPanel } from "@/app/(tools)/canvas/components/property-panel";
 import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-host";
-import { BAR_BUDGET, planSections } from "@/app/(tools)/canvas/components/property-sections";
-import { STICKY_COLORS, colorName } from "@/app/(tools)/canvas/components/property-sections/shared";
+import {
+  BAR_BUDGET,
+  PropertySections,
+  planSections,
+} from "@/app/(tools)/canvas/components/property-sections";
+import {
+  STICKY_COLORS,
+  STICKY_INKS,
+  colorName,
+} from "@/app/(tools)/canvas/components/property-sections/shared";
 import { NO_SELECTION_ACTIONS } from "@/app/(tools)/canvas/hooks/use-selection-actions";
 import type { CanvasObjectActions } from "@/app/(tools)/canvas/hooks/use-canvas-shortcuts";
 import { stickyAutoFontSize } from "@/app/(tools)/canvas/lib/sticky-font";
@@ -175,6 +184,29 @@ describe("a sticky's compact bar", () => {
   it("draws the bar of a sticky that came without a colour", () => {
     renderBar([stickyFixture({ color: undefined })], { actions: actionsMock() });
     expect(screen.getAllByRole("button").length).toBeGreaterThan(0);
+  });
+
+  // The validator takes an empty colour for none, too.
+  it.each([undefined, ""])("says None for one note without a colour (%j), not Mixed", (color) => {
+    renderBar([stickyFixture({ color })]);
+    fireEvent.click(screen.getByRole("button", { name: "Sticky colour: None" }));
+    const pressed = within(screen.getByRole("group", { name: "Sticky colour" }))
+      .getAllByRole("button")
+      .filter((b) => b.getAttribute("aria-pressed") === "true");
+    expect(pressed).toEqual([]);
+  });
+
+  it("says Mixed for a note without a colour beside one that has one, and splits its dot", () => {
+    const notes = [
+      stickyFixture({ id: "a", color: undefined }),
+      stickyFixture({ id: "b", color: "#fde68a" }),
+    ];
+    renderBar(notes);
+    expect(screen.getByRole("button", { name: "Sticky colour: Mixed" })).toBeInTheDocument();
+    // As markup: jsdom drops a gradient from a style.
+    expect(
+      renderToStaticMarkup(<PropertySections selection={notes} onPatch={vi.fn()} />)
+    ).toContain("conic-gradient(transparent 0% 50%, #fde68a 50% 100%)");
   });
 
   it("offers a sticky only the six pastels, and a saturated one as a pressed Custom", () => {
@@ -340,6 +372,33 @@ describe("the text colour (A)", () => {
     within(screen.getByRole("group", { name: "Text colour" }))
       .getAllByRole("button")
       .map((b) => b.getAttribute("aria-label"));
+  const EVERY_INK = ["Auto", ...STICKY_INKS.map(colorName)].map((n) => `Text colour ${n}`);
+
+  it.each([undefined, ""])("offers every ink on a note without a colour (%j)", (color) => {
+    renderBar([stickyFixture({ color })]);
+    fireEvent.click(screen.getByRole("button", { name: "Text colour: Auto" }));
+    expect(inkNames()).toEqual(EVERY_INK);
+  });
+
+  it("measures the notes that have a colour when one beside them has none", () => {
+    renderBar([
+      stickyFixture({ id: "a", color: undefined }),
+      stickyFixture({ id: "b", color: "#111827" }),
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Text colour: Auto" }));
+    expect(inkNames()).toEqual(["Text colour Auto", "Text colour White"]);
+  });
+
+  it("opens in the phone's Style sheet for a note without a colour", () => {
+    render(
+      <PropertySections
+        selection={[stickyFixture({ color: undefined })]}
+        onPatch={vi.fn()}
+        layout="sheet"
+      />
+    );
+    expect(inkNames()).toEqual(EVERY_INK);
+  });
 
   it("offers on a pastel only inks that read on it, Auto marked when unset", () => {
     renderBar([stickyFixture({ color: "#fca5a5" })]);

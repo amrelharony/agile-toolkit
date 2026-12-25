@@ -13,6 +13,7 @@
  */
 
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { embedLink, embedName } from "./embed-name";
 import { isRichHtml } from "./plain-lines";
 import { isShapeObject, shapeKindDef, shapeKindOf } from "./shape-kinds";
 
@@ -138,7 +139,7 @@ export function objectText(o: WhiteboardObject): string | null {
     case "image":
       return o.alt ? `[Image: ${o.alt}]` : "[Image]";
     case "embed":
-      return `[Embed (${o.kind}): ${o.src.slice(0, 60)}]`;
+      return `[Embed (${embedName(o.kind)}): ${embedLink(o.src)}]`;
     case "card":
       return (
         o.title +
@@ -268,9 +269,13 @@ const OBJECT_KIND_LABEL: Record<WhiteboardObject["type"], string> = {
   voting: "Vote",
 };
 
-/** What kind of thing `o` is, in the user's words: a shape by the shape it's drawn as. */
+/**
+ * What kind of thing `o` is, in the user's words: a shape by the shape it's
+ * drawn as, an embed by the name on it.
+ */
 export function kindLabel(o: WhiteboardObject): string {
   if (isShapeObject(o)) return shapeKindDef(shapeKindOf(o)).label;
+  if (o.type === "embed") return embedName(o.kind);
   return OBJECT_KIND_LABEL[o.type] ?? "Object";
 }
 

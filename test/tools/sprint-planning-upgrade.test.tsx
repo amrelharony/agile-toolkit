@@ -1075,9 +1075,36 @@ describe("Sprint Planning page", () => {
     expect(within(rows[0]).getByText("Apple Pay")).toBeInTheDocument();
     expect(within(rows[0]).getByText("Rank 1")).toBeInTheDocument();
     expect(within(rows[1]).getByText("Remove a saved card")).toBeInTheDocument();
-    expect(within(rows[1]).getByText("Rank 3")).toBeInTheDocument();
+    // Second of the two, as the Prioritizer counts them: item 2 was deleted there.
+    expect(within(rows[1]).getByText("Rank 2")).toBeInTheDocument();
     // The stored stories keep the rank they were pulled in with.
     expect(story("b1")?.backlogRank).toBe(1);
+  });
+
+  it("shows no rank for a story whose item was deleted, and keeps its place in the list", () => {
+    // All three were pulled in at 1, 2, 3; then the second item was deleted.
+    const pulled = (rank: number, itemId: string) => ({
+      backlogRank: rank,
+      sourceRef: { tool: "prioritizer", id: itemId },
+    });
+    useWorkspaceStore.setState({
+      stories: STORIES.map((s) => ({
+        ...s,
+        ...(s.id === "b1" ? pulled(1, "i-remove") : {}),
+        ...(s.id === "b2" ? pulled(2, "i-gone") : {}),
+        ...(s.id === "b3" ? pulled(3, "i-fraud") : {}),
+      })),
+      backlogItems: [
+        { id: "i-remove", name: "Remove a saved card", rank: 1 },
+        { id: "i-fraud", name: "Fraud checks", rank: 3 },
+      ],
+    });
+    renderPlanning();
+    const rows = within(screen.getByRole("list", { name: "Backlog" })).getAllByRole("listitem");
+    const read = (row: HTMLElement) => row.textContent!.match(/Rank \d+/)?.[0];
+    expect(rows.map(read)).toEqual(["Rank 1", undefined, "Rank 2"]);
+    expect(within(rows[1]).getByText("Apple Pay")).toBeInTheDocument();
+    expect(within(rows[1]).getByText("Priority 8")).toBeInTheDocument();
   });
 
   it("says the imported stories follow the backlog's order, not WSJF alone", () => {
