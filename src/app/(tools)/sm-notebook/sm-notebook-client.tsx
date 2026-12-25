@@ -41,6 +41,7 @@ import { linkedToolOf } from "@/lib/notebook/tools";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { NotebookEntry } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
+import { followUntouched } from "@/lib/utils/follow-untouched";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { undoable } from "@/lib/utils/undoable";
 import { buildExample } from "./example";
@@ -48,6 +49,7 @@ import {
   applyNoteValues,
   emptyNoteDraft,
   noteChanged,
+  noteDraftFrom,
   type NoteDraft,
   type NoteValues,
 } from "./form";
@@ -86,8 +88,9 @@ export function SmNotebookClient() {
   // Only the owner's data leaves the browser (cloud sync is owner-only).
   const isOwner = useIsOwner();
   const captureRef = useRef<HTMLDivElement>(null);
-  // Notes being edited, as typed, by id: a card goes with its tab, week or search.
-  const openEdits = useRef(new Map<string, NoteDraft>());
+  // Notes being edited, as typed over the note as it was then, by id: a card
+  // goes with its tab, week or search.
+  const openEdits = useRef(new Map<string, { draft: NoteDraft; over: NoteDraft }>());
   // Amr's read of a week, open in the Week tab, with the changes made to it.
   const openRead = useRef<OpenRead | null>(null);
   const presenting = usePresentation((s) => s.presenting);
@@ -262,9 +265,13 @@ export function SmNotebookClient() {
     onRemove: remove,
     onLinksChange: setLinks,
     getLinks: (n) => fresh(n.id)?.sentTo,
-    getDraft: (n) => openEdits.current.get(n.id),
+    // What another device changed since shows in the fields nobody typed in.
+    getDraft: (n) => {
+      const open = openEdits.current.get(n.id);
+      return open && followUntouched(open.draft, open.over, noteDraftFrom(n));
+    },
     onDraft: (n, draft) => {
-      if (draft) openEdits.current.set(n.id, draft);
+      if (draft) openEdits.current.set(n.id, { draft, over: noteDraftFrom(n) });
       else openEdits.current.delete(n.id);
     },
   });
