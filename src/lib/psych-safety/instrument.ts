@@ -518,7 +518,10 @@ export function roundDateProblem(day: string | undefined | null, today: string):
   return null;
 }
 
-/** The name a round gets when none is typed: "Round 3". */
+/** The name a round gets when none is typed: "Round 3", never one a round has after another was deleted. */
 export function defaultRoundName(log: PsychSafetyLog | null | undefined): string {
-  return `Round ${roundsOf(log).length + 1}`;
+  const names = new Set(roundsOf(log).map((r) => r.name));
+  let n = roundsOf(log).length + 1;
+  while (names.has(`Round ${n}`)) n += 1;
+  return `Round ${n}`;
 }

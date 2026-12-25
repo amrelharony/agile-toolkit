@@ -91,11 +91,13 @@ export function ReplacePulseDialog({
                   </th>
                   {logged.map((l) => (
                     <td key={l.id} className="py-1.5 pr-3 align-top text-xs text-sub">
-                      <span className="line-clamp-3 break-words">{l.description ?? "—"}</span>
+                      <span className="line-clamp-3 [overflow-wrap:anywhere]">
+                        {l.description ?? "—"}
+                      </span>
                     </td>
                   ))}
                   <td className="py-1.5 pr-3 align-top text-xs text-text">
-                    <span className="line-clamp-3 break-words">
+                    <span className="line-clamp-3 [overflow-wrap:anywhere]">
                       {pending.score.description ?? "—"}
                     </span>
                   </td>

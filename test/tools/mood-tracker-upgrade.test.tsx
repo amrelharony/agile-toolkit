@@ -389,6 +389,51 @@ describe("the page", () => {
     expect(useWorkspaceStore.getState().moodEntries).toHaveLength(1);
   });
 
+  it("keeps a face picked after a clear when the clear is undone: one check-in per day", () => {
+    useWorkspaceStore.setState({
+      teamMembers: [{ id: "m1", name: "Ana" }],
+      moodEntries: [entry("e1", "m1", TODAY, 1)],
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Clear Ana's check-in for 26 Oct" }));
+    fireEvent.click(
+      within(screen.getByRole("group", { name: /^Mood for Ana/ })).getByRole("button", {
+        name: "Great",
+      })
+    );
+    undo("Cleared Ana's check-in for 26 Oct");
+    const stored = useWorkspaceStore.getState().moodEntries!;
+    expect(stored.map((e) => e.score)).toEqual([5]);
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toBe("Kept the face picked for Ana since.");
+  });
+
+  it("brings a cleared check-in back where another device had left a second one for the day", () => {
+    useWorkspaceStore.setState({
+      teamMembers: [{ id: "m1", name: "Ana" }],
+      moodEntries: [entry("e1", "m1", TODAY, 1), entry("e2", "m1", TODAY, 4)],
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Clear Ana's check-in for 26 Oct" }));
+    expect(useWorkspaceStore.getState().moodEntries!.map((e) => e.id)).toEqual(["e2"]);
+    undo("Cleared Ana's check-in for 26 Oct");
+    expect(
+      useWorkspaceStore
+        .getState()
+        .moodEntries!.map((e) => e.id)
+        .sort()
+    ).toEqual(["e1", "e2"]);
+  });
+
+  it("speaks of a pulse only where there is no list of people to pick a face for", () => {
+    const none = moodSummary([], [], TODAY, TODAY);
+    expect(moodVerdict(none, null, { days: 14, mode: "anonymous" })).toBe(
+      "No check-ins in the last 14 days: run an anonymous pulse."
+    );
+    expect(moodVerdict(none, null, { days: 14, mode: "named" })).toMatch(
+      /pick a face for each person/
+    );
+  });
+
   it("opens a person's day from the heatmap", () => {
     useWorkspaceStore.setState({ teamMembers: [{ id: "m1", name: "Ana" }] });
     renderPage();

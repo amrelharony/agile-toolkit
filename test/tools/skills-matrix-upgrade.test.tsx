@@ -24,6 +24,7 @@ import {
   trainingReached,
   withoutColumn,
   restoreColumn,
+  withSkill,
   withoutSkill,
   restoreSkill,
 } from "@/lib/skills/coverage";
@@ -413,6 +414,25 @@ describe("removing with Undo, in the lib", () => {
     expect(withoutSkill(d, "nope")).toBeNull();
   });
 
+  it("keeps one skill when it was added again before the Undo, with its old ratings and pairs", () => {
+    const d = doc({
+      grid: { k8s: { member_ana: 3, member_bo: 1 } },
+      training: [{ id: "t", skillId: "k8s", learnerId: "member_bo", toLevel: 2, createdAt: "" }],
+    });
+    const out = withoutSkill(d, "k8s")!;
+    const again = withSkill(out.doc, { id: "new", name: "kubernetes" });
+    const back = restoreSkill(
+      { ...again, grid: { ...again.grid, new: { member_bo: 2 } } },
+      out.removed
+    );
+    expect(back.skills.filter((s) => s.name.toLowerCase() === "kubernetes")).toHaveLength(1);
+    // The rating given since then stays; the other comes back.
+    expect(back.grid.new).toEqual({ member_ana: 3, member_bo: 2 });
+    expect(back.training).toEqual([
+      { id: "t", skillId: "new", learnerId: "member_bo", toLevel: 2, createdAt: "" },
+    ]);
+  });
+
   it("removes only a matrix-only person, their mentoring going to outside help", () => {
     const d = normalizeSkillsMatrix({
       ...LEGACY,
@@ -457,7 +477,7 @@ describe("the verdict", () => {
       grid: { k8s: { member_ana: 3, member_bo: 1, member_chen: 1 }, pay: { member_ana: 0 } },
     });
     expect(skillsVerdict(skillCoverage(d, cols), cols)).toBe(
-      "1 skill depends on one person (Kubernetes: Ana); 1 skill has nobody at Intermediate or above; 0 of 1 skill meet their target; 2 ratings still missing."
+      "1 skill depends on one person (Kubernetes: Ana); 1 skill has nobody at Intermediate or above; 0 of 1 skill meets its target; 2 ratings still missing."
     );
     const fine = doc({
       skills: [{ id: "k8s", name: "Kubernetes" }],
@@ -687,8 +707,8 @@ describe("the page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Go to the first unrated cell" }));
     const first = screen.getByRole("button", { name: "Payments · Ana: Not rated. Change rating" });
     expect(first).toHaveFocus();
-    // Scrolled clear of the sticky 13rem Skill column, in a grid scrolled right (T031 review).
-    expect(first).toHaveClass("scroll-ml-52");
+    // Scrolled clear of the sticky 16rem Skill column, in a grid scrolled right (T031 review).
+    expect(first).toHaveClass("scroll-ml-64");
     await pick("Payments", "Ana", "1 Beginner");
     fireEvent.click(screen.getByRole("button", { name: "Go to the first unrated cell" }));
     expect(

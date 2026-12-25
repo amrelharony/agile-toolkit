@@ -107,9 +107,10 @@ export function HealthHistory({ doc, checks, readOnly, onSendReds, onDelete }: H
       header: "Check",
       primary: true,
       cell: (e) => (
-        <span className="whitespace-nowrap">
+        // A long name wraps: on one line it pushed the lights and Delete off the screen.
+        <span className="block w-max max-w-[16rem] [overflow-wrap:anywhere]">
           <span className="font-medium text-text">{checkLabel(e)}</span>
-          <span className="ml-2 text-xs text-sub">{e.date}</span>
+          <span className="ml-2 whitespace-nowrap text-xs text-sub">{e.date}</span>
         </span>
       ),
     },
@@ -185,9 +186,9 @@ export function HealthHistory({ doc, checks, readOnly, onSendReds, onDelete }: H
             </div>
             <ul className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-sub">
               {dims.map((d) => (
-                <li key={d.key} className="flex min-w-0 items-center gap-1.5">
+                <li key={d.key} className="flex min-w-0 items-start gap-1.5">
                   <TrafficDot light={storedLight(e, d.key)} />
-                  <span className="truncate">{d.name}</span>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{d.name}</span>
                 </li>
               ))}
             </ul>

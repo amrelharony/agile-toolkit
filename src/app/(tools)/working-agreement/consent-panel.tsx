@@ -63,7 +63,9 @@ function ConsentRow({
   return (
     <li className="space-y-1.5 py-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <span className="min-w-0 flex-1 basis-28 truncate text-sm text-text">{name}</span>
+        <span className="min-w-0 flex-1 basis-28 text-sm text-text [overflow-wrap:anywhere]">
+          {name}
+        </span>
         <ToggleGroup
           label={`${name}'s answer to “${ruleText}”`}
           size="sm"

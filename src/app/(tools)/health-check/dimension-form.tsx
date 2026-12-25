@@ -59,7 +59,7 @@ export function DimensionForm({
       form={form}
       submitLabel="Add dimension"
       submitIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
-      className="grid gap-3 sm:grid-cols-2 sm:items-start"
+      className="grid gap-3 space-y-0 sm:grid-cols-2 sm:items-start"
     >
       <Field label="Dimension" required error={form.errors.name} hint="e.g. On-call load">
         {(props) => (

@@ -7,6 +7,7 @@
 
 import { isDashQuarter } from "@/lib/roadmap/quarters";
 import type { SpaceScore } from "@/lib/stores/workspace-types";
+import { putBackList } from "@/lib/utils/put-back-list";
 
 /** `YYYY-Q1`…`YYYY-Q4`: the form that sorts chronologically as a string. */
 export const QUARTER_FORMAT = /^\d{4}-Q[1-4]$/;
@@ -92,6 +93,22 @@ export function pulseTimeline(scores: readonly SpaceScore[]): {
 export function pulsesForQuarter(scores: readonly SpaceScore[], quarter: string): SpaceScore[] {
   const q = canonicalQuarter(quarter);
   return scores.filter((x) => canonicalQuarter(x.quarter) === q);
+}
+
+/**
+ * The scores with a removed pulse back, for its Undo: `was` is the list
+ * before it was removed, `left` what that left. Null when a pulse was logged
+ * for its quarter since: that one stays, as a quarter holds one.
+ */
+export function withPulseBack(
+  now: readonly SpaceScore[],
+  was: readonly SpaceScore[],
+  left: readonly SpaceScore[],
+  pulse: SpaceScore
+): SpaceScore[] | null {
+  const before = new Set(was.map((x) => x.id));
+  if (pulsesForQuarter(now, pulse.quarter).some((x) => !before.has(x.id))) return null;
+  return putBackList(now, was, left, (x) => x.id);
 }
 
 /**

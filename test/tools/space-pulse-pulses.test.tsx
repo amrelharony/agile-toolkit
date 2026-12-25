@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import type { SpaceScore } from "@/lib/stores/workspace-types";
 
@@ -18,16 +18,21 @@ import type { SpaceScore } from "@/lib/stores/workspace-types";
 const seen = vi.hoisted(() => ({
   csv: null as null | { rows: unknown[][] },
   prompts: [] as { prompt: string }[],
+  toasts: [] as { label: string; undo?: () => void }[],
 }));
 vi.mock("@/lib/utils/toast", () => ({
-  toast: Object.assign(() => {}, {
-    success: () => {},
-    error: () => {},
-    info: () => {},
-    message: () => {},
-    dismiss: () => {},
-    warning: () => {},
-  }),
+  toast: Object.assign(
+    (label: string, opts?: { action?: { onClick: () => void } }) =>
+      void seen.toasts.push({ label, undo: opts?.action?.onClick }),
+    {
+      success: () => {},
+      error: () => {},
+      info: () => {},
+      message: () => {},
+      dismiss: () => {},
+      warning: () => {},
+    }
+  ),
 }));
 vi.mock("@/components/layout/tool-page-wrapper", () => ({
   ToolPageWrapper: ({ children }: { children: ReactNode }) => <div>{children}</div>,
@@ -76,6 +81,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date(2026, 10, 2, 12));
   seen.csv = null;
   seen.prompts = [];
+  seen.toasts = [];
   useWorkspaceStore.setState({ spacePulses: [] });
 });
 
@@ -238,5 +244,55 @@ describe("SPACE Pulse: logging a quarter that already has a pulse", () => {
     expect(satisfaction).toEqual(["Satisfaction", "1", "5", "3"]);
     fireEvent.click(within(dialog).getByRole("button", { name: "Replace pulse" }));
     expect(stored().map((s) => [s.quarter, s.satisfaction])).toEqual([["2026-Q4", 3]]);
+  });
+});
+
+describe("SPACE Pulse: removing a pulse", () => {
+  const remove = (quarter: string) =>
+    screen.getByRole("button", { name: `Remove pulse for ${quarter}` });
+  const undo = () => act(() => seen.toasts[0].undo?.());
+  const q3 = { id: "q3", quarter: "2026-Q3", ...rated(2), description: "Crunch" };
+  const q4 = { id: "q4", quarter: "2026-Q4", ...rated(4) };
+
+  it("offers Undo, and moves the keyboard on to the next pulse, then to Add pulse", async () => {
+    seed([q3, q4]);
+    render(<SpacePulseClient />);
+    fireEvent.click(remove("2026-Q4"));
+    expect(stored()).toEqual([q3]);
+    expect(seen.toasts[0].label).toBe("Deleted the pulse for 2026-Q4");
+    await waitFor(() => expect(remove("2026-Q3")).toHaveFocus());
+    undo();
+    expect(stored()).toEqual([q3, q4]);
+
+    fireEvent.click(remove("2026-Q4"));
+    fireEvent.click(remove("2026-Q3"));
+    expect(stored()).toEqual([]);
+    await waitFor(() => expect(screen.getByRole("button", { name: /Add pulse/ })).toHaveFocus());
+  });
+
+  it("keeps the pulse logged for the quarter since, and says so", () => {
+    seed([q3, q4]);
+    render(<SpacePulseClient />);
+    fireEvent.click(remove("2026-Q4"));
+    fireEvent.click(screen.getByRole("button", { name: /Add pulse/ }));
+    expect(stored().map((s) => [s.quarter, s.satisfaction])).toEqual([
+      ["2026-Q3", 2],
+      ["2026-Q4", 3],
+    ]);
+    undo();
+    expect(stored().map((s) => [s.quarter, s.satisfaction])).toEqual([
+      ["2026-Q3", 2],
+      ["2026-Q4", 3],
+    ]);
+    expect(seen.toasts.at(-1)?.label).toBe("Kept the pulse logged for 2026-Q4 since.");
+  });
+
+  it("brings back one of two pulses an older write left for a quarter", () => {
+    seed([q4, { ...q4, id: "twin", satisfaction: 1 }]);
+    render(<SpacePulseClient />);
+    fireEvent.click(screen.getAllByRole("button", { name: "Remove pulse for 2026-Q4" })[0]);
+    expect(stored()).toHaveLength(1);
+    undo();
+    expect(stored().map((s) => s.id)).toEqual(["q4", "twin"]);
   });
 });

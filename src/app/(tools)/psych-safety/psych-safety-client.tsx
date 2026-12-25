@@ -80,6 +80,13 @@ function peekLog(): PsychSafetyLog | null {
 const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${fmt(Math.abs(n), 2)}`;
 
 /**
+ * A round's name over its numbers in Compare rounds: a long one, whole in the
+ * pickers above, keeps to three short lines, so the numbers stay on a phone.
+ */
+const ROUND_HEAD =
+  "ml-auto line-clamp-3 w-max max-w-[4.25rem] [overflow-wrap:anywhere] sm:max-w-[12rem]";
+
+/**
  * Psychological Safety: Edmondson's seven statements, answered in
  * anonymous rounds (a live round on people's phones, asked once, or counts
  * from paper slips, never a show of hands) and kept only as counts per
@@ -657,7 +664,7 @@ export function PsychSafetyClient() {
                     )}
                     {/* relative: a containing block, so the sr-only caption can't widen the page. */}
                     <div className="relative overflow-x-auto">
-                      <table className="w-full min-w-[20rem] text-sm">
+                      <table className="w-full text-sm">
                         <caption className="sr-only">
                           Score per statement, {from?.name} to {to?.name}
                         </caption>
@@ -667,10 +674,14 @@ export function PsychSafetyClient() {
                               Statement
                             </th>
                             <th scope="col" className="py-1 pr-3 text-right font-medium">
-                              {from?.name}
+                              <span className={ROUND_HEAD} title={from?.name}>
+                                {from?.name}
+                              </span>
                             </th>
                             <th scope="col" className="py-1 pr-3 text-right font-medium">
-                              {to?.name}
+                              <span className={ROUND_HEAD} title={to?.name}>
+                                {to?.name}
+                              </span>
                             </th>
                             <th scope="col" className="py-1 text-right font-medium">
                               Change

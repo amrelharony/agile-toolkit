@@ -1229,8 +1229,12 @@ describe("Team Assessments: Levels of conflict, just you (P3.1b)", () => {
     });
     expect(level2).toHaveLength(3);
     for (const g of level2) fireEvent.click(within(g).getByRole("radio", { name: "Often" }));
-    fireEvent.click(screen.getByRole("button", { name: "Save my answers" }));
+    const save = screen.getByRole("button", { name: "Save my answers" });
+    act(() => save.focus());
+    fireEvent.click(save);
     await waitFor(() => expect(rows()).toHaveLength(1));
+    // Save greys out with the situation's name gone: the keyboard goes on to the view.
+    await waitFor(() => expect(screen.getByText("Just you")).toHaveFocus());
     const row = rows()[0];
     expect(row).toMatchObject({
       instrumentId: "conflict-level",

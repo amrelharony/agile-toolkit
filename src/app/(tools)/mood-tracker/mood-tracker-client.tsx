@@ -40,12 +40,14 @@ import { emit as sonify } from "@/lib/sonification/emit";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { MOOD_ACTIONS } from "@/lib/history/event-actions";
 import { addToRoster, useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
+import { undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import { toast } from "@/lib/utils/toast";
 import type { VoteRoundResult } from "@/lib/realtime/vote-room/aggregate";
 import {
   MOOD_SCORES,
   MOOD_WINDOW_DAYS,
+  checkInFor,
   dailyMood,
   isMoodScore,
   lastDays,
@@ -201,7 +203,7 @@ export function MoodTrackerClient() {
   // The tile, the sentence and the test under the chart give the one answer.
   const trend = mk && (mk.trend === "none" ? "unclear" : mk.trend === "up" ? "rising" : "falling");
   const dailyText = useMemo(() => dailyMoodText(series), [series]);
-  const verdict = moodVerdict(summary, streak, { days: MOOD_WINDOW_DAYS, trend });
+  const verdict = moodVerdict(summary, streak, { days: MOOD_WINDOW_DAYS, trend, mode });
 
   /* ── Writes ─────────────────────────────────────────────────────────── */
 
@@ -250,10 +252,21 @@ export function MoodTrackerClient() {
     if (preview) return;
     // The Clear button goes with the check-in: focus that person's faces.
     focusAfter(`faces:${entry.memberId}`);
+    // A synced or older workspace can hold two for one day: the other one isn't picked since.
+    const before = new Set((useWorkspaceStore.getState().moodEntries ?? []).map((e) => e.id));
     undoable({
       label: `Cleared ${name}'s check-in for ${shortDay(entry.date.slice(0, 10))}`,
       apply: () => useWorkspaceStore.getState().removeMoodEntry(entry.id),
-      revert: () => useWorkspaceStore.getState().upsertMoodEntry(entry),
+      revert: () => {
+        const now = useWorkspaceStore.getState();
+        // A face picked since then stays: one check-in per person and day.
+        const since = (now.moodEntries ?? []).filter((e) => !before.has(e.id));
+        if (checkInFor(since, entry.memberId, entry.date.slice(0, 10))) {
+          undoNote(`Kept the face picked for ${name} since.`);
+          return;
+        }
+        now.upsertMoodEntry(entry);
+      },
     });
     logEvent(MOOD_ACTIONS.MOOD_REMOVED, { date: entry.date.slice(0, 10) });
     announce(`Cleared ${name}'s check-in`);
@@ -567,8 +580,9 @@ export function MoodTrackerClient() {
               <LoadExampleButton onLoad={() => setExample(buildExample())} className="mt-4" />
             }
           >
-            No check-ins yet. Pick a face for each person above, or run an anonymous pulse: the
-            team&apos;s average and its trend show here.
+            {mode === "anonymous"
+              ? "No check-ins yet. Run an anonymous pulse above: the team's average and its trend show here."
+              : "No check-ins yet. Pick a face for each person above, or run an anonymous pulse: the team's average and its trend show here."}
           </EmptyState>
         ) : (
           <SectionCard title={<span id={dailyTitleId}>Daily team average</span>} icon={Heart}>

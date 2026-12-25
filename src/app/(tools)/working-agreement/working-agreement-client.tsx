@@ -56,7 +56,7 @@ import {
 } from "@/lib/working-agreement/templates";
 import { plural } from "@/lib/charts/chart-text";
 import { toast } from "@/lib/utils/toast";
-import { removeWithUndo, undoable } from "@/lib/utils/undoable";
+import { undoable } from "@/lib/utils/undoable";
 import { withOldIds } from "@/lib/utils/put-back-doc";
 import { keptNote, undoNote } from "@/lib/utils/undo-note";
 import {
@@ -82,6 +82,7 @@ import {
   withCheckIn,
   withClearUndone,
   withConsent,
+  withRuleBack,
   withRuleText,
   withoutDraft,
   withoutLatestVersion,
@@ -351,10 +352,17 @@ export function WorkingAgreementClient() {
     const listed = byCategory.flatMap((c) => c.rules);
     const at = listed.findIndex((r) => r.id === rule.id);
     const near = listed[at + 1] ?? listed[at - 1];
-    removeWithUndo<CharterRule>({
+    let was = doc;
+    let left = doc;
+    undoable({
       label: `Deleted “${rule.text}”`,
-      update: (fn) => write((d) => ({ ...d, rules: fn(d.rules) })),
-      match: (r) => r.id === rule.id,
+      apply: () =>
+        write((d) => {
+          was = d;
+          left = { ...d, rules: d.rules.filter((r) => r.id !== rule.id) };
+          return left;
+        }),
+      revert: () => write((d) => withRuleBack(d, was, left, keptNote(`“${rule.text}”`))),
     });
     record(WORKING_AGREEMENT_ACTIONS.RULE_REMOVED, { ruleId: rule.id, text: rule.text });
     announce(`Deleted “${rule.text}”`);

@@ -48,7 +48,7 @@ export function generateDevexPrompts(
 
   const reading = data.reading;
   const round = reading
-    ? `Latest round (${reading.latest.from} to ${reading.latest.to}, ${reading.latest.answers} answers): `
+    ? `Latest round (${reading.latest.from} to ${reading.latest.to}, ${reading.latest.answers} ${reading.latest.answers === 1 ? "answer" : "answers"}): `
     : "";
   const change = reading?.previous
     ? ` Against the round before: flow ${devexChangeText(reading, "flowState").toLowerCase()}; feedback ${devexChangeText(reading, "feedbackLoops").toLowerCase()}; cognitive load ${devexChangeText(reading, "cognitiveLoad").toLowerCase()}.`

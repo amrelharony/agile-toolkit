@@ -739,9 +739,30 @@ export function withoutSkill(
   };
 }
 
-/** Undo for `withoutSkill`: the skill back in its place, keeping edits made since. */
+/**
+ * Undo for `withoutSkill`: the skill back in its place, keeping edits made
+ * since. Added again by name meanwhile, it stays one skill: the old ratings,
+ * pairs and target join the new one, under what was entered on it.
+ */
 export function restoreSkill(doc: SkillsMatrix, removed: RemovedSkill): SkillsMatrix {
   if (doc.skills.some((s) => s.id === removed.skill.id)) return doc;
+  const key = nameKey(removed.skill.name);
+  const twin = doc.skills.find((s) => nameKey(s.name) === key);
+  if (twin) {
+    const pairs = doc.training ?? [];
+    const learning = new Set(pairs.filter((p) => p.skillId === twin.id).map((p) => p.learnerId));
+    return {
+      ...doc,
+      skills: doc.skills.map((s) => (s.id === twin.id ? { ...removed.skill, ...s } : s)),
+      grid: { ...doc.grid, [twin.id]: { ...removed.row, ...doc.grid[twin.id] } },
+      training: [
+        ...pairs,
+        ...removed.training
+          .filter((p) => !learning.has(p.learnerId))
+          .map((p) => ({ ...p, skillId: twin.id })),
+      ],
+    };
+  }
   const back = withSkill(doc, removed.skill, removed.index);
   const have = new Set((back.training ?? []).map((p) => p.id));
   return {
@@ -953,7 +974,9 @@ export function skillsVerdict(
   const withTarget = coverage.filter((c) => c.meetsTarget !== null);
   if (withTarget.length > 0) {
     const met = withTarget.filter((c) => c.meetsTarget).length;
-    parts.push(`${met} of ${skillsWord(withTarget.length)} meet their target`);
+    parts.push(
+      `${met} of ${skillsWord(withTarget.length)} ${withTarget.length === 1 ? "meets its" : "meet their"} target`
+    );
   }
   const unratedSkills = coverage.filter((c) => c.notRatedYet).length;
   if (parts.length === 0 || (spofs.length === 0 && gaps === 0)) {

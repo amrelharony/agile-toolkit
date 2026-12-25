@@ -10,6 +10,7 @@ import { NO_VALUE, fmt, type ChartText } from "@/lib/charts/chart-text";
 import {
   TREND_MIN_ROUNDS,
   adherenceCount,
+  checkedVersion,
   dayLabel,
   trendSentence,
   type CheckInTrendRow,
@@ -57,7 +58,7 @@ export function adherenceChartText(
       columns: ["Check-in", "Version", "Sprint", "Working", "Adherence"],
       rows: rows.map((r) => [
         dayLabel(r.date, true),
-        `v${r.version}`,
+        checkedVersion(r),
         sprintName(r.sprintId) ?? NO_VALUE,
         adherenceCount(r),
         r.pct === null ? NO_VALUE : `${r.pct}%`,

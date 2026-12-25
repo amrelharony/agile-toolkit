@@ -472,6 +472,8 @@ describe("AssessmentRunPanel: pass one phone round", () => {
     });
     expect(draft.counts["focus-goal"]).toEqual([0, 0, 0, 2, 1]);
     expect(screen.getByRole("button", { name: "Round saved" })).toBeDisabled();
+    // Pressed from the keyboard, it would take focus with it as it greys out.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Start over" })).toHaveFocus());
     expect(h.undos.at(-1)).toMatchObject({
       label: "Saved the round",
       id: "assessment-device-saved",

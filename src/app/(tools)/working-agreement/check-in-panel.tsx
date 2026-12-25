@@ -22,6 +22,7 @@ import {
   adherencePhrase,
   checkInAdherence,
   checkInTrend,
+  checkedVersion,
   dayLabel,
 } from "@/lib/working-agreement/model";
 import {
@@ -242,7 +243,7 @@ function RoundRow({
         {adherencePhrase(a)}
         <span className="text-sub">
           {" "}
-          · v{round.version}
+          · {checkedVersion(round)}
           {sprint ? ` · ${sprint}` : ""}
         </span>
       </span>

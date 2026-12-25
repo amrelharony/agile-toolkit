@@ -8,6 +8,7 @@ import {
   adherencePhrase,
   checkInAdherence,
   checkInTrend,
+  checkedVersion,
   consentLine,
   consentOf,
   dayLabel,
@@ -116,7 +117,7 @@ export function agreementMarkdown(
       "| --- | --- | --- | --- | --- |",
       ...trend.map(
         (t) =>
-          `| ${cell(t.date)} | v${t.version} | ${cell(sprintName(t.sprintId) ?? "—")} | ${adherenceCount(t)} | ${t.pct === null ? "—" : `${t.pct}%`} |`
+          `| ${cell(t.date)} | ${checkedVersion(t)} | ${cell(sprintName(t.sprintId) ?? "—")} | ${adherenceCount(t)} | ${t.pct === null ? "—" : `${t.pct}%`} |`
       ),
       ""
     );

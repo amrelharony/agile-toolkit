@@ -316,6 +316,8 @@ export function HealthCheckClient() {
 
   const restoreDimension = (key: string, name: string) => {
     if (write((d) => withDimensionPatch(d, key, { archived: false }))) {
+      // Its Restore button goes: focus the row it came back to.
+      focusAfter(`archive:${key}`);
       announce(`Restored ${name}`);
     }
   };
@@ -727,7 +729,7 @@ export function HealthCheckClient() {
               <NotEnoughData
                 have={trend.rows.length}
                 need={TREND_MIN_CHECKS}
-                unit={["saved check", "saved checks"]}
+                unit={["check", "checks"]}
                 action="Save"
                 what="health over time"
               />
