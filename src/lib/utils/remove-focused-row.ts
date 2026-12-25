@@ -6,7 +6,7 @@
  *
  *   <button data-remove-row onClick={(e) => removeFocusedRow(e.currentTarget, onRemove, () => box.current)}>
  *
- * The rows are the <li>s of one list, each with the control to go to marked
+ * The rows are the <li>s of one list or the <tr>s of a table's body, each with the control to go to marked
  * `data-remove-row`: that button, or the row's own line where it is folded away.
  */
 export function removeFocusedRow(
@@ -14,7 +14,7 @@ export function removeFocusedRow(
   remove: () => void,
   fallback: () => HTMLElement | null | undefined
 ): void {
-  const row = button.closest("li");
+  const row = button.closest("li, tr");
   const list = row?.parentElement;
   const at = row && list ? Array.from(list.children).indexOf(row) : 0;
   remove();

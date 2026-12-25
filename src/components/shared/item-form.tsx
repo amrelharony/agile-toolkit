@@ -49,8 +49,11 @@ export interface ItemFormState<D, K extends string> {
   recheck?: () => void;
 }
 
-/** "Due by: finish the date, or clear it." for the first box the browser can't read. */
-function unreadableNote(el: HTMLInputElement): string {
+/**
+ * "Due by: finish the date, or clear it." for the first box the browser can't
+ * read. A form outside `useItemForm` says it with this too.
+ */
+export function unreadableNote(el: HTMLInputElement): string {
   const label = (el.labels?.[0]?.textContent ?? el.getAttribute("aria-label") ?? "")
     .replace(/\*\s*$/, "")
     .trim();
