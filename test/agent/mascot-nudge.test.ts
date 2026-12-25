@@ -143,6 +143,26 @@ describe("controlsUnder", () => {
     expect(controlsUnder(HOME_BOX, input())).toEqual([]);
   });
 
+  it("finds a small focused button that lies between the sampled points", () => {
+    setup();
+    // An "x" of 14 px, below one row of points and above the next.
+    const remove = control("button", { left: 288, top: 572, width: 14, height: 14 });
+    expect(controlsUnder(HOME_BOX, input())).toEqual([]);
+    const looking = { counts: (el: Element) => el === remove, look: remove };
+    const found = controlsUnder(HOME_BOX, input(looking));
+    expect(found.map((c) => c.control)).toEqual([remove]);
+    expect(found[0].share).toBeCloseTo(1);
+    expect(chooseNudge(input(looking))).not.toEqual(HOME);
+  });
+
+  it("doesn't look for a focused button that isn't under him", () => {
+    setup();
+    const far = control("button", { left: 20, top: 100, width: 14, height: 14 });
+    elementsFromPoint.mockClear();
+    expect(controlsUnder(HOME_BOX, input({ look: far }))).toEqual([]);
+    expect(elementsFromPoint).toHaveBeenCalledTimes(15);
+  });
+
   describe("what's stacked above him", () => {
     // A tablet, Amr dragged to the top right: his hit box runs up under the
     // sticky header (z-index 100, over his 50), whose buttons stay tappable.

@@ -1394,6 +1394,7 @@ function useStepAside({
         // The sticky header stacks above him (his headroom reaches under it in a top corner).
         above: (el) => !!el.closest("[data-chrome='header']"),
         counts: focusOnly ? (control) => control === focused : undefined,
+        look: focusOnly ? focused : undefined,
       });
       if (sameNudge(next, current)) return;
       fromRef.current = button.getBoundingClientRect();
