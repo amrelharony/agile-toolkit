@@ -42,8 +42,8 @@ The owner's AI (the tools' **Ask Amr** buttons) uses the first of these that is
 set (see the "The owner's AI" block in `.env.example`): `OPENCLAW_API_KEY` (the
 OpenClaw gateway, which holds the GLM key itself), `GLM_API_KEY`
 (open.bigmodel.cn) or `ZAI_API_KEY` (api.z.ai; the two GLM keys are not
-interchangeable). With none set, each button uses its task's fallback, which
-needs no model.
+interchangeable). With none set, a press says that no AI service is set up:
+add your own key in AI settings, or take the answer that needs no AI.
 
 Restart `npm run dev` so the new env loads.
 
@@ -159,8 +159,8 @@ If any of those steps fails, check:
 | Sign-in lands on "Owner sign-in unavailable"    | `AUTHORIZED_EMAILS` empty on that deployment                | Set it (e.g. Vercel → Preview env); no session was created, nothing to undo                       |
 | Header says "Cloud sync is paused"              | Signed-out work in this browser awaits merge/discard        | Click **Review** in the notice, then **Merge** or **Discard**                                     |
 | `/auth/sign-in` works but bounces back unauth'd | Google redirect URI mismatch                                | Add `http://localhost:3000` to Supabase Auth → URL config                                         |
-| The owner's Ask Amr only gives the no-AI answer | No server AI key set                                        | Set `OPENCLAW_API_KEY` (or `GLM_API_KEY` / `ZAI_API_KEY`) and restart                             |
-| Ask Amr fails with "Insufficient balance"       | z.ai account has no credit AND you picked a paid model      | Top up at z.ai/manage-pricing OR set `ZAI_AGENT_MODEL=glm-4.5-flash` (free tier)                  |
+| Ask Amr says "No AI service is set up"          | No server AI key set                                        | Set `OPENCLAW_API_KEY` (or `GLM_API_KEY` / `ZAI_API_KEY`) and restart                             |
+| Ask Amr says his AI service is busy, every time | The provider refuses the calls, e.g. no credit left at z.ai | Top up at z.ai/manage-pricing (`ZAI_AGENT_MODEL` changes only the bigger tasks)                   |
 | MCP returns 401                                 | PAT typo, revoked, or `SUPABASE_SERVICE_ROLE_KEY` missing   | Verify token in `/settings/access-tokens`; verify env on server                                   |
 | `tools/list` returns empty over MCP             | Action registry didn't load on the API route runtime        | Restart dev server; check `src/app/api/mcp/route.ts` still imports `register-all`                 |
 | Two tabs show different workspace               | Sync not running (owner unverified, or prompt pending)      | Check console for `[sync:*]` errors; verify Supabase and `/api/auth/owner`                        |
@@ -253,7 +253,7 @@ With `NEXT_PUBLIC_PRIVATE_ROOMS=1`, every room opens as a **private** channel, a
 - **Owner:** your browser fetches a short-lived room token from `/api/realtime/token` (owner only) that opens every tool room.
 - **Invited guest:** a guest's browser fetches one from `/api/guest/realtime-token` that lists exactly the rooms their invites cover.
 - **Visitor rooms** still open with the plain anon key. The code in the link is their only key, by design. Since migration 0027 the policy admits only the app's own shape, `visitor:<visitor tool>:<12-character code>`; 0026 admitted any topic starting with `visitor:`. Migration 0028 added Kano, Buy-a-Feature and the $100 Test to the visitor tools; 0039 adds Quick Vote, Audience Wall, Picker, Team Mixer and Card Decks (its number may change when the phase merges; the newest migration that defines `realtime_room_allowed` is the one that counts, and `test/realtime/visitor-topic-migration.test.ts` finds it by content).
-- **Your sync, history and agent-conversation feeds** use private channels on your own signed-in session.
+- **Your sync and history feeds** use private channels on your own signed-in session.
 
 **Tokens:**
 
@@ -445,7 +445,7 @@ A third kind on the signed-room core (`src/lib/realtime/quiz-room/`), for named,
 
 ### Watching the quota (Supabase free tier)
 
-Visitor rooms share the project's Realtime quota with owner rooms, squad-guest rooms and the live sync feeds (`user_state`, history, agent conversations). The free plan allows about **200 concurrent connections** and **2 million messages a month**; check current figures at supabase.com/pricing.
+Visitor rooms share the project's Realtime quota with owner rooms, squad-guest rooms and the live sync feeds (`user_state`, history). The free plan allows about **200 concurrent connections** and **2 million messages a month**; check current figures at supabase.com/pricing.
 
 - **Supabase → Project → Reports (or Usage) → Realtime:** check peak concurrent connections and messages weekly while the feature is new, and after anything that might drive traffic (a post, a talk).
 - Supabase sends usage notices to the organization's billing email; make sure it reaches you. On a paid plan, keep the **spend cap** on.
@@ -468,7 +468,7 @@ A tab that is already connected may keep its room until it reconnects or reaches
 **What each step also stops:**
 
 - **With `NEXT_PUBLIC_PRIVATE_ROOMS=1` (production today):** the app's visitor rooms, vote rounds, show rooms and wall rooms are private channels, so step 1 stops them all; step 2 stops nothing the app still uses (all its channels are private), only old tabs on a build from before the flag.
-- **With the flag unset:** the app's visitor rooms are public channels, so step 1 alone doesn't stop them; step 2 does, and it also stops **everything else that uses Realtime**, because all of the app's channels are then public: owner Poker/canvas/kudos rooms, squad-guest rooms, and the live push of sync, history and agent-conversation updates between your devices. Saving still works (it goes through the API, not Realtime); other devices just stop getting changes pushed until you turn public access back on.
+- **With the flag unset:** the app's visitor rooms are public channels, so step 1 alone doesn't stop them; step 2 does, and it also stops **everything else that uses Realtime**, because all of the app's channels are then public: owner Poker/canvas/kudos rooms, squad-guest rooms, and the live push of sync and history updates between your devices. Saving still works (it goes through the API, not Realtime); other devices just stop getting changes pushed until you turn public access back on.
 
 **To undo it:** re-run the function block of the newest migration that defines `realtime_room_allowed` (`supabase/migrations/0039_realtime_phase1_rooms.sql` once it is pushed; `0028_realtime_visitor_prioritize_tools.sql` before that: re-running an older one would leave out the tools added since, and their private channels would be refused). It is idempotent. Turn "Allow public access" back on if the build still uses public channels, and turn `NEXT_PUBLIC_VISITOR_ROOMS` off and redeploy as well if visitor rooms shouldn't come back.
 
@@ -514,7 +514,7 @@ There is no AI chat. It was removed in December 2026, for visitors and for the o
 
 ### In a live room visitors get no AI
 
-While the visitor's browser has a [visitor live room](#visitor-live-rooms) open (hosting or joining a retro, a planning poker session or a vote round), the Ask Amr buttons are off, so nothing from the board goes to the AI provider. The people in a room agreed to the room notice, not to an AI reading their words. The owner, as host, may still run a task and previews the result before the room sees anything.
+While the visitor's browser has a [visitor live room](#visitor-live-rooms) open (hosting or joining a retro, a planning poker session or a vote round), the Ask Amr buttons are off, so nothing from the board goes to the AI provider. The people in a room agreed to the room notice, which covers one use of AI: the host may send the room's answers, without names, to an AI service for a summary. The owner, as host, may still run a task and previews the result before the room sees anything.
 
 - **Every tab of that browser.** The host's board is saved in localStorage, which all tabs of the site share, so the mark is shared too. The tab with the room keeps a time stamp there (`agile-toolkit:live-room:<tab>`, renewed every 20 seconds, left out of backups) and the other tabs read it. A stamp that is no longer renewed stops counting after 150 seconds, so a tab that crashed, or that the browser froze, does not hold the mark for good. If the browser blocks storage, only the tab's own room counts, and the tabs then share no board either. The mark does not reach another browser or device.
 - **Only while the room is open.** When the room ends, the mark goes. The participants' retro cards stay on the host's own board (see [How the rooms behave](#how-the-rooms-behave)), and from then on the host can use Ask Amr on them, like the rest of the host's work. The room notice does not say this.
@@ -600,7 +600,7 @@ select count(*), max(turns), max(calls) from public.visitor_ai_usage
   where day = (now() at time zone 'Africa/Cairo')::date;          -- today's visitors
 ```
 
-`visitor_ai_usage` holds one row per daily visitor code, for today only: the next Cairo day, yesterday's rows are deleted. The code is an HMAC of the address (its /64 for IPv6), the Cairo date and the secret: it changes every day and can't be turned back into an address. No IP address, message text or user agent is stored, and the route logs status codes only. Rows are only ever written through `visitor_ai_meter`, which only the service role may call.
+`visitor_ai_usage` holds one row per daily visitor code, for today only: the next Cairo day, yesterday's rows are deleted. The code is an HMAC of the address (its /64 for IPv6), the Cairo date and the secret: it changes every day and can't be turned back into an address. No IP address, message text or user agent is stored, and the route logs only the task, the outcome, the time and the token counts. Rows are only ever written through `visitor_ai_meter`, which only the service role may call.
 
 Old rows are deleted by `public.visitor_ai_housekeeping()`: visitor rows from before today, hourly rows after 6 hours, daily rows after 30 days. The meter runs it on every request, the brake included, and pg_cron runs it every hour (job `visitor_ai_housekeeping_hourly`) where the extension is installed. Without pg_cron, a quiet spell (or `VISITOR_AI_ENABLED` off, when the meter is never called) leaves the last rows until the next request; to clear them by hand:
 
@@ -810,7 +810,7 @@ rewrite is needed; just regenerate them and update env.
 Hardening checklist:
 
 - [ ] `NEXT_PUBLIC_MASCOT_GLB_URL` removed from Vercel; Amr loads in prod from `/mascot/amr.<hash>.webp`
-- [ ] Gateway `client_max_body_size 10M`; `nginx -t` clean + reloaded; agent no longer 413s
+- [ ] Gateway `client_max_body_size 512k` on `/v1/chat/completions` ([Visitor AI](#visitor-ai)); `nginx -t` clean + reloaded
 - [ ] Supabase `service_role` (and `anon` if JWT rotated) regenerated + env updated everywhere
 - [ ] OpenClaw `OPENCLAW_API_KEY` regenerated, old key invalidated, env updated
 - [ ] Old leaked values confirmed dead (a request with each returns 401)
