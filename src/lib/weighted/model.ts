@@ -558,6 +558,12 @@ export function sendBlock(matrix: Pick<WeightedMatrix, "id">, r: MatrixResult): 
     return { reason: "example", message: "Example matrices stay out of the Decision Log." };
   }
   if (!r.leaderId) {
+    if (r.criteria.length > 0 && r.weightSum <= 0) {
+      return {
+        reason: "no_leader",
+        message: "Give at least one criterion a weight above 0 first: the record needs a leader.",
+      };
+    }
     return {
       reason: "no_leader",
       message: "Score every cell of one option first: the record needs a leader.",

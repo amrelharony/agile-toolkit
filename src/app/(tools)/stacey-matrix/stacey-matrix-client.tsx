@@ -12,7 +12,9 @@ import { ExportButton } from "@/components/shared/export-button";
 import { part } from "@/components/shared/page-part";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { removeRowWithUndo } from "@/lib/stores/remove-row";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { StaceyItem, Workspace } from "@/lib/stores/workspace-types";
 import { generateStaceyPrompts } from "@/lib/ai-prompts/stacey-matrix";
@@ -21,6 +23,7 @@ import { STACEY_ACTIONS } from "@/lib/history/event-actions";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { themed } from "@/lib/utils/theme-color";
 import { focusFirstInvalid, parseNumber } from "@/lib/utils/form";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { isMetric, metricProblem } from "@/lib/metrics/validate";
 
 // Recharts loads with the chart, not the page; the placeholder fills the
@@ -74,34 +77,39 @@ export function StaceyMatrixClient() {
   const removeOne = useWorkspaceStore((s) => s.removeStaceyItem);
   const { log } = useHistoryLogger("stacey-matrix");
   const exportRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLInputElement>(null);
 
   const [title, setTitle] = useState("");
   const [agreement, setAgreement] = useState("0.5");
   const [certainty, setCertainty] = useState("0.5");
-  // Failed Plot attempts: from the first one, each axis shows why it can't be
-  // plotted, the messages follow the typing, and the first such axis has focus.
+  // Failed Plot attempts: from the first one, the name and each axis show why the
+  // item can't be plotted, the messages follow the typing, and the first such
+  // field has focus.
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (attempt > 0) focusFirstInvalid(exportRef.current);
   }, [attempt]);
   const errors =
     attempt > 0
-      ? { agreement: axisError(agreement), certainty: axisError(certainty) }
-      : { agreement: null, certainty: null };
+      ? {
+          title: title.trim() ? null : "Name the item or problem.",
+          agreement: axisError(agreement),
+          certainty: axisError(certainty),
+        }
+      : { title: null, agreement: null, certainty: null };
   const errorId = useId();
 
   function add() {
     // 0 is a value, the chaotic corner, never a blank (`parseFloat("0") ||
     // 0.5` once moved it to the centre). Nothing is plotted, logged or
-    // signalled while an axis is blank or outside 0–1, and what was typed
-    // stays to be fixed.
+    // signalled while the name or an axis is blank, or an axis is outside
+    // 0–1, and what was typed stays to be fixed.
     const a = parseNumber(agreement);
     const c = parseNumber(certainty);
-    if (!isMetric("fraction", a) || !isMetric("fraction", c)) {
+    if (!title.trim() || !isMetric("fraction", a) || !isMetric("fraction", c)) {
       setAttempt((n) => n + 1);
       return;
     }
-    if (!title.trim()) return;
     const item: StaceyItem = {
       id: crypto.randomUUID(),
       title: title.trim(),
@@ -123,6 +131,20 @@ export function StaceyMatrixClient() {
     setCertainty("0.5");
     setAttempt(0);
   }
+
+  const remove = (it: StaceyItem) =>
+    removeRowWithUndo({
+      name: it.title,
+      lists: ["staceyItems"],
+      remove: () => {
+        removeOne(it.id);
+        log(STACEY_ACTIONS.ITEM_REMOVED, { id: it.id });
+      },
+    });
+
+  /** With a region's last item deleted: on another region's, else on the name box. */
+  const besideRegion = () =>
+    exportRef.current?.querySelector<HTMLElement>("[data-remove-row]") ?? titleRef.current;
 
   const scatter = list.map((it) => ({
     title: it.title,
@@ -190,37 +212,56 @@ export function StaceyMatrixClient() {
           {/* Disabled until hydration: values typed earlier would be lost. */}
           <ReadyFieldset>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <Input
-                placeholder="Item / problem"
-                aria-label="Item or problem"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-              />
-              <Input
-                type="number"
-                step="0.05"
-                min="0"
-                max="1"
-                placeholder="Agreement 0-1"
-                aria-label="Agreement (0–1)"
-                value={agreement}
-                onChange={(e) => setAgreement(e.target.value)}
-                aria-invalid={errors.agreement ? true : undefined}
-                aria-describedby={errors.agreement ? `${errorId}-agreement` : undefined}
-              />
-              <Input
-                type="number"
-                step="0.05"
-                min="0"
-                max="1"
-                placeholder="Certainty 0-1"
-                aria-label="Certainty (0–1)"
-                value={certainty}
-                onChange={(e) => setCertainty(e.target.value)}
-                aria-invalid={errors.certainty ? true : undefined}
-                aria-describedby={errors.certainty ? `${errorId}-certainty` : undefined}
-              />
+              <Field label="Item or problem">
+                {(props) => (
+                  <Input
+                    {...props}
+                    ref={titleRef}
+                    placeholder="Item / problem"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    aria-invalid={errors.title ? true : undefined}
+                    aria-describedby={errors.title ? `${errorId}-title` : undefined}
+                  />
+                )}
+              </Field>
+              {/* Labels on screen: with 0.5 filled in, the two boxes looked the same. */}
+              <Field label="Agreement (0–1)">
+                {(props) => (
+                  <Input
+                    {...props}
+                    type="number"
+                    step="0.05"
+                    min="0"
+                    max="1"
+                    value={agreement}
+                    onChange={(e) => setAgreement(e.target.value)}
+                    aria-invalid={errors.agreement ? true : undefined}
+                    aria-describedby={errors.agreement ? `${errorId}-agreement` : undefined}
+                  />
+                )}
+              </Field>
+              <Field label="Certainty (0–1)">
+                {(props) => (
+                  <Input
+                    {...props}
+                    type="number"
+                    step="0.05"
+                    min="0"
+                    max="1"
+                    value={certainty}
+                    onChange={(e) => setCertainty(e.target.value)}
+                    aria-invalid={errors.certainty ? true : undefined}
+                    aria-describedby={errors.certainty ? `${errorId}-certainty` : undefined}
+                  />
+                )}
+              </Field>
             </div>
+            {errors.title && (
+              <p id={`${errorId}-title`} className="mt-1 text-xs text-danger" role="alert">
+                {errors.title}
+              </p>
+            )}
             {errors.agreement && (
               <p id={`${errorId}-agreement`} className="mt-1 text-xs text-danger" role="alert">
                 Agreement: {errors.agreement}
@@ -273,15 +314,16 @@ export function StaceyMatrixClient() {
                 <ul className="space-y-1 text-sm">
                   {grouped[r].map((it) => (
                     <li key={it.id} className="flex items-center justify-between min-w-0">
-                      <span className="text-text truncate flex-1 min-w-0">{it.title}</span>
+                      <span className="min-w-0 flex-1 break-words text-text">{it.title}</span>
                       <span className="text-xs text-sub mx-2 font-mono shrink-0">
                         a{it.agreement.toFixed(2)} c{it.certainty.toFixed(2)}
                       </span>
                       <button
-                        onClick={() => {
-                          removeOne(it.id);
-                          log(STACEY_ACTIONS.ITEM_REMOVED, { id: it.id });
-                        }}
+                        type="button"
+                        data-remove-row
+                        onClick={(e) =>
+                          removeFocusedRow(e.currentTarget, () => remove(it), besideRegion)
+                        }
                         aria-label={`Remove ${it.title}`}
                         className="min-touch-coarse inline-flex items-center justify-center text-sub hover:text-danger"
                       >

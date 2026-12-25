@@ -48,6 +48,7 @@ import {
 import { DECISION_STATUS_LABEL, TEMPLATES } from "@/lib/decisions/templates";
 import { isExampleId } from "@/lib/utils/example-id";
 import { cn } from "@/lib/utils";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { DecideForm } from "./decide-form";
 import { decisionToMarkdown } from "./markdown";
 import { PersonInPlace } from "./person-in-place";
@@ -227,11 +228,17 @@ function OptionsInPlace({
               <IconButton
                 label={`Remove the option “${o.text}”`}
                 icon={<X className="h-4 w-4" />}
-                onClick={() =>
-                  onSave(
-                    options.filter((x) => x.id !== o.id),
-                    d.chosenOptionId === o.id ? undefined : d.chosenOptionId,
-                    { label: `Removed the option “${o.text}”`, undo: true }
+                data-remove-row
+                onClick={(e) =>
+                  removeFocusedRow(
+                    e.currentTarget,
+                    () =>
+                      onSave(
+                        options.filter((x) => x.id !== o.id),
+                        d.chosenOptionId === o.id ? undefined : d.chosenOptionId,
+                        { label: `Removed the option “${o.text}”`, undo: true }
+                      ),
+                    () => document.getElementById(inputId)
                   )
                 }
               />
@@ -356,6 +363,8 @@ export function DecisionCard({
   const example = isExampleId(d.id);
   const replaced = supersededRecords(all, d.id);
   const candidates = replacementsFor(all, d);
+  // The record picked may have been deleted since.
+  const picked = candidates.some((x) => x.id === replacement) ? replacement : "";
   const options = optionsOf(d);
   const replacedBy = d.supersededBy ? all.find((x) => x.id === d.supersededBy) : undefined;
   const save = (next: Decision, how: ChangeHow) => onChange(d, next, how);
@@ -802,7 +811,7 @@ export function DecisionCard({
                 <select
                   id={`${bodyId}-sup`}
                   className="flex h-9 min-w-0 max-w-full rounded-md border border-input bg-background px-2 text-sm text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:max-w-64"
-                  value={replacement}
+                  value={picked}
                   onChange={(e) => setReplacement(e.target.value)}
                 >
                   <option value="">Superseded by…</option>
@@ -816,13 +825,13 @@ export function DecisionCard({
                   type="button"
                   size="sm"
                   variant="outline"
-                  disabled={!replacement}
+                  disabled={!picked}
                   onClick={() => {
-                    const next = supersede(d, replacement);
+                    const next = supersede(d, picked);
                     setReplacement("");
                     if (next) {
                       move(next, {
-                        label: `${label} superseded by ${recordName(all, replacement).split(" · ")[0]}`,
+                        label: `${label} superseded by ${recordName(all, picked).split(" · ")[0]}`,
                         undo: true,
                       });
                     }

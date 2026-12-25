@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { CheckCircle2 } from "lucide-react";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -105,6 +106,11 @@ export function DecideForm({
   });
   const { draft, update, errors } = form;
   useDraftDay(form, "date", today);
+  // Opened by its button, which gives way to it: focus goes to the first field.
+  const { formRef } = form;
+  useEffect(() => {
+    formRef.current?.querySelector("textarea")?.focus();
+  }, [formRef]);
 
   return (
     <ItemForm

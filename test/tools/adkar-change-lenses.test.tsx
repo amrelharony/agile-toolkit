@@ -170,6 +170,19 @@ describe("Kotter check", () => {
 });
 
 describe("Lean Change", () => {
+  it("never cuts an emoji in half in the words for a long insight", async () => {
+    const text = `${"a".repeat(58)}🎉 and more`;
+    seed([
+      initiative({
+        leanChange: { insights: [{ id: "x1", text }], options: [], experiments: [] },
+      }),
+    ]);
+    renderPage();
+    await openTab("Lean Change");
+    fireEvent.click(await screen.findByRole("button", { name: /^Delete the insight/ }));
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toBe(`Deleted the insight “${"a".repeat(58)}…”`);
+  });
+
   it("adds an experiment, moves it through the stages and deletes it with Undo", async () => {
     renderPage();
     await openTab("Lean Change");
@@ -476,8 +489,12 @@ describe("the example and the export", () => {
     expect(md).toContain("3 of 8 done. First gap: Many people want to help");
     expect(md).toContain("- Many people want to help: Partly (Two teams said yes, Support hasn't)");
     expect(md).toContain("### Lean Change");
-    expect(md).toContain("| Experiment | Stage | Look back on | What we learned | Decision |");
-    expect(md).toContain("| Feature flags on the billing service for two weeks | Looking back |");
+    expect(md).toContain(
+      "| Experiment | What we expect | Stage | Look back on | What we learned | Decision |"
+    );
+    expect(md).toMatch(
+      /\| Feature flags on the billing service for two weeks \| [^|]+ \| Looking back \|/
+    );
     expect(md).toContain("### Change curve: Support");
     expect(md).toContain(": Frustrated (6 answers)");
     expect(md).toContain("# ADKAR change initiatives");

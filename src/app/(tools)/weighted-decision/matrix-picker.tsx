@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import type { WeightedMatrix } from "@/lib/stores/workspace-types";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import type { FormErrors, Validation } from "@/lib/utils/form";
 import { DEFAULT_MATRIX_NAME, MATRIX_NAME_MAX, MATRIX_QUESTION_MAX } from "@/lib/weighted/model";
 import { FieldInPlace } from "./field-in-place";
@@ -118,6 +119,12 @@ export function MatrixPicker({
   const selectId = useId();
   const [creating, setCreating] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  // The form goes when it is saved or cancelled: focus goes back to the button that opened it.
+  const newRef = useRef<HTMLButtonElement>(null);
+  const closeForm = () => {
+    setCreating(false);
+    focusSoon(() => newRef.current);
+  };
 
   return (
     <div className="space-y-3">
@@ -142,6 +149,7 @@ export function MatrixPicker({
           </div>
         )}
         <Button
+          ref={newRef}
           type="button"
           variant={matrices.length === 0 ? "default" : "outline"}
           size="sm"
@@ -158,10 +166,10 @@ export function MatrixPicker({
         <div className="rounded-lg border border-border bg-card p-3">
           <MatrixForm
             onSave={(values) => {
-              setCreating(false);
+              closeForm();
               onCreate(values);
             }}
-            onCancel={() => setCreating(false)}
+            onCancel={closeForm}
           />
         </div>
       )}
@@ -204,6 +212,8 @@ export function MatrixPicker({
               setConfirming(false);
               onDelete(selected);
             }}
+            // The last matrix takes its own delete button along.
+            fallbackFocus={() => (newRef.current ? [newRef.current] : [])}
           />
         </div>
       )}

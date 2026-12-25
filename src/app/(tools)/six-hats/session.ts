@@ -407,6 +407,30 @@ export const sameSessionValues = (s: SixHatsSession, v: SessionValues): boolean 
   s.order.length === v.order.length &&
   s.order.every((h, i) => h === v.order[i]);
 
+/**
+ * What an edit form that opened on `opened` changed, over the session as it
+ * is `now`: the form holds every field, and saving all of them put back a
+ * topic or an order changed since in another tab.
+ */
+export function changedValues(
+  now: SixHatsSession,
+  opened: SixHatsSession,
+  v: SessionValues
+): SessionValues {
+  const orderKept = sameSessionValues(opened, {
+    ...v,
+    topic: opened.topic,
+    roundMinutes: opened.roundMinutes,
+  });
+  return {
+    topic: v.topic === opened.topic ? now.topic : v.topic,
+    roundMinutes: v.roundMinutes === opened.roundMinutes ? now.roundMinutes : v.roundMinutes,
+    order: orderKept ? now.order : v.order,
+    // Where the worn round went belongs to the order the form changed.
+    ...(orderKept || !v.worn ? {} : { worn: v.worn }),
+  };
+}
+
 /** Hat-order editing for the session form. */
 export function moveHat(order: readonly SixHatsHat[], i: number, by: -1 | 1): SixHatsHat[] {
   const j = i + by;

@@ -1435,3 +1435,75 @@ describe("review fixes: the old page's text", () => {
     expect(screen.queryByText(/on the left/)).not.toBeInTheDocument();
   });
 });
+
+describe("review fixes: a second look", () => {
+  it("focus follows into the New form, the outcome form and past a removed option", async () => {
+    renderPage();
+    const [top, empty] = screen.getAllByRole("button", { name: "New ADR" });
+    fireEvent.click(empty);
+    await waitFor(() => expect(top).toHaveFocus());
+    const addOption = screen.getByRole("button", { name: "Add an option" });
+    fireEvent.click(addOption);
+    fireEvent.click(addOption);
+    fireEvent.click(screen.getByRole("button", { name: "Remove option 1" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Remove option 1" })).toHaveFocus()
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Remove option 1" }));
+    await waitFor(() => expect(addOption).toHaveFocus());
+  });
+
+  it("on a card: a removed option, Record the decision, and the last record deleted", async () => {
+    seed([
+      rec({
+        id: "a",
+        number: 1,
+        options: [
+          { id: "o1", text: "Postgres" },
+          { id: "o2", text: "Kafka" },
+        ],
+      }),
+    ]);
+    renderPage();
+    open("ADR-0001");
+    const inCard = within(card("a"));
+    fireEvent.click(inCard.getByRole("button", { name: "Remove the option “Postgres”" }));
+    await waitFor(() =>
+      expect(inCard.getByRole("button", { name: "Remove the option “Kafka”" })).toHaveFocus()
+    );
+    fireEvent.click(inCard.getByRole("button", { name: "Remove the option “Kafka”" }));
+    await waitFor(() => expect(inCard.getByLabelText(/^New option/)).toHaveFocus());
+
+    fireEvent.click(inCard.getByRole("button", { name: "Record the decision" }));
+    expect(inCard.getByLabelText(/^What was decided/)).toHaveFocus();
+    fireEvent.click(inCard.getByRole("button", { name: "Cancel" }));
+
+    fireEvent.click(inCard.getByRole("button", { name: /^Delete/ }));
+    expect(ws().decisions).toEqual([]);
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: "New ADR" })[0]).toHaveFocus()
+    );
+  });
+
+  it("a picked replacement that is deleted meanwhile can't supersede the record", () => {
+    seed([
+      rec({ id: "a", number: 1, status: "accepted", decision: "Go", decidedAt: "2026-10-05" }),
+      rec({ id: "b", number: 2, title: "Replacement" }),
+      rec({ id: "c", number: 3, title: "Another" }),
+    ]);
+    renderPage();
+    open("ADR-0001");
+    const pick = () =>
+      within(card("a")).getByLabelText("The record that replaces ADR-0001") as HTMLSelectElement;
+    fireEvent.change(pick(), { target: { value: "b" } });
+    expect(within(card("a")).getByRole("button", { name: "Supersede" })).toBeEnabled();
+    act(() =>
+      useWorkspaceStore.setState({ decisions: ws().decisions.filter((d) => d.id !== "b") })
+    );
+    expect(pick().value).toBe("");
+    const button = within(card("a")).getByRole("button", { name: "Supersede" });
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(find("a")?.status).toBe("accepted");
+  });
+});

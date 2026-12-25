@@ -543,6 +543,17 @@ describe("the example and the export", () => {
     expect(md).toContain("Barrier: Desire (Support scored 2/5)");
     expect(md).toContain("| Support | 4 | 2 | — | — | — | Barrier: Desire (2/5) |");
     expect(md).toContain("- Ability: since 2026-10-14 (12 days so far)");
+    // One day is "1 day", in a finished stage and in the current one.
+    const oneDay = initiative({
+      startDate: "2026-10-24",
+      stageHistory: [
+        { stage: "awareness", enteredAt: "2026-10-24" },
+        { stage: "desire", enteredAt: "2026-10-25" },
+      ],
+    });
+    const short = adkarToMarkdown([oneDay], TODAY);
+    expect(short).toContain("- Awareness: 2026-10-24 to 2026-10-25 (1 day)");
+    expect(short).toContain("- Desire: since 2026-10-25 (1 day so far)");
     expect(stageChartText(ex.doc.initiatives)).toMatchObject({
       summary: "3 initiatives: 1 at Knowledge, 1 at Ability, 1 at Reinforcement.",
       table: { columns: ["Stage", "Initiatives"] },
@@ -754,6 +765,68 @@ describe("the page", () => {
     );
     undoLast();
     expect(stored()?.initiatives.map((i) => i.id)).toEqual(["i1", "i2", "i3"]);
+  });
+
+  it("saves only what the edit form changed: a description saved in another tab stays", () => {
+    seed([initiative({ owner: "Priya", description: "Old" })]);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Trunk-based development" }));
+    act(() =>
+      ws().upsertAdkarDoc({
+        id: ADKAR_DOC_ID,
+        initiatives: [initiative({ owner: "Priya", description: "From the other tab" })],
+      })
+    );
+    fireEvent.change(screen.getAllByLabelText("Owner").at(-1)!, { target: { value: "Erin" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(stored()?.initiatives[0]).toMatchObject({
+      name: "Trunk-based development",
+      owner: "Erin",
+      description: "From the other tab",
+      startDate: "2026-09-01",
+    });
+  });
+
+  it("keeps focus when the pressed button goes: at either end of the stages, and after deletes", async () => {
+    seed([
+      initiative({ groups: [group("g1", "Support", {}), group("g2", "Sales", {})] }),
+      initiative({ id: "i2", name: "Pairing" }),
+    ]);
+    renderPage();
+    const button = (name: string) => screen.getByRole("button", { name });
+    fireEvent.click(button("Step Trunk-based development back to Awareness"));
+    await waitFor(() => expect(button("Advance Trunk-based development to Desire")).toHaveFocus());
+    for (const to of ["Desire", "Knowledge", "Ability", "Reinforcement"]) {
+      fireEvent.click(button(`Advance Trunk-based development to ${to}`));
+    }
+    await waitFor(() =>
+      expect(button("Step Trunk-based development back to Ability")).toHaveFocus()
+    );
+
+    fireEvent.click(button("Delete the group Support from Trunk-based development"));
+    await waitFor(() =>
+      expect(button("Delete the group Sales from Trunk-based development")).toHaveFocus()
+    );
+    fireEvent.click(button("Delete the group Sales from Trunk-based development"));
+    await waitFor(() => expect(screen.getAllByLabelText(/^Group affected/)[0]).toHaveFocus());
+
+    fireEvent.click(button("Delete Trunk-based development"));
+    await waitFor(() => expect(button("Delete Pairing")).toHaveFocus());
+    fireEvent.click(button("Delete Pairing"));
+    await waitFor(() => expect(screen.getByLabelText(/^Initiative/)).toHaveFocus());
+  });
+
+  it("after Clear all, whose button is then disabled, focus is on Load an example", async () => {
+    seed([initiative()]);
+    renderPage();
+    const clear = screen.getByRole("button", { name: "Clear all" });
+    clear.focus();
+    fireEvent.click(clear);
+    fireEvent.click(await screen.findByRole("button", { name: "Clear initiatives" }));
+    expect(clear).toBeDisabled();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Load an example" })).toHaveFocus()
+    );
   });
 
   it("shows the example without touching the workspace, and clears it", async () => {

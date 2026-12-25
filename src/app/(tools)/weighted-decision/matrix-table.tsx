@@ -137,6 +137,8 @@ function Star({ tied }: { tied: boolean }) {
 /** An option's Total, or its partial sum and what is still missing. */
 function TotalCell({ o }: { o: OptionResult }) {
   if (o.total !== null) return <span className="font-mono">{formatTotal(o.total)}</span>;
+  // Every cell is scored and still no Total: no criterion has a weight.
+  if (o.unscored.length === 0) return <span className="text-xs text-sub">No weights yet</span>;
   return (
     <span className="block text-xs text-sub">
       <span className="font-mono">Partial: {formatTotal(o.partialTotal)}</span>
@@ -257,7 +259,10 @@ export function MatrixTable({
                   </th>
                   {criteria.map((c) => (
                     <th key={c.id} scope="col" className="p-2 text-center font-medium">
-                      {c.name} <span className="font-mono">×{c.weight}</span>
+                      {/* At most this wide: one long word made the table several screens wide. */}
+                      <span className="mx-auto block max-w-40 break-words">
+                        <bdi>{c.name}</bdi> <span className="font-mono">×{c.weight}</span>
+                      </span>
                     </th>
                   ))}
                   <th scope="col" className="p-2 text-right">

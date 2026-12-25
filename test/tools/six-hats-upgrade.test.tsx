@@ -49,6 +49,7 @@ import {
   ORDER_MAX,
   adoptedSession,
   byHat,
+  changedValues,
   closed,
   currentHat,
   earlierThoughts,
@@ -240,6 +241,34 @@ describe("starting a session", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(sessionById("s1")).toMatchObject({ roundMinutes: 3, currentRound: 5 });
     expect(sessionById("s1").order).toHaveLength(6);
+  });
+
+  it("saves only what the edit form changed: a topic saved in another tab meanwhile stays", () => {
+    seed([session()]);
+    renderHats();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Edit session “Adopt trunk-based development?”" })
+    );
+    act(() => ws().upsertSixHatsSession(session({ topic: "Trunk or branches?" })));
+    fireEvent.change(screen.getByLabelText(/Minutes per round/), { target: { value: "9" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(sessionById("s1")).toMatchObject({ topic: "Trunk or branches?", roundMinutes: 9 });
+
+    const opened = session();
+    const now = session({ topic: "New", order: ["blue", "red"] });
+    const typed = { topic: opened.topic, roundMinutes: 5, order: opened.order };
+    expect(changedValues(now, opened, typed)).toEqual({
+      topic: "New",
+      roundMinutes: 5,
+      order: ["blue", "red"],
+    });
+    const worn = { from: 1, at: 0 };
+    expect(changedValues(now, opened, { ...typed, order: ["white"], worn })).toEqual({
+      topic: "New",
+      roundMinutes: 5,
+      order: ["white"],
+      worn,
+    });
   });
 
   const editButton = () =>
@@ -514,6 +543,49 @@ describe("thoughts", () => {
     expect(lastToast()[0]).toBe("Deleted “Feature flags”");
     undoLast();
     expect(thoughts().map((t) => t.id)).toEqual(["t1"]);
+  });
+
+  it("keeps a thought's line breaks through an edit; Shift+Enter starts a new line", () => {
+    seed([session()], [thought("t1", "white", "Line one\nLine two")]);
+    renderHats();
+    fireEvent.click(screen.getByRole("button", { name: "Edit thought: Line one Line two" }));
+    const box = () =>
+      within(screen.getByRole("group", { name: "Edit thought" })).getByRole("textbox", {
+        name: "Thought",
+      });
+    expect(box()).toHaveValue("Line one\nLine two");
+    fireEvent.change(box(), { target: { value: "Line one\nLine two!" } });
+    fireEvent.keyDown(box(), { key: "Enter", shiftKey: true });
+    // Still being edited: Shift+Enter belongs to the text.
+    expect(thoughts()[0].text).toBe("Line one\nLine two");
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(thoughts()[0].text).toBe("Line one\nLine two!");
+  });
+
+  it("after deleting a thought, focus is on the next one, then another hat's, then the form", async () => {
+    seed(
+      [session()],
+      [
+        thought("t1", "white", "First fact"),
+        thought("t2", "white", "Second fact"),
+        thought("t3", "red", "Anxious"),
+      ]
+    );
+    renderHats();
+    const del = (name: string) => screen.getByRole("button", { name: `Delete thought: ${name}` });
+    fireEvent.click(del("First fact"));
+    await waitFor(() => expect(del("Second fact")).toHaveFocus());
+    fireEvent.click(del("Second fact"));
+    await waitFor(() => expect(del("Anxious")).toHaveFocus());
+    fireEvent.click(del("Anxious"));
+    await waitFor(() => expect(thoughtBox()).toHaveFocus());
+  });
+
+  it("never cuts an emoji in half in the words for a long thought", () => {
+    seed([session()], [thought("t1", "white", `${"a".repeat(38)}🎉 and more`)]);
+    renderHats();
+    fireEvent.click(screen.getByRole("button", { name: /^Delete thought: / }));
+    expect(lastToast()[0]).toBe(`Deleted “${"a".repeat(38)}…”`);
   });
 
   it("deletes a session with its thoughts, and one Undo brings both back", () => {
@@ -821,7 +893,12 @@ describe("first run", () => {
     expect(thoughts()).toHaveLength(16);
     expect(screen.getByText(/Example data\./)).toBeInTheDocument();
     expect(
-      screen.getByText("“Move to weekly releases?”: 16 thoughts, most under Black (4).")
+      // The topic stands in an element of its own, so look at the whole line.
+      screen.getByText(
+        (_, el) =>
+          el?.tagName === "P" &&
+          el.textContent === "“Move to weekly releases?”: 16 thoughts, most under Black (4)."
+      )
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /^Send to… Move to weekly releases/ })
@@ -1141,6 +1218,10 @@ describe("Markdown record", () => {
       thought("a", "white", "one\ntwo | three"),
     ]);
     expect(md).toContain("- one\n  two | three");
+    expect(md).toContain("2 rounds of 5 minutes");
+    expect(toMarkdown(session({ order: ["white"], roundMinutes: 1 }), [])).toContain(
+      "1 round of 1 minute"
+    );
     expect(md).toContain("## Red hat (Feelings)\n\n_No thoughts under this hat._");
     expect(md).toContain("_No summary yet._");
     expect(md).not.toContain("Sent to the Decision Log");

@@ -42,6 +42,7 @@ import { RoundsCard, useRoundClock } from "./rounds-card";
 import {
   adoptedSession,
   byHat,
+  changedValues,
   closed,
   currentHat,
   currentIndex,
@@ -139,16 +140,22 @@ export function SixHatsClient() {
     focusSoon('[data-focus="start-round"]');
   }
 
+  /** The session as the edit form opened on it. */
+  const editOpened = useRef<SixHatsSession | null>(null);
+
   /** Back from editing a session: on the Edit button, now on screen again. */
   function closeEdit() {
     setMode("view");
     focusSoon('[data-focus="edit-session"]');
   }
 
-  function saveEdit(values: SessionValues) {
+  function saveEdit(typed: SessionValues) {
     closeEdit();
     const cur = sessionId ? freshSession(sessionId) : undefined;
-    if (!cur || sameSessionValues(cur, values)) return;
+    if (!cur) return;
+    const opened = editOpened.current;
+    const values = opened?.id === cur.id ? changedValues(cur, opened, typed) : typed;
+    if (sameSessionValues(cur, values)) return;
     const next = editedSession(cur, values);
     const i = currentIndex(cur);
     const removed = i !== null && editedRound(cur, values) === null;
@@ -558,7 +565,10 @@ export function SixHatsClient() {
                       icon={<Pencil className="h-4 w-4" />}
                       className="text-sub hover:text-text"
                       data-focus="edit-session"
-                      onClick={() => setMode("edit")}
+                      onClick={() => {
+                        editOpened.current = session;
+                        setMode("edit");
+                      }}
                     />
                     <IconButton
                       label={`Delete session “${shortText(session.topic)}”`}
@@ -669,9 +679,14 @@ function SessionVerdict({
   sent: boolean;
 }) {
   const clock = useRoundClock(session);
+  const text = sixHatsVerdict(session, thoughts, { remainingSeconds: clock.remaining, sent });
+  // The topic keeps to itself: after an Arabic one the count of thoughts moved to its other side.
+  const topic = `“${session.topic}”`;
+  const led = text.startsWith(topic);
   return (
     <p className="mt-2 text-sm font-medium text-text">
-      {sixHatsVerdict(session, thoughts, { remainingSeconds: clock.remaining, sent })}
+      {led && <bdi>{topic}</bdi>}
+      {led ? text.slice(topic.length) : text}
     </p>
   );
 }

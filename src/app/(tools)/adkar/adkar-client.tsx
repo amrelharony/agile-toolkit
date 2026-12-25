@@ -10,6 +10,7 @@ import {
   useNextStepPreview,
   type NextStepPreviewProps,
 } from "@/components/tool-frame/next-step-preview";
+import { placeOnEmptiedPage } from "@/components/tool-frame/after-clear-example";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -43,6 +44,8 @@ import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { needMore } from "@/lib/analytics/min-sample";
 import type { ChoiceRoundResult } from "@/lib/realtime/vote-room/choice";
 import { todayIso } from "@/lib/sprints/series";
+import { editedOver } from "@/lib/utils/edited-over";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { jsonBytes } from "@/lib/utils/json-bytes";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import {
@@ -186,6 +189,23 @@ function undoMove(i: AdkarInitiative, entry: AdkarStageEntry, from: AdkarElement
   const last = i.stageHistory[i.stageHistory.length - 1];
   if (!last || last.stage !== entry.stage || last.enteredAt !== entry.enteredAt) return i;
   return { ...i, currentStage: from, stageHistory: i.stageHistory.slice(0, -1) };
+}
+
+/** An initiative's fields as its form saves them. */
+const detailsOf = (i: AdkarInitiative): NewInitiative => ({
+  name: i.name,
+  startDate: i.startDate,
+  ...(i.owner ? { owner: i.owner } : {}),
+  ...(i.description ? { description: i.description } : {}),
+});
+
+/** After a delete: on the delete button of the one after it, or before it, else on `add`. */
+function focusBesideDeleted(list: readonly { id: string }[], gone: { id: string }, add: string) {
+  const at = list.findIndex((x) => x.id === gone.id);
+  const beside = list[at + 1] ?? list[at - 1];
+  focusSoon(() =>
+    document.querySelector<HTMLElement>(beside ? `[data-adkar-delete="${beside.id}"]` : add)
+  );
 }
 
 export function AdkarClient() {
@@ -409,16 +429,16 @@ export function AdkarTool({ onPreviewChange }: NextStepPreviewProps = {}) {
     announce(`Added ${i.name} at Awareness`);
   };
 
-  const edit = (i: AdkarInitiative, values: NewInitiative) => {
+  const edit = (i: AdkarInitiative, values: NewInitiative, opened: AdkarInitiative) => {
     change(i.id, (x) => {
+      // Only what the form changed: one saved in another tab since it opened stays.
+      const v = editedOver(detailsOf(x), detailsOf(opened), values);
       const next = withDetails(x, {
-        name: values.name,
-        owner: values.owner ?? null,
-        description: values.description ?? null,
+        name: v.name,
+        owner: v.owner ?? null,
+        description: v.description ?? null,
       });
-      return values.startDate === x.startDate
-        ? next
-        : (withStartDate(next, values.startDate, today) ?? next);
+      return v.startDate === x.startDate ? next : (withStartDate(next, v.startDate, today) ?? next);
     });
     announce(`Saved ${values.name}`);
   };
@@ -456,6 +476,7 @@ export function AdkarTool({ onPreviewChange }: NextStepPreviewProps = {}) {
         update: (fn) => write((d) => ({ ...d, initiatives: fn(d.initiatives) })),
         match: (x) => x.id === i.id,
       });
+      focusBesideDeleted(initiatives, i, "[data-add-initiative]");
       record(ADKAR_ACTIONS.INITIATIVE_REMOVED, { initiativeId: i.id });
       announce(`Deleted ${i.name}`);
     });
@@ -501,6 +522,7 @@ export function AdkarTool({ onPreviewChange }: NextStepPreviewProps = {}) {
         update: (fn) => change(i.id, (x) => ({ ...x, groups: fn(x.groups ?? []) })),
         match: (y) => y.id === g.id,
       });
+      focusBesideDeleted(i.groups ?? [], g, `[data-add-group="${i.id}"]`);
       announce(`Deleted the group ${g.name}`);
     });
 
@@ -708,6 +730,11 @@ export function AdkarTool({ onPreviewChange }: NextStepPreviewProps = {}) {
               description="Every initiative, its groups and its history go."
               confirmLabel="Clear initiatives"
               onConfirm={reset}
+              // Clear all is disabled once there is nothing to clear.
+              fallbackFocus={() => {
+                const place = placeOnEmptiedPage();
+                return place ? [place] : [];
+              }}
             />
           </>
         )}
@@ -831,7 +858,7 @@ export function AdkarTool({ onPreviewChange }: NextStepPreviewProps = {}) {
                   today={today}
                   preview={preview}
                   handlers={{
-                    onEdit: (values) => edit(i, values),
+                    onEdit: (values, opened) => edit(i, values, opened),
                     onMove: (direction, on) => move(i, direction, on),
                     onRemove: () => remove(i),
                     onAddGroup: (name) => addGroup(i, name),

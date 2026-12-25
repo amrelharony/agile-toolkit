@@ -15,6 +15,7 @@ import {
   LoadExampleButton,
   isExampleId,
 } from "@/components/tool-frame/example-data";
+import { plural } from "@/lib/charts/chart-text";
 import { generateWeightedPrompts } from "@/lib/ai-prompts/weighted-decision";
 import { WEIGHTED_DECISION_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
@@ -27,6 +28,8 @@ import type {
   WeightedOption,
 } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
+import { itemKey } from "@/lib/utils/put-back-doc";
+import { putBackList } from "@/lib/utils/put-back-list";
 import { undoable } from "@/lib/utils/undoable";
 import {
   DEFAULT_WEIGHTED_MATRIX_ID,
@@ -226,15 +229,21 @@ export function WeightedDecisionClient() {
     const scores = (ws().weightedOptions ?? []).flatMap((o) =>
       typeof o.scores?.[c.id] === "number" ? [{ optionId: o.id, value: o.scores[c.id] }] : []
     );
+    const was = ws().weightedCriteria ?? [];
+    let left = was;
     undoable({
       label: `Deleted the criterion “${c.name}”`,
-      description: scores.length > 0 ? `and its ${scores.length} scores` : undefined,
+      description: scores.length > 0 ? `and its ${plural(scores.length, "score")}` : undefined,
       apply: () => {
         ws().removeWeightedCriterion(c.id);
+        left = ws().weightedCriteria ?? [];
         record(WEIGHTED_DECISION_ACTIONS.CRITERION_REMOVED, { id: c.id, name: c.name });
       },
       revert: () => {
-        ws().upsertWeightedCriterion(c);
+        // Back in its place: the columns stand in the stored order.
+        useWorkspaceStore.setState((now) => ({
+          weightedCriteria: putBackList(now.weightedCriteria ?? [], was, left, itemKey),
+        }));
         for (const x of scores) {
           const o = (ws().weightedOptions ?? []).find((y) => y.id === x.optionId);
           if (o) ws().upsertWeightedOption({ ...o, scores: { ...o.scores, [c.id]: x.value } });
@@ -341,6 +350,7 @@ export function WeightedDecisionClient() {
             ...ownCriteria.map((c) => `${c.name} (w${c.weight})`),
             "Total",
             "Status",
+            "Note",
           ],
           rows: result.options.map((r) => {
             const o = ownOptions.find((x) => x.id === r.id);
@@ -352,7 +362,14 @@ export function WeightedDecisionClient() {
                 return cell.kind === "empty" ? "" : cell.value;
               }),
               r.total !== null ? Math.round(r.total * 100) / 100 : "",
-              r.total !== null ? (r.id === result.leaderId ? "leader" : "complete") : "partial",
+              r.total === null
+                ? "partial"
+                : result.tie?.ids.includes(r.id)
+                  ? "tied for the top"
+                  : r.id === result.leaderId
+                    ? "leader"
+                    : "complete",
+              o?.note ?? "",
             ];
           }),
         }

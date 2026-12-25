@@ -11,6 +11,7 @@ import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { removeRowWithUndo } from "@/lib/stores/remove-row";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { OODACycle, Workspace } from "@/lib/stores/workspace-types";
 import { generateOodaPrompts } from "@/lib/ai-prompts/ooda-loop";
@@ -18,6 +19,7 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { OODA_ACTIONS } from "@/lib/history/event-actions";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { formatDate, savedDay, savedTime } from "@/lib/utils/formatters";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 
 /**
  * Per-stage textarea with a local string draft so typing doesn't fire
@@ -77,9 +79,17 @@ export function OodaLoopClient() {
   const uid = useId();
 
   const [topic, setTopic] = useState("");
+  const topicRef = useRef<HTMLInputElement>(null);
+  // After a Start with no topic: said until one is typed.
+  const [attempted, setAttempted] = useState(false);
+  const topicError = attempted && !topic.trim();
 
   function start() {
-    if (!topic.trim()) return;
+    if (!topic.trim()) {
+      setAttempted(true);
+      topicRef.current?.focus();
+      return;
+    }
     const item: OODACycle = {
       id: crypto.randomUUID(),
       topic: topic.trim(),
@@ -88,7 +98,18 @@ export function OodaLoopClient() {
     upsert(item);
     log(OODA_ACTIONS.CYCLE_STARTED, { topic: item.topic });
     setTopic("");
+    setAttempted(false);
   }
+
+  const remove = (c: OODACycle) =>
+    removeRowWithUndo({
+      name: c.topic,
+      lists: ["oodaCycles"],
+      remove: () => {
+        removeOne(c.id);
+        log(OODA_ACTIONS.CYCLE_REMOVED, { id: c.id });
+      },
+    });
 
   function update(c: OODACycle, field: keyof OODACycle, value: string) {
     // BUG-T4-ooda-loop-3: read the LATEST cycle from the store inside
@@ -188,16 +209,24 @@ export function OodaLoopClient() {
           <ReadyFieldset>
             <div className="flex gap-2">
               <Input
+                ref={topicRef}
                 placeholder="Topic / situation"
                 aria-label="Topic / situation"
                 value={topic}
                 onChange={(e) => setTopic(e.target.value)}
+                aria-invalid={topicError ? true : undefined}
+                aria-describedby={topicError ? `${uid}-topic-error` : undefined}
               />
               <Button onClick={start} className="gap-1">
                 <Plus className="w-4 h-4" />
                 Start
               </Button>
             </div>
+            {topicError && (
+              <p id={`${uid}-topic-error`} className="mt-1 text-xs text-danger" role="alert">
+                Name the topic or situation.
+              </p>
+            )}
           </ReadyFieldset>
         </SectionCard>
 
@@ -269,10 +298,14 @@ export function OodaLoopClient() {
                           )}
                           <button
                             type="button"
-                            onClick={() => {
-                              removeOne(c.id);
-                              log(OODA_ACTIONS.CYCLE_REMOVED, { id: c.id });
-                            }}
+                            data-remove-row
+                            onClick={(e) =>
+                              removeFocusedRow(
+                                e.currentTarget,
+                                () => remove(c),
+                                () => topicRef.current
+                              )
+                            }
                             aria-label={`Remove cycle: ${c.topic}`}
                             className="min-touch-coarse inline-flex items-center justify-center text-sub hover:text-danger"
                           >

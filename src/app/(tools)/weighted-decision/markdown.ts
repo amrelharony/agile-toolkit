@@ -53,11 +53,12 @@ export function matrixToMarkdown(
     const byId = new Map(options.map((o) => [o.id, o]));
     // Every tied option is starred, as the page's table stars them.
     const starred = new Set(r.tie ? r.tie.ids : r.leaderId ? [r.leaderId] : []);
+    const noted = options.some((o) => o.note?.trim());
     out.push(
       "## Scores",
       "",
-      `| Option | ${r.criteria.map((c) => cellText(c.name)).join(" | ")} | Total |`,
-      `|---|${r.criteria.map(() => "---").join("|")}|---|`
+      `| Option | ${r.criteria.map((c) => cellText(c.name)).join(" | ")} | Total |${noted ? " Note |" : ""}`,
+      `|---|${r.criteria.map(() => "---").join("|")}|---|${noted ? "---|" : ""}`
     );
     for (const o of r.options) {
       const row = byId.get(o.id);
@@ -73,8 +74,11 @@ export function matrixToMarkdown(
       const total =
         o.total !== null
           ? `${formatTotal(o.total)}${star}`
-          : `partial ${formatTotal(o.partialTotal)} (${o.unscored.length} not scored)`;
-      out.push(`| ${cellText(o.name)} | ${cells.join(" | ")} | ${total} |`);
+          : o.unscored.length === 0
+            ? "—"
+            : `partial ${formatTotal(o.partialTotal)} (${o.unscored.length} not scored)`;
+      const note = noted ? ` ${cellText(row?.note ?? "")} |` : "";
+      out.push(`| ${cellText(o.name)} | ${cells.join(" | ")} | ${total} |${note}`);
     }
     out.push("");
   }
@@ -91,10 +95,17 @@ export function matrixToMarkdown(
 export function totalsChartText(r: MatrixResult): { summary: string; table: ChartTable } {
   const complete = r.options.filter((o) => o.total !== null);
   const left = r.options.length - complete.length;
+  const first = complete.filter((o) => o.rank === 1).length;
+  const top =
+    first > 1
+      ? `${first} options share the highest total`
+      : `${complete[0]?.name} has the highest total`;
   const summary =
-    complete.length === 0
-      ? "No option is fully scored yet, so nothing is charted."
-      : `${complete.length === 1 ? "1 option" : `${complete.length} options`} fully scored; ${complete[0].name} has the highest total, ${formatTotal(complete[0].total ?? 0)}.${left > 0 ? ` ${left === 1 ? "1 option isn't" : `${left} options aren't`} charted until every cell is scored.` : ""}`;
+    r.criteria.length > 0 && r.weightSum <= 0
+      ? "No criterion has a weight above 0, so nothing is charted."
+      : complete.length === 0
+        ? "No option is fully scored yet, so nothing is charted."
+        : `${complete.length === 1 ? "1 option" : `${complete.length} options`} fully scored; ${top}, ${formatTotal(complete[0].total ?? 0)}.${left > 0 ? ` ${left === 1 ? "1 option isn't" : `${left} options aren't`} charted until every cell is scored.` : ""}`;
   return {
     summary,
     table: {

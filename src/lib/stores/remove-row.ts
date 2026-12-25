@@ -19,7 +19,12 @@ type RowList =
   | "hitlReviews"
   | "agentWorkflows"
   | "agentNodes"
-  | "prioritizations";
+  | "prioritizations"
+  | "cynefinItems"
+  | "staceyItems"
+  | "oodaCycles"
+  | "polarities"
+  | "polarityPoles";
 
 type Cards = readonly WhiteboardObject[] | undefined;
 

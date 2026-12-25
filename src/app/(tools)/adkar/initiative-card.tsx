@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import {
   AlertTriangle,
@@ -28,6 +28,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useDayPick } from "@/hooks/use-today";
 import { cn } from "@/lib/utils";
 import { nameKey } from "@/lib/team/names";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { formatDate } from "@/lib/utils/formatters";
 import type { Validation } from "@/lib/utils/form";
 import type {
@@ -156,6 +157,7 @@ function GroupRow({
           label={`Delete the group ${group.name} from ${initiative.name}`}
           icon={<Trash2 className="h-3.5 w-3.5" />}
           className="h-8 w-8 text-sub hover:text-danger"
+          data-adkar-delete={group.id}
           onClick={onRemove}
         />
       </div>
@@ -190,9 +192,11 @@ function GroupRow({
 }
 
 function AddGroupForm({
+  initiativeId,
   groups,
   onAdd,
 }: {
+  initiativeId: string;
   groups: readonly AdkarGroup[];
   onAdd: (name: string) => void;
 }) {
@@ -211,6 +215,7 @@ function AddGroupForm({
         {(props) => (
           <Input
             {...props}
+            data-add-group={initiativeId}
             value={form.draft.name}
             onChange={(e) => form.update({ name: e.target.value })}
             placeholder="e.g. Support, On-call engineers"
@@ -222,7 +227,8 @@ function AddGroupForm({
 }
 
 export interface CardHandlers {
-  onEdit: (values: NewInitiative) => void;
+  /** `opened`: the initiative as the form opened on it. */
+  onEdit: (values: NewInitiative, opened: AdkarInitiative) => void;
   onMove: (direction: "advance" | "back", on: string) => void;
   onRemove: () => void;
   onAddGroup: (name: string) => void;
@@ -257,6 +263,9 @@ export function InitiativeCard({
   // Edit swaps the header for the form: focus goes into it, and back to Edit after.
   const edit = useInlineEdit();
   const editing = edit.editing;
+  const opened = useRef(i);
+  const backRef = useRef<HTMLButtonElement>(null);
+  const advanceRef = useRef<HTMLButtonElement>(null);
   const [moveOn, setMoveOn] = useDayPick(today);
   const [moveError, setMoveError] = useState<string | null>(null);
   const dateId = useId();
@@ -274,6 +283,12 @@ export function InitiativeCard({
     setMoveError(error);
     if (error) return;
     handlers.onMove(direction, moveOn);
+    // At either end the button just pressed is disabled: focus goes to the other one.
+    if (direction === "advance" && at + 1 === ADKAR_ELEMENTS.length - 1) {
+      focusSoon(() => backRef.current);
+    } else if (direction === "back" && at === 1) {
+      focusSoon(() => advanceRef.current);
+    }
   };
 
   return (
@@ -289,7 +304,7 @@ export function InitiativeCard({
             autoFocus
             onCancel={() => edit.stop({ refocus: true })}
             onSave={(values) => {
-              handlers.onEdit(values);
+              handlers.onEdit(values, opened.current);
               edit.stop({ refocus: true });
             }}
           />
@@ -310,7 +325,10 @@ export function InitiativeCard({
                 type="button"
                 size="sm"
                 variant="ghost"
-                onClick={edit.start}
+                onClick={() => {
+                  opened.current = i;
+                  edit.start();
+                }}
                 aria-label={`Edit ${i.name}`}
               >
                 <Pencil aria-hidden="true" />
@@ -320,6 +338,7 @@ export function InitiativeCard({
                 label={`Delete ${i.name}`}
                 icon={<Trash2 className="h-3.5 w-3.5" />}
                 className="text-sub hover:text-danger"
+                data-adkar-delete={i.id}
                 onClick={handlers.onRemove}
               />
             </div>
@@ -403,6 +422,7 @@ export function InitiativeCard({
                   />
                 </div>
                 <Button
+                  ref={backRef}
                   type="button"
                   size="sm"
                   variant="ghost"
@@ -414,6 +434,7 @@ export function InitiativeCard({
                   Step back
                 </Button>
                 <Button
+                  ref={advanceRef}
                   type="button"
                   size="sm"
                   variant="outline"
@@ -501,7 +522,7 @@ export function InitiativeCard({
                   ))}
                 </ul>
               )}
-              <AddGroupForm groups={groups} onAdd={handlers.onAddGroup} />
+              <AddGroupForm initiativeId={i.id} groups={groups} onAdd={handlers.onAddGroup} />
             </div>
           </TabsContent>
           <TabsContent value="kotter">

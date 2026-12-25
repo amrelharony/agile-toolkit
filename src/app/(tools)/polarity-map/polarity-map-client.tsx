@@ -11,11 +11,14 @@ import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { removeRowWithUndo } from "@/lib/stores/remove-row";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import type { PolarityPole, Workspace } from "@/lib/stores/workspace-types";
+import type { Polarity, PolarityPole, Workspace } from "@/lib/stores/workspace-types";
 import { generatePolarityPrompts } from "@/lib/ai-prompts/polarity-map";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { POLARITY_ACTIONS } from "@/lib/history/event-actions";
+import { focusSoon } from "@/lib/utils/focus-soon";
+import { focusFirstInvalid } from "@/lib/utils/form";
 import { themed } from "@/lib/utils/theme-color";
 import {
   missingPoleSides,
@@ -76,6 +79,11 @@ function PoleListTextarea({
   );
 }
 
+/** A polarity's title in full: the card's own title line cuts a long one short. */
+function PolarityTitle({ children }: { children: string }) {
+  return <span className="block whitespace-normal [overflow-wrap:anywhere]">{children}</span>;
+}
+
 /** The labels a pole-less polarity still needs before the map can be drawn. */
 function NamePolesForm({
   title,
@@ -87,12 +95,18 @@ function NamePolesForm({
   onSave: (labels: Partial<Record<PoleSide, string>>) => void;
 }) {
   const [labels, setLabels] = useState<Partial<Record<PoleSide, string>>>({});
-  const [attempted, setAttempted] = useState(false);
+  // Failed attempts: each puts focus in the first label still empty.
+  const [attempt, setAttempt] = useState(0);
+  const attempted = attempt > 0;
+  const formRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (attempt > 0) focusFirstInvalid(formRef.current);
+  }, [attempt]);
   const blank = sides.filter((side) => !labels[side]?.trim());
   const uid = useId();
   const errorId = `${uid}-poles-error`;
   return (
-    <div>
+    <div ref={formRef}>
       <p className="text-sm text-sub">
         This polarity has no {sides.length === 2 ? "poles" : `${sides[0]} pole`} yet. Name{" "}
         {sides.length === 2 ? "them" : "it"} to map its upsides and downsides.
@@ -117,7 +131,7 @@ function NamePolesForm({
         </p>
       )}
       <Button
-        onClick={() => (blank.length > 0 ? setAttempted(true) : onSave(labels))}
+        onClick={() => (blank.length > 0 ? setAttempt((n) => n + 1) : onSave(labels))}
         className="mt-3"
       >
         Add poles
@@ -144,18 +158,22 @@ export function PolarityMapClient() {
 
   // Create polarity used to do nothing, silently, when the title or a pole
   // label was empty. After a failed attempt the empty fields are flagged and
-  // a message names them; it updates as they're filled in.
-  const [attempted, setAttempted] = useState(false);
+  // a message names them; it updates as they're filled in, and the first
+  // one has focus.
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (attempt > 0) focusFirstInvalid(exportRef.current);
+  }, [attempt]);
   // Same rule, and same rows, as the agent's create_polarity (lib/polarity/model).
   const missing = missingPolarityFields({ title, leftPole: leftLabel, rightPole: rightLabel });
-  const showError = attempted && missing.length > 0;
+  const showError = attempt > 0 && missing.length > 0;
   const errorId = `${uid}-create-error`;
   const flag = (empty: boolean) =>
     showError && empty ? { "aria-invalid": true as const, "aria-describedby": errorId } : {};
 
   function add() {
     if (missing.length > 0) {
-      setAttempted(true);
+      setAttempt((n) => n + 1);
       return;
     }
     const { polarity: pol, poles: newPoles } = newPolarityWithPoles(
@@ -181,7 +199,7 @@ export function PolarityMapClient() {
     setRightLabel("");
     setGreater("");
     setDeeper("");
-    setAttempted(false);
+    setAttempt(0);
   }
 
   // A polarity stored without its poles (an agent's, before create_polarity
@@ -190,6 +208,13 @@ export function PolarityMapClient() {
     for (const side of missingPoleSides(polarityId, poles)) {
       upsertPole(newPole(polarityId, side, labels[side] ?? "", () => crypto.randomUUID()));
     }
+    // The form gives way to the map: on to the left pole's upsides.
+    focusSoon(() => {
+      const left = (useWorkspaceStore.getState().polarityPoles ?? []).find(
+        (p) => p.polarityId === polarityId && p.side === "left"
+      );
+      return left && document.getElementById(`${uid}-${left.id}-up`);
+    });
   }
 
   function updatePoleLines(p: PolarityPole, kind: "upsides" | "downsides", lines: string[]) {
@@ -197,9 +222,24 @@ export function PolarityMapClient() {
     log(POLARITY_ACTIONS.POLE_UPDATED, { id: p.id, kind });
   }
 
-  function remove(id: string) {
-    removePol(id);
-    log(POLARITY_ACTIONS.POLARITY_REMOVED, { id });
+  const removeButtonId = (id: string) => `${uid}-${id}-remove`;
+
+  function remove(pol: Polarity) {
+    const at = polarities.findIndex((x) => x.id === pol.id);
+    const beside = polarities[at + 1] ?? polarities[at - 1];
+    removeRowWithUndo({
+      name: pol.title,
+      lists: ["polarities", "polarityPoles"],
+      remove: () => {
+        removePol(pol.id);
+        log(POLARITY_ACTIONS.POLARITY_REMOVED, { id: pol.id });
+      },
+    });
+    focusSoon(() =>
+      beside
+        ? document.getElementById(removeButtonId(beside.id))
+        : exportRef.current?.querySelector("input")
+    );
   }
 
   const workspace = useWorkspaceStore(
@@ -230,17 +270,25 @@ export function PolarityMapClient() {
   );
 
   const csvData = {
-    headers: ["Polarity", "Pole", "Side", "Upsides", "Downsides"],
-    rows: poles.map((p) => {
-      const pol = polarities.find((x) => x.id === p.polarityId);
-      return [
-        pol?.title ?? "",
-        p.label,
-        p.side,
-        (p.upsides ?? []).join("; "),
-        (p.downsides ?? []).join("; "),
-      ];
-    }),
+    headers: ["Polarity", "Pole", "Side", "Upsides", "Downsides", "Greater purpose", "Deeper fear"],
+    rows: [
+      ...poles.map((p) => {
+        const pol = polarities.find((x) => x.id === p.polarityId);
+        return [
+          pol?.title ?? "",
+          p.label,
+          p.side,
+          (p.upsides ?? []).join("; "),
+          (p.downsides ?? []).join("; "),
+          pol?.greaterPurpose ?? "",
+          pol?.deeperFear ?? "",
+        ];
+      }),
+      // One whose poles aren't named yet is on the page too.
+      ...polarities
+        .filter((pol) => !poles.some((p) => p.polarityId === pol.id))
+        .map((pol) => [pol.title, "", "", "", "", pol.greaterPurpose ?? "", pol.deeperFear ?? ""]),
+    ],
   };
 
   return (
@@ -316,12 +364,13 @@ export function PolarityMapClient() {
             return (
               <SectionCard
                 key={pol.id}
-                title={pol.title}
+                title={<PolarityTitle>{pol.title}</PolarityTitle>}
                 icon={CircuitBoard}
                 actions={
                   <button
+                    id={removeButtonId(pol.id)}
                     type="button"
-                    onClick={() => remove(pol.id)}
+                    onClick={() => remove(pol)}
                     aria-label={`Remove polarity: ${pol.title}`}
                     className="min-touch-coarse inline-flex items-center justify-center text-sub hover:text-danger"
                   >
@@ -340,12 +389,13 @@ export function PolarityMapClient() {
           return (
             <SectionCard
               key={pol.id}
-              title={pol.title}
+              title={<PolarityTitle>{pol.title}</PolarityTitle>}
               icon={CircuitBoard}
               actions={
                 <button
+                  id={removeButtonId(pol.id)}
                   type="button"
-                  onClick={() => remove(pol.id)}
+                  onClick={() => remove(pol)}
                   aria-label={`Remove polarity: ${pol.title}`}
                   className="min-touch-coarse inline-flex items-center justify-center text-sub hover:text-danger"
                 >
