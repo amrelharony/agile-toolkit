@@ -15,6 +15,7 @@ import { enoughData } from "@/lib/analytics/min-sample";
 import { isoDayNumber } from "@/lib/sprints/calendar";
 import type { CycleRow } from "./types";
 import { weeklyMeans } from "./helpers";
+import { pText } from "@/lib/analytics/p-text";
 
 export interface CycleAnalysis {
   /** 95% bootstrap ranges; null below MIN_SAMPLE.distribution items. */
@@ -65,7 +66,7 @@ export function analyseCycleTimes(rows: readonly CycleRow[]): CycleAnalysis {
 /** The trend test in a sentence, or null without one. */
 export function trendSentence(trend: CycleAnalysis["trend"]): string | null {
   if (!trend) return null;
-  const p = `Mann-Kendall p = ${trend.pValue.toFixed(3)}`;
+  const p = `Mann-Kendall ${pText(trend.pValue, 3)}`;
   if (!trend.significant || trend.trend === "none")
     return `No clear trend in the weekly cycle time (${p}).`;
   return trend.trend === "up"

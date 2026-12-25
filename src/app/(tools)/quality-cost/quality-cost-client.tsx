@@ -71,6 +71,7 @@ import {
   sideText,
   type PeriodRow,
 } from "./view";
+import { pText } from "@/lib/analytics/p-text";
 
 // Recharts loads with each chart, not the page; the fixed-height boxes
 // reserve the space while it does.
@@ -678,7 +679,7 @@ export function QualityCostClient() {
                   {trend.trend.trend === "none" || !trend.trend.significant
                     ? "no clear trend in the failure share"
                     : `the failure share is trending ${trend.trend.trend}`}{" "}
-                  (p = {trend.trend.pValue.toFixed(3)}).
+                  ({pText(trend.trend.pValue, 3)}).
                 </p>
               ) : (
                 <NotEnoughData

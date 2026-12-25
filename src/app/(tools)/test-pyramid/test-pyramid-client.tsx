@@ -80,6 +80,7 @@ import {
   shareText,
   signed,
 } from "./view";
+import { pText } from "@/lib/analytics/p-text";
 
 // Recharts loads with the chart, not the page; the fixed-height box
 // reserves the space while it does.
@@ -710,7 +711,7 @@ export function TestPyramidClient() {
                   {unitTrend.trend === "none" || !unitTrend.significant
                     ? "no clear trend"
                     : `trending ${unitTrend.trend}`}{" "}
-                  (p = {unitTrend.pValue.toFixed(3)}).
+                  ({pText(unitTrend.pValue, 3)}).
                 </p>
               ) : (
                 <NotEnoughData

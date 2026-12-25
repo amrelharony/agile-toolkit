@@ -39,6 +39,7 @@ import { KeyResultForm } from "./key-result-form";
 import { ConfidenceBadge, KR_DELETE_SELECTOR, KeyResultRow } from "./key-result-row";
 import { ObjectiveForm } from "./objective-form";
 import { quarterKey } from "./view";
+import { pText } from "@/lib/analytics/p-text";
 
 // Recharts loads with the chart, not the page; the fixed-height box
 // reserves the space while it does.
@@ -342,8 +343,8 @@ export function ObjectiveCard({
             <AdvancedAnalysis summary="Advanced analysis: is confidence trending?">
               <p className="text-sm text-text">
                 {mk.significant && mk.trend !== "none"
-                  ? `Confidence is trending ${mk.trend === "up" ? "up" : "down"} across ${trend.length} check-in days (Mann-Kendall, p = ${mk.pValue.toFixed(3)}).`
-                  : `No clear trend across ${trend.length} check-in days (Mann-Kendall, p = ${mk.pValue.toFixed(3)}): the moves so far could be noise.`}
+                  ? `Confidence is trending ${mk.trend === "up" ? "up" : "down"} across ${trend.length} check-in days (Mann-Kendall, ${pText(mk.pValue, 3)}).`
+                  : `No clear trend across ${trend.length} check-in days (Mann-Kendall, ${pText(mk.pValue, 3)}): the moves so far could be noise.`}
               </p>
               <p className="text-xs text-sub">
                 Run from {MIN_SAMPLE.trend} check-in days; a rank test on the mean confidence per

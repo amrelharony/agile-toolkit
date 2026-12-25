@@ -77,6 +77,7 @@ import { toMarkdown } from "./markdown";
 import { moodPromptData } from "./prompt-data";
 import { PulseList, pulseOrder } from "./pulses";
 import { moodVerdict, shortDay, streakSpan } from "./verdict";
+import { pText } from "@/lib/analytics/p-text";
 
 // Recharts loads with the daily-average chart, not the page. The placeholder
 // matches the chart's fixed 220px height so the card doesn't jump.
@@ -626,7 +627,7 @@ export function MoodTrackerClient() {
                       ? "rising"
                       : "falling"
                     : "not clearly moving"}{" "}
-                  (Mann-Kendall, p = {mk.pValue.toFixed(3)}).
+                  (Mann-Kendall, {pText(mk.pValue, 3)}).
                 </p>
               ) : (
                 <NotEnoughData

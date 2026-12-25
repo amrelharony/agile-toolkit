@@ -55,6 +55,7 @@ import { parseLocalDate, rankedOnCall, shiftsOnCallAt } from "@/lib/oncall/shift
 import { hasErrors, requiredErrors, type Validation } from "@/lib/utils/form";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { undoable } from "@/lib/utils/undoable";
+import { pText } from "@/lib/analytics/p-text";
 
 // Recharts loads with the paging chart, not the page.
 const PagingFrequencyChart = dynamic(
@@ -727,7 +728,7 @@ export function OncallRosterClient() {
             >
               <TrendingUp className={`w-3 h-3 ${pageTrend.trend === "down" ? "rotate-180" : ""}`} />
               Weekly paging volume trending {pageTrend.trend} significantly
-              <span className="opacity-60">· p={pageTrend.pValue.toFixed(3)}</span>
+              <span className="opacity-60">· {pText(pageTrend.pValue, 3)}</span>
             </span>
           ) : (
             <span className="inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider px-2 py-1 rounded-md border border-border text-sub bg-surface">

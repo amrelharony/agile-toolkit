@@ -70,6 +70,7 @@ import {
   type ScatterPoint,
 } from "./view";
 import { WorkingWindowForm } from "./working-window";
+import { pText } from "@/lib/analytics/p-text";
 
 // Recharts loads with each chart, not the page. The fixed-height boxes
 // reserve the space while the chunk loads.
@@ -822,7 +823,7 @@ export function CodeReviewMetricsClient() {
                   {trend.trend === "none" || !trend.significant
                     ? "no clear trend in the weekly median"
                     : `the weekly median is trending ${trend.trend}`}{" "}
-                  (p = {trend.pValue.toFixed(3)}), from {periodLabel(timedWeeks[0].week)}.
+                  ({pText(trend.pValue, 3)}), from {periodLabel(timedWeeks[0].week)}.
                 </p>
               ) : (
                 <NotEnoughData

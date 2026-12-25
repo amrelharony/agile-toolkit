@@ -20,6 +20,7 @@ import {
   sharePct,
   sideText,
 } from "@/app/(tools)/quality-cost/view";
+import { pText } from "@/lib/analytics/p-text";
 
 /**
  * The quarters as the Cost of Quality page shows them: every logged
@@ -52,9 +53,9 @@ function trendText(trend: ReturnType<typeof failureShareTrend>, scored: number):
   }
   const { trend: way, significant, pValue } = trend.trend;
   if (way === "none" || !significant) {
-    return ` Over ${scored} quarters there is no clear trend in the failure share (Mann-Kendall p = ${pValue.toFixed(2)}).`;
+    return ` Over ${scored} quarters there is no clear trend in the failure share (Mann-Kendall ${pText(pValue)}).`;
   }
-  return ` Over ${scored} quarters the failure share is trending ${way} (Mann-Kendall p = ${pValue.toFixed(2)}).`;
+  return ` Over ${scored} quarters the failure share is trending ${way} (Mann-Kendall ${pText(pValue)}).`;
 }
 
 /**

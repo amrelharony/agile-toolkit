@@ -60,6 +60,7 @@ import {
   toVelocityRows,
   velocitySummary,
 } from "./view";
+import { pText } from "@/lib/analytics/p-text";
 
 // Recharts loads with the chart, not the page; the chart boxes reserve the
 // space while it does.
@@ -687,8 +688,8 @@ export function VelocityClient() {
         {trendTest ? (
           <p className="text-sm text-text">
             {trendTest.significant
-              ? `Mann-Kendall: velocity is trending ${trendTest.trend} (p = ${trendTest.pValue.toFixed(2)}). The forecast is an average of recent sprints, so expect the next one nearer its ${trendTest.trend === "up" ? "upper" : "lower"} end.`
-              : `Mann-Kendall: no significant trend over ${plural(n, "finished sprint")} (p = ${trendTest.pValue.toFixed(2)}).`}
+              ? `Mann-Kendall: velocity is trending ${trendTest.trend} (${pText(trendTest.pValue)}). The forecast is an average of recent sprints, so expect the next one nearer its ${trendTest.trend === "up" ? "upper" : "lower"} end.`
+              : `Mann-Kendall: no significant trend over ${plural(n, "finished sprint")} (${pText(trendTest.pValue)}).`}
           </p>
         ) : (
           <NotEnoughData

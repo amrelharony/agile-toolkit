@@ -6,7 +6,7 @@
 
 import { mannKendall, type MannKendallResult } from "@/lib/analytics/trend-test";
 import { enoughData } from "@/lib/analytics/min-sample";
-import { NO_VALUE, fmt, type ChartText } from "@/lib/charts/chart-text";
+import { NO_VALUE, type ChartText } from "@/lib/charts/chart-text";
 import {
   TREND_MIN_ROUNDS,
   adherenceCount,
@@ -14,6 +14,7 @@ import {
   trendSentence,
   type CheckInTrendRow,
 } from "@/lib/working-agreement/model";
+import { pText } from "@/lib/analytics/p-text";
 
 export interface AdherencePoint {
   id: string;
@@ -74,8 +75,5 @@ export function adherenceTrend(points: readonly AdherencePoint[]): MannKendallRe
 
 export function trendTestSentence(trend: MannKendallResult): string {
   if (!trend.significant) return "No significant trend in adherence across the check-ins.";
-  return `Adherence is trending ${trend.trend === "up" ? "up" : "down"} (Mann-Kendall p = ${fmt(
-    trend.pValue,
-    3
-  )}).`;
+  return `Adherence is trending ${trend.trend === "up" ? "up" : "down"} (Mann-Kendall ${pText(trend.pValue, 3)}).`;
 }

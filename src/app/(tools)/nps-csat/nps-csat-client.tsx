@@ -69,6 +69,7 @@ import { ResponseForm } from "./response-form";
 import { DELETE_SELECTOR, ResponseRow, categoryOf } from "./response-row";
 import { RECENT_DAYS, hypothesisTag, tagCsatText, tagNpsText } from "./tags";
 import { surveyVerdict, thinPeriodWarning } from "./verdict";
+import { pText } from "@/lib/analytics/p-text";
 
 // Recharts loads with the score trend chart, not the page. The placeholder
 // matches the chart's fixed 240px height so the card doesn't jump.
@@ -606,8 +607,8 @@ function NpsCsatTracker() {
                         <p className="text-text">
                           {s.label}:{" "}
                           {s.mk.significant && s.mk.trend !== "none"
-                            ? `trending ${s.mk.trend} across ${s.n} ${by}s with enough responses (Mann-Kendall, p = ${s.mk.pValue.toFixed(3)}).`
-                            : `no clear trend across ${s.n} ${by}s with enough responses (Mann-Kendall, p = ${s.mk.pValue.toFixed(3)}).`}
+                            ? `trending ${s.mk.trend} across ${s.n} ${by}s with enough responses (Mann-Kendall, ${pText(s.mk.pValue, 3)}).`
+                            : `no clear trend across ${s.n} ${by}s with enough responses (Mann-Kendall, ${pText(s.mk.pValue, 3)}).`}
                         </p>
                         {s.shifts !== null && (
                           <p className="text-xs text-sub">
