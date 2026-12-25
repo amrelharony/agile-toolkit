@@ -108,9 +108,10 @@ describe("the tool stores that sync without their tools open", () => {
     const missing = new Set<string>();
     for (const file of readdirSync(dir).filter((f) => f.endsWith(".ts"))) {
       const source = readFileSync(path.join(dir, file), "utf8");
-      for (const [, spec] of source.matchAll(
+      const imports = source.matchAll(
         /^(?!import type).*\bfrom "(@\/(?:lib|app)\/[^"]*\/(?:[a-z]+-)?store)"/gm
-      )) {
+      );
+      for (const [, spec] of Array.from(imports)) {
         const store = readFileSync(path.join(process.cwd(), "src", `${spec.slice(2)}.ts`), "utf8");
         if (/createPersistedStore\s*</.test(store) && !listed.includes(`"${spec}"`)) {
           missing.add(`${file}: ${spec}`);
