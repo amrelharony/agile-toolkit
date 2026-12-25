@@ -75,6 +75,11 @@ export interface ToolAction<P = unknown, R = unknown> {
    * which broadcast to the people in a live room.
    */
   visitor?: boolean;
+  /**
+   * Runs the action. MCP is the only caller in the app, and it runs this only
+   * for an action with no `mcpHandler`: a fix made here alone reaches nobody
+   * when there is one.
+   */
   handler: (params: P, ctx: ActionContext) => Promise<R>;
   /**
    * Optional server-only handler used when `ctx.source === "mcp"`. MCP

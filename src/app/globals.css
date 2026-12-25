@@ -716,17 +716,14 @@ html.dark body {
    * A balloon with data-tail is Amr's own: capped corners (--balloon-radius,
    * every corner 12px or less, so a one-line reply is never a pill) and the tail
    * on the edge it names.
-   *   data-tail       left | right | up | down | none | amr
+   *   data-tail       left | right | up | down | none
    *   data-tail-from  the end --tail-at counts from: bottom (the default) or
    *                   top for a left or right tail; left (the default) or right
    *                   for an up or down tail
    *   --tail-at       how far along that edge the tail sits; 1rem unless set
    *   --balloon-fill  the balloon's paper, shared by the tail's inner triangle
-   * `amr` points at the real Amr beside the panel: the nearest [data-amr-side]
-   * (left or right) picks the edge and [data-amr-edge] (top or bottom) the end,
-   * so nothing re-renders when he moves; with neither it is a left tail. Both
-   * properties are declared on every balloon, so a panel's own --tail-at never
-   * reaches the balloons inside it.
+   * Both properties are declared on every balloon, so a panel's own --tail-at
+   * never reaches a balloon inside it.
    */
   .balloon {
     --tail-at: 1rem;
@@ -763,28 +760,24 @@ html.dark body {
     border-right-color: var(--balloon-fill);
   }
   /* Right: the left tail, mirrored. */
-  .balloon[data-tail="right"]::before,
-  [data-amr-side="right"] .balloon[data-tail="amr"]::before {
+  .balloon[data-tail="right"]::before {
     left: auto;
     right: -0.8rem;
     border-width: 0.4rem 0 0.4rem 0.8rem;
     border-color: transparent transparent transparent var(--border);
   }
-  .balloon[data-tail="right"]::after,
-  [data-amr-side="right"] .balloon[data-tail="amr"]::after {
+  .balloon[data-tail="right"]::after {
     left: auto;
     right: -0.6rem;
     border-width: 0.3rem 0 0.3rem 0.65rem;
     border-color: transparent transparent transparent var(--balloon-fill);
   }
   /* A side tail counted from the top edge. */
-  .balloon[data-tail-from="top"]::before,
-  [data-amr-edge="top"] .balloon[data-tail="amr"]::before {
+  .balloon[data-tail-from="top"]::before {
     top: var(--tail-at);
     bottom: auto;
   }
-  .balloon[data-tail-from="top"]::after,
-  [data-amr-edge="top"] .balloon[data-tail="amr"]::after {
+  .balloon[data-tail-from="top"]::after {
     top: calc(var(--tail-at) + 0.1rem);
     bottom: auto;
   }
@@ -1021,7 +1014,7 @@ html.dark body {
    ink, the see-through ones too, so a tail drawn from transparent borders would
    turn into a solid block: the tails go, the balloons' and the panel's. Every
    box keeps its own outline: a balloon stands apart by its heavier line and
-   rounder corners, a you caption by the heavier start edge the layer gives it.
+   rounder corners.
    A name plate loses its paper and its shadow, so its outline is held solid at
    its own width, whatever a call site says. Outside the layer, so it is never
    purged and comes after every balloon, panel and plate rule. */

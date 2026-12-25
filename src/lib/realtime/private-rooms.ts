@@ -10,9 +10,9 @@
  *   minted by our server (see `room-auth.ts`);
  * - visitor rooms (`visitor:*`) join with the plain anon key, still gated
  *   by their 12-character code;
- * - the owner's own feeds (`user-sync:<id>`, `history:<id>`,
- *   `agent-conversations-live`) ride the owner's Supabase session JWT on the
- *   auth client, so they need no room token: only the `private` flag.
+ * - the owner's own feeds (`user-sync:<id>`, `history:<id>`) ride the
+ *   owner's Supabase session JWT on the auth client, so they need no room
+ *   token: only the `private` flag.
  *
  * With the flag unset, nothing changes: every channel opens exactly as it
  * did before (public, same arguments). That must stay true until the owner

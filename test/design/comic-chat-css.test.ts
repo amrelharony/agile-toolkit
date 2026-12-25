@@ -306,32 +306,6 @@ describe("the balloon", () => {
     expect(ink.content).toBe("none");
     expect(paper.content).toBe("none");
   });
-
-  it("points `amr` at the real Amr through the panel root's side and edge", () => {
-    // The alias shares the explicit variants' rules, so it can't drift from them.
-    for (const pseudo of ["before", "after"]) {
-      expect(naming(`.balloon[data-tail="right"]::${pseudo}`)[0].selectors).toContain(
-        `[data-amr-side="right"] .balloon[data-tail="amr"]::${pseudo}`
-      );
-      expect(naming(`.balloon[data-tail-from="top"]::${pseudo}`)[0].selectors).toContain(
-        `[data-amr-edge="top"] .balloon[data-tail="amr"]::${pseudo}`
-      );
-    }
-    // With no root saying otherwise, it is the classic lower-left tail.
-    const plain = triangles('.balloon[data-tail="amr"]');
-    expect(px(plain.ink.left)).toBeCloseTo(TODAY.ink.left, 5);
-    expect(px(plain.ink.bottom)).toBeCloseTo(TODAY.ink.bottom, 5);
-    const flipped = triangles(
-      '[data-amr-side="right"] .balloon[data-tail="amr"]',
-      '[data-amr-edge="top"] .balloon[data-tail="amr"]'
-    );
-    expect(flipped.ink.left).toBe("auto");
-    expect(px(flipped.ink.right)).toBeCloseTo(TODAY.ink.left, 5);
-    expect(flipped.ink.bottom).toBe("auto");
-    expect(px(flipped.ink.top)).toBe(16);
-    expect(flipped.paper.bottom).toBe("auto");
-    expect(px(flipped.paper.top)).toBeCloseTo(17.6, 5);
-  });
 });
 
 describe("captions", () => {

@@ -5,7 +5,8 @@
  *   happens at the route layer before the handler runs).
  * - `source` lets handlers branch on caller: a write action invoked from
  *   the UI might trigger a toast; the same action invoked over MCP
- *   skips the toast.
+ *   skips the toast. Only "mcp" is passed in the app now; "agent" was the
+ *   in-app chat, and the tests still pass it and "ui".
  * - `confirm` lets a caller with a person in front of it approve a handler
  *   marked `requiresConfirmation: true`. Nothing supplies it now: the in-app
  *   chat that asked was removed.

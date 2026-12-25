@@ -49,11 +49,11 @@ const VT = vtBlock(READY + NAMES + HOLD + STACK + TAPS + CALM);
  * before before/after, no quotes, no leading zeros, the forced-colours pair reordered.
  */
 const RIGHT =
-  ".balloon[data-tail=right]:before,[data-amr-side=right] .balloon[data-tail=amr]:before{left:auto;right:-.8rem;border-width:.4rem 0 .4rem .8rem;border-color:transparent transparent transparent var(--border)}" +
-  ".balloon[data-tail=right]:after,[data-amr-side=right] .balloon[data-tail=amr]:after{left:auto;right:-.6rem;border-width:.3rem 0 .3rem .65rem;border-color:transparent transparent transparent var(--balloon-fill)}";
+  ".balloon[data-tail=right]:before{left:auto;right:-.8rem;border-width:.4rem 0 .4rem .8rem;border-color:transparent transparent transparent var(--border)}" +
+  ".balloon[data-tail=right]:after{left:auto;right:-.6rem;border-width:.3rem 0 .3rem .65rem;border-color:transparent transparent transparent var(--balloon-fill)}";
 const TOP =
-  ".balloon[data-tail-from=top]:before,[data-amr-edge=top] .balloon[data-tail=amr]:before{top:var(--tail-at);bottom:auto}" +
-  ".balloon[data-tail-from=top]:after,[data-amr-edge=top] .balloon[data-tail=amr]:after{top:calc(var(--tail-at) + .1rem);bottom:auto}";
+  ".balloon[data-tail-from=top]:before{top:var(--tail-at);bottom:auto}" +
+  ".balloon[data-tail-from=top]:after{top:calc(var(--tail-at) + .1rem);bottom:auto}";
 const TAILS_OFF = "@media (forced-colors:active){.balloon:after,.balloon:before{display:none}}";
 /** The balloon's tails. */
 const STRIP = RIGHT + TOP + TAILS_OFF;
@@ -180,13 +180,13 @@ describe("check-built-css: F2's held layers", () => {
 describe("check-built-css: the balloon (AMR)", () => {
   // The panel frame's rules stay in, so each case below flags only the balloon's.
   const OTHERS = FALLBACK + LINEAR + GRAIN + OFF + VT + FRAME;
-  const [RIGHT_TAIL, ALIAS, GUARD] = MARKERS.AMR.map((m: { name: string }) => m.name);
+  const [RIGHT_TAIL, TOP_TAIL, GUARD] = MARKERS.AMR.map((m: { name: string }) => m.name);
 
   it("lists every AMR marker as missing without its rules", () => {
     expect(failing(FALLBACK + LINEAR + GRAIN + OFF + VT)).toEqual(
       MARKERS.AMR.map((m: { name: string }) => m.name)
     );
-    expect(failing(OTHERS)).toEqual([RIGHT_TAIL, ALIAS, GUARD]);
+    expect(failing(OTHERS)).toEqual([RIGHT_TAIL, TOP_TAIL, GUARD]);
   });
 
   it("reads the source's quotes, double colons and leading zeros as the build's", () => {
@@ -200,15 +200,10 @@ describe("check-built-css: the balloon (AMR)", () => {
     expect(failing(OTHERS + source + TAILS_OFF)).toEqual([]);
   });
 
-  it("flags a right tail that lost its paper colour, and an alias left out of it", () => {
+  it("flags a right tail that lost its paper colour, and a tail no longer counted from the top", () => {
     const card = RIGHT.replace("var(--balloon-fill)", "var(--card)");
-    expect(failing(OTHERS + card + TOP + TAILS_OFF)).toEqual([RIGHT_TAIL, ALIAS]);
-    const noAlias = RIGHT.replace(/,\[data-amr-side=right\] \.balloon\[data-tail=amr\]:\w+/g, "");
-    expect(noAlias).not.toContain("data-amr-side");
-    expect(failing(OTHERS + noAlias + TOP + TAILS_OFF)).toEqual([ALIAS]);
-    const noTop = TOP.replace(/,\[data-amr-edge=top\] \.balloon\[data-tail=amr\]:\w+/g, "");
-    expect(noTop).not.toContain("data-amr-edge");
-    expect(failing(OTHERS + RIGHT + noTop + TAILS_OFF)).toEqual([ALIAS]);
+    expect(failing(OTHERS + card + TOP + TAILS_OFF)).toEqual([RIGHT_TAIL]);
+    expect(failing(OTHERS + RIGHT + TAILS_OFF)).toEqual([TOP_TAIL]);
   });
 
   it("flags tails hidden only for print, or only one of the two", () => {

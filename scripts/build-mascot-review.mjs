@@ -88,10 +88,10 @@ const GROUPS = [
     title: "Faces and talking",
     note: "Talking puts the S01 mouths on the S02 gestures, so one head stays on every frame.",
     clips: [
-      [TALK_CLIP, "Speaking (here, simulated words)"],
+      [TALK_CLIP, "Speaking (nothing starts it now; here, simulated words)"],
       [ACT_CLIPS.startle, "A pointer whizzing past him"],
-      [ACT_CLIPS.happy, "A warm chat reply"],
-      [ACT_CLIPS.concerned, "A failed chat turn, or the rate limit reached"],
+      [ACT_CLIPS.happy, "No moment of its own now"],
+      [ACT_CLIPS.concerned, "Today's AI answers used up"],
       [ACT_CLIPS.lookAround, "The phone turned to landscape"],
     ],
   },
@@ -151,7 +151,7 @@ const GROUPS = [
       [HOLD_CLIPS.peekHide, "The pointer leaves the window (desktop)"],
       [ACT_CLIPS.peekFound, "…and comes back"],
       [ACT_CLIPS.cheer, "Picking a tool in his guide"],
-      [ACT_CLIPS.bow, "Thanked in the chat"],
+      [ACT_CLIPS.bow, "No moment of its own now"],
     ],
   },
   {

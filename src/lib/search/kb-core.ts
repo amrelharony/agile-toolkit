@@ -2,10 +2,8 @@
  * Keyword/IDF relevance matcher with an agile-domain synonym map
  * (blocker↔impediment, standup↔daily, …).
  *
- * Pure and dependency-free so it can serve both the owner's agent (scoring
- * actions from the registry, see lib/agent/mascot/kb.ts) and the visitor-facing
- * tool search (lib/search/tool-search.ts) without pulling the action registry
- * into the visitor bundle.
+ * Pure and dependency-free: the tool search (lib/search/tool-search.ts) ships
+ * it to every visitor.
  *
  * Ported from the personal website's chatbot scorer (`scoreEntry`/`matchQuery`).
  */
@@ -252,12 +250,4 @@ export function matchKb(query: string, index: KbIndex, opts: MatchOpts = {}): Kb
   const topScore = scored[0].score;
   const confidence = topScore >= 15 ? "high" : topScore >= 8 ? "good" : "low";
   return { matches: scored.slice(0, limit), confidence, topScore };
-}
-
-/**
- * Rank entry ids for `query` by raw score, best first, capped at `limit`.
- * No confidence gate. Empty query / no matches → [].
- */
-export function rankIds(query: string, index: KbIndex, limit = 50): string[] {
-  return matchKb(query, index, { limit }).matches.map((m) => m.entry.id);
 }

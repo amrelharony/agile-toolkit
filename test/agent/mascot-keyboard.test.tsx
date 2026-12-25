@@ -360,7 +360,6 @@ describe("compact mode", () => {
     await openPanel();
     expect(dialog()).toHaveAttribute("data-amr-layout", "sheet");
     expect(dialog()).toHaveAttribute("data-amr-compact");
-    expect(px(dialog(), "--amr-visible-h")).toBe(354);
   });
 
   it("never comes to the floating card", async () => {

@@ -299,18 +299,12 @@ export const MARKERS = {
       test: tail(".balloon[data-tail=right]", RIGHT_TAIL.ink, RIGHT_TAIL.paper),
     },
     {
-      name: "the amr alias: [data-amr-side=right] .balloon[data-tail=amr] takes the right tail, [data-amr-edge=top] counts it from the top",
-      test: (css) =>
-        tail(
-          "[data-amr-side=right].balloon[data-tail=amr]",
-          RIGHT_TAIL.ink,
-          RIGHT_TAIL.paper
-        )(css) &&
-        tail(
-          "[data-amr-edge=top].balloon[data-tail=amr]",
-          ["top:var(--tail-at)", "bottom:auto"],
-          ["top:calc(var(--tail-at)+.1rem)", "bottom:auto"]
-        )(css),
+      name: ".balloon[data-tail-from=top]: a side tail counted from the top edge",
+      test: tail(
+        ".balloon[data-tail-from=top]",
+        ["top:var(--tail-at)", "bottom:auto"],
+        ["top:calc(var(--tail-at)+.1rem)", "bottom:auto"]
+      ),
     },
     {
       name: "forced colours: display:none on .balloon::before and ::after, in @media (forced-colors:active)",

@@ -920,7 +920,7 @@ function measureBox(probe: Element | null): {
  *                                   screen's (the sheet and the side layout)
  *   --amr-vv-left, --amr-vv-right   the sheet's side edges
  *   --amr-vv-inline, --amr-vv-width the side layout's offset from his side and its width
- *   --amr-kb, --amr-visible-h       the keyboard's height and the visible box's
+ *   --amr-kb                        the keyboard's height
  *   --amr-plate-w, --amr-plate-h    the launcher plate's drawn size, while it
  *                                   stands in for him (the dock's room reads it)
  * and on his button, docked in the sheet (DOCK_VARS):
@@ -1067,7 +1067,6 @@ function usePanelViewport({
       }
       const { area, box, screen, width } = measureBox(probeRef.current);
       setPx(panel, "--amr-kb", area.kb);
-      setPx(panel, "--amr-visible-h", box.height);
       const compact = current !== "float" && isCompact(area.keyboardUp, box);
       const top = { compact, viewTop: area.viewTop };
       if (current === "sheet") {
@@ -1663,8 +1662,8 @@ export function MascotAssistant({
 
   // Where he is drawn and how far he has stepped up, worked out with his panel's
   // place: his bubble and the moment chip follow these, not his chosen corner,
-  // and so does the panel's data-amr-edge, from which the balloons in it count
-  // their tails toward him. Docked, that's the sheet's bottom corner on his side.
+  // and the panel's data-amr-edge says which it is. Docked, that's the sheet's
+  // bottom corner on his side.
   const drawnEdge = docked ? "bottom" : amrEdge(placed);
   const drawnLift = docked ? 0 : nudge.lift;
   useEffect(() => {
