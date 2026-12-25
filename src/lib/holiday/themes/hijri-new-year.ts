@@ -7,6 +7,7 @@ import {
   constellationLinks,
   hoverTrail,
   makeOverlay,
+  PALE_ARTWORK,
 } from "./_shared";
 
 const PRIMARY = "#3b82f6";
@@ -92,7 +93,7 @@ const theme: HolidayTheme = {
     },
     interactivity: combineInteractivity(clickBurst({ quantity: 8 }), hoverTrail("#93c5fd", 1)),
   }),
-  overlay: makeOverlay(moonSky, moonDriftAnimate, "top-center"),
+  overlay: makeOverlay(moonSky, moonDriftAnimate, "top-center", PALE_ARTWORK),
   accessibility: { reducedMotionFallback: "accent-only" },
 };
 export default theme;
