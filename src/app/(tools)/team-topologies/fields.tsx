@@ -39,6 +39,8 @@ import {
 import { useTeamRoster } from "@/lib/team/use-team-roster";
 import { cn } from "@/lib/utils";
 import { isExampleId } from "@/lib/utils/example-id";
+import { followList, itself, rowId } from "@/lib/utils/follow-list";
+import { followUntouched } from "@/lib/utils/follow-untouched";
 import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 
 /** Native selects sized as <Input>: 44px on touch, smaller only for a mouse at md+. */
@@ -74,6 +76,13 @@ export function TeamForm({ team, teams, onSave, onCancel }: TeamFormProps) {
       }),
     onSave: (values) => onSave(values, team === null),
     resetOnSave: false,
+    // Person by person and area by area: a save here must not take out one
+    // another device added.
+    follow: (d, was, now) => ({
+      ...followUntouched(d, was, now),
+      members: followList(d.members, was.members, now.members, itself),
+      areas: followList(d.areas, was.areas, now.areas, rowId),
+    }),
   });
   const { draft, update, errors } = form;
 

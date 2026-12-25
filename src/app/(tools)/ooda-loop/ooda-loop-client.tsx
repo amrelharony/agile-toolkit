@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Activity, Plus, Trash2, CheckCircle2, RotateCcw } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
@@ -11,6 +11,7 @@ import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { removeRowWithUndo } from "@/lib/stores/remove-row";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { OODACycle, Workspace } from "@/lib/stores/workspace-types";
@@ -42,21 +43,9 @@ function StageTextarea({
   onCommit: (next: string) => void;
   id?: string;
 }) {
-  const [draft, setDraft] = useState(value);
-  const committedRef = useRef(value);
-  useEffect(() => {
-    // External updates (other tab, sync, etc.) should refresh the draft —
-    // but only when we're not in the middle of an edit. Compare against the
-    // last committed value to detect outside changes.
-    if (value !== committedRef.current) {
-      setDraft(value);
-      committedRef.current = value;
-    }
-  }, [value]);
+  const [draft, setDraft] = useTypedDraft(value);
   const commit = () => {
-    if (draft === committedRef.current) return;
-    committedRef.current = draft;
-    onCommit(draft);
+    if (draft !== value) onCommit(draft);
   };
   return (
     <Textarea

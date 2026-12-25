@@ -23,6 +23,7 @@ import type { GwtWrite, StoryDetails } from "@/lib/stories/fields";
 import type { StoryRemoval } from "@/lib/stories/removal";
 import { cn } from "@/lib/utils";
 import { focusSoon } from "@/lib/utils/focus-soon";
+import { followList, itself } from "@/lib/utils/follow-list";
 import {
   isUnsized,
   metCriteria,
@@ -187,6 +188,10 @@ export function StoryCheckPanel({
     validate: (d) => validateReady(d, criteria, story),
     onSave: (v) => onMarkReady(v.checked),
     resetOnSave: false,
+    // Tick by tick: a save here must not take out what another device ticked.
+    follow: (d, was, now) => ({
+      checked: followList(d.checked, was.checked, now.checked, itself),
+    }),
   });
 
   useEffect(() => {

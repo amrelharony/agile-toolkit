@@ -16,6 +16,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 
 const shown = (v: number, zeroAsBlank: boolean) => (zeroAsBlank && v === 0 ? "" : String(v));
 
@@ -40,8 +41,7 @@ export function NumCell({
   zeroAsBlank?: boolean;
   placeholder?: string;
 }) {
-  const [draft, setDraft] = useState(() => shown(value, zeroAsBlank));
-  useEffect(() => setDraft(shown(value, zeroAsBlank)), [value, zeroAsBlank]);
+  const [draft, setDraft] = useTypedDraft(shown(value, zeroAsBlank));
   const commit = (el: HTMLInputElement) => {
     const n = Number(draft);
     if (el.validity?.badInput) {

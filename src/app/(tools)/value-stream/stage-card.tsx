@@ -7,6 +7,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { IconButton } from "@/components/ui/icon-button";
 import { BlurInput, BlurTextarea } from "@/components/shared/blur-fields";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { cn } from "@/lib/utils";
 import { fmt } from "@/lib/charts/chart-text";
 import type { ValueStreamStage } from "@/lib/stores/workspace-types";
@@ -42,16 +43,15 @@ function NumberCell({
   max?: number;
 }) {
   const id = useId();
-  const [draft, setDraft] = useState(String(value));
+  const [draft, setDraft] = useTypedDraft(String(value));
   const [error, setError] = useState<string | null>(null);
   const latest = useRef({ draft, error, check, onCommit });
   latest.current = { draft, error, check, onCommit };
   const seen = useRef(value);
   useEffect(() => {
-    // A change from elsewhere (an agent, another device, Undo) replaces the draft.
+    // A change from elsewhere (an agent, another device, Undo).
     if (seen.current !== value) {
       seen.current = value;
-      setDraft(String(value));
       setError(null);
       return;
     }

@@ -165,8 +165,10 @@ export function OkrStep({
           </p>
           <ul ref={notesRef} className="space-y-3" aria-label="Key-result notes">
             {notes.map((note, i) => (
-              // Notes are plain strings with no id and never re-sort, so the index is stable.
-              <li key={i} className="flex gap-2">
+              // Notes are plain strings with no id and never re-sort, so the index is
+              // stable; another count (one deleted in another tab) starts the boxes
+              // again, so words being typed are never saved over the next note.
+              <li key={`${notes.length}-${i}`} className="flex gap-2">
                 <BlurInput
                   aria-label={`Key-result note ${i + 1}`}
                   value={note}

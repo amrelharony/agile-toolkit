@@ -11,6 +11,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { BlurInput, BlurTextarea } from "@/components/shared/blur-fields";
 import { DayInput } from "@/components/shared/day-input";
 import { PersonPicker } from "@/components/team/person-picker";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import {
   IMPROVEMENT_STATUSES,
   IMPROVEMENT_UNIT_MAX,
@@ -99,8 +100,7 @@ export function PersonField({
   hideLabel?: boolean;
   className?: string;
 }) {
-  const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
+  const [draft, setDraft] = useTypedDraft(value);
   const box = useRef<HTMLDivElement>(null);
   // Saved when focus leaves the field (its input or "Add to the team").
   const commit = useRef(() => {});

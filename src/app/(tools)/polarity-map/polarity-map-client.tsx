@@ -11,6 +11,7 @@ import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { removeRowWithUndo } from "@/lib/stores/remove-row";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Polarity, PolarityPole, Workspace } from "@/lib/stores/workspace-types";
@@ -50,22 +51,17 @@ function PoleListTextarea({
   id?: string;
 }) {
   const joined = initial.join("\n");
-  const [draft, setDraft] = useState(joined);
-  const committedRef = useRef(joined);
-  useEffect(() => {
-    if (joined !== committedRef.current) {
-      setDraft(joined);
-      committedRef.current = joined;
-    }
-  }, [joined]);
+  const [draft, setDraft] = useTypedDraft(joined);
   const commit = () => {
-    if (draft === committedRef.current) return;
+    // Passing through a list stored with a blank line or a space tidies nothing.
+    if (draft === joined) return;
     const lines = draft
       .split("\n")
       .map((s) => s.trim())
       .filter(Boolean);
-    committedRef.current = lines.join("\n");
-    onCommit(lines);
+    // Only a blank line was added: nothing to save, and the box shows what is stored.
+    if (lines.join("\n") === joined) setDraft(joined);
+    else onCommit(lines);
   };
   return (
     <Textarea

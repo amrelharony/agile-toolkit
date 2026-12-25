@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
@@ -9,6 +9,7 @@ import { BlurInput } from "@/components/shared/blur-fields";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { ResortChip } from "@/components/shared/resort-chip";
 import { useStableOrder } from "@/hooks/use-stable-order";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import type { WeightedCriterion, WeightedOption } from "@/lib/stores/workspace-types";
 import type { FormErrors, Validation } from "@/lib/utils/form";
 import { cn } from "@/lib/utils";
@@ -78,9 +79,7 @@ function ScoreCell({
 }) {
   const cell = cellOf(option, criterion.id);
   const stored = cell.kind === "empty" ? "" : String(cell.value);
-  const [draft, setDraft] = useState(stored);
-  // A change from elsewhere (another tab, an agent, an Undo) replaces the draft.
-  useEffect(() => setDraft(stored), [stored]);
+  const [draft, setDraft] = useTypedDraft(stored);
 
   const commit = () => {
     const raw = draft.trim();

@@ -60,11 +60,15 @@ import {
 } from "@/app/(tools)/ceremony-timer/agenda";
 import {
   draftOf,
+  followAgenda,
   validateAgenda,
   validateAgendaName,
   withAddedRow,
   withMovedRow,
+  withRowMinutes,
+  withTotal,
   withoutRow,
+  type AgendaDraft,
 } from "@/app/(tools)/ceremony-timer/agenda-form";
 import {
   HISTORY_MAX,
@@ -284,6 +288,88 @@ describe("reshaping a built-in agenda", () => {
   });
 });
 
+describe("an agenda changed elsewhere while its editor is open", () => {
+  const was = () => draftOf(retro());
+  /** The stored retro with some of its segments changed. */
+  const stored = (change: (segs: Segment[]) => Segment[]) =>
+    draftOf({ ...retro(), segments: change(retro().segments) });
+  const lengths = (d: AgendaDraft) => d.rows.map((r) => r.minutes);
+  /** The draft always reads as one agenda: the total is its segments' sum. */
+  const inStep = (d: AgendaDraft) =>
+    expect(d.rows.reduce((n, r) => n + Number(r.minutes), 0)).toBe(Number(d.total));
+
+  it("takes the whole agenda while nothing was edited here", () => {
+    const now = stored((segs) => segs.slice(1).reverse());
+    expect(followAgenda(was(), was(), now)).toMatchObject(now);
+    // A length typed and put back leaves the shares in minutes: the new ones come in.
+    const back = withRowMinutes(withRowMinutes(was(), "close", "5"), "close", "10");
+    expect(followAgenda(back, was(), now)).toMatchObject(now);
+  });
+
+  it("keeps the lengths set here beside those set elsewhere", () => {
+    const draft = withRowMinutes(was(), "set-the-stage", "15");
+    const now = stored((segs) =>
+      segs.map((s) => (s.id === "gather-data" ? { ...s, seconds: 50 * 60 } : s))
+    );
+    const next = followAgenda(draft, was(), now);
+    expect(lengths(next)).toEqual(["15", "50", "20", "20", "10"]);
+    expect(next.total).toBe("115");
+    // A total typed next splits by the lengths on the page.
+    expect(lengths(withTotal(next, "230"))).toEqual(["30", "100", "40", "40", "20"]);
+  });
+
+  it("takes segments added, removed and moved elsewhere, the total following", () => {
+    const draft = withAddedRow(was(), "seg-mine");
+    const now = stored((segs) => [
+      { id: "seg-theirs", label: "Energiser", seconds: 300, speakers: false, hint: "" },
+      ...segs.filter((s) => s.id !== "decide"),
+    ]);
+    const next = followAgenda(draft, was(), now);
+    expect(ids(next.rows)).toEqual([
+      "seg-theirs",
+      "set-the-stage",
+      "gather-data",
+      "generate-insights",
+      "close",
+      "seg-mine",
+    ]);
+    inStep(next);
+    // One edited here stays, and so does the order set here.
+    const edited = withMovedRow(withRowMinutes(was(), "decide", "25"), "close", -1);
+    const kept = followAgenda(edited, was(), now);
+    expect(ids(kept.rows)).toEqual([
+      "seg-theirs",
+      "set-the-stage",
+      "gather-data",
+      "generate-insights",
+      "close",
+      "decide",
+    ]);
+    inStep(kept);
+  });
+
+  it("keeps the split of a total typed here, and drops a segment removed elsewhere", () => {
+    const draft = withTotal(was(), "60");
+    const now = stored((segs) =>
+      segs
+        .filter((s) => s.id !== "close")
+        .map((s) => (s.id === "decide" ? { ...s, seconds: 60 * 60 } : s))
+    );
+    const next = followAgenda(draft, was(), now);
+    expect(lengths(next)).toEqual(["7", "20", "13", "13"]);
+    expect(next.total).toBe("53");
+  });
+
+  it("follows a saved agenda's name by itself", () => {
+    const from = { ...was(), name: "Our retro" };
+    const draft = withRowMinutes(from, "close", "5");
+    expect(followAgenda(draft, from, { ...from, name: "Team retro" })).toMatchObject({
+      name: "Team retro",
+      total: "85",
+    });
+  });
+});
+
 describe("agendas saved by name", () => {
   it("keeps a copy that no longer follows the cadence, and reads back safely", () => {
     const copy = namedAgendaFrom("saved-ours", "  Our retro  ", retro().segments);
@@ -473,6 +559,52 @@ describe("editing the agenda on the page", () => {
     expect(
       within(screen.getByRole("list", { name: "Agenda segments" })).getAllByRole("listitem")
     ).toHaveLength(5);
+  }, 15_000);
+
+  /** The minutes on the page: the total, then each segment's. */
+  const minutesShown = () => [
+    (screen.getByLabelText(/^Total minutes/) as HTMLInputElement).value,
+    ...screen.getAllByLabelText(/^Segment \d minutes/).map((el) => (el as HTMLInputElement).value),
+  ];
+
+  it("keeps the total and the segments in step when another tab changes a length", () => {
+    renderTimer();
+    pick(/^Sprint Retrospective/);
+    fireEvent.click(screen.getByRole("button", { name: "Edit agenda" }));
+    fireEvent.change(screen.getByRole("textbox", { name: /^Segment 1 name/ }), {
+      target: { value: "Check in" },
+    });
+    act(() =>
+      useTimerSettings.setState({ agendas: { retro: [{ id: "gather-data", minutes: 50 }] } })
+    );
+    // The other tab's length shows, the total with it, and the name typed here stays.
+    expect(minutesShown()).toEqual(["110", "10", "50", "20", "20", "10"]);
+    fireEvent.click(screen.getByRole("button", { name: "Save agenda" }));
+    expect(screen.queryByRole("button", { name: "Save agenda" })).toBeNull();
+    const rows = useTimerSettings.getState().agendas.retro!;
+    expect(rows).toContainEqual(expect.objectContaining({ id: "gather-data", minutes: 50 }));
+    expect(rows).toContainEqual(
+      expect.objectContaining({ id: "set-the-stage", label: "Check in" })
+    );
+  }, 15_000);
+
+  it("keeps a total typed here, split as typed, when another tab changes a length", () => {
+    renderTimer();
+    pick(/^Sprint Retrospective/);
+    fireEvent.click(screen.getByRole("button", { name: "Edit agenda" }));
+    const total = screen.getByLabelText(/^Total minutes/);
+    fireEvent.change(total, { target: { value: "6" } });
+    act(() =>
+      useTimerSettings.setState({
+        agendas: { retro: [{ id: "close", label: "Wrap up", minutes: 50 }] },
+      })
+    );
+    expect(total).toHaveValue(6);
+    expect(screen.getByRole("textbox", { name: /^Segment 5 name/ })).toHaveValue("Wrap up");
+    fireEvent.change(total, { target: { value: "60" } });
+    expect(minutesShown()).toEqual(["60", "7", "20", "13", "13", "7"]);
+    fireEvent.click(screen.getByRole("button", { name: "Save agenda" }));
+    expect(screen.queryByRole("button", { name: "Save agenda" })).toBeNull();
   }, 15_000);
 
   it("saves an agenda under a new name, opens it, renames it and deletes it with Undo", () => {

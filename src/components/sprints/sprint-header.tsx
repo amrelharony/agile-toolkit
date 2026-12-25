@@ -16,6 +16,7 @@ import type { Sprint } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
 import { InkHighlight } from "@/components/ink/ink-highlight";
 import { InkMoment } from "@/components/ink/ink-moment";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { lastDayProblem } from "@/lib/sprints/cadence";
 import { dayForDate, hasSyntheticDates, sprintLengthDays } from "@/lib/sprints/series";
 import { STATUS_LABEL, fmt, sprintDates, sprintDayLine } from "@/lib/sprints/hub-view";
@@ -38,13 +39,6 @@ export function StatusBadge({ status }: { status: Sprint["status"] }) {
       {STATUS_LABEL[status]}
     </span>
   );
-}
-
-/** A text value edited in a draft and saved on blur or Enter (Escape reverts). */
-function useDraft(value: string): [string, (v: string) => void] {
-  const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
-  return [draft, setDraft];
 }
 
 const commitKeys = (onCommit: () => void, onRevert: () => void) => ({
@@ -173,6 +167,7 @@ export function SprintHeader({
       </div>
       {!readOnly && detailsOpen && (
         <SprintDetailsForm
+          key={sprint.id}
           id={detailsId}
           sprint={sprint}
           focusField={focusField}
@@ -200,11 +195,11 @@ function SprintDetailsForm({
   onRequestClose: () => void;
   onReopen: SprintHeaderProps["onReopen"];
 }) {
-  const [name, setName] = useDraft(sprint.name);
-  const [goal, setGoal] = useDraft(sprint.goal ?? "");
-  const [start, setStart] = useDraft(sprint.startDate.slice(0, 10));
-  const [end, setEnd] = useDraft(sprint.endDate.slice(0, 10));
-  const [planned, setPlanned] = useDraft(fmt(sprint.pointsPlanned));
+  const [name, setName] = useTypedDraft(sprint.name);
+  const [goal, setGoal] = useTypedDraft(sprint.goal ?? "");
+  const [start, setStart] = useTypedDraft(sprint.startDate.slice(0, 10));
+  const [end, setEnd] = useTypedDraft(sprint.endDate.slice(0, 10));
+  const [planned, setPlanned] = useTypedDraft(fmt(sprint.pointsPlanned));
   const [errors, setErrors] = useState<{ name?: string; dates?: string; points?: string }>({});
   const startRef = useRef<HTMLInputElement>(null);
 

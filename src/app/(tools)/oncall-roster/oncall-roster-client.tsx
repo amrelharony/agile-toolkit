@@ -51,6 +51,7 @@ import { listAnd, plural } from "@/lib/charts/chart-text";
 import type { CausalAnnotationData } from "@/components/charts/causal-annotation";
 import { part } from "@/components/shared/page-part";
 import { useDraftDay, useToday } from "@/hooks/use-today";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 // Which shift a page is credited to: shared with the agent's log_page.
 import { parseLocalDate, rankedOnCall, shiftsOnCallAt } from "@/lib/oncall/shifts";
 import { focusBeside } from "@/lib/utils/focus-soon";
@@ -268,20 +269,14 @@ function ExpectedPagesInput({
   value: number | undefined;
   commit: (next: number | undefined) => void;
 }) {
-  const [draft, setDraft] = useState<string>(value === undefined ? "" : String(value));
-  const lastSyncedRef = useRef<number | undefined>(value);
-  useEffect(() => {
-    if (lastSyncedRef.current === value) return;
-    lastSyncedRef.current = value;
-    setDraft(value === undefined ? "" : String(value));
-  }, [value]);
+  const saved = value === undefined ? "" : String(value);
+  const [draft, setDraft] = useTypedDraft(saved);
   const pred = usePredictedDefault<number>("oncall-roster", "expectedPagesPerWeek", 5);
   return (
     <SmartInput<number>
       predicted={pred}
       onAccept={(v) => {
         setDraft(String(v));
-        lastSyncedRef.current = v;
         commit(v);
       }}
       render={({ ghost, onTab, chip }) => (
@@ -296,24 +291,17 @@ function ExpectedPagesInput({
               // "5-" reads as "", the same as an emptied box, and nobody
               // expects fewer than no pages: the saved number comes back.
               if (e.currentTarget.validity?.badInput || Number(draft) < 0) {
-                const saved = value === undefined ? "" : String(value);
                 // A draft of "" stays "": React sees no change in the box.
                 e.currentTarget.value = saved;
                 setDraft(saved);
                 return;
               }
               if (draft === "") {
-                if (value !== undefined) {
-                  lastSyncedRef.current = undefined;
-                  commit(undefined);
-                }
+                if (value !== undefined) commit(undefined);
                 return;
               }
               const n = Number(draft);
-              if (Number.isFinite(n) && n !== value) {
-                lastSyncedRef.current = n;
-                commit(n);
-              }
+              if (Number.isFinite(n) && n !== value) commit(n);
             }}
             onKeyDown={onTab}
             placeholder={ghost ?? "e.g. 5"}

@@ -10,7 +10,7 @@
  * accepting a drafted part have Undo.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { ArrowDown, ArrowUp, ExternalLink, Lightbulb, Play, Trash2 } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import {
   draftModuleInputFor,
   trainingDraftModuleTask,
@@ -114,10 +115,8 @@ export function ModuleCard({
   const { plan } = handle;
   const title = module.title;
   const minutes = moduleMinutes(module);
-  const [titleDraft, setTitleDraft] = useState(title);
-  useEffect(() => setTitleDraft(title), [title]);
-  const [breakDraft, setBreakDraft] = useState(String(module.breakAfter ?? 0));
-  useEffect(() => setBreakDraft(String(module.breakAfter ?? 0)), [module.breakAfter]);
+  const [titleDraft, setTitleDraft] = useTypedDraft(title);
+  const [breakDraft, setBreakDraft] = useTypedDraft(String(module.breakAfter ?? 0));
   const [problem, setProblem] = useState<string | null>(null);
   const headingId = `${module.id}-module-heading`;
 
@@ -487,13 +486,10 @@ function PartCard({
 }) {
   const label = FOUR_C_LABEL[part.c];
   const where = `${label} in “${short(moduleTitle)}”`;
-  const [minutes, setMinutes] = useState(String(part.minutes));
-  useEffect(() => setMinutes(String(part.minutes)), [part.minutes]);
-  const [activity, setActivity] = useState(part.activity);
-  useEffect(() => setActivity(part.activity), [part.activity]);
+  const [minutes, setMinutes] = useTypedDraft(String(part.minutes));
+  const [activity, setActivity] = useTypedDraft(part.activity);
   const materialsText = (part.materials ?? []).join(", ");
-  const [materials, setMaterials] = useState(materialsText);
-  useEffect(() => setMaterials(materialsText), [materialsText]);
+  const [materials, setMaterials] = useTypedDraft(materialsText);
   const [error, setError] = useState<string | null>(null);
   const link = toolLink(part);
   const errorId = `${moduleId}-${part.c}-error`;

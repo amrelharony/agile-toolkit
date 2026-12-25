@@ -21,6 +21,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { useReturnFocus } from "@/hooks/use-return-focus";
 import { useStableOrder } from "@/hooks/use-stable-order";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { listAnd, plural } from "@/lib/charts/chart-text";
 import { liveLink } from "@/lib/handoffs/registry";
 import type { HandoffLinkStore } from "@/lib/handoffs/send";
@@ -281,7 +282,7 @@ function VoteGuide({
   onDots: (dots: number | undefined) => void;
 }) {
   const roster = useTeamRoster();
-  const [draft, setDraft] = useState(premortem.dotsPerPerson?.toString() ?? "");
+  const [draft, setDraft] = useTypedDraft(premortem.dotsPerPerson?.toString() ?? "");
   const [error, setError] = useState<string | undefined>();
   const placed = totalVotes(premortem.causes);
   const dots = premortem.dotsPerPerson;

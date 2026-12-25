@@ -11,6 +11,7 @@ import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { PRODUCT_CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import { APPETITE_CHIPS, WEEKS_MAX } from "@/lib/product-canvas/fields";
 import { withAppetite } from "@/lib/product-canvas/model";
@@ -23,7 +24,7 @@ const weeksText = (n: number) => `${n} ${n === 1 ? "week" : "weeks"}`;
 export function AppetitePanel({ handle }: { handle: CanvasHandle }) {
   const { canvas, write, log } = handle;
   const weeks = canvas.appetiteWeeks;
-  const [other, setOther] = useState(
+  const [other, setOther] = useTypedDraft(
     weeks !== undefined && !APPETITE_CHIPS.includes(weeks) ? String(weeks) : ""
   );
   const [problem, setProblem] = useState<string | null>(null);

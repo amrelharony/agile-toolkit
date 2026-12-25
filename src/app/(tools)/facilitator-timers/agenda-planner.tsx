@@ -30,6 +30,7 @@ import {
 import { parseNumber, type Validation } from "@/lib/utils/form";
 import { AGENDA_NAME_MAX, MAX_AGENDA_MINUTES } from "@/app/(tools)/ceremony-timer/agenda";
 import { validateAgendaName } from "@/app/(tools)/ceremony-timer/agenda-form";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { validateAgendaRequest } from "./forms";
 
 const minutesText = (m: number) => `${Number.isInteger(m) ? m : m.toFixed(1)} min`;
@@ -118,17 +119,11 @@ export function AgendaPlanner({
   onUndoClear: () => void;
   onSave: (name: string) => void;
 }) {
-  const [goal, setGoal] = useState(agenda.goal);
-  const [minutes, setMinutes] = useState(minutesField(agenda.minutes));
   // The fields follow the draft whenever it changes under them: an example
   // loaded or cleared, a change synced from another device, or the trimmed
   // value of what was typed here.
-  const shown = useRef({ goal: agenda.goal, minutes: agenda.minutes });
-  useEffect(() => {
-    if (agenda.goal !== shown.current.goal) setGoal(agenda.goal);
-    if (agenda.minutes !== shown.current.minutes) setMinutes(minutesField(agenda.minutes));
-    shown.current = { goal: agenda.goal, minutes: agenda.minutes };
-  }, [agenda.goal, agenda.minutes]);
+  const [goal, setGoal] = useTypedDraft(agenda.goal);
+  const [minutes, setMinutes] = useTypedDraft(minutesField(agenda.minutes));
 
   const [suggested, setSuggested] = useState<{
     title: string;

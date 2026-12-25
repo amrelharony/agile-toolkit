@@ -312,6 +312,18 @@ describe("fixing a story", () => {
     expect(screen.getByLabelText("Points for Pay with a saved card")).toHaveFocus();
   });
 
+  it("shows the points as they were saved, to one decimal, while Enter keeps the cursor there", async () => {
+    seed([story({ points: undefined })]);
+    renderPage();
+    const input = await screen.findByLabelText("Points for Pay with a saved card");
+    input.focus();
+    fireEvent.change(input, { target: { value: "2.54" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(find("st1")?.points).toBe(2.5);
+    expect(input).toHaveFocus();
+    expect(input).toHaveValue(2.5);
+  });
+
   it("keeps a story listed when its free-text criteria are saved", async () => {
     seed([story({ acceptanceCriteria: undefined })]);
     renderPage();

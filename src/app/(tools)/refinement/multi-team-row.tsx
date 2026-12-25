@@ -8,10 +8,11 @@
  * session is open, so a refinement with one team never downloads it.
  */
 
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { ONE_LINE_AREA, oneLineText } from "@/components/shared/blur-fields";
 import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { pickFor, type PickChange } from "@/lib/refinement/multi-team";
 import { MULTI_TEAM_REFINEMENT_MAX, type MultiTeamRefinement } from "@/lib/stores/workspace-types";
 import { SELECT_CLASS, chipClass } from "./multi-team-fields";
@@ -42,8 +43,7 @@ export function StoryTeamRow({
   const change = (c: PickChange) => setError(onChange(c));
 
   // The question as typed (the saved one when it changes).
-  const [draft, setDraft] = useState(question);
-  useEffect(() => setDraft(question), [question]);
+  const [draft, setDraft] = useTypedDraft(question);
   const asking = draft.trim() !== "";
   const commitQuestion = () => {
     if (draft !== question) change({ question: draft });

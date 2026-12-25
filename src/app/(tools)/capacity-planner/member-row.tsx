@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useId } from "react";
 import { Trash2, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { BlurInput, BlurTextarea } from "@/components/shared/blur-fields";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { PersonPicker } from "@/components/team/person-picker";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { CapacityMember, TeamMember } from "@/lib/stores/workspace-types";
 import { findRosterMember, nameKey } from "@/lib/team/use-team-roster";
@@ -60,8 +61,7 @@ function NameField({
   roster: readonly TeamMember[];
   onUpdate: (updates: Partial<CapacityMember>) => void;
 }) {
-  const [draft, setDraft] = useState(member.name);
-  useEffect(() => setDraft(member.name), [member.name]);
+  const [draft, setDraft] = useTypedDraft(member.name);
   const commit = (name: string, team: readonly TeamMember[] = roster) => {
     if (name !== member.name) onUpdate(nameChange(member, name, team));
   };

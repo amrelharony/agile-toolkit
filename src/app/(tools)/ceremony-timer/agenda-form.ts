@@ -8,7 +8,10 @@
  */
 
 import { nameKey } from "@/lib/team/names";
+import { followList, rowId } from "@/lib/utils/follow-list";
+import { followUntouched } from "@/lib/utils/follow-untouched";
 import { parseNumber, type FormErrors, type Validation } from "@/lib/utils/form";
+import { sameStored } from "@/lib/utils/put-back";
 import {
   AGENDA_NAME_MAX,
   MAX_AGENDA_MINUTES,
@@ -41,6 +44,8 @@ export interface AgendaDraft {
    * leave the retro at 10 / 20 / 10 / 10 / 10 instead of 7 / 20 / 13 / 13 / 7.
    */
   weights: number[];
+  /** The total was typed last: the segments' minutes are its split. */
+  totalTyped?: boolean;
   /** A named agenda's name, as typed; absent for a built-in agenda. */
   name?: string;
 }
@@ -83,12 +88,13 @@ function usableMinutes(raw: string, min: number, max: number): number | null {
 export function withTotal(draft: AgendaDraft, raw: string): AgendaDraft {
   const n = draft.rows.length;
   const total = usableMinutes(raw, MIN_SEGMENT_MINUTES * n, MAX_AGENDA_MINUTES);
-  if (total === null) return { ...draft, total: raw };
+  if (total === null) return { ...draft, total: raw, totalTyped: true };
   const seconds = splitSeconds(total * 60, draft.weights);
   return {
     ...draft,
     total: raw,
     rows: draft.rows.map((r, i) => ({ ...r, minutes: minutesValue(seconds[i]) })),
+    totalTyped: true,
   };
 }
 
@@ -100,9 +106,10 @@ export function withTotal(draft: AgendaDraft, raw: string): AgendaDraft {
 function withRows(draft: AgendaDraft, rows: DraftRow[]): AgendaDraft {
   const mins = rows.map((r) => usableMinutes(r.minutes, MIN_SEGMENT_MINUTES, MAX_AGENDA_MINUTES));
   const weights = mins.map((m) => (m === null ? 1 : m));
-  if (mins.some((m) => m === null)) return { ...draft, rows, weights };
+  const next = { ...draft, rows, weights, totalTyped: false };
+  if (mins.some((m) => m === null)) return next;
   const sum = (mins as number[]).reduce((a, b) => a + Math.round(b * 60), 0);
-  return { ...draft, total: minutesValue(sum), rows, weights };
+  return { ...next, total: minutesValue(sum) };
 }
 
 /** The draft after a segment's minutes were typed. */
@@ -143,6 +150,34 @@ export function withMovedRow(draft: AgendaDraft, id: string, delta: -1 | 1): Age
   [rows[from], rows[to]] = [rows[to], rows[from]];
   [weights[from], weights[to]] = [weights[to], weights[from]];
   return { ...draft, rows, weights };
+}
+
+/**
+ * The draft after the agenda changed elsewhere (`was` to `now`). The segments
+ * follow by id, field by field, and the total and the shares are worked out
+ * from them again: taken one by one, a new total stood above the old minutes
+ * and the save was refused. The split of a total typed here is one answer, so
+ * its minutes stay together.
+ */
+export function followAgenda(draft: AgendaDraft, was: AgendaDraft, now: AgendaDraft): AgendaDraft {
+  const { name } = followUntouched(draft, was, now);
+  const named = name === undefined ? {} : { name };
+  if (draft.total === was.total && sameStored(draft.rows, was.rows)) return { ...now, ...named };
+
+  const withMinutes = (rows: DraftRow[], from: AgendaDraft): DraftRow[] => {
+    if (!draft.totalTyped) return rows;
+    const minutes = new Map(from.rows.map((r) => [r.id, r.minutes]));
+    return rows.map((r) => ({ ...r, minutes: minutes.get(r.id) ?? r.minutes }));
+  };
+  const rows = withMinutes(
+    followList(withMinutes(draft.rows, was), was.rows, now.rows, rowId),
+    draft
+  );
+  const lengths = (list: DraftRow[]) => list.map((r) => [r.id, r.minutes]);
+  // The same lengths: a total being typed, and the shares it splits by, stay.
+  return sameStored(lengths(rows), lengths(draft.rows))
+    ? { ...draft, rows, ...named }
+    : { ...withRows(draft, rows), ...named };
 }
 
 const RANGE = `from ${MIN_SEGMENT_MINUTES} to ${MAX_AGENDA_MINUTES}`;

@@ -19,12 +19,15 @@
  *  - text a number box can't read ("12-") gives "", the same as a cleared
  *    box: it is never committed, and the committed value comes back
  *  - external `value` changes re-sync the draft (so cross-tab updates
- *    aren't clobbered by a stale local draft)
+ *    aren't clobbered by a stale local draft), except words being typed at
+ *    that moment: they stay, and commit on blur (hooks/use-typed-draft)
+ *  - so a box whose record can be swapped for another needs a `key`
  */
 
-import { useEffect, useState, type InputHTMLAttributes } from "react";
+import type { InputHTMLAttributes } from "react";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { cn } from "@/lib/utils";
 
 interface BlurInputProps {
@@ -47,8 +50,7 @@ interface BlurInputProps {
 }
 
 export function BlurInput(props: BlurInputProps) {
-  const [draft, setDraft] = useState(props.value);
-  useEffect(() => setDraft(props.value), [props.value]);
+  const [draft, setDraft] = useTypedDraft(props.value);
   return (
     <Input
       id={props.id}
@@ -109,8 +111,7 @@ export const ONE_LINE_AREA = "min-h-11 resize-none [field-sizing:content] pointe
 export const oneLineText = (text: string) => text.replace(/\r?\n/g, " ");
 
 export function BlurTextarea(props: BlurTextareaProps) {
-  const [draft, setDraft] = useState(props.value);
-  useEffect(() => setDraft(props.value), [props.value]);
+  const [draft, setDraft] = useTypedDraft(props.value);
   return (
     <Textarea
       id={props.id}

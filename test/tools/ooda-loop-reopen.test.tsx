@@ -213,4 +213,19 @@ describe("OODA Loop: a blank start, and a delete", () => {
     expect(ids()).toEqual(["o1", "o2"]);
     expect(stored()?.observe).toBe("They cut list price 20%");
   });
+
+  it("keeps the words being typed in a stage when another device fills the same one", () => {
+    render(<OodaLoopClient />);
+    const observe = screen.getByLabelText("Observe");
+    act(() => observe.focus());
+    fireEvent.change(observe, { target: { value: "Our own notes" } });
+    act(() =>
+      useWorkspaceStore.setState({ oodaCycles: [cycle({ observe: "Theirs", act: "Match it" })] })
+    );
+    expect(observe).toHaveValue("Our own notes");
+    // A stage nobody is typing in shows theirs.
+    expect(screen.getByLabelText("Act")).toHaveValue("Match it");
+    act(() => observe.blur());
+    expect(stored()).toMatchObject({ observe: "Our own notes", act: "Match it" });
+  });
 });

@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { useFollowedDraft } from "@/hooks/use-followed-draft";
+import { useFollowedDraft, type FollowDraft } from "@/hooks/use-followed-draft";
 import { TEAM_TIME_ACTIONS } from "@/lib/history/event-actions";
 import {
   CEREMONY_KINDS,
@@ -31,6 +31,8 @@ import {
   type RotationOptionDraft,
 } from "@/lib/team-time/validate";
 import { localClock, zoneLabel } from "@/lib/team-time/zones";
+import { followList, itself } from "@/lib/utils/follow-list";
+import { followUntouched } from "@/lib/utils/follow-untouched";
 import type { FormErrors } from "@/lib/utils/form";
 import { undoable } from "@/lib/utils/undoable";
 import { putBackList } from "@/lib/utils/put-back-list";
@@ -85,6 +87,22 @@ function draftFor(ctx: TeamTimeCtx, r: TeamTimeRotation | null): RotationDraftSt
     attendees: null,
   };
 }
+
+/**
+ * A time or a person added in another tab joins the ones changed here: saved
+ * without it, the time goes, and so do the meetings held at it.
+ */
+const followRotation: FollowDraft<RotationDraftState> = (d, was, now) => {
+  const next = followUntouched(d, was, now);
+  return {
+    ...next,
+    options: followList(d.options, was.options, now.options, (o) => o.id ?? ""),
+    attendees:
+      d.attendees && was.attendees && now.attendees
+        ? followList(d.attendees, was.attendees, now.attendees, itself)
+        : next.attendees,
+  };
+};
 
 /** The rotation's schedule as Markdown, to paste. */
 function scheduleText(ctx: TeamTimeCtx, r: TeamTimeRotation): string {
@@ -192,7 +210,10 @@ function RotationForm({
   rotation: TeamTimeRotation | null;
   onDone: () => void;
 }) {
-  const [draft, setDraft] = useFollowedDraft<RotationDraftState>(() => draftFor(ctx, rotation));
+  const [draft, setDraft] = useFollowedDraft<RotationDraftState>(
+    () => draftFor(ctx, rotation),
+    followRotation
+  );
   const [errors, setErrors] = useState<FormErrors<RotationField>>({});
   const cadence = savedCadence(ctx.cadences);
   const picks = useMemo(

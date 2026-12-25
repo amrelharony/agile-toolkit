@@ -523,6 +523,64 @@ describe("Goal met? on the page", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Change" })).toHaveFocus());
   });
 
+  /** Another tab or device records `outcome`, or clears it. */
+  const elsewhere = (outcome: SprintGoalOutcome | undefined) =>
+    act(() => {
+      const doc = withoutOutcome(docById(S2_DOC) ?? goalDoc(S2_DOC, { sprintId: "s2" }), outcome);
+      useWorkspaceStore.getState().upsertSprintGoal(doc);
+    });
+  const answered = () =>
+    useWorkspaceStore.setState({
+      sprints: [sprint("s2", { goal: "Ship search filters" })],
+      sprintGoals: [
+        goalDoc(S2_DOC, { sprintId: "s2", goal: "Ship search filters", outcome: answer() }),
+      ],
+    });
+
+  it("keeps a note changed elsewhere while only the answer is changed here", () => {
+    answered();
+    renderGoal();
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    pick("Met");
+    elsewhere(answer({ note: "Added on the phone" }));
+    expect(screen.getByLabelText("Note")).toHaveValue("Added on the phone");
+    save();
+    expect(docById(S2_DOC)?.outcome).toMatchObject({ met: "met", note: "Added on the phone" });
+    // Nothing of the change is left for the next answer.
+    fireEvent.click(screen.getByRole("button", { name: "Clear answer" }));
+    expect(screen.getByLabelText("Note")).toHaveValue("");
+    expect(within(answerGroup()).getByRole("radio", { name: "Met" })).not.toBeChecked();
+  });
+
+  it("keeps the words of a change when the answer is cleared elsewhere", async () => {
+    answered();
+    renderGoal();
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    fireEvent.change(screen.getByLabelText("Note"), { target: { value: "Size filters shipped" } });
+    elsewhere(undefined);
+    expect(screen.getByLabelText("Note")).toHaveValue("Size filters shipped");
+    expect(
+      screen.getByText("The answer was cleared elsewhere. Saving records this one.")
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByLabelText("Note")).toHaveValue("");
+    await waitFor(() => expect(answerGroup()).toContainElement(document.activeElement as never));
+  });
+
+  it("keeps a first answer being typed when another one is recorded elsewhere, and says so", async () => {
+    useWorkspaceStore.setState({ sprints: [sprint("s2", { goal: "Ship search filters" })] });
+    renderGoal();
+    fireEvent.change(screen.getByLabelText("Note"), { target: { value: "Size filters shipped" } });
+    elsewhere(answer());
+    expect(screen.getByLabelText("Note")).toHaveValue("Size filters shipped");
+    expect(
+      screen.getByText("“Partly met” was recorded elsewhere. Saving replaces it.")
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(within(question()!).getByText("Colour filters moved to Sprint 3")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Change" })).toHaveFocus());
+  });
+
   it("clears an answer with Undo, and asks again", async () => {
     useWorkspaceStore.setState({
       sprints: [sprint("s2", { goal: "Ship search filters" })],

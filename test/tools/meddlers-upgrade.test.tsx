@@ -367,6 +367,48 @@ describe("structures", () => {
     expect(screen.queryByText("browse is already a team in By journey.")).toBeNull();
   });
 
+  it("keeps a team's name and the note being typed, and never writes an old note back", () => {
+    seed(game());
+    renderPage();
+    const note = () => screen.getByLabelText("Note");
+    const write = (over: { note?: string; team?: string }) =>
+      act(() => {
+        const [today, journey] = byId().structures;
+        const [first, ...rest] = today.teams;
+        ws().upsertMeddlersGame({
+          ...byId(),
+          structures: [
+            {
+              ...today,
+              ...(over.note ? { note: over.note } : {}),
+              teams: [over.team ? { ...first, name: over.team } : first, ...rest],
+            },
+            journey,
+          ],
+        });
+      });
+    write({ note: "Written elsewhere" });
+    expect(note()).toHaveValue("Written elsewhere");
+    act(() => note().focus());
+    act(() => note().blur());
+    expect(byId().structures[0].note).toBe("Written elsewhere");
+
+    act(() => note().focus());
+    fireEvent.change(note(), { target: { value: "Typed here" } });
+    write({ note: "Another one" });
+    expect(note()).toHaveValue("Typed here");
+    act(() => note().blur());
+    expect(byId().structures[0].note).toBe("Typed here");
+
+    const team = screen.getByLabelText("Team 1's name");
+    act(() => team.focus());
+    fireEvent.change(team, { target: { value: "Shop floor" } });
+    write({ team: "Web" });
+    expect(team).toHaveValue("Shop floor");
+    act(() => team.blur());
+    expect(byId().structures[0].teams[0].name).toBe("Shop floor");
+  });
+
   // Finding 212: leaving a box that still held the old name wrote it back.
   it("follows a structure or a team renamed in another tab, and passing the boxes changes nothing", () => {
     seed(game());

@@ -474,6 +474,24 @@ describe("Premortem: vote", () => {
     expect(stored().premortems[0].dotsPerPerson).toBe(3);
   });
 
+  it("never writes old dots per person back over the ones another tab set", () => {
+    const vote = (dotsPerPerson: number) =>
+      seed(pm({ phase: "vote", dotsPerPerson, causes: [cause("a", "Alpha")] }));
+    vote(3);
+    renderPremortem();
+    const dots = screen.getByLabelText("Dots per person");
+    vote(5);
+    act(() => {
+      window.dispatchEvent(
+        new StorageEvent("storage", { key: KEY, newValue: localStorage.getItem(KEY) })
+      );
+    });
+    expect(dots).toHaveValue(5);
+    act(() => dots.focus());
+    act(() => dots.blur());
+    expect(stored().premortems[0].dotsPerPerson).toBe(5);
+  });
+
   it("moves focus on when the control just pressed goes or is disabled", async () => {
     const rated = { likelihood: 3, impact: 3 };
     seed(

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { useFollowedDraft } from "@/hooks/use-followed-draft";
+import { useFollowedDraft, type FollowDraft } from "@/hooks/use-followed-draft";
 import { TEAM_TIME_MAX, TOOL_TEXT_MAX, type TeamTimePerson } from "@/lib/stores/workspace-types";
 import {
   validatePerson,
@@ -13,6 +13,8 @@ import {
   type PersonField,
   type PersonValues,
 } from "@/lib/team-time/validate";
+import { followList } from "@/lib/utils/follow-list";
+import { followUntouched } from "@/lib/utils/follow-untouched";
 import type { FormErrors } from "@/lib/utils/form";
 import { DayPicker, ZonePicker } from "./fields";
 
@@ -46,6 +48,18 @@ export function draftOf(p: TeamTimePerson): PersonDraft {
   };
 }
 
+/** Day by day: one ticked here keeps the ones another tab has ticked since. */
+const followPerson: FollowDraft<PersonDraft> = (d, was, now) => {
+  const days = (key: "workingDays" | "officeDays") =>
+    followList(d[key], was[key], now[key], String).sort((a, b) => a - b);
+  const workingDays = days("workingDays");
+  return {
+    ...followUntouched(d, was, now),
+    workingDays,
+    officeDays: days("officeDays").filter((x) => workingDays.includes(x)),
+  };
+};
+
 /**
  * One person's zone, hours and days. Nothing is saved until it checks out
  * (`validatePerson`, the same rules as Amr's set_person); after a failed
@@ -75,7 +89,7 @@ export function PersonForm({
   onSave: (values: PersonValues) => void;
   onCancel: () => void;
 }) {
-  const [draft, setDraft] = useFollowedDraft<PersonDraft>(initial);
+  const [draft, setDraft] = useFollowedDraft<PersonDraft>(initial, followPerson);
   const [errors, setErrors] = useState<FormErrors<PersonField>>({});
   const [tries, setTries] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);

@@ -78,4 +78,43 @@ describe("Polarity Map: an agent's polarity is one the page draws", () => {
       expect(screen.getAllByLabelText(/Upsides \(one per line\)/)[0]).toHaveFocus()
     );
   });
+
+  it("keeps the lines being typed when another device changes the same list, and drops a blank line", () => {
+    const pole = (side: "left" | "right", upsides: string[]) => ({
+      id: side,
+      polarityId: "p",
+      side,
+      label: side,
+      upsides,
+      downsides: [],
+    });
+    const show = (upsides: string[]) =>
+      useWorkspaceStore.setState({
+        polarities: [{ id: "p", title: "Speed and quality" }],
+        polarityPoles: [pole("left", upsides), pole("right", [])],
+      });
+    const upsides = () => useWorkspaceStore.getState().polarityPoles?.[0].upsides;
+    show(["Fast"]);
+    render(<PolarityMapClient />);
+    const list = screen.getAllByLabelText(/Upsides \(one per line\)/)[0];
+    act(() => list.focus());
+    fireEvent.change(list, { target: { value: "Fast\nCheap" } });
+    act(() => show(["Fast", "Theirs"]));
+    expect(list).toHaveValue("Fast\nCheap");
+    act(() => list.blur());
+    expect(upsides()).toEqual(["Fast", "Cheap"]);
+
+    act(() => list.focus());
+    fireEvent.change(list, { target: { value: "Fast\nCheap\n\n" } });
+    act(() => list.blur());
+    expect(list).toHaveValue("Fast\nCheap");
+    act(() => show(["Fast", "Theirs"]));
+    expect(list).toHaveValue("Fast\nTheirs");
+
+    // A list stored with a blank line and a space: passing through it saves nothing.
+    act(() => show(["Fast ", "", "Cheap"]));
+    act(() => list.focus());
+    act(() => list.blur());
+    expect(upsides()).toEqual(["Fast ", "", "Cheap"]);
+  });
 });

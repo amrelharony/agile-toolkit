@@ -1520,6 +1520,38 @@ describe("Refinement open in two tabs", () => {
     expect(disk().history.map((h: StorySave) => h.storyName)).toEqual(["Half typed", "Theirs"]);
   });
 
+  it("saves the ticks made here together with the ones another tab saved", () => {
+    const criteria = [...C, added];
+    useRefinementStore.setState({ criteria });
+    useWorkspaceStore.setState({
+      stories: [story("a", { points: 3, readiness: readiness(["c3"], false) })],
+    });
+    renderPage();
+    const box = (c: Criterion) => within(panel()).getByRole("checkbox", { name: c.label });
+    fireEvent.click(box(C[0]));
+    // Elsewhere: the second ticked, the third unticked.
+    act(() =>
+      useWorkspaceStore.setState({
+        stories: [story("a", { points: 3, readiness: readiness(["c2"], false) })],
+      })
+    );
+    expect(box(C[0])).toBeChecked();
+    expect(box(C[1])).toBeChecked();
+    expect(box(added)).not.toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Save checks" }));
+    expect(wsStory("a")?.readiness?.checked).toEqual(["c1", "c2"]);
+
+    // One unticked here stays so, whatever is ticked elsewhere.
+    fireEvent.click(box(C[0]));
+    act(() =>
+      useWorkspaceStore.setState({
+        stories: [story("a", { points: 3, readiness: readiness(["c1", "c2", "c3"], false) })],
+      })
+    );
+    expect(box(C[0])).not.toBeChecked();
+    expect(box(added)).toBeChecked();
+  });
+
   it("ends the example here when the other tab clears it", () => {
     const example = buildExample(C);
     useRefinementStore.setState({

@@ -27,6 +27,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { generateQualityCostPrompts } from "@/lib/ai-prompts/quality-cost";
 import { listAnd } from "@/lib/charts/chart-text";
 import { QUALITY_COST_ACTIONS } from "@/lib/history/event-actions";
@@ -735,12 +736,9 @@ function RateField({
   onCommit: (rate: number | undefined) => void;
 }) {
   const committed = rate === undefined ? "" : String(rate);
-  const [draft, setDraft] = useState(committed);
+  const [draft, setDraft] = useTypedDraft(committed);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    setDraft(committed);
-    setError(null);
-  }, [committed]);
+  useEffect(() => setError(null), [committed]);
 
   const commit = () => {
     if (draft.trim() === committed) return setError(null);
@@ -751,8 +749,11 @@ function RateField({
       return;
     }
     if (!Number.isFinite(n) || n < 0) return setError("Enter a rate of 0 or more.");
+    const kept = Math.round(n * 100) / 100;
     setError(null);
-    onCommit(Math.round(n * 100) / 100);
+    // Enter keeps the cursor here: "1,200" reads as the 1200 saved.
+    setDraft(String(kept));
+    onCommit(kept);
   };
 
   // Disabled until hydration: text typed earlier would be lost.

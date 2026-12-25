@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -37,6 +37,7 @@ import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { removeWithUndo } from "@/lib/utils/undoable";
 import { useRequiredBoxes } from "@/hooks/use-required-boxes";
 import { useToday } from "@/hooks/use-today";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 
 interface RunbookState {
   runbooks: Runbook[];
@@ -629,8 +630,7 @@ function RunbookEditor({
     runbook.completeness !== undefined,
     runbook.testedRecently !== undefined,
   ].filter(Boolean).length;
-  const [descriptionDraft, setDescriptionDraft] = useState(runbook.description ?? "");
-  useEffect(() => setDescriptionDraft(runbook.description ?? ""), [runbook.description]);
+  const [descriptionDraft, setDescriptionDraft] = useTypedDraft(runbook.description ?? "");
   const today = useToday();
   const reviewAgeDays = daysSinceReview(runbook.lastReviewedAt);
   const suggestedFreshness = reviewAgeDays === null ? null : freshnessFromReviewAge(reviewAgeDays);

@@ -18,6 +18,7 @@ import {
 } from "@/lib/decisions/model";
 import { TEMPLATES } from "@/lib/decisions/templates";
 import { findRosterMember } from "@/lib/team/names";
+import { followUntouched } from "@/lib/utils/follow-untouched";
 import type { FormErrors, Validation } from "@/lib/utils/form";
 import { decidedDayError } from "./view";
 
@@ -103,6 +104,15 @@ export function DecideForm({
     validate: (draft) => validateDecide(d, draft, today, roster),
     onSave: (input) => onSave(input),
     resetOnSave: false,
+    // The words and the option they pick are one answer: another tab's option
+    // never lands beside the words typed here.
+    follow: (typed, was, now) => {
+      const next = followUntouched(typed, was, now);
+      const same = typed.outcome === was.outcome && typed.chosenOptionId === was.chosenOptionId;
+      return same
+        ? next
+        : { ...next, outcome: typed.outcome, chosenOptionId: typed.chosenOptionId };
+    },
   });
   const { draft, update, errors } = form;
   useDraftDay(form, "date", today);

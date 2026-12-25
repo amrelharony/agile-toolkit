@@ -36,6 +36,8 @@ import {
 } from "@/lib/training/model";
 import { ROTI_POINT_LABELS } from "@/lib/training/parts";
 import { focusSoon } from "@/lib/utils/focus-soon";
+import { followList, itself } from "@/lib/utils/follow-list";
+import { followUntouched } from "@/lib/utils/follow-untouched";
 import { unitAfter } from "@/lib/utils/unit-after";
 import { undoable } from "@/lib/utils/undoable";
 import type { PlanHandle } from "./plan-handle";
@@ -338,6 +340,13 @@ function DeliveryForm({
     validate: (d) => validateDelivery(d, today),
     onSave,
     resetOnSave: false,
+    // Count by count and module by module: a save here must not put the old
+    // ones back over another device's.
+    follow: (d, was, now) => ({
+      ...followUntouched(d, was, now),
+      roti: d.roti.map((n, i) => (n === was.roti[i] ? now.roti[i] : n)),
+      moduleIds: followList(d.moduleIds, was.moduleIds, now.moduleIds, itself),
+    }),
   });
   const { draft, update, errors } = form;
   useDraftDay(form, adding ? "date" : null, today);

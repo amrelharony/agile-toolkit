@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render as rtlRender, screen, within } from "@testing-library/react";
+import { act, fireEvent, render as rtlRender, screen, within } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -244,6 +244,57 @@ describe("with a sprint", () => {
     const series = state().sprintSeries?.find((s) => s.id === "s2");
     expect(series?.days?.find((d) => d.day === 7)).toMatchObject({ remaining: 20 });
     expect(logs.map((l) => l.action)).toContain("day_logged");
+  });
+
+  it("keeps points typed and not logged when another tab logs the same day", () => {
+    const logged = (...extra: { day: number; remaining: number }[]) => [
+      { id: "s2", days: [...SERIES2.days!, ...extra] },
+    ];
+    seed([S2], logged());
+    useWorkspaceStore.setState({ stories: [] });
+    render(<SprintCockpit />);
+    const elsewhere = (...extra: { day: number; remaining: number }[]) =>
+      act(() => useWorkspaceStore.setState({ sprintSeries: logged(...extra) }));
+    const left = () => screen.getByLabelText(/^Points left/);
+    const day = (n: number) =>
+      fireEvent.change(screen.getByLabelText("Day"), { target: { value: String(n) } });
+
+    // Untouched, the box shows what the other tab logged.
+    elsewhere({ day: 7, remaining: 9 });
+    expect(left()).toHaveValue(9);
+    fireEvent.change(left(), { target: { value: "12" } });
+    elsewhere({ day: 7, remaining: 8 });
+    expect(left()).toHaveValue(12);
+    // Another day still shows its own number, never the one typed for today.
+    day(2);
+    expect(left()).toHaveValue(27);
+    day(7);
+    expect(left()).toHaveValue(8);
+
+    // Logged, the box follows again.
+    fireEvent.change(left(), { target: { value: "6" } });
+    fireEvent.click(screen.getByRole("button", { name: "Log" }));
+    elsewhere({ day: 7, remaining: 5 });
+    expect(left()).toHaveValue(5);
+  });
+
+  it("shows a picked day's own points when it holds the same number as the day before it", () => {
+    seed([S2], [{ id: "s2", days: [...SERIES2.days!, { day: 3, remaining: 27 }] }]);
+    useWorkspaceStore.setState({ stories: [] });
+    render(<SprintCockpit />);
+    const left = () => screen.getByLabelText(/^Points left/);
+    const day = (n: number) =>
+      fireEvent.change(screen.getByLabelText("Day"), { target: { value: String(n) } });
+    day(2);
+    fireEvent.change(left(), { target: { value: "12" } });
+    day(3);
+    expect(left()).toHaveValue(27);
+
+    // Typed for a day with nothing logged, it goes along to another such day.
+    day(5);
+    fireEvent.change(left(), { target: { value: "14" } });
+    day(6);
+    expect(left()).toHaveValue(14);
   });
 
   it("gives the ceremony and blocker links a 44px touch height", () => {

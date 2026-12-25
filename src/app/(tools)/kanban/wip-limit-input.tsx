@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { Input } from "@/components/ui/input";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 
 /** Largest WIP limit: beyond it the badge overflows the column header. */
 export const WIP_LIMIT_MAX = 999;
@@ -31,8 +31,7 @@ export function WipLimitInput({
   value: number;
   onCommit: (n: number) => void;
 }) {
-  const [draft, setDraft] = useState(String(value));
-  useEffect(() => setDraft(String(value)), [value]);
+  const [draft, setDraft] = useTypedDraft(String(value));
   const commit = () => {
     if (draft === "") {
       setDraft(String(value));

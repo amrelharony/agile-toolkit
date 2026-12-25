@@ -41,6 +41,7 @@ import {
 import type { SprintInterruptBuffer } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
 import { savedDay } from "@/lib/utils/formatters";
+import { sameStored } from "@/lib/utils/put-back";
 import type { EmergencyRun } from "./store";
 
 export const NATIVE_SELECT =
@@ -133,7 +134,10 @@ export function BufferGauge({
   );
 }
 
-/** The sprint's buffer: a share of its planned points, or points. Blank clears it. */
+/**
+ * The sprint's buffer: a share of its planned points, or points. Blank clears
+ * it. Key it by the sprint: a number typed for one is not another's.
+ */
 export function BufferForm({
   sprint,
   record,
@@ -147,16 +151,16 @@ export function BufferForm({
   const form = useItemForm<BufferDraft, SprintInterruptBuffer | undefined, "value">({
     initial: () => bufferDraftFor(sprint),
     validate: validateBufferDraft,
-    onSave: (values) => onSave(values),
+    onSave: (values) => {
+      onSave(values);
+      // The box shows what was kept: the number rounded.
+      form.reset(bufferDraftFor({ interruptBuffer: values }));
+    },
     resetOnSave: false,
+    // A buffer set elsewhere shows while nothing was typed here. The number and
+    // its unit are one answer: a typed 25% must not turn into 25 points.
+    follow: (draft, was, now) => (sameStored(draft, was) ? now : draft),
   });
-  const { reset } = form;
-  // Another sprint, or a buffer set elsewhere: the form shows what is stored.
-  const key = `${sprint.id}:${JSON.stringify(sprint.interruptBuffer ?? null)}`;
-  useEffect(() => {
-    reset(bufferDraftFor(sprint));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
   return (
     <ItemForm
       form={form}

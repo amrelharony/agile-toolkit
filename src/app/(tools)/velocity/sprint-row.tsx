@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import type { Sprint } from "@/lib/stores/workspace-types";
 import { SAY_DO_GRADE_LABEL, type SayDoGrade } from "@/lib/sprints/metrics";
 import { sprintHref } from "@/lib/sprints/use-selected-sprint";
@@ -55,12 +56,9 @@ function PointsCell({
   label: string;
 }) {
   const shown = value === null ? "" : String(value);
-  const [draft, setDraft] = useState(shown);
+  const [draft, setDraft] = useTypedDraft(shown);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    setDraft(shown);
-    setError(null);
-  }, [shown]);
+  useEffect(() => setError(null), [shown]);
   const commit = (input: HTMLInputElement) => {
     // A number box gives text it can't read ("5-", "1e") as blank, which
     // would clear the saved points without a word.
@@ -122,8 +120,7 @@ function TextCell({
   className?: string;
   "aria-label": string;
 }) {
-  const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
+  const [draft, setDraft] = useTypedDraft(value);
   const commit = () => {
     const text = draft.trim();
     if (required && !text) {

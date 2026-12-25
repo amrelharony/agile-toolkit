@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useState, type Ref } from "react";
+import { useCallback, useId, useState, type Ref } from "react";
 import { Shuffle, SlidersHorizontal } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { SectionCard } from "@/components/shared/section-card";
@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup, type ToggleOption } from "@/components/ui/toggle-group";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import {
   MIXER_LIMITS,
   type Balance,
@@ -65,8 +66,7 @@ function GroupLabel({ id, children }: { id: string; children: string }) {
  * mid-word.
  */
 function TitleField({ value, onCommit }: { value: string; onCommit: (title: string) => void }) {
-  const [text, setText] = useState(value);
-  useEffect(() => setText(value), [value]);
+  const [text, setText] = useTypedDraft(value);
   const commit = () => {
     if (text !== value) onCommit(text);
   };

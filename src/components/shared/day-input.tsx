@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { cn } from "@/lib/utils";
 import { unreadableMessage } from "@/lib/utils/form";
 
@@ -49,15 +50,14 @@ export function DayInput({
   className,
   inputClassName,
 }: DayInputProps) {
-  const [draft, setDraft] = useState(value);
+  const [draft, setDraft] = useTypedDraft(value);
   const [error, setError] = useState<string | null>(null);
 
-  // A change from elsewhere (another device, an Undo) replaces the draft, and so
-  // does closing the field: nobody could finish a half-typed day in it.
+  useEffect(() => setError(null), [value, disabled]);
+  // Closing the field drops a half-typed day: nobody could finish it there.
   useEffect(() => {
-    setDraft(value);
-    setError(null);
-  }, [value, disabled]);
+    if (disabled) setDraft(value);
+  }, [disabled, value, setDraft]);
 
   const commit = (el: HTMLInputElement) => {
     if (el.validity?.badInput) {

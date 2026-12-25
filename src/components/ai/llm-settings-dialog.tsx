@@ -30,6 +30,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { useLlmStore } from "@/lib/stores/llm-store";
 import { useLlmUiStore } from "@/lib/stores/llm-ui-store";
 import { DEFAULT_MODEL_BY_PROVIDER, MODELS_BY_PROVIDER, PROVIDER_META } from "@/lib/llm/pricing";
@@ -253,11 +254,7 @@ function MaxTokensField({
   value: number;
   onCommit: (n: number) => void;
 }) {
-  const [draft, setDraft] = useState<string>(String(value));
-  // Re-sync if parent value changes (reset, external update).
-  useEffect(() => {
-    setDraft(String(value));
-  }, [value]);
+  const [draft, setDraft] = useTypedDraft(String(value));
   const commit = () => {
     const n = Number(draft);
     // An emptied box (also what a number input gives for letters) reads as 0,

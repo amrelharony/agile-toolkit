@@ -43,6 +43,7 @@ import {
   isExampleId,
 } from "@/components/tool-frame/example-data";
 import { focusAfterClearingExample } from "@/components/tool-frame/after-clear-example";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { generateCapacityPrompts } from "@/lib/ai-prompts/capacity-planner";
 import { bayesianForecastConfidence } from "@/lib/analytics/forecasting-bayesian";
 import { hasRecentChangepoint } from "@/lib/analytics/changepoint";
@@ -1294,12 +1295,9 @@ function PointsCommitted({
   onChange: (value: string) => void;
 }) {
   const predicted = usePredictedDefault<number>(TOOL_ID, "pointsCommitted", 0);
-  const [draft, setDraft] = useState(value);
+  const [draft, setDraft] = useTypedDraft(value);
   const [error, setError] = useState<string>();
-  useEffect(() => {
-    setDraft(value);
-    setError(undefined);
-  }, [value]);
+  useEffect(() => setError(undefined), [value]);
   const commit = (input: HTMLInputElement) => {
     const checked = validateCommitment(input.value, value, input.validity?.badInput === true);
     setError(checked.ok ? undefined : checked.error);

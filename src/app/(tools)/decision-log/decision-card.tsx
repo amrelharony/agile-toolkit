@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { nanoid } from "nanoid";
 import {
   AlertTriangle,
@@ -25,6 +25,7 @@ import { InlineItemEditor, useInlineEdit } from "@/components/shared/inline-item
 import { SourceLink } from "@/components/handoff/source-link";
 import { PeoplePicker } from "@/components/team/person-picker";
 import { useReturnFocus } from "@/hooks/use-return-focus";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import type {
   Decision,
   DecisionOption,
@@ -108,11 +109,9 @@ function OptionTextInPlace({
   others: readonly string[];
   onSave: (text: string) => void;
 }) {
-  const [draft, setDraft] = useState(value);
+  const [draft, setDraft] = useTypedDraft(value);
   const [error, setError] = useState<string | null>(null);
   const errorId = useId();
-  // A change from elsewhere (an agent, another tab, an Undo) replaces the draft.
-  useEffect(() => setDraft(value), [value]);
 
   const commit = () => {
     const text = draft.trim();
@@ -299,9 +298,7 @@ function TextInPlace({
   rows?: number;
   onSave: (next: string) => void;
 }) {
-  const [draft, setDraft] = useState(value);
-  // A change from elsewhere (an agent, another tab, an Undo) replaces the draft.
-  useEffect(() => setDraft(value), [value]);
+  const [draft, setDraft] = useTypedDraft(value);
   return (
     <Field label={label} hint={hint}>
       {(props) => (
@@ -392,7 +389,12 @@ export function DecisionCard({
   };
   const recordDecision = (input: DecideInput) => {
     setDeciding(false);
-    move(decide(d, input), { label: `Decided ${label}`, undo: true, decided: true });
+    // Decided or closed elsewhere meanwhile: as after Reopen, it isn't carried out yet.
+    move(decide(reopen(d, today), input), {
+      label: `Decided ${label}`,
+      undo: true,
+      decided: true,
+    });
   };
 
   return (
@@ -627,8 +629,23 @@ export function DecisionCard({
 
           <section aria-label="Outcome" className="space-y-3">
             <h4 className="text-xs font-medium uppercase tracking-wide text-sub">Outcome</h4>
-            {d.status === "proposed" ? (
-              deciding ? (
+            {deciding ? (
+              // Open whatever the status: what is typed here stays when another
+              // tab decides or closes the record meanwhile, and a line says so.
+              <div>
+                <p
+                  aria-live="polite"
+                  className={cn(
+                    "mb-2 break-words text-sm text-warning",
+                    d.status === "proposed" && "sr-only"
+                  )}
+                >
+                  {d.status === "proposed"
+                    ? null
+                    : d.decision.trim()
+                      ? `Decided elsewhere meanwhile: “${d.decision.trim()}” Saving here replaces it.`
+                      : "This record is no longer proposed: it was changed elsewhere. Saving here records your decision."}
+                </p>
                 <DecideForm
                   decision={d}
                   today={today}
@@ -637,46 +654,44 @@ export function DecisionCard({
                   onSave={recordDecision}
                   onCancel={() => {
                     setDeciding(false);
-                    returnTo("decide");
+                    returnTo(d.status === "proposed" ? "decide" : "head");
                   }}
                 />
-              ) : (
-                <div className="space-y-2">
-                  {d.reopenedAt && (
-                    <div className="min-w-0 sm:max-w-44">
-                      <span className="text-xs text-sub" aria-hidden="true">
-                        Reopened on
-                      </span>
-                      <DayInput
-                        label={`Day ${label} was reopened`}
-                        value={d.reopenedAt}
-                        max={today}
-                        validate={(day) => reopenedDayError(day, d, today)}
-                        onCommit={(reopenedAt) =>
-                          save({ ...d, reopenedAt }, { label: "Changed the day it was reopened" })
-                        }
-                      />
-                    </div>
-                  )}
-                  {d.decision.trim() ? (
-                    <p className="whitespace-pre-wrap text-sm text-sub">
-                      Last decided: {d.decision}
-                    </p>
-                  ) : (
-                    <p className="text-sm text-sub">Not decided yet.</p>
-                  )}
-                  <Button
-                    ref={refFor("decide")}
-                    type="button"
-                    size="sm"
-                    className="gap-1"
-                    onClick={() => setDeciding(true)}
-                  >
-                    <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                    Record the decision
-                  </Button>
-                </div>
-              )
+              </div>
+            ) : d.status === "proposed" ? (
+              <div className="space-y-2">
+                {d.reopenedAt && (
+                  <div className="min-w-0 sm:max-w-44">
+                    <span className="text-xs text-sub" aria-hidden="true">
+                      Reopened on
+                    </span>
+                    <DayInput
+                      label={`Day ${label} was reopened`}
+                      value={d.reopenedAt}
+                      max={today}
+                      validate={(day) => reopenedDayError(day, d, today)}
+                      onCommit={(reopenedAt) =>
+                        save({ ...d, reopenedAt }, { label: "Changed the day it was reopened" })
+                      }
+                    />
+                  </div>
+                )}
+                {d.decision.trim() ? (
+                  <p className="whitespace-pre-wrap text-sm text-sub">Last decided: {d.decision}</p>
+                ) : (
+                  <p className="text-sm text-sub">Not decided yet.</p>
+                )}
+                <Button
+                  ref={refFor("decide")}
+                  type="button"
+                  size="sm"
+                  className="gap-1"
+                  onClick={() => setDeciding(true)}
+                >
+                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                  Record the decision
+                </Button>
+              </div>
             ) : (
               <>
                 <TextInPlace
@@ -829,6 +844,7 @@ export function DecisionCard({
                   onClick={() => {
                     const next = supersede(d, picked);
                     setReplacement("");
+                    setDeciding(false);
                     if (next) {
                       move(next, {
                         label: `${label} superseded by ${recordName(all, picked).split(" · ")[0]}`,

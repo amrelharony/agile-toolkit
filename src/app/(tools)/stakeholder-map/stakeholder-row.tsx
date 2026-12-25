@@ -8,6 +8,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { Slider } from "@/components/ui/slider";
 import { BlurInput, BlurTextarea } from "@/components/shared/blur-fields";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { cn } from "@/lib/utils";
 import {
   QUADRANTS,
@@ -52,8 +53,7 @@ function NameField({
   onCommit: (v: string) => void;
   label: string;
 }) {
-  const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
+  const [draft, setDraft] = useTypedDraft(value);
   return (
     <Input
       value={draft}
@@ -92,8 +92,7 @@ function DayField({
   label: string;
   onCommit: (day: string | undefined) => void;
 }) {
-  const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
+  const [draft, setDraft] = useTypedDraft(value);
   return (
     <label className="inline-flex items-center gap-1.5">
       {caption}

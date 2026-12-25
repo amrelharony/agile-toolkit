@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState, useRef, useMemo } from "react";
+import { useId, useState, useRef, useMemo } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { updateSprint } from "@/lib/sprints/store";
@@ -24,6 +24,7 @@ import { CalloutAlert } from "@/components/shared/callout-alert";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Textarea } from "@/components/ui/textarea";
 import { BlurTextarea } from "@/components/shared/blur-fields";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import {
@@ -78,6 +79,7 @@ import { GoalConflictBanner, GoalNextStep, GoalScope } from "./goal-scope";
 import { ProductGoalLine, useActiveProductGoal } from "@/components/product-goal/product-goal-line";
 import { objectiveNamesGoal, objectiveServingGoal } from "@/lib/product-goal/model";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 
 // ─── Constants ──────────────────────────────────────────────────────────────
 
@@ -162,28 +164,26 @@ function GoalStatementField({
   value: string;
   onCommit: (goal: string) => void;
 }) {
-  const [typed, setTyped] = useState(value.length);
-  useEffect(() => setTyped(value.length), [value]);
+  const [draft, setDraft] = useTypedDraft(value);
   return (
-    <div
-      onInput={(e) => {
-        if (e.target instanceof HTMLTextAreaElement) setTyped(e.target.value.length);
-      }}
-    >
-      <BlurTextarea
+    <div>
+      <Textarea
         aria-label="Sprint goal"
         placeholder="e.g., Deliver a self-service onboarding flow that allows new users to complete setup within 3 minutes..."
-        value={value}
-        onCommit={onCommit}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => {
+          if (draft !== value) onCommit(draft);
+        }}
         maxLength={GOAL_MAX_CHARS}
         className="min-h-[120px] bg-card border-border text-text placeholder:text-sub focus:border-accent-cyan/50 focus:ring-accent-cyan/20"
       />
       <p
         className={`mt-1 text-right text-xs ${
-          typed > GOAL_MAX_CHARS * 0.9 ? "text-danger" : "text-sub"
+          draft.length > GOAL_MAX_CHARS * 0.9 ? "text-danger" : "text-sub"
         }`}
       >
-        {typed}/{GOAL_MAX_CHARS}
+        {draft.length}/{GOAL_MAX_CHARS}
       </p>
     </div>
   );
@@ -851,7 +851,9 @@ export function SprintGoalClient() {
                     </ProductGoalLine>
                     {/* Disabled until hydration: text typed earlier would be lost. */}
                     <ReadyFieldset>
+                      {/* A box per goal: words being typed never go into another sprint's. */}
                       <BlurTextarea
+                        key={cur.id}
                         id={objectiveId}
                         aria-label="Business objective"
                         placeholder="e.g., Increase user retention by streamlining the onboarding experience..."
@@ -874,7 +876,11 @@ export function SprintGoalClient() {
                       outcome-focused, and achievable.
                       {sprint && ` Saved here, it is also ${sprint.name}'s goal.`}
                     </p>
-                    <GoalStatementField value={sprintGoal} onCommit={setGoalStatement} />
+                    <GoalStatementField
+                      key={cur.id}
+                      value={sprintGoal}
+                      onCommit={setGoalStatement}
+                    />
                     {sprintGoal.trim() && (
                       <div className="mt-3">
                         <SmartBadges result={goalCheck} tips={GOAL_TIPS} labels={GOAL_LABELS} />
@@ -924,6 +930,7 @@ export function SprintGoalClient() {
                 <AnimatePresence mode="wait">
                   <motion.div key="results" {...tabMotion}>
                     <OkrStep
+                      key={cur.id}
                       okrs={okrs}
                       okrIds={cur.okrIds}
                       notes={keyResults}

@@ -9,13 +9,14 @@
  * it. Every remove and spread has Undo.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Copy, Plus, Shuffle, Trash2 } from "lucide-react";
 import { CellBoard } from "@/components/boards/cell-board";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { MEDDLERS_ACTIONS } from "@/lib/history/event-actions";
 import {
   NAME_MAX,
@@ -81,9 +82,7 @@ export function StructurePanel({
   const { game, write, log } = handle;
   const [note, setNote] = useState<string | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  const [name, setName] = useState(s.name);
-  // Renamed in another tab, or by a sync: the box follows, or leaving it writes the old name back.
-  useEffect(() => setName(s.name), [s.name]);
+  const [name, setName] = useTypedDraft(s.name);
   const [newTeam, setNewTeam] = useState<{ name: string; type: OrgTeamType | "" }>({
     name: "",
     type: "",
@@ -434,7 +433,6 @@ export function StructurePanel({
       </div>
 
       <StructureNote
-        key={s.note ?? ""}
         note={s.note ?? ""}
         onCommit={(text) =>
           report(
@@ -480,9 +478,7 @@ function TeamName({
   /** Save the new name; false when it wasn't saved. */
   onCommit: (name: string) => boolean;
 }) {
-  const [value, setValue] = useState(name);
-  // As the structure's name does (not a `key`: Enter saves with the focus here).
-  useEffect(() => setValue(name), [name]);
+  const [value, setValue] = useTypedDraft(name);
   const commit = () => {
     const n = oneLine(value);
     if (!n || n === name || !onCommit(n)) setValue(name);
@@ -510,7 +506,7 @@ function TeamName({
 
 /** The structure's note, saved when the field loses focus. */
 function StructureNote({ note, onCommit }: { note: string; onCommit: (text: string) => void }) {
-  const [value, setValue] = useState(note);
+  const [value, setValue] = useTypedDraft(note);
   return (
     <Field label="Note" hint="What this structure is for, or what worries you about it.">
       {(props) => (

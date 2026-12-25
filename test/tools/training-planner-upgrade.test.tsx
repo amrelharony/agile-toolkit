@@ -8,6 +8,7 @@ import {
   FOUR_CS,
   type PracticeCommunity,
   type SkillsMatrix,
+  type TrainingDelivery,
   type TrainingModule,
   type TrainingPlan,
 } from "@/lib/stores/workspace-types";
@@ -409,6 +410,31 @@ describe("editing a plan", () => {
     expect(screen.getByLabelText(/^Community of practice/)).toHaveValue("");
     fireEvent.click(screen.getByRole("button", { name: "Save the plan" }));
     expect(stored().communityId).toBeUndefined();
+  });
+
+  it("saves an objective reworded here together with the one added elsewhere", async () => {
+    seed(plan());
+    renderPage();
+    await screen.findByRole("heading", { name: "Scrum basics" });
+    fireEvent.click(screen.getByRole("button", { name: "Edit plan" }));
+    fireEvent.change(screen.getByLabelText("Objective 1"), { target: { value: "Run the events" } });
+    act(() =>
+      seed(
+        plan({
+          objectives: [
+            { id: "o1", text: "Know the events" },
+            { id: "o2", text: "Write a goal" },
+          ],
+        })
+      )
+    );
+    expect(screen.getByLabelText("Objective 1")).toHaveValue("Run the events");
+    expect(screen.getByLabelText("Objective 2")).toHaveValue("Write a goal");
+    fireEvent.click(screen.getByRole("button", { name: "Save the plan" }));
+    expect(stored().objectives).toEqual([
+      { id: "o1", text: "Run the events" },
+      { id: "o2", text: "Write a goal" },
+    ]);
   });
 });
 
@@ -1037,6 +1063,27 @@ describe("the ROTI and Log a session", () => {
       h.logs.filter((l) => l.action === TRAINING_PLANNER_ACTIONS.DELIVERY_LOGGED)
     ).toHaveLength(1);
     expect(h.cheers).toHaveLength(1);
+  });
+
+  it("saves a session's counts and modules edited here together with the ones from elsewhere", async () => {
+    const session = (over: Partial<TrainingDelivery>): Partial<TrainingPlan> => ({
+      modules: [mod("a", [5, 5, 20, 5]), mod("b", [5, 5, 20, 5])],
+      deliveries: [{ id: "d1", date: "2026-11-01", source: "typed", createdAt: AT, ...over }],
+    });
+    seed(plan(session({ roti: [0, 0, 1, 2, 3] })));
+    renderPage();
+    await screen.findByRole("heading", { name: "Scrum basics" });
+    fireEvent.click(screen.getByRole("button", { name: "Edit the session on 1 Nov 2026" }));
+    const edit = screen.getByRole("button", { name: "Save session" }).closest("form")!;
+    fireEvent.change(within(edit).getByLabelText("3: More than I gave"), {
+      target: { value: "4" },
+    });
+    fireEvent.click(within(edit).getByLabelText("Module a"));
+    // Another device corrects another count and ticks the other module.
+    act(() => seed(plan(session({ roti: [0, 0, 5, 2, 3], moduleIds: ["b"] }))));
+    fireEvent.click(within(edit).getByRole("button", { name: "Save session" }));
+    expect(stored().deliveries?.[0].roti).toEqual([0, 0, 5, 4, 3]);
+    expect([...(stored().deliveries?.[0].moduleIds ?? [])].sort()).toEqual(["a", "b"]);
   });
 
   it("puts focus back on what opened a session's form when it's cancelled", async () => {

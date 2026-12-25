@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { Pencil, ShieldAlert, Trash2 } from "lucide-react";
 import { InlineItemEditor, useInlineEdit } from "@/components/shared/inline-item-editor";
 import { PersonPicker } from "@/components/team/person-picker";
 import { IconButton } from "@/components/ui/icon-button";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { findRosterMember } from "@/lib/team/use-team-roster";
 import { cn } from "@/lib/utils";
@@ -139,8 +139,7 @@ export function OwnerField({
   cause: PremortemCause;
   onChange: (owner: string) => void;
 }) {
-  const [draft, setDraft] = useState(cause.owner ?? "");
-  useEffect(() => setDraft(cause.owner ?? ""), [cause.owner]);
+  const [draft, setDraft] = useTypedDraft(cause.owner ?? "");
   const commit = (name: string) => {
     if (name.trim() !== (cause.owner ?? "").trim()) onChange(name.trim());
   };

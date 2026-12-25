@@ -19,6 +19,7 @@ import { Field, type FieldControlProps } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NewSprintDialog } from "@/components/sprints/new-sprint-dialog";
 import { nextSprintName, sprintLabel } from "@/components/sprints/sprint-picker";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { generateSprintComparePrompts } from "@/lib/ai-prompts/sprint-compare";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { SPRINT_COMPARE_ACTIONS } from "@/lib/history/event-actions";
@@ -156,8 +157,7 @@ function RatingInput({
   onError: (message: string | null) => void;
 }) {
   const shown = value === undefined ? "" : String(value);
-  const [draft, setDraft] = useState(shown);
-  useEffect(() => setDraft(shown), [shown]);
+  const [draft, setDraft] = useTypedDraft(shown);
 
   const commit = (input: HTMLInputElement) => {
     // A number box gives text it can't read ("5-", "1e") as blank, which

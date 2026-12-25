@@ -539,7 +539,7 @@ export function BufferBoard({
       <SectionCard title="The buffer" icon={Shield}>
         <div className="space-y-4">
           <BufferGauge status={status} pace={pace} />
-          <BufferForm sprint={sprint} record={record} onSave={saveBuffer} />
+          <BufferForm key={sprint.id} sprint={sprint} record={record} onSave={saveBuffer} />
           {!example && (
             <p className="text-xs text-sub">
               Sprint Planning shows the buffer too, so the team plans the rest.{" "}

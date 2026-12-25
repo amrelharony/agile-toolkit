@@ -842,6 +842,30 @@ describe("Predictability", () => {
     expect(within(form).getByLabelText(/^Aim to/)).toHaveValue(100);
   });
 
+  it("keeps a PI name being typed when another tab saves the aim, and follows the rest", () => {
+    seedBoard(scoredBoard());
+    renderBoard();
+    const form = screen.getByRole("button", { name: "Save name and aim" }).closest("form")!;
+    const name = within(form).getByLabelText(/^PI name/);
+    const otherTabSaves = (patch: Partial<PiState>) =>
+      act(() => {
+        const newValue = JSON.stringify({ ...stored(), ...patch });
+        localStorage.setItem(PI_STORAGE_KEY, newValue);
+        window.dispatchEvent(new StorageEvent("storage", { key: PI_STORAGE_KEY, newValue }));
+      });
+    otherTabSaves({ name: "PI 7" });
+    expect(name).toHaveValue("PI 7");
+    fireEvent.change(name, { target: { value: "PI 7 payments and refunds" } });
+    otherTabSaves({ band: { low: 70, high: 100 } });
+    expect(within(form).getByLabelText(/^Aim from/)).toHaveValue(70);
+    expect(name).toHaveValue("PI 7 payments and refunds");
+    fireEvent.submit(form);
+    expect(stored()).toMatchObject({
+      name: "PI 7 payments and refunds",
+      band: { low: 70, high: 100 },
+    });
+  });
+
   it("deletes a closed PI with Undo, and averages from three", () => {
     const rec = (id: string, actual: number) => ({
       id,

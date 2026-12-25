@@ -967,6 +967,42 @@ describe("Team Types: more of the page", () => {
     expect(teams()[0].createdAt).toBe(team("a", "Alpha").createdAt);
   });
 
+  it("saves people and areas edited here together with the ones added elsewhere", async () => {
+    const area = (id: string, name: string, complexity: "simple" | "complex" = "simple") => ({
+      id,
+      name,
+      complexity,
+    });
+    const saved = { members: ["Sam", "Lee"], areas: [area("1", "Cards"), area("2", "Refunds")] };
+    seed({ teams: [team("a", "Payments", saved)] });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Payments" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Remove Lee" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Area 1" }), {
+      target: { value: "Card payments" },
+    });
+    // Another device adds a person and an area, and changes how hard the first one is.
+    act(() =>
+      seed({
+        teams: [
+          team("a", "Payments", {
+            members: ["Sam", "Lee", "Omar"],
+            areas: [area("1", "Cards", "complex"), area("2", "Refunds"), area("3", "Payouts")],
+          }),
+        ],
+      })
+    );
+    expect(screen.getByRole("textbox", { name: "Area 1" })).toHaveValue("Card payments");
+    expect(screen.getByRole("textbox", { name: "Area 3" })).toHaveValue("Payouts");
+    fireEvent.click(screen.getByRole("button", { name: "Save team" }));
+    await waitFor(() => expect(teams()[0].members).toEqual(["Sam", "Omar"]));
+    expect(teams()[0].areas).toEqual([
+      area("1", "Card payments", "complex"),
+      area("2", "Refunds"),
+      area("3", "Payouts"),
+    ]);
+  });
+
   it("adds teams other tools name, not the ones on the map, without a type and with Undo", async () => {
     seed({ teams: [team("a", "Payments")] });
     useWorkspaceStore.setState({

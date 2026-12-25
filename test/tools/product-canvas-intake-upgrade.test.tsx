@@ -701,6 +701,18 @@ describe("the Shape Up pitch", () => {
     expect(byId("pcanvas_p")!).not.toHaveProperty("appetiteWeeks");
   });
 
+  it("never writes an old appetite back over the one another tab set", async () => {
+    seed(pitch("pcanvas_p", undefined, { appetiteWeeks: 5 }));
+    renderPage();
+    const other = await screen.findByLabelText(/^Other, in weeks/);
+    expect(other).toHaveValue(5);
+    act(() => seed(pitch("pcanvas_p", undefined, { appetiteWeeks: 3 })));
+    expect(other).toHaveValue(3);
+    act(() => other.focus());
+    act(() => other.blur());
+    expect(byId("pcanvas_p")!.appetiteWeeks).toBe(3);
+  });
+
   it("marks a scope nice to have with a ~, and sends a scope to the backlog", async () => {
     seed(
       pitch("pcanvas_p", undefined, {

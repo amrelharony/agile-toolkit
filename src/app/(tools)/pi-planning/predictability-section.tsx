@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { nanoid } from "nanoid";
 import { Flag, Trash2 } from "lucide-react";
 import { ChartFigure } from "@/components/shared/chart-card";
@@ -108,7 +108,7 @@ const draftOf = (name: string | undefined, band: PiBand): SettingsDraft => ({
  * The PI's name and band. The form stays mounted when it saves, so focus
  * stays on the field or button the user was on, and a status line says it
  * saved; when the saved values change from elsewhere (another tab, an
- * Undo), the fields follow them.
+ * Undo), the fields nobody has typed in follow them.
  */
 function SettingsForm({ state, onSave }: { state: PiState; onSave: (v: SettingsValues) => void }) {
   const band = bandOf(state);
@@ -124,18 +124,11 @@ function SettingsForm({ state, onSave }: { state: PiState; onSave: (v: SettingsV
     },
     resetOnSave: false,
   });
-  const { draft, errors, reset } = form;
+  const { draft, errors } = form;
   const update = (patch: Partial<SettingsDraft>) => {
     setStatus("");
     form.update(patch);
   };
-  const saved = `${state.name ?? ""}|${band.low}|${band.high}`;
-  const seen = useRef(saved);
-  useEffect(() => {
-    if (seen.current === saved) return;
-    seen.current = saved;
-    reset();
-  }, [saved, reset]);
   return (
     <ItemForm
       form={form}

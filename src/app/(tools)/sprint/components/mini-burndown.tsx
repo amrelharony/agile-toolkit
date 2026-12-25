@@ -93,12 +93,20 @@ export function MiniBurndown({
   const chosen = form.draft.day === "" ? null : Number(form.draft.day);
   const stored = storedAt(chosen);
   // Show what the chosen day already holds: after a save, after another
-  // tool's write, or when a different day is picked. Typing is never
-  // overwritten, since the stored number doesn't change while typing.
+  // tool's write, or when a different day is picked. A number typed for this
+  // day and not logged yet stays when another tab logs the same day, and when
+  // it is moved to another day with nothing logged.
+  const shown = useRef({ day: chosen, stored });
   useEffect(() => {
+    const was = shown.current;
+    shown.current = { day: chosen, stored };
+    // Two days can hold the same number: the one just picked still shows its own.
+    if (was.stored === stored && (was.day === chosen || stored === undefined)) return;
+    const typed = form.draft.remaining;
+    if (was.day === chosen && typed !== asText(was.stored) && Number(typed) !== stored) return;
     form.update({ remaining: asText(stored) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stored]);
+  }, [stored, chosen]);
   // A new day (midnight, or the sprint's dates edited) moves the choice on.
   // An earlier day picked by hand stays while it can be logged, and so does
   // the day a number was typed for and not logged yet.

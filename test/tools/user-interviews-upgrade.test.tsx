@@ -337,6 +337,23 @@ describe("interviews and quotes", () => {
     expect(within(pane()).getByRole("alert")).toHaveTextContent(/pseudonym/);
   });
 
+  it("keeps a name being typed, and the choice to leave the text, when another device renames", () => {
+    seed([interview("i", "Dana", { context: "Dana buys every week" })]);
+    renderPage();
+    openInterview("Dana");
+    const name = within(pane()).getByLabelText(/^Participant/);
+    act(() => name.focus());
+    fireEvent.change(name, { target: { value: "Customer 3" } });
+    const box = () => within(pane()).getByRole<HTMLInputElement>("checkbox", { name: /Dan/ });
+    fireEvent.click(box());
+    expect(box().checked).toBe(false);
+    act(() => seed([interview("i", "Dan", { context: "Dan buys every week" })]));
+    expect(name).toHaveValue("Customer 3");
+    expect(box().checked).toBe(false);
+    act(() => name.blur());
+    expect(one("i")).toMatchObject({ participant: "Customer 3", context: "Dan buys every week" });
+  });
+
   it("deletes a quote with Undo, back in its place", () => {
     seed([
       interview("i", "Dana", {

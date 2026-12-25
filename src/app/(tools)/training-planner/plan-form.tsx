@@ -25,6 +25,8 @@ import {
   type TrainingPlanField,
   type TrainingPlanValues,
 } from "@/lib/training/model";
+import { followList, rowId } from "@/lib/utils/follow-list";
+import { followUntouched } from "@/lib/utils/follow-untouched";
 import { SELECT_CLASS } from "./fields";
 
 export function PlanForm({
@@ -56,7 +58,11 @@ export function PlanForm({
     initial: () => live({ ...initial, objectives: initial.objectives.map((o) => ({ ...o })) }),
     validate: (d) => validateTrainingPlan(live(d)),
     onSave,
-    follow: true,
+    // Objective by objective: a save here must not take out one another device added.
+    follow: (d, was, now) => ({
+      ...followUntouched(d, was, now),
+      objectives: followList(d.objectives, was.objectives, now.objectives, rowId),
+    }),
   });
   const { draft, update, errors } = form;
   const listRef = useRef<HTMLOListElement>(null);

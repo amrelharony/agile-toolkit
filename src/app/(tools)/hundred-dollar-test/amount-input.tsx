@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState, type KeyboardEvent } from "react";
+import { type KeyboardEvent } from "react";
 import { Input } from "@/components/ui/input";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { cn } from "@/lib/utils";
 
 /**
@@ -40,9 +41,7 @@ export function AmountInput({
   className?: string;
 }) {
   const shown = value === null ? "" : String(value);
-  const [draft, setDraft] = useState(shown);
-  // Another tab, an agent or Undo changed it: show that.
-  useEffect(() => setDraft(shown), [shown]);
+  const [draft, setDraft] = useTypedDraft(shown);
 
   const commit = () => {
     const t = draft.trim();
