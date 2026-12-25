@@ -1,0 +1,1024 @@
+{
+  "about": "Amr's stills for the site's screens, U01-U13: 104 single pictures, one per meaning, each standing beside the message it belongs to (an empty tool, no match, waiting for the host, all done). Today EmptyState shows one and the same frame of him on about 170 screens. One source for the ChatGPT brief (scripts/build-mascot-ux-brief.py) and, later, for the builder. Every slot stands alone: a row is not an animation. `says` is what the picture has to tell without words, `where` is the screens it is for (with the words they show today), `face` points at a numbered face on the private his-face.png, `shared` describes a prop that several slots of a sheet repeat.",
+  "stance": 400,
+  "head": 138,
+  "faces": [
+    {
+      "n": 1,
+      "sticker": "R004",
+      "shows": "happy, a warm toothy grin"
+    },
+    {
+      "n": 2,
+      "sticker": "R001",
+      "shows": "a big laugh with his head back"
+    },
+    {
+      "n": 3,
+      "sticker": "R006",
+      "shows": "yes! wide eyes, wide open smile"
+    },
+    {
+      "n": 4,
+      "sticker": "R009",
+      "shows": "the wink"
+    },
+    {
+      "n": 5,
+      "sticker": "R013",
+      "shows": "content, eyes closed"
+    },
+    {
+      "n": 6,
+      "sticker": "R043",
+      "shows": "flattered and shy"
+    },
+    {
+      "n": 7,
+      "sticker": "S016",
+      "shows": "sorry, and kind about it"
+    },
+    {
+      "n": 8,
+      "sticker": "R199",
+      "shows": "gladly, hand on his head"
+    },
+    {
+      "n": 9,
+      "sticker": "S058",
+      "shows": "no idea"
+    },
+    {
+      "n": 10,
+      "sticker": "R014",
+      "shows": "thumbs-up"
+    },
+    {
+      "n": 11,
+      "sticker": "R061",
+      "shows": "amazed"
+    },
+    {
+      "n": 12,
+      "sticker": "R056",
+      "shows": "startled"
+    },
+    {
+      "n": 13,
+      "sticker": "R069",
+      "shows": "oops"
+    },
+    {
+      "n": 14,
+      "sticker": "R192",
+      "shows": "rueful"
+    },
+    {
+      "n": 15,
+      "sticker": "R025",
+      "shows": "relief"
+    },
+    {
+      "n": 16,
+      "sticker": "R152",
+      "shows": "puzzled"
+    },
+    {
+      "n": 17,
+      "sticker": "R154",
+      "shows": "thinking"
+    },
+    {
+      "n": 18,
+      "sticker": "R174",
+      "shows": "got it!"
+    },
+    {
+      "n": 19,
+      "sticker": "R163",
+      "shows": "makes sense"
+    },
+    {
+      "n": 20,
+      "sticker": "R106",
+      "shows": "a yawn"
+    }
+  ],
+  "batches": [
+    {
+      "id": "A",
+      "title": "Seen most: the moments every tool shares",
+      "sheets": ["U01", "U02", "U03", "U04"]
+    },
+    {
+      "id": "B",
+      "title": "Everyday tools",
+      "sheets": ["U05", "U06", "U07"]
+    },
+    {
+      "id": "C",
+      "title": "Live rooms, reveals and endings",
+      "sheets": ["U08", "U09", "U10"]
+    },
+    {
+      "id": "D",
+      "title": "More tools",
+      "sheets": ["U11", "U12", "U13"]
+    }
+  ],
+  "sheets": [
+    {
+      "id": "U01",
+      "pack": "u01",
+      "title": "Getting started",
+      "file": "U01-getting-started.png",
+      "slots": [
+        {
+          "id": "u01.1",
+          "name": "start-here",
+          "says": "start here, it's three steps",
+          "beat": "Three chunky sky-blue steps stand on the floor and climb toward the viewer's right, the top one as high as his knee. He has one foot up on the lowest step and looks back at us, one open hand held out toward the steps, palm up. Big warm smile.",
+          "face": 1,
+          "where": "Home and Sprint Cockpit: “Set up your sprint”"
+        },
+        {
+          "id": "u01.2",
+          "name": "no-sprint",
+          "says": "there's no sprint yet, let's lay one out",
+          "beat": "Down on one knee, he unrolls a wide orange running track along the floor toward the viewer's right: two white lane lines run along it, and the rest is still a thick roll under his hands. Head up, eager smile at us.",
+          "face": 3,
+          "where": "Burndown, Burnup, Velocity, Sprint Metrics: “No sprints yet”; Kanban: “No sprint to show yet”; Sprint Planning: “No sprint to plan yet”"
+        },
+        {
+          "id": "u01.3",
+          "name": "example-data",
+          "says": "this one is a toy, play with it",
+          "beat": "He holds a chunky toy aeroplane, red with yellow wings, as long as his arm, up beside his head on the viewer's left and flies it like a child would. Head tilted toward it, playful closed smile at us.",
+          "where": "The “Example data” bar on about 120 tools"
+        },
+        {
+          "id": "u01.4",
+          "name": "next-step",
+          "says": "this way next",
+          "beat": "On the viewer's left stands a wooden signpost as high as his shoulder. Its thick yellow arrow board, no wider than his shoulders, points to the viewer's right. He walks away from it toward the viewer's right, looking back at us with an inviting smile, one arm ahead, elbow bent.",
+          "face": 1,
+          "where": "“Next step” card under a tool"
+        },
+        {
+          "id": "u01.5",
+          "name": "no-team",
+          "says": "bring your people, there's a seat for them",
+          "beat": "A plain orange chair stands on the viewer's left, its empty seat facing us. He stands beside it with one hand on its back, pulling it out for someone, his other arm open in welcome, a small bow, smiling at us.",
+          "face": 1,
+          "where": "Team page: “No one on your team yet”; Standup: “Nobody to call on yet”; Picker: “No names to spin yet”; Team Mixer: “Nobody in the mix yet”"
+        },
+        {
+          "id": "u01.6",
+          "name": "shelf",
+          "says": "there's more on the shelf",
+          "beat": "A narrow blue bookcase as tall as his eyes stands on the viewer's left with two coloured boxes in it and a big orange box on its very top. Up on his toes, he lifts that one down with both hands, face turned up to it, pleased.",
+          "where": "Home: “more tools sit on the shelf”, and the More tools page; archived lists"
+        },
+        {
+          "id": "u01.7",
+          "name": "keep-safe",
+          "says": "it's kept safely, right here",
+          "beat": "A sky-blue safe, as high as his waist and no wider than his shoulders, stands on the viewer's left, its door half open, with a big round yellow dial on the front of the door. He bends to slide a thick yellow folder in with one hand and looks at us, calm closed smile.",
+          "where": "Home: “Saved only in your browser”; Your data: “Keep it on this device”"
+        },
+        {
+          "id": "u01.8",
+          "name": "need-more",
+          "says": "a few more and it's enough",
+          "beat": "Under one arm, on the viewer's left, he holds a sky-blue board as wide as his shoulders with six round hollows: three hold fat orange balls, three are empty. With his other hand he is about to press in one more ball. Eyes on it, patient smile.",
+          "where": "“Log 3 more sprints to see the trend”, on 41 tools"
+        }
+      ]
+    },
+    {
+      "id": "U02",
+      "pack": "u02",
+      "title": "Looking, waiting and keeping",
+      "file": "U02-looking-keeping.png",
+      "slots": [
+        {
+          "id": "u02.1",
+          "name": "no-match-filter",
+          "says": "your filters let nothing through",
+          "beat": "He holds up a big yellow funnel, wide end up, beside his face on the viewer's left. His other hand is cupped under its spout and is empty. He looks at that hand, eyebrows up, mouth pulled to one side.",
+          "face": 16,
+          "where": "Every filtered list: “No impediments match these filters”"
+        },
+        {
+          "id": "u02.2",
+          "name": "no-match-search",
+          "says": "nothing by that name in here",
+          "beat": "A wood-brown chest of drawers, as high as his waist, stands on the viewer's left, its top drawer pulled right out and tipped toward us, plainly empty. He leans over it, one hand on the chest, the other scratching the side of his head.",
+          "face": 17,
+          "where": "Home search, Ctrl K, Scrum Guide, Meet the Cast: “No tools match”"
+        },
+        {
+          "id": "u02.3",
+          "name": "nothing-yet",
+          "says": "nothing has come in yet",
+          "beat": "A yellow mailbox on a wooden post, as high as his chest, stands on the viewer's left, its little front door hanging open and nothing inside. He bends forward to peer in, hands on his knees, relaxed closed smile.",
+          "where": "Activity panel: “Nothing yet”; History: “Nothing here yet”; trophies: “No challenges yet”"
+        },
+        {
+          "id": "u02.4",
+          "name": "all-done",
+          "says": "all done, put your feet up",
+          "beat": "Seen from the side, he leans back in a deckchair with broad orange and yellow stripes that faces the viewer's right, knees bent, feet on the floor, both hands behind his head. His face is turned to us, eyes closed, blissful smile.",
+          "face": 5,
+          "where": "“Nothing open: all 5 actions are done”, every story done"
+        },
+        {
+          "id": "u02.5",
+          "name": "erase-check",
+          "says": "are you sure? this throws it away",
+          "beat": "A big red waste bin with a flat lid, as high as his hip, stands on the viewer's left. One of his hands presses the lid firmly shut, the other hugs a thick blue folder to his chest. He looks straight at us, eyebrows raised, lips closed: serious and kind, no smile.",
+          "face": 19,
+          "where": "Every “Clear…?”, “Delete…?” and “Replace…?” question"
+        },
+        {
+          "id": "u02.6",
+          "name": "backup",
+          "says": "keep a second copy, just in case",
+          "beat": "He holds two thick folders that are exactly alike, yellow with a red band: one hugged to his chest, the other held up beside his shoulder on the viewer's left. He looks at us, steady and kind, no smile.",
+          "face": 19,
+          "where": "“Download a backup”, “This browser stopped saving your work”"
+        },
+        {
+          "id": "u02.7",
+          "name": "offline",
+          "says": "the connection is out",
+          "beat": "He holds the two ends of a thick orange cable apart at chest height, a big yellow plug in one hand and a big yellow socket in the other, with a clear gap between them. He looks at us, sorry and calm, lips closed.",
+          "face": 7,
+          "where": "Signing out without a connection: “You're offline”; sync paused; a live room that can't be reached"
+        },
+        {
+          "id": "u02.8",
+          "name": "broken-link",
+          "says": "part of it got cut off",
+          "beat": "He holds up the left half of a big orange ticket, as wide as his shoulders, on the viewer's left. The right half is gone: that edge is torn in big ragged teeth. One finger of his other hand is just beside the teeth. He looks at them, puzzled.",
+          "face": 16,
+          "where": "“This link is incomplete”; “This link doesn't hold a complete round”; snapshots that can't be opened"
+        }
+      ]
+    },
+    {
+      "id": "U03",
+      "pack": "u03",
+      "title": "Planning a sprint",
+      "file": "U03-planning-checks.png",
+      "slots": [
+        {
+          "id": "u03.1",
+          "name": "no-goal",
+          "says": "a team with no flag to follow",
+          "beat": "A bare blue flagpole on a round base, a little taller than he is, stands on the viewer's left with nothing on it. One hand holds the pole; a folded yellow flag is tucked under his other arm. He looks up at the empty top, wondering.",
+          "face": 17,
+          "where": "Sprint Planning, Sprint Goal, Sprint Review: “The sprint has no goal yet”"
+        },
+        {
+          "id": "u03.2",
+          "name": "no-estimates",
+          "says": "this one still needs measuring",
+          "beat": "A plain wood-brown box as high as his hip stands on the floor on the viewer's left. He crouches beside it and stretches a wide yellow tape measure up its side with both hands: only thick dark tick marks on it, no numbers. He looks at it closely.",
+          "face": 17,
+          "where": "Sprint Planning, Refinement: “3 stories have no points”"
+        },
+        {
+          "id": "u03.3",
+          "name": "over-capacity",
+          "says": "that's more than will fit",
+          "beat": "He sits on top of a big, bulging red suitcase that won't shut, pushing down with both hands beside his hips. A blue sleeve and a yellow sock stick out of the gap. Cheeks puffed, eyes squeezed shut with the effort, good-humoured.",
+          "where": "Sprint Planning: “42 points planned against a capacity of 30”; PI Planning: “Over capacity by 5”"
+        },
+        {
+          "id": "u03.4",
+          "name": "wip-over",
+          "says": "too much in hand, put something down first",
+          "beat": "Both arms are wrapped around three big boxes stacked from his belt up to his chin, blue, yellow and orange. He leans back under the weight and looks at us over the top of the stack with a clenched-teeth grin.",
+          "face": 13,
+          "where": "Kanban: “finish something before starting more”"
+        },
+        {
+          "id": "u03.5",
+          "name": "leftovers",
+          "says": "this one still needs a home",
+          "beat": "Two open baskets, as high as his knees and narrower than his head, stand right in front of his legs, a blue one on the viewer's left and an orange one on the viewer's right. He holds one yellow parcel to his chest and looks from one basket to the other, lips pressed.",
+          "face": 19,
+          "where": "Sprint Planning: “Not done when Sprint 11 closed”"
+        },
+        {
+          "id": "u03.6",
+          "name": "check-last-time",
+          "says": "let's go back over last time's list",
+          "beat": "One hand holds a very long, wide yellow paper list up beside his head on the viewer's left; it runs down past his knees and curls up on the floor. The finger of his other hand follows a line on it. The list shows only thick grey lines. Interested, eyebrows up.",
+          "where": "Retro: “Actions from the last retro. Check how each one went.”"
+        },
+        {
+          "id": "u03.7",
+          "name": "needs-an-owner",
+          "says": "who's taking this one?",
+          "beat": "Leaning forward, he holds a big orange steering wheel with three thick spokes, as wide as his shoulders, out with both hands toward the viewer's right, and looks that way for someone to take it. Eyebrows high, hopeful smile.",
+          "where": "“3 actions agreed, 1 without an owner”"
+        },
+        {
+          "id": "u03.8",
+          "name": "waiting-too-long",
+          "says": "this has been left too long",
+          "beat": "A big blue pot stands on the viewer's left with a tall wilted sunflower, its yellow flower drooping over the rim, its stem and leaves brown. He crouches beside it, lifts the flower gently with one hand and looks at us, concerned and kind.",
+          "face": 7,
+          "where": "Scrum of Scrums: “2 blockers have been open 3 days or more”; Impediments, Retro Actions, Dependency Map: overdue items"
+        }
+      ]
+    },
+    {
+      "id": "U04",
+      "pack": "u04",
+      "title": "How the sprint is going",
+      "file": "U04-sprint-going.png",
+      "slots": [
+        {
+          "id": "u04.1",
+          "name": "goal-watch",
+          "says": "worth keeping an eye on",
+          "beat": "He holds a pair of big sky-blue binoculars to his eyes with both hands, elbows out, leaning forward toward the viewer's right with one foot ahead, lips a little rounded with interest.",
+          "where": "Sprint Cockpit: “Goal check: worth watching”"
+        },
+        {
+          "id": "u04.2",
+          "name": "goal-at-risk",
+          "says": "it's leaning, let's hold it up",
+          "beat": "On the viewer's left a thick blue pole with a big plain yellow flag, as tall as he is, leans away from him, about to fall. He grips it with both hands and leans back the other way, feet dug in, pulling it upright. Calm and determined, no smile.",
+          "where": "Sprint Cockpit: “Goal check: at risk”"
+        },
+        {
+          "id": "u04.3",
+          "name": "clear-road",
+          "says": "nothing in the way, go ahead",
+          "beat": "He hugs a tall stack of three big orange traffic cones against his side, on the viewer's left. The way is free now: he sweeps his other arm out to the viewer's right, palm up. Nothing stands on the floor. Bright smile.",
+          "face": 1,
+          "where": "Sprint Cockpit: “Nothing is blocking the team”; Impediments: “Nothing in the way: all 5 impediments are resolved”"
+        },
+        {
+          "id": "u04.4",
+          "name": "ready-to-go",
+          "says": "everything's ready, off we go",
+          "beat": "Seen three-quarter from the side, he has one foot on a big red kick scooter that points to the viewer's right, both hands on its handlebar, the other foot about to push off. He looks back at us, thrilled.",
+          "face": 3,
+          "where": "Refinement, Release Readiness: “Every backlog story is ready”"
+        },
+        {
+          "id": "u04.5",
+          "name": "close-the-sprint",
+          "says": "this one has reached its end, let's close it",
+          "beat": "On the viewer's left he holds up a big racing flag on a yellow stick, hand beside his head: large solid black and white squares inside a broad yellow border, the one black-and-white prop allowed. His other hand opens toward the viewer's right, palm up. Calm, friendly closed smile.",
+          "where": "Sprint Cockpit: “This sprint is over, close it and plan the next one”"
+        },
+        {
+          "id": "u04.6",
+          "name": "sprint-closed",
+          "says": "that one is rolled up and put away",
+          "beat": "Under his arm on the viewer's left he carries one thick roll of wide orange running track with white lane lines, like a rolled carpet. He pats it with his other hand, eyes closed, satisfied smile.",
+          "face": 5,
+          "where": "Closing a sprint: “Sprint 12 is closed”; Design Sprint: “Sprint completed on…”"
+        },
+        {
+          "id": "u04.7",
+          "name": "low-mood",
+          "says": "come and sit, I'm listening",
+          "beat": "He sits at the end of a plain blue bench, on the viewer's left, turned toward the empty place beside him with his hand resting on it, leaning in a little. A soft closed smile, warm eyes on us. Gentle, not funny.",
+          "face": 7,
+          "where": "Mood Tracker: “Low mood for 3 check-in days in a row”"
+        },
+        {
+          "id": "u04.8",
+          "name": "read-only",
+          "says": "looking is fine, touching isn't",
+          "beat": "A thick red rope hangs between two short golden posts, across in front of his knees. He stands behind it with both hands behind his back, leaning forward to look at something off to the viewer's right, like a visitor in a museum. Closed smile, eyebrows up.",
+          "where": "“Sprint 12 is completed, so its board is read-only”, shared snapshots"
+        }
+      ]
+    },
+    {
+      "id": "U05",
+      "pack": "u05",
+      "title": "Everyday tools",
+      "file": "U05-tools-everyday.png",
+      "slots": [
+        {
+          "id": "u05.1",
+          "name": "burnup",
+          "says": "work done, climbing to the top",
+          "beat": "With both hands he carries one huge solid orange arrow slanted across his body: its tail beside his hip on the viewer's left, its arrowhead just above his shoulder on the viewer's right, clear of his face. Proud toothy smile.",
+          "face": 1,
+          "where": "Burnup"
+        },
+        {
+          "id": "u05.2",
+          "name": "velocity",
+          "says": "how much we finish each sprint",
+          "beat": "Three thick solid columns stand in a row on the floor on the viewer's left, blue as high as his knee, yellow as high as his shin, orange as high as his belt. He rests one hand on the orange one, the other hand open, relaxed smile.",
+          "face": 1,
+          "where": "Velocity"
+        },
+        {
+          "id": "u05.3",
+          "name": "sprint-metrics",
+          "says": "the dials for this sprint",
+          "beat": "He holds a big round dial in front of his chest with both hands, as wide as his shoulders: a plain sunny-yellow disc, a blue rim and one thick red needle that points up to the viewer's right. Nothing else on it. Keen closed smile.",
+          "where": "Sprint Metrics"
+        },
+        {
+          "id": "u05.4",
+          "name": "team-dashboard",
+          "says": "it all comes together here",
+          "beat": "A board as high as his chest stands on the viewer's left. Thick tiles of unequal size fill it: a wide red one across the top, a tall blue one, a small yellow one. He pushes the last tile, orange, into its gap and smiles at us.",
+          "face": 1,
+          "where": "Team Dashboard"
+        },
+        {
+          "id": "u05.5",
+          "name": "backlog-health",
+          "says": "is the backlog well?",
+          "beat": "A stack of thick blue cards as high as his hip stands on the floor on the viewer's left. He bends over it with a bright orange stethoscope in his ears and presses its round end on the top card, listening closely, eyes to the side.",
+          "face": 17,
+          "where": "Backlog Health"
+        },
+        {
+          "id": "u05.6",
+          "name": "standup",
+          "says": "who'd like to go first?",
+          "beat": "On the viewer's left he holds a giant orange megaphone with a yellow rim, its mouth as wide as his face, just lowered from his lips. His other arm opens to the viewer's right, palm up. Eyebrows high, bright and friendly.",
+          "face": 1,
+          "where": "Standup, Async Standup"
+        },
+        {
+          "id": "u05.7",
+          "name": "quick-vote",
+          "says": "this one, or that one?",
+          "beat": "On a yellow box as high as his hip, in front of him, sit two huge domed buttons, one blue and one orange, each as big as his face. Leaning over, he holds one open hand just above the orange one and looks at us, playful closed smile.",
+          "where": "Quick Vote"
+        },
+        {
+          "id": "u05.8",
+          "name": "parking-lot",
+          "says": "park it here for later",
+          "beat": "A red toy car, as high as his knee, stands on the floor on the viewer's left between two orange traffic cones. He bends over it with a hand on its roof, sliding it into place, and looks at us, relaxed smile.",
+          "face": 1,
+          "where": "Parking Lot"
+        }
+      ]
+    },
+    {
+      "id": "U06",
+      "pack": "u06",
+      "title": "Warming up and working together",
+      "file": "U06-tools-together.png",
+      "slots": [
+        {
+          "id": "u06.1",
+          "name": "icebreaker",
+          "says": "let's break the ice",
+          "beat": "A big block of ice as high as his hip, solid pale blue and not see-through, stands on the viewer's left with one large crack across it. He holds an orange mallet, as long as his forearm, raised just above it, his other hand on the ice, mischievous grin.",
+          "face": 4,
+          "where": "Icebreaker"
+        },
+        {
+          "id": "u06.2",
+          "name": "picker",
+          "says": "round and round it goes",
+          "beat": "A prize wheel, as wide as his shoulders, with eight blank wedges, red, yellow, blue and orange in turn, and a red pointer on top, stands on the viewer's left on a stand, as tall as his eyes. He has just swung its rim down with one hand and leans back to watch, excited open smile.",
+          "face": 3,
+          "where": "Picker"
+        },
+        {
+          "id": "u06.3",
+          "name": "team-mixer",
+          "says": "mix everyone up",
+          "beat": "He hugs a big orange mixing bowl in the crook of one arm and stirs it with a long wooden spoon. Large balls in red, blue, yellow and purple show over the rim. Cheerful toothy smile.",
+          "face": 1,
+          "where": "Team Mixer"
+        },
+        {
+          "id": "u06.4",
+          "name": "audience-wall",
+          "says": "be the first to post",
+          "beat": "A plain sky-blue board as tall as his eyes stands on the viewer's left, empty. With his fingertips he presses a pink square note, as big as his face, onto it by its top edge and looks round at us, inviting smile.",
+          "face": 1,
+          "where": "Audience Wall: “Nothing on the wall yet”"
+        },
+        {
+          "id": "u06.5",
+          "name": "relative-sizing",
+          "says": "small, medium or large",
+          "beat": "Three open buckets stand in a row on the floor, small, medium and large: blue up to his ankle, yellow up to his shin, orange up to his knee. Bending down behind them, he holds a red ball over the middle one, weighing it up.",
+          "face": 19,
+          "where": "Relative Sizing"
+        },
+        {
+          "id": "u06.6",
+          "name": "interrupt-buffer",
+          "says": "something came in, and there's room for it",
+          "beat": "In both hands, in front of his belt, he holds a wide orange basket. A big solid yellow lightning bolt, like a toy, has landed in it, half of it sticking out over the rim. He looks down at it, eyebrows up, calm smile.",
+          "where": "Interrupt Buffer"
+        },
+        {
+          "id": "u06.7",
+          "name": "design-sprint",
+          "says": "in five days, something people can try",
+          "beat": "He holds up a home-made phone cut from thick brown cardboard, as tall as his chest is, with big blue, yellow and red paper squares stuck on its front, and presses the last square on with his other hand. Excited grin at us.",
+          "face": 3,
+          "where": "Design Sprint"
+        },
+        {
+          "id": "u06.8",
+          "name": "favourites",
+          "says": "keep the ones you love",
+          "beat": "He hugs a big soft red heart cushion, as wide as his chest, with both arms, his cheek resting on top of it, eyes closed, content.",
+          "face": 5,
+          "where": "Liberating Structures: “No favorites yet”"
+        }
+      ]
+    },
+    {
+      "id": "U07",
+      "pack": "u07",
+      "title": "Delivery and quality",
+      "file": "U07-tools-delivery.png",
+      "slots": [
+        {
+          "id": "u07.1",
+          "name": "cycle-time",
+          "says": "how long does it really take?",
+          "beat": "A giant golden stopwatch, as high as his belt, stands on the floor on the viewer's left: a plain cream dial with one thick red needle and nothing else on it. He leans over it, one hand on its side, the other pressing its top button, focused.",
+          "where": "Cycle Time"
+        },
+        {
+          "id": "u07.2",
+          "name": "dora",
+          "says": "out the door, again and again",
+          "beat": "Mid-stride and leaning in, he pushes a blue hand truck toward the viewer's right, stacked with three orange parcels up to the height of his chest. He looks at us with a lively grin.",
+          "face": 1,
+          "where": "DORA Scorecard"
+        },
+        {
+          "id": "u07.3",
+          "name": "test-pyramid",
+          "says": "wide at the bottom, small at the top",
+          "beat": "A solid pyramid of three thick layers, as high as his belt and no wider than that, stands on the viewer's left: a wide blue base, a yellow middle, and a small red top that he is just lowering into place with both hands. Careful, pleased.",
+          "where": "Test Pyramid"
+        },
+        {
+          "id": "u07.4",
+          "name": "flaky-tests",
+          "says": "works, doesn't, works again",
+          "beat": "Between his raised hands, at the height of his chest, hangs a thick blue cord with five big round bulbs: four sunny yellow, one dull grey in the middle. He looks at the grey one, one eyebrow up.",
+          "face": 16,
+          "where": "Flaky Tests"
+        },
+        {
+          "id": "u07.5",
+          "name": "bug-triage",
+          "says": "got one, now what is it?",
+          "beat": "A big toy ladybird, red with a few black spots and as large as his head, sits on the floor on the viewer's left. With both hands he holds a yellow net on a long wooden handle just above it, so that it shows whole, and looks at it with friendly interest.",
+          "where": "Bug Triage"
+        },
+        {
+          "id": "u07.6",
+          "name": "code-review",
+          "says": "let me read that properly",
+          "beat": "Oversized round orange reading glasses sit on his nose. On the viewer's left he holds up a big blue page with thick white lines in both hands and reads it through the glasses, head tilted, interested, a small kind smile.",
+          "where": "Code Review Metrics"
+        },
+        {
+          "id": "u07.7",
+          "name": "quality-cost",
+          "says": "what the faults cost us",
+          "beat": "He hugs a big red sack, as large as his chest, on the viewer's left. It has a torn hole low in its side, and he presses his hand over the hole; three big gold coins have already dropped to the floor below. Rueful smile.",
+          "face": 14,
+          "where": "Cost of Quality"
+        },
+        {
+          "id": "u07.8",
+          "name": "feature-flags",
+          "says": "on, or off?",
+          "beat": "A sky-blue box as high as his hip stands on the floor on the viewer's left with one long, thick red lever on top. He grips the lever with one hand and pulls it over, leaning back a little, grinning at us.",
+          "face": 1,
+          "where": "Feature Flags"
+        }
+      ]
+    },
+    {
+      "id": "U08",
+      "pack": "u08",
+      "title": "Coming into a live room",
+      "file": "U08-live-room-in.png",
+      "shared": "THE DOOR (slots 3, 4, 5 and 6): one plain sunny-yellow door in a sky-blue frame, as tall as he is and as wide as his shoulders, with a round blue handle. The same door, size and colours each time.",
+      "slots": [
+        {
+          "id": "u08.1",
+          "name": "join-on-your-phone",
+          "says": "join in on your own phone",
+          "beat": "A giant phone in an orange case, as tall as his chest, stands upright on the floor on the viewer's left, its plain sky-blue screen facing us. He leans an elbow on top of it and points down at the screen with his other hand, inviting smile.",
+          "face": 1,
+          "where": "Join page: “Type the code from the host's screen”; “People answer on their own phones”"
+        },
+        {
+          "id": "u08.2",
+          "name": "say-your-name",
+          "says": "put your name on",
+          "beat": "With both hands he holds a big blank name card flat against his chest, as wide as his shoulders: sunny yellow with a broad red band along its top. Head tilted, he smiles at us.",
+          "face": 1,
+          "where": "Joining a live room: “Everyone in the room sees it”"
+        },
+        {
+          "id": "u08.3",
+          "name": "welcome-in",
+          "says": "come on in",
+          "beat": "THE DOOR stands half open on the viewer's left. He holds it by its handle and sweeps his other hand across his body toward the opening, palm up, with a small bow, eyes on us, warm smile.",
+          "face": 1,
+          "where": "“You haven't joined the room”, squad guests, “Visitors don't need an account”"
+        },
+        {
+          "id": "u08.4",
+          "name": "left-room",
+          "says": "you're out, see you next time",
+          "beat": "THE DOOR is shut, on the viewer's left behind him. He is walking away from it toward the viewer's right, mid-step, a blue bag over the shoulder nearest the door, and waves goodbye beside his head, looking at us, toothy smile.",
+          "face": 1,
+          "where": "“You left the room”"
+        },
+        {
+          "id": "u08.5",
+          "name": "nobody-hosting",
+          "says": "knock knock, nobody's there",
+          "beat": "THE DOOR is shut, on the viewer's left. He knocks on it with one bent knuckle and turns his face to us, eyebrows high, the other hand open at his side, palm up.",
+          "face": 9,
+          "where": "“Nobody is hosting this room”, “Still waiting? The room may have ended”"
+        },
+        {
+          "id": "u08.6",
+          "name": "owner-only",
+          "says": "this one's locked, the rest is open",
+          "beat": "THE DOOR is shut, on the viewer's left, with a thick blue bar across its middle held by one red padlock as big as his face. He stands beside it, one hand on the door, and shows the other way with his other arm, out to the viewer's right, palm up. Friendly closed smile.",
+          "where": "“Owner only”, “Not the owner account”"
+        },
+        {
+          "id": "u08.7",
+          "name": "waiting-for-host",
+          "says": "you're in, the host is next",
+          "beat": "Two plain orange chairs stand side by side, facing us. He sits on the one on the viewer's left, forearm raised, glancing at the silver watch on his left wrist; the chair on the viewer's right is empty. Relaxed closed smile.",
+          "where": "“Waiting for the host…” in every live room"
+        },
+        {
+          "id": "u08.8",
+          "name": "quiz-lobby",
+          "says": "on your marks",
+          "beat": "Seen from the side, facing the viewer's right, he is down in a sprinter's start: fingertips on the floor, one knee down, back level, head up and turned to us with a big excited grin. No prop.",
+          "face": 3,
+          "where": "“Waiting for the host to start the quiz”, challenges"
+        }
+      ]
+    },
+    {
+      "id": "U09",
+      "pack": "u09",
+      "title": "Revealing and scoring",
+      "file": "U09-revealing.png",
+      "shared": "THE CURTAIN (slots 1, 2 and 3): a small stage curtain in tomato red, hung in two halves from a golden rail on two thin golden posts. It is as tall as he is and about as wide as his shoulders. The same curtain, size and colours each time.",
+      "slots": [
+        {
+          "id": "u09.1",
+          "name": "eyes-on-the-curtain",
+          "says": "the show's about to start",
+          "beat": "THE CURTAIN stands on the viewer's right, closed. He sits on a blue stool on the viewer's left, turned toward it, chin resting on his fist, elbow on his knee, eyes on the curtain, curious smile.",
+          "where": "“Waiting for the host to show something…”"
+        },
+        {
+          "id": "u09.2",
+          "name": "hidden-until-reveal",
+          "says": "no peeking until the reveal",
+          "beat": "THE CURTAIN stands on the viewer's left, closed. He stands beside it and pinches its two halves shut with one hand, one finger of his other hand on his smiling lips, eyes on us.",
+          "where": "Votes and walls: “face down until revealed”, “Others see that you answered, not what”"
+        },
+        {
+          "id": "u09.3",
+          "name": "results-are-in",
+          "says": "and here they are",
+          "beat": "THE CURTAIN stands on the viewer's left, both halves drawn wide open. Between them, filling the gap, stand three thick bars of different heights, blue, orange and yellow. He holds the nearer half back with one hand and presents the bars with the other, eyes wide, delighted open smile.",
+          "face": 11,
+          "where": "“Results. 12 people answered.”"
+        },
+        {
+          "id": "u09.4",
+          "name": "leaderboard",
+          "says": "who's on top? here's the table",
+          "beat": "A winners' podium of three solid blank blocks, blue, yellow and orange, the middle one the highest at his hip, stands empty on the viewer's left, no wider than his shoulders. He presents it with both open hands, eyebrows high, excited open smile.",
+          "face": 18,
+          "where": "Quiz: “Leaderboard”, “Final scores”"
+        },
+        {
+          "id": "u09.5",
+          "name": "answer-locked",
+          "says": "locked in",
+          "beat": "He holds a huge golden-yellow padlock, bigger than his head and firmly shut, in front of his chest with both hands, chin dipped in one confident nod, closed smile.",
+          "face": 19,
+          "where": "Quiz: “Locked in. It shows once the host reveals the answer.”"
+        },
+        {
+          "id": "u09.6",
+          "name": "kept-private",
+          "says": "these stay private",
+          "beat": "He stands behind a big brown treasure chest with broad orange bands, as high as his hip, and leans on its closed lid with both hands spread flat. Calm, protective closed smile at us.",
+          "where": "“Fewer than 5 answers, so it is withheld”, private notes"
+        },
+        {
+          "id": "u09.7",
+          "name": "far-apart",
+          "says": "far apart, so talk first",
+          "beat": "He holds up two blank cards wide apart: an orange one as small as his hand on the viewer's left, and on the viewer's right a giant blue one that reaches from his belt to his chin. He looks at us, eyebrows up, open and curious, favouring neither.",
+          "where": "Planning Poker: “Discussion needed, 2 to 8”"
+        },
+        {
+          "id": "u09.8",
+          "name": "pass-it-on",
+          "says": "your turn, pass it along",
+          "beat": "He leans forward and holds a big tablet in an orange case out to the viewer's right with both hands, its plain sky-blue screen facing us, looking that way at whoever is next, friendly smile.",
+          "where": "“Pass the screen. Up next: Sam”"
+        }
+      ]
+    },
+    {
+      "id": "U10",
+      "pack": "u10",
+      "title": "Finishing, sending and unlocking",
+      "file": "U10-finishing.png",
+      "slots": [
+        {
+          "id": "u10.1",
+          "name": "round-again",
+          "says": "everyone's had a turn, round we go",
+          "beat": "On the viewer's left he holds up one thick blue arrow bent round into a full circle, as wide as his shoulders, its arrowhead almost touching its tail. His other hand is open at his side. Encouraging closed smile at us.",
+          "where": "Picker, Card Decks: “Everyone has had a turn”"
+        },
+        {
+          "id": "u10.2",
+          "name": "send-it-yourself",
+          "says": "it's ready, now you send it",
+          "beat": "A round red postbox as high as his chest stands on the viewer's right. On the viewer's left he holds up a big sealed yellow envelope, as wide as his chest, by its edge. His other hand, elbow bent, points at the postbox. Eyebrows up, encouraging smile at us.",
+          "face": 1,
+          "where": "“Your reply is ready. Send it to the facilitator only.”, kudos cards"
+        },
+        {
+          "id": "u10.3",
+          "name": "that-is-a-wrap",
+          "says": "that's it, well done everyone",
+          "beat": "Two plain orange chairs are stacked on the viewer's left. He lowers a third one onto the stack with both hands and turns to us, satisfied smile.",
+          "face": 1,
+          "where": "“The host ended the room”, “Daily finished on time”"
+        },
+        {
+          "id": "u10.4",
+          "name": "well-played",
+          "says": "thank you for playing",
+          "beat": "With both hands he offers a big bunch of round yellow and orange flowers in sky-blue paper, as wide as his shoulders, toward the viewer's right. No green leaves. Warm smile at us.",
+          "face": 1,
+          "where": "“The quiz is over”, practice results: any score, high or low"
+        },
+        {
+          "id": "u10.5",
+          "name": "you-decide",
+          "says": "the helper suggests, the pencil is yours",
+          "beat": "A sky-blue toy robot as big as his head sits on his palm on the viewer's left. In his other hand, on the viewer's right, he holds up a giant yellow pencil, as long as his arm, and offers it to us. Eyebrows raised, open friendly face.",
+          "where": "“Suggested by Amr's AI. Check before you add.”"
+        },
+        {
+          "id": "u10.6",
+          "name": "wrong-fit",
+          "says": "that doesn't fit here",
+          "beat": "A blue board as high as his chest stands on the floor on the viewer's left with one big round hole in it. He holds an orange square block, a little wider than the hole, just beside it, so that both shapes show, and looks from one to the other. One eyebrow up, puzzled.",
+          "face": 16,
+          "where": "Wrong room code, “This file isn't an Agile Toolkit backup”"
+        },
+        {
+          "id": "u10.7",
+          "name": "coming-soon",
+          "says": "not finished yet, wait and see",
+          "beat": "A wooden easel as tall as his shoulder stands on the viewer's left with a big canvas turned away, so we see only its plain back and its orange frame. He leans out from behind it with a thick paintbrush tipped in blue, a sly closed smile.",
+          "face": 4,
+          "where": "“This comic is coming soon”"
+        },
+        {
+          "id": "u10.8",
+          "name": "book-key",
+          "says": "take a picture of your own copy",
+          "beat": "A giant closed red book, as high as his waist, stands on the viewer's left, its plain cover toward us. He bends and holds a phone in an orange case, as big as his face, in front of it, as if taking its picture; we see its plain blue screen. Pleased.",
+          "where": "Book owners' pages: “Scan the QR code in your copy of the book”"
+        }
+      ]
+    },
+    {
+      "id": "U11",
+      "pack": "u11",
+      "title": "Product and improvement",
+      "file": "U11-tools-product.png",
+      "slots": [
+        {
+          "id": "u11.1",
+          "name": "hypothesis",
+          "says": "let's find out",
+          "beat": "With both hands he lifts a big round flask, bigger than his head, up beside his face on the viewer's left: solid pale blue above, purple liquid below, not see-through. He studies it, eyebrows high, fascinated.",
+          "face": 11,
+          "where": "Hypothesis Tracker"
+        },
+        {
+          "id": "u11.2",
+          "name": "job-stories",
+          "says": "they want the hole, not the drill",
+          "beat": "A big orange power drill stands upright on the floor on the viewer's left, as high as his knee. He holds up a thick wood-brown board, as big as his head, with one neat round hole right through it, beside his head on that side, and looks at the hole, pleased.",
+          "where": "Job Story Mapper"
+        },
+        {
+          "id": "u11.3",
+          "name": "personas",
+          "says": "who are we building for?",
+          "beat": "With both hands he holds up a thick golden picture frame, wider than his shoulders. His whole head shows inside it with room to spare, like a portrait. Friendly closed smile.",
+          "where": "Persona Library"
+        },
+        {
+          "id": "u11.4",
+          "name": "north-star",
+          "says": "follow this one",
+          "beat": "He holds a long blue pole upright on the viewer's left with one hand, and on its top is a big solid yellow five-pointed star, level with his hair. He looks up at it, the other hand on his hip, inspired smile.",
+          "where": "Product Metrics: “Add the North Star”"
+        },
+        {
+          "id": "u11.5",
+          "name": "hill-chart",
+          "says": "still going uphill",
+          "beat": "A smooth purple hill, rounded and as high as his waist, stands on the floor and rises toward the viewer's right. He leans in and rolls a big orange ball up its side with both hands. Effort, but smiling.",
+          "where": "Hill Chart"
+        },
+        {
+          "id": "u11.6",
+          "name": "improve",
+          "says": "a drop of oil and it runs better",
+          "beat": "A big orange cog as high as his waist stands on its edge on the floor on the viewer's left. He steadies it with one hand and tips a yellow oil can with a long spout to it with the other, eyes on it, pleased.",
+          "where": "Improve"
+        },
+        {
+          "id": "u11.7",
+          "name": "patterns",
+          "says": "these two belong together",
+          "beat": "He holds two huge jigsaw pieces in front of his chest, one blue and one orange, each as big as his head, and is about to press them together: a finger's width is left between them. Delighted, looking at us.",
+          "face": 18,
+          "where": "Scrum Guide & Patterns"
+        },
+        {
+          "id": "u11.8",
+          "name": "scrum-of-scrums",
+          "says": "one team calling the other",
+          "beat": "A tin-can telephone: a big blue can sits on a wooden post on the viewer's left, as high as his chest. A thick yellow string runs from it to a big red can that he holds to his ear on that same side, clear of his face. Listening, eyebrows up, smile.",
+          "where": "Scrum of Scrums"
+        }
+      ]
+    },
+    {
+      "id": "U12",
+      "pack": "u12",
+      "title": "Change and teams",
+      "file": "U12-tools-teams.png",
+      "slots": [
+        {
+          "id": "u12.1",
+          "name": "adkar",
+          "says": "one step, then the next",
+          "beat": "Five thick round stepping stones, each as wide as his shoe is long, lie in a row on the floor, blue, purple, yellow, orange and red. One foot is on the first, on the viewer's left, and the other is just landing on the second, arms out for balance, looking ahead, happy.",
+          "where": "ADKAR"
+        },
+        {
+          "id": "u12.2",
+          "name": "reteaming",
+          "says": "one team becomes two",
+          "beat": "A tower of four thick toy bricks, as high as his chest, two red below and two yellow on top, stands on the viewer's left. He lifts the two yellow ones off together with both hands, a clear gap above the red ones. Careful and positive.",
+          "where": "Reteaming"
+        },
+        {
+          "id": "u12.3",
+          "name": "team-types",
+          "says": "how the teams connect",
+          "beat": "Two big blocks as high as his knees stand apart on the floor, a blue one on the viewer's left and an orange one on the viewer's right. Bending down behind them, he lays a thick yellow arched bridge across the gap with both hands, looking at us, pleased.",
+          "face": 1,
+          "where": "Team Types"
+        },
+        {
+          "id": "u12.4",
+          "name": "structure-game",
+          "says": "fit the pieces, see what happens",
+          "beat": "Three big six-sided tiles, each as big as his face. In one hand he holds a blue and a yellow one, joined like honeycomb; with the other he brings in a red one to fit them. Playful, tongue between his lips.",
+          "where": "Team Structure Game"
+        },
+        {
+          "id": "u12.5",
+          "name": "delegation",
+          "says": "here, it's yours to decide",
+          "beat": "He offers one giant golden-yellow key, longer than his forearm, on both open palms toward the viewer's right, leaning forward a little. Trusting, warm smile, looking that way.",
+          "where": "Management Kit"
+        },
+        {
+          "id": "u12.6",
+          "name": "flow-games",
+          "says": "your move",
+          "beat": "Two giant board-game pawns stand on the floor, one blue and one orange, as high as his hip, one on each side of him. He rests a hand on the round head of each and looks at us, sly smile.",
+          "face": 4,
+          "where": "Flow Games"
+        },
+        {
+          "id": "u12.7",
+          "name": "know-each-other",
+          "says": "here's how I like to work, and you?",
+          "beat": "On one hand he holds a big open orange booklet out toward the viewer's right, its blank pages facing us. His other hand is flat on his chest. Warm smile at us.",
+          "face": 1,
+          "where": "Know Each Other"
+        },
+        {
+          "id": "u12.8",
+          "name": "community",
+          "says": "pull up by the fire",
+          "beat": "A toy campfire stands on the viewer's left: three thick brown logs and one solid flame shape, orange with a yellow centre, as high as his knee. He sits beside it on a low blue stool, feet flat on the floor, and warms both hands at it, cosy closed smile at us.",
+          "where": "Community of Practice Kit"
+        }
+      ]
+    },
+    {
+      "id": "U13",
+      "pack": "u13",
+      "title": "Risk, safety and engineering",
+      "file": "U13-tools-risk.png",
+      "slots": [
+        {
+          "id": "u13.1",
+          "name": "no-incident",
+          "says": "all quiet, nothing's burning",
+          "beat": "A big red fire extinguisher as high as his hip stands unused on the floor on the viewer's left. He rests one hand on top of it, ankles crossed, the other hand in his pocket. Calm, quiet closed smile.",
+          "where": "Incident Commander: “No active incidents”"
+        },
+        {
+          "id": "u13.2",
+          "name": "post-mortem",
+          "says": "putting it back together, and learning how it broke",
+          "beat": "In the crook of one arm, on the viewer's left, he holds a big blue vase with one large piece missing from its side. With the other hand he fits the piece back in. Attentive, calm, respectful, no smile.",
+          "where": "Post-Mortem"
+        },
+        {
+          "id": "u13.3",
+          "name": "threat-model",
+          "says": "where could someone get in?",
+          "beat": "A toy castle as high as his hip stands on the floor on the viewer's left: orange walls, two round towers with blue roofs, a yellow gate. He bends down with a hand on one tower and looks hard at the gate, eyes narrowed.",
+          "face": 17,
+          "where": "Threat Model"
+        },
+        {
+          "id": "u13.4",
+          "name": "vuln-burndown",
+          "says": "one hole closed after another",
+          "beat": "He holds a big blue bucket under one arm, on the viewer's left, with three round holes in a row in its side: two are plugged with fat orange corks, and he pushes a third cork into the last with his thumb. Concentrated, pleased.",
+          "where": "Vulnerability Burn-Down"
+        },
+        {
+          "id": "u13.5",
+          "name": "control-map",
+          "says": "is there a gap anywhere?",
+          "beat": "A low fence of wide sunny-yellow planks, as high as his hip, stands on the floor on the viewer's left with one plank missing in the middle. He bends over it with a hand in the gap, looking at it carefully, no smile.",
+          "where": "Compliance Control Map"
+        },
+        {
+          "id": "u13.6",
+          "name": "a11y",
+          "says": "so everyone can get up here",
+          "beat": "A sky-blue step as high as his shin stands on the viewer's right, and a short orange ramp leads up to its top from the viewer's left. He crouches behind the ramp and pushes it snug with both hands, looking at us, glad.",
+          "face": 1,
+          "where": "Accessibility Tracker"
+        },
+        {
+          "id": "u13.7",
+          "name": "tech-radar",
+          "says": "what's coming our way?",
+          "beat": "A big sunny-yellow satellite dish on three short blue legs stands on the viewer's left, its bowl as wide as his shoulders and tilted up. He turns it with both hands and looks up where it points, curious.",
+          "face": 17,
+          "where": "Tech Radar"
+        },
+        {
+          "id": "u13.8",
+          "name": "rfc",
+          "says": "what do you think of this?",
+          "beat": "He holds up a big blank orange speech-bubble board on a short stick beside his head on the viewer's left, cups his other hand behind his ear and leans toward the viewer's right to listen, eyebrows up.",
+          "where": "RFC Tracker"
+        }
+      ]
+    }
+  ]
+}
