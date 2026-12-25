@@ -1,8 +1,6 @@
 /**
- * The quota headers (VISITOR_HEADERS) for one meter answer, shared by the two
- * routes that meter visitors: Amr's chat (/api/agent/visitor) and the tools'
- * Ask Amr buttons (/api/ai/tool/visitor). Both count against the same daily
- * allowance, so the chat panel's count stays right whichever was used last.
+ * The quota headers (VISITOR_HEADERS) for one meter answer, sent by the route
+ * that meters visitors: the tools' Ask Amr buttons (/api/ai/tool/visitor).
  */
 
 import { VISITOR_HEADERS } from "./contract";

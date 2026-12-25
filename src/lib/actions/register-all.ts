@@ -4,7 +4,7 @@
  *
  * Import this ONCE per runtime entry:
  *   - In the browser, from `app-shell.tsx` (top-of-file)
- *   - In API routes (agent/MCP), from each route handler
+ *   - In API routes (MCP), from each route handler
  *
  * The actual import list lives in `_generated/index.ts`, produced by
  * `scripts/generate-action-registry.mjs` on every pre{dev,build,test}

@@ -6,11 +6,9 @@
  * the host's tab is sent to everyone in the room. The people there agreed to
  * the room notice, which lets the host send the room's answers, without
  * names, to an AI service for a summary (a tool's AI, previewed by the host
- * before the room sees it); it doesn't cover Amr's chat reading the board,
- * names and all, or changing what the room sees. So while a room is open,
- * Amr's AI for visitors uses no tools: it reads nothing from the board and
- * changes nothing the room would see (see visitor-tools.ts and the visitor
- * loop in agent/client.ts).
+ * before the room sees it); it doesn't cover a visitor's Ask Amr reading the
+ * board, names and all. So while a room is open, Amr's AI is off for visitors
+ * (lib/ai/use-tool-ai.ts, reason "live_room").
  *
  * The host's board is saved in localStorage, which every tab of the site
  * shares, so the mark is shared the same way. The tab with the room keeps a
@@ -22,7 +20,7 @@
  * the host's own board, and Amr can read them when the host asks, like the
  * rest of the host's work.
  *
- * No imports, on purpose: the room hook sets this and the visitor chat reads
+ * No imports, on purpose: the room hook sets this and the tools' Ask Amr reads
  * it, and neither should pull the other into its bundle.
  */
 

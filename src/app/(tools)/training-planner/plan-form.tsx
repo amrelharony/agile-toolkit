@@ -56,6 +56,7 @@ export function PlanForm({
     initial: () => live({ ...initial, objectives: initial.objectives.map((o) => ({ ...o })) }),
     validate: (d) => validateTrainingPlan(live(d)),
     onSave,
+    follow: true,
   });
   const { draft, update, errors } = form;
   const listRef = useRef<HTMLOListElement>(null);

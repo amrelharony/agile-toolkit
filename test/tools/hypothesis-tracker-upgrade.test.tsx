@@ -826,12 +826,14 @@ describe("after review", () => {
     renderPage();
     const edit = () =>
       fireEvent.click(within(card("two tabs")).getByRole("button", { name: "Edit two tabs" }));
-    // Reopened in the other tab, so its day went; marked again here.
+    // Reopened in the other tab, so its day went; the open form shows that, and
+    // marked again here it closes today.
     edit();
     act(() => seed(hyp("two", { believe: "two tabs", status: "running" })));
+    expect(screen.getByLabelText("Status")).toHaveValue("running");
     fireEvent.change(screen.getByLabelText("Status"), { target: { value: "invalidated" } });
     save();
-    expect(one("two")).toMatchObject({ status: "invalidated", resolvedAt: ago(3) });
+    expect(one("two")).toMatchObject({ status: "invalidated", resolvedAt: ago(0) });
     // Measured in the other tab, while the target is taken out here.
     const target = { direction: "increase" as const, value: 5, unit: "%" };
     act(() => seed(hyp("two", { believe: "two tabs", status: "running", target })));
@@ -839,6 +841,11 @@ describe("after review", () => {
     act(() => seed({ ...one("two")!, actual: 7 }));
     fireEvent.change(screen.getByLabelText("The number should"), { target: { value: "" } });
     fireEvent.change(screen.getByLabelText(/^Target/), { target: { value: "" } });
+    // The number measured there shows here: it isn't dropped without a word.
+    expect(screen.getByLabelText(/^Measured result/)).toHaveValue("7");
+    save();
+    expect(one("two")).toMatchObject({ target, actual: 7 });
+    fireEvent.change(screen.getByLabelText(/^Measured result/), { target: { value: "" } });
     save();
     expect(one("two")).not.toHaveProperty("target");
     expect(one("two")).not.toHaveProperty("actual");

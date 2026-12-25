@@ -172,6 +172,19 @@ describe("Team page — edit", () => {
     expect(screen.getByRole("button", { name: "Edit Anna" })).toHaveFocus();
   });
 
+  it("keeps the role another device set while the name was edited here", () => {
+    useWorkspaceStore.setState({ teamMembers: [{ id: "m1", name: "Ana", role: "Developer" }] });
+    render(<TeamClient />);
+    fireEvent.click(screen.getByRole("button", { name: "Edit Ana" }));
+    fireEvent.change(field("Name"), { target: { value: "Anna" } });
+    act(() =>
+      useWorkspaceStore.setState({ teamMembers: [{ id: "m1", name: "Ana", role: "Tester" }] })
+    );
+    expect(field("Role")).toHaveValue("Tester");
+    fireEvent.click(within(screen.getByRole("form")).getByRole("button", { name: "Save" }));
+    expect(roster()).toEqual([{ id: "m1", name: "Anna", role: "Tester" }]);
+  });
+
   it("Escape cancels without saving", () => {
     useWorkspaceStore.setState({ teamMembers: [{ id: "m1", name: "Ana" }] });
     render(<TeamClient />);

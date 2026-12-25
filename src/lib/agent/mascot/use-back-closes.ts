@@ -5,12 +5,10 @@
  * view, so Back stays the page's there.
  *
  * Where the browser has a CloseWatcher (Chrome, Edge, Android's Back), one is
- * created while the sheet is open, and a second one on top while History
- * shows, so Back leaves History first and closes the sheet next. No history
- * entry is added: a link followed from the sheet pushes its page as usual.
- * The watcher hears Escape too, but only one nothing else took: the panel's
- * own Escape (deny a card, leave History, close) calls preventDefault, and a
- * prevented Escape never reaches a watcher.
+ * created while the sheet is open. No history entry is added: a link followed
+ * from the sheet pushes its page as usual. The watcher hears Escape too, but
+ * only one nothing else took: the panel's own Escape calls preventDefault, and
+ * a prevented Escape never reaches a watcher.
  *
  * Elsewhere (Safari, older browsers) a marker entry is pushed as the sheet
  * opens, at the same address, its state Next's own plus `amrPanel`, so the
@@ -95,12 +93,8 @@ export interface BackClosesOptions {
   open: boolean;
   /** It is the phone's full-height sheet: only then is Back the panel's. */
   sheet: boolean;
-  /** The owner's History shows: Back leaves it first (a second close watcher). */
-  inHistory: boolean;
   /** Back closes the panel: closePanel("back"). */
   onBack(): void;
-  /** Back leaves History for the chat. */
-  onLeaveHistory(): void;
 }
 
 export interface BackCloses {
@@ -110,17 +104,11 @@ export interface BackCloses {
   willClose(reason: PanelCloseReason): void;
 }
 
-export function useBackCloses({
-  open,
-  sheet,
-  inHistory,
-  onBack,
-  onLeaveHistory,
-}: BackClosesOptions): BackCloses {
+export function useBackCloses({ open, sheet, onBack }: BackClosesOptions): BackCloses {
   // Read once: a browser doesn't gain or lose CloseWatcher while the page is up.
   const [ctor] = useState(closeWatcherCtor);
-  const latest = useRef({ onBack, onLeaveHistory });
-  latest.current = { onBack, onLeaveHistory };
+  const latest = useRef({ onBack });
+  latest.current = { onBack };
   const reasonRef = useRef<PanelCloseReason | null>(null);
   const markerRef = useRef<Marker | null>(null);
   const [onTop, setOnTop] = useState(false);
@@ -129,21 +117,13 @@ export function useBackCloses({
   const active = open && sheet;
 
   // ── A CloseWatcher ────────────────────────────────────────────────────
-  // The sheet's watcher, and History's on top of it (the newest closes
-  // first). Callbacks come off a ref, so the sheet's watcher is made once per
-  // open and always stays under History's.
+  // Its callback comes off a ref, so the sheet's watcher is made once per open.
   const watching = active && ctor !== null;
   useEffect(() => {
     if (!watching || !ctor) return;
     const watcher = watchClose(ctor, () => latest.current.onBack());
     return () => watcher?.destroy();
   }, [watching, ctor]);
-  const watchingHistory = watching && inHistory;
-  useEffect(() => {
-    if (!watchingHistory || !ctor) return;
-    const watcher = watchClose(ctor, () => latest.current.onLeaveHistory());
-    return () => watcher?.destroy();
-  }, [watchingHistory, ctor]);
 
   // ── The history marker ────────────────────────────────────────────────
   // While a marker is held: one popstate listener (stable, it reads the

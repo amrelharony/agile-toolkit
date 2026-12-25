@@ -233,6 +233,18 @@ class SyncEngine {
     });
   }
 
+  /**
+   * Resolves once every adapter registered so far has had its first pull, so
+   * flushAllNow() leaves none of them out. At once when sync isn't running or
+   * is paused. A stop during the initial pull leaves it waiting for the next
+   * start, as whenReady() does: a caller that can't wait sets a time limit.
+   */
+  async firstPullsDone(): Promise<void> {
+    if (this.state.kind !== "running" || this.paused) return;
+    if (this.starting) await this.whenReady();
+    await Promise.all(Array.from(this.inFlight));
+  }
+
   stop(): void {
     if (this.state.kind === "idle") return;
     const { supabase, channel, userId } = this.state;

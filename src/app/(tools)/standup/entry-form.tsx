@@ -227,6 +227,7 @@ export function useEntryForm(
     // The client resets after the save lands: a "Replace entry?" question
     // in between keeps the draft if the user backs out.
     resetOnSave: false,
+    follow: false,
   });
 }
 

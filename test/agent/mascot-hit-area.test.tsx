@@ -12,8 +12,6 @@ vi.mock("@/lib/auth/auth-provider", () => ({
   useAuthOptional: () => ({ status: "anonymous", user: null }),
 }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/retro" }));
-vi.mock("@/lib/agent/client", () => ({ abortInFlight: vi.fn() }));
-vi.mock("@/lib/actions/register-all", () => ({}));
 vi.mock("@/components/agent/mascot/mascot-sprite", () => ({
   default: () => <div data-testid="mascot-sprite" />,
 }));
@@ -21,7 +19,7 @@ vi.mock("@/components/agent/mascot/mascot-sprite", () => ({
 import {
   MOVE_HINT,
   MascotAssistant,
-  VISITOR_PURPOSE_HINT,
+  PURPOSE_HINT,
 } from "@/components/agent/mascot/mascot-assistant";
 import styles from "@/components/agent/mascot/mascot-assistant.module.css";
 import { useAgentStore } from "@/lib/agent/store";
@@ -115,7 +113,7 @@ describe("mascot hit area", () => {
   it("moves by the arrow keys with the launcher and with his figure, and says so on his button", async () => {
     render(<MascotAssistant />);
     const launcher = screen.getByRole("button", { name: "Ask Amr" });
-    expect(launcher).toHaveAccessibleDescription(`${VISITOR_PURPOSE_HINT} ${MOVE_HINT}`);
+    expect(launcher).toHaveAccessibleDescription(`${PURPOSE_HINT} ${MOVE_HINT}`);
     // His focused button takes the key, so the page doesn't scroll under him.
     expect(fireEvent.keyDown(launcher, { key: "ArrowUp" })).toBe(false);
     expect(launcher.style.top).not.toBe("");
@@ -128,7 +126,7 @@ describe("mascot hit area", () => {
     const button = screen.getByRole("button", { name: "Ask Amr" });
     // The same button, still described, still clear of the page's clicks.
     expect(button).toBe(launcher);
-    expect(button).toHaveAccessibleDescription(`${VISITOR_PURPOSE_HINT} ${MOVE_HINT}`);
+    expect(button).toHaveAccessibleDescription(`${PURPOSE_HINT} ${MOVE_HINT}`);
     expect(button).toHaveClass("pointer-events-none");
     expect(fireEvent.keyDown(button, { key: "ArrowLeft" })).toBe(false);
     expect(button.style.left).toContain("safe-area-inset-left");

@@ -126,6 +126,7 @@ function NextRound({
     initial: () => emptyDotDraft(nextRule),
     validate: validateDotRound,
     resetOnSave: false,
+    follow: false,
     onSave: (values) => {
       const why = actions.record(values);
       setProblem(why);

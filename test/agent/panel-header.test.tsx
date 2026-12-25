@@ -1,19 +1,16 @@
 /**
- * The header of Amr's chat panel (src/components/agent/mascot/panel-header.tsx),
- * the slots a view fills in it (panel-chrome.tsx, by name in panel-fills.tsx)
+ * The header of Amr's panel (src/components/agent/mascot/panel-header.tsx)
  * and the panel context a view reads (panel-context.ts). These pin the
  * lettered name plate (always "Amr", the dialog's title, able to take focus),
- * the subtitle that shows the step's
- * default until the view fills it, the back and action slots, the More menu
- * (its keyboard, its Escape that leaves the panel open, the labelled tilt
- * switch and the shortcut), Enlarge as a toggle that only md and up see, the
- * 44 px touch targets, and that nothing is set in capitals.
+ * the subtitle, the shell's own controls, the More menu (its keyboard, its
+ * Escape that leaves the panel open, the labelled tilt switch and the
+ * shortcut), Enlarge as a toggle that only md and up see, the 44 px touch
+ * targets, and that nothing is set in capitals.
  */
 
-import { useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
-import { renderToStaticMarkup } from "react-dom/server";
 import {
   AMR_PANEL_TITLE_ID,
   PanelHeader,
@@ -24,8 +21,7 @@ import {
 } from "@/components/agent/mascot/panel-header";
 import type { AmrCorner } from "@/components/agent/mascot/amr-geometry";
 import { platformShortcut } from "@/components/agent/mascot/panel-ids";
-import { PANEL_ICON, PanelChrome, PanelIconButton } from "@/components/agent/mascot/panel-chrome";
-import { PanelActions, PanelBack, PanelSubtitle } from "@/components/agent/mascot/panel-fills";
+import { PANEL_ICON, PanelIconButton } from "@/components/agent/mascot/panel-chrome";
 import {
   AmrPanelContext,
   NO_AMR_PANEL,
@@ -35,18 +31,16 @@ import {
 
 const classes = (el: Element) => (el.getAttribute("class") ?? "").split(/\s+/).filter(Boolean);
 
-function Panel({ children, ...props }: Partial<PanelHeaderProps> & { children?: ReactNode }) {
-  return (
-    <PanelChrome>
-      <PanelHeader onClose={() => {}} {...props} />
-      <div data-testid="body">{children}</div>
-    </PanelChrome>
-  );
+function Panel(props: Partial<PanelHeaderProps>) {
+  return <PanelHeader onClose={() => {}} {...props} />;
 }
 
+/** A control of the shell's own, as Amr's scenes is. */
+const scenes = <PanelIconButton label="Amr's scenes">+</PanelIconButton>;
+
 const header = () => document.querySelector("[data-panel-header]") as HTMLElement;
-const slot = (name: string) => header().querySelector(`[data-panel-slot="${name}"]`) as HTMLElement;
-const subtitleLine = () => slot("subtitle").parentElement as HTMLElement;
+/** The line under the plate. */
+const subtitleLine = () => header().querySelector("p") as HTMLElement;
 
 /** A tilt switch the test can watch: off unless `on`. */
 const tiltOf = (on = false): PanelTilt => ({ on, onToggle: vi.fn() });
@@ -82,12 +76,8 @@ describe("the name plate", () => {
     expect(screen.getByRole("heading", { level: 2 })).toHaveAttribute("id", "amr-plate-test");
   });
 
-  it("is always his name, whatever the view says, never a role", () => {
-    render(
-      <Panel subtitle="Chat · not saved">
-        <PanelSubtitle>Your chats</PanelSubtitle>
-      </Panel>
-    );
+  it("is always his name, whatever the panel shows, never a role", () => {
+    render(<Panel subtitle="Watch him act a scene out" />);
     const plate = screen.getByRole("heading", { level: 2 });
     expect(plate.textContent).toBe("Amr");
     expect(header().textContent).not.toMatch(/assistant/i);
@@ -95,64 +85,25 @@ describe("the name plate", () => {
 });
 
 describe("the subtitle", () => {
-  it("shows the step's default until a view fills it", () => {
-    function Toggle() {
-      const [on, setOn] = useState(false);
-      return (
-        <Panel subtitle="Find the right tool">
-          <button type="button" onClick={() => setOn((v) => !v)}>
-            toggle
-          </button>
-          {on && <PanelSubtitle>Your chats</PanelSubtitle>}
-        </Panel>
-      );
-    }
-    render(<Toggle />);
-    expect(within(header()).getByText("Find the right tool")).toBeInTheDocument();
-    expect(within(header()).queryByText("Your chats")).toBeNull();
-
-    fireEvent.click(screen.getByRole("button", { name: "toggle" }));
-    // The view's line is drawn in the header, not in the body, and replaces
-    // the default rather than sitting beside it.
-    expect(within(slot("subtitle")).getByText("Your chats")).toBeInTheDocument();
-    expect(within(screen.getByTestId("body")).queryByText("Your chats")).toBeNull();
-    expect(within(header()).queryByText("Find the right tool")).toBeNull();
-
-    // The view goes: the default comes back.
-    fireEvent.click(screen.getByRole("button", { name: "toggle" }));
-    expect(within(header()).getByText("Find the right tool")).toBeInTheDocument();
-    expect(within(header()).queryByText("Your chats")).toBeNull();
+  it("says what the panel shows, and follows it", () => {
+    const { rerender } = render(<Panel subtitle="Find the right tool" />);
+    expect(subtitleLine().textContent).toBe("Find the right tool");
+    rerender(<Panel subtitle="Scenes" />);
+    expect(subtitleLine().textContent).toBe("Scenes");
   });
 
-  it("keeps the default when a view fills the slot with nothing", () => {
-    render(
-      <Panel subtitle="New chat">
-        <PanelSubtitle>{null}</PanelSubtitle>
-        <PanelSubtitle>{""}</PanelSubtitle>
-        <PanelSubtitle>{false}</PanelSubtitle>
-      </Panel>
-    );
-    expect(within(header()).getByText("New chat")).toBeInTheDocument();
-    expect(slot("subtitle")).toBeEmptyDOMElement();
-  });
-
-  it("is one truncated line in the sub text, with the filled text isolated for direction", () => {
-    render(<Panel subtitle="A very long thread title that cannot fit in the header" />);
-    expect(subtitleLine().tagName).toBe("P");
+  it("is one truncated line in the sub text", () => {
+    render(<Panel subtitle="A very long line that cannot fit in the header of a phone" />);
     expect(subtitleLine()).toHaveClass("truncate", "text-xs", "text-sub");
-    expect(slot("subtitle")).toHaveAttribute("dir", "auto");
   });
 
   it("follows the subtitle with the shortcut while there is no More menu, hidden on touch screens", () => {
-    render(
-      <Panel subtitle="Find the right tool" shortcut="Ctrl J">
-        <span />
-      </Panel>
-    );
+    render(<Panel subtitle="Find the right tool" shortcut="Ctrl J" />);
     const hint = screen.getByText(/Ctrl J/);
     expect(hint).toHaveClass("pointer-coarse:hidden");
     expect(hint.textContent).toBe(" · Ctrl J");
-    expect(screen.getByText("Find the right tool")).not.toHaveClass("pointer-coarse:hidden");
+    expect(subtitleLine()).not.toHaveClass("pointer-coarse:hidden");
+    expect(subtitleLine().textContent).toBe("Find the right tool · Ctrl J");
   });
 
   it("drops the separator when there is no subtitle before the shortcut", () => {
@@ -201,101 +152,24 @@ describe("the shortcut's label", () => {
   });
 });
 
-describe("the back and action slots", () => {
-  it("draws a view's back control before the plate and its actions before Close", () => {
-    const back = vi.fn();
-    render(
-      <Panel onToggleEnlarge={() => {}}>
-        <PanelBack>
-          <PanelIconButton label="Back to tool finder" onClick={back}>
-            <span aria-hidden="true">‹</span>
-          </PanelIconButton>
-        </PanelBack>
-        <PanelActions>
-          <PanelIconButton label="New chat">+</PanelIconButton>
-        </PanelActions>
-      </Panel>
-    );
+describe("the shell's controls", () => {
+  it("come after the plate, then More, Enlarge and Close", () => {
+    render(<Panel controls={scenes} tilt={tiltOf()} onToggleEnlarge={() => {}} />);
     const h = within(header());
-    const backButton = h.getByRole("button", { name: "Back to tool finder" });
-    const plate = h.getByRole("heading", { level: 2 });
-    const newChat = h.getByRole("button", { name: "New chat" });
-    const enlarge = h.getByRole("button", { name: "Enlarge chat" });
-    const close = h.getByRole("button", { name: "Close assistant" });
-    const before = (a: Node, b: Node) =>
-      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(slot("back")).toContainElement(backButton);
-    expect(slot("actions")).toContainElement(newChat);
-    expect(before(backButton, plate)).toBe(true);
-    expect(before(plate, newChat)).toBe(true);
-    expect(before(newChat, enlarge)).toBe(true);
-    expect(before(enlarge, close)).toBe(true);
-    // The view keeps its own handlers.
-    fireEvent.click(backButton);
-    expect(back).toHaveBeenCalledTimes(1);
-  });
-
-  it("puts the shell's More menu after the view's actions, before Enlarge and Close", () => {
-    render(
-      <Panel tilt={tiltOf()} onToggleEnlarge={() => {}}>
-        <PanelActions>
-          <PanelIconButton label="New chat">+</PanelIconButton>
-        </PanelActions>
-      </Panel>
-    );
-    const h = within(header());
-    const newChat = h.getByRole("button", { name: "New chat" });
-    const more = h.getByRole("button", { name: "More" });
-    const enlarge = h.getByRole("button", { name: "Enlarge chat" });
-    const before = (a: Node, b: Node) =>
-      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(before(newChat, more)).toBe(true);
-    expect(before(more, enlarge)).toBe(true);
-    expect(slot("actions")).not.toContainElement(more);
+    const order = [
+      h.getByRole("heading", { level: 2 }),
+      ...["Amr's scenes", "More", "Enlarge panel", "Close panel"].map((name) =>
+        h.getByRole("button", { name })
+      ),
+    ];
+    for (let i = 1; i < order.length; i++) {
+      expect(
+        order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+    }
+    expect(h.getAllByRole("button")).toHaveLength(4);
     // The old bare phone icon is gone from the row: the switch is in the menu.
     expect(h.queryByRole("button", { name: /feel your phone/i })).toBeNull();
-  });
-
-  it("hides an empty slot so it leaves no gap", () => {
-    render(<Panel />);
-    expect(slot("back")).toHaveClass("empty:hidden");
-    expect(slot("actions")).toHaveClass("empty:hidden");
-    expect(slot("back")).toBeEmptyDOMElement();
-    expect(slot("actions")).toBeEmptyDOMElement();
-  });
-
-  it("draws nothing when no header is mounted, with or without the provider", () => {
-    const { container } = render(
-      <>
-        <PanelChrome>
-          <PanelSubtitle>Orphan subtitle</PanelSubtitle>
-          <PanelActions>
-            <button type="button">Orphan action</button>
-          </PanelActions>
-        </PanelChrome>
-        <PanelBack>
-          <button type="button">Loose back</button>
-        </PanelBack>
-      </>
-    );
-    expect(container).toBeEmptyDOMElement();
-    expect(screen.queryByText("Orphan subtitle")).toBeNull();
-    expect(screen.queryByRole("button")).toBeNull();
-  });
-
-  it("renders on the server with the defaults and no portals", () => {
-    const html = renderToStaticMarkup(
-      <Panel subtitle="Find the right tool">
-        <PanelSubtitle>Your chats</PanelSubtitle>
-        <PanelActions>
-          <button type="button">New chat</button>
-        </PanelActions>
-      </Panel>
-    );
-    expect(html).toContain("Find the right tool");
-    expect(html).not.toContain("Your chats");
-    expect(html).not.toContain("New chat");
-    expect(html).toMatch(/<h2[^>]*class="comic-name-plate[^"]*"[^>]*>Amr<\/h2>/);
   });
 });
 
@@ -492,10 +366,10 @@ describe("the More menu", () => {
 describe("Enlarge and Close", () => {
   it("offers Enlarge only when the shell can enlarge, and only from md up", () => {
     const { rerender } = render(<Panel />);
-    expect(screen.queryByRole("button", { name: "Enlarge chat" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Enlarge panel" })).toBeNull();
 
     rerender(<Panel onToggleEnlarge={() => {}} />);
-    const enlarge = screen.getByRole("button", { name: "Enlarge chat" });
+    const enlarge = screen.getByRole("button", { name: "Enlarge panel" });
     expect(enlarge).toHaveClass("hidden", "md:inline-flex");
     // The base Button's inline-flex would show it on phones: it must be gone.
     expect(classes(enlarge)).not.toContain("inline-flex");
@@ -504,34 +378,28 @@ describe("Enlarge and Close", () => {
   it("is a toggle: aria-pressed follows the size, the name stays, the tooltip says what a press does", () => {
     const toggle = vi.fn();
     const { rerender } = render(<Panel enlarged={false} onToggleEnlarge={toggle} />);
-    let enlarge = screen.getByRole("button", { name: "Enlarge chat" });
+    let enlarge = screen.getByRole("button", { name: "Enlarge panel" });
     expect(enlarge).toHaveAttribute("aria-pressed", "false");
-    expect(enlarge).toHaveAttribute("title", "Enlarge chat");
+    expect(enlarge).toHaveAttribute("title", "Enlarge panel");
     fireEvent.click(enlarge);
     expect(toggle).toHaveBeenCalledTimes(1);
 
     rerender(<Panel enlarged onToggleEnlarge={toggle} />);
-    enlarge = screen.getByRole("button", { name: "Enlarge chat", pressed: true });
-    expect(enlarge).toHaveAttribute("title", "Make chat smaller");
+    enlarge = screen.getByRole("button", { name: "Enlarge panel", pressed: true });
+    expect(enlarge).toHaveAttribute("title", "Make panel smaller");
     expect(enlarge).toHaveClass("aria-pressed:text-accent");
   });
 
   it("closes through the shell", () => {
     const close = vi.fn();
     render(<Panel onClose={close} />);
-    fireEvent.click(screen.getByRole("button", { name: "Close assistant" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close panel" }));
     expect(close).toHaveBeenCalledTimes(1);
   });
 
   it("makes every header icon a ghost Button, 36 px with a mouse and 44 px on touch", () => {
-    render(
-      <Panel onToggleEnlarge={() => {}} tilt={tiltOf()}>
-        <PanelActions>
-          <PanelIconButton label="New chat">+</PanelIconButton>
-        </PanelActions>
-      </Panel>
-    );
-    for (const name of ["New chat", "More", "Enlarge chat", "Close assistant"]) {
+    render(<Panel controls={scenes} onToggleEnlarge={() => {}} tilt={tiltOf()} />);
+    for (const name of ["Amr's scenes", "More", "Enlarge panel", "Close panel"]) {
       const button = within(header()).getByRole("button", { name });
       expect(button).toHaveAttribute("type", "button");
       expect(button).toHaveAttribute("data-variant", "ghost");
@@ -560,25 +428,10 @@ describe("Enlarge and Close", () => {
     // In rem, 200% text made each icon 72 px (88 px on touch): five of them
     // ran wider than the 380 px panel, Close went out of it, and the plate lay
     // over the first icons.
-    render(
-      <Panel onToggleEnlarge={() => {}} tilt={tiltOf()}>
-        <PanelBack>
-          <PanelIconButton label="Back to tool finder">‹</PanelIconButton>
-        </PanelBack>
-        <PanelActions>
-          <PanelIconButton label="New chat">+</PanelIconButton>
-        </PanelActions>
-      </Panel>
-    );
+    render(<Panel controls={scenes} onToggleEnlarge={() => {}} tilt={tiltOf()} />);
     const remSized =
       /^(?:[a-z0-9-]+:)*(?:size|h|w|min-h|min-w)-(?:\d+(?:\.\d+)?|px|\[[\d.]+rem\])$/;
-    for (const name of [
-      "Back to tool finder",
-      "New chat",
-      "More",
-      "Enlarge chat",
-      "Close assistant",
-    ]) {
+    for (const name of ["Amr's scenes", "More", "Enlarge panel", "Close panel"]) {
       const button = within(header()).getByRole("button", { name });
       const sized = classes(button).filter((c) => /(?:^|:)(?:size|h|w|min-h|min-w)-/.test(c));
       expect(sized.filter((c) => remSized.test(c) && !/-0$/.test(c))).toEqual([]);
@@ -591,16 +444,16 @@ describe("Enlarge and Close", () => {
 
   it("wraps its icons onto a second row, at the end, rather than run out of the panel", () => {
     render(
-      <Panel subtitle="A very long thread title that cannot fit in the header" tilt={tiltOf()}>
-        <PanelActions>
-          <PanelIconButton label="New chat">+</PanelIconButton>
-        </PanelActions>
-      </Panel>
+      <Panel
+        subtitle="A very long line that cannot fit in the header of a phone"
+        controls={scenes}
+        tilt={tiltOf()}
+      />
     );
     expect(header()).toHaveClass("flex", "flex-wrap");
-    const icons = within(header()).getByRole("button", { name: "Close assistant" }).parentElement!;
+    const icons = within(header()).getByRole("button", { name: "Close panel" }).parentElement!;
     expect(icons).toHaveClass("ms-auto", "shrink-0");
-    expect(icons).toContainElement(slot("actions"));
+    expect(icons).toContainElement(screen.getByRole("button", { name: "Amr's scenes" }));
     // The plate's column holds at least the plate, so the plate never lies
     // over an icon; the subtitle adds nothing to that floor and still fills it.
     const plate = screen.getByRole("heading", { level: 2 });
@@ -621,9 +474,13 @@ describe("Enlarge and Close", () => {
 describe("the brand", () => {
   it("sets nothing in capitals", () => {
     render(
-      <Panel subtitle="Find the right tool" shortcut="Ctrl J" onToggleEnlarge={() => {}} enlarged>
-        <PanelSubtitle>Chat · not saved</PanelSubtitle>
-      </Panel>
+      <Panel
+        subtitle="Find the right tool"
+        shortcut="Ctrl J"
+        controls={scenes}
+        onToggleEnlarge={() => {}}
+        enlarged
+      />
     );
     for (const el of [header(), ...Array.from(header().querySelectorAll("*"))]) {
       expect(classes(el)).not.toContain("uppercase");
@@ -650,11 +507,7 @@ describe("the panel context", () => {
     expect(result.current).toBe(NO_AMR_PANEL);
     expect(result.current.layout).toBe("float");
     expect(result.current.replaceOnNavigate).toBe(false);
-    expect(() => {
-      result.current.onNavigate();
-      result.current.registerInitialFocus(document.body);
-      result.current.registerInitialFocus(null);
-    }).not.toThrow();
+    expect(() => result.current.onNavigate()).not.toThrow();
     expect(Object.isFrozen(NO_AMR_PANEL)).toBe(true);
   });
 
@@ -663,7 +516,6 @@ describe("the panel context", () => {
       layout: "sheet",
       onNavigate: vi.fn(),
       replaceOnNavigate: true,
-      registerInitialFocus: vi.fn(),
     };
     const { result } = renderHook(() => useAmrPanel(), {
       wrapper: ({ children }) => (

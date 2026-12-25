@@ -537,6 +537,27 @@ describe("the page", () => {
     expect(screen.queryByRole("group", { name: /^Edit note/ })).toBeNull();
   });
 
+  it("keeps the title another device gave the note while its text was edited here", () => {
+    seed(THREE);
+    renderPage();
+    const edit = () => within(screen.getByRole("group", { name: /^Edit note/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit note: Quiet standup" }));
+    type("Note", "Rewritten at length.", edit());
+    act(() =>
+      useWorkspaceStore.getState().upsertNotebookEntry({ ...one("a")!, title: "A quiet Monday" })
+    );
+    expect(edit().getByRole("textbox", { name: /^Title/ })).toHaveValue("A quiet Monday");
+    // The same through the other tab, where the form starts again.
+    act(() =>
+      useWorkspaceStore.getState().upsertNotebookEntry({ ...one("a")!, title: "Very quiet" })
+    );
+    act(() => screen.getByRole("tab", { name: "Week" }).focus());
+    openWeek();
+    expect(edit().getByRole("textbox", { name: /^Note/ })).toHaveValue("Rewritten at length.");
+    fireEvent.click(edit().getByRole("button", { name: "Save note" }));
+    expect(one("a")).toMatchObject({ title: "Very quiet", body: "Rewritten at length." });
+  });
+
   it("forgets a cancelled edit: Edit opens on the note as saved", () => {
     seed(THREE);
     renderPage();

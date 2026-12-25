@@ -9,8 +9,8 @@
  *
  * Its status is counts only: the quiz's title (the host's own words), where
  * the game is, how many answered and how many are here. Never a player's
- * name, a prompt, an option or a pick, because Amr's chat goes to an AI
- * service. `liveQuizStatus` is the one place a status is made, and it
+ * name, a prompt, an option or a pick, because an action's answer may go to
+ * an AI service. `liveQuizStatus` is the one place a status is made, and it
  * copies nothing else.
  *
  * Plain module, modelled on lib/audience-wall/live.ts: no React, no

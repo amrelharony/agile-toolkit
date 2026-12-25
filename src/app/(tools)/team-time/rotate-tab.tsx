@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useFollowedDraft } from "@/hooks/use-followed-draft";
 import { TEAM_TIME_ACTIONS } from "@/lib/history/event-actions";
 import {
   CEREMONY_KINDS,
@@ -191,7 +192,7 @@ function RotationForm({
   rotation: TeamTimeRotation | null;
   onDone: () => void;
 }) {
-  const [draft, setDraft] = useState<RotationDraftState>(() => draftFor(ctx, rotation));
+  const [draft, setDraft] = useFollowedDraft<RotationDraftState>(() => draftFor(ctx, rotation));
   const [errors, setErrors] = useState<FormErrors<RotationField>>({});
   const cadence = savedCadence(ctx.cadences);
   const picks = useMemo(

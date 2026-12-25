@@ -46,7 +46,7 @@
         "illustration": [2, 3, 4, 5, 6, 7, 8],
         "note": "With no real review to wait on, the hold and the approval (7-8) are never bound to anything: the whole story plays only as an illustration."
       },
-      "gate": "Illustration only. No review service exists, so the approval beat is never bound to an answer or a tool result: it plays only when the visitor asks for it (/play reviewer in Amr's chat)."
+      "gate": "Illustration only. No review service exists, so the approval beat is never bound to an answer or a tool result: it plays only from the Scenes tab, when someone picks it."
     },
     {
       "id": "N02",
@@ -88,7 +88,7 @@
       "segments": {
         "entry": [2, 3, 4, 5, 6, 7, 8]
       },
-      "gate": "Now and then as an idle pastime on the prioritisation tools (moments.ts PAGE_PASTIMES), or on request (/play). An illustration of keeping one next item: it never stands for a change in the visitor's backlog."
+      "gate": "Now and then as an idle pastime on the prioritisation tools (moments.ts PAGE_PASTIMES), or from the Scenes tab. An illustration of keeping one next item: it never stands for a change in the visitor's backlog."
     },
     {
       "id": "N03",
@@ -130,7 +130,7 @@
       "segments": {
         "entry": [2, 3, 4, 5, 6, 7, 8]
       },
-      "gate": "The stuck offer (three quick taps on one spot, or a form refused twice; once per page per visit): the \"Need a hand?\" offer shows at once, and the story starts beside it. The rabbit is the one who's anxious, never the visitor. Also on request (/play)."
+      "gate": "The stuck offer (three quick taps on one spot, or a form refused twice; once per page per visit): the \"Need a hand?\" offer shows at once, and the story starts beside it. The rabbit is the one who's anxious, never the visitor. Also from the Scenes tab."
     },
     {
       "id": "N04",
@@ -172,7 +172,7 @@
       "segments": {
         "entry": [2, 3, 4, 5, 6, 7, 8]
       },
-      "gate": "Now and then as an idle pastime on the flow tools (kanban, cumulative flow, cycle time, value stream), or on request (/play). An illustration of one thing at a time: it never reads the visitor's queue."
+      "gate": "Now and then as an idle pastime on the flow tools (kanban, cumulative flow, cycle time, value stream), or from the Scenes tab. An illustration of one thing at a time: it never reads the visitor's queue."
     },
     {
       "id": "N05",
@@ -214,7 +214,7 @@
       "segments": {
         "entry": [2, 3, 4, 5, 6, 7, 8]
       },
-      "gate": "Now and then as an idle pastime on the retrospectives (retro, retro actions), never within five minutes of something going wrong (a failed answer or action, a spent allowance, someone stuck, the connection dropping), and never while his panel is open. Also on request (/play)."
+      "gate": "Now and then as an idle pastime on the retrospectives (retro, retro actions), never within five minutes of something going wrong (a failed answer or action, a spent allowance, someone stuck, the connection dropping), and never while his panel is open. Also from the Scenes tab."
     },
     {
       "id": "N06",
@@ -256,7 +256,7 @@
       "segments": {
         "entry": [2, 3, 4, 5, 6, 7, 8]
       },
-      "gate": "Now and then as an idle pastime on the boards (kanban, canvas, retro, story mapper), or on request (/play). Comic acting, never a sign that a card was saved or moved."
+      "gate": "Now and then as an idle pastime on the boards (kanban, canvas, retro, story mapper), or from the Scenes tab. Comic acting, never a sign that a card was saved or moved."
     },
     {
       "id": "N07",
@@ -340,7 +340,7 @@
       "segments": {
         "entry": [2, 3, 4, 5, 6, 7, 8]
       },
-      "gate": "On request only (/play retry): the chat has no Try again to bind it to, and the scene never means a retry worked. Deny, Cancel and a declined consent never play it."
+      "gate": "Only from the Scenes tab, when someone picks it: no Try again is bound to it, and the scene never means a retry worked."
     },
     {
       "id": "N09",
@@ -383,7 +383,7 @@
         "entry": [2, 3, 4, 5, 6],
         "hold": [7, 8]
       },
-      "gate": "Held while a real two-choice card waits for the visitor: the visitor chat's Approve or Deny card, and the consent card before their first AI message (the owner's card has a third choice, so it isn't used there). The offer plays once, then he waits until they choose, cancel or leave. No timer, no default; their answer gets the usual nod."
+      "gate": "Nothing plays it now: it was held while a two-choice card waited in his AI chat, which was removed. Only for a real two-choice card, should one come: the offer plays once, then he waits until they choose, cancel or leave. No timer, no default."
     },
     {
       "id": "N10",
@@ -426,7 +426,7 @@
         "entry": [2, 3, 4, 5, 6],
         "hold": [7, 8]
       },
-      "gate": "Held after the visitor turns his talk down to Quiet themselves (Settings > Notifications > Celebrations), while Quiet is still the setting and they stay on that page; a tap or a drag ends it. Not on the setting stored at load, nor when an old silent mode is moved onto Quiet. The scene changes no setting. Also on request (/play bell)."
+      "gate": "Held after the visitor turns his talk down to Quiet themselves (Settings > Notifications > Celebrations), while Quiet is still the setting and they stay on that page; a tap or a drag ends it. Not on the setting stored at load, nor when an old silent mode is moved onto Quiet. The scene changes no setting. Also from the Scenes tab."
     }
   ]
 }

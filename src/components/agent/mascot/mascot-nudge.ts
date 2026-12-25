@@ -4,7 +4,7 @@
  * He stands over the page in a corner, and his figure takes taps (a poke, a pat,
  * the panel). On a phone that corner often holds a control the visitor wants: the
  * retro timer's Start at 360 px, a card's Delete or vote button, an empty state's
- * "Create the sprint". A tap meant for it opened his chat instead (mobile audit,
+ * "Create the sprint". A tap meant for it opened his panel instead (mobile audit,
  * 8 November 2026). So before he settles, he looks at what is under his figure
  * and, if a control is, he moves: a little up from his edge, or to the other side
  * of the screen, whichever clears it with the smallest move. He never hides.

@@ -227,6 +227,7 @@ export function InterruptForm({
     initial,
     validate: validateInterruptDraft,
     onSave,
+    follow: true,
   });
   const [note, setNote] = useState("");
   const titleRef = useRef<HTMLInputElement>(null);

@@ -423,18 +423,6 @@ function ItemRow<I extends SectionItem>({
   const [unsaved, setUnsaved] = useState<string | null>(null);
   // An editor ends once, so a refusal mounts a new one (its own state fresh).
   const [round, setRound] = useState(0);
-  // The editor takes its draft from `title` when it mounts and compares
-  // against `title` when it ends. Opened on the unsaved words, it is then
-  // given the saved text, so saving the same words again tries again.
-  const [seeded, setSeeded] = useState(false);
-  useEffect(() => {
-    if (seeded) setSeeded(false);
-  }, [seeded]);
-
-  const open = () => {
-    if (unsaved !== null) setSeeded(true);
-    edit.start();
-  };
 
   const words = short(item.text);
   const shown = item.text.trim() ? (
@@ -461,7 +449,8 @@ function ItemRow<I extends SectionItem>({
               <InlineItemEditor
                 key={round}
                 label="Edit line"
-                title={seeded && unsaved !== null ? unsaved : item.text}
+                title={item.text}
+                startWith={unsaved ?? undefined}
                 titleLabel="Line"
                 titleMaxLength={itemMax}
                 onDone={(next, { refocus }) => {
@@ -470,12 +459,8 @@ function ItemRow<I extends SectionItem>({
                     // the editor opens again on the words; when focus left it,
                     // they wait on the line, so focus stays where it went.
                     setUnsaved(next.title);
-                    if (refocus) {
-                      setRound((r) => r + 1);
-                      setSeeded(true);
-                    } else {
-                      edit.stop({ refocus });
-                    }
+                    if (refocus) setRound((r) => r + 1);
+                    else edit.stop({ refocus });
                     return;
                   }
                   // Saved, cancelled or emptied: the line shows its saved text.
@@ -489,7 +474,7 @@ function ItemRow<I extends SectionItem>({
               <button
                 ref={edit.triggerRef}
                 type="button"
-                onClick={open}
+                onClick={edit.start}
                 title="Click to edit"
                 className="block w-full cursor-text whitespace-pre-wrap break-words rounded-sm text-left text-sm text-text transition-colors hover:text-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent pointer-coarse:min-h-11"
               >

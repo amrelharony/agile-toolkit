@@ -6,7 +6,7 @@
  * what), so an action can't reach it through a store. While a room is
  * live, the page registers a small controller here; the actions call it
  * and get "no live wall" when there is none. It hands out counts only,
- * never a post's text, so nothing a participant wrote reaches Amr's chat.
+ * never a post's text, so nothing a participant wrote reaches an AI client.
  *
  * Plain module, no React and no realtime import: the actions' visitor
  * safety scan allows it.

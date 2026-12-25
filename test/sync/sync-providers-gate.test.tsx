@@ -15,6 +15,7 @@ const h = vi.hoisted(() => ({
   supabase: {} as object | null,
   start: vi.fn(async () => {}),
   stop: vi.fn(),
+  loadToolStores: vi.fn(async () => {}),
   resetRegistry: vi.fn(),
   pushEvents: vi.fn(async (events: { clientEventId: string }[], userId: string) =>
     userId ? events.map((e) => e.clientEventId) : []
@@ -30,6 +31,7 @@ vi.mock("@/lib/auth/auth-provider", () => ({
 }));
 vi.mock("@/lib/auth/supabase-browser", () => ({ getAuthBrowserClient: () => h.supabase }));
 vi.mock("@/lib/sync/engine", () => ({ syncEngine: { start: h.start, stop: h.stop } }));
+vi.mock("@/lib/sync/load-tool-stores", () => ({ loadToolStores: h.loadToolStores }));
 vi.mock("@/lib/sync/use-cloud-persisted", () => ({
   resetCloudPersistedRegistry: h.resetRegistry,
 }));
@@ -66,6 +68,7 @@ beforeEach(() => {
   for (const fn of [
     h.start,
     h.stop,
+    h.loadToolStores,
     h.resetRegistry,
     h.pushEvents,
     h.pullEvents,
@@ -93,6 +96,70 @@ describe("CloudSyncProvider", () => {
     rerender(<CloudSyncProvider>{null}</CloudSyncProvider>);
     expect(h.stop).toHaveBeenCalled();
     expect(h.resetRegistry).toHaveBeenCalledTimes(1);
+  });
+
+  it("loads the tool stores once the first pull is done, and never for a visitor", async () => {
+    let pulled = () => {};
+    h.start.mockImplementationOnce(() => new Promise<void>((resolve) => (pulled = resolve)));
+    const { rerender } = render(<CloudSyncProvider>{null}</CloudSyncProvider>);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(h.loadToolStores).not.toHaveBeenCalled();
+
+    h.gate = true;
+    rerender(<CloudSyncProvider>{null}</CloudSyncProvider>);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(h.loadToolStores).not.toHaveBeenCalled();
+    pulled();
+    await waitFor(() => expect(h.loadToolStores).toHaveBeenCalledTimes(1));
+  });
+
+  it("leaves the tool stores alone when sync stopped during the first pull", async () => {
+    let pulled = () => {};
+    h.start.mockImplementationOnce(() => new Promise<void>((resolve) => (pulled = resolve)));
+    h.gate = true;
+    const { rerender } = render(<CloudSyncProvider>{null}</CloudSyncProvider>);
+    h.gate = false;
+    rerender(<CloudSyncProvider>{null}</CloudSyncProvider>);
+    pulled();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(h.loadToolStores).not.toHaveBeenCalled();
+  });
+
+  it("loads the tool stores again when the connection is back or the tab is, until they load", async () => {
+    h.loadToolStores
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockRejectedValueOnce(new Error("still offline"));
+    h.gate = true;
+    render(<CloudSyncProvider>{null}</CloudSyncProvider>);
+    await waitFor(() => expect(h.loadToolStores).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r, 0));
+
+    window.dispatchEvent(new Event("focus"));
+    // One wake is one try, however many events tell of it.
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(h.loadToolStores).toHaveBeenCalledTimes(2);
+    await new Promise((r) => setTimeout(r, 0));
+
+    window.dispatchEvent(new Event("online"));
+    expect(h.loadToolStores).toHaveBeenCalledTimes(3);
+    await new Promise((r) => setTimeout(r, 0));
+
+    window.dispatchEvent(new Event("online"));
+    window.dispatchEvent(new Event("focus"));
+    expect(h.loadToolStores).toHaveBeenCalledTimes(3);
+  });
+
+  it("stops trying for the tool stores once signed out", async () => {
+    h.loadToolStores.mockRejectedValueOnce(new Error("offline"));
+    h.gate = true;
+    const { rerender } = render(<CloudSyncProvider>{null}</CloudSyncProvider>);
+    await waitFor(() => expect(h.loadToolStores).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r, 0));
+    h.gate = false;
+    rerender(<CloudSyncProvider>{null}</CloudSyncProvider>);
+    window.dispatchEvent(new Event("online"));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(h.loadToolStores).toHaveBeenCalledTimes(1);
   });
 
   it("clears the registry when a different user signs in on the same tab (BUG-S6)", () => {

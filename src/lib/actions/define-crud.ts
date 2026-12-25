@@ -295,7 +295,7 @@ export function defineCrudActions<T extends { id: string }, L = undefined>(
       }
       // R12-fix: same duplicate guard as the mcpHandler below. `create`
       // must not silently overwrite an existing record, but this local
-      // (in-tab agent) path previously upserted blindly — the two
+      // (in-tab) path previously upserted blindly — the two
       // transports of the SAME action id had opposite duplicate
       // semantics, and a create echoing an id from a prior `list`
       // clobbered the entity wholesale. Scoped to explicit ids so the

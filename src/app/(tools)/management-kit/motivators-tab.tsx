@@ -22,8 +22,8 @@
  *     change round adds to it).
  *
  * A sort with a name says what matters to that person: it's synced to the
- * owner's account like every row, has no CRUD, and Amr sees only how many
- * sorts there are and, from 3, the team's average order. A teammate is
+ * owner's account like every row, has no CRUD, and a connected AI agent sees
+ * only how many sorts there are and, from 3, the team's average order. A teammate is
  * linked only when they aren't an example. History holds kinds and counts,
  * never a name or an order. Example rows are never logged.
  */

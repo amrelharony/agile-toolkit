@@ -24,10 +24,10 @@ describe("useAgentBackend", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it("probes the agent route for the owner", async () => {
+  it("asks the tools' AI route for the owner", async () => {
     const { result } = renderHook(() => useAgentBackend({ enabled: true }));
     await waitFor(() => expect(result.current).toEqual(SERVER));
-    expect(fetchSpy).toHaveBeenCalledWith("/api/agent/stream", { method: "GET" });
+    expect(fetchSpy).toHaveBeenCalledWith("/api/ai/tool", { method: "GET" });
   });
 
   it("forgets the owner's answer on sign-out", async () => {

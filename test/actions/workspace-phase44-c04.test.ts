@@ -3,9 +3,8 @@
  * Assessments' Levels of conflict, the tools plan's P3.1b): on both
  * transports, list gives a view only as {id, toolId, instrumentId,
  * audience, date} and update refuses one, while every other round lists
- * whole and a view can still be deleted. So CONFLICT_CHECK_NOTE ("he sees
- * only each one's date and level") holds for every verb that reads the
- * rows, on every page that offers them and over MCP.
+ * whole and a view can still be deleted. So CONFLICT_CHECK_NOTE ("sees only
+ * each one's date and level") holds for every verb that reads the rows.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";

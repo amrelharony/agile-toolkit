@@ -4,7 +4,7 @@
  *   1. registration: list_state and get_instrument read; log_round,
  *      set_round and remove_round write without a confirmation, each with
  *      an MCP handler, none kept from visitors (it's the visitor's own
- *      data); every failure flag reads as a failure in the chat
+ *      data)
  *   2. list_state: the checks, and the rounds newest first, scored and
  *      worded as the page reads them; examples marked and left out of the
  *      totals; a stray row skipped; sends live only while their card or
@@ -20,7 +20,7 @@
  *      server's allowed)
  *   7. a coach's own conflict views: what the engine's round CRUD may list
  *      of one and why its update refuses one (lib/team-assessments/
- *      private-views), so CONFLICT_CHECK_NOTE's "he sees only each one's
+ *      private-views), so CONFLICT_CHECK_NOTE's "sees only each one's
  *      date and level" holds for every verb that reads the rows
  */
 
@@ -38,7 +38,6 @@ vi.mock("@/lib/actions/server-store", async (importOriginal) => {
 
 import * as serverStore from "@/lib/actions/server-store";
 import { registry } from "@/lib/actions/registry";
-import { FAILURE_FLAGS } from "@/lib/agent/tool-result-text";
 import { addDays } from "@/lib/impediments/model";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
@@ -139,12 +138,6 @@ describe("tool.team_assessments: registration", () => {
       const action = registry.get(`tool.team_assessments.${name}`)!;
       expect(action.mcpHandler, name).toBeTypeOf("function");
       expect(action.visitor, name).not.toBe(false);
-    }
-  });
-
-  it("refuses only with flags the chat reads as a failure", () => {
-    for (const flag of ["logged", "updated", "removed", "ok"]) {
-      expect(FAILURE_FLAGS as readonly string[]).toContain(flag);
     }
   });
 });
@@ -478,14 +471,14 @@ describe("tool.team_assessments, P3.1b", () => {
     expect(action.description).toContain("you see only its date and level");
   });
 
-  it("claims for a conflict view only what holds: never sent to another tool, Amr sees its date and level", () => {
+  it("claims for a conflict view only what holds: never sent to another tool, an agent sees its date and level", () => {
     const action = registry.get("tool.team_assessments.log_conflict_view")!;
     expect(action.description).toContain("is never sent to another tool");
     expect(action.description).not.toMatch(/never sent anywhere/);
     const guide = TEAM_GUIDES.find((g) => g.toolId === "team-assessments")!;
     const tip = guide.tips?.find((t) => /Levels of conflict/.test(t));
     expect(tip).toContain("never sent to another tool");
-    expect(tip).toContain("Amr sees only their date and level");
+    expect(tip).toContain("an AI agent you connect sees only their date and level");
   });
 
   it("lists who answers each check and its ways", async () => {
@@ -712,7 +705,7 @@ describe("tool.team_assessments, P3.1b", () => {
 describe("a coach's own conflict views through the round CRUD (P3.1b)", () => {
   it("is what the page's note promises: a date and a level, never the situation", () => {
     expect(CONFLICT_CHECK_NOTE).toContain(
-      "If you ask Amr about your checks, he sees only each one's date and level."
+      "An AI agent you connect sees only each one's date and level."
     );
   });
 

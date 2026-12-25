@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useFollowedDraft } from "@/hooks/use-followed-draft";
 import { TEAM_TIME_MAX, TOOL_TEXT_MAX, type TeamTimePerson } from "@/lib/stores/workspace-types";
 import {
   validatePerson,
@@ -74,7 +75,7 @@ export function PersonForm({
   onSave: (values: PersonValues) => void;
   onCancel: () => void;
 }) {
-  const [draft, setDraft] = useState<PersonDraft>(initial);
+  const [draft, setDraft] = useFollowedDraft<PersonDraft>(initial);
   const [errors, setErrors] = useState<FormErrors<PersonField>>({});
   const [tries, setTries] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);

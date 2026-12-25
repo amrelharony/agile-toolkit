@@ -237,7 +237,7 @@ html.hc[data-theme="hc"] [data-amr-network] {
   }
 }
 @media (max-width: 640px) {
-  /* The chat control occupies a bottom corner on phones. Retire the static
+  /* Amr's button occupies a bottom corner on phones. Retire the static
      duplicate here and keep the primary action on the opposite side. */
   .toolkit-shell .toolkit-empty > span:first-child,
   .toolkit-shell .toolkit-empty > .balloon::before,

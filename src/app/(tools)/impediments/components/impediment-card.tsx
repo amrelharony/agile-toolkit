@@ -350,8 +350,8 @@ function ImpedimentEditor({
   onCancel: () => void;
 }) {
   const resolved = isResolved(impediment);
-  // What the editor opened with: fields still holding it aren't judged again.
-  const [stored] = useState(() => draftFrom(impediment));
+  // As it is stored: fields still holding it aren't judged again.
+  const stored = draftFrom(impediment);
   const form = useItemForm<ImpedimentDraft, ImpedimentValues, ImpedimentField>({
     initial: stored,
     validate: (d) => validateImpediment(d, today, { resolved, stored }),

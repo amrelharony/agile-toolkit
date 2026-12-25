@@ -36,8 +36,6 @@ import {
   type OpenSpaceSession,
   type RetroBoard,
 } from "@/lib/stores/workspace-types";
-import { classifyResult } from "@/lib/agent/tool-result-text";
-import { readsOnly, toolLabel } from "@/lib/agent/tool-label";
 
 import "@/lib/actions/tools/open-space";
 
@@ -121,7 +119,7 @@ describe("tool.open_space: registration", () => {
     }
   });
 
-  it("says agenda, not board, so a canvas board's verbs still rank first for a sticky", () => {
+  it("says agenda, not board, so an AI client takes a sticky to the canvas board's verbs", () => {
     for (const name of ["list_state", "add_sessions", "place_session", "suggest_layout"]) {
       const text = registry.get(`tool.open_space.${name}`)!.description;
       expect(text, name).toMatch(/agenda/);
@@ -129,31 +127,7 @@ describe("tool.open_space: registration", () => {
     }
   });
 
-  it("answers every refusal with a flag the chat reads as one, and reads as reads", () => {
-    const status = (x: unknown) => classifyResult({ content: JSON.stringify(x) });
-    expect(status({ added: false, skipped: 1, reason: "example" })).toBe("failed");
-    expect(status({ placed: false, reason: "taken" })).toBe("failed");
-    expect(status({ set: false, reason: "not_found" })).toBe("failed");
-    expect(status({ ok: false, reason: "not_found" })).toBe("failed");
-    expect(status({ created: true, eventId: "ospace_1" })).toBe("done");
-    for (const name of ["list_state", "suggest_layout"]) {
-      expect(readsOnly(toolLabel(`tool.open_space.${name}`)), name).toBe(true);
-    }
-    for (const name of [
-      "start_event",
-      "add_sessions",
-      "place_session",
-      "add_notes",
-      "set_status",
-    ]) {
-      expect(readsOnly(toolLabel(`tool.open_space.${name}`)), name).toBe(false);
-    }
-  });
-
   it("names the too-big refusal in every write that grows or changes an event", () => {
-    const status = (x: unknown) => classifyResult({ content: JSON.stringify(x) });
-    expect(status({ placed: false, reason: "too_big" })).toBe("failed");
-    expect(status({ set: false, reason: "too_big" })).toBe("failed");
     for (const name of ["add_sessions", "place_session", "add_notes", "set_status"]) {
       expect(registry.get(`tool.open_space.${name}`)!.description, name).toMatch(/'too_big'/);
     }

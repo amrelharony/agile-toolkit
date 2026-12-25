@@ -1,6 +1,7 @@
 // @vitest-environment node
 /**
- * POST /api/ai/tool: a tool's Ask Amr for the signed-in owner.
+ * POST /api/ai/tool: a tool's Ask Amr for the signed-in owner, and GET, which
+ * tells them which backend the server has.
  *
  * requireAuthorizedUser is mocked (its checks live in require-user.test.ts);
  * the owner's Supabase client is a one-line fake whose rpc is the tool AI
@@ -33,7 +34,7 @@ vi.mock("@/lib/auth/require-user", () => ({
 
 import * as route from "@/app/api/ai/tool/route";
 
-const { POST } = route;
+const { GET, POST } = route;
 const TASK = "ai.suggest_options";
 const QUESTION = "Which day should we move the sprint review to?";
 
@@ -161,13 +162,43 @@ afterEach(() => {
 });
 
 describe("route config", () => {
-  it("runs on Node for up to 300 s, never cached, POST only, with a 240 s deadline of its own", () => {
+  it("runs on Node for up to 300 s, never cached, with a 240 s deadline of its own", () => {
     expect(route.runtime).toBe("nodejs");
     expect(route.maxDuration).toBe(300);
     expect(route.dynamic).toBe("force-dynamic");
-    expect("GET" in route).toBe(false);
     expect(TOOL_AI_DEADLINE_MS).toBe(240_000);
     expect(route.maxDuration * 1000 - TOOL_AI_DEADLINE_MS).toBeGreaterThanOrEqual(30_000);
+  });
+});
+
+describe("GET: which backend the server has", () => {
+  it("names the gateway's model and provider for the owner, never its key or address", async () => {
+    useBackend({ OPENCLAW_API_KEY: "oc-test", OPENCLAW_URL: "https://gateway.test/v1" });
+    const res = await GET();
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    const text = await res.text();
+    expect(JSON.parse(text)).toEqual({
+      mode: "server",
+      model: expect.any(String),
+      provider: expect.any(String),
+    });
+    expect(text).not.toMatch(/oc-test|gateway\.test/);
+  });
+
+  it("says client when the server has none", async () => {
+    useBackend({});
+    expect(await (await GET()).json()).toEqual({ mode: "client", model: null, provider: null });
+  });
+
+  it("is the owner's alone, and costs no use and no call", async () => {
+    await GET();
+    expect(h.rpc).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+    h.denied = Response.json({ error: "unauthenticated" }, { status: 401 });
+    const res = await GET();
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: "unauthenticated" });
   });
 });
 

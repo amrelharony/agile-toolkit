@@ -8,7 +8,7 @@
  * mounted once opened, so switching tabs never ends a game.
  *
  * Everything about a person is one `KnowProfile` row (workspace.knowProfiles,
- * no CRUD: Amr reads names and counts only), read through `readKnowProfiles`
+ * no CRUD: a connected AI agent reads names and counts only), read through `readKnowProfiles`
  * everywhere, `?person=` included. Every write goes through the page's
  * handle: read clean, change, read clean again, check the size, store, and
  * stamp `updatedAt` (store writes stamp nothing). Example rows carry

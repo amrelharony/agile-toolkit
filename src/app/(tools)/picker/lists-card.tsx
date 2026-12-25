@@ -215,6 +215,7 @@ function ListForm({
       : EMPTY_LIST_DRAFT,
     validate: (d) => validateListDraft(d, lists, editing?.id),
     onSave: (values) => onSave(values, opened),
+    follow: editing !== undefined,
   });
   // Opening the form starts on its first field.
   const nameRef = useRef<HTMLInputElement>(null);

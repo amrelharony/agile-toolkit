@@ -167,11 +167,6 @@ describe("what the list claims, against the code", () => {
     const users = mentioning("api.z.ai");
     expect(users.length).toBeGreaterThan(0);
     for (const { file, text } of users) {
-      // The browser's own-key path says why it left z.ai, in a comment.
-      if (file === "src/lib/agent/client.ts") {
-        expect(text).not.toMatch(/["'`]https:\/\/api\.z\.ai/);
-        continue;
-      }
       const serverOnly = file.startsWith("src/app/api/") || file === "src/lib/agent/upstream.ts";
       expect(serverOnly, file).toBe(true);
       expect(text, file).not.toMatch(/^["']use client["']/);

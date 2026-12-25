@@ -22,8 +22,8 @@ import { cairoDay, ipBucket, visitorKey } from "@/lib/visitor-ai/visitor-key";
  * Reachable without a session through an exact-match middleware bypass. Body
  * `{ task, input }` (lib/ai/contract.ts). The server builds the prompt from
  * the task's server half; the browser never sends one, nor the model,
- * max_tokens or the reasoning effort. Each use counts against the same daily
- * allowance as Amr's chat (visitor_ai_meter, migration 0037).
+ * max_tokens or the reasoning effort. Each use counts against the visitor's
+ * daily allowance (visitor_ai_meter, migration 0037).
  *
  * In order, each step refusing with `{ error: code }`:
  *   1. Kill switch: VISITOR_AI_ENABLED=1 and OPENCLAW_API_KEY
@@ -48,7 +48,7 @@ import { cairoDay, ipBucket, visitorKey } from "@/lib/visitor-ai/visitor-key";
  *      newTurn = false, so it counts only toward the call caps; if the meter
  *      refuses it, the task's fallback answers instead.
  * Every answer after the meter carries the quota headers (VISITOR_HEADERS),
- * so the chat panel's count stays right.
+ * so the count the browser shows stays right.
  *
  * Privacy: the address is used for the burst brake (in memory) and the
  * visitor code, and is never stored or logged. Logs carry the task id, the
