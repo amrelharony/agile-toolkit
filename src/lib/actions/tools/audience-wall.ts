@@ -22,7 +22,7 @@
  *
  * The room verbs reach other people's screens, so they're closed to
  * visitors (`visitor: false`), and they hand out counts only: no post a
- * participant wrote reaches Amr's chat from a live room. Each says when the
+ * participant wrote reaches an AI client from a live room. Each says when the
  * room didn't take the move (`ok: false` with why), and open_round won't
  * clear a round whose posts aren't saved unless asked to. Over MCP there is
  * no page, so they answer "browser_only".

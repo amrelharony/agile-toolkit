@@ -9,7 +9,6 @@ import { SECTIONS } from "@/lib/constants/sections";
 import { SECTION_ART, SECTION_TONE } from "@/lib/ink/drawings/sections";
 import { PAGE_ART } from "@/lib/ink/drawings/pages";
 import { CHART_AXES, CHART_LINE, LOADING_BOARD, MARKS } from "@/lib/ink/drawings/marks";
-import { STEP_RUNNING } from "@/lib/ink/drawings/step-running";
 import { HOME_HERO } from "@/lib/ink/drawings/scenes/home-hero";
 import { JOB_ART } from "@/lib/ink/drawings/jobs";
 import { JOBS } from "@/lib/constants/jobs";
@@ -31,7 +30,6 @@ const ALL: InkDrawing[] = [
   CHART_AXES,
   CHART_LINE,
   LOADING_BOARD,
-  STEP_RUNNING,
 ];
 
 const PATH = /^M[\d.\s,MLHVQTCSAZmlhvqtcsaz-]+$/;

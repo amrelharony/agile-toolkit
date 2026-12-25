@@ -2339,9 +2339,8 @@ const CharterRuleCategorySchema = z.enum([
 
 // Consent, check-ins and versions are listed so an update keeps them
 // (z.object drops keys it doesn't know). workspace.working_agreement.create
-// is among the biggest tools the signed-out visitor's browser sends, and that
-// request has a byte cap (test/api/agent-visitor-route.test.ts), so the
-// consent fields carry no descriptions here: list_state's description and
+// is among the biggest tools an AI client reads up front, so the consent
+// fields carry no descriptions here: list_state's description and
 // docs/MCP-AGENTS.md say what they mean. A described schema used twice is
 // described twice, so CharterConsentSchema's name is described on `consent`.
 const CharterConsentSchema = z.object({

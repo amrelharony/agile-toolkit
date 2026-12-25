@@ -209,7 +209,7 @@ registry.register({
   toolId: "tool.moscow",
   name: "list_items",
   category: "read",
-  // The visitor chat keeps only a description's first 1024 characters, so
+  // An AI client may keep only the start of a long description, so
   // the budget, its bound and when to advise moving Musts down come first;
   // the stored rows' shape and their order after.
   description:

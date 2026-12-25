@@ -155,9 +155,9 @@ describe("the split between a task's two halves", () => {
     }
   });
 
-  it("the client kit stays light: no agent runtime, no registry of every task", () => {
-    // Tool pages ship the kit, so it must not pull in what only the owner's
-    // chat needs (test/agent/bundle-boundary.test.ts holds the same line for
+  it("the client kit stays light: no action registry, no registry of every task", () => {
+    // Tool pages ship the kit, so it must not pull in what only the MCP
+    // server needs (test/agent/bundle-boundary.test.ts holds the same line for
     // the mascot), nor every task's schemas (a page imports its own task).
     const KIT = [
       "src/lib/ai/use-tool-ai.ts",
@@ -170,10 +170,6 @@ describe("the split between a task's two halves", () => {
     const HEAVY = [
       "@/lib/actions/register-all",
       "@/lib/actions/registry",
-      "@/lib/agent/client",
-      "@/lib/agent/execute-tool",
-      "@/lib/agent/visitor-runtime",
-      "@/lib/agent/persist",
       "@/lib/ai/registry",
       "@/lib/ai/tasks",
       "./registry",

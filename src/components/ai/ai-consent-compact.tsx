@@ -1,15 +1,16 @@
 "use client";
 
 /**
- * The agreement a visitor gives before a tool's first Ask Amr: the same card
- * as the mascot panel's (visitor-ai-consent.tsx), compact enough for a tool
- * page. Same words (lib/site/disclosures.ts), same key and version
- * (lib/visitor-ai/consent.ts), so agreeing here also covers the chat, and the
- * other way round. Nothing is sent until the visitor presses Agree.
+ * The agreement a visitor gives before a tool's first Ask Amr, compact enough
+ * for a tool page. Its words are lib/site/disclosures.ts's, and the agreement
+ * (lib/visitor-ai/consent.ts) covers every tool. Under them, the privacy
+ * page's link, in a new tab: the card stands over work half typed. Nothing is
+ * sent until the visitor presses Agree.
  */
 
 import { useEffect, useId, useRef } from "react";
 import { ShieldCheck } from "lucide-react";
+import { FormPrivacyNote } from "@/components/data/form-privacy-note";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { VISITOR_AI_CONSENT_TEXT } from "@/lib/site/disclosures";
@@ -52,6 +53,9 @@ export function AiConsentCompact({
           <li key={line}>{line}</li>
         ))}
       </ul>
+      <div className="mt-2">
+        <FormPrivacyNote newTab />
+      </div>
       <div className="mt-3 flex flex-wrap gap-2">
         <Button
           type="button"

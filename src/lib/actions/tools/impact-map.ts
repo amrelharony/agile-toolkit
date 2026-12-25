@@ -20,8 +20,7 @@
  *
  * The rules, checks and sources are lib/strategy-map's, which the page
  * uses too; the store and the sends are ./_strategy-map's. History is
- * logged by the page, not here. Every verb works on the caller's own data,
- * so a visitor's chat may offer it.
+ * logged by the page, not here. Every verb works on the caller's own data.
  */
 
 import { z } from "zod";

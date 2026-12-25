@@ -520,7 +520,7 @@ export const GUIDES: ToolGuide[] = [
       "Mix. Under the groups, Team Mixer says plainly which rule it couldn't keep, who meets again and who sits out.",
       "Mix the next round: it avoids people who have already been together. Pairs with an even number (or one sitting out) and no rules meet everyone before anyone pairs twice. Start over forgets the rounds so far.",
       "After a mix, move someone who arrives late or leaves early (the report is worked out again), and name the groups from built-in themes, or ask Amr for names on a theme where AI is on.",
-      "Open a live room and show the round: everyone sees it on their phone and finds their group by typing their name. Amr can mix the groups or the next round when you ask him.",
+      "Open a live room and show the round: everyone sees it on their phone and finds their group by typing their name.",
     ],
     tips: [
       "Keep the rules few: each one makes the mix less random.",
@@ -663,7 +663,7 @@ export const GUIDES: ToolGuide[] = [
     tips: [
       "Scores start a conversation. Never use them to rank teams or people.",
       "Results wait for 5 answers on Five layers, Team dynamics, Team stage, Team journey and the Culture check, and for 3 on the rest, so no one's answers can be singled out.",
-      "Levels of conflict is answered by you alone with Save my answers and never opens a room. Your views stay under Just you, are never sent to another tool and hide while you present, and Amr sees only their date and level.",
+      "Levels of conflict is answered by you alone with Save my answers and never opens a room. Your views stay under Just you, are never sent to another tool and hide while you present, and an AI agent you connect sees only their date and level.",
     ],
     timebox: "5 to 10 minutes to answer, 30 to 45 minutes to talk it through",
   },
@@ -702,7 +702,7 @@ export const GUIDES: ToolGuide[] = [
     ],
     steps: [
       "Write: pick a model, fill in its boxes and read the checks under them. Press Ask Amr to reword (Tidy without AI when AI is off): nothing changes until you pick Use.",
-      "Save it as a note, and mark it given once you've said it. Amr's chat can add a note when you ask, but never reads your notes. Ask Amr to reword sends only the note in the boxes.",
+      "Save it as a note, and mark it given once you've said it. Ask Amr to reword sends only the note in the boxes.",
       "Ask: set up a round about you, or about a colleague who asked for it, pick the role and say how many people you'll ask.",
       "Run it: everyone answers on their own phone, you pass one phone round, or someone else counts paper slips. Results show only from 5 answers, and a statement fewer people rated stays hidden. You don't answer your own round: add your own view instead.",
       "Read the strengths and the room to grow beside your own view. Ask Amr for a summary, or press Suggest without AI, and write what you'll try.",

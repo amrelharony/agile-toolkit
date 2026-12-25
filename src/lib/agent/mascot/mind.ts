@@ -3,7 +3,7 @@
 /**
  * Amr's mind for this tab: his inner state (brain/state.ts) and what he
  * remembers of the visitor (memory.ts), in one place that everything touching
- * him can reach: his taps and carries, his senses, the chat and the tools. It is
+ * him can reach: his taps and carries, his senses and the tools. It is
  * made the first time something asks for it, which is when the visit is noted.
  *
  * `feel` says something happened to him; `did` says he did something, so that he

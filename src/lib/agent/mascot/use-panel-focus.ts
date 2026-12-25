@@ -1,32 +1,19 @@
 /**
- * The one owner of focus in Amr's chat panel (design §1.3 item 10). Views
- * never call focus() when they mount: each offers its first target (the
- * composer) through AmrPanelContext.registerInitialFocus, or marks it with
- * `data-autofocus`, and this hook decides where focus goes.
+ * The one owner of focus in Amr's panel (design §1.3 item 10). The view in it
+ * never calls focus() as it mounts: this hook decides where focus goes.
  *
  * Opening:
  *   - A keyboard open (Enter or Space on Amr, the header's opener, Ctrl/Cmd+J)
  *     puts focus on the name plate (an h2 with tabIndex -1) at once, so while
- *     a lazy chunk loads it never sits on <body>. When the view's target
- *     arrives, focus moves on to it; a view with none (the tool finder,
- *     History) leaves it on the plate.
- *   - A pointer or touch open leaves focus where it is. Only a view's target
- *     takes it, and the chat offers its composer only on a fine pointer (see
- *     useInitialFocus), so a tap never raises a phone's keyboard.
- *   - A target is read when it registers and, for `data-autofocus`, whenever
- *     the panel's content changes, until one appears.
- *   - Focus that someone placed wins: a control inside the panel holding it
- *     (the History button, the consent card's text), a field on the page the
- *     visitor moved to, or the page itself after a click away from the panel.
- *     Only <body>, the plate (this hook's own resting place) and the opener,
- *     until the visitor acts, are free for a target to take.
- *   - The dialog and the log are never focused.
+ *     the lazy view loads it never sits on <body>.
+ *   - A pointer or touch open leaves focus where it is, so a tap never raises
+ *     a phone's keyboard.
+ *   - The dialog is never focused.
  *
  * Asked again: a key press on the header's opener while the panel is already
- * open (the store's focusRequest) brings focus in, to the view's target, or
- * the plate when there is none or it would raise a phone's keyboard. Focus
- * already inside stays. That opener becomes the one closing returns to. A
- * pointer press asks nothing: focus stays where the press put it.
+ * open (the store's focusRequest) brings focus in, to the plate. Focus already
+ * inside stays. That opener becomes the one closing returns to. A pointer
+ * press asks nothing: focus stays where the press put it.
  *
  * Closing (closePanel(reason) in mascot-assistant, which says why first):
  *   - "navigate": nothing comes back; the next page takes focus.
@@ -73,9 +60,6 @@ export type PanelCloseReason =
   /** A scene picked in the Scenes tab: the panel steps aside so he's in view. */
   | "scene";
 
-/** The attribute a view may put on its first target instead of registering it. */
-export const AUTOFOCUS_ATTR = "data-autofocus";
-
 export interface PanelFocusOptions {
   /** Whether the panel is open (the store's `open`). */
   open: boolean;
@@ -92,11 +76,6 @@ export interface PanelFocusOptions {
 }
 
 export interface PanelFocus {
-  /**
-   * A view's first target (null when it goes). For AmrPanelContext; stable,
-   * so the context and the views' effects never change because of it.
-   */
-  registerInitialFocus(el: HTMLElement | null): void;
   /** Says why the panel is about to close; call it just before the store closes. */
   willClose(reason: PanelCloseReason): void;
 }
@@ -125,25 +104,14 @@ function onPage(el: Element | null): boolean {
 interface FocusState {
   /** Open and watched: the listeners are on. */
   live: boolean;
-  via: PanelOpenVia | null;
   /** What held focus when the panel opened (never inside it, never <body>). */
   opener: HTMLElement | null;
-  /** The view's registered target. */
-  target: HTMLElement | null;
   /** Why the panel is closing, said by closePanel just before. */
   reason: PanelCloseReason | null;
-  /** No target has taken focus yet since the panel opened. */
-  awaiting: boolean;
-  /** The visitor has acted since the panel opened: a pointer down, or focus moved by them. */
-  touched: boolean;
-  /** The last pointer down landed outside the panel, and focus hasn't come back inside since. */
-  pointerOutside: boolean;
   /** A pointer went down in this task: a focus loss now is the visitor's click. */
   pointerNow: boolean;
   /** Focus is inside the panel, as far as the events said. */
   inside: boolean;
-  /** What this hook just focused: its focusin is not the visitor's move. */
-  expected: Element | null;
 }
 
 export function usePanelFocus(options: PanelFocusOptions): PanelFocus {
@@ -151,89 +119,45 @@ export function usePanelFocus(options: PanelFocusOptions): PanelFocus {
   latest.current = options;
   const state = useRef<FocusState>({
     live: false,
-    via: null,
     opener: null,
-    target: null,
     reason: null,
-    awaiting: false,
-    touched: false,
-    pointerOutside: false,
     pointerNow: false,
     inside: false,
-    expected: null,
   });
 
-  // What the effect and the views both call, made once: everything reads refs.
+  // What the effects call, made once: everything reads refs.
   const api = useMemo(() => {
     const s = state.current;
 
     const root = () => latest.current.rootRef.current;
-    const plate = (): HTMLElement | null => {
+    /** Focus on the name plate, if the panel has it. */
+    const toPlate = () => {
       const panel = root();
       const el = document.getElementById(latest.current.plateId);
-      return panel && el && panel.contains(el) ? el : null;
+      if (panel && el && panel.contains(el)) el.focus({ preventScroll: true });
     };
 
-    const focusOn = (el: HTMLElement, preventScroll: boolean) => {
-      s.expected = el;
-      el.focus({ preventScroll });
-    };
+    /** Focus is on something inside the panel. */
+    const heldInside = () => root()?.contains(document.activeElement) === true;
 
-    /** Whether a target may take focus from `el`, the element that holds it now. */
-    const free = (el: Element | null): boolean => {
-      // Fallen to the page: free, unless the visitor clicked away from the panel.
-      if (onPage(el)) return !s.pointerOutside;
-      if (el === plate()) return true;
-      return el === s.opener && !s.touched;
-    };
-
-    /** The view's target: the registered one, or a `data-autofocus` element. */
-    const candidate = (): HTMLElement | null => {
-      const panel = root();
-      if (!panel) return null;
-      const t = s.target;
-      if (t && t.isConnected && panel.contains(t)) return t;
-      return panel.querySelector<HTMLElement>(`[${AUTOFOCUS_ATTR}]`);
-    };
-
-    /** Focus the target if there is one and focus is free; a keyboard open waits on the plate. */
-    const place = () => {
-      if (!s.live) return;
-      const now = document.activeElement;
-      if (!free(now)) return;
-      const el = candidate();
-      if (el) {
-        s.awaiting = false;
-        if (now !== el) focusOn(el, false);
-        return;
-      }
-      const p = plate();
-      if (s.via === "keyboard" && p && now !== p) focusOn(p, true);
+    /** A keyboard open: focus comes in, unless it is in there already. */
+    const enter = () => {
+      if (latest.current.openedVia === "keyboard" && !heldInside()) toPlate();
     };
 
     /** A key press on an opener while the panel is open: bring focus in. */
     const summon = () => {
-      const panel = root();
       const now = document.activeElement;
-      if (!s.live || !panel || (now && panel.contains(now))) return;
+      if (!s.live || heldInside()) return;
       // Closing comes back to the control that asked.
       if (now instanceof HTMLElement && !onPage(now)) s.opener = now;
-      s.via = "keyboard";
-      const el = candidate();
-      if (el && !(onTouchScreen() && typesText(el))) {
-        s.awaiting = false;
-        focusOn(el, false);
-        return;
-      }
-      const p = plate();
-      if (p) focusOn(p, true);
+      toPlate();
     };
 
     /** The safety net: focus fell from inside the panel to the page. */
     const rescue = () => {
       if (!s.live || !s.inside || !onPage(document.activeElement)) return;
-      const p = plate();
-      if (p) focusOn(p, true);
+      toPlate();
     };
 
     /**
@@ -251,14 +175,10 @@ export function usePanelFocus(options: PanelFocusOptions): PanelFocus {
     };
 
     return {
-      place,
+      enter,
       summon,
       rescue,
       restore,
-      registerInitialFocus(el: HTMLElement | null) {
-        s.target = el;
-        if (el) place();
-      },
       willClose(reason: PanelCloseReason) {
         s.reason = reason;
       },
@@ -285,20 +205,15 @@ export function usePanelFocus(options: PanelFocusOptions): PanelFocus {
 
     const held = document.activeElement;
     s.live = true;
-    s.via = latest.current.openedVia;
     s.opener = held instanceof HTMLElement && !onPage(held) && !root.contains(held) ? held : null;
     s.reason = null;
-    s.awaiting = true;
-    s.touched = false;
-    s.pointerOutside = false;
     s.pointerNow = false;
     s.inside = false;
-    s.expected = null;
 
     let rescueTimer: number | undefined;
     let pointerTimer: number | undefined;
     const rescueSoon = () => {
-      // After React's own effects, which may place focus themselves (a step
+      // After React's own effects, which may place focus themselves (a caption
       // that focuses its note); rescue() checks again before it moves anything.
       if (rescueTimer === undefined)
         rescueTimer = window.setTimeout(() => {
@@ -307,9 +222,7 @@ export function usePanelFocus(options: PanelFocusOptions): PanelFocus {
         }, 0);
     };
 
-    const onPointer = (e: Event) => {
-      s.touched = true;
-      s.pointerOutside = !(e.target instanceof Node && root.contains(e.target));
+    const onPointer = () => {
       // A click moves focus during its own pointerdown or mousedown (a touch's
       // comes after the finger lifts, with its mousedown), so the flag lasts
       // to the end of this task only.
@@ -321,10 +234,6 @@ export function usePanelFocus(options: PanelFocusOptions): PanelFocus {
     };
     const onFocusIn = (e: FocusEvent) => {
       s.inside = e.target instanceof Node && root.contains(e.target);
-      // Back inside the panel: an earlier click away no longer means the page holds focus.
-      if (s.inside) s.pointerOutside = false;
-      if (e.target !== s.expected) s.touched = true;
-      s.expected = null;
     };
     const onFocusOut = (e: FocusEvent) => {
       if (e.relatedTarget) return; // to another element: its focusin says where
@@ -341,9 +250,7 @@ export function usePanelFocus(options: PanelFocusOptions): PanelFocus {
     const observer =
       typeof MutationObserver === "function"
         ? new MutationObserver(() => {
-            if (!s.live) return;
-            if (s.inside && onPage(document.activeElement)) rescueSoon();
-            else if (s.awaiting && !s.touched) api.place();
+            if (s.live && s.inside && onPage(document.activeElement)) rescueSoon();
           })
         : null;
 
@@ -353,7 +260,7 @@ export function usePanelFocus(options: PanelFocusOptions): PanelFocus {
     root.addEventListener("focusout", onFocusOut);
     observer?.observe(root, { childList: true, subtree: true });
 
-    api.place();
+    api.enter();
 
     return () => {
       s.live = false;
@@ -376,8 +283,5 @@ export function usePanelFocus(options: PanelFocusOptions): PanelFocus {
     api.summon();
   }, [focusRequest, api]);
 
-  return useMemo(
-    () => ({ registerInitialFocus: api.registerInitialFocus, willClose: api.willClose }),
-    [api]
-  );
+  return useMemo(() => ({ willClose: api.willClose }), [api]);
 }

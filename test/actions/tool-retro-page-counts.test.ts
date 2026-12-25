@@ -11,16 +11,16 @@
  *   4. an example board: example flags (exampleClearsBoard on the overall
  *      example, whose Clear example takes the whole board), and no
  *      previous actions;
- *   5. the first 1024 characters of the description (all a visitor's chat
- *      keeps) say how to read the counts and the phase, and that a badge
+ *   5. the first 1024 characters of the description say how to read the
+ *      counts and the phase, and that a badge
  *      is byColumn's count only while an overall retro's team filter picks
  *      no team; after them, what that filter shows, where facts' commitment
  *      comes from and what stays null until the sprint ends, all within a
- *      byte budget (it is one of the biggest tools a visitor's browser sends);
+ *      byte budget (it is one of the longest descriptions there is);
  *   6. the generic workspace.retro_board writes fill the card fields the
  *      page reads, so a card Amr writes there is drawn and counted;
- *   7. add_card and start: their results and confirm cards in the page's
- *      words.
+ *   7. add_card and start: their results and their confirm words, in the
+ *      page's words.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -37,7 +37,6 @@ vi.mock("@/lib/actions/server-store", async (importOriginal) => {
 
 import * as serverStore from "@/lib/actions/server-store";
 import { registry } from "@/lib/actions/registry";
-import { executeToolUse } from "@/lib/agent/execute-tool";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { RetroBoard, RetroCard } from "@/lib/stores/workspace-types";
 import { blankRetroBoard } from "@/lib/retro/board";
@@ -45,7 +44,6 @@ import { retroCardCounts } from "@/lib/retro/cards";
 import { TEAM_FILTER_LABEL, cardsForTeam } from "@/lib/retro/overall";
 import { PHASES, phaseDescription } from "@/lib/retro/phases";
 import { OVERALL_RETRO_FORMAT, retroFormats } from "@/lib/constants/retro-formats";
-import { REQUEST_LIMITS } from "@/lib/visitor-ai/request";
 import { buildExample, buildOverallExample } from "@/app/(tools)/retro/example";
 import { exampleId } from "@/lib/utils/example-id";
 
@@ -314,9 +312,9 @@ describe("tool.retro.list_state: an example board", () => {
 });
 
 describe("tool.retro.list_state: its description", () => {
-  it("says how to read the counts and the phase within what a visitor's chat keeps", () => {
+  it("says how to read the counts and the phase in its first 1024 characters", () => {
     const description = registry.get("tool.retro.list_state")!.description;
-    const kept = description.slice(0, REQUEST_LIMITS.toolDescriptionChars);
+    const kept = description.slice(0, 1024);
     for (const words of [
       "Read it again before stating a count or the phase",
       "topLevelCards is the card count in the page header",
@@ -336,7 +334,7 @@ describe("tool.retro.list_state: its description", () => {
       // visitor can load the overall example and pick one.
       `byColumn lists every column in order, count as its badge shows unless ${TEAM_FILTER_LABEL} picks a team.`,
       "topVoted",
-      // The last rule, whole: it ends just inside what the chat keeps.
+      // The last rule, whole: it ends just inside those characters.
       "the page names a leader only among drawn cards with groupedWith null.",
     ]) {
       expect(kept, words).toContain(words);
@@ -362,9 +360,8 @@ describe("tool.retro.list_state: its description", () => {
     ]) {
       expect(description, words).toContain(words);
     }
-    // One of the 24 biggest tools a visitor's browser sends: they share the
-    // 256 KiB body cap with the chat (test/api/agent-visitor-route.test.ts),
-    // so a longer description has to find its room there first.
+    // One of the longest there is, and an AI client over MCP reads every
+    // tool's description up front.
     expect(new TextEncoder().encode(description).length).toBeLessThanOrEqual(4_650);
   });
 
@@ -432,42 +429,41 @@ describe("workspace.retro_board writes fill the fields the page reads", () => {
   });
 });
 
-describe("tool.retro.add_card and start: results and confirm cards in the page's words", () => {
-  /** The confirm card the visitor's chat shows for one call (every write asks there). */
-  async function promptFor(name: string, input: Record<string, unknown>) {
-    const confirm = vi.fn().mockResolvedValue(false);
-    await executeToolUse(
-      { type: "tool_use", id: "tu_1", name, input },
-      { userId: "u", confirm, autoApprove: false, forceConfirmWrites: true }
-    );
-    expect(confirm).toHaveBeenCalledTimes(1);
-    return confirm.mock.calls[0][0];
+describe("tool.retro.add_card and start: results and confirm words, as the page says them", () => {
+  /** The action's own confirm words for one call: what is being asked, and the detail. */
+  async function wordsFor(id: string, input: Record<string, unknown>) {
+    const { confirmLabel, confirmDetail, paramsSchema } = registry.get(id)!;
+    const params = paramsSchema.parse(input);
+    return {
+      label: typeof confirmLabel === "function" ? confirmLabel(params) : confirmLabel,
+      detail: await confirmDetail?.(params),
+    };
   }
 
   it("add_card names the column by the board's label, a custom column's own name", async () => {
     await call("tool.retro.start", { name: "Team pulse", columns: ["Went well", "Kudos!"] });
-    const prompt = await promptFor("tool_retro_add_card", {
+    const prompt = await wordsFor("tool.retro.add_card", {
       columnKey: "kudos",
       text: "  Sam   fixed the build  ",
     });
     expect(prompt.detail).toBe("Column: Kudos! · Text: “Sam fixed the build”");
-    const long = await promptFor("tool_retro_add_card", {
+    const long = await wordsFor("tool.retro.add_card", {
       columnKey: "went-well",
       text: "x".repeat(60),
     });
     expect(long.detail).toBe(`Column: Went well · Text: “${"x".repeat(39)}…”`);
     // Cut as every card quotes text: never half an emoji or half a flag.
-    const emoji = await promptFor("tool_retro_add_card", {
+    const emoji = await wordsFor("tool.retro.add_card", {
       columnKey: "went-well",
       text: `${"x".repeat(38)}🎉🇪🇬🎉`,
     });
     expect(emoji.detail).toBe(`Column: Went well · Text: “${"x".repeat(38)}🎉…”`);
   });
 
-  it("add_card falls back to the arguments when the key isn't on the board", async () => {
+  it("add_card has no words of its own when the key isn't on the board", async () => {
     useWorkspaceStore.setState({ retroBoards: [current([])] });
-    const prompt = await promptFor("tool_retro_add_card", { columnKey: "went-well", text: "x" });
-    expect(prompt.detail).toBe("Column: Went well · Text: “x”");
+    const prompt = await wordsFor("tool.retro.add_card", { columnKey: "went-well", text: "x" });
+    expect(prompt.detail).toBeFalsy();
   });
 
   it("add_card's refusal lists the columns with their labels", async () => {
@@ -484,33 +480,31 @@ describe("tool.retro.add_card and start: results and confirm cards in the page's
   });
 
   it("start names the format and the votes each", async () => {
-    const madSadGlad = await promptFor("tool_retro_start", {
+    const madSadGlad = await wordsFor("tool.retro.start", {
       formatId: "mad-sad-glad",
       votesPerPerson: 5,
     });
     expect(madSadGlad).toMatchObject({
-      question: "Start a Mad / Sad / Glad retro?",
-      confirmLabel: "Start a Mad / Sad / Glad retro",
+      label: "Start a Mad / Sad / Glad retro",
       detail: "Votes each: 5",
     });
-    const byDefault = await promptFor("tool_retro_start", {});
+    const byDefault = await wordsFor("tool.retro.start", {});
     expect(byDefault).toMatchObject({
-      confirmLabel: `Start a ${retroFormats[0].name} retro`,
+      label: `Start a ${retroFormats[0].name} retro`,
       detail: "Votes each: 3",
     });
-    const custom = await promptFor("tool_retro_start", {
+    const custom = await wordsFor("tool.retro.start", {
       name: "Anchors and engines",
       columns: ["Anchors", "Engines"],
     });
     expect(custom).toMatchObject({
-      confirmLabel: "Start an Anchors and engines retro",
+      label: "Start an Anchors and engines retro",
       detail: "Columns: Anchors, Engines · Votes each: 3",
     });
   });
 
-  it("start leaves the card's generic words when it would refuse the format", async () => {
-    const unknown = await promptFor("tool_retro_start", { formatId: "nope" });
-    expect(unknown.confirmLabel).toBeUndefined();
-    expect(unknown.question).not.toMatch(/nope retro/);
+  it("start names no format it would refuse", async () => {
+    const unknown = await wordsFor("tool.retro.start", { formatId: "nope" });
+    expect(unknown.label ?? "").not.toMatch(/nope/);
   });
 });

@@ -188,7 +188,7 @@ describe("tool.picker.add_names", () => {
       })),
     });
     await expect(run("add_names", { names: ["X"], list: "Another" })).rejects.toThrow(/20 lists/);
-    await expect(run("add_names", { names: ["X"] }, "mcp")).rejects.toThrow(/in the app/);
+    await expect(run("add_names", { names: ["X"] }, "mcp")).rejects.toThrow(/on the Picker page/);
   });
 
   it("refuses a list id it doesn't have, never making a list named after the id", async () => {
@@ -271,7 +271,9 @@ describe("tool.picker.rotate_role", () => {
 
   it("refuses an unknown role, and refuses over MCP", async () => {
     await expect(run("rotate_role", { role: "Juggler" })).rejects.toThrow(/No role called/);
-    await expect(run("rotate_role", { role: "Scribe" }, "mcp")).rejects.toThrow(/in the app/);
+    await expect(run("rotate_role", { role: "Scribe" }, "mcp")).rejects.toThrow(
+      /on the Picker page/
+    );
   });
 });
 

@@ -4,7 +4,7 @@
  * three taps in quick succession tickle him, seven make him dizzy. Taps earn no
  * XP: XP rewards finished work, not input. Each tap answers at once instead of queuing behind the last,
  * so a burst never backs up. Ported from the vanilla mascot's multi-click
- * escalation (handleMascotInteraction 3564-3581); the chat toggle is the caller's.
+ * escalation (handleMascotInteraction 3564-3581); the panel's toggle is the caller's.
  *
  * Being poked wears thin (lib/agent/mascot/brain/choose.ts): poke him again and
  * again within a minute and the giggle gives way to a shy look, then a shrug,

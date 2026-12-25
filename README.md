@@ -9,8 +9,8 @@ incident response, strategy frameworks) sit on a "More tools" shelf
 (`/more-tools`) that any visitor can switch on.
 
 Every tool works without an account: a visitor's work is saved only in their
-browser. The owner's sign-in adds cross-device cloud sync, the in-app agent
-and MCP. Two opt-in features for visitors, both off by default, do send what
+browser. The owner's sign-in adds cross-device cloud sync, the tools' AI and
+MCP. Two opt-in features for visitors, both off by default, do send what
 a visitor types elsewhere: live rooms and Amr's AI (see the access model
 below).
 
@@ -33,17 +33,17 @@ Five integrated subsystems, layered:
        Supabase Realtime to everyone with the link. Nothing is written to a
        database. See "Visitor live rooms" in
        [RUNBOOK.md](RUNBOOK.md#visitor-live-rooms).
-     - **Amr's AI for visitors** (off unless `VISITOR_AI_ENABLED=1` and
-       `NEXT_PUBLIC_VISITOR_AI=1`): after a consent card, the visitor's
-       messages, the tool they are on and what Amr reads from their tools go
-       through `/api/agent/visitor` and Amr's own AI server to the AI
-       provider. The site keeps only a daily message count. See "Visitor AI"
-       in [RUNBOOK.md](RUNBOOK.md#visitor-ai).
+     - **The tools' Ask Amr buttons for visitors** (off unless
+       `VISITOR_AI_ENABLED=1` and `NEXT_PUBLIC_VISITOR_AI=1`): after a consent
+       card, what the button needs from that tool goes through
+       `/api/ai/tool/visitor` and Amr's own AI server to the AI provider. The
+       site keeps only a daily count. See "Visitor AI" in
+       [RUNBOOK.md](RUNBOOK.md#visitor-ai).
    - **The owner** is a Supabase session whose user is in
      `AUTHORIZED_EMAILS`, signed in with Google, with a verified email
      (`isOwnerUser` in [src/lib/auth/authorize.ts](src/lib/auth/authorize.ts)).
-     Owner-only: cloud and history sync, the agent's server path
-     (`/api/agent/stream`), MCP, personal access tokens, the
+     Owner-only: cloud and history sync, the tools' AI on the server
+     (`/api/ai/tool`), MCP, personal access tokens, the
      kudos/squads/sessions APIs and realtime multiplayer. The two opt-in
      features above are the exceptions for visitors.
    - Edge middleware lets every page through (pages fail **open**) and
@@ -76,23 +76,17 @@ Five integrated subsystems, layered:
 
 3. **Tool action registry** — A typed action surface where every tool
    exposes read/write/intent verbs through a singleton registry. The
-   registry produces tool schemas for both Claude tool-use and MCP
-   `tools/list`. ~102 actions wired today, growing.
-   See [src/lib/actions/registry.ts](src/lib/actions/registry.ts).
+   registry produces the tool schemas for MCP `tools/list`. ~102 actions
+   wired today, growing. See [src/lib/actions/registry.ts](src/lib/actions/registry.ts).
 
-4. **In-app chat agent** (owner) — A right-side sheet (Cmd/Ctrl+J) powered by GLM
-   (Zhipu) via OpenAI-compatible chat completions. Server proxy at
-   `/api/agent/stream` (owner-only) or browser-direct BYOK using the per-tool
-   key in the LLM settings store. Workspace changes, intents and a few bigger
-   tool changes pause for an inline confirm card (the owner can pick "{Verb},
-   and don't ask again until I close"). Every delete, remove, reset, clear or
-   archive asks even then. Other tool changes run straight away and show as a
-   plain step in the chat.
-   See [src/app/api/agent/stream/route.ts](src/app/api/agent/stream/route.ts).
-   Visitors never use that path. With the visitor AI flags on, they get the
-   metered `/api/agent/visitor` instead
-   ([src/app/api/agent/visitor/route.ts](src/app/api/agent/visitor/route.ts)):
-   see "Visitor AI" in [RUNBOOK.md](RUNBOOK.md#visitor-ai).
+4. **Amr and Ask Amr** — Amr, the mascot, opens a panel on every page
+   (Cmd/Ctrl+J) that finds a tool from a few words. It uses the same matcher
+   as the header search and no AI. The AI is in the tools: each **Ask Amr**
+   button runs one fixed task (suggest options, cluster answers, draft an
+   agenda) through `/api/ai/tool` for the owner, or the metered
+   `/api/ai/tool/visitor` when the visitor AI flags are on. The person accepts
+   or skips what it suggests, and each task has a fallback without a model.
+   See "Tool AI" in [RUNBOOK.md](RUNBOOK.md#tool-ai).
 
 5. **MCP server** (owner) — HTTP/SSE transport at `/api/mcp` for remote agents
    (Claude Desktop, Claude Code, OpenClaw), plus a thin stdio relay

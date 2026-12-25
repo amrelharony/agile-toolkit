@@ -60,7 +60,7 @@ export interface MethodStore {
   putItem(item: BacklogItem): Promise<void>;
 }
 
-/** The browser store (the in-app agent's `handler` path). */
+/** The browser store (the `handler` path). */
 export function clientStore(): MethodStore {
   const ws = () => useWorkspaceStore.getState();
   return {

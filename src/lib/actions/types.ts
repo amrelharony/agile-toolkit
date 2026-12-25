@@ -2,16 +2,15 @@ import type { z } from "zod";
 import type { ActionContext } from "./context";
 
 /**
- * A `ToolAction` is the atomic unit the agent runtime and MCP server
- * speak. Every callable verb in the toolkit — from `workspace.sprint.create`
- * to `tool.canvas.add_sticky` — is one of these.
+ * A `ToolAction` is the atomic unit the MCP server speaks. Every callable
+ * verb in the toolkit — from `workspace.sprint.create` to
+ * `tool.canvas.add_sticky` — is one of these.
  *
  * The handler MUST be pure-ish: it can read/write Zustand stores and
  * call other actions, but it should not depend on React render state or
- * mounted components. Action modules are imported by the server-side
- * agent and MCP route handlers; anything that needs the DOM should go
- * through the imperative-handle registry, not through the action
- * directly.
+ * mounted components. Action modules are imported by the server-side MCP
+ * route handler; anything that needs the DOM should go through the
+ * imperative-handle registry, not through the action directly.
  */
 export type ActionCategory = "read" | "write" | "intent";
 
@@ -29,10 +28,15 @@ export interface ToolAction<P = unknown, R = unknown> {
   longDescription?: string;
   paramsSchema: z.ZodType<P>;
   resultSchema?: z.ZodType<R>;
-  /** When true, the in-app agent UI prompts for confirmation before
-   *  executing. `write` and `intent` default to true; `read` to false.
-   *  A delete, remove, reset, clear or archive (by `name`) always asks in the
-   *  agent chat, whatever this says (lib/agent/execute-tool.ts). */
+  /**
+   * Whether a caller with a person in front of it should ask before running
+   * this. `write` and `intent` default to true; `read` to false.
+   *
+   * This and the four fields below (`confirmLabel`, `confirmDetail`,
+   * `wordsSchema`, `visitor`) described the actions to the in-app AI chat and
+   * its confirm card. The chat was removed, so nothing reads the four any more
+   * and new actions can leave them out. MCP has no card: it never read them.
+   */
   requiresConfirmation?: boolean;
   /**
    * What the confirm card's button says, as a short verb phrase in sentence
@@ -53,8 +57,7 @@ export interface ToolAction<P = unknown, R = unknown> {
    * is the only thing saying what is being changed. Gets the checked params;
    * may read the store (it runs in the browser, before the card shows).
    * Return null or an empty string to fall back to the arguments written out
-   * one by one (lib/agent/execute-tool.ts describeParams), which is also what
-   * the card shows if this throws. Never an id, a key or JSON.
+   * one by one, which is also what the card showed if this threw. Never an id, a key or JSON.
    */
   confirmDetail?: (params: P) => string | null | undefined | Promise<string | null | undefined>;
   /**
@@ -67,15 +70,16 @@ export interface ToolAction<P = unknown, R = unknown> {
    */
   wordsSchema?: z.ZodType<unknown>;
   /**
-   * Whether Amr may offer this action to a signed-out visitor's chat
-   * (visitor AI). Defaults to true: an action runs in the visitor's own tab on
-   * their own browser data, and every non-read one asks first. Set false for
-   * actions whose effects go beyond that tab on their own, such as the canvas
-   * actions, which broadcast to the people in a live room. A visitor live room
-   * is handled separately: while this browser has one open, in any tab, the
-   * visitor chat offers no actions at all (lib/realtime/live-visitor-room.ts).
+   * Whether the visitor chat could offer this action. False marks the actions
+   * whose effects go beyond the visitor's own tab, such as the canvas actions,
+   * which broadcast to the people in a live room.
    */
   visitor?: boolean;
+  /**
+   * Runs the action. MCP is the only caller in the app, and it runs this only
+   * for an action with no `mcpHandler`: a fix made here alone reaches nobody
+   * when there is one.
+   */
   handler: (params: P, ctx: ActionContext) => Promise<R>;
   /**
    * Optional server-only handler used when `ctx.source === "mcp"`. MCP

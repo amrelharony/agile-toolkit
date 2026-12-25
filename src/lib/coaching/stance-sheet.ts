@@ -3,10 +3,9 @@
  * Master's time go?", where each person spreads up to 10 dots over the
  * twelve stances.
  *
- * Apart from stances.ts, which Amr's verbs import, because the sheet's type
- * is the vote room's: the action files reach no realtime module, not even
- * for a type (test/agent/actions-visitor-safe.test.ts). Only the round's
- * page and its tests load this.
+ * Apart from stances.ts, which the action files import, because the sheet's
+ * type is the vote room's and those files need no realtime module. Only the
+ * round's page and its tests load this.
  */
 
 import type { ChoiceSheet } from "@/lib/realtime/vote-room/choice";

@@ -1,6 +1,6 @@
 /**
- * Lip-sync while a reply streams: the mouth follows the rhythm of the streamed
- * chunks (store.speechPulse), the hands move to a new gesture every couple of
+ * Lip-sync while he speaks (store.talking): the mouth follows the rhythm of his
+ * words (store.speechPulse), the hands move to a new gesture every couple of
  * seconds. Every frame has the same S01 head, so the face never jumps between
  * drawings (the S02 gestures carry S01 mouths; see scripts/build-mascot-packs.py).
  */

@@ -17,8 +17,6 @@ vi.mock("@/lib/auth/auth-provider", () => ({
   useAuthOptional: () => ({ status: "anonymous", user: null }),
 }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/retro" }));
-vi.mock("@/lib/agent/client", () => ({ abortInFlight: vi.fn() }));
-vi.mock("@/lib/actions/register-all", () => ({}));
 vi.mock("@/components/agent/mascot/mascot-sprite", () => ({
   default: () => <div data-testid="mascot-sprite" />,
 }));
@@ -27,7 +25,7 @@ import {
   GLIDE,
   MOVE_HINT,
   MascotAssistant,
-  VISITOR_PURPOSE_HINT,
+  PURPOSE_HINT,
 } from "@/components/agent/mascot/mascot-assistant";
 import {
   AMR_CORNERS,
@@ -237,8 +235,8 @@ describe("the arrow keys on his button", () => {
     stubScreen();
     renderAmr();
     // A visitor hears what his panel is for first (the header's "?" says the same).
-    expect(amrButton()).toHaveAccessibleDescription(`${VISITOR_PURPOSE_HINT} ${MOVE_HINT}`);
-    expect(VISITOR_PURPOSE_HINT).toBe("Find a tool or get help.");
+    expect(amrButton()).toHaveAccessibleDescription(`${PURPOSE_HINT} ${MOVE_HINT}`);
+    expect(PURPOSE_HINT).toBe("Find a tool or get help.");
     expect(MOVE_HINT).toBe("Arrow keys move him");
     expect(amrButton().title).toMatch(/^Ask Amr: find a tool or get help · .*arrow keys/);
   });

@@ -183,7 +183,7 @@ const RIGHT_TAIL = {
   ],
 };
 
-/** The chat panel's down tail, in the panel's own ink (--border) and paper (--card). */
+/** Amr's panel's down tail, in the panel's own ink (--border) and paper (--card). */
 const PANEL_DOWN_TAIL = {
   ink: [
     'content:""',
@@ -212,7 +212,7 @@ function namePlate(css) {
 }
 
 /**
- * The chat panel's entrance (mascot-assistant.module.css, hashed to
+ * Amr's panel's entrance (mascot-assistant.module.css, hashed to
  * `…_panelEnter__…` in the build): under prefers-reduced-motion:no-preference, an
  * opacity and scale transition and an @starting-style block that starts it at
  * opacity:0 and scale:.96.
@@ -239,47 +239,6 @@ function panelEntrance(css) {
     );
 }
 
-/** Rules with where they start, so a fallback can be held before its @supports. */
-function rulesAt(css) {
-  return Array.from(css.matchAll(/([^{};]*)\{([^{}]*)\}/g), (m) => ({
-    at: m.index,
-    selectors: m[1].split(",").map(minified),
-    body: m[2].split(";"),
-  }));
-}
-
-/** The you caption: its outline and plain fallback paper, then the wash inside @supports. */
-function youCaption(css) {
-  const you = minified(".comic-caption[data-voice=you]");
-  const guarded = blocks(css, "@supports")
-    .filter((b) => b.params.includes("color-mix("))
-    .map((b) => ({
-      from: b.at,
-      to: b.at + "@supports".length + b.params.length + 1 + b.body.length,
-    }));
-  const inside = (at) => guarded.some((b) => at > b.from && at < b.to);
-  const mine = rulesAt(css).filter((r) => r.selectors.includes(you));
-  const fallback = mine.find(
-    (r) =>
-      !inside(r.at) &&
-      r.body.includes("background-color:var(--surface)") &&
-      r.body.some(
-        (d) =>
-          d.startsWith("border:") &&
-          ["var(--line-w)", "solid", "var(--border)"].every((part) => d.includes(part))
-      )
-  );
-  return (
-    fallback !== undefined &&
-    mine.some(
-      (r) =>
-        r.at > fallback.at &&
-        inside(r.at) &&
-        r.body.includes("background-color:color-mix(insrgb,var(--accent2)14%,var(--card))")
-    )
-  );
-}
-
 /** The @media (forced-colors:active) blocks. */
 function forcedColorBlocks(css) {
   return blocks(css, "@media").filter((b) => b.params.includes("(forced-colors:active)"));
@@ -289,18 +248,6 @@ function forcedColorBlocks(css) {
 function tailsHiddenInForcedColors(css) {
   return forcedColorBlocks(css).some((b) =>
     ["before", "after"].every((p) => declsLike(b.body, `.balloon::${p}`).includes("display:none"))
-  );
-}
-
-/** Forced colours give the you caption a start edge heavier than narration's --line-w. */
-function youEdgeInForcedColors(css) {
-  return forcedColorBlocks(css).some((b) =>
-    declsLike(b.body, ".comic-caption[data-voice=you]").some((d) => {
-      const [prop, value] = d.split(/:(.*)/);
-      return (
-        prop === "border-inline-start-width" && !!value && !/^(var\(--line-w\)|0)$/.test(value)
-      );
-    })
   );
 }
 
@@ -352,30 +299,16 @@ export const MARKERS = {
       test: tail(".balloon[data-tail=right]", RIGHT_TAIL.ink, RIGHT_TAIL.paper),
     },
     {
-      name: ".comic-caption[data-voice=you]: a --line-w --border outline on --surface, then the --accent2 color-mix wash inside @supports",
-      test: youCaption,
-    },
-    {
-      name: "the amr alias: [data-amr-side=right] .balloon[data-tail=amr] takes the right tail, [data-amr-edge=top] counts it from the top",
-      test: (css) =>
-        tail(
-          "[data-amr-side=right].balloon[data-tail=amr]",
-          RIGHT_TAIL.ink,
-          RIGHT_TAIL.paper
-        )(css) &&
-        tail(
-          "[data-amr-edge=top].balloon[data-tail=amr]",
-          ["top:var(--tail-at)", "bottom:auto"],
-          ["top:calc(var(--tail-at)+.1rem)", "bottom:auto"]
-        )(css),
+      name: ".balloon[data-tail-from=top]: a side tail counted from the top edge",
+      test: tail(
+        ".balloon[data-tail-from=top]",
+        ["top:var(--tail-at)", "bottom:auto"],
+        ["top:calc(var(--tail-at)+.1rem)", "bottom:auto"]
+      ),
     },
     {
       name: "forced colours: display:none on .balloon::before and ::after, in @media (forced-colors:active)",
       test: tailsHiddenInForcedColors,
-    },
-    {
-      name: "forced colours: .comic-caption[data-voice=you] keeps a border-inline-start-width heavier than --line-w, in @media (forced-colors:active)",
-      test: youEdgeInForcedColors,
     },
     {
       name: ".comic-tailed[data-tail=down]: the panel's tail on its bottom edge at --tail-at, ink in --border and paper in --card",
@@ -386,7 +319,7 @@ export const MARKERS = {
       test: namePlate,
     },
     {
-      name: "@starting-style: the chat panel's entrance (panelEnter) starts at opacity:0 and scale:.96 and transitions both, in @media (prefers-reduced-motion:no-preference)",
+      name: "@starting-style: Amr's panel's entrance (panelEnter) starts at opacity:0 and scale:.96 and transitions both, in @media (prefers-reduced-motion:no-preference)",
       test: panelEntrance,
     },
   ],

@@ -12,14 +12,10 @@ import { RECENT_TOOL_KEY } from "@/app/(tools)/canvas/hooks/use-recent-tool";
 import { INTRO_KINDS, introMarkKey } from "@/lib/comics/intro";
 import { COUNTED_KEY, READING_KEY, RETIRED_KEY } from "@/lib/comics/reading";
 import { LAST_BACKUP_KEY, LAST_RESTORE_KEY, readLastBackupAt } from "@/lib/data/backup-meta";
-import {
-  VISITOR_AI_CONSENT_KEY,
-  VISITOR_AI_CONSENT_VERSION,
-} from "@/components/agent/mascot/visitor-ai-consent";
+import { VISITOR_AI_CONSENT_KEY, VISITOR_AI_CONSENT_VERSION } from "@/lib/visitor-ai/consent";
 import { loadMemory, MEMORY_KEY } from "@/lib/agent/mascot/memory";
 import { __resetMindForTests, feel, getMind } from "@/lib/agent/mascot/mind";
 import { MOTION_ASKED_KEY } from "@/lib/agent/mascot/store";
-import { VOICE_CONSENT_KEY, VOICE_CONSENT_VERSION } from "@/lib/agent/mascot/voice-consent";
 import { LIVE_ROOM_KEY_PREFIX } from "@/lib/realtime/live-visitor-room";
 import { SELECTED_SPRINT_KEY } from "@/lib/sprints/use-selected-sprint";
 import { entityBaselineKey } from "@/lib/sync/entity-baseline";
@@ -150,12 +146,12 @@ describe("toolkit backup", () => {
     });
   });
 
-  describe("a visitor's yes to dictation: each browser is asked for itself", () => {
-    it("excludes the same key the voice notice's yes writes, from an export and a restore", () => {
-      // backup.ts names the key as a literal. If the consent's key changes, this fails.
-      expect(VOICE_CONSENT_KEY).toBe("agile-toolkit:amr-voice-consent");
+  describe("a yes to dictation in the AI chat, since removed: older browsers still hold it", () => {
+    const VOICE_CONSENT_KEY = "agile-toolkit:amr-voice-consent";
+
+    it("stays out of an export and a restore", () => {
       expect(isBackupKey(VOICE_CONSENT_KEY)).toBe(false);
-      localStorage.setItem(VOICE_CONSENT_KEY, VOICE_CONSENT_VERSION);
+      localStorage.setItem(VOICE_CONSENT_KEY, "v1");
       localStorage.setItem("agile-toolkit:retro", "{}");
       expect(Object.keys(collectBackup(localStorage).keys)).toEqual(["agile-toolkit:retro"]);
       localStorage.clear();
@@ -164,7 +160,7 @@ describe("toolkit backup", () => {
           format: "agile-toolkit-backup",
           version: 1,
           createdAt: "",
-          keys: { [VOICE_CONSENT_KEY]: VOICE_CONSENT_VERSION, "agile-toolkit:retro": "{}" },
+          keys: { [VOICE_CONSENT_KEY]: "v1", "agile-toolkit:retro": "{}" },
         })
       );
       if (!parsed.ok) throw new Error(parsed.error);

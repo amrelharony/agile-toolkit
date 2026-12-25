@@ -1387,7 +1387,7 @@ const LIST: Array<[string, Clip]> = [
     ["offer", 600],
     ["encourage", 1050],
   ]),
-  // Held while a two-choice card waits: the offer once, then waiting, no default.
+  // For a two-choice card that waits: the offer once, then waiting, no default. Nothing holds it now.
   companion(
     "decide",
     "waiting",
@@ -1469,7 +1469,7 @@ export type SceneName = string;
 export const sceneReaction = (name: SceneName) => `scene:${name}` as const;
 
 /**
- * Where explicit play (the Scenes tab, /play x###) wants a named variant rather
+ * Where explicit play (the Scenes tab) wants a named variant rather
  * than the whole sheet. X112's rule holds beat 5, the explanatory filter moment;
  * its beats 6–8 are a deliberate reset, so asked for, it plays the filter variant.
  * The Scenes tab shows each one by the beat it holds (GALLERY_HOLDS in
@@ -1529,17 +1529,17 @@ export const sceneHold = (name: SceneName) => `scene:${name}` as const;
 
 /**
  * The companion scenes, by when they truthfully play (docs/mascot/companion-scenes.json
- * `gate`). `play` are the ones the visitor may ask for with /play: illustrations,
+ * `gate`). `play` are the ones the visitor may pick in the Scenes tab: illustrations,
  * never standing for something that happened.
  */
 export const COMPANION_SCENES = {
-  /** Played only when the visitor asks (/play): no real review or retry exists to bind to. */
+  /** Played only when the visitor asks: no real review or retry exists to bind to. */
   play: ["reviewer", "dino", "rabbit", "octopus", "ahwa", "escape", "comic", "retry", "quiet"],
   /** The stuck offer: the rabbit's worry, his calm, one next step; help shows at once. */
   stuck: "rabbit",
   /** A story read to its end for the first time: an idea to try, in place of the jump. */
   storyRead: "comic",
-  /** Held while a real two-choice card waits for the visitor. */
+  /** For a real two-choice card waiting for the visitor. Nothing holds it since the AI chat went. */
   decision: "decide",
   /** Held after the visitor turns him down to Quiet, while it lasts. */
   quiet: "quiet",

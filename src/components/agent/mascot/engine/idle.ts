@@ -7,8 +7,8 @@
  * After half a minute at a desktop he can tap his heel in place. Anywhere,
  * he may pass the time with a scene of the day or a game first.
  *
- * The ladder pauses while the panel is open, a chat turn runs or he's carried,
- * and while the tab is hidden. Pure apart from the clock, which is injected.
+ * The ladder pauses while the panel is open or he's carried, and
+ * while the tab is hidden. Pure apart from the clock, which is injected.
  */
 
 import type { MascotHold, MascotReaction } from "@/lib/agent/mascot/store";
@@ -19,7 +19,7 @@ export interface IdleHooks {
   playNow(r: MascotReaction): void;
   hold(h: MascotHold, on: boolean): void;
   allow(name: string, cooldownMs?: number): boolean;
-  /** Someone's engaged with him: the panel is open, a chat turn runs, he's carried. */
+  /** Someone's engaged with him: the panel is open, or he's carried. */
   busy(): boolean;
   /** A stroll is possible now (desktop, parked at the bottom, motion allowed). */
   canStroll(): boolean;

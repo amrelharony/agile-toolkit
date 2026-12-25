@@ -4,8 +4,7 @@
  *
  *   1. registration: start_run, add_run_items, mark_items and
  *      set_run_status write without a confirmation, each with an MCP
- *      handler, and none is kept from visitors (it's their own data); each
- *      first word and refusal flag reads right in the chat
+ *      handler
  *   2. list_state: the runs, newest first, with their sections, marks and
  *      what's still open; a line's sentTo lists only the routes whose
  *      target is still there; examples are listed and marked, not counted
@@ -30,8 +29,6 @@ vi.mock("@/lib/actions/server-store", async (importOriginal) => {
 
 import * as serverStore from "@/lib/actions/server-store";
 import { registry } from "@/lib/actions/registry";
-import { readsOnly, toolLabel } from "@/lib/agent/tool-label";
-import { FAILURE_FLAGS } from "@/lib/agent/tool-result-text";
 import { buildRunsExample } from "@/app/(tools)/liberating-structures/example";
 import { onRunStarted } from "@/lib/liberating-structures/run-events";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -96,7 +93,7 @@ beforeEach(() => {
 describe("registration", () => {
   const writes = ["start_run", "add_run_items", "mark_items", "set_run_status"];
 
-  it("writes without a confirmation, has an MCP handler, and reads as a change", () => {
+  it("writes without a confirmation, and has an MCP handler", () => {
     for (const name of writes) {
       const a = registry.get(`tool.liberating_structures.${name}`)!;
       expect(a, name).toBeDefined();
@@ -104,15 +101,6 @@ describe("registration", () => {
       expect(a.requiresConfirmation).toBe(false);
       expect(a.mcpHandler).toBeTypeOf("function");
       expect(a.visitor).not.toBe(false);
-      expect(readsOnly(toolLabel(a.id)), name).toBe(false);
-    }
-    expect(readsOnly(toolLabel("tool.liberating_structures.list_state"))).toBe(true);
-    expect(readsOnly(toolLabel("tool.liberating_structures.get_run_aids"))).toBe(true);
-  });
-
-  it("refuses with flags the chat reads as a refusal", () => {
-    for (const flag of ["started", "added", "updated", "set"]) {
-      expect((FAILURE_FLAGS as readonly string[]).includes(flag), flag).toBe(true);
     }
   });
 });

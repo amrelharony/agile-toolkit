@@ -133,7 +133,7 @@ describe("registration", () => {
       expect(a.requiresConfirmation).toBe(false);
       expect(a.mcpHandler, name).toBeTypeOf("function");
       expect(a.visitor, name).not.toBe(false);
-      // The whiteboard's words: a "canvas board" ask must still rank the Canvas tool.
+      // The whiteboard's words: an AI client must still take a "canvas board" ask to the Canvas tool.
       expect(a.description, name).not.toMatch(/\b(board|sticky)\b/i);
     }
   });

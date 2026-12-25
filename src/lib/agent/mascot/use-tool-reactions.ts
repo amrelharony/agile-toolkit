@@ -8,10 +8,12 @@
  * their own: each tool's from its sheet (context/tool-scenes.ts, S65 on), and
  * the toolkit's shared ones (S54–S59): cards, votes, timers, kudos, a release.
  * He also marks a few moments nothing logs: those tools announce
- * (tool-moments.ts) and the docked timer running out (timer-watch.ts).
+ * (tool-moments.ts) and the docked timer running out (timer-watch.ts). And he
+ * looks concerned when a visitor's Ask Amr uses up the day's allowance.
  */
 
 import { useEffect } from "react";
+import { useAgentStore } from "@/lib/agent/store";
 import { useHistoryStore } from "@/lib/history/history-store";
 import type { HistoryEvent } from "@/lib/history/types";
 import { RUN_LENGTH, RUN_WINDOW_MS, WORK_REACTIONS, pickFresh, remember } from "./brain/choose";
@@ -258,11 +260,19 @@ export function installToolReactions(
     if (Date.now() - new Date(event.occurredAt).getTime() > FRESH_MS) return;
     onAction(event.toolId, event.action);
   });
+  // Once, as it runs out; never for an allowance already spent when he arrives.
+  const offQuota = useAgentStore.subscribe((s, prev) => {
+    if (s.visitorQuota?.remaining !== 0 || prev.visitorQuota?.remaining === 0) return;
+    noteTrouble();
+    const mascot = useMascotStore.getState();
+    if (mascot.ready) mascot.queueReaction("concerned");
+  });
   const offMoments = onToolMoment(onMoment);
   const offTimer = installTimerWatch((toolId) => onMoment(toolId, "timer_finished"));
 
   return () => {
     offHistory();
+    offQuota();
     offMoments();
     offTimer();
     pending = null;

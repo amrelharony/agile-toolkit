@@ -1,8 +1,7 @@
 /**
  * What the site tells people about their data, in the words they are shown at
  * the moment it matters: the "Your data" dialog, the consent step before a
- * live room or a vote round, the card before Amr's AI and the notice before
- * a visitor's first dictation in its chat, the note under the
+ * live room or a vote round, the card before Amr's AI, the note under the
  * comics and kudos pages, the AI settings dialog, and the line under the
  * licence and guestbook forms.
  *
@@ -12,10 +11,9 @@
  * wording lives in this plain one. Change a sentence here and the dialog and
  * the page change together.
  *
- * Some texts live in modules of their own and are re-exported here: the voice
- * notice's (./voice-disclosure), and the tools plan's phase 3 lines, one leaf
- * per tool or family (./quiz-disclosure, ./assessment-disclosure and the
- * others below). Several chunks carry this module, the comics pages' first
+ * Some texts live in modules of their own and are re-exported here: the tools
+ * plan's phase 3 lines, one leaf per tool or family (./quiz-disclosure,
+ * ./assessment-disclosure and the others below). Several chunks carry this module, the comics pages' first
  * load among them, and a bundler keeps in it every text some chunk uses, so
  * a text only a lazily loaded part shows stays apart. Components import a
  * leaf's text from the leaf, never through this module.
@@ -36,7 +34,7 @@ export const YOUR_DATA_ROOMS =
   "If you start or join a live room, what you type there passes through our realtime provider (Supabase) to everyone with the link, and we don't store it.";
 
 export const YOUR_DATA_AI =
-  "If you choose to chat with Amr's AI or press Ask Amr in a tool, what you type and the tool content you choose or Amr reads to answer are sent to write the reply, and the site keeps only a daily count of AI uses. A tool sends nothing until you press Ask Amr.";
+  "If you press Ask Amr in a tool, what you type and the tool content you choose or Amr reads to answer are sent to write the reply, and the site keeps only a daily count of AI uses. A tool sends nothing until you press Ask Amr.";
 
 // ── Live rooms and vote rounds (components/collab/visitor-room-consent.tsx) ─
 // Every room has emoji reactions, and each one carries its sender's room id
@@ -112,22 +110,20 @@ export const ASYNC_ESTIMATE_NOTICE =
   "Made in Planning Poker by {name}. Nothing you pick leaves this page until you copy or share your reply. If you send it, {name}'s toolkit keeps your name and notes until the round closes, or until {name} next opens it more than 14 days after it's due (or made, if it has no due day). Your cards stay, without your name.";
 
 // ── Amr's AI for visitors ──────────────────────────────────────────────────
-// The card in the mascot panel (components/agent/mascot/visitor-ai-consent.tsx)
-// and the compact one before a tool's first Ask Amr
-// (components/ai/ai-consent-compact.tsx). One agreement covers both (v2 of
-// the card, lib/visitor-ai/consent.ts); the wording below is a draft the owner
-// approves.
+// The card before a tool's first Ask Amr (components/ai/ai-consent-compact.tsx).
+// One agreement covers every tool (lib/visitor-ai/consent.ts); the wording
+// below is a draft the owner approves.
 
 /**
- * The daily allowance the card names: AI uses, shared by the chat and the Ask
- * Amr buttons (the server's config row, visitor_ai_config.turns_per_visitor,
- * is what counts).
+ * The daily allowance the card names: AI uses, over all the Ask Amr buttons
+ * (the server's config row, visitor_ai_config.turns_per_visitor, is what
+ * counts).
  */
 export const VISITOR_AI_DAILY_MESSAGES = 100;
 
 /** The card's first point: what is sent, and to whom. */
 export const VISITOR_AI_SENT =
-  "When you chat with Amr's AI or press Ask Amr in a tool, what you type, the tool you're on, and the tool content you choose or Amr reads to answer are sent through this site and Amr's own AI server to Z.AI, the AI provider, to write a reply.";
+  "When you press Ask Amr in a tool, what you type, the tool you're on, and the tool content you choose or Amr reads to answer are sent through this site and Amr's own AI server to Z.AI, the AI provider, to write a reply.";
 
 /** The card's second point: what the site keeps. */
 export const VISITOR_AI_KEPT =
@@ -139,15 +135,8 @@ export const VISITOR_AI_CONSENT_TEXT: readonly string[] = [
   VISITOR_AI_KEPT,
   "Amr never changes your work without you accepting it.",
   "Don't share personal or confidential information.",
-  `You get ${VISITOR_AI_DAILY_MESSAGES} AI uses a day, shared by the chat and the Ask Amr buttons (fewer during busy hours). The tools and the tool finder always work without AI.`,
+  `You get ${VISITOR_AI_DAILY_MESSAGES} AI uses a day (fewer during busy hours). The tools and the tool finder always work without AI.`,
 ];
-
-// ── Dictation in Amr's AI chat (components/agent/mascot/voice-notice.tsx) ──
-
-// What the chat's voice notice says before a visitor's first dictation, kept
-// in ./voice-disclosure: only the notice, loaded on the mic's first press,
-// shows it (see the file comment).
-export { VOICE_INPUT_DISCLOSURE } from "./voice-disclosure";
 
 // ── The tools plan's phase 3: each tool's own lines, kept in its leaf ─────
 // For the privacy page and the tests. A chain's constant appended to a leaf

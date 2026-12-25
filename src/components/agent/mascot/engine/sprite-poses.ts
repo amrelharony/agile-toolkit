@@ -318,7 +318,7 @@ const PAGE_HOLDS: readonly PoseHold[] = ["wind", "peekHide", "watching", "dozing
 
 /**
  * A held scene's shot: its own key, so the same scene played as a reaction
- * (/play) is a new shot that starts from its beginning, not from the hold's clock.
+ * (the Scenes tab) is a new shot that starts from its beginning, not from the hold's clock.
  */
 function heldShot(shot: Shot, hold: MascotHold): Shot {
   return shot.anim === "clip" && shot.clip

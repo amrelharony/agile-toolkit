@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 /**
  * Amr's own button opens and closes his panel (audit toggle-button-state,
  * one-amr-voice). Its name is "Ask Amr" whatever the state, so it never
- * doubles the panel's own "Close assistant"; the state is aria-expanded, and
+ * doubles the panel's own "Close panel"; the state is aria-expanded, and
  * aria-controls names the panel only while the panel is in the page. It
  * also says how it was pressed (a key clicks with detail 0), as Ctrl/Cmd+J
  * does, so the panel's focus owner can treat a keyboard open apart.
@@ -14,8 +14,6 @@ vi.mock("@/lib/auth/auth-provider", () => ({
   useAuthOptional: () => ({ status: "anonymous", user: null }),
 }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/retro" }));
-vi.mock("@/lib/agent/client", () => ({ abortInFlight: vi.fn() }));
-vi.mock("@/lib/actions/register-all", () => ({}));
 vi.mock("@/components/agent/mascot/mascot-sprite", () => ({
   default: () => <div data-testid="mascot-sprite" />,
 }));

@@ -28,7 +28,6 @@ vi.mock("@/lib/actions/server-store", async (importOriginal) => {
 });
 
 import { registry } from "@/lib/actions/registry";
-import { isVisitorAction } from "@/lib/agent/visitor-tools";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { NOTEBOOK_ENTRY_KIND, type NotebookEntry } from "@/lib/stores/workspace-types";
 import { getToolById } from "@/lib/constants/tools";
@@ -116,7 +115,7 @@ describe("registration", () => {
       const a = registry.get(`tool.sm_notebook.${verb}`);
       expect(a, verb).toBeDefined();
       expect(a!.mcpHandler, verb).toBeTypeOf("function");
-      expect(isVisitorAction(a!), verb).toBe(true);
+      expect(a!.visitor, verb).not.toBe(false);
     }
     for (const verb of ["list_state", "search", "weekly_summary"]) {
       expect(registry.get(`tool.sm_notebook.${verb}`)!.category).toBe("read");

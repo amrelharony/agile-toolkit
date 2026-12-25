@@ -7,7 +7,6 @@
 
 import { describe, it, expect } from "vitest";
 import { registry } from "@/lib/actions/registry";
-import { readsOnly, toolLabel } from "@/lib/agent/tool-label";
 import { LS_CATALOG, LS_CREDIT, lsStructure } from "@/lib/liberating-structures/catalog";
 
 import "@/lib/actions/tools/liberating-structures";
@@ -59,9 +58,8 @@ describe("tool.liberating_structures.find", () => {
 describe("tool.liberating_structures.get_run_aids", () => {
   const aids = registry.get("tool.liberating_structures.get_run_aids")!;
 
-  it("is a read the chat reads as one, with no MCP-only path", () => {
+  it("is a read, with no MCP-only path", () => {
     expect(aids.category).toBe("read");
-    expect(readsOnly(toolLabel(aids.id))).toBe(true);
     expect(aids.mcpHandler).toBeUndefined();
   });
 

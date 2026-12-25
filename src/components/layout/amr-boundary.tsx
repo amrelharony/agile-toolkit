@@ -73,8 +73,8 @@ function AmrStandIn({
   onReload: () => void;
 }) {
   useEffect(() => {
-    const agent = useAgentStore.getState();
-    if (agent.open) agent.closeSheet();
+    const panel = useAgentStore.getState();
+    if (panel.open) panel.closeSheet();
   }, []);
   return (
     <button
