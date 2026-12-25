@@ -97,13 +97,16 @@ describe("ObjectRenderer — inline primitive types", () => {
     expect(img?.getAttribute("src") || "").toBe("");
   });
 
-  it("embed: a valid YouTube URL produces an <iframe> at the embed URL", () => {
+  // The policy lets in no embed host today: test/canvas/embed-object.test.tsx
+  // has the frame of one it does let in.
+  it("embed: a YouTube video is named with its link, not an empty frame", () => {
     const { container } = renderObject(
       embedFixture({ src: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", kind: "youtube" })
     );
-    const iframe = root(container, "embed").querySelector("iframe");
-    expect(iframe).not.toBeNull();
-    expect(iframe?.getAttribute("src")).toBe("https://www.youtube.com/embed/dQw4w9WgXcQ");
+    const el = root(container, "embed");
+    expect(el.querySelector("iframe")).toBeNull();
+    expect(el.textContent).toContain("YouTube video");
+    expect(el.textContent).toContain("youtube.com/watch?v=dQw4w9WgXcQ");
   });
 
   it("embed: an unrecognized non-generic URL falls back (no <iframe>)", () => {

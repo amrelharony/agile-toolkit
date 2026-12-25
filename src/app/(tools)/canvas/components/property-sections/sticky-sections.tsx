@@ -31,9 +31,10 @@ import {
 import { BarPopover, ChipButton, ToggleButton, useBarLayout } from "./primitives";
 import { rememberStylePick } from "../../hooks/use-style-patch";
 
-/** The colour every one of `stickies` has (lower case), or null when they differ. */
+/** The colour every one of `stickies` has (lower case), or null when they
+ * differ. One that came without a colour (the validator lets it by) has none. */
 function sharedColor(stickies: readonly WhiteboardSticky[]): string | null {
-  return sharedValue(stickies, (o) => o.color.toLowerCase());
+  return sharedValue(stickies, (o) => (o.color as string | undefined)?.toLowerCase());
 }
 
 /** A dot's fill: the one colour, or a split of up to four for a mix. */

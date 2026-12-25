@@ -172,6 +172,11 @@ describe("a sticky's compact bar", () => {
     expect(within(bar()).queryByRole("button", { name: "Tags" })).toBeNull();
   });
 
+  it("draws the bar of a sticky that came without a colour", () => {
+    renderBar([stickyFixture({ color: undefined })], { actions: actionsMock() });
+    expect(screen.getAllByRole("button").length).toBeGreaterThan(0);
+  });
+
   it("offers a sticky only the six pastels, and a saturated one as a pressed Custom", () => {
     const onPatch = renderBar([stickyFixture({ color: "#f59e0b" })]);
     fireEvent.click(screen.getByRole("button", { name: "Sticky colour: Custom" }));

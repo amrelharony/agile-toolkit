@@ -5,13 +5,23 @@
  * SECURITY: the src is normalized to a known embed endpoint via embedIframeUrl,
  * and the iframe sandbox tier is resolved per-host via iframeSandboxFor; an
  * unrecognized/unsafe source falls back to a text placeholder (no iframe).
+ * So does one the site's Content-Security-Policy doesn't let into a frame
+ * (lib/site/csp.mjs): the browser would leave a blank box in its place.
  */
 
 import React from "react";
 import type { WhiteboardEmbed } from "@/lib/stores/workspace-types";
+import { frameAllowed } from "../../lib/frame-allowed";
 import { embedIframeUrl, iframeSandboxFor } from "../../lib/object-render-utils";
 import { LockBadge } from "./object-render-primitives";
 import type { ObjectViewBaseProps } from "./object-view-shared";
+
+const NAMES: Record<WhiteboardEmbed["kind"], string> = {
+  youtube: "YouTube video",
+  loom: "Loom video",
+  figma: "Figma file",
+  generic: "Web page",
+};
 
 export function EmbedObject({
   object: o,
@@ -26,7 +36,8 @@ export function EmbedObject({
       }
     : undefined;
 
-  const iframeSrc = embedIframeUrl(o.src ?? "", o.kind);
+  const known = embedIframeUrl(o.src ?? "", o.kind);
+  const iframeSrc = known && frameAllowed(known) ? known : null;
   // Compute per-host sandbox tier from the resolved iframe src
   // (NOT the user-typed URL) — embedIframeUrl already normalises
   // figma.com / youtube.com / loom.com to known embed endpoints,
@@ -116,7 +127,21 @@ export function EmbedObject({
             textAlign: "center",
           }}
         >
-          {o.kind}: {(o.src ?? "").slice(0, 60) || "(no source)"}
+          {known ? (
+            <span className="flex min-w-0 flex-col items-center gap-1">
+              <span className="text-sm font-medium" style={{ color: "var(--wb-ink, #f1f5f9)" }}>
+                {NAMES[o.kind] ?? NAMES.generic}
+              </span>
+              <span className="line-clamp-2 [overflow-wrap:anywhere]">
+                {(o.src ?? "").trim().replace(/^https?:\/\/(www\.)?/i, "")}
+              </span>
+              <span>It opens in its own tab: select it, then Open link.</span>
+            </span>
+          ) : (
+            <>
+              {o.kind}: {(o.src ?? "").slice(0, 60) || "(no source)"}
+            </>
+          )}
         </div>
       )}
       {o.locked && <LockBadge z={o.z} />}
