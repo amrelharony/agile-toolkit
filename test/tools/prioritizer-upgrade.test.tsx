@@ -608,6 +608,28 @@ describe("the items table", () => {
     expect(storedRow("r1")?.backlogItemId).toBe("b1");
   });
 
+  it("counts the places of the saved order without a gap where an item was deleted", () => {
+    useWorkspaceStore.setState({
+      backlogItems: [
+        item("b1", "Auth", { rank: 1 }),
+        item("b2", "Search", { rank: 2 }),
+        item("b3", "Refunds", { rank: 3 }),
+        item("b4", "Exports"),
+      ],
+    });
+    renderHub();
+    const order = () =>
+      within(screen.getAllByRole("table", { name: /Backlog items/ })[0])
+        .getAllByRole("row")
+        .slice(1)
+        .map((r) => within(r).getAllByRole("cell")[0].textContent);
+    expect(order()).toEqual(["Rank 1", "Rank 2", "Rank 3", "Not ordered yet"]);
+    fireEvent.click(first("button", "Delete Search"));
+    expect(order()).toEqual(["Rank 1", "Rank 2", "Not ordered yet"]);
+    undoLast();
+    expect(order()).toEqual(["Rank 1", "Rank 2", "Rank 3", "Not ordered yet"]);
+  });
+
   it("holds a sorted table still while scores change, until Re-sort", () => {
     useWorkspaceStore.setState({
       backlogItems: [

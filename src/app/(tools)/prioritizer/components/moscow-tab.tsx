@@ -29,7 +29,7 @@ import type { BacklogItem, MoSCoWCategory } from "../types";
 import { MOSCOW_CATEGORIES, MOSCOW_CONFIG, TONE_CLASS } from "../constants";
 import { NAME_MAX } from "../hub-form";
 import { countText, itemName } from "../method-text";
-import { groupReorder, moveTo, rankOf } from "../order";
+import { groupReorder, moveTo, orderPlaces, rankOf } from "../order";
 import { OrderList } from "./order-list";
 
 const NO_ROWS: readonly PrioritizationItem[] = [];
@@ -61,6 +61,7 @@ export function MoSCoWTab({
     return { groups: result, unsorted: rest };
   }, [items, rows]);
   const byId = new Map(items.map((i) => [i.id, i]));
+  const places = orderPlaces(items);
   // Whole: two stories that share their first words read the same once cut.
   const nameOf = (id: string) => itemName(byId.get(id)?.name, NAME_MAX);
 
@@ -105,7 +106,7 @@ export function MoSCoWTab({
                 label={`${cfg.label}, in order`}
                 where={` in ${cfg.label}`}
                 nameOf={nameOf}
-                meta={(id) => `Backlog order ${rankOf(byId.get(id) ?? {})}`}
+                meta={(id) => `Backlog order ${places.get(id)}`}
                 onMove={(id, to) =>
                   onReorder(
                     groupReorder(items, moveTo(ids, id, to)),

@@ -46,9 +46,9 @@ import {
   consensusPlaces,
   consensusScore,
   moveTo,
+  orderPlaces,
   placeText,
   placeWord,
-  rankOf,
   sameOrder,
   savedOrder,
   type ConsensusPlace,
@@ -119,6 +119,7 @@ export function DecideOrder({
   const placeOf = new Map(places.map((p) => [p.row.itemId, p]));
 
   const saved = useMemo(() => savedOrder(items), [items]);
+  const savedPlaces = useMemo(() => orderPlaces(items), [items]);
   // The draft keeps only items that still exist.
   const order = (draft ?? saved).filter((id) => byId.has(id));
   const dirty = draft !== null && !sameOrder(order, saved);
@@ -267,16 +268,16 @@ export function DecideOrder({
       header: "Saved order",
       align: "center",
       cell: (p) => {
-        const rank = rankOf(byId.get(p.row.itemId) ?? {});
-        return rank === undefined ? (
+        const place = savedPlaces.get(p.row.itemId);
+        return place === undefined ? (
           <span className="text-xs text-sub">Not ordered yet</span>
         ) : (
-          rank
+          place
         );
       },
       sortValue: (p) => {
-        const rank = rankOf(byId.get(p.row.itemId) ?? {});
-        return rank === undefined ? null : -rank;
+        const place = savedPlaces.get(p.row.itemId);
+        return place === undefined ? null : -place;
       },
     },
   ];
