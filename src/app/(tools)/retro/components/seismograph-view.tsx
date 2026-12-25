@@ -117,7 +117,9 @@ export function seismographSummary(placement: Placement, read: readonly string[]
   if (placement.placed.length === 0) {
     return "No card has a day yet: give each one the day it happened, below.";
   }
-  const on = `${placement.placed.length} of ${total} ${total === 1 ? "card is" : "cards are"} on a day.`;
+  const on = `${placement.placed.length} of ${total} ${total === 1 ? "card" : "cards"} ${
+    placement.placed.length === 1 ? "is" : "are"
+  } on a day.`;
   return read.length > 0 ? `${read.join(" ")} ${on}` : on;
 }
 
