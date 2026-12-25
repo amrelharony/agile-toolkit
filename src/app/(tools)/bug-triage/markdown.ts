@@ -148,6 +148,10 @@ export function bugsCsv(
       "Went to",
       "Close reason",
       "Logged",
+      "Steps",
+      "Expected",
+      "What happened",
+      "Where",
     ],
     rows: bugs.map((b) => [
       b.title,
@@ -163,6 +167,10 @@ export function bugsCsv(
       b.closeReason ? CLOSE_REASON_LABEL[b.closeReason] : "",
       // The day it was logged where the person is, as its age counts it.
       localDay(b.createdAt) ?? "",
+      b.steps ?? "",
+      b.expected ?? "",
+      b.actual ?? "",
+      b.environment ?? "",
     ]),
   };
 }

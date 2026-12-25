@@ -899,6 +899,29 @@ describe("the export", () => {
     }
   });
 
+  it("gives a tracker the whole report in the CSV, not only its title", () => {
+    const told = placed({
+      steps: "1. Open the cart\n2. Pay",
+      expected: "A receipt",
+      actual: "A blank page",
+      environment: "Chrome, Android",
+    });
+    const { headers, rows } = bugsCsv(
+      [told, placed()],
+      { stories: [], interrupts: [] },
+      "2026-10-22"
+    );
+    const of = (row: number) =>
+      ["Steps", "Expected", "What happened", "Where"].map((h) => rows[row][headers.indexOf(h)]);
+    expect(of(0)).toEqual([
+      "1. Open the cart\n2. Pay",
+      "A receipt",
+      "A blank page",
+      "Chrome, Android",
+    ]);
+    expect(of(1)).toEqual(["", "", "", ""]);
+  });
+
   it("caps the open bugs it lists at 100, counting the rest", () => {
     const many = Array.from({ length: 130 }, (_, i) =>
       placed({ id: `b${i}`, title: `Bug ${i}`, createdAt: ago(i % 5) })
