@@ -37,6 +37,8 @@ const MOMENT_CHIP = "src/components/notify/moment-chip.tsx";
 const FINDER_LOADER = "src/components/agent/mascot/lazy-visitor-body.tsx";
 const TOOL_FINDER = "src/components/agent/mascot/visitor-guide.tsx";
 const REGISTER_ALL = "src/lib/actions/register-all.ts";
+const TOOL_STORES = "src/lib/sync/tool-stores.ts";
+const TOOL_STORES_LOADER = "src/lib/sync/load-tool-stores.ts";
 const UTILS = "src/lib/utils.ts";
 const COMIC_DIR = "src/components/agent/comic/";
 const INK_DIRS = ["src/components/ink/", "src/lib/ink/"];
@@ -513,6 +515,14 @@ describe("import graph walk (self-tests)", () => {
 describe("every-page bundle", () => {
   it("never reaches the action registry", () => {
     expect(violations(everyPage, ACTION_RUNTIME.map(exactly))).toEqual([]);
+  });
+
+  it("leaves the tool stores that sync for the owner to a chunk only sync loads", () => {
+    expect(everyPage.files.has(TOOL_STORES_LOADER)).toBe(true);
+    expect(lazyTargets(TOOL_STORES_LOADER)).toContain(TOOL_STORES);
+    const stores = staticTargets(TOOL_STORES);
+    expect(stores.length).toBeGreaterThan(0);
+    expect(violations(everyPage, [TOOL_STORES, ...stores].map(exactly))).toEqual([]);
   });
 
   it("keeps the tool finder out of Amr's own chunk: only a dynamic import reaches it", () => {

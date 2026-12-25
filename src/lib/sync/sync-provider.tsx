@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { useAuth } from "@/lib/auth/auth-provider";
 import { getAuthBrowserClient } from "@/lib/auth/supabase-browser";
 import { syncEngine } from "./engine";
+import { loadToolStores } from "./load-tool-stores";
 import { useOwnerSyncGate } from "./owner-sync-gate";
 import { resetCloudPersistedRegistry } from "./use-cloud-persisted";
 
@@ -20,7 +21,9 @@ import { resetCloudPersistedRegistry } from "./use-cloud-persisted";
  *
  * No render output — pure side-effect provider. Tools register their
  * stores at module load (well before this component mounts); the engine
- * keeps the registrations and starts/stops them as auth flips.
+ * keeps the registrations and starts/stops them as auth flips. Once the
+ * first pull is done it loads the tool stores whose tools aren't open
+ * (tool-stores.ts), so they sync too.
  *
  * BUG-S6: when the signed-in user changes (sign out, then a different
  * user signs in on the same browser), we MUST clear the per-key
@@ -52,8 +55,15 @@ export function CloudSyncProvider({ children }: { children: React.ReactNode }) {
       resetCloudPersistedRegistry();
     }
     lastUserIdRef.current = user.id;
-    void syncEngine.start(supabase, user.id);
+    let stopped = false;
+    void syncEngine.start(supabase, user.id).then(() => {
+      if (stopped) return;
+      loadToolStores().catch(() => {
+        /* no connection: sign-out tries again, and so does the next page */
+      });
+    });
     return () => {
+      stopped = true;
       // Engine.stop is idempotent; safe to call on unmount or status flip.
       syncEngine.stop();
     };

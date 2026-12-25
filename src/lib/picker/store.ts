@@ -10,7 +10,8 @@
  * MCP handlers read the user's synced copy instead.
  *
  * In the browser it loads this browser's saved copy as soon as it is
- * created, and cloud sync registers it a moment later (createPersistedStore):
+ * created. For the owner, sync creates it on every page (sync/tool-stores.ts)
+ * and registers it a moment later (createPersistedStore):
  * left holding the defaults, a sync that merges the cloud row with what is
  * in memory would merge it with nothing and write that over the copy in
  * localStorage. Loading is synchronous (localStorage), so it is done before
