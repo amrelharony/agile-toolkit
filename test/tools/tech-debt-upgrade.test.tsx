@@ -318,6 +318,24 @@ describe("age in sprints and the capped score", () => {
     expect(survivalChartText(five).summary).toMatch(/^Half the items are paid down within 6 days/);
   });
 
+  it("gives the interval of the same median, open items included", () => {
+    // Quick ones paid down and old ones still open: over the paid-down items
+    // alone the interval was 0–21 days, below the 45 it belongs to.
+    const paid = [1, 2, 3, 20, 45, 60].map((days, i) =>
+      debt({ id: `p${i}`, raisedAt: ago(days + 1), resolvedAt: ago(1) })
+    );
+    const open = [50, 70, 80].map((days, i) => debt({ id: `o${i}`, raisedAt: ago(days) }));
+    const s = timeToResolve([...paid, ...open], TODAY);
+    expect(s.medianDays).not.toBeNull();
+    if (s.interval) {
+      expect(s.interval.low).toBeLessThanOrEqual(s.medianDays!);
+      expect(s.interval.high).toBeGreaterThanOrEqual(s.medianDays!);
+    }
+    const { interval, medianDays } = timeToResolve(paid, TODAY);
+    expect(interval!.low).toBeLessThanOrEqual(medianDays!);
+    expect(interval!.high).toBeGreaterThanOrEqual(medianDays!);
+  });
+
   it("counts the team's items, or the example's while it is all there is", () => {
     const example = buildExample(new Date(2026, 9, 27));
     expect(debtVerdict(example, 14, TODAY)).toBe("No tech debt logged yet.");

@@ -8,9 +8,9 @@
  * sprintLengthDays, 14 when the team hasn't set one).
  */
 
-import { bootstrapQuantile } from "@/lib/analytics/bootstrap";
+import { bootstrapCI } from "@/lib/analytics/bootstrap";
 import { enoughData } from "@/lib/analytics/min-sample";
-import { kaplanMeier } from "@/lib/analytics/survival";
+import { kaplanMeier, medianSurvivalTime } from "@/lib/analytics/survival";
 import { fmt, type ChartText } from "@/lib/charts/chart-text";
 import type { TechDebtItem } from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";
@@ -100,7 +100,10 @@ export interface DebtSurvival {
   points: { t: number; survival: number }[];
   /** The curve's median (days), or null below MIN_SAMPLE.distribution resolved or while fewer than half are. */
   medianDays: number | null;
-  /** A 95% bootstrap interval on the median days of the resolved items; null below the minimum. */
+  /**
+   * A 95% bootstrap interval on that median, open items included; null below
+   * the minimum, and when the open items leave its upper end open.
+   */
   interval: { low: number; high: number } | null;
 }
 
@@ -118,16 +121,18 @@ export function timeToResolve(items: readonly TechDebtItem[], today: string): De
   }
   const observations = debtPayDownObservations(items, today);
   const curve = kaplanMeier(observations);
-  const ci = bootstrapQuantile(
-    observations.filter((o) => o.event).map((o) => o.duration),
-    0.5
+  // Of the same median as the curve's: resampled over the paid-down items
+  // alone, it could come out below it ("within 45 days (95% interval 0–21)").
+  const ci = bootstrapCI(
+    observations.map((_, i) => i),
+    (sample) => medianSurvivalTime(kaplanMeier(sample.map((i) => observations[i]))) ?? Infinity
   );
   return {
     resolved,
     points: curve.map((p) => ({ t: p.t, survival: Math.round(p.survival * 1000) / 1000 })),
     medianDays,
     interval:
-      Number.isFinite(ci.lower) && Number.isFinite(ci.upper)
+      medianDays !== null && Number.isFinite(ci.lower) && Number.isFinite(ci.upper)
         ? { low: Math.round(ci.lower), high: Math.round(ci.upper) }
         : null,
   };
@@ -144,9 +149,7 @@ export function survivalChartText(s: DebtSurvival): ChartText {
     s.medianDays === null
       ? "Fewer than half the items have been paid down, so there is no median yet"
       : `Half the items are paid down within ${s.medianDays} ${s.medianDays === 1 ? "day" : "days"}`;
-  const interval = s.interval
-    ? ` (95% interval ${s.interval.low}–${s.interval.high} days over the ${s.resolved} paid down)`
-    : "";
+  const interval = s.interval ? ` (95% interval ${s.interval.low}–${s.interval.high} days)` : "";
   return {
     summary: `${median}${interval}. Open items count as still waiting.`,
     table,
