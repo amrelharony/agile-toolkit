@@ -82,7 +82,7 @@ import {
 const KIND_TEAM = "workspace:teamMember";
 
 const MCP_WRITE_REFUSAL =
-  "Picker keeps its lists and rotations in the browser. Ask Amr in the app, on the Picker page, to change them.";
+  "Picker keeps its lists and rotations in the browser. Change them on the Picker page (/picker).";
 
 interface Snapshot {
   state: PickerState;

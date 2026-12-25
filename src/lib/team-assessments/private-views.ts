@@ -1,14 +1,14 @@
 /**
- * What Amr may see of a coach's own conflict view (Levels of conflict, the
+ * What a connected AI agent may see of a coach's own conflict view (Levels of conflict, the
  * tools plan's P3.1b) through a verb that reads the assessment engine's
  * rows as they are stored. The page tells the coach, in
- * CONFLICT_CHECK_NOTE: "If you ask Amr about your checks, he sees only each
- * one's date and level."
+ * CONFLICT_CHECK_NOTE: "An AI agent you connect sees only each one's date
+ * and level."
  *
  * Team Assessments' own verbs give a view as {id, example, date, level}
  * (`list_state`, `set_round`). The engine's round CRUD
- * (`workspace.assessment_round.*`), which every assessment tool's page
- * offers Amr and MCP serves to any client, reads the same collection: it
+ * (`workspace.assessment_round.*`), which MCP serves to any client, reads
+ * the same collection: it
  * may list a view only as `crudRoundOf` cuts it (its id, kind and day; it
  * can't work out the level, which needs the instrument), and its update
  * refuses one with PRIVATE_VIEW_REFUSAL. Deleting one stays open, as

@@ -15,11 +15,11 @@
 
 /** The People panel's kept line, for a visitor. */
 export const KNOW_KEPT_TEXT_VISITOR =
-  "What you add about people is saved in this browser only. On this page Amr reads only names and how much each person has filled in. Ask Amr sends only the prompt lists, never anyone's answers.";
+  "What you add about people is saved in this browser only. Ask Amr sends only the prompt lists, never anyone's answers.";
 
 /** The same, for the signed-in owner. */
 export const KNOW_KEPT_TEXT_OWNER =
-  "What you add about people is saved in this browser and synced to your own account. On this page Amr reads only names and how much each person has filled in. Ask Amr sends only the prompt lists, never anyone's answers.";
+  "What you add about people is saved in this browser and synced to your own account. An AI agent you connect reads only names and how much each person has filled in. Ask Amr sends only the prompt lists, never anyone's answers.";
 
 /** Remove's Undo description, for a visitor. */
 export const KNOW_REMOVE_TEXT_VISITOR =

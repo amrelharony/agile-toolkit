@@ -520,7 +520,7 @@ export const GUIDES: ToolGuide[] = [
       "Mix. Under the groups, Team Mixer says plainly which rule it couldn't keep, who meets again and who sits out.",
       "Mix the next round: it avoids people who have already been together. Pairs with an even number (or one sitting out) and no rules meet everyone before anyone pairs twice. Start over forgets the rounds so far.",
       "After a mix, move someone who arrives late or leaves early (the report is worked out again), and name the groups from built-in themes, or ask Amr for names on a theme where AI is on.",
-      "Open a live room and show the round: everyone sees it on their phone and finds their group by typing their name. Amr can mix the groups or the next round when you ask him.",
+      "Open a live room and show the round: everyone sees it on their phone and finds their group by typing their name.",
     ],
     tips: [
       "Keep the rules few: each one makes the mix less random.",
@@ -663,7 +663,7 @@ export const GUIDES: ToolGuide[] = [
     tips: [
       "Scores start a conversation. Never use them to rank teams or people.",
       "Results wait for 5 answers on Five layers, Team dynamics, Team stage, Team journey and the Culture check, and for 3 on the rest, so no one's answers can be singled out.",
-      "Levels of conflict is answered by you alone with Save my answers and never opens a room. Your views stay under Just you, are never sent to another tool and hide while you present, and Amr sees only their date and level.",
+      "Levels of conflict is answered by you alone with Save my answers and never opens a room. Your views stay under Just you, are never sent to another tool and hide while you present, and an AI agent you connect sees only their date and level.",
     ],
     timebox: "5 to 10 minutes to answer, 30 to 45 minutes to talk it through",
   },

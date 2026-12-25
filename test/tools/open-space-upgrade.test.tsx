@@ -983,19 +983,19 @@ describe("closing, the export and the live board's place", () => {
     expect(slugOf("!!")).toBe("event");
   });
 
-  it("keeps the board's event shown while Amr starts another, and says it waits", async () => {
+  it("keeps the board's event shown when another arrives, and says it waits", async () => {
     seed(event());
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Open a live board" }));
     fireEvent.click(await screen.findByRole("button", { name: "Go live" }));
     act(() => {
       ws().upsertOpenSpaceEvent(
-        event({ id: "amr", title: "Amr's day", createdAt: "2026-12-01T09:00:00.000Z" })
+        event({ id: "other", title: "Another day", createdAt: "2026-12-01T09:00:00.000Z" })
       );
     });
     expect(shown()).toBe("Guild day");
     expect(
-      screen.getByText("Amr started an event. Open it when the board is closed.")
+      screen.getByText("A new event was added. Open it when the board is closed.")
     ).toBeInTheDocument();
     // Switching tabs keeps the board: it stays mounted.
     tab("Agenda");

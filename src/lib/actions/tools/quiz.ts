@@ -3,9 +3,7 @@
  * quiz room's verbs (the base's, kept as they are).
  *
  * Category: Performance & Career (tools plan, phase 3)
- * Agent surface: tool.quiz.* (on Quiz's page through its own group, and the
- * room verbs on Know Each Other's and Ice Breaker's pages through
- * PAGE_ACTIONS)
+ * Agent surface: tool.quiz.* (over MCP)
  *
  * The room verbs. Backing store: none. A live quiz lives in the host's tab
  *   (its keys, its channel, who picked what), so these reach it through the
@@ -41,7 +39,7 @@
  *                        how many play, how many wait to be checked), recent
  *                        results and weak topics, in counts.
  *   8. get_questions   — a few playable questions from a set or a quiz, with
- *                        their answers, so Amr can quiz the person in chat.
+ *                        their answers, so an agent can quiz the person.
  *   9. create_quiz     — a new, empty quiz.
  *  10. add_questions   — Amr's own questions, each arriving unchecked.
  *  11. copy_questions  — copies from a built-in set, each arriving unchecked.
@@ -104,7 +102,7 @@ type Answer = Record<string, unknown>;
 
 /** What every verb answers over MCP: the room lives in a browser tab. */
 export const QUIZ_BROWSER_ONLY =
-  "A live quiz runs in the host's browser tab, so Amr can run it only on that page.";
+  "A live quiz runs in the host's browser tab, with the buttons on its own page.";
 
 const browserOnly = async (): Promise<Answer> => ({
   ok: false as const,
