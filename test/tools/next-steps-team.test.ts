@@ -909,6 +909,15 @@ describe("Definition of Done", () => {
     ]);
   });
 
+  it("says one done story misses the DoD", () => {
+    const [step] = steps("dod-builder", {
+      definitionsOfDone: [dod([true, true, false])],
+      sprints: [sprint()],
+      stories: [story("Pay by card", { status: "done", ...ticked("d1") })],
+    });
+    expect(step.label).toBe("Check the 1 done story that misses the DoD");
+  });
+
   it("asks for required criteria once stories are done, and is quiet before", () => {
     const done = [story("a", { status: "done" })];
     expect(

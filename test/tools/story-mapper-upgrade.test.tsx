@@ -25,11 +25,12 @@ vi.mock("@/lib/history/use-history-logger", () => ({
 
 import { StoryMapperClient } from "@/app/(tools)/story-mapper/story-mapper-client";
 import { buildExampleSlices, buildExampleSteps } from "@/app/(tools)/story-mapper/example";
-import { toMarkdown } from "@/app/(tools)/story-mapper/markdown";
+import { toMarkdown, toPlainText } from "@/app/(tools)/story-mapper/markdown";
 import {
   POINT_STEPS,
   estimateKind,
   estimatePoints,
+  pointsShort,
   sliceSummary,
   sliceTotals,
   storyMapVerdict,
@@ -543,6 +544,14 @@ describe("Story Mapper logic", () => {
     expect(sliceSummary(sliceTotals({ id: "b", name: "R2", cards: {} }, steps))).toBe("No stories");
   });
 
+  it("says 1 pt, not 1 pts", () => {
+    const one = { cards: 1, points: 1, estimated: 1, unestimated: 0, custom: 0 };
+    expect(sliceSummary(one)).toBe("1 pt");
+    expect(pointsShort(1)).toBe("1 pt");
+    expect(pointsShort(3)).toBe("3 pts");
+    expect(pointsShort(0.25)).toBe("0.25 pts");
+  });
+
   it("says what ships first, what it misses, and what's unsized", () => {
     const steps = [
       { id: "s1", name: "Find" },
@@ -630,6 +639,30 @@ describe("Story Mapper logic", () => {
     expect(cardColor("#00F0FF").dot).toBe("bg-accent");
     expect(cardColor("#123456")).toMatchObject({ dot: "bg-sub", label: "Other" });
     expect(cardColor(undefined).dot).toBe("bg-sub");
+  });
+
+  it("copies each story with its estimate as plain text", () => {
+    const text = toPlainText({
+      steps: [{ id: "s1", name: "Pay" }],
+      slices: [
+        {
+          id: "a",
+          name: "R1",
+          cards: {
+            s1: [
+              card("1", "By card", { estimate: "1", description: "One click" }),
+              card("2", "By voucher", { estimate: "XL" }),
+              card("4", "By transfer", { estimate: "0.25" }),
+              card("3", "In cash"),
+            ],
+          },
+        },
+      ],
+    });
+    expect(text).toContain("    - By card (1 point) (One click)");
+    expect(text).toContain("    - By voucher (XL, custom)");
+    expect(text).toContain("    - By transfer (0.25 points)");
+    expect(text).toMatch(/    - In cash$/);
   });
 
   it("exports points per slice, estimates per story and the verdict", () => {

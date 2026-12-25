@@ -511,6 +511,17 @@ export const SKIP_TEXT: Record<SkipReason, string> = {
   already: "already has those points",
 };
 
+/** The same reasons after a count of cards: one, then more. */
+const SKIP_COUNTED: Record<SkipReason, readonly [one: string, many: string]> = {
+  example: ["example story", "example stories"],
+  "not-in-backlog": ["not in the backlog yet", "not in the backlog yet"],
+  "story-gone": ["whose story is gone", "whose stories are gone"],
+  "not-placed": ["not placed", "not placed"],
+  "to-talk-about": ["still to talk about", "still to talk about"],
+  "no-points": ["in a bucket with no points", "in buckets with no points"],
+  already: ["already has those points", "already have those points"],
+};
+
 export interface SizeWrite {
   itemId: string;
   storyId: string;
@@ -583,7 +594,9 @@ export function skippedLine(plan: SizesPlan): string {
   if (plan.skipped.length === 0) return "";
   const by = new Map<SkipReason, number>();
   for (const s of plan.skipped) by.set(s.why, (by.get(s.why) ?? 0) + 1);
-  const parts = Array.from(by.entries()).map(([why, n]) => `${n} ${SKIP_TEXT[why]}`);
+  const parts = Array.from(by.entries()).map(
+    ([why, n]) => `${n} ${SKIP_COUNTED[why][n === 1 ? 0 : 1]}`
+  );
   return `${plan.skipped.length} skipped: ${parts.join(", ")}.`;
 }
 

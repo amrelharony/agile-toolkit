@@ -59,6 +59,7 @@ vi.mock("@/components/shared/export-button", () => ({
 }));
 
 import { BugTriageClient } from "@/app/(tools)/bug-triage/bug-triage-client";
+import { dayText } from "@/app/(tools)/bug-triage/bug-detail";
 import { buildExample } from "@/app/(tools)/bug-triage/example";
 import { bugsCsv, toMarkdown } from "@/app/(tools)/bug-triage/markdown";
 
@@ -733,6 +734,57 @@ describe("all bugs", () => {
     expect(within(table).getAllByRole("row")).toHaveLength(2);
     fireEvent.click(within(table).getByText("Minor one"));
     expect(within(detail()).getByRole("heading", { name: "Minor one" })).toBeInTheDocument();
+  });
+});
+
+describe("bugs with a history", () => {
+  it("keeps who found it in sight while it's filled, though More details is closed", async () => {
+    renderPage();
+    await screen.findByText(/No bugs yet/);
+    fireEvent.click(screen.getByRole("button", { name: "More details" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Who found it" }), {
+      target: { value: "Sam" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "More details" }));
+    expect(screen.getByRole("combobox", { name: "Who found it" })).toHaveValue("Sam");
+  });
+
+  it("gives a day in another year with its year", () => {
+    expect(dayText("2027-02-03", "2026-12-25")).toBe("3 Feb 2027");
+    expect(dayText("2026-01-19", "2026-12-25")).toBe("19 Jan");
+  });
+
+  it("lists every bug again once the area it was filtered by is gone", async () => {
+    seed([placed({ area: "Checkout" })]);
+    renderPage();
+    await screen.findByText("The grid");
+    const area = screen.getByRole("combobox", { name: "Area" });
+    fireEvent.change(area, { target: { value: "Checkout" } });
+    act(() => useWorkspaceStore.setState({ bugReports: [placed({ area: "Payments" })] }));
+    expect(screen.queryByText("No bugs match these filters.")).toBeNull();
+    expect(
+      within(screen.getByRole("table", { name: "All bugs" })).getAllByRole("row")
+    ).toHaveLength(2);
+  });
+
+  it("moves focus into the details editor and back to its button", async () => {
+    seed([placed()]);
+    renderPage();
+    await screen.findByText("The grid");
+    fireEvent.click(cellButton(/^Major × Next/));
+    fireEvent.click(
+      within(screen.getByTestId("cell-bugs")).getByRole("button", {
+        name: "The receipt shows the wrong currency",
+      })
+    );
+    fireEvent.click(within(detail()).getByRole("button", { name: "Edit details" }));
+    await waitFor(() =>
+      expect(within(detail()).getByRole("textbox", { name: /^What's wrong/ })).toHaveFocus()
+    );
+    fireEvent.click(within(detail()).getByRole("button", { name: "Cancel" }));
+    await waitFor(() =>
+      expect(within(detail()).getByRole("button", { name: "Edit details" })).toHaveFocus()
+    );
   });
 });
 

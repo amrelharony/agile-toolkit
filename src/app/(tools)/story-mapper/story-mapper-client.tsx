@@ -74,7 +74,7 @@ import {
   CalendarRange,
 } from "lucide-react";
 import { buildExampleSlices, buildExampleSteps } from "./example";
-import { toMarkdown, toShareState } from "./markdown";
+import { toMarkdown, toPlainText, toShareState } from "./markdown";
 import { CardEditor, sameCardValues, withCardValues, type CardValues } from "./card-editor";
 import { DEFAULT_CARD_COLOR, cardColor } from "./card-colors";
 import { InlineAdd } from "./inline-add";
@@ -90,6 +90,7 @@ import {
 import {
   estimateKind,
   estimatePoints,
+  pointsShort,
   sliceCards,
   sliceSummary,
   sliceTotals,
@@ -755,7 +756,8 @@ function CardMoveMenu({
           <ArrowRightLeft className="w-3.5 h-3.5" aria-hidden="true" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      {/* The step and slice names in it can be long: they wrap instead of being cut. */}
+      <DropdownMenuContent align="end" className="[overflow-wrap:anywhere]">
         <CardMoveMenuItems
           card={card}
           sliceId={sliceId}
@@ -950,6 +952,7 @@ function DraggableCard({
       <button
         type="button"
         ref={setActivatorNodeRef}
+        data-card-grip={card.id}
         {...attributes}
         {...listeners}
         className="min-touch-coarse absolute left-1 top-1/2 -translate-y-1/2 flex items-center justify-center text-sub hover:text-sub cursor-grab active:cursor-grabbing touch-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(pointer:coarse)]:opacity-100 transition-opacity"
@@ -981,8 +984,9 @@ function DraggableCard({
 
       {/* Action buttons: top-right on hover with a mouse. On touch they always
           show, 44 px each, so they get a row of their own: over the card they
-          covered its title. */}
-      <div className="absolute top-1 right-1 flex gap-0.5 [@media(pointer:coarse)]:static [@media(pointer:coarse)]:justify-end opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(pointer:coarse)]:opacity-100 transition-opacity">
+          covered its title. The card's own colour behind them keeps a title
+          that runs that far from showing through. */}
+      <div className="absolute top-1 right-1 flex gap-0.5 rounded bg-inherit [@media(pointer:coarse)]:static [@media(pointer:coarse)]:justify-end opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(pointer:coarse)]:opacity-100 transition-opacity">
         <button
           type="button"
           data-card-edit={card.id}
@@ -1067,7 +1071,7 @@ function CardMeta({ card }: { card: StoryCard }) {
           }
         >
           <span className="sr-only">Estimate: </span>
-          {kind === "points" ? `${estimatePoints(card.estimate)} pts` : card.estimate}
+          {kind === "points" ? pointsShort(estimatePoints(card.estimate) as number) : card.estimate}
           {kind === "custom" && <span className="font-sans">custom</span>}
         </span>
       )}
@@ -1106,7 +1110,7 @@ function SentDrift({ card, log }: { card: StoryCard; log: LogFn }) {
       <p className="text-warning">Changed since sent</p>
       <p className="text-sub">
         Sent as “{shortName(was.title, 30)}”,{" "}
-        {was.points === undefined ? "no points" : `${was.points} pts`}.
+        {was.points === undefined ? "no points" : pointsShort(was.points)}.
       </p>
       <div className="mt-0.5 flex flex-wrap gap-x-1">
         <button
@@ -1460,6 +1464,13 @@ export function StoryMapperClient() {
     }
 
     moveCard(from.sliceId, from.stepId, to.sliceId, to.stepId, from.cardId, toIndex);
+    // A card dropped in another cell is mounted anew there, without the focus its
+    // grip had. Not after a mouse or a finger: focus would keep the card's icons
+    // up, over its title.
+    const moved = from.sliceId !== to.sliceId || from.stepId !== to.stepId;
+    if (moved && event.activatorEvent instanceof KeyboardEvent) {
+      focusSoon(() => byData("card-grip", from.cardId));
+    }
   };
 
   /* -- Export data ---- */
@@ -1511,24 +1522,7 @@ export function StoryMapperClient() {
     [steps, slices, workspace]
   );
 
-  const clipboardText = useMemo(() => {
-    const lines: string[] = ["User Story Map", ""];
-    const stepNames = steps.map((s) => s.name).join(" | ");
-    lines.push(`Journey: ${stepNames}`);
-    lines.push("=".repeat(60));
-    for (const sl of slices) {
-      lines.push(`\n[${sl.name}]`);
-      for (const st of steps) {
-        const cards = sl.cards[st.id] ?? [];
-        if (cards.length === 0) continue;
-        lines.push(`  ${st.name}:`);
-        for (const c of cards) {
-          lines.push(`    - ${c.title}${c.description ? ` (${c.description})` : ""}`);
-        }
-      }
-    }
-    return lines.join("\n");
-  }, [steps, slices]);
+  const clipboardText = useMemo(() => toPlainText({ steps, slices }), [steps, slices]);
 
   /* -- Board geometry ---- */
   // Step columns share ~960 px, 160 to 260 px each. The slice column sticks
@@ -1669,22 +1663,23 @@ export function StoryMapperClient() {
                     )}
                   >
                     <div className="flex h-full flex-col gap-1.5 rounded-lg border border-border bg-surface-deep px-2 py-1.5">
-                      <div className="flex items-start gap-1">
-                        <div className="flex-1 min-w-0">
-                          <Badge variant="outline" className="mb-1 text-xs border-border text-sub">
-                            Slice {sliceIdx + 1}
-                          </Badge>
-                          <EditableName
-                            value={slice.name}
-                            onChange={(name) => renameSlice(slice.id, name)}
-                            className="block text-sm font-medium text-text"
-                          />
-                        </div>
+                      {/* The delete button sits beside the badge, so the name has the
+                          column's whole width: beside it, "Foundation" broke in two on
+                          a phone. */}
+                      <div className="relative">
+                        <Badge variant="outline" className="mb-1 text-xs border-border text-sub">
+                          Slice {sliceIdx + 1}
+                        </Badge>
+                        <EditableName
+                          value={slice.name}
+                          onChange={(name) => renameSlice(slice.id, name)}
+                          className="block w-full whitespace-normal text-sm font-medium text-text [overflow-wrap:anywhere]"
+                        />
                         {slices.length > 1 && (
                           <button
                             type="button"
                             onClick={() => removeSlice(slice.id)}
-                            className="btn-danger-ghost min-touch-coarse flex-shrink-0 mt-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(pointer:coarse)]:opacity-100 p-0.5 rounded inline-flex items-center justify-center"
+                            className="btn-danger-ghost min-touch-coarse absolute right-0 top-0.5 [@media(pointer:coarse)]:-top-2.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(pointer:coarse)]:opacity-100 p-0.5 rounded inline-flex items-center justify-center"
                             title="Remove slice"
                             aria-label={`Remove slice ${slice.name}`}
                           >

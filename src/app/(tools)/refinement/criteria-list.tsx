@@ -8,6 +8,7 @@ import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { focusBeside } from "@/lib/utils/focus-soon";
 import type { Validation } from "@/lib/utils/form";
 import { toast } from "@/lib/utils/toast";
 import type { Criterion } from "./store";
@@ -88,7 +89,10 @@ export function CriteriaList({
                 }
                 onEdit(c.id, check.values.label, check.values.description ?? "");
               }}
-              onRemove={() => onRemove(c)}
+              onRemove={(row) => {
+                focusBeside(row, () => form.formRef.current?.querySelector<HTMLElement>("input"));
+                onRemove(c);
+              }}
             />
           ))}
         </ol>
@@ -138,7 +142,8 @@ function CriterionRow({
   criterion: Criterion;
   index: number;
   onEdit: (label: string, description: string) => void;
-  onRemove: () => void;
+  /** Gets the row that goes with it. */
+  onRemove: (row: Element | null) => void;
 }) {
   const edit = useInlineEdit();
   return (
@@ -182,7 +187,7 @@ function CriterionRow({
               label={`Delete ${criterion.label}`}
               icon={<Trash2 className="h-4 w-4" />}
               className="text-sub hover:text-danger"
-              onClick={onRemove}
+              onClick={(e) => onRemove(e.currentTarget.closest("li"))}
             />
           </span>
         </>

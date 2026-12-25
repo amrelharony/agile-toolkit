@@ -37,6 +37,19 @@ export function adherencePoints(rows: readonly SprintAdherenceRow[]): AdherenceP
 }
 
 /**
+ * A sprint's name on the charts' axis, at most 12 characters: a long one would
+ * leave the axis room for one name, or none (the table has it whole). The
+ * number at its end stays, or "Checkout team sprint 11" and "… 12" read the same.
+ */
+export function axisSprint(name: string): string {
+  if (name.length <= 12) return name;
+  const number = /\s(\S*[\d٠-٩]\S*)$/.exec(name)?.[1];
+  return number && number.length <= 7
+    ? `${name.slice(0, 10 - number.length).trimEnd()}… ${number}`
+    : `${name.slice(0, 11)}…`;
+}
+
+/**
  * The basis every sprint is scored on (lib/dod/model adherenceBySprint):
  * the criteria required today, not the ones in force when it closed, so a
  * change to Required rescores the past and can turn "rose" into "fell".
@@ -94,7 +107,7 @@ export function controlSentence(
   return `Adherence averages ${fmt(control.centerLinePct, 0)}% across ${plural(points.length, "sprint")}; ${
     out.length === 0
       ? "every sprint is inside the control limits."
-      : `${out.map((p) => p.name).join(", ")} ${out.length === 1 ? "is" : "are"} outside them.`
+      : `${out.map((p) => p.name).join(", ")} ${out.length === 1 ? "is" : "are"} outside the control limits.`
   }`;
 }
 

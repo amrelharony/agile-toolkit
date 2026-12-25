@@ -22,6 +22,7 @@ import { InlineItemEditor, useInlineEdit } from "@/components/shared/inline-item
 import { OnSearchParams, dropSearchParam } from "@/components/shared/on-search-params";
 import { SectionCard } from "@/components/shared/section-card";
 import { WorkspaceLoading } from "@/components/shared/workspace-loading";
+import { focusAfterClearingExample } from "@/components/tool-frame/after-clear-example";
 import {
   ExampleNotice,
   LoadExampleButton,
@@ -104,6 +105,7 @@ import {
 } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { cn } from "@/lib/utils";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { undoable } from "@/lib/utils/undoable";
 import {
   CaptureLine,
@@ -165,6 +167,8 @@ export function ExampleMappingClient() {
   const [status, setStatus] = useState<string | null>(null);
   const [pendingQuery, setPendingQuery] = useState<URLSearchParams | null>(null);
   const ruleInput = useRef<HTMLInputElement>(null);
+  const newMapRef = useRef<HTMLButtonElement>(null);
+  const newFormRef = useRef<HTMLDivElement>(null);
 
   const current = maps.find((m) => m.id === currentId) ?? maps[0] ?? null;
   const story = current?.storyId ? stories.find((s) => s.id === current.storyId) : undefined;
@@ -294,6 +298,9 @@ export function ExampleMappingClient() {
     });
     setCurrentId(null);
     announce(label);
+    // The map shown next, or the empty page.
+    if (maps.length > 1) focusSoon(() => document.querySelector<HTMLElement>("#map-story button"));
+    else focusAfterClearingExample();
   };
 
   /* Rules */
@@ -642,13 +649,22 @@ export function ExampleMappingClient() {
   if (!hydrated) return wrapper(<WorkspaceLoading>Loading the example maps…</WorkspaceLoading>);
 
   const newForm = (
-    <SectionCard title="Map a story" icon={StickyNote}>
-      <NewMapForm
-        stories={pickable(stories)}
-        onCreate={createMap}
-        onCancel={maps.length > 0 ? () => setCreating(false) : undefined}
-      />
-    </SectionCard>
+    <div ref={newFormRef}>
+      <SectionCard title="Map a story" icon={StickyNote}>
+        <NewMapForm
+          stories={pickable(stories)}
+          onCreate={createMap}
+          onCancel={
+            maps.length > 0
+              ? () => {
+                  setCreating(false);
+                  focusSoon(() => newMapRef.current);
+                }
+              : undefined
+          }
+        />
+      </SectionCard>
+    </div>
   );
 
   return wrapper(
@@ -695,7 +711,18 @@ export function ExampleMappingClient() {
             )}
             <div className="ml-auto flex flex-wrap items-center gap-2 self-end">
               {!creating && (
-                <Button type="button" variant="outline" size="sm" onClick={() => setCreating(true)}>
+                <Button
+                  ref={newMapRef}
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setCreating(true);
+                    focusSoon(() =>
+                      newFormRef.current?.querySelector<HTMLElement>("select, input")
+                    );
+                  }}
+                >
                   <Plus aria-hidden="true" />
                   New map
                 </Button>
@@ -1026,7 +1053,7 @@ function MapBoard({
             )}
             <p className="text-xs text-sub">
               {story
-                ? `In the backlog${story.points ? ` · ${story.points} points` : ""}`
+                ? `In the backlog${story.points ? ` · ${plural(story.points, "point", "points")}` : ""}`
                 : "Not in the backlog yet"}
               {" · "}
               {plural(counts.rules, "rule", "rules")},{" "}

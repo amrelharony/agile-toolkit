@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -701,6 +701,31 @@ describe("walking the backlog", () => {
     expect(queue()).toEqual([]);
   });
 
+  it("moves focus to the Planning Poker link that takes the queue button's place", async () => {
+    renderPage();
+    fireEvent.click(within(panel()).getByRole("button", { name: "Queue for Poker" }));
+    await waitFor(() =>
+      expect(within(panel()).getByRole("link", { name: "Open Planning Poker" })).toHaveFocus()
+    );
+  });
+
+  it("says 1 pt, and gives a check made in another year its year", () => {
+    const year = new Date().getFullYear();
+    useWorkspaceStore.setState({
+      stories: [
+        story("one", {
+          points: 1,
+          readiness: readiness(["c1", "c2"], true, `${year - 1}-08-12T10:00:00.000Z`),
+        }),
+      ],
+    });
+    renderPage();
+    const row = within(screen.getByRole("list", { name: "Ready stories" })).getByRole("listitem");
+    expect(row).toHaveTextContent("1 pt");
+    expect(row).not.toHaveTextContent("1 pts");
+    expect(row).toHaveTextContent(`Checked 12 Aug ${year - 1}`);
+  });
+
   it("queues every unsized story in one go", () => {
     useWorkspaceStore.getState().upsertStory(story("e", { title: "Another unsized" }));
     renderPage();
@@ -766,6 +791,18 @@ describe("the Definition of Ready", () => {
     expect(label).toBe(`Deleted “${C[0].label}”`);
     undo();
     expect(useRefinementStore.getState().criteria[0].id).toBe("c1");
+  });
+
+  it("keeps focus on the list as criteria are deleted, then on the form", async () => {
+    renderPage();
+    const del = (label: string) =>
+      fireEvent.click(screen.getByRole("button", { name: `Delete ${label}` }));
+    del(C[0].label);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: `Edit ${C[1].label}` })).toHaveFocus()
+    );
+    del(C[1].label);
+    await waitFor(() => expect(screen.getByLabelText(/New criterion/)).toHaveFocus());
   });
 
   it("resets criteria and earlier checks only after confirming, with Undo", () => {
@@ -863,6 +900,22 @@ describe("earlier checks", () => {
     expect(useRefinementStore.getState().history).toEqual([]);
     lastUndo().undo();
     expect(useRefinementStore.getState().history.map((h) => h.id)).toEqual(["h1"]);
+  });
+
+  it("keeps focus on the page as checks and the form go", async () => {
+    useRefinementStore.setState({ history: [save("h1"), save("h2")] });
+    renderPage();
+    const byName = () => screen.getByRole("button", { name: "Check a story by name" });
+    fireEvent.click(within(checks()).getByRole("button", { name: "Delete Check h1" }));
+    await waitFor(() =>
+      expect(document.activeElement?.closest("li")).toHaveTextContent("Check h2")
+    );
+    fireEvent.click(within(checks()).getByRole("button", { name: "Delete Check h2" }));
+    await waitFor(() => expect(byName()).toHaveFocus());
+    act(() => byName().blur());
+    fireEvent.click(byName());
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(byName()).toHaveFocus();
   });
 
   it("still checks a story by name, backdated, with nothing saved until it's valid", () => {

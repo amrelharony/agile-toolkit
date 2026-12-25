@@ -45,7 +45,14 @@ export const LogForm = forwardRef<
   const hasDetails =
     editing ||
     Object.keys(errors).some((k) => k !== "title") ||
-    [draft.steps, draft.expected, draft.actual, draft.environment, draft.area].some(Boolean);
+    [
+      draft.steps,
+      draft.expected,
+      draft.actual,
+      draft.environment,
+      draft.area,
+      draft.reportedBy,
+    ].some(Boolean);
   const [open, setOpen] = useState(false);
   const showDetails = open || hasDetails;
   const detailsId = useId();

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { CheckCircle2, ListPlus, Pencil, RotateCcw, Trash2, X, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -40,6 +40,7 @@ import {
 } from "@/lib/bug-triage/model";
 import type { BugValues } from "@/lib/bug-triage/model";
 import { isExampleId } from "@/lib/utils/example-id";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { SelectField } from "./fields";
 import { LogForm, draftOf } from "./log-form";
 import { TriageForm, type Placement } from "./triage-form";
@@ -69,11 +70,15 @@ export function ageText(days: number): string {
   return days === 0 ? "today" : days === 1 ? "1 day ago" : `${days} days ago`;
 }
 
-/** "12 Nov": a day as the page reads it. */
-export function dayText(day: string): string {
+/** "12 Nov": a day as the page reads it, with its year when that isn't today's. */
+export function dayText(day: string, today: string): string {
   const d = new Date(`${day}T12:00:00`);
   return Number.isFinite(d.getTime())
-    ? d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })
+    ? d.toLocaleDateString("en-GB", {
+        day: "numeric",
+        month: "short",
+        ...(day.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" }),
+      })
     : day;
 }
 
@@ -249,6 +254,23 @@ export function BugDetail({
   headingRef?: (el: HTMLHeadingElement | null) => void;
 }) {
   const [editing, setEditing] = useState<"details" | "place" | null>(null);
+  const editorRef = useRef<HTMLDivElement>(null);
+  const editDetailsRef = useRef<HTMLButtonElement>(null);
+  const changePlaceRef = useRef<HTMLButtonElement>(null);
+  // The button that opens an editor goes while it is open, as the editor does
+  // when it closes: focus moves to its first box, and back to the button.
+  const openEditor = (which: "details" | "place") => {
+    setEditing(which);
+    focusSoon(() =>
+      editorRef.current?.querySelector<HTMLElement>(
+        'input, button:not([tabindex="-1"]):not(:disabled)'
+      )
+    );
+  };
+  const closeEditor = (which: "details" | "place") => {
+    setEditing(null);
+    focusSoon(() => (which === "details" ? editDetailsRef : changePlaceRef).current);
+  };
   const age = ageDays(bug, today);
   const fixBy = fixByDay(bug);
   const late = overTarget(bug, today);
@@ -295,7 +317,7 @@ export function BugDetail({
         )}
         {" · logged "}
         {ageText(age)}
-        {fixBy && isOpen(bug) && ` · fix by ${dayText(fixBy)}`}
+        {fixBy && isOpen(bug) && ` · fix by ${dayText(fixBy, today)}`}
         {late && <span className="font-semibold text-danger"> · over target</span>}
         {bug.status === "closed" && bug.closeReason && (
           <> · closed as {CLOSE_REASON_LABEL[bug.closeReason].toLowerCase()}</>
@@ -305,7 +327,7 @@ export function BugDetail({
             {" of "}
             <button
               type="button"
-              className="text-accent hover:underline"
+              className="max-w-full text-left text-accent [overflow-wrap:anywhere] hover:underline"
               onClick={() => actions.open(dupOf.id)}
             >
               “{dupOf.title}”
@@ -349,7 +371,7 @@ export function BugDetail({
           {links.map(({ link, state }) => (
             <li key={`${link.route}:${link.targetId}`} className="text-sub">
               Sent to {ROUTE_PLACE[link.route as BugRoute]}{" "}
-              {dayText(localDay(link.at) ?? link.at.slice(0, 10))}:{" "}
+              {dayText(localDay(link.at) ?? link.at.slice(0, 10), today)}:{" "}
               {state === "gone" ? (
                 STATE_TEXT[state]
               ) : (
@@ -394,29 +416,33 @@ export function BugDetail({
             onSend={(route) => actions.send(bug, route)}
           />
           {editing === "place" ? (
-            <TriageForm
-              bug={bug}
-              saveLabel="Move it"
-              onSave={(placed) => {
-                actions.place(bug, placed);
-                setEditing(null);
-              }}
-              onCancel={() => setEditing(null)}
-            />
+            <div ref={editorRef}>
+              <TriageForm
+                bug={bug}
+                saveLabel="Move it"
+                onSave={(placed) => {
+                  actions.place(bug, placed);
+                  setEditing(null);
+                }}
+                onCancel={() => closeEditor("place")}
+              />
+            </div>
           ) : null}
         </>
       )}
 
       {editing === "details" && (
-        <LogForm
-          initial={draftOf(bug)}
-          offerAddToRoster={!isExampleId(bug.id)}
-          onSave={(values) => {
-            actions.edit(bug, values);
-            setEditing(null);
-          }}
-          onCancel={() => setEditing(null)}
-        />
+        <div ref={editorRef}>
+          <LogForm
+            initial={draftOf(bug)}
+            offerAddToRoster={!isExampleId(bug.id)}
+            onSave={(values) => {
+              actions.edit(bug, values);
+              closeEditor("details");
+            }}
+            onCancel={() => closeEditor("details")}
+          />
+        </div>
       )}
 
       {isOpen(bug) && (
@@ -432,11 +458,12 @@ export function BugDetail({
       <div className="flex flex-wrap gap-2 border-t border-border pt-3">
         {onGrid(bug) && editing !== "place" && (
           <Button
+            ref={changePlaceRef}
             type="button"
             size="sm"
             variant="ghost"
             className="gap-1"
-            onClick={() => setEditing("place")}
+            onClick={() => openEditor("place")}
           >
             <Pencil aria-hidden="true" />
             Change severity or priority
@@ -444,11 +471,12 @@ export function BugDetail({
         )}
         {editing !== "details" && (
           <Button
+            ref={editDetailsRef}
             type="button"
             size="sm"
             variant="ghost"
             className="gap-1"
-            onClick={() => setEditing("details")}
+            onClick={() => openEditor("details")}
           >
             <Pencil aria-hidden="true" />
             Edit details

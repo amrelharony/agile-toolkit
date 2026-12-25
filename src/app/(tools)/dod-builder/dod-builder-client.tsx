@@ -215,6 +215,8 @@ export function DodBuilderClient() {
       revert: () => write((d) => ({ ...d, items: d.items.filter((c) => !ids.has(c.id)) })),
     });
     announce(`Added ${added.length} common criteria`);
+    // The button goes with the empty state.
+    focusSoon(() => criterionControl("data-criterion-edit", added[0].id));
   };
 
   const editText = (c: DodCriterion, label: string, description: string | undefined) => {

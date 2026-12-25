@@ -1,6 +1,6 @@
 import type { ScaleStep } from "@/components/shared/scale-picker";
 import { defaultDescriptions, scales } from "@/lib/constants/scales";
-import { fmt, listAnd, plural } from "@/lib/charts/chart-text";
+import { listAnd, plural } from "@/lib/charts/chart-text";
 import type { StoryMapSlice, StoryMapStep } from "@/lib/stores/workspace-types";
 import { estimateKind, sliceCards, sliceTotals, type SliceTotals } from "@/lib/story-map/points";
 
@@ -30,10 +30,15 @@ export const POINT_STEPS: readonly ScaleStep[] = (
   .filter((v): v is number => typeof v === "number")
   .map((value) => ({ value, meaning: defaultDescriptions[String(value)] }));
 
+/** "1 pt", "8 pts": points where there's no room for the whole word, as given (0.25 isn't rounded). */
+export function pointsShort(points: number): string {
+  return `${points} ${points === 1 ? "pt" : "pts"}`;
+}
+
 /** "8 pts · 2 unestimated · 1 custom" for a slice header; "No stories" when empty. */
 export function sliceSummary(t: SliceTotals): string {
   if (t.cards === 0) return "No stories";
-  const parts = [`${fmt(t.points)} pts`];
+  const parts = [pointsShort(t.points)];
   if (t.unestimated > 0) parts.push(`${t.unestimated} unestimated`);
   if (t.custom > 0) parts.push(`${t.custom} custom`);
   return parts.join(" · ");

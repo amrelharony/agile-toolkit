@@ -328,6 +328,21 @@ describe("Save sizes", () => {
     expect(skippedLine(plan)).toMatch(/^5 skipped:/);
   });
 
+  it("counts what it skipped in words that fit one card and more", () => {
+    let b = board(3);
+    for (const id of ["c1", "c2"]) {
+      b = moveItem(b, id, { kind: "bucket", bucketId: bucket(b, "5") }, NOW).board;
+    }
+    const two = [story({ points: 5 }), story({ id: "st2", points: 5 }), story({ id: "st3" })];
+    expect(skippedLine(sizesToWrite(b, two))).toBe(
+      "3 skipped: 2 already have those points, 1 not placed."
+    );
+    const one = [story({ points: 5 }), story({ id: "st3" })];
+    expect(skippedLine(sizesToWrite(b, one))).toBe(
+      "3 skipped: 1 already has those points, 1 whose story is gone, 1 not placed."
+    );
+  });
+
   it("skips T-shirt buckets with no points, and example stories", () => {
     let b = board(1, { bucketSet: "tshirt", buckets: bucketsFor("tshirt") });
     b = moveItem(b, "c1", { kind: "bucket", bucketId: b.buckets[2].id }, NOW).board;

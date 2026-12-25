@@ -219,6 +219,10 @@ describe("an empty page", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Start the board" }));
     expect(theBoard().items.map((i) => i.storyId)).toEqual(["a", "c"]);
     expect(theBoard().title).toBe("Unsized backlog");
+    // The form goes as the board opens: its title takes focus.
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "Unsized backlog" })).toHaveFocus()
+    );
     expect(logs[0]).toMatchObject({
       action: RELATIVE_SIZING_ACTIONS.BOARD_CREATED,
       payload: { stories: 2, buckets: 7 },
@@ -417,7 +421,7 @@ describe("more of the board", () => {
     await screen.findByRole("heading", { name: "Checkout" });
     moveTo("Story a", "M");
     fireEvent.click(screen.getByRole("button", { name: "Save sizes" }));
-    statusSays(/its bucket has no points/);
+    statusSays(/in a bucket with no points/);
     expect(storyById("a")?.points).toBeUndefined();
   });
 
@@ -454,6 +458,29 @@ describe("more of the board", () => {
     fireEvent.change(m, { target: { value: "" } });
     fireEvent.blur(m);
     expect(theBoard().buckets.find((b) => b.label === "M")?.points).toBeUndefined();
+  });
+
+  it("keeps a bucket's points when the box holds something that isn't a number", async () => {
+    const buckets = bucketsFor("tshirt").map((b) => (b.label === "M" ? { ...b, points: 5 } : b));
+    seedBoard(board({ bucketSet: "tshirt", buckets }));
+    renderPage();
+    const map = await screen.findByRole("button", { name: /^Map sizes to points/ });
+    if (map.getAttribute("aria-expanded") !== "true") fireEvent.click(map);
+    const m = screen.getByRole("spinbutton", { name: "Points for M" });
+    // "2e" reads as an empty value in a number box, and as bad input.
+    fireEvent.change(m, { target: { value: "" } });
+    Object.defineProperty(m, "validity", { configurable: true, value: { badInput: true } });
+    fireEvent.blur(m);
+    expect(screen.getByText("Points go from 0 to 1000.")).toBeInTheDocument();
+    expect(theBoard().buckets.find((b) => b.label === "M")?.points).toBe(5);
+    // Folded and opened again, the box is a new one: it shows the points that stayed.
+    fireEvent.click(map);
+    fireEvent.click(map);
+    const again = screen.getByRole("spinbutton", { name: "Points for M" });
+    expect(again).toHaveValue(5);
+    fireEvent.blur(again);
+    expect(theBoard().buckets.find((b) => b.label === "M")?.points).toBe(5);
+    expect(screen.queryByText("Points go from 0 to 1000.")).toBeNull();
   });
 
   it("keeps points given to a story since when Save sizes is undone", async () => {
@@ -525,6 +552,8 @@ describe("more of the board", () => {
     expect(screen.getByRole("button", { name: "Start the board" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("button", { name: "Start the board" })).toBeNull();
+    // New board goes as the form opens, and comes back with Cancel: focus follows.
+    await waitFor(() => expect(screen.getByRole("button", { name: "New board" })).toHaveFocus());
   });
 
   it("asks the room only about cards not placed or to talk about", async () => {
