@@ -94,7 +94,7 @@ export function PatternCard({
     <article
       id={patternCardId(entry.id)}
       aria-labelledby={`${patternCardId(entry.id)}-name`}
-      className="min-w-0 scroll-mt-24 space-y-2.5 rounded-lg border border-border bg-card p-3"
+      className="min-w-0 scroll-mt-10 space-y-2.5 rounded-lg border border-border bg-card p-3"
     >
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
         <h4

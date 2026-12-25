@@ -2657,6 +2657,30 @@ body:has(dialog[open]) [data-sonner-toaster] {
   }
 }
 
+/* The header sticks to the top and the page scrolls under it, so whatever the
+   browser scrolls to (a control reached with Shift+Tab, a #link) stops below
+   it, not behind it. A target that wants air above it adds a small scroll-mt.
+   A board holds the page still and needs no room kept (below). */
+html {
+  scroll-padding-top: var(--header-h);
+}
+html:has([data-board-page]) {
+  scroll-padding: 0;
+}
+
+/* The narrowest screens: a folded phone, or a phone with large text (rem is
+   the reader's own font size here). A button's label normally stays on one
+   line; there it may be wider than the screen, so it wraps. */
+@media (max-width: 20rem) {
+  main :is(button, a).whitespace-nowrap {
+    max-width: 100%;
+    white-space: normal;
+  }
+  main :is(button, a).whitespace-nowrap:not([aria-label]) {
+    height: auto;
+  }
+}
+
 /* Amr's space on phones (components/agent/mascot/mascot-assistant): nothing is
    drawn there, but main already has more bottom padding than the space is tall,
    so only space under the header needs room made at the top. Focus and anchor
@@ -2664,7 +2688,7 @@ body:has(dialog[open]) [data-sonner-toaster] {
 @media (max-width: 639px) {
   html {
     scroll-padding-bottom: var(--amr-band-bottom, 0px);
-    scroll-padding-top: var(--amr-band-top, 0px);
+    scroll-padding-top: calc(var(--header-h) + var(--amr-band-top, 0px));
   }
   #main-content {
     padding-top: var(--amr-band-top, 0px);

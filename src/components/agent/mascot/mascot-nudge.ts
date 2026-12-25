@@ -171,6 +171,8 @@ export interface HitTesting {
    * reaches them whether he's there or not, so he's never in their way.
    */
   above?: (el: Element) => boolean;
+  /** Which controls he makes way for. Absent: every one. */
+  counts?: (control: Element) => boolean;
 }
 
 /** The enabled controls a tap on `rect` would have reached if he weren't there. */
@@ -194,6 +196,7 @@ export function controlsUnder(rect: Rect, hit: HitTesting): Covered[] {
       if (top.closest(`[${AMR_PASS_ATTR}]`)) continue;
       const control = top.closest(CONTROL_SELECTOR);
       if (!control || seen.has(control)) continue;
+      if (hit.counts && !hit.counts(control)) continue;
       if (!isEnabled(control)) {
         seen.set(control, null);
         continue;

@@ -712,7 +712,7 @@ export function LiberatingStructuresClient() {
       )}
 
       {openRunId && (
-        <div className="mb-6 scroll-mt-24">
+        <div className="mb-6 scroll-mt-10">
           <RunPanel
             key={openRunId}
             runId={openRunId}
@@ -726,7 +726,7 @@ export function LiberatingStructuresClient() {
       )}
 
       {liveRun ? (
-        <div className="mb-6 scroll-mt-24" ref={panelRef}>
+        <div className="mb-6 scroll-mt-10" ref={panelRef}>
           <StepTimerPanel
             run={liveRun}
             timer={ownTimer}

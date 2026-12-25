@@ -122,7 +122,7 @@ export function StructureCard({
     <Card
       id={`ls-card-${s.id}`}
       className={cn(
-        "relative bg-surface border-border transition cursor-pointer scroll-mt-24",
+        "relative bg-surface border-border transition cursor-pointer scroll-mt-10",
         expanded ? "border-accent/40" : "hover:border-accent/30"
       )}
     >

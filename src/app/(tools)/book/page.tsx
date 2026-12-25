@@ -122,7 +122,7 @@ export default function BookPage() {
           <h2
             id="contents-heading"
             tabIndex={-1}
-            className="scroll-mt-20 font-display text-lg font-semibold text-text"
+            className="scroll-mt-6 font-display text-lg font-semibold text-text"
           >
             Inside the book
           </h2>

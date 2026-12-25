@@ -804,7 +804,7 @@ export function TrainingPlannerClient() {
           )}
 
           {rotiPlanId && (
-            <div id={ROTI_PANEL_ID} ref={rotiPanelRef} className="scroll-mt-24">
+            <div id={ROTI_PANEL_ID} ref={rotiPanelRef} className="scroll-mt-10">
               <SectionCard
                 title={
                   <span

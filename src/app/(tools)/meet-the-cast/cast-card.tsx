@@ -32,7 +32,7 @@ export function CastCardView({
   onOpen?: (id: string) => void;
 }) {
   return (
-    <Card id={castAnchor(card.id)} className="h-full scroll-mt-24">
+    <Card id={castAnchor(card.id)} className="h-full scroll-mt-10">
       <CardContent className="space-y-3 p-4 sm:p-5">
         <div className="flex items-center gap-3">
           {card.name === "Amr" ? <AmrPortrait /> : null}

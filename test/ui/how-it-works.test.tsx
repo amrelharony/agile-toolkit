@@ -110,7 +110,7 @@ describe("HowItWorks", () => {
     // Firefox scrolls a focused element to the nearest edge (the top), where
     // the sticky header sits; the scroll margin keeps the summary below it.
     const { container } = render(await panel("wsjf"));
-    expect(container.querySelector("summary")).toHaveClass("scroll-mt-20");
+    expect(container.querySelector("summary")).toHaveClass("scroll-mt-6");
   });
 
   it("keeps desktop as it was: the Hide guide row is gone from lg up", async () => {
