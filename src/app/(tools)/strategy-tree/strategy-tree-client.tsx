@@ -91,6 +91,7 @@ import {
 import { strategySource } from "@/lib/strategy-map/send";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { cn } from "@/lib/utils";
+import { editedOver } from "@/lib/utils/edited-over";
 import { EXPORT_SKIP } from "@/lib/utils/export-skip";
 import { focusSoon } from "@/lib/utils/focus-soon";
 import { jsonBytes } from "@/lib/utils/json-bytes";
@@ -275,11 +276,14 @@ export function StrategyTreeClient() {
     const next = applyNodeValues(node, values, tree.format);
     if (JSON.stringify(next) === JSON.stringify(node)) return;
     const before = freshTree(tree.id) ?? tree;
-    const retitle = node.parentId === null && tree.title.trim() === node.text.trim();
+    // The map's title follows its goal, when this edit changed it.
+    const retitle =
+      node.parentId === null && next.text !== node.text && tree.title.trim() === node.text.trim();
     const after = write(tree.id, (m) => ({
       ...m,
       ...(retitle ? { title: next.text } : {}),
-      nodes: m.nodes.map((n) => (n.id === node.id ? applyNodeValues(n, values, tree.format) : n)),
+      // Only what this edit changed: another tab may have changed the rest since.
+      nodes: m.nodes.map((n) => (n.id === node.id ? editedOver(n, node, next) : n)),
     }));
     if (!after) return;
     const textChanged = ["text", "detail", "measure", "owner", "note"].some(

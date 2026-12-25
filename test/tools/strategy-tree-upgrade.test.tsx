@@ -392,6 +392,29 @@ describe("status and the catchball", () => {
     expect(screen.getByText(": Who owns win-back emails?")).toBeInTheDocument();
   });
 
+  it("saves only what the form changed, over another tab's change to the same part", async () => {
+    seed([hoshin()]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Make skipping easy" }));
+    const form = group("Edit improvement priority “Make skipping easy”");
+    // Meanwhile another tab names its owner and says more about it.
+    act(() => {
+      useWorkspaceStore.setState((s) => ({
+        strategyMaps: s.strategyMaps?.map((m) => ({
+          ...m,
+          nodes: m.nodes.map((n) => (n.id === "pri" ? { ...n, owner: "Mona", detail: "Q1" } : n)),
+        })),
+      }));
+    });
+    type(within(form).getByLabelText(/^Improvement priority/), "Make skipping a tap");
+    fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+    expect(nodeOf("pri")).toMatchObject({
+      text: "Make skipping a tap",
+      owner: "Mona",
+      detail: "Q1",
+    });
+  });
+
   it("marks the tree agreed once, on the change that agrees its last part", async () => {
     seed([lvt()]);
     renderPage();
