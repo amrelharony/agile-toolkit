@@ -158,7 +158,7 @@ export function ExportButton({
   const handlePNG = async () => {
     const el = targetRef?.current;
     if (!el) {
-      toast.error("Chart not ready yet — try again in a moment");
+      toast.error("There is no picture to export yet. Add something first.");
       return;
     }
     try {

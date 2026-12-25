@@ -25,6 +25,9 @@ import { toast } from "@/lib/utils/toast";
 
 const MAX_MARKDOWN = 200_000;
 
+/** A title that is only a file name: one lower-case word or words-joined-by-dashes. */
+const FILE_NAME = /^[a-z0-9]+(?:[-_][a-z0-9]+)*$/;
+
 function isSnapshotData(data: unknown): data is SnapshotData {
   const d = data as SnapshotData | null;
   return (
@@ -120,6 +123,12 @@ export function SnapshotClient() {
   const importer = SNAPSHOT_IMPORTERS[snapshot.tool];
   const canImport = Boolean(importer && snapshot.data.state !== undefined);
   const shared = snapshot.createdAt ? new Date(snapshot.createdAt) : null;
+  // Most tools send their file name ("raci-matrix") as the title: right for the
+  // download, not for a heading a screen reader reads out.
+  const heading =
+    snapshot.title && !FILE_NAME.test(snapshot.title)
+      ? snapshot.title
+      : `Shared ${tool?.name ?? "snapshot"}`;
 
   const doImport = () => {
     if (!importer) return;
@@ -186,8 +195,8 @@ export function SnapshotClient() {
         {canImport && <p className="mt-2 text-xs text-sub">{importer!.describe}</p>}
       </div>
 
-      <article aria-label={snapshot.title ?? "Shared snapshot"}>
-        <h1 className="sr-only">{snapshot.title ?? `Shared ${tool?.name ?? "snapshot"}`}</h1>
+      <article aria-label={heading}>
+        <h1 className="sr-only">{heading}</h1>
         <MarkdownView
           markdown={snapshot.data.markdown}
           escaped={ESCAPING_TOOLS.has(snapshot.tool)}
