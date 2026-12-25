@@ -85,6 +85,7 @@ import { PairSection, pairScores } from "./pair-section";
 import { PsychSafetyRow, psychSafetyNote, usePsychSafetyNear } from "./psych-safety-row";
 import { ResultsSection, TOO_BIG, storedRound } from "./results-section";
 import { NO_PAIR, WhoAnswersField, pairFromKey, pairKey, type WhoAnswers } from "./who-answers";
+import { cantLoad } from "@/lib/utils/cant-load";
 
 const TITLE = "Team Assessments";
 const DESCRIPTION =
@@ -464,8 +465,9 @@ export function TeamAssessmentsClient() {
   };
 
   const loadExample = async () => {
-    const { buildExample } = await import("./example");
-    for (const r of buildExample(new Date())) ws().upsertAssessmentRound(r);
+    const code = await import("./example").catch(cantLoad("the example"));
+    if (!code) return;
+    for (const r of code.buildExample(new Date())) ws().upsertAssessmentRound(r);
     setShownId(null);
   };
 

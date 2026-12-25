@@ -87,6 +87,7 @@ import {
 } from "./handle";
 import { communityToMarkdown } from "./markdown";
 import { StartCommunity } from "./start-form";
+import { cantLoad } from "@/lib/utils/cant-load";
 
 const TOOL_ID = "community-of-practice";
 const NONE: readonly unknown[] = [];
@@ -337,7 +338,7 @@ export function CommunityOfPracticeClient() {
           for (const s of exampleSessions) ws().upsertCommunitySession(s);
           setTab("charter");
           setSelectedId(community.id);
-        })
+        }, cantLoad("the example"))
     );
 
   const clearExample = () =>

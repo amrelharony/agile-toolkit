@@ -81,6 +81,7 @@ import { LS_FILTER_NAME, lsVerdict } from "./verdict";
 import type { RunReport } from "./run-panel";
 import { roomHolds, type RunRoomState } from "./run-handle";
 import { RunsList } from "./runs-list";
+import { cantLoad } from "@/lib/utils/cant-load";
 
 /** A workshop run open on the page: loaded with the capture formats when a run opens. */
 const RunPanel = dynamic(() => import("./run-panel").then((m) => m.RunPanel), {
@@ -418,7 +419,7 @@ export function LiberatingStructuresClient() {
         log(LIBERATING_STRUCTURES_ACTIONS.RUN_STARTED, { structureId: s.id });
         announce(`Started a ${s.name} run.`);
         showRun(run.id);
-      });
+      }, cantLoad("the run sheet"));
     }, "start");
 
   const closeRun = () =>
@@ -464,7 +465,7 @@ export function LiberatingStructuresClient() {
         if (!(workshopRuns ?? []).some((r) => r.id === run.id)) upsertWorkshopRun(run);
       }
       setCeremony(ex.ceremony);
-    });
+    }, cantLoad("the example"));
   const clearExample = () => {
     const go = () => {
       let favs: LsFavorite[] = [];

@@ -36,6 +36,7 @@ import type { AskBusy, AskGuard } from "./ask-tab";
 import { EXAMPLE_ASK_UPWARD, exampleLeftOutLine } from "./example-ids";
 import { feedbackNotesMarkdown } from "./markdown";
 import { WriteTab } from "./write-tab";
+import { cantLoad } from "@/lib/utils/cant-load";
 
 export const TOOL_ID = "feedback-studio";
 
@@ -196,7 +197,7 @@ export function FeedbackStudioClient({ crypto }: { crypto?: VoteCrypto | null } 
         }
         for (const r of ex.rounds) ws.upsertAssessmentRound(r);
         setShownAskId(EXAMPLE_ASK_UPWARD);
-      });
+      }, cantLoad("the example"));
     });
 
   const clearExample = () => {

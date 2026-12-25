@@ -88,6 +88,7 @@ import { KNOW_TAB } from "./fields";
 import type { KnowPageHandle, KnowStopRef } from "./know-handle";
 import { knowToMarkdown } from "./markdown";
 import { PeoplePanel, addField } from "./people-panel";
+import { cantLoad } from "@/lib/utils/cant-load";
 
 const TOOL_ID = "know-each-other";
 const NONE: readonly unknown[] = [];
@@ -480,7 +481,7 @@ export function KnowEachOtherClient() {
       void import("./example").then(({ buildExample }) => {
         for (const p of buildExample()) ws().upsertKnowProfile(p);
         choosePerson(exampleId("know-maya"));
-      });
+      }, cantLoad("the example"));
     });
 
   const clearExample = () =>

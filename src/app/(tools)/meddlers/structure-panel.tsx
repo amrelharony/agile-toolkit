@@ -54,6 +54,7 @@ import {
 import { hashSeed } from "@/lib/utils/random";
 import { SELECT_CLASS } from "./fields";
 import { writeWithUndo, type GameHandle } from "./game-handle";
+import { cantLoad } from "@/lib/utils/cant-load";
 
 const short = (s: string, max = 40) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
 
@@ -154,12 +155,13 @@ export function StructurePanel({
     if (teams.length === 1 || unplaced.length === 1) {
       groups = [unplaced.map((p) => p.label)];
     } else {
-      const { mixGroups } = await import("@/lib/team-mixer/mix");
+      const mixer = await import("@/lib/team-mixer/mix").catch(cantLoad("what spreads people"));
+      if (!mixer) return;
       const people = unplaced.map((p) => {
         const role = roleOf(game, p, roster);
         return { name: p.label, ...(role ? { role } : {}) };
       });
-      const outcome = mixGroups({
+      const outcome = mixer.mixGroups({
         people,
         mode: "groups",
         split: { by: "count", n: Math.min(teams.length, unplaced.length) },

@@ -60,6 +60,7 @@ import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { undoable } from "@/lib/utils/undoable";
 import { MK_TAB } from "./fields";
 import type { MkLiveRoom, MkLiveRoomRef, MkPractice } from "./live-slot";
+import { cantLoad } from "@/lib/utils/cant-load";
 
 const NONE: readonly unknown[] = [];
 const NO_AREAS: readonly string[] = [];
@@ -298,10 +299,11 @@ export function ManagementKitClient() {
         // Merit Money's example is page state, counted with the vote kit's own functions,
         // which load on first use, never with the page. A real round being set up or
         // counted stays: nothing of it is saved, so replacing it would lose it for good.
-        void import("@/lib/management-kit/merit").then((m) =>
-          setMerit((cur) => (hasRealMerit(cur) ? cur : m.meritExampleState(ex.merit)))
+        void import("@/lib/management-kit/merit").then(
+          (m) => setMerit((cur) => (hasRealMerit(cur) ? cur : m.meritExampleState(ex.merit))),
+          cantLoad("the Merit Money example")
         );
-      });
+      }, cantLoad("the example"));
     });
 
   const clearExample = () =>

@@ -123,9 +123,12 @@ export function FillLinkPanel({ settings, log }: FillLinkPanelProps) {
     if (!qr || !link) return;
     let live = true;
     // The encoder's chunk is the one the QR code itself loads.
-    void import("@/lib/qr/encode").then(({ QR_MAX_BYTES }) => {
-      if (live && new TextEncoder().encode(link).length <= QR_MAX_BYTES) noteMade();
-    });
+    void import("@/lib/qr/encode").then(
+      ({ QR_MAX_BYTES }) => {
+        if (live && new TextEncoder().encode(link).length <= QR_MAX_BYTES) noteMade();
+      },
+      () => {}
+    );
     return () => {
       live = false;
     };

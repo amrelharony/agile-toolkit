@@ -84,6 +84,7 @@ import type { AgreementHandle, CoachingLog, RecordHandle, SessionHandle } from "
 import { agreementToMarkdown, coachingStudioToMarkdown, sessionToMarkdown } from "./markdown";
 import { SessionForm } from "./session-form";
 import { SessionView } from "./session-view";
+import { cantLoad } from "@/lib/utils/cant-load";
 
 const TOOL_ID = "coaching-studio";
 const NONE: readonly unknown[] = [];
@@ -394,7 +395,7 @@ export function CoachingStudioClient() {
       setSessionId(ex.sessions[0]?.id ?? null);
       setAgreementId(ex.agreements[0]?.id ?? null);
       announce("Loaded the example.");
-    });
+    }, cantLoad("the example"));
 
   const clearExample = () => {
     let removed = {

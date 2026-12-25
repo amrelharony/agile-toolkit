@@ -57,6 +57,7 @@ import type { LiveQuizInfo } from "./live-tab";
 import { PractiseTab, type PracticeAsk } from "./practise-tab";
 import { QuizzesTab } from "./quizzes-tab";
 import { ResultsTab } from "./results-tab";
+import { cantLoad } from "@/lib/utils/cant-load";
 
 // The Live quiz tab (its picker, team scores and the room's entry point)
 // loads the first time the tab opens.
@@ -243,7 +244,7 @@ export function QuizClient() {
       for (const r of exampleRuns) ws().upsertQuizRun(r);
       setQuizId(banks[0]?.id ?? null);
       announce("Loaded the example.");
-    });
+    }, cantLoad("the example"));
 
   /**
    * Run `go`, first asking (and ending the room) while an open live quiz
