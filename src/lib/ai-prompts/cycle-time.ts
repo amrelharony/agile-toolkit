@@ -1,6 +1,6 @@
 import type { PromptDefinition } from "./types";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
-import { buildPreamble, formatTable, truncateData } from "./prompt-utils";
+import { buildPreamble, formatTable, latestNote, newestFirst } from "./prompt-utils";
 
 interface CycleTimeData {
   /** The days the items finished in ("the last 90 days"); null for any time. */
@@ -19,7 +19,8 @@ interface CycleTimeData {
 export function generateCycleTimePrompts(data: CycleTimeData): PromptDefinition[] {
   if (data.items.length === 0) return [];
 
-  const { data: shown, truncated, totalCount } = truncateData(data.items);
+  const totalCount = data.items.length;
+  const shown = newestFirst(data.items, (i) => i.endDate).slice(0, 20);
   const table = formatTable(
     ["Item", "Start", "End", "Cycle Time (days)", "Description"],
     shown.map((i) => [
@@ -30,7 +31,7 @@ export function generateCycleTimePrompts(data: CycleTimeData): PromptDefinition[
       (i.description ?? "—").slice(0, 80),
     ])
   );
-  const note = truncated ? `\n(Showing ${shown.length} of ${totalCount} items)\n` : "";
+  const note = latestNote(shown.length, totalCount, "items");
 
   // The figures change with the period, so whoever reads them has to know it.
   const days = (n: number | null) => (n === null ? "too few items to quote" : `${n} days`);

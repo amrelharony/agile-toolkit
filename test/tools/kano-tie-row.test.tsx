@@ -44,6 +44,15 @@ const renderRow = (fields: Record<string, number | string>) =>
     </TooltipProvider>
   );
 
+describe("a link as a feature's title", () => {
+  it("wraps instead of widening a phone", () => {
+    // The inline-flex line took the width of its longest word, whatever its
+    // text may do: 978 px on a 360 px screen.
+    renderRow(counts(2, 2, 1, 1));
+    expect(screen.getByText("Survey").parentElement).toHaveClass("max-w-full");
+  });
+});
+
 describe("Kano row names a tie the rule broke", () => {
   it("says Performance tied with Attractive at 2 answers each", () => {
     const f = view(counts(2, 2, 1, 1));

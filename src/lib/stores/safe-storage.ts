@@ -18,6 +18,17 @@
  *     storage: safeJSONStorage("my-tool"),
  *   })
  *
+ * A store that holds something the user made or chose also follows what
+ * other tabs save to it, or this tab's next change writes its older copy
+ * over theirs (follow-other-tabs.ts):
+ *
+ *   const otherTabs = otherTabsFollower("agile-toolkit:my-tool");
+ *   const useMyTool = create()(persist(stateCreator, {
+ *     name: "agile-toolkit:my-tool",
+ *     storage: safeJSONStorage("my-tool", otherTabs),
+ *   }));
+ *   otherTabs.follow(useMyTool);
+ *
  * Mirrors the wrappers in `lib/stores/workspace-store.ts` and
  * `app/(tools)/canvas/use-canvas-store.ts` but as a one-liner for the
  * many tool-local stores that previously relied on the default
@@ -25,7 +36,12 @@
  */
 
 import { createJSONStorage } from "zustand/middleware";
-import { reportStorageWriteFailure, reportStorageWriteSuccess } from "./storage-health";
+import type { OtherTabsFollower } from "./follow-other-tabs";
+import {
+  latestStoredValue,
+  reportStorageWriteFailure,
+  reportStorageWriteSuccess,
+} from "./storage-health";
 
 // R8: log every blocked-storage warning AT MOST ONCE per label. iOS
 // Safari Private Browsing throws on every read/write, and zustand's
@@ -39,7 +55,7 @@ function warnOnce(label: string, msg: string, err: unknown): void {
   console.warn(`[${label}] ${msg}`, err);
 }
 
-export function safeJSONStorage(label: string) {
+export function safeJSONStorage(label: string, otherTabs?: OtherTabsFollower) {
   return createJSONStorage(() => {
     if (typeof window === "undefined") {
       return { getItem: () => null, setItem: () => {}, removeItem: () => {} };
@@ -47,13 +63,15 @@ export function safeJSONStorage(label: string) {
     return {
       getItem: (k: string) => {
         try {
-          return localStorage.getItem(k);
+          return latestStoredValue(k);
         } catch (err) {
           warnOnce(label, "localStorage.getItem blocked — starting with defaults.", err);
           return null;
         }
       },
       setItem: (k: string, v: string) => {
+        // Another tab's save, or its "Clear data": there is nothing to save.
+        if (otherTabs?.applying) return;
         try {
           localStorage.setItem(k, v);
           reportStorageWriteSuccess(k);
@@ -65,6 +83,7 @@ export function safeJSONStorage(label: string) {
           );
           reportStorageWriteFailure(k, v);
         }
+        otherTabs?.wrote(v);
       },
       removeItem: (k: string) => {
         try {
@@ -74,6 +93,7 @@ export function safeJSONStorage(label: string) {
           warnOnce(label, "localStorage.removeItem blocked.", err);
           reportStorageWriteFailure(k, null);
         }
+        otherTabs?.wrote(null);
       },
     };
   });

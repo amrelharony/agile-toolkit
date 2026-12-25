@@ -15,9 +15,11 @@ import type { Sprint, SprintGoal, SprintGoalOutcome, Story } from "@/lib/stores/
 import { goalDocId } from "@/lib/sprints/goal-doc";
 import { createSprint, setStorySprint, updateSprint } from "@/lib/sprints/store";
 import type { CarryOverPlan } from "@/components/sprints/close-sprint-dialog";
-import { liveWriter, placeStory, restoreStories } from "@/app/(tools)/sprint-planning/writer";
+import { liveWriter, placeStory, undoOfMove } from "@/app/(tools)/sprint-planning/writer";
 import { viewGoal } from "@/app/(tools)/sprint-goal/doc";
 import { withOutcome, withoutOutcome, type OutcomeValues } from "@/app/(tools)/sprint-goal/outcome";
+import { putBack, sameStored } from "@/lib/utils/put-back";
+import { keptNote, undoNote } from "@/lib/utils/undo-note";
 
 export interface ClosedSprint {
   /** The sprint as saved. */
@@ -37,7 +39,8 @@ export interface ClosedSprint {
   answerGoal: (values: OutcomeValues) => void;
   /**
    * Put the sprint, its stories and any created sprint back as they were,
-   * and take back a goal answer this close recorded.
+   * and take back a goal answer this close recorded. What was changed since
+   * the close stays (`undoOfMove`, `putBack`).
    */
   revert: () => void;
 }
@@ -102,6 +105,12 @@ export function closeSprint(
     }
   }
   const moved = movedTo || plan?.target === "backlog" ? stories.length : 0;
+  // As the store holds them now, for the Undo to tell what was changed since.
+  const stored = (sprintId: string | undefined) =>
+    useWorkspaceStore.getState().sprints.find((s) => s.id === sprintId);
+  const savedSprint = stored(id) ?? sprint;
+  const savedNext = stored(created?.id);
+  const undoMove = undoOfMove(liveWriter, moved > 0 ? stories : []);
 
   let undone = false;
   // The answer the goal held before this close recorded one (usually none),
@@ -134,20 +143,35 @@ export function closeSprint(
     },
     revert: () => {
       undone = true;
-      if (moved > 0) restoreStories(liveWriter, stories);
+      // Removed since: its stories have nowhere to go back to.
+      const open = stored(id);
+      if (!open) {
+        undoNote(`Not undone: ${before.name} was removed since.`);
+        return;
+      }
+      undoMove();
       const now = useWorkspaceStore.getState();
       if (answered) {
         const docId = goalDocId(id);
         const doc = (now.sprintGoals ?? []).find((d) => d.id === docId);
         // A document made only to hold the answer goes with it, unless it was
         // edited since (the Sprint Goal page): then, like one that was there,
-        // it keeps the edits and gets its earlier answer back.
-        const untouched = doc && JSON.stringify(doc) === JSON.stringify(answered.written);
-        if (doc && !answered.existed && untouched) now.removeSprintGoal(docId);
-        else if (doc) now.upsertSprintGoal(withoutOutcome(doc, answered.before));
+        // it keeps the edits and gets its earlier answer back. An answer
+        // given since (another tab, an agent) stays.
+        if (doc && !answered.existed && sameStored(doc, answered.written)) {
+          now.removeSprintGoal(docId);
+        } else if (doc && sameStored(doc.outcome, answered.written.outcome)) {
+          now.upsertSprintGoal(withoutOutcome(doc, answered.before));
+        } else if (doc) {
+          undoNote(`Kept the answer on ${before.name}'s goal: it changed again since.`);
+        }
       }
-      if (created) now.removeSprint(created.id);
-      now.upsertSprint(before);
+      // The next sprint this close made goes, unless it was planned into since.
+      const next = stored(created?.id);
+      const used = now.stories.some((s) => s.sprintId === next?.id);
+      if (next && !used && sameStored(next, savedNext)) now.removeSprint(next.id);
+      // What was changed on the sprint since the close stays.
+      now.upsertSprint(putBack(open, before, savedSprint, undefined, keptNote(before.name)));
     },
   };
 }

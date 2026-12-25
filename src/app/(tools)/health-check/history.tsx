@@ -8,6 +8,7 @@ import { DataTable, type DataTableColumn } from "@/components/shared/data-table"
 import { liveLink } from "@/lib/handoffs/registry";
 import type { HealthCheck, HealthCheckEntry } from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";
+import { firstChars } from "@/lib/utils/first-chars";
 import {
   allDimensions,
   checkLabel,
@@ -31,9 +32,9 @@ function initials(name: string): string {
   return name
     .split(/\s+/)
     .filter(Boolean)
-    .map((w) => w[0]?.toUpperCase() ?? "")
-    .join("")
-    .slice(0, 3);
+    .slice(0, 3)
+    .map((w) => firstChars(w).toUpperCase())
+    .join("");
 }
 
 /** Which of a check's reds are still to send (no live retro link). */

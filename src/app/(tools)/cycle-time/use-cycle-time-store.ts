@@ -14,6 +14,7 @@
 
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { otherTabsFollower } from "@/lib/stores/follow-other-tabs";
 import { safeJSONStorage } from "@/lib/stores/safe-storage";
 import { DEFAULT_WAITING, cleanStageIds } from "@/lib/flow";
 import { SLE_PERCENTILES, type CycleTimeStore, type SlePercentile, type WorkItem } from "./types";
@@ -64,6 +65,10 @@ export function migrateCycleTimeState(
   return { items, targetPct, sleTargetDays, waitingStages };
 }
 
+// What another tab saves is taken here too, or this tab's next edit would put
+// its older copy back over it.
+const otherTabs = otherTabsFollower("agile-toolkit:cycle-time");
+
 export const useCycleTimeStore = create<CycleTimeStore>()(
   persist(
     (set) => ({
@@ -94,11 +99,15 @@ export const useCycleTimeStore = create<CycleTimeStore>()(
 
       reset: () => set({ items: [] }),
 
-      restoreItems: (items) => set({ items }),
+      restoreItems: (items) =>
+        set((s) => {
+          const here = new Set(s.items.map((i) => i.id));
+          return { items: [...items.filter((i) => !here.has(i.id)), ...s.items] };
+        }),
     }),
     {
       name: "agile-toolkit:cycle-time",
-      storage: safeJSONStorage("cycle-time"),
+      storage: safeJSONStorage("cycle-time", otherTabs),
       version: 1,
       migrate: (stored) => migrateCycleTimeState(stored) as unknown as CycleTimeStore,
       merge: (persisted, current) => ({ ...current, ...migrateCycleTimeState(persisted) }),
@@ -111,3 +120,5 @@ export const useCycleTimeStore = create<CycleTimeStore>()(
     }
   )
 );
+
+otherTabs.follow(useCycleTimeStore);

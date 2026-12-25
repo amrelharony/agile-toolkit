@@ -33,7 +33,7 @@ vi.mock("@/lib/agent/persist", () => ({
   listConversations: vi.fn(async () => ({ ok: true, data: h.conversations })),
   loadMessages: vi.fn(async () => ({ ok: true, data: [] })),
   deleteConversation: h.deleteConversation,
-  renameConversation: vi.fn(async () => {}),
+  renameConversation: vi.fn(async () => true),
   createConversation: h.createConversation,
   appendMessages: h.appendMessages,
   conversationTitle: (t: string) => t,
@@ -960,7 +960,12 @@ describe("AgentConversation: notices, the draft and a new thread", () => {
     });
 
     await waitFor(() => expect(useAgentStore.getState().activeMeta?.title).toBe("Sprint Planning"));
-    expect(renameConversation).toHaveBeenCalledWith("c9", "Sprint Planning");
+    // Only over the title it was given: a name given meanwhile stays.
+    expect(renameConversation).toHaveBeenCalledWith(
+      "c9",
+      "Sprint Planning",
+      "Plan the sprint at 30 points please"
+    );
   });
 
   it("sends nothing when another thread opened while the new one was being made", async () => {

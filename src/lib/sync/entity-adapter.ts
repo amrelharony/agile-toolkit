@@ -3,6 +3,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { syncEngine, type SyncAdapter } from "./engine";
 import { compareIso } from "./lww";
+import { isRefusal } from "./refused";
+import { jsonbBytes } from "@/lib/utils/json-bytes";
+import { storableJson } from "@/lib/utils/well-formed";
 import {
   baselineTime,
   cancelEntityBaselineWrite,
@@ -43,6 +46,57 @@ interface EntityAdapterOptions<T extends { id: string }> {
   pushIntervalMs?: number;
 }
 
+/** The database's own limits on a `user_entities` row (0005_user_state.sql). */
+export const ENTITY_ID_MAX = 64;
+export const ENTITY_PAYLOAD_MAX_BYTES = 512 * 1024;
+
+const idFits = (id: string): boolean => id.length > 0 && id.length <= ENTITY_ID_MAX;
+
+/** Whether the row breaks one of them: refused for what it is, whatever goes with it. */
+function overLimits(id: string, payload: unknown): boolean {
+  return !idFits(id) || jsonbBytes(JSON.stringify(payload)) > ENTITY_PAYLOAD_MAX_BYTES;
+}
+
+/** What became of the rows sent: the server's stamp on each it took, and the ids it refused by themselves. */
+interface SentRows {
+  sent: Array<{ entity_id: string; updated_at: string }>;
+  refused: string[];
+  /** The last of those refusals. */
+  refusal: unknown;
+}
+
+/**
+ * Upsert the rows. A request is one statement, so one entity over a limit had
+ * them all refused, and nothing else in the collection reached the account
+ * again. The others now go without it, then each one over a limit alone (a
+ * database altered by hand may take it). Any other refusal is about the whole
+ * kind, and is thrown.
+ */
+export async function upsertEntityRows<R extends { entity_id: string; payload: unknown }>(
+  supabase: SupabaseClient,
+  rows: R[]
+): Promise<SentRows> {
+  const { data, error } = await supabase
+    .from("user_entities")
+    .upsert(rows, { onConflict: "user_id,kind,entity_id" })
+    .select("entity_id, updated_at");
+  if (!error) return { sent: data ?? [], refused: [], refusal: null };
+  if (!isRefusal(error)) throw error;
+  const over = rows.filter((r) => overLimits(r.entity_id, r.payload));
+  if (over.length === 0) throw error;
+  if (rows.length === 1) return { sent: [], refused: [rows[0].entity_id], refusal: error };
+  const others = rows.filter((r) => !over.includes(r));
+  const all: SentRows = { sent: [], refused: [], refusal: error };
+  for (const part of [others, ...over.map((r) => [r])]) {
+    if (part.length === 0) continue;
+    const { sent, refused, refusal } = await upsertEntityRows(supabase, part);
+    all.sent.push(...sent);
+    all.refused.push(...refused);
+    all.refusal = refusal ?? all.refusal;
+  }
+  return all;
+}
+
 interface RemoteRow {
   entity_id: string;
   payload: unknown;
@@ -78,6 +132,11 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
    *  the copy was brought back after the push (an Undo clicked after the
    *  deletion was sent) and is uploaded again. */
   private tombstonedHere = new Map<string, string>();
+  /** Entities the database refused by themselves, id -> the JSON it refused:
+   *  not sent again until that changes, or the page loads again. */
+  private refused = new Map<string, string>();
+  /** The last such refusal, for the engine to report. */
+  private refusal: unknown = null;
   /** Per-id last-known-server timestamp for LWW on realtime receipt. */
   private remoteUpdatedAt = new Map<string, string>();
   /** Snapshot of which ids existed locally at the time of the last
@@ -159,6 +218,8 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
     this.lastPushed.clear();
     this.pendingDeletes.clear();
     this.tombstonedHere.clear();
+    this.refused.clear();
+    this.refusal = null;
     this.remoteUpdatedAt.clear();
     this.lastSeenLiveIds = new Set();
     this.dirty = false;
@@ -462,6 +523,14 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
     this.pendingDeletes.forEach((id) => {
       if (liveIds.has(id)) this.pendingDeletes.delete(id);
     });
+    this.refused.forEach((_, id) => {
+      if (!liveIds.has(id)) this.refused.delete(id);
+    });
+    // An id the account can't hold was never in it. It would refuse the
+    // tombstone, and every other deletion sent with it.
+    this.pendingDeletes.forEach((id) => {
+      if (!idFits(id) && !this.lastPushed.has(id)) this.pendingDeletes.delete(id);
+    });
 
     // ──────── upserts: changed or new entities ────────
     const upserts: Array<{
@@ -477,7 +546,11 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
       const json = JSON.stringify(e);
       const last = this.lastPushed.get(e.id);
       // The same copy with its keys in another order is not a change.
-      if (sameEntityJson(last?.json, json)) continue;
+      if (sameEntityJson(last?.json, json)) {
+        this.refused.delete(e.id);
+        continue;
+      }
+      if (this.refused.get(e.id) === json) continue;
       // DATA-05: until a pull succeeds on this page (the first one failed)
       // `lastPushed` is empty, and every cached entity looked new. One that
       // still matches what the server acknowledged before this page loaded
@@ -489,7 +562,7 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
         user_id: userId,
         kind: this.kind,
         entity_id: e.id,
-        payload: e,
+        payload: storableJson(e, json),
         client_id: clientId,
         deleted: false,
         updated_at: now,
@@ -503,12 +576,12 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
     this.dirty = false;
     try {
       if (upserts.length > 0) {
-        const { data, error } = await supabase
-          .from("user_entities")
-          .upsert(upserts, { onConflict: "user_id,kind,entity_id" })
-          .select("entity_id, updated_at");
-        if (error) throw error;
-        for (const row of data as Array<{ entity_id: string; updated_at: string }>) {
+        const { sent, refused, refusal } = await upsertEntityRows(supabase, upserts);
+        for (const id of refused) {
+          this.refused.set(id, JSON.stringify(liveSnapshot.get(id)));
+          this.refusal = refusal;
+        }
+        for (const row of sent) {
           // BUG-S1 (cont.): use the pre-await snapshot, not the live state.
           // Using live.find() here would store WHATEVER the entity looked
           // like at response time — a concurrent mutation lands in
@@ -522,6 +595,7 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
             });
             this.remoteUpdatedAt.set(row.entity_id, row.updated_at);
             this.tombstonedHere.delete(row.entity_id);
+            this.refused.delete(row.entity_id);
           }
         }
       }
@@ -558,6 +632,10 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
       // Refresh the live-id snapshot so the next markDirty diffs against
       // the post-push view.
       this.lastSeenLiveIds = new Set(this.getEntities().map((e) => e.id));
+
+      // Everything else is up: say what isn't, for as long as it is here
+      // (engine.ts tells the owner).
+      if (this.refused.size > 0) throw this.refusal;
     } catch (err) {
       // Push failed — re-arm dirty so the retry path actually retries.
       this.dirty = true;

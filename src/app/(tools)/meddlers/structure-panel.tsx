@@ -9,7 +9,7 @@
  * it. Every remove and spread has Undo.
  */
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Copy, Plus, Shuffle, Trash2 } from "lucide-react";
 import { CellBoard } from "@/components/boards/cell-board";
 import { Button } from "@/components/ui/button";
@@ -80,6 +80,8 @@ export function StructurePanel({
   const [note, setNote] = useState<string | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const [name, setName] = useState(s.name);
+  // Renamed in another tab, or by a sync: the box follows, or leaving it writes the old name back.
+  useEffect(() => setName(s.name), [s.name]);
   const [newTeam, setNewTeam] = useState<{ name: string; type: OrgTeamType | "" }>({
     name: "",
     type: "",
@@ -260,7 +262,7 @@ export function StructurePanel({
           {s.teams.map((t, i) => (
             <li
               key={t.id}
-              className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_12rem_auto] sm:items-end"
+              className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_12rem_auto] sm:items-end"
             >
               <TeamName
                 label={`Team ${i + 1}'s name`}
@@ -320,7 +322,7 @@ export function StructurePanel({
         {s.teams.length < MEDDLERS_MAX.teams && (
           <div
             data-new-team=""
-            className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_12rem_auto] sm:items-end"
+            className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_12rem_auto] sm:items-end"
           >
             <Field label="New team">
               {(props) => (
@@ -472,6 +474,8 @@ function TeamName({
   onCommit: (name: string) => boolean;
 }) {
   const [value, setValue] = useState(name);
+  // As the structure's name does (not a `key`: Enter saves with the focus here).
+  useEffect(() => setValue(name), [name]);
   const commit = () => {
     const n = oneLine(value);
     if (!n || n === name || !onCommit(n)) setValue(name);

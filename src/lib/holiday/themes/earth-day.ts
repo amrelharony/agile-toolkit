@@ -22,20 +22,20 @@ function rotatingGlobeAnimate(svg: SVGSVGElement, ctx: HolidayOverlayContext): (
 
   const tl = ctx.gsap.timeline();
   if (land) {
-    ctx.gsap.set(land, { transformOrigin: "60px 60px" });
+    ctx.gsap.set(land, { svgOrigin: "60 60" });
     ctx.gsap.to(land, {
       rotation: 360,
       duration: 40,
       repeat: -1,
       ease: "none",
     });
-    tl.from(land, {
-      opacity: 0,
-      scale: 0.8,
-      transformOrigin: "60px 60px",
-      duration: 1.1,
-      ease: "back.out(1.4)",
-    });
+    // fromTo, not from: reading the end state off a group that also turns
+    // about an svgOrigin moves it away from that point.
+    tl.fromTo(
+      land,
+      { opacity: 0, scale: 0.8 },
+      { opacity: 1, scale: 1, duration: 1.1, ease: "back.out(1.4)" }
+    );
   }
   if (halo) {
     tl.to(
@@ -43,7 +43,7 @@ function rotatingGlobeAnimate(svg: SVGSVGElement, ctx: HolidayOverlayContext): (
       {
         opacity: 0.6,
         scale: 1.08,
-        transformOrigin: "60px 60px",
+        svgOrigin: "60 60",
         duration: 3,
         repeat: -1,
         yoyo: true,

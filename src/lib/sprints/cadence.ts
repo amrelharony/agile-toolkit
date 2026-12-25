@@ -123,6 +123,20 @@ export const TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
 /** A sprint is at least one and at most this many calendar days long. */
 export const MAX_SPRINT_LENGTH_DAYS = 60;
 
+/**
+ * What's wrong with a sprint's last day, as its form says it, or null. The
+ * longest one is there for a wrong year (easy in December): a sprint a year
+ * too long looks right in a list, "Dec 24 – Jan 6", and every chart of its
+ * days has 365 more to draw.
+ */
+export function lastDayProblem(startDate: string, endDate: string): string | null {
+  if (endDate <= startDate) return "The last day comes after the first.";
+  if (startDate < "2000-01-01" || endDate > "2099-12-31") return "Check the year.";
+  const days = sprintLengthDays({ startDate, endDate });
+  if (days <= MAX_SPRINT_LENGTH_DAYS) return null;
+  return `A sprint lasts ${MAX_SPRINT_LENGTH_DAYS} days at most, and this makes it ${days.toLocaleString("en-US")}. Check the year.`;
+}
+
 export function isTime(value: unknown): value is string {
   return typeof value === "string" && TIME_PATTERN.test(value);
 }

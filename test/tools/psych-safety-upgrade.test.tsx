@@ -193,6 +193,20 @@ describe("the instrument", () => {
     expect(steady).toMatchObject({ anomaly: false, dropped: [], delta: 0 });
   });
 
+  it("doesn't flag a fall of exactly 0.5, whatever the floating point says", () => {
+    const steady: PsychSafetyCounts = [0, 0, 3, 3, 0];
+    const six = (id: string, date: string, q2: PsychSafetyCounts) =>
+      round(id, date, { ...flat(6), q1: steady, q2 }, 6);
+    // Six people, a sum of 14 then 11: 2.33 to 1.83.
+    const before = six("a", "2026-10-01", [2, 1, 2, 1, 0]);
+    const cmp = compareRounds(before, six("b", "2026-10-15", [2, 3, 1, 0, 0]))!;
+    expect(cmp.perQuestion.find((q) => q.id === "q2")?.delta).toBeCloseTo(-0.5);
+    expect(cmp).toMatchObject({ anomaly: false, dropped: [] });
+    // One answer lower is more than 0.5.
+    const more = compareRounds(before, six("c", "2026-10-15", [3, 2, 1, 0, 0]))!;
+    expect(more).toMatchObject({ anomaly: true, dropped: ["q2"] });
+  });
+
   it("folds the per-response list into one read-only legacy round, for the page and the agent alike", () => {
     const log: PsychSafetyLog = {
       id: PSYCH_SAFETY_ID,
@@ -563,6 +577,34 @@ describe("review fixes", () => {
     );
   });
 
+  it("warns of a fall of more than 0.5, in words and in red, and not of exactly 0.5", () => {
+    const six = (id: string, date: string, q2: PsychSafetyCounts) =>
+      round(id, date, { ...flat(6), q2 }, 6);
+    const change = () => {
+      const row = screen.getByRole("row", { name: /^Q2 / });
+      return within(row).getAllByRole("cell").at(-1)!;
+    };
+    const before = six("a", "2026-10-01", [2, 1, 2, 1, 0]);
+    seed({
+      id: PSYCH_SAFETY_ID,
+      responses: [],
+      rounds: [before, six("b", "2026-10-15", [2, 3, 1, 0, 0])],
+    });
+    const { unmount } = renderPage();
+    expect(screen.getByText("No statement fell by more than 0.5.")).toBeInTheDocument();
+    expect(change()).toHaveTextContent("−0.5");
+    expect(change()).not.toHaveClass("text-danger");
+    unmount();
+    seed({
+      id: PSYCH_SAFETY_ID,
+      responses: [],
+      rounds: [before, six("b", "2026-10-15", [3, 2, 1, 0, 0])],
+    });
+    renderPage();
+    expect(screen.queryByText("No statement fell by more than 0.5.")).toBeNull();
+    expect(change()).toHaveClass("text-danger");
+  });
+
   it("sends a fall to the retro as a team-level topic, once", () => {
     const ex = buildExample(new Date(2026, 9, 26)).rounds!;
     seed({ id: PSYCH_SAFETY_ID, responses: [], rounds: ex });
@@ -652,6 +694,9 @@ describe("review fixes", () => {
     const picker = screen.getByRole("combobox", { name: "Sprint (optional)" });
     expect(picker).toHaveTextContent("Choose a sprint");
     expect(document.activeElement).toBe(picker);
+    // A long sprint name can't push the page wider than a phone (jsdom has no
+    // layout; measured in a browser at 360 px, where it was 598 px wide).
+    expect(picker.closest("[data-focus-key='sprint']")).toHaveClass("min-w-0");
     // The same sprint can be picked again.
     pick();
     expect(screen.getByRole("button", { name: "No sprint" })).toBeInTheDocument();

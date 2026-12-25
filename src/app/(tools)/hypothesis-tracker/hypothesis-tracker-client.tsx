@@ -25,6 +25,7 @@ import {
 } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, type ToggleOption } from "@/components/ui/toggle-group";
+import { useToday } from "@/hooks/use-today";
 import { generateHypothesisTrackerPrompts } from "@/lib/ai-prompts/hypothesis-tracker";
 import { sourceLabel } from "@/lib/handoffs/registry";
 import { HYPOTHESIS_ACTIONS } from "@/lib/history/event-actions";
@@ -52,7 +53,7 @@ import type {
   Story,
 } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
-import { todayLocalISO } from "@/lib/utils/formatters";
+import { undoNote } from "@/lib/utils/undo-note";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import {
   AB_RESULT_REASON,
@@ -62,6 +63,7 @@ import {
   isValueCheck,
   measuredByText,
   readMeasure,
+  resultPutBack,
   shippedCandidates,
   trackerFits,
   valueSummary,
@@ -143,7 +145,7 @@ export function HypothesisTrackerClient() {
   const hydrated = useWorkspaceHydrated();
   const trackers = useWorkspaceStore((s) => s.hypothesisTrackers) ?? NO_TRACKERS;
   const list = trackers.find((d) => d.id === HYPOTHESIS_TRACKER_ID)?.hypotheses ?? NONE;
-  const today = todayLocalISO();
+  const today = useToday();
   const { log } = useHistoryLogger("hypothesis-tracker");
   const announce = useAnnounce();
   const [filter, setFilter] = useState<StatusFilter>("all");
@@ -271,8 +273,20 @@ export function HypothesisTrackerClient() {
    * puts the row back without logging anything.
    */
   function valueAction(h: Hypothesis, action: ValueAction) {
-    const prev = current()?.hypotheses.find((x) => x.id === h.id);
+    const fresh = () => current()?.hypotheses.find((x) => x.id === h.id);
+    const prev = fresh();
     if (!prev) return;
+    const reads = (x: Hypothesis) => JSON.stringify([x.actual, x.outcome]);
+    // Undo on the row as it is then: a verdict or a note written since stays.
+    const takeBack = (saved: Hypothesis) => {
+      const now = fresh();
+      if (!now) return;
+      const back = resultPutBack(now, prev, saved);
+      put(back);
+      if (reads(saved) !== reads(prev) && reads(back) === reads(now)) {
+        undoNote(`Not undone: the result of “${titleOf(now)}” has changed since.`);
+      }
+    };
     if (action.kind === "measured-by") {
       put(withMeasuredBy(prev, action.measuredBy));
       record(h.id, HYPOTHESIS_ACTIONS.MEASURED_BY_SET, {
@@ -299,7 +313,7 @@ export function HypothesisTrackerClient() {
             actual: next.actual,
           });
         },
-        revert: () => put(prev),
+        revert: () => takeBack(next),
       });
       announce(suggestionText(next) ?? label);
       return;
@@ -326,7 +340,7 @@ export function HypothesisTrackerClient() {
           });
         }
       },
-      revert: () => put(prev),
+      revert: () => takeBack(r.next),
     });
     announce(
       r.actualSet

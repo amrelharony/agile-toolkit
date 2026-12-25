@@ -46,6 +46,7 @@ import {
 } from "@/components/prioritization/method-tool";
 import { useReturnFocus } from "@/hooks/use-return-focus";
 import { useStableOrder } from "@/hooks/use-stable-order";
+import { useToday } from "@/hooks/use-today";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { PrioritizationItem, Workspace } from "@/lib/stores/workspace-types";
 import { generateEisenhowerPrompts } from "@/lib/ai-prompts/eisenhower";
@@ -90,7 +91,7 @@ const PANE: Record<EisenhowerQuadrant, { pane: string; heading: string }> = {
 export function EisenhowerClient() {
   // Judged against today each render, so a task turns urgent the day its
   // due date comes within two days, as the agent actions see it.
-  const today = todayLocalISO();
+  const today = useToday();
   const all = useWorkspaceStore((s) => s.prioritizations) ?? NO_ROWS;
   const ranked = useMemo(() => eisRows(all, today), [all, today]);
   const actions = useMethodActions(EIS_CONFIG);
@@ -138,19 +139,20 @@ export function EisenhowerClient() {
   // Each pane holds its order while a task is being edited; "Re-sort" catches up.
   const { ordered, isStale, resort } = useStableOrder(ranked, (r) => r.row.id, compareTasks(today));
 
-  const resetSnapshot = useRef<PrioritizationItem[]>([]);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let resetSnapshot: PrioritizationItem[] = [];
   const reset = () => {
     const mine = (useWorkspaceStore.getState().prioritizations ?? []).filter(
       (r) => r.framework === FRAMEWORK
     );
-    resetSnapshot.current = mine;
+    resetSnapshot = mine;
     for (const r of mine) removeOne(r.id);
     setEditingId(null);
     log(EISENHOWER_ACTIONS.EISENHOWER_RESET, { tasks: mine.length });
   };
   const undoReset = () => {
     const have = new Set((useWorkspaceStore.getState().prioritizations ?? []).map((r) => r.id));
-    for (const r of resetSnapshot.current) if (!have.has(r.id)) upsert(r);
+    for (const r of resetSnapshot) if (!have.has(r.id)) upsert(r);
   };
 
   const workspace = useWorkspaceStore(

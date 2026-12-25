@@ -763,10 +763,56 @@ describe("Sprint Goal on the shared sprint", () => {
     undoLast();
     expect(docById("sprint-goal:sprint:s2")?.goal).toBe("Ship saved searches");
 
-    fireEvent.click(screen.getByRole("button", { name: "Set this goal on Sprint 2" }));
+    const set = screen.getByRole("button", { name: "Set this goal on Sprint 2" });
+    // A long sprint name wraps instead of widening the page on a phone.
+    expect(set).toHaveClass("max-w-full", "whitespace-normal");
+    fireEvent.click(set);
     expect(sprintById("s2").goal).toBe("Ship saved searches");
     undoLast();
     expect(sprintById("s2").goal).toBe("Ship search filters");
+  });
+
+  it("leaves a goal worded again since alone, on both sides, when the pick is undone", () => {
+    useWorkspaceStore.setState({
+      sprintGoals: [
+        goalDoc("sprint-goal:sprint:s2", { sprintId: "s2", goal: "Ship saved searches" }),
+      ],
+    });
+    renderGoal();
+    const banner = screen.getByText("Sprint 2's goal doesn't match this one.").parentElement!;
+    fireEvent.click(within(banner).getByRole("button", { name: "Use the sprint's goal here" }));
+    act(() =>
+      useWorkspaceStore.getState().upsertSprintGoal({
+        ...docById("sprint-goal:sprint:s2")!,
+        goal: "Ship search filters on phones",
+      })
+    );
+    undoLast();
+    expect(docById("sprint-goal:sprint:s2")?.goal).toBe("Ship search filters on phones");
+
+    fireEvent.click(screen.getByRole("button", { name: "Set this goal on Sprint 2" }));
+    act(() =>
+      useWorkspaceStore.setState((s) => ({
+        sprints: s.sprints.map((x) => (x.id === "s2" ? { ...x, goal: "Worded in Planning" } : x)),
+      }))
+    );
+    undoLast();
+    expect(sprintById("s2").goal).toBe("Worded in Planning");
+
+    // Put back by hand: nothing left to undo, nothing to say.
+    fireEvent.click(screen.getByRole("button", { name: "Set this goal on Sprint 2" }));
+    act(() =>
+      useWorkspaceStore.setState((s) => ({
+        sprints: s.sprints.map((x) => (x.id === "s2" ? { ...x, goal: "Worded in Planning" } : x)),
+      }))
+    );
+    const undoSet = toastSpy.mock.calls.at(-1)![1].action.onClick;
+    toastSpy.mockClear();
+    act(() => undoSet());
+    expect(sprintById("s2").goal).toBe("Worded in Planning");
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^Not undone/), {
+      kind: "warning",
+    });
   });
 
   it("offers a goal written here to a sprint that has none", () => {
@@ -839,7 +885,9 @@ describe("Sprint Goal draft", () => {
     });
     renderGoal();
     expect(screen.getByText("Ship guided onboarding")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Use it for Sprint 2" }));
+    const use = screen.getByRole("button", { name: "Use it for Sprint 2" });
+    expect(use).toHaveClass("max-w-full", "whitespace-normal");
+    fireEvent.click(use);
 
     expect(docById(DRAFT_GOAL_ID)).toBeUndefined();
     expect(docById("sprint-goal:sprint:s2")).toMatchObject({
@@ -853,6 +901,24 @@ describe("Sprint Goal draft", () => {
     expect(docById(DRAFT_GOAL_ID)).toEqual(legacyDraft);
     expect(docById("sprint-goal:sprint:s2")).toBeUndefined();
     expect(sprintById("s2").goal).toBeUndefined();
+  });
+
+  it("keeps the goal worded again on the sprint since when the move is undone", () => {
+    useWorkspaceStore.setState({
+      sprints: [sprint("s2", { status: "active" })],
+      sprintGoals: [legacyDraft],
+    });
+    renderGoal();
+    fireEvent.click(screen.getByRole("button", { name: "Use it for Sprint 2" }));
+    const moved = docById("sprint-goal:sprint:s2")!;
+    act(() =>
+      useWorkspaceStore
+        .getState()
+        .upsertSprintGoal({ ...moved, goal: "Ship guided onboarding on phones" })
+    );
+    undoLast();
+    expect(docById("sprint-goal:sprint:s2")?.goal).toBe("Ship guided onboarding on phones");
+    expect(sprintById("s2").goal).toBe("Ship guided onboarding");
   });
 
   it("asks before replacing a goal set only in Sprint Planning, and keeps it on the sprint", () => {

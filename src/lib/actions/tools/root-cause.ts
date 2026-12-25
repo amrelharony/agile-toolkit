@@ -83,12 +83,15 @@ interface Store {
   list: () => Promise<RootCauseAnalysis[]>;
   get: (id: string) => Promise<RootCauseAnalysis | null>;
   put: (a: RootCauseAnalysis) => Promise<void>;
+  /** The boards a sent countermeasure's action lives on. */
+  boards: () => Promise<RetroBoard[]>;
 }
 
 const browserStore: Store = {
   list: async () => ws().rootCauseAnalyses ?? [],
   get: async (id) => (ws().rootCauseAnalyses ?? []).find((a) => a.id === id) ?? null,
   put: async (a) => ws().upsertRootCauseAnalysis(a),
+  boards: async () => ws().retroBoards ?? [],
 };
 
 const serverStore = (userId: string): Store => ({
@@ -97,6 +100,7 @@ const serverStore = (userId: string): Store => ({
   put: async (a) => {
     await serverUpsertEntity<RootCauseAnalysis>(userId, ROOT_CAUSE_ANALYSIS_KIND, a);
   },
+  boards: () => serverListEntities<RetroBoard>(userId, KIND_RETRO),
 });
 
 /** The retro boards, where a sent countermeasure's action lives (as tool.retro_actions reads them). */
@@ -309,7 +313,9 @@ async function setOutcome(store: Store, params: z.infer<typeof OutcomeParams>) {
     else delete next[field];
   }
   await store.put(next);
-  return { updated: true as const, stage: analysisStage(next) };
+  // "sent" only while the action is still in Retro Actions, as list_state says it.
+  const isLive = sentLink(next) ? liveOnBoards(await store.boards()) : undefined;
+  return { updated: true as const, stage: analysisStage(next, isLive) };
 }
 
 // ──────── tool.root_cause.set_outcome ────────

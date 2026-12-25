@@ -3,7 +3,10 @@ import { buildPreamble, sanitizePromptCell, wrapUserContent } from "./prompt-uti
 import type { SixHatsThought, Workspace } from "../stores/workspace-types";
 import { buildWorkspaceContext } from "./cross-tool-context";
 
-export function generateSixHatsPrompts(data: { grouped: Record<SixHatsThought["hat"], SixHatsThought[]> }, workspace?: Workspace | null): PromptDefinition[] {
+export function generateSixHatsPrompts(
+  data: { grouped: Record<SixHatsThought["hat"], SixHatsThought[]> },
+  workspace?: Workspace | null
+): PromptDefinition[] {
   const total = Object.values(data.grouped).reduce((s, l) => s + l.length, 0);
   if (total === 0) return [];
   const context = workspace ? buildWorkspaceContext(workspace) : "";
@@ -13,12 +16,13 @@ export function generateSixHatsPrompts(data: { grouped: Record<SixHatsThought["h
         ([hat, list]) =>
           `### ${hat.toUpperCase()} (${list.length})\n${
             list
-              .slice(0, 40)
+              // In the order said: too many to list means the latest ones.
+              .slice(-40)
               .map((t) => `- ${sanitizePromptCell(t.text, 200)}`)
               .join("\n") || "_empty_"
-          }`,
+          }`
       )
-      .join("\n\n"),
+      .join("\n\n")
   );
   return [
     {
@@ -26,8 +30,12 @@ export function generateSixHatsPrompts(data: { grouped: Record<SixHatsThought["h
       title: "Synthesis & Decision",
       description: "Combine all six perspectives into an actionable recommendation.",
       prompt:
-        buildPreamble("Six Thinking Hats", "It captures parallel thinking across six perspectives.") +
-        `${sections}\n` + context +
+        buildPreamble(
+          "Six Thinking Hats",
+          "It captures parallel thinking across six perspectives."
+        ) +
+        `${sections}\n` +
+        context +
         `\n## Questions\n\n` +
         `1. Which hats have the thinnest coverage? What's missing?\n` +
         `2. Are there sharp contradictions between Black (risks) and Yellow (benefits)? How to reconcile?\n` +

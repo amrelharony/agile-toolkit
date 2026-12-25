@@ -33,6 +33,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup } from "@/components/ui/toggle-group";
+import { useDraftDay, useToday } from "@/hooks/use-today";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   AARRR_STAGES,
@@ -45,10 +46,11 @@ import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { PRODUCT_METRICS_ACTIONS } from "@/lib/history/event-actions";
 import { cheer } from "@/lib/celebrate/cheer";
+import { putBack } from "@/lib/utils/put-back";
+import { keptNote, undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import { isExampleId } from "@/lib/utils/example-id";
 import { jsonBytes } from "@/lib/utils/json-bytes";
-import { todayIso } from "@/lib/sprints/series";
 import { productGoalLine } from "@/lib/product-goal/model";
 import { formatMetric } from "@/lib/hypotheses/model";
 import { generateProductMetricsPrompts } from "@/lib/ai-prompts/product-metrics";
@@ -60,6 +62,7 @@ import {
   READINGS_MAX,
   READING_ID_PREFIX,
   READING_TOO_OLD,
+  compactMetric,
   emptyFunnelDraft,
   funnelView,
   heartView,
@@ -69,6 +72,7 @@ import {
   metricDraftFor,
   metricFromValues,
   metricLinks,
+  metricRuleErrors,
   metricRuleProblems,
   northStarView,
   northStarWrites,
@@ -78,6 +82,7 @@ import {
   validateFunnelPeriod,
   withReading,
   withReadings,
+  withReadingsPutBack,
   withoutReading,
   type FunnelDraft,
   type FunnelField,
@@ -117,6 +122,11 @@ const current = () => store().productMetrics ?? [];
 const put = (rows: readonly ProductMetric[]) => {
   for (const r of rows) store().upsertProductMetric(r);
 };
+/** Undo of a change to a metric's readings; what was done to it since stays. */
+const putReadingsBack = (before: ProductMetric, saved: ProductMetric) => {
+  const now = current().find((m) => m.id === before.id);
+  if (now) put([withReadingsPutBack(now, before, saved, keptNote(`“${now.name}”`))]);
+};
 const replaceIn = (list: readonly ProductMetric[], row: ProductMetric) =>
   list.some((m) => m.id === row.id) ? list.map((m) => (m.id === row.id ? row : m)) : [...list, row];
 
@@ -155,7 +165,7 @@ export function ProductMetricsClient() {
   const [deleting, setDeleting] = useState<string | null>(null);
   const [status, setStatus] = useState("");
   const [problem, setProblem] = useState("");
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   const metrics = useMemo(() => usableMetrics(stored), [stored]);
@@ -282,7 +292,7 @@ export function ProductMetricsClient() {
     undoable({
       label: `Added ${kept} ${kept === 1 ? "reading" : "readings"} to “${metric.name}”`,
       apply: () => put([next]),
-      revert: () => put([before]),
+      revert: () => putReadingsBack(before, next),
     });
     record(PRODUCT_METRICS_ACTIONS.READINGS_IMPORTED, metric.id, { readings: kept, metrics: 1 });
     done(`Added ${kept} ${kept === 1 ? "reading" : "readings"}.`);
@@ -292,10 +302,11 @@ export function ProductMetricsClient() {
   const removeReading = (metric: ProductMetric, reading: MetricReading) => {
     const before = current().find((m) => m.id === metric.id);
     if (!before) return;
+    const next = withoutReading(before, reading.id, new Date().toISOString());
     undoable({
       label: `Deleted the reading for ${reading.date}`,
-      apply: () => put([withoutReading(before, reading.id, new Date().toISOString())]),
-      revert: () => put([before]),
+      apply: () => put([next]),
+      revert: () => putReadingsBack(before, next),
     });
     record(PRODUCT_METRICS_ACTIONS.READING_REMOVED, metric.id, { date: reading.date });
   };
@@ -312,8 +323,27 @@ export function ProductMetricsClient() {
     undoable({
       label: `“${metric.name}” is the North Star`,
       apply: () => put(writes),
-      // The new North Star loses its role first, so the old one can take it back.
-      revert: () => put([...before].reverse()),
+      revert: () => {
+        // The new North Star loses its role first, so the old one can take it
+        // back; with another North Star set since, neither changes.
+        let kept = false;
+        const stays = () => {
+          kept = true;
+        };
+        const rows = writes
+          .map((w, i) => {
+            const now = current().find((m) => m.id === w.id);
+            return now && putBack(now, before[i], w, undefined, stays);
+          })
+          .filter((m): m is ProductMetric => m !== undefined)
+          .reverse();
+        const clash = writeProblem(rows);
+        if (clash) undoNote(`Not undone. ${clash}`);
+        else {
+          put(rows);
+          if (kept) keptNote("the North Star")();
+        }
+      },
     });
     record(PRODUCT_METRICS_ACTIONS.NORTH_STAR_SET, metric.id);
     if (!isExampleId(metric.id)) cheer(TOOL_ID, "milestone");
@@ -325,11 +355,25 @@ export function ProductMetricsClient() {
     undoable({
       label: `Deleted “${metric.name}”`,
       apply: () => store().removeProductMetric(metric.id),
-      revert: () => put([before]),
+      revert: () => {
+        // A role or a stage another metric was given since stays with that one:
+        // there is one North Star, and one metric per stage.
+        const { role, aarrr } = metricRuleErrors(before, current());
+        put([
+          compactMetric({
+            ...before,
+            ...(role ? { role: undefined } : {}),
+            ...(aarrr ? { aarrr: undefined } : {}),
+          }),
+        ]);
+        const taken = [role, aarrr].filter(Boolean).join(" ");
+        if (taken) undoNote(`“${before.name}” is back, but not in its old place. ${taken}`);
+      },
     });
     record(PRODUCT_METRICS_ACTIONS.METRIC_REMOVED, metric.id);
     setDeleting(null);
     if (readingFor === metric.id) setReadingFor(null);
+    if (editing?.kind === "edit" && editing.id === metric.id) setEditing(null);
     done("");
     requestAnimationFrame(() => headingRef.current?.focus());
   };
@@ -371,7 +415,7 @@ export function ProductMetricsClient() {
     undoable({
       label: `Added the funnel period of ${values.date}`,
       apply: () => put(writes),
-      revert: () => put(before),
+      revert: () => writes.forEach((w, i) => putReadingsBack(before[i], w)),
     });
     log(PRODUCT_METRICS_ACTIONS.FUNNEL_PERIOD_ADDED, { date: values.date, stages: stages.length });
     done(`Added the period of ${values.date}.`);
@@ -466,6 +510,8 @@ export function ProductMetricsClient() {
   const readingMetric = readingFor ? metrics.find((m) => m.id === readingFor) : undefined;
   const editingMetric =
     editing?.kind === "edit" ? metrics.find((m) => m.id === editing.id) : undefined;
+  // A metric deleted elsewhere takes its edit form with it: there is nothing to save to.
+  const form = editing?.kind === "edit" && !editingMetric ? null : editing;
   const deletingMetric = deleting ? metrics.find((m) => m.id === deleting) : undefined;
 
   const content = !hydrated ? (
@@ -516,7 +562,7 @@ export function ProductMetricsClient() {
         </p>
       )}
 
-      {pageRows.length === 0 && !editing ? (
+      {pageRows.length === 0 && !form ? (
         <EmptyState
           icon={Gauge}
           action={
@@ -537,15 +583,15 @@ export function ProductMetricsClient() {
         <>
           <ToggleGroup label="View" options={MODES} value={mode} onValueChange={setMode} />
 
-          {editing && (
+          {form && (
             <SectionCard title={editingMetric ? `Edit “${editingMetric.name}”` : "A new metric"}>
               <MetricForm
-                key={editing.kind === "edit" ? editing.id : "new"}
+                key={form.kind === "edit" ? form.id : "new"}
                 initial={
                   editingMetric
                     ? metricDraftFor(editingMetric)
-                    : editing.kind === "new"
-                      ? editing.draft
+                    : form.kind === "new"
+                      ? form.draft
                       : EMPTY_METRIC_DRAFT
                 }
                 id={editingMetric?.id ?? "metric_new"}
@@ -702,6 +748,7 @@ function FunnelPeriodForm({
     onSave,
   });
   const { draft, update, errors } = form;
+  useDraftDay(form, "date", today);
   return (
     <section aria-label="Add a period" className="rounded-lg border border-border p-3">
       <h3 className="mb-2 text-sm font-medium text-text">Add a period</h3>

@@ -463,6 +463,47 @@ describe("Goal met? on the page", () => {
     expect(within(question()!).getByText("Partly met")).toBeInTheDocument();
   });
 
+  it("leaves an answer recorded again since alone when a change or a clear is undone", () => {
+    useWorkspaceStore.setState({
+      sprints: [sprint("s2", { goal: "Ship search filters" })],
+      sprintGoals: [
+        goalDoc(S2_DOC, { sprintId: "s2", goal: "Ship search filters", outcome: answer() }),
+      ],
+    });
+    renderGoal();
+    const answerAgain = (note: string) =>
+      act(() =>
+        useWorkspaceStore
+          .getState()
+          .upsertSprintGoal({ ...docById(S2_DOC)!, outcome: { ...answer(), note } })
+      );
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    pick("Met");
+    save();
+    answerAgain("Said again");
+    undoLast();
+    expect(docById(S2_DOC)?.outcome?.note).toBe("Said again");
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear answer" }));
+    answerAgain("And again");
+    undoLast();
+    expect(docById(S2_DOC)?.outcome?.note).toBe("And again");
+
+    // Given again as it was: Undo has nothing left to do, and nothing to say.
+    const last = docById(S2_DOC)!.outcome;
+    fireEvent.click(screen.getByRole("button", { name: "Clear answer" }));
+    const undoClear = toastSpy.mock.calls.at(-1)![1].action.onClick;
+    act(() =>
+      useWorkspaceStore.getState().upsertSprintGoal({ ...docById(S2_DOC)!, outcome: last })
+    );
+    toastSpy.mockClear();
+    act(() => undoClear());
+    expect(docById(S2_DOC)?.outcome).toEqual(last);
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^Not undone/), {
+      kind: "warning",
+    });
+  });
+
   it("cancels a change without writing", async () => {
     const stored = goalDoc(S2_DOC, {
       sprintId: "s2",

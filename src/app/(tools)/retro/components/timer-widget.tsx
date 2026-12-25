@@ -2,7 +2,7 @@
 
 /**
  * Retro timebox widget — mm:ss readout with preset buttons, start/pause, and
- * reset. Stateless: the parent owns the countdown (the Board's interval).
+ * reset. Stateless: the parent owns the countdown (the Board's clock).
  * The preset matching a stopped timer shows as pressed, and the row wraps
  * on a phone instead of pushing the page sideways.
  *

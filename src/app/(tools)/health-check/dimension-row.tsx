@@ -97,9 +97,9 @@ function TrendNote({
   const word = trend === "up" ? "Up" : trend === "down" ? "Down" : "Same";
   return (
     <span className={cn("inline-flex items-center gap-1 text-xs", tone)}>
-      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       {word}
-      <span className="text-sub"> since {prevLabel}</span>
+      <span className="min-w-0 text-sub"> since {prevLabel}</span>
     </span>
   );
 }
@@ -169,8 +169,8 @@ export function DimensionRow({
   const voted = lightFromVotes(score?.votes);
   const changedByHand = light !== null && voted !== null && voted !== light;
   return (
-    <li className="border-b border-border py-3 last:border-0" data-dimension={dim.key}>
-      <div className="flex flex-col gap-2 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,11rem)] md:items-center md:gap-3">
+    <li className="border-b border-border py-3 @container last:border-0" data-dimension={dim.key}>
+      <div className="flex flex-col gap-2 @[37.5rem]:grid @[37.5rem]:grid-cols-[minmax(0,1fr)_auto_minmax(0,11rem)] @[37.5rem]:items-center @[37.5rem]:gap-3">
         <div className="min-w-0">
           {dim.custom && onRename ? (
             <NameField

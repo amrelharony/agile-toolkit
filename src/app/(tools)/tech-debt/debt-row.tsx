@@ -307,10 +307,13 @@ export function DebtRow({
         {!open && <span className="text-success">Paid down {resolvedDay}</span>}
         {/* Tags come from agents (tool.tech_debt.add_tag); shown so they aren't hidden data. */}
         {(t.tags ?? []).length > 0 && (
-          <span className="inline-flex flex-wrap items-center gap-1">
+          <span className="inline-flex min-w-0 flex-wrap items-center gap-1">
             <span className="sr-only">Tags:</span>
             {(t.tags ?? []).map((tag) => (
-              <span key={tag} className="rounded border border-border px-1.5 py-0.5 text-sub">
+              <span
+                key={tag}
+                className="min-w-0 rounded border border-border px-1.5 py-0.5 text-sub"
+              >
                 {tag}
               </span>
             ))}

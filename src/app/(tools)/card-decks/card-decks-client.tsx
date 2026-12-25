@@ -19,6 +19,7 @@ import {
 } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup } from "@/components/ui/toggle-group";
+import { useToday } from "@/hooks/use-today";
 import { generateCardDecksPrompts } from "@/lib/ai-prompts/card-decks";
 import {
   BUILT_IN_DECKS,
@@ -39,6 +40,8 @@ import {
   normalizeCardDecks,
   roundProgress,
   toggleMark,
+  withDealsBack,
+  withEditUndone,
   type CardDecksState,
   type CustomDeck,
   type DeckCard,
@@ -49,7 +52,6 @@ import { cheer } from "@/lib/celebrate/cheer";
 import { CARD_DECKS_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import { todayLocalISO } from "@/lib/utils/formatters";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { MoodPick, ThemeDeck, type AcceptedCards } from "./components/ask-amr";
 import { DeckBrowser } from "./components/deck-browser";
@@ -91,6 +93,10 @@ const updateDeckCards = (deckId: string, fn: (list: readonly DeckCard[]) => Deck
       d.id === deckId ? { ...d, cards: fn(d.cards), updatedAt: new Date().toISOString() } : d
     ),
   }));
+
+/** A deck's deals this round, as saved now. */
+const roundNow = (deckId: string): string[][] =>
+  normalizeCardDecks(useCardDecks.getState()).rounds[deckId] ?? [];
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -149,9 +155,10 @@ export function CardDecksClient() {
   // ── The team's mood (for "a card for the mood") ──────────
   const moodEntries = useWorkspaceStore((s) => s.moodEntries);
   const moodPulses = useWorkspaceStore((s) => s.moodPulses);
+  const today = useToday();
   const mood = useMemo(
-    () => teamMood(moodEntries, moodPulses, todayLocalISO()),
-    [moodEntries, moodPulses]
+    () => teamMood(moodEntries, moodPulses, today),
+    [moodEntries, moodPulses, today]
   );
 
   // ── The table ─────────────────────────────────────────────
@@ -225,7 +232,15 @@ export function CardDecksClient() {
     undoable({
       label: `Shuffled ${deck.name}: ${plural(dealt, "card")} back in the deck`,
       apply: () => setRound(deck.id, []),
-      revert: () => setRound(deck.id, before),
+      // Cards dealt since the shuffle stay dealt, after the ones that come back.
+      revert: () => {
+        const now = roundNow(deck.id);
+        const since = new Set(dealtIds(now));
+        const back = before
+          .map((d) => d.filter((id) => !since.has(id)))
+          .filter((d) => d.length > 0);
+        setRound(deck.id, [...back, ...now].slice(-CARD_DECK_LIMITS.deals));
+      },
     });
     setStatus(
       `Shuffled. All ${plural(activeCards(deck, marks).length, "card")} can be dealt again.`
@@ -284,15 +299,30 @@ export function CardDecksClient() {
       cards,
       updatedAt: new Date().toISOString(),
     };
-    const put = (d: CustomDeck) => updateDecks((list) => list.map((x) => (x.id === id ? d : x)));
+    const put = () => updateDecks((list) => list.map((x) => (x.id === id ? next : x)));
     if (removed > 0) {
+      // The save drops the cards taken out from this round's deals; Undo
+      // deals them back, in one write with the cards (or they'd drop again).
+      const roundBefore = normalizeCardDecks(useCardDecks.getState()).rounds[id] ?? [];
       undoable({
         label: `Saved ${next.name}: ${plural(removed, "card")} taken out`,
-        apply: () => put(next),
-        revert: () => put(old),
+        apply: put,
+        revert: () =>
+          updateCardDecks((s) => {
+            const d = s.decks.find((x) => x.id === id);
+            if (!d) return {};
+            const back = { ...withEditUndone(d, old, next), updatedAt: new Date().toISOString() };
+            return {
+              decks: s.decks.map((x) => (x.id === id ? back : x)),
+              rounds: {
+                ...s.rounds,
+                [id]: withDealsBack(s.rounds[id] ?? [], roundBefore, d.cards),
+              },
+            };
+          }),
       });
     } else {
-      put(next);
+      put();
     }
     setEditing(null);
     focusAfter(`edit:${id}`, "own-heading");
@@ -318,9 +348,13 @@ export function CardDecksClient() {
       "new-deck",
       "own-heading"
     );
+    let movedTo: string | null = null;
     undoable({
       label: `Deleted ${d.name}`,
-      apply: () => updateDecks((list) => list.filter((x) => x.id !== d.id)),
+      apply: () => {
+        updateDecks((list) => list.filter((x) => x.id !== d.id));
+        movedTo = normalizeCardDecks(useCardDecks.getState()).deckId;
+      },
       revert: () =>
         updateCardDecks((s) => {
           if (s.decks.some((x) => x.id === d.id)) return {};
@@ -329,7 +363,8 @@ export function CardDecksClient() {
           return {
             decks,
             ...(savedRound ? { rounds: { ...s.rounds, [d.id]: savedRound } } : {}),
-            ...(wasOnTable ? { deckId: d.id } : {}),
+            // Another deck picked since stays on the table.
+            ...(wasOnTable && normalizeCardDecks(s).deckId === movedTo ? { deckId: d.id } : {}),
           };
         }),
     });
@@ -348,12 +383,8 @@ export function CardDecksClient() {
     const deckId = ownDeck.id;
     const index = ownDeck.cards.findIndex((c) => c.id === card.id);
     if (index < 0) return;
-    // The save drops the card from this round's deals; Undo deals it back,
-    // when the round hasn't moved on since.
+    // The save drops the card from this round's deals; Undo deals it back.
     const roundBefore = normalizeCardDecks(useCardDecks.getState()).rounds[deckId] ?? [];
-    const roundWithout = JSON.stringify(
-      roundBefore.map((d) => d.filter((id) => id !== card.id)).filter((d) => d.length > 0)
-    );
     undoable({
       label: `Removed a card from ${ownDeck.name}`,
       apply: () => updateDeckCards(deckId, (list) => list.filter((c) => c.id !== card.id)),
@@ -363,15 +394,14 @@ export function CardDecksClient() {
           if (!d || d.cards.some((c) => c.id === card.id)) return {};
           const cards = [...d.cards];
           cards.splice(Math.min(index, cards.length), 0, card);
-          const now = s.rounds[deckId] ?? [];
-          const sameRound = JSON.stringify(now) === roundWithout;
           return {
             decks: s.decks.map((x) =>
               x.id === deckId ? { ...x, cards, updatedAt: new Date().toISOString() } : x
             ),
-            ...(sameRound && roundBefore.length > 0
-              ? { rounds: { ...s.rounds, [deckId]: roundBefore } }
-              : {}),
+            rounds: {
+              ...s.rounds,
+              [deckId]: withDealsBack(s.rounds[deckId] ?? [], roundBefore, d.cards),
+            },
           };
         }),
     });
@@ -491,13 +521,19 @@ export function CardDecksClient() {
       setStatus("That card can't be dealt any more. Ask again.");
       return;
     }
-    const before = round.map((d) => [...d]);
     const deckId = deck.id;
     undoable({
       kind: "success",
       label: "Dealt the card Amr picked",
       apply: () => setRound(deckId, result.round),
-      revert: () => setRound(deckId, before),
+      // Only that card goes back into the deck; a deal made since stays.
+      revert: () =>
+        setRound(
+          deckId,
+          roundNow(deckId)
+            .map((d) => d.filter((id) => id !== cardId))
+            .filter((d) => d.length > 0)
+        ),
     });
     setStatus(`Dealt the card for the mood from ${deck.name}.`);
     log(CARD_DECKS_ACTIONS.CARD_DEALT, { deckId, count: 1, forRoom: false, picked: true });

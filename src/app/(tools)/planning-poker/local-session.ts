@@ -8,9 +8,17 @@
  * their source of truth and restoring one would re-open a channel.
  *
  * Every storage access is wrapped — private windows, blocked site data
- * and a full quota all throw, and none of them may break the tool.
+ * and a full quota all throw, and none of them may break the tool. What
+ * didn't fit is held as the stores' is (lib/stores/storage-health): the
+ * banner says so, its backup has it, and it's what a trip to another tool
+ * and back finds here.
  */
 
+import {
+  latestStoredValue,
+  reportStorageWriteFailure,
+  reportStorageWriteSuccess,
+} from "@/lib/stores/storage-health";
 import { isValidSession, type Session } from "./types";
 
 export const LOCAL_SESSION_KEY = "agile-toolkit:planning-poker:session";
@@ -20,9 +28,23 @@ export const LOCAL_SESSION_KEY = "agile-toolkit:planning-poker:session";
 // and not worth handing to JSON.parse.
 const MAX_STORED_CHARS = 4_000_000;
 
-export function loadLocalSession(): Session | null {
+/** Store `value` under `key` (null: remove it). False when that failed. */
+function store(key: string, value: string | null): boolean {
   try {
-    const raw = window.localStorage.getItem(LOCAL_SESSION_KEY);
+    if (value === null) window.localStorage.removeItem(key);
+    else window.localStorage.setItem(key, value);
+    reportStorageWriteSuccess(key);
+    return true;
+  } catch {
+    /* storage full or unavailable — it still runs in memory */
+    reportStorageWriteFailure(key, value);
+    return false;
+  }
+}
+
+/** The session in a stored text; null when there is none in it. */
+export function parseLocalSession(raw: string | null): Session | null {
+  try {
     if (!raw || raw.length > MAX_STORED_CHARS) return null;
     const parsed: unknown = JSON.parse(raw);
     return isValidSession(parsed) ? parsed : null;
@@ -31,21 +53,22 @@ export function loadLocalSession(): Session | null {
   }
 }
 
-export function saveLocalSession(session: Session): void {
+export function loadLocalSession(): Session | null {
   try {
-    window.localStorage.setItem(LOCAL_SESSION_KEY, JSON.stringify(session));
+    return parseLocalSession(latestStoredValue(LOCAL_SESSION_KEY));
   } catch {
-    /* storage full or unavailable — the session still runs in memory */
+    return null;
   }
 }
 
+/** False when it wasn't stored: this page then holds the only copy. */
+export function saveLocalSession(session: Session): boolean {
+  return store(LOCAL_SESSION_KEY, JSON.stringify(session));
+}
+
 export function clearLocalSession(): void {
-  try {
-    window.localStorage.removeItem(LOCAL_SESSION_KEY);
-    window.localStorage.removeItem(QUEUED_IDS_KEY);
-  } catch {
-    /* storage unavailable */
-  }
+  store(LOCAL_SESSION_KEY, null);
+  store(QUEUED_IDS_KEY, null);
 }
 
 /**
@@ -62,7 +85,7 @@ const MAX_QUEUED_IDS = 500;
 
 export function loadQueuedStoryIds(): string[] {
   try {
-    const raw = window.localStorage.getItem(QUEUED_IDS_KEY);
+    const raw = latestStoredValue(QUEUED_IDS_KEY);
     if (!raw || raw.length > 64 * MAX_QUEUED_IDS) return [];
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -75,12 +98,7 @@ export function loadQueuedStoryIds(): string[] {
 }
 
 export function saveQueuedStoryIds(ids: readonly string[]): void {
-  try {
-    if (ids.length === 0) window.localStorage.removeItem(QUEUED_IDS_KEY);
-    else window.localStorage.setItem(QUEUED_IDS_KEY, JSON.stringify(ids.slice(0, MAX_QUEUED_IDS)));
-  } catch {
-    /* storage full or unavailable — the note lives in memory */
-  }
+  store(QUEUED_IDS_KEY, ids.length === 0 ? null : JSON.stringify(ids.slice(0, MAX_QUEUED_IDS)));
 }
 
 /**

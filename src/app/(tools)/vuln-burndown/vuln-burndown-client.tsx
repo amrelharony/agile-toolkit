@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/select";
 import { Pencil, Plus, Trash2, Bug, AlertTriangle, Clock, ShieldOff } from "lucide-react";
 import { SmartInput } from "@/components/shared/smart-input";
+import { useClientToday } from "@/hooks/use-client-today";
 import { usePredictedDefault } from "@/lib/predictions/use-predicted-default";
 import { generateVulnPrompts } from "@/lib/ai-prompts/vuln-burndown";
 import { useShallow } from "zustand/react/shallow";
@@ -40,6 +41,8 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { VULN_ACTIONS } from "@/lib/history/event-actions";
 import { SEVERITY_SCALE } from "@/lib/utils/severity-color";
 import { tint } from "@/lib/utils/theme-color";
+import { putBack } from "@/lib/utils/put-back";
+import { keptNote } from "@/lib/utils/undo-note";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { todayIso } from "@/lib/sprints/series";
 import {
@@ -48,6 +51,7 @@ import {
   byUrgency,
   fixTimeText,
   isOverdue,
+  missedDeadline,
   openOverTime,
   suggestedSla,
   vulnSummary,
@@ -114,7 +118,10 @@ export function VulnBurndownClient() {
   const [state, setState] = useVulnBurndown();
   const { log } = useHistoryLogger("vuln-burndown");
   const chartRef = useRef<HTMLDivElement>(null);
-  const today = todayIso();
+  // "" in the first HTML, built on another day: a date box's latest day
+  // would stay stuck on it.
+  const day = useClientToday();
+  const today = day || todayIso();
 
   // Add-form draft state (string-draft for numeric SLA).
   const [cve, setCve] = useState("");
@@ -197,15 +204,20 @@ export function VulnBurndownClient() {
       label: `Updated “${vulnLabel(before)}”`,
       kind: "success",
       apply: () => update(before.id, patch),
-      revert: () => putBack(before),
+      revert: () =>
+        undoOn(before.id, (v) =>
+          putBack(v, before, { ...before, ...patch }, undefined, keptNote(`“${vulnLabel(before)}”`))
+        ),
+      // Edited twice, one Undo takes back both.
+      id: `vuln-edit:${before.id}`,
     });
     closeEdit(before.id);
     log(VULN_ACTIONS.VULN_UPDATED, { vulnId: before.id, fields: Object.keys(patch) });
   };
 
-  /** The item exactly as it was; gone when it has been removed since. */
-  const putBack = (before: Vuln) =>
-    setState((s) => ({ vulns: s.vulns.map((v) => (v.id === before.id ? before : v)) }));
+  /** An Undo on one item, given as it is by then; nothing when it has been removed since. */
+  const undoOn = (id: string, fn: (now: Vuln) => Vuln) =>
+    setState((s) => ({ vulns: s.vulns.map((v) => (v.id === id ? fn(v) : v)) }));
 
   // Resolved is stamped with today, also the second time: a vulnerability
   // fixed, found open again and fixed for good took until now, and keeping
@@ -219,7 +231,14 @@ export function VulnBurndownClient() {
       label: `“${vulnLabel(prev)}” is now ${STATUS_OPTIONS.find((o) => o.value === status)?.label.toLowerCase()}`,
       kind: "success",
       apply: () => update(id, { status, resolvedAt: next.resolvedAt }),
-      revert: () => putBack(prev),
+      // The status and its day; what was edited since stays.
+      revert: () =>
+        undoOn(id, (v) =>
+          v.status === status ? putBack(v, prev, v, ["status", "resolvedAt"]) : v
+        ),
+      // Its latest status is the one that can be taken back.
+      id: `vuln-status:${id}`,
+      chain: false,
     });
     if (status === "resolved") {
       log(VULN_ACTIONS.VULN_RESOLVED, {
@@ -286,13 +305,13 @@ export function VulnBurndownClient() {
     () => ({
       toolName: "Vulnerability Burn-Down",
       prompts: generateVulnPrompts({
-        vulns: state.vulns.map((v) => ({
+        vulns: [...state.vulns].sort(byUrgency(today)).map((v) => ({
           cve: v.cve,
           severity: v.severity,
           status: v.status,
           ageDays: ageDays(v, today),
           slaTargetDays: v.slaTargetDays,
-          slaBreached: isOverdue(v, today),
+          slaBreached: missedDeadline(v, today),
           exploited: v.exploited,
           exposed: v.exposed,
           owner: v.owner,
@@ -339,7 +358,7 @@ export function VulnBurndownClient() {
               v.resolvedAt ?? "",
               ageDays(v, today),
               v.slaTargetDays,
-              isOverdue(v, today) ? "YES" : "no",
+              missedDeadline(v, today) ? "YES" : "no",
               v.exploited ? "YES" : "no",
               v.exposed ? "YES" : "no",
               v.owner ?? "",
@@ -368,7 +387,7 @@ export function VulnBurndownClient() {
         <StatCard
           variant="compact"
           icon={ShieldOff}
-          label="SLA breaches"
+          label="Overdue now"
           value={summary.overdue}
           tone={summary.overdue > 0 ? "danger" : "default"}
         />
@@ -532,8 +551,8 @@ export function VulnBurndownClient() {
             </div>
             <RiskFields
               idPrefix="vuln"
-              today={today}
-              foundOn={foundOn || today}
+              today={day}
+              foundOn={foundOn || day}
               onFoundOn={setFoundOn}
               exploited={exploited}
               onExploited={setExploited}
@@ -614,7 +633,7 @@ export function VulnBurndownClient() {
                         Internet-facing
                       </Badge>
                     )}
-                    {v.cve && <span className="font-data text-xs text-text">{v.cve}</span>}
+                    {v.cve && <span className="min-w-0 font-data text-xs text-text">{v.cve}</span>}
                     <span
                       className={"font-data text-xs " + (breaching ? "text-danger" : "text-sub")}
                       title={`Age ${age}d / SLA ${v.slaTargetDays}d`}
@@ -622,7 +641,7 @@ export function VulnBurndownClient() {
                       {age}d / {v.slaTargetDays}d
                       {breaching && <span className="sr-only"> (past SLA)</span>}
                     </span>
-                    {v.owner && <span className="text-xs text-sub">@{v.owner}</span>}
+                    {v.owner && <span className="min-w-0 text-xs text-sub">@{v.owner}</span>}
                     <div className="ml-auto flex items-center gap-2">
                       <Select value={v.status} onValueChange={(s) => setStatus(v.id, s as Status)}>
                         <SelectTrigger

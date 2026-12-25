@@ -1,5 +1,6 @@
 import type { WhiteboardVoting } from "@/lib/stores/workspace-types";
 import { voteRound } from "@/lib/whiteboard/diff-sync";
+import { latinCommas } from "@/lib/utils/typed-list";
 
 /**
  * A vote widget's rounds and results (VotingObject, the bar's Voting
@@ -49,7 +50,8 @@ export function newRoundPatch(
  */
 export function parseVoteOptions(text: string, by: "comma" | "line" = "comma"): string[] {
   const out: string[] = [];
-  for (const raw of text.split(by === "line" ? /\r\n|\n|\r/ : ",")) {
+  const parts = by === "line" ? text.split(/\r\n|\n|\r/) : latinCommas(text).split(",");
+  for (const raw of parts) {
     const opt = raw.trim().slice(0, VOTE_OPTION_MAX_LEN);
     if (!opt || out.includes(opt)) continue;
     out.push(opt);

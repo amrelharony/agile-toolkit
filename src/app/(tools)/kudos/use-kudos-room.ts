@@ -28,10 +28,15 @@
  *   * `kudos:snapshot { kudos[], by }` — host-side keepalive every
  *     10 s with the 20 most recent kudos. Skipped when nothing changed
  *     OR no peers are present to receive it — bandwidth saver.
+ *   * `kudos:request { by }` — a guest asks for the wall each time it
+ *     connects, and the host answers with a snapshot. A guest's wall is page
+ *     state, so a refresh or a second tab starts empty, and presence can't
+ *     always tell the host about either.
  *
- * Role gating: viewers cannot broadcast. The page-level UI already
+ * Role gating: viewers cannot broadcast a kudos. The page-level UI already
  * hides the form for viewers, but `sendKudos` defends in depth so a
- * patched/hot-reloaded client can't side-step the role.
+ * patched/hot-reloaded client can't side-step the role. They do ask for the
+ * wall: reading it is what they're invited for.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -45,6 +50,8 @@ import { KUDOS_TOOL_ID, isValidKudos } from "./types";
 
 const HEARTBEAT_MS = 10_000;
 const SNAPSHOT_SIZE = 20;
+/** How long the host gathers requests before one snapshot answers them all. */
+const ANSWER_MS = 500;
 const GUEST_CAP = 500;
 
 export type KudosRole = "editor" | "viewer" | "commenter";
@@ -156,7 +163,7 @@ export function useKudosRoom(opts: UseKudosRoomOptions): KudosRoomHook {
   // Track the last snapshot we broadcast so the heartbeat can skip
   // when nothing changed AND no fresh peer has appeared since.
   const lastSnapshotIdsRef = useRef<string>("");
-  const lastMemberCountRef = useRef<number>(0);
+  const lastPeersRef = useRef<string>("");
 
   // Inbound: validate + skip self-echo + dedup-by-id + apply.
   useEffect(() => {
@@ -215,7 +222,7 @@ export function useKudosRoom(opts: UseKudosRoomOptions): KudosRoomHook {
   //   1. Skip when the wall is empty.
   //   2. Skip when there are no peers (just the host alone — no one
   //      to converge to).
-  //   3. Skip when neither the kudos list nor the peer count has
+  //   3. Skip when neither the kudos list nor who is present has
   //      changed since the last broadcast — saves bandwidth in long
   //      idle sessions.
   useEffect(() => {
@@ -226,8 +233,14 @@ export function useKudosRoom(opts: UseKudosRoomOptions): KudosRoomHook {
       const list = kudosRef.current.filter((k) => !isExampleId(k.id));
       if (list.length === 0) return;
       const memberCount = membersRef.current.length;
-      // Always need to broadcast at LEAST once when a new peer joins.
-      const peersChanged = memberCount !== lastMemberCountRef.current;
+      // Always need to broadcast at LEAST once when a new peer joins. Who is
+      // here, not how many: a guest who reloads, or one leaving as another
+      // joins, keeps the count the same. `joinedAt` is new on every join.
+      const peers = membersRef.current
+        .map((m) => `${m.id}@${m.joinedAt}`)
+        .sort()
+        .join(",");
+      const peersChanged = peers !== lastPeersRef.current;
       const recent = list.slice(-SNAPSHOT_SIZE);
       const idsKey = recent.map((k) => k.id).join(",");
       const contentChanged = idsKey !== lastSnapshotIdsRef.current;
@@ -237,7 +250,7 @@ export function useKudosRoom(opts: UseKudosRoomOptions): KudosRoomHook {
       // peer arrival triggers a broadcast.
       if (memberCount <= 1) {
         lastSnapshotIdsRef.current = idsKey;
-        lastMemberCountRef.current = memberCount;
+        lastPeersRef.current = peers;
         return;
       }
       roomRef.current.broadcast("kudos:snapshot", {
@@ -245,10 +258,36 @@ export function useKudosRoom(opts: UseKudosRoomOptions): KudosRoomHook {
         by: roomRef.current.userId,
       });
       lastSnapshotIdsRef.current = idsKey;
-      lastMemberCountRef.current = memberCount;
+      lastPeersRef.current = peers;
     }, HEARTBEAT_MS);
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [opts.isHost, room.isLocalOnly, room.isConnected]);
+
+  // A guest asks for the wall whenever it connects; the host answers. One
+  // answer reaches everyone, so requests that come together share it.
+  useEffect(() => {
+    if (room.isLocalOnly || !room.isConnected) return;
+    if (!opts.isHost) {
+      roomRef.current.broadcast("kudos:request", { by: roomRef.current.userId });
+      return;
+    }
+    let answer: ReturnType<typeof setTimeout> | null = null;
+    const off = roomRef.current.subscribeToEvent("kudos:request", () => {
+      answer ??= setTimeout(() => {
+        answer = null;
+        const list = kudosRef.current.filter((k) => !isExampleId(k.id));
+        if (list.length === 0) return;
+        roomRef.current.broadcast("kudos:snapshot", {
+          kudos: list.slice(-SNAPSHOT_SIZE),
+          by: roomRef.current.userId,
+        });
+      }, ANSWER_MS);
+    });
+    return () => {
+      off();
+      if (answer) clearTimeout(answer);
+    };
   }, [opts.isHost, room.isLocalOnly, room.isConnected]);
 
   const role = opts.role;

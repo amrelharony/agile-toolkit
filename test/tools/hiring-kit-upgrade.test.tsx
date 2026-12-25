@@ -598,6 +598,26 @@ describe("checking the questions", () => {
     expect(storedPlan().questions[0].text).toBe("Do you like ordering a backlog for a busy team?");
   });
 
+  it("Undo of a rewrite puts back the words only: a look-for written since stays", async () => {
+    vi.spyOn(hiringLite.hiringReviewQuestionsTask, "fallback").mockReturnValue({
+      reviews: [{ id: "q1", issues: ["closed"], rewrite: "Tell me how you order a backlog." }],
+    });
+    const before = plan().questions[0];
+    useWorkspaceStore.setState({ hiringPlans: [plan()] });
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Check the questions" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Use: / }));
+    const p = storedPlan();
+    act(() =>
+      useWorkspaceStore.getState().upsertHiringPlan({
+        ...p,
+        questions: p.questions.map((q) => ({ ...q, lookFor: ["Names the trade-off"] })),
+      })
+    );
+    undoLast();
+    expect(storedPlan().questions[0]).toEqual({ ...before, lookFor: ["Names the trade-off"] });
+  });
+
   it("keeps each question's issues when the suggested rewrites are dismissed", async () => {
     vi.spyOn(hiringLite.hiringReviewQuestionsTask, "fallback").mockReturnValue({
       reviews: [
@@ -893,6 +913,12 @@ describe("practice", () => {
     fireEvent.click(screen.getByRole("button", { name: "Time your answer: 2 minutes" }));
     expect(useDockTimer.getState().timer).toMatchObject({ href: "/hiring-kit", totalSeconds: 120 });
     expect(screen.getByRole("timer")).toBeInTheDocument();
+    // Paused from the pill on another page: this one says so and runs it on.
+    act(() => useDockTimer.getState().pause());
+    expect(screen.getByText("Paused")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Resume" }));
+    expect(useDockTimer.getState().timer?.endsAt).not.toBeNull();
+    expect(screen.queryByText("Paused")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Show what a strong answer covers" }));
     const covers = screen.getByRole("group", { name: "What a strong answer covers" });
     const ticks = within(covers).getAllByRole("checkbox");

@@ -199,6 +199,39 @@ describe("the board", () => {
     expect(column(/^Later \(1\)/)).toHaveTextContent("Offline mode");
   });
 
+  it("leaves an epic moved again since where it is on Undo", () => {
+    renderRoadmap();
+    toBoard();
+    const move = (to: string) =>
+      fireEvent.change(screen.getByRole("combobox", { name: "Horizon for Offline mode" }), {
+        target: { value: to },
+      });
+    move("now");
+    const first = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+    move("next");
+    act(() => first.action.onClick());
+    expect(find("offline")?.horizon).toBe("next");
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toMatch(/^Not undone: the place of “Offline mode”/);
+  });
+
+  it("says nothing on Undo of a move that was made undone by hand already", () => {
+    setEpics([...EPICS.slice(0, 2), { ...EPICS[2], horizon: "next" }, EPICS[3]]);
+    renderRoadmap();
+    toBoard();
+    const move = (to: string) =>
+      fireEvent.change(screen.getByRole("combobox", { name: "Horizon for Offline mode" }), {
+        target: { value: to },
+      });
+    move("now");
+    const first = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+    move("next");
+    act(() => first.action.onClick());
+    expect(find("offline")?.horizon).toBe("next");
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^Not undone/), {
+      kind: "warning",
+    });
+  });
+
   it("sets a moved epic back to its quarters", () => {
     setEpics([...EPICS.slice(0, 2), { ...EPICS[2], horizon: "next" }, EPICS[3]]);
     renderRoadmap();

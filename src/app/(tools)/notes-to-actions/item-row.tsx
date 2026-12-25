@@ -94,7 +94,7 @@ function ItemView({
             <Badge variant="outline" className={STATUS_BADGE[item.status]}>
               {STATUS_TEXT[item.status]}
             </Badge>
-            {item.owner && <span>Owner: {item.owner}</span>}
+            {item.owner && <span className="min-w-0">Owner: {item.owner}</span>}
             {item.due && <span>Due {item.due}</span>}
           </div>
         </div>

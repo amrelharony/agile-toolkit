@@ -87,7 +87,7 @@ export function stackEntries(
   objects: readonly WhiteboardObject[],
   cols?: ReadonlySet<number>
 ): KanbanEntry[] {
-  if (!isPlainKanban(k) || k.rotation) return [];
+  if (!isPlainKanban(k)) return [];
   const byId = byIdOf(objects);
   const colW = columnWidth(k);
   const inner = Math.max(MIN_CARD_W, colW - 2 * KANBAN_CARD_GAP);
@@ -210,7 +210,7 @@ export function kanbanCarry(
   k: WhiteboardObject | null | undefined,
   objects: readonly WhiteboardObject[]
 ): WhiteboardObject[] {
-  if (!k || k.type !== "kanban" || !isPlainKanban(k) || k.rotation) return [];
+  if (!k || k.type !== "kanban" || !isPlainKanban(k)) return [];
   const byId = byIdOf(objects);
   return objects.filter((o) => {
     if (o.locked || o.type === "frame" || o.type === "kanban" || o.type === "connector") {
@@ -235,7 +235,7 @@ export function relayoutEntries(
   objects: readonly WhiteboardObject[]
 ): KanbanEntry[] {
   const n = after.columns.length;
-  if (!isPlainKanban(after) || after.rotation || n === 0) return [];
+  if (!isPlainKanban(after) || n === 0) return [];
   const byId = byIdOf(objects);
   const colW = columnWidth(after);
   const moves: KanbanEntry[] = [];

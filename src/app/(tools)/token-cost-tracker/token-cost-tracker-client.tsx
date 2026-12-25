@@ -11,6 +11,7 @@ import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useDayPick, useToday } from "@/hooks/use-today";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { TokenSpend, Workspace } from "@/lib/stores/workspace-types";
 import { generateTokenCostPrompts } from "@/lib/ai-prompts/token-cost-tracker";
@@ -19,6 +20,7 @@ import { TOKEN_COST_ACTIONS } from "@/lib/history/event-actions";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { otherTabsFollower } from "@/lib/stores/follow-other-tabs";
 import { safeJSONStorage } from "@/lib/stores/safe-storage";
 import { MODELS_BY_PROVIDER, estimateCostUsd, formatSignedCostUsd } from "@/lib/llm/pricing";
 import type { ProviderId } from "@/lib/llm/types";
@@ -72,12 +74,17 @@ const SPEND_LOG_ROWS = 50;
 interface Cfg {
   monthlyBudgetUsd: number;
 }
+// A budget set in another tab is the one this tab measures the spend against.
+const otherTabs = otherTabsFollower("agile-toolkit:token-cost-cfg");
+
 const useCfg = create<Cfg & { setBudget: (v: number) => void }>()(
   persist((set) => ({ monthlyBudgetUsd: 1000, setBudget: (v) => set({ monthlyBudgetUsd: v }) }), {
     name: "agile-toolkit:token-cost-cfg",
-    storage: safeJSONStorage("token-cost-cfg"),
+    storage: safeJSONStorage("token-cost-cfg", otherTabs),
   })
 );
+
+otherTabs.follow(useCfg);
 
 /**
  * Local-draft budget input. BUG-RD3-token-cost-tracker-4: the prior
@@ -129,7 +136,8 @@ export function TokenCostTrackerClient() {
   // R5: `new Date().toISOString().slice(0, 10)` is the UTC date. In
   // non-UTC zones near midnight it produced "tomorrow" or "yesterday"
   // relative to the user's local day. Use the local-day helper.
-  const [date, setDate] = useState(todayLocalISO());
+  const today = useToday();
+  const [date, setDate] = useDayPick(today);
   const [inputTokens, setInputTokens] = useState("");
   const [outputTokens, setOutputTokens] = useState("");
   const [costUsd, setCostUsd] = useState("");
@@ -147,6 +155,9 @@ export function TokenCostTrackerClient() {
     let c = parseFloat(costUsd);
     if (!feature.trim()) return { error: "Enter the feature this spend belongs to." };
     if (!model.trim()) return { error: "Enter the model that was used." };
+    // A date box can be cleared. Spend with no day counts in the total but
+    // never in the last 30 days, so the budget check would miss it.
+    if (!date) return { error: "Enter the date of this spend." };
     // Reject obviously-bad inputs at the entry point: negative tokens / cost
     // would otherwise sneak into totals and the projection (which is the
     // budget signal), where a single typo turns the alert green forever.
@@ -154,12 +165,13 @@ export function TokenCostTrackerClient() {
     // BUG-T9-token-cost-tracker-1: if the user left `costUsd` blank but
     // typed token counts AND a known model, derive cost from the price
     // table instead of forcing them to type it. Keeps the user-typed
-    // override when present (CSV-imported rows, custom-model pricing).
-    if (!Number.isFinite(c) || c <= 0) {
+    // override when present (CSV-imported rows, custom-model pricing),
+    // and a typed 0 is one: a free tier or credits.
+    if (!Number.isFinite(c)) {
       const hit = findModelEverywhere(model);
       const tokensOk = Number.isFinite(it) && it >= 0 && Number.isFinite(ot) && ot >= 0;
       if (hit && tokensOk) c = estimateCostUsd(hit.provider, hit.modelId, it, ot);
-      else if (!Number.isFinite(c)) {
+      else {
         return {
           error: hit
             ? "Enter the input and output tokens so the cost can be worked out from the price table, or type the Cost in USD."
@@ -243,7 +255,6 @@ export function TokenCostTrackerClient() {
     // makes the inclusive `>= cutoff && <= today` filter cover 31 days,
     // not 30 — the headline "Last 30d" KPI was 1/31 too low. Use 29 so
     // the inclusive window is exactly 30 calendar days.
-    const today = todayLocalISO();
     const cutoffDate = new Date();
     cutoffDate.setDate(cutoffDate.getDate() - 29);
     const cutoff = todayLocalISO(cutoffDate);
@@ -254,7 +265,7 @@ export function TokenCostTrackerClient() {
     return list
       .filter((x) => x.date >= cutoff && x.date <= today)
       .reduce((s, x) => s + (Number.isFinite(x.costUsd) ? x.costUsd : 0), 0);
-  }, [list]);
+  }, [list, today]);
   // BUG-T9-token-cost-tracker-5: scale `projected` to a full 30-day
   // window. The prior `projected = last30Spend` reported raw observed
   // spend, so a user tracking for only 5 days at $50/day saw projected
@@ -280,7 +291,6 @@ export function TokenCostTrackerClient() {
     // a reduce. Spreading a large array hits the V8 arg-count cap and
     // throws `RangeError`, killing the projection memo (and the whole
     // page) once the user accumulates a few thousand auto-logged rows.
-    const today = todayLocalISO();
     const cutoffDate = new Date();
     cutoffDate.setDate(cutoffDate.getDate() - 29);
     const cutoff = todayLocalISO(cutoffDate);
@@ -306,7 +316,7 @@ export function TokenCostTrackerClient() {
       Math.max(1, Math.floor((Date.now() - earliestMs) / (1000 * 60 * 60 * 24)) + 1)
     );
     return { projected: (last30Spend / daysObserved) * 30, daysObserved };
-  }, [last30Spend, list]);
+  }, [last30Spend, list, today]);
   const overBudget = projected > cfg.monthlyBudgetUsd;
 
   const workspace = useWorkspaceStore(
@@ -358,20 +368,26 @@ export function TokenCostTrackerClient() {
         {/* Every amount on the page goes through formatSignedCostUsd:
             sub-cent spend keeps its digits (audit E07 / T090), and a
             negative row (a refund or credit) keeps its sign. */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <KPI label="Total spend" value={formatSignedCostUsd(totalSpend)} />
-          <KPI label="Last 30d" value={formatSignedCostUsd(last30Spend)} />
-          <KPI
-            label="Projected next 30d"
-            value={formatSignedCostUsd(projected)}
-            note={
-              daysObserved !== null
-                ? `based on ${daysObserved} ${daysObserved === 1 ? "day" : "days"}`
-                : undefined
-            }
-            tone={overBudget ? "danger" : "default"}
-          />
-          <KPI label="Monthly budget" value={formatSignedCostUsd(cfg.monthlyBudgetUsd)} tone="ok" />
+        <div className="@container">
+          <div className="grid grid-cols-2 @xl:grid-cols-4 gap-3">
+            <KPI label="Total spend" value={formatSignedCostUsd(totalSpend)} />
+            <KPI label="Last 30d" value={formatSignedCostUsd(last30Spend)} />
+            <KPI
+              label="Projected next 30d"
+              value={formatSignedCostUsd(projected)}
+              note={
+                daysObserved !== null
+                  ? `based on ${daysObserved} ${daysObserved === 1 ? "day" : "days"}`
+                  : undefined
+              }
+              tone={overBudget ? "danger" : "default"}
+            />
+            <KPI
+              label="Monthly budget"
+              value={formatSignedCostUsd(cfg.monthlyBudgetUsd)}
+              tone="ok"
+            />
+          </div>
         </div>
 
         {overBudget && (
@@ -495,8 +511,8 @@ export function TokenCostTrackerClient() {
           <SectionCard title="By feature" icon={CircleDollarSign}>
             <ul className="space-y-1 text-sm">
               {featureBreakdown.map((f) => (
-                <li key={f.feature} className="flex justify-between">
-                  <span>{f.feature}</span>
+                <li key={f.feature} className="flex justify-between gap-3">
+                  <span className="min-w-0">{f.feature}</span>
                   <span className="font-mono">{formatSignedCostUsd(f.cost)}</span>
                 </li>
               ))}

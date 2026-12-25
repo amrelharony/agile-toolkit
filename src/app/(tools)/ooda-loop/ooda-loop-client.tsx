@@ -17,12 +17,13 @@ import { generateOodaPrompts } from "@/lib/ai-prompts/ooda-loop";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { OODA_ACTIONS } from "@/lib/history/event-actions";
 import { emitSignal } from "@/lib/signals/signal-bus";
-import { formatDate } from "@/lib/utils/formatters";
+import { formatDate, savedDay, savedTime } from "@/lib/utils/formatters";
 
 /**
  * Per-stage textarea with a local string draft so typing doesn't fire
  * `upsert` (writes workspace store) + history log on every keystroke. The
- * draft commits on blur or after a short debounce — the previous behavior
+ * draft commits on blur, or as the page is left first
+ * (hooks/use-save-typing-on-leave) — the previous behavior
  * fired one localStorage write and one history event per character which
  * tanked perf on multi-cycle boards and flooded the audit log.
  */
@@ -234,7 +235,7 @@ export function OodaLoopClient() {
                           buttons wrap as one, so the trash never sits alone. */}
                       <span className="flex min-w-0 max-w-full shrink-0 flex-wrap items-center gap-2">
                         <span className="text-xs text-sub font-mono">
-                          {(c.startedAt ?? "").slice(0, 16).replace("T", " ")}
+                          {`${savedDay(c.startedAt ?? "")} ${savedTime(c.startedAt ?? "")}`.trim()}
                         </span>
                         {c.completedAt && (
                           <span className="rounded border border-success/40 px-1.5 py-0.5 text-xs font-medium text-success">

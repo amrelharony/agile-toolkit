@@ -5,6 +5,7 @@
  * A change that's done can't be dated after today.
  */
 
+import { useEffect, useRef } from "react";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -93,6 +94,16 @@ export function DetailsForm({
     resetOnSave: false,
   });
   const { draft, update, errors } = form;
+  // The status can change while this is open, and moves the day and the
+  // check-in: a box nobody typed in follows, or Save writes the old day back.
+  const { date = "", checkInOn = "" } = r;
+  const shown = useRef({ date, checkInOn });
+  useEffect(() => {
+    const was = shown.current;
+    shown.current = { date, checkInOn };
+    if (date !== was.date && draft.date === was.date) update({ date });
+    if (checkInOn !== was.checkInOn && draft.checkInOn === was.checkInOn) update({ checkInOn });
+  }, [date, checkInOn, draft.date, draft.checkInOn, update]);
   return (
     <ItemForm form={form} submitLabel="Save details" onCancel={onCancel} className="space-y-3">
       <Field label="Title" error={errors.title} required>

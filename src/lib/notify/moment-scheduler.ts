@@ -38,6 +38,7 @@
 
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { otherTabsFollower } from "@/lib/stores/follow-other-tabs";
 import { safeJSONStorage } from "@/lib/stores/safe-storage";
 import { mergePersisted } from "@/lib/stores/persist-migrate";
 import {
@@ -222,6 +223,10 @@ export function migrateMoments(persisted: unknown): MomentPersisted {
   };
 }
 
+// A moment shown or queued in another tab counts here too, or this tab would
+// show it again and put its older counts back.
+const otherTabs = otherTabsFollower(MOMENTS_STORAGE_KEY);
+
 export const useMomentStore = create<MomentState>()(
   persist(
     (set) => ({
@@ -233,7 +238,7 @@ export const useMomentStore = create<MomentState>()(
     }),
     {
       name: MOMENTS_STORAGE_KEY,
-      storage: safeJSONStorage("moments"),
+      storage: safeJSONStorage("moments", otherTabs),
       skipHydration: true,
       version: MOMENTS_VERSION,
       partialize: (s) => ({ pending: s.pending, lastMomentAt: s.lastMomentAt, day: s.day }),
@@ -243,6 +248,8 @@ export const useMomentStore = create<MomentState>()(
     }
   )
 );
+
+otherTabs.follow(useMomentStore);
 
 // ---------------------------------------------------------------------------
 // Pure rules

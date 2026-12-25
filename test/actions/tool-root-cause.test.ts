@@ -333,6 +333,32 @@ describe("tool.root_cause.set_outcome", () => {
     expect(stored("rca_1")!.rootCause).toBeUndefined();
   });
 
+  it("says sent only while the action is still in Retro Actions, here and over MCP", async () => {
+    const sent = analysis({
+      id: "rca_1",
+      countermeasure: "Name an owner.",
+      sentTo: [{ route: "retro-action", targetId: "card-9", at: "2026-11-12T09:00:00.000Z" }],
+    });
+    const params = { analysisId: "rca_1", rootCause: "Nobody owns staging data." };
+    ws().upsertRootCauseAnalysis(sent);
+    useWorkspaceStore.setState({ retroBoards: [retroBoard("retro:current", ["card-9"])] });
+    expect(await run("tool.root_cause.set_outcome", params)).toMatchObject({ stage: "sent" });
+    useWorkspaceStore.setState({ retroBoards: [retroBoard("retro:current", ["card-other"])] });
+    expect(await run("tool.root_cause.set_outcome", params)).toMatchObject({
+      stage: "countermeasure",
+    });
+
+    vi.mocked(serverStore.serverGetEntity).mockResolvedValue(sent as never);
+    vi.mocked(serverStore.serverListEntities).mockResolvedValue([
+      retroBoard("retro:current", ["card-9"]),
+    ] as never);
+    expect(await runMcp("tool.root_cause.set_outcome", params)).toMatchObject({ stage: "sent" });
+    vi.mocked(serverStore.serverListEntities).mockResolvedValue([]);
+    expect(await runMcp("tool.root_cause.set_outcome", params)).toMatchObject({
+      stage: "countermeasure",
+    });
+  });
+
   it("refuses an unknown analysis", async () => {
     expect(
       await run("tool.root_cause.set_outcome", { analysisId: "nope", rootCause: "x" })

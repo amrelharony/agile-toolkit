@@ -93,13 +93,13 @@ function GuestPokerInner({ roomCode, role, profile }: Props) {
             <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
             Back
           </Link>
-          <div className="flex items-center gap-1.5">
+          <div className="flex min-w-0 items-center gap-1.5">
             <span
               className="w-2 h-2 rounded-full shrink-0"
               style={{ backgroundColor: profile.color }}
               aria-hidden="true"
             />
-            <span className="text-text">{profile.displayName}</span>
+            <span className="min-w-0 text-text">{profile.displayName}</span>
             <span
               className={`text-xs uppercase font-bold ${
                 role === "editor"

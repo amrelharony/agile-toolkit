@@ -694,6 +694,64 @@ describe("more of the contract", () => {
     expect(metrics()[0].readings.map((r) => r.id)).toEqual(["r"]);
   });
 
+  it("Undo keeps a reading added since, and only gives back the area it took", async () => {
+    useWorkspaceStore.setState({ productMetrics: [{ ...measured(), role: "north-star" }] });
+    renderPage();
+    const cv = await screen.findByRole("region", { name: "Current Value" });
+    fireEvent.click(within(cv).getByRole("button", { name: "Reading for “Renewals”" }));
+    const panel = screen.getByRole("region", { name: "Readings for Renewals" });
+    fireEvent.click(
+      within(panel).getByRole("button", { name: "Delete the reading for 2026-10-01" })
+    );
+    const add = (id: string, date: string) =>
+      act(() => {
+        const [m] = metrics();
+        useWorkspaceStore.getState().upsertProductMetric({
+          ...m,
+          readings: [...m.readings, { id, date, value: 5 }],
+          updatedAt: "2026-11-02T00:00:00.000Z",
+        });
+      });
+    add("r8", "2026-10-08");
+    undoLast();
+    expect(metrics()[0].readings.map((r) => r.id)).toEqual(["r", "r8"]);
+    fireEvent.click(screen.getByRole("button", { name: "Remove “Renewals” from Current Value" }));
+    add("r15", "2026-10-15");
+    undoLast();
+    expect(metrics()[0].kva).toBe("current-value");
+    expect(metrics()[0].readings.map((r) => r.id)).toEqual(["r", "r8", "r15"]);
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^(Kept|Not undone)/), {
+      kind: "warning",
+    });
+  });
+
+  it("says so when a measure's area or a day's reading was set again before the Undo", async () => {
+    useWorkspaceStore.setState({ productMetrics: [measured()] });
+    renderPage();
+    const cv = await screen.findByRole("region", { name: "Current Value" });
+    fireEvent.click(within(cv).getByRole("button", { name: "Reading for “Renewals”" }));
+    const panel = screen.getByRole("region", { name: "Readings for Renewals" });
+    fireEvent.click(
+      within(panel).getByRole("button", { name: "Delete the reading for 2026-10-01" })
+    );
+    const since = (over: Partial<ProductMetric>) =>
+      act(() => useWorkspaceStore.getState().upsertProductMetric({ ...metrics()[0], ...over }));
+    since({ readings: [{ id: "again", date: "2026-10-01", value: 6 }] });
+    undoLast();
+    expect(metrics()[0].readings).toEqual([{ id: "again", date: "2026-10-01", value: 6 }]);
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on “Renewals” since.", {
+      kind: "warning",
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Remove “Renewals” from Current Value" }));
+    toastSpy.mock.calls.splice(0, toastSpy.mock.calls.length - 1);
+    since({ kva: "time-to-market" });
+    undoLast();
+    expect(metrics()[0].kva).toBe("time-to-market");
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on “Renewals” since.", {
+      kind: "warning",
+    });
+  });
+
   it("edits a measure and keeps the views it sits in", async () => {
     useWorkspaceStore.setState({ productMetrics: [measured()] });
     renderPage();

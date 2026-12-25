@@ -6,7 +6,8 @@
  *
  * The server owns the model, the system prompt, max_tokens, reasoning effort and
  * the quotas (the visitor_ai_config row in Supabase). The browser sends only the
- * conversation, the tools it offers this turn, and the page's tool id.
+ * conversation, the tools it offers this turn, the page's tool id and the
+ * visitor's own day.
  */
 
 /** The route. */
@@ -80,7 +81,11 @@ export interface VisitorWireTool {
 export interface VisitorRequestBody {
   messages: VisitorWireMessage[];
   tools?: VisitorWireTool[];
-  context?: { toolId?: string };
+  context?: {
+    toolId?: string;
+    /** The visitor's own day (YYYY-MM-DD): the server only knows the UTC one. */
+    today?: string;
+  };
 }
 
 /** Response headers on a streamed answer (and on 429s, where they apply). */

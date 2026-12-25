@@ -12,11 +12,11 @@
  *   when the stances easy to slip into took more than a quarter of your
  *   points), then the readings, each with Delete and Undo.
  *
- * The page loads this tab with next/dynamic and keeps it mounted while the
- * team round's room is open (`onLiveChange`), so switching tabs never ends
- * the room. The round asks the fixed stance list, so Load example, Clear
- * example and new or deleted readings never change what it asks. Changes
- * to example readings aren't logged.
+ * The page loads this tab with next/dynamic and keeps it mounted once shown,
+ * so switching tabs never ends the room nor drops the points spread so far.
+ * The round asks the fixed stance list, so Load example, Clear example and
+ * new or deleted readings never change what it asks. Changes to example
+ * readings aren't logged.
  */
 
 import { useCallback, useId, useMemo, useRef, useState } from "react";
@@ -56,12 +56,6 @@ const TeamRoundLazy = dynamic(() => import("./team-round").then((m) => m.TeamRou
 export interface StancesTabProps {
   /** The page's history log (the tab leaves examples out). */
   log: CoachingLog;
-  /**
-   * The team round opened (true) or closed (false): while it is live the
-   * page keeps this tab mounted when another tab shows, so the room never
-   * ends with a tab switch.
-   */
-  onLiveChange: (live: boolean) => void;
   /** Tests inject a fake for the team round's room (undefined: WebCrypto). */
   crypto?: VoteCrypto | null;
 }
@@ -73,7 +67,7 @@ const ws = () => useWorkspaceStore.getState();
 const newestFirst = (a: StanceReading, b: StanceReading) =>
   b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt);
 
-export function StancesTab({ log, onLiveChange, crypto }: StancesTabProps) {
+export function StancesTab({ log, crypto }: StancesTabProps) {
   const raw = useWorkspaceStore((s) => s.stanceReadings) ?? NONE;
   const readings = useMemo(() => readStanceReadings(raw).sort(newestFirst), [raw]);
   const announce = useAnnounce();
@@ -138,11 +132,7 @@ export function StancesTab({ log, onLiveChange, crypto }: StancesTabProps) {
     });
   };
 
-  const roomChange = (room: LiveVoteRoom | null) => {
-    const on = room !== null;
-    setLive(on);
-    onLiveChange(on);
-  };
+  const roomChange = (room: LiveVoteRoom | null) => setLive(room !== null);
 
   const teamSaved = (reading: StanceReading) =>
     announce(`Saved the team's round of ${dayLabel(reading.date)}.`);

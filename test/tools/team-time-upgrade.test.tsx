@@ -560,6 +560,35 @@ describe("Find a time", () => {
     expect(ws().teamTimePolls?.[0].answers).toEqual([]);
   });
 
+  it("keeps an answer given since the fill when it is undone", async () => {
+    useWorkspaceStore.setState({
+      teamTimePeople: [london, newYork],
+      teamTimePolls: [poll({ answers: [{ name: "Lou", picks: { a: "no" } }] })],
+    });
+    await renderPage("find");
+    fireEvent.click(screen.getByRole("button", { name: "Fill from hours" }));
+    const p = ws().teamTimePolls![0];
+    act(() =>
+      ws().upsertTeamTimePoll({
+        ...p,
+        answers: [
+          ...p.answers.map((a) =>
+            a.name === "Lou" ? { ...a, picks: { ...a.picks, b: "maybe" as const } } : a
+          ),
+          { name: "A guest", picks: { a: "yes" } },
+        ],
+      })
+    );
+    undoLast();
+    expect(ws().teamTimePolls![0].answers).toEqual([
+      { name: "Lou", picks: { a: "no", b: "maybe" } },
+      { name: "A guest", picks: { a: "yes" } },
+    ]);
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on “Review” since.", {
+      kind: "warning",
+    });
+  });
+
   it("says who Fill from hours left out when the poll is full", async () => {
     const people = Array.from({ length: 50 }, (_, i) => ({
       ...london,
@@ -608,6 +637,64 @@ describe("Find a time", () => {
     undoLast();
     expect(ws().teamTimePolls?.[0].status).toBe("open");
     expect(ws().teamTimePolls?.[0]).not.toHaveProperty("chosenSlotId");
+  });
+
+  it("keeps an answer that came in after a time was chosen or removed, on Undo", async () => {
+    useWorkspaceStore.setState({
+      teamTimePolls: [
+        poll({ slots: [...poll().slots, { id: "c", start: "2031-03-06T14:00:00.000Z" }] }),
+      ],
+    });
+    await renderPage("find");
+    const stored = () => ws().teamTimePolls![0];
+    const answer = (name: string) =>
+      act(() =>
+        ws().upsertTeamTimePoll({
+          ...stored(),
+          answers: [...stored().answers, { name, picks: { b: "yes" } }],
+        })
+      );
+    fireEvent.click(screen.getByRole("button", { name: "Remove Tue 4 Mar 14:00 UTC" }));
+    answer("A guest");
+    undoLast();
+    expect(stored().slots.map((s) => s.id)).toEqual(["a", "b", "c"]);
+    expect(stored().answers.map((a) => a.name)).toContain("A guest");
+    fireEvent.click(screen.getByRole("button", { name: "Choose Tue 4 Mar 14:00 UTC" }));
+    answer("Another guest");
+    undoLast();
+    expect(stored().status).toBe("open");
+    expect(stored().answers.map((a) => a.name)).toContain("Another guest");
+  });
+
+  it("keeps the time chosen since when an older choice is undone, and says so", async () => {
+    useWorkspaceStore.setState({ teamTimePolls: [poll()] });
+    await renderPage("find");
+    fireEvent.click(screen.getByRole("button", { name: "Choose Tue 4 Mar 14:00 UTC" }));
+    const first = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+    fireEvent.click(screen.getByRole("button", { name: "Reopen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Choose Wed 5 Mar 14:00 UTC" }));
+    act(() => first.action.onClick());
+    expect(ws().teamTimePolls![0]).toMatchObject({ status: "closed", chosenSlotId: "b" });
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toBe(
+      "Not undone: the chosen time changed again since."
+    );
+  });
+
+  it("puts back an answer that went with a removed time, beside one given since", async () => {
+    useWorkspaceStore.setState({
+      teamTimePeople: [london],
+      teamTimePolls: [poll({ answers: [{ name: "Lou", picks: { a: "no" } }] })],
+    });
+    await renderPage("find");
+    fireEvent.click(screen.getByRole("button", { name: "Remove Tue 4 Mar 14:00 UTC" }));
+    const removed = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+    fireEvent.click(screen.getByRole("button", { name: "Answers" }));
+    fireEvent.change(screen.getByRole("combobox", { name: /^Lou, / }), {
+      target: { value: "yes" },
+    });
+    act(() => removed.action.onClick());
+    expect(ws().teamTimePolls![0].slots.map((s) => s.id)).toEqual(["a", "b"]);
+    expect(ws().teamTimePolls![0].answers).toEqual([{ name: "Lou", picks: { b: "yes", a: "no" } }]);
   });
 
   it("saves the chosen time as a calendar file and offers the invite", async () => {
@@ -798,6 +885,20 @@ describe("Rotate", () => {
     expect(within(list).getAllByRole("listitem")[0]).toHaveTextContent(label);
   });
 
+  it("keeps a meeting marked since when an earlier mark is undone", async () => {
+    useWorkspaceStore.setState({
+      teamTimePeople: [london, newYork],
+      teamTimeRotations: [rotation()],
+    });
+    await renderPage("rotate");
+    fireEvent.click(screen.getByRole("button", { name: "Mark held" }));
+    const first = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+    fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+    const [, skipped] = ws().teamTimeRotations![0].held;
+    act(() => first.action.onClick());
+    expect(ws().teamTimeRotations![0].held).toEqual([skipped]);
+  });
+
   it("says who carries the late and night points", async () => {
     useWorkspaceStore.setState({
       teamTimePeople: [london, newYork],
@@ -881,6 +982,53 @@ describe("export and clear", () => {
     undoLast();
     expect(ws().teamTimePeople).toHaveLength(1);
     expect(ws().teamTimePolls).toHaveLength(1);
+  });
+
+  it("keeps someone set up since when Clear Team Time is undone", async () => {
+    useWorkspaceStore.setState({ teamTimePeople: [london], teamTimePolls: [poll()] });
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Clear Team Time" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Clear Team Time" }));
+    act(() => useWorkspaceStore.setState({ teamTimePeople: [{ ...newYork, id: "since" }] }));
+    undoLast();
+    expect(ws().teamTimePeople?.map((p) => p.id)).toEqual([london.id, "since"]);
+    expect(ws().teamTimePolls).toHaveLength(1);
+  });
+
+  it("doesn't list a person set up again since twice when Clear Team Time is undone", async () => {
+    useWorkspaceStore.setState({ teamTimePeople: [london, newYork] });
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Clear Team Time" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Clear Team Time" }));
+    const again = { ...london, id: "since", start: "10:00" };
+    act(() => useWorkspaceStore.setState({ teamTimePeople: [again] }));
+    undoLast();
+    // Her new hours, under the id a restored rotation lists her by.
+    expect(ws().teamTimePeople).toEqual([{ ...again, id: london.id }, newYork]);
+  });
+
+  it("keeps a person in a rotation started since when Clear Team Time is undone", async () => {
+    useWorkspaceStore.setState({ teamTimePeople: [london, newYork] });
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Clear Team Time" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Clear Team Time" }));
+    const since = [
+      { ...london, id: "lou-2" },
+      { ...newYork, id: "new", name: "Someone new", teamMemberId: undefined },
+    ];
+    act(() =>
+      useWorkspaceStore.setState({
+        teamTimePeople: since,
+        teamTimeRotations: [rotation({ id: "since", attendees: ["lou-2", "new"] })],
+      })
+    );
+    undoLast();
+    const { teamTimePeople: people = [], teamTimeRotations: [kept] = [] } = ws();
+    const names = (kept.attendees ?? []).map((id) => people.find((p) => p.id === id)?.name);
+    expect(names).toEqual([london.name, "Someone new"]);
   });
 
   it("keeps the tab and the clock for this browser", async () => {

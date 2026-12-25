@@ -233,4 +233,47 @@ describe("withPeopleMoved", () => {
     expect(teams[0]).toBe(a);
     expect(teams[1]).toBe(b);
   });
+
+  // Finding 209: one mover turned a team of 6 into a team of 1.
+  it("changes only the size of a team counted by size, with no names listed", () => {
+    const pay = team({ id: "tp", name: "Payments", size: 6 });
+    const check = team({ id: "tk", name: "Checkout", size: 2, members: [] });
+    const { teams, added } = withPeopleMoved(
+      [pay, check, b],
+      [
+        { person: "Omar", from: "Checkout", to: "payments" },
+        { person: "Di", from: "Beta", to: "Payments" },
+      ],
+      opts
+    );
+    expect(added).toEqual([]);
+    expect(teams[0]).toEqual({ ...pay, size: 8, updatedAt: LATER });
+    expect(teams[1]).toEqual({ ...check, size: 1, updatedAt: LATER });
+    expect(teams[2]).toEqual({ ...b, members: [], updatedAt: LATER });
+  });
+
+  it("keeps a counted size savable, and takes it off once nobody is left", () => {
+    const full = team({ id: "tf", name: "Full", size: 99 });
+    const two = team({ id: "t2", name: "Two", size: 2 });
+    const pair = [
+      { person: "Omar", from: "Two", to: "Full" },
+      { person: "Priya", from: "Two", to: "Full" },
+    ];
+    const { teams } = withPeopleMoved([full, two], pair, opts);
+    expect(teams[0].size).toBe(99);
+    expect(teams[1]).not.toHaveProperty("size");
+    expect(teams.flatMap((t) => orgTeamProblems(t, teams))).toEqual([]);
+    // One in and one out leaves the team as it was.
+    const swap = [
+      { person: "Omar", from: "Two", to: "Full" },
+      { person: "Priya", from: "Full", to: "Two" },
+    ];
+    expect(withPeopleMoved([full, two], swap, opts).teams).toEqual([full, two]);
+  });
+
+  it("starts a list on a team with neither a size nor names", () => {
+    const bare = team({ id: "t0", name: "Bare" });
+    const { teams } = withPeopleMoved([bare], [{ person: "Omar", from: null, to: "Bare" }], opts);
+    expect(teams[0].members).toEqual(["Omar"]);
+  });
 });

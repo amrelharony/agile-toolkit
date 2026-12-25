@@ -36,6 +36,7 @@ import {
   normalizeRoundResult,
   pairRoundLine,
   presetForKind,
+  rankLeaders,
   resultKind,
   resultSummary,
   scaleMean,
@@ -48,6 +49,7 @@ import {
   type StoredRoundResult,
   type StoredScaleResult,
 } from "@/lib/quick-vote/results";
+import { listAnd } from "@/lib/charts/chart-text";
 import type { Validation } from "@/lib/utils/form";
 import { isExampleId } from "@/lib/utils/example-id";
 import { RETRO_CURRENT_ID } from "@/lib/retro/board";
@@ -156,9 +158,8 @@ export function resultHeadline(saved: SavedResult): string {
       return block ? `${block} · ${top}` : `${top[0].toUpperCase()}${top.slice(1)}`;
     }
     case "rank": {
-      const k = r as StoredRankResult;
-      const best = k.options.reduce((a, b) => (b.points > a.points ? b : a));
-      return `First: ${best.text}`;
+      const leaders = rankLeaders(r as StoredRankResult);
+      return `${leaders.length === 1 ? "First" : "Tied first"}: ${listAnd(leaders)}`;
     }
     case "number": {
       const n = r as StoredNumberResult;
@@ -185,7 +186,8 @@ export function resultTitle(saved: SavedResult): string {
 /**
  * What "Send to" hands over: the question with its headline as the title,
  * the summary as the description; a choice or rank round's options in
- * order, its leader as the recommendation, for a decision record. A grid
+ * order, its leader as the recommendation (none in a tie), for a decision
+ * record. A grid
  * round sends no options: an order of its items means nothing when one of
  * its scales is a cost.
  */
@@ -204,7 +206,9 @@ export function resultHandoff(saved: SavedResult): HandoffSource {
         ? (r as StoredChoiceResult).options.slice().sort((a, b) => b.total - a.total)
         : (r as StoredRankResult).options.slice().sort((a, b) => b.points - a.points);
     const leaders =
-      kind === "choice" ? choiceLeaders(r as StoredChoiceResult).texts : [ranked[0]?.text ?? ""];
+      kind === "choice"
+        ? choiceLeaders(r as StoredChoiceResult).texts
+        : rankLeaders(r as StoredRankResult);
     src.decision = {
       options: ranked.map((o) => o.text),
       ...(leaders.length === 1 && leaders[0] ? { recommendation: leaders[0] } : {}),

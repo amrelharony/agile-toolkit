@@ -40,7 +40,7 @@ import { cycleSummary, type CycleSummary } from "@/lib/flow/cycle";
 import { percentile } from "@/lib/sprints/metrics";
 import { enoughData, needMore } from "@/lib/analytics/min-sample";
 import { bucketByPeriod } from "@/lib/analytics/periods";
-import { headerKey, parseCsvRows, sniffDelimiter } from "@/lib/utils/csv";
+import { headerKey, parseCsvRows, sniffDelimiter, unguardFormula } from "@/lib/utils/csv";
 import { parseNumber, type FormErrors } from "@/lib/utils/form";
 
 /** The singleton document's id (the page and the agent's writes share it). */
@@ -673,7 +673,8 @@ export function parseReviewCsv(
     }
     const cell = (f: SampleField) => {
       const k = index[f];
-      return k === undefined ? "" : (row.cells[k] ?? "").trim();
+      // The export's guard comes off: its "'- adds a cache" was typed "- adds a cache".
+      return k === undefined ? "" : unguardFormula((row.cells[k] ?? "").trim()).trim();
     };
     // Times are localised before they are checked, so the order is judged
     // on the values stored; one that can't be read stays as typed for its error.

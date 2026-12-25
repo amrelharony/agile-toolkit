@@ -534,6 +534,26 @@ export function withChange(
   };
 }
 
+/**
+ * The notes without the lines an accepted change put in them (`was` before it,
+ * `saved` after), for its Undo: a line written or accepted since stays. `kept`
+ * when a line it put in reads otherwise now, so it stays too.
+ */
+export function withoutChange(
+  now: string | undefined,
+  was: string | undefined,
+  saved: string | undefined
+): { notes: string | undefined; kept: boolean } {
+  if ((now ?? "") === (saved ?? "")) return { notes: was, kept: false };
+  if ((now ?? "") === (was ?? "")) return { notes: now, kept: false };
+  const lines = (notes: string | undefined) => (notes ?? "").split("\n");
+  const had = new Set(lines(was).map((l) => l.trim()));
+  const added = new Set(lines(saved).map((l) => l.trim()));
+  had.forEach((l) => added.delete(l));
+  const left = lines(now).filter((l) => !added.delete(l.trim()));
+  return { notes: left.join("\n").trim() || undefined, kept: added.size > 0 };
+}
+
 /* ── The add and edit form ───────────────────────────────────────────── */
 
 export interface MeetingDraft {

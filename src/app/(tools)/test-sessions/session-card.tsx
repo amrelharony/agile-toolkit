@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import Link from "@/components/motion/transition-link";
 import { Bug, CalendarPlus, Pencil, Play, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -47,7 +47,8 @@ export interface SessionActions {
   restart: (s: TestSession) => void;
   /** Close another page's docked timer that has run out, then start (or restart). */
   closeRunOut: (s: TestSession) => void;
-  end: (s: TestSession) => void;
+  /** `typed` is a note still in its box as End session is pressed: it goes in too. */
+  end: (s: TestSession, typed?: NoteDraft) => void;
   addNote: (s: TestSession, kind: TestNoteKind, text: string) => void;
   debrief: (s: TestSession, values: DebriefValues) => void;
   remove: (s: TestSession) => void;
@@ -76,7 +77,7 @@ const COVERAGE_OPTIONS: ToggleOption<TestSessionCoverage>[] = TEST_SESSION_COVER
 
 /* ── Quick-capture notes ─────────────────────────────────────────────── */
 
-interface NoteDraft {
+export interface NoteDraft {
   kind: TestNoteKind;
   text: string;
 }
@@ -93,9 +94,12 @@ function validateNote(d: NoteDraft): Validation<NoteDraft, "text"> {
 /** A note in one line: pick its kind, type, Enter adds it, stamped with its minutes in. */
 function NoteCapture({
   session,
+  typed,
   onAdd,
 }: {
   session: TestSession;
+  /** The note as it stands in the box, for End session: the box goes with the clock. */
+  typed: MutableRefObject<NoteDraft | null>;
   onAdd: SessionActions["addNote"];
 }) {
   const [kind, setKind] = useState<TestNoteKind>("note");
@@ -104,6 +108,11 @@ function NoteCapture({
     validate: validateNote,
     onSave: (v) => onAdd(session, v.kind, v.text),
   });
+  const { draft } = form;
+  useEffect(() => {
+    const note = validateNote(draft);
+    typed.current = note.ok ? note.values : null;
+  }, [draft, typed]);
   const full = !canAddNote(session);
   return (
     <ItemForm
@@ -301,6 +310,7 @@ export function SessionCard({
 }) {
   const [editingDebrief, setEditingDebrief] = useState(false);
   const heading = useRef<HTMLHeadingElement | null>(null);
+  const typedNote = useRef<NoteDraft | null>(null);
   const example = isExampleId(session.id);
   const counts = noteCounts(session);
   const ran = minutesRan(session);
@@ -409,7 +419,7 @@ export function SessionCard({
             example={example}
             busyText={startProblem}
             onRestart={() => actions.restart(session)}
-            onEnd={() => actions.end(session)}
+            onEnd={() => actions.end(session, typedNote.current ?? undefined)}
           />
           {runOutTimer && (
             <Button
@@ -421,7 +431,7 @@ export function SessionCard({
               Close the {runOutTimer} timer and restart
             </Button>
           )}
-          <NoteCapture session={session} onAdd={actions.addNote} />
+          <NoteCapture session={session} typed={typedNote} onAdd={actions.addNote} />
         </div>
       )}
 

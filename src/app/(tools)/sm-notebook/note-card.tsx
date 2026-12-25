@@ -9,7 +9,9 @@
  * While presenting, a note shows only its day, event and tags, behind
  * "Show the note" (Team Assessments' pattern for a coach's own views); "Hide
  * the note" puts it back, and every note is hidden again the next time. An
- * edit open when presenting starts stays open, out of sight.
+ * edit open when presenting starts stays open, out of sight. An open edit is
+ * kept by the page too, so it is still open, as typed, when the card comes
+ * back after a look at the other tab, another week or a search.
  */
 
 import { useEffect, useId, useRef, useState } from "react";
@@ -31,7 +33,7 @@ import {
 import { linkedToolOf } from "@/lib/notebook/tools";
 import type { NotebookEntry } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
-import { noteDraftFrom, type NoteValues } from "./form";
+import { noteDraftFrom, type NoteDraft, type NoteValues } from "./form";
 import { NoteForm } from "./note-form";
 
 /** In place of the new-note form while presenting. */
@@ -56,6 +58,10 @@ export interface NoteCardProps {
     update: (links: readonly HandoffLink[] | undefined) => HandoffLink[]
   ) => void;
   getLinks: (note: NotebookEntry) => readonly HandoffLink[] | undefined;
+  /** The note's open edit as last typed, or undefined when none is open. */
+  getDraft: (note: NotebookEntry) => NoteDraft | undefined;
+  /** The open edit as typed; null once it is saved or cancelled. */
+  onDraft: (note: NotebookEntry, draft: NoteDraft | null) => void;
 }
 
 export function NoteCard({
@@ -69,11 +75,14 @@ export function NoteCard({
   onRemove,
   onLinksChange,
   getLinks,
+  getDraft,
+  onDraft,
 }: NoteCardProps) {
   const headingId = useId();
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(() => getDraft(note) !== undefined);
   const editRef = useRef<HTMLButtonElement>(null);
   const formWrap = useRef<HTMLDivElement>(null);
+  const toForm = useRef(false);
   const backToEdit = useRef(false);
   const name = noteName(note);
   const title = note.title?.trim();
@@ -103,14 +112,18 @@ export function NoteCard({
   };
 
   useEffect(() => {
-    if (editing) formWrap.current?.querySelector<HTMLElement>("textarea")?.focus();
-    else if (backToEdit.current) {
+    if (toForm.current) {
+      // Not for an edit that was already open: coming back to a tab leaves focus on the tab.
+      toForm.current = false;
+      formWrap.current?.querySelector<HTMLElement>("textarea")?.focus();
+    } else if (backToEdit.current) {
       backToEdit.current = false;
       editRef.current?.focus();
     }
   }, [editing]);
 
   const close = () => {
+    onDraft(note, null);
     backToEdit.current = true;
     setEditing(false);
   };
@@ -154,12 +167,13 @@ export function NoteCard({
       aria-label={`Edit note: ${name}`}
     >
       <NoteForm
-        initial={() => noteDraftFrom(note)}
+        initial={() => getDraft(note) ?? noteDraftFrom(note)}
         today={today}
         stored={note}
         knownTags={knownTags}
         submitLabel="Save note"
         resetOnSave={false}
+        onDraft={(draft) => onDraft(note, draft)}
         onSave={(values) => {
           onSave(note, values);
           close();
@@ -248,7 +262,10 @@ export function NoteCard({
                   label={`Edit note: ${name}`}
                   icon={<Pencil className="h-4 w-4" />}
                   className="text-sub hover:text-text"
-                  onClick={() => setEditing(true)}
+                  onClick={() => {
+                    toForm.current = true;
+                    setEditing(true);
+                  }}
                   data-note-edit={note.id}
                 />
                 <IconButton

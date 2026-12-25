@@ -41,6 +41,7 @@ import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup } from "@/components/ui/toggle-group";
+import { useToday } from "@/hooks/use-today";
 import { generateImpactMapPrompts } from "@/lib/ai-prompts/impact-map";
 import {
   IMPACT_DRAFT_CONTEXT_MAX,
@@ -106,7 +107,6 @@ import { cn } from "@/lib/utils";
 import { EXPORT_SKIP } from "@/lib/utils/export-skip";
 import { jsonBytes } from "@/lib/utils/json-bytes";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
-import { todayLocalISO } from "@/lib/utils/formatters";
 import { buildExample } from "./example";
 import type { NewMapValues } from "./form";
 import { MapDetailsForm } from "./map-details";
@@ -198,7 +198,7 @@ export function ImpactMapClient() {
   const exportRef = useRef<HTMLElement>(null);
 
   const open = maps.find((m) => m.id === openId) ?? maps[0];
-  const today = todayLocalISO();
+  const today = useToday();
 
   // A ?map= link opens that map once it has loaded, then leaves the address,
   // so the same link works again.
@@ -598,9 +598,9 @@ export function ImpactMapClient() {
             {persona && (
               <Link
                 href={`/persona-library?persona=${encodeURIComponent(persona.id)}`}
-                className="ml-2 inline-flex max-w-full items-center gap-1 rounded-full border border-info/40 bg-info/10 px-2 py-0.5 align-middle text-xs font-normal text-info hover:underline"
+                className="ml-2 inline-flex max-w-[calc(100%-0.5rem)] items-center gap-1 rounded-full border border-info/40 bg-info/10 px-2 py-0.5 align-middle text-xs font-normal text-info [overflow-wrap:anywhere] hover:underline"
               >
-                <UserRound className="h-3 w-3" aria-hidden="true" />
+                <UserRound className="h-3 w-3 shrink-0" aria-hidden="true" />
                 {personaLabel(persona)}
               </Link>
             )}

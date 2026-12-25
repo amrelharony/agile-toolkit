@@ -15,6 +15,7 @@ import {
   type PracticeCommunity,
 } from "@/lib/stores/workspace-types";
 import { buildExample } from "@/app/(tools)/community-of-practice/example";
+import { CAIRO_NEW_YEAR, NEW_YORK_EVENING, inZone } from "../utils/in-zone";
 
 const AT = "2026-01-01T09:00:00.000Z";
 const TODAY = "2026-11-20";
@@ -74,6 +75,20 @@ describe("communityHealth", () => {
     ]);
     expect(communityHealth(community(), sessions.slice(1), TODAY)).toEqual([]);
   });
+
+  it.each([
+    ["Africa/Cairo", CAIRO_NEW_YEAR, "2027-04-02"],
+    ["America/New_York", NEW_YORK_EVENING, "2027-03-25"],
+  ])("counts a topic's wait from the day it was added in %s", (zone, createdAt, today) =>
+    inZone(zone, () => {
+      const c = community({
+        topics: [{ id: "t1", title: "Old one", votes: 0, status: "open", createdAt }],
+      });
+      expect(communityHealth(c, [], today)).toEqual([
+        "“Old one” has waited 91 days for a session.",
+      ]);
+    })
+  );
 
   it("flags too few core members and a topic waiting over 90 days", () => {
     const c = community({

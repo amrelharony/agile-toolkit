@@ -95,10 +95,14 @@ export function backlogOrderText(stories: readonly Pick<Story, "backlogRank">[])
     : "highest priority first";
 }
 
-/** Backlog stories in the backlog order (compareBacklogOrder); ties keep their stored order. */
+/**
+ * Backlog stories in the backlog order (compareBacklogOrder); ties keep their
+ * stored order. A story already in a sprint isn't in the backlog, whatever
+ * its status says: an agent can set only the sprint.
+ */
 export function backlogByPriority(stories: readonly Story[]): Story[] {
   return stories
-    .filter((s) => s.status === "backlog")
+    .filter((s) => !s.sprintId && s.status === "backlog")
     .slice()
     .sort(compareBacklogOrder);
 }

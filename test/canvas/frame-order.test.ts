@@ -19,6 +19,19 @@ describe("the frames' order", () => {
     expect(ids([...frames, stickyFixture({ id: "s" })])).toEqual(["a", "b", "c"]);
   });
 
+  it("reads a row left to right though its tops are a few pixels apart, wherever it stands", () => {
+    // Either side of 200 and of 0: a row is a row on any part of the board.
+    expect(ids([at("left", 0, 203), at("middle", 700, 197), at("right", 1400, 203)])).toEqual([
+      "left",
+      "middle",
+      "right",
+    ]);
+    expect(ids([at("left", 0, 2), at("right", 700, -2)])).toEqual(["left", "right"]);
+    // As far apart as a row goes, and a pixel more.
+    expect(ids([at("left", 0, 100), at("right", 700, 0)])).toEqual(["left", "right"]);
+    expect(ids([at("under", 0, 101), at("top", 700, 0)])).toEqual(["top", "under"]);
+  });
+
   it("keeps the order it was given, wherever the frames are dragged", () => {
     const frames = [at("a", 0, 0), at("b", 700, 0), at("c", 1400, 0)];
     const moved = after(frames, 2, 0);

@@ -1,5 +1,5 @@
 import type { PromptDefinition } from "./types";
-import { buildPreamble, formatTable } from "./prompt-utils";
+import { buildPreamble, formatTable, latestNote } from "./prompt-utils";
 import { buildWorkspaceContext } from "./cross-tool-context";
 import type { Workspace } from "../stores/workspace-types";
 
@@ -23,12 +23,12 @@ export function generateJtbdPrompts(
   if (data.jobs.length === 0) return [];
   const context = workspace ? buildWorkspaceContext(workspace) : "";
 
-  const table = formatTable(
+  // The store adds to the end: too many to list means the last ones added.
+  const shown = data.jobs.slice(-30);
+  const table = `${formatTable(
     ["#", "Job Story", "Parent", "Description"],
-    data.jobs.slice(0, 30).map((j, i) => {
-      const parent = j.parentJobId
-        ? data.jobs.find((p) => p.id === j.parentJobId)
-        : undefined;
+    shown.map((j, i) => {
+      const parent = j.parentJobId ? data.jobs.find((p) => p.id === j.parentJobId) : undefined;
       return [
         i + 1,
         renderJob(j),
@@ -36,7 +36,7 @@ export function generateJtbdPrompts(
         (j.description ?? "—").slice(0, 80),
       ];
     })
-  );
+  )}${latestNote(shown.length, data.jobs.length, "job stories")}`;
 
   const orphans = data.jobs.filter((j) => !j.parentJobId).length;
   const childCount = data.jobs.length - orphans;
@@ -57,8 +57,7 @@ export function generateJtbdPrompts(
     {
       id: "jtbd-outcome-wording",
       title: "Outcome Wording Guidance",
-      description:
-        "Audit the \"so I can\" outcome clauses for emotional and functional clarity.",
+      description: 'Audit the "so I can" outcome clauses for emotional and functional clarity.',
       prompt:
         buildPreamble(
           "Job Story Mapper",

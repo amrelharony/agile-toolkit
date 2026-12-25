@@ -65,6 +65,13 @@ export interface SprintDay {
 export interface SprintSeries {
   id: string;
   days?: SprintDay[];
+  /**
+   * Readings from dates before the sprint's first day, numbered back from it
+   * (-1 is the day before): what a first day moved later leaves outside the
+   * sprint. Kept so that moving it back brings them back; no chart shows
+   * them, but the last scope among them is what the sprint starts with.
+   */
+  earlierDays?: SprintDay[];
   /** Sprint Comparison scores (1-10), keyed by dimension label. */
   ratings?: Record<string, number>;
   /** The old per-tool storage keys this row was built from (migration audit). */
@@ -2733,8 +2740,12 @@ export interface RetroBoard {
   phase: "write" | "vote" | "discuss" | "actions";
   cards: RetroCard[];
   userVotes: number;
+  /** Seconds left while stopped; while it runs, the seconds it started from. */
   timerSeconds: number;
   timerRunning: boolean;
+  /** While it runs: epoch ms when it ends (lib/retro/board-timer.ts). Absent
+   *  while stopped, and on boards from before it was kept. */
+  timerEndsAt?: number;
   discussingIndex: number;
   /** ISO time the retro was archived; absent on the current board. */
   archivedAt?: string;
@@ -7011,6 +7022,8 @@ export interface Reteaming {
   notes?: string;
   /** When it was applied to the team map. */
   appliedAt?: ISODateString;
+  /** While done: the day it had before (none: no day) and the day done gave it, so leaving done can put it back. */
+  dayMoved?: { from?: string; to: string };
   /** A day to check in; by default 28 days after `date`. */
   checkInOn?: string;
   /** The decision it was recorded as. */

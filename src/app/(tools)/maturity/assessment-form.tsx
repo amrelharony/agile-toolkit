@@ -6,6 +6,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { ScalePicker } from "@/components/shared/scale-picker";
+import { useDraftDay } from "@/hooks/use-today";
 import { MATURITY_DIMENSIONS } from "@/lib/constants/maturity-model";
 import type { Validation } from "@/lib/utils/form";
 import {
@@ -84,6 +85,7 @@ export function AssessmentForm({
     onSave,
   });
   const { draft, update, errors } = form;
+  useDraftDay(form, "assessedAt", today);
   const scored = scoredCount(scores);
   return (
     <ItemForm

@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, type ToggleOption } from "@/components/ui/toggle-group";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { removeRowWithUndo } from "@/lib/stores/remove-row";
 import type { HitlReview, Workspace } from "@/lib/stores/workspace-types";
 import { generateHitlPrompts } from "@/lib/ai-prompts/hitl-quality";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
@@ -22,6 +23,7 @@ import { useActiveLlm } from "@/lib/llm/use-active-llm";
 import { themed } from "@/lib/utils/theme-color";
 import { focusFirstInvalid, hasErrors, type FormErrors } from "@/lib/utils/form";
 import { hasReviewContext, REVIEW_CONTEXT_MESSAGE } from "@/lib/hitl/review";
+import { savedDay } from "@/lib/utils/formatters";
 
 // Lazy-load — keep adapter chunks out of the eager bundle for users who
 // only manually log reviewer ratings.
@@ -37,6 +39,9 @@ const HitlMeanRatingChart = dynamic(() => import("./charts").then((m) => m.HitlM
   ssr: false,
   loading: () => <ChartSketch />,
 });
+
+/** Reviews listed before "Show all". */
+const REVIEWS_SHOWN = 50;
 
 type Agreement = "agreed" | "disagreed";
 
@@ -84,6 +89,7 @@ export function HitlQualityClient() {
   const [reason, setReason] = useState("");
   // Messages show after the first Log that couldn't save, then stay live.
   const [attempt, setAttempt] = useState(0);
+  const [allReviews, setAllReviews] = useState(false);
   const formRef = useRef<HTMLDivElement>(null);
   const errorId = useId();
   const errors = reviewErrors({ feature, reviewer, reason, rating, agreed });
@@ -130,8 +136,12 @@ export function HitlQualityClient() {
     setAttempt(0);
   }
 
-  function remove(id: string) {
-    removeOne(id);
+  function remove({ id, feature, reviewer }: HitlReview) {
+    removeRowWithUndo({
+      name: feature || (reviewer ? `Review by ${reviewer}` : "Review"),
+      lists: ["hitlReviews"],
+      remove: () => removeOne(id),
+    });
     log(HITL_ACTIONS.REVIEW_REMOVED, { id });
   }
 
@@ -167,9 +177,9 @@ export function HitlQualityClient() {
   const trendData = useMemo(() => {
     const byDay: Record<string, { date: string; mean: number; n: number; sum: number }> = {};
     for (const x of validList) {
-      // `loggedAt.slice` throws on non-strings; we already filtered above but
+      // `savedDay` throws on non-strings; we already filtered above but
       // re-check defensively so the type narrows cleanly.
-      const day = typeof x.loggedAt === "string" ? x.loggedAt.slice(0, 10) : "";
+      const day = typeof x.loggedAt === "string" ? savedDay(x.loggedAt) : "";
       if (!day) continue;
       if (!byDay[day]) byDay[day] = { date: day, mean: 0, n: 0, sum: 0 };
       byDay[day].n++;
@@ -215,7 +225,7 @@ export function HitlQualityClient() {
     // `loggedAt` (corrupt persisted entry) → CSV export crashed. Use
     // validList AND coerce defensively.
     rows: validList.map((x) => [
-      String(x.loggedAt ?? "").slice(0, 10),
+      savedDay(String(x.loggedAt ?? "")),
       x.feature ?? "",
       x.reviewer ?? "",
       x.rating,
@@ -406,6 +416,25 @@ export function HitlQualityClient() {
               </>
             }
           >
+            {/* The rest used to be left out without a word, so a wrong rating
+                among them still counted and couldn't be found or removed. */}
+            {validList.length > REVIEWS_SHOWN && (
+              <div className="mb-2 flex flex-wrap items-center gap-2">
+                <p className="text-xs text-sub">
+                  {allReviews
+                    ? `Showing all ${validList.length} reviews.`
+                    : `Showing the latest ${REVIEWS_SHOWN} of ${validList.length} reviews. The mean, the agreement and the export include them all.`}
+                </p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  aria-expanded={allReviews}
+                  onClick={() => setAllReviews((v) => !v)}
+                >
+                  {allReviews ? `Show the latest ${REVIEWS_SHOWN}` : `Show all ${validList.length}`}
+                </Button>
+              </div>
+            )}
             <ul className="space-y-1.5">
               {/* R11-fix: render `validList` instead of raw `list`. A
                   persisted entry with non-string `loggedAt` (older schema
@@ -414,13 +443,13 @@ export function HitlQualityClient() {
                   type-narrowed at the top of the component. */}
               {[...validList]
                 .sort((a, b) => new Date(b.loggedAt).getTime() - new Date(a.loggedAt).getTime())
-                .slice(0, 50)
+                .slice(0, allReviews ? undefined : REVIEWS_SHOWN)
                 .map((x) => (
                   <li
                     key={x.id}
-                    className="flex items-center gap-2 border border-border bg-surface-deep rounded p-2 text-sm"
+                    className="flex flex-wrap items-center gap-x-2 gap-y-1 border border-border bg-surface-deep rounded p-2 text-sm"
                   >
-                    <span className="font-mono text-xs text-sub">{x.loggedAt.slice(0, 10)}</span>
+                    <span className="font-mono text-xs text-sub">{savedDay(x.loggedAt)}</span>
                     <span
                       className="font-bold w-6 text-center"
                       style={{
@@ -431,20 +460,22 @@ export function HitlQualityClient() {
                     >
                       {x.rating}
                     </span>
-                    {x.feature && <span className="text-text">{x.feature}</span>}
-                    {x.reviewer && <span className="text-xs text-sub">— {x.reviewer}</span>}
-                    <span
-                      className={`text-xs ml-auto ${x.agreedWithModel ? "text-success" : "text-danger"}`}
-                    >
-                      {x.agreedWithModel ? "agreed" : "disagreed"}
+                    {x.feature && <span className="min-w-0 text-text">{x.feature}</span>}
+                    {x.reviewer && <span className="min-w-0 text-xs text-sub">— {x.reviewer}</span>}
+                    <span className="ml-auto flex shrink-0 items-center gap-2">
+                      <span
+                        className={`text-xs ${x.agreedWithModel ? "text-success" : "text-danger"}`}
+                      >
+                        {x.agreedWithModel ? "agreed" : "disagreed"}
+                      </span>
+                      <button
+                        onClick={() => remove(x)}
+                        aria-label="Remove review"
+                        className="min-touch-coarse -m-1 p-1 text-sub hover:text-danger"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </span>
-                    <button
-                      onClick={() => remove(x.id)}
-                      aria-label="Remove review"
-                      className="min-touch-coarse -m-1 p-1 text-sub hover:text-danger"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
                   </li>
                 ))}
             </ul>

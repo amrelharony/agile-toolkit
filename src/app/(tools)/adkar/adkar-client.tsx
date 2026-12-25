@@ -23,6 +23,7 @@ import { ChartFigure } from "@/components/shared/chart-card";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { Button } from "@/components/ui/button";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
+import { useToday } from "@/hooks/use-today";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { ADKAR_ACTIONS } from "@/lib/history/event-actions";
 import { generateAdkarPrompts } from "@/lib/ai-prompts/adkar";
@@ -212,7 +213,7 @@ export function AdkarTool({ onPreviewChange }: NextStepPreviewProps = {}) {
   const moving = useLegacyAdkarMove(stored);
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   // The example lives here only: nothing in it reaches the workspace.
   const [example, setExample] = useState<AdkarExample | null>(null);
   const preview = example !== null;
@@ -518,7 +519,16 @@ export function AdkarTool({ onPreviewChange }: NextStepPreviewProps = {}) {
         announce("Cleared every initiative");
       },
       revert: () => {
-        if (before) useWorkspaceStore.getState().upsertAdkarDoc(before);
+        if (!before) return;
+        // An initiative added since the clear stays, after the ones put back.
+        const back = new Set(before.initiatives.map((i) => i.id));
+        const now = (useWorkspaceStore.getState().adkarDocs ?? []).find(
+          (d) => d.id === ADKAR_DOC_ID
+        );
+        const since = (now?.initiatives ?? []).filter((i) => !back.has(i.id));
+        useWorkspaceStore
+          .getState()
+          .upsertAdkarDoc({ ...before, initiatives: [...before.initiatives, ...since] });
       },
     });
   };

@@ -9,9 +9,9 @@
  */
 
 import { useMemo } from "react";
+import { useToday } from "@/hooks/use-today";
 import { retroFormats } from "@/lib/constants/retro-formats";
 import { sprintOver, suggestFormat, type FormatSuggestion } from "@/lib/retro/suggest";
-import { todayIso } from "@/lib/sprints/series";
 import type { RetroCard } from "./types";
 import { useBoardFacts } from "./use-board-facts";
 
@@ -24,6 +24,7 @@ export function useFormatSuggestion(sprintId: string | undefined): FormatSuggest
     [sprintId]
   );
   const { facts, sprint } = useBoardFacts(board);
-  const ended = sprint ? sprintOver(sprint, todayIso()) : false;
+  const today = useToday();
+  const ended = sprint ? sprintOver(sprint, today) : false;
   return useMemo(() => suggestFormat(facts, { ended }), [facts, ended]);
 }

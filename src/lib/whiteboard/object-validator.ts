@@ -172,6 +172,19 @@ function isStamps(v: unknown): boolean {
  * resize handles, and zero-area hit-test bugs trace back to w === 0. */
 const ZERO_SIZE_OK: ReadonlySet<string> = new Set(["line", "arrow", "connector"]);
 
+/** The least width or height a stroke is sent with. */
+const HAIR = 0.01;
+
+/**
+ * `o` as a room takes it: a pen stroke held straight and level has no
+ * height (an upright one no width), and isValidObject refuses a flat
+ * object, so it goes a hair thick. Anything else is as it was.
+ */
+export function neverFlat(o: WhiteboardObject): WhiteboardObject {
+  if (o.type !== "freehand" || (o.w > 0 && o.h > 0)) return o;
+  return { ...o, w: Math.max(o.w, HAIR), h: Math.max(o.h, HAIR) };
+}
+
 /**
  * Validate a runtime payload as a WhiteboardObject. Returns a type
  * predicate — callers can use `if (isValidObject(o)) o.fooField` and the

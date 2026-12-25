@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useDraftDay, useToday } from "@/hooks/use-today";
 import { generateNotesToActionsPrompts } from "@/lib/ai-prompts/notes-to-actions";
 import { notesToActionsExtractTask } from "@/lib/ai/tasks/notes-to-actions.lite";
 import type { AiSource } from "@/lib/ai/task-types";
@@ -51,6 +52,7 @@ import {
   newMeetingNote,
   noteCounts,
   readMeetingNotes,
+  recallText,
   rememberedMeeting,
   roomForItems,
   routeOf,
@@ -257,7 +259,11 @@ export function NotesToActionsClient() {
         record(noteId, NOTES_TO_ACTIONS_ACTIONS.ITEMS_KEPT, { count: kept.length });
       },
       revert: () => {
-        patchNote(noteId, (n) => ({ ...n, items: n.items.filter((i) => !ids.has(i.id)) }));
+        // One sent since stays: taken away, it would be found, kept and sent a second time.
+        patchNote(noteId, (n) => ({
+          ...n,
+          items: n.items.filter((i) => !ids.has(i.id) || i.status === "sent"),
+        }));
       },
     });
     announce(label);
@@ -338,7 +344,9 @@ export function NotesToActionsClient() {
           record(n.id, NOTES_TO_ACTIONS_ACTIONS.ITEM_ANSWERED, { itemId: item.id });
       },
       revert: () => {
-        patchItem(n.id, item.id, () => prev);
+        // Only the status, and only while it is the one set here: an edit or
+        // a send made since stays.
+        patchItem(n.id, item.id, (x) => (x.status === status ? { ...x, status: prev.status } : x));
       },
     });
     announce(label);
@@ -370,7 +378,9 @@ export function NotesToActionsClient() {
         patchNote(n.id, (x) => forgetText(x, nowIso()));
         record(n.id, NOTES_TO_ACTIONS_ACTIONS.NOTES_TEXT_FORGOTTEN);
       },
-      revert: () => saveNote(before),
+      revert: () => {
+        patchNote(n.id, (x) => recallText(x, before));
+      },
     });
     if (found?.noteId === n.id) setFound(null);
     announce("Forgot the pasted notes. The items you kept stay.");
@@ -424,15 +434,17 @@ export function NotesToActionsClient() {
     setFound(null);
   };
 
+  const today = useToday();
   const pasteForm = useItemForm<PasteDraft, PasteValues, PasteField>({
     initial: () => ({
       text: "",
       meeting: rememberedMeeting(readMeetingNotes(currentNotes())),
-      date: todayIso(),
+      date: today,
     }),
     validate: validatePaste,
     onSave: addNotes,
   });
+  useDraftDay(pasteForm, "date", today);
 
   const onParams = (params: URLSearchParams) => {
     const id = params.get("note");

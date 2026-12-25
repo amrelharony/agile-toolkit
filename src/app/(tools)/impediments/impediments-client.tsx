@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { ToggleGroup, type ToggleOption } from "@/components/ui/toggle-group";
 import { useStableOrder } from "@/hooks/use-stable-order";
+import { useDayClock, useToday } from "@/hooks/use-today";
 import { generateImpedimentPrompts } from "@/lib/ai-prompts/impediments";
 import { MIN_SAMPLE, enoughData } from "@/lib/analytics/min-sample";
 import { plural } from "@/lib/charts/chart-text";
@@ -41,6 +42,7 @@ import {
   impedimentDueDate,
   impedimentStatus,
   impedimentSummary,
+  sortImpediments,
   withImpedimentStatus,
   type ImpedimentStatus,
 } from "@/lib/impediments/model";
@@ -55,7 +57,6 @@ import type {
   Story,
   WhiteboardObject,
 } from "@/lib/stores/workspace-types";
-import { todayLocalISO } from "@/lib/utils/formatters";
 import { undoable } from "@/lib/utils/undoable";
 import { analyseImpediments } from "./analysis";
 import { ImpedimentsAdvanced } from "./advanced";
@@ -193,8 +194,8 @@ export function ImpedimentsClient() {
   const stories = useWorkspaceStore((s) => s.stories) ?? NO_STORIES;
   const boards = useWorkspaceStore((s) => s.kanbanBoards) ?? NO_BOARDS;
   const cards = useMemo(() => boards.find((b) => b.id === KANBAN_BOARD_ID)?.cards ?? [], [boards]);
-  const [now] = useState(() => Date.now());
-  const today = todayLocalISO();
+  const now = useDayClock().getTime();
+  const today = useToday();
   // With no impediment logged, the Blockers section still shows once a story
   // or a card was blocked in the widest window it offers.
   const blockedBeforeLog = useMemo(
@@ -373,7 +374,8 @@ export function ImpedimentsClient() {
     () => ({
       toolName: "Impediment Tracker",
       prompts: generateImpedimentPrompts({
-        impediments: list.map((i) => ({
+        // What is in the way now first: the prompts list the first 20.
+        impediments: sortImpediments(list, today).map((i) => ({
           title: titleOf(i),
           description: i.description ?? "",
           category: categoryLabel(i.category),
@@ -386,7 +388,7 @@ export function ImpedimentsClient() {
         })),
       }),
     }),
-    [list]
+    [list, today]
   );
 
   const csvData = {
@@ -483,27 +485,31 @@ export function ImpedimentsClient() {
           </>
         ) : (
           <>
-            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <Stat term="Open" value={summary.open} tone="text-accent" />
-              <Stat term="Escalated" value={summary.escalated} tone="text-warning" />
-              <Stat
-                term="Overdue"
-                value={summary.overdue}
-                tone={summary.overdue > 0 ? "text-danger" : "text-text"}
-              />
-              <Stat
-                term="Average time to resolve"
-                value={
-                  enoughData(took.length, "average") ? avgDaysText(summary.avgResolutionDays) : "—"
-                }
-                note={
-                  enoughData(took.length, "average")
-                    ? `Over ${took.length} resolved`
-                    : `Shows once ${MIN_SAMPLE.average} are resolved`
-                }
-                tone="text-success"
-              />
-            </dl>
+            <div className="@container">
+              <dl className="grid grid-cols-2 gap-3 @xl:grid-cols-4">
+                <Stat term="Open" value={summary.open} tone="text-accent" />
+                <Stat term="Escalated" value={summary.escalated} tone="text-warning" />
+                <Stat
+                  term="Overdue"
+                  value={summary.overdue}
+                  tone={summary.overdue > 0 ? "text-danger" : "text-text"}
+                />
+                <Stat
+                  term="Average time to resolve"
+                  value={
+                    enoughData(took.length, "average")
+                      ? avgDaysText(summary.avgResolutionDays)
+                      : "—"
+                  }
+                  note={
+                    enoughData(took.length, "average")
+                      ? `Over ${took.length} resolved`
+                      : `Shows once ${MIN_SAMPLE.average} are resolved`
+                  }
+                  tone="text-success"
+                />
+              </dl>
+            </div>
 
             <SectionCard
               title={`Impediments (${list.length})`}

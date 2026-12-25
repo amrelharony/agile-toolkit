@@ -29,6 +29,7 @@ import { focusAfterClearingExample } from "@/components/tool-frame/after-clear-e
 import { WallViewButton } from "@/components/presentation/wall-view";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useToday } from "@/hooks/use-today";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   EBM_VALUE_AREAS,
@@ -46,10 +47,11 @@ import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { EBM_DASHBOARD_ACTIONS } from "@/lib/history/event-actions";
 import { cheer } from "@/lib/celebrate/cheer";
+import { putBack } from "@/lib/utils/put-back";
+import { keptNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import { isExampleId } from "@/lib/utils/example-id";
 import { jsonBytes } from "@/lib/utils/json-bytes";
-import { todayIso } from "@/lib/sprints/series";
 import { formatMetric } from "@/lib/hypotheses/model";
 import { generateEbmDashboardPrompts } from "@/lib/ai-prompts/ebm-dashboard";
 import { MEASURES_PRODUCT_MAX } from "@/lib/ai/tasks/ebm-dashboard.lite";
@@ -67,6 +69,7 @@ import {
   usableMetrics,
   withReading,
   withReadings,
+  withReadingsPutBack,
   withoutReading,
   type MetricValues,
   type ReadingValues,
@@ -118,6 +121,11 @@ const currentBoard = () => readBoard(store().ebmBoards);
 const putMetrics = (rows: readonly ProductMetric[]) => {
   for (const r of rows) store().upsertProductMetric(r);
 };
+/** Undo of a change to a measure's readings; what was done to it since stays. */
+const putReadingsBack = (before: ProductMetric, saved: ProductMetric) => {
+  const now = currentMetrics().find((x) => x.id === before.id);
+  if (now) putMetrics([withReadingsPutBack(now, before, saved, keptNote(`“${now.name}”`))]);
+};
 const TOO_BIG = "This is too big to save. Shorten or remove some lines. Nothing was saved.";
 
 const nameKey = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
@@ -145,7 +153,7 @@ export function EbmDashboardClient() {
   const nps = useWorkspaceStore((s) => s.npsResponses);
   const techDebt = useWorkspaceStore((s) => s.techDebt);
   const { log } = useHistoryLogger(TOOL_ID);
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   const [product, setProduct] = useState("");
   const [readingFor, setReadingFor] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -286,16 +294,18 @@ export function EbmDashboardClient() {
   /** A measure that also sits in another view keeps its row and loses only its area; else it goes. */
   const removeMeasure = (m: ProductMetric) => {
     const before = storedRow(m);
-    const keep = sitsElsewhere(before);
+    const kept = sitsElsewhere(before)
+      ? compactMetric({ ...before, kva: undefined, updatedAt: new Date().toISOString() })
+      : null;
     undoable({
-      label: keep ? `Removed “${m.name}” from EBM` : `Deleted “${m.name}”`,
-      apply: () =>
-        keep
-          ? putMetrics([
-              compactMetric({ ...before, kva: undefined, updatedAt: new Date().toISOString() }),
-            ])
-          : store().removeProductMetric(m.id),
-      revert: () => putMetrics([before]),
+      label: kept ? `Removed “${m.name}” from EBM` : `Deleted “${m.name}”`,
+      apply: () => (kept ? putMetrics([kept]) : store().removeProductMetric(m.id)),
+      revert: () => {
+        if (!kept) return putMetrics([before]);
+        // Only its area comes back: a reading or an edit made since stays.
+        const now = currentMetrics().find((x) => x.id === m.id);
+        if (now) putMetrics([putBack(now, before, kept, undefined, keptNote(`“${now.name}”`))]);
+      },
     });
     record(EBM_DASHBOARD_ACTIONS.MEASURE_REMOVED, m.id, { metricId: m.id });
     if (readingFor === m.id) setReadingFor(null);
@@ -361,7 +371,7 @@ export function EbmDashboardClient() {
     undoable({
       label: `Added ${kept} ${kept === 1 ? "reading" : "readings"} to “${m.name}”`,
       apply: () => putMetrics([next]),
-      revert: () => putMetrics([before]),
+      revert: () => putReadingsBack(before, next),
     });
     record(EBM_DASHBOARD_ACTIONS.READING_ADDED, m.id, { metricId: m.id, readings: kept });
     done(`Added ${kept} ${kept === 1 ? "reading" : "readings"}.`);
@@ -371,10 +381,11 @@ export function EbmDashboardClient() {
   const removeReading = (m: ProductMetric, r: MetricReading) => {
     const before = currentMetrics().find((x) => x.id === m.id);
     if (!before) return;
+    const next = withoutReading(before, r.id, new Date().toISOString());
     undoable({
       label: `Deleted the reading for ${r.date}`,
-      apply: () => putMetrics([withoutReading(before, r.id, new Date().toISOString())]),
-      revert: () => putMetrics([before]),
+      apply: () => putMetrics([next]),
+      revert: () => putReadingsBack(before, next),
     });
   };
 

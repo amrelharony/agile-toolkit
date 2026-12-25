@@ -32,6 +32,7 @@ import {
   isExampleId,
 } from "@/components/tool-frame/example-data";
 import { useReturnFocus } from "@/hooks/use-return-focus";
+import { useClientToday } from "@/hooks/use-client-today";
 import { generateDesignSprintPrompts } from "@/lib/ai-prompts/design-sprint";
 import { designSprintToday, shownDesignSprintDay } from "@/lib/design-sprint/day";
 import { DESIGN_SPRINT_DAY_NAMES, newDesignSprintPlan } from "@/lib/design-sprint/plan";
@@ -45,6 +46,7 @@ import type {
 } from "@/lib/stores/workspace-types";
 import type { WorkingCalendar } from "@/lib/sprints/calendar";
 import { todayLocalISO } from "@/lib/utils/formatters";
+import { undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import { DayPanel, type RecordEvent } from "./day-panel";
 import {
@@ -86,10 +88,23 @@ const CATEGORY = "Workshops & Facilitation";
 
 const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
+/** Undo of a clear or a reset: never over a sprint started since, and says so. */
+function putPlanBack(plan: DesignSprintPlan) {
+  const since = readPlan();
+  if (!since) writePlanRaw(plan);
+  else if (since.id !== plan.id) undoNote(`Not undone: “${since.name}” was started since.`);
+}
+
+/** Whether a box under `el` holds words nobody has saved yet, or an item open for editing. */
+const holdsWords = (el: HTMLElement | null) =>
+  Array.from(el?.querySelectorAll<HTMLInputElement>("input, textarea") ?? []).some(
+    (box) => box.type !== "checkbox" && box.type !== "radio" && box.value.trim() !== ""
+  );
+
 export function DesignSprintClient() {
   const plan = useDesignSprintPlan();
   const calendar = useTeamCalendar();
-  const today = todayLocalISO();
+  const today = useClientToday();
   const { log } = useHistoryLogger("design-sprint");
   const announce = useAnnounce();
 
@@ -202,7 +217,15 @@ function SprintView({
   // The day on screen: today's until the user opens another. Opening a day
   // never moves the sprint on.
   const [picked, setPicked] = useState<DesignSprintDayNumber | null>(null);
-  const viewed = picked ?? shownDesignSprintDay(t);
+  // A new day swaps the panel below, and half-written words would go with it:
+  // while a box in it holds some, the day it was written on stays on screen.
+  const current = shownDesignSprintDay(t);
+  const [following, setFollowing] = useState(current);
+  const panelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!holdsWords(panelRef.current)) setFollowing(current);
+  }, [current]);
+  const viewed = picked ?? following;
   const [editingDetails, setEditingDetails] = useState(false);
   const { refFor, returnTo } = useReturnFocus();
   const resetCopy = useRef<DesignSprintPlan | null>(null);
@@ -254,10 +277,7 @@ function SprintView({
         onCleared();
         writePlanRaw(null);
       },
-      // Never over a sprint started since.
-      revert: () => {
-        if (!readPlan()) writePlanRaw(captured);
-      },
+      revert: () => putPlanBack(captured),
     });
   }
 
@@ -371,8 +391,7 @@ function SprintView({
             record(DESIGN_SPRINT_ACTIONS.SPRINT_RESET, { name: plan.name });
           }}
           onUndo={() => {
-            // Never over a sprint started since.
-            if (resetCopy.current && !readPlan()) writePlanRaw(resetCopy.current);
+            if (resetCopy.current) putPlanBack(resetCopy.current);
           }}
         />
       </ActionRow>
@@ -462,11 +481,11 @@ function SprintView({
             )}
             <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-sub">
               <Users className="h-4 w-4" aria-hidden="true" />
-              <span>
+              <span className="min-w-0">
                 Decider: <span className="text-text">{plan.decider || "not named"}</span>
               </span>
               <span aria-hidden="true">·</span>
-              <span>
+              <span className="min-w-0">
                 Facilitator: <span className="text-text">{plan.facilitator || "not named"}</span>
               </span>
             </p>
@@ -476,18 +495,20 @@ function SprintView({
 
       <DayTimeline days={days} today={t} todayIso={today} viewed={viewed} onView={view} />
 
-      <DayPanel
-        key={viewed}
-        plan={plan}
-        day={viewed}
-        date={shortDay(t.dates[viewed - 1])}
-        isToday={dayOnDate(t, today) === viewed}
-        example={example}
-        record={record}
-        announce={announce}
-        onOpenDay={openDay}
-        headingRef={refFor("day-heading")}
-      />
+      <div ref={panelRef}>
+        <DayPanel
+          key={viewed}
+          plan={plan}
+          day={viewed}
+          date={shortDay(t.dates[viewed - 1])}
+          isToday={dayOnDate(t, today) === viewed}
+          example={example}
+          record={record}
+          announce={announce}
+          onOpenDay={openDay}
+          headingRef={refFor("day-heading")}
+        />
+      </div>
 
       {plan.completedAt ? (
         <CalloutAlert tone="success">

@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import type { ReactNode } from "react";
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { getHandoffRoute } from "@/lib/handoffs/registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { ParkingLotItem } from "@/lib/stores/workspace-types";
 import { PARKING_LOT_ACTIONS } from "@/lib/history/event-actions";
@@ -22,10 +23,13 @@ import { VISITOR_AI_CONSENT_KEY, VISITOR_AI_CONSENT_VERSION } from "@/lib/visito
  */
 
 const toastSpy = vi.hoisted(() =>
-  Object.assign(vi.fn(), { dismiss: vi.fn(), error: vi.fn(), success: vi.fn() })
+  Object.assign(vi.fn(), { dismiss: vi.fn(), error: vi.fn(), success: vi.fn(), info: vi.fn() })
 );
 const logs = vi.hoisted(() => [] as { action: string; payload?: Record<string, unknown> }[]);
 const cheers = vi.hoisted(() => [] as unknown[][]);
+/** What an Undo said about a change it left alone. */
+const keptNotes = () =>
+  toastSpy.mock.calls.map(([text]) => String(text)).filter((t) => t.includes("moved on since"));
 vi.mock("@/lib/utils/toast", () => ({ toast: toastSpy }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/parking-lot",
@@ -72,7 +76,13 @@ const item = (over: Partial<ParkingLotItem> = {}): ParkingLotItem => ({
   ...over,
 });
 const seed = (parkingLotItems: ParkingLotItem[]) =>
-  useWorkspaceStore.setState({ parkingLotItems, stories: [], impediments: [], retroBoards: [] });
+  useWorkspaceStore.setState({
+    parkingLotItems,
+    stories: [],
+    impediments: [],
+    retroBoards: [],
+    kanbanBoards: [],
+  });
 
 const renderPage = () =>
   render(
@@ -117,6 +127,7 @@ const toReview = () =>
 
 beforeEach(() => {
   toastSpy.mockReset();
+  toastSpy.info.mockReset();
   logs.length = 0;
   cheers.length = 0;
   localStorage.clear();
@@ -223,6 +234,78 @@ describe("deciding a point in the list", () => {
   });
 });
 
+describe("Undo after the point has changed again", () => {
+  /** Press Undo on the toast with this label, however many came after it. */
+  const undoNamed = (label: RegExp) => {
+    const call = toastSpy.mock.calls.find((c) => label.test(String(c[0])));
+    const opts = call?.[1] as { action?: { onClick: () => void } } | undefined;
+    expect(opts?.action).toBeTruthy();
+    act(() => opts?.action?.onClick());
+  };
+  const discuss = async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /^Discussed: Who owns/ }));
+  };
+
+  it("leaves a point sent since on its item, and says so", async () => {
+    seed([item()]);
+    await discuss();
+    openSendTo(/^Send to… Who owns/);
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Backlog story/ }));
+    const sent = point("p1");
+    expect(sent?.status).toBe("sent");
+    undoNamed(/^Marked “Who owns/);
+    expect(point("p1")).toEqual(sent);
+    expect(ws().stories).toHaveLength(1);
+    expect(keptNotes().at(-1)).toBe(
+      "“Who owns the release checklist?” has moved on since, so it stays as it is"
+    );
+  });
+
+  it("keeps the text edited since, and takes only the status back", async () => {
+    seed([item()]);
+    await discuss();
+    fireEvent.click(screen.getByRole("button", { name: /^Edit: Who owns/ }));
+    const row = document.getElementById("parking-p1")!;
+    fireEvent.change(within(row).getByRole("textbox", { name: /^Point/ }), {
+      target: { value: "Who owns releases now?" },
+    });
+    fireEvent.click(within(row).getByRole("button", { name: "Save" }));
+    undoNamed(/^Marked “Who owns/);
+    expect(point("p1")).toMatchObject({ status: "open", text: "Who owns releases now?" });
+    expect(keptNotes()).toEqual([]);
+  });
+
+  it("doesn't bring back a point deleted since", async () => {
+    seed([item()]);
+    await discuss();
+    fireEvent.click(screen.getByRole("button", { name: /^Delete: Who owns/ }));
+    undoNamed(/^Marked “Who owns/);
+    expect(points()).toEqual([]);
+    expect(keptNotes()).toHaveLength(1);
+  });
+
+  it("reopens the dropped points of Accept all that nobody touched since", async () => {
+    seed([
+      item({ text: "Never mind, already decided" }),
+      item({ id: "p2", text: "Nevermind this one", createdAt: "2026-11-12T09:01:00Z" }),
+    ]);
+    renderPage();
+    await screen.findByText("Nevermind this one");
+    toReview();
+    fireEvent.click(screen.getByRole("button", { name: "Suggest where each goes" }));
+    const list = await screen.findByTestId("ai-suggestions");
+    fireEvent.click(within(list).getByRole("button", { name: "Accept all 2" }));
+    expect(points().map((i) => i.status)).toEqual(["dropped", "dropped"]);
+    act(() => ws().upsertParkingLotItem({ ...point("p2")!, status: "discussed" }));
+    undoNamed(/^Dropped 2 points/);
+    expect(points().map((i) => i.status)).toEqual(["open", "discussed"]);
+    expect(keptNotes().at(-1)).toBe(
+      "“Nevermind this one” has moved on since, so it stays as it is"
+    );
+  });
+});
+
 describe("Send to…", () => {
   it("puts the point on the backlog with a link both ways; Undo takes it back and reopens it", async () => {
     seed([item({ raisedBy: "Priya" })]);
@@ -278,6 +361,39 @@ describe("Send to…", () => {
       expect.objectContaining({ isActionItem: true, sourceRef: { tool: "parking-lot", id: "p1" } }),
     ]);
     expect(point("p1")?.sentTo?.map((l) => l.route)).toEqual(["impediment", "retro-action"]);
+  });
+
+  it("says done there as soon as the Kanban card its action went on to is", async () => {
+    seed([item()]);
+    renderPage();
+    await screen.findByText("Who owns the release checklist?");
+    openSendTo(/^Send to… Who owns/);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Retro action" }));
+    const cardId = point("p1")!.sentTo![0].targetId;
+    act(() => {
+      const targetId = getHandoffRoute("kanban").send({
+        sourceRef: { tool: "retro", id: cardId },
+        title: "Who owns the release checklist?",
+      });
+      const board = ws().retroBoards![0];
+      const at = "2026-11-12T10:00:00.000Z";
+      ws().upsertRetroBoard({
+        ...board,
+        cards: board.cards.map((c) => ({
+          ...c,
+          sentTo: [{ route: "kanban", targetId, at }],
+        })),
+      });
+    });
+    expect(screen.getByText(/Sent to Retro Actions/)).not.toHaveTextContent("done there");
+    act(() => {
+      const board = ws().kanbanBoards![0];
+      ws().upsertKanbanBoard({
+        ...board,
+        cards: board.cards.map((c) => ({ ...c, column: "done" as const })),
+      });
+    });
+    expect(screen.getByText(/Sent to Retro Actions/)).toHaveTextContent("done there");
   });
 });
 

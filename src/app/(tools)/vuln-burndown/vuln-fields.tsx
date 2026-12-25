@@ -12,6 +12,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { useStoredBox } from "@/hooks/use-stored-box";
 import { dayNumber } from "@/lib/flow/days";
 import type { Vulnerability } from "@/lib/stores/workspace-types";
 
@@ -56,7 +57,8 @@ export function RiskFields({
 }) {
   return (
     <>
-      <Field label="Found on" error={foundError(foundOn, today) ?? undefined}>
+      {/* No day yet in the first HTML: nothing to correct. */}
+      <Field label="Found on" error={(today && foundError(foundOn, today)) || undefined}>
         {(props) => (
           <Input
             {...props}
@@ -96,7 +98,7 @@ export function VulnEditor({
   onCancel: () => void;
 }) {
   const [foundOn, setFoundOn] = useState(vuln.openedAt.slice(0, 10));
-  const [fixedOn, setFixedOn] = useState((vuln.resolvedAt ?? "").slice(0, 10));
+  const [fixedOn, setFixedOn] = useStoredBox((vuln.resolvedAt ?? "").slice(0, 10));
   const [sla, setSla] = useState(String(vuln.slaTargetDays));
   const [owner, setOwner] = useState(vuln.owner ?? "");
   const [exploited, setExploited] = useState(vuln.exploited ?? false);

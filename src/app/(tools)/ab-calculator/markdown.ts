@@ -2,10 +2,13 @@ import type { AbTest } from "@/lib/stores/workspace-types";
 import {
   HOW_TO_READ,
   analysisPText,
+  liftDigits,
   liftText,
   percentText,
+  planDigits,
   pointsText,
   rateText,
+  resultDigits,
   splitPText,
 } from "@/lib/experiments/ab";
 import { DECISION_LABEL, STATUS_LABEL, countText, testSummary } from "@/lib/experiments/model";
@@ -18,7 +21,7 @@ const cell = (s: string) => oneLine(s).replace(/\|/g, "\\|");
 export function changeText(t: Pick<AbTest, "plan">): string {
   return t.plan.mdeMode === "relative"
     ? `${liftText(t.plan.mde)} of the current rate`
-    : `${pointsText(t.plan.mde)} points`;
+    : `${pointsText(t.plan.mde, planDigits(t.plan))} points`;
 }
 
 /** "95% confidence, 80% power, two-sided". */
@@ -55,7 +58,7 @@ function testLines(t: AbTest): string[] {
   item("Metric", t.metricName);
   item(
     "Plan",
-    `${rateText(t.plan.baseline)} today, smallest change worth finding ${changeText(t)}; ${planSettingsText(t)}`
+    `${rateText(t.plan.baseline, planDigits(t.plan))} today, smallest change worth finding ${changeText(t)}; ${planSettingsText(t)}`
   );
   if (s.plan) {
     const run = s.plan.run
@@ -74,6 +77,7 @@ function testLines(t: AbTest): string[] {
   const r = s.result;
   if (r) {
     const level = percentText(r.analysis.level);
+    const digits = resultDigits(r.analysis);
     out.push(
       "",
       `| Variant | Visitors | Conversions | Rate (${level} interval) |`,
@@ -85,20 +89,21 @@ function testLines(t: AbTest): string[] {
       [b, r.analysis.b],
     ] as const) {
       out.push(
-        `| ${cell(v.name || v.id)} | ${countText(reading.visitors)} | ${countText(reading.conversions)} | ${rateText(reading.rate)} (${rateText(reading.interval[0])} to ${rateText(reading.interval[1])}) |`
+        `| ${cell(v.name || v.id)} | ${countText(reading.visitors)} | ${countText(reading.conversions)} | ${rateText(reading.rate, digits)} (${rateText(reading.interval[0], digits)} to ${rateText(reading.interval[1], digits)}) |`
       );
     }
     out.push("");
     const [dl, dh] = r.analysis.differenceInterval;
     item(
       "Difference",
-      `${pointsText(r.analysis.difference)} points (${level} interval ${pointsText(dl)} to ${pointsText(dh)})`
+      `${pointsText(r.analysis.difference, digits)} points (${level} interval ${pointsText(dl, digits)} to ${pointsText(dh, digits)})`
     );
     if (r.analysis.lift !== null && r.analysis.liftInterval) {
       const [ll, lh] = r.analysis.liftInterval;
+      const ld = liftDigits(r.analysis.lift);
       item(
         "Lift",
-        `${liftText(r.analysis.lift)} (${level} interval ${liftText(ll)} to ${liftText(lh)})`
+        `${liftText(r.analysis.lift, ld)} (${level} interval ${liftText(ll, ld)} to ${liftText(lh, ld)})`
       );
     }
     item("p", `${analysisPText(r.analysis)}${r.analysis.sided === "one" ? " (one-sided)" : ""}`);

@@ -52,6 +52,7 @@ import {
   consensusLabel,
   consensusOf,
   consensusVerdictParts,
+  tidyNumber,
   type Consensus,
   type ConsensusLevel,
 } from "@/lib/estimation/consensus";
@@ -207,7 +208,8 @@ function calcStats(votes: string[]): {
   const sorted = [...nums].sort((a, b) => a - b);
   const average = nums.reduce((a, b) => a + b, 0) / nums.length;
   const mid = Math.floor(sorted.length / 2);
-  const median = sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
+  const median =
+    sorted.length % 2 === 0 ? tidyNumber((sorted[mid - 1] + sorted[mid]) / 2) : sorted[mid];
   const freq: Record<string, number> = {};
   for (const v of votes) freq[v] = (freq[v] ?? 0) + 1;
   let topCount = 0;
@@ -487,7 +489,8 @@ export function SessionScreen({
   };
 
   const goToStory = (idx: number) => {
-    if (!isHost) return;
+    // The story already up: a stray tap in the queue doesn't clear its votes.
+    if (!isHost || idx === session.currentStoryIdx) return;
     closeDecks();
     onUpdateSession((s) => ({
       ...s,
@@ -539,7 +542,7 @@ export function SessionScreen({
     } = { storyId: null, title: null, voteCount: 0, values: [] };
     onUpdateSession((s) => {
       const story = s.stories[s.currentStoryIdx];
-      const cast = s.participants.map((p) => p.vote).filter((v): v is string => v !== null);
+      const cast = castVotes(s.participants);
       logPayload = {
         storyId: story?.id ?? null,
         title: story?.title ?? null,
@@ -629,9 +632,7 @@ export function SessionScreen({
       ? `You'll leave the live room and everyone in it will see that the host has left. This session's ${storyCount} ${storyNoun} and their estimates will be cleared from this browser.`
       : "You'll leave the live room. The session carries on for everyone else.";
 
-  const votes = session.revealed
-    ? session.participants.map((p) => p.vote).filter((v): v is string => v !== null)
-    : [];
+  const votes = session.revealed ? castVotes(session.participants) : [];
 
   const stats = session.revealed ? calcStats(votes) : null;
   // Counted in cards on this session's deck, so T-shirt decks get a verdict too.
@@ -699,7 +700,7 @@ export function SessionScreen({
       {/* Both groups wrap: at 375 px the owner's four header buttons don't fit one row. */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface px-3 py-3 sm:px-5">
         <div className="flex min-w-0 flex-wrap items-center gap-3">
-          <div className="flex flex-col">
+          <div className="flex min-w-0 flex-col">
             <span className="text-sm font-semibold text-text">{session.sessionName}</span>
             {showRoomCode && (
               <span className="text-xs text-sub">
@@ -837,9 +838,11 @@ export function SessionScreen({
 
                   {currentStory.finalEstimate && (
                     <div className="flex items-center gap-2 text-sm text-accent-green">
-                      <Check className="h-4 w-4" />
+                      <Check className="h-4 w-4 shrink-0" />
                       Final estimate:{" "}
-                      <span className="font-data font-bold">{currentStory.finalEstimate}</span>
+                      <span className="min-w-0 font-data font-bold">
+                        {currentStory.finalEstimate}
+                      </span>
                     </div>
                   )}
 
@@ -975,9 +978,9 @@ export function SessionScreen({
                         </div>
                       )}
                       {stats.mode !== null && (
-                        <div className="flex flex-col items-center gap-1">
+                        <div className="flex min-w-0 flex-col items-center gap-1">
                           <span className="text-xs text-sub">Mode</span>
-                          <span className="font-data text-xl font-bold text-text">
+                          <span className="max-w-full font-data text-xl font-bold text-text">
                             {stats.mode}
                           </span>
                         </div>
@@ -1227,7 +1230,9 @@ export function SessionScreen({
                 </span>
                 {p.vote !== null ? (
                   session.revealed ? (
-                    <span className="font-data text-sm font-bold text-accent">{p.vote}</span>
+                    <span className="max-w-[50%] text-right font-data text-sm font-bold text-accent">
+                      {p.vote}
+                    </span>
                   ) : (
                     <Check className="h-4 w-4 text-accent-green shrink-0" />
                   )

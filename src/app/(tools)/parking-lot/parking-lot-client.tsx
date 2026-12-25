@@ -19,6 +19,7 @@ import {
   isExampleId,
 } from "@/components/tool-frame/example-data";
 import { ToggleGroup } from "@/components/ui/toggle-group";
+import { useDayClock } from "@/hooks/use-today";
 import { generateParkingLotPrompts } from "@/lib/ai-prompts/parking-lot";
 import { cheer } from "@/lib/celebrate/cheer";
 import { findLink, getHandoffRoute } from "@/lib/handoffs/registry";
@@ -28,6 +29,8 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { HandoffLink, ParkingLotItem, ParkingLotStatus } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
+import { putBack } from "@/lib/utils/put-back";
+import { undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import {
   DESTINATION_ROUTE,
@@ -120,14 +123,16 @@ export function ParkingLotClient() {
   useWorkspaceStore((s) => s.stories);
   useWorkspaceStore((s) => s.impediments);
   useWorkspaceStore((s) => s.retroBoards);
+  useWorkspaceStore((s) => s.kanbanBoards); // where a retro action may have been sent on
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
-  const [now] = useState(() => new Date());
+  const now = useDayClock();
   const [view, setView] = useState<View>("list");
   const [filterChoice, setFilterChoice] = useState<MeetingFilter>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const captureRef = useRef<HTMLInputElement>(null);
-  const cleared = useRef<ParkingLotItem[]>([]);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let cleared: ParkingLotItem[] = [];
 
   const items = useMemo(() => parkingItems(raw), [raw]);
   const meetings = useMemo(() => meetingsOf(items), [items]);
@@ -189,6 +194,25 @@ export function ParkingLotClient() {
     captureRef.current?.focus();
   };
 
+  /**
+   * Take status changes back (`[before, saved]` per point), and nothing else:
+   * the text edited since stays. A point sent, decided again or deleted since
+   * stays as it is, and a line says so, or Undo would seem broken.
+   */
+  const undoStatus = (changes: readonly (readonly [ParkingLotItem, ParkingLotItem])[]) => {
+    const movedOn: ParkingLotItem[] = [];
+    for (const [before, saved] of changes) {
+      if (findParkingItem(before.id)?.status !== saved.status) movedOn.push(before);
+      else patchParkingItem(before.id, (x) => putBack(x, before, saved, ["status", "updatedAt"]));
+    }
+    if (movedOn.length === 0) return;
+    undoNote(
+      movedOn.length === 1
+        ? `“${shortText(movedOn[0].text)}” has moved on since, so it stays as it is`
+        : `${movedOn.length} points have moved on since, so they stay as they are`
+    );
+  };
+
   /** Set a point's status with Undo; false when it is gone. */
   const changeStatus = (
     item: ParkingLotItem,
@@ -199,15 +223,14 @@ export function ParkingLotClient() {
   ): boolean => {
     const prev = findParkingItem(item.id);
     if (!prev) return false;
+    const next = { ...prev, status, updatedAt: nowIso() };
     undoable({
       label,
       apply: () => {
-        saveParkingItem({ ...prev, status, updatedAt: nowIso() });
+        saveParkingItem(next);
         record(item, action, { itemId: item.id, ...payload });
       },
-      revert: () => {
-        saveParkingItem(prev);
-      },
+      revert: () => undoStatus([[prev, next]]),
     });
     announce(label);
     return true;
@@ -345,19 +368,20 @@ export function ParkingLotClient() {
     const drops = todo.filter((x) => x.s.destination === "drop").map((x) => x.item);
     if (drops.length > 0) {
       const prevs = drops.map((d) => findParkingItem(d.id)).filter((d): d is ParkingLotItem => !!d);
+      const at = nowIso();
+      const dropped = prevs.map((p) => ({ ...p, status: "dropped" as const, updatedAt: at }));
       undoable({
         label:
           prevs.length === 1
             ? `Dropped “${shortText(prevs[0].text)}”`
             : `Dropped ${prevs.length} points`,
         apply: () => {
-          const at = nowIso();
-          for (const p of prevs) {
-            saveParkingItem({ ...p, status: "dropped", updatedAt: at });
+          for (const p of dropped) {
+            saveParkingItem(p);
             record(p, PARKING_LOT_ACTIONS.ITEM_DROPPED, { itemId: p.id });
           }
         },
-        revert: () => prevs.forEach(saveParkingItem),
+        revert: () => undoStatus(prevs.map((p, i) => [p, dropped[i]] as const)),
       });
       done += prevs.length;
     }
@@ -436,17 +460,12 @@ export function ParkingLotClient() {
 
   const clearDecided = () => {
     const ids = decided.map((i) => i.id);
-    cleared.current = ids
-      .map((id) => removeParkingItem(id))
-      .filter((i): i is ParkingLotItem => i !== null);
-    const own = cleared.current.filter((i) => !isExampleId(i.id)).length;
+    cleared = ids.map((id) => removeParkingItem(id)).filter((i): i is ParkingLotItem => i !== null);
+    const own = cleared.filter((i) => !isExampleId(i.id)).length;
     if (own > 0) log(PARKING_LOT_ACTIONS.PARKING_LOT_RESET, { count: own });
     focusSoon(null, captureRef.current);
   };
-  const undoClear = () => {
-    cleared.current.forEach(saveParkingItem);
-    cleared.current = [];
-  };
+  const undoClear = () => cleared.forEach(saveParkingItem);
 
   /**
    * After a status change in the list, keep focus on the page. A point that

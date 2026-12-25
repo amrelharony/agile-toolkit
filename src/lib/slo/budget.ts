@@ -179,6 +179,12 @@ export function budgetState(
 
 const one = (n: number) => (Math.round(n * 10) / 10).toFixed(1);
 
+/**
+ * A target's percentage (0.99999 → 99.999): four decimals drop the float
+ * noise and keep the nines, so it never reads as 100, which allows no errors.
+ */
+export const targetPercent = (target: number) => Number((target * 100).toFixed(4));
+
 /** Minutes for people: "12.5 min", and "under 0.1 min" for a little that would print as 0. */
 export const minutesText = (n: number) => (n > 0 && n < 0.05 ? "under 0.1 min" : `${one(n)} min`);
 

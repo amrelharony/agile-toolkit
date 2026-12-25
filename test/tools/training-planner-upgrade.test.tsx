@@ -375,6 +375,19 @@ describe("starting a plan", () => {
     fireEvent.click(within(chips).getByRole("button", { name: /SQL/ }));
     expect(await screen.findByDisplayValue("SQL")).toBeInTheDocument();
   });
+
+  it("offers a skill again once the person who was learning it left the team", async () => {
+    // Sam, who was learning Go, is gone from the Team page; the pair is still in the matrix.
+    useWorkspaceStore.setState({
+      skillsMatrices: [matrix],
+      teamMembers: [{ id: "m1", name: "Dee" }] as never,
+    });
+    renderPage();
+    const chips = await screen.findByRole("group", { name: "From your Team Skills Matrix" });
+    expect(
+      within(chips).getByRole("button", { name: "Go: nobody on the team can do this yet" })
+    ).toBeInTheDocument();
+  });
 });
 
 describe("editing a plan", () => {
@@ -541,6 +554,56 @@ describe("modules and parts", () => {
     expect(stored().modules[0].parts[2].tool).toBeUndefined();
   });
 
+  it("keeps the minutes typed since when an idea is undone", async () => {
+    seed(plan({ modules: [mod("a", [5, 10, 20, 5])] }));
+    renderPage();
+    await screen.findByRole("heading", { name: "Scrum basics" });
+    fireEvent.keyDown(
+      screen.getByRole("button", { name: "Pick an idea for Concrete practice in “Module a”" }),
+      { key: "Enter" }
+    );
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Split a story together/ }));
+    act(() =>
+      useWorkspaceStore.getState().upsertTrainingPlan({
+        ...stored(),
+        modules: stored().modules.map((m) => ({
+          ...m,
+          parts: m.parts.map((p, i) => (i === 2 ? { ...p, minutes: 25 } : p)),
+        })),
+      })
+    );
+    undo(/^Used “Split a story together/);
+    expect(stored().modules[0].parts[2]).toMatchObject({
+      minutes: 25,
+      activity: "Do practice in a",
+    });
+  });
+
+  it("keeps the words typed over an idea since, and says so", async () => {
+    seed(plan({ modules: [mod("a", [5, 10, 20, 5])] }));
+    renderPage();
+    await screen.findByRole("heading", { name: "Scrum basics" });
+    fireEvent.keyDown(
+      screen.getByRole("button", { name: "Pick an idea for Concrete practice in “Module a”" }),
+      { key: "Enter" }
+    );
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Split a story together/ }));
+    act(() =>
+      useWorkspaceStore.getState().upsertTrainingPlan({
+        ...stored(),
+        modules: stored().modules.map((m) => ({
+          ...m,
+          parts: m.parts.map((p, i) => (i === 2 ? { ...p, activity: "Split our own" } : p)),
+        })),
+      })
+    );
+    undo(/^Used “Split a story together/);
+    expect(stored().modules[0].parts[2].activity).toBe("Split our own");
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on “Module a” since.", {
+      kind: "warning",
+    });
+  });
+
   it("links a structure to its Liberating Structures card, and hides an unknown tool", async () => {
     seed(
       plan({
@@ -659,6 +722,16 @@ describe("the outline and the module draft, without AI", () => {
     expect(screen.getByRole("button", { name: /^Add: Two/ })).toBeInTheDocument();
   });
 
+  it("splits a part's materials on the Arabic comma too", async () => {
+    seed(plan({ modules: [mod("a", [5, 10, 20, 5])] }));
+    renderPage();
+    await screen.findByRole("heading", { name: "Scrum basics" });
+    const box = screen.getAllByRole("textbox", { name: /^Materials for/ })[0];
+    fireEvent.change(box, { target: { value: "ورق لاصق، مؤقت" } });
+    fireEvent.blur(box);
+    expect(stored().modules[0].parts[0].materials).toEqual(["ورق لاصق", "مؤقت"]);
+  });
+
   it("drafts a module's empty parts; Use one, then Undo", async () => {
     seed(
       plan({
@@ -686,6 +759,30 @@ describe("the outline and the module draft, without AI", () => {
     });
     undo("Used the Connections suggestion");
     expect(stored().modules[0].parts[0].activity).toBe("");
+  });
+
+  it("keeps the words typed over a suggestion since, on Undo", async () => {
+    const parts = FOUR_CS.map((c) => ({ c, minutes: 5, activity: "" }));
+    seed(plan({ modules: [mod("a", [5, 5, 5, 5], { parts })] }));
+    renderPage();
+    await screen.findByRole("heading", { name: "Scrum basics" });
+    fireEvent.click(screen.getByRole("button", { name: "Draft without AI" }));
+    await screen.findByRole("heading", { name: "Parts for “Module a”" });
+    fireEvent.click(screen.getByRole("button", { name: /^Use: Connections/ }));
+    act(() =>
+      useWorkspaceStore.getState().upsertTrainingPlan({
+        ...stored(),
+        modules: stored().modules.map((m) => ({
+          ...m,
+          parts: m.parts.map((p, i) => (i === 0 ? { ...p, activity: "Our own opener" } : p)),
+        })),
+      })
+    );
+    undo("Used the Connections suggestion");
+    expect(stored().modules[0].parts[0].activity).toBe("Our own opener");
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on “Module a” since.", {
+      kind: "warning",
+    });
   });
 
   it("uses all the drafted parts in one write, with one Undo that empties them again", async () => {

@@ -19,16 +19,15 @@ import {
   isExampleId,
 } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
+import { useToday } from "@/hooks/use-today";
 import { generateAbCalculatorPrompts } from "@/lib/ai-prompts/ab-calculator";
 import { HOW_TO_READ } from "@/lib/experiments/ab";
 import {
   abTests,
   countedTests,
-  countsDraftFrom,
   countsTyped,
   emptyCountsDraft,
   emptyPlanDraft,
-  planDraftFrom,
   planResult,
   testSummary,
   validateCounts,
@@ -52,23 +51,26 @@ import type {
 } from "@/lib/stores/workspace-types";
 import { TOOL_LIST_MAX, TOOL_TEXT_MAX } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
-import { todayLocalISO } from "@/lib/utils/formatters";
+import { keptNote, undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import { CountsFields } from "./counts-fields";
 import { DetailsFields } from "./details-fields";
 import { buildExample } from "./example";
 import { testsToMarkdown } from "./markdown";
 import { PlanFields } from "./plan-fields";
-import { currentTests, findTest, removeTest, saveTest } from "./store";
+import { checksPutBack, currentTests, findTest, removeTest, saveTest } from "./store";
 import { TestCard, type CheckItem } from "./test-card";
 import {
   emptyDetailsDraft,
+  followStored,
+  formsFrom,
   planForHypothesis,
   readHypothesisParam,
   validateDetails,
   type DetailsDraft,
   type DetailsField,
   type DetailsValues,
+  type FormsBase,
 } from "./view";
 
 export const TOOL_ID = "ab-calculator";
@@ -143,13 +145,15 @@ export function AbCalculatorClient() {
     trackers.find((d) => d.id === HYPOTHESIS_TRACKER_ID)?.hypotheses ?? NO_HYPOTHESES;
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
-  const today = todayLocalISO();
+  const today = useToday();
 
   const [plan, setPlan] = useState<PlanDraft>(emptyPlanDraft);
   const [counts, setCounts] = useState<CountsDraft>(emptyCountsDraft);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
   const [pendingHypothesis, setPendingHypothesis] = useState<string | null>(null);
+  // What the open test's forms were filled from (see the effect below saveAll).
+  const base = useRef<FormsBase | null>(null);
   const calcRef = useRef<HTMLDivElement>(null);
   const newRef = useRef<HTMLButtonElement>(null);
 
@@ -189,16 +193,11 @@ export function AbCalculatorClient() {
   }
 
   function open(t: AbTest) {
-    setPlan(planDraftFrom(t.plan));
-    setCounts(countsDraftFrom(t.variants));
-    details.reset({
-      name: t.name,
-      question: t.question ?? "",
-      metricName: t.metricName ?? "",
-      metricId: t.metricId ?? "",
-      hypothesisId: t.hypothesisId ?? "",
-      status: t.status,
-    });
+    const forms = formsFrom(t);
+    base.current = { stored: forms, typed: forms };
+    setPlan(forms.plan);
+    setCounts(forms.counts);
+    details.reset(forms.details);
     setEditingId(t.id);
     setTried(false);
     announce(`Opened “${t.name}” in the calculator`);
@@ -237,6 +236,7 @@ export function AbCalculatorClient() {
         return;
       }
       saveTest(next);
+      base.current = { stored: formsFrom(next), typed: { plan, counts, details: details.draft } };
       record(next.id, AB_CALCULATOR_ACTIONS.TEST_UPDATED, { testId: next.id });
       if (!sameCounts(nextCounts, testSummary(prev).counts) && nextCounts) {
         record(next.id, AB_CALCULATOR_ACTIONS.COUNTS_RECORDED, {
@@ -264,6 +264,7 @@ export function AbCalculatorClient() {
       today
     );
     saveTest(next);
+    base.current = { stored: formsFrom(next), typed: { plan, counts, details: details.draft } };
     record(next.id, AB_CALCULATOR_ACTIONS.TEST_SAVED, {
       testId: next.id,
       perVariant: sized?.perVariant ?? null,
@@ -278,6 +279,19 @@ export function AbCalculatorClient() {
     setEditingId(next.id);
     announce(`Saved “${next.name}”`);
   }
+
+  // The open test can change under its forms (another tab, the assistant's
+  // counts). Fields left alone follow it, so "Save changes" writes back what
+  // it holds now, never the empty counts the forms were opened with.
+  useEffect(() => {
+    if (!editing || !base.current) return;
+    const next = followStored({ plan, counts, details: details.draft }, base.current, editing);
+    base.current = next.base;
+    setPlan(next.forms.plan);
+    setCounts(next.forms.counts);
+    details.update(next.forms.details);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the stored test changes
+  }, [editing]);
 
   /* ── `?hypothesis=<id>`: a new plan for a hypothesis ─────────────── */
 
@@ -348,12 +362,25 @@ export function AbCalculatorClient() {
     record(t.id, AB_CALCULATOR_ACTIONS.TEST_UPDATED, { testId: t.id });
   };
 
+  /** Undo of a change to a test's checks, on the test as it is by then: a decision or a note since stays. */
+  const takeBack = (prev: AbTest, saved: AbTest) => {
+    const now = findTest(prev.id);
+    if (!now) return;
+    const back = checksPutBack(now, prev, saved, keptNote(`“${now.name}”`));
+    if (back) saveTest(back);
+    else
+      undoNote(
+        `Not undone: “${now.name}” has ${TOOL_LIST_MAX.abGuardrails} other guardrails by now.`
+      );
+  };
+
   /** Accepted checks: guardrails join the test's (at most three), risks its note; with Undo. */
   const acceptChecks = (t: AbTest, items: readonly CheckItem[]) => {
     const prev = findTest(t.id);
     if (!prev) return;
     const guardrails = [...(prev.guardrails ?? [])];
-    const lines = (prev.note ?? "").split("\n").filter((l) => l.trim());
+    // The note stays as its writer spaced it: a risk goes on a line under it.
+    let note = prev.note ?? "";
     let added = 0;
     let full = false;
     for (const item of items) {
@@ -373,12 +400,13 @@ export function AbCalculatorClient() {
         });
         added += 1;
       } else {
-        if (lines.includes(item.text)) continue;
-        if ([...lines, item.text].join("\n").length > TOOL_TEXT_MAX.text) {
+        if (note.split(/\r?\n/).some((l) => l.trim() === item.text.trim())) continue;
+        const longer = note.trim() ? `${note.trimEnd()}\n${item.text}` : item.text;
+        if (longer.length > TOOL_TEXT_MAX.text) {
           full = true;
           continue;
         }
-        lines.push(item.text);
+        note = longer;
         added += 1;
       }
     }
@@ -392,19 +420,16 @@ export function AbCalculatorClient() {
     }
     const label =
       added === 1 ? `Added a check to “${prev.name}”` : `Added ${added} checks to “${prev.name}”`;
+    const next: AbTest = { ...prev, updatedAt: nowIso() };
+    if (guardrails.length > 0) next.guardrails = guardrails;
+    if (note) next.note = note;
     undoable({
       label,
       apply: () => {
-        const next: AbTest = { ...prev, updatedAt: nowIso() };
-        if (guardrails.length > 0) next.guardrails = guardrails;
-        const note = lines.join("\n");
-        if (note) next.note = note;
         saveTest(next);
         record(prev.id, AB_CALCULATOR_ACTIONS.TEST_UPDATED, { testId: prev.id });
       },
-      revert: () => {
-        saveTest(prev);
-      },
+      revert: () => takeBack(prev, next),
     });
     announce(full ? `${label}; the rest didn't fit` : label);
   };
@@ -414,19 +439,17 @@ export function AbCalculatorClient() {
     const g = prev?.guardrails?.[index];
     if (!prev || !g) return;
     const label = `Removed the guardrail ${g.name}`;
+    const next: AbTest = { ...prev, updatedAt: nowIso() };
+    const kept = (prev.guardrails ?? []).filter((_, i) => i !== index);
+    if (kept.length > 0) next.guardrails = kept;
+    else delete next.guardrails;
     undoable({
       label,
       apply: () => {
-        const next: AbTest = { ...prev, updatedAt: nowIso() };
-        const kept = (prev.guardrails ?? []).filter((_, i) => i !== index);
-        if (kept.length > 0) next.guardrails = kept;
-        else delete next.guardrails;
         saveTest(next);
         record(prev.id, AB_CALCULATOR_ACTIONS.TEST_UPDATED, { testId: prev.id });
       },
-      revert: () => {
-        saveTest(prev);
-      },
+      revert: () => takeBack(prev, next),
     });
     announce(label);
   };

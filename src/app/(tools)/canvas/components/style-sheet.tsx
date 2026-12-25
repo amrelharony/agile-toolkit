@@ -66,17 +66,19 @@ export function StyleSheet({
       data-testid="style-sheet"
       bodyClassName="px-3 pb-3 pt-1"
     >
-      <PropertySections
-        selection={selection}
-        onPatch={patchAndRemember}
-        onOpenCardDetail={onOpenCardDetail}
-        onAddKanbanCard={onAddKanbanCard}
-        cardEdit={cardEdit}
-        layout="sheet"
-        lockedIds={lockedIds}
-        liveIds={liveIds}
-        actions={actions}
-      />
+      <div data-bar-fields="">
+        <PropertySections
+          selection={selection}
+          onPatch={patchAndRemember}
+          onOpenCardDetail={onOpenCardDetail}
+          onAddKanbanCard={onAddKanbanCard}
+          cardEdit={cardEdit}
+          layout="sheet"
+          lockedIds={lockedIds}
+          liveIds={liveIds}
+          actions={actions}
+        />
+      </div>
     </CanvasSheet>
   );
 }

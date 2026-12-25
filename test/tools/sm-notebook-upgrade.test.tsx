@@ -505,6 +505,53 @@ describe("the page", () => {
     expect(logged("note_updated")).toEqual([]);
   });
 
+  it("keeps an open edit, as typed, through a look at the other tab and a search", () => {
+    seed(THREE);
+    renderPage();
+    const edit = () => within(screen.getByRole("group", { name: "Edit note: Quiet standup" }));
+    const text = () => edit().getByRole("textbox", { name: /^Note/ });
+    const openNotes = () =>
+      fireEvent.mouseDown(screen.getByRole("tab", { name: "Notes" }), { button: 0 });
+    fireEvent.click(screen.getByRole("button", { name: "Edit note: Quiet standup" }));
+    expect(text()).toHaveFocus();
+    type("Note", "Rewritten at length.", edit());
+
+    // The same note in the Week tab, still being edited; the tab keeps focus.
+    act(() => screen.getByRole("tab", { name: "Week" }).focus());
+    openWeek();
+    expect(text()).toHaveValue("Rewritten at length.");
+    expect(screen.getByRole("tab", { name: "Week" })).toHaveFocus();
+    type("Note", "Rewritten at length, twice.", edit());
+    openNotes();
+    expect(text()).toHaveValue("Rewritten at length, twice.");
+
+    fireEvent.change(screen.getByLabelText("Search notes"), { target: { value: "sandbox" } });
+    expect(screen.queryByRole("group", { name: "Edit note: Quiet standup" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Search notes"), { target: { value: "" } });
+    expect(text()).toHaveValue("Rewritten at length, twice.");
+    expect(one("a")!.body).toBe(THREE[0].body);
+
+    fireEvent.click(edit().getByRole("button", { name: "Save note" }));
+    expect(one("a")!.body).toBe("Rewritten at length, twice.");
+    openWeek();
+    expect(screen.queryByRole("group", { name: /^Edit note/ })).toBeNull();
+  });
+
+  it("forgets a cancelled edit: Edit opens on the note as saved", () => {
+    seed(THREE);
+    renderPage();
+    const open = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Edit note: Quiet standup" }));
+      return within(screen.getByRole("group", { name: "Edit note: Quiet standup" }));
+    };
+    const form = open();
+    type("Note", "Changed my mind.", form);
+    fireEvent.click(form.getByRole("button", { name: "Cancel" }));
+    openWeek();
+    expect(screen.queryByRole("group", { name: /^Edit note/ })).toBeNull();
+    expect(open().getByRole("textbox", { name: /^Note/ })).toHaveValue(THREE[0].body);
+  });
+
   it("deletes a note with Undo", () => {
     seed(THREE);
     renderPage();
@@ -873,6 +920,28 @@ describe("the week", () => {
     fireEvent.click(review.getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByTestId("weekly-review")).not.toBeInTheDocument();
     expect(stored().filter((e) => e.tags.includes(SUMMARY_TAG))).toHaveLength(1);
+  });
+
+  it("keeps a read not kept yet, as changed, through a look at the Notes tab", () => {
+    seed(WEEK);
+    renderPage();
+    openWeek();
+    fireEvent.click(screen.getByRole("button", { name: "Sum up this week" }));
+    const review = () => within(screen.getByTestId("weekly-review"));
+    fireEvent.change(review().getByLabelText("Summary", { exact: false }), {
+      target: { value: "A week of waiting." },
+    });
+    fireEvent.click(review().getAllByRole("checkbox")[0]);
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Notes" }), { button: 0 });
+    openWeek();
+    expect(review().getByLabelText("Summary", { exact: false })).toHaveValue("A week of waiting.");
+    expect(review().getAllByRole("checkbox")[0]).not.toBeChecked();
+
+    // Dismissed, it stays away.
+    fireEvent.click(review().getByRole("button", { name: "Dismiss" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Notes" }), { button: 0 });
+    openWeek();
+    expect(screen.queryByTestId("weekly-review")).not.toBeInTheDocument();
   });
 
   it("asks for a note first when the week has none", () => {

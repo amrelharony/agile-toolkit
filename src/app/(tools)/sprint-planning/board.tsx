@@ -42,7 +42,6 @@ import type { CeremonyCadence } from "@/lib/sprints/cadence";
 import { forecastContext } from "@/lib/sprints/capacity";
 import { averageVelocity, completedSprints } from "@/lib/sprints/hub-view";
 import { sprintHref } from "@/lib/sprints/use-selected-sprint";
-import { todayIso } from "@/lib/sprints/series";
 import { findLink, withLink, withoutLink } from "@/lib/handoffs/registry";
 import { buildBacklogStory } from "@/lib/handoffs/targets/backlog-story";
 import { STORY_ROUTE, actionSourceRef, impedimentSourceRef } from "@/lib/retro/improvement";
@@ -63,6 +62,8 @@ import { leftOutMessage, splitPastedLines } from "@/lib/utils/paste-lines";
 import { undoable } from "@/lib/utils/undoable";
 import { createRefinedMarks, withRefinedPutBack } from "@/lib/sprints/story-status";
 import { toast } from "@/lib/utils/toast";
+import { undoNote } from "@/lib/utils/undo-note";
+import { putBack } from "@/lib/utils/put-back";
 import {
   EMPTY_STORY_DRAFT,
   PASTE_STORIES_CAP,
@@ -75,6 +76,7 @@ import {
   improvementsFor,
   isClosed,
   leftoverGroups,
+  leftoverTitle,
   notRefinedText,
   planFill,
   planLine,
@@ -104,9 +106,10 @@ import { PasteStories } from "./paste-stories";
 import { JiraImport } from "./jira-import";
 import { jiraImportToast, jiraStories, type JiraImportPreview } from "./jira";
 import { StoryList, focusAfterMove, type FocusTarget } from "./story-list";
-import { placeStory, restoreStories, type PlanningWriter } from "./writer";
+import { placeStory, undoOfMove, type PlanningWriter } from "./writer";
 import { PlanningBuffer } from "./buffer-field";
 import { ProductGoalLine, useActiveProductGoal } from "@/components/product-goal/product-goal-line";
+import { useToday } from "@/hooks/use-today";
 
 export interface PlanningData {
   /** Every sprint, newest first. */
@@ -174,7 +177,7 @@ export function PlanningBoard({
   const retroBoards = data.retroBoards ?? NO_BOARDS;
   const impediments = data.impediments ?? NO_IMPEDIMENTS;
   const kanbanBoards = data.kanbanBoards;
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   const [target, setTarget] = useState("");
   // The number field's own verdict on the last keystroke ("3e" reads as blank).
   const [targetBad, setTargetBad] = useState(false);
@@ -291,13 +294,17 @@ export function PlanningBoard({
     if (story.status === "done") return false;
     const before = fresh(story);
     const apply = () => placeStory(writer, story.id, undefined, "backlog");
+    let undoMove = () => {};
     if (story.status === "in_progress" || story.status === "review") {
       // Work had started: going back to the backlog clears its start time.
       undoable({
         label: `Moved “${shortTitle(story.title)}” back to the backlog`,
         description: "Work on it had started; Undo puts it back as it was.",
-        apply,
-        revert: () => restoreStories(writer, [before]),
+        apply: () => {
+          apply();
+          undoMove = undoOfMove(writer, [before]);
+        },
+        revert: () => undoMove(),
       });
       return true;
     }
@@ -451,7 +458,8 @@ export function PlanningBoard({
    * here (matched by ticket key) take its points, in one write with one
    * Undo for the lot. Undo removes the new stories and puts each changed
    * story's points back as they were (with the refinedAt from before them,
-   * unless it was refined since), leaving anything else done to it since.
+   * unless it was refined since), leaving anything else done to it since:
+   * points set again since stay.
    */
   const importJira = (preview: JiraImportPreview) => {
     const created = jiraStories(preview.add, () => `story_${nanoid(8)}`);
@@ -480,7 +488,8 @@ export function PlanningBoard({
         const now = new Map(writer.stories().map((s) => [s.id, s]));
         const back = changes.flatMap((c) => {
           const story = now.get(c.storyId);
-          if (!story) return [];
+          // Points set again since stay.
+          if (!story || story.points !== c.to) return [];
           const next: Story = { ...story };
           if (c.from === undefined) delete next.points;
           else next.points = c.from;
@@ -520,35 +529,41 @@ export function PlanningBoard({
   const carryGroup = (group: LeftoverGroup) => {
     if (closed) return;
     const before = group.stories.map(fresh);
+    let undoMove = () => {};
     refocus.current = { fallbackId: sprintHeadingId };
     undoable({
       label: `Carried ${storiesCount(before.length)} over to ${sprint.name}`,
-      description: `${pointsCount(group.points)} left over from ${group.sprint.name}`,
+      description: group.sprint
+        ? `${pointsCount(group.points)} left over from ${group.sprint.name}`
+        : `${pointsCount(group.points)} that were in no sprint`,
       apply: () => {
         for (const s of before) moveIn(s);
+        undoMove = undoOfMove(writer, before);
       },
-      revert: () => restoreStories(writer, before),
+      revert: () => undoMove(),
     });
     log(SPRINT_PLANNING_ACTIONS.STORIES_CARRIED_OVER, {
       sprintId: sprint.id,
-      fromSprintId: group.sprint.id,
+      fromSprintId: group.sprint?.id,
       count: before.length,
     });
   };
 
   const sendGroupBack = (group: LeftoverGroup) => {
     const before = group.stories.map(fresh);
+    let undoMove = () => {};
     refocus.current = { fallbackId: backlogHeadingId };
     undoable({
-      label: `Moved ${storiesCount(before.length)} from ${group.sprint.name} back to the backlog`,
+      label: `Moved ${storiesCount(before.length)}${group.sprint ? ` from ${group.sprint.name}` : ""} back to the backlog`,
       description: `${pointsCount(group.points)}, ready to plan again`,
       apply: () => {
         for (const s of before) placeStory(writer, s.id, undefined, "backlog");
+        undoMove = undoOfMove(writer, before);
       },
-      revert: () => restoreStories(writer, before),
+      revert: () => undoMove(),
     });
     log(SPRINT_PLANNING_ACTIONS.STORIES_RETURNED, {
-      fromSprintId: group.sprint.id,
+      fromSprintId: group.sprint?.id,
       count: before.length,
     });
   };
@@ -558,11 +573,15 @@ export function PlanningBoard({
   /** A row's story that waits in the backlog goes into the sprint; Undo puts it back. */
   const planWaiting = (story: Story, description: string) => {
     const before = fresh(story);
+    let undoMove = () => {};
     undoable({
       label: `Added “${shortTitle(story.title)}” to ${sprint.name}`,
       description,
-      apply: () => moveIn(before),
-      revert: () => restoreStories(writer, [before]),
+      apply: () => {
+        moveIn(before);
+        undoMove = undoOfMove(writer, [before]);
+      },
+      revert: () => undoMove(),
     });
   };
 
@@ -678,6 +697,7 @@ export function PlanningBoard({
       return;
     }
     const before = fill.selected.map(fresh);
+    let undoMove = () => {};
     undoable({
       label: `${storiesCount(before.length)} added to ${sprint.name}`,
       description: [
@@ -689,8 +709,9 @@ export function PlanningBoard({
         .join(" "),
       apply: () => {
         for (const s of before) moveIn(s);
+        undoMove = undoOfMove(writer, before);
       },
-      revert: () => restoreStories(writer, before),
+      revert: () => undoMove(),
     });
     log(SPRINT_PLANNING_ACTIONS.FILLED_TO_CAPACITY, {
       sprintId: sprint.id,
@@ -762,20 +783,33 @@ export function PlanningBoard({
     // Starting a closed sprint again would take it out of velocity (only
     // completed sprints count); the button isn't offered, this is the guard.
     if (closed) return;
-    const prev = { pointsPlanned: sprint.pointsPlanned, status: sprint.status };
     const starting = sprint.status !== "active";
+    const patch = {
+      pointsPlanned: planned,
+      ...(starting ? { status: "active" as const } : {}),
+    };
     undoable({
       label: starting ? `${sprint.name} started` : `${sprint.name} updated`,
       description: `${fmt(planned)} points committed`,
-      apply: () => {
-        writer.updateSprint(sprint.id, {
-          pointsPlanned: planned,
-          ...(starting ? { status: "active" as const } : {}),
-        });
-      },
+      apply: () => writer.updateSprint(sprint.id, patch),
+      // Committed, closed or reopened again since: that stays.
       revert: () => {
-        writer.updateSprint(sprint.id, prev);
+        const now = writer.sprint(sprint.id);
+        if (!now) return;
+        // A closed sprint's commitment is part of its result (velocity, say/do).
+        if (isClosed(now)) {
+          undoNote(`Not undone: ${now.name} was closed since.`);
+          return;
+        }
+        const saved = { ...sprint, ...patch };
+        const { pointsPlanned, status } = putBack(now, sprint, saved, ["pointsPlanned", "status"]);
+        writer.updateSprint(sprint.id, { pointsPlanned, status });
+        if (now.pointsPlanned !== saved.pointsPlanned || now.status !== saved.status) {
+          undoNote(`Kept what was changed on ${now.name} since.`);
+        }
       },
+      // The page moves on to the cockpit, and the Undo goes with it.
+      keepOnNavigate: Boolean(onCommitted),
     });
     log(SPRINT_PLANNING_ACTIONS.SPRINT_COMMITTED, {
       sprintId: sprint.id,
@@ -828,7 +862,7 @@ export function PlanningBoard({
 
       {/* 1. Capacity */}
       <SectionCard title="1. Capacity and commitment" icon={Users}>
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div className="rounded-lg border border-border bg-surface/40 p-3">
             <p className="text-xs font-medium uppercase tracking-wide text-sub">Team capacity</p>
             <p
@@ -929,7 +963,10 @@ export function PlanningBoard({
       <SectionCard title="3. Stories" icon={ListChecks}>
         <div className="space-y-5">
           {closedNote && (
-            <p className="flex items-start gap-2 text-sm text-text" data-field="closed">
+            <p
+              className="flex items-start gap-2 text-sm text-text [overflow-wrap:anywhere]"
+              data-field="closed"
+            >
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
               {closedNote}
             </p>
@@ -1088,7 +1125,7 @@ export function PlanningBoard({
 
           {leftovers.map((group) => (
             <LeftoverSection
-              key={group.sprint.id}
+              key={group.sprint?.id ?? "none"}
               group={group}
               canCarry={!closed}
               planning={sprint}
@@ -1096,11 +1133,11 @@ export function PlanningBoard({
               onSendBack={() => sendGroupBack(group)}
             >
               <StoryList
-                label={`Left over from ${group.sprint.name}`}
-                listKey={`leftover-${group.sprint.id}`}
+                label={leftoverTitle(group)}
+                listKey={`leftover-${group.sprint?.id ?? "none"}`}
                 stories={group.stories}
                 checked={false}
-                onToggle={tickIn(`leftover-${group.sprint.id}`)}
+                onToggle={tickIn(`leftover-${group.sprint?.id ?? "none"}`)}
                 onPoints={setPoints}
                 onRename={rename}
                 onDetails={saveDetails}
@@ -1184,7 +1221,7 @@ export function PlanningBoard({
                   className="mt-0.5 h-4 w-4 shrink-0 text-warning"
                   aria-hidden="true"
                 />
-                <span>
+                <span className="min-w-0">
                   {w.text}
                   {w.id === "not-ready" && (
                     <>
@@ -1205,7 +1242,7 @@ export function PlanningBoard({
               In your own sprint, this is where you start it and open the Sprint Cockpit.
             </p>
           ) : closed ? (
-            <p className="text-sm text-sub" data-field="closed-commit">
+            <p className="min-w-0 text-sm text-sub" data-field="closed-commit">
               {`${sprint.name} is closed, so it can't be started again: its commitment stays at ${pointsCount(sprint.pointsPlanned)}.`}
             </p>
           ) : (
@@ -1231,7 +1268,7 @@ export function PlanningBoard({
   );
 }
 
-/** One closed sprint's unfinished stories, with the two ways to settle them. */
+/** One closed sprint's unfinished stories (or those in no sprint), with the two ways to settle them. */
 function LeftoverSection({
   group,
   planning,
@@ -1250,19 +1287,23 @@ function LeftoverSection({
 }) {
   return (
     <section
-      aria-label={`Left over from ${group.sprint.name}`}
+      aria-label={leftoverTitle(group)}
       className="rounded-lg border border-warning/40 bg-warning/5 p-3"
     >
       <h3 className="flex items-center gap-1.5 text-sm font-semibold text-text">
         <History className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
-        Left over from {group.sprint.name}
-        <span className="font-normal text-sub">
-          · {storiesCount(group.stories.length)}, {pointsCount(group.points)}
+        <span className="min-w-0">
+          {leftoverTitle(group)}{" "}
+          <span className="font-normal text-sub">
+            · {storiesCount(group.stories.length)}, {pointsCount(group.points)}
+          </span>
         </span>
       </h3>
       <p className="mt-1 text-xs text-sub">
-        Not done when {group.sprint.name} closed, so they are in neither {planning.name} nor the
-        backlog until you move them.
+        {group.sprint
+          ? `Not done when ${group.sprint.name} closed, so they are`
+          : "Planned or started, but their sprint was removed or they never had one, so they are"}{" "}
+        in neither {planning.name} nor the backlog until you move them.
       </p>
       <div className="mt-2 flex flex-wrap gap-2">
         {canCarry && (

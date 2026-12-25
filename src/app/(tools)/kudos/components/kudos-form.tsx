@@ -493,6 +493,7 @@ export function KudosForm({
                         type="button"
                         size="sm"
                         variant="outline"
+                        className="h-auto max-w-full whitespace-normal py-1.5 text-left [overflow-wrap:anywhere] md-fine:h-auto"
                         onClick={() => setRecipientId(suggested.id)}
                       >
                         {suggested.displayName}
@@ -636,7 +637,7 @@ export function KudosForm({
                 className="flex items-center gap-2 rounded border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger"
               >
                 <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{error}</span>
+                <span className="min-w-0">{error}</span>
               </div>
             )}
 

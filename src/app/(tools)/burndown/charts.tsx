@@ -110,10 +110,26 @@ function offDayAreas(spans: readonly OffDaySpan[] | undefined) {
   ));
 }
 
-function dayAxis(label = "Sprint day") {
+/** Days a chart takes with Recharts choosing which of them to name: two sprints at their longest. */
+const MOST_DAYS_MEASURED = 120;
+/** Names along the axis of a longer one. */
+const LONG_AXIS_NAMES = 8;
+
+/**
+ * Which days the axis names. Recharts measures every day's name on the page to
+ * see which fit, so a sprint saved with the wrong year (365 days too many)
+ * held the page still for half a minute; past two sprints' worth, every so
+ * many days get one unmeasured.
+ */
+export function dayAxisInterval(days: number): number | "preserveEnd" {
+  return days > MOST_DAYS_MEASURED ? Math.ceil(days / LONG_AXIS_NAMES) - 1 : "preserveEnd";
+}
+
+function dayAxis(days: number, label = "Sprint day") {
   return (
     <XAxis
       dataKey="day"
+      interval={dayAxisInterval(days)}
       tickFormatter={(v: number) => `D${v}`}
       tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
       axisLine={{ stroke: chartTheme.gridColor }}
@@ -270,7 +286,7 @@ function useScopeLabelSpots(
   const plot = usePlotArea();
   const chartWidth = useChartWidth();
   const [d0, d1] = firstDays;
-  return useMemo(() => {
+  const spots = useMemo(() => {
     if (!xOf || !plot || !chartWidth || marks.length === 0) return null;
     const at = (day: number) => xOf(day, { position: "middle" });
     const x0 = d0 === undefined ? undefined : at(d0);
@@ -280,6 +296,15 @@ function useScopeLabelSpots(
     const placed = marks.map((m) => ({ x: at(m.day) ?? plot.x, label: m.label }));
     return placeScopeLabels(placed, { dayPx, maxX: chartWidth });
   }, [xOf, plot, chartWidth, marks, d0, d1]);
+  // The same places keep the same array. The legend is built from these spots,
+  // and drawing it resizes the plot, which works the spots out again: a new
+  // array each time redrew the legend for ever, and React stopped the page
+  // ("Maximum update depth exceeded") on phones, where labels move to the legend.
+  const placedKey = spots && JSON.stringify(spots);
+  return useMemo(
+    () => (placedKey ? (JSON.parse(placedKey) as (ScopeLabelSpot | null)[]) : null),
+    [placedKey]
+  );
 }
 
 /** The dashed scope lines, each labelled where `spots` puts it (or bare). */
@@ -453,7 +478,7 @@ export function BurndownChart({
     >
       <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} vertical={false} />
       {offDayAreas(offDays)}
-      {dayAxis()}
+      {dayAxis(data.length)}
       {pointsAxis()}
       <BurndownMarkers marks={marks} firstDays={firstDays} todayDay={todayDay} />
       <Line
@@ -522,7 +547,7 @@ export function ForecastChart({ data, name, offDays, todayDay, height = 240 }: F
       >
         <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} vertical={false} />
         {offDayAreas(offDays)}
-        {dayAxis()}
+        {dayAxis(data.length)}
         {pointsAxis()}
         <Tooltip content={<PointsTooltip />} />
         <Legend wrapperStyle={chartTheme.legendStyle} iconType="line" />

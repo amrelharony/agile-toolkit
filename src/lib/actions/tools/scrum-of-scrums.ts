@@ -19,6 +19,9 @@
  *   2. mark_resolved — close out a blocker/dependency and stamp resolvedAt.
  *                      Idempotent — re-resolving a resolved entry is a no-op.
  *
+ * A dependency on the Dependency Map stands where its edge does, as on the
+ * page: list_state reads the edge, and resolving closes it too.
+ *
  * ─── ENTITY KIND ─────────────────────────────────────────────────────
  * Entity kind is "workspace:sosEntry" (camelCase via kindFromToolId),
  * matching the browser sync engine's registerCollection("sosEntry", …) so
@@ -29,32 +32,44 @@ import { z } from "zod";
 import { registry } from "../registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverListEntities, serverGetEntity, serverUpsertEntity } from "../server-store";
-import type { SosEntry } from "@/lib/stores/workspace-types";
+import type { DependencyMap, SosEntry } from "@/lib/stores/workspace-types";
+import { statusOf } from "@/app/(tools)/scrum-of-scrums/agenda";
+import { edgeForEntry, mapWithEntry } from "@/lib/dependencies/sos-entry";
+import { DEPENDENCY_MAP_ID, currentDependencyMap } from "@/lib/handoffs/targets/dependency";
+import { isoDayNumber } from "@/lib/sprints/calendar";
+import { todayLocalISO } from "@/lib/utils/formatters";
 
 /** Server-side entity kind. Matches kindFromToolId("workspace.sos_entry")
  *  used by the auto-generated CRUD, and the browser sync engine's
  *  "workspace:sosEntry" collection — both camelCase, so reads/writes here
  *  line up with the generic surface and round-trip to the browser. */
 const KIND_SOS = "workspace:sosEntry";
+const KIND_DEPMAP = "workspace:dependencyMap";
 
 const ws = () => useWorkspaceStore.getState();
 
-/** Whole-day age of an entry from its meetingDate (UTC-midnight diff).
- *  Returns null on a malformed date so callers skip it rather than bucket
- *  a NaN into the stale-blocker filter. */
-function ageDays(e: SosEntry): number | null {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(e.meetingDate ?? "");
-  if (!m) return null;
-  const meeting = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-  const now = new Date();
-  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-  return Math.max(0, Math.floor((today - meeting) / 86_400_000));
+/** Server-side "today" (UTC): an MCP agent has no locale. The browser
+ *  handlers use the person's own day, as the page does. */
+const todayUTC = () => new Date().toISOString().slice(0, 10);
+
+/** Whole-day age of an entry on `today`, from its meetingDate. Returns null
+ *  on a malformed date so callers skip it rather than bucket a NaN into the
+ *  stale-blocker filter. */
+function ageDays(e: SosEntry, today: string): number | null {
+  const meeting = isoDayNumber(e.meetingDate);
+  const now = isoDayNumber(today);
+  return meeting === null || now === null ? null : Math.max(0, now - meeting);
 }
 
 /** Build the {total, byKind, byStatus, staleBlockers, items} response.
  *  Shared by the browser and MCP paths so both return an identical shape —
  *  drift would mean an agent gets different shapes from chat vs MCP. */
-function summarize(items: SosEntry[]) {
+function summarize(stored: SosEntry[], map: DependencyMap | null | undefined, today: string) {
+  // Each entry with the status the page shows, its edge's on the map included.
+  const items = stored.map((e) => {
+    const status = statusOf(e, map ? edgeForEntry(map, e) : undefined) ?? e.status;
+    return status === e.status ? e : { ...e, status };
+  });
   const byKind: Record<SosEntry["kind"], number> = {
     blocker: 0,
     dependency: 0,
@@ -67,7 +82,7 @@ function summarize(items: SosEntry[]) {
     if (e.kind in byKind) byKind[e.kind] += 1;
     if (e.status in byStatus) byStatus[e.status] += 1;
     if (e.kind === "blocker" && e.status === "open") {
-      const age = ageDays(e);
+      const age = ageDays(e, today);
       if (age !== null && age >= 3) staleBlockers.push(e);
     }
   }
@@ -84,12 +99,15 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "List all Scrum of Scrums entries with a summary. Returns {total, byKind: {blocker, dependency, decision, update}, byStatus: {open, resolved}, staleBlockers: SosEntry[] (open blockers ≥3 days old), items: SosEntry[]}.",
+    "List all Scrum of Scrums entries with a summary. Returns {total, byKind: {blocker, dependency, decision, update}, byStatus: {open, resolved}, staleBlockers: SosEntry[] (open blockers ≥3 days old), items: SosEntry[]}. A dependency on the Dependency Map has its edge's status there, as on the page.",
   paramsSchema: z.object({}),
-  handler: async () => summarize(ws().sosEntries ?? []),
+  handler: async () => summarize(ws().sosEntries ?? [], currentDependencyMap(), todayLocalISO()),
   mcpHandler: async (_params, ctx) => {
-    const items = await serverListEntities<SosEntry>(ctx.userId, KIND_SOS);
-    return summarize(items);
+    const [items, map] = await Promise.all([
+      serverListEntities<SosEntry>(ctx.userId, KIND_SOS),
+      serverGetEntity<DependencyMap>(ctx.userId, KIND_DEPMAP, DEPENDENCY_MAP_ID),
+    ]);
+    return summarize(items, map, todayUTC());
   },
 });
 
@@ -106,7 +124,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Mark a Scrum of Scrums entry resolved and stamp resolvedAt (defaults to today, YYYY-MM-DD). Idempotent — a no-op if already resolved. Returns {updated: false} when the id is unknown.",
+    "Mark a Scrum of Scrums entry resolved and stamp resolvedAt (defaults to today, YYYY-MM-DD). A dependency on the Dependency Map is resolved there too. Idempotent — a no-op if already resolved. Returns {updated: false} when the id is unknown.",
   paramsSchema: z.object({
     id: z.string(),
     resolvedAt: z.string().optional(),
@@ -114,22 +132,34 @@ registry.register({
   handler: async (params) => {
     const current = (ws().sosEntries ?? []).find((e) => e.id === params.id);
     if (!current) return { updated: false };
+    // Before the early return: the page follows the edge, so an entry resolved
+    // on its own data only still shows as open there.
+    const map = mapWithEntry(currentDependencyMap(), current, true);
+    if (map) ws().upsertDependencyMap(map);
     if (current.status === "resolved") return { updated: true };
     ws().upsertSosEntry({
       ...current,
       status: "resolved",
-      resolvedAt: params.resolvedAt ?? new Date().toISOString().slice(0, 10),
+      resolvedAt: params.resolvedAt ?? todayLocalISO(),
     });
     return { updated: true };
   },
   mcpHandler: async (params, ctx) => {
     const current = await serverGetEntity<SosEntry>(ctx.userId, KIND_SOS, params.id);
     if (!current) return { updated: false };
+    const map = mapWithEntry(
+      current.kind === "dependency"
+        ? await serverGetEntity<DependencyMap>(ctx.userId, KIND_DEPMAP, DEPENDENCY_MAP_ID)
+        : null,
+      current,
+      true
+    );
+    if (map) await serverUpsertEntity<DependencyMap>(ctx.userId, KIND_DEPMAP, map);
     if (current.status === "resolved") return { updated: true };
     await serverUpsertEntity<SosEntry>(ctx.userId, KIND_SOS, {
       ...current,
       status: "resolved",
-      resolvedAt: params.resolvedAt ?? new Date().toISOString().slice(0, 10),
+      resolvedAt: params.resolvedAt ?? todayUTC(),
     });
     return { updated: true };
   },

@@ -110,6 +110,10 @@ interface ToolPageWrapperProps {
  *     16 px and 2048 px when a reader doubles their text, as the toolbar
  *     itself doubles. A px breakpoint put a toolbar twice as wide beside
  *     the title and laid the page out wider than the screen.
+ *     From 64em up the toolbar still goes under the title when it would
+ *     leave the drawing and title less than 24rem (`basis-96` and
+ *     `flex-wrap`): with the sidebar open in a 1024 px window the page is
+ *     768 px wide, and the title had 83 px and ran under the star.
  *   - Description: capped at `max-w-prose` (≈ 65ch) so wide monitors get
  *     readable line lengths instead of single 200-char lines.
  *   - Entrance: a CSS translate-only rise. It used to be a framer-motion
@@ -213,11 +217,11 @@ export function ToolPageWrapper({
         ref={headerRef}
         data-vt-target=""
         className={cn(
-          "panel ink-host mb-4 sm:mb-6 flex flex-col [@media(min-width:64em)]:flex-row [@media(min-width:64em)]:items-start gap-3 sm:gap-4 px-4 py-4 sm:px-6 sm:py-5"
+          "panel ink-host mb-4 sm:mb-6 flex flex-col [@media(min-width:64em)]:flex-row [@media(min-width:64em)]:flex-wrap [@media(min-width:64em)]:items-start gap-3 sm:gap-4 px-4 py-4 sm:px-6 sm:py-5"
         )}
       >
         {/* Large text: see the doc comment. */}
-        <div className="flex flex-1 min-w-0 items-start gap-3 sm:gap-4 [@media_not_all_and_(min-width:64em)]:flex-wrap">
+        <div className="flex flex-1 min-w-0 items-start gap-3 sm:gap-4 [@media_not_all_and_(min-width:64em)]:flex-wrap [@media(min-width:64em)]:basis-96">
           {drawing && (
             <InkPlay
               drawing={drawing}

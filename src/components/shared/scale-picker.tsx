@@ -139,7 +139,7 @@ export function ScalePicker({
     >
       <div className="flex min-h-6 items-center justify-between gap-2">
         {/* The radio group carries the same name; this is the visible label. */}
-        <span className="text-sm text-text" aria-hidden="true">
+        <span className="min-w-0 text-sm text-text" aria-hidden="true">
           {label}
         </span>
         {onClear && value !== null && (

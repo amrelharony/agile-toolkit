@@ -37,6 +37,8 @@ import {
 import type { OpenSpaceEvent, OpenSpaceSession } from "@/lib/stores/workspace-types";
 import type { FormErrors, Validation } from "@/lib/utils/form";
 import { undoable } from "@/lib/utils/undoable";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { keptNote } from "@/lib/utils/undo-note";
 import type { OpenSpaceHandle } from "./event-handle";
 import type { LiveBoardState } from "./live-board";
 
@@ -318,11 +320,9 @@ function MergeForm({
       return;
     }
     const before = handle.read();
-    const kept = before?.sessions.find((s) => s.id === target.id);
-    const gone = before?.sessions.find((s) => s.id === session.id);
-    const at = before?.sessions.findIndex((s) => s.id === session.id) ?? -1;
-    if (!before || !kept || !gone || !mergeSessions(before, target.id, session.id)) return;
+    if (!before || !mergeSessions(before, target.id, session.id)) return;
     let ok = false;
+    let merged = before.sessions;
     undoable({
       id: `os-merge-${session.id}`,
       label: `Merged ${quoted(session.text)} into ${quoted(target.text)}`,
@@ -332,16 +332,15 @@ function MergeForm({
           return sessions ? { ...e, sessions } : null;
         });
         ok = w.ok;
+        merged = handle.read()?.sessions ?? merged;
         if (!w.ok && w.message) setProblem(w.message);
       },
+      // What was changed since stays, and each session gets its own notes and actions back.
       revert: () => {
-        handle.write((e) => {
-          const back = e.sessions.map((s) => (s.id === kept.id ? kept : s));
-          if (back.some((s) => s.id === gone.id)) return { ...e, sessions: back };
-          const sessions = [...back];
-          sessions.splice(Math.min(Math.max(at, 0), sessions.length), 0, gone);
-          return { ...e, sessions };
-        });
+        handle.write((e) => ({
+          ...e,
+          sessions: putBackDoc(e.sessions, before.sessions, merged, keptNote(quoted(target.text))),
+        }));
       },
     });
     if (!ok) return;
@@ -440,21 +439,22 @@ export function Marketplace({
     const next = shown[at + 1] ?? shown[at - 1];
     const before = handle.read();
     const saved = before?.sessions.find((x) => x.id === s.id);
-    const index = before?.sessions.findIndex((x) => x.id === s.id) ?? -1;
-    if (!saved) return;
+    if (!before || !saved) return;
+    let after = before.sessions;
     undoable({
       id: `os-session-remove-${s.id}`,
       label: `Deleted ${quoted(s.text)}`,
       apply: () => {
         handle.write((ev) => ({ ...ev, sessions: withoutSession(ev, s.id) }));
+        after = handle.read()?.sessions ?? after;
       },
+      // The sessions after it moved up a place: they go back with it.
       revert: () => {
-        handle.write((ev) => {
-          if (ev.sessions.some((x) => x.id === saved.id)) return null;
-          const sessions = [...ev.sessions];
-          sessions.splice(Math.min(Math.max(index, 0), sessions.length), 0, saved);
-          return { ...ev, sessions };
-        });
+        handle.write((ev) =>
+          ev.sessions.some((x) => x.id === saved.id)
+            ? null
+            : { ...ev, sessions: putBackDoc(ev.sessions, before.sessions, after) }
+        );
       },
     });
     focusNext.current = next?.id ?? "";
@@ -486,7 +486,12 @@ export function Marketplace({
               const name = oneLine(s.text) || "Untitled session";
               const place = placeName(e, s);
               const extras: ReactNode[] = [];
-              if (s.owner) extras.push(<span key="o">Convener {s.owner}</span>);
+              if (s.owner)
+                extras.push(
+                  <span key="o" className="min-w-0">
+                    Convener {s.owner}
+                  </span>
+                );
               extras.push(<span key="g">{goingOf(s)} going</span>);
               extras.push(<span key="p">{place}</span>);
               return (

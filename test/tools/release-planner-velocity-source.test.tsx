@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, vi, beforeAll, beforeEach, afterAll, afterEach } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -107,9 +107,33 @@ describe("velocity source rules", () => {
       effectiveStartDate("", { ...ACTIVE, startDate: "2020-01-03", endDate: "" }, "2026-10-19")
     ).toEqual({ date: "2026-10-19", from: "today" });
   });
+
+  it("never starts in the past: an active sprint nobody closed gives way to today (147)", () => {
+    // Ended yesterday: the day after it is today, and still said so.
+    expect(effectiveStartDate("", ACTIVE, "2026-10-26")).toEqual({
+      date: "2026-10-26",
+      from: "sprint",
+    });
+    expect(effectiveStartDate("", ACTIVE, "2026-10-27")).toEqual({
+      date: "2026-10-27",
+      from: "today",
+    });
+    // A date somebody typed is theirs, past or not.
+    expect(effectiveStartDate("2026-10-01", ACTIVE, "2026-12-24")).toEqual({
+      date: "2026-10-01",
+      from: "user",
+    });
+  });
 });
 
 describe("Release Planner with shared sprints", () => {
+  // Sprint 9 is running: on a later day it would have overrun, and the
+  // forecast would start today.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 9, 19, 12));
+  });
+  afterEach(() => vi.useRealTimers());
   afterAll(() => {
     useWorkspaceStore.setState({ sprints: [] });
   });

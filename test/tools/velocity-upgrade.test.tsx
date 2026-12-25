@@ -516,6 +516,19 @@ describe("verdict, tiles and minimum samples", () => {
     );
   });
 
+  it("counts the sprints that did more beside the ones that met it", () => {
+    const say = (points: number[]) => {
+      const run = finishedRun(points);
+      return velocityVerdict(toVelocityRows(run), velocitySummary(run));
+    };
+    expect(say([36, 40, 36])).toContain(
+      "0 of the last 3 sprints with a commitment met it (90–110%) and 3 did more."
+    );
+    expect(say([30, 40, 20])).toContain(
+      "1 of the last 3 sprints with a commitment met it (90–110%) and 1 did more."
+    );
+  });
+
   it("counts commitments met over the tile's window, and the tile, verdict and export say which", () => {
     // Four finished sprints: velocity looks at the last 3, say/do at all 4.
     const sprints = finishedRun([29, 31, 25, 30]);

@@ -281,6 +281,44 @@ describe("picking a format", () => {
     expect(qv().draft?.optionsText).toBe("Yes");
   });
 
+  it("takes back only the option its Undo names, whatever was added or typed after it", async () => {
+    await renderPage();
+    pickFormat("Poll");
+    fireEvent.change(screen.getByLabelText(/^Question/), {
+      target: { value: "Should we keep the Friday demo?" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Suggest options" }));
+    const list = within(screen.getByTestId("ai-suggestions"));
+    fireEvent.click(list.getByRole("button", { name: "Add: Yes" }));
+    fireEvent.click(list.getByRole("button", { name: "Add: No" }));
+    const box = screen.getByLabelText(/Options, one per line/);
+    fireEvent.change(box, {
+      target: { value: "Yes\nNo\nOnly in even weeks\nOnly for customers" },
+    });
+    undo("Added the option “Yes”");
+    expect(box).toHaveValue("No\nOnly in even weeks\nOnly for customers");
+    undo("Added the option “No”");
+    expect(box).toHaveValue("Only in even weeks\nOnly for customers");
+  });
+
+  it("puts back the options a fill replaced, and keeps a line typed after it", async () => {
+    useWorkspaceStore.setState({
+      backlogItems: [
+        { id: "b1", name: "Search" },
+        { id: "b2", name: "Exports" },
+      ] as never,
+    });
+    await renderPage();
+    pickFormat("Dot voting");
+    const box = screen.getByLabelText(/Options, one per line/);
+    fireEvent.change(box, { target: { value: "Pair more\nSearch" } });
+    fireEvent.click(screen.getByRole("button", { name: "Use the backlog" }));
+    expect(box).toHaveValue("Search\nExports");
+    fireEvent.change(box, { target: { value: "Search\nExports\nDark mode" } });
+    undo("Filled the options from the backlog");
+    expect(box).toHaveValue("Pair more\nSearch\nDark mode");
+  });
+
   it("offers no blank placeholders for a question the rules can't read, and says why", async () => {
     await renderPage();
     pickFormat("Poll");
@@ -410,6 +448,18 @@ describe("picking a format", () => {
     expect(screen.getByLabelText(/Options, one per line/)).toHaveValue(
       "Meeting room\nCafe\nOnline"
     );
+  });
+
+  it("keeps the new round's question typed since when the format is undone", async () => {
+    await renderPage();
+    pickFormat("Poll");
+    fireEvent.change(screen.getByLabelText(/Options, one per line/), {
+      target: { value: "Meeting room\nCafe" },
+    });
+    pickFormat("Roman vote");
+    fireEvent.change(screen.getByLabelText(/^Question/), { target: { value: "Ship on Sunday?" } });
+    undo("Set up Roman vote in place of your round");
+    expect(qv().draft).toMatchObject({ presetId: "roman", question: "Ship on Sunday?" });
   });
 
   it("switches an untouched round without an Undo to offer", async () => {
@@ -883,6 +933,34 @@ describe("saved results", () => {
     undo("Set the business value of “Search” to 8");
     expect(ws().backlogItems?.[0]?.businessValue).toBe(3);
     expect(qv().results[0].valueSaved).toBeUndefined();
+
+    // Undo takes back the value alone: a rename made since stays.
+    fireEvent.click(screen.getByRole("button", { name: "Save the value" }));
+    act(() => ws().upsertBacklogItem({ ...ws().backlogItems![0], name: "Search v2" }));
+    undo("Set the business value of “Search” to 8");
+    expect(ws().backlogItems?.[0]).toMatchObject({ name: "Search v2", businessValue: 3 });
+    // Saved twice: the first notice's Undo leaves the second value, on the
+    // item and in what the round says was saved.
+    const select = () => screen.getByLabelText("Business value for “Search v2”");
+    fireEvent.click(screen.getByRole("button", { name: "Save the value" }));
+    fireEvent.change(select(), { target: { value: "13" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save the value" }));
+    undo("Set the business value of “Search v2” to 8");
+    expect(ws().backlogItems?.[0]?.businessValue).toBe(13);
+    expect(qv().results[0].valueSaved).toBe(13);
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on “Search v2” since.", {
+      kind: "warning",
+    });
+    undo("Set the business value of “Search v2” to 13");
+    expect(ws().backlogItems?.[0]?.businessValue).toBe(8);
+    expect(qv().results[0].valueSaved).toBe(8);
+    fireEvent.change(select(), { target: { value: "8" } });
+
+    // And an item deleted since isn't brought back.
+    fireEvent.click(screen.getByRole("button", { name: "Save the value" }));
+    act(() => ws().removeBacklogItem(ws().backlogItems![0].id));
+    undo("Set the business value of “Search v2” to 8");
+    expect(ws().backlogItems).toEqual([]);
   });
 
   it("exports every saved round as Markdown", async () => {

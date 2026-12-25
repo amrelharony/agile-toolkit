@@ -11,6 +11,7 @@ import { KpiGrid } from "@/components/shared/kpi-grid";
 import { StatCard } from "@/components/shared/stat-card";
 import { SectionCard } from "@/components/shared/section-card";
 import { EmptyState } from "@/components/shared/empty-state";
+import { useItemForm } from "@/components/shared/item-form";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -47,8 +48,12 @@ import { enoughData } from "@/lib/analytics/min-sample";
 import { mannKendall } from "@/lib/analytics/trend-test";
 import { cusum } from "@/lib/analytics/changepoint";
 import type { CausalAnnotationData } from "@/components/charts/causal-annotation";
+import { useDraftDay, useToday } from "@/hooks/use-today";
 // Which shift a page is credited to: shared with the agent's log_page.
 import { parseLocalDate, rankedOnCall, shiftsOnCallAt } from "@/lib/oncall/shifts";
+import { hasErrors, requiredErrors, type Validation } from "@/lib/utils/form";
+import { todayLocalISO } from "@/lib/utils/formatters";
+import { undoable } from "@/lib/utils/undoable";
 
 // Recharts loads with the paging chart, not the page.
 const PagingFrequencyChart = dynamic(() => import("./charts").then((m) => m.PagingFrequencyChart), {
@@ -131,19 +136,6 @@ const SEVERITY_BADGE: Record<Severity, string> = {
   sev4: "bg-accent/10 text-accent border-accent/30",
 };
 
-function todayIso(): string {
-  // R11-fix: use LOCAL date components, not UTC. The previous
-  // `toISOString().slice(0,10)` returned the UTC date — for a PT user
-  // logging a shift at 23:00 local, "today" defaulted to TOMORROW
-  // (UTC). The shift-coverage check uses `parseLocalDate`, so mixing
-  // a UTC default with a local check produced off-by-one shifts.
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-}
-
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 function burnoutTone(count: number): "default" | "warning" | "danger" {
   if (count > 5) return "danger";
@@ -175,6 +167,11 @@ function shiftDaysOnCall(shift: OncallShift, now: number): number {
   if (!Number.isFinite(start) || !Number.isFinite(end)) return 1;
   // Round, not floor: a DST change makes one day 23 or 25 hours long.
   return Math.max(1, Math.round((end - start) / 86_400_000) + 1);
+}
+
+/** Whether the shift's first day has come. A date nobody can read counts as begun. */
+function hasStarted(shift: OncallShift, now: number): boolean {
+  return !(parseLocalDate(shift.startDate) > now);
 }
 
 function pagesPerWeek(pages: number, days: number): number {
@@ -221,9 +218,29 @@ function recipientHint(onCall: readonly OncallShift[]): string {
   return `The ${tied} newest shifts started the same day; the one of them added first is preselected. Pick who took this page.`;
 }
 
-function emptyShiftDraft(): ShiftDraft {
-  const today = todayIso();
+function emptyShiftDraft(today: string): ShiftDraft {
   return { person: "", startDate: today, endDate: today, description: "" };
+}
+
+type ShiftField = "person" | "startDate" | "endDate";
+
+/** A shift needs somebody and both its days, the last not before the first. */
+function validateShift(d: ShiftDraft): Validation<Omit<OncallShift, "id">, ShiftField> {
+  const { startDate, endDate } = d;
+  const errors = requiredErrors<ShiftField>(
+    { person: d.person, startDate, endDate },
+    {
+      person: "Say who is on call.",
+      startDate: "Pick the first day.",
+      endDate: "Pick the last day.",
+    }
+  );
+  if (startDate && endDate && endDate < startDate) {
+    errors.endDate = "The end date is before the start date.";
+  }
+  if (hasErrors(errors)) return { ok: false, errors };
+  const description = d.description.trim() || undefined;
+  return { ok: true, values: { person: d.person.trim(), startDate, endDate, description } };
 }
 
 function emptyPageDraft(): PageDraft {
@@ -301,7 +318,42 @@ function ExpectedPagesInput({
 export function OncallRosterClient() {
   const [state, setState] = useOncallRoster();
   const { log } = useHistoryLogger("oncall-roster");
-  const [shiftDraft, setShiftDraft] = useState<ShiftDraft>(emptyShiftDraft);
+  const today = useToday();
+  const addShift = (values: Omit<OncallShift, "id">) => {
+    const shift: OncallShift = { id: crypto.randomUUID(), ...values };
+    setState((s) => ({ ...s, shifts: [...s.shifts, shift] }));
+    log(ONCALL_ACTIONS.SHIFT_ADDED, {
+      shiftId: shift.id,
+      person: shift.person,
+      startDate: shift.startDate,
+      endDate: shift.endDate,
+      description: shift.description,
+    });
+  };
+  const shiftForm = useItemForm<ShiftDraft, Omit<OncallShift, "id">, ShiftField>({
+    initial: () => emptyShiftDraft(today),
+    validate: validateShift,
+    onSave: (values) => {
+      addShift(values);
+      pickedEnd.current = today;
+    },
+  });
+  const { draft: shiftDraft, errors: shiftErrors } = shiftForm;
+  // The end date as picked: a later start moves the box along, and a start
+  // put back (or a date typed one number at a time) finds the picked one again.
+  const pickedEnd = useRef(shiftDraft.endDate);
+  const updateEnd = (patch: Partial<ShiftDraft>) => {
+    if (patch.endDate !== undefined) pickedEnd.current = patch.endDate;
+    shiftForm.update(patch);
+  };
+  const pickStart = (startDate: string) => {
+    const end = pickedEnd.current;
+    shiftForm.update({ startDate, endDate: end && end < startDate ? startDate : end });
+  };
+  // Both days move on together: a shift somebody gave its own length stays.
+  const untouched = shiftDraft.startDate === shiftDraft.endDate;
+  useDraftDay(shiftForm, untouched ? "startDate" : null, today);
+  useDraftDay({ ...shiftForm, update: updateEnd }, untouched ? "endDate" : null, today);
   const [pageDraft, setPageDraft] = useState<PageDraft>(emptyPageDraft);
   const [now, setNow] = useState<number>(() => Date.now());
 
@@ -311,39 +363,37 @@ export function OncallRosterClient() {
     return () => clearInterval(id);
   }, []);
 
-  const addShift = () => {
-    const person = shiftDraft.person.trim();
-    if (!person) return;
-    if (!shiftDraft.startDate || !shiftDraft.endDate) return;
-    if (shiftDraft.endDate < shiftDraft.startDate) return;
-    const shift: OncallShift = {
-      id: crypto.randomUUID(),
-      person,
-      startDate: shiftDraft.startDate,
-      endDate: shiftDraft.endDate,
-      description: shiftDraft.description.trim() || undefined,
-    };
-    setState((s) => ({ ...s, shifts: [...s.shifts, shift] }));
-    log(ONCALL_ACTIONS.SHIFT_ADDED, {
-      shiftId: shift.id,
-      person: shift.person,
-      startDate: shift.startDate,
-      endDate: shift.endDate,
-      description: shift.description,
-    });
-    setShiftDraft(emptyShiftDraft());
-  };
-
   const removeShift = (id: string) => {
-    const shift = state.shifts.find((s) => s.id === id);
-    setState((s) => ({
-      shifts: s.shifts.filter((x) => x.id !== id),
-      // Cascade remove pages tied to this shift to keep counts honest.
-      pages: s.pages.filter((p) => p.shiftId !== id),
-    }));
+    const at = state.shifts.findIndex((s) => s.id === id);
+    const shift = state.shifts[at];
+    if (!shift) return;
+    // Its pages go with it, to keep the counts honest.
+    const pages = state.pages.filter((p) => p.shiftId === id);
+    const andPages =
+      pages.length === 0
+        ? ""
+        : pages.length === 1
+          ? " and its page"
+          : ` and its ${pages.length} pages`;
+    undoable({
+      label: `Removed ${shift.person}'s shift${andPages}`,
+      apply: () =>
+        setState((s) => ({
+          ...s,
+          shifts: s.shifts.filter((x) => x.id !== id),
+          pages: s.pages.filter((p) => p.shiftId !== id),
+        })),
+      revert: () =>
+        setState((s) => {
+          if (s.shifts.some((x) => x.id === id)) return s;
+          const shifts = [...s.shifts];
+          shifts.splice(Math.min(at, shifts.length), 0, shift);
+          return { ...s, shifts, pages: [...s.pages, ...pages] };
+        }),
+    });
     log(ONCALL_ACTIONS.SHIFT_REMOVED, {
       shiftId: id,
-      person: shift?.person,
+      person: shift.person,
     });
   };
 
@@ -379,7 +429,16 @@ export function OncallRosterClient() {
   };
 
   const removePage = (id: string) => {
-    setState((s) => ({ ...s, pages: s.pages.filter((p) => p.id !== id) }));
+    const page = state.pages.find((p) => p.id === id);
+    if (!page) return;
+    undoable({
+      label: `Removed the ${SEVERITY_LABEL[page.severity]} page`,
+      apply: () => setState((s) => ({ ...s, pages: s.pages.filter((p) => p.id !== id) })),
+      revert: () =>
+        setState((s) =>
+          s.pages.some((p) => p.id === id) ? s : { ...s, pages: [...s.pages, page] }
+        ),
+    });
     log(ONCALL_ACTIONS.PAGE_REMOVED, { pageId: id });
   };
 
@@ -402,12 +461,15 @@ export function OncallRosterClient() {
     return state.pages.filter((p) => new Date(p.ts).getTime() >= cutoffMs).length;
   }, [state.pages, now]);
 
+  // A shift still to come can't have been paged: counting the planned ones
+  // pulled this, and each person's rate, towards zero.
   const avgPagesPerShift = useMemo(() => {
-    if (state.shifts.length === 0) return 0;
-    return state.pages.length / state.shifts.length;
-  }, [state.pages.length, state.shifts.length]);
+    const started = state.shifts.filter((s) => hasStarted(s, now)).length;
+    return started === 0 ? 0 : state.pages.length / started;
+  }, [state.pages.length, state.shifts, now]);
 
-  // Per-person aggregates.
+  // Per-person aggregates, over the shifts begun: someone with only planned
+  // ones is listed at 0.
   const personStats = useMemo(() => {
     const map = new Map<
       string,
@@ -420,9 +482,11 @@ export function OncallRosterClient() {
         shifts: 0,
         daysOnCall: 0,
       };
-      cur.shifts += 1;
       cur.totalPages += pageCountByShift.get(s.id) ?? 0;
-      cur.daysOnCall += shiftDaysOnCall(s, now);
+      if (hasStarted(s, now)) {
+        cur.shifts += 1;
+        cur.daysOnCall += shiftDaysOnCall(s, now);
+      }
       map.set(s.person, cur);
     }
     return Array.from(map.values())
@@ -552,6 +616,7 @@ export function OncallRosterClient() {
     [weeklyPageSeries.counts, weeklyPageSeries.weekLabels]
   );
 
+  const promptDay = todayLocalISO(new Date(now));
   const promptConfig = useMemo(
     () => ({
       toolName: "On-Call Roster",
@@ -563,12 +628,13 @@ export function OncallRosterClient() {
           pageCount: pageCountByShift.get(s.id) ?? 0,
           description: s.description,
         })),
+        today: promptDay,
         personStats,
         totalPagesThisMonth: pagesThisMonth,
         topPagedPerson,
       }),
     }),
-    [state.shifts, pageCountByShift, personStats, pagesThisMonth, topPagedPerson]
+    [state.shifts, pageCountByShift, promptDay, personStats, pagesThisMonth, topPagedPerson]
   );
 
   return (
@@ -696,65 +762,63 @@ export function OncallRosterClient() {
         <SectionCard title="Add shift" icon={Plus} titleSize="lg">
           {/* Disabled until hydration: text typed earlier would be lost. */}
           <ReadyFieldset>
-            <div className="space-y-3">
-              <div>
-                <Label htmlFor="oc-person" className="text-xs text-sub">
-                  Person
-                </Label>
-                <Input
-                  id="oc-person"
-                  value={shiftDraft.person}
-                  onChange={(e) => setShiftDraft((d) => ({ ...d, person: e.target.value }))}
-                  placeholder="e.g. @aalvarez"
-                  className="bg-surface border-border"
-                />
-              </div>
+            <form
+              ref={shiftForm.formRef}
+              onSubmit={shiftForm.submit}
+              noValidate
+              className="space-y-3"
+            >
+              <Field label="Person" required error={shiftErrors.person}>
+                {(props) => (
+                  <Input
+                    {...props}
+                    value={shiftDraft.person}
+                    onChange={(e) => shiftForm.update({ person: e.target.value })}
+                    placeholder="e.g. @aalvarez"
+                    className="bg-surface border-border"
+                  />
+                )}
+              </Field>
               <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <Label htmlFor="oc-start" className="text-xs text-sub">
-                    Start date
-                  </Label>
-                  <Input
-                    id="oc-start"
-                    type="date"
-                    value={shiftDraft.startDate}
-                    onChange={(e) => setShiftDraft((d) => ({ ...d, startDate: e.target.value }))}
-                    className="bg-surface border-border font-data"
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="oc-end" className="text-xs text-sub">
-                    End date
-                  </Label>
-                  <Input
-                    id="oc-end"
-                    type="date"
-                    value={shiftDraft.endDate}
-                    onChange={(e) => setShiftDraft((d) => ({ ...d, endDate: e.target.value }))}
-                    className="bg-surface border-border font-data"
-                  />
-                </div>
+                <Field label="Start date" required error={shiftErrors.startDate}>
+                  {(props) => (
+                    <Input
+                      {...props}
+                      type="date"
+                      value={shiftDraft.startDate}
+                      onChange={(e) => pickStart(e.target.value)}
+                      className="bg-surface border-border font-data"
+                    />
+                  )}
+                </Field>
+                <Field label="End date" required error={shiftErrors.endDate}>
+                  {(props) => (
+                    <Input
+                      {...props}
+                      type="date"
+                      value={shiftDraft.endDate}
+                      onChange={(e) => updateEnd({ endDate: e.target.value })}
+                      className="bg-surface border-border font-data"
+                    />
+                  )}
+                </Field>
               </div>
-              <div>
-                <Label htmlFor="oc-shift-desc" className="text-xs text-sub">
-                  Description (optional)
-                </Label>
-                <Textarea
-                  id="oc-shift-desc"
-                  value={shiftDraft.description}
-                  onChange={(e) => setShiftDraft((d) => ({ ...d, description: e.target.value }))}
-                  placeholder="Notes about this shift (handover, expected events…)"
-                  rows={2}
-                  className="bg-surface border-border resize-none text-xs"
-                />
-              </div>
-              <Button
-                onClick={addShift}
-                className="gap-2 bg-accent text-bg hover:bg-accent/90 w-full"
-              >
+              <Field label="Description (optional)">
+                {(props) => (
+                  <Textarea
+                    {...props}
+                    value={shiftDraft.description}
+                    onChange={(e) => shiftForm.update({ description: e.target.value })}
+                    placeholder="Notes about this shift (handover, expected events…)"
+                    rows={2}
+                    className="bg-surface border-border resize-none text-xs"
+                  />
+                )}
+              </Field>
+              <Button type="submit" className="gap-2 bg-accent text-bg hover:bg-accent/90 w-full">
                 <Plus className="w-4 h-4" aria-hidden="true" /> Add shift
               </Button>
-            </div>
+            </form>
           </ReadyFieldset>
         </SectionCard>
 
@@ -768,8 +832,10 @@ export function OncallRosterClient() {
               {onCall.length === 1 ? (
                 <p className="text-xs text-sub">
                   Page will be assigned to{" "}
-                  <span className="text-accent font-data">{active.person}</span> ({active.startDate}{" "}
-                  → {active.endDate}).
+                  <span className="text-accent font-data [overflow-wrap:anywhere]">
+                    {active.person}
+                  </span>{" "}
+                  ({active.startDate} → {active.endDate}).
                 </p>
               ) : (
                 <Field label="Assign the page to" hint={recipientHint(onCall)} required>
@@ -860,7 +926,10 @@ export function OncallRosterClient() {
                 >
                   <div className="flex-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2 mb-0.5">
-                      <span className="text-sm font-semibold text-text">{s.person}</span>
+                      {/* An email address has no space to wrap at. */}
+                      <span className="min-w-0 text-sm font-semibold text-text [overflow-wrap:anywhere]">
+                        {s.person}
+                      </span>
                       <span className="text-xs font-data text-sub">
                         {s.startDate} → {s.endDate}
                       </span>
@@ -958,7 +1027,7 @@ export function OncallRosterClient() {
                           {new Date(p.ts).toLocaleString()}
                         </span>
                         <span className="text-sub">→</span>
-                        <span className="text-accent">{shift?.person ?? "(unknown)"}</span>
+                        <span className="min-w-0 text-accent">{shift?.person ?? "(unknown)"}</span>
                       </div>
                       {p.description && (
                         <p className="text-sub mt-0.5 whitespace-pre-wrap break-words">

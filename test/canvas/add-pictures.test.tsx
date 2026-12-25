@@ -28,6 +28,7 @@ import {
   layOutImages,
   storageHasRoom,
 } from "@/lib/whiteboard/image-import";
+import { useCanvasUndoStack } from "@/app/(tools)/canvas/use-undo-stack";
 import { pictureNote, useCanvasImports } from "@/app/(tools)/canvas/hooks/use-canvas-imports";
 import { getBoardNote, dismissBoardNote, noteFits } from "@/app/(tools)/canvas/lib/board-note";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
@@ -196,6 +197,57 @@ describe("adding them", () => {
     expect(objects()).toHaveLength(2);
     expect(getBoardNote()?.text).toBe("Storage is full: 1 of 3 pictures added");
     expect(localStorage.getItem("agile-toolkit:room-check")).toBeNull();
+  });
+
+  it("on a board since left, they land there and the open one keeps its own undo", async () => {
+    let ready: (v: unknown) => void = () => {};
+    read.file = () => new Promise((resolve) => (ready = resolve));
+    const OTHER = `${BOARD}-other`;
+    useWorkspaceStore.setState({
+      whiteboardObjects: [
+        stickyFixture({ id: "n", boardId: BOARD }),
+        stickyFixture({ id: "o1", boardId: OTHER }),
+        stickyFixture({ id: "o2", boardId: OTHER }),
+      ],
+    });
+    const { result, rerender } = renderHook(
+      ({ boardId }) => {
+        const undo = useCanvasUndoStack(boardId);
+        const { importImagesAt } = useCanvasImports({
+          boardId,
+          upsertMany: (list) => useWorkspaceStore.getState().upsertWhiteboardObjects(list),
+          setSelection: (ids) => useCanvasStore.setState({ selection: ids }),
+          pushSnapshot: undo.pushSnapshot,
+          log: vi.fn(),
+          logActivity: vi.fn(),
+          readOnly: false,
+          editingObjectId: null,
+          chatComposerScreen: null,
+          getSafeRect: () => ({ x: 0, y: 60, w: 390, h: 640 }),
+        });
+        return { undo, importImagesAt };
+      },
+      { initialProps: { boardId: BOARD } }
+    );
+    const adding = result.current.importImagesAt([file("a.jpg")]);
+    await act(async () => {});
+    // Off to the other board, at another place, while the photo is read.
+    rerender({ boardId: OTHER });
+    const camera = { x: 9_000, y: 9_000, zoom: 1 };
+    useCanvasStore.setState({ camera, selection: ["o1"] });
+    await act(async () => {
+      ready(picture());
+      await adding;
+    });
+    const image = objects().find((o) => o.type === "image")!;
+    expect(image.boardId).toBe(BOARD);
+    // In the view it was added from, not where the other board stands.
+    expect(image.x).toBeLessThan(1_000);
+    expect(useCanvasStore.getState()).toMatchObject({ camera, selection: ["o1"] });
+    // Nothing was done on this board: nothing to undo.
+    const before = objects();
+    act(() => void result.current.undo.undo());
+    expect(objects()).toBe(before);
   });
 
   it("goes on where storage is blocked: the board is in memory there", () => {

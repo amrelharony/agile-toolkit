@@ -50,6 +50,7 @@
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { USER_STATE_BLOB_MAX_BYTES } from "@/lib/stores/workspace-types";
+import { deleteKudosRow } from "@/lib/kudos/delete-row";
 import { jsonBytes } from "@/lib/utils/json-bytes";
 import {
   ABSENT,
@@ -588,6 +589,53 @@ export async function serverDeleteEntity(userId: string, kind: string, id: strin
     },
     { onConflict: "user_id,kind,entity_id" }
   );
+  if (error) throw error;
+}
+
+/**
+ * Tombstone every entity of these kinds that belongs to a record just
+ * deleted: the ones whose payload names it (`field`, such as a whiteboard
+ * object's boardId). One statement, so a board with hundreds of objects goes
+ * as fast as an empty one, and none needs reading first.
+ *
+ * In an MCP write unit it saves at once, after the writes kept so far: await
+ * the record's own delete first, and a conflict on it leaves its contents
+ * alone. Doing it twice changes nothing.
+ */
+export async function serverDeleteContents(
+  userId: string,
+  kinds: readonly string[],
+  field: string,
+  value: string
+): Promise<void> {
+  const what = `everything in ${value} (${kinds.join(", ")})`;
+  const unit = unitForWrite(what);
+  if (unit) await flushBeforeImmediate(unit);
+  const { error } = await admin()
+    .from("user_entities")
+    .update({
+      payload: {},
+      client_id: SERVER_CLIENT_ID,
+      deleted: true,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("user_id", userId)
+    .in("kind", kinds)
+    .eq(`payload->>${field}`, value)
+    .eq("deleted", false);
+  if (error) throw error;
+  unit?.saved.push(what);
+}
+
+/**
+ * Delete a kudos from the `kudos` table, which holds a second copy of the
+ * wall for the header's Recent kudos and for guests' cards. Saves at once;
+ * doing it twice changes nothing, so a call that runs again may repeat it.
+ */
+export async function serverDeleteKudosRow(userId: string, id: string): Promise<void> {
+  const unit = unitForWrite(`kudos ${id}`);
+  if (unit) await flushBeforeImmediate(unit);
+  const error = await deleteKudosRow(admin(), userId, id);
   if (error) throw error;
 }
 

@@ -30,6 +30,7 @@ import InsightsPage from "@/app/(meta)/insights/page";
 import { generateHistoryInsightPrompts } from "@/lib/ai-prompts/history-insights";
 import { OWNER_UNVERIFIED } from "@/lib/auth/owner-check";
 import { todayLocalISO } from "@/lib/utils/formatters";
+import { inZone } from "../utils/in-zone";
 
 const zone = process.env.TZ;
 
@@ -128,6 +129,52 @@ describe("My activity", () => {
     render(<InsightsPage />);
     const today = todayLocalISO(now);
     expect(screen.getByText(`${today}: 1 event`)).toBeInTheDocument();
+  });
+});
+
+/** An event at local noon, some days before today. */
+const daysAgo = (days: number): HistoryEvent => {
+  const now = new Date();
+  return event(new Date(now.getFullYear(), now.getMonth(), now.getDate() - days, 12).toISOString());
+};
+
+describe("the heatmap", () => {
+  it("counts the oldest of its 35 days too", () => {
+    history.events = [34, 34, 30, 29, 0].map(daysAgo);
+    render(<InsightsPage />);
+    const day = (days: number) => todayLocalISO(new Date(daysAgo(days).occurredAt));
+    expect(screen.getByText(`${day(34)}: 2 events`)).toBeInTheDocument();
+    expect(screen.getByText(`${day(33)}: 0 events`)).toBeInTheDocument();
+    expect(screen.getByText(`${day(30)}: 1 event`)).toBeInTheDocument();
+    expect(screen.getByText(`${day(29)}: 1 event`)).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Events per day" }).children).toHaveLength(35);
+  });
+});
+
+describe("the best streak", () => {
+  const streak = () => screen.getByText("Best streak").parentElement?.parentElement?.textContent;
+
+  it("remembers a run of days from before the last 30", () => {
+    history.events = [...Array.from({ length: 12 }, (_, i) => daysAgo(36 + i)), daysAgo(0)];
+    render(<InsightsPage />);
+    expect(streak()).toContain("12d");
+  });
+
+  it("carries on through the night the clocks change", async () => {
+    // Cairo went to summer time on 24 April 2026: that day began at 01:00.
+    await inZone("Africa/Cairo", () => {
+      history.events = ["2026-04-22", "2026-04-23", "2026-04-24", "2026-04-25"].map((day) =>
+        event(new Date(`${day}T12:00:00`).toISOString())
+      );
+      render(<InsightsPage />);
+      expect(streak()).toContain("4d");
+    });
+  });
+
+  it("starts again after a day off, and counts a busy day once", () => {
+    history.events = [9, 8, 8, 6, 5, 4, 1].map(daysAgo);
+    render(<InsightsPage />);
+    expect(streak()).toContain("3d");
   });
 });
 

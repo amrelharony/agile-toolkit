@@ -33,18 +33,20 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useStableOrder } from "@/hooks/use-stable-order";
 import { useReturnFocus } from "@/hooks/use-return-focus";
+import { useToday } from "@/hooks/use-today";
 import { useInlineEdit } from "@/components/shared/inline-item-editor";
 import { usePersisted } from "@/lib/utils/use-persisted";
 import { removeWithUndo } from "@/lib/utils/undoable";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { ONE_ON_ONE_ACTIONS } from "@/lib/history/event-actions";
 import { generateOneOnOnePrompts } from "@/lib/ai-prompts/one-on-one";
-import { todayIso } from "@/lib/sprints/series";
-import { findRosterMember, useTeamRoster } from "@/lib/team/use-team-roster";
+import { findRosterMember, nameKey, useTeamRoster } from "@/lib/team/use-team-roster";
 import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace } from "@/lib/stores/workspace-types";
 import type { Validation } from "@/lib/utils/form";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { keptNote } from "@/lib/utils/undo-note";
 import { AGENDA_MAX, AgendaItemRow, STATUS_TONE } from "./agenda-item";
 import { CadenceSection } from "./cadence-section";
 import { DetailsForm } from "./details-form";
@@ -60,6 +62,7 @@ import {
   cadenceVerdict,
   carriedAgenda,
   meetingsThisMonth,
+  memberFor,
   normalizeCadence,
   normalizeMeetings,
   overdueActions,
@@ -126,7 +129,7 @@ export function OneOnOneClient() {
   const { log } = useHistoryLogger("one-on-one");
   const roster = useTeamRoster();
   const announce = useAnnounce();
-  const [today] = useState(() => todayIso());
+  const today = useToday();
 
   // The example lives here only: nothing in it reaches the saved 1:1s.
   const [example, setExample] = useState<OneOnOneExample | null>(null);
@@ -176,7 +179,7 @@ export function OneOnOneClient() {
       ...(values.description ? { description: values.description } : {}),
     };
     // Open topics and unfinished Actions carry over from the prior 1:1.
-    const prior = priorMeeting(meetings, meeting);
+    const prior = priorMeeting(meetings, meeting, preview ? [] : roster);
     if (prior) meeting.agenda = carriedAgenda(prior, () => crypto.randomUUID());
     writeMeetings((list) => [...list, meeting]);
     record(ONE_ON_ONE_ACTIONS.MEETING_LOGGED, {
@@ -210,8 +213,12 @@ export function OneOnOneClient() {
     writeMeetings((list) => list.map((m) => (m.id === meetingId ? { ...m, ...patch } : m)));
 
   const saveDetails = (m: Meeting, values: StartValues) => {
-    const managerMember = findRosterMember(roster, values.manager);
-    const reportMember = findRosterMember(roster, values.report);
+    // A name left as it was is the same person, renamed on the Team page or
+    // not: by name alone the 1:1 would lose them, or go to a namesake.
+    const who = (typed: string, was: string, wasId: string | undefined) =>
+      memberFor(roster, nameKey(typed) === nameKey(was) ? wasId : undefined, typed);
+    const managerMember = who(values.manager, m.manager, m.managerMemberId);
+    const reportMember = who(values.report, m.report, m.reportMemberId);
     writeMeetings((list) =>
       list.map((x) => {
         if (x.id !== m.id) return x;
@@ -301,6 +308,16 @@ export function OneOnOneClient() {
     notesCommittedRef.current = v;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeMeeting?.id]);
+  // Notes saved for this 1:1 in another tab show here too, or the next word
+  // typed here would save this box's older copy over them. Words typed here
+  // and not saved yet stay.
+  const savedNotes = activeMeeting?.notes ?? "";
+  useEffect(() => {
+    if (notesDraft !== notesCommittedRef.current) return;
+    setNotesDraft(savedNotes);
+    notesCommittedRef.current = savedNotes;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [savedNotes]);
 
   const togglePastExpanded = (id: string) => {
     setExpandedPast((s) => {
@@ -324,19 +341,23 @@ export function OneOnOneClient() {
   };
 
   // A reset clears the 1:1s and the cadences; Undo puts both back.
-  const resetSnapshot = useRef<{ meetings: unknown; cadence: unknown } | null>(null);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let resetSnapshot: { meetings: unknown; cadence: unknown } | null = null;
   const reset = () => {
-    resetSnapshot.current = { meetings: stored, cadence: storedCadence };
+    resetSnapshot = { meetings: stored, cadence: storedCadence };
     setStored([]);
     setStoredCadence({});
     setActiveMeetingId(null);
     log(ONE_ON_ONE_ACTIONS.ONE_ON_ONE_RESET, { meetings: meetings.length });
   };
   const undoReset = () => {
-    const snap = resetSnapshot.current;
+    const snap = resetSnapshot;
     if (!snap) return;
-    setStored(snap.meetings);
-    setStoredCadence(snap.cadence);
+    // A 1:1 started since the clear stays.
+    setStored((now: unknown) => putBackDoc(now, snap.meetings, []));
+    setStoredCadence((now: unknown) =>
+      putBackDoc(now, snap.cadence, {}, () => queueMicrotask(keptNote("the cadences")))
+    );
   };
 
   /* ── Numbers ──────────────────────────────────────────────────────── */

@@ -139,9 +139,26 @@ export function normalizeCadence(raw: unknown): OneOnOneCadence {
   return out;
 }
 
-/** Manager and report, matched as people are everywhere: trimmed, case-insensitive. */
-export function pairKey(m: Pick<Meeting, "manager" | "report">): string {
-  return `${nameKey(m.manager)}::${nameKey(m.report)}`;
+/** Who is in a 1:1: the names typed, and the member ids they had. */
+type Pair = Pick<Meeting, "manager" | "report" | "managerMemberId" | "reportMemberId">;
+
+/**
+ * Whether two 1:1s are the same manager's with the same report. People are
+ * matched as the cadence matches them: the roster member by the id on the
+ * 1:1 (a rename on the Team page keeps the pair), else by name. With one of
+ * the two not on the roster, the names as typed decide: a renamed report's
+ * old name, typed from habit, is still theirs while nobody else has it.
+ */
+export function samePair(a: Pair, b: Pair, roster: readonly TeamMember[] = []): boolean {
+  const same = (idA: string | undefined, nameA: string, idB: string | undefined, nameB: string) => {
+    const memberA = memberFor(roster, idA, nameA);
+    const memberB = memberFor(roster, idB, nameB);
+    return memberA && memberB ? memberA.id === memberB.id : nameKey(nameA) === nameKey(nameB);
+  };
+  return (
+    same(a.managerMemberId, a.manager, b.managerMemberId, b.manager) &&
+    same(a.reportMemberId, a.report, b.reportMemberId, b.report)
+  );
 }
 
 /**
@@ -152,11 +169,11 @@ export function pairKey(m: Pick<Meeting, "manager" | "report">): string {
  */
 export function priorMeeting(
   meetings: readonly Meeting[],
-  next: Pick<Meeting, "id" | "manager" | "report" | "date">
+  next: Pick<Meeting, "id" | "date"> & Pair,
+  roster: readonly TeamMember[] = []
 ): Meeting | undefined {
-  const pk = pairKey(next);
   const candidates = meetings
-    .filter((m) => pairKey(m) === pk && m.id !== next.id && m.date <= next.date)
+    .filter((m) => m.id !== next.id && m.date <= next.date && samePair(m, next, roster))
     .sort((a, b) => b.date.localeCompare(a.date));
   return candidates.find((m) => m.agenda.length > 0) ?? candidates[0];
 }

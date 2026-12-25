@@ -333,6 +333,36 @@ describe("scopes", () => {
     expect(stored()?.scopes[1].position).toBe(60);
   });
 
+  it("doesn't send a dot back when the form that is open saves another change", () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Scope s1" }));
+    const row = screen.getByRole("button", { name: "Save scope" }).closest("li") as HTMLElement;
+    const position = within(row).getByLabelText<HTMLInputElement>(/^Position/);
+    expect(position.value).toBe("30");
+    // The dot moves while the form is open, to where the work is done.
+    fireEvent.keyDown(dot("Scope s1"), { key: "End" });
+    fireEvent.blur(dot("Scope s1"));
+    expect(stored()?.scopes[0].position).toBe(100);
+    expect(position.value).toBe("100");
+    fireEvent.change(screen.getByDisplayValue("Scope s1"), { target: { value: "Payouts" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save scope" }));
+    expect(stored()?.scopes[0]).toMatchObject({ title: "Payouts", position: 100 });
+    // One move, and one cheer: saving the title is neither.
+    expect(logged("scope_moved")).toHaveLength(1);
+    expect(h.cheers).toEqual(["hill-chart:milestone"]);
+  });
+
+  it("saves a position typed in the form over a dot moved meanwhile", () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Scope s1" }));
+    const row = screen.getByRole("button", { name: "Save scope" }).closest("li") as HTMLElement;
+    fireEvent.change(within(row).getByLabelText(/^Position/), { target: { value: "35" } });
+    fireEvent.keyDown(dot("Scope s1"), { key: "End" });
+    fireEvent.blur(dot("Scope s1"));
+    fireEvent.click(screen.getByRole("button", { name: "Save scope" }));
+    expect(stored()?.scopes[0].position).toBe(35);
+  });
+
   it("deletes a scope with Undo, logged by id only", () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Delete Scope s2" }));
@@ -404,6 +434,83 @@ describe("check-ins", () => {
     expect(stored()?.checkIns.at(-1)?.note).toBe("Receipts moved");
   });
 
+  /** An earlier toast's Undo, by its label. */
+  const undoOf = (label: string) => {
+    const call = toastSpy.mock.calls.find(([text]) => text === label);
+    const opts = call?.[1] as { action: { onClick: () => void } };
+    act(() => opts.action.onClick());
+  };
+  const note = () => screen.getByLabelText<HTMLTextAreaElement>(/This week's note/);
+  const moveTo = (name: string, value: string) => {
+    const box = screen.getByLabelText(`Position of ${name}`);
+    fireEvent.change(box, { target: { value } });
+    fireEvent.keyDown(box, { key: "Enter" });
+  };
+
+  it("takes back only the check-in, and puts its note back in the box", () => {
+    renderPage();
+    fireEvent.change(note(), { target: { value: "Stuck on the SMS provider" } });
+    fireEvent.click(screen.getByRole("button", { name: "Check in" }));
+    expect(note().value).toBe("");
+    moveTo("Scope s1", "70");
+    const card = screen.getByRole("region", { name: "Add a scope" });
+    fireEvent.change(within(card).getByLabelText(/^Scope/), { target: { value: "Emails" } });
+    fireEvent.click(within(card).getByRole("button", { name: "Add scope" }));
+    undoOf("Checked in");
+    expect(stored()?.checkIns.map((c) => c.id)).toEqual(["c1"]);
+    expect(stored()?.scopes.map((s) => [s.title, s.position])).toEqual([
+      ["Scope s1", 70],
+      ["Scope s2", 60],
+      ["Emails", 0],
+    ]);
+    expect(note().value).toBe("Stuck on the SMS provider");
+  });
+
+  it("leaves a note begun since, and a later check-in, alone", () => {
+    renderPage();
+    fireEvent.change(note(), { target: { value: "First" } });
+    fireEvent.click(screen.getByRole("button", { name: "Check in" }));
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 2000);
+    fireEvent.change(note(), { target: { value: "Second" } });
+    fireEvent.click(screen.getByRole("button", { name: "Check in again" }));
+    fireEvent.change(note(), { target: { value: "Third, half typed" } });
+    undoOf("Checked in");
+    expect(stored()?.checkIns.at(-1)?.note).toBe("Second");
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toMatch(/^Not undone/);
+    expect(note().value).toBe("Third, half typed");
+    undoOf("Replaced today's check-in");
+    expect(stored()?.checkIns.at(-1)?.note).toBe("First");
+  });
+
+  it("asks for the new day's check-in on a page left open overnight", () => {
+    vi.useFakeTimers({ now: new Date(2026, 9, 5, 23, 55) });
+    seed([chart()]);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Check in" }));
+    expect(screen.getByRole("button", { name: "Check in again" })).toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(10 * 60_000);
+    });
+    expect(screen.getByRole("button", { name: "Check in" })).toBeInTheDocument();
+    expect(screen.queryByText(/You checked in today/)).toBeNull();
+  });
+
+  it("keeps each chart's note to itself", () => {
+    seed([chart(), chart({ id: "hill_b", title: "Search", createdAt: ago(30) })]);
+    renderPage();
+    const pick = (id: string) =>
+      fireEvent.change(screen.getByLabelText("Chart"), { target: { value: id } });
+    pick("hill_a");
+    fireEvent.change(note(), { target: { value: "About refunds" } });
+    pick("hill_b");
+    expect(note().value).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: "Check in" }));
+    expect(stored("hill_b")?.checkIns.at(-1)?.note).toBeUndefined();
+    pick("hill_a");
+    expect(note().value).toBe("About refunds");
+  });
+
   it("lists what moved since the check-in compared with", () => {
     renderPage();
     const card = screen.getByRole("region", { name: "Moved since a check-in" });
@@ -464,6 +571,38 @@ describe("charts", () => {
     ).toBeInTheDocument();
     undoLast();
     expect(stored()?.archived).toBeUndefined();
+  });
+
+  it("keeps a chart open when it is archived with Show archived ticked, and never says to tick it", () => {
+    seed([chart()]);
+    renderPage();
+    fireEvent.click(screen.getByLabelText("Show archived"));
+    fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    expect(stored()?.archived).toBe(true);
+    expect(screen.queryByText(/Tick Show archived/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Chart")).toHaveValue("hill_a");
+    expect(screen.getAllByRole("slider").length).toBeGreaterThan(0);
+    // Deleted, with another archived one left: it says what is left to do.
+    act(() => ws().upsertHillChart(chart({ id: "hill_b", title: "Search", archived: true })));
+    fireEvent.click(screen.getByRole("button", { name: "Delete the hill chart Refunds" }));
+    expect(screen.queryByText(/Tick Show archived/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Pick one under Chart to open it/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Chart"), { target: { value: "hill_b" } });
+    expect(screen.getAllByRole("slider").length).toBeGreaterThan(0);
+  });
+
+  it("takes back an archive without the moves made since", () => {
+    seed([chart()]);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    fireEvent.click(screen.getByLabelText("Show archived"));
+    fireEvent.change(screen.getByLabelText("Chart"), { target: { value: "hill_a" } });
+    const box = screen.getByLabelText("Position of Scope s1");
+    fireEvent.change(box, { target: { value: "45" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    undoLast();
+    expect(stored()?.archived).toBeUndefined();
+    expect(stored()?.scopes[0].position).toBe(45);
   });
 
   it("deletes a chart with Undo", () => {

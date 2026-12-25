@@ -23,6 +23,7 @@ import { ResetButton } from "@/components/shared/reset-button";
 import { ExampleNotice, hasExampleItems, isExampleId } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useToday } from "@/hooks/use-today";
 import { generatePickerPrompts } from "@/lib/ai-prompts/picker";
 import { cheer } from "@/lib/celebrate/cheer";
 import { PICKER_ACTIONS } from "@/lib/history/event-actions";
@@ -49,6 +50,7 @@ import {
   wheelView,
   withProgress,
   withRecent,
+  withResetUndone,
   withRoleTurn,
   type PickerList,
   type PickerRole,
@@ -65,6 +67,7 @@ import { nameKey } from "@/lib/team/names";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
+import { undoNote } from "@/lib/utils/undo-note";
 import { EXAMPLE_LIST_ID, buildExample } from "./example";
 import { focusSoon, spinButton } from "./focus";
 import { editedEntries } from "./forms";
@@ -110,6 +113,12 @@ function RoomBridge({
   return <>{children}</>;
 }
 
+const union = (before: readonly string[], since: readonly string[]) =>
+  Array.from(new Set([...before, ...since]));
+
+const sameEntries = (a: PickerList["entries"], b: PickerList["entries"]) =>
+  a.length === b.length && a.every((e, i) => e.name === b[i].name && e.weight === b[i].weight);
+
 /** One of the four view tabs: 44 px on touch, the selected one outlined in the accent. */
 const PICKER_TAB =
   "min-w-0 gap-1 border border-transparent px-1.5 text-sub pointer-coarse:min-h-11 sm:gap-1.5 sm:px-3 data-[state=active]:border-accent data-[state=active]:bg-surface data-[state=active]:font-semibold data-[state=active]:text-text";
@@ -140,7 +149,7 @@ export function PickerClient() {
   const team = state.source === TEAM_SOURCE;
   const label = sourceLabel(state);
   const now = new Date();
-  const today = todayLocalISO(now);
+  const today = useToday();
   const away = awayToday(state.away, today);
 
   const [tab, setTab] = useState<PickerTab>("wheel");
@@ -262,7 +271,11 @@ export function PickerClient() {
       apply: () => updatePicker((s) => ({ ...s, progress: { ...s.progress, removed: [] } })),
       revert: () =>
         updatePicker((s) =>
-          withProgress(s, { ...progressFor(s, before.source), removed: before.removed })
+          withProgress(s, {
+            ...progressFor(s, before.source),
+            // Someone picked and taken off since stays off.
+            removed: union(before.removed, progressFor(s, before.source).removed),
+          })
         ),
     });
   };
@@ -277,8 +290,9 @@ export function PickerClient() {
         updatePicker((s) =>
           withProgress(s, {
             ...progressFor(s, before.source),
-            drawn: before.drawn,
-            last: before.last,
+            // Whoever was picked since had a turn too.
+            drawn: union(before.drawn, progressFor(s, before.source).drawn),
+            last: progressFor(s, before.source).last ?? before.last,
           })
         ),
     });
@@ -315,10 +329,33 @@ export function PickerClient() {
   };
 
   const deleteList = (list: PickerList) => {
-    removeWithUndo<PickerList>({
+    const before = readPicker();
+    const index = before.lists.findIndex((l) => l.id === list.id);
+    const saved = before.lists[index];
+    if (!saved) return;
+    undoable({
       label: `Deleted “${list.name}”`,
-      update: (fn) => updatePicker((s) => ({ ...s, lists: fn(s.lists) })),
-      match: (l) => l.id === list.id,
+      // The clean-up drops its round, and gives the wheel and the roles to the team.
+      apply: () => updatePicker((s) => ({ ...s, lists: s.lists.filter((l) => l.id !== list.id) })),
+      // Undo puts all of it back in one write, unless another list was picked
+      // since. A round the team started meanwhile is parked, not lost.
+      revert: () =>
+        updatePicker((s) => {
+          if (s.lists.some((l) => l.id === list.id)) return s;
+          const lists = s.lists.slice();
+          lists.splice(Math.min(index, lists.length), 0, saved);
+          const back = (was: string, now: string) =>
+            was === list.id && now === TEAM_SOURCE ? was : now;
+          return withProgress(
+            {
+              ...s,
+              lists,
+              source: back(before.source, s.source),
+              roleSource: back(before.roleSource, s.roleSource),
+            },
+            progressFor(before, list.id)
+          );
+        }),
     });
     log(PICKER_ACTIONS.LIST_REMOVED, { size: list.entries.length });
   };
@@ -333,7 +370,8 @@ export function PickerClient() {
 
   /** The writes for giving `person` the role now: a turn in the history and a recent pick. */
   const roleTurn = (role: PickerRole, person: string, at: string) => ({
-    turn: { id: crypto.randomUUID(), roleId: role.id, person, at, day: today },
+    // Read as it is written: the page can notice a new day a few seconds late.
+    turn: { id: crypto.randomUUID(), roleId: role.id, person, at, day: todayLocalISO() },
     pick: {
       id: crypto.randomUUID(),
       kind: "role" as const,
@@ -361,7 +399,11 @@ export function PickerClient() {
   };
 
   const giveOutRoles = () => {
-    const rows = plan.filter((p): p is { role: PickerRole; person: string } => !!p.person);
+    const day = todayLocalISO();
+    const rows = planRoles(state.roles, people, state.roleTurns, {
+      away: awayToday(state.away, day),
+      today: day,
+    }).filter((p): p is { role: PickerRole; person: string } => !!p.person);
     if (rows.length === 0) return;
     const at = new Date().toISOString();
     const writes = rows.map((p) => roleTurn(p.role, p.person, at));
@@ -395,9 +437,10 @@ export function PickerClient() {
 
   const setAway = (name: string, isAway: boolean) => {
     const key = nameKey(name);
+    const day = todayLocalISO();
     updatePicker((s) => {
-      const keys = awayToday(s.away, today).filter((k) => k !== key);
-      return { ...s, away: { day: today, keys: isAway ? [...keys, key] : keys } };
+      const keys = awayToday(s.away, day).filter((k) => k !== key);
+      return { ...s, away: { day, keys: isAway ? [...keys, key] : keys } };
     });
     announce(isAway ? `${name} is away today.` : `${name} is back today.`);
   };
@@ -522,12 +565,7 @@ export function PickerClient() {
           : [...s.lists, list],
         source: list.id,
       }));
-    const same =
-      existing &&
-      existing.entries.length === entries.length &&
-      existing.entries.every(
-        (e, i) => e.name === entries[i].name && e.weight === entries[i].weight
-      );
+    const same = existing && sameEntries(existing.entries, entries);
     if (existing && !same) {
       // The list was there with other names (perhaps edited by hand): Undo puts it back.
       const sourceBefore = current.source;
@@ -535,12 +573,22 @@ export function PickerClient() {
         label: `Put the shortlist on “${existing.name}”`,
         description: "Its old names were replaced.",
         apply: write,
-        revert: () =>
+        revert: () => {
+          const now = readPicker().lists.find((l) => l.id === list.id);
+          if (now && !sameEntries(now.entries, entries)) {
+            undoNote(`Not undone: “${now.name}” has changed since.`);
+            return;
+          }
           updatePicker((s) => ({
             ...s,
-            lists: s.lists.map((l) => (l.id === existing.id ? existing : l)),
+            lists: s.lists.map((l) =>
+              l.id === existing.id
+                ? { ...l, entries: existing.entries, updatedAt: existing.updatedAt }
+                : l
+            ),
             source: s.source === list.id ? sourceBefore : s.source,
-          })),
+          }));
+        },
       });
     } else if (existing) {
       updatePicker((s) => ({ ...s, source: list.id }));
@@ -607,13 +655,13 @@ export function PickerClient() {
     setResult(null);
   };
 
-  const resetSnapshot = useRef<PickerState | null>(null);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let resetSnapshot: PickerState | null = null;
 
   // ── Export and prompts ────────────────────────────────────
   const markdown = toMarkdown({ state, roster, today }, now);
   const promptConfig = useMemo(() => {
-    const day = todayLocalISO();
-    const options = { away: awayToday(state.away, day), today: day };
+    const options = { away: awayToday(state.away, today), today };
     return {
       toolName: "Picker",
       prompts: generatePickerPrompts({
@@ -629,7 +677,7 @@ export function PickerClient() {
         shortlist: state.shortlist,
       }),
     };
-  }, [state, people]);
+  }, [state, people, today]);
 
   const peopleFrom = poolLabel(roleSourceLabel(state), people.length, roleTeam);
   const roleSourceOptions =
@@ -802,14 +850,16 @@ export function PickerClient() {
             confirmLabel="Reset Picker"
             doneLabel="Reset the Picker"
             onReset={() => {
-              resetSnapshot.current = readPicker();
+              resetSnapshot = readPicker();
               usePickerStore.setState({ ...PICKER_INITIAL });
               setResult(null);
               setQuick(null);
               log(PICKER_ACTIONS.PICKER_RESET, {});
             }}
             onUndo={() => {
-              if (resetSnapshot.current) usePickerStore.setState(resetSnapshot.current);
+              const was = resetSnapshot;
+              // What was picked, typed or saved since the reset stays.
+              if (was) updatePicker((s) => withResetUndone(s, was));
             }}
           />
         </div>

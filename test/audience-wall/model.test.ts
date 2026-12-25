@@ -25,6 +25,8 @@ import {
   wordCloudView,
 } from "@/lib/audience-wall/words";
 import { sessionMarkdown, wallsMarkdown } from "@/lib/audience-wall/markdown";
+import { wallFilename } from "@/app/(tools)/audience-wall/markdown";
+import { CAIRO_NEW_YEAR, NEW_YORK_EVENING, inZone } from "../utils/in-zone";
 
 /**
  * Audience Wall's pure logic: saved walls rebuilt field by field (anonymous
@@ -377,5 +379,19 @@ describe("Markdown", () => {
     expect(md).toContain("1. Ship weekly — 4.5 from 2 scores");
     expect(md).toContain("  - Yes, and… and demo it — 1 vote");
     expect(wallsMarkdown([])).toContain("No saved walls yet.");
+  });
+
+  // As the saved walls list shows it: after midnight in Cairo is not yesterday.
+  it("dates a wall and its file by the reader's own day, not the UTC one", async () => {
+    await inZone("Africa/Cairo", () => {
+      const late = wall({ savedAt: CAIRO_NEW_YEAR });
+      expect(sessionMarkdown(late)).toContain("Questions, 2027-01-01. ");
+      expect(wallFilename(late)).toBe("audience-wall-2027-01-01");
+    });
+    await inZone("America/New_York", () => {
+      const evening = wall({ savedAt: NEW_YORK_EVENING });
+      expect(sessionMarkdown(evening)).toContain("Questions, 2026-12-24. ");
+      expect(wallFilename(evening)).toBe("audience-wall-2026-12-24");
+    });
   });
 });

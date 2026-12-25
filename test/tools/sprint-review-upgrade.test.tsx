@@ -7,7 +7,13 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { resetSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { reviewFacts } from "@/lib/sprints/review-doc";
-import type { Sprint, SprintGoal, SprintReview, Story } from "@/lib/stores/workspace-types";
+import type {
+  DemoFeature,
+  Sprint,
+  SprintGoal,
+  SprintReview,
+  Story,
+} from "@/lib/stores/workspace-types";
 import { useHistoryStore } from "@/lib/history/history-store";
 import type { HistoryEvent } from "@/lib/history/types";
 
@@ -897,6 +903,122 @@ describe("the page, for a sprint", () => {
     expect(reviewById(mine.id)).toEqual(mine);
   });
 
+  it("keeps feedback added since when the reset is undone", async () => {
+    const mine = review(reviewDocId("s12"), {
+      sprintId: "s12",
+      checklistItems: [{ id: "c", label: "Demo data", checked: true }],
+    });
+    seed({ sprintReviews: [mine] });
+    renderReview();
+    await screen.findByText(/partly met its goal/);
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Reset review" })
+    );
+    const demo = featureFromStory({ id: "q", title: "Added since" });
+    act(() =>
+      useWorkspaceStore.getState().upsertSprintReview({
+        ...blankReview({ id: "s12", name: "Sprint 12" }),
+        features: [demo],
+      })
+    );
+    undoLast();
+    expect(reviewById(mine.id)?.checklistItems).toEqual(mine.checklistItems);
+    expect(reviewById(mine.id)?.features).toEqual([demo]);
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^(Kept|Not undone)/), {
+      kind: "warning",
+    });
+  });
+
+  it("says so when a number the reset cleared was typed again before its Undo", async () => {
+    const mine = review(reviewDocId("s12"), {
+      sprintId: "s12",
+      checklistItems: [{ id: "c", label: "Demo data", checked: true }],
+      totalBacklog: 80,
+    });
+    seed({ sprintReviews: [mine] });
+    renderReview();
+    await screen.findByText(/partly met its goal/);
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Reset review" })
+    );
+    act(() =>
+      useWorkspaceStore.getState().upsertSprintReview({
+        ...blankReview({ id: "s12", name: "Sprint 12" }),
+        totalBacklog: 95,
+      })
+    );
+    undoLast();
+    expect(reviewById(mine.id)).toMatchObject({
+      checklistItems: mine.checklistItems,
+      totalBacklog: 95,
+    });
+    expect(toastSpy).toHaveBeenLastCalledWith(
+      "Kept what was changed on Sprint 12's review since.",
+      {
+        kind: "warning",
+      }
+    );
+  });
+
+  it("has a story once, timed as before, when it was added again since the reset", async () => {
+    const paying: DemoFeature = {
+      ...featureFromStory({ id: "a", title: "Pay with a saved card" }),
+      description: "Show the one-tap flow",
+      timeMinutes: 8,
+    };
+    const receipts: DemoFeature = {
+      ...featureFromStory({ id: "b", title: "Receipts by email" }),
+      timeMinutes: 4,
+    };
+    const mine = review(reviewDocId("s12"), {
+      sprintId: "s12",
+      sprintName: "Sprint 12",
+      features: [paying, receipts],
+    });
+    seed({ sprintReviews: [mine] });
+    renderReview();
+    await screen.findByText(/partly met its goal/);
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Reset review" })
+    );
+    // Both stories go in again, and one of them gets another time.
+    const again = withStoriesInDemo(blankReview(s12), STORIES.slice(0, 2));
+    act(() =>
+      useWorkspaceStore.getState().upsertSprintReview({
+        ...again,
+        features: again.features.map((f) => (f.id === receipts.id ? { ...f, timeMinutes: 6 } : f)),
+      })
+    );
+    undoLast();
+    expect(reviewById(mine.id)?.features).toEqual([paying, { ...receipts, timeMinutes: 6 }]);
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toBe(
+      "Kept what was changed on Sprint 12's review since."
+    );
+  });
+
+  it("has a removed story once, timed as before, when it was added again since", async () => {
+    const paying: DemoFeature = {
+      ...featureFromStory({ id: "a", title: "Pay with a saved card" }),
+      description: "Show the one-tap flow",
+      timeMinutes: 8,
+    };
+    const mine = review(reviewDocId("s12"), { sprintId: "s12", features: [paying] });
+    seed({ sprintReviews: [mine] });
+    renderReview();
+    await screen.findByText(/partly met its goal/);
+    fireEvent.click(screen.getByRole("button", { name: "Delete Pay with a saved card" }));
+    expect(reviewById(mine.id)?.features).toEqual([]);
+    act(() => {
+      const now = reviewById(mine.id)!;
+      useWorkspaceStore.getState().upsertSprintReview(withStoriesInDemo(now, [STORIES[0]]));
+    });
+    undoLast();
+    expect(reviewById(mine.id)?.features).toEqual([paying]);
+  });
+
   it("starts an empty sprint review from the draft, and Undo takes it back", async () => {
     seed({ sprintReviews: [legacyDraft()] });
     renderReview();
@@ -915,6 +1037,49 @@ describe("the page, for a sprint", () => {
     expect(reviewById("sprint-review:sprint:s12")).toBeUndefined();
   });
 
+  it("keeps what was added since when Start from the draft is undone", async () => {
+    seed({ sprintReviews: [legacyDraft()] });
+    renderReview();
+    fireEvent.click(await screen.findByRole("button", { name: "Start from the draft" }));
+    const doc = reviewById("sprint-review:sprint:s12")!;
+    const since = { id: "c-new", label: "Added since", checked: false };
+    act(() =>
+      useWorkspaceStore
+        .getState()
+        .upsertSprintReview({ ...doc, checklistItems: [...doc.checklistItems, since] })
+    );
+    undoLast();
+    const now = reviewById("sprint-review:sprint:s12");
+    expect(now?.checklistItems).toEqual([since]);
+    expect(now?.features).toEqual([]);
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^(Kept|Not undone)/), {
+      kind: "warning",
+    });
+  });
+
+  it("keeps a demo item renamed since when Start from the draft is undone, and says so", async () => {
+    seed({ sprintReviews: [legacyDraft()] });
+    renderReview();
+    fireEvent.click(await screen.findByRole("button", { name: "Start from the draft" }));
+    const doc = reviewById("sprint-review:sprint:s12")!;
+    act(() =>
+      useWorkspaceStore.getState().upsertSprintReview({
+        ...doc,
+        features: doc.features.map((f) => ({ ...f, name: "Renamed since" })),
+      })
+    );
+    undoLast();
+    expect(reviewById("sprint-review:sprint:s12")?.features.map((f) => f.name)).toEqual([
+      "Renamed since",
+    ]);
+    expect(toastSpy).toHaveBeenLastCalledWith(
+      "Kept what was changed on Sprint 12's review since.",
+      {
+        kind: "warning",
+      }
+    );
+  });
+
   it("opens the draft while a sprint is chosen, and goes back", async () => {
     seed({ sprintReviews: [legacyDraft()] });
     renderReview();
@@ -922,7 +1087,10 @@ describe("the page, for a sprint", () => {
     expect(screen.getByText("Showing the draft that isn't tied to a sprint.")).toBeInTheDocument();
     expect(screen.getByText("Sprint Alpha: 24 of 30 points done.")).toBeInTheDocument();
     expect(screen.getByLabelText("Sprint name")).toHaveValue("Sprint Alpha");
-    fireEvent.click(screen.getByRole("button", { name: "Back to Sprint 12" }));
+    const back = screen.getByRole("button", { name: "Back to Sprint 12" });
+    // A long sprint name wraps instead of widening the page on a phone.
+    expect(back).toHaveClass("max-w-full", "whitespace-normal");
+    fireEvent.click(back);
     expect(screen.getByText(/partly met its goal/)).toBeInTheDocument();
   });
 
@@ -1131,6 +1299,10 @@ describe("typed numbers never count a blank field as 0", () => {
     expect(reviewVerdict({ doc, sprint: s11, facts: s11Facts, numbers: n })).toBe(
       "Sprint 11: 18 of 20 points done."
     );
+    // Sprint 11 is closed and really has no pointed stories.
+    expect(sourceNote(reviewNumbers(blankReview(s11), s11Facts, s11), "Sprint 11")).toBe(
+      "Sprint 11's own numbers (typed in Velocity or by an agent), because it has no pointed stories. Type numbers below to use others."
+    );
     expect(reviewNumbers({ ...blankReview(s11), completed: 15 }, s11Facts, s11)).toMatchObject({
       committed: 20,
       completed: 15,
@@ -1139,6 +1311,38 @@ describe("typed numbers never count a blank field as 0", () => {
     expect(
       reviewNumbers({ ...blankReview(s11), committed: 30, completed: 15 }, s11Facts, s11).fromSprint
     ).toBeUndefined();
+  });
+
+  it("say why a closed sprint's stories aren't the source, on the page and in the export", () => {
+    // Its done stories hold points: only its being closed makes the recorded numbers win.
+    const zed: Sprint = {
+      ...s12,
+      name: "Zed",
+      status: "completed",
+      pointsPlanned: 13,
+      pointsCompleted: 8,
+    };
+    const facts = reviewFacts(zed, STORIES, []);
+    const note = (over: Partial<SprintReview>, sprint = zed) => {
+      const f = reviewFacts(sprint, STORIES, []);
+      return sourceNote(reviewNumbers({ ...blankReview(sprint), ...over }, f, sprint), "Zed");
+    };
+    expect(note({})).toBe(
+      "Zed is closed, so these are the numbers recorded on it. Type numbers below to use others."
+    );
+    expect(note({ completed: 9 })).toBe(
+      "Typed here. Zed is closed, so its stories' points aren't counted. The committed points are Zed's own."
+    );
+    expect(note({}, { ...zed, pointsPlanned: 0 })).toBe(
+      "Zed is closed with no commitment recorded on it. Type the points below."
+    );
+    const doc = blankReview(zed);
+    const md = toMarkdown(
+      doc,
+      { sprint: zed, facts, numbers: reviewNumbers(doc, facts, zed) },
+      new Date(2026, 9, 24)
+    );
+    expect(md).toContain("_Zed is closed, so these are the numbers recorded on it.");
   });
 
   it("read a completed field nobody filled in as not recorded", () => {

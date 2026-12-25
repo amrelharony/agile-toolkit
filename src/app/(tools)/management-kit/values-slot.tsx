@@ -52,6 +52,7 @@ import type { TeamValueSet } from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";
 import { focusFirstInvalid } from "@/lib/utils/form";
 import { undoable } from "@/lib/utils/undoable";
+import { stillSaved } from "@/lib/utils/still-saved";
 import type { MkLiveRoom, MkLiveRoomRef } from "./live-slot";
 
 const ws = () => useWorkspaceStore.getState();
@@ -155,13 +156,23 @@ export function ValuesSlot({
       });
     }
     setNote(null);
-    return () => restoreVote(cur);
+    return () => restoreVote(cur, next);
   };
 
-  /** Put a set's vote back as it was (its other edits since stay). */
-  const restoreVote = (old: TeamValueSet) => {
+  /**
+   * Put a set's vote back as it was (its other edits since stay). `saved` is
+   * the vote being undone: one saved over it since stays, and says so.
+   */
+  const restoreVote = (old: TeamValueSet, saved: TeamValueSet) => {
     const now = readSet(old.id);
     if (!now) return;
+    const vote = (s: TeamValueSet) => [
+      s.points ?? {},
+      s.counts ?? {},
+      s.ballots ?? 0,
+      s.source ?? "",
+    ];
+    if (!stillSaved(vote(now), vote(saved), "the vote")) return;
     const { points: _p, counts: _c, ballots: _b, source: _s, ...rest } = now;
     void _p;
     void _c;
@@ -196,7 +207,7 @@ export function ValuesSlot({
           });
         }
       },
-      revert: () => restoreVote(cur),
+      revert: () => restoreVote(cur, next),
     });
     setNote(null);
     setCounting(false);

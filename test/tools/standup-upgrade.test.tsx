@@ -675,6 +675,24 @@ describe("live mode: walking the board", () => {
     expect(screen.getByRole("button", { name: "Start the standup" })).toBeInTheDocument();
   });
 
+  it("gives each name its own line on a phone while the walk is on", () => {
+    // Beside the chip and the buttons, "Mohamed" and "Mahmoud" both read "M"
+    // at 360 px (measured in a browser). jsdom has no layout: the classes hold it.
+    useWorkspaceStore.setState({
+      teamMembers: [
+        { id: "m1", name: "Mohamed" },
+        { id: "m2", name: "Mahmoud" },
+      ],
+    });
+    renderStandup();
+    const name = () => within(speakingOrderList()).getByText("Mahmoud");
+    expect(name().closest("li")).not.toHaveClass("max-sm:flex-wrap");
+    fireEvent.click(screen.getByRole("button", { name: "Start the standup" }));
+    expect(name().closest("li")).toHaveClass("max-sm:flex-wrap");
+    // All of the line but the number's place.
+    expect(name()).toHaveClass("max-sm:basis-[calc(100%-2rem)]", "truncate");
+  });
+
   it("keeps skipped people as 'not yet' and gives them a turn after the others", () => {
     renderStandup();
     fireEvent.click(screen.getByRole("button", { name: "Start the standup" }));
@@ -808,6 +826,27 @@ describe("live mode: not in today's standup", () => {
     renderStandup();
     await waitFor(() => expect(within(speakingOrderList()).getByText("Bo")).toBeInTheDocument());
     expect(screen.queryByRole("list", { name: "Not in today's standup" })).toBeNull();
+  });
+
+  it("keeps who another tab marked out when someone is marked here", async () => {
+    useWorkspaceStore.setState({
+      teamMembers: ["Alice", "Bo", "Cy"].map((name, i) => ({ id: `m${i + 1}`, name })),
+    });
+    renderStandup();
+    localStorage.setItem(AWAY_KEY, JSON.stringify({ date: TODAY, names: ["Bo"] }));
+    fireEvent(
+      window,
+      new StorageEvent("storage", { key: AWAY_KEY, storageArea: window.localStorage })
+    );
+    expect(within(speakingOrderList()).queryByText("Bo")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Not in today's standup: Cy" }));
+    await waitFor(() =>
+      expect(JSON.parse(localStorage.getItem(AWAY_KEY) ?? "null")).toEqual({
+        date: TODAY,
+        names: ["Bo", "Cy"],
+      })
+    );
   });
 
   it("adds someone to the team only on an explicit click", () => {
@@ -1400,6 +1439,33 @@ describe("async mode: Post for, old duplicates and Undo", () => {
     undoLast();
     expect(stored()).toEqual([]);
     expect(ws().asyncUpdates).toEqual([LEGACY, second]);
+  });
+
+  it("keeps an update changed since when Replace is undone, and says so", () => {
+    const two = [entry("a", "Bo"), { ...entry("b", "Bo"), today: "Second post" }];
+    useWorkspaceStore.setState({ standupEntries: two });
+    renderStandup("async");
+    fireEvent.change(memberInput(), { target: { value: "Bo" } });
+    fireEvent.change(todayInput(), { target: { value: "One plan" } });
+    fireEvent.click(screen.getByRole("button", { name: "Post update" }));
+    fireEvent.click(screen.getByRole("button", { name: "Replace entry" }));
+    const [kept] = stored();
+    act(() => ws().upsertStandupEntry({ ...kept, blockers: "Added since" }));
+    undoLast();
+    expect(stored()).toHaveLength(2);
+    expect(stored().find((e) => e.id === kept.id)?.blockers).toBe("Added since");
+    // Its words were written again since: they stay, and a message says so.
+    fireEvent.change(memberInput(), { target: { value: "Bo" } });
+    fireEvent.change(todayInput(), { target: { value: "A third plan" } });
+    fireEvent.click(screen.getByRole("button", { name: "Post update" }));
+    fireEvent.click(screen.getByRole("button", { name: "Replace entry" }));
+    const again = stored()[0];
+    act(() => ws().upsertStandupEntry({ ...again, today: "Written again" }));
+    undoLast();
+    expect(stored().find((e) => e.id === again.id)?.today).toBe("Written again");
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on Bo's update since.", {
+      kind: "warning",
+    });
   });
 
   it("won't undo a delete over an update posted since", () => {

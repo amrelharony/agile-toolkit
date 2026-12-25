@@ -126,7 +126,7 @@ export function TaskList({
                   </span>
                   <span
                     className={cn(
-                      "inline-flex items-center gap-1 text-xs",
+                      "inline-flex items-center gap-1 text-xs [overflow-wrap:anywhere]",
                       task.owner ? "text-text" : "text-sub"
                     )}
                   >

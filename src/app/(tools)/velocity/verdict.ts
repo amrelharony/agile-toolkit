@@ -1,9 +1,9 @@
 /**
  * Velocity in one sentence, from the same numbers as the tiles: the shared
  * velocity (the last 3 finished sprints by end date), how many of the last
- * sprints with a commitment met it (90–110%, the graded say/do over the
- * "Met the commitment" tile's window), and the points per person-day when
- * the sprints had capacity plans. Each part names the sprints it counts.
+ * sprints with a commitment met it or did more (90–110%, the graded say/do
+ * over the "Met the commitment" tile's window), and the points per person-day
+ * when the sprints had capacity plans. Each part names the sprints it counts.
  */
 
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
@@ -41,7 +41,9 @@ export function velocityVerdict(
       ? "no finished sprint had a commitment to meet"
       : sayDo.count === 1 && only
         ? `the one sprint with a commitment ${GRADE_PHRASE[only.grade]} (${only.pct}%)`
-        : `${sayDo.byGrade.met} of the last ${sayDo.count} sprints with a commitment met it (90–110%)`,
+        : `${sayDo.byGrade.met} of the last ${sayDo.count} sprints with a commitment met it (90–110%)${
+            sayDo.byGrade.over > 0 ? ` and ${sayDo.byGrade.over} did more` : ""
+          }`,
   ];
   if (perPersonDay.average !== null && perPersonDay.count >= MIN_SAMPLE.average) {
     parts.push(`${perDayText(perPersonDay.average)} points per person-day`);

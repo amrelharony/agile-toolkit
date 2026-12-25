@@ -19,6 +19,7 @@
 
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { BacklogItem, PrioritizationItem } from "@/lib/stores/workspace-types";
+import { undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import {
   applyItemPatch,
@@ -413,7 +414,9 @@ export function renameEverywhere(backlogItemId: string, name: string): void {
  * Delete a backlog item with Undo. The store's removeBacklogItem freezes a
  * copy of the values each linked row showed (so a WSJF row keeps its
  * scores) and unlinks the rows; Undo brings the item back and re-links
- * those rows.
+ * those rows. A place in the order that another item was given since stays
+ * with that item: the deleted one comes back as Not ordered yet, so no two
+ * items share a rank.
  */
 export function removeBacklogItemWithUndo(id: string, onRemoved?: () => void): void {
   const item = findBacklogItem(id);
@@ -428,7 +431,17 @@ export function removeBacklogItemWithUndo(id: string, onRemoved?: () => void): v
       onRemoved?.();
     },
     revert: () => {
-      if (!findBacklogItem(id)) ws().upsertBacklogItem(item);
+      if (!findBacklogItem(id)) {
+        const { rank, ...unranked } = item;
+        const taken =
+          rank !== undefined && (ws().backlogItems ?? []).some((other) => other.rank === rank);
+        ws().upsertBacklogItem(taken ? unranked : item);
+        if (taken) {
+          undoNote(
+            `“${shortName(item.name)}” is back, not ordered yet: another item has its place now.`
+          );
+        }
+      }
       for (const row of ws().prioritizations ?? []) {
         if (linkedRowIds.has(row.id) && !row.backlogItemId) {
           ws().upsertPrioritization({ ...row, backlogItemId: id });

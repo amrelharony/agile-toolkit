@@ -17,6 +17,7 @@
  */
 
 import type { BoardState, RetroCard } from "@/app/(tools)/retro/types";
+import { withTimerRunning, withTimerStopped } from "./board-timer";
 
 export const LEAN_COFFEE_FORMAT_ID = "lean-coffee";
 
@@ -76,11 +77,14 @@ export function leanTopics(cards: readonly RetroCard[]): LeanTopic[] {
 /** Most votes first; equal votes keep the board's order. */
 const byVotes = (a: LeanTopic, b: LeanTopic) => b.votes - a.votes || a.index - b.index;
 
+/** Every topic in the order the votes put them, wherever it stands. */
+export function topicsByVotes(cards: readonly RetroCard[]): LeanTopic[] {
+  return leanTopics(cards).sort(byVotes);
+}
+
 /** The topics still to discuss, in the order they'll be taken. */
 export function topicQueue(cards: readonly RetroCard[]): LeanTopic[] {
-  return leanTopics(cards)
-    .filter((t) => t.columnKey === LEAN_COFFEE_COLUMNS.todo)
-    .sort(byVotes);
+  return topicsByVotes(cards).filter((t) => t.columnKey === LEAN_COFFEE_COLUMNS.todo);
 }
 
 /** The topic being discussed: the first one in Discussing, else null. */
@@ -124,36 +128,29 @@ export function withTopicStarted(board: BoardState, topicId: string, seconds: nu
     }
   }
   cards = moved(cards, topicId, LEAN_COFFEE_COLUMNS.now, true);
-  return {
-    ...board,
-    cards,
-    timerSeconds: Math.max(1, Math.round(seconds)),
-    timerRunning: true,
-  };
+  return withTimerRunning({ ...board, cards }, Math.max(1, Math.round(seconds)));
 }
 
 /** Finish a topic: it (and its group) moves to Done, and the timer stops. */
 export function withTopicDone(board: BoardState, topicId: string): BoardState {
   if (!board.cards.some((c) => c.id === topicId)) return board;
   return {
-    ...board,
+    ...withTimerStopped(board),
     cards: moved(board.cards, topicId, LEAN_COFFEE_COLUMNS.done, false),
-    timerRunning: false,
   };
 }
 
 /** Keep going: the timer gets `seconds` more and runs. */
 export function withTopicExtended(board: BoardState, seconds: number): BoardState {
-  return { ...board, timerSeconds: Math.max(1, Math.round(seconds)), timerRunning: true };
+  return withTimerRunning(board, Math.max(1, Math.round(seconds)));
 }
 
 /** A topic back to To Discuss (Undo of a start), the timer stopped. */
 export function withTopicBack(board: BoardState, topicId: string): BoardState {
   if (!board.cards.some((c) => c.id === topicId)) return board;
   return {
-    ...board,
+    ...withTimerStopped(board),
     cards: moved(board.cards, topicId, LEAN_COFFEE_COLUMNS.todo, false),
-    timerRunning: false,
   };
 }
 

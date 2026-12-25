@@ -5,8 +5,9 @@ import { keepNewerCopy } from "./newer-copy";
 import {
   stampRefinedWrite,
   stampStoryMembership,
-  withStorySprint,
+  withSprintRemoved,
 } from "@/lib/sprints/story-status";
+import { withStartMoved } from "@/lib/sprints/series";
 import { cleanStoryFields } from "@/lib/stories/fields";
 import { stampBoardBlocks, stampStoryBlocks } from "@/lib/flow/block-stamps";
 import { persist } from "zustand/middleware";
@@ -193,6 +194,7 @@ import { parseKudos } from "@/lib/kudos/parse";
 import { threadsAfterDelete } from "@/lib/whiteboard/comment-pin";
 import { rowsUnlinkedFrom } from "@/lib/prioritization/binding";
 import { readAsyncRounds } from "@/lib/estimation/async-read";
+import { isExampleId } from "@/lib/utils/example-id";
 
 interface WorkspaceActions {
   setTeamName: (name: string) => void;
@@ -740,7 +742,18 @@ export const useWorkspaceStore = create<Workspace & WorkspaceActions>()(
           }
           return next;
         }),
-      upsertSprint: (s) => set((_st) => ({ sprints: replaceById(_st.sprints, s) })),
+      // A first day that moves takes the daily log's numbers with it, so each
+      // reading stays on its own date, whichever page or agent moved it.
+      upsertSprint: (s) =>
+        set((_st) => {
+          const sprints = replaceById(_st.sprints, s);
+          const prev = _st.sprints.find((x) => x.id === s.id);
+          const series = (_st.sprintSeries ?? []).find((x) => x.id === s.id);
+          const moved = prev && series ? withStartMoved(series, prev, s) : series;
+          return moved && moved !== series
+            ? { sprints, sprintSeries: replaceById(_st.sprintSeries ?? [], moved) }
+            : { sprints };
+        }),
       upsertSprintSeries: (x) =>
         set((_st) => ({ sprintSeries: replaceById(_st.sprintSeries ?? [], x) })),
       removeSprintSeries: (id) =>
@@ -754,7 +767,8 @@ export const useWorkspaceStore = create<Workspace & WorkspaceActions>()(
       removeSprint: (id) =>
         set((s) => {
           // Stories that pointed at this sprint are now stranded — clear
-          // their sprintId so they fall back into the backlog rather than
+          // their sprintId, and move the unfinished ones to the backlog
+          // status, so they fall back into the backlog rather than
           // referencing a dead id. Without this a removed-then-recreated
           // sprint would silently inherit the prior sprint's stories.
           const storyAffected = s.stories.some((st) => st.sprintId === id);
@@ -771,7 +785,7 @@ export const useWorkspaceStore = create<Workspace & WorkspaceActions>()(
           if (storyAffected) {
             const at = new Date().toISOString();
             next.stories = s.stories.map((st) =>
-              st.sprintId === id ? withStorySprint(st, undefined, at) : st
+              st.sprintId === id ? withSprintRemoved(st, at) : st
             );
           }
           if (wbAffected) {
@@ -3071,7 +3085,8 @@ export function getWorkspaceSnapshot(): Workspace {
 export { selectActiveSprint, selectCompletedSprints } from "./sprint-selectors";
 
 export function selectActiveImpediments(w: Workspace): Impediment[] {
-  return w.impediments.filter((i) => !i.resolvedAt);
+  // Example rows (the tracker's "Load an example") aren't the team's impediments.
+  return w.impediments.filter((i) => !i.resolvedAt && !isExampleId(i.id));
 }
 
 export function selectOpenRisks(w: Workspace): Risk[] {

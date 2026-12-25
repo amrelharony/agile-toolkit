@@ -2,6 +2,7 @@
 
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { otherTabsFollower } from "@/lib/stores/follow-other-tabs";
 import { safeJSONStorage } from "@/lib/stores/safe-storage";
 import { mergePersisted } from "@/lib/stores/persist-migrate";
 import {
@@ -43,6 +44,10 @@ export interface InboxState extends InboxActions {
   seeded: boolean;
 }
 
+// Rows added or read in another tab are here too, or this tab's next row
+// would put its older list back over them.
+const otherTabs = otherTabsFollower(ACTIVITY_STORAGE_KEY);
+
 export const useInboxStore = create<InboxState>()(
   persist(
     (set, get) => ({
@@ -81,7 +86,7 @@ export const useInboxStore = create<InboxState>()(
     }),
     {
       name: ACTIVITY_STORAGE_KEY,
-      storage: safeJSONStorage("activity"),
+      storage: safeJSONStorage("activity", otherTabs),
       skipHydration: true,
       version: INBOX_VERSION,
       partialize: (s) => ({ items: s.items, seeded: s.seeded }),
@@ -99,6 +104,8 @@ export const useInboxStore = create<InboxState>()(
     }
   )
 );
+
+otherTabs.follow(useInboxStore);
 
 export function selectUnreadCount(s: Pick<InboxState, "items">): number {
   return unreadCount(s.items);

@@ -292,18 +292,60 @@ const MINUS = "−";
 /** A whole percentage: "95%". */
 export const percentText = (fraction: number) => `${Math.round(fraction * 1000) / 10}%`;
 
-/** Points with a sign and one decimal: "+2.0", "−1.3", "0.0". */
-export function pointsText(fraction: number): string {
-  const v = Math.round(fraction * 1000) / 10;
-  if (v === 0) return "0.0";
-  return `${v > 0 ? "+" : MINUS}${Math.abs(v).toFixed(1)}`;
+/** A fraction as a percentage rounded to `digits` decimals: 0.12 is 12. */
+const toPct = (fraction: number, digits: number) =>
+  Math.round(fraction * 10 ** (digits + 2)) / 10 ** digits;
+
+/** The most decimals a reading takes: a real difference shows by then at any count the form takes. */
+const DIGITS_MAX = 6;
+
+/**
+ * The decimals one reading is shown with, the same for its rates, their
+ * difference and every interval: one, and more when one would hide it. A
+ * rate under 1% gets two significant digits (0.20% against 0.24%, never
+ * 0.2% twice) and a change that isn't nothing never reads 0.0.
+ */
+export function digitsFor(rates: readonly number[], change = 0): number {
+  let digits = 1;
+  for (const rate of rates) {
+    const pct = Math.abs(rate * 100);
+    if (pct > 0 && pct < 1) digits = Math.max(digits, Math.ceil(-Math.log10(pct) - 1e-9) + 1);
+  }
+  const by = Math.abs(change * 100);
+  if (by > 0 && by < 0.1) digits = Math.max(digits, Math.ceil(-Math.log10(by) - 1e-9));
+  return Math.min(digits, DIGITS_MAX);
+}
+
+/** The decimals a result's rates, difference and intervals are shown with. */
+export const resultDigits = (r: Pick<ConversionAnalysis, "a" | "b" | "difference">) =>
+  digitsFor([r.a.rate, r.b.rate], r.difference);
+
+/** The decimals of a lift and its interval: a small one never reads 0.0%. */
+export const liftDigits = (lift: number | null) => digitsFor([], lift ?? 0);
+
+/** The decimals a plan's rates and its change in points are shown with. */
+export function planDigits(plan: Pick<ConversionPlan, "baseline" | "mde" | "mdeMode">): number {
+  const treatment = treatmentRate(plan);
+  const digits = digitsFor([plan.baseline, treatment], treatment - plan.baseline);
+  // A change typed as 0.25 points reads 0.25, not 0.3.
+  return plan.mdeMode === "absolute" && toPct(plan.mde, 1) !== toPct(plan.mde, 2)
+    ? Math.max(digits, 2)
+    : digits;
+}
+
+/** Points with a sign, one decimal unless a reading needs more: "+2.0", "−1.3", "0.0". */
+export function pointsText(fraction: number, digits = 1): string {
+  const v = toPct(fraction, digits);
+  if (v === 0) return (0).toFixed(digits);
+  return `${v > 0 ? "+" : MINUS}${Math.abs(v).toFixed(digits)}`;
 }
 
 /** A lift with a sign and one decimal: "+19.8%". */
-export const liftText = (fraction: number) => `${pointsText(fraction)}%`;
+export const liftText = (fraction: number, digits = 1) => `${pointsText(fraction, digits)}%`;
 
-/** A rate as a percentage with one decimal: "12.0%". */
-export const rateText = (fraction: number) => `${(Math.round(fraction * 1000) / 10).toFixed(1)}%`;
+/** A rate as a percentage, one decimal unless a reading needs more: "12.0%". */
+export const rateText = (fraction: number, digits = 1) =>
+  `${toPct(fraction, digits).toFixed(digits)}%`;
 
 /**
  * A p value as people read it: "0.0045", "0.43", "< 0.0001". With `line`
@@ -346,9 +388,11 @@ export function resultSentence(r: ConversionAnalysis): string {
   const [lo, hi] = r.differenceInterval;
   const pLabel = r.sided === "one" ? "one-sided p" : "p";
   const pPart = pClause(pLabel, analysisPText(r));
-  const detail = `(${level} interval ${pointsText(lo)} to ${pointsText(hi)} points; ${pPart})`;
+  const digits = resultDigits(r);
+  const points = (fraction: number) => pointsText(fraction, digits);
+  const detail = `(${level} interval ${points(lo)} to ${points(hi)} points; ${pPart})`;
   const conf = percentText(r.confidence);
-  const size = Math.abs(Math.round(r.difference * 1000) / 10).toFixed(1);
+  const size = Math.abs(toPct(r.difference, digits)).toFixed(digits);
   if (r.significant && r.difference > 0) {
     return `B converted better than A by ${size} points ${detail}, significant at ${conf} confidence.`;
   }
@@ -356,9 +400,9 @@ export function resultSentence(r: ConversionAnalysis): string {
     return `B converted worse than A by ${size} points ${detail}, significant at ${conf} confidence.`;
   }
   if (r.sided === "one") {
-    return `B isn't shown to convert better than A: ${pointsText(r.difference)} points ${detail}, not significant at ${conf} confidence.`;
+    return `B isn't shown to convert better than A: ${points(r.difference)} points ${detail}, not significant at ${conf} confidence.`;
   }
-  return `No clear difference between A and B: ${pointsText(r.difference)} points ${detail}, not significant at ${conf} confidence.`;
+  return `No clear difference between A and B: ${points(r.difference)} points ${detail}, not significant at ${conf} confidence.`;
 }
 
 /** "How to read this", in two fixed lines. */

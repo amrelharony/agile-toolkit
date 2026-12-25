@@ -256,9 +256,12 @@ export function newOrgTeam(
  * The map after a set of moves, for "Apply to the team map" and its Undo:
  * each person leaves their `from` team's members and joins their `to`
  * team's (names matched ignoring case); a `to` team the map doesn't have is
- * added, without a type, with its members. Teams nothing touched are the
- * same objects as before; changed and added ones are stamped `at`. Caps
- * aren't applied here: orgTeamProblems names a team that passes one.
+ * added, without a type, with its members. A team counted by `size`, with no
+ * names listed, stays that way: only its size changes, one for each person
+ * (a list started with one name would read as a team of one). Its size stays
+ * at 99 at most, and goes once nobody is left. Teams nothing touched are the
+ * same objects as before; changed and added ones are stamped `at`. The other
+ * caps aren't applied here: orgTeamProblems names a team that passes one.
  * `added` lists the new teams, in the order they were made.
  */
 export function withPeopleMoved(
@@ -276,12 +279,21 @@ export function withPeopleMoved(
   const edit = (i: number, members: string[]) => {
     out[i] = { ...out[i], members, updatedAt: at };
   };
+  // The teams counted by size as they were, and how many join or leave each.
+  const counted = new Map<string, number>();
+  for (const t of teams) if (!t.members?.length && t.size) counted.set(t.id, 0);
+  const count = (i: number, by: number) => {
+    const n = counted.get(out[i].id);
+    if (n === undefined) return false;
+    counted.set(out[i].id, n + by);
+    return true;
+  };
   for (const move of moves) {
     const person = move.person.trim();
     const who = nameKey(person);
     if (!who || nameKey(move.from) === nameKey(move.to)) continue;
     const from = indexOf(move.from);
-    if (from >= 0) {
+    if (from >= 0 && !count(from, -1)) {
       const members = (out[from].members ?? []).filter((m) => nameKey(m) !== who);
       if (members.length !== (out[from].members ?? []).length) edit(from, members);
     }
@@ -292,9 +304,17 @@ export function withPeopleMoved(
       out.push({ ...team, members: [] });
       to = out.length - 1;
     }
+    if (count(to, 1)) continue;
     const members = out[to].members ?? [];
     if (!members.some((m) => nameKey(m) === who)) edit(to, [...members, person]);
   }
+  teams.forEach((t, i) => {
+    const by = counted.get(t.id);
+    if (!by) return;
+    const size = Math.min(99, (t.size ?? 0) + by);
+    out[i] = { ...t, size, updatedAt: at };
+    if (size < 1) delete out[i].size;
+  });
   // New teams go at the end, so `added` holds them as they ended up.
   return { teams: out, added: out.slice(teams.length) };
 }

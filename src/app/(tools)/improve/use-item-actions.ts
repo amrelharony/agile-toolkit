@@ -33,6 +33,9 @@ import {
 import { isExampleId } from "@/lib/utils/example-id";
 import { jsonBytes } from "@/lib/utils/json-bytes";
 import { undoable } from "@/lib/utils/undoable";
+import { stillSaved } from "@/lib/utils/still-saved";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { keptNote } from "@/lib/utils/undo-note";
 import {
   IMPROVE_TOOL,
   OBSTACLE_REFUSAL_TEXT,
@@ -418,6 +421,7 @@ export function useItemActions(itemId: string, log: Log) {
       return TOO_BIG;
     }
     const snapshot = targetSnapshot(before);
+    let reached = targetSnapshot(next);
     undoable({
       label: "Target reached",
       description: "Set the next one: a few weeks away, never the whole challenge.",
@@ -425,11 +429,22 @@ export function useItemActions(itemId: string, log: Log) {
       apply: () => {
         const saved = write((c, now) => withTargetReached(c, now));
         if (!saved) return;
+        reached = targetSnapshot(saved);
         logIt(IMPROVE_ACTIONS.TARGET_REACHED, { reached: saved.pastTargets?.length ?? 0 });
         if (!example) cheer(IMPROVE_TOOL, "milestone");
         announce("Target reached. Where you are now starts the next one: set the next target.");
       },
-      revert: () => write((c, now) => touched(c, snapshot, now)),
+      revert: () => {
+        // The next target set since stays, and the reached one with it.
+        const cur = freshImprovement(itemId);
+        if (cur && !stillSaved(cur.target, reached.target, "the target")) return;
+        // It leaves the past ones, also when another was deleted there since.
+        write((c, now) => {
+          const back = putBackDoc(targetSnapshot(c), snapshot, reached, keptNote("“Where we are”"));
+          const pastTargets = back.pastTargets?.length ? back.pastTargets : undefined;
+          return touched(c, { ...back, pastTargets }, now);
+        });
+      },
     });
     return null;
   };
@@ -595,7 +610,12 @@ export function useItemActions(itemId: string, log: Log) {
           logIt(IMPROVE_ACTIONS.ITEM_UPDATED, { field: "analysis" });
         }
       },
-      revert: () => write((c, now) => touched(c, { analysis: before }, now)),
+      revert: () => {
+        // Written over since: those words stay.
+        if (stillSaved(freshImprovement(itemId)?.analysis, text, "why it happens", before)) {
+          write((c, now) => touched(c, { analysis: before }, now));
+        }
+      },
     });
     return null;
   };

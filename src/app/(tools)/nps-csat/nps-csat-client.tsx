@@ -30,7 +30,8 @@ import { Button } from "@/components/ui/button";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useStableOrder } from "@/hooks/use-stable-order";
-import { useVisibilityTick } from "@/lib/hooks/use-visibility-tick";
+import { useClientToday } from "@/hooks/use-client-today";
+import { useDayClock } from "@/hooks/use-today";
 import { generateNpsCsatPrompts } from "@/lib/ai-prompts/nps-csat";
 import { MIN_SAMPLE, enoughData } from "@/lib/analytics/min-sample";
 import { cusum } from "@/lib/analytics/changepoint";
@@ -122,14 +123,11 @@ function NpsCsatTracker() {
   const upsert = useWorkspaceStore((s) => s.upsertNpsResponse);
   const { log } = useHistoryLogger("nps-csat");
   const announce = useAnnounce();
-  const [now, setNow] = useState(() => new Date());
-  const today = todayLocalISO(now);
-  // A page left open past midnight moves on to the new day: the forms and
-  // the import would otherwise refuse today's answers as "in the future".
-  useVisibilityTick(true, 60_000, () => {
-    const next = new Date();
-    if (todayLocalISO(next) !== today) setNow(next);
-  });
+  const now = useDayClock();
+  // "" in the first HTML, built on another day: a date box's latest day
+  // would stay stuck on it.
+  const day = useClientToday();
+  const today = day || todayLocalISO();
   const [storedBy, setBy] = usePersistedLocal<unknown>(PERIOD_KEY, "month");
   const by: SurveyPeriod = storedBy === "week" ? "week" : "month";
   const [tag, setTag] = useState<string | null>(null);
@@ -140,7 +138,8 @@ function NpsCsatTracker() {
   const importRef = useRef<HTMLButtonElement>(null);
   const addRef = useRef<HTMLDivElement>(null);
   const chartTitleId = useId();
-  const cleared = useRef<NpsResponse[]>([]);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let cleared: NpsResponse[] = [];
 
   const tags = useMemo(() => tagCounts(responses), [responses]);
   const pointer = useMemo(() => hypothesisTag(responses, today), [responses, today]);
@@ -405,16 +404,16 @@ function NpsCsatTracker() {
             confirmLabel="Clear responses"
             doneLabel={`Cleared ${responsesText(responses.length)}`}
             onReset={() => {
-              cleared.current = useWorkspaceStore.getState().npsResponses ?? [];
+              cleared = useWorkspaceStore.getState().npsResponses ?? [];
               setResponses(() => []);
               setTag(null);
-              log(NPS_CSAT_ACTIONS.SURVEY_RESET, { removed: cleared.current.length });
+              log(NPS_CSAT_ACTIONS.SURVEY_RESET, { removed: cleared.length });
             }}
             onUndo={() =>
               setResponses((list) => {
                 // Answers added since the clear stay; the cleared ones come back first.
                 const added = new Set(list.map((r) => r.id));
-                return [...cleared.current.filter((r) => !added.has(r.id)), ...list];
+                return [...cleared.filter((r) => !added.has(r.id)), ...list];
               })
             }
           />
@@ -438,14 +437,14 @@ function NpsCsatTracker() {
             {activeTag && (
               <div className="flex flex-wrap items-center gap-2 rounded-md border border-accent/40 bg-accent/10 px-3 py-2 text-sm text-text">
                 <Tags className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-                <span className="min-w-0 flex-1">
+                <span className="min-w-0 flex-1 basis-48">
                   Showing only responses tagged “{activeTag}”: every number below reads them alone.
                 </span>
                 <Button
                   type="button"
                   size="sm"
                   variant="ghost"
-                  className="gap-1"
+                  className="ml-auto gap-1"
                   onClick={() => chooseTag(null)}
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -503,8 +502,8 @@ function NpsCsatTracker() {
         <SectionCard title="Add a response" icon={Plus}>
           <div ref={addRef}>
             <ResponseForm
-              initial={emptyResponse(today)}
-              today={today}
+              initial={emptyResponse(day)}
+              today={day}
               submitLabel="Add response"
               onSave={add}
             />
@@ -642,11 +641,12 @@ function NpsCsatTracker() {
                       type="button"
                       size="sm"
                       variant={activeTag === t.tag ? "default" : "outline"}
+                      className="h-auto max-w-full whitespace-normal py-1.5 text-left [overflow-wrap:anywhere] md-fine:h-auto"
                       aria-pressed={activeTag === t.tag}
                       onClick={() => chooseTag(activeTag === t.tag ? null : t.tag)}
                     >
                       {t.tag}
-                      <span className="ml-1 font-mono text-xs opacity-80">{t.n}</span>
+                      <span className="ml-1 shrink-0 font-mono text-xs opacity-80">{t.n}</span>
                     </Button>
                   ))}
                 </div>
@@ -678,7 +678,7 @@ function NpsCsatTracker() {
 
             <section aria-labelledby={`${chartTitleId}-list`} className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 id={`${chartTitleId}-list`} className="text-sm font-semibold text-text">
+                <h2 id={`${chartTitleId}-list`} className="min-w-0 text-sm font-semibold text-text">
                   {activeTag ? `Responses tagged “${activeTag}”` : "Responses"}{" "}
                   <span className="font-normal text-sub">({shown.length})</span>
                 </h2>

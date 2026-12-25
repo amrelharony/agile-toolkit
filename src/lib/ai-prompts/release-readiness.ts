@@ -1,5 +1,5 @@
 import type { PromptDefinition } from "./types";
-import { buildPreamble, formatTable } from "./prompt-utils";
+import { buildPreamble, formatTable, latestNote } from "./prompt-utils";
 import type { ReleaseStats } from "@/lib/releases/model";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 
@@ -44,6 +44,7 @@ export function generateReleaseReadinessPrompts(data: {
         r.openGates.length > 0 ? r.openGates.join(", ").slice(0, 80) : "—",
       ])
   );
+  const releaseNote = latestNote(12, data.releases.length, "releases");
 
   const failTable = formatTable(
     ["Gate", "Open at ship", "Of ships"],
@@ -70,7 +71,7 @@ export function generateReleaseReadinessPrompts(data: {
         "Surface the pre-release gates that are most often skipped and recommend remediation.",
       prompt:
         buildPreamble("Release Readiness", `${onTimeText} ${gatesOpenText}`.trim()) +
-        `## Releases\n\n${releaseTable}\n\n## Most-skipped gates\n\n${failTable}\n\n## Questions\n\n1. Which gates are most often skipped and why is that likely happening?\n2. Recommend gating policy changes — which gates should be hard blocks vs. soft warnings?\n3. Identify two or three gates the team could automate to reduce the cost of compliance.\n4. Draft a one-paragraph "ship policy" addressing the gaps above.`,
+        `## Releases\n\n${releaseTable}${releaseNote}\n\n## Most-skipped gates\n\n${failTable}\n\n## Questions\n\n1. Which gates are most often skipped and why is that likely happening?\n2. Recommend gating policy changes — which gates should be hard blocks vs. soft warnings?\n3. Identify two or three gates the team could automate to reduce the cost of compliance.\n4. Draft a one-paragraph "ship policy" addressing the gaps above.`,
     },
     {
       id: "pre-release-rituals",
@@ -82,7 +83,7 @@ export function generateReleaseReadinessPrompts(data: {
           "Release Readiness",
           "Rituals (go/no-go meetings, dry-runs, rollback rehearsals) decide whether gates are real or theater."
         ) +
-        `## Releases\n\n${releaseTable}\n\n## Questions\n\n1. Looking at recent releases, are gates being checked early or only at ship time?\n2. Recommend a 30-minute pre-release ritual for the team.\n3. How should the team handle gate exceptions — who approves, what's logged?\n4. Suggest two leading indicators (vs. ship-time gates) the team could track.`,
+        `## Releases\n\n${releaseTable}${releaseNote}\n\n## Questions\n\n1. Looking at recent releases, are gates being checked early or only at ship time?\n2. Recommend a 30-minute pre-release ritual for the team.\n3. How should the team handle gate exceptions — who approves, what's logged?\n4. Suggest two leading indicators (vs. ship-time gates) the team could track.`,
     },
   ];
 }

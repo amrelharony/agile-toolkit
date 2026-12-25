@@ -344,6 +344,7 @@ function CompetencyCard({
           type="button"
           variant="ghost"
           size="sm"
+          className="h-auto max-w-full whitespace-normal py-1.5 text-left [overflow-wrap:anywhere] md-fine:h-auto"
           onClick={() => onAddQuestions(c.id)}
         >
           <MessageSquarePlus aria-hidden="true" />

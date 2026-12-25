@@ -487,6 +487,10 @@ describe("the page", () => {
     const picker = screen.getByRole("combobox", { name: "Sprint this check is for" });
     expect(picker).toHaveTextContent("Choose a sprint");
     expect(document.activeElement).toBe(picker);
+    // A long sprint name can't push the page wider than a phone (jsdom has no
+    // layout; measured in a browser at 360 px, where it was 598 px wide).
+    expect(picker.closest("[data-focus-key='sprint']")).toHaveClass("min-w-0");
+    expect(picker.closest("fieldset")).toHaveClass("min-w-0");
     Element.prototype.scrollIntoView = () => {};
     Element.prototype.hasPointerCapture = () => false;
     Element.prototype.releasePointerCapture = () => {};
@@ -636,6 +640,95 @@ describe("the page", () => {
     expect(stored()?.customDimensions).toHaveLength(1);
     undo("Cleared 1 saved health check");
     expect(stored()?.history).toHaveLength(1);
+  });
+
+  it("keeps a check saved since when Clear history is undone", () => {
+    seed(doc({ history: [entry("a", "2026-10-01")] }));
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Clear history" })
+    );
+    act(() => seed({ ...stored()!, history: [entry("b", "2026-10-08")] }));
+    undo("Cleared 1 saved health check");
+    expect(stored()?.history.map((h) => h.id)).toEqual(["a", "b"]);
+  });
+
+  it("brings each Clear history's own checks back when it was cleared twice", () => {
+    seed(doc({ history: [entry("a", "2026-10-01"), entry("b", "2026-10-15")] }));
+    renderPage();
+    const clear = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+      fireEvent.click(
+        within(screen.getByRole("dialog")).getByRole("button", { name: "Clear history" })
+      );
+    };
+    clear();
+    act(() => seed(doc({ history: [entry("c", "2026-10-29")] })));
+    clear();
+    undo("Cleared 2 saved health checks");
+    expect(stored()?.history.map((h) => h.id)).toEqual(["a", "b"]);
+    undo("Cleared 1 saved health check");
+    expect(
+      stored()
+        ?.history.map((h) => h.id)
+        .sort()
+    ).toEqual(["a", "b", "c"]);
+  });
+
+  it("keeps a green light given since when Clear history is undone", () => {
+    const [first, second] = D;
+    seed(
+      withRating(
+        withRating(doc({ history: [entry("a", "2026-10-01")] }), first, "red"),
+        second,
+        "red"
+      )
+    );
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Clear history" })
+    );
+    fireEvent.click(lightButton(first, "Green"));
+    undo("Cleared 1 saved health check");
+    expect(draftLight(stored()!.current, first)).toBe("green");
+    expect(draftLight(stored()!.current, second)).toBe("red");
+    expect(stored()?.history).toHaveLength(1);
+    expect(toastSpy).toHaveBeenLastCalledWith(
+      "Kept what was changed on the check in progress since.",
+      {
+        kind: "warning",
+      }
+    );
+  });
+
+  it("brings back the lights of a draft from before `rated` was kept, beside one given since", () => {
+    const old = withRating(doc({ history: [entry("a", "2026-10-01")] }), D[1], "red");
+    delete old.current.rated;
+    seed(old);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Clear history" })
+    );
+    fireEvent.click(lightButton(D[0], "Yellow"));
+    undo("Cleared 1 saved health check");
+    expect(draftLight(stored()!.current, D[0])).toBe("yellow");
+    expect(draftLight(stored()!.current, D[1])).toBe("red");
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^(Kept|Not undone)/), {
+      kind: "warning",
+    });
+  });
+
+  it("keeps a check saved since when Clear example is undone", () => {
+    seed(doc({ history: [entry("example-hc-1", "2026-10-01")] }));
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Clear example" }));
+    expect(stored()?.history).toEqual([]);
+    act(() => seed({ ...stored()!, history: [entry("b", "2026-10-08")] }));
+    undo("Cleared the example");
+    expect(stored()?.history.map((h) => h.id)).toEqual(["example-hc-1", "b"]);
   });
 
   it("shows the example as a read-only preview that never reaches the workspace", () => {

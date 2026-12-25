@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { IDENTITY_INK } from "@/lib/squads/colors";
+import { firstChars } from "@/lib/utils/first-chars";
 import { LogOut, ArrowRight } from "lucide-react";
 import { InkArt } from "@/components/ink/ink-art";
 import { hourglassArt } from "@/lib/ink/drawings/pages/hourglass";
@@ -87,7 +88,7 @@ export function GuestHomeClient({ profile }: Props) {
               style={{ backgroundColor: profile.color, color: IDENTITY_INK }}
               aria-hidden="true"
             >
-              {profile.displayName.slice(0, 1).toUpperCase()}
+              {firstChars(profile.displayName).toUpperCase()}
             </div>
             <div className="min-w-0">
               <h1 className="text-base font-semibold text-text truncate">{profile.displayName}</h1>

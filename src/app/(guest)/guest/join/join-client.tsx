@@ -14,6 +14,13 @@ interface Props {
   nextUrl: string;
 }
 
+/** "a minute", "an hour" or "5 minutes", from a retry-after header in seconds. */
+function waitWords(retryAfter: string | null): string {
+  const minutes = Math.ceil(Number(retryAfter) / 60);
+  if (!(minutes > 1)) return "a minute";
+  return minutes >= 60 ? "an hour" : `${minutes} minutes`;
+}
+
 export function JoinClient({ initialCode, nextUrl }: Props) {
   const router = useRouter();
   const [code, setCode] = useState(initialCode);
@@ -53,6 +60,14 @@ export function JoinClient({ initialCode, nextUrl }: Props) {
           setError("Display name or color is invalid.");
         } else if (code === "service_unavailable") {
           setError("The guest service is not configured on this deployment.");
+        } else if (code === "name_taken") {
+          setError(
+            "Someone in this squad already uses that name. If it's you, add an initial or a number."
+          );
+        } else if (code === "rate_limited") {
+          setError(
+            `Too many tries from this connection. Try again in ${waitWords(res.headers.get("retry-after"))}.`
+          );
         } else {
           setError("Couldn't join. Please try again.");
         }

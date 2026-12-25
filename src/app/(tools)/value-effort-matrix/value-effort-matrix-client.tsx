@@ -267,12 +267,13 @@ export function ValueEffortMatrixClient() {
     }
   };
 
-  const resetSnapshot = useRef<PrioritizationItem[]>([]);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let resetSnapshot: PrioritizationItem[] = [];
   const reset = () => {
     const mine = (useWorkspaceStore.getState().prioritizations ?? []).filter(
       (r) => r.framework === FRAMEWORK
     );
-    resetSnapshot.current = mine;
+    resetSnapshot = mine;
     for (const r of mine) removeOne(r.id);
     setEditingId(null);
     setSelectedId(null);
@@ -280,7 +281,7 @@ export function ValueEffortMatrixClient() {
   };
   const undoReset = () => {
     const have = new Set((useWorkspaceStore.getState().prioritizations ?? []).map((r) => r.id));
-    for (const r of resetSnapshot.current) if (!have.has(r.id)) upsert(r);
+    for (const r of resetSnapshot) if (!have.has(r.id)) upsert(r);
   };
 
   const workspace = useWorkspaceStore(

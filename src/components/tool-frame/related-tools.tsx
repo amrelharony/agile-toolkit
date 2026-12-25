@@ -48,12 +48,12 @@ export function RelatedTools({ toolId, stacked = false }: { toolId: string; stac
     <nav
       data-chrome="related"
       aria-labelledby="related-tools-heading"
-      className={stacked ? undefined : "mt-10 border-t border-border pt-6"}
+      className={stacked ? undefined : "mt-10 border-t border-border pt-6 @container"}
     >
       <h2 id="related-tools-heading" className="mb-3 text-sm font-semibold text-text">
         More in {section.label}
       </h2>
-      <ul className={cn("grid gap-2", !stacked && "sm:grid-cols-2 lg:grid-cols-4")}>
+      <ul className={cn("grid gap-2", !stacked && "@lg:grid-cols-2 @4xl:grid-cols-4")}>
         {related.map((tool) => {
           const Icon = tool.icon;
           return (

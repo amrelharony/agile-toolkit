@@ -88,8 +88,9 @@ const offeredThread = () => resume.pickUp;
 const stopOffering = () => setResume({ pickUp: null });
 
 /** Conversations created this page-load that are awaiting a model-generated
- *  title (resumed threads are never re-titled). */
-const freshConvos = new Set<string>();
+ *  title (resumed threads are never re-titled), each with the title it was
+ *  given, so one the owner has renamed since keeps the owner's name. */
+const freshConvos = new Map<string, string>();
 
 /** Keep what the owner typed but hasn't sent (drafts.owner). */
 const setDraft = (text: string) => useAgentStore.getState().setDraft("owner", text);
@@ -236,9 +237,16 @@ export function AgentConversation() {
     if (streaming) return;
     const s = useAgentStore.getState();
     const cid = s.activeConversationId;
-    if (!cid || !freshConvos.has(cid)) return;
+    const given = cid ? freshConvos.get(cid) : undefined;
+    if (!cid || given === undefined) return;
     if (!s.messages.some((m) => m.role === "assistant")) return;
     freshConvos.delete(cid);
+    // Still open, and still under the title it was given (a rename changes it).
+    const unnamed = () => {
+      const { activeConversationId, activeMeta } = useAgentStore.getState();
+      return activeConversationId === cid && activeMeta?.title === given;
+    };
+    if (!unnamed()) return;
     const textOf = (role: ChatMessage["role"]) =>
       (s.messages.find((m) => m.role === role)?.content ?? [])
         .map((c) => (c.type === "text" ? c.text : ""))
@@ -246,9 +254,11 @@ export function AgentConversation() {
         .trim();
     const userText = textOf("user");
     if (!userText) return;
-    void generateTitle(userText, textOf("assistant")).then((title) => {
-      if (title && useAgentStore.getState().activeConversationId === cid) {
-        void renameConversation(cid, title);
+    void generateTitle(userText, textOf("assistant")).then(async (title) => {
+      if (!title || !unnamed()) return;
+      // A name given in another tab, or still being saved, stays too.
+      const saved = await renameConversation(cid, title, given);
+      if (saved && unnamed()) {
         // The panel header names the open thread: the new title, as saved.
         useAgentStore.getState().retitleConversation(cid, conversationTitle(title));
       }
@@ -299,7 +309,7 @@ export function AgentConversation() {
       }
       if (meta) {
         convId = meta.id;
-        freshConvos.add(meta.id); // upgrade to a model-generated title after turn 1
+        freshConvos.set(meta.id, meta.title); // upgrade to a model-generated title after turn 1
         // Back-fill: what the chat said while it couldn't be saved, up to the
         // message it was made for, is saved into it too. Each message keeps
         // its own time, so a reload shows them in order, this one last.

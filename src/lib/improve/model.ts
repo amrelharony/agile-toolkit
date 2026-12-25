@@ -23,6 +23,7 @@ import {
   TOOL_LIST_MAX,
   TOOL_TEXT_MAX,
   type HandoffLink,
+  type Impediment,
   type Improvement,
   type ImprovementCondition,
   type ImprovementMethod,
@@ -32,9 +33,9 @@ import {
   type ImprovementStatus,
   type ImprovementStep,
   type ImprovementStepStatus,
+  type KanbanBoard,
   type KataObstacleStatus,
   type RetroBoard,
-  type RetroCard,
   type RootCauseAnalysis,
   type Story,
 } from "@/lib/stores/workspace-types";
@@ -42,7 +43,8 @@ import type { NextStep } from "@/lib/tools/next-steps";
 import { unitAfter } from "@/lib/utils/unit-after";
 import { cleanLine, cleanText } from "@/lib/root-cause/model";
 import { isActionDone, targetDoneIn } from "@/lib/retro/actions";
-import { krProgress } from "@/lib/okrs/progress";
+import { carriedLine } from "@/lib/retro/carried";
+import { krProgress, progressPercent } from "@/lib/okrs/progress";
 import { isIsoDate } from "@/lib/sprints/calendar";
 import { localDay } from "@/lib/sprints/series";
 import { isExampleId } from "@/lib/utils/example-id";
@@ -796,15 +798,16 @@ export function openExperiments(item: Improvement): ImprovementStep[] {
  * How far it has come towards the target, 0–100: OKR progress
  * (lib/okrs/progress krProgress) from where things stood (`current`) to
  * the target, read at the latest reading (no reading: where things stood).
- * It handles lower-is-better and a starting point equal to the target.
- * Null unless both numbers are set.
+ * It handles lower-is-better and a starting point equal to the target, and
+ * one short of the target reads 99 at most (progressPercent). Null unless
+ * both numbers are set.
  */
 export function progressToTarget(item: Improvement): number | null {
   const baseline = item.current.value;
   const target = item.target.value;
   if (!finite(baseline) || !finite(target)) return null;
   const now = latestReading(item)?.value ?? baseline;
-  return Math.round(krProgress({ baseline, current: now, target }) * 100);
+  return progressPercent(krProgress({ baseline, current: now, target }));
 }
 
 const fmtValue = (n: number) => String(Math.round(n * 100) / 100);
@@ -830,6 +833,14 @@ export function composeCondition(c: ImprovementCondition, dateWord: "by" | "on" 
 
 /* ── When a step is done ────────────────────────────────────────────── */
 
+/** Where a sent step can be done: the workspace's own rows. */
+export interface StepDoneSources {
+  boards: readonly RetroBoard[] | undefined;
+  stories: readonly Story[] | undefined;
+  impediments?: readonly Impediment[];
+  kanbanBoards?: readonly KanbanBoard[];
+}
+
 /** Whether a step is done, and the day it was (when known). */
 export type StepDone = (step: ImprovementStep) => { done: boolean; day?: string };
 
@@ -837,45 +848,34 @@ export type StepDone = (step: ImprovementStep) => { done: boolean; day?: string 
  * When a step is done, read from the workspace: its own status says done
  * (the day: its doneAt); or the action it was sent to Retro Actions as is
  * done, or a copy of it carried onto a later retro (each read with
- * isActionDone, so an action whose own hand-off target finished counts too;
- * the day: that card's doneAt); or the backlog story it was sent as is done
- * (the day: the story's doneAt). A card or story that was deleted is never
- * done, so the step reads as open again. Days are the person's local days.
+ * isActionDone, so an action whose own hand-off target finished, an
+ * impediment and a Kanban card included, counts too, as in Retro Actions;
+ * the day: that card's doneAt, else the day the target finished); or the
+ * backlog story it was sent as is done (the day: the story's doneAt). A
+ * story that was deleted is never done, nor a card with no copy left, so
+ * the step reads as open again. Days are the person's local days.
  */
-export function stepDoneIn(data: {
-  boards: readonly RetroBoard[] | undefined;
-  stories: readonly Story[] | undefined;
-}): StepDone {
-  const boards = Array.isArray(data.boards) ? data.boards : [];
+export function stepDoneIn(data: StepDoneSources): StepDone {
+  const boards: readonly RetroBoard[] = Array.isArray(data.boards) ? data.boards : [];
   const stories = Array.isArray(data.stories) ? data.stories : [];
-  const cards = new Map<string, RetroCard>();
-  const copies = new Map<string, RetroCard[]>();
-  for (const b of boards) {
-    for (const c of Array.isArray(b?.cards) ? b.cards : []) {
-      if (!c || typeof c.id !== "string") continue;
-      cards.set(c.id, c);
-      if (c.carriedFrom) copies.set(c.carriedFrom, [...(copies.get(c.carriedFrom) ?? []), c]);
-    }
-  }
-  const targetDone = targetDoneIn({ stories });
-  const doneCard = (card: RetroCard, seen: Set<string>): RetroCard | null => {
-    if (isActionDone(card, targetDone)) return card;
-    if (seen.has(card.id)) return null;
-    seen.add(card.id);
-    for (const copy of copies.get(card.id) ?? []) {
-      const found = doneCard(copy, seen);
-      if (found) return found;
-    }
-    return null;
+  const impediments = Array.isArray(data.impediments) ? data.impediments : [];
+  const kanbanBoards = Array.isArray(data.kanbanBoards) ? data.kanbanBoards : [];
+  const targetDone = targetDoneIn({ stories, impediments, kanbanBoards });
+  /** When what an action was sent on to was finished. */
+  const doneAt = (link: HandoffLink | undefined): string | undefined => {
+    const id = link?.targetId;
+    if (link?.route === "impediment") return impediments.find((i) => i.id === id)?.resolvedAt;
+    if (link?.route === "backlog-story") return stories.find((s) => s.id === id)?.doneAt;
+    return kanbanBoards.flatMap((b) => b.cards).find((c) => c.id === id)?.completedAt;
   };
   const day = (at: string | undefined) => localDay(at) ?? undefined;
   return (step) => {
     if (step.status === "done") return compact({ done: true, day: day(step.doneAt) });
     for (const link of step.sentTo ?? []) {
       if (link.route === "retro-action") {
-        const card = cards.get(link.targetId);
-        const done = card ? doneCard(card, new Set()) : null;
-        if (done) return compact({ done: true, day: day(done.doneAt) });
+        const done = carriedLine(boards, link.targetId).find((c) => isActionDone(c, targetDone));
+        const there = done?.sentTo?.find(targetDone);
+        if (done) return compact({ done: true, day: day(done.doneAt ?? doneAt(there)) });
       } else if (link.route === "backlog-story") {
         const story = stories.find((s) => s.id === link.targetId && s.status === "done");
         if (story) return compact({ done: true, day: day(story.doneAt) });
@@ -1070,7 +1070,9 @@ export function improveVerdict(items: readonly Improvement[], ctx: VerdictContex
   const pcts = active.map(progressToTarget).filter((p): p is number => p !== null);
   const under = `${count(active.length, "improvement")} under way`;
   if (pcts.length === 0) return `${under}: give each a number to see how far it has come.`;
-  const mean = Math.round(pcts.reduce((s, p) => s + p, 0) / pcts.length);
+  const average = pcts.reduce((s, p) => s + p, 0) / pcts.length;
+  // 100% only when every one is there, as for a single improvement.
+  const mean = average < 100 ? Math.min(99, Math.round(average)) : 100;
   if (active.length === 1) return `${under}, ${mean}% of the way to target.`;
   // A plain mean: 60% on one target and 55% on another read 58%, however
   // different the targets are.
@@ -1088,10 +1090,8 @@ export function improveVerdict(items: readonly Improvement[], ctx: VerdictContex
 /* ── Next steps ─────────────────────────────────────────────────────── */
 
 /** What the rule reads from the workspace. */
-export interface ImproveStepsInput {
+export interface ImproveStepsInput extends StepDoneSources {
   items: readonly Improvement[] | undefined;
-  boards: readonly RetroBoard[] | undefined;
-  stories: readonly Story[];
 }
 
 const clip = (s: string, max = 48) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
@@ -1108,7 +1108,7 @@ export function improveSteps(s: ImproveStepsInput, today: string): NextStep[] {
   const items = newestFirst(readImprovements(s.items)).filter(
     (i) => !isExampleId(i.id) && isActive(i)
   );
-  const done = stepDoneIn({ boards: s.boards, stories: s.stories });
+  const done = stepDoneIn(s);
   const steps: NextStep[] = [];
   const kata = items.filter((i) => i.method === "kata");
 

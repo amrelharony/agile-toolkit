@@ -238,7 +238,7 @@ export function PassScreen({
     >
       {last && (
         <p className="flex items-center gap-1.5 text-sm text-text">
-          <span className="font-medium">{last.name}</span>
+          <span className="min-w-0 font-medium">{last.name}</span>
           {last.voted ? <VotedMark /> : <span className="text-xs text-sub">skipped</span>}
         </p>
       )}

@@ -746,8 +746,14 @@ describe("the page", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Clear initiatives" }));
     expect(stored()?.initiatives).toEqual([]);
     expect(logs.map((l) => l.action)).toContain("adkar_reset");
+    // One started before Undo stays, after the ones it puts back.
+    act(() =>
+      useWorkspaceStore
+        .getState()
+        .upsertAdkarDoc({ id: ADKAR_DOC_ID, initiatives: [initiative({ id: "i3", name: "New" })] })
+    );
     undoLast();
-    expect(stored()?.initiatives.map((i) => i.id)).toEqual(["i1", "i2"]);
+    expect(stored()?.initiatives.map((i) => i.id)).toEqual(["i1", "i2", "i3"]);
   });
 
   it("shows the example without touching the workspace, and clears it", async () => {

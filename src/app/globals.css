@@ -148,6 +148,32 @@
     color: var(--foreground);
     /* Checkboxes, radios and range inputs take the theme's colour. */
     accent-color: var(--accent);
+    /* A pasted link or email address has no space to wrap at. This breaks it
+       only when it doesn't fit its box. A flex, inline-flex or table cell sizes
+       itself to its longest word first: give that one min-w-0 or
+       [overflow-wrap:anywhere]. */
+    overflow-wrap: break-word;
+  }
+  /* A browser never makes a fieldset, or its legend, narrower than its longest
+     word, so one long name in it pushed the page wider than a phone. */
+  fieldset {
+    min-width: 0;
+  }
+  legend {
+    max-width: 100%;
+  }
+  /* A grid that names its columns only for wider screens
+     ("grid gap-3 sm:grid-cols-2") has one column on a phone, as wide as the
+     longest word in it: one column of the room there is. Any grid-cols-*
+     class still wins. */
+  :where(.grid:not([class*="grid-flow-col"], [class*="auto-cols-"])) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* A cut-off line clips what is written for a screen reader at its end only
+     when it is what that is placed against. Otherwise the hidden words stand
+     where the whole name would end, and the page scrolls that far. */
+  :where(.truncate) {
+    position: relative;
   }
 
   /* Colour is inherited as a value, so the stage has to restate its own. */
@@ -1159,6 +1185,11 @@ html[data-presenting="true"] {
    chart's own, and so does any dash: planned, forecast, a threshold, last time.
    ═══════════════════════════════════════════════════════════════════════════════ */
 
+/* Recharts measures each label in a hidden span at the page's left edge. In the
+   page's own flow, one long name there makes a phone slide sideways. */
+#recharts_measurement_span {
+  position: fixed !important;
+}
 .recharts-cartesian-grid line {
   stroke: var(--rule);
   stroke-dasharray: 0.5 5;
@@ -1244,6 +1275,16 @@ html[data-presenting="true"] {
 }
 .recharts-default-tooltip {
   padding: 0.6rem 0.8rem !important;
+  /* Recharts keeps the box on one line, so a long name made the page wider
+     than a phone. */
+  max-width: min(20rem, 70vw);
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+}
+/* So did a sprint's or a series' name in the legend. */
+.recharts-legend-item {
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 .recharts-tooltip-label {
   font-weight: 600;
@@ -1565,6 +1606,8 @@ html[data-presenting="true"] {
   .ink-hl {
     position: relative;
     display: inline-block;
+    /* A pasted link in the marked words breaks at the edge, not past it. */
+    max-width: 100%;
     isolation: isolate;
   }
   .ink-hl-mark {
@@ -2211,11 +2254,26 @@ body:has(dialog[open]) [data-sonner-toaster] {
     overscroll-behavior-y: none;
   }
 
+  /* Text on the whiteboard reads in its own language's direction, a line at a
+     time: Arabic from the right, English words in it and all. Set on whatever
+     holds the words itself, as unicode-bidi isn't inherited; not on bold or a
+     link, which would keep those letters out of their line's direction. */
+  [data-canvas-object-id],
+  [data-canvas-object-id] :is(div, p, li, h1, h2, h3, blockquote, pre, th, td, button, span) {
+    unicode-bidi: plaintext;
+  }
+
   /* Rich text on the whiteboard (a sticky's, a text box's), typed in or
      drawn. The reset takes every mark of a list, a heading or a quote away. */
   .wb-rich :is(ul, ol) {
-    padding-left: 1.4em;
+    padding-inline-start: 1.4em;
+  }
+  /* Each item beside its bullet, whichever language it starts in. */
+  .wb-rich :is(ul, ol)[dir="ltr"] {
     text-align: left;
+  }
+  .wb-rich :is(ul, ol)[dir="rtl"] {
+    text-align: right;
   }
   .wb-rich ul {
     list-style: disc;
@@ -2240,8 +2298,8 @@ body:has(dialog[open]) [data-sonner-toaster] {
     font-size: 1.3em;
   }
   .wb-rich blockquote {
-    border-left: 3px solid currentColor;
-    padding-left: 0.6em;
+    border-inline-start: 3px solid currentColor;
+    padding-inline-start: 0.6em;
     opacity: 0.85;
   }
   .wb-rich a {

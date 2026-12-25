@@ -15,6 +15,7 @@ import { generateSprintGoalPrompts } from "@/lib/ai-prompts/sprint-goal";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { SPRINT_GOAL_ACTIONS } from "@/lib/history/event-actions";
 import { undoable } from "@/lib/utils/undoable";
+import { stillSaved } from "@/lib/utils/still-saved";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
 import { selectEvents } from "@/lib/history/selectors";
 import { useHistoryStore } from "@/lib/history/history-store";
@@ -299,10 +300,12 @@ export function SprintGoalClient() {
     const patch =
       inStep && cleanGoal(ownGoal) ? sprintGoalPatch({ goal: prevSprintGoal }, ownGoal) : null;
     const elsewhere = target.id !== selected?.id;
+    let saved: SprintGoal | undefined = moved;
     undoable({
       label: `Moved the draft to ${target.name}`,
       apply: () => {
         upsertSprintGoal(moved);
+        saved = (useWorkspaceStore.getState().sprintGoals ?? []).find((d) => d.id === moved.id);
         removeSprintGoal(DRAFT_GOAL_ID);
         if (patch) updateSprint(target.id, patch);
         setInDraft(false);
@@ -310,10 +313,19 @@ export function SprintGoalClient() {
         if (elsewhere) select(target.id);
       },
       revert: () => {
+        // The goal worded again on the sprint since, or a new draft, stays.
+        const docs = useWorkspaceStore.getState().sprintGoals ?? [];
+        const now = docs.find((d) => d.id === moved.id);
+        const draftNow = docs.find((d) => d.id === DRAFT_GOAL_ID);
+        if (!stillSaved(now, saved, `the goal of ${target.name}`)) return;
+        if (!stillSaved(draftNow, undefined, "the draft")) return;
         upsertSprintGoal(storedDraft);
         if (prevDoc) upsertSprintGoal(prevDoc);
         else removeSprintGoal(moved.id);
-        if (patch) updateSprint(target.id, { goal: prevSprintGoal });
+        const onSprint = useWorkspaceStore.getState().sprints.find((s) => s.id === target.id)?.goal;
+        if (patch && stillSaved(onSprint, patch.goal, `${target.name}'s goal`)) {
+          updateSprint(target.id, { goal: prevSprintGoal });
+        }
       },
     });
     focusVerdict();
@@ -359,6 +371,7 @@ export function SprintGoalClient() {
         if (cut) updateSprint(target.id, { goal: onSprint });
       },
       revert: () => {
+        if (!stillSaved(freshDoc().goal, onSprint, "the goal")) return;
         updateDoc((d) => ({ ...d, goal: before }));
         if (cut) updateSprint(target.id, { goal: target.goal });
       },
@@ -374,7 +387,12 @@ export function SprintGoalClient() {
     undoable({
       label: `Goal set on ${target.name}`,
       apply: () => updateSprint(target.id, { goal: goal || undefined }),
-      revert: () => updateSprint(target.id, { goal: before }),
+      revert: () => {
+        const now = useWorkspaceStore.getState().sprints.find((s) => s.id === target.id);
+        if (now && stillSaved(now.goal, goal || undefined, `${target.name}'s goal`, before)) {
+          updateSprint(target.id, { goal: before });
+        }
+      },
     });
     focusVerdict();
   }
@@ -393,11 +411,18 @@ export function SprintGoalClient() {
       apply();
       return;
     }
+    let saved: SprintGoal["outcome"];
     // Changing an answer throws the earlier one (and its note) away.
     undoable({
       label: `Changed ${target.name}'s answer to “${GOAL_OUTCOME_LABEL[values.met]}”`,
-      apply,
-      revert: () => updateDoc((d) => withoutOutcome(d, before)),
+      apply: () => {
+        apply();
+        saved = freshDoc().outcome;
+      },
+      revert: () => {
+        if (!stillSaved(freshDoc().outcome, saved, `${target.name}'s answer`, before)) return;
+        updateDoc((d) => withoutOutcome(d, before));
+      },
     });
   }
 
@@ -409,7 +434,11 @@ export function SprintGoalClient() {
     undoable({
       label: `Cleared ${target.name}'s answer to “Did we meet the sprint goal?”`,
       apply: () => updateDoc((d) => withoutOutcome(d)),
-      revert: () => updateDoc((d) => withoutOutcome(d, before)),
+      revert: () => {
+        // Answered again since: that answer stays.
+        if (!stillSaved(freshDoc().outcome, undefined, `${target.name}'s answer`, before)) return;
+        updateDoc((d) => withoutOutcome(d, before));
+      },
     });
     focusVerdict();
   }
@@ -904,9 +933,9 @@ export function SprintGoalClient() {
         {/* ── Preview Panel ────────────────────────────────────────── */}
         <div className="lg:col-span-1 min-w-0">
           <Card className="bg-card border-border p-4 sm:p-6 lg:sticky lg:top-6">
-            <div className="flex items-center justify-between mb-4">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-lg font-semibold text-text">Preview</h2>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <AiPromptGenerator config={promptConfig} />
                 <ExportButton
                   filename="sprint-goal"

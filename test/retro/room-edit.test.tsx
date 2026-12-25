@@ -164,7 +164,7 @@ describe("useRetroRoom: editing a card", () => {
     expect(useWorkspaceStore.getState().retroBoards).toEqual([]);
   });
 
-  it("refuses empty text, hidden characters and a card that has gone", () => {
+  it("refuses empty text and a card that has gone, and takes hidden characters out", () => {
     const { result, ch } = joinedParticipant();
     act(() => ch.setPresence([ME, OTHER]));
     act(() => vi.advanceTimersByTime(HOST_MIGRATION_DELAY_MS));
@@ -172,10 +172,17 @@ describe("useRetroRoom: editing a card", () => {
     const results: boolean[] = [];
     act(() => {
       results.push(result.current.editCard("c1", "   "));
-      results.push(result.current.editCard("c1", "bad‮text"));
       results.push(result.current.editCard("nope", "Fine"));
     });
-    expect(results).toEqual([false, false, false]);
+    expect(results).toEqual([false, false]);
     expect(result.current.board?.cards[0].text).toBe("Card c1");
+    // A direction mark that came along with pasted Arabic can't be seen: the
+    // text is saved without it.
+    let ok = false;
+    act(() => {
+      ok = result.current.editCard("c1", "نريد اجتماعات أقل\u200F");
+    });
+    expect(ok).toBe(true);
+    expect(result.current.board?.cards[0].text).toBe("نريد اجتماعات أقل");
   });
 });

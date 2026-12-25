@@ -15,6 +15,7 @@
 
 import Link from "@/components/motion/transition-link";
 import { Merge, Vote } from "lucide-react";
+import { undoNote } from "@/lib/utils/undo-note";
 import { Button } from "@/components/ui/button";
 import { PRODUCT_CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import { IDEA_STATUS_LABEL, possibleDuplicates } from "@/lib/product-canvas/fields";
@@ -25,6 +26,7 @@ import {
   inboxView,
   isOpenIdea,
   mergeIdeas,
+  undoMerge,
   type InboxFilter,
 } from "@/lib/product-canvas/intake";
 import { canvasPoll } from "@/lib/product-canvas/poll";
@@ -91,10 +93,11 @@ export function InboxPanel({
     const dup = all.find((c) => c.id === dupId);
     const into = all.find((c) => c.id === intoId);
     if (!dup || !into) return;
-    const world = all.filter((c) => isExampleId(c.id) === isExampleId(dup.id));
+    const worldNow = () => writer.all().filter((c) => isExampleId(c.id) === isExampleId(dup.id));
+    const world = worldNow();
     const m = mergeIdeas(dup, into, world, new Date().toISOString());
     if (!m.ok) return;
-    const saved = [dup, all.find((c) => c.id === m.root.id) ?? m.root];
+    const was = { duplicate: dup, root: all.find((c) => c.id === m.root.id) ?? m.root };
     undoable({
       label: `Merged “${shortText(dup.title)}” into “${shortText(m.root.title)}”`,
       apply: () => {
@@ -104,7 +107,11 @@ export function InboxPanel({
           merged: 1,
         });
       },
-      revert: () => writer.put(saved),
+      revert: () => {
+        const u = undoMerge(worldNow(), was, m);
+        if (u.ok) writer.put(u.canvases);
+        else undoNote(`Not undone. ${u.message}`);
+      },
     });
   };
 

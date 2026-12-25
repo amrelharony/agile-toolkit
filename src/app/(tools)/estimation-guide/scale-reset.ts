@@ -5,11 +5,12 @@
  * state, wiping the examples of every scale, with no confirm and no undo.
  * A reset now covers the scale on screen only: its descriptions go back to
  * the built-in ones, and its team examples and reference stories are
- * cleared. Undo restores exactly those keys, so an edit made on another
- * scale in the meantime survives.
+ * cleared. Undo restores exactly those keys, so an edit made in the
+ * meantime, on this scale or another, survives.
  */
 
 import type { EstimationScale } from "@/lib/constants/scales";
+import { putBack } from "@/lib/utils/put-back";
 import { defaultDescription, entryKey, readEntry } from "./entries";
 import { pinnedIds, type GuideEntries } from "./references";
 
@@ -46,33 +47,45 @@ export function withScaleReset(maps: ScaleMaps, scale: EstimationScale): ScaleMa
   return { descriptions, examples, referenceStoryIds };
 }
 
-function restoreKeys<T>(
-  current: Record<string, T>,
-  before: Record<string, T>,
-  keys: readonly string[]
-): Record<string, T> {
-  const next = { ...current };
-  for (const key of keys) {
-    if (Object.prototype.hasOwnProperty.call(before, key)) next[key] = before[key];
-    else delete next[key];
-  }
-  return next;
-}
-
-/** Undo for `withScaleReset`: `scale`'s keys as they were in `before`; every other key as it is now. */
+/**
+ * Undo for `withScaleReset`: `scale`'s cards as they were in `before`. A card
+ * written on or pinned to since the reset stays (`onKept` hears of it), and so
+ * does every other key.
+ */
 export function restoreScale(
   current: ScaleMaps,
   before: ScaleMaps,
-  scale: EstimationScale
+  scale: EstimationScale,
+  onKept?: () => void
 ): ScaleMaps {
-  const keys = scale.values.map((v) => entryKey(scale.name, v));
-  return {
-    descriptions: restoreKeys(current.descriptions ?? {}, before.descriptions ?? {}, keys),
-    examples: restoreKeys(current.examples ?? {}, before.examples ?? {}, keys),
-    referenceStoryIds: restoreKeys(
+  const reset = withScaleReset(before, scale);
+  let kept = false;
+  const stays = () => {
+    kept = true;
+  };
+  const back = {
+    descriptions: putBack(
+      current.descriptions ?? {},
+      before.descriptions ?? {},
+      reset.descriptions,
+      undefined,
+      stays
+    ),
+    examples: putBack(
+      current.examples ?? {},
+      before.examples ?? {},
+      reset.examples,
+      undefined,
+      stays
+    ),
+    referenceStoryIds: putBack(
       current.referenceStoryIds ?? {},
       before.referenceStoryIds ?? {},
-      keys
+      reset.referenceStoryIds,
+      undefined,
+      stays
     ),
   };
+  if (kept) onKept?.();
+  return back;
 }

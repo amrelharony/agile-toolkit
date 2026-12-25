@@ -7,7 +7,8 @@ import type { BoardState, RetroCard } from "@/app/(tools)/retro/types";
 
 /**
  * Retro board: deleting a card offers Undo (its grouped cards come back
- * with it), and a confirmed Clear Board can be undone too.
+ * with it), a deleted card gives its votes back, and a confirmed Clear Board
+ * can be undone too.
  */
 
 const undo = vi.hoisted(() => ({
@@ -75,10 +76,20 @@ function makeBoard(overrides: Partial<BoardState> = {}): BoardState {
 
 // The board as the harness last rendered it.
 let latest: BoardState;
+/** Group a card under another, as another edit of the board would. */
+let groupUnder: (id: string, parent: string) => void;
+/** Any other edit of the board. */
+let update: (change: (prev: BoardState) => BoardState) => void;
 
 function Harness({ initial }: { initial: BoardState }) {
   const [state, setState] = useState(initial);
   latest = state;
+  update = (change) => setState(change);
+  groupUnder = (id, parent) =>
+    setState((prev) => ({
+      ...prev,
+      cards: prev.cards.map((c) => (c.id === id ? { ...c, groupedWith: parent } : c)),
+    }));
   return (
     <Board
       state={state}
@@ -112,6 +123,77 @@ describe("Retro card delete", () => {
   });
 });
 
+describe("the votes on a deleted card", () => {
+  const voteOn = (text: string, times: number) => {
+    for (let i = 0; i < times; i++) {
+      // The card's box: its text and its vote button.
+      let box = screen.getByText(text).parentElement!;
+      while (!within(box).queryByRole("button", { name: /vote for this card/ })) {
+        box = box.parentElement!;
+      }
+      fireEvent.click(within(box).getByRole("button", { name: /vote for this card/ }));
+    }
+  };
+  const go = (name: RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+  const cards = [card("a", "start"), card("b", "stop"), card("c", "continue")];
+
+  it("are free to use again, and Undo spends them again", () => {
+    render(<Harness initial={makeBoard({ phase: "vote", cards })} />);
+    voteOn("Card a", 2);
+    voteOn("Card b", 1);
+    expect(screen.getByText("0 votes remaining")).toBeInTheDocument();
+    go(/Previous phase/);
+    fireEvent.click(screen.getAllByRole("button", { name: "Delete card" })[0]);
+    go(/Next Phase/);
+    // Card b's vote is still spent; the two on Card a came back.
+    expect(screen.getByText("2 votes remaining")).toBeInTheDocument();
+    voteOn("Card c", 1);
+    expect(latest.cards.map((c) => [c.id, c.votes])).toEqual([
+      ["b", 1],
+      ["c", 1],
+    ]);
+    act(() => undo.last!.revert());
+    expect(latest.cards.map((c) => [c.id, c.votes])).toEqual([
+      ["a", 2],
+      ["b", 1],
+      ["c", 1],
+    ]);
+    expect(latest.userVotes).toBe(4);
+    // Mine to take back, as before the delete.
+    expect(screen.getAllByRole("button", { name: "Take my vote back" })).toHaveLength(3);
+  });
+
+  it("go back to the person who gave them, those on a card grouped under it too", () => {
+    render(
+      <Harness initial={makeBoard({ phase: "vote", cards, votesBy: { Mona: 0, Omar: 0 } })} />
+    );
+    const as = (name: string) => fireEvent.click(screen.getByRole("radio", { name }));
+    as("Mona · 3 left");
+    voteOn("Card a", 1);
+    voteOn("Card b", 2);
+    as("Omar · 3 left");
+    voteOn("Card b", 1);
+    voteOn("Card c", 1);
+    go(/Previous phase/);
+    act(() => groupUnder("b", "a"));
+    fireEvent.click(screen.getAllByRole("button", { name: "Delete card" })[0]);
+    expect(latest.cards.map((c) => c.id)).toEqual(["c"]);
+    expect(latest.votesBy).toEqual({ Mona: 0, Omar: 1 });
+    act(() => undo.last!.revert());
+    expect(latest.votesBy).toEqual({ Mona: 3, Omar: 2 });
+  });
+
+  it("come back after a reload too, when nobody else voted", () => {
+    // Cast on an earlier visit: the board has counts only.
+    const voted = [card("a", "start", { votes: 2 }), card("b", "stop", { votes: 1 })];
+    render(<Harness initial={makeBoard({ cards: voted, userVotes: 3 })} />);
+    fireEvent.click(screen.getAllByRole("button", { name: "Delete card" })[0]);
+    expect(latest.userVotes).toBe(1);
+    act(() => undo.last!.revert());
+    expect(latest.userVotes).toBe(3);
+  });
+});
+
 describe("Retro Clear Board undo", () => {
   it("restores the cards, votes and phase", () => {
     const initial = makeBoard({ phase: "vote", userVotes: 2 });
@@ -129,5 +211,24 @@ describe("Retro Clear Board undo", () => {
     expect(latest.cards).toEqual(initial.cards);
     expect(latest).toMatchObject({ phase: "vote", userVotes: 2 });
     expect(screen.getByText("1 votes remaining")).toBeInTheDocument();
+  });
+
+  it("adds the votes given since the clear to the ones it brings back", () => {
+    const initial = makeBoard({ phase: "vote", userVotes: 2 });
+    render(<Harness initial={initial} />);
+    fireEvent.click(screen.getByRole("button", { name: /Clear Board/ }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Clear board" })
+    );
+    act(() =>
+      update((b) => ({
+        ...b,
+        cards: [{ ...initial.cards[0], id: "new", text: "Since", votes: 1 }],
+        userVotes: 1,
+      }))
+    );
+    act(() => undo.last!.revert());
+    expect(latest.cards.map((c) => c.id)).toEqual([...initial.cards.map((c) => c.id), "new"]);
+    expect(latest.userVotes).toBe(3);
   });
 });

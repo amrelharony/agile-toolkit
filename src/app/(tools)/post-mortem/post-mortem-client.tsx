@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { useDraftDay, useToday } from "@/hooks/use-today";
 import { Plus, ScrollText, AlertTriangle, BookOpenCheck, Activity } from "lucide-react";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { POST_MORTEM_ACTIONS } from "@/lib/history/event-actions";
@@ -36,6 +37,7 @@ import {
   readAnalyses,
   type LinkIsLive,
 } from "@/lib/root-cause/model";
+import { removeWithUndo } from "@/lib/utils/undoable";
 
 // Recharts loads with the survival chart, not the page.
 const TimeToPublishChart = dynamic(() => import("./charts").then((m) => m.TimeToPublishChart), {
@@ -92,6 +94,12 @@ export function PostMortemClient() {
   const isLive = useMemo(() => liveOnBoards(retroBoards), [retroBoards]);
   const { log } = useHistoryLogger("post-mortem");
   const [draft, setDraft] = useState<NewPMDraft>(emptyDraft);
+  const today = useToday();
+  useDraftDay(
+    { draft, update: (patch) => setDraft((d) => ({ ...d, ...patch })) },
+    "incidentDate",
+    today
+  );
 
   const addPostMortem = () => {
     const title = draft.title.trim();
@@ -119,7 +127,11 @@ export function PostMortemClient() {
 
   const removePostMortem = (id: string) => {
     const pm = state.postmortems.find((p) => p.id === id);
-    setState((s) => ({ postmortems: s.postmortems.filter((p) => p.id !== id) }));
+    removeWithUndo<PostMortem>({
+      label: `Deleted “${pm?.title ?? "the post-mortem"}”`,
+      update: (fn) => setState((s) => ({ postmortems: fn(s.postmortems) })),
+      match: (p) => p.id === id,
+    });
     log(POST_MORTEM_ACTIONS.POSTMORTEM_REMOVED, {
       postmortemId: id,
       title: pm?.title,

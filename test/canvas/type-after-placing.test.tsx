@@ -125,7 +125,9 @@ describe("typing after placing with a mouse", () => {
   it("counts characters, dead keys and AltGr as typing; not Space or a chord", () => {
     const key = (k: string, init: KeyboardEventInit = {}) =>
       isTypingKey(new KeyboardEvent("keydown", { key: k, ...init }));
-    for (const k of ["a", "ش", "é", "7", "?", "Dead", "Process"]) expect(key(k), k).toBe(true);
+    for (const k of ["a", "ش", "لا", "é", "7", "?", "Dead", "Process"]) {
+      expect(key(k), k).toBe(true);
+    }
     expect(key("@", { ctrlKey: true, altKey: true, modifierAltGraph: true })).toBe(true);
     for (const k of [" ", "Enter", "Delete", "ArrowUp", "Escape", "Shift"]) {
       expect(key(k), k).toBe(false);

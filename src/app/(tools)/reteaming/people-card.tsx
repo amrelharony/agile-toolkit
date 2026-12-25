@@ -540,7 +540,10 @@ export function PeopleCard({
             <tbody>
               {sizes.map((s) => (
                 <tr key={teamKey(s.team)} className="border-t border-border">
-                  <th scope="row" className="break-words py-1 pr-2 text-left font-normal text-text">
+                  <th
+                    scope="row"
+                    className="py-1 pr-2 text-left font-normal text-text [overflow-wrap:anywhere]"
+                  >
                     {s.team}
                   </th>
                   <td className="py-1 pr-2 text-right tabular-nums">{s.before}</td>

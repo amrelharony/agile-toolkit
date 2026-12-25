@@ -64,6 +64,7 @@
  * shape, rebuilt field by field. Pure and server-safe.
  */
 
+import { savedDay } from "@/lib/utils/formatters";
 import { isWithinJsonSize } from "../sanitize";
 import { isSenderSecret } from "../sender-tie";
 import { sha256Base64Url } from "../sha256";
@@ -631,7 +632,7 @@ export function wallRoundMarkdown(r: WallRoundResult): string {
   const lines = [
     `# ${mdCell(r.prompt)}`,
     "",
-    `${r.posts.length} ${r.posts.length === 1 ? "post" : "posts"}, anonymous, ${r.closedAt.slice(0, 10)}.`,
+    `${r.posts.length} ${r.posts.length === 1 ? "post" : "posts"}, anonymous, ${savedDay(r.closedAt)}.`,
     "",
     "| Post | Votes |",
     "| --- | ---: |",

@@ -21,6 +21,7 @@ import {
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useItemForm } from "@/components/shared/item-form";
+import { useDraftDay } from "@/hooks/use-today";
 import type { Release } from "@/lib/stores/workspace-types";
 import { rollbackDateError, shipDateError, type GateResult } from "@/lib/releases/auto-gates";
 import { plural } from "@/lib/charts/chart-text";
@@ -94,6 +95,7 @@ function DayForm({
     resetOnSave: false,
   });
   const { draft, update, errors, formRef, submit } = form;
+  useDraftDay(form, "day", initial);
   return (
     <form ref={formRef} onSubmit={submit} noValidate className="grid gap-4">
       <DialogHeader>

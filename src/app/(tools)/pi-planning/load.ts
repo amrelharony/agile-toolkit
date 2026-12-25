@@ -23,6 +23,12 @@ type Graph = Pick<DependencyMap, "nodes" | "edges">;
 export const capacityOf = (t: Pick<PiTeam, "velocity">): number | null =>
   typeof t.velocity === "number" && t.velocity > 0 ? t.velocity : null;
 
+/**
+ * A sum of points without the binary noise: 1.1 + 2.2 is 3.3 and exactly
+ * fills a velocity of 3.3, not 3.3000000000000003 and over it.
+ */
+export const tidyPoints = (n: number): number => Math.round(n * 1e6) / 1e6;
+
 const sized = (i: PiItem) => typeof i.points === "number" && Number.isFinite(i.points);
 
 export interface Load {
@@ -35,7 +41,7 @@ export interface Load {
 }
 
 function loadOf(features: readonly PiItem[], capacity: number | null): Load {
-  const planned = features.filter(sized).reduce((a, i) => a + (i.points as number), 0);
+  const planned = tidyPoints(features.filter(sized).reduce((a, i) => a + (i.points as number), 0));
   return {
     planned,
     unsized: features.filter((i) => !sized(i)).length,
@@ -63,7 +69,7 @@ export function teamLoad(state: PiState, team: PiTeam): Load & { pct: number | n
   const perIteration = capacityOf(team);
   const load = loadOf(
     features(state, team.id),
-    perIteration === null ? null : perIteration * state.iterations
+    perIteration === null ? null : tidyPoints(perIteration * state.iterations)
   );
   return {
     ...load,

@@ -41,6 +41,8 @@ import { isIsoDate, isoDayNumber } from "@/lib/sprints/calendar";
 import { nameKey } from "@/lib/team/names";
 import { isExampleId } from "@/lib/utils/example-id";
 import { todayLocalISO } from "@/lib/utils/formatters";
+import { changedAgain, putBack } from "@/lib/utils/put-back";
+import { putBackList } from "@/lib/utils/put-back-list";
 import { SINGLE_ROLES, TEMPLATES } from "./templates";
 
 export { DECISION_ROLES, DECISION_STATUSES, DECISION_TEMPLATES };
@@ -452,7 +454,7 @@ const clip = (v: string | undefined, max: number) => (v ?? "").trim().slice(0, m
 /** A copy of `d` without the given lifecycle fields. */
 function without(
   d: Decision,
-  ...keys: ("reopenedAt" | "implementedAt" | "supersededBy")[]
+  ...keys: ("reopenedAt" | "implementedAt" | "supersededBy" | "chosenOptionId")[]
 ): Decision {
   const next = { ...d };
   for (const key of keys) delete next[key];
@@ -495,7 +497,7 @@ export function buildDecision(
 export interface DecideInput {
   /** What was decided ("We will …"). */
   outcome: string;
-  /** The option the outcome picked (an id from `optionsOf`). */
+  /** The option the outcome picked (an id from `optionsOf`); absent: none of them. */
   chosenOptionId?: string;
   /** Who made the call; absent: the record's decider stays. */
   decider?: string;
@@ -530,13 +532,14 @@ export function decideError(d: Decision, input: DecideInput): string | null {
  * The record accepted with its outcome, on `date`. Choosing an option of a
  * pre-template ADR saves its alternatives as options, so the choice keeps
  * pointing at the same one. A reopened record is no longer "revisit", and
- * one decided again is in force, so it names no replacement any more.
+ * one decided again is in force, so it names no replacement any more, and
+ * the option it picked the first time is no longer the choice.
  */
 export function decide(
   d: Decision,
   { outcome, chosenOptionId, decider, date }: DecideInput
 ): Decision {
-  const rest = without(d, "reopenedAt", "supersededBy");
+  const rest = without(d, "reopenedAt", "supersededBy", "chosenOptionId");
   const options = optionsOf(d);
   const chosen = chosenOptionId && options.some((o) => o.id === chosenOptionId);
   const who = textOf(decider);
@@ -569,6 +572,49 @@ export function supersede(old: Decision, byId: string): Decision | null {
 export function reopen(d: Decision, today: string): Decision {
   if (d.status === "proposed") return d;
   return { ...without(d, "implementedAt", "supersededBy"), status: "proposed", reopenedAt: today };
+}
+
+/** What a lifecycle move sets: one of these changed later means another move was made since. */
+const MOVE_KEYS = ["status", "reopenedAt", "implementedAt", "supersededBy"] as const;
+
+/**
+ * `now` with the change from `before` to `after` taken back, for its Undo:
+ * what was typed into the record since stays, and so do options added
+ * since. Null when nothing is left to take back: the field was edited
+ * again, or another move was made on a moved record (one decided and then
+ * reopened would end half in each). `onKept` hears of a part that stays, when
+ * the rest goes back.
+ */
+export function withChangeUndone(
+  now: Decision,
+  before: Decision,
+  after: Decision,
+  onKept?: () => void
+): Decision | null {
+  const moved = (d: Decision) => MOVE_KEYS.some((k) => d[k] !== after[k]);
+  if (moved(before) && moved(now)) return null;
+  const back = putBack(now, before, after);
+  const next = { ...back };
+  const keys = Object.keys({ ...before, ...after }) as (keyof Decision)[];
+  let kept = keys.some((k) => k !== "options" && changedAgain(k, now[k], before[k], after[k]));
+  if (now.options && back.options === now.options) {
+    next.options = putBackList(
+      now.options,
+      optionsOf(before),
+      optionsOf(after),
+      (o) => o.id,
+      () => {
+        kept = true;
+      }
+    );
+  }
+  // Never a choice pointing at an option that isn't there.
+  if (next.chosenOptionId && !optionsOf(next).some((o) => o.id === next.chosenOptionId)) {
+    delete next.chosenOptionId;
+  }
+  if (JSON.stringify(next) === JSON.stringify(now)) return null;
+  if (kept) onKept?.();
+  return next;
 }
 
 /** The DACI and RAPID tools' old status vocabulary (RAPID's is the same without "revisit"). */

@@ -23,6 +23,7 @@ import {
   allStandupEntries,
   entryFor,
   hasBlocker,
+  hasOpenBlocker,
   nextPlace,
   notPostedYet,
   previousEntry,
@@ -40,9 +41,12 @@ import { nameKey } from "@/lib/team/names";
 import { standupPlaces } from "@/lib/team-time/sun";
 import { findRosterMember, useTeamRoster } from "@/lib/team/use-team-roster";
 import { copyToClipboard } from "@/lib/utils/export";
+import { sameStored } from "@/lib/utils/put-back";
 import { toast } from "@/lib/utils/toast";
+import { keptNote, undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import { usePersistedLocal } from "@/lib/utils/use-persisted";
+import { putBack } from "@/lib/utils/put-back";
 import { BoardWalk } from "./board-walk";
 import { type EntryCardActions, type LinksUpdate } from "./entry-card";
 import { EntryForm, useEntryForm, type HandoffOffer, type YesterdaySuggestion } from "./entry-form";
@@ -185,7 +189,9 @@ export function StandupClient({ mode = "live" }: { mode?: StandupMode }) {
 
   /* -- Who's in today ------------------------------------------------------ */
 
-  const [awayState, setAwayState] = usePersistedLocal<AwayDay>(AWAY_KEY, NO_ONE_AWAY);
+  const [awayState, setAwayState] = usePersistedLocal<AwayDay>(AWAY_KEY, NO_ONE_AWAY, {
+    followTabs: true,
+  });
   const away = useMemo(() => awayOn(awayState, today), [awayState, today]);
   const expected = useMemo(
     () => rosterNames.filter((n) => !away.some((a) => personKey(a) === personKey(n))),
@@ -194,7 +200,9 @@ export function StandupClient({ mode = "live" }: { mode?: StandupMode }) {
   const notYet = useMemo(() => notPostedYet(entries, expected, today), [entries, expected, today]);
   // Shuffled for the day (seeded by the date, so a reload or another screen
   // shows the same order), or the roster's order.
-  const [shuffleState, setShuffleState] = usePersistedLocal<ShuffleDay>(SHUFFLE_KEY, NOT_SHUFFLED);
+  const [shuffleState, setShuffleState] = usePersistedLocal<ShuffleDay>(SHUFFLE_KEY, NOT_SHUFFLED, {
+    followTabs: true,
+  });
   const shuffled = shuffledOn(shuffleState, today);
   const order = useMemo(() => {
     const base = speakingOrder(rosterNames, entries, today, away);
@@ -235,12 +243,6 @@ export function StandupClient({ mode = "live" }: { mode?: StandupMode }) {
     today,
     (values) => post(values)
   );
-  // Prerendered, the Day box starts empty: it takes today once the browser knows it.
-  const formRef = useRef(form);
-  formRef.current = form;
-  useEffect(() => {
-    if (today && !formRef.current.draft.date) formRef.current.update({ date: today });
-  }, [today]);
   const focusToday = () =>
     form.formRef.current?.querySelector<HTMLElement>('[data-entry-field="today"]')?.focus();
 
@@ -259,6 +261,17 @@ export function StandupClient({ mode = "live" }: { mode?: StandupMode }) {
     form.update({ member, date, ...(own ? {} : { yesterday: next?.text ?? "" }) });
     setSuggestion(next);
   };
+  // The Day box starts on today: empty in the prerendered page, and on to the
+  // new day in a tab left open overnight. A day picked by hand stays.
+  const wasToday = useRef(today);
+  useEffect(() => {
+    const before = wasToday.current;
+    wasToday.current = today;
+    if (before === today || form.draft.date !== before) return;
+    if (form.draft.member) choose(form.draft.member, today);
+    else form.update({ date: today });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per day, not per keystroke
+  }, [today]);
   const fillFor = (member: string) => {
     const next = suggestFor(member, today);
     form.reset({ ...emptyDraft(today, member), yesterday: next?.text ?? "" });
@@ -285,19 +298,30 @@ export function StandupClient({ mode = "live" }: { mode?: StandupMode }) {
     const before = (s.standupEntries ?? []).find((e) => e.id === entry.id);
     const extraEntries = (s.standupEntries ?? []).filter((e) => ids.has(e.id));
     const extraUpdates = (s.asyncUpdates ?? []).filter((u) => ids.has(u.id));
+    let posted: StandupEntry | undefined;
     undoable({
       label: `Replaced ${extras.length + 1} updates from ${shortName(entry.member)} with one`,
       apply: () => {
         const st = useWorkspaceStore.getState();
         st.upsertStandupEntry(entry);
+        posted = (useWorkspaceStore.getState().standupEntries ?? []).find((e) => e.id === entry.id);
         for (const e of extraEntries) st.removeStandupEntry(e.id);
         for (const u of extraUpdates) st.removeAsyncUpdate(u.id);
       },
       revert: () => {
         const st = useWorkspaceStore.getState();
-        // An old async update replaced under its own id shows again.
-        if (before) st.upsertStandupEntry(before);
-        else st.removeStandupEntry(entry.id);
+        const now = (st.standupEntries ?? []).find((e) => e.id === entry.id);
+        if (now && !before && !sameStored(now, posted)) {
+          undoNote(`Not undone: ${shortName(entry.member)}'s update has changed since.`);
+          return;
+        }
+        // An old async update replaced under its own id shows again; what was
+        // changed on the update since stays.
+        if (!before) st.removeStandupEntry(entry.id);
+        else if (now && posted)
+          st.upsertStandupEntry(
+            putBack(now, before, posted, undefined, keptNote(`${shortName(entry.member)}'s update`))
+          );
         for (const e of extraEntries) st.upsertStandupEntry(e);
         for (const u of extraUpdates) st.upsertAsyncUpdate(u);
       },
@@ -408,7 +432,7 @@ export function StandupClient({ mode = "live" }: { mode?: StandupMode }) {
       revert: () => {
         // One entry per person per day: a post made since the delete wins.
         if (currentEntries().some((e) => dayKey(e) === dayKey(entry) && !sameDay.has(e.id))) {
-          toast(
+          undoNote(
             `${shortName(entry.member)} posted again since, so the deleted update wasn't put back`
           );
           return;
@@ -537,6 +561,7 @@ export function StandupClient({ mode = "live" }: { mode?: StandupMode }) {
           description: e.description,
           ...(e.format === "ppp" ? { format: "ppp" as const } : {}),
           ...(e.blockerDri ? { blockerDri: e.blockerDri } : {}),
+          ...(hasBlocker(e) && e.blockerResolved ? { blockerResolved: true } : {}),
         }));
       return {
         toolName: "Async Standup Digest",
@@ -558,7 +583,7 @@ export function StandupClient({ mode = "live" }: { mode?: StandupMode }) {
     log(ASYNC_STANDUP_ACTIONS.DIGEST_GENERATED, {
       date: today,
       updateCount: day.length,
-      blockerCount: day.filter(hasBlocker).length,
+      blockerCount: day.filter(hasOpenBlocker).length,
     });
     return ok;
   };
@@ -609,7 +634,7 @@ export function StandupClient({ mode = "live" }: { mode?: StandupMode }) {
       date: today,
       source,
       updateCount: day.length,
-      blockerCount: day.filter(hasBlocker).length,
+      blockerCount: day.filter(hasOpenBlocker).length,
     });
   };
 

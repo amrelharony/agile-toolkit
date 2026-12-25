@@ -273,6 +273,33 @@ describe("read the result", () => {
     expect(screen.getByText(/^No clear difference between A and B/)).toHaveClass("text-text");
   });
 
+  it("shows low rates and a small change with the decimals they need (132)", () => {
+    renderPage();
+    plan("0.2", "20", "100000");
+    expect(screen.getByText(/^From 0\.20% to 0\.24%: /)).toBeInTheDocument();
+    const effects = screen.getByRole("table", { name: "The smallest effect you could find" });
+    expect(within(effects).queryByText(/^\+?0\.0 points/)).toBeNull();
+    fireEvent.click(radio("Count the change as", "Points"));
+    type(/^Smallest change worth finding/, "0.04");
+    countsOf("200000", "400", "200000", "480");
+    expect(
+      screen.getByText(
+        /B converted better than A by 0\.04 points \(95% interval \+0\.01 to \+0\.07/
+      )
+    ).toBeInTheDocument();
+    const rates = within(screen.getByRole("table", { name: "Each version's conversion rate" }));
+    expect(rates.getByText("0.20%")).toBeInTheDocument();
+    expect(rates.getByText("0.24%")).toBeInTheDocument();
+    expect(screen.getByText("+0.04 points")).toBeInTheDocument();
+    type(/^Test name/, "Ad clicks");
+    fireEvent.click(screen.getByRole("button", { name: "Save test" }));
+    expect(within(card("Ad clicks")).getByText(/a version to find \+0\.04 points/)).toBeTruthy();
+    const md = testsToMarkdown(tests());
+    expect(md).toContain("- **Plan:** 0.20% today, smallest change worth finding +0.04 points;");
+    expect(md).toContain("| A | 200,000 | 400 | 0.20% (0.18% to 0.22%) |");
+    expect(md).toContain("- **Difference:** +0.04 points (95% interval +0.01 to +0.07)");
+  });
+
   it("warns when the split is off, and says what a typed count needs", () => {
     renderPage();
     countsOf("10000", "1000", "10600", "1100");
@@ -414,6 +441,89 @@ describe("saving a test", () => {
   });
 });
 
+describe("a test that changes elsewhere while it is open here (129)", () => {
+  /** What another tab or the assistant saves to the open test. */
+  const elsewhere = (patch: Partial<AbTest>) =>
+    act(() => ws().upsertAbTest({ ...(find("t1") as AbTest), ...patch }));
+  const zero = saved().variants.map((v) => ({ ...v, visitors: 0, conversions: 0 }));
+  const counted = [
+    { id: "a", name: "A", visitors: 200000, conversions: 400 },
+    { id: "b", name: "B", visitors: 200000, conversions: 480 },
+  ];
+  const openTest = () =>
+    fireEvent.click(screen.getByRole("button", { name: "Open Shorter form in the calculator" }));
+  const save = () => fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+  it("keeps the counts recorded meanwhile when only the name is changed here", () => {
+    seed([saved({ variants: zero })]);
+    renderPage();
+    openTest();
+    elsewhere({ variants: counted });
+    expect(screen.getByLabelText("A visitors")).toHaveValue("200000");
+    expect(screen.getByLabelText("B conversions")).toHaveValue("480");
+    type(/^Test name/, "Shorter form v2");
+    save();
+    expect(find("t1")).toMatchObject({ name: "Shorter form v2", variants: counted });
+    // They were recorded there, so nothing is logged as recorded here.
+    expect(logged(AB_CALCULATOR_ACTIONS.COUNTS_RECORDED)).toEqual([]);
+  });
+
+  it("keeps them after a first save too, and after a second", () => {
+    renderPage();
+    type(/^Test name/, "Shorter form");
+    plan("10,0", "20");
+    fireEvent.click(screen.getByRole("button", { name: "Save test" }));
+    const id = tests()[0].id;
+    act(() => ws().upsertAbTest({ ...tests()[0], variants: counted }));
+    // What was typed stays as typed: only what changed elsewhere follows.
+    expect(screen.getByLabelText(/^Current conversion rate/)).toHaveValue("10,0");
+    type(/^Test name/, "Shorter form v2");
+    save();
+    expect(find(id)).toMatchObject({ name: "Shorter form v2", variants: counted });
+    const more = counted.map((v) => ({ ...v, visitors: 300000 }));
+    act(() => ws().upsertAbTest({ ...tests()[0], variants: more }));
+    type(/^Test name/, "Shorter form v3");
+    save();
+    expect(find(id)).toMatchObject({ name: "Shorter form v3", variants: more });
+  });
+
+  it("follows the plan and the details field by field, and keeps what is typed here", () => {
+    seed([saved()]);
+    renderPage();
+    openTest();
+    type(/^Smallest change worth finding/, "25");
+    type(/^Test name/, "Mine");
+    elsewhere({
+      name: "Theirs",
+      question: "Does it help?",
+      status: "done",
+      plan: { ...PLAN, dailyTraffic: 900, mde: 0.02, mdeMode: "absolute" },
+    });
+    save();
+    expect(find("t1")).toMatchObject({
+      name: "Mine",
+      question: "Does it help?",
+      status: "done",
+      // The change and how it is counted go together: 25% never turns into 25 points.
+      plan: { ...PLAN, dailyTraffic: 900, mde: 0.25, mdeMode: "relative" },
+    });
+  });
+
+  it("still clears the counts emptied here on purpose, and saves the ones typed here", () => {
+    seed([saved()]);
+    renderPage();
+    openTest();
+    countsOf("", "", "", "");
+    elsewhere({ question: "Does it help?" });
+    save();
+    expect(find("t1")?.variants).toEqual(zero);
+    countsOf("5000", "500", "5000", "600");
+    elsewhere({ variants: counted });
+    save();
+    expect(find("t1")?.variants.map((v) => v.visitors)).toEqual([5000, 5000]);
+  });
+});
+
 /* ── A saved test's card ─────────────────────────────────────────────── */
 
 describe("a saved test", () => {
@@ -530,6 +640,106 @@ describe("a saved test", () => {
     expect(find("t1")?.guardrails?.map((g) => g.name)).toEqual(["One", "Three"]);
     undoLast();
     expect(find("t1")?.guardrails?.map((g) => g.name)).toEqual(["One", "Two", "Three"]);
+  });
+
+  it("Undo of a guardrail or a check leaves the decision and the note made since", async () => {
+    const [one, two, three] = ["One", "Two", "Three"].map((name) => ({ name, why: "w" }));
+    seed([saved({ guardrails: [one, two] })]);
+    renderPage();
+    const undoOf = (label: RegExp) => {
+      const call = toastSpy.mock.calls.find(([text]) => label.test(String(text)));
+      const opts = call?.[1] as { action: { onClick: () => void } };
+      act(() => opts.action.onClick());
+    };
+    const since = (over: Partial<AbTest>) =>
+      act(() => {
+        useWorkspaceStore
+          .getState()
+          .upsertAbTest({ ...find("t1")!, ...over, updatedAt: "2026-12-24T10:00:00.000Z" });
+      });
+    fireEvent.click(screen.getByRole("button", { name: "Remove the guardrail One" }));
+    fireEvent.click(within(card("Shorter form")).getByRole("radio", { name: "Ship B" }));
+    since({ status: "done", endedOn: "2026-12-24", guardrails: [two, three] });
+    undoOf(/^Removed the guardrail One/);
+    expect(find("t1")).toMatchObject({
+      guardrails: [one, two, three],
+      decision: "ship",
+      status: "done",
+      endedOn: "2026-12-24",
+    });
+    // No room any more: the three it has stay, and the page says so.
+    fireEvent.click(screen.getByRole("button", { name: "Remove the guardrail Two" }));
+    since({ guardrails: [one, three, { name: "Four", why: "w" }] });
+    undoLast();
+    expect(find("t1")?.guardrails?.map((g) => g.name)).toEqual(["One", "Three", "Four"]);
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toMatch(/^Not undone/);
+  });
+
+  it("Undo of a removed guardrail keeps one written again since, and says so", async () => {
+    const [one, two] = ["One", "Two"].map((name) => ({ name, why: "w" }));
+    seed([saved({ guardrails: [one, two] })]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Remove the guardrail One" }));
+    const again = { name: "One", why: "Another reason" };
+    act(() =>
+      useWorkspaceStore.getState().upsertAbTest({ ...find("t1")!, guardrails: [two, again] })
+    );
+    undoLast();
+    expect(find("t1")?.guardrails).toEqual([two, again]);
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on “Shorter form” since.", {
+      kind: "warning",
+    });
+  });
+
+  it("Undo of an accepted risk takes its line out of a note written on since", async () => {
+    seed([saved({ note: "Marketing agreed" })]);
+    renderPage();
+    fireEvent.click(
+      await within(card("Shorter form")).findByRole("button", { name: "Suggest checks" })
+    );
+    const list = await screen.findByTestId("ai-suggestions");
+    fireEvent.click(within(list).getByRole("button", { name: /^Add: Run whole weeks/ }));
+    const added = find("t1")!;
+    act(() =>
+      useWorkspaceStore
+        .getState()
+        .upsertAbTest({ ...added, note: `${added.note}\n\nStarts Monday\n\nEnds Friday` })
+    );
+    undoLast();
+    // The paragraphs written since stay paragraphs.
+    expect(find("t1")?.note).toBe("Marketing agreed\n\nStarts Monday\n\nEnds Friday");
+  });
+
+  it("adds a risk under the note and leaves the note's own blank lines, and Undo gives it back", async () => {
+    const note = "Marketing agreed.\n\n  Legal has to look first:\n\n- the consent box";
+    seed([saved({ note })]);
+    renderPage();
+    fireEvent.click(
+      await within(card("Shorter form")).findByRole("button", { name: "Suggest checks" })
+    );
+    const list = await screen.findByTestId("ai-suggestions");
+    // A guardrail has nothing to do with the note.
+    fireEvent.click(within(list).getByRole("button", { name: "Add: Guardrail: Error rate" }));
+    expect(find("t1")?.guardrails).toHaveLength(1);
+    expect(find("t1")?.note).toBe(note);
+    fireEvent.click(within(list).getByRole("button", { name: /^Add: Run whole weeks/ }));
+    expect(find("t1")?.note).toBe(`${note}\nRun whole weeks, so weekdays and weekends both count.`);
+    undoLast();
+    expect(find("t1")?.note).toBe(note);
+  });
+
+  it("Undo brings back one of two guardrails of the same name", () => {
+    // The page never adds a name twice; the assistant can.
+    const twice = [
+      { name: "Refunds", why: "must not rise" },
+      { name: "Refunds", why: "per country" },
+    ];
+    seed([saved({ guardrails: twice })]);
+    renderPage();
+    fireEvent.click(screen.getAllByRole("button", { name: "Remove the guardrail Refunds" })[0]);
+    expect(find("t1")?.guardrails).toEqual([twice[1]]);
+    undoLast();
+    expect(find("t1")?.guardrails).toEqual(twice);
   });
 
   it("reads its hypothesis live, and sends the result to the hypothesis card, never writing it", () => {

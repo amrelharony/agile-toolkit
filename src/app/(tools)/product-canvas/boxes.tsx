@@ -203,7 +203,7 @@ function LinkPicker({
             onChange={() => toggle(t.id)}
             className="peer sr-only"
           />
-          <span className={cn(CHIP, "truncate")}>{shortText(t.text, 40)}</span>
+          <span className={cn(CHIP, "[overflow-wrap:anywhere]")}>{shortText(t.text, 40)}</span>
         </label>
       ))}
     </fieldset>
@@ -248,7 +248,7 @@ function HypothesisParts({ canvas, item }: { canvas: ProductCanvas; item: Produc
           ["Solution", picks.solutions],
         ] as const
       ).map(([label, pick]) => (
-        <li key={label} className="rounded-md border border-border px-2 py-0.5">
+        <li key={label} className="min-w-0 rounded-md border border-border px-2 py-0.5">
           {label}: {pick ? shortText(pick.text, 32) : "gone"}
         </li>
       ))}

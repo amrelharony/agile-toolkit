@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { ToggleGroup } from "@/components/ui/toggle-group";
+import { useToday } from "@/hooks/use-today";
 import { generateTestPyramidPrompts } from "@/lib/ai-prompts/test-pyramid";
 import { enoughData } from "@/lib/analytics/min-sample";
 import { mannKendall } from "@/lib/analytics/trend-test";
@@ -56,7 +57,6 @@ import type {
   TestPyramidSnapshot,
   TestPyramidWeighting,
 } from "@/lib/stores/workspace-types";
-import { todayLocalISO } from "@/lib/utils/formatters";
 import { undoable } from "@/lib/utils/undoable";
 import { buildExample } from "./example";
 import {
@@ -160,7 +160,7 @@ const WEIGHTING_LABEL: Record<TestPyramidWeighting, string> = {
 
 export function TestPyramidClient() {
   const [stored, writeStored] = useTestPyramid();
-  const today = todayLocalISO();
+  const today = useToday();
   // The example lives here only: nothing in it reaches the workspace.
   const [example, setExample] = useState<TestPyramid | null>(null);
   const preview = example !== null;
@@ -507,7 +507,7 @@ export function TestPyramidClient() {
                   const time = doc.runtime?.[l];
                   return (
                     <li key={l} className="flex items-center gap-3">
-                      <span className="w-20 shrink-0 text-xs uppercase tracking-wider text-sub sm:w-24">
+                      <span className="w-24 shrink-0 text-xs uppercase tracking-wider text-sub">
                         {TEST_LAYER_LABEL[l]}
                       </span>
                       <span className="relative h-8 min-w-0 flex-1 overflow-hidden rounded bg-surface">

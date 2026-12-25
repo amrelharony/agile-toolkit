@@ -47,7 +47,7 @@ import {
   isOverdue,
   withEdgeStatus,
 } from "@/lib/dependencies/edges";
-import { todayLocalISO } from "@/lib/utils/formatters";
+import { savedDay } from "@/lib/utils/formatters";
 import { undoable } from "@/lib/utils/undoable";
 import { cn } from "@/lib/utils";
 import { withExample, withoutExample } from "./example";
@@ -74,6 +74,7 @@ import {
 import { toMarkdown } from "./markdown";
 import { DependencyStatusChip } from "./status-chip";
 import { useReturnFocus, type RefFor } from "@/hooks/use-return-focus";
+import { useToday } from "@/hooks/use-today";
 import { dependencyVerdict } from "./verdict";
 
 type StatusFilter = "all" | DependencyStatus;
@@ -106,7 +107,7 @@ export function DependencyMapClient() {
   // Synced workspace singleton (dependency-map:current), shared with PI
   // Planning, Scrum of Scrums and the tool.dependency_map.* agent actions.
   const map = useDependencyMap();
-  const today = todayLocalISO();
+  const today = useToday();
   const { log } = useHistoryLogger("dependency-map");
   const exportRef = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState<string | null>(null);
@@ -612,8 +613,8 @@ function NodeRow({
     <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
       <div className="min-w-0 flex-1 basis-56 space-y-0.5">
         <p className="flex flex-wrap items-center gap-x-2 text-sm text-text">
-          <span className="font-medium break-words">{node.label}</span>
-          {node.team && <span className="font-mono text-xs text-sub">{node.team}</span>}
+          <span className="min-w-0 font-medium break-words">{node.label}</span>
+          {node.team && <span className="min-w-0 font-mono text-xs text-sub">{node.team}</span>}
           {onPath && (
             <span className="rounded-full border border-warning/40 px-2 py-0.5 text-xs text-warning">
               On the critical path
@@ -681,18 +682,18 @@ function EdgeRow({
     >
       <div className="min-w-0 flex-1 basis-56 space-y-1">
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-text">
-          <span className="break-words">{sides.from}</span>
+          <span className="min-w-0 break-words">{sides.from}</span>
           <span className="text-xs font-medium uppercase text-accent">{edge.kind}</span>
-          <span className="break-words">{sides.to}</span>
+          <span className="min-w-0 break-words">{sides.to}</span>
           <DependencyStatusChip status={status} overdue={late} />
         </p>
         <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-sub">
-          {edge.owner && <span>Owner: {edge.owner}</span>}
+          {edge.owner && <span className="min-w-0">Owner: {edge.owner}</span>}
           {edge.due && (
             <span className={late ? "text-danger" : undefined}>Due {dayLabel(edge.due, true)}</span>
           )}
           {edge.resolvedAt && status === "resolved" && (
-            <span>Resolved {dayLabel(edge.resolvedAt.slice(0, 10), true)}</span>
+            <span>Resolved {dayLabel(savedDay(edge.resolvedAt), true)}</span>
           )}
           <SourceLink sourceRef={edge.sourceRef} />
         </p>
@@ -764,7 +765,7 @@ function CriticalPathCard({ path, label }: { path: CriticalPath; label: (id: str
         {path.steps.map((s, i) => (
           <li key={s.edge.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
             <span className="w-5 shrink-0 font-mono text-xs text-sub">{i + 1}.</span>
-            <span className="text-text">
+            <span className="min-w-0 text-text">
               {label(s.provider)} → {label(s.consumer)}
             </span>
             <span className={s.overdue ? "text-xs text-danger" : "text-xs text-sub"}>

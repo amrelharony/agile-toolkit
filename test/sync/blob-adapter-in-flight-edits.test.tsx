@@ -19,7 +19,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { render, act, cleanup } from "@testing-library/react";
+import { render, act, cleanup, fireEvent, screen } from "@testing-library/react";
 import { useEffect } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { UNSYNCED_BLOBS_KEY } from "@/lib/sync/unsynced-blobs";
@@ -550,5 +550,44 @@ describe("a tool store loading this browser's saved copy", () => {
 
     await sleep(DEBOUNCE);
     expect(cloud.sentFor(key, "title")).toEqual(["B"]);
+  }, 20_000);
+});
+
+describe("words still being typed as the page closes", () => {
+  it("go up with its last push, so the next load doesn't put the older row over them", async () => {
+    const cloud = makeCloud();
+    const key = `agile-toolkit:${freshName()}`;
+    cloud.put(key, "A");
+    localStorage.setItem(key, JSON.stringify("A"));
+    /** The page, its sync running and its first pull answered. */
+    const open = async () => {
+      const page = await loadPage();
+      const { useSaveTypingOnLeave } = await import("@/hooks/use-save-typing-on-leave");
+      const { BlurTextarea } = await import("@/components/shared/blur-fields");
+      await page.syncEngine.start(cloud.client, OWNER);
+      function Tool() {
+        useSaveTypingOnLeave();
+        const [value, set] = page.useCloudPersisted<string>(key, "");
+        return <BlurTextarea value={value} onCommit={set} aria-label="Decision" />;
+      }
+      render(<Tool />);
+      await vi.waitFor(() => expect(page._debugListAdapters().blobs).toContain(key));
+      await act(() => sleep(30));
+      return page;
+    };
+
+    const page = await open();
+    const box = screen.getByLabelText("Decision");
+    act(() => box.focus());
+    fireEvent.input(box, { target: { value: "We will use SSE" } });
+    // A page closes in this order, and nothing waiting on a timer runs after.
+    await act(async () => void window.dispatchEvent(new Event("beforeunload")));
+    act(() => void window.dispatchEvent(new Event("pagehide")));
+    expect(cloud.sentFor(key)).toEqual(["We will use SSE"]);
+    page.syncEngine.stop();
+    cleanup();
+
+    await open();
+    expect(screen.getByLabelText("Decision")).toHaveValue("We will use SSE");
   }, 20_000);
 });

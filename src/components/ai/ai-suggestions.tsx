@@ -354,7 +354,7 @@ export function AiSuggestions<T>({
             id={headingId}
             ref={headingRef}
             tabIndex={-1}
-            className="flex items-center gap-1.5 rounded-sm text-sm font-semibold text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex items-center gap-1.5 rounded-sm text-sm font-semibold text-text [overflow-wrap:anywhere] focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <PenLine className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
             {title}

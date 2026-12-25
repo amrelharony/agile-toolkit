@@ -28,6 +28,7 @@ import { X, User, Calendar, Hash, Activity, Tag } from "lucide-react";
 import type { WhiteboardCard, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
+import { latinCommas } from "@/lib/utils/typed-list";
 import { BOARD_Z } from "../lib/layers";
 import { DIALOG_MAX_H, HEADER_END } from "./board-dialog-frame";
 
@@ -98,18 +99,21 @@ export function CardDetailModal({ card, onPatch, onClose, linkNote, statusChoice
     tagsInput: false,
   });
   // Re-baseline non-touched fields on every card.version bump (peer
-  // edit). Touched fields keep their original snapshot so the user's
+  // edit), and show them in the form: a baseline that moved under an old
+  // value on screen would read as the user's change and be saved over the
+  // peer's. Touched fields keep their original snapshot so the user's
   // patch still diffs against what they saw when they opened the modal.
   useEffect(() => {
     const t = touchedRef.current;
     const snap = openSnapshotRef.current;
-    if (!t.title) snap.title = card.title;
-    if (!t.description) snap.description = card.description ?? "";
-    if (!t.assignee) snap.assignee = card.assignee ?? "";
-    if (!t.due) snap.due = card.due ?? "";
-    if (!t.points) snap.points = typeof card.points === "number" ? String(card.points) : "";
-    if (!t.status) snap.status = card.status ?? "";
-    if (!t.tagsInput) snap.tagsInput = (card.tags ?? []).join(", ");
+    if (!t.title) setTitle((snap.title = card.title));
+    if (!t.description) setDescription((snap.description = card.description ?? ""));
+    if (!t.assignee) setAssignee((snap.assignee = card.assignee ?? ""));
+    if (!t.due) setDue((snap.due = card.due ?? ""));
+    if (!t.points)
+      setPoints((snap.points = typeof card.points === "number" ? String(card.points) : ""));
+    if (!t.status) setStatus((snap.status = card.status ?? ""));
+    if (!t.tagsInput) setTagsInput((snap.tagsInput = (card.tags ?? []).join(", ")));
   }, [
     card.version,
     card.title,
@@ -201,7 +205,7 @@ export function CardDetailModal({ card, onPatch, onClose, linkNote, statusChoice
     // Variation Selector-16 (U+FE0F) — the last is critical because
     // pasted emoji often carries a trailing VS16 that hashes differently
     // from a typed emoji.
-    const cleanTags = tagsInput
+    const cleanTags = latinCommas(tagsInput)
       .split(",")
       .map((t) =>
         t

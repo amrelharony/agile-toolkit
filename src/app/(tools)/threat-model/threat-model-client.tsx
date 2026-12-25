@@ -29,6 +29,7 @@ import { generateThreatModelPrompts } from "@/lib/ai-prompts/threat-model";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { THREAT_MODEL_ACTIONS } from "@/lib/history/event-actions";
 import { todayLocalISO } from "@/lib/utils/formatters";
+import { removeWithUndo } from "@/lib/utils/undoable";
 import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
@@ -334,7 +335,11 @@ export function ThreatModelClient() {
   };
   const remove = (id: string) => {
     const t = state.threats.find((x) => x.id === id);
-    setState((s) => ({ threats: s.threats.filter((x) => x.id !== id) }));
+    removeWithUndo<Threat>({
+      label: t ? `Removed a threat to ${t.service}` : "Removed the threat",
+      update: (fn) => setState((s) => ({ threats: fn(s.threats) })),
+      match: (x) => x.id === id,
+    });
     log(THREAT_MODEL_ACTIONS.THREAT_REMOVED, {
       threatId: id,
       service: t?.service,

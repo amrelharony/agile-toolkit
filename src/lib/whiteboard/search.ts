@@ -14,13 +14,14 @@
 
 import type { Rect } from "@/lib/geometry/bbox";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { isRichHtml } from "./plain-lines";
 import { isShapeObject, shapeKindDef, shapeKindOf } from "./shape-kinds";
 
 /**
  * Strip HTML tags + decode entities for plain-text consumers (AI
  * prompts, find-bar previews, plain-text fallbacks).
  *
- * Sticky / text / shape content can now hold Tiptap-emitted HTML
+ * Sticky / text content can hold Tiptap-emitted HTML
  * (`<p>hello <strong>world</strong></p>`). For AI prompts and find
  * matching, we want "hello world" — passing the raw markup as
  * prompt context confuses the model and pollutes search hits.
@@ -62,6 +63,14 @@ export function stripRichHtmlTags(input: string): string {
   return s.trim();
 }
 
+/**
+ * A sticky's or a text box's words. Plain text is itself, as the board
+ * shows it: what stands between a "<" and a ">" in it is words, not a tag.
+ */
+export function noteText(content: string): string {
+  return isRichHtml(content) ? stripRichHtmlTags(content) : (content ?? "");
+}
+
 function decodeEntities(s: string): string {
   if (s.indexOf("&") === -1) return s;
   return (
@@ -99,24 +108,23 @@ function decodeEntities(s: string): string {
  * NOTE: kept in sync with the version previously inlined in
  * ai-prompts/canvas.ts. AI prompts now import from here.
  *
- * Sticky / text / shape content may be Tiptap-emitted HTML. We strip
- * tags so AI prompts and the find-bar both see plain text. Tables
+ * Sticky / text content may be Tiptap-emitted HTML. We strip tags so AI
+ * prompts and the find-bar both see plain text. A shape's words and a
+ * table's cells are always plain text, and are taken as they are. Tables
  * flatten into "row1cell1 | row1cell2 \n row2cell1 | row2cell2".
  */
 export function objectText(o: WhiteboardObject): string | null {
   switch (o.type) {
     case "sticky":
     case "text": {
-      const plain = stripRichHtmlTags(o.content);
+      const plain = noteText(o.content);
       return plain || null;
     }
     case "rect":
     case "ellipse":
     case "diamond":
-    case "triangle": {
-      const plain = o.content ? stripRichHtmlTags(o.content) : "";
-      return plain || null;
-    }
+    case "triangle":
+      return o.content || null;
     case "frame":
       return `[Frame: ${o.label}]`;
     case "connector":
@@ -154,15 +162,7 @@ export function objectText(o: WhiteboardObject): string | null {
       // doesn't bloat the AI prompt or find preview.
       const rows = o.rows ?? [];
       const lines = rows
-        .map((r) =>
-          r
-            .map((cell) =>
-              stripRichHtmlTags(cell ?? "")
-                .replace(/\s+/g, " ")
-                .trim()
-            )
-            .join(" | ")
-        )
+        .map((r) => r.map((cell) => (cell ?? "").replace(/\s+/g, " ").trim()).join(" | "))
         .map((s) => s.replace(/(\s\|\s)+$/, "")) // trim trailing empty cells
         .filter((s) => s.length > 0);
       if (lines.length === 0) return null;
@@ -274,12 +274,12 @@ function objectName(o: WhiteboardObject): string {
   switch (o.type) {
     case "sticky":
     case "text":
-      return stripRichHtmlTags(o.content);
+      return noteText(o.content);
     case "rect":
     case "ellipse":
     case "diamond":
     case "triangle":
-      return o.content ? stripRichHtmlTags(o.content) : "";
+      return o.content ?? "";
     case "frame":
     case "kanban":
     case "diagramShape":

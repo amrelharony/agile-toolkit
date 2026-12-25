@@ -25,6 +25,7 @@ import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { generateHillChartPrompts } from "@/lib/ai-prompts/hill-chart";
 import { hillChartUpdateNoteTask, updateNoteInput } from "@/lib/ai/tasks/hill-chart.lite";
+import { useToday } from "@/hooks/use-today";
 import type { UpdateNoteOutput } from "@/lib/ai/tasks/hill-chart.lite";
 import type { AiSource } from "@/lib/ai/task-types";
 import { cheer } from "@/lib/celebrate/cheer";
@@ -68,6 +69,7 @@ import {
   type Story,
 } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
+import { undoNote } from "@/lib/utils/undo-note";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { buildExample } from "./example";
 import { ChartFields, SELECT_CLASS, ScopeFields, type LinkOption } from "./fields";
@@ -140,15 +142,19 @@ export function HillChartClient() {
   const announce = useAnnounce();
 
   const charts = useMemo(() => readHillCharts(raw), [raw]);
-  // "Now" moves on with each write, so days since a move stay true without a ticking clock.
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- `raw` is the trigger, on purpose.
-  const now = useMemo(() => new Date(), [raw]);
+  // "Now" moves on with each write and each new day, so days since a move, and
+  // whether today has a check-in, stay true without a ticking clock.
+  const day = useToday();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `raw` and `day` are the triggers, on purpose.
+  const now = useMemo(() => new Date(), [raw, day]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showArchived, setShowArchived] = useState(false);
   const [creating, setCreating] = useState(false);
   const [editingScope, setEditingScope] = useState<string | null>(null);
   const [sinceId, setSinceId] = useState<string | null>(null);
-  const [checkNote, setCheckNote] = useState("");
+  // The note being typed for each chart, by its id: one chart's words must not
+  // be checked in on another.
+  const [checkNotes, setCheckNotes] = useState<Readonly<Record<string, string>>>({});
   const [update, setUpdate] = useState<
     (UpdateNoteOutput & { chartId: string; source: AiSource }) | null
   >(null);
@@ -240,32 +246,32 @@ export function HillChartClient() {
     announce(`Started the hill chart “${short(v.title)}”`);
   };
 
-  /** A change to the chart with Undo (the chart as it was comes back). */
-  const changeChart = (c: HillChart, label: string, fn: (x: HillChart) => HillChart) => {
-    const before = findChart(c.id);
-    if (!before) return;
+  const toggleArchive = (c: HillChart) => {
+    const archiving = !c.archived;
+    const label = `${archiving ? "Archived" : "Restored"} “${short(c.title)}”`;
+    /** Only the flag, both ways: a scope moved since stays where it is. */
+    const setArchived = (on: boolean) =>
+      patchChart(c.id, (x) => {
+        const next = { ...x };
+        if (on) next.archived = true;
+        else delete next.archived;
+        return next;
+      });
     undoable({
       label,
       apply: () => {
-        patchChart(c.id, fn);
+        setArchived(archiving);
         record(c.id, HILL_CHART_ACTIONS.CHART_UPDATED, {});
       },
-      revert: () => saveChart(before),
+      revert: () => setArchived(!archiving),
     });
     announce(label);
-  };
-
-  const toggleArchive = (c: HillChart) => {
-    const archiving = !c.archived;
-    changeChart(c, `${archiving ? "Archived" : "Restored"} “${short(c.title)}”`, (x) => {
-      const next = { ...x };
-      if (archiving) next.archived = true;
-      else delete next.archived;
-      return next;
-    });
     if (archiving && !showArchived) {
       setSelectedId(null);
       focusChartPicker();
+    } else {
+      // The list shows archived charts: this one stays open, also when no one had picked it.
+      setSelectedId(c.id);
     }
   };
 
@@ -379,20 +385,38 @@ export function HillChartClient() {
     const moved = movement(before, lastCheckIn(before)).filter(
       (m) => m.direction === "forward" || m.direction === "back"
     ).length;
+    const note = checkNotes[c.id] ?? "";
+    const at = new Date();
     undoable({
       label: replacing ? "Replaced today's check-in" : "Checked in",
       apply: () => {
-        patchChart(c.id, (x) =>
-          checkIn(x, new Date(), checkNote, `${HILL_CHECK_IN_ID_PREFIX}${nanoid(8)}`)
-        );
+        patchChart(c.id, (x) => checkIn(x, at, note, `${HILL_CHECK_IN_ID_PREFIX}${nanoid(8)}`));
         record(c.id, HILL_CHART_ACTIONS.CHECKED_IN, {
           scopes: before.scopes.length,
           moved,
         });
       },
-      revert: () => saveChart(before),
+      revert: () => {
+        // Only this check-in: what was moved or added since stays, and so
+        // does a later check-in that took its place.
+        const current = findChart(c.id);
+        if (!current) return;
+        const mine = current.checkIns.find((k) => k.at === at.toISOString());
+        if (!mine) {
+          undoNote("Not undone: this chart was checked in again since.");
+          return;
+        }
+        patchChart(c.id, (x) => {
+          const rest = x.checkIns.filter((k) => k.id !== mine.id);
+          const back = before.checkIns.filter((k) => !rest.some((r) => r.id === k.id));
+          const checkIns = [...back, ...rest].sort((a, b) => a.at.localeCompare(b.at));
+          return { ...x, checkIns };
+        });
+        // The words go back in the box, unless a new note was begun there.
+        setCheckNotes((all) => (all[c.id] ? all : { ...all, [c.id]: note }));
+      },
     });
-    setCheckNote("");
+    setCheckNotes((all) => ({ ...all, [c.id]: "" }));
     setSinceId(null);
     announce(
       `${replacing ? "Replaced today's check-in" : "Checked in"}: ${before.scopes.length} scopes saved, ${moved} moved since the last one`
@@ -592,7 +616,9 @@ export function HillChartClient() {
 
             {!chart ? (
               <EmptyState icon={Mountain}>
-                Every chart is archived. Tick Show archived to open one, or start a new chart.
+                {showArchived
+                  ? "Every chart is archived. Pick one under Chart to open it, or start a new chart."
+                  : "Every chart is archived. Tick Show archived to open one, or start a new chart."}
               </EmptyState>
             ) : (
               <ChartBody
@@ -610,8 +636,8 @@ export function HillChartClient() {
                 since={since}
                 moveById={moveById}
                 checkedToday={checkedToday}
-                checkNote={checkNote}
-                setCheckNote={setCheckNote}
+                checkNote={checkNotes[chart.id] ?? ""}
+                setCheckNote={(note) => setCheckNotes((all) => ({ ...all, [chart.id]: note }))}
                 setSinceId={setSinceId}
                 update={update && update.chartId === chart.id ? update : null}
                 setUpdate={(u) => setUpdate(u ? { ...u, chartId: chart.id } : null)}

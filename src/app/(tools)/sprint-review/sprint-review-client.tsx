@@ -26,7 +26,11 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { SprintReview } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { undoable } from "@/lib/utils/undoable";
+import { sameStored } from "@/lib/utils/put-back";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { keptNote } from "@/lib/utils/undo-note";
 import {
+  blankReview,
   demoMinutes,
   resetSummary,
   reviewDocId,
@@ -34,6 +38,7 @@ import {
   startFromDraft,
   usableDraft,
   viewReview,
+  withOldDemo,
 } from "./doc";
 import { buildExample, type ReviewExample } from "./example";
 import { toMarkdown } from "./markdown";
@@ -120,6 +125,9 @@ export function SprintReviewClient() {
   );
 }
 
+const reviewNow = (id: string) =>
+  (useWorkspaceStore.getState().sprintReviews ?? []).find((d) => d.id === id);
+
 /** The chosen sprint's review (or the draft), in the workspace. */
 function LiveReview({
   tab,
@@ -161,7 +169,19 @@ function LiveReview({
         upsert(next);
         setInDraft(false);
       },
-      revert: () => (before ? upsert(before) : removeReview(next.id)),
+      revert: () => {
+        const now = reviewNow(next.id);
+        if (!now) return;
+        // What was added to the review since stays.
+        const back = putBackDoc(
+          now,
+          before ?? blankReview(target),
+          next,
+          keptNote(`${target.name}'s review`)
+        );
+        if (before || !sameStored(back, blankReview(target))) upsert(back);
+        else removeReview(next.id);
+      },
     });
   }
 
@@ -184,7 +204,14 @@ function LiveReview({
         removeReview(id);
       }}
       onUndo={() => {
-        if (removed) upsert(removed);
+        if (!removed) return;
+        // Demo items or feedback added since the reset stay.
+        const now = reviewNow(removed.id);
+        if (!now) return upsert(removed);
+        const said = keptNote(sprint ? `${sprint.name}'s review` : "the draft review");
+        // A story added again since is the old item, as it was timed.
+        const { features } = withOldDemo(now.features, removed.features, source.stories);
+        upsert(putBackDoc({ ...now, features }, removed, blankReview(sprint), said));
       }}
     />
   );

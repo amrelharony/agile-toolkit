@@ -632,7 +632,8 @@ describe("typed snapshots", () => {
     expect(dates.filter((d) => d === "2026-10-01")).toHaveLength(1);
     expect(useCFDStore.getState().entries.find((e) => e.id === "a")).toBeUndefined();
     expect(toastSpy).toHaveBeenLastCalledWith(
-      "Kept the snapshot typed for 2026-10-01 since: one date has one snapshot."
+      "Kept the snapshot typed for 2026-10-01 since: one date has one snapshot.",
+      { kind: "warning" }
     );
     // Without a clash it goes back in its place, and a second restore is a no-op.
     const z = entry("z", "2026-10-09", [1, 1, 1, 1]);
@@ -720,6 +721,96 @@ describe("typed snapshots", () => {
     undoLast();
     expect(useCFDStore.getState().entries).toHaveLength(1);
     expect(useCFDStore.getState().wipLimit).toBe(4);
+  });
+
+  it("keeps a snapshot and a column name typed since when the clear is undone", () => {
+    useCFDStore.setState({
+      source: "typed",
+      columns: DEFAULT_COLUMNS,
+      entries: [entry("a", "2026-10-01", [5, 2, 1, 3]), entry("b", "2026-10-02", [4, 2, 1, 4])],
+      wipLimit: 4,
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Clear snapshots" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Clear snapshots" })
+    );
+    act(() => {
+      useCFDStore.getState().renameColumn(DEFAULT_COLUMNS[0].id, "Queue");
+      useCFDStore.setState({ entries: [entry("c", "2026-10-02", [1, 1, 1, 1])] });
+    });
+    undoLast();
+    expect(useCFDStore.getState().columns[0].name).toBe("Queue");
+    // One date has one snapshot: the one typed since stays.
+    expect(useCFDStore.getState().entries.map((e) => e.id)).toEqual(["a", "c"]);
+    expect(useCFDStore.getState().wipLimit).toBe(4);
+  });
+
+  it("says which dates kept the snapshot typed since when the clear is undone", () => {
+    const clearThen = (since: Partial<ReturnType<typeof useCFDStore.getState>>) => {
+      useCFDStore.setState({
+        source: "typed",
+        columns: DEFAULT_COLUMNS,
+        entries: [entry("a", "2026-10-01", [5, 2, 1, 3]), entry("b", "2026-10-02", [4, 2, 1, 4])],
+        wipLimit: 4,
+      });
+      const { unmount } = renderPage();
+      fireEvent.click(screen.getByRole("button", { name: "Clear snapshots" }));
+      fireEvent.click(
+        within(screen.getByRole("dialog")).getByRole("button", { name: "Clear snapshots" })
+      );
+      const undo = toastSpy.mock.calls.at(-1)![1].action.onClick as () => void;
+      act(() => useCFDStore.setState(since));
+      toastSpy.mockClear();
+      act(() => undo());
+      unmount();
+      return toastSpy.mock.calls.map((c) => c[0]);
+    };
+    expect(clearThen({ entries: [entry("c", "2026-10-02", [1, 1, 1, 1])] })).toEqual([
+      "Kept the snapshot typed for 2026-10-02 since: one date has one snapshot.",
+    ]);
+    expect(useCFDStore.getState().entries.map((e) => e.id)).toEqual(["a", "c"]);
+    expect(
+      clearThen({
+        entries: [entry("c", "2026-10-01", [1, 1, 1, 1]), entry("d", "2026-10-02", [1, 1, 1, 1])],
+      })
+    ).toEqual(["Kept the snapshots typed for 2 dates since: one date has one snapshot."]);
+    expect(clearThen({ entries: [], wipLimit: 6 })).toEqual(["Kept the WIP limit set since."]);
+    expect(useCFDStore.getState().wipLimit).toBe(6);
+    // Nothing in the way: everything is back, and there is nothing to say.
+    expect(
+      clearThen({ entries: [entry("e", "2026-10-03", [1, 1, 1, 1])], wipLimit: null })
+    ).toEqual([]);
+    expect(useCFDStore.getState().entries).toHaveLength(3);
+  });
+
+  it("brings each clear's own snapshots back when they were cleared twice", () => {
+    useCFDStore.setState({
+      source: "typed",
+      columns: DEFAULT_COLUMNS,
+      entries: [entry("a", "2026-10-01", [5, 2, 1, 3]), entry("b", "2026-10-02", [4, 2, 1, 4])],
+    });
+    renderPage();
+    const clear = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Clear snapshots" }));
+      fireEvent.click(
+        within(screen.getByRole("dialog")).getByRole("button", { name: "Clear snapshots" })
+      );
+      const toast = toastSpy.mock.calls[toastSpy.mock.calls.length - 1];
+      return (toast[1] as { action: { onClick: () => void } }).action.onClick;
+    };
+    const undoFirst = clear();
+    act(() => useCFDStore.setState({ entries: [entry("c", "2026-10-03", [1, 1, 1, 1])] }));
+    const undoSecond = clear();
+    act(() => undoFirst());
+    expect(useCFDStore.getState().entries.map((e) => e.id)).toEqual(["a", "b"]);
+    act(() => undoSecond());
+    expect(
+      useCFDStore
+        .getState()
+        .entries.map((e) => e.id)
+        .sort()
+    ).toEqual(["a", "b", "c"]);
   });
 
   it("adds a column before Done, and a removed column comes back with its counts", async () => {

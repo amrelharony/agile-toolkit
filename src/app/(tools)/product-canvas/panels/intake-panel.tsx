@@ -19,6 +19,7 @@
  */
 
 import { useState } from "react";
+import { undoNote } from "@/lib/utils/undo-note";
 import { Merge, Plus } from "lucide-react";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
 import { SectionCard } from "@/components/shared/section-card";
@@ -33,7 +34,16 @@ import {
   NOTE_MAX,
   REQUESTER_MAX,
 } from "@/lib/product-canvas/fields";
-import { ideasOf, isOpenIdea, mergeIdeas, rootOf, unmergeIdea } from "@/lib/product-canvas/intake";
+import {
+  ideasOf,
+  isOpenIdea,
+  mergeIdeas,
+  rootOf,
+  undoMerge,
+  undoUnmerge,
+  unmergeIdea,
+  type MergeUndo,
+} from "@/lib/product-canvas/intake";
 import {
   withAskedAgain,
   withCanvasSentTo,
@@ -89,6 +99,9 @@ export function IntakePanel({ handle }: { handle: CanvasHandle }) {
     log(PRODUCT_CANVAS_ACTIONS.CANVAS_UPDATED, { canvasId: canvas.id, field: "demand" });
   };
 
+  const putUndo = (u: MergeUndo) =>
+    u.ok ? put(u.canvases) : void undoNote(`Not undone. ${u.message}`);
+
   const merge = () => {
     const all = world();
     const into = all.find((c) => c.id === mergeInto);
@@ -100,14 +113,14 @@ export function IntakePanel({ handle }: { handle: CanvasHandle }) {
       return;
     }
     setProblem(null);
-    const saved = [me, all.find((c) => c.id === m.root.id) ?? m.root];
+    const was = { duplicate: me, root: all.find((c) => c.id === m.root.id) ?? m.root };
     undoable({
       label: `Merged “${shortText(canvas.title)}” into “${shortText(m.root.title)}”`,
       apply: () => {
         put([m.root, m.duplicate]);
         log(PRODUCT_CANVAS_ACTIONS.IDEAS_MERGED, { canvasId: m.root.id, merged: 1 });
       },
-      revert: () => put(saved),
+      revert: () => putUndo(undoMerge(world(), was, m)),
     });
     setMergeInto("");
   };
@@ -123,14 +136,17 @@ export function IntakePanel({ handle }: { handle: CanvasHandle }) {
       return;
     }
     setProblem(null);
-    const saved = [me, ...u.carriers.map((c) => all.find((x) => x.id === c.id) ?? c)];
+    const was = {
+      duplicate: me,
+      carriers: u.carriers.map((c) => all.find((x) => x.id === c.id) ?? c),
+    };
     undoable({
       label: `Took “${shortText(canvas.title)}” out of the merge`,
       apply: () => {
         put([u.duplicate, ...u.carriers]);
         log(PRODUCT_CANVAS_ACTIONS.IDEA_TRIAGED, { canvasId: canvas.id, status: "assessing" });
       },
-      revert: () => put(saved),
+      revert: () => putUndo(undoUnmerge(world(), was, u)),
     });
   };
 

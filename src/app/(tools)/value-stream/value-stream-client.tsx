@@ -21,6 +21,7 @@ import { SendToMenu } from "@/components/handoff/send-to-menu";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ExampleNotice, LoadExampleButton, exampleId } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
+import { useToday } from "@/hooks/use-today";
 import { generateValueStreamPrompts } from "@/lib/ai-prompts/value-stream";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
@@ -33,7 +34,6 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { VALUE_STREAM_ACTIONS } from "@/lib/history/event-actions";
 import { RETRO_CURRENT_ID } from "@/lib/retro/board";
 import { cardItems, recentMoves, storyItems } from "@/lib/flow";
-import { todayIso } from "@/lib/sprints/series";
 import { fmt } from "@/lib/charts/chart-text";
 import { ragTone } from "@/lib/utils/rag-tone";
 import { undoable, removeWithUndo } from "@/lib/utils/undoable";
@@ -186,12 +186,13 @@ export function ValueStreamClient() {
   const retroBoards = useWorkspaceStore((s) => s.retroBoards) ?? NO_RETROS;
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   const [view, setView] = useState<ValueStreamState>("current");
   // The example lives here only: nothing in it reaches the workspace.
   const [example, setExample] = useState<ValueStreamStage[] | null>(null);
   // The map a Clear took away, for its Undo.
-  const cleared = useRef<ValueStreamStage[]>([]);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let cleared: ValueStreamStage[] = [];
   const listRef = useRef<HTMLUListElement>(null);
   const addRef = useRef<HTMLDivElement>(null);
   const preview = example !== null;
@@ -322,12 +323,12 @@ export function ValueStreamClient() {
   /** Clear one map; Undo puts its stages back as they were. */
   const resetMap = () => {
     const state = view;
-    cleared.current = stages.filter((s) => stageState(s) === state);
+    cleared = stages.filter((s) => stageState(s) === state);
     write((list) => list.filter((s) => stageState(s) !== state));
-    record(VALUE_STREAM_ACTIONS.VALUE_STREAM_RESET, { state, stages: cleared.current.length });
+    record(VALUE_STREAM_ACTIONS.VALUE_STREAM_RESET, { state, stages: cleared.length });
   };
   const undoReset = () => {
-    const back = cleared.current;
+    const back = cleared;
     const ids = new Set(back.map((s) => s.id));
     write((list) => [...list.filter((s) => !ids.has(s.id)), ...back]);
   };
@@ -551,7 +552,7 @@ export function ValueStreamClient() {
 
           {view === "current" && currentNeck && !preview && (
             <div className="flex flex-wrap items-center gap-2 text-sm text-sub">
-              <span>
+              <span className="min-w-0">
                 Take the {currentNeck.stage.name.trim() || "bottleneck"} wait to the team&apos;s
                 next retro:
               </span>

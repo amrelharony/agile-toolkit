@@ -14,6 +14,11 @@
  *   3. add_step     — append a checklist step.
  *   4. toggle_step  — flip (or set) a step's done flag by id.
  *
+ * Until something is saved, the page shows a starter migration with ten steps
+ * (lib/model-migration/default-migration). Every verb reads and writes from
+ * that same one: started from an empty list, the first write took the steps
+ * off the page, which can't bring them back.
+ *
  * Entity kind "workspace:modelMigration" (kindFromToolId of
  * "workspace.model_migration") + the fixed MIGRATION_ID match the client.
  */
@@ -23,37 +28,26 @@ import { registry } from "../registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverUpsertEntity } from "../server-store";
 import type { ModelMigration } from "@/lib/stores/workspace-types";
+import { MIGRATION_ID, defaultMigration } from "@/lib/model-migration/default-migration";
 
 const KIND_MIGRATION = "workspace:modelMigration";
-// MUST match MIGRATION_ID in model-migration-client.tsx.
-const MIGRATION_ID = "modelMigration:current";
 
 const ws = () => useWorkspaceStore.getState();
-
-function emptyMigration(): ModelMigration {
-  return {
-    id: MIGRATION_ID,
-    fromModel: "",
-    toModel: "",
-    evalDeltaPct: "",
-    costDeltaPct: "",
-    steps: [],
-  };
-}
 
 function browserMigration(): ModelMigration | null {
   return (ws().modelMigrations ?? []).find((m) => m.id === MIGRATION_ID) ?? null;
 }
 
-function summarize(m: ModelMigration | null) {
-  const steps = m?.steps ?? [];
+function summarize(saved: ModelMigration | null) {
+  const m = saved ?? defaultMigration;
+  const steps = m.steps ?? [];
   const doneSteps = steps.filter((s) => s.done).length;
   return {
-    exists: m !== null,
-    fromModel: m?.fromModel ?? "",
-    toModel: m?.toModel ?? "",
-    evalDeltaPct: m?.evalDeltaPct ?? "",
-    costDeltaPct: m?.costDeltaPct ?? "",
+    exists: saved !== null,
+    fromModel: m.fromModel ?? "",
+    toModel: m.toModel ?? "",
+    evalDeltaPct: m.evalDeltaPct ?? "",
+    costDeltaPct: m.costDeltaPct ?? "",
     totalSteps: steps.length,
     doneSteps,
     completeness: steps.length ? Math.round((doneSteps / steps.length) * 100) / 100 : 0,
@@ -68,7 +62,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Read the model migration. Returns {exists, fromModel, toModel, evalDeltaPct, costDeltaPct, totalSteps, doneSteps, completeness (0..1), steps: {id, text, done}[]}.",
+    "Read the model migration. Returns {exists, fromModel, toModel, evalDeltaPct, costDeltaPct, totalSteps, doneSteps, completeness (0..1), steps: {id, text, done}[]}. exists is false while nothing is saved yet: the steps are then the starter checklist the page shows, ready to tick or add to.",
   paramsSchema: z.object({}),
   handler: async () => summarize(browserMigration()),
   mcpHandler: async (_params, ctx) => {
@@ -93,14 +87,14 @@ registry.register({
     costDeltaPct: z.string().max(50).optional(),
   }),
   handler: async (params) => {
-    const base = browserMigration() ?? emptyMigration();
+    const base = browserMigration() ?? defaultMigration;
     ws().upsertModelMigration({ ...base, ...params, id: MIGRATION_ID });
     return { updated: true };
   },
   mcpHandler: async (params, ctx) => {
     const base =
       (await serverGetEntity<ModelMigration>(ctx.userId, KIND_MIGRATION, MIGRATION_ID)) ??
-      emptyMigration();
+      defaultMigration;
     await serverUpsertEntity<ModelMigration>(ctx.userId, KIND_MIGRATION, {
       ...base,
       ...params,
@@ -121,7 +115,7 @@ registry.register({
     "Append a checklist step (done: false). Creates the migration if absent. Returns {added: true, id}.",
   paramsSchema: z.object({ text: z.string().min(1).max(500) }),
   handler: async (params) => {
-    const base = browserMigration() ?? emptyMigration();
+    const base = browserMigration() ?? defaultMigration;
     const stepId = crypto.randomUUID();
     ws().upsertModelMigration({
       ...base,
@@ -133,7 +127,7 @@ registry.register({
   mcpHandler: async (params, ctx) => {
     const base =
       (await serverGetEntity<ModelMigration>(ctx.userId, KIND_MIGRATION, MIGRATION_ID)) ??
-      emptyMigration();
+      defaultMigration;
     const stepId = crypto.randomUUID();
     await serverUpsertEntity<ModelMigration>(ctx.userId, KIND_MIGRATION, {
       ...base,
@@ -146,7 +140,7 @@ registry.register({
 
 // ──────── tool.model_migration.toggle_step ────────
 // `done` optional — omit to flip, or pass an explicit value to set it. The
-// migration/step must already exist (no auto-create on a toggle).
+// step must exist, saved or on the starter checklist.
 registry.register({
   id: "tool.model_migration.toggle_step",
   toolId: "tool.model_migration",
@@ -154,21 +148,23 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Toggle a step's done flag by id, or set it explicitly via `done`. Returns {updated: false} when the migration or step id is unknown.",
+    "Toggle a step's done flag by id, or set it explicitly via `done`. Returns {updated: false} when the step id is unknown.",
   paramsSchema: z.object({
     stepId: z.string(),
     done: z.boolean().optional().describe("Omit to flip the current value."),
   }),
   handler: async (params) => {
-    const base = browserMigration();
+    const base = browserMigration() ?? defaultMigration;
     const next = toggle(base, params.stepId, params.done);
     if (!next) return { updated: false };
     ws().upsertModelMigration(next);
     return { updated: true };
   },
   mcpHandler: async (params, ctx) => {
-    const base = await serverGetEntity<ModelMigration>(ctx.userId, KIND_MIGRATION, MIGRATION_ID);
-    const next = toggle(base ?? null, params.stepId, params.done);
+    const base =
+      (await serverGetEntity<ModelMigration>(ctx.userId, KIND_MIGRATION, MIGRATION_ID)) ??
+      defaultMigration;
+    const next = toggle(base, params.stepId, params.done);
     if (!next) return { updated: false };
     await serverUpsertEntity<ModelMigration>(ctx.userId, KIND_MIGRATION, next);
     return { updated: true };
@@ -176,13 +172,13 @@ registry.register({
 });
 
 /** Return a new migration with the step's done flag flipped (or set), or null
- *  when the migration / step id is unknown. */
+ *  when the step id is unknown. */
 function toggle(
-  m: ModelMigration | null,
+  m: ModelMigration,
   stepId: string,
   done: boolean | undefined
 ): ModelMigration | null {
-  if (!m || !m.steps.some((s) => s.id === stepId)) return null;
+  if (!m.steps.some((s) => s.id === stepId)) return null;
   return {
     ...m,
     steps: m.steps.map((s) => (s.id === stepId ? { ...s, done: done ?? !s.done } : s)),

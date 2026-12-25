@@ -30,6 +30,8 @@ import { ToggleGroup } from "@/components/ui/toggle-group";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
 import { useMounted } from "@/hooks/use-mounted";
 import { useStableOrder } from "@/hooks/use-stable-order";
+import { useDayPick } from "@/hooks/use-today";
+import { useClientToday } from "@/hooks/use-client-today";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   BUY_A_FEATURE_ID,
@@ -53,6 +55,9 @@ import { useTeamRoster } from "@/lib/team/use-team-roster";
 import { todayIso } from "@/lib/sprints/series";
 import { undoable } from "@/lib/utils/undoable";
 import { toast } from "@/lib/utils/toast";
+import { keptNote, undoNote } from "@/lib/utils/undo-note";
+import { sameStored } from "@/lib/utils/put-back";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
 import { allocationRoundFrom, roundDayProblem } from "@/lib/hundred-dollar/allocation";
 import {
   applyAllocationRound,
@@ -77,11 +82,11 @@ import {
   roundSaveProblem,
   unitOf,
   withPrice,
+  withPriceBack,
   withRaised,
   type FeatureLedger,
 } from "@/lib/buy-a-feature/game";
 import { DayField } from "../health-check/day-field";
-import { useDayPick, useToday } from "../health-check/use-today";
 import { buildExample, type BuyAFeatureExample } from "./example";
 import { AddFeatureForm, type FeatureValues } from "./feature-form";
 import { FeatureRow } from "./feature-row";
@@ -201,7 +206,7 @@ export function BuyAFeatureClient({
   // changed would make a fresh preview count its totals twice.
   const [savedOutcomes, setSavedOutcomes] = useState<Record<string, string>>({});
   const [confirmStartOver, setConfirmStartOver] = useState(false);
-  const today = useToday();
+  const today = useClientToday();
   // The day a round is saved under: today unless picked (a paper round held earlier).
   const [roundDay, setRoundDay] = useDayPick(today);
 
@@ -362,6 +367,32 @@ export function BuyAFeatureClient({
 
   const upsert = (row: PrioritizationItem) => ws().upsertPrioritization(row);
 
+  /**
+   * The Undo of a refund; call it right after `rows`' money went back to the
+   * pool. Each feature gets its money again, over what was changed on it
+   * since (its title, its price). One that raised money since keeps that, and
+   * one deleted since stays deleted.
+   */
+  const undoOfRefund = (rows: readonly PrioritizationItem[]) => {
+    const saved = new Map(freshRows().map((r) => [r.id, r]));
+    return () => {
+      const live = new Map(freshRows().map((r) => [r.id, r]));
+      let kept = 0;
+      for (const was of rows) {
+        const row = live.get(was.id);
+        if (!row) continue;
+        if (sameStored(row, saved.get(was.id))) upsert(was);
+        else if (featureLedger(row).raised > 0) kept++;
+        else upsert(withRaised(row, featureLedger(was).raised, nowIso()));
+      }
+      if (kept > 0) {
+        undoNote(
+          `Not undone for ${kept} ${kept === 1 ? "feature" : "features"}: raised money again since.`
+        );
+      }
+    };
+  };
+
   const writeGame = (
     patch: Partial<Pick<BuyAFeatureGame, "players" | "budgetPerPlayer" | "unit">>
   ) => {
@@ -400,7 +431,15 @@ export function BuyAFeatureClient({
       label: `Repriced “${v.title}”`,
       description: `${money(repriced.refunded)} went back to the pool: it had raised more than the new price.`,
       apply: () => upsert(repriced.row),
-      revert: () => upsert(prev),
+      revert: () => {
+        const cur = freshRow(f.id);
+        if (!cur) return;
+        const back = withPriceBack(cur, prev, repriced.row, nowIso());
+        upsert(back);
+        if (featureLedger(back).price !== featureLedger(prev).price) {
+          undoNote(`Not undone: “${cur.title}” was priced again since.`);
+        }
+      },
     });
   };
 
@@ -796,7 +835,7 @@ export function BuyAFeatureClient({
                       const before = rowsNow.filter((r) => refunds.has(r.id));
                       const now = nowIso();
                       for (const r of before) upsert(withRaised(r, 0, now));
-                      return () => before.forEach(upsert);
+                      return undoOfRefund(before);
                     }}
                   />
                   <UndoableReset
@@ -818,7 +857,9 @@ export function BuyAFeatureClient({
                       };
                       const now = nowIso();
                       for (const r of before.rows) upsert(withRaised(r, 0, now));
+                      const undoRefund = undoOfRefund(before.rows);
                       if (before.game) writeGame({ budgetPerPlayer: undefined });
+                      const cleared = freshGame();
                       for (const r of before.rounds) ws().removeAllocationRound(r.id);
                       setLastRound(null);
                       held.release();
@@ -827,8 +868,14 @@ export function BuyAFeatureClient({
                         rounds: before.rounds.length,
                       });
                       return () => {
-                        before.rows.forEach(upsert);
-                        if (before.game) ws().upsertBuyAFeatureGame(before.game);
+                        // A budget typed for the new game stays.
+                        const game = freshGame();
+                        if (game && before.game && cleared) {
+                          ws().upsertBuyAFeatureGame(
+                            putBackDoc(game, before.game, cleared, keptNote("the budget"))
+                          );
+                        }
+                        undoRefund();
                         before.rounds.forEach((r) => ws().upsertAllocationRound(r));
                       };
                     }}
@@ -862,7 +909,7 @@ export function BuyAFeatureClient({
               <ul className="space-y-1 text-sm" aria-label="Funded features">
                 {funded.map((f) => (
                   <li key={f.id} className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-text">{f.title}</span>
+                    <span className="min-w-0 text-text">{f.title}</span>
                     <span className="text-xs text-sub">
                       {inBacklog(rowById.get(f.id)) ? "In the backlog" : "Not in the backlog yet"}
                     </span>

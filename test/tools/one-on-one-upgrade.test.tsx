@@ -223,6 +223,38 @@ describe("Done, overdue and addressed", () => {
     const next = { id: "new", manager: "mia", report: " raj", date: ago(5) };
     expect(priorMeeting(list, next)?.id).toBe("old");
   });
+
+  it("follows the same two people through a rename, and never a namesake", () => {
+    const mia = { id: "m-mia", name: "Mia" };
+    const list = [
+      meeting("held", "Sam", 14, {
+        managerMemberId: "m-mia",
+        reportMemberId: "m-sam",
+        agenda: [{ id: "a", text: "x", status: "open" }],
+      }),
+    ];
+    const next = (over: Partial<Meeting>) =>
+      meeting("next", "Sam", 0, { managerMemberId: "m-mia", reportMemberId: "m-sam", ...over });
+    const team = [mia, { id: "m-sam", name: "Samuel" }];
+    expect(priorMeeting(list, next({ report: "Samuel" }), team)?.id).toBe("held");
+    expect(
+      priorMeeting(list, next({ manager: "Miriam" }), [
+        { id: "m-mia", name: "Miriam" },
+        { id: "m-sam", name: "Sam" },
+      ])?.id
+    ).toBe("held");
+    // Another Sam joins: the first one's topics aren't theirs to see.
+    const both = [...team, { id: "m-sam2", name: "Sam" }];
+    expect(priorMeeting(list, next({ reportMemberId: "m-sam2" }), both)).toBeUndefined();
+    // Removed and added again under the same name (a new id): still the same pair.
+    const again = [mia, { id: "m-new", name: "Sam" }];
+    expect(priorMeeting(list, next({ reportMemberId: "m-new" }), again)?.id).toBe("held");
+    // The old name typed from habit, with nobody of that name on the team now.
+    expect(priorMeeting(list, next({ reportMemberId: undefined }), team)?.id).toBe("held");
+    // A 1:1 from before the ids is found by name.
+    const old = [{ ...list[0], managerMemberId: undefined, reportMemberId: undefined }];
+    expect(priorMeeting(old, next({}), [mia, { id: "m-sam", name: "Sam" }])?.id).toBe("held");
+  });
 });
 
 describe("cadence per report", () => {
@@ -477,6 +509,109 @@ describe("1:1 page", () => {
     expect(JSON.stringify(logs)).not.toContain("Flaky CI");
   });
 
+  it("carries an open topic over after the report was renamed on the Team page", () => {
+    seed([
+      meeting("m1", "Sam", 9, {
+        managerMemberId: "m-mia",
+        reportMemberId: "m-sam",
+        agenda: [{ id: "a", text: "Career goals", status: "open" }],
+      }),
+    ]);
+    useWorkspaceStore.setState({
+      teamMembers: [
+        { id: "m-mia", name: "Mia" },
+        { id: "m-sam", name: "Samuel" },
+      ],
+    });
+    renderPage();
+    fireEvent.change(screen.getByLabelText(/^Manager/), { target: { value: "Mia" } });
+    fireEvent.change(screen.getByLabelText(/^Report/), { target: { value: "Samuel" } });
+    fireEvent.click(screen.getByRole("button", { name: "Start meeting" }));
+    expect(stored()).toHaveLength(2);
+    expect(stored()[1]).toMatchObject({ report: "Samuel", reportMemberId: "m-sam" });
+    expect(stored()[1].agenda).toMatchObject([{ text: "Career goals", carriedFrom: "a" }]);
+  });
+
+  it("carries topics over after the details of a 1:1 from before the rename were edited", () => {
+    seed([
+      meeting("m1", "Sam", 9, {
+        managerMemberId: "m-mia",
+        reportMemberId: "m-sam",
+        agenda: [{ id: "a", text: "Career goals", status: "open" }],
+      }),
+    ]);
+    // Sam is Samuel now, and another Sam joined.
+    useWorkspaceStore.setState({
+      teamMembers: [
+        { id: "m-mia", name: "Mia" },
+        { id: "m-sam", name: "Samuel" },
+        { id: "m-sam2", name: "Sam" },
+      ],
+    });
+    renderPage();
+    const editDetails = (typed: Partial<Record<"Report" | "Description", string>>) => {
+      fireEvent.click(screen.getByRole("button", { name: `Open 1:1 from ${ago(9)}` }));
+      fireEvent.click(screen.getByRole("button", { name: "Edit details" }));
+      const form = within(screen.getByRole("button", { name: "Save details" }).closest("form")!);
+      for (const [label, value] of Object.entries(typed)) {
+        fireEvent.change(form.getByLabelText(new RegExp(`^${label}`)), { target: { value } });
+      }
+      fireEvent.click(form.getByRole("button", { name: "Save details" }));
+      fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    };
+    editDetails({ Description: "Quarterly" });
+    expect(stored()[0]).toMatchObject({
+      report: "Samuel",
+      managerMemberId: "m-mia",
+      reportMemberId: "m-sam",
+      description: "Quarterly",
+    });
+    fireEvent.change(screen.getByLabelText(/^Manager/), { target: { value: "Mia" } });
+    fireEvent.change(screen.getByLabelText(/^Report/), { target: { value: "Samuel" } });
+    fireEvent.click(screen.getByRole("button", { name: "Start meeting" }));
+    expect(stored()[1].agenda).toMatchObject([{ text: "Career goals", carriedFrom: "a" }]);
+    // Another name typed there is another person.
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    editDetails({ Report: "Sam" });
+    expect(stored()[0]).toMatchObject({ report: "Sam", reportMemberId: "m-sam2" });
+  });
+
+  it("takes a done day typed part by part, through days still to come", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date(2027, 0, 5, 10));
+      seed([
+        {
+          id: "m1",
+          manager: "Mia",
+          report: "Raj",
+          date: "2027-01-05",
+          agenda: [{ id: "a", text: "Flaky CI", status: "done", doneAt: "2027-01-05" }],
+        },
+      ]);
+      renderPage();
+      fireEvent.click(screen.getByRole("button", { name: "Open 1:1 from 2027-01-05" }));
+      const day = screen.getByLabelText("Flaky CI done on");
+      const doneAt = () => stored()[0].agenda[0].doneAt;
+      // 12, 30, then the year 2, 20, 202, 2026: what the browser hands over key by key.
+      for (const typed of ["2027-12-05", "2027-12-30", "0002-12-30", "0020-12-30", "0202-12-30"]) {
+        fireEvent.change(day, { target: { value: typed } });
+        expect(day).toHaveValue(typed);
+        expect(doneAt()).toBe("2027-01-05");
+      }
+      fireEvent.change(day, { target: { value: "2026-12-30" } });
+      expect(doneAt()).toBe("2026-12-30");
+      // Left on a day it can't be: the saved one is back.
+      fireEvent.change(day, { target: { value: "2027-12-30" } });
+      expect(day).toHaveAttribute("aria-invalid", "true");
+      fireEvent.blur(day);
+      expect(day).toHaveValue("2026-12-30");
+      expect(doneAt()).toBe("2026-12-30");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("saves an action's owner when focus leaves the picker, not per keystroke", () => {
     seed([
       meeting("m1", "Raj", 2, {
@@ -605,6 +740,43 @@ describe("1:1 page", () => {
     expect(storedCadence()).toEqual({ raj: 14 });
   });
 
+  it("keeps a 1:1 started since when Clear all is undone", async () => {
+    seed([meeting("m1", "Raj", 9)], { raj: 14 });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Clear 1:1s" }));
+    const opts = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+    fireEvent.change(screen.getByLabelText(/^Manager/), { target: { value: "Mona" } });
+    fireEvent.change(screen.getByLabelText(/^Report/), { target: { value: "Omar" } });
+    fireEvent.click(screen.getByRole("button", { name: "Start meeting" }));
+    expect(stored().map((m) => m.report)).toEqual(["Omar"]);
+    act(() => opts.action.onClick());
+    expect(stored().map((m) => m.report)).toEqual(["Raj", "Omar"]);
+    expect(storedCadence()).toEqual({ raj: 14 });
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^(Kept|Not undone)/), {
+      kind: "warning",
+    });
+  });
+
+  it("keeps a cadence set since when Clear all is undone, and says so", async () => {
+    seed([meeting("m1", "Raj", 9)], { raj: 14, lee: 7 });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Clear 1:1s" }));
+    const opts = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+    fireEvent.change(screen.getByLabelText(/^Manager/), { target: { value: "Mona" } });
+    fireEvent.change(screen.getByLabelText(/^Report/), { target: { value: "Raj" } });
+    fireEvent.click(screen.getByRole("button", { name: "Start meeting" }));
+    fireEvent.change(screen.getByLabelText("Cadence for Raj"), { target: { value: "28" } });
+    act(() => opts.action.onClick());
+    expect(storedCadence()).toEqual({ raj: 28, lee: 7 });
+    await waitFor(() =>
+      expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on the cadences since.", {
+        kind: "warning",
+      })
+    );
+  });
+
   it("shows an example in memory only, and exports what's on screen", () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
@@ -633,5 +805,42 @@ describe("1:1 page", () => {
     const rows = cadenceByReport(ex.meetings, ex.cadence, [], TODAY);
     expect(rows.filter((r) => r.overdueBy !== null).map((r) => r.name)).toEqual(["Raj"]);
     expect(overdueActions(ex.meetings, TODAY)).toBe(1);
+  });
+});
+
+describe("1:1 notes open in two tabs", () => {
+  /** What the browser does here when another tab saves the 1:1s. */
+  const otherTabSaves = (meetings: Meeting[]) => {
+    seed(meetings);
+    act(() => {
+      window.dispatchEvent(
+        new StorageEvent("storage", { key: STORAGE_KEY, storageArea: localStorage })
+      );
+    });
+  };
+  const openNotes = () => {
+    seed([meeting("m1", "Raj", 6, { notes: "First" })]);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: `Open 1:1 from ${ago(6)}` }));
+    return screen.getByLabelText("Meeting notes");
+  };
+
+  it("adds to the notes the other tab saved, not to an older copy of them", () => {
+    const notes = openNotes();
+    otherTabSaves([meeting("m1", "Raj", 6, { notes: "First. Written there" })]);
+    expect(notes).toHaveValue("First. Written there");
+    fireEvent.change(notes, { target: { value: "First. Written there. And here" } });
+    fireEvent.blur(notes);
+    expect(stored()[0].notes).toBe("First. Written there. And here");
+  });
+
+  it("CONTROL: keeps words typed here and not saved yet", () => {
+    const notes = openNotes();
+    fireEvent.change(notes, { target: { value: "First. Half a sen" } });
+    otherTabSaves([meeting("m1", "Raj", 6, { notes: "First" }), meeting("m2", "Ana", 2)]);
+    otherTabSaves([meeting("m1", "Raj", 6, { notes: "Written there" }), meeting("m2", "Ana", 2)]);
+    expect(notes).toHaveValue("First. Half a sen");
+    fireEvent.blur(notes);
+    expect(stored().map((m) => m.notes)).toEqual(["First. Half a sen", undefined]);
   });
 });

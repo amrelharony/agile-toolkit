@@ -8,6 +8,7 @@
  */
 
 import type { Validation } from "@/lib/utils/form";
+import { latinCommas } from "@/lib/utils/typed-list";
 import { estimateCards } from "@/lib/estimation/consensus";
 import { deckRepeatsProblem } from "@/lib/estimation/decks";
 import { DEFAULT_CUSTOM_DECK, SCALES, type ScaleType } from "./types";
@@ -45,7 +46,7 @@ export const INITIAL_LOBBY: LobbyDraft = {
 
 /** A typed custom deck as cards: split on commas, trimmed, blanks dropped. */
 export function parseCustomDeck(input: string): string[] {
-  return input
+  return latinCommas(input)
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);

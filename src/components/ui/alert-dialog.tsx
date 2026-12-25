@@ -80,7 +80,7 @@ export function AlertDialog({
           }}
           style={contentStyle}
           className={cn(
-            "fixed left-1/2 top-1/2 z-modal grid -translate-x-1/2 -translate-y-1/2 gap-3",
+            "fixed left-1/2 top-1/2 z-modal grid grid-cols-[minmax(0,1fr)] -translate-x-1/2 -translate-y-1/2 gap-3",
             "w-[calc(100vw-2rem)] max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto",
             "panel bg-background p-4 sm:p-6 shadow-modal outline-none",
             "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 motion-reduce:animate-none",

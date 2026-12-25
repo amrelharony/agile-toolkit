@@ -146,6 +146,7 @@ export function RolesPanel({
             value={roleSource}
             onValueChange={onRoleSource}
             size="sm"
+            className="[overflow-wrap:anywhere]"
           />
         </div>
       )}
@@ -198,7 +199,7 @@ export function RolesPanel({
                 <h3
                   id={roleHeadingId(role.id)}
                   tabIndex={-1}
-                  className="text-sm font-semibold text-text"
+                  className="min-w-0 flex-1 basis-40 text-sm font-semibold text-text"
                 >
                   {role.name}
                 </h3>
@@ -222,7 +223,7 @@ export function RolesPanel({
                     type="button"
                     size="sm"
                     variant="toolkit"
-                    className="gap-1.5"
+                    className="h-auto max-w-full gap-1.5 whitespace-normal py-1.5 text-left [overflow-wrap:anywhere] md-fine:h-auto"
                     onClick={() => {
                       onAssign(role, next);
                       keepFocus();
@@ -235,7 +236,7 @@ export function RolesPanel({
                     type="button"
                     size="sm"
                     variant="ghost"
-                    className="gap-1.5"
+                    className="h-auto max-w-full gap-1.5 whitespace-normal py-1.5 text-left [overflow-wrap:anywhere] md-fine:h-auto"
                     onClick={() => {
                       onAway(next, true);
                       keepFocus();
@@ -254,7 +255,7 @@ export function RolesPanel({
                   type="button"
                   size="sm"
                   variant="outline"
-                  className="gap-1.5"
+                  className="h-auto max-w-full gap-1.5 whitespace-normal py-1.5 text-left [overflow-wrap:anywhere] md-fine:h-auto"
                   onClick={() => onShow(latest.person, `${role.name} today`)}
                 >
                   <MonitorUp aria-hidden="true" />

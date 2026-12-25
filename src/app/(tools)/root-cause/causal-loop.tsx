@@ -754,7 +754,7 @@ export function CausalLoop({
                     type="button"
                     size="sm"
                     variant="outline"
-                    className="h-auto min-h-8 max-w-full gap-1 whitespace-normal break-words px-2 py-1 text-left text-xs"
+                    className="h-auto min-h-8 max-w-full gap-1 whitespace-normal px-2 py-1 text-left text-xs [overflow-wrap:anywhere]"
                     aria-label={`Add “${c.text}” to the loop`}
                     onClick={() => {
                       addNode(c.text, c.from);
@@ -1005,7 +1005,9 @@ export function CausalLoop({
         {found.truncated && <p className="text-xs text-sub">{LOOPS_TRUNCATED_NOTE}</p>}
         {busiest && (
           <p className="flex flex-wrap items-center gap-2 text-xs text-text">
-            <span>“{busiest.text}” sits in the most loops: acting there may change the most.</span>
+            <span className="min-w-0">
+              “{busiest.text}” sits in the most loops: acting there may change the most.
+            </span>
             {!busiestIsRoot && (
               <Button
                 type="button"

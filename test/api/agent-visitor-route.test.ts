@@ -493,6 +493,13 @@ describe("forwarding to the gateway", () => {
     expect(JSON.stringify(messages)).not.toContain("discuss anything");
   });
 
+  it("tells the model the visitor's own day", async () => {
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    await POST(post({ ...ASK, context: { today: tomorrow } }));
+    const [system] = forwarded().messages as Array<{ content: string }>;
+    expect(system.content).toContain(`Today's date is ${tomorrow} (`);
+  });
+
   it("sends no tool_choice when no tools are offered", async () => {
     expect((await POST(post(ASK))).status).toBe(200);
     const body = forwarded();

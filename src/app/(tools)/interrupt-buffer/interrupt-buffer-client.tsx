@@ -39,6 +39,7 @@ import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/exampl
 import { SprintPicker } from "@/components/sprints/sprint-picker";
 import { SourceLink } from "@/components/handoff/source-link";
 import { IconButton } from "@/components/ui/icon-button";
+import { useToday } from "@/hooks/use-today";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
   InterruptItem,
@@ -50,13 +51,15 @@ import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { bufferPace, bufferRecord } from "@/lib/sprints/buffer-use";
 import { cadenceCalendar } from "@/lib/sprints/cadence";
-import { todayIso } from "@/lib/sprints/series";
 import { updateSprint } from "@/lib/sprints/store";
 import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { INTERRUPT_BUFFER_ACTIONS } from "@/lib/history/event-actions";
+import { putBack } from "@/lib/utils/put-back";
+import { keptNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import { isExampleId } from "@/lib/utils/example-id";
+import { savedDay } from "@/lib/utils/formatters";
 import type { AiSource } from "@/lib/ai/task-types";
 import { CLASSIFY_MAX, interruptClassifyTask } from "@/lib/ai/tasks/interrupt-buffer.lite";
 import {
@@ -295,9 +298,10 @@ export function BufferBoard({
   const history = useMemo(() => bufferHistory(sprints, items), [sprints, items]);
   const record = useMemo(() => bufferRecord(sprints, items), [sprints, items]);
   const [cadence] = useCeremonyCadence();
+  const today = useToday();
   const pace = useMemo(
-    () => bufferPace(sprint, status, todayIso(), cadenceCalendar(cadence)),
-    [sprint, status, cadence]
+    () => bufferPace(sprint, status, today, cadenceCalendar(cadence)),
+    [sprint, status, today, cadence]
   );
   const [editing, setEditing] = useState<string | null>(null);
   const [announce, setAnnounce] = useState("");
@@ -492,7 +496,11 @@ export function BufferBoard({
       label: `“${short(before.title)}” is now ${INTERRUPT_KIND_LABEL[s.kind].toLowerCase()}`,
       kind: "success",
       apply: () => writer.putItem(next),
-      revert: () => writer.putItem(before),
+      revert: () => {
+        const now = fresh(s.id);
+        if (now)
+          writer.putItem(putBack(now, before, next, undefined, keptNote(`“${short(now.title)}”`)));
+      },
     });
     log(INTERRUPT_BUFFER_ACTIONS.INTERRUPT_UPDATED, { interruptId: s.id, kind: s.kind });
   };
@@ -632,8 +640,8 @@ export function BufferBoard({
                             : "no size"}
                           {item.emergency && " · emergency"}
                           {" · logged "}
-                          {item.loggedAt.slice(0, 10)}
-                          {item.resolvedAt && ` · resolved ${item.resolvedAt.slice(0, 10)}`}
+                          {savedDay(item.loggedAt)}
+                          {item.resolvedAt && ` · resolved ${savedDay(item.resolvedAt)}`}
                         </p>
                         {/* Sent from another tool (a bug fixed now): a link back to it. */}
                         <SourceLink sourceRef={item.sourceRef} />

@@ -181,6 +181,7 @@ import {
 } from "@/lib/stores/workspace-types";
 import {
   serverBulkUpsertEntities,
+  serverDeleteContents,
   serverDeleteEntity,
   serverGetEntity,
   serverListEntities,
@@ -196,6 +197,7 @@ import {
 } from "@/lib/prioritization/methods";
 import { CeremonyCadenceSchema, TimeSchema } from "@/lib/sprints/cadence-schema";
 import { isoDayNumber, parseClockTime, parseWallClock } from "@/lib/sprints/calendar";
+import { withStartMoved } from "@/lib/sprints/series";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { MATURITY_ID } from "@/lib/maturity/assessment";
 import { SKILLS_MATRIX_ID } from "@/lib/skills/coverage";
@@ -235,6 +237,8 @@ import {
 import { strategyMapProblems } from "@/lib/strategy-map/rules";
 import { SCRUM_PATTERN_IDS } from "@/lib/scrum-patterns/ids";
 import { hiringPlanLockProblem } from "@/lib/hiring/lock";
+import { mapWithEntry } from "@/lib/dependencies/sos-entry";
+import { DEPENDENCY_MAP_ID, currentDependencyMap } from "@/lib/handoffs/targets/dependency";
 import { latencyBudgetProblem } from "@/lib/ai-feature-spec/latency";
 import { linkConfirmLine, teamRemoval } from "@/lib/team-topologies/model";
 import { delegationBoardProblems, teamValueSetProblems } from "@/lib/management-kit/rows";
@@ -254,8 +258,10 @@ import { kickoffCatalogProblem } from "@/lib/kickoff/model";
 import { communityCatalogProblem } from "@/lib/community/charter";
 import { withSessionLogged } from "@/lib/community/model";
 import { readCommunities } from "@/lib/community/read";
+import { KIND_POLARITY, KIND_POLARITY_POLE } from "@/lib/polarity/model";
 import { productCanvasWriteProblems } from "@/lib/product-canvas/model";
 import { sourceProblem } from "@/lib/ebm/model";
+import { withTimerWritten } from "@/lib/retro/board-timer";
 import { withRetroCardDefaults } from "@/lib/retro/cards";
 import { modelProblemsText, modelWriteProblems } from "@/lib/metrics/model-entry";
 import { metricProblem } from "@/lib/metrics/validate";
@@ -264,6 +270,7 @@ import {
   STORY_SPRINT_HISTORY_CAP,
   STORY_STATUS_HISTORY_CAP,
   stampStoryWrite,
+  withSprintRemoved,
 } from "@/lib/sprints/story-status";
 import { cleanCardFlowFields, stampBoardBlocks } from "@/lib/flow/block-stamps";
 import {
@@ -364,6 +371,7 @@ import type {
   OODACycle,
   CynefinItem,
   Polarity,
+  PolarityPole,
   // Ceremonies (squad S3)
   SosEntry,
   AsyncUpdate,
@@ -472,6 +480,10 @@ const SprintDaySchema = z.object({
 const SprintSeriesSchema = z.object({
   id: z.string(),
   days: z.array(SprintDaySchema).optional(),
+  earlierDays: z
+    .array(SprintDaySchema)
+    .optional()
+    .describe("Readings from before the first day (day -1 is the day before it)."),
   ratings: z.record(z.string(), z.number()).optional(),
   migratedFrom: z.array(z.string()).optional(),
   updatedAt: z.string().optional(),
@@ -1160,6 +1172,34 @@ defineCrudActions<Sprint>({
   upsert: (s) => ws().upsertSprint(s),
   remove: (id) => ws().removeSprint(id),
   generateId: () => `sprint_${nanoid(8)}`,
+  updateNote: "Moving startDate keeps the daily log's readings on their own dates.",
+  // As the store's upsertSprint does in the tab.
+  beforeWrite: async (next, current, { userId }) => {
+    if (!userId || !current || next.startDate === current.startDate) return;
+    const kind = "workspace:sprintSeries";
+    const series = await serverGetEntity<SprintSeries>(userId, kind, next.id);
+    const moved = series && withStartMoved(series, current, next);
+    if (moved && moved !== series) await serverUpsertEntity(userId, kind, moved);
+  },
+  // What removeSprint does in the tab, on the user's rows (canvas links are
+  // cleared in the tab only, as for every delete).
+  cascade: {
+    describe:
+      "Its unfinished stories go back to the backlog (done ones stay done) and its daily log goes with it.",
+    server: async (userId, id) => {
+      const stories = await serverListEntities<Story>(userId, "workspace:story");
+      const at = new Date().toISOString();
+      await serverBulkUpsertEntities(
+        userId,
+        "workspace:story",
+        stories.filter((s) => s.sprintId === id).map((s) => withSprintRemoved(s, at))
+      );
+      if (await serverGetEntity<SprintSeries>(userId, "workspace:sprintSeries", id)) {
+        await serverDeleteEntity(userId, "workspace:sprintSeries", id);
+      }
+      await serverDeleteEntity(userId, "workspace:sprint", id);
+    },
+  },
 });
 
 // A sprint's daily log and ratings. No `generateId`: the id must be the
@@ -1331,6 +1371,22 @@ defineCrudActions<TeamMember>({
   upsert: (m) => ws().upsertTeamMember(m),
   remove: (id) => ws().removeTeamMember(id),
   generateId: () => `member_${nanoid(8)}`,
+  // What removeTeamMember does in the tab, on the user's rows (canvas cards
+  // are cleared in the tab only, as for every delete).
+  cascade: {
+    describe: "Stories, OKRs and impediments whose owner is this id are left without one.",
+    server: async (userId, id) => {
+      for (const kind of ["workspace:story", "workspace:okr", "workspace:impediment"]) {
+        const owned = await serverListEntities<Story | Okr | Impediment>(userId, kind);
+        await serverBulkUpsertEntities(
+          userId,
+          kind,
+          owned.filter((x) => x.owner === id).map((x) => ({ ...x, owner: undefined }))
+        );
+      }
+      await serverDeleteEntity(userId, "workspace:teamMember", id);
+    },
+  },
 });
 
 /* ────────────────────────────────────────────────────────────────────
@@ -1492,6 +1548,15 @@ defineCrudActions<TokenSpend>({
   upsert: (x) => ws().upsertTokenSpend(x),
   remove: (id) => ws().removeTokenSpend(id),
   generateId: () => `tokenSpend_${nanoid(8)}`,
+  // Spend with no real day is in the page's total but not its budget check. A
+  // row saved without one can still be edited.
+  prepare: (next, current) =>
+    unlessRefused(
+      next,
+      next.date !== current?.date && !isDay(next.date)
+        ? ["date must be a real YYYY-MM-DD day."]
+        : []
+    ),
 });
 
 /**
@@ -1616,6 +1681,16 @@ defineCrudActions<AgentWorkflow>({
   upsert: (x) => ws().upsertAgentWorkflow(x),
   remove: (id) => ws().removeAgentWorkflow(id),
   generateId: () => `agentWorkflow_${nanoid(8)}`,
+  cascade: {
+    describe: "Its nodes go with it.",
+    server: async (userId, id) => {
+      const nodes = await serverListEntities<AgentNode>(userId, "workspace:agentNode");
+      for (const n of nodes) {
+        if (n.workflowId === id) await serverDeleteEntity(userId, "workspace:agentNode", n.id);
+      }
+      await serverDeleteEntity(userId, "workspace:agentWorkflow", id);
+    },
+  },
 });
 
 defineCrudActions<AgentNode>({
@@ -1626,6 +1701,20 @@ defineCrudActions<AgentNode>({
   upsert: (x) => ws().upsertAgentNode(x),
   remove: (id) => ws().removeAgentNode(id),
   generateId: () => `agentNode_${nanoid(8)}`,
+  cascade: {
+    describe: "Links to it from other nodes (next) go too.",
+    server: async (userId, id) => {
+      const nodes = await serverListEntities<AgentNode>(userId, "workspace:agentNode");
+      await serverBulkUpsertEntities(
+        userId,
+        "workspace:agentNode",
+        nodes
+          .filter((n) => n.id !== id && n.next?.includes(id))
+          .map((n) => ({ ...n, next: n.next?.filter((x) => x !== id) }))
+      );
+      await serverDeleteEntity(userId, "workspace:agentNode", id);
+    },
+  },
 });
 
 defineCrudActions<HitlReview>({
@@ -3934,6 +4023,10 @@ const RetroBoardSchema = z.object({
   userVotes: z.number(),
   timerSeconds: z.number(),
   timerRunning: z.boolean(),
+  timerEndsAt: z
+    .number()
+    .optional()
+    .describe("While the timer runs: when it ends, in epoch milliseconds."),
   discussingIndex: z.number(),
   archivedAt: z.string().optional(),
   previousRetroId: z.string().optional(),
@@ -4438,6 +4531,17 @@ defineCrudActions<Polarity>({
   upsert: (x) => ws().upsertPolarity(x),
   remove: (id) => ws().removePolarity(id),
   generateId: () => `polarity_${nanoid(8)}`,
+  // As removePolarity does in the tab (canvas links there only).
+  cascade: {
+    describe: "Its poles go with it.",
+    server: async (userId, id) => {
+      const poles = await serverListEntities<PolarityPole>(userId, KIND_POLARITY_POLE);
+      for (const p of poles) {
+        if (p.polarityId === id) await serverDeleteEntity(userId, KIND_POLARITY_POLE, p.id);
+      }
+      await serverDeleteEntity(userId, KIND_POLARITY, id);
+    },
+  },
 });
 
 defineCrudActions<SosEntry>({
@@ -4448,6 +4552,29 @@ defineCrudActions<SosEntry>({
   upsert: (x) => ws().upsertSosEntry(x),
   remove: (id) => ws().removeSosEntry(id),
   generateId: () => `sos_${nanoid(8)}`,
+  updateNote:
+    "Resolving or reopening a dependency does the same to its edge on the Dependency Map, as the page does.",
+  beforeWrite: async (next, current, { userId }, _loaded, patch) => {
+    if (!current || current.kind !== "dependency") return;
+    // The status the entry already stores counts only when it is all the patch
+    // asks for: the map may have moved on alone ("reopen it" on one resolved
+    // there), but an edit that sends the whole entry back changes no status.
+    const asked =
+      patch?.status !== undefined &&
+      Object.keys(patch).every((k) => k === "status" || k === "resolvedAt");
+    if (current.status === next.status && !asked) return;
+    const kind = "workspace:dependencyMap";
+    const map = mapWithEntry(
+      userId
+        ? await serverGetEntity<DependencyMap>(userId, kind, DEPENDENCY_MAP_ID)
+        : currentDependencyMap(),
+      current,
+      next.status === "resolved"
+    );
+    if (!map) return;
+    if (userId) await serverUpsertEntity<DependencyMap>(userId, kind, map);
+    else ws().upsertDependencyMap(map);
+  },
 });
 
 defineCrudActions<AsyncUpdate>({
@@ -4491,7 +4618,9 @@ defineCrudActions<RetroBoard>({
   // The schema takes any card shape, and a card written without groupedWith
   // (or votes, isActionItem, assignee, discussing) is drawn nowhere on the
   // page while every count holds it: fill the page's defaults on every card.
-  prepare: (next) => withRetroCardDefaults(next),
+  // The timer's fields belong together: written alone, one would leave the
+  // others behind (an end that has passed on a timer started again).
+  prepare: (next, current, patch) => withRetroCardDefaults(withTimerWritten(next, current, patch)),
 });
 
 defineCrudActions<SprintGoal>({
@@ -5242,6 +5371,14 @@ function boardSession(next: Whiteboard): Whiteboard {
   return out;
 }
 
+/** What goes with a board, each naming it in `boardId`: what removeWhiteboard drops in the tab. */
+const WHITEBOARD_CONTENT_KINDS = [
+  "workspace:whiteboardObject",
+  "workspace:whiteboardCommentThread",
+  "workspace:whiteboardGroup",
+  "workspace:whiteboardActivity",
+];
+
 defineCrudActions<Whiteboard>({
   toolId: "workspace.whiteboard",
   entityName: "whiteboard",
@@ -5253,6 +5390,14 @@ defineCrudActions<Whiteboard>({
   // A board id names its Realtime channels (tool:canvas:room:<id>), so it
   // must not be guessable: nanoid's full 21 characters (~126 bits).
   generateId: () => `wb_${nanoid()}`,
+  cascade: {
+    describe:
+      "Also deletes everything on it: its objects, comment threads, groups and activity log. There is no undo.",
+    server: async (userId, id) => {
+      await serverDeleteEntity(userId, "workspace:whiteboard", id);
+      await serverDeleteContents(userId, WHITEBOARD_CONTENT_KINDS, "boardId", id);
+    },
+  },
 });
 
 /* ────────────────────────────────────────────────────────────────────
@@ -8107,6 +8252,10 @@ const ReteamingSchema = z
       .max(RETEAMING_MAX.checklist),
     notes: z.string().max(RETEAMING_MAX.notes).optional(),
     appliedAt: IsoTime.optional().describe("When it was applied to the team map."),
+    dayMoved: z
+      .object({ from: CalendarDay.optional(), to: CalendarDay })
+      .optional()
+      .describe("The day it had before it was marked done, and the day that gave it."),
     checkInOn: CalendarDay.optional().describe("A day to check in on how the teams settle."),
     sentTo: SentTo.describe("The decision it was recorded as."),
     createdAt: StampedAt,

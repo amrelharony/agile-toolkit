@@ -49,6 +49,8 @@ import { localClock, wallToUtc, zoneLabel } from "@/lib/team-time/zones";
 import { exportToICS } from "@/lib/utils/export";
 import type { FormErrors } from "@/lib/utils/form";
 import { undoable } from "@/lib/utils/undoable";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { keptNote, undoNote } from "@/lib/utils/undo-note";
 import type { TeamTimeCtx } from "./context";
 import { SELECT_CLASS } from "./fields";
 
@@ -404,6 +406,41 @@ function PollCard({
     ctx.record(TEAM_TIME_ACTIONS.POLL_ANSWERED, { pollId: poll.id, answers: next.answers.length });
   };
 
+  /** An Undo here: only what the change did goes back, so an answer given since stays. */
+  const takeBack = (prev: TeamTimePoll, saved: TeamTimePoll) => {
+    let choiceKept = false;
+    let kept = false;
+    ctx.writer.patch("polls", poll.id, (now) => {
+      const has = (p: TeamTimePoll, name: string) => p.answers.some((a) => a.name === name);
+      // Someone whose only answers went with the change, and who answered again
+      // since, still has a row: it takes the old answers in beside the new.
+      const emptied = prev.answers
+        .filter((a) => has(now, a.name) && !has(saved, a.name))
+        .map((a) => ({ name: a.name, picks: {} }));
+      const back = putBackDoc(
+        now,
+        prev,
+        { ...saved, answers: [...saved.answers, ...emptied] },
+        () => {
+          kept = true;
+        }
+      );
+      if (now.status === saved.status && now.chosenSlotId === saved.chosenSlotId) return back;
+      // Closed, and on which time, is one choice: a newer one stays whole.
+      choiceKept =
+        saved.chosenSlotId !== prev.chosenSlotId && now.chosenSlotId !== prev.chosenSlotId;
+      const { chosenSlotId: _old, ...rest } = back;
+      void _old;
+      return {
+        ...rest,
+        status: now.status,
+        ...(now.chosenSlotId ? { chosenSlotId: now.chosenSlotId } : {}),
+      };
+    });
+    if (choiceKept) undoNote("Not undone: the chosen time changed again since.");
+    else if (kept) keptNote(`“${poll.title}”`)();
+  };
+
   const fill = () => {
     const prev = poll;
     const next = { ...poll, answers: fillFromHours(poll, ctx.people, names), updatedAt: at() };
@@ -427,7 +464,7 @@ function PollCard({
         });
       },
       revert: () => {
-        ctx.writer.put("polls", prev);
+        takeBack(prev, next);
         setFillNote(null);
       },
     });
@@ -441,14 +478,15 @@ function PollCard({
   const choose = (slotId: string) => {
     const prev = poll;
     const label = `Chose ${slotLabel(poll.slots.find((s) => s.id === slotId)?.start ?? "")} for ${poll.title}`;
+    const next = chosenPoll(poll, slotId, at());
     undoable({
       label,
       apply: () => {
-        ctx.writer.put("polls", chosenPoll(poll, slotId, at()));
+        ctx.writer.put("polls", next);
         ctx.record(TEAM_TIME_ACTIONS.SLOT_CHOSEN, { pollId: poll.id, slotId });
         if (!ctx.preview) cheer("team-time", "agreed");
       },
-      revert: () => ctx.writer.put("polls", prev),
+      revert: () => takeBack(prev, next),
     });
     ctx.announce(label);
   };
@@ -472,10 +510,11 @@ function PollCard({
     const label = `Removed ${slotLabel(poll.slots.find((s) => s.id === slotId)?.start ?? "")} from the poll “${poll.title}”`;
     const i = slots.findIndex((s) => s.id === slotId);
     const next = slots[i + 1] ?? slots[i - 1];
+    const without = withoutSlot(poll, slotId, at());
     undoable({
       label,
-      apply: () => ctx.writer.put("polls", withoutSlot(poll, slotId, at())),
-      revert: () => ctx.writer.put("polls", prev),
+      apply: () => ctx.writer.put("polls", without),
+      revert: () => takeBack(prev, without),
     });
     ctx.announce(label);
     if (next) setSlotFocus(next.id);

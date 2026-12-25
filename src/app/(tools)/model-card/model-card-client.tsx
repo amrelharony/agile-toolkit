@@ -9,8 +9,10 @@ import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useRequiredBoxes } from "@/hooks/use-required-boxes";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { ModelCard, WhiteboardObject, Workspace } from "@/lib/stores/workspace-types";
 import { generateModelCardPrompts } from "@/lib/ai-prompts/model-card";
@@ -93,8 +95,14 @@ export function ModelCardClient() {
     license: "",
   });
 
+  const needs = useRequiredBoxes(
+    exportRef,
+    { modelName: draft.modelName },
+    { modelName: "Enter the model's name." }
+  );
+
   function save() {
-    if (!draft.modelName.trim()) return;
+    if (!needs.filled()) return;
     const item: ModelCard = {
       id: crypto.randomUUID(),
       updatedAt: new Date().toISOString(),
@@ -208,12 +216,17 @@ export function ModelCardClient() {
         <SectionCard title="New model card" icon={Plus}>
           {/* Disabled until hydration: text typed earlier would be lost. */}
           <ReadyFieldset>
-            <Input
-              placeholder="Model name"
-              aria-label="Model name"
-              value={draft.modelName}
-              onChange={(e) => setDraft({ ...draft, modelName: e.target.value })}
-            />
+            <Field label="Model name" hideLabel error={needs.missing.modelName}>
+              {(field) => (
+                <Input
+                  {...field}
+                  aria-required
+                  placeholder="Model name"
+                  value={draft.modelName}
+                  onChange={(e) => setDraft({ ...draft, modelName: e.target.value })}
+                />
+              )}
+            </Field>
             <Textarea
               placeholder="Intended use"
               aria-label="Intended use"
@@ -281,8 +294,8 @@ export function ModelCardClient() {
                 const updated = updatedLabel(c.updatedAt);
                 return (
                   <li key={c.id} className="border border-border bg-surface-deep rounded p-3">
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="font-mono text-sm text-text">{c.modelName}</span>
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="min-w-0 font-mono text-sm text-text">{c.modelName}</span>
                       <button
                         onClick={() => remove(c.id)}
                         aria-label={`Remove model card ${cardName(c, ids)}`}

@@ -25,6 +25,7 @@ import {
   LlmCallResult,
   LlmNetworkError,
   LlmRateLimitError,
+  LlmStopReason,
   ProviderConfig,
 } from "../types";
 import { DEFAULT_MODEL_BY_PROVIDER, MODELS_BY_PROVIDER } from "../pricing";
@@ -75,6 +76,27 @@ export function geminiPartsText(
     if (p && typeof p.text === "string" && p.text.length > 0 && !p.thought) out += p.text;
   }
   return out;
+}
+
+/** Why a chunk's `finishReason` leaves the answer unfinished, if it does. */
+function stoppedBy(finishReason: string | undefined): LlmStopReason | undefined {
+  switch (finishReason) {
+    case undefined:
+    case "STOP":
+    case "FINISH_REASON_UNSPECIFIED":
+      return undefined;
+    case "MAX_TOKENS":
+      return "limit";
+    case "SAFETY":
+    case "RECITATION":
+    case "LANGUAGE":
+    case "BLOCKLIST":
+    case "PROHIBITED_CONTENT":
+    case "SPII":
+      return "declined";
+    default:
+      return "interrupted";
+  }
 }
 
 async function raiseHttpError(response: Response): Promise<never> {
@@ -133,6 +155,11 @@ export const geminiAdapter: LlmAdapter = {
 
     let inputTokens = -1;
     let outputTokens = -1;
+    let stopped: LlmStopReason | undefined;
+    let answered = false;
+    let ended = false;
+    // Thrown after the pump: a throw from its callback would leak the reader.
+    let busy: LlmRateLimitError | null = null;
 
     await pumpSseStream(response, params.signal, (ev) => {
       let payload: unknown;
@@ -145,11 +172,27 @@ export const geminiAdapter: LlmAdapter = {
       const obj = payload as {
         candidates?: Array<{
           content?: { parts?: Array<{ text?: string; thought?: boolean }> };
+          finishReason?: string;
         }>;
+        /** Set instead of candidates when the prompt itself is blocked. */
+        promptFeedback?: { blockReason?: string };
         usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number };
+        error?: { code?: number; message?: string };
       };
+      if (obj.error) {
+        stopped = "interrupted";
+        // Worth another try, as long as no text would be lost.
+        if (!answered && (obj.error.code === 429 || obj.error.code === 503)) {
+          busy = new LlmRateLimitError(null, obj.error.message || "Gemini rate limited");
+        }
+      }
+      if (obj.promptFeedback?.blockReason) stopped = "declined";
+      const reason = obj.candidates?.[0]?.finishReason;
+      if (reason) ended = true;
+      stopped = stoppedBy(reason) ?? stopped;
       const text = geminiPartsText(obj.candidates?.[0]?.content?.parts);
       if (text.length > 0) {
+        answered = true;
         params.onChunk(text);
       }
       if (obj.usageMetadata) {
@@ -162,7 +205,11 @@ export const geminiAdapter: LlmAdapter = {
       }
     });
 
-    return { inputTokens, outputTokens };
+    if (busy) throw busy;
+    // The stream closed without a word on why: it broke off.
+    if (!ended) stopped ??= "interrupted";
+
+    return { inputTokens, outputTokens, ...(stopped ? { stopped } : {}) };
   },
 
   async testKey(cfg: ProviderConfig): Promise<void> {

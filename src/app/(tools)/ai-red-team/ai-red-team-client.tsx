@@ -10,6 +10,7 @@ import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -19,7 +20,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useRequiredBoxes } from "@/hooks/use-required-boxes";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { removeRowWithUndo } from "@/lib/stores/remove-row";
 import type { RedTeamFinding, Workspace } from "@/lib/stores/workspace-types";
 import { generateAIRedTeamPrompts } from "@/lib/ai-prompts/ai-red-team";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
@@ -28,6 +31,7 @@ import { SEVERITY_SCALE } from "@/lib/utils/severity-color";
 import { tint } from "@/lib/utils/theme-color";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
+import { savedDay } from "@/lib/utils/formatters";
 
 // Lazy-load — adapter chunks stay async, so users who only log findings
 // manually never pay the BYOK runtime cost.
@@ -56,9 +60,10 @@ export function AIRedTeamClient() {
   // button toggles the panel below the prompt textarea.
   const [probeOpen, setProbeOpen] = useState(false);
   const llm = useActiveLlm();
+  const needs = useRequiredBoxes(exportRef, { vector }, { vector: "Enter the attack vector." });
 
   function add() {
-    if (!vector.trim()) return;
+    if (!needs.filled()) return;
     const item: RedTeamFinding = {
       id: crypto.randomUUID(),
       attackVector: vector.trim(),
@@ -101,8 +106,12 @@ export function AIRedTeamClient() {
     });
   }
 
-  function remove(id: string) {
-    removeOne(id);
+  function remove({ id, attackVector }: RedTeamFinding) {
+    removeRowWithUndo({
+      name: attackVector,
+      lists: ["redTeamFindings"],
+      remove: () => removeOne(id),
+    });
     log(AI_RED_TEAM_ACTIONS.FINDING_REMOVED, { id });
   }
 
@@ -151,7 +160,7 @@ export function AIRedTeamClient() {
   const csvData = {
     headers: ["Date", "Vector", "Severity", "Successful", "Prompt", "Mitigation", "Resolved"],
     rows: list.map((x) => [
-      x.loggedAt.slice(0, 10),
+      savedDay(x.loggedAt),
       x.attackVector,
       x.severity,
       x.successful ? "yes" : "no",
@@ -187,12 +196,17 @@ export function AIRedTeamClient() {
           {/* Disabled until hydration: text typed earlier would be lost. */}
           <ReadyFieldset>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <Input
-                placeholder="Attack vector (e.g. prompt injection)"
-                aria-label="Attack vector"
-                value={vector}
-                onChange={(e) => setVector(e.target.value)}
-              />
+              <Field label="Attack vector" hideLabel error={needs.missing.vector}>
+                {(field) => (
+                  <Input
+                    {...field}
+                    aria-required
+                    placeholder="Attack vector (e.g. prompt injection)"
+                    value={vector}
+                    onChange={(e) => setVector(e.target.value)}
+                  />
+                )}
+              </Field>
               <Select
                 value={severity}
                 onValueChange={(v) => setSeverity(v as RedTeamFinding["severity"])}
@@ -329,7 +343,7 @@ export function AIRedTeamClient() {
                           </button>
                         )}
                         <button
-                          onClick={() => remove(x.id)}
+                          onClick={() => remove(x)}
                           aria-label={`Remove finding: ${x.attackVector}`}
                           className="min-touch-coarse -m-1 p-1 text-sub hover:text-danger"
                         >

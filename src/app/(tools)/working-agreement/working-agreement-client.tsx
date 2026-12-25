@@ -25,12 +25,13 @@ import { Badge } from "@/components/ui/badge";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ExampleNotice, LoadExampleButton, exampleId } from "@/components/tool-frame/example-data";
 import { OnSearchParams, dropSearchParam } from "@/components/shared/on-search-params";
+import { useDayClock, useToday } from "@/hooks/use-today";
 import { generateWorkingAgreementPrompts } from "@/lib/ai-prompts/working-agreement";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { WORKING_AGREEMENT_ACTIONS } from "@/lib/history/event-actions";
 import type { HandoffLink } from "@/lib/handoffs/types";
 import { RETRO_CURRENT_ID } from "@/lib/retro/board";
-import { sprintsNewestFirst, todayIso } from "@/lib/sprints/series";
+import { sprintsNewestFirst } from "@/lib/sprints/series";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
   CharterCheckIn,
@@ -56,6 +57,8 @@ import {
 import { plural } from "@/lib/charts/chart-text";
 import { toast } from "@/lib/utils/toast";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
+import { withOldIds } from "@/lib/utils/put-back-doc";
+import { keptNote, undoNote } from "@/lib/utils/undo-note";
 import {
   WA_ID,
   adherencePhrase,
@@ -77,9 +80,11 @@ import {
   quotablePct,
   slippingRun,
   withCheckIn,
+  withClearUndone,
   withConsent,
   withRuleText,
   withoutDraft,
+  withoutLatestVersion,
   type CheckInMark,
 } from "@/lib/working-agreement/model";
 import { CATEGORIES, CATEGORY_CLASS, CATEGORY_LABEL, STARTER_CATALOG, ruleKey } from "./catalog";
@@ -135,10 +140,13 @@ type DocUpdate = (doc: WorkingAgreement) => WorkingAgreement;
  * it writes (never a render's copy, which may be stale), in the shape the
  * model reads: the page, the charter and the agent all see the same doc.
  */
+const agreementNow = () =>
+  normalizeAgreement(
+    (useWorkspaceStore.getState().workingAgreements ?? []).find((d) => d.id === WA_ID)
+  );
+
 function writeStore(update: DocUpdate) {
-  const { workingAgreements, upsertWorkingAgreement } = useWorkspaceStore.getState();
-  const current = normalizeAgreement((workingAgreements ?? []).find((d) => d.id === WA_ID));
-  upsertWorkingAgreement(update(current));
+  useWorkspaceStore.getState().upsertWorkingAgreement(update(agreementNow()));
 }
 
 const noLog = () => undefined;
@@ -170,7 +178,7 @@ export function WorkingAgreementClient() {
   const retroBoards = useWorkspaceStore((s) => s.retroBoards) ?? NO_BOARDS;
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   // The example lives here only: nothing in it reaches the workspace.
   const [example, setExample] = useState<WorkingAgreementExample | null>(null);
   const preview = example !== null;
@@ -180,7 +188,8 @@ export function WorkingAgreementClient() {
     () => (preview ? NO_SPRINTS : sprintsNewestFirst(sprintList)),
     [preview, sprintList]
   );
-  const resetSnapshot = useRef<WorkingAgreement | null>(null);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let resetSnapshot: WorkingAgreement | null = null;
   const addRef = useRef<HTMLDivElement>(null);
   const roundRef = useRef<HTMLDivElement>(null);
 
@@ -197,7 +206,7 @@ export function WorkingAgreementClient() {
   // Team Time's rows as stored, for core hours on each clock. The template
   // forms read them (never its example) once one opens: the reader loads with them.
   const teamTimeRaw = useWorkspaceStore((s) => s.teamTimePeople) ?? NO_PEOPLE;
-  const [now] = useState(() => new Date());
+  const now = useDayClock();
   const [zone] = useState(browserZone);
   const teamTime: TeamTimeSource = useMemo(
     () => ({ people: teamTimeRaw, roster: workspaceRoster, now, zone }),
@@ -494,7 +503,7 @@ export function WorkingAgreementClient() {
   const publish = () => {
     if (!canPublish(doc)) return;
     const at = new Date().toISOString();
-    const before = { version: doc.meta.version, publishedAt: doc.meta.publishedAt };
+    const before = doc.meta.publishedAt;
     const next = doc.meta.version + 1;
     undoable({
       label: `Published v${next}`,
@@ -509,13 +518,7 @@ export function WorkingAgreementClient() {
       },
       // Only this publish comes back off: a later one is left alone.
       revert: () =>
-        write((d) => {
-          if (latestVersion(d)?.publishedAt !== at) return d;
-          const meta = { ...d.meta, version: before.version };
-          if (before.publishedAt) meta.publishedAt = before.publishedAt;
-          else delete meta.publishedAt;
-          return { ...d, meta, versions: (d.versions ?? []).slice(0, -1) };
-        }),
+        write((d) => (latestVersion(d)?.publishedAt === at ? withoutLatestVersion(d, before) : d)),
     });
     announce(`Published v${next}`);
   };
@@ -850,14 +853,29 @@ export function WorkingAgreementClient() {
               doneLabel="Cleared the working agreement"
               onReset={() => {
                 const { workingAgreements } = useWorkspaceStore.getState();
-                resetSnapshot.current =
-                  (workingAgreements ?? []).find((d) => d.id === WA_ID) ?? null;
+                resetSnapshot = (workingAgreements ?? []).find((d) => d.id === WA_ID) ?? null;
                 writeStore(() => emptyAgreement());
                 log(WORKING_AGREEMENT_ACTIONS.CHARTER_RESET, { ruleCount: doc.rules.length });
               }}
               onUndo={() => {
-                const snapshot = resetSnapshot.current;
-                if (snapshot) writeStore(() => snapshot);
+                const snapshot = resetSnapshot;
+                if (!snapshot) return;
+                // What was added or published since the clear stays. A rule
+                // added again is the old one: the charter holds a rule once.
+                const since = agreementNow().meta;
+                writeStore((d) => {
+                  const now = withOldIds(
+                    d,
+                    snapshot,
+                    (x) => x.rules,
+                    (r) => ruleKey(r.text)
+                  );
+                  return withClearUndone(now, snapshot, keptNote("the charter"));
+                });
+                const { version } = agreementNow().meta;
+                if (since.publishedAt && version !== since.version) {
+                  undoNote(`The newest version is v${version} now: the earlier ones are back too.`);
+                }
               }}
             />
           </div>

@@ -24,13 +24,13 @@ import {
 } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
 import { useStableOrder } from "@/hooks/use-stable-order";
+import { useToday } from "@/hooks/use-today";
 import { generateTechDebtPrompts } from "@/lib/ai-prompts/tech-debt";
 import { fmt } from "@/lib/charts/chart-text";
 import { sendHandoff } from "@/lib/handoffs/send";
 import type { HandoffLink } from "@/lib/handoffs/types";
 import { TECH_DEBT_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
-import { todayIso } from "@/lib/sprints/series";
 import { selectCadenceDoc, useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Story, TechDebtItem } from "@/lib/stores/workspace-types";
@@ -53,6 +53,8 @@ import {
   saveTechDebt,
   type TechDebtRecordSnapshot,
 } from "@/lib/tech-debt/store";
+import { putBack } from "@/lib/utils/put-back";
+import { keptNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import {
   countedDebt,
@@ -137,7 +139,7 @@ export function TechDebtClient() {
   );
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   const [formOpen, setFormOpen] = useState(false);
   const newRef = useRef<HTMLButtonElement>(null);
 
@@ -242,25 +244,32 @@ export function TechDebtClient() {
         record(t, TECH_DEBT_ACTIONS.ITEM_RESOLVED, { itemId: t.id, title: t.title });
       },
       revert: () => {
-        saveDebt(prev);
+        // The day too, also one set by hand since: nothing is paid down without it.
+        patchDebt(prev.id, (x) => withPatch(x, { resolvedAt: undefined }));
       },
     });
     announce(label);
+  };
+
+  /** Undo of one change (`prev` to `next`) on the item as it is by then. */
+  const takeBack = (prev: TechDebtItem, next: TechDebtItem) => {
+    patchDebt(prev.id, (x) =>
+      putBack(x, prev, next, undefined, keptNote(`“${shortName(prev.title)}”`))
+    );
   };
 
   const reopen = (t: TechDebtItem) => {
     const prev = currentTechDebt().find((x) => x.id === t.id);
     if (!prev || !prev.resolvedAt) return;
     const label = `Reopened “${shortName(t.title)}”`;
+    const next = withPatch(prev, { resolvedAt: undefined });
     undoable({
       label,
       apply: () => {
-        saveDebt(withPatch(prev, { resolvedAt: undefined }));
+        saveDebt(next);
         record(t, TECH_DEBT_ACTIONS.ITEM_UPDATED, { itemId: t.id, fields: ["resolvedAt"] });
       },
-      revert: () => {
-        saveDebt(prev);
-      },
+      revert: () => takeBack(prev, next),
     });
     announce(label);
   };
@@ -308,14 +317,13 @@ export function TechDebtClient() {
     settleConflict(c);
     if (!prev) return;
     const label = `Used the old page's value on “${shortName(prev.title)}”`;
+    const next = withBlobValue(prev, c);
     undoable({
       label,
       apply: () => {
-        saveDebt(withBlobValue(prev, c));
+        saveDebt(next);
       },
-      revert: () => {
-        saveDebt(prev);
-      },
+      revert: () => takeBack(prev, next),
     });
     announce(label);
   };
@@ -467,7 +475,7 @@ export function TechDebtClient() {
             <>
               <p className="text-sm font-medium text-text">{verdict}</p>
 
-              <KpiGrid cols={[2, 3, 5]} marginBottom="none">
+              <KpiGrid cols={[2, 3, 3, 5]} marginBottom="none">
                 <StatCard
                   variant="compact"
                   label="Open"

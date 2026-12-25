@@ -542,7 +542,7 @@ function StepCard({
         {step.text}
       </p>
       <p className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-xs text-sub">
-        <span>{areaLabel}</span>
+        <span className="min-w-0">{areaLabel}</span>
         {step.due && (
           <span className={overdue ? "text-danger" : undefined}>
             Due {dayText(step.due)}

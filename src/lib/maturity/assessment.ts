@@ -24,6 +24,7 @@ import {
   type MaturityTone,
 } from "@/lib/constants/maturity-model";
 import type {
+  HandoffLink,
   MaturityAssessment,
   MaturityAssessmentEntry,
   MaturityLevel,
@@ -226,11 +227,13 @@ export const roadmapTitle = (step: Pick<RoadmapStep, "name" | "toLevel">) =>
 /**
  * The retro cards sent from a roadmap step, on any board (an archived retro
  * keeps its cards' ids), each card once. "Sent" is derived from them, so
- * the assessment needs no link field of its own.
+ * the assessment needs no link field of its own. A card is done as Retro
+ * Actions reads it: what it was sent on to finishing counts (`targetDone`).
  */
 export function roadmapCards(
   boards: readonly RetroBoard[] | undefined,
-  key: string
+  key: string,
+  targetDone?: (link: HandoffLink) => boolean
 ): { id: string; boardId: string; done: boolean }[] {
   const seen = new Set<string>();
   const out: { id: string; boardId: string; done: boolean }[] = [];
@@ -238,7 +241,8 @@ export function roadmapCards(
     for (const c of b.cards ?? []) {
       if (c.sourceRef?.tool !== "maturity" || c.sourceRef.id !== key || seen.has(c.id)) continue;
       seen.add(c.id);
-      out.push({ id: c.id, boardId: b.id, done: c.done === true });
+      const done = c.done === true || (c.sentTo ?? []).some((l) => targetDone?.(l) === true);
+      out.push({ id: c.id, boardId: b.id, done });
     }
   }
   return out;

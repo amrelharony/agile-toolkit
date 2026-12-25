@@ -84,6 +84,9 @@ export function SortSection({
   const sentRef = useRef<Set<string>>(new Set());
   const leftRef = useRef(0);
   const guessed = items.filter((it) => it.type !== null);
+  // Only the suggestions for items still to sort: one sorted by hand keeps the person's type.
+  const toSort = new Set(items.map((it) => `${it.kind}:${it.id}`));
+  const pending = suggested?.items.filter((s) => toSort.has(`${s.kind}:${s.id}`)) ?? [];
   const shown = all ? items : items.slice(0, SORT_ROWS_SHOWN);
   const listRef = useRef<HTMLUListElement>(null);
   const doneRef = useRef<HTMLParagraphElement>(null);
@@ -178,7 +181,7 @@ export function SortSection({
           </p>
           {suggested && suggested.items.length > 0 && (
             <AiSuggestions
-              items={suggested.items}
+              items={pending}
               source={suggested.source}
               title="Types to accept"
               acceptLabel="Accept"
@@ -203,7 +206,7 @@ export function SortSection({
           )}
           <ul
             ref={listRef}
-            className="divide-y divide-border rounded-lg border border-border"
+            className="divide-y divide-border rounded-lg border border-border @container"
             aria-label="Items to sort"
           >
             {shown.map((it) => (
@@ -243,7 +246,7 @@ function SortRow({
     ? `Guess: ${WORK_TYPE_LABEL[item.type]}, ${TYPE_BY_LABEL[item.typeBy ?? "keywords"]}`
     : "Not sorted: no guess";
   return (
-    <li className="grid gap-2 px-3 py-2 sm:grid-cols-[minmax(0,1fr)_16rem_auto] sm:items-end">
+    <li className="grid gap-2 px-3 py-2 @[34rem]:grid-cols-[minmax(0,1fr)_16rem_auto] @[34rem]:items-end">
       <div className="min-w-0">
         <p className="break-words text-sm text-text">{item.title || "Untitled"}</p>
         <p className="text-xs text-sub">

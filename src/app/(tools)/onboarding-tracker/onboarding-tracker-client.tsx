@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { AlertTriangle, Clock, TrendingUp, UserPlus } from "lucide-react";
 import { ChartSketch } from "@/components/charts/chart-sketch";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
@@ -18,13 +18,15 @@ import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { ResetButton } from "@/components/shared/reset-button";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
+import { useToday } from "@/hooks/use-today";
 import { usePersisted } from "@/lib/utils/use-persisted";
 import { removeWithUndo } from "@/lib/utils/undoable";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { keptNote } from "@/lib/utils/undo-note";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { ONBOARDING_TRACKER_ACTIONS } from "@/lib/history/event-actions";
 import { generateOnboardingTrackerPrompts } from "@/lib/ai-prompts/onboarding-tracker";
-import { todayIso } from "@/lib/sprints/series";
 import { addToRoster, findRosterMember, useTeamRoster } from "@/lib/team/use-team-roster";
 import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -105,12 +107,7 @@ export function OnboardingTrackerClient() {
     )
   );
 
-  // Today, re-read every minute so a page left open over midnight moves on.
-  const [today, setToday] = useState(() => todayIso());
-  useEffect(() => {
-    const i = setInterval(() => setToday(todayIso()), 60_000);
-    return () => clearInterval(i);
-  }, []);
+  const today = useToday();
 
   // The example lives here only: nothing in it reaches the saved people,
   // nor the saved template (it gets a copy to try edits on).
@@ -240,20 +237,35 @@ export function OnboardingTrackerClient() {
   };
 
   // Clear all: the people go (the template stays); Undo puts them back.
-  const resetSnapshot = useRef<unknown>(null);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let resetSnapshot: unknown = null;
   const reset = () => {
-    resetSnapshot.current = stored;
+    resetSnapshot = stored;
     setStored([]);
     log(ONBOARDING_TRACKER_ACTIONS.ONBOARDING_RESET, { people: onboardees.length });
   };
-  const undoReset = () => setStored(resetSnapshot.current ?? []);
+  // Someone added since the clear stays.
+  const undoReset = () => setStored((now: unknown) => putBackDoc(now, resetSnapshot ?? [], []));
 
-  const templateSnapshot = useRef<unknown>(null);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let templateSnapshot: unknown = null;
   const restoreBuiltIns = () => {
-    templateSnapshot.current = storedTemplates;
+    templateSnapshot = storedTemplates;
     setStoredTemplates(null);
   };
-  const undoRestoreBuiltIns = () => setStoredTemplates(templateSnapshot.current);
+  // A milestone added to the built-ins since stays, beside the ones that come back.
+  const undoRestoreBuiltIns = () =>
+    setStoredTemplates((now: unknown) =>
+      now === null
+        ? templateSnapshot
+        : putBackDoc(
+            templatesOf(now),
+            templatesOf(templateSnapshot),
+            templatesOf(null),
+            // After the write: this runs while the page renders.
+            () => queueMicrotask(keptNote("the template"))
+          )
+    );
 
   /* ── Numbers ──────────────────────────────────────────────────────── */
 

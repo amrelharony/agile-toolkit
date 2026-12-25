@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useFlash } from "@/hooks/use-flash";
+import { useDayPick } from "@/hooks/use-today";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { LoadExampleButton } from "@/components/tool-frame/example-data";
@@ -216,9 +217,9 @@ export function TodayView({
             {notYet.map((m) => (
               <li
                 key={m}
-                className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-1.5 text-sm text-sub"
+                className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-1.5 text-sm text-sub [overflow-wrap:anywhere]"
               >
-                <User className="h-3.5 w-3.5" aria-hidden="true" />
+                <User className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 {m}
               </li>
             ))}
@@ -259,7 +260,7 @@ export function HistoryView({
       if (!byKey.has(personKey(e.member))) byKey.set(personKey(e.member), e.member);
     return Array.from(byKey.values()).sort((a, b) => a.localeCompare(b));
   }, [entries]);
-  const [date, setDate] = useState(today);
+  const [date, setDate] = useDayPick(today);
   const [person, setPerson] = useState("all");
   const day = dates.includes(date) ? date : today;
   const shown = entries
@@ -396,7 +397,7 @@ export function BlockersView({
               >
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <User className="h-3.5 w-3.5 shrink-0 text-sub" aria-hidden="true" />
-                  <span className="text-sm font-medium text-text">{e.member}</span>
+                  <span className="min-w-0 text-sm font-medium text-text">{e.member}</span>
                   <span className="text-xs text-sub font-data">{shortDay(e.date)}</span>
                   <span className="ml-auto">
                     <BlockerAge entry={e} today={today} />
@@ -444,7 +445,7 @@ export function BlockersView({
                 key={e.id}
                 className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border p-3"
               >
-                <span className="text-sm font-medium text-sub">{e.member}</span>
+                <span className="min-w-0 text-sm font-medium text-sub">{e.member}</span>
                 <div className="min-w-0 flex-1">
                   <p className="break-words text-sm text-sub line-through">{e.blockers}</p>
                   <BlockerDri entry={e} />

@@ -569,6 +569,170 @@ describe("deleting", () => {
   });
 });
 
+describe("a metric that goes while its form is open", () => {
+  const openForm = async () => {
+    seed([
+      metric({ role: "north-star" }),
+      metric({ id: "metric_b", name: "Repeat teams", role: "input" }),
+    ]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Edit “Weekly teams”" }));
+    expect(screen.getByRole("button", { name: "Save the metric" })).toBeInTheDocument();
+  };
+  const noForm = () => {
+    expect(screen.queryByRole("button", { name: "Save the metric" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add the metric" })).toBeNull();
+  };
+
+  it("closes the form with the delete, and Undo doesn't open it again", async () => {
+    await openForm();
+    fireEvent.click(screen.getByRole("button", { name: "Delete “Weekly teams”" }));
+    noForm();
+    undoLast();
+    noForm();
+    expect(
+      metrics()
+        .map((m) => m.name)
+        .sort()
+    ).toEqual(["Repeat teams", "Weekly teams"]);
+  });
+
+  it("closes it when another tab or the assistant deletes the metric", async () => {
+    await openForm();
+    act(() => useWorkspaceStore.getState().removeProductMetric("metric_a"));
+    noForm();
+    // The last one gone: the empty page, not a page of empty views.
+    act(() => useWorkspaceStore.getState().removeProductMetric("metric_b"));
+    expect(screen.getByRole("button", { name: "Add the North Star" })).toBeInTheDocument();
+  });
+});
+
+describe("Undo with something done since", () => {
+  const readings = [
+    { id: "r1", date: "2026-10-01", value: 9 },
+    { id: "r2", date: "2026-10-08", value: 99 },
+  ];
+  /** An earlier toast's Undo, by the start of its label. */
+  const undoOf = (label: string) => {
+    const call = toastSpy.mock.calls.find(([text]) => String(text).startsWith(label));
+    const opts = call?.[1] as { action: { onClick: () => void } };
+    act(() => opts.action.onClick());
+  };
+  const values = (i = 0) => metrics()[i].readings.map((r) => [r.date, r.value]);
+  const patch = (over: Partial<ProductMetric>) =>
+    act(() =>
+      useWorkspaceStore.getState().upsertProductMetric({
+        ...metrics()[0],
+        ...over,
+        updatedAt: "2026-11-02T00:00:00.000Z",
+      })
+    );
+
+  it("brings a deleted reading back beside the one added since", async () => {
+    seed([metric({ role: "north-star", readings })]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Reading for “Weekly teams”" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete the reading for 2026-10-08" }));
+    patch({
+      name: "Teams a week",
+      readings: [readings[0], { id: "r3", date: "2026-10-15", value: 14 }],
+    });
+    undoOf("Deleted the reading");
+    expect(values()).toEqual([
+      ["2026-10-01", 9],
+      ["2026-10-08", 99],
+      ["2026-10-15", 14],
+    ]);
+    expect(metrics()[0].name).toBe("Teams a week");
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^(Kept|Not undone)/), {
+      kind: "warning",
+    });
+  });
+
+  it("keeps the reading given that day since when a delete is undone, and says so", async () => {
+    seed([metric({ role: "north-star", readings })]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Reading for “Weekly teams”" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete the reading for 2026-10-08" }));
+    patch({ readings: [readings[0], { id: "r9", date: "2026-10-08", value: 12 }] });
+    undoOf("Deleted the reading");
+    expect(values()).toEqual([
+      ["2026-10-01", 9],
+      ["2026-10-08", 12],
+    ]);
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on “Weekly teams” since.", {
+      kind: "warning",
+    });
+  });
+
+  it("leaves the day's new reading in place of the deleted one", async () => {
+    seed([metric({ role: "north-star", readings })]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Reading for “Weekly teams”" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete the reading for 2026-10-08" }));
+    patch({ readings: [readings[0], { id: "r3", date: "2026-10-08", value: 11 }] });
+    undoOf("Deleted the reading");
+    expect(values()).toEqual([
+      ["2026-10-01", 9],
+      ["2026-10-08", 11],
+    ]);
+  });
+
+  it("never leaves two North Stars", async () => {
+    seed([
+      metric({ role: "north-star" }),
+      metric({ id: "metric_b", name: "Repeat teams" }),
+      metric({ id: "metric_c", name: "Paying teams" }),
+    ]);
+    renderPage();
+    view("All metrics");
+    const star = async (name: string) =>
+      fireEvent.click(
+        await screen.findByRole("button", { name: `Set “${name}” as the North Star` })
+      );
+    await star("Repeat teams");
+    await star("Paying teams");
+    undoOf("“Repeat teams” is the North Star");
+    const stars = () =>
+      metrics()
+        .filter((m) => m.role === "north-star")
+        .map((m) => m.name);
+    expect(stars()).toEqual(["Paying teams"]);
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toMatch(/^Not undone\./);
+    undoOf("“Paying teams” is the North Star");
+    expect(stars()).toEqual(["Repeat teams"]);
+  });
+
+  it("brings a deleted metric back without a place another one was given since", async () => {
+    const before = metric({ role: "north-star", aarrr: "activation" });
+    seed([before, metric({ id: "metric_b", name: "Repeat teams" })]);
+    renderPage();
+    view("All metrics");
+    const back = () => metrics().find((m) => m.id === "metric_a");
+    const remove = async () =>
+      fireEvent.click(await screen.findByRole("button", { name: "Delete “Weekly teams”" }));
+    // Nothing took its place: all of it comes back.
+    await remove();
+    undoLast();
+    expect(back()).toEqual(before);
+
+    await remove();
+    const undoDelete = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+    fireEvent.click(screen.getByRole("button", { name: "Set “Repeat teams” as the North Star" }));
+    act(() => undoDelete.action.onClick());
+    expect(
+      metrics()
+        .filter((m) => m.role === "north-star")
+        .map((m) => m.name)
+    ).toEqual(["Repeat teams"]);
+    expect(back()).not.toHaveProperty("role");
+    expect(back()).toMatchObject({ aarrr: "activation", readings: before.readings });
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toBe(
+      "“Weekly teams” is back, but not in its old place. “Repeat teams” is the North Star. There is one North Star."
+    );
+  });
+});
+
 describe("Ask Amr, without AI", () => {
   it("needs the product first, then suggests templates to add with Undo", async () => {
     seed([metric({ id: "metric_x", name: "Something" })]);

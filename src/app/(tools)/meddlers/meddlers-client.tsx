@@ -56,6 +56,7 @@ import {
   normalizeGame,
   readMeddlersGames,
   withRating,
+  withRatingsUndone,
   type GameValues,
 } from "@/lib/meddlers/model";
 import { challengeFromRoundId, ratingQuestionnaire, scoresFromResult } from "@/lib/meddlers/rating";
@@ -414,13 +415,20 @@ export function MeddlersClient() {
       setRateNote(MEDDLERS_TOO_BIG);
       return false;
     }
-    const before = (ws().meddlersGames ?? []).find((g) => g.id === game.id) ?? game;
+    const saved = next.ratings.filter(
+      (r) => r.challengeId === challenge.id && scores.some((s) => s.structureId === r.structureId)
+    );
     ws().upsertMeddlersGame(next);
     setRateNote("");
     if (!isExampleId(game.id)) {
       log(MEDDLERS_ACTIONS.RATINGS_COLLECTED, { answers: result.ballots });
     }
-    return () => ws().upsertMeddlersGame(before);
+    // Only this round's scores go back, in the game as it is by then (game-handle.ts).
+    return () => {
+      const now = fresh(game.id);
+      const back = now && withRatingsUndone(now, saved, game);
+      if (back) ws().upsertMeddlersGame({ ...back, updatedAt: nowIso() });
+    };
   };
 
   const rateChallenges = selected?.challenges ?? [];

@@ -21,6 +21,7 @@
 import type { RaciActivity, RaciLetter, RaciMatrix, RaciRole } from "@/lib/stores/workspace-types";
 import { RACI_ID, RACI_KIND } from "@/lib/stores/workspace-types";
 import { nameKey } from "@/lib/team/names";
+import { putBackList } from "@/lib/utils/put-back-list";
 
 export { RACI_ID, RACI_KIND };
 export { RACI_LEGACY_KEY, hasLegacyRaci } from "./legacy-key";
@@ -224,6 +225,32 @@ export interface RemovedRole {
   role: RaciRole;
   index: number;
   cells: Record<string, RaciLetter[]>;
+  /** The columns there were, by id: another one was added since. */
+  had: readonly string[];
+}
+
+/**
+ * The row of a removed one's name added since, if any. The page takes each
+ * name once, so an Undo puts what it gives back in that row, not in a second
+ * one of the same name.
+ */
+const addedAgain = <T extends RaciRole | RaciActivity>(
+  rows: readonly T[],
+  gone: T,
+  had: readonly string[]
+): T | undefined => rows.find((r) => !had.includes(r.id) && nameKey(r.name) === nameKey(gone.name));
+
+/** `rows` with a removed one back at `index`, or in the row `again` that has its name. */
+function withRowBack<T extends RaciRole | RaciActivity>(
+  rows: readonly T[],
+  gone: T,
+  index: number,
+  again: T | undefined
+): T[] {
+  if (again) return rows.map((r) => (r === again ? { ...gone, ...r } : r));
+  const next = [...rows];
+  next.splice(Math.min(index, next.length), 0, gone);
+  return next;
 }
 
 export function removedRole(doc: RaciMatrix, roleId: string): RemovedRole | null {
@@ -233,20 +260,21 @@ export function removedRole(doc: RaciMatrix, roleId: string): RemovedRole | null
   for (const [activityId, row] of Object.entries(doc.cells)) {
     if (row[roleId]?.length) cells[activityId] = row[roleId];
   }
-  return { role: doc.roles[index], index, cells };
+  return { role: doc.roles[index], index, cells, had: doc.roles.map((r) => r.id) };
 }
 
 /** Put a removed column back where it was, with its cells (cells set since are kept). */
 export function restoreRole(doc: RaciMatrix, removed: RemovedRole): RaciMatrix {
   if (doc.roles.some((r) => r.id === removed.role.id)) return doc;
-  const roles = [...doc.roles];
-  roles.splice(Math.min(removed.index, roles.length), 0, removed.role);
-  let next: RaciMatrix = { ...doc, roles };
+  const again = addedAgain(doc.roles, removed.role, removed.had);
+  const id = again?.id ?? removed.role.id;
+  let next: RaciMatrix = {
+    ...doc,
+    roles: withRowBack(doc.roles, removed.role, removed.index, again),
+  };
   for (const [activityId, letters] of Object.entries(removed.cells)) {
     if (!next.activities.some((a) => a.id === activityId)) continue;
-    if (cellOf(next, activityId, removed.role.id).length === 0) {
-      next = withCell(next, activityId, removed.role.id, letters);
-    }
+    if (cellOf(next, activityId, id).length === 0) next = withCell(next, activityId, id, letters);
   }
   return next;
 }
@@ -256,25 +284,92 @@ export interface RemovedActivity {
   activity: RaciActivity;
   index: number;
   cells: Record<string, RaciLetter[]>;
+  /** The activities there were, by id. */
+  had: readonly string[];
 }
 
 export function removedActivity(doc: RaciMatrix, activityId: string): RemovedActivity | null {
   const index = doc.activities.findIndex((a) => a.id === activityId);
   if (index < 0) return null;
-  return { activity: doc.activities[index], index, cells: { ...(doc.cells[activityId] ?? {}) } };
+  return {
+    activity: doc.activities[index],
+    index,
+    cells: { ...(doc.cells[activityId] ?? {}) },
+    had: doc.activities.map((a) => a.id),
+  };
 }
 
 export function restoreActivity(doc: RaciMatrix, removed: RemovedActivity): RaciMatrix {
   if (doc.activities.some((a) => a.id === removed.activity.id)) return doc;
-  const activities = [...doc.activities];
-  activities.splice(Math.min(removed.index, activities.length), 0, removed.activity);
-  let next: RaciMatrix = { ...doc, activities };
+  const again = addedAgain(doc.activities, removed.activity, removed.had);
+  const id = again?.id ?? removed.activity.id;
+  let next: RaciMatrix = {
+    ...doc,
+    activities: withRowBack(doc.activities, removed.activity, removed.index, again),
+  };
   for (const [roleId, letters] of Object.entries(removed.cells)) {
-    if (next.roles.some((r) => r.id === roleId)) {
-      next = withCell(next, removed.activity.id, roleId, letters);
-    }
+    if (!next.roles.some((r) => r.id === roleId)) continue;
+    if (cellOf(next, id, roleId).length === 0) next = withCell(next, id, roleId, letters);
   }
   return next;
+}
+
+/** Each row of `was` by id, to its id in `now`: its own, or that of its name added since. */
+function idsNow<T extends RaciRole | RaciActivity>(
+  now: readonly T[],
+  was: readonly T[]
+): Map<string, string> {
+  const had = was.map((r) => r.id);
+  return new Map(
+    was.map((r) => {
+      const here = now.some((x) => x.id === r.id);
+      const id = (here ? undefined : addedAgain(now, r, had))?.id ?? r.id;
+      had.push(id);
+      return [r.id, id];
+    })
+  );
+}
+
+/**
+ * `now` with a cleared matrix (`was`) back and what was added since kept. A
+ * column or an activity added again under its old name takes its old cells,
+ * but for the ones assigned since: `kept` counts those that differ.
+ */
+export function withClearUndone(
+  now: RaciMatrix,
+  was: RaciMatrix
+): { doc: RaciMatrix; kept: number } {
+  const roleIds = idsNow(now.roles, was.roles);
+  const activityIds = idsNow(now.activities, was.activities);
+  const rows = <T extends RaciRole | RaciActivity>(
+    since: readonly T[],
+    old: readonly T[],
+    ids: Map<string, string>
+  ): T[] => {
+    const back = old.map((r) => ({ ...r, id: ids.get(r.id) ?? r.id }));
+    const kept = since.map((r) => ({ ...back.find((x) => x.id === r.id), ...r }));
+    return putBackList<T>(kept, back, [], (r) => r.id);
+  };
+  const cells = { ...now.cells };
+  let kept = 0;
+  for (const [activityId, row] of Object.entries(was.cells)) {
+    for (const [roleId, letters] of Object.entries(row)) {
+      const [a, r] = [activityIds.get(activityId), roleIds.get(roleId)];
+      if (!a || !r) continue;
+      const since = cellOf(now, a, r);
+      if (since.length === 0) cells[a] = { ...cells[a], [r]: letters };
+      else if (cellText(since) !== cellText(letters)) kept++;
+    }
+  }
+  return {
+    doc: {
+      ...now,
+      roles: rows(now.roles, was.roles, roleIds),
+      activities: rows(now.activities, was.activities, activityIds),
+      cells,
+    },
+    kept,
+  };
 }
 
 /** Whether a name is already a role (or an activity) in the list, by name key. */

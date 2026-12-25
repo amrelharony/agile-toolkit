@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import type { OncallPage, OncallShift } from "@/lib/stores/workspace-types";
 
 /**
  * On-call roster: the burnout heatmap coloured each shift by its raw page
@@ -12,8 +13,12 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 vi.mock("@/components/layout/tool-page-wrapper", () => ({
   ToolPageWrapper: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
+const prompt = vi.hoisted(() => ({ text: "" }));
 vi.mock("@/components/shared/ai-prompt-generator", () => ({
-  AiPromptGenerator: () => null,
+  AiPromptGenerator: ({ config }: { config: { prompts: { prompt: string }[] } }) => {
+    prompt.text = config.prompts.map((p) => p.prompt).join("\n");
+    return null;
+  },
 }));
 vi.mock("@/components/shared/export-button", () => ({
   ExportButton: () => null,
@@ -32,7 +37,7 @@ vi.stubGlobal(
 
 import { OncallRosterClient } from "@/app/(tools)/oncall-roster/oncall-roster-client";
 
-const pages = (shiftId: string, n: number, day: string) =>
+const pages = (shiftId: string, n: number, day: string): OncallPage[] =>
   Array.from({ length: n }, (_, i) => ({
     id: `${shiftId}-p${i}`,
     shiftId,
@@ -108,5 +113,75 @@ describe("On-call top-paged person", () => {
   it("names the person with the most pages once someone is paged", () => {
     render(<OncallRosterClient />);
     expect(card()).toHaveTextContent("Top-paged personana4 pages");
+  });
+});
+
+/**
+ * Every planned shift counted as one day on call and one shift, so putting
+ * next quarter on the calendar turned a red row amber and the team's average
+ * towards zero, with nobody paged less.
+ */
+describe("On-call shifts still to come", () => {
+  const avg = () => screen.getByText("Avg pages / shift").parentElement!.parentElement!;
+  const row = (person: string) =>
+    within(screen.getByRole("cell", { name: person }).closest("tr")!)
+      .getAllByRole("cell")
+      .map((c) => c.textContent);
+  const roster = (shifts: OncallShift[], paged: OncallPage[] = []) =>
+    useWorkspaceStore.setState({
+      oncallRosters: [{ id: "oncallRoster:current", shifts, pages: paged }],
+    });
+  const week = (id: string, person: string, startDate: string, endDate: string): OncallShift => ({
+    id,
+    person,
+    startDate,
+    endDate,
+  });
+
+  it("leaves planned shifts out of the averages, and lists who has only those at 0", () => {
+    roster(
+      [
+        week("past", "Omar", "2026-10-13", "2026-10-19"),
+        week("next", "Omar", "2026-10-20", "2026-10-26"),
+        week("later", "Omar", "2026-11-03", "2026-11-09"),
+        week("mona", "Mona", "2026-10-27", "2026-11-02"),
+      ],
+      pages("past", 6, "2026-10-15")
+    );
+    render(<OncallRosterClient />);
+    expect(row("Omar")).toEqual(["Omar", "1", "6", "6.00", "6.00"]);
+    expect(row("Mona")).toEqual(["Mona", "0", "0", "0.00", "0.00"]);
+    expect(avg()).toHaveTextContent("Avg pages / shift6.0");
+    expect(prompt.text).toMatch(/\| Omar \| 1 \| 6 \| 6\.00 \|/);
+  });
+
+  it("shows 0, not NaN, when no shift has begun; one that begins today counts", () => {
+    roster([week("next", "Omar", "2026-10-20", "2026-10-26")]);
+    const { unmount } = render(<OncallRosterClient />);
+    expect(avg()).toHaveTextContent("Avg pages / shift0.0");
+    unmount();
+    roster([week("now", "Omar", "2026-10-19", "2026-10-25")], pages("now", 2, "2026-10-19"));
+    render(<OncallRosterClient />);
+    expect(row("Omar")).toEqual(["Omar", "1", "2", "2.00", "14.00"]);
+  });
+});
+
+describe("a name with no space to wrap at, on a phone", () => {
+  it("breaks where the page names who is on call, rather than widen the page", () => {
+    const person = "abdelrahman.mohamed.elsayed@engineering.example.com";
+    useWorkspaceStore.setState({
+      oncallRosters: [
+        {
+          id: "oncallRoster:current",
+          shifts: [{ id: "now", person, startDate: "2026-10-18", endDate: "2026-10-20" }],
+          pages: [],
+        },
+      ] as never,
+    });
+    render(<OncallRosterClient />);
+    const row = within(screen.getByTestId("shift-now")).getByText(person);
+    const assigned = within(screen.getByText(/^Page will be assigned to/)).getByText(person);
+    expect(row).toHaveClass("min-w-0", "[overflow-wrap:anywhere]");
+    expect(assigned).toHaveClass("[overflow-wrap:anywhere]");
   });
 });

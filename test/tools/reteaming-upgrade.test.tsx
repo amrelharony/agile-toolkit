@@ -61,6 +61,7 @@ import { EXAMPLE_ON_MAP, addDays, normalizeReteaming } from "@/lib/reteaming/mod
 import { patternOf } from "@/lib/reteaming/patterns";
 import { exampleId } from "@/lib/utils/example-id";
 import { todayLocalISO } from "@/lib/utils/formatters";
+import { CAIRO_NEW_YEAR, inZone } from "../utils/in-zone";
 
 beforeAll(async () => {
   await loadSendToMenuItems();
@@ -193,6 +194,14 @@ describe("the empty state and the example", () => {
     expect(screen.getByText(/^Applied to the team map on/)).toBeInTheDocument();
   });
 
+  it("says the day it was applied on the reader's clock", async () => {
+    await inZone("Africa/Cairo", () => {
+      seed(change({ status: "done", date: "2027-01-01", appliedAt: CAIRO_NEW_YEAR }));
+      renderPage();
+      expect(screen.getByText("Applied to the team map on 1 Jan 2027.")).toBeInTheDocument();
+    });
+  });
+
   it("builds a split the page can suggest, half its checklist done", () => {
     const [split] = buildExample(TODAY);
     expect(split.people.filter((p) => p.to !== p.from)).toHaveLength(4);
@@ -217,6 +226,17 @@ describe("starting a change", () => {
     fireEvent.click(screen.getByRole("button", { name: "Start planning" }));
     expect(screen.getByText("Pick a pattern.")).toBeInTheDocument();
     expect(rows()).toEqual([]);
+  });
+
+  it("starts with a team typed but not added yet", () => {
+    useWorkspaceStore.setState({ orgTeams: [team({ id: "orgteam_1", name: "Payments" })] });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: /^Grow and split/ }));
+    fireEvent.change(screen.getByLabelText(/^Title/), { target: { value: "Payments grows" } });
+    fireEvent.click(screen.getByRole("button", { name: "Payments" }));
+    fireEvent.change(screen.getByLabelText("Another team"), { target: { value: " Cards " } });
+    fireEvent.click(screen.getByRole("button", { name: "Start planning" }));
+    expect(rows()).toMatchObject([{ teams: ["Payments", "Cards"] }]);
   });
 
   it("starts with the pattern's checklist, from a known team and a typed one", () => {
@@ -528,6 +548,73 @@ describe("the status, the map and the decision", () => {
     expect(cheers).toEqual([["reteaming", "done"]]);
   });
 
+  // Finding 208: each arrow key press on the closed box is a change of status.
+  it("keeps the planned day and check-in when the status passes through done", () => {
+    seed(change());
+    renderPage();
+    const status = screen.getByLabelText("Status");
+    fireEvent.change(status, { target: { value: "done" } });
+    fireEvent.change(status, { target: { value: "dropped" } });
+    fireEvent.change(status, { target: { value: "planned" } });
+    const { updatedAt: _now, ...rest } = byId("reteam_1");
+    void _now;
+    const { updatedAt: _was, ...before } = change();
+    void _was;
+    expect(rest).toEqual(before);
+  });
+
+  // The other way round: leaving done puts the plan back, so a key pressed by
+  // mistake on a done change moved the day it happened to today.
+  it("finds the day it happened, its check-in and the map stamp when done is left and picked again", () => {
+    const day = addDays(TODAY, -5);
+    const done = change({
+      status: "done",
+      date: day,
+      dayMoved: { from: addDays(TODAY, -1), to: day },
+      checkInOn: addDays(day, 28),
+      appliedAt: AT,
+    });
+    seed(done);
+    renderPage();
+    const status = screen.getByLabelText("Status");
+    fireEvent.change(status, { target: { value: "dropped" } });
+    expect(byId("reteam_1")).toMatchObject({ status: "dropped", date: addDays(TODAY, -1) });
+    fireEvent.change(status, { target: { value: "done" } });
+    expect({ ...byId("reteam_1"), updatedAt: AT }).toEqual(done);
+    // Planned for another day in between, it's done on that one, and can be applied again.
+    fireEvent.change(status, { target: { value: "planned" } });
+    act(() => seed({ ...rows()[0], date: addDays(TODAY, -3) }));
+    fireEvent.change(status, { target: { value: "done" } });
+    expect(byId("reteam_1")).toMatchObject({ date: addDays(TODAY, -3) });
+    expect(byId("reteam_1").appliedAt).toBeUndefined();
+  });
+
+  it("doesn't bring back a map stamp its Undo took off while the status was away", async () => {
+    const teams = [team({ id: "orgteam_1", name: "Payments", size: 6 })];
+    useWorkspaceStore.setState({ orgTeams: teams });
+    seed(
+      change({
+        status: "done",
+        date: TODAY,
+        people: [{ id: "p1", label: "Omar", to: "Payments" }],
+      })
+    );
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Apply to the team map" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Apply to the team map?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Apply to the team map" }));
+    const status = screen.getByLabelText("Status");
+    fireEvent.change(status, { target: { value: "dropped" } });
+    fireEvent.change(status, { target: { value: "done" } });
+    // Not offered a second time, which would count Omar twice.
+    expect(screen.queryByRole("button", { name: "Apply to the team map" })).toBeNull();
+    fireEvent.change(status, { target: { value: "dropped" } });
+    undo("Applied the change to the team map");
+    expect(ws().orgTeams).toEqual(teams);
+    fireEvent.change(status, { target: { value: "done" } });
+    expect(byId("reteam_1").appliedAt).toBeUndefined();
+  });
+
   it("applies a done change to the team map, and one Undo puts every team back", async () => {
     useWorkspaceStore.setState({
       orgTeams: [team({ id: "orgteam_1", name: "Payments", members: ["Ana", "Sam"] })],
@@ -567,6 +654,142 @@ describe("the status, the map and the decision", () => {
     expect(byId("reteam_1").appliedAt).toBeUndefined();
   });
 
+  it("puts back the moves only: a member added, a type chosen and a person moved since stay", async () => {
+    useWorkspaceStore.setState({
+      orgTeams: [
+        team({ id: "orgteam_1", name: "Payments", members: ["Ana", "Sam", "Lea"] }),
+        team({ id: "orgteam_2", name: "Mobile", members: ["Kim"] }),
+      ],
+    });
+    seed(
+      change({
+        status: "done",
+        date: TODAY,
+        people: [
+          { id: "p1", label: "Ana", from: "Payments", to: "Cards" },
+          { id: "p2", label: "Sam", from: "Payments", to: "Payments" },
+          { id: "p3", label: "Lea", from: "Payments", to: "Cards" },
+        ],
+      })
+    );
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Apply to the team map" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Apply to the team map?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Apply to the team map" }));
+    // In the seconds after: Payments gets Omar and a type, and Lea goes on to Mobile.
+    const named = (name: string) => (ws().orgTeams ?? []).find((t) => t.name === name)!;
+    act(() => {
+      ws().upsertOrgTeam({
+        ...named("Payments"),
+        type: "platform",
+        members: [...(named("Payments").members ?? []), "Omar"],
+      });
+      ws().upsertOrgTeam({ ...named("Cards"), members: ["Ana"] });
+      ws().upsertOrgTeam({ ...named("Mobile"), members: ["Kim", "Lea"] });
+    });
+    undo("Applied the change to the team map");
+    expect(named("Payments").type).toBe("platform");
+    expect([...(named("Payments").members ?? [])].sort()).toEqual(["Ana", "Omar", "Sam"]);
+    expect(named("Mobile").members).toEqual(["Kim", "Lea"]);
+    // Ana is back in Payments, so in one team only.
+    expect((ws().orgTeams ?? []).filter((t) => t.members?.includes("Ana"))).toHaveLength(1);
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toBe(
+      "Undone, but for the teams and people changed again since."
+    );
+  });
+
+  it("keeps everyone on the map when the team they came from was deleted since", async () => {
+    useWorkspaceStore.setState({
+      orgTeams: [
+        team({ id: "orgteam_1", name: "Payments", members: ["Ana", "Sam"] }),
+        team({ id: "orgteam_2", name: "Mobile", members: ["Kim", "Lea"] }),
+      ],
+    });
+    seed(
+      change({
+        status: "done",
+        date: TODAY,
+        teams: ["Payments", "Mobile", "Wallet"],
+        people: [
+          { id: "p1", label: "Ana", from: "Payments", to: "Wallet" },
+          { id: "p2", label: "Sam", from: "Payments", to: "Mobile" },
+          { id: "p3", label: "Lea", from: "Mobile", to: "Wallet" },
+          { id: "p4", label: "Omar", to: "Mobile" },
+        ],
+      })
+    );
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Apply to the team map" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Apply to the team map?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Apply to the team map" }));
+    // Payments is empty now, so it is deleted on Team Types.
+    act(() => ws().removeOrgTeam("orgteam_1"));
+    undo("Applied the change to the team map");
+    expect((ws().orgTeams ?? []).map((t) => [t.name, t.members])).toEqual([
+      ["Mobile", ["Kim", "Lea", "Sam"]],
+      ["Wallet", ["Ana"]],
+    ]);
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toBe(
+      "Undone, but for the teams and people changed again since."
+    );
+  });
+
+  it("doesn't put someone taken off the map since back on it", async () => {
+    useWorkspaceStore.setState({
+      orgTeams: [team({ id: "orgteam_1", name: "Payments", members: ["Ana", "Sam", "Lea"] })],
+    });
+    seed(
+      change({
+        status: "done",
+        date: TODAY,
+        people: [
+          { id: "p1", label: "Ana", from: "Payments", to: "Cards" },
+          { id: "p2", label: "Sam", from: "Payments", to: "Payments" },
+          { id: "p3", label: "Lea", from: "Payments", to: "Cards" },
+        ],
+      })
+    );
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Apply to the team map" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Apply to the team map?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Apply to the team map" }));
+    const named = (name: string) => (ws().orgTeams ?? []).find((t) => t.name === name);
+    // Lea left the company: she is taken off Cards on Team Types.
+    act(() => ws().upsertOrgTeam({ ...named("Cards")!, members: ["Ana"] }));
+    undo("Applied the change to the team map");
+    expect(named("Payments")?.members).toEqual(["Ana", "Sam"]);
+    expect((ws().orgTeams ?? []).flatMap((t) => t.members ?? [])).not.toContain("Lea");
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toBe(
+      "Undone, but for the teams and people changed again since."
+    );
+  });
+
+  it("puts back the people of a team that was deleted since, who are on no team now", async () => {
+    useWorkspaceStore.setState({
+      orgTeams: [team({ id: "orgteam_1", name: "Payments", members: ["Ana", "Sam"] })],
+    });
+    seed(
+      change({
+        status: "done",
+        date: TODAY,
+        people: [
+          { id: "p1", label: "Ana", from: "Payments", to: "Cards" },
+          { id: "p2", label: "Sam", from: "Payments", to: "Payments" },
+        ],
+      })
+    );
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Apply to the team map" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Apply to the team map?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Apply to the team map" }));
+    const cards = (ws().orgTeams ?? []).find((t) => t.name === "Cards")!;
+    act(() => ws().removeOrgTeam(cards.id));
+    undo("Applied the change to the team map");
+    expect((ws().orgTeams ?? []).map((t) => [t.name, t.members])).toEqual([
+      ["Payments", ["Ana", "Sam"]],
+    ]);
+  });
+
   // T164: Apply changed the team map in one click, without showing the moves first.
   it("lists the moves before applying, and Cancel changes nothing", async () => {
     const teams = [team({ id: "orgteam_1", name: "Payments", members: ["Ana", "Sam", "Kim"] })];
@@ -596,6 +819,35 @@ describe("the status, the map and the decision", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Apply to the team map" })).toHaveFocus()
     );
+  });
+
+  // Finding 209: a team counted by size was cut to the one person who moved in.
+  it("changes only the size of a team with no names, says so first, and Undo puts it back", async () => {
+    const teams = [
+      team({ id: "orgteam_1", name: "Payments", size: 6 }),
+      team({ id: "orgteam_2", name: "Cards", size: 5 }),
+    ];
+    useWorkspaceStore.setState({ orgTeams: teams });
+    seed(
+      change({
+        status: "done",
+        date: TODAY,
+        people: [{ id: "p1", label: "Omar", from: "Cards", to: "Payments" }],
+      })
+    );
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Apply to the team map" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Apply to the team map?" });
+    expect(dialog).toHaveTextContent(
+      "Omar: Cards → Payments. The map has no names for some teams, so only their size changes: Payments 6 → 7, Cards 5 → 4. Undo puts every team back."
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Apply to the team map" }));
+    expect((ws().orgTeams ?? []).map((t) => [t.name, t.size, t.members])).toEqual([
+      ["Payments", 7, undefined],
+      ["Cards", 4, undefined],
+    ]);
+    undo("Applied the change to the team map");
+    expect(ws().orgTeams).toEqual(teams);
   });
 
   it("can't apply while Team Types' example is on the map, and says why", () => {
@@ -645,6 +897,33 @@ describe("the status, the map and the decision", () => {
     expect(actions(RETEAMING_ACTIONS.DECISION_SENT)).toEqual([
       { action: "decision_sent", payload: { route: "decision" } },
     ]);
+  });
+
+  // Done picked by mistake shows today's day; the way back is the Status box, with the details open.
+  it("follows the day and the check-in in open details when the status moves them, but not a box typed in", () => {
+    seed(change({ date: addDays(TODAY, 60) }));
+    renderPage();
+    const status = screen.getByLabelText("Status");
+    fireEvent.change(status, { target: { value: "done" } });
+    fireEvent.click(screen.getByRole("button", { name: "Edit details" }));
+    const day = screen.getByLabelText(/^Day/);
+    expect(day).toHaveValue(TODAY);
+    fireEvent.change(screen.getByLabelText(/^Title/), { target: { value: "Payments in two" } });
+    fireEvent.change(status, { target: { value: "planned" } });
+    expect(day).toHaveValue(addDays(TODAY, 60));
+    expect(screen.getByLabelText(/^Check-in day/)).toHaveValue("");
+    fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+    expect(byId("reteam_1")).toMatchObject({
+      title: "Payments in two",
+      date: addDays(TODAY, 60),
+    });
+    expect(byId("reteam_1").checkInOn).toBeUndefined();
+    // A day typed and not saved yet stays.
+    fireEvent.click(screen.getByRole("button", { name: "Edit details" }));
+    const again = screen.getByLabelText(/^Day/);
+    fireEvent.change(again, { target: { value: addDays(TODAY, -2) } });
+    fireEvent.change(status, { target: { value: "done" } });
+    expect(again).toHaveValue(addDays(TODAY, -2));
   });
 
   it("refuses a done change dated after today in its details", () => {

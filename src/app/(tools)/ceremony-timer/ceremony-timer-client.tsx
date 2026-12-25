@@ -24,7 +24,9 @@ import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { findRosterMember, nameKey } from "@/lib/team/use-team-roster";
 import { useDockTimer, useRingsOwnAlarm } from "@/lib/timer/dock-timer";
+import { sameStored } from "@/lib/utils/put-back";
 import { toast } from "@/lib/utils/toast";
+import { undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import {
   agendaSeconds,
@@ -56,6 +58,7 @@ import {
   advanceSegment,
   dockFor,
   endTurn,
+  msToNextEnd,
   pauseRun,
   reconcileWithDock,
   restartTurns,
@@ -96,6 +99,13 @@ function shortName(name: string, max = 40): string {
 
 const setSession = (patch: Partial<TimerSession>) => useTimerSession.setState(patch);
 const setRun = (run: Run | null) => useTimerSession.setState({ run });
+
+/** The meeting an action cleared, back on Undo; a timer started since keeps running. */
+function putMeetingBack(was: TimerSession) {
+  if (useTimerSession.getState().run)
+    undoNote("Not undone: the timer has been started again since.");
+  else setSession(was);
+}
 
 function setSpeakers(fn: (list: Participant[]) => Participant[]) {
   useTimerSettings.setState((s) => ({ speakers: fn(normalizeSpeakers(s.speakers)) }));
@@ -299,6 +309,15 @@ export function CeremonyTimerClient() {
   }, [ready, chime]);
 
   useVisibilityTick(Boolean(view?.running), 1000, () => setNow(Date.now()));
+  // The tick stops while the tab is hidden; this wakes the page when the
+  // segment or the speaker's share ends anyway, so the cue and the flashing
+  // title still come on time for a facilitator in another tab.
+  useEffect(() => {
+    const wait = agenda ? msToNextEnd(run, agenda, speakers, Date.now()) : null;
+    if (wait === null) return;
+    const t = setTimeout(() => setNow(Date.now()), wait + 50);
+    return () => clearTimeout(t);
+  }, [run, agenda, speakers, now]);
 
   // Time's up, the last ten seconds and the minute marks, each once, on the
   // tick that crosses it (a tab that slept through it catches up on return).
@@ -455,7 +474,7 @@ export function CeremonyTimerClient() {
         setRun(null);
         log(CEREMONY_TIMER_ACTIONS.TIMER_RESET, { agenda: agenda.id });
       }}
-      onUndo={() => setSession(shownSession)}
+      onUndo={() => putMeetingBack(shownSession)}
     />
   );
 
@@ -474,7 +493,7 @@ export function CeremonyTimerClient() {
         label: `Switched to ${picked?.label ?? "another agenda"}`,
         description: "The meeting in progress was cleared.",
         apply: () => setSession({ agendaId: id, run: null }),
-        revert: () => setSession(snapshot),
+        revert: () => putMeetingBack(snapshot),
       });
     } else {
       setSession({ agendaId: id, run: null });
@@ -529,15 +548,29 @@ export function CeremonyTimerClient() {
   // Before a meeting, a reset puts the built-in agenda back whole. During
   // one, it keeps the segments the meeting is running: only names, lengths
   // and turns go back to the defaults (Start over to restructure).
+  // What a reset left is kept by its own render, for that reset's Undo alone:
+  // a ref would tell an older toast about the reset of another agenda.
+  let resetTo: BuiltInEdits | null = null;
   const resetDefaults = () => {
     if (!agenda || !isAgendaId(agenda.id)) return;
     const id = agenda.id;
     if (!meetingOn()) setSaved(id, { rows: undefined, layout: undefined });
     else setSaved(id, { rows: rowsKeepingSegments([], rowsNow(id), segmentIdsNow(id)) });
+    resetTo = {
+      rows: rowsNow(id),
+      layout: normalizeLayouts(useTimerSettings.getState().layouts)[id],
+    };
   };
   const restoreDefaults = () => {
     if (!agenda || !isAgendaId(agenda.id) || !shownEdits) return;
     const id = agenda.id;
+    // Edited again since the reset: those edits stay.
+    const s = useTimerSettings.getState();
+    const now = { rows: rowsNow(id), layout: normalizeLayouts(s.layouts)[id] };
+    if (resetTo && !sameStored(now, resetTo)) {
+      undoNote("Not undone: this agenda has been edited since.");
+      return;
+    }
     if (!meetingOn()) setSaved(id, shownEdits);
     else
       setSaved(id, { rows: rowsKeepingSegments(shownEdits.rows, rowsNow(id), segmentIdsNow(id)) });

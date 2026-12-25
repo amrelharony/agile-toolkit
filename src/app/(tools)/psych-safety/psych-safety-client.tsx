@@ -381,7 +381,7 @@ export function PsychSafetyClient() {
                   onChange={(day) => setDetails((x) => ({ ...x, date: day }))}
                 />
                 {sprints.length > 0 && (
-                  <div className="flex flex-wrap items-end gap-2" data-focus-key="sprint">
+                  <div className="flex min-w-0 flex-wrap items-end gap-2" data-focus-key="sprint">
                     <SprintPicker
                       sprints={sprints}
                       // "" rather than undefined keeps the picker controlled, so after
@@ -701,7 +701,7 @@ export function PsychSafetyClient() {
                                   {b === null ? "—" : fmt(b, 2)}
                                 </td>
                                 <td
-                                  className={`py-1 text-right font-data ${d !== null && d < -ANOMALY_DROP ? "text-danger" : ""}`}
+                                  className={`py-1 text-right font-data ${cmp.dropped.includes(q.id) ? "text-danger" : ""}`}
                                 >
                                   {d === null ? "—" : signed(d)}
                                 </td>

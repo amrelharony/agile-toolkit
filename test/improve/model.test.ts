@@ -15,6 +15,7 @@ import {
   TOOL_TEXT_MAX,
   type Improvement,
   type ImprovementStep,
+  type KanbanBoard,
   type RetroBoard,
   type RetroCard,
   type RootCauseAnalysis,
@@ -51,6 +52,7 @@ import {
   withoutStep,
   withStepAt,
   type A3GapId,
+  type StepDoneSources,
 } from "@/lib/improve/model";
 import { COACH_STEPS, coachStepsFor, withCoaching, withoutCoaching } from "@/lib/improve/coaching";
 import { IMPROVEMENT } from "../stores/phase43-fixtures";
@@ -418,6 +420,16 @@ describe("when a step is done", () => {
       stories: [],
     });
     expect(carried(s)).toEqual({ done: true, day: "2026-11-19" });
+    // The retro it was first sent to was deleted since: the copy still says.
+    const alone = stepDoneIn({
+      boards: [
+        board("retro:current", [
+          card({ id: "c2", carriedFrom: "c1", done: true, doneAt: "2026-11-19T12:00:00.000Z" }),
+        ]),
+      ],
+      stories: [],
+    });
+    expect(alone(s)).toEqual({ done: true, day: "2026-11-19" });
     // The action was deleted there: the step reads as open again.
     expect(stepDoneIn({ boards: [], stories: [] })(s)).toEqual({ done: false });
   });
@@ -433,7 +445,31 @@ describe("when a step is done", () => {
     const boards = [
       board("retro:current", [card({ id: "c1", sentTo: [sent("backlog-story", "st1")] })]),
     ];
-    expect(stepDoneIn({ boards, stories })(viaCard).done).toBe(true);
+    expect(stepDoneIn({ boards, stories })(viaCard)).toEqual({ done: true, day: "2026-11-17" });
+  });
+
+  it("is done, on that day, when its action was finished as an impediment or a Kanban card", () => {
+    const s = step({ id: "s1", sentTo: [sent("retro-action", "c1")] });
+    const via = (route: "impediment" | "kanban") => [
+      board("retro:current", [
+        card({ id: "c1", sentTo: [{ ...sent("retro-action", "t1"), route }] }),
+      ]),
+    ];
+    const at = "2026-11-18T12:00:00.000Z";
+    const impediment = { id: "t1", title: "No runner", severity: "high" as const, raisedAt: NOW };
+    const read = (sources: Partial<StepDoneSources>) =>
+      stepDoneIn({ boards: [], stories: [], ...sources })(s);
+    expect(read({ boards: via("impediment"), impediments: [impediment] })).toEqual({ done: false });
+    expect(
+      read({ boards: via("impediment"), impediments: [{ ...impediment, resolvedAt: at }] })
+    ).toEqual({ done: true, day: "2026-11-18" });
+    const flow = (column: string) =>
+      [{ id: "flow", cards: [{ id: "t1", column, completedAt: at }] }] as unknown as KanbanBoard[];
+    expect(read({ boards: via("kanban"), kanbanBoards: flow("review") })).toEqual({ done: false });
+    expect(read({ boards: via("kanban"), kanbanBoards: flow("done") })).toEqual({
+      done: true,
+      day: "2026-11-18",
+    });
   });
 });
 
@@ -538,6 +574,40 @@ describe("progress towards the target", () => {
     expect(progressToTarget(up)).toBe(0);
     expect(progressToTarget({ ...up, readings: [{ id: "r", date: TODAY, value: 6 }] })).toBe(50);
     expect(progressToTarget({ ...up, readings: [{ id: "r", date: TODAY, value: 12 }] })).toBe(100);
+  });
+
+  it("reads 99% at most until the target is reached, also across improvements", () => {
+    const at = (value: number, over: Partial<Improvement> = {}) =>
+      improvement({
+        method: "kata",
+        current: { text: "", value: 0 },
+        target: { text: "Faster", value: 1000 },
+        readings: [{ id: "r", date: TODAY, value }],
+        ...over,
+      });
+    expect(progressToTarget(at(996))).toBe(99);
+    expect(progressToTarget(at(999.9))).toBe(99);
+    expect(progressToTarget(at(1000))).toBe(100);
+    // 100%, 100% and 99% average 99.67: not all of them are there.
+    const some = [at(1000, { id: "a" }), at(1000, { id: "b" }), at(996, { id: "c" })];
+    expect(improveVerdict(some, { today: TODAY, done: () => ({ done: false }) })).toContain(
+      "99% of the way to target"
+    );
+    const all = some.map((i) => at(1000, { id: i.id }));
+    expect(improveVerdict(all, { today: TODAY, done: () => ({ done: false }) })).toContain(
+      "100% of the way to target"
+    );
+  });
+
+  it("never reads 100% while the target isn't reached", () => {
+    const down = improvement({
+      current: { text: "", value: 300 },
+      target: { text: "", value: 5 },
+      readings: [{ id: "r", date: TODAY, value: 6 }],
+    });
+    // 294 of 295: 99.7%, which rounds to 100.
+    expect(progressToTarget(down)).toBe(99);
+    expect(progressToTarget({ ...down, readings: [{ id: "r", date: TODAY, value: 5 }] })).toBe(100);
   });
 
   it("holds a number when the start equals the target, and is null without both numbers", () => {
@@ -710,6 +780,10 @@ describe("verdicts", () => {
     );
     expect(improveVerdict([at("improve_a", 60)], ctx)).toBe(
       "1 improvement under way, 60% of the way to target."
+    );
+    // 99.5 on average: one of the two isn't there yet, so it never reads 100%.
+    expect(improveVerdict([at("improve_a", 100), at("improve_b", 99)], ctx)).toMatch(
+      /, 99% of the way to target on average/
     );
   });
 
@@ -950,6 +1024,26 @@ describe("the coaching talk", () => {
       ["o2", "open"],
       ["o3", "working"],
     ]);
+  });
+
+  it("Undo knows the talk's own changes when the account hands them back with their keys in another order", () => {
+    const r = withCoaching(kata, { aim: "reached", obstacleId: "o2" }, ids, NOW, days);
+    if (!r.ok) throw new Error("the talk was refused");
+    const after = r.outcome.item;
+    const turned = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).reverse()) as T;
+    // The title changed on another device meanwhile, so the row is the account's copy.
+    const later: Improvement = {
+      ...after,
+      title: "Reviews that take a day",
+      current: turned(after.current),
+      target: turned(after.target),
+      pastTargets: after.pastTargets?.map(turned),
+    };
+    const undone = withoutCoaching(later, kata, after, ids, NOW);
+    expect(undone.title).toBe("Reviews that take a day");
+    expect(undone.current).toEqual(kata.current);
+    expect(undone.target).toEqual(kata.target);
+    expect(undone.pastTargets).toBeUndefined();
   });
 
   it("keeps a try running when it never said what it expected", () => {

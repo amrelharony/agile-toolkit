@@ -80,11 +80,12 @@
  * user_entities pair that stamps updated_at like the 0005 trigger.
  */
 
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 // Constants only: every store and sync module is imported per page load below.
 import { emptyWorkspace } from "@/lib/stores/workspace-types";
+import { jsonbBytes } from "@/lib/utils/json-bytes";
 
 const OWNER = "owner-1";
 const WS_KEY = "agile-toolkit:workspace";
@@ -159,11 +160,26 @@ function makeCloud() {
       const filters: Record<string, unknown> = {};
       let gtId: string | null = null;
       let upserting: Record<string, unknown>[] | null = null;
-      const run = (): { data: unknown[] | null; error: { message: string } | null } => {
+      let deleting = false;
+      const run = (): {
+        data: unknown[] | null;
+        error: { message: string; code?: string } | null;
+      } => {
+        if (deleting) {
+          if (failing.has(table)) return { data: null, error: { message: "offline" } };
+          const key = `${filters.kind}|${filters.entity_id}`;
+          if (userEntities.get(key)?.deleted === filters.deleted) userEntities.delete(key);
+          return { data: null, error: null };
+        }
         if (upserting) {
           const rows = upserting;
           upserting = null;
           if (failing.has(table)) return { data: null, error: { message: "offline" } };
+          // The 0005 checks on a payload's size: one row over it, and none is taken.
+          const max = table === "user_state" ? 1_048_576 : 524_288;
+          if (rows.some((r) => jsonbBytes(JSON.stringify(r.payload)) > max)) {
+            return { data: null, error: { code: "23514", message: "too big" } };
+          }
           if (rows.some((r) => failingKinds.has(r.kind as string))) {
             return { data: null, error: { message: "refused" } };
           }
@@ -224,6 +240,10 @@ function makeCloud() {
         select: () => b,
         eq: (k: string, v: unknown) => {
           filters[k] = v;
+          return b;
+        },
+        delete: () => {
+          deleting = true;
           return b;
         },
         order: () => b,
@@ -1554,5 +1574,153 @@ describe("after a whole restore, another tab of this browser saves its copies fr
     expect(cloud.liveStories()).toEqual(BACKUP_THREE);
     expect(after.stories).toEqual(BACKUP_THREE);
     expect(after.storyWrites).toEqual([]);
+  });
+});
+
+describe("a tool's edit that never got through before the owner restored a backup", () => {
+  it("isn't merged into what another device saves after the restore", async () => {
+    localStorage.clear();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const cloud = makeCloud();
+    localStorage.setItem(WS_KEY, persistedWorkspace("Cloud team", []));
+    localStorage.setItem(TOOL, JSON.stringify(["old note"]));
+    cloud.putState(SCALARS_KEY, { teamName: "Cloud team", maturityLevel: null });
+    cloud.putState(TOOL, ["old note"]);
+    const page = await loadPage();
+    const hook = renderHook(() => page.usePersisted<string[]>(TOOL, []));
+    await startSync(page, cloud.client());
+    cloud.failing.add("user_state");
+    act(() => hook.result.current[1](["old note", "written offline"]));
+    await act(async () => page.syncEngine.flushAllNow());
+    cloud.failing.clear();
+
+    const backup = backupFile(page, {
+      [WS_KEY]: persistedWorkspace("Backup team", []),
+      [TOOL]: JSON.stringify(["backup note"]),
+    });
+    expect(await page.restoreBackupToAccount(backup.keys)).toEqual({ ok: true });
+    replaceHere(page, backup);
+    window.dispatchEvent(new Event("pagehide"));
+    page.syncEngine.stop();
+    hook.unmount();
+    cloud.putState(TOOL, ["from the phone"]);
+
+    const next = await loadPage();
+    const reopened = renderHook(() => next.usePersisted<string[]>(TOOL, []));
+    await startSync(next, cloud.client());
+    expect(reopened.result.current[0]).toEqual(["from the phone"]);
+    expect(cloud.userState.get(TOOL)?.payload).toEqual(["from the phone"]);
+    next.syncEngine.stop();
+    reopened.unmount();
+    warn.mockRestore();
+  });
+});
+
+describe("what the account refuses for its size", () => {
+  /** Two bytes a letter, over the 512 KB an entity may take. */
+  const BIG_TITLE = "س".repeat(300_000);
+  /** Over the 1 MB a tool's saved state may take. */
+  const BIG_NOTE = "ن".repeat(600_000);
+
+  /** A page load with the notes tool open and sync started. */
+  async function open(cloud: ReturnType<typeof makeCloud>) {
+    const page = await loadPage();
+    const hook = renderHook(() => page.usePersisted<string[]>(TOOL, []));
+    await startSync(page, cloud.client());
+    const close = () => {
+      window.dispatchEvent(new Event("pagehide"));
+      page.syncEngine.stop();
+      hook.unmount();
+    };
+    return { page, hook, close };
+  }
+
+  beforeEach(() => {
+    localStorage.clear();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("leaves a tool's changes here through a reload, next to another device's", async () => {
+    const cloud = makeCloud();
+    localStorage.setItem(TOOL, JSON.stringify(["old note"]));
+    cloud.putState(TOOL, ["old note"]);
+    const first = await open(cloud);
+    act(() => first.hook.result.current[1](["old note", BIG_NOTE]));
+    await act(async () => first.page.syncEngine.flushAllNow());
+    expect(cloud.userState.get(TOOL)?.payload).toEqual(["old note"]);
+
+    // The phone saves the tool, and this page is loaded again.
+    first.close();
+    cloud.putState(TOOL, ["old note", "from the phone"]);
+    const second = await open(cloud);
+    const both = ["old note", BIG_NOTE, "from the phone"];
+    expect(second.hook.result.current[0]).toEqual(both);
+    expect(stored(TOOL)).toEqual(both);
+
+    // Made to fit, it goes up, and later loads take the account's copy as usual.
+    act(() => second.hook.result.current[1](["old note", "short", "from the phone"]));
+    await act(async () => second.page.syncEngine.flushAllNow());
+    second.close();
+    expect(cloud.userState.get(TOOL)?.payload).toEqual(["old note", "short", "from the phone"]);
+    cloud.putState(TOOL, ["only this"]);
+    const third = await open(cloud);
+    expect(third.hook.result.current[0]).toEqual(["only this"]);
+    third.close();
+  });
+
+  it("doesn't stop a backup that holds it from being restored, and stays in this browser", async () => {
+    const cloud = makeCloud();
+    localStorage.setItem(WS_KEY, persistedWorkspace("Cloud team", [story("s1", "Cloud s1")]));
+    localStorage.setItem(TOOL, JSON.stringify(["old note"]));
+    cloud.putState(SCALARS_KEY, { teamName: "Cloud team", maturityLevel: null });
+    cloud.putState(TOOL, ["old note"]);
+    cloud.putEntity("s1", story("s1", "Cloud s1"));
+    // One it holds a smaller copy of, and one deleted here since the backup.
+    cloud.putEntity("grown", story("grown", "Small once"));
+    cloud.putEntity("deleted", {}, true);
+
+    const first = await open(cloud);
+    const backup = backupFile(first.page, {
+      [WS_KEY]: persistedWorkspace("Backup team", [
+        story("s1", "Backup s1"),
+        story("grown", `Grown ${BIG_TITLE}`),
+        story("deleted", `Back ${BIG_TITLE}`),
+        story("s2", "Backup s2"),
+      ]),
+      [TOOL]: JSON.stringify(["old note", BIG_NOTE]),
+    });
+    expect(await first.page.restoreBackupToAccount(backup.keys)).toEqual({ ok: true });
+    replaceHere(first.page, backup);
+    first.close();
+
+    // The account has all it can take.
+    expect(cloud.liveStories()).toEqual(["Backup s1", "Backup s2", "Small once"]);
+    expect(cloud.userState.get(SCALARS_KEY)?.payload).toMatchObject({ teamName: "Backup team" });
+
+    // The rest is here after the reload, and the page says the account refused it.
+    const second = await open(cloud);
+    const titles = () =>
+      second.page.useWorkspaceStore.getState().stories.map((x) => {
+        const title = (x as unknown as { title: string }).title;
+        return `${title.split(" ")[0]} ${title.length > 1000 ? "big" : "small"}`;
+      });
+    const all = ["Back big", "Backup small", "Backup small", "Grown big"];
+    expect(titles().sort()).toEqual(all);
+    expect(second.hook.result.current[0]).toEqual(["old note", BIG_NOTE]);
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+      await sleep(50);
+      await second.page.syncEngine.flushAllNow();
+    });
+    expect(titles().sort()).toEqual(all);
+    const { useRefusedSync } = await import("@/lib/sync/refused");
+    expect(useRefusedSync.getState().ids.slice().sort()).toEqual([
+      `blob:${TOOL}`,
+      `entity:${STORY}`,
+    ]);
+    second.close();
   });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo } from "react";
 import Link from "@/components/motion/transition-link";
 import { ArrowRight, CalendarClock, PlaneTakeoff, ScrollText } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
@@ -22,7 +22,7 @@ import type {
 } from "@/lib/stores/workspace-types";
 import { useTeamRoster } from "@/lib/team/use-team-roster";
 import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
-import { sprintsNewestFirst, todayIso } from "@/lib/sprints/series";
+import { sprintsNewestFirst } from "@/lib/sprints/series";
 import { cn } from "@/lib/utils";
 import { useDefinitionOfDone } from "@/lib/dod/use-definition-of-done";
 import { WA_ID, normalizeAgreement } from "@/lib/working-agreement/model";
@@ -30,6 +30,7 @@ import { useRefinementStore } from "@/app/(tools)/refinement/store";
 import { useEstimationGuideStore } from "@/app/(tools)/estimation-guide/store";
 import { charterCards, charterMarkdown, charterPurpose, type CharterDocs } from "./charter-view";
 import { ProductGoalLine, useActiveProductGoal } from "@/components/product-goal/product-goal-line";
+import { useDayClock, useToday } from "@/hooks/use-today";
 
 /** Empty lists, so a workspace without stories or sprints doesn't make the docs anew each render. */
 const NO_STORIES: Story[] = [];
@@ -86,8 +87,8 @@ export function TeamCharter() {
     void useEstimationGuideStore.persist.rehydrate();
   }, []);
   const [cadence, updateCadence] = useCeremonyCadence();
-  const [today] = useState(() => todayIso());
-  const [now] = useState(() => new Date());
+  const today = useToday();
+  const now = useDayClock();
 
   const docs = useMemo<CharterDocs>(
     () => ({
@@ -157,7 +158,7 @@ export function TeamCharter() {
             </span>
           </p>
         )}
-        <ul className="grid gap-3 sm:grid-cols-2" aria-label="Charter documents">
+        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2" aria-label="Charter documents">
           {cards.map((card) => {
             const tool = getToolById(card.toolId);
             const Icon = tool?.icon;

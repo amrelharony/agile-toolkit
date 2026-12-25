@@ -21,6 +21,7 @@ vi.mock("@/components/shared/export-button", () => ({ ExportButton: () => null }
 vi.mock("@/lib/history/use-history-logger", () => ({
   useHistoryLogger: () => ({ log: vi.fn() }),
 }));
+Element.prototype.scrollIntoView = vi.fn();
 vi.stubGlobal(
   "ResizeObserver",
   class {
@@ -49,9 +50,11 @@ const issue = (id: string, patch: Partial<A11yIssue> = {}): A11yIssue => ({
 const seed = (...issues: A11yIssue[]) =>
   useWorkspaceStore.setState({ a11yTrackers: [{ id: ID, issues }] });
 const stored = () => useWorkspaceStore.getState().a11yTrackers?.[0]?.issues ?? [];
-const undo = () => {
-  const last = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
-  last.action.onClick();
+/** Press Undo on the toast that says `label`, or on the newest one. */
+const undo = (label?: string) => {
+  const calls = toastSpy.mock.calls;
+  const call = label ? calls.find((c) => c[0] === label) : calls.at(-1);
+  (call?.[1] as { action: { onClick: () => void } }).action.onClick();
 };
 
 beforeEach(() => {
@@ -97,6 +100,79 @@ describe("the page", () => {
     expect(document.activeElement).toBe(edit);
     undo();
     expect(stored()[0].wcagCriterion).toBe("1.4.33");
+  });
+
+  const describeIt = (text: string) => {
+    fireEvent.click(screen.getByRole("button", { name: /^Edit Header/ }));
+    const form = within(screen.getByRole("form", { name: /^Edit Header/ }));
+    fireEvent.change(form.getByLabelText(/^Description/), { target: { value: text } });
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+  };
+  const setStatus = (status: string) => {
+    const trigger = screen.getByRole("combobox", { name: /^Status for Header/ });
+    fireEvent.keyDown(trigger, { key: "ArrowDown" });
+    fireEvent.click(screen.getByRole("option", { name: status }));
+  };
+
+  it("undoing an edit keeps the fix marked after it", () => {
+    seed(issue("Header"));
+    render(<A11yTrackerClient />);
+    describeIt("Grey text on white");
+    setStatus("Resolved");
+    undo("Updated “Header, WCAG 1.4.3”");
+    expect(stored()[0]).toMatchObject({ status: "resolved", resolvedAt: today });
+    expect(stored()[0].description).toBeUndefined();
+  });
+
+  it("undoing an edit of the day it was fixed keeps the day stamped since, and says so", () => {
+    seed(issue("Header", { status: "resolved", resolvedAt: ago(3) }));
+    render(<A11yTrackerClient />);
+    fireEvent.click(screen.getByRole("button", { name: /^Edit Header/ }));
+    const form = within(screen.getByRole("form", { name: /^Edit Header/ }));
+    fireEvent.change(form.getByLabelText("Fixed on"), { target: { value: ago(5) } });
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+    expect(stored()[0].resolvedAt).toBe(ago(5));
+    setStatus("Open");
+    setStatus("Resolved");
+    undo("Updated “Header, WCAG 1.4.3”");
+    expect(stored()[0]).toMatchObject({ status: "resolved", resolvedAt: today });
+    expect(toastSpy).toHaveBeenLastCalledWith(
+      "Kept what was changed on “Header, WCAG 1.4.3” since.",
+      {
+        kind: "warning",
+      }
+    );
+  });
+
+  it("undoing a status keeps the edit saved after it", () => {
+    seed(issue("Header", { description: "Grey text" }));
+    render(<A11yTrackerClient />);
+    setStatus("Resolved");
+    describeIt("Grey text on white");
+    undo("“Header, WCAG 1.4.3: Grey text” is now resolved");
+    expect(stored()[0]).toMatchObject({ status: "open", description: "Grey text on white" });
+    expect(stored()[0].resolvedAt).toBeUndefined();
+  });
+
+  it("an open edit shows the day the status stamps, and saves it", () => {
+    seed(issue("Header", { status: "in_progress", resolvedAt: ago(8) }));
+    render(<A11yTrackerClient />);
+    fireEvent.click(screen.getByRole("button", { name: /^Edit Header/ }));
+    setStatus("Resolved");
+    const form = within(screen.getByRole("form", { name: /^Edit Header/ }));
+    expect(form.getByLabelText("Fixed on")).toHaveValue(today);
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+    expect(stored()[0]).toMatchObject({ status: "resolved", resolvedAt: today });
+  });
+
+  it("undoing takes back both edits of one issue, not only the last", () => {
+    seed(issue("Header", { description: "Grey text" }));
+    render(<A11yTrackerClient />);
+    describeIt("Grey text on white");
+    describeIt("Grey text on a photo");
+    expect(stored()[0].description).toBe("Grey text on a photo");
+    undo();
+    expect(stored()[0].description).toBe("Grey text");
   });
 });
 

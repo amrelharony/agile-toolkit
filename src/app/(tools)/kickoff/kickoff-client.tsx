@@ -41,6 +41,7 @@ import {
 } from "@/components/tool-frame/example-data";
 import { focusAfterClearingExample } from "@/components/tool-frame/after-clear-example";
 import { Button } from "@/components/ui/button";
+import { useToday } from "@/hooks/use-today";
 import { useProductGoalPrefs } from "@/app/(tools)/product-goal/store";
 import { generateKickoffPrompts } from "@/lib/ai-prompts/kickoff";
 import { KICKOFF_ACTIONS } from "@/lib/history/event-actions";
@@ -54,7 +55,6 @@ import {
   normalizeKickoff,
   readKickoffs,
 } from "@/lib/kickoff/model";
-import { todayIso } from "@/lib/sprints/series";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Kickoff } from "@/lib/stores/workspace-types";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
@@ -284,7 +284,8 @@ export function KickoffClient() {
     }),
     [activeGoal, vision]
   );
-  const markdown = kickoffToMarkdown(selected, { today: todayIso() });
+  const today = useToday();
+  const markdown = kickoffToMarkdown(selected, { today });
   const promptConfig = useMemo(
     () => ({ toolName: "Kickoff", prompts: generateKickoffPrompts(selected) }),
     [selected]

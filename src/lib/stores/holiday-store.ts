@@ -1,4 +1,5 @@
 "use client";
+import { otherTabsFollower } from "./follow-other-tabs";
 import { safeJSONStorage } from "./safe-storage";
 
 import { create } from "zustand";
@@ -38,6 +39,10 @@ export function pruneStale(record: Record<string, boolean>): Record<string, bool
   return out;
 }
 
+// A choice made in another tab is made here too, or this tab's next change
+// would put its older ones back.
+const otherTabs = otherTabsFollower("agile-toolkit:holiday");
+
 export const useHolidayStore = create<HolidayState>()(
   persist(
     (set) => ({
@@ -58,7 +63,7 @@ export const useHolidayStore = create<HolidayState>()(
     }),
     {
       name: "agile-toolkit:holiday",
-      storage: safeJSONStorage("holiday"),
+      storage: safeJSONStorage("holiday", otherTabs),
       skipHydration: true,
       // Prune stale entries every time we rehydrate from disk — cheap, runs
       // once per app load, keeps storage bounded across years of usage.
@@ -70,3 +75,5 @@ export const useHolidayStore = create<HolidayState>()(
     }
   )
 );
+
+otherTabs.follow(useHolidayStore);

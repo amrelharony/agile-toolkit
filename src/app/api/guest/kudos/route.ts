@@ -19,6 +19,7 @@ import { getGuestSession } from "@/lib/auth/guest-session";
 import { resolveGuestInvite } from "@/lib/squads/invites";
 import { getSquadAdminClient, touchProfileLastSeen } from "@/lib/squads/server";
 import { parseKudos } from "@/lib/kudos/parse";
+import { storableJson } from "@/lib/utils/well-formed";
 import { consumeGuestRateToken } from "../_rate-limit";
 import { readBoundedText, PayloadTooLargeError } from "@/lib/mcp/read-bounded";
 
@@ -88,9 +89,6 @@ export async function POST(req: NextRequest) {
   if (k.toProfileId && !UUID_RE.test(k.toProfileId)) {
     return Response.json({ error: "invalid_to_profile_id" }, { status: 400 });
   }
-  if (k.llmDedupGroup && !UUID_RE.test(k.llmDedupGroup)) {
-    return Response.json({ error: "invalid_llm_dedup_group" }, { status: 400 });
-  }
 
   // Override the from-identity from the verified cookie so a guest
   // cannot author kudos as another guest by tampering with the
@@ -119,7 +117,7 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const row = {
+  const row = storableJson({
     id: k.id,
     owner_id: invite.ownerId,
     squad_id: session.squadId,
@@ -140,7 +138,8 @@ export async function POST(req: NextRequest) {
     version: k.version ?? 2,
     sentiment: k.sentiment ?? null,
     fairness_score_at_send: k.fairnessScoreAtSend ?? null,
-    llm_dedup_group: k.llmDedupGroup ?? null,
+    // Saved only when it fits the uuid column; see /api/kudos/route.ts.
+    llm_dedup_group: k.llmDedupGroup && UUID_RE.test(k.llmDedupGroup) ? k.llmDedupGroup : null,
     reply_to: k.replyTo ?? null,
     // `reactions` is intentionally NOT taken from the payload. Reactions
     // are appended exclusively through the cap-enforcing, idempotent
@@ -148,7 +147,7 @@ export async function POST(req: NextRequest) {
     // create would allow forging reactions attributed to other guests'
     // profile ids. Omitting the key lets the column default ('[]'::jsonb)
     // apply on insert.
-  };
+  });
 
   // Append-only integrity. Guests may only INSERT new kudos — never
   // overwrite an existing row. The previous `upsert(row, {onConflict:"id"})`

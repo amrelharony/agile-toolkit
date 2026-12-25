@@ -70,6 +70,7 @@ import {
   createdPerWeek,
   creationTrend,
   flagSurvival,
+  survivalChartText,
   trendSentence,
 } from "@/app/(tools)/feature-flag-tracker/analysis";
 import { dayLabel, stalenessText } from "@/app/(tools)/feature-flag-tracker/text";
@@ -524,6 +525,27 @@ describe("analysis", () => {
     expect(flagSurvival(undated, TODAY)).toBeNull();
   });
 
+  it("gives an interval that holds the median it is written behind, live flags counted in both", () => {
+    // The example said "within 48 days (95% interval 18–34 days)".
+    const ex = buildExample(TODAY);
+    const sets = [ex, ...ex.map((_, drop) => ex.filter((_f, i) => i !== drop))];
+    for (const flags of sets) {
+      const s = flagSurvival(flags, TODAY)!;
+      if (!s.ci) continue;
+      expect(s.ci.lower).toBeLessThanOrEqual(s.median!);
+      expect(s.ci.upper).toBeGreaterThanOrEqual(s.median!);
+    }
+    // Live flags leave the example's upper end open: no interval, not a wrong one.
+    expect(survivalChartText(flagSurvival(ex, TODAY)!).summary).toContain(
+      "Half the flags were retired within 48 days. "
+    );
+    const retired = flagSurvival(
+      ex.filter((f) => f.status === "retired"),
+      TODAY
+    )!;
+    expect(retired).toMatchObject({ median: 30, ci: { lower: expect.any(Number) } });
+  });
+
   it("reads a creation trend only from six weeks, three of them with flags", () => {
     const weekly = (weeks: number) =>
       Array.from({ length: weeks }, (_, i) => flag({ id: `w${i}`, createdAt: on(-7 * i) }));
@@ -602,6 +624,62 @@ describe("the page", () => {
     undo("Retired “checkout_v2”");
     expect(stored()[0]).toMatchObject({ status: "off" });
     expect(stored()[0].retiredAt).toBeUndefined();
+  });
+
+  it("keeps the edit saved after a flag was retired when the retiring is undone", () => {
+    seed(flag());
+    renderPage();
+    fireEvent.click(
+      within(card("checkout_v2")).getByRole("button", { name: "Retire checkout_v2" })
+    );
+    fireEvent.click(within(card("checkout_v2")).getByRole("button", { name: "Retire flag" }));
+    fireEvent.click(within(card("checkout_v2")).getByRole("button", { name: "Edit checkout_v2" }));
+    const editor = within(screen.getByRole("group", { name: "Edit checkout_v2" }));
+    fireEvent.change(editor.getByLabelText(/^Owner/), { target: { value: "Priya" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(stored()[0]).toMatchObject({ status: "retired", owner: "Priya" });
+    undo("Retired “checkout_v2”");
+    expect(stored()[0]).toMatchObject({ status: "on", owner: "Priya" });
+    expect(stored()[0].retiredAt).toBeUndefined();
+  });
+
+  it("takes back a retiring in the example too, and keeps an edit made since", () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    const name = "checkout_v2_rollout";
+    const retired = () => screen.getByText(/^\d+ retired in all$/).textContent;
+    const before = retired();
+    fireEvent.click(within(card(name)).getByRole("button", { name: `Retire ${name}` }));
+    fireEvent.click(within(card(name)).getByRole("button", { name: "Retire flag" }));
+    expect(retired()).not.toBe(before);
+    fireEvent.click(within(card(name)).getByRole("button", { name: `Edit ${name}` }));
+    const editor = within(screen.getByRole("group", { name: `Edit ${name}` }));
+    fireEvent.change(editor.getByLabelText(/^Owner/), { target: { value: "Noor" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    undo(`Retired “${name}”`);
+    expect(retired()).toBe(before);
+    expect(within(card(name)).getByText(/Noor/)).toBeTruthy();
+    expect(stored()).toHaveLength(0);
+  });
+
+  it("leaves a flag brought back since as it is when its retiring is undone, and says so", () => {
+    seed(flag({ id: "f", name: "beta_search", status: "off" }));
+    renderPage();
+    const press = (label: string) =>
+      fireEvent.click(within(card("beta_search")).getByRole("button", { name: label }));
+    press("Retire beta_search");
+    press("Retire flag");
+    expect(stored()[0].status).toBe("retired");
+    act(() => {
+      const { retiredAt: _day, ...now } = stored()[0];
+      void _day;
+      useWorkspaceStore.getState().upsertFeatureFlag({ ...now, status: "on" });
+    });
+    undo("Retired “beta_search”");
+    expect(stored()[0].status).toBe("on");
+    expect(toastSpy).toHaveBeenLastCalledWith("Not undone: “beta_search” changed again since.", {
+      kind: "warning",
+    });
   });
 
   it("edits every field in place, the created day included", () => {

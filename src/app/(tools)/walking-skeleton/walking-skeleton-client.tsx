@@ -39,6 +39,8 @@ import { WALKING_SKELETON_ACTIONS } from "@/lib/history/event-actions";
 import { plural } from "@/lib/charts/chart-text";
 import { cn } from "@/lib/utils";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { keptNote } from "@/lib/utils/undo-note";
 import { useWalkingSkeletonStore, type SkeletonData, type SkeletonStep } from "./store";
 import {
   LAYERS,
@@ -102,7 +104,8 @@ export function WalkingSkeletonClient() {
   const addRef = useRef<HTMLDivElement>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   // What a reset cleared, for its Undo.
-  const cleared = useRef<SkeletonData | null>(null);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let cleared: SkeletonData | null = null;
 
   const done = steps.filter((s) => s.done).length;
   const pct = steps.length === 0 ? 0 : Math.round((done / steps.length) * 100);
@@ -270,11 +273,24 @@ export function WalkingSkeletonClient() {
                   confirmLabel="Clear skeleton"
                   doneLabel="Cleared the walking skeleton"
                   onReset={() => {
-                    cleared.current = { goal, steps };
+                    cleared = { goal, steps };
                     replace({ goal: "", steps: [] });
                     log(WALKING_SKELETON_ACTIONS.SKELETON_RESET, {});
                   }}
-                  onUndo={() => cleared.current && replace(cleared.current)}
+                  onUndo={() => {
+                    if (!cleared) return;
+                    const { goal, steps } = useWalkingSkeletonStore.getState();
+                    const empty: SkeletonData = { goal: "", steps: [] };
+                    // A step added since the clear stays.
+                    replace(
+                      putBackDoc<SkeletonData>(
+                        { goal, steps },
+                        cleared,
+                        empty,
+                        keptNote("the goal")
+                      )
+                    );
+                  }}
                 />
               </>
             }
@@ -398,7 +414,7 @@ function StepRow({
         ) : (
           <Circle className="h-4 w-4 shrink-0 text-sub" aria-hidden="true" />
         )}
-        <span className={cn("text-sm", step.done ? "text-sub line-through" : "text-text")}>
+        <span className={cn("min-w-0 text-sm", step.done ? "text-sub line-through" : "text-text")}>
           <span className="sr-only">Done:</span> {name}
         </span>
       </button>

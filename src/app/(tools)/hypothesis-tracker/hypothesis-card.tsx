@@ -273,7 +273,7 @@ export function HypothesisCard({
           {shippedLine && (
             <p className="mt-1 flex items-start gap-1 break-words text-xs text-sub">
               <PackageCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>{shippedLine}</span>
+              <span className="min-w-0">{shippedLine}</span>
             </p>
           )}
         </div>
@@ -348,7 +348,9 @@ export function HypothesisCard({
           <ResultInput hypothesis={h} check={check} onSave={(v) => onSave(h, v, "result")} />
           {suggestion && (
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              <p className={suggestion.met ? "text-success" : "text-danger"}>{suggestionText(h)}</p>
+              <p className={cn("min-w-0", suggestion.met ? "text-success" : "text-danger")}>
+                {suggestionText(h)}
+              </p>
               {h.status !== suggestion.verdict && (
                 <Button
                   type="button"
@@ -413,7 +415,7 @@ export function HypothesisCard({
               >
                 Read the metric
               </Button>
-              <span className="text-sub">
+              <span className="min-w-0 text-sub">
                 {read.measure.name} read {formatMetric(read.reading.value, read.measure.unit)} on{" "}
                 {read.reading.date}
               </span>
@@ -432,7 +434,7 @@ export function HypothesisCard({
             <div className="flex flex-wrap items-center gap-2">
               <p className="flex min-w-0 items-start gap-1 break-words text-text">
                 <FlaskConical className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sub" aria-hidden="true" />
-                <span>
+                <span className="min-w-0">
                   A/B test: {test.name} · {abResult ? abResult.verdict : "no counts yet"}
                 </span>
               </p>

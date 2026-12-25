@@ -15,6 +15,7 @@ import type { Story, Workspace } from "@/lib/stores/workspace-types";
 import { undoable } from "@/lib/utils/undoable";
 import { withRefinedPutBack } from "@/lib/sprints/story-status";
 import { toast } from "@/lib/utils/toast";
+import { undoNote } from "@/lib/utils/undo-note";
 import { POKER_LOG_ID, STORY_QUEUE_TOOL } from "@/lib/handoffs/targets/poker-queue";
 import {
   POINTS_HINT,
@@ -42,10 +43,13 @@ import { usePokerSession } from "./use-poker-session";
 import { useRoomExtras } from "@/lib/realtime/use-room-extras";
 import { fitStoriesToVisitorRoom, withHostOnly } from "./visitor-session";
 import {
+  LOCAL_SESSION_KEY,
+  QUEUED_IDS_KEY,
   adoptLocalSession,
   clearLocalSession,
   loadLocalSession,
   loadQueuedStoryIds,
+  parseLocalSession,
   saveLocalSession,
   saveQueuedStoryIds,
 } from "./local-session";
@@ -58,6 +62,7 @@ import type { SimilarSource } from "@/components/stories/similar-stories";
 import { estimateCards } from "@/lib/estimation/consensus";
 import { toMarkdown } from "./markdown";
 import { pokerCsv, sessionTicketKeys } from "./csv";
+import { castVotes } from "./rounds";
 import { generateRoomCode } from "./room-code";
 import { signalGamification } from "@/lib/gamification/signal";
 import {
@@ -260,19 +265,60 @@ export function PlanningPokerClient() {
   // verified them) drops its stale local copy instead. A visitor live
   // room keeps a copy with only the host's seat (no one else's name is
   // stored), so a refresh brings the stories back as a local session.
+  // A session just taken from another tab (below) is stored already.
+  const takenRef = useRef<Session | null>(null);
+  const storedRef = useRef(true);
   useEffect(() => {
+    // Only until it changes here: left and put back by Undo, it's stored again.
+    if (session !== takenRef.current) takenRef.current = null;
     if (!session) return;
     if (visitorRoom) saveLocalSession(withHostOnly(session));
-    else if (isLocalOnly) saveLocalSession(session);
-    else clearLocalSession();
+    else if (!isLocalOnly) clearLocalSession();
+    else if (session !== takenRef.current) storedRef.current = saveLocalSession(session);
   }, [session, isLocalOnly, visitorRoom]);
 
   // The note of which stories came from the queue goes with a stored
   // session (clearLocalSession above drops it for a live one).
   useEffect(() => {
-    if (!session || !(isLocalOnly || visitorRoom)) return;
+    if (!session || !(isLocalOnly || visitorRoom) || session === takenRef.current) return;
     saveQueuedStoryIds(session.stories.map((st) => st.id).filter((id) => fromQueue.has(id)));
   }, [session, isLocalOnly, visitorRoom, fromQueue]);
+
+  // The same local session open in another tab: what that tab saves is
+  // taken here, or the next click here would write this tab's older stories
+  // and votes back over it. Another session stored under the key (a live
+  // room keeps a copy there too) isn't this one's, and stays there.
+  const localCode = session && isLocalOnly && !visitorRoom ? session.roomCode : null;
+  useEffect(() => {
+    if (localCode === null) return;
+    const follow = (e: StorageEvent) => {
+      const all = e.key === null;
+      if (!all && e.key !== LOCAL_SESSION_KEY && e.key !== QUEUED_IDS_KEY) return;
+      // This tab's last save didn't fit: it holds the only copy.
+      if (!storedRef.current) return;
+      const stored = loadLocalSession();
+      if (stored) {
+        if (stored.roomCode !== localCode) return;
+        addFromQueue(loadQueuedStoryIds());
+        if (e.key === QUEUED_IDS_KEY) return;
+        takenRef.current = adoptLocalSession(stored, userId);
+        setSession(takenRef.current);
+        return;
+      }
+      // Left in the other tab: the lobby here too. The stored copy isn't
+      // touched, so that tab's Undo can still put it back. The owner's live
+      // rooms drop it as well, which isn't leaving.
+      if (isOwner && isRealtimeAvailable()) return;
+      const left =
+        e.key === LOCAL_SESSION_KEY && !e.newValue ? parseLocalSession(e.oldValue) : null;
+      if (!all && left?.roomCode !== localCode) return;
+      setActiveRoomCode(null);
+      setPendingInitial(null);
+      setSession(() => null);
+    };
+    window.addEventListener("storage", follow);
+    return () => window.removeEventListener("storage", follow);
+  }, [localCode, isOwner, userId, addFromQueue, setSession]);
 
   // ─── Queue: stories other tools sent (Story Mapper, Sprint Planning,
   // Refinement, the Epic Roadmap, Relative Sizing) ───
@@ -381,12 +427,23 @@ export function PlanningPokerClient() {
         for (const st of plan.create) if (now.some((x) => x.id === st.id)) removeStory(st.id);
         // Only the points go back, with the refinedAt from before them unless
         // the story was refined since: anything else edited since stays.
-        for (const { before } of plan.update) {
+        let kept = 0;
+        for (const { before, after } of plan.update) {
           const cur = now.find((x) => x.id === before.id);
           if (!cur) continue;
+          // Points given again since stay.
+          if (cur.points !== after.points) {
+            kept++;
+            continue;
+          }
           const restored: Story = { ...cur, points: before.points };
           if (before.points === undefined) delete restored.points;
           upsertStory(withRefinedPutBack(restored, stamps.get(before.id), before.refinedAt));
+        }
+        if (kept > 0) {
+          undoNote(
+            `Not undone for ${kept} ${kept === 1 ? "story" : "stories"}: given other points since.`
+          );
         }
       },
     });
@@ -650,7 +707,7 @@ export function PlanningPokerClient() {
             description: s.description,
             votes:
               idx === session.currentStoryIdx && session.revealed
-                ? session.participants.map((p) => p.vote).filter((v): v is string => v !== null)
+                ? castVotes(session.participants)
                 : [],
             finalEstimate: s.finalEstimate,
           })),

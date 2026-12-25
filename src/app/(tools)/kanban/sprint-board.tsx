@@ -242,7 +242,7 @@ export function SprintBoard({
       {sprint.goal?.trim() && (
         <p className="flex items-start gap-1.5 text-xs text-sub">
           <Target className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>
+          <span className="min-w-0">
             <span className="font-medium text-text">Sprint goal:</span> {sprint.goal}
           </span>
         </p>
@@ -259,7 +259,10 @@ export function SprintBoard({
           action={
             <div className="flex flex-wrap justify-center gap-2">
               {!closed && (
-                <Button asChild>
+                <Button
+                  asChild
+                  className="h-auto max-w-full whitespace-normal [overflow-wrap:anywhere] md-fine:h-auto"
+                >
                   <Link href={sprintHref("/sprint-planning", sprint.id)}>
                     Plan stories into {sprint.name}
                   </Link>

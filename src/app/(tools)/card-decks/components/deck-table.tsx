@@ -46,7 +46,8 @@ export function DealtCard({
   const used = marks.used.has(key);
   const textId = useId();
   return (
-    <li className={cn("panel space-y-3", big ? "p-5 sm:p-8" : "p-4")}>
+    // min-w-0: a link on a card wraps instead of widening the page on a phone.
+    <li className={cn("panel min-w-0 space-y-3", big ? "p-5 sm:p-8" : "p-4")}>
       {card.title && <p className="break-words text-sm font-semibold text-accent">{card.title}</p>}
       <p
         id={textId}

@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ScalePicker, type ScaleStep } from "@/components/shared/scale-picker";
+import { useDraftDay, useToday } from "@/hooks/use-today";
 import { Plus, Trash2, Activity, MessageSquare, Brain } from "lucide-react";
 import { focusFirstInvalid, type FormErrors } from "@/lib/utils/form";
 import { generateDevexPrompts } from "@/lib/ai-prompts/devex-survey";
@@ -23,6 +24,7 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { DEVEX_ACTIONS } from "@/lib/history/event-actions";
 import { formatDate, todayLocalISO } from "@/lib/utils/formatters";
 import { useShallow } from "zustand/react/shallow";
+import { removeWithUndo } from "@/lib/utils/undoable";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace, DevexResponse } from "@/lib/stores/workspace-types";
 
@@ -106,6 +108,8 @@ function unansweredErrors(d: DraftState): FormErrors<Question> {
 export function DevexSurveyClient() {
   const [state, setState] = useDevexSurvey();
   const [draft, setDraft] = useState<DraftState>(makeDraft);
+  const today = useToday();
+  useDraftDay({ draft, update: (patch) => setDraft((d) => ({ ...d, ...patch })) }, "date", today);
   const { log } = useHistoryLogger("devex-survey");
   // Messages show after the first Submit that couldn't save, then stay live.
   const [attempt, setAttempt] = useState(0);
@@ -154,7 +158,11 @@ export function DevexSurveyClient() {
 
   const removeResponse = (id: string) => {
     const response = state.responses.find((r) => r.id === id);
-    setState((s) => ({ responses: s.responses.filter((x) => x.id !== id) }));
+    removeWithUndo<DevexResponse>({
+      label: `Deleted the response from ${response?.respondent || response?.date || "the list"}`,
+      update: (fn) => setState((s) => ({ responses: fn(s.responses) })),
+      match: (x) => x.id === id,
+    });
     log(DEVEX_ACTIONS.RESPONSE_REMOVED, {
       responseId: id,
       respondent: response?.respondent || "anonymous",

@@ -4,6 +4,7 @@ import { memo, type CSSProperties, type SyntheticEvent } from "react";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { STAMPS, stampCounts, type StampCount, type StampEmoji } from "@/lib/whiteboard/stamps";
 import { personName } from "../lib/board-people";
+import { drawnTurn } from "../lib/turn";
 
 /**
  * The stamps on an object (lib/whiteboard/stamps), a pill for each emoji
@@ -86,7 +87,7 @@ export const StampBadges = memo(function StampBadges({
         top: 0,
         width: Math.abs(o.w),
         height: Math.abs(o.h),
-        transform: `translate3d(${o.x}px, ${o.y}px, 0)${o.rotation ? ` rotate(${o.rotation}deg)` : ""}`,
+        transform: `translate3d(${o.x}px, ${o.y}px, 0)${drawnTurn(o) ? ` rotate(${drawnTurn(o)}deg)` : ""}`,
         zIndex: o.z,
       }}
     >

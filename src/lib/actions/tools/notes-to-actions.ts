@@ -45,6 +45,7 @@ import {
   type BugReport,
   type HandoffLink,
   type Impediment,
+  type KanbanBoard,
   type MeetingNote,
   type MeetingNoteItem,
   type RetroBoard,
@@ -65,6 +66,7 @@ import { stampStoryWrite } from "@/lib/sprints/story-status";
 import { todayIso } from "@/lib/sprints/series";
 import { cleanStoryFields } from "@/lib/stories/fields";
 import { retroFormats } from "@/lib/constants/retro-formats";
+import { sentActionState, targetDoneIn } from "@/lib/retro/actions";
 import { RETRO_CURRENT_ID, blankRetroBoard, newestArchivedRetro } from "@/lib/retro/board";
 import { findRosterMember } from "@/lib/team/names";
 import { isExampleId } from "@/lib/utils/example-id";
@@ -95,6 +97,7 @@ import {
 const KIND_STORY = "workspace:story";
 const KIND_IMPEDIMENT = "workspace:impediment";
 const KIND_RETRO = "workspace:retroBoard";
+const KIND_KANBAN = "workspace:kanbanBoard";
 const KIND_SPRINT = "workspace:sprint";
 const KIND_MEMBER = "workspace:teamMember";
 
@@ -177,11 +180,14 @@ function serverStore(userId: string): NotesStore {
         return !b ? "gone" : b.status === "closed" ? "done" : "live";
       }
       if (link.route === "retro-action") {
-        for (const b of await list<RetroBoard>(KIND_RETRO)) {
-          const card = b.cards.find((c) => c.id === id);
-          if (card) return card.done ? "done" : "live";
-        }
-        return "gone";
+        // As the route reads it, where the action was sent on included.
+        const [boards, stories, impediments, kanbanBoards] = await Promise.all([
+          list<RetroBoard>(KIND_RETRO),
+          list<Story>(KIND_STORY),
+          list<Impediment>(KIND_IMPEDIMENT),
+          list<KanbanBoard>(KIND_KANBAN),
+        ]);
+        return sentActionState(boards, id, targetDoneIn({ stories, impediments, kanbanBoards }));
       }
       if (link.route === "decision") return decisionState(decisions, id);
       return "gone";

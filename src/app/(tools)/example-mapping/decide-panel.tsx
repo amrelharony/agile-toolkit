@@ -142,7 +142,7 @@ export function DecidePanel({
                             onChange={(e) => toggle(r.id, e.target.checked)}
                             className="h-4 w-4 shrink-0 accent-[var(--accent)]"
                           />
-                          {r.text}
+                          <span className="min-w-0">{r.text}</span>
                         </label>
                       )}
                     </li>

@@ -11,6 +11,7 @@ import { AlertTriangle, Plus } from "lucide-react";
 import { SectionCard } from "@/components/shared/section-card";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { Button } from "@/components/ui/button";
+import { useDraftDay } from "@/hooks/use-today";
 import {
   emptyDraft,
   validateImpediment,
@@ -42,6 +43,7 @@ export function LogForm({
     },
   });
   const { formRef, reset } = form;
+  useDraftDay(form, "raisedAt", today);
 
   function close() {
     setOpen(false);

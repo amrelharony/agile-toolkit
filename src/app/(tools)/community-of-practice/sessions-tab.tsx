@@ -22,6 +22,7 @@ import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useDraftDay } from "@/hooks/use-today";
 import { cheer } from "@/lib/celebrate/cheer";
 import { getToolById } from "@/lib/constants/tools";
 import {
@@ -146,8 +147,10 @@ function LogSession({
   const { community: c, write, log } = handle;
   const [problem, setProblem] = useState<string | null>(null);
   const open = openTopics(c);
+  // The draft outlives a look at Topics, where a ticked topic can be deleted or closed.
+  const stillOpen = (ids: readonly string[]) => ids.filter((id) => open.some((t) => t.id === id));
   const validate = (d: LogDraft): Validation<SessionValues, keyof LogDraft> => {
-    const r = validateSession(asSessionDraft(d), today);
+    const r = validateSession(asSessionDraft({ ...d, topicIds: stillOpen(d.topicIds) }), today);
     return r.ok ? r : { ok: false, errors: r.errors };
   };
   const form = useItemForm<LogDraft, SessionValues, keyof LogDraft>({
@@ -179,17 +182,13 @@ function LogSession({
     },
   });
   const { draft, update, errors } = form;
-  // A day that arrives after the first render (prerendered with none).
-  useEffect(() => {
-    if (today && !draft.date) update({ date: today });
-  }, [today, draft.date, update]);
+  useDraftDay(form, "date", today);
   const link = draft.format ? FORMAT_LINKS[draft.format] : undefined;
   const linkTool = link ? getToolById(link.toolId) : undefined;
+  const ticked = stillOpen(draft.topicIds);
   const toggleTopic = (id: string, on: boolean) =>
     update({
-      topicIds: on
-        ? [...draft.topicIds.filter((x) => x !== id), id]
-        : draft.topicIds.filter((x) => x !== id),
+      topicIds: on ? [...ticked.filter((x) => x !== id), id] : ticked.filter((x) => x !== id),
     });
 
   return (
@@ -251,7 +250,7 @@ function LogSession({
             </legend>
             <div className="flex min-w-0 flex-col gap-1">
               {open.map((t) => {
-                const on = draft.topicIds.includes(t.id);
+                const on = ticked.includes(t.id);
                 return (
                   <label
                     key={t.id}
@@ -260,9 +259,7 @@ function LogSession({
                     <input
                       type="checkbox"
                       checked={on}
-                      disabled={
-                        !on && draft.topicIds.length >= TOOL_LIST_MAX.communitySessionTopics
-                      }
+                      disabled={!on && ticked.length >= TOOL_LIST_MAX.communitySessionTopics}
                       onChange={(e) => toggleTopic(t.id, e.target.checked)}
                       className="h-4 w-4 shrink-0 accent-[var(--accent)]"
                     />

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { rectUnion, type Rect, type Vec2 } from "@/lib/geometry/bbox";
 import { panRectIntoView } from "@/lib/whiteboard/canvas-transform";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -108,10 +108,17 @@ export function useCanvasImports(params: {
     getSafeRect,
   } = params;
 
+  // The board on screen: reading files takes seconds, and by then it may be
+  // another. They still land on the board they were added to, but this one
+  // keeps its selection and its view.
+  const openBoard = useRef(boardId);
+  openBoard.current = boardId;
+
   const importImagesAt = useCallback(
     async (files: readonly File[], at?: Vec2) => {
       if (readOnly) return;
       if (files.length === 0) return;
+      const { camera: cameraThen } = useCanvasStore.getState();
       const adding = `Adding ${files.length} pictures…`;
       // One is there in a moment; several take a phone a few seconds.
       if (files.length > 1) sayBoardNote(adding);
@@ -134,7 +141,11 @@ export function useCanvasImports(params: {
       const others = (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
         (o) => o.boardId === boardId && !CONTAINERS.has(o.type)
       );
-      const view = safeRectToWorld(getSafeRect(), useCanvasStore.getState().camera);
+      const stillOpen = openBoard.current === boardId;
+      const view = safeRectToWorld(
+        getSafeRect(),
+        stillOpen ? useCanvasStore.getState().camera : cameraThen
+      );
       const places = layOutImages(images, view, at ?? null, others);
       const topZ = topZOf(boardId);
       const updates = images.map((image, i) =>
@@ -156,6 +167,7 @@ export function useCanvasImports(params: {
         "image-import",
         `${updates.length} image${updates.length === 1 ? "" : "s"} imported`
       );
+      if (!stillOpen) return;
       setSelection(updates.map((u) => u.id));
       // Under a view full of notes they'd be out of sight.
       const { camera, setCamera } = useCanvasStore.getState();
@@ -208,7 +220,7 @@ export function useCanvasImports(params: {
       // use case) doesn't accidentally drag the page around. Tell the
       // user how to unlock when they need to reposition.
       logActivity("pdf-import", "PDF pages locked — Cmd+L to unlock if you need to move them.");
-      setSelection([seeded[0].id]);
+      if (openBoard.current === boardId) setSelection([seeded[0].id]);
     },
     [boardId, upsertMany, log, pushSnapshot, setSelection, logActivity, readOnly]
   );

@@ -406,3 +406,25 @@ describe("cadence defaults", () => {
     expect(DEFAULT_CADENCE.sprintLengthDays).toBe(14);
   });
 });
+
+describe("correcting the first day", () => {
+  it("leaves today's points left on today, and the earlier readings on their dates", () => {
+    seed([S2], [{ id: "s2", days: [...SERIES2.days!, { day: 7, remaining: 20, note: "Thu 22" }] }]);
+    useWorkspaceStore.setState({ stories: [] });
+    render(<SprintCockpit />);
+    expect(screen.getByLabelText(/Points left today/)).toHaveValue(20);
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit details" }));
+    const first = screen.getByLabelText("First day");
+    fireEvent.change(first, { target: { value: "2026-10-16" } });
+    fireEvent.keyDown(first, { key: "Enter" });
+
+    expect(state().sprints[0].startDate).toBe("2026-10-16");
+    // Day 6 of the sprint now: the box used to empty, and 20 sat on tomorrow.
+    expect(screen.getByLabelText(/Points left today/)).toHaveValue(20);
+    expect(state().sprintSeries?.[0].days).toEqual([
+      { day: 1, remaining: 27 },
+      { day: 6, remaining: 20, note: "Thu 22" },
+    ]);
+  });
+});

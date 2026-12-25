@@ -7,6 +7,7 @@ import { ToggleGroup } from "@/components/ui/toggle-group";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { useToday } from "@/hooks/use-today";
 import type { KanbanColumnId, WorkflowVersion } from "@/lib/stores/workspace-types";
 import {
   BOARD_NAME,
@@ -26,7 +27,6 @@ import { BLOCK_TRACKING_SINCE } from "@/lib/flow/block-stamps";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { KANBAN_ACTIONS } from "@/lib/history/event-actions";
 import { cheer } from "@/lib/celebrate/cheer";
-import { todayIso } from "@/lib/sprints/series";
 import type { Validation } from "@/lib/utils/form";
 import { blockedShareIn, type BlockRows, type CompareBlocked } from "./blocked-share";
 import { TextField } from "./fields";
@@ -237,9 +237,10 @@ function Compare({
   // One board for the items and the WIP count, or WIP reads 0.
   const board = compareBoard(controller.def, version) ?? view;
   const items = useMemo(() => itemsFor(board), [itemsFor, board]);
+  const today = useToday();
   const result = useMemo(
-    () => compareVersion(controller.def, items, { version, weeks, today: todayIso(), board }),
-    [controller.def, items, version, weeks, board]
+    () => compareVersion(controller.def, items, { version, weeks, today, board }),
+    [controller.def, items, version, weeks, today, board]
   );
   // Each side's finished items, read from their rows' blocked spells as Flow Insights reads them.
   const blocked = useMemo(() => {

@@ -27,6 +27,7 @@ import { caseDecisionSource } from "@/lib/product-canvas/sends";
 import type { HandoffLink } from "@/lib/handoffs/types";
 import { PRODUCT_CASE_VERDICTS, type ProductCaseVerdict } from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";
+import { savedDay } from "@/lib/utils/formatters";
 import type { CanvasHandle } from "../boxes";
 
 export function DecisionPanel({ handle }: { handle: CanvasHandle }) {
@@ -34,7 +35,7 @@ export function DecisionPanel({ handle }: { handle: CanvasHandle }) {
   const [problem, setProblem] = useState<string | null>(null);
   const example = isExampleId(canvas.id);
   const verdict = verdictOf(canvas);
-  const day = canvas.decision?.decidedAt?.slice(0, 10);
+  const day = savedDay(canvas.decision?.decidedAt ?? "");
 
   const decide = (next: ProductCaseVerdict) => {
     if (next === verdict) return;

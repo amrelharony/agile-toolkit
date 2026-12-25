@@ -25,6 +25,7 @@ import {
   DropdownMenuRadioItem,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { textSide } from "@/lib/whiteboard/text-side";
 import type {
   WhiteboardObject,
   WhiteboardSticky,
@@ -493,7 +494,11 @@ const ALIGN_OPTIONS: readonly SegmentedOption<"left" | "center" | "right">[] = [
 export function TextStyleSection({ sel, onPatch }: SectionProps) {
   const { texts } = sel;
   const sheet = useBarLayout() === "sheet";
-  const align = sharedValue(texts, (t) => t.align ?? "left") as "left" | "center" | "right" | null;
+  const align = sharedValue(texts, (t) => t.align ?? textSide(t.content)) as
+    | "left"
+    | "center"
+    | "right"
+    | null;
   return (
     <div
       className={sheet ? "flex flex-wrap items-center gap-1" : "flex shrink-0 items-center gap-0.5"}

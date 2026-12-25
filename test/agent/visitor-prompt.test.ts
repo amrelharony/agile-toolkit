@@ -126,6 +126,19 @@ describe("buildVisitorSystemPrompt", () => {
     );
   });
 
+  it("goes by the visitor's own day when the request gives it", async () => {
+    const now = new Date("2026-12-31T22:30:00Z");
+    const cairo = await buildVisitorSystemPrompt({
+      toolId: null,
+      query: "",
+      today: "2027-01-01",
+      now,
+    });
+    expect(cairo).toContain("Today's date is 2027-01-01 (Friday, 1 January 2027).");
+    const unknown = await buildVisitorSystemPrompt({ toolId: null, query: "", today: null, now });
+    expect(unknown).toContain("Today's date is 2026-12-31 (Thursday, 31 December 2026).");
+  });
+
   it("adds the open tool's guide", async () => {
     const p = await buildVisitorSystemPrompt({ toolId: "retro", query: "", now: NOW });
     expect(p).toContain("Current tool: Retro Board (/retro)");

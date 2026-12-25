@@ -1158,6 +1158,52 @@ describe("saving an order", () => {
     undoLast();
     expect(ranks()).toEqual({ a: undefined, b: undefined });
   });
+
+  it("brings a deleted item back unordered when its rank went to another item", () => {
+    useWorkspaceStore.setState({
+      backlogItems: [
+        item("a", "Alpha", { rank: 1 }),
+        item("b", "Bravo", { rank: 2 }),
+        item("c", "Chat", { rank: 3 }),
+      ],
+    });
+    const { result } = renderHook(() => usePrioritizerStore());
+    act(() => result.current.removeItem("a"));
+    const undoDelete = toastSpy.mock.calls.at(-1) as [string, { action: { onClick: () => void } }];
+    act(() => result.current.saveOrder(["c", "b"], "saved"));
+    expect(ranks()).toEqual({ c: 1, b: 2 });
+    act(() => undoDelete[1].action.onClick());
+    expect(ranks()).toEqual({ c: 1, b: 2, a: undefined });
+    expect(lastToast()).toMatch(/^“Alpha” is back, not ordered yet/);
+  });
+
+  it("does the same when undoing an order gave the rank back to another item", () => {
+    useWorkspaceStore.setState({
+      backlogItems: [
+        item("b", "Bravo", { rank: 1 }),
+        item("c", "Chat", { rank: 2 }),
+        item("a", "Alpha", { rank: 3 }),
+      ],
+    });
+    const { result } = renderHook(() => usePrioritizerStore());
+    act(() => result.current.saveOrder(["a", "b", "c"], "saved"));
+    const undoOrder = toastSpy.mock.calls.at(-1) as [string, { action: { onClick: () => void } }];
+    act(() => result.current.removeItem("a"));
+    const undoDelete = toastSpy.mock.calls.at(-1) as [string, { action: { onClick: () => void } }];
+    act(() => undoOrder[1].action.onClick());
+    act(() => undoDelete[1].action.onClick());
+    expect(ranks()).toEqual({ b: 1, c: 2, a: undefined });
+  });
+
+  it("gives a deleted item its rank back while the place is still free", () => {
+    useWorkspaceStore.setState({
+      backlogItems: [item("a", "Alpha", { rank: 1 }), item("b", "Bravo", { rank: 2 })],
+    });
+    const { result } = renderHook(() => usePrioritizerStore());
+    act(() => result.current.removeItem("a"));
+    undoLast();
+    expect(ranks()).toEqual({ b: 2, a: 1 });
+  });
 });
 
 /* ── Sprint Planning, export, verdict, agent parity ───────────────── */

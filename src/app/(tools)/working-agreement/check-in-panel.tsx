@@ -13,6 +13,7 @@ import { ChartFigure } from "@/components/shared/chart-card";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { SprintPicker } from "@/components/sprints/sprint-picker";
+import { useDraftDay } from "@/hooks/use-today";
 import type { CharterCheckIn, Sprint } from "@/lib/stores/workspace-types";
 import {
   CHECK_IN_NOTE_MAX,
@@ -90,6 +91,7 @@ export function SaveRoundForm({
     },
   };
   const { draft, update, errors } = form;
+  useDraftDay(form, "date", today);
   return (
     <ItemForm
       form={form}

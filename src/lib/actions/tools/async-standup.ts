@@ -38,13 +38,14 @@ import {
   HANDOFF_MAX,
   allStandupEntries,
   entryFor,
-  hasBlocker,
+  hasOpenBlocker,
   postedEntry,
   standupDigest,
   standupMode,
   type StandupPlaces,
 } from "@/lib/standup/entries";
 import { standupPlaces } from "@/lib/team-time/sun";
+import { todayLocalISO } from "@/lib/utils/formatters";
 
 const KIND_STANDUP = "workspace:standupEntry";
 const KIND_ASYNC = "workspace:asyncUpdate";
@@ -67,6 +68,8 @@ interface AsyncStore {
   put: (entry: StandupEntry) => Promise<void>;
   /** Where each poster works (Team Time), as the page reads it. */
   places: (entries: readonly StandupEntry[]) => Promise<StandupPlaces>;
+  /** The caller's today: the person's own day in the browser, UTC over MCP. */
+  today: () => string;
 }
 
 const browserStore: AsyncStore = {
@@ -74,6 +77,7 @@ const browserStore: AsyncStore = {
   put: async (entry) => ws().upsertStandupEntry(entry),
   places: async (entries) =>
     standupPlaces(ws().teamTimePeople ?? [], ws().teamMembers ?? [], entries),
+  today: () => todayLocalISO(),
 };
 
 const serverStore = (userId: string): AsyncStore => ({
@@ -95,16 +99,16 @@ const serverStore = (userId: string): AsyncStore => ({
     ]);
     return standupPlaces(people, members, entries);
   },
+  today: todayUTC,
 });
 
 const asyncOnly = (entries: StandupEntry[]) => entries.filter((e) => standupMode(e) === "async");
 
 /** Build the {total, today, todaysCount, todaysBlockers, byDate} response.
  *  Shared by the browser + MCP paths so both return an identical shape. */
-function listState(items: StandupEntry[]) {
-  const today = todayUTC();
+function listState(items: StandupEntry[], today: string) {
   const todays = items.filter((u) => u.date === today);
-  const todaysBlockers = todays.filter(hasBlocker);
+  const todaysBlockers = todays.filter(hasOpenBlocker);
   const counts = new Map<string, number>();
   for (const u of items) counts.set(u.date, (counts.get(u.date) ?? 0) + 1);
   const byDate = Array.from(counts.entries())
@@ -119,7 +123,7 @@ function digest(items: StandupEntry[], date: string, places: StandupPlaces) {
     date,
     markdown: standupDigest(items, date, { places }),
     updateCount: day.length,
-    blockerCount: day.filter(hasBlocker).length,
+    blockerCount: day.filter(hasOpenBlocker).length,
     handoffCount: day.filter((u) => (u.handoff ?? "").trim()).length,
   };
 }
@@ -129,7 +133,7 @@ async function digestOf(
   params: { date?: string; mode?: "all" | "async" | "live" }
 ) {
   const all = await store.list();
-  return digest(byMode(all, params.mode), params.date ?? todayUTC(), await store.places(all));
+  return digest(byMode(all, params.mode), params.date ?? store.today(), await store.places(all));
 }
 
 const PostParams = z.object({
@@ -138,7 +142,7 @@ const PostParams = z.object({
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .optional()
-    .describe("YYYY-MM-DD. Defaults to today (UTC)."),
+    .describe("YYYY-MM-DD. Default today; over MCP the server's (UTC) day."),
   yesterday: z.string().max(4000).describe("Yesterday, or Progress in the ppp format."),
   today: z.string().max(4000).describe("Today, or Plans in the ppp format."),
   blockers: z.string().max(4000).optional().describe("Blockers, or Problems in the ppp format."),
@@ -164,7 +168,7 @@ const PostParams = z.object({
 
 /** One async post per person per day (postedEntry in lib/standup/entries). */
 async function post(store: AsyncStore, params: z.infer<typeof PostParams>) {
-  const date = params.date ?? todayUTC();
+  const date = params.date ?? store.today();
   const existing = entryFor(await store.list(), params.member, date);
   const entry = postedEntry(
     existing,
@@ -192,10 +196,13 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise async standup activity (async-mode standup entries, older async updates included). Returns {total, today (UTC YYYY-MM-DD), todaysCount, todaysBlockers: StandupEntry[], byDate: {date, count}[] (newest day first)}.",
+    "Summarise async standup activity (async-mode standup entries, older async updates included). Returns {total, today (YYYY-MM-DD; over MCP the server's (UTC) day), todaysCount, todaysBlockers: StandupEntry[] (still open), byDate: {date, count}[] (newest day first)}.",
   paramsSchema: z.object({}),
-  handler: async () => listState(asyncOnly(await browserStore.list())),
-  mcpHandler: async (_params, ctx) => listState(asyncOnly(await serverStore(ctx.userId).list())),
+  handler: async () => listState(asyncOnly(await browserStore.list()), browserStore.today()),
+  mcpHandler: async (_params, ctx) => {
+    const store = serverStore(ctx.userId);
+    return listState(asyncOnly(await store.list()), store.today());
+  },
 });
 
 // ──────── tool.async_standup.digest ────────
@@ -205,9 +212,12 @@ registry.register({
   name: "digest",
   category: "read",
   description:
-    "Render a grouped-by-member markdown digest of one day's standup updates (defaults to today, UTC), blockers first: by default every entry of the day, live and async, as the page's digest (one per person per day); mode narrows it. Progress/Plans/Problems updates print under those words (the blockers heading reads Problems when every update is one); a blocker with a DRI ends ' (DRI: name)'; '## Hand-overs' lists each hand-over from the poster's place to the next one east to west; and with Team Time's places known, people follow the order the day reaches them. Returns {date, markdown, updateCount, blockerCount, handoffCount}.",
+    "Render a grouped-by-member markdown digest of one day's standup updates (default today; over MCP the server's (UTC) day), blockers first: by default every entry of the day, live and async, as the page's digest (one per person per day); mode narrows it. Progress/Plans/Problems updates print under those words (the blockers heading reads Problems when every update is one); a blocker with a DRI ends ' (DRI: name)', and one marked resolved is left out of the heading and ends ' (resolved)' under its person; '## Hand-overs' lists each hand-over from the poster's place to the next one east to west; and with Team Time's places known, people follow the order the day reaches them. Returns {date, markdown, updateCount, blockerCount (still open), handoffCount}.",
   paramsSchema: z.object({
-    date: z.string().optional().describe("Day to digest, YYYY-MM-DD. Defaults to today (UTC)."),
+    date: z
+      .string()
+      .optional()
+      .describe("Day to digest, YYYY-MM-DD. Default today; over MCP the server's (UTC) day."),
     mode: DigestMode,
   }),
   handler: async (params) => digestOf(browserStore, params),
@@ -222,7 +232,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Post one member's async standup update for a day (defaults to today, UTC): yesterday, today, optional blockers and notes; format? 'ppp' when they wrote Progress, Plans and Problems; dri? (who can clear the blocker, kept only with one); handoff? (a hand-over to the next time zone). One per person per day: posting again replaces that day's entry. Returns {posted: true, id, replaced}.",
+    "Post one member's async standup update for a day (default today; over MCP the server's (UTC) day): yesterday, today, optional blockers and notes; format? 'ppp' when they wrote Progress, Plans and Problems; dri? (who can clear the blocker, kept only with one); handoff? (a hand-over to the next time zone). One per person per day: posting again replaces that day's entry. Returns {posted: true, id, replaced}.",
   paramsSchema: PostParams,
   handler: async (params) => post(browserStore, params),
   mcpHandler: async (params, ctx) => post(serverStore(ctx.userId), params),

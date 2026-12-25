@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { Activity, AlertTriangle, Archive, Clock, Plus, ToggleLeft } from "lucide-react";
 import { ChartSketch } from "@/components/charts/chart-sketch";
@@ -20,6 +20,7 @@ import { SectionCard } from "@/components/shared/section-card";
 import { StatCard } from "@/components/shared/stat-card";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
 import { useStableOrder } from "@/hooks/use-stable-order";
+import { useDraftDay, useToday } from "@/hooks/use-today";
 import { generateFeatureFlagPrompts } from "@/lib/ai-prompts/feature-flag-tracker";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { plural } from "@/lib/charts/chart-text";
@@ -37,10 +38,11 @@ import {
 import { FEATURE_FLAG_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { RELEASE_DOC_ID } from "@/lib/releases/gates";
-import { todayIso } from "@/lib/sprints/series";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { FeatureFlag, HandoffLink } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
+import { putBack } from "@/lib/utils/put-back";
+import { stillSaved } from "@/lib/utils/still-saved";
 import { undoable } from "@/lib/utils/undoable";
 import {
   ageBuckets,
@@ -115,7 +117,7 @@ export function FeatureFlagTrackerClient() {
   const releaseDocs = useWorkspaceStore((s) => s.releaseReadinesses);
   const { log } = useHistoryLogger("feature-flag-tracker");
   const announce = useAnnounce();
-  const [today, setToday] = useState(() => todayIso());
+  const today = useToday();
   const formRef = useRef<HTMLDivElement>(null);
   const exportRef = useRef<HTMLDivElement>(null);
   // The example lives here only: nothing in it reaches the workspace.
@@ -127,12 +129,6 @@ export function FeatureFlagTrackerClient() {
     [example, storedFlags]
   );
   const legacyPending = useLegacyFlagMove(stored);
-
-  // Ages and staleness count days: catch up if the page stays open past midnight.
-  useEffect(() => {
-    const id = window.setInterval(() => setToday(todayIso()), 60 * 60 * 1000);
-    return () => window.clearInterval(id);
-  }, []);
 
   // Fixed for the render an edit starts in, so its Undo goes back to the
   // same place even if the example is loaded or cleared in between. The
@@ -150,6 +146,16 @@ export function FeatureFlagTrackerClient() {
   const removeOne: (id: string) => void = preview
     ? (id) => setExample((list) => (list ? list.filter((x) => x.id !== id) : list))
     : (id) => useWorkspaceStore.getState().removeFeatureFlag(id);
+  /**
+   * An Undo on one flag, given as it is by then; nothing when it is gone.
+   * `example` as this render sees it is from before the change to undo.
+   */
+  const undoOn: (id: string, fn: (now: FeatureFlag) => FeatureFlag) => void = preview
+    ? (id, fn) => setExample((list) => list && list.map((x) => (x.id === id ? fn(x) : x)))
+    : (id, fn) => {
+        const now = useWorkspaceStore.getState().featureFlags?.find((x) => x.id === id);
+        if (now) upsert(fn(now));
+      };
   const record: typeof log = preview ? noLog : log;
 
   const releases = (releaseDocs ?? []).find((d) => d.id === RELEASE_DOC_ID)?.releases;
@@ -213,16 +219,18 @@ export function FeatureFlagTrackerClient() {
   };
 
   const retire = (f: FeatureFlag, day: string) => {
-    const before = f;
     undoable({
       label: `Retired “${f.name}”`,
       apply: () => {
         upsert(withRetired(f, day));
         record(FEATURE_FLAG_ACTIONS.FLAG_RETIRED, { flagId: f.id, retiredAt: day });
       },
-      revert: () => {
-        if (current(f.id)) upsert(before);
-      },
+      revert: () =>
+        undoOn(f.id, (now) =>
+          stillSaved(now.status, "retired", `“${f.name}”`, f.status)
+            ? putBack(now, f, now, ["status", "retiredAt"])
+            : now
+        ),
     });
     announce(`Retired “${f.name}” on ${day}`);
   };
@@ -262,6 +270,7 @@ export function FeatureFlagTrackerClient() {
     validate: (d) => validateFlag(d, today),
     onSave: add,
   });
+  useDraftDay(form, "createdAt", today);
 
   const loadExample = () => setExample(buildExample(today));
   const clearExample = () => setExample(null);

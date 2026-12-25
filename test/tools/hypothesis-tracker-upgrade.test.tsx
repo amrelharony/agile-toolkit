@@ -1210,6 +1210,71 @@ describe("value checks, the A/B line and the kind filter", () => {
     expect(logged("result_recorded")).toHaveLength(1);
   });
 
+  it("takes back only the A/B result: a verdict and a note written since stay", () => {
+    useWorkspaceStore.setState({ abTests: [abTest()] });
+    seed(
+      hyp("h-ab", {
+        believe: "short forms convert",
+        status: "running",
+        target: { direction: "increase", value: 11.5, unit: "%", baseline: 10 },
+        outcome: "Asked ten shops",
+      })
+    );
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: /^Use the A\/B result/ }));
+    const used = one("h-ab")!;
+    expect(used.actual).toBe(11.98);
+    act(() =>
+      ws().upsertHypothesisTracker({
+        id: HYPOTHESIS_TRACKER_ID,
+        hypotheses: [
+          { ...used, status: "validated", outcome: `${used.outcome}\n\nKeep the short form` },
+        ],
+      })
+    );
+    undoLast();
+    expect(one("h-ab")).not.toHaveProperty("actual");
+    expect(one("h-ab")).toMatchObject({
+      status: "validated",
+      outcome: "Asked ten shops\n\nKeep the short form",
+    });
+  });
+
+  it("takes back only the number read from a metric, and not one typed since", () => {
+    useWorkspaceStore.setState({ productMetrics: [metric()] });
+    const v = hyp("v", {
+      believe: "the tour activates teams",
+      status: "running",
+      shipped,
+      checkOn: ago(10),
+      measuredBy: { kind: "metric", metricId: "m1" },
+      target: { direction: "increase", value: 25, unit: "%", baseline: 21 },
+    });
+    seed(v);
+    renderPage();
+    const read = () =>
+      fireEvent.click(
+        screen.getByRole("button", { name: "Read the metric: “the tour activates teams”" })
+      );
+    const change = (over: Partial<Hypothesis>) =>
+      act(() =>
+        ws().upsertHypothesisTracker({
+          id: HYPOTHESIS_TRACKER_ID,
+          hypotheses: [{ ...one("v")!, ...over }],
+        })
+      );
+    read();
+    change({ status: "validated" });
+    undoLast();
+    expect(one("v")).toEqual({ ...v, status: "validated" });
+    change({ status: "running" });
+    read();
+    change({ actual: 29 });
+    undoLast();
+    expect(one("v")?.actual).toBe(29);
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toMatch(/^Not undone: the result of/);
+  });
+
   it("adds only the sentence while the A/B test is short of its plan", () => {
     useWorkspaceStore.setState({
       abTests: [

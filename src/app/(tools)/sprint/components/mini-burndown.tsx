@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import dynamic from "next/dynamic";
 import Link from "@/components/motion/transition-link";
 import { ArrowRight, TrendingDown } from "lucide-react";
@@ -97,7 +97,15 @@ export function MiniBurndown({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stored]);
   // A new day (midnight, or the sprint's dates edited) moves the choice on.
+  // An earlier day picked by hand stays while it can be logged, and so does
+  // the day a number was typed for and not logged yet.
+  const wasLast = useRef(lastDay);
   useEffect(() => {
+    const before = asText(wasLast.current);
+    wasLast.current = lastDay;
+    const { day, remaining: typed } = form.draft;
+    const touched = day !== before || typed !== asText(stored);
+    if (touched && chosen !== null && days.includes(chosen)) return;
     form.update({ day: asText(lastDay) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lastDay]);

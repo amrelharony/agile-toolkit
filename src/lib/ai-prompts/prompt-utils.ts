@@ -1,3 +1,6 @@
+import { cutText } from "@/lib/utils/cut-text";
+import { wellFormed } from "@/lib/utils/well-formed";
+
 /**
  * Sanitize one cell of user-supplied content for safe inclusion in a
  * prompt or markdown table. The goal is twofold:
@@ -54,7 +57,8 @@ const USER_CONTENT_TAG = /<\s*\/?\s*user_content\s*\/?\s*>/gi;
  *     until nothing changes.
  */
 function stripUserContentTags(s: string): string {
-  let out = s.replace(PROMPT_DANGEROUS_CHARS, "");
+  // A caller may have cut the text through an emoji: its half goes too.
+  let out = wellFormed(s).replace(PROMPT_DANGEROUS_CHARS, "");
   for (let prev = ""; prev !== out; ) {
     prev = out;
     out = out.replace(USER_CONTENT_TAG, "");
@@ -63,7 +67,7 @@ function stripUserContentTags(s: string): string {
 }
 
 export function sanitizePromptCell(s: string, maxLen = 140): string {
-  return stripUserContentTags(s.replace(/\n+/g, " ").replace(/`/g, "'")).slice(0, maxLen);
+  return cutText(stripUserContentTags(s.replace(/\n+/g, " ").replace(/`/g, "'")), maxLen);
 }
 
 /**
@@ -72,7 +76,7 @@ export function sanitizePromptCell(s: string, maxLen = 140): string {
  * single table cell.
  */
 export function sanitizePromptBlock(s: string, maxLen = 4000): string {
-  return stripUserContentTags(s.replace(/`/g, "'")).slice(0, maxLen);
+  return cutText(stripUserContentTags(s.replace(/`/g, "'")), maxLen);
 }
 
 /** The guardrail prefix paired with `<user_content>` delimiters. */
@@ -126,6 +130,32 @@ export function truncateData<T>(
     totalCount: items.length,
     truncated: items.length > n,
   };
+}
+
+/**
+ * The latest entries first, for a log that is cut before it is sent: the
+ * stores add to the end, so a cut from the front keeps the oldest entries.
+ * On the same time (or no readable one) the entry added later counts as newer.
+ */
+export function newestFirst<T>(items: readonly T[], at: (item: T) => string | undefined): T[] {
+  const time = (x: T) => {
+    const t = Date.parse(at(x) ?? "");
+    return Number.isFinite(t) ? t : -Infinity;
+  };
+  return items
+    .map((x, i) => ({ x, i, t: time(x) }))
+    .sort((a, b) => (a.t === b.t ? b.i - a.i : b.t - a.t))
+    .map(({ x }) => x);
+}
+
+/** "(Showing the latest 30 of 34 incidents)" on its own line, or "" when none are left out. */
+export function latestNote(shown: number, total: number, what: string): string {
+  return total > shown ? `\n(Showing the latest ${shown} of ${total} ${what})\n` : "";
+}
+
+/** "(Showing 25 of 34 threats, the open ones first)" on its own line, or "" when none are left out. */
+export function cutNote(max: number, total: number, what: string): string {
+  return total > max ? `\n(Showing ${max} of ${total} ${what})\n` : "";
 }
 
 /**

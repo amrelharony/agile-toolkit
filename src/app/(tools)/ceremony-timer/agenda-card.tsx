@@ -246,7 +246,7 @@ function SegmentList({ agenda, view }: { agenda: Agenda; view: RunView }) {
               )}
             </span>
             <span className="min-w-0">
-              <span className="flex flex-wrap items-center gap-x-2 break-words text-text">
+              <span className="flex flex-wrap items-center gap-x-2 text-text [overflow-wrap:anywhere]">
                 {segment.label}
                 {segment.speakers && (
                   <span className="inline-flex items-center gap-1 text-xs text-sub">

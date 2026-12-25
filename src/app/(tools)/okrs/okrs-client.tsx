@@ -17,8 +17,8 @@ import {
 } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { useDayClock } from "@/hooks/use-today";
 import { generateOkrsPrompts } from "@/lib/ai-prompts/okrs";
-import { useVisibilityTick } from "@/lib/hooks/use-visibility-tick";
 import { OKR_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import {
@@ -136,15 +136,8 @@ function OkrTracker() {
   const removeOkr = useWorkspaceStore((s) => s.removeOkr);
   const { log } = useHistoryLogger("okrs");
   const announce = useAnnounce();
-  const [now, setNow] = useState(() => new Date());
+  const now = useDayClock();
   const today = todayLocalISO(now);
-  // A page left open past midnight moves on to the new day: the check-in
-  // form would otherwise refuse today as "in the future" and count stale
-  // days from yesterday.
-  useVisibilityTick(true, 60_000, () => {
-    const next = new Date();
-    if (todayLocalISO(next) !== today) setNow(next);
-  });
   const [creating, setCreating] = useState(false);
   const newRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -527,10 +520,13 @@ function OkrTracker() {
                     variant={filter === c.key ? "default" : "outline"}
                     aria-pressed={filter === c.key}
                     onClick={() => setChosen(c.key)}
+                    className="h-auto max-w-full whitespace-normal py-1.5 text-left [overflow-wrap:anywhere] md-fine:h-auto"
                   >
                     {c.key}
-                    {c.current && <span className="ml-1 text-xs opacity-80">(this quarter)</span>}
-                    <span className="ml-1 font-mono text-xs opacity-80">{c.count}</span>
+                    {c.current && (
+                      <span className="ml-1 shrink-0 text-xs opacity-80">(this quarter)</span>
+                    )}
+                    <span className="ml-1 shrink-0 font-mono text-xs opacity-80">{c.count}</span>
                   </Button>
                 ))}
                 <Button

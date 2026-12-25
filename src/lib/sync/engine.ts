@@ -1,7 +1,9 @@
 "use client";
 
 import type { SupabaseClient, RealtimeChannel } from "@supabase/supabase-js";
+import { leaveField } from "@/hooks/use-save-typing-on-leave";
 import { getClientId, resetClientId } from "./lww";
+import { clearAllRefused, clearRefused, isRefusal, reportRefused } from "./refused";
 import { ownerFeedChannel } from "@/lib/realtime/private-rooms";
 
 /**
@@ -18,25 +20,6 @@ function normaliseEventType(
     return eventType;
   }
   return newRow === null ? "DELETE" : "UPDATE";
-}
-
-/**
- * Postgres check-constraint violations and similar permanent errors
- * shouldn't be retried — the payload is malformed and will fail on
- * every attempt. Detect via PostgrestError code so we don't burn
- * exponential time on a doomed retry loop.
- */
-function isPermanentFailure(err: unknown): boolean {
-  if (!err || typeof err !== "object") return false;
-  const code = (err as { code?: string }).code;
-  if (!code) return false;
-  return (
-    code === "23514" || // check_violation (size cap, regex, etc.)
-    code === "23502" || // not_null_violation
-    code === "23505" || // unique_violation
-    code === "23503" || // foreign_key_violation
-    code === "22P02" // invalid_text_representation
-  );
 }
 
 /**
@@ -121,6 +104,8 @@ class SyncEngine {
   private heldListeners = new Set<() => void>();
   /** Pulls and pushes on the wire, so pause() can wait for them to land. */
   private inFlight = new Set<Promise<void>>();
+  /** Adapters with a push on the wire. */
+  private pushing = new Set<string>();
 
   register(adapter: SyncAdapter): void {
     if (this.adapters.has(adapter.id)) return;
@@ -283,6 +268,7 @@ class SyncEngine {
     // BUG-S5: reset the per-tab client id so the next sign-in (potentially
     // a different user) starts with a fresh echo-suppression identity.
     resetClientId();
+    clearAllRefused();
     this.state = { kind: "idle" };
   }
 
@@ -444,11 +430,16 @@ class SyncEngine {
   private async runOneNow(adapter: SyncAdapter, op: "pull" | "push"): Promise<void> {
     if (this.state.kind !== "running") return;
     const { supabase, userId } = this.state;
+    // A push that finds one on the wire returns at once and leaves it to that
+    // one, so it says nothing about what the account takes.
+    const first = op === "push" && !this.pushing.has(adapter.id);
+    if (first) this.pushing.add(adapter.id);
     try {
       if (op === "pull") {
         await adapter.pull(supabase, userId);
       } else {
         await adapter.push(supabase, userId);
+        if (first) clearRefused(adapter.id);
       }
     } catch (err) {
       // eslint-disable-next-line no-console
@@ -457,10 +448,13 @@ class SyncEngine {
       // a check-constraint violation (oversize payload, malformed shape).
       // Retrying the same payload every 5s indefinitely is wasteful and
       // never recovers. The Supabase JS client surfaces this as PostgrestError
-      // with code "23514". Fall through to a one-shot fail; user can
-      // recover by editing the entity to fit the size cap.
-      const isPermanent = isPermanentFailure(err);
-      if (op === "push" && this.state.kind === "running" && !isPermanent) {
+      // with code "23514". Fall through to a one-shot fail, which the
+      // shell's banner shows the owner; they can recover by editing the
+      // entity to fit the size cap.
+      if (op !== "push" || this.state.kind !== "running") return;
+      if (isRefusal(err)) {
+        reportRefused(adapter.id);
+      } else {
         const t = setTimeout(() => {
           this.pushTimers.delete(adapter.id);
           void this.runOne(adapter, "push");
@@ -475,6 +469,7 @@ class SyncEngine {
       if (op === "pull") {
         this.awaitingInitialPull.delete(adapter.id);
       }
+      if (first) this.pushing.delete(adapter.id);
     }
   }
 
@@ -591,6 +586,10 @@ class SyncEngine {
   };
 
   private beforeUnloadHandler = () => {
+    // Words still being typed are saved as the page hides, which is after
+    // this: left out here, they never went up, and the next load put the
+    // account's older copy over them.
+    leaveField();
     // BUG-S10: the Supabase JS client uses fetch() which the browser
     // aborts on tab close — pending pushes silently vanish. Cancel
     // pending push timers and trigger a synchronous flush via

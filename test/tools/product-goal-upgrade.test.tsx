@@ -55,6 +55,7 @@ import { toMarkdown } from "@/app/(tools)/product-goal/markdown";
 import { normalizeVision, useProductGoalPrefs } from "@/app/(tools)/product-goal/store";
 import { VISION_MAX } from "@/lib/product-goal/prefs";
 import { PRODUCT_GOAL_ACTIONS } from "@/lib/history/event-actions";
+import { CAIRO_NEW_YEAR, inZone } from "../utils/in-zone";
 
 const goal = (over: Partial<ProductGoal> = {}): ProductGoal => ({
   id: "goal_a",
@@ -293,6 +294,40 @@ describe("one active goal", () => {
     expect(screen.queryByRole("button", { name: /active again/ })).toBeNull();
   });
 
+  it("keeps an edit saved after a goal was made active again when that is undone", async () => {
+    const closed = goal({ status: "abandoned", closedAt: "2026-10-01T00:00:00.000Z" });
+    seed([closed]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Make “.*” active again/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    type("The goal", "Shop owners see their money the next morning");
+    fireEvent.click(screen.getByRole("button", { name: "Save the goal" }));
+    undoLast();
+    expect(goals()).toHaveLength(1);
+    expect(goals()[0]).toMatchObject({
+      status: "abandoned",
+      closedAt: closed.closedAt,
+      statement: "Shop owners see their money the next morning",
+    });
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^(Kept|Not undone)/), {
+      kind: "warning",
+    });
+  });
+
+  it("keeps a goal closed again since when making it active is undone, and says so", async () => {
+    seed([goal({ status: "abandoned", closedAt: "2026-10-01T00:00:00.000Z" })]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Make “.*” active again/ }));
+    const since = { status: "achieved" as const, closedAt: "2026-10-05T00:00:00.000Z" };
+    act(() => useWorkspaceStore.getState().upsertProductGoal({ ...goals()[0], ...since }));
+    undoLast();
+    expect(goals()[0]).toMatchObject(since);
+    expect(toastSpy).toHaveBeenLastCalledWith(
+      expect.stringMatching(/^Kept what was changed on “.*” since\.$/),
+      { kind: "warning" }
+    );
+  });
+
   it("deletes an earlier goal with Undo", async () => {
     seed([goal(), goal({ id: "goal_old", status: "achieved", statement: "Next-day payouts" })]);
     renderPage();
@@ -434,7 +469,7 @@ describe("export", () => {
         id: "goal_old",
         status: "achieved",
         statement: "Next-day payouts",
-        closedAt: "2026-05-01T00:00:00.000Z",
+        closedAt: "2026-05-01T12:00:00.000Z",
         note: "Done",
       }),
     ]);
@@ -452,6 +487,22 @@ describe("export", () => {
     const md = toMarkdown({ active: undefined, history: [], vision: "", today: "2026-11-12" });
     expect(md).toContain("No Product Goal is active.");
     expect(md).toContain("## Earlier goals\n\nNone yet.");
+  });
+
+  it("dates an earlier goal by the reader's own day, on the page and in the Markdown", async () => {
+    await inZone("Africa/Cairo", async () => {
+      const done = goal({ id: "goal_old", status: "achieved", closedAt: CAIRO_NEW_YEAR });
+      seed([done]);
+      renderPage();
+      expect(await screen.findByText("Achieved 2027-01-01")).toBeInTheDocument();
+      const md = toMarkdown({
+        active: undefined,
+        history: [done],
+        vision: "",
+        today: "2027-01-01",
+      });
+      expect(md).toContain("- Achieved 2027-01-01: Shop owners take payments");
+    });
   });
 });
 

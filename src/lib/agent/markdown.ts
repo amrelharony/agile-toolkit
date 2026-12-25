@@ -20,12 +20,17 @@
  * without a cache is the same parse in one go.
  */
 
+/**
+ * `value` is the token's plain words, for whatever reads them out or names
+ * something with them. `children` is there only when they hold tokens of their
+ * own ("**[Retro](/retro)**"): the renderer draws those.
+ */
 export type InlineToken =
   | { type: "text"; value: string }
-  | { type: "bold"; value: string }
-  | { type: "italic"; value: string }
+  | { type: "bold"; value: string; children?: InlineToken[] }
+  | { type: "italic"; value: string; children?: InlineToken[] }
   | { type: "code"; value: string }
-  | { type: "link"; value: string; href: string; internal?: true };
+  | { type: "link"; value: string; href: string; internal?: true; children?: InlineToken[] };
 
 /** One list item: its own text (first line, then continuation lines) and one level of nested lists. */
 export interface ListItem {
@@ -62,9 +67,20 @@ const INTERNAL_HREF = /^\/(?![/\\])/;
 // Underscore italics are gated to word boundaries (CommonMark forbids
 // intraword `_emphasis_`) so snake_case ids the model emits in prose — e.g.
 // `workspace_sprint_create` (see system-prompt) — aren't split and italicized.
-// `*italic*` is unaffected.
+// A star with a space on its inner side is a multiplication sign ("people *
+// days * focus"), and so is one after a digit, Arabic ones too ("5*3*2"):
+// neither opens italics. Bold may hold single stars ("**a * b**"), and three
+// are bold italic. A link's address may hold a balanced pair of brackets
+// ("/wiki/Scrum_(software)"); without a balance it ends at the first closing one.
 const INLINE_RE =
-  /(`[^`]+`)|(\*\*[^*]+?\*\*)|(\*[^*\n]+?\*|(?<![A-Za-z0-9])_[^_\n]+?_(?![A-Za-z0-9]))|(\[[^\]]+\]\([^)\s]+\))/;
+  /(`[^`]+`)|(\*\*[^*]+?\*\*|\*\*\*[^*]+?\*\*\*|\*\*(?!\s)(?:[^*]|\*(?!\*))+?(?<!\s)\*\*)|((?<![\d\u0660-\u0669])\*(?!\s)[^*\n]+?(?<!\s)\*|(?<![A-Za-z0-9])_[^_\n]+?_(?![A-Za-z0-9]))|(\[[^\]]+\]\((?:(?:[^()\s]|\([^()\s]*\))+|[^)\s]+)\))/;
+
+/** The inside of a bold, an italic or a link's label: its plain words, and its own tokens if it has any. */
+function inner(text: string): { value: string; children?: InlineToken[] } {
+  const children = tokenizeInline(text);
+  const value = children.map((t) => t.value).join("");
+  return children.some((t) => t.type !== "text") ? { value, children } : { value };
+}
 
 /** Split a line of text into inline tokens (bold/italic/code/link/text). */
 export function tokenizeInline(text: string): InlineToken[] {
@@ -81,15 +97,15 @@ export function tokenizeInline(text: string): InlineToken[] {
     if (tok.startsWith("`")) {
       out.push({ type: "code", value: tok.slice(1, -1) });
     } else if (tok.startsWith("**")) {
-      out.push({ type: "bold", value: tok.slice(2, -2) });
+      out.push({ type: "bold", ...inner(tok.slice(2, -2)) });
     } else if (tok.startsWith("*") || tok.startsWith("_")) {
-      out.push({ type: "italic", value: tok.slice(1, -1) });
+      out.push({ type: "italic", ...inner(tok.slice(1, -1)) });
     } else {
-      const lm = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(tok);
+      const lm = /^\[([^\]]+)\]\((\S+)\)$/.exec(tok);
       if (lm && INTERNAL_HREF.test(lm[2])) {
-        out.push({ type: "link", value: lm[1], href: lm[2], internal: true });
+        out.push({ type: "link", ...inner(lm[1]), href: lm[2], internal: true });
       } else if (lm && SAFE_HREF.test(lm[2])) {
-        out.push({ type: "link", value: lm[1], href: lm[2] });
+        out.push({ type: "link", ...inner(lm[1]), href: lm[2] });
       } else {
         out.push({ type: "text", value: tok }); // unsafe / malformed → literal
       }

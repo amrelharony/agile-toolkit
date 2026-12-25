@@ -70,7 +70,7 @@ function NameField({
     // blur and Enter as they bubble. It adds no role of its own.
     <div
       role="presentation"
-      className="col-span-2 md:col-span-1"
+      className="col-span-2 @xl:col-span-1"
       onBlur={() => commit(draft)}
       onKeyDown={(e) => {
         if (e.key === "Enter" && e.target instanceof HTMLInputElement) {
@@ -122,12 +122,12 @@ export function MemberRow({
     <div
       role="group"
       aria-label={member.name.trim() || "Unnamed member"}
-      className="flex flex-col gap-2 border-b border-border pb-4 last:border-b-0 last:pb-0"
+      className="@container flex flex-col gap-2 border-b border-border pb-4 last:border-b-0 last:pb-0"
     >
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-[1.2fr_1fr_0.6fr_0.6fr_0.5fr_auto] md:items-start">
+      <div className="grid grid-cols-2 gap-3 @xl:grid-cols-[1.2fr_1fr_0.6fr_0.6fr_0.5fr_auto] @xl:items-start">
         <NameField member={member} roster={roster} onUpdate={onUpdate} />
 
-        <div className="col-span-2 flex flex-col gap-1.5 md:col-span-1">
+        <div className="col-span-2 flex flex-col gap-1.5 @xl:col-span-1">
           <Label htmlFor={`${fieldId}-role`} className="text-sm text-text">
             Role
           </Label>
@@ -173,7 +173,7 @@ export function MemberRow({
           </div>
         </div>
 
-        <div className="flex flex-col items-end gap-1.5 md:items-stretch">
+        <div className="flex flex-col items-end gap-1.5 @xl:items-stretch">
           <span className="invisible text-sm" aria-hidden="true">
             Remove
           </span>
@@ -236,9 +236,9 @@ export function MemberAddForm({
       form={form}
       submitLabel="Add member"
       submitIcon={<UserPlus className="h-4 w-4" aria-hidden="true" />}
-      className="rounded-lg border border-dashed border-border p-3"
+      className="@container rounded-lg border border-dashed border-border p-3"
     >
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-[1.2fr_1fr_0.6fr_0.6fr] md:items-start">
+      <div className="grid grid-cols-2 gap-3 @xl:grid-cols-[1.2fr_1fr_0.6fr_0.6fr] @xl:items-start">
         <PersonPicker
           label="New member"
           required
@@ -246,9 +246,9 @@ export function MemberAddForm({
           onChange={(name) => update({ name })}
           error={errors.name}
           placeholder="Pick or type a name"
-          className="col-span-2 md:col-span-1"
+          className="col-span-2 @xl:col-span-1"
         />
-        <Field label="Role" className="col-span-2 md:col-span-1">
+        <Field label="Role" className="col-span-2 @xl:col-span-1">
           {(control) => (
             <Input
               {...control}

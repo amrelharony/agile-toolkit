@@ -77,14 +77,14 @@ export function AwayList({
         {away.map((name) => (
           <li
             key={name}
-            className="inline-flex items-center gap-1 rounded-full border border-border bg-card py-0.5 pl-3 pr-1 text-sm text-sub"
+            className="inline-flex max-w-full items-center gap-1 rounded-full border border-border bg-card py-0.5 pl-3 pr-1 text-sm text-sub [overflow-wrap:anywhere]"
           >
             {name}
             <Button
               type="button"
               size="sm"
               variant="ghost"
-              className="h-7 gap-1 px-2 text-xs"
+              className="h-7 shrink-0 gap-1 px-2 text-xs"
               aria-label={`Back in today's standup: ${name}`}
               data-focus-key={backKey(name)}
               onClick={() => onBack(name)}

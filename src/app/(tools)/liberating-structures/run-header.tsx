@@ -24,6 +24,7 @@ import { LS_RUN_INVITE_AI_SENDS } from "@/lib/site/workshop-disclosure";
 import { TOOL_TEXT_MAX, WORKSHOP_INVITE_MAX, type WorkshopRun } from "@/lib/stores/workspace-types";
 import { cutText } from "@/lib/utils/cut-text";
 import { undoable } from "@/lib/utils/undoable";
+import { stillSaved } from "@/lib/utils/still-saved";
 import { LIBERATING_STRUCTURES_ACTIONS } from "@/lib/history/event-actions";
 import type { RunHandle } from "./run-handle";
 import { INVITE_ASK_LABEL, INVITE_FALLBACK_LABEL } from "./components/invite-panel";
@@ -88,11 +89,18 @@ export function RunHeader({ handle }: { handle: RunHandle }) {
   const pick = (text: string, source: AiSource) => {
     const before = handle.read()?.invite ?? "";
     if (oneLine(text) !== before) {
+      let put: string | undefined;
       undoable({
         label: "Replaced the run's question",
         id: `ls-run-invite-${run.id}`,
-        apply: () => setInvite(text),
-        revert: () => setInvite(before),
+        apply: () => {
+          setInvite(text);
+          put = handle.read()?.invite;
+        },
+        revert: () => {
+          if (stillSaved(handle.read()?.invite, put, "the run's question", before || undefined))
+            setInvite(before);
+        },
       });
     }
     handle.log(LIBERATING_STRUCTURES_ACTIONS.INVITE_ACCEPTED, {

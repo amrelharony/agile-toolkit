@@ -181,7 +181,7 @@ export function MoSCoWTab({
             {unsorted.map((item) => (
               <li
                 key={item.id}
-                className="rounded-full border border-border px-2.5 py-0.5 text-sm text-sub"
+                className="min-w-0 rounded-full border border-border px-2.5 py-0.5 text-sm text-sub"
               >
                 {nameOf(item.id)}
               </li>

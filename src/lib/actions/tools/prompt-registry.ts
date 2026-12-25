@@ -86,6 +86,7 @@ import {
   serverBulkUpsertEntities,
 } from "../server-store";
 import type { PromptVersion } from "@/lib/stores/workspace-types";
+import { compareVersionsDesc } from "@/lib/prompt-registry/versions";
 
 /** Server-side entity kind. Matches kindFromToolId("workspace.prompt")
  *  used by the auto-generated CRUD in src/lib/actions/workspace/index.ts,
@@ -103,26 +104,6 @@ const ws = () => useWorkspaceStore.getState();
 
 function nowIso(): string {
   return new Date().toISOString();
-}
-
-/** Compare two semver-ish strings numerically, descending (newest first).
- *  Mirrors compareSemverDesc in prompt-registry-client.tsx so the agent
- *  surface and the UI sort versions the same way (e.g. "1.10.0" beats
- *  "1.9.0", not the other way around as localeCompare would do). */
-function compareSemverDesc(a: string, b: string): number {
-  const pa = String(a ?? "")
-    .split(".")
-    .map((x) => parseInt(x, 10) || 0);
-  const pb = String(b ?? "")
-    .split(".")
-    .map((x) => parseInt(x, 10) || 0);
-  const len = Math.max(pa.length, pb.length);
-  for (let i = 0; i < len; i++) {
-    const da = pa[i] ?? 0;
-    const db = pb[i] ?? 0;
-    if (da !== db) return db - da;
-  }
-  return 0;
 }
 
 /** One name's worth of prompt versions, plus pointers to the production
@@ -169,7 +150,7 @@ function summarize(items: PromptVersion[]): ListStateResult {
   // tsconfig.target=ES5/ES2017 builds happy without flipping
   // --downlevelIteration on the whole project.
   Array.from(byName.entries()).forEach(([name, versions]) => {
-    const sorted = [...versions].sort((a, b) => compareSemverDesc(a.version, b.version));
+    const sorted = [...versions].sort((a, b) => compareVersionsDesc(a.version, b.version));
     // Production pointer: defensive against multi-production state —
     // pick the most recently publishedAt one as a deterministic
     // tiebreaker. Same logic as get_production_prompt below; kept

@@ -5,9 +5,15 @@
  * Every number comes from lib/experiments; this file only arranges it.
  */
 
-import type { AbTestStatus, Hypothesis, ProductMetric } from "@/lib/stores/workspace-types";
+import type { AbTest, AbTestStatus, Hypothesis, ProductMetric } from "@/lib/stores/workspace-types";
 import { AB_TEST_STATUSES, TOOL_TEXT_MAX } from "@/lib/stores/workspace-types";
-import { emptyPlanDraft, type PlanDraft } from "@/lib/experiments/model";
+import {
+  countsDraftFrom,
+  emptyPlanDraft,
+  planDraftFrom,
+  type CountsDraft,
+  type PlanDraft,
+} from "@/lib/experiments/model";
 import type { FormErrors, Validation } from "@/lib/utils/form";
 
 /** A saved test's details, as typed. */
@@ -41,6 +47,89 @@ export const emptyDetailsDraft = (): DetailsDraft => ({
   hypothesisId: "",
   status: "planned",
 });
+
+/* ── The open test's forms ───────────────────────────────────────────── */
+
+/** The calculator's three forms. */
+export interface CalculatorForms {
+  plan: PlanDraft;
+  counts: CountsDraft;
+  details: DetailsDraft;
+}
+
+/** What the forms were filled from: the test as stored, and the words they held then. */
+export interface FormsBase {
+  stored: CalculatorForms;
+  typed: CalculatorForms;
+}
+
+/** The forms for a stored test. */
+export const formsFrom = (t: AbTest): CalculatorForms => ({
+  plan: planDraftFrom(t.plan),
+  counts: countsDraftFrom(t.variants),
+  details: {
+    name: t.name,
+    question: t.question ?? "",
+    metricName: t.metricName ?? "",
+    metricId: t.metricId ?? "",
+    hypothesisId: t.hypothesisId ?? "",
+    status: t.status,
+  },
+});
+
+/**
+ * One form after its test changed elsewhere (another tab, the assistant):
+ * a field nobody typed in takes the stored value, a typed one is kept.
+ * Fields in `together` mean something only as a set (a change of 2 is 2% or
+ * 2 points), so one typed in keeps them all.
+ */
+function followField<D extends object>(
+  now: D,
+  base: { stored: D; typed: D },
+  stored: D,
+  together: readonly (keyof D)[]
+): { now: D; typed: D } {
+  const next = { ...now };
+  const typed = { ...base.typed };
+  for (const key of Object.keys(stored) as (keyof D)[]) {
+    if (now[key] === stored[key]) {
+      typed[key] = stored[key];
+      continue;
+    }
+    const set = together.includes(key) ? together : [key];
+    if (set.some((k) => now[k] !== base.typed[k])) continue;
+    if (stored[key] === base.stored[key]) continue;
+    next[key] = stored[key];
+    typed[key] = stored[key];
+  }
+  return { now: next, typed };
+}
+
+/** The open test's forms after the test changed elsewhere, and what they now stand on. */
+export function followStored(
+  now: CalculatorForms,
+  base: FormsBase,
+  t: AbTest
+): { forms: CalculatorForms; base: FormsBase } {
+  const stored = formsFrom(t);
+  const of = <K extends keyof CalculatorForms>(
+    key: K,
+    together: readonly (keyof CalculatorForms[K])[]
+  ) =>
+    followField<CalculatorForms[K]>(
+      now[key],
+      { stored: base.stored[key], typed: base.typed[key] },
+      stored[key],
+      together
+    );
+  const plan = of("plan", ["mde", "mdeMode"]);
+  const counts = of("counts", ["aVisitors", "aConversions", "bVisitors", "bConversions"]);
+  const details = of("details", []);
+  return {
+    forms: { plan: plan.now, counts: counts.now, details: details.now },
+    base: { stored, typed: { plan: plan.typed, counts: counts.typed, details: details.typed } },
+  };
+}
 
 /** Check the details: a name, and each text within the workspace's caps. */
 export function validateDetails(d: DetailsDraft): Validation<DetailsValues, DetailsField> {

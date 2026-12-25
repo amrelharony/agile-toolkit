@@ -205,6 +205,41 @@ export function emptyPlan(sprintId: string | undefined, sprintDays: number): Cap
   };
 }
 
+/**
+ * The people once "Clear example" or Reset is undone: the rows it took
+ * (`gone`) back where they were, everything done since kept. Putting the
+ * whole old list back threw away whoever was added while Undo was showing.
+ */
+export function membersPutBack(
+  now: readonly CapacityMember[],
+  before: readonly CapacityMember[],
+  gone: (m: CapacityMember) => boolean = () => true
+): CapacityMember[] {
+  const byId = new Map(now.map((m) => [m.id, m]));
+  const had = new Set(before.map((m) => m.id));
+  return [
+    ...before.flatMap((m) => {
+      const kept = byId.get(m.id);
+      return kept ? [kept] : gone(m) ? [m] : [];
+    }),
+    ...now.filter((m) => !had.has(m.id)),
+  ];
+}
+
+/**
+ * The settings once Reset is undone: each one as it was before, except those
+ * set since the reset (no longer at their start value), which stay.
+ */
+export function configPutBack(
+  now: CapacityConfig,
+  before: CapacityConfig,
+  sprintDays: number
+): CapacityConfig {
+  const start = defaultConfig(sprintDays);
+  const since = (Object.keys(start) as (keyof CapacityConfig)[]).filter((k) => now[k] !== start[k]);
+  return { ...before, ...Object.fromEntries(since.map((k) => [k, now[k]])) };
+}
+
 /* ── Adding a member ─────────────────────────────────────────────────── */
 
 export interface MemberDraft {

@@ -647,6 +647,30 @@ describe("sorting the work", () => {
     await waitFor(() => expect(story("d")?.workType).toBe("feature"));
     expect(story("c")?.workType).toBe("debt");
   });
+
+  it("drops the suggestion for an item sorted by hand, so Accept all keeps that type", async () => {
+    seed();
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Sort by keywords" }));
+    const list = () => within(screen.getByTestId("ai-suggestions"));
+    await screen.findByTestId("ai-suggestions");
+    const before = list().getAllByRole("listitem").length;
+    expect(list().getByRole("button", { name: /^Accept: Fix the totals/ })).toBeInTheDocument();
+
+    const row = within(sortList());
+    fireEvent.change(row.getByRole("combobox", { name: "Type of Fix the totals" }), {
+      target: { value: "risk" },
+    });
+    fireEvent.click(row.getByRole("button", { name: "Set the type of Fix the totals" }));
+    expect(list().queryByRole("button", { name: /^Accept: Fix the totals/ })).toBeNull();
+
+    fireEvent.click(list().getByRole("button", { name: `Accept all ${before - 1}` }));
+    await waitFor(() => expect(story("d")?.workType).toBe("feature"));
+    expect(story("b")?.workType).toBe("risk");
+    undoLast();
+    expect(story("b")?.workType).toBe("risk");
+    expect(story("d")).not.toHaveProperty("workType");
+  });
 });
 
 describe("team stability", () => {

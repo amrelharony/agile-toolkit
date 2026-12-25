@@ -40,6 +40,7 @@ import {
 } from "@/lib/sprints/buffer-use";
 import type { SprintInterruptBuffer } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
+import { savedDay } from "@/lib/utils/formatters";
 import type { EmergencyRun } from "./store";
 
 export const NATIVE_SELECT =
@@ -376,7 +377,7 @@ export function EmergencyPanel({
         </>
       ) : (
         <p className="text-xs text-sub">
-          Started {run.startedAt.slice(0, 10)}. {run.done.length} of {EMERGENCY_STEPS.length} steps
+          Started {savedDay(run.startedAt)}. {run.done.length} of {EMERGENCY_STEPS.length} steps
           done.
         </p>
       )}

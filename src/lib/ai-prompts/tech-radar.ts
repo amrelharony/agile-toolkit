@@ -1,7 +1,8 @@
 import type { PromptDefinition } from "./types";
-import { buildPreamble, formatTable } from "./prompt-utils";
+import { buildPreamble, formatTable, latestNote, newestFirst } from "./prompt-utils";
 import type { Workspace } from "../stores/workspace-types";
 import { buildWorkspaceContext } from "./cross-tool-context";
+import { savedDay } from "@/lib/utils/formatters";
 
 type Ring = "adopt" | "trial" | "assess" | "hold";
 type Quadrant = "languages_frameworks" | "tools" | "platforms" | "techniques";
@@ -37,16 +38,17 @@ export function generateTechRadarPrompts(
   };
   for (const b of data.blips) byRing[b.ring].push(b);
 
-  const blipTable = formatTable(
+  const latest = newestFirst(data.blips, (b) => b.movedAt).slice(0, 30);
+  const blipTable = `${formatTable(
     ["Name", "Ring", "Quadrant", "Moved", "Description"],
-    data.blips.slice(0, 30).map((b) => [
+    latest.map((b) => [
       b.name,
       b.ring,
       QUADRANT_LABEL[b.quadrant],
-      b.movedAt.slice(0, 10),
+      savedDay(b.movedAt),
       (b.description ?? "—").slice(0, 80),
     ])
-  );
+  )}${latestNote(latest.length, data.blips.length, "blips, the last moved first")}`;
 
   return [
     {
@@ -64,13 +66,9 @@ export function generateTechRadarPrompts(
     {
       id: "tech-radar-hold",
       title: "Hold-list Rationale Check",
-      description:
-        "Audit the Hold ring for clear rationale and exit criteria.",
+      description: "Audit the Hold ring for clear rationale and exit criteria.",
       prompt:
-        buildPreamble(
-          "Tech Radar",
-          `${byRing.hold.length} blip(s) currently on hold.`
-        ) +
+        buildPreamble("Tech Radar", `${byRing.hold.length} blip(s) currently on hold.`) +
         `## Blips\n\n${blipTable}${wsContext}\n\n## Questions\n\n1. For each Hold blip, is the reason for the hold clear and current?\n2. Which Holds are passive (\"we don't use it anymore\") vs. active warnings (\"don't pick this up\")?\n3. Suggest 1-2 explicit exit criteria for each Hold so it doesn't linger forever.\n4. Which Adopts deserve a re-evaluation given the current Hold list?`,
     },
   ];

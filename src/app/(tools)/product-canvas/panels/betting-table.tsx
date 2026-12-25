@@ -24,12 +24,14 @@ import {
   BET_COLUMN_LABEL,
   bettingTable,
   cycles,
+  undoCycleDates,
   withCycleDates,
   type Cycle,
 } from "@/lib/product-canvas/bets";
 import { WEEKS_MAX } from "@/lib/product-canvas/fields";
 import { canvasPoll } from "@/lib/product-canvas/poll";
 import type { ProductCanvas } from "@/lib/stores/workspace-types";
+import { undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import { BetControls, type BetWriter } from "./bet-controls";
 
@@ -69,7 +71,14 @@ function CycleDates({ cycle, writer }: { cycle: Cycle; writer: BetWriter }) {
           });
         }
       },
-      revert: () => writer.put(saved),
+      revert: () => {
+        const back = undoCycleDates(writer.world(), saved, r.canvases);
+        writer.put(back);
+        const moved = start.trim() !== cycle.start || Number(weeks) !== cycle.weeks;
+        if (back.length === 0 && moved) {
+          undoNote(`Not undone: ${cycle.name} has changed again since.`);
+        }
+      },
     });
     setEditing(false);
   };
@@ -190,7 +199,7 @@ export function BettingTable({
           </p>
         </div>
       )}
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
         {BET_COLUMNS.map((col) => {
           const list = table[col];
           const headingId = `pc-bets-${col}`;

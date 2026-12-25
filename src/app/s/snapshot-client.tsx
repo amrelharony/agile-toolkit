@@ -9,7 +9,7 @@ import { InkArt } from "@/components/ink/ink-art";
 import { InkScribble } from "@/components/ink/ink-scribble";
 import { brokenLinkArt } from "@/lib/ink/drawings/pages/broken-link";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { MarkdownView } from "@/components/share/markdown-view";
+import { ESCAPING_TOOLS, MarkdownView } from "@/components/share/markdown-view";
 import type { SnapshotData } from "@/components/share/share-link-button";
 import { getToolById } from "@/lib/constants/tools";
 import {
@@ -123,20 +123,22 @@ export function SnapshotClient() {
 
   const doImport = () => {
     if (!importer) return;
-    let undo: (() => void) | null = null;
-    undoable({
-      label: `Copied into your ${tool?.name ?? "toolkit"}`,
-      apply: () => {
-        undo = importer.importState(snapshot.data.state);
-      },
-      revert: () => undo?.(),
-    });
+    // Copied before the toast: a copy that turns out not to fit says only that.
+    const undo = importer.importState(snapshot.data.state);
     if (!undo) {
       toast.error("This snapshot can't be copied", {
         description: "Its data doesn't match the tool. You can still read it and download it.",
       });
       return;
     }
+    undoable({
+      label: `Copied into your ${tool?.name ?? "toolkit"}`,
+      apply: () => {},
+      revert: undo,
+      // The copy opens the tool at once, and its Undo writes to the store,
+      // so it has to stay up there.
+      keepOnNavigate: true,
+    });
     router.push(importer.href);
   };
 
@@ -186,7 +188,10 @@ export function SnapshotClient() {
 
       <article aria-label={snapshot.title ?? "Shared snapshot"}>
         <h1 className="sr-only">{snapshot.title ?? `Shared ${tool?.name ?? "snapshot"}`}</h1>
-        <MarkdownView markdown={snapshot.data.markdown} />
+        <MarkdownView
+          markdown={snapshot.data.markdown}
+          escaped={ESCAPING_TOOLS.has(snapshot.tool)}
+        />
       </article>
 
       {importer?.replaces && (

@@ -76,6 +76,7 @@ import {
 } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { undoable } from "@/lib/utils/undoable";
+import { stillSaved } from "@/lib/utils/still-saved";
 import { cn } from "@/lib/utils";
 import { PM_ID } from "../post-mortem/constants";
 import { setWhyCheck, useRootCauseChecks, useWhyChecks, type WhyCheck } from "./checks-store";
@@ -262,14 +263,21 @@ function AnalysisView({
     const cause = fresh(id)?.causes.find((c) => c.id === causeId);
     if (!cause) return;
     const was = cause.category;
+    let moved: string = category;
     undoable({
       label: `Moved “${short(cause.text)}” to ${category}`,
       kind: "success",
       apply: () => {
         onWrite((a, now) => withCausePatch(a, causeId, { category }, now));
+        moved = fresh(id)?.causes.find((c) => c.id === causeId)?.category ?? category;
         onLog(ROOT_CAUSE_ACTIONS.ANALYSIS_UPDATED, { analysisId: id, field: "causes" });
       },
-      revert: () => onWrite((a, now) => withCausePatch(a, causeId, { category: was }, now)),
+      revert: () => {
+        const cur = fresh(id)?.causes.find((c) => c.id === causeId);
+        if (!cur || !stillSaved(cur.category, moved, `the place of “${short(cur.text)}”`, was))
+          return;
+        onWrite((a, now) => withCausePatch(a, causeId, { category: was }, now));
+      },
     });
   };
 
@@ -290,12 +298,15 @@ function AnalysisView({
       description: `“${short(clean)}”`,
       kind: "success",
       apply,
-      revert: () =>
+      revert: () => {
+        const cur = fresh(id);
+        if (!cur || !stillSaved(cur.countermeasure, clean, "the countermeasure", was)) return;
         onWrite((a, now) => {
           const next = touched(a, { countermeasure: was }, now);
           if (!was) delete next.countermeasure;
           return next;
-        }),
+        });
+      },
     });
   };
 
@@ -616,7 +627,7 @@ export function RootCauseClient() {
   };
 
   const pmTitle = (id: string) => postMortems.find((p) => p.id === id)?.title;
-  const markdown = rootCauseToMarkdown(analyses, { verdict, postMortemTitle: pmTitle });
+  const markdown = rootCauseToMarkdown(analyses, { verdict, postMortemTitle: pmTitle, isLive });
   const promptConfig = useMemo(
     () => ({ toolName: "Root Cause", prompts: generateRootCausePrompts(selected) }),
     [selected]

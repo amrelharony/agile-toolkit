@@ -82,6 +82,7 @@ import {
   adherenceTrend,
 } from "@/app/(tools)/dod-builder/adherence";
 import { COMMON_CRITERIA } from "@/app/(tools)/dod-builder/starter";
+import { CAIRO_NEW_YEAR, NEW_YORK_EVENING, inZone } from "../utils/in-zone";
 
 /* ── Fixtures ───────────────────────────────────────────────────────── */
 
@@ -489,6 +490,19 @@ describe("moving the old blob into the workspace", () => {
     ],
     history: [{ sprintName: "Sprint 3", totalRequired: 1, completed: 1, ts: "2026-05-01" }],
   };
+
+  it.each([
+    ["Africa/Cairo", CAIRO_NEW_YEAR, "2027-01-01"],
+    ["America/New_York", NEW_YORK_EVENING, "2026-12-24"],
+  ])("gives the day an old check was saved by the clock in %s", (zone, ts, day) =>
+    inZone(zone, () => {
+      const old = { sprintName: "Sprint 3", totalRequired: 1, completed: 1, ts };
+      seed({ definitionsOfDone: [{ ...DOD, history: [old] }] });
+      renderPage();
+      const row = screen.getByText("Sprint 3").closest("tr") as HTMLElement;
+      expect(within(row).getByText(day)).toBeInTheDocument();
+    })
+  );
 
   it("reads the blob until it can move, then copies it once and keeps the blob", () => {
     window.localStorage.setItem(DOD_LEGACY_KEY, JSON.stringify(blob));

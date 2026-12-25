@@ -19,16 +19,17 @@ import {
   workflowItems,
   type WorkflowBoard,
 } from "@/lib/kanban/workflow";
+import { takeSaveBack } from "@/lib/kanban/workflow-undo";
 import { DowEditor } from "./dow-editor";
 import { StatikSteps } from "./statik-steps";
 import { Versions } from "./versions";
 import { buildWorkflowExample } from "./example";
-import type { WorkflowController } from "./use-workflow";
+import type { WorkflowController, WorkflowStore } from "./use-workflow";
 
 type WorkflowTab = "definition" | "statik" | "versions";
 
 export interface WorkflowSectionProps {
-  controller: WorkflowController;
+  controller: WorkflowStore;
   /** The board on screen. */
   view: WorkflowBoard;
   wipLimits: Record<KanbanColumnId, number>;
@@ -46,7 +47,7 @@ export interface WorkflowSectionProps {
  * and Done, so its policies show only on the board it names).
  */
 export function WorkflowSection({
-  controller,
+  controller: store,
   view,
   wipLimits,
   cards,
@@ -54,6 +55,10 @@ export function WorkflowSection({
   onSwitch,
 }: WorkflowSectionProps) {
   const { log } = useHistoryLogger("kanban");
+  const controller = useMemo<WorkflowController>(
+    () => ({ ...store, save: (build, label) => store.save(build, label, takeSaveBack) }),
+    [store]
+  );
   const described = describedBoard(controller.def);
   const board: WorkflowBoard = described ?? view;
   const itemsFor = useCallback(

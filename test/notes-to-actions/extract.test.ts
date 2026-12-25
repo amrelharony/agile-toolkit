@@ -27,6 +27,7 @@ import {
   notesToActionsSteps,
   readMeetingNote,
   readMeetingNotes,
+  recallText,
   routeOf,
   withItemLinks,
 } from "@/lib/notes-to-actions/model";
@@ -91,6 +92,40 @@ describe("extractByRules", () => {
       "Priya"
     );
     expect(extractByRules({ notes: "We will chase the vendor", date: FRI })).toEqual([]);
+  });
+
+  it("reads an email address as an address, never as the owner", () => {
+    const one = (line: string) => extractByRules({ notes: line, date: FRI })[0];
+    expect(one("Send the invoice to billing@acme.com")).toBeUndefined();
+    expect(one("Access requests go to support@example.com")).toBeUndefined();
+    const [todo] = extractByRules({ notes: "TODO send it to b.l+x_1@acme.com", date: FRI });
+    expect(todo).toMatchObject({ kind: "action" });
+    expect(todo.owner).toBeUndefined();
+    expect(one("Ana to email billing@acme.com")).toMatchObject({ kind: "action", owner: "Ana" });
+    expect(one("Email billing@acme.com, @Sam")).toMatchObject({ kind: "action", owner: "Sam" });
+    expect(one("The support@example.com inbox is broken").kind).toBe("bug");
+    // Its last sign before the @ can be a dash or an underscore.
+    expect(one("Access requests go to a.b_-@example.com")).toBeUndefined();
+    expect(one("Access requests go to دعم@example.com")).toBeUndefined();
+  });
+
+  it.each([
+    "@Sam to review it",
+    "Ping @Sam about the keys",
+    "**@Sam** review",
+    "[@Sam] review",
+    "Ana/@Sam to pair on it",
+    "Review it (@Sam)",
+    "“@Sam” reviews it",
+    "Review:@Sam",
+    "Review the copy -@Sam",
+    "Review the copy --@Sam",
+    "_@Sam_ to review the copy",
+  ])("still names the owner in “%s”", (line) => {
+    expect(extractByRules({ notes: line, date: FRI })[0]).toMatchObject({
+      kind: "action",
+      owner: "Sam",
+    });
   });
 
   it("names the owner of a line after its Action:, TODO or [ ] marker", () => {
@@ -269,6 +304,27 @@ describe("the model", () => {
     expect(forgotten.forgottenAt).toBe(AT);
     expect(forgotten.items.map((i) => i.quote)).toEqual([undefined, undefined]);
     expect(forgotten.items[1].detail).toBe("Context");
+  });
+
+  it("brings back only the text and the quotes of a note that has moved on", () => {
+    const forgotten = forgetText(note(), AT);
+    const link = { route: "retro-action" as const, targetId: "t", at: AT };
+    const since: MeetingNote = {
+      ...forgotten,
+      items: [
+        { ...forgotten.items[0], text: "New words", status: "sent", sentTo: [link] },
+        item("i3", { quote: undefined }),
+      ],
+    };
+    const back = recallText(since, note());
+    expect(back.text).toBe(NOTES);
+    expect("forgottenAt" in back).toBe(false);
+    expect(back.items).toEqual([
+      item("i1", { text: "New words", status: "sent", sentTo: [link] }),
+      item("i3", { quote: undefined }),
+    ]);
+    // With nothing changed in between, it is the note as it was.
+    expect(recallText(forgotten, note())).toEqual(note());
   });
 
   it("keeps a found item open and stamped, and knows one already kept", () => {

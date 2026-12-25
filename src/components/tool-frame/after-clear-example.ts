@@ -13,8 +13,9 @@ const LOAD_EXAMPLE = "Load an example";
 export function focusAfterClearingExample(): void {
   setTimeout(() => {
     if (typeof document === "undefined") return;
+    // A tab kept in the page, hidden, may have the same button: it can't take focus.
     const load = Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find(
-      (b) => b.textContent?.trim() === LOAD_EXAMPLE
+      (b) => b.textContent?.trim() === LOAD_EXAMPLE && !b.closest("[hidden]")
     );
     if (load) {
       load.focus();

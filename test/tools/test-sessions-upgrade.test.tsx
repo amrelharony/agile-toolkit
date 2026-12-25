@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import type { TestSession } from "@/lib/stores/workspace-types";
+import { TOOL_LIST_MAX, type TestSession } from "@/lib/stores/workspace-types";
 import { TEST_SESSIONS_ACTIONS } from "@/lib/history/event-actions";
 import { countdown, useDockTimer } from "@/lib/timer/dock-timer";
 import { VISITOR_AI_CONSENT_KEY, VISITOR_AI_CONSENT_VERSION } from "@/lib/visitor-ai/consent";
@@ -22,7 +22,12 @@ import { VISITOR_AI_CONSENT_KEY, VISITOR_AI_CONSENT_VERSION } from "@/lib/visito
  */
 
 const toastSpy = vi.hoisted(() =>
-  Object.assign(vi.fn(), { dismiss: vi.fn(), error: vi.fn(), success: vi.fn() })
+  Object.assign(vi.fn(), {
+    dismiss: vi.fn(),
+    error: vi.fn(),
+    success: vi.fn(),
+    warning: vi.fn(),
+  })
 );
 const logs = vi.hoisted(() => [] as { action: string; payload?: Record<string, unknown> }[]);
 const cheers = vi.hoisted(() => [] as unknown[][]);
@@ -327,6 +332,33 @@ describe("running a session", () => {
     expect(screen.queryByRole("button", { name: "Restart the timer" })).toBeNull();
   });
 
+  it("says a timer paused on another page is paused, and resumes it here", async () => {
+    seed([session({ status: "running", startedAt: ago(10) })]);
+    useDockTimer.getState().publish({
+      ...countdown("Test session: Saved addresses", "/test-sessions", 3000),
+      endsAt: Date.now() + 3_000_000,
+    });
+    useDockTimer.getState().pause();
+    renderPage();
+    const timer = await screen.findByRole("timer");
+    expect(timer).toHaveAccessibleName(/50:00 left, paused$/);
+    expect(timer).toHaveTextContent("Paused");
+    const resume = screen.getByRole("button", { name: "Resume" });
+    press(resume);
+    expect(dock()?.endsAt).toBeGreaterThan(Date.now());
+    expect(timer).not.toHaveTextContent("Paused");
+    await waitFor(() =>
+      expect(screen.getByTestId("live-polite")).toHaveTextContent(
+        "Test session: Saved addresses timer resumed"
+      )
+    );
+    // The same button pauses it again, so focus isn't lost.
+    expect(screen.getByRole("button", { name: "Pause" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+    expect(dock()?.endsAt).toBeNull();
+    expect(timer).toHaveTextContent("Paused");
+  });
+
   it("shows time's up and the overtime, and leaves the ringing to the dock", async () => {
     seed([session({ status: "running", startedAt: ago(70) })]);
     renderPage();
@@ -413,6 +445,63 @@ describe("running a session", () => {
     expect(dock()?.href).toBe("/test-sessions");
     fireEvent.click(screen.getByRole("button", { name: "End session" }));
     expect(dock()).toBeNull();
+  });
+
+  it("End adds a note typed but not added yet, inside the session", async () => {
+    seed([session({ status: "running", startedAt: ago(12) })]);
+    renderPage();
+    const el = await findCard("tsess_a");
+    fireEvent.click(within(el).getByRole("radio", { name: "Bug" }));
+    fireEvent.change(within(el).getByRole("textbox", { name: "The bug" }), {
+      target: { value: "  Total shows 10.00 but the receipt says 10.01 " },
+    });
+    fireEvent.click(within(el).getByRole("button", { name: "End session" }));
+    const s = stored("tsess_a")!;
+    expect(s.status).toBe("done");
+    expect(s.notes).toMatchObject([
+      { kind: "bug", text: "Total shows 10.00 but the receipt says 10.01", at: s.endedAt },
+    ]);
+    expect(logged(TEST_SESSIONS_ACTIONS.NOTE_ADDED)).toHaveLength(1);
+    expect(logged(TEST_SESSIONS_ACTIONS.SESSION_ENDED)[0].payload).toMatchObject({ notes: 1 });
+    expect(
+      await screen.findByText(/The bug you were typing is in\. Debrief it below\./)
+    ).toBeTruthy();
+  });
+
+  it("End adds nothing for a blank note, or one already added", async () => {
+    seed([session({ status: "running", startedAt: ago(12) })]);
+    renderPage();
+    const el = await findCard("tsess_a");
+    const box = within(el).getByRole("textbox", { name: "The note" });
+    fireEvent.change(box, { target: { value: "Slow on the second try" } });
+    fireEvent.click(within(el).getByRole("button", { name: "Add note" }));
+    fireEvent.change(box, { target: { value: "   " } });
+    fireEvent.click(within(el).getByRole("button", { name: "End session" }));
+    expect(stored("tsess_a")!.notes.map((n) => n.text)).toEqual(["Slow on the second try"]);
+    expect(toastSpy.warning).not.toHaveBeenCalled();
+  });
+
+  it("End on a session that filled up meanwhile shows the words it couldn't add", async () => {
+    seed([session({ status: "running", startedAt: ago(12) })]);
+    renderPage();
+    const el = await findCard("tsess_a");
+    fireEvent.change(within(el).getByRole("textbox", { name: "The note" }), {
+      target: { value: "One too many" },
+    });
+    const notes = Array.from({ length: TOOL_LIST_MAX.sessionNotes }, (_, i) => ({
+      id: `n${i}`,
+      kind: "note" as const,
+      text: `Note ${i}`,
+      at: ago(5),
+    }));
+    act(() => ws().upsertTestSession({ ...stored("tsess_a")!, notes }));
+    fireEvent.click(within(el).getByRole("button", { name: "End session" }));
+    expect(stored("tsess_a")).toMatchObject({ status: "done" });
+    expect(stored("tsess_a")!.notes).toHaveLength(TOOL_LIST_MAX.sessionNotes);
+    expect(toastSpy.warning).toHaveBeenCalledWith(
+      expect.stringContaining("wasn't added"),
+      expect.objectContaining({ description: "One too many" })
+    );
   });
 });
 

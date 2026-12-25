@@ -7,17 +7,12 @@ import { Input } from "@/components/ui/input";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { BlurInput } from "@/components/shared/blur-fields";
 import { InlineItemEditor, useInlineEdit } from "@/components/shared/inline-item-editor";
+import { PastDayInput } from "@/components/shared/past-day-input";
 import { PersonPicker } from "@/components/team/person-picker";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { findRosterMember, useTeamRoster } from "@/lib/team/use-team-roster";
 import { cn } from "@/lib/utils";
-import {
-  AGENDA_STATUSES,
-  STATUS_LABELS,
-  isIsoDay,
-  type AgendaItem,
-  type AgendaStatus,
-} from "./model";
+import { AGENDA_STATUSES, STATUS_LABELS, type AgendaItem, type AgendaStatus } from "./model";
 
 export const STATUS_TONE: Record<AgendaStatus, string> = {
   open: "border-warning/40 bg-warning/5",
@@ -133,7 +128,7 @@ export function AgendaItemRow({
               )}
               aria-label={`Edit agenda item: ${item.text}`}
             >
-              <span>{item.text}</span>
+              <span className="min-w-0">{item.text}</span>
               <Pencil
                 className="mt-0.5 h-3 w-3 shrink-0 text-sub opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"
                 aria-hidden="true"
@@ -185,16 +180,12 @@ export function AgendaItemRow({
           {item.action && <span className="min-w-0 break-words">→ {item.action}</span>}
           <label className="inline-flex items-center gap-1.5">
             Done on
-            <Input
-              type="date"
+            {/* A day can be backdated, not emptied or moved past today. */}
+            <PastDayInput
               value={item.doneAt ?? ""}
               max={today}
-              aria-label={`${item.text} done on`}
-              onChange={(e) => {
-                const day = e.target.value;
-                // A day can be backdated, not emptied or moved past today.
-                if (isIsoDay(day) && day <= today) onPatch({ doneAt: day });
-              }}
+              label={`${item.text} done on`}
+              onCommit={(doneAt) => onPatch({ doneAt })}
               className="h-8 w-auto border-border bg-bg text-xs"
             />
           </label>

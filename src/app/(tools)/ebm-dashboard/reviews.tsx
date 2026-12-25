@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useDraftDay } from "@/hooks/use-today";
 import { EBM_VALUE_AREAS, type EbmReview, type EbmValueArea } from "@/lib/stores/workspace-types";
 import {
   AREA_LABEL,
@@ -44,6 +45,7 @@ export function ReviewPanel({
     onSave: onRecord,
   });
   const { draft, update, errors } = form;
+  useDraftDay(form, "date", today);
   const fill = () => {
     const r = suggest();
     update({

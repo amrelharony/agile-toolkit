@@ -89,72 +89,78 @@ export function CardPicker({ design, remindsOf, onDesignChange, onRemindsOfChang
       <p id={captionId} className="text-sm font-medium leading-none text-sub">
         Card
       </p>
-      <div
-        role="group"
-        aria-labelledby={captionId}
-        className="grid grid-cols-3 gap-2 sm:grid-cols-5"
-      >
-        {THEMES.map((t) => {
-          const on = t.habit === current.habit;
-          return (
-            <button
-              key={t.habit}
-              type="button"
-              aria-pressed={on}
-              onClick={() => pickTheme(t)}
-              className={`${CHOICE} justify-center text-xs font-medium ${on ? CHOICE_ON : CHOICE_OFF}`}
-            >
-              <span
-                aria-hidden="true"
-                className="h-3 w-3 shrink-0 rounded-full border border-border"
-                style={{ background: t.colour }}
-              />
-              <span>{t.habit}</span>
-            </button>
-          );
-        })}
+      {/* Five across where the form is wide enough for their names, not the
+          screen: beside the wall in a 1024 px window they ran into each other. */}
+      <div className="@container">
+        <div
+          role="group"
+          aria-labelledby={captionId}
+          className="grid grid-cols-3 gap-2 @lg:grid-cols-5"
+        >
+          {THEMES.map((t) => {
+            const on = t.habit === current.habit;
+            return (
+              <button
+                key={t.habit}
+                type="button"
+                aria-pressed={on}
+                onClick={() => pickTheme(t)}
+                className={`${CHOICE} justify-center text-xs font-medium ${on ? CHOICE_ON : CHOICE_OFF}`}
+              >
+                <span
+                  aria-hidden="true"
+                  className="h-3 w-3 shrink-0 rounded-full border border-border"
+                  style={{ background: t.colour }}
+                />
+                <span>{t.habit}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      <div
-        role="group"
-        aria-label={`${theme.habit} cards`}
-        className="grid grid-cols-1 gap-2 sm:grid-cols-2"
-      >
-        {theme.designs.map((d) => {
-          const on = d.key === current.key;
-          const pick = () => onDesignChange(d.key);
-          if (d.ep === null) {
+      <div className="@container">
+        <div
+          role="group"
+          aria-label={`${theme.habit} cards`}
+          className="grid grid-cols-1 gap-2 @[22rem]:grid-cols-2"
+        >
+          {theme.designs.map((d) => {
+            const on = d.key === current.key;
+            const pick = () => onDesignChange(d.key);
+            if (d.ep === null) {
+              return (
+                <button
+                  key={d.key}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={pick}
+                  className={`${CHOICE} text-sm font-semibold ${on ? CHOICE_ON : CHOICE_OFF}`}
+                >
+                  <Thumbnail design={d} />
+                  <span className="min-w-0">{d.title}</span>
+                </button>
+              );
+            }
+            const { rest } = splitHeadline(d.headline);
             return (
               <button
                 key={d.key}
                 type="button"
                 aria-pressed={on}
+                aria-label={`Episode ${d.ep}: ${d.headline}`}
                 onClick={pick}
-                className={`${CHOICE} text-sm font-semibold ${on ? CHOICE_ON : CHOICE_OFF}`}
+                className={`${CHOICE} ${on ? CHOICE_ON : CHOICE_OFF}`}
               >
                 <Thumbnail design={d} />
-                <span className="min-w-0">{d.title}</span>
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  <span className="text-xs font-bold">{epLabel(d.ep)}</span>
+                  <span className="text-sm leading-snug">{rest}</span>
+                </span>
               </button>
             );
-          }
-          const { rest } = splitHeadline(d.headline);
-          return (
-            <button
-              key={d.key}
-              type="button"
-              aria-pressed={on}
-              aria-label={`Episode ${d.ep}: ${d.headline}`}
-              onClick={pick}
-              className={`${CHOICE} ${on ? CHOICE_ON : CHOICE_OFF}`}
-            >
-              <Thumbnail design={d} />
-              <span className="flex min-w-0 flex-col gap-0.5">
-                <span className="text-xs font-bold">{epLabel(d.ep)}</span>
-                <span className="text-sm leading-snug">{rest}</span>
-              </span>
-            </button>
-          );
-        })}
+          })}
+        </div>
       </div>
 
       {current.kind === "open" ? (

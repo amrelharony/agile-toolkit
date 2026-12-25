@@ -174,6 +174,17 @@ describe("Team Assessments' next steps", () => {
     expect(ids(chain(true))).toEqual([]);
   });
 
+  it("follows an action through its copy once the retro it was first sent to is deleted", () => {
+    const r = withFocus(round("asmt_a", "2026-11-20"), [link("retro-action", "deleted")]);
+    const later = (done: boolean) =>
+      steps({
+        assessmentRounds: [r],
+        retroBoards: [board([card("c2", { isActionItem: true, carriedFrom: "deleted", done })])],
+      });
+    expect(ids(later(false))).toEqual(["team-assessments-follow-up"]);
+    expect(ids(later(true))).toEqual([]);
+  });
+
   it("leaves out a line whose card or impediment is gone, and sends to impediments on their own", () => {
     const gone = withFocus(round("asmt_a", "2026-11-20"), [
       link("retro-action", "gone"),

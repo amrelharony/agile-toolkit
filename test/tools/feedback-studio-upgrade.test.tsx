@@ -133,6 +133,7 @@ import {
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { AssessmentRound, TeamMember } from "@/lib/stores/workspace-types";
 import { exampleId } from "@/lib/utils/example-id";
+import { CAIRO_NEW_YEAR, NEW_YORK_EVENING, inZone } from "../utils/in-zone";
 
 const AT = "2026-11-20T09:00:00.000Z";
 const LOADED = { timeout: 8000 };
@@ -427,6 +428,16 @@ describe("Feedback Studio: the Write tab", () => {
     expect(actions()).toContain(FEEDBACK_STUDIO_ACTIONS.NOTE_REMOVED);
   });
 
+  it.each([
+    ["Africa/Cairo", CAIRO_NEW_YEAR, "1 Jan 2027"],
+    ["America/New_York", NEW_YORK_EVENING, "24 Dec 2026"],
+  ])("names a note with nobody on it by the day it was written in %s", (zone, createdAt, day) =>
+    inZone(zone, () => {
+      const names = noteNames([note({ id: "n1", for: undefined, createdAt })]);
+      expect(names.get("n1")).toContain(`note from ${day}`);
+    })
+  );
+
   it("names repeated notes apart, and says when 40 notes are full", async () => {
     const notes = Array.from({ length: 40 }, (_, i) =>
       note({ id: `n${i}`, createdAt: new Date(Date.UTC(2026, 10, 1 + (i % 20))).toISOString() })
@@ -550,6 +561,96 @@ describe("Feedback Studio: the Write tab", () => {
     // Saved: the empty composer starts with no offer either.
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     expect(screen.queryByRole("region", { name: "Reworded parts" })).toBeNull();
+  });
+
+  const box = (name: RegExp) => screen.getByRole("textbox", { name });
+  const type = (name: RegExp, value: string) => fireEvent.change(box(name), { target: { value } });
+
+  it("keeps the note being written when Edit opens a saved one, and gives it back after", async () => {
+    seed({
+      notes: [
+        note(),
+        note({ id: "n_2", for: "Kim", parts: { ...note().parts, impact: "we ran over" } }),
+      ],
+    });
+    renderPage();
+    await screen.findByRole("textbox", { name: /^Situation/ });
+    type(/^Situation/, "In the client review");
+    type(/^What they did/, "you showed the numbers first");
+    const kept = /What you were writing before is kept/;
+    expect(screen.queryByText(kept)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit the note for Lee" }));
+    expect(box(/^Situation/)).toHaveValue("In standup");
+    expect(screen.getByText(kept)).toBeInTheDocument();
+    // Changed, and not saved, before looking at another one.
+    type(/^Situation/, "In standup on Monday");
+    fireEvent.click(screen.getByRole("button", { name: "Edit the note for Kim" }));
+    expect(box(/^Impact/)).toHaveValue("we ran over");
+    // Edit on a note that already has unsaved changes shows those.
+    fireEvent.click(screen.getByRole("button", { name: "Edit the note for Lee" }));
+    expect(box(/^Situation/)).toHaveValue("In standup on Monday");
+    fireEvent.click(screen.getByRole("button", { name: "Edit the note for Lee" }));
+    expect(box(/^Situation/)).toHaveValue("In standup on Monday");
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(fs().notes.find((n) => n.for === "Lee")?.parts.situation).toBe("In standup on Monday");
+
+    expect(box(/^Situation/)).toHaveValue("In the client review");
+    expect(box(/^What they did/)).toHaveValue("you showed the numbers first");
+    expect(screen.getByText(/What you were writing before is back\./)).toBeInTheDocument();
+    expect(screen.queryByText(kept)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Edit the note for Kim" }));
+    fireEvent.click(screen.getByRole("button", { name: "Stop editing" }));
+    expect(box(/^What they did/)).toHaveValue("you showed the numbers first");
+    expect(screen.getByRole("button", { name: "Save note" })).toBeInTheDocument();
+  });
+
+  it("says nothing is kept when the boxes held no new words", async () => {
+    seed({ notes: [note(), note({ id: "n_2", for: "Kim" })] });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Edit the note for Lee" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit the note for Kim" }));
+    expect(screen.queryByText(/What you were writing before is kept/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Stop editing" }));
+    expect(box(/^Situation/)).toHaveValue("");
+  });
+
+  it("Undo of a rewording never writes into another note", async () => {
+    seed({ notes: [note()] });
+    renderPage();
+    await screen.findByRole("textbox", { name: /^Situation/ });
+    type(/^Situation/, "in   monday planning");
+    type(/^What they did/, "you  spoke over sam");
+    type(/^Impact/, "sam stopped  sharing");
+    fireEvent.click(await screen.findByRole("button", { name: "Tidy without AI" }, LOADED));
+    const list = await screen.findByRole("region", { name: "Reworded parts" });
+    fireEvent.click(within(list).getByRole("button", { name: /all 3/ }));
+    toastSpy.dismiss.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Save note" }));
+    // The toast goes with the note, so its Undo isn't there to press…
+    expect(toastSpy.dismiss.mock.calls.flat()).toEqual([
+      "feedback-rewrite-used",
+      "feedback-rewrite-used-all",
+    ]);
+    // …and pressed on its way out, it changes nothing.
+    undo("Used 3 reworded parts");
+    expect(box(/^Situation/)).toHaveValue("");
+    fireEvent.click(screen.getByRole("button", { name: "Edit the note for Lee" }));
+    expect(box(/^Situation/)).toHaveValue("In standup");
+  });
+
+  it("Undo of a rewording leaves a box typed in since alone", async () => {
+    renderPage();
+    await screen.findByRole("textbox", { name: /^Situation/ });
+    type(/^Situation/, "in standup");
+    type(/^Impact/, "we lost time");
+    fireEvent.click(await screen.findByRole("button", { name: "Tidy without AI" }, LOADED));
+    const list = await screen.findByRole("region", { name: "Reworded parts" });
+    fireEvent.click(within(list).getByRole("button", { name: /all 2/ }));
+    type(/^Impact/, "We lost time, about ten minutes.");
+    undo("Used 2 reworded parts");
+    expect(box(/^Situation/)).toHaveValue("in standup");
+    expect(box(/^Impact/)).toHaveValue("We lost time, about ten minutes.");
   });
 
   it("keeps what was typed when the model changes, and saves only the picked model's parts", async () => {
@@ -935,6 +1036,29 @@ describe("Feedback Studio: the Ask tab", () => {
       source: "fallback",
     });
     expect(screen.queryByRole("button", { name: /Send to/ })).toBeNull();
+  });
+
+  // The same fault as finding 211: Undo put back a copy of the whole round.
+  it("takes back only the summary on Undo, and never brings back a round deleted since", async () => {
+    seed({ asks: [ask({ askedAt: AT })] });
+    useWorkspaceStore.setState({ assessmentRounds: [row()] });
+    h.params = new URLSearchParams("ask=fbask_me");
+    renderPage();
+    const keep = async () =>
+      fireEvent.click(await screen.findByRole("button", { name: /^Keep all/ }, LOADED));
+    fireEvent.click(await screen.findByRole("button", { name: "Suggest without AI" }, LOADED));
+    await keep();
+    act(() => {
+      ws().upsertAssessmentRound({ ...ws().assessmentRounds![0], name: "Renamed since" });
+    });
+    undo(/^Kept/);
+    expect(ws().assessmentRounds![0].name).toBe("Renamed since");
+    expect(ws().assessmentRounds![0].summary).toBeUndefined();
+    await keep();
+    expect(ws().assessmentRounds![0].summary).toBeDefined();
+    act(() => ws().removeAssessmentRound(row().id));
+    undo(/^Kept/);
+    expect(ws().assessmentRounds).toEqual([]);
   });
 
   it("keeps what you'll try in the store, never in the round, and notes telling the group", async () => {

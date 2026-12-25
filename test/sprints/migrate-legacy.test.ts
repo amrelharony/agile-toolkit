@@ -698,7 +698,16 @@ describe("migrateLegacySprintsNow", () => {
 
   it("keeps the keys when the workspace couldn't be saved", () => {
     localStorage.setItem(LEGACY_SPRINT_KEYS.burndown, persisted(BURNDOWN));
-    useStorageHealth.setState({ writeFailed: true });
+    const real = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      k: string,
+      v: string
+    ) {
+      if (k === "agile-toolkit:workspace") throw new DOMException("full", "QuotaExceededError");
+      return real.call(this, k, v);
+    });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     const result = migrateLegacySprintsNow({ today: TODAY });
     expect(result.kept).toEqual([LEGACY_SPRINT_KEYS.burndown]);
     expect(localStorage.getItem(LEGACY_SPRINT_KEYS.burndown)).not.toBeNull();

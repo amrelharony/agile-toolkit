@@ -1116,7 +1116,8 @@ describe("Team Assessments: the stakeholders' Zombie Scrum set (P3.1b)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Hide the phone round" }));
     await waitFor(() => expect(screen.getByLabelText("Pair with the team's round")).toBeEnabled());
     expect(screen.getByLabelText("Pair with the team's round")).toHaveValue("asmt_team");
-  });
+    // Two whole phone rounds are answered: more than 5 s on a busy machine.
+  }, 20_000);
 
   it("still saves a phone round, unpaired, once its team round is paired elsewhere or deleted", async () => {
     seed(zombieTeam("asmt_team", daysAgo(10)), zombieOut("asmt_out", daysAgo(9)));

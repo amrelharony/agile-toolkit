@@ -708,6 +708,51 @@ describe("Fishbone", () => {
     expect(screen.getByRole("group", { name: "Tools: 1 cause" })).toBeInTheDocument();
   });
 
+  it("files a cause under the category the form shows when Process was renamed or removed", () => {
+    // As a reload leaves it: the box's new name is only on its causes.
+    useRootCauseChecks.setState({ checks: {}, hiddenCategories: { rca_1: ["Process"] } });
+    ws().upsertRootCauseAnalysis(
+      analysis({
+        id: "rca_1",
+        method: "fishbone",
+        causes: [{ id: "c1", category: "Ways of working", text: "No checklist", count: 1 }],
+      })
+    );
+    renderPage();
+    const form = within(screen.getByRole("form", { name: "Add a cause" }));
+    const list = form.getByLabelText<HTMLSelectElement>("Category");
+    expect(list.value).toBe("People");
+    const add = (text: string) => {
+      fireEvent.change(form.getByLabelText("Cause"), { target: { value: text } });
+      fireEvent.click(form.getByRole("button", { name: /Add cause/ }));
+      return stored()[0].causes.at(-1);
+    };
+    expect(add("Two people are away")).toMatchObject({ category: "People" });
+    expect(screen.queryByRole("group", { name: /^Process:/ })).toBeNull();
+
+    // A category of the team's own, typed with a double space or in another case.
+    const own = (name: string) => {
+      fireEvent.change(screen.getByLabelText("Your own category"), { target: { value: name } });
+      fireEvent.click(screen.getByRole("button", { name: "Add category" }));
+    };
+    own("On  call");
+    expect(list.value).toBe("On call");
+    expect(add("Pager was off")).toMatchObject({ category: "On call" });
+    own("tools");
+    expect(list.value).toBe("Tools");
+    expect(add("Split logs")).toMatchObject({ category: "Tools" });
+  });
+
+  it("files a cause under Other when every category was removed", () => {
+    const all = ["People", "Process", "Tools", "Environment", "Measurement", "Other"];
+    useRootCauseChecks.setState({ checks: {}, hiddenCategories: { rca_1: all } });
+    renderPage();
+    const form = within(screen.getByRole("form", { name: "Add a cause" }));
+    fireEvent.change(form.getByLabelText("Cause"), { target: { value: "No alert" } });
+    fireEvent.click(form.getByRole("button", { name: /Add cause/ }));
+    expect(stored()[0].causes).toMatchObject([{ category: "Other", text: "No alert" }]);
+  });
+
   it("keeps focus on a count button that's still there when the other turns off", () => {
     ws().upsertRootCauseAnalysis(
       analysis({
@@ -781,6 +826,36 @@ describe("Fishbone", () => {
     expect(stored()[0].causes[0].category).toBe("Measurement");
     act(() => lastUndo().revert());
     expect(stored()[0].causes[0].category).toBe("Other");
+  });
+
+  it("leaves a cause moved again since where it is on Undo", () => {
+    ws().upsertRootCauseAnalysis(
+      analysis({
+        id: "rca_1",
+        method: "fishbone",
+        causes: [{ id: "c1", category: "Other", text: "No alert on the error rate", count: 1 }],
+      })
+    );
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Sort without AI" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Move: Move “No alert on the error rate” to Measurement" })
+    );
+    const [a] = stored();
+    act(() =>
+      ws().upsertRootCauseAnalysis({ ...a, causes: [{ ...a.causes[0], category: "People" }] })
+    );
+    act(() => lastUndo().revert());
+    expect(stored()[0].causes[0].category).toBe("People");
+    toastSpy.mockClear();
+    act(() =>
+      ws().upsertRootCauseAnalysis({ ...a, causes: [{ ...a.causes[0], category: "Other" }] })
+    );
+    act(() => lastUndo().revert());
+    expect(stored()[0].causes[0].category).toBe("Other");
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^Not undone/), {
+      kind: "warning",
+    });
   });
 
   it("offers only moves into the board's own categories, in its spelling, one per cause", () => {
@@ -927,6 +1002,21 @@ describe("the outcome", () => {
     expect(stored()[0].countermeasure).toBeUndefined();
   });
 
+  it("keeps a countermeasure written over the suggestion since, on Undo", () => {
+    ws().upsertRootCauseAnalysis(
+      analysis({ id: "rca_1", rootCause: "No owner for staging data." })
+    );
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Suggest countermeasures without AI" }));
+    const [first] = fallbackCountermeasures("No owner for staging data.");
+    fireEvent.click(screen.getByRole("button", { name: `Use: ${first.text}` }));
+    act(() =>
+      ws().upsertRootCauseAnalysis({ ...stored()[0], countermeasure: "Sam owns it from Monday" })
+    );
+    act(() => lastUndo().revert());
+    expect(stored()[0].countermeasure).toBe("Sam owns it from Monday");
+  });
+
   it("names its two no-AI buttons apart, and Dismiss puts focus back on the one that asked", () => {
     ws().upsertRootCauseAnalysis(
       analysis({
@@ -994,7 +1084,7 @@ describe("the outcome", () => {
     expect(screen.getByText("Someone owns it there until it's done.")).toBeInTheDocument();
   });
 
-  it("stops saying In Retro Actions once that action was deleted there", () => {
+  it("stops saying In Retro Actions once that action was deleted there", async () => {
     ws().upsertRootCauseAnalysis(
       analysis({
         id: "rca_1",
@@ -1014,6 +1104,10 @@ describe("the outcome", () => {
     expect(screen.getByRole("button", { name: /Send to Retro Actions/ })).toBeEnabled();
     expect(screen.queryByText(/In Retro Actions/)).toBeNull();
     expect(screen.getAllByText(/Countermeasure agreed/).length).toBeGreaterThan(0);
+    // The export says the same: its line under the title, and its verdict.
+    await waitFor(() => expect(exported.markdown).toContain("5 Whys · Countermeasure agreed"));
+    expect(exported.markdown).toContain("isn't in Retro Actions yet");
+    expect(exported.markdown).not.toContain("· In Retro Actions");
   });
 
   it("can't send before there's a countermeasure, or from the example", () => {

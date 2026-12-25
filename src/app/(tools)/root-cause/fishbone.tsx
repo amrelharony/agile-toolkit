@@ -47,6 +47,7 @@ import {
   categoriesOf,
   causesIn,
   cleanCount,
+  cleanLine,
   type NewCause,
 } from "@/lib/root-cause/model";
 import { cn } from "@/lib/utils";
@@ -358,6 +359,15 @@ export function Fishbone({
     target?.focus();
   });
   const [draft, setDraft] = useState<CauseDraft>({ category: "Process", text: "", count: "1" });
+  /**
+   * The category the form shows, and files under: the draft's in the list's
+   * spelling, or the first one listed when the draft's was renamed or removed.
+   * A list shows its first option for a value it doesn't have, so the cause
+   * would go somewhere the form never said.
+   */
+  const wanted = cleanLine(draft.category, CATEGORY_MAX).toLowerCase();
+  const formCategory =
+    categories.find((c) => c.toLowerCase() === wanted) ?? categories[0] ?? "Other";
   const [errors, setErrors] = useState<Partial<Record<keyof CauseDraft, string>>>({});
   const [newCategory, setNewCategory] = useState("");
   const [suggested, setSuggested] = useState<{
@@ -373,7 +383,7 @@ export function Fishbone({
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const checked = validateCause(draft);
+    const checked = validateCause({ ...draft, category: formCategory });
     if (!checked.ok) {
       setErrors(checked.errors);
       if (checked.errors.text) textRef.current?.focus();
@@ -618,7 +628,7 @@ export function Fishbone({
               </label>
               <select
                 id={`${formId}-cat`}
-                value={draft.category}
+                value={formCategory}
                 onChange={(e) => setDraft((d) => ({ ...d, category: e.target.value }))}
                 aria-invalid={errors.category ? true : undefined}
                 className={SELECT_CLASS}

@@ -99,7 +99,7 @@ export function TextObject({
         color: o.color,
         fontSize: o.fontSize,
         fontWeight: o.fontWeight ?? 400,
-        textAlign: o.align ?? "left",
+        textAlign: o.align ?? "start",
         cursor: editing ? "text" : o.locked ? "default" : "move",
         opacity: o.locked ? 0.85 : 1,
         userSelect: editing ? "text" : "none",
@@ -118,7 +118,7 @@ export function TextObject({
           color={o.color}
           fontSize={o.fontSize}
           fontWeight={o.fontWeight ?? 400}
-          align={o.align ?? "left"}
+          align={o.align}
           padding={0}
           growsParent={o.autoWidth ? { maxWidth: autoTextMax(o.fontSize) } : true}
         />

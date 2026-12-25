@@ -50,7 +50,10 @@ const RESPONSIVE_DEFAULTS: Record<ColCount, [ColCount, ColCount, ColCount]> = {
 };
 
 // Class lookup tables — string literals so Tailwind's content-scan picks
-// every reachable utility at build time. Mirrors the FormGrid pattern.
+// every reachable utility at build time. Mirrors the FormGrid pattern. The wider
+// steps go by the room the row has, not the screen: beside an open sidebar in a
+// 768 px window four tiles left 73 px each, and "$41,500" broke in two. Beside a
+// closed one, or none, each step comes no later than at the screen's sm, md, lg.
 const COLS: Record<ColCount, string> = {
   1: "grid-cols-1",
   2: "grid-cols-2",
@@ -60,28 +63,28 @@ const COLS: Record<ColCount, string> = {
   6: "grid-cols-6",
 };
 const SM_COLS: Record<ColCount, string> = {
-  1: "sm:grid-cols-1",
-  2: "sm:grid-cols-2",
-  3: "sm:grid-cols-3",
-  4: "sm:grid-cols-4",
-  5: "sm:grid-cols-5",
-  6: "sm:grid-cols-6",
+  1: "@md:grid-cols-1",
+  2: "@md:grid-cols-2",
+  3: "@md:grid-cols-3",
+  4: "@md:grid-cols-4",
+  5: "@md:grid-cols-5",
+  6: "@md:grid-cols-6",
 };
 const MD_COLS: Record<ColCount, string> = {
-  1: "md:grid-cols-1",
-  2: "md:grid-cols-2",
-  3: "md:grid-cols-3",
-  4: "md:grid-cols-4",
-  5: "md:grid-cols-5",
-  6: "md:grid-cols-6",
+  1: "@xl:grid-cols-1",
+  2: "@xl:grid-cols-2",
+  3: "@xl:grid-cols-3",
+  4: "@xl:grid-cols-4",
+  5: "@[40rem]:grid-cols-5",
+  6: "@[40rem]:grid-cols-6",
 };
 const LG_COLS: Record<ColCount, string> = {
-  1: "lg:grid-cols-1",
-  2: "lg:grid-cols-2",
-  3: "lg:grid-cols-3",
-  4: "lg:grid-cols-4",
-  5: "lg:grid-cols-5",
-  6: "lg:grid-cols-6",
+  1: "@2xl:grid-cols-1",
+  2: "@2xl:grid-cols-2",
+  3: "@2xl:grid-cols-3",
+  4: "@2xl:grid-cols-4",
+  5: "@3xl:grid-cols-5",
+  6: "@3xl:grid-cols-6",
 };
 
 const GAP: Record<NonNullable<KpiGridProps["gap"]>, string> = {
@@ -135,19 +138,20 @@ export function KpiGrid({
   const tuple = Array.isArray(cols) ? cols : RESPONSIVE_DEFAULTS[cols];
   const [xsCols, smCols, mdCols, lgCols] = tuple;
   return (
-    <div
-      className={cn(
-        "grid",
-        COLS[xsCols],
-        smCols && SM_COLS[smCols],
-        mdCols && MD_COLS[mdCols],
-        lgCols && LG_COLS[lgCols],
-        GAP[gap],
-        MB[marginBottom],
-        className
-      )}
-    >
-      {children}
+    <div className={cn("@container", MB[marginBottom])}>
+      <div
+        className={cn(
+          "grid",
+          COLS[xsCols],
+          smCols && SM_COLS[smCols],
+          mdCols && MD_COLS[mdCols],
+          lgCols && LG_COLS[lgCols],
+          GAP[gap],
+          className
+        )}
+      >
+        {children}
+      </div>
     </div>
   );
 }

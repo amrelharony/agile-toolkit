@@ -32,6 +32,8 @@ import {
 import { localClock, zoneLabel } from "@/lib/team-time/zones";
 import type { FormErrors } from "@/lib/utils/form";
 import { undoable } from "@/lib/utils/undoable";
+import { putBackList } from "@/lib/utils/put-back-list";
+import { putBack } from "@/lib/utils/put-back";
 import type { TeamTimeCtx } from "./context";
 import { SELECT_CLASS, WEEK_ORDER, ZonePicker } from "./fields";
 
@@ -486,11 +488,11 @@ function RotationForm({
             {ctx.people.map((p) => (
               <label
                 key={p.id}
-                className="inline-flex items-center gap-1.5 text-sm text-text pointer-coarse:min-h-11"
+                className="inline-flex items-center gap-1.5 text-sm text-text [overflow-wrap:anywhere] pointer-coarse:min-h-11"
               >
                 <input
                   type="checkbox"
-                  className="h-4 w-4 accent-[var(--accent)]"
+                  className="h-4 w-4 shrink-0 accent-[var(--accent)]"
                   checked={attending(p.id)}
                   onChange={(e) => toggleAttendee(p.id, e.target.checked)}
                 />
@@ -551,19 +553,17 @@ function RotationCard({
   const mark = (skipped: boolean) => {
     if (!first) return;
     const prev = r;
+    const next = withHeld(
+      r,
+      { date: first.date, optionId: first.optionId },
+      skipped,
+      new Date().toISOString()
+    );
     const label = `${skipped ? "Skipped" : "Marked held"}: ${r.meeting} on ${localDateTimeText(ctx.zone, Date.parse(first.start))}`;
     undoable({
       label,
       apply: () => {
-        ctx.writer.put(
-          "rotations",
-          withHeld(
-            r,
-            { date: first.date, optionId: first.optionId },
-            skipped,
-            new Date().toISOString()
-          )
-        );
+        ctx.writer.put("rotations", next);
         if (skipped) ctx.record(TEAM_TIME_ACTIONS.OCCURRENCE_SKIPPED, { rotationId: r.id });
         else
           ctx.record(TEAM_TIME_ACTIONS.OCCURRENCE_HELD, {
@@ -571,7 +571,12 @@ function RotationCard({
             optionId: first.optionId,
           });
       },
-      revert: () => ctx.writer.put("rotations", prev),
+      // Another meeting marked since keeps its mark, and an edited rotation its edit.
+      revert: () =>
+        ctx.writer.patch("rotations", r.id, (now) => ({
+          ...putBack(now, prev, next),
+          held: putBackList(now.held, prev.held, next.held, (h) => `${h.date} ${h.optionId}`),
+        })),
     });
     ctx.announce(label);
   };
@@ -599,9 +604,9 @@ function RotationCard({
         <div className="min-w-0">
           <h3
             id={headingId}
-            className="flex items-center gap-1.5 break-words font-medium text-text"
+            className="flex items-center gap-1.5 font-medium text-text [overflow-wrap:anywhere]"
           >
-            <Repeat className="h-4 w-4 text-sub" aria-hidden="true" />
+            <Repeat className="h-4 w-4 shrink-0 text-sub" aria-hidden="true" />
             {r.meeting}
           </h3>
           <p className="text-xs text-sub">

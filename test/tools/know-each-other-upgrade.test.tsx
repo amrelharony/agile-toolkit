@@ -15,7 +15,7 @@ import {
 import { KNOW_EACH_OTHER_ACTIONS } from "@/lib/history/event-actions";
 import { exampleId, isExampleId } from "@/lib/utils/example-id";
 import { KNOW_SETTINGS_INITIAL } from "@/lib/know-each-other/state";
-import { knowSettings, useKnowSettings } from "@/lib/know-each-other/store";
+import { knowSettings, updateKnowSettings, useKnowSettings } from "@/lib/know-each-other/store";
 import { enterLiveVisitorRoom } from "@/lib/realtime/live-visitor-room";
 import { VISITOR_AI_CONSENT_KEY, VISITOR_AI_CONSENT_VERSION } from "@/lib/visitor-ai/consent";
 import {
@@ -874,6 +874,59 @@ describe("the prompt list", () => {
     expect(knowSettings().manualPrompts).toHaveLength(8);
     undoLast();
     expect(knowSettings().manualPrompts).toHaveLength(9);
+  });
+
+  it("keeps a prompt added after Use the starter list when that is undone", async () => {
+    await renderPage();
+    await manualsLoaded();
+    fireEvent.click(screen.getByRole("button", { name: "Use the starter list" }));
+    const back = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+    fireEvent.change(screen.getByLabelText("New prompt: label"), {
+      target: { value: "Focus time" },
+    });
+    fireEvent.change(screen.getByLabelText("New prompt: question"), {
+      target: { value: "When should people hold off?" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add prompt to the list" }));
+    act(() => back.action.onClick());
+    expect(knowSettings().manualPrompts).toHaveLength(9);
+    expect(knowSettings().manualPrompts.map((p) => p.label)).toContain("Focus time");
+  });
+
+  it("keeps a starter prompt renamed since when the starter list is undone, and says so", async () => {
+    await renderPage();
+    await manualsLoaded();
+    const old = knowSettings().manualPrompts.map((p) => p.id);
+    act(() => updateKnowSettings((s) => ({ ...s, manualPrompts: s.manualPrompts.slice(1) })));
+    fireEvent.click(screen.getByRole("button", { name: "Use the starter list" }));
+    act(() =>
+      updateKnowSettings((s) => ({
+        ...s,
+        manualPrompts: s.manualPrompts.map((p) =>
+          p.id === old[0] ? { ...p, label: "Renamed since" } : p
+        ),
+      }))
+    );
+    undoLast();
+    expect(knowSettings().manualPrompts.map((p) => p.label)).toContain("Renamed since");
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on the prompts since.", {
+      kind: "warning",
+    });
+  });
+
+  it("puts the team's own order back when Use the starter list is undone", async () => {
+    await renderPage();
+    await manualsLoaded();
+    const labels = () => knowSettings().manualPrompts.map((p) => p.label);
+    const starter = labels();
+    fireEvent.click(screen.getByRole("button", { name: `Move ${starter[2]} up` }));
+    fireEvent.click(screen.getByRole("button", { name: `Move ${starter[2]} up` }));
+    const own = labels();
+    expect(own[0]).toBe(starter[2]);
+    fireEvent.click(screen.getByRole("button", { name: "Use the starter list" }));
+    expect(labels()).toEqual(starter);
+    undoLast();
+    expect(labels()).toEqual(own);
   });
 
   it("keeps the newer prompt when a removed one can't come back, saying why", async () => {

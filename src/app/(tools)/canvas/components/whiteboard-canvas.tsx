@@ -5,11 +5,13 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import type { WhiteboardObject, WhiteboardVoting } from "@/lib/stores/workspace-types";
 import { rafThrottle } from "@/lib/utils/throttle";
-import { normalizedRect, rectUnion, worldToScreen } from "@/lib/geometry/bbox";
+import { aabbIntersect, normalizedRect, rectUnion, worldToScreen } from "@/lib/geometry/bbox";
 import type { Rect, Vec2 } from "@/lib/geometry/bbox";
 import { fire } from "@/lib/haptics/engine";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { wbId } from "@/lib/whiteboard/clipboard";
+import { withAiText } from "@/lib/whiteboard/ai-actions";
+import { stickyContent } from "@/lib/whiteboard/paste-text";
 import { claimNextZ, claimZRange } from "@/lib/whiteboard/z-order";
 import { useCompactBoard } from "@/hooks/use-compact-board";
 import { STICKY_DEFAULT } from "../constants";
@@ -114,7 +116,7 @@ import { ConnectorDropMenu } from "./connector-drop-menu";
 import { QUICK_ADD_MIN_ZOOM, StickyQuickAdd } from "./sticky-quick-add";
 import { topicAdds } from "../lib/mind-map-edit";
 import { TableEdgeAdd } from "./table-edge-add";
-import { useMindMapStructural } from "../hooks/use-mind-map-structural";
+import { useMindMapStructural, type MindMapAction } from "../hooks/use-mind-map-structural";
 import { useInputClass } from "../hooks/use-input-class";
 import { useHandleSubset } from "../hooks/use-handle-subset";
 import { handlesOver, screenBox } from "../lib/handle-subset";
@@ -171,7 +173,13 @@ import {
   titleTabBox,
   titleTabOf,
 } from "../lib/board-hit-test";
-import { addTableColumn, addTableRow, tableFractions } from "../lib/table-edit";
+import {
+  TABLE_COLUMNS_FULL_NOTE,
+  TABLE_ROWS_FULL_NOTE,
+  addTableColumn,
+  addTableRow,
+  tableFractions,
+} from "../lib/table-edit";
 import { liveContainerOf } from "../lib/live-board-ids";
 import {
   KANBAN_HEADER_PX,
@@ -182,6 +190,7 @@ import {
 import { overLimitNote } from "../lib/kanban-layout";
 import { columnChoices, patchCards } from "../lib/card-edit";
 import type { CardEdit } from "./property-sections";
+import { BAR_FIELDS_ATTR, leaveBarField } from "./property-sections/primitives";
 import { TIMER_STEP_SEC, timerAdd, timerPause, timerRemaining } from "../lib/timer-clock";
 import { askTextHeights } from "../lib/text-height";
 import { isUsePatch, type ClockChange } from "../lib/widget-use";
@@ -225,6 +234,7 @@ import { useTypeAfterPlacing } from "../hooks/use-type-after-placing";
 import { useDropEmptyThreads } from "../hooks/use-drop-empty-threads";
 import { startCommentThread } from "../lib/comment-drafts";
 import { selectionFrame, turnedFrame } from "../lib/selection-box";
+import { canTurn, drawnRect, drawnTurn } from "../lib/turn";
 import type { LineEnd } from "../lib/line-ends";
 import { bendCursor, connectorPath } from "../lib/connector-bend";
 import { withStuckEnds } from "../lib/stuck-ends";
@@ -1053,6 +1063,11 @@ export function WhiteboardCanvas({
   }, [closeCrop]);
   const boxSelected =
     !lineSelected && selection.some((id) => objectsById.get(id)?.type !== "connector");
+  // No rotate knob over what is always drawn straight (lib/turn).
+  const turnable = selection.some((id) => {
+    const o = objectsById.get(id);
+    return !!o && canTurn(o);
+  });
   // The stage's chrome (top bars, tag row, tool rail) paints over the
   // board, so the selection's bars and the cursor-chat field keep out of
   // its reach: measured while they're up.
@@ -1571,7 +1586,7 @@ export function WhiteboardCanvas({
             w: STICKY_DEFAULT.w,
             h: STICKY_DEFAULT.h,
           },
-          { content: text, style }
+          { content: stickyContent(text), style }
         )
       );
       pushSnapshot();
@@ -1602,43 +1617,19 @@ export function WhiteboardCanvas({
    * AI text-update landing (translate / rewrite).
    *
    * The LLM returns `{ id: "new text" }`. For each id we look up the
-   * object, decide which text field is its primary content (sticky /
-   * text / shape → content; frame / kanban / timer → label; card →
-   * title; voting → question), and patch ONLY that field. Other
-   * fields untouched. Single snapshot for the whole batch so undo
+   * object and patch ONLY the field its words were read from
+   * (lib/whiteboard/ai-actions: withAiText). Other fields untouched. Single snapshot for the whole batch so undo
    * removes the entire translate / rewrite in one Cmd+Z.
    */
   const onApplyTextUpdates = useCallback(
     (updates: Record<string, string>) => {
       if (readOnly) return;
-      const fieldByType: Record<string, "content" | "label" | "title" | "question" | "text"> = {
-        sticky: "content",
-        text: "content",
-        rect: "content",
-        ellipse: "content",
-        diamond: "content",
-        triangle: "content",
-        frame: "label",
-        kanban: "label",
-        timer: "label",
-        card: "title",
-        voting: "question",
-        mindMapNode: "text",
-        diagramShape: "label",
-      };
       const now = new Date().toISOString();
       const patched: WhiteboardObject[] = [];
       for (const [id, text] of Object.entries(updates)) {
         const obj = objectsById.get(id);
-        if (!obj || obj.locked) continue;
-        const field = fieldByType[obj.type];
-        if (!field) continue;
-        patched.push({
-          ...obj,
-          [field]: text,
-          version: obj.version + 1,
-          updatedAt: now,
-        } as WhiteboardObject);
+        const next = obj && withAiText(obj, text);
+        if (next) patched.push({ ...next, version: next.version + 1, updatedAt: now });
       }
       if (patched.length === 0) return;
       pushSnapshot();
@@ -1825,7 +1816,7 @@ export function WhiteboardCanvas({
       const sticky = makeSticky(
         { boardId, z, author: canvasAuthor() },
         { x: cx - w / 2, y: cy - h / 2, w, h },
-        { content: text, style: selectToolStyles(useCanvasStore.getState()).sticky }
+        { content: stickyContent(text), style: selectToolStyles(useCanvasStore.getState()).sticky }
       );
       pushSnapshot();
       upsertMany([sticky]);
@@ -2214,6 +2205,7 @@ export function WhiteboardCanvas({
     onObjectDoubleClick,
     onEditObject,
     onCommitObjectEdit,
+    wordsLeftIn,
     onSaveDraft,
     onDropDraft,
     onPatchStyles,
@@ -2541,6 +2533,10 @@ export function WhiteboardCanvas({
     passed: boolean;
   } | null>(null);
   const onBoardPointerDownCapture = useCallback((e: React.PointerEvent) => {
+    // On the board itself: the bar's own presses, its popovers' and the
+    // sheets' come through here too, as React's children of the board.
+    const on = e.target instanceof Element ? e.target : null;
+    if (e.currentTarget.contains(on) && !on?.closest(`[${BAR_FIELDS_ATTR}]`)) leaveBarField();
     const { tool, selection } = useCanvasStore.getState();
     const id = tool === "select" && e.pointerType !== "touch" ? objectIdOf(e.target) : null;
     if (!id) {
@@ -2601,7 +2597,8 @@ export function WhiteboardCanvas({
   const worldCallbacks = useStableCallbacks({
     // A topic's words can change its height, which its map makes room for.
     commitObjectEdit: (id: string, text: string) => {
-      if (objectsById.get(id)?.type === "mindMapNode") mindMap.commitText(id, text);
+      const topic = objectsById.get(id);
+      if (topic?.type === "mindMapNode") mindMap.commitText(id, wordsLeftIn(topic, text));
       else commitObjectEdit(id, text);
     },
     // Folding a topic closes its map up round it.
@@ -2611,7 +2608,10 @@ export function WhiteboardCanvas({
       } else onObjectMutate(id, patch);
     },
     onKanbanAddCard: readOnly ? undefined : onKanbanAddCard,
-    onMindMapStructural,
+    onMindMapStructural: (id: string, action: MindMapAction, text: string) => {
+      const topic = objectsById.get(id);
+      onMindMapStructural(id, action, topic ? wordsLeftIn(topic, text) : text);
+    },
     onStickyNext: readOnly ? undefined : onStickyNext,
     stickyNextNeedsText,
   });
@@ -3274,7 +3274,12 @@ export function WhiteboardCanvas({
     (add: "row" | "column") => {
       const t = edgeAddToRef.current;
       if (!t) return;
-      onPatchStyles([{ id: t.id, patch: add === "row" ? addTableRow(t) : addTableColumn(t) }]);
+      const patch = add === "row" ? addTableRow(t) : addTableColumn(t);
+      if (!patch) {
+        sayBoardNote(add === "row" ? TABLE_ROWS_FULL_NOTE : TABLE_COLUMNS_FULL_NOTE);
+        return;
+      }
+      onPatchStyles([{ id: t.id, patch }]);
       // The new row's or column's first cell is the one the bar works on.
       useCanvasStore.getState().setTableCell({
         id: t.id,
@@ -3428,6 +3433,9 @@ export function WhiteboardCanvas({
     return sortedObjects.filter((o) => {
       if (selectionSet.has(o.id)) return true;
       if (editingObjectId === o.id) return true;
+      // A turned one by the box round its corners: a long bar turned on its
+      // side reaches far out of its own. Few are, so only these allocate.
+      if (drawnTurn(o)) return aabbIntersect(drawnRect(o), vw);
       // AABB intersection vs viewport. Inline min/max normalisation
       // (allocation-free — this runs per object per camera tick):
       // line/arrow carry SIGNED w/h, and treating them as extents
@@ -3627,13 +3635,11 @@ export function WhiteboardCanvas({
             showResizeHandles={selection.length >= 1}
             handles={shownHandles}
             knobUnder={knobUnder}
-            turned={onlySelected?.rotation ?? 0}
+            turned={onlySelected ? drawnTurn(onlySelected) : 0}
             onHandlePointerDown={onHandlePress}
-            onRotateStart={onRotatePress}
+            onRotateStart={turnable ? onRotatePress : undefined}
             onRotateByDelta={onRotateByDelta}
-            currentRotationDeg={
-              selection.length === 1 ? (objectsById.get(selection[0])?.rotation ?? 0) : 0
-            }
+            currentRotationDeg={onlySelected ? drawnTurn(onlySelected) : 0}
             isCoarse={inputClass.isCoarse}
           />
         )}

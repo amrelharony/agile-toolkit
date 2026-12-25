@@ -171,6 +171,17 @@ describe("tool.okrs.list_state", () => {
     });
   });
 
+  it("reads 99% at most while a target isn't reached, as the page does (131)", async () => {
+    seed({ okrs: [okr("o1", [{ id: "k1", target: 500, current: 499 }])] });
+    for (const read of [call, callMcp]) {
+      expect(await read("list_state")).toMatchObject({
+        overallProgressPct: 99,
+        measuredProgressPct: 99,
+        items: [{ progressPct: 99, keyResults: [{ progressPct: 99 }] }],
+      });
+    }
+  });
+
   it("measures only objectives with a key result, as the page's headline does (both transports)", async () => {
     // o1 at 50%; o2 has no key result: overall 25 counts it as 0, measured reads 50.
     seed({ okrs: [okr("o1", [{ id: "k1", target: 100, current: 50 }]), okr("o2", [])] });

@@ -24,6 +24,7 @@ import { useInlineEdit } from "@/components/shared/inline-item-editor";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { ScalePicker } from "@/components/shared/scale-picker";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useDayPick } from "@/hooks/use-today";
 import { cn } from "@/lib/utils";
 import { nameKey } from "@/lib/team/names";
 import { formatDate } from "@/lib/utils/formatters";
@@ -246,7 +247,7 @@ export function InitiativeCard({
   // Edit swaps the header for the form: focus goes into it, and back to Edit after.
   const edit = useInlineEdit();
   const editing = edit.editing;
-  const [moveOn, setMoveOn] = useState(today);
+  const [moveOn, setMoveOn] = useDayPick(today);
   const [moveError, setMoveError] = useState<string | null>(null);
   const dateId = useId();
   const at = stageIndex(i.currentStage);
@@ -441,7 +442,7 @@ export function InitiativeCard({
                   className="mt-0.5 h-4 w-4 shrink-0 text-warning"
                   aria-hidden="true"
                 />
-                <span>
+                <span className="min-w-0">
                   At {ELEMENT_LABEL[i.currentStage]}, but {p.group.name}&apos;s barrier is{" "}
                   {ELEMENT_LABEL[p.barrier]}: step back, or work on {ELEMENT_LABEL[p.barrier]} with
                   them.

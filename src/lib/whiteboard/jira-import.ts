@@ -23,6 +23,13 @@ import {
   type JiraRowError,
 } from "@/lib/jira/csv-export";
 import { wbId } from "./clipboard";
+import {
+  MAX_SHORT_LEN,
+  MAX_TAGS_PER_OBJ,
+  MAX_TAG_LEN,
+  MAX_TEXT_LEN,
+  MAX_TITLE_LEN,
+} from "./object-validator";
 
 export type { JiraIssue };
 
@@ -112,10 +119,11 @@ export function issuesToCards(
   // `version: existing.version + 1`. Without the bump, peer LWW
   // rejects the re-imported state (incoming v=1 vs peer's v=N) so
   // re-imports replicate locally but never reach peers.
+  // Cards only: a note linked to the same issue isn't written over.
   const reuse = new Map<string, { id: string; version: number }>();
   if (existing) {
     for (const o of existing) {
-      if (o.sourceRef?.tool === JIRA_SOURCE_TOOL && o.sourceRef.entityId) {
+      if (o.type === "card" && o.sourceRef?.tool === JIRA_SOURCE_TOOL && o.sourceRef.entityId) {
         reuse.set(o.sourceRef.entityId, { id: o.id, version: o.version });
       }
     }
@@ -165,14 +173,15 @@ export function issuesToCards(
         w: CARD_W,
         h: CARD_H,
         z: z++,
-        title: `${j.key}: ${j.summary}`,
-        description: j.description,
-        assignee: j.assignee,
+        // Cut to what a card holds: a shared board turns a longer one away.
+        title: `${j.key}: ${j.summary}`.slice(0, MAX_TITLE_LEN),
+        description: j.description?.slice(0, MAX_TEXT_LEN),
+        assignee: j.assignee?.slice(0, MAX_SHORT_LEN),
         due: j.dueDate,
         points: j.storyPoints,
         status: col,
         color: col === "done" ? "#34d399" : col === "in_progress" ? "#f59e0b" : "#00f0ff",
-        tags: j.labels,
+        tags: j.labels?.slice(0, MAX_TAGS_PER_OBJ).map((label) => label.slice(0, MAX_TAG_LEN)),
         version: reuseEntry ? reuseEntry.version + 1 : 1,
         createdAt: now,
         updatedAt: now,

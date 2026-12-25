@@ -27,7 +27,7 @@ let graphemes: GraphemeSegmenter | null | undefined;
  * runtime can split them (Intl.Segmenter); else code points, so at worst a
  * cluster is split between its parts, never an emoji into a stray "�".
  */
-function readerChars(text: string): string[] {
+export function readerChars(text: string): string[] {
   if (graphemes === undefined) {
     const Segmenter = (Intl as unknown as { Segmenter?: SegmenterClass }).Segmenter;
     graphemes =

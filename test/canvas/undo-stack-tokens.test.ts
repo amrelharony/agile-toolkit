@@ -74,6 +74,25 @@ describe("undo tokens", () => {
     expect(token).toBeNull();
   });
 
+  it("no step for an edit that began on a board since left", () => {
+    const { result, rerender } = renderHook(({ board }) => useCanvasUndoStack(board), {
+      initialProps: { board: BOARD },
+    });
+    // Held as an edit still reading its files holds them.
+    const { pushSnapshot, pushUndoEffect } = result.current;
+    const effect = { undo: vi.fn(), redo: vi.fn() };
+    rerender({ board: OTHER });
+    act(() => {
+      expect(pushSnapshot()).toBeNull();
+      expect(pushUndoEffect(effect)).toBeNull();
+    });
+    expect(result.current.canUndo()).toBe(false);
+    act(() => expect(result.current.undo()).toBeNull());
+    expect(effect.undo).not.toHaveBeenCalled();
+    // This board's own edits still have theirs.
+    act(() => expect(result.current.pushSnapshot()).toEqual(expect.any(Number)));
+  });
+
   it("nothing changed since the newest step: the edit takes it over, with a new token", () => {
     const { result } = renderHook(() => useCanvasUndoStack(BOARD));
     let pressed: number | null = null;

@@ -10,7 +10,8 @@
  *
  * Streaming is SSE with these event kinds we care about:
  *   - `content_block_delta`  →  { delta: { type: "text_delta", text: "..." } }
- *   - `message_delta`        →  { usage: { input_tokens, output_tokens } }
+ *   - `message_delta`        →  { delta: { stop_reason }, usage: { input_tokens, output_tokens } }
+ *   - `error`                →  { error: { type, message } }, also part way through an answer
  *   - `message_stop`         →  end-of-stream sentinel
  */
 
@@ -21,6 +22,7 @@ import {
   LlmCallResult,
   LlmRateLimitError,
   LlmNetworkError,
+  LlmStopReason,
   ProviderConfig,
 } from "../types";
 import { MODELS_BY_PROVIDER, DEFAULT_MODEL_BY_PROVIDER } from "../pricing";
@@ -80,10 +82,7 @@ async function raiseHttpError(response: Response): Promise<never> {
     throw new LlmAuthError(msg || "Anthropic rejected the API key");
   }
   if (response.status === 429) {
-    throw new LlmRateLimitError(
-      parseRetryAfter(response.headers),
-      msg || "Anthropic rate limited"
-    );
+    throw new LlmRateLimitError(parseRetryAfter(response.headers), msg || "Anthropic rate limited");
   }
   // 529 = overloaded_error. Treat as a retryable rate-limit rather than a
   // hard network failure so the caller's backoff kicks in.
@@ -125,10 +124,13 @@ export const anthropicAdapter: LlmAdapter = {
 
     let inputTokens = -1;
     let outputTokens = -1;
+    let stopped: LlmStopReason | undefined;
+    let answered = false;
+    let ended = false;
+    // Thrown after the pump: a throw from its callback would leak the reader.
+    let busy: LlmRateLimitError | null = null;
 
     await pumpSseStream(response, params.signal, (ev) => {
-      // Anthropic sends a final `event: message_stop` whose data line is
-      // `{"type":"message_stop"}` — we just rely on stream close.
       let payload: unknown;
       try {
         payload = JSON.parse(ev.data);
@@ -142,6 +144,7 @@ export const anthropicAdapter: LlmAdapter = {
       if (type === "content_block_delta") {
         const delta = obj.delta as { type?: string; text?: string } | undefined;
         if (delta && delta.type === "text_delta" && typeof delta.text === "string") {
+          if (delta.text) answered = true;
           params.onChunk(delta.text);
         }
       } else if (type === "message_start") {
@@ -150,10 +153,29 @@ export const anthropicAdapter: LlmAdapter = {
       } else if (type === "message_delta") {
         const usage = obj.usage as { output_tokens?: number } | undefined;
         if (usage?.output_tokens != null) outputTokens = usage.output_tokens;
+        const reason = (obj.delta as { stop_reason?: string } | undefined)?.stop_reason;
+        if (reason) ended = true;
+        if (reason === "max_tokens" || reason === "model_context_window_exceeded") {
+          stopped = "limit";
+        } else if (reason === "refusal") {
+          stopped = "declined";
+        }
+      } else if (type === "message_stop") {
+        ended = true;
+      } else if (type === "error") {
+        stopped = "interrupted";
+        const error = obj.error as { type?: string; message?: string } | undefined;
+        // As for the 529 above: worth another try, as long as no text would be lost.
+        if (!answered && /^(overloaded|rate_limit)_error$/.test(error?.type ?? "")) {
+          busy = new LlmRateLimitError(5, error?.message || "Anthropic overloaded");
+        }
       }
     });
+    if (busy) throw busy;
+    // The stream closed without a word on why: it broke off.
+    if (!ended) stopped ??= "interrupted";
 
-    return { inputTokens, outputTokens };
+    return { inputTokens, outputTokens, ...(stopped ? { stopped } : {}) };
   },
 
   async testKey(cfg: ProviderConfig): Promise<void> {

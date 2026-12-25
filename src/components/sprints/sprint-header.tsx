@@ -16,6 +16,7 @@ import type { Sprint } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
 import { InkHighlight } from "@/components/ink/ink-highlight";
 import { InkMoment } from "@/components/ink/ink-moment";
+import { lastDayProblem } from "@/lib/sprints/cadence";
 import { dayForDate, hasSyntheticDates, sprintLengthDays } from "@/lib/sprints/series";
 import { STATUS_LABEL, fmt, sprintDates, sprintDayLine } from "@/lib/sprints/hub-view";
 
@@ -234,14 +235,11 @@ function SprintDetailsForm({
         setErrors((e) => ({ ...e, dates: "Pick both the first and last day." }));
       return;
     }
-    if (nextEnd <= nextStart) {
-      setErrors((e) => ({ ...e, dates: "The last day comes after the first." }));
-      return;
-    }
-    setErrors((e) => ({ ...e, dates: undefined }));
-    if (nextStart !== sprint.startDate.slice(0, 10) || nextEnd !== sprint.endDate.slice(0, 10)) {
-      onEdit({ startDate: nextStart, endDate: nextEnd });
-    }
+    const changed =
+      nextStart !== sprint.startDate.slice(0, 10) || nextEnd !== sprint.endDate.slice(0, 10);
+    const problem = changed ? lastDayProblem(nextStart, nextEnd) : null;
+    setErrors((e) => ({ ...e, dates: problem ?? undefined }));
+    if (changed && !problem) onEdit({ startDate: nextStart, endDate: nextEnd });
   };
 
   const savePlanned = () => {

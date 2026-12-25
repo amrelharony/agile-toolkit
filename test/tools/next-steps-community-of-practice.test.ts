@@ -24,6 +24,7 @@ import {
   type Workspace,
 } from "@/lib/stores/workspace-types";
 import { exampleId } from "@/lib/utils/example-id";
+import { CAIRO_NEW_YEAR, NEW_YORK_EVENING, inZone } from "../utils/in-zone";
 
 beforeAll(async () => {
   await loadNextStepRule("community-of-practice");
@@ -86,6 +87,19 @@ describe("communitySteps", () => {
     expect(ids({})).toEqual([]);
     expect(ids({ communities: [community()] }, "")).toEqual([]);
   });
+
+  it.each([
+    ["Africa/Cairo", CAIRO_NEW_YEAR, "1 Jan 2027"],
+    ["America/New_York", NEW_YORK_EVENING, "24 Dec 2026"],
+  ])("says the day a community started by the clock in %s", (zone, createdAt, day) =>
+    inZone(zone, () => {
+      const [step] = communitySteps(
+        input({ communities: [community({ createdAt })] }),
+        "2027-03-01"
+      );
+      expect(step.detail).toBe(`It started on ${day} and hasn't met yet.`);
+    })
+  );
 
   it("asks for the next session after twice the rhythm, or 30 days after it started", () => {
     const monthly = community({ cadence: { every: "monthly", from: "2026-06-01" } });

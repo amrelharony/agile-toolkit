@@ -25,6 +25,17 @@
  *   3-hour hard TTL, and the host is asked to keep the room open after
  *   30 minutes with no activity.
  *
+ * When the host's connection drops for more than 10 s, the earliest-joined
+ * person left hosts in their place. The room stays the original host's
+ * (`founder`): once they are back in presence, whoever hosted meanwhile hands
+ * them the session as it is now (`handover`) and goes back to voting. A host
+ * who reconnects therefore waits a moment before sending its own copy, and
+ * makes one session of the two (`host-return.ts`), so nothing either side did
+ * is lost. Everyone keeps what the room had until the host's copy holds it,
+ * and hands it over if it doesn't. Two stand-ins who meet (the first one's
+ * connection dropped as well) settle it like an election: the one who has
+ * been here longest stays host.
+ *
  * The hook deliberately doesn't use `useRoom`'s built-in `state` /
  * `setState` channel — that path was designed for tools that have an
  * initial state at mount and broadcast on every change. The poker
@@ -37,7 +48,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRoom } from "@/lib/realtime/use-room";
 import { isWithinJsonSize } from "@/lib/realtime/sanitize";
-import { VISITOR_LIMITS, type VisitorIdentity } from "@/lib/realtime/visitor-rooms";
+import {
+  VISITOR_LIMITS,
+  isVisitorMemberId,
+  type VisitorIdentity,
+} from "@/lib/realtime/visitor-rooms";
 import type { RoomExtrasPort } from "@/lib/realtime/use-room-extras";
 import { toast } from "@/lib/utils/toast";
 import { isValidSession, type Session } from "./types";
@@ -46,19 +61,40 @@ import {
   clampCurrentStoryIdx,
   preserveHostOnlyFields,
   redactVotesForBroadcast,
+  REDACTED_VOTE,
   electNewHost,
+  hostMissesOwnVote,
+  withoutUnknownVotes,
 } from "./merge";
+import { addFromRoom, missingFrom, takeBackRoom } from "./host-return";
 import { removePlayer } from "./players";
 import { isVisitorRoomSession, toVisitorWire } from "./visitor-session";
 
 const HEARTBEAT_MS = 5_000;
 const HOST_MIGRATION_DELAY_MS = 10_000;
+/** A host whose connection was down waits this long for the room's copy before sending its own. */
+const HAND_BACK_WAIT_MS = 3_000;
+/** A hand-over goes out again after this long without an answer, this many times in all. */
+const HAND_BACK_RETRY_MS = 4_000;
+const HAND_BACK_TRIES = 3;
+/** Visitor rooms: someone still without a session asks for it this often. */
+const ASK_SESSION_MS = 4_000;
 /** Visitor rooms: a burst of joins within this window costs one snapshot. */
 const JOIN_SNAPSHOT_DEBOUNCE_MS = 500;
 /** Visitor rooms: how long the idle prompt waits before the room ends. */
 export const IDLE_GRACE_MS = VISITOR_LIMITS.idleGraceMs;
 /** Removed members remembered per room; the oldest is forgotten past this. */
 const MAX_BLOCKED = 256;
+
+/** What the room held when its host came back, kept until the host's copy holds it too. */
+interface OwedSession {
+  to: { id: string; name: string };
+  session: Session;
+  /** This client hosted meanwhile (it answers for the hand-over first). */
+  hosted: boolean;
+  tries: number;
+  timer: ReturnType<typeof setTimeout> | null;
+}
 
 /** Why a visitor-room client stopped using the room by itself. */
 export type VisitorLeaveReason =
@@ -143,6 +179,12 @@ export interface PokerSessionHook {
   extras: RoomExtrasPort | null;
 }
 
+/** A member id from the wire, or null. */
+function memberIdOf(raw: unknown, visitor: boolean): string | null {
+  if (typeof raw !== "string" || raw.length === 0 || raw.length > 64) return null;
+  return visitor && !isVisitorMemberId(raw) ? null : raw;
+}
+
 export function usePokerSession(
   roomCode: string | null,
   isHost: boolean,
@@ -186,6 +228,9 @@ export function usePokerSession(
   const roomCodeRef = useRef(roomCode);
   roomCodeRef.current = roomCode;
 
+  const isHostRef = useRef(isHost);
+  isHostRef.current = isHost;
+
   const trustedHostIdRef = useRef<string | null>(null);
   const electedHostIdRef = useRef<string | null>(null);
   // Tracks the wall-clock time the trusted host was first noticed
@@ -193,6 +238,25 @@ export function usePokerSession(
   // anchor, not from "current effect run" — otherwise an unrelated
   // member change (a guest joining) restarts the clock.
   const hostAbsentSinceRef = useRef<number | null>(null);
+
+  // The host's last copy lacked this client's card: send its row again.
+  const resendOwnRowRef = useRef(false);
+  // This client or its host was out of the room, so the host may have missed
+  // a card played or changed meanwhile.
+  const mayHaveMissedRef = useRef(false);
+
+  // Whose room it is: the first host this client knew, or the one a stand-in
+  // named. Null for that person's own tab (`isHost` says it).
+  const founderIdRef = useRef<string | null>(null);
+  // Hosts this client followed before the present one: a late hand-over from
+  // one of them still counts.
+  const formerHostsRef = useRef<Set<string>>(new Set());
+  // Whether the connection was ever up in this room, and has been down since.
+  const wasLiveRef = useRef(false);
+  const wasAwayRef = useRef(false);
+  // Running while a returning host waits for the room's copy.
+  const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const owedRef = useRef<OwedSession | null>(null);
 
   // Visitor rooms only. Members the host removed: their rows are ignored
   // even while they stay connected (participants keep the list too, from
@@ -206,6 +270,23 @@ export function usePokerSession(
   // One "too big to send" toast per run of oversize sessions.
   const oversizeWarnedRef = useRef(false);
 
+  const endHold = useCallback(() => {
+    if (holdTimerRef.current !== null) clearTimeout(holdTimerRef.current);
+    holdTimerRef.current = null;
+  }, []);
+  const clearOwed = useCallback(() => {
+    const timer = owedRef.current?.timer;
+    if (timer) clearTimeout(timer);
+    owedRef.current = null;
+  }, []);
+  useEffect(
+    () => () => {
+      endHold();
+      clearOwed();
+    },
+    [liveRoomCode, endHold, clearOwed]
+  );
+
   // Reset promotion when room code changes — a new room means a fresh
   // host election state.
   useEffect(() => {
@@ -215,6 +296,11 @@ export function usePokerSession(
     electedHostIdRef.current = null;
     trustedHostIdRef.current = null;
     hostAbsentSinceRef.current = null;
+    founderIdRef.current = null;
+    formerHostsRef.current = new Set();
+    wasLiveRef.current = false;
+    wasAwayRef.current = false;
+    mayHaveMissedRef.current = false;
     blockedRef.current = new Set();
     seenMembersRef.current = new Set();
     lastActivityRef.current = Date.now();
@@ -258,14 +344,25 @@ export function usePokerSession(
    * In a visitor room the text is stripped of control and bidi characters
    * and a payload over `VISITOR_LIMITS.maxPayloadChars` isn't sent at all
    * (receivers would drop it): the sender gets a toast instead.
+   * A stand-in host names the founder, so whoever joins knows whose room it
+   * is. `handover`: the session goes to its `hostId`, who hosts from now on.
    */
-  const sendState = useCallback((s: Session) => {
+  const sendState = useCallback((s: Session, handover = false) => {
     const r = roomRef.current;
     if (r.isLocalOnly) return;
+    // A host just back sends nothing until it has the room's copy.
+    if (!handover && effectiveIsHostRef.current && holdTimerRef.current !== null) return;
     let state = redactVotesForBroadcast(s, r.userId);
+    const founder = founderIdRef.current;
+    const extra = {
+      ...(founder !== null && founder !== r.userId && (handover || effectiveIsHostRef.current)
+        ? { founder }
+        : {}),
+      ...(handover ? { handover } : {}),
+    };
     if (visitorRef.current) {
       state = toVisitorWire(state);
-      const envelope = { state, by: r.userId };
+      const envelope = { state, by: r.userId, ...extra };
       if (!isWithinJsonSize(envelope, VISITOR_LIMITS.maxPayloadChars)) {
         if (!oversizeWarnedRef.current) {
           oversizeWarnedRef.current = true;
@@ -280,8 +377,177 @@ export function usePokerSession(
       r.broadcast("poker:state", envelope);
       return;
     }
-    r.broadcast("poker:state", { state, by: r.userId });
+    r.broadcast("poker:state", { state, by: r.userId, ...extra });
   }, []);
+
+  // The connection is back after a drop. Someone may have hosted meanwhile,
+  // so a host waits for their hand-over, then sends the session either way:
+  // the others missed whatever it did while it was down. (Before the effects
+  // below, which would send the old copy at once.)
+  useEffect(() => {
+    if (!liveRoomCode || room.isLocalOnly) return;
+    if (!room.isConnected) {
+      if (wasLiveRef.current) wasAwayRef.current = true;
+      // How long the host has been away can't be told from in here.
+      hostAbsentSinceRef.current = null;
+      endHold();
+      return;
+    }
+    const back = wasLiveRef.current && wasAwayRef.current;
+    wasLiveRef.current = true;
+    if (back) mayHaveMissedRef.current = true;
+    if (!back || !effectiveIsHostRef.current) return;
+    endHold();
+    holdTimerRef.current = setTimeout(() => {
+      holdTimerRef.current = null;
+      const s = sessionRef.current;
+      if (s && effectiveIsHostRef.current) sendState(s);
+    }, HAND_BACK_WAIT_MS);
+  }, [liveRoomCode, room.isLocalOnly, room.isConnected, endHold, sendState]);
+
+  /** This client's own row again, for a host who may not have its last card. */
+  const sendOwnRow = useCallback(() => {
+    mayHaveMissedRef.current = false;
+    const s = sessionRef.current;
+    const own = s?.participants.find((p) => p.id === roomRef.current.userId);
+    // A dot is a card this page doesn't know itself (it was loaded again).
+    if (s && own && own.vote !== REDACTED_VOTE) sendState(s);
+  }, [sendState]);
+
+  /** Hand over what this client kept for the host, again until the host's copy holds it. */
+  const sendOwed = useCallback(() => {
+    const owed = owedRef.current;
+    if (!owed) return;
+    if (owed.timer !== null) clearTimeout(owed.timer);
+    owed.timer = null;
+    if (owed.tries >= HAND_BACK_TRIES) {
+      const there = new Set(sessionRef.current?.stories.map((st) => st.id));
+      const lost = owed.session.stories.filter((st) => !there.has(st.id));
+      owedRef.current = null;
+      if (owed.hosted && lost.length > 0) {
+        toast.warning(
+          `${lost.length} ${lost.length === 1 ? "story" : "stories"} didn't reach ${owed.to.name}`,
+          { description: `Ask them to add: ${lost.map((st) => `“${st.title}”`).join(", ")}` }
+        );
+      }
+      return;
+    }
+    owed.tries += 1;
+    sendState({ ...owed.session, hostId: owed.to.id, host: owed.to.name }, true);
+    owed.timer = setTimeout(sendOwed, HAND_BACK_RETRY_MS);
+  }, [sendState]);
+
+  /**
+   * `to` hosts from now on: the founder is back, or two stand-ins met. This
+   * client follows them, keeps what the room holds for them, and sends it when
+   * it is the one to (`answer`: it hosted, or whoever did is gone too).
+   */
+  const follow = useCallback(
+    (to: { id: string; name: string }, answer: boolean) => {
+      const cur = sessionRef.current;
+      if (!cur) return;
+      const hosted = effectiveIsHostRef.current;
+      formerHostsRef.current.add(trustedHostIdRef.current ?? cur.hostId);
+      trustedHostIdRef.current = to.id;
+      electedHostIdRef.current = null;
+      hostAbsentSinceRef.current = null;
+      effectiveIsHostRef.current = false;
+      setPromoted(false);
+      endHold();
+      clearOwed();
+      owedRef.current = {
+        to: { id: to.id, name: to.name },
+        session: cur,
+        hosted,
+        tries: 0,
+        timer: null,
+      };
+      if (answer) sendOwed();
+      setLocalSession((prev) => (prev ? { ...prev, hostId: to.id, host: to.name } : prev));
+      if (hosted) {
+        // A warning, so it shows here at once: other toasts wait while a ceremony is on.
+        toast.warning(
+          to.id === founderIdRef.current
+            ? `${to.name} is back and hosts the room again`
+            : `${to.name} hosts the room now`
+        );
+      }
+    },
+    [clearOwed, endHold, sendOwed]
+  );
+
+  /** The host's own copy arrived: done, or it lacks something this client kept for them. */
+  const checkOwed = useCallback(
+    (fromHost: Session) => {
+      const owed = owedRef.current;
+      if (!owed || fromHost.hostId !== owed.to.id) return;
+      if (missingFrom(fromHost, owed.session).length === 0) {
+        clearOwed();
+        return;
+      }
+      // The stand-in's hand-over got lost, or they are gone: everyone has the
+      // same copy, so one after the other, until the host's has it all.
+      const { members, userId } = roomRef.current;
+      const rank = members.filter((m) => m.id !== owed.to.id && m.id < userId).length;
+      if (owed.timer !== null) clearTimeout(owed.timer);
+      owed.timer = setTimeout(sendOwed, owed.hosted ? 200 : 600 + rank * 400);
+    },
+    [clearOwed, sendOwed]
+  );
+
+  /**
+   * A hand-over sent to this client: host from here on, with the room's copy
+   * and this one's made into one session. False when it isn't for this client
+   * to take: it never lost the room, and it isn't its host coming back without
+   * a session (the page was loaded again, from the link).
+   */
+  const takeOver = useCallback(
+    (handed: Session, by: string, founder: string | null): boolean => {
+      const { userId, members } = roomRef.current;
+      const me = members.find((m) => m.id === userId);
+      const hosting = effectiveIsHostRef.current;
+      const mayTake = hosting
+        ? wasAwayRef.current || formerHostsRef.current.has(by)
+        : sessionRef.current === null || (founder === userId && trustedHostIdRef.current === by);
+      if (!mayTake) return false;
+      // Waiting for it (or nothing here yet): the room's round goes on. Later,
+      // this host has gone on itself, and only what it lacks is added.
+      const whole = !hosting || holdTimerRef.current !== null;
+      endHold();
+      founderIdRef.current ??= founder ?? userId;
+      effectiveIsHostRef.current = true;
+      if (!isHostRef.current) setPromoted(true);
+      setSession((prev) =>
+        whole || !prev
+          ? takeBackRoom(prev, handed, { id: userId, name: me?.name ?? handed.host })
+          : addFromRoom(prev, handed)
+      );
+      if (whole) {
+        // A warning, so it shows here at once: other toasts wait while a ceremony is on.
+        toast.warning("You're hosting again", {
+          description: "What the room did while you were away is kept.",
+        });
+      }
+      return true;
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [endHold]
+  );
+
+  /** The founder is in the room while this client follows someone else: the room is theirs again. */
+  const followFounder = useCallback(() => {
+    const { members, userId } = roomRef.current;
+    const founder = founderIdRef.current;
+    const trusted = trustedHostIdRef.current ?? sessionRef.current?.hostId ?? null;
+    if (isHostRef.current || founder === null || founder === userId) return;
+    if (trusted === null || trusted === founder) return;
+    const back = members.find((m) => m.id === founder);
+    if (!back) return;
+    const answers =
+      effectiveIsHostRef.current ||
+      (!members.some((m) => m.id === trusted) && electNewHost(members, founder)?.id === userId);
+    follow(back, answers);
+  }, [follow]);
 
   // Inbound: validate, then merge. The merge rejects host-only field
   // mutations from non-host peers (both for the host receiver and for
@@ -290,15 +556,36 @@ export function usePokerSession(
     if (!liveRoomCode || room.isLocalOnly) return;
     const off = roomRef.current.subscribeToEvent("poker:state", (raw) => {
       if (!raw || typeof raw !== "object") return;
-      const env = raw as { state?: unknown; by?: unknown };
+      const env = raw as { state?: unknown; by?: unknown; founder?: unknown; handover?: unknown };
       if (typeof env.by === "string" && env.by === roomRef.current.userId) return;
       if (!isValidSession(env.state)) return;
       const next = env.state;
       const inVisitorRoom = visitorRef.current;
       if (inVisitorRoom && !isVisitorRoomSession(next, roomCodeRef.current ?? "")) return;
       const envBy = typeof env.by === "string" ? env.by : null;
-      const members = roomRef.current.members;
+      const { members, userId } = roomRef.current;
       const presentMemberIds = new Set(members.map((m) => m.id));
+      const sender =
+        envBy !== null && !(inVisitorRoom && blockedRef.current.has(envBy))
+          ? members.find((m) => m.id === envBy)
+          : undefined;
+      if (sender && env.handover === true && next.hostId === userId) {
+        if (takeOver(next, sender.id, memberIdOf(env.founder, inVisitorRoom))) return;
+      }
+      if (sender && next.hostId === sender.id) {
+        // The founder's own copy can beat the news that they are back.
+        if (sender.id === founderIdRef.current) followFounder();
+        // Two stand-ins, each hosting while the other was away: whoever has
+        // been in the room longest goes on.
+        else if (
+          effectiveIsHostRef.current &&
+          !isHostRef.current &&
+          founderIdRef.current !== userId
+        ) {
+          const both = members.filter((m) => m.id === sender.id || m.id === userId);
+          if (electNewHost(both, "")?.id === sender.id) follow(sender, true);
+        }
+      }
       // If the trusted host is not in presence, accept a hostId change
       // from whichever peer the deterministic election picks — every
       // receiver runs the same computation so the new host's broadcast
@@ -331,16 +618,57 @@ export function usePokerSession(
           if (electedHostIdRef.current && merged.hostId === electedHostIdRef.current) {
             electedHostIdRef.current = null;
           }
+          if (founderIdRef.current === null) {
+            founderIdRef.current = memberIdOf(env.founder, inVisitorRoom) ?? merged.hostId;
+          }
+          if (envBy === merged.hostId && hostMissesOwnVote(next, merged, roomRef.current.userId)) {
+            resendOwnRowRef.current = true;
+          }
         }
         // Someone else changed something: the room isn't idle. (A ref, not
         // state: the keepalive tick re-reads it and clears the prompt.)
         if (inVisitorRoom && merged !== prev) lastActivityRef.current = Date.now();
         return merged;
       });
+      if (sender && next.hostId === sender.id) checkOwed(next);
     });
     return off;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [liveRoomCode, room.isLocalOnly]);
+
+  // Visitor rooms: the host's page was loaded again and joined from the link,
+  // so the room's host is present but has no session, and nobody gets one from
+  // it. It asks, and the person next in line hands it over. (Anyone else still
+  // waiting asks too: only the host everyone follows is answered.)
+  const waiting = visitor && !isHost && session === null;
+  useEffect(() => {
+    if (!waiting || !liveRoomCode || room.isLocalOnly || !room.isConnected) return;
+    const id = setInterval(() => {
+      roomRef.current.broadcast("poker:ask", { by: roomRef.current.userId });
+    }, ASK_SESSION_MS);
+    return () => clearInterval(id);
+  }, [waiting, liveRoomCode, room.isLocalOnly, room.isConnected]);
+  useEffect(() => {
+    if (!visitor || !liveRoomCode || room.isLocalOnly) return;
+    return roomRef.current.subscribeToEvent("poker:ask", (raw) => {
+      const by = raw && typeof raw === "object" ? (raw as { by?: unknown }).by : null;
+      const { members, userId } = roomRef.current;
+      const host = members.find((m) => m.id === by);
+      const cur = sessionRef.current;
+      if (!host || !cur || effectiveIsHostRef.current) return;
+      if (host.id !== trustedHostIdRef.current) return;
+      if (electNewHost(members, host.id)?.id !== userId) return;
+      sendState({ ...cur, hostId: host.id, host: host.name }, true);
+    });
+  }, [visitor, liveRoomCode, room.isLocalOnly, sendState]);
+
+  // A vote and the host's state crossed on the way: this client kept its
+  // card, so the host gets it again.
+  useEffect(() => {
+    if (!resendOwnRowRef.current || !session) return;
+    resendOwnRowRef.current = false;
+    sendState(session);
+  }, [session, sendState]);
 
   // Heartbeat: effective host re-broadcasts every HEARTBEAT_MS so late
   // joiners converge without requiring the host to make a UI change.
@@ -482,16 +810,21 @@ export function usePokerSession(
   // (by `joinedAt`) promotes itself. The election is deterministic so
   // all peers independently update their trustedHostId to the same
   // candidate; the new host's broadcasts then pass the merge defence.
+  // The original host back in presence ends that at once (`followFounder`).
   useEffect(() => {
     if (!liveRoomCode || room.isLocalOnly) return;
     if (!room.isConnected) return;
     if (!hasSyncedRef.current) return;
     const s = sessionRef.current;
     if (!s) return;
+    followFounder();
     const trusted = trustedHostIdRef.current ?? s.hostId;
     if (room.members.some((m) => m.id === trusted)) {
       electedHostIdRef.current = null;
       hostAbsentSinceRef.current = null;
+      // The host's copy only shows a dot, so nothing tells this client that
+      // the card behind it is an older one.
+      if (mayHaveMissedRef.current && !effectiveIsHostRef.current) sendOwnRow();
       return;
     }
     const newHost = electNewHost(room.members, trusted);
@@ -499,6 +832,7 @@ export function usePokerSession(
     if (hostAbsentSinceRef.current === null) {
       hostAbsentSinceRef.current = Date.now();
     }
+    mayHaveMissedRef.current = true;
     const remaining = Math.max(
       0,
       HOST_MIGRATION_DELAY_MS - (Date.now() - hostAbsentSinceRef.current)
@@ -509,6 +843,7 @@ export function usePokerSession(
       const reelected = electNewHost(roomRef.current.members, trusted);
       if (!reelected) return;
       electedHostIdRef.current = reelected.id;
+      formerHostsRef.current.add(trusted);
       if (reelected.id === roomRef.current.userId) {
         // Update the ref synchronously so the setSession call below
         // takes the host branch (skips preserveHostOnlyFields). React's
@@ -518,10 +853,16 @@ export function usePokerSession(
         setPromoted(true);
         const cur = sessionRef.current;
         if (cur) {
-          setSession({ ...cur, hostId: reelected.id, host: reelected.name });
+          // With what the last host never got from this client, if anything.
+          const owed = owedRef.current;
+          const whole = owed ? addFromRoom(cur, owed.session) : cur;
+          clearOwed();
+          setSession({ ...withoutUnknownVotes(whole), hostId: reelected.id, host: reelected.name });
         }
       } else {
         trustedHostIdRef.current = reelected.id;
+        // The new host knew this card only as a dot: send it again.
+        sendOwnRow();
       }
     }, remaining);
     return () => clearTimeout(timer);

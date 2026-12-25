@@ -18,6 +18,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -27,6 +33,7 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
+import { savedTime } from "@/lib/utils/formatters";
 import type { HistoryEvent } from "@/lib/history/types";
 import { hourglassArt } from "@/lib/ink/drawings/pages/hourglass";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
@@ -39,6 +46,9 @@ const RANGE_PRESETS = [
 ] as const;
 
 type RangeId = (typeof RANGE_PRESETS)[number]["id"];
+
+const TOOL_NAMES = new Map(ALL_TOOLS.map((t) => [t.id, t.name]));
+const toolName = (toolId: string) => TOOL_NAMES.get(toolId) ?? toolId;
 
 function timeAgo(iso: string): string {
   const diffMs = Date.now() - new Date(iso).getTime();
@@ -79,10 +89,14 @@ export default function HistoryPage() {
   });
 
   const filtered = useMemo(() => {
-    if (!search.trim()) return rawEvents;
-    const q = search.toLowerCase();
+    // Trimmed: a phone's keyboard adds a space after a word it completes.
+    const q = search.trim().toLowerCase();
+    if (!q) return rawEvents;
     return rawEvents.filter(
       (e) =>
+        // The words a row shows, then the ids behind them.
+        formatActionLabel(e.action).toLowerCase().includes(q) ||
+        toolName(e.toolId).toLowerCase().includes(q) ||
         e.action.toLowerCase().includes(q) ||
         e.toolId.toLowerCase().includes(q) ||
         JSON.stringify(e.payload).toLowerCase().includes(q)
@@ -97,8 +111,6 @@ export default function HistoryPage() {
   // 2 of 2" but the list still sliced at [100,150) and rendered empty.
   const safePage = Math.min(page, pageCount - 1);
   const visible = filtered.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
-
-  const toolName = (toolId: string) => ALL_TOOLS.find((t) => t.id === toolId)?.name ?? toolId;
 
   return (
     <motion.div
@@ -241,23 +253,30 @@ export default function HistoryPage() {
           <span className="text-xs text-sub">
             {filtered.length} / {total} events
           </span>
-          <Select
-            onValueChange={(v) => {
-              if (v === "json") exportEventsAsJSON(filtered);
-              else if (v === "csv") exportEventsAsCSV(filtered);
-              else if (v === "md") exportEventsAsMarkdown(filtered);
-            }}
-          >
-            <SelectTrigger aria-label="Export events" className="w-32 h-8 text-xs">
-              <Download className="w-3.5 h-3.5 mr-1.5" aria-hidden="true" />
-              <SelectValue placeholder="Export" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="json">JSON</SelectItem>
-              <SelectItem value="csv">CSV</SelectItem>
-              <SelectItem value="md">Markdown</SelectItem>
-            </SelectContent>
-          </Select>
+          {/* A menu, not a Select: a Select remembers its last pick and
+              ignores the same one, so a second JSON never downloaded. */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 gap-1.5 text-xs"
+                aria-label="Export events"
+              >
+                <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                Export
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={() => exportEventsAsJSON(filtered)}>
+                JSON
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => exportEventsAsCSV(filtered)}>CSV</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => exportEventsAsMarkdown(filtered)}>
+                Markdown
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 
@@ -382,7 +401,7 @@ function EventRow({ event, toolName, expanded, onToggle }: EventRowProps) {
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <span className="hidden sm:inline text-xs text-sub font-mono">
-              {event.occurredAt.slice(11, 16)}
+              {savedTime(event.occurredAt)}
             </span>
             <span className="text-xs text-sub">{timeAgo(event.occurredAt)}</span>
           </div>

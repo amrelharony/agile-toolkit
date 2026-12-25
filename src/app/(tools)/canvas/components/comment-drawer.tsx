@@ -6,6 +6,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardCommentThread } from "@/lib/stores/workspace-types";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { wbId } from "@/lib/whiteboard/clipboard";
+import { firstChars } from "@/lib/utils/first-chars";
 import { setThreadResolved } from "../lib/comment-list";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { readCommentDraft, writeCommentDraft } from "../lib/comment-drafts";
@@ -422,12 +423,12 @@ export function CommentDrawer({ thread, onClose }: Props) {
       )}
       {thread.comments.map((c) => (
         <div key={c.id} className="text-sm">
-          <div className="flex items-baseline justify-between mb-0.5">
-            <span className="font-semibold text-text text-xs">{c.author}</span>
+          <div className="flex items-baseline justify-between gap-2 mb-0.5">
+            <span className="min-w-0 font-semibold text-text text-xs">{c.author}</span>
             <time
               dateTime={c.at}
               title={new Date(c.at).toLocaleString()}
-              className="text-xs text-sub font-mono"
+              className="shrink-0 text-xs text-sub font-mono"
             >
               {commentTime(c.at)}
             </time>
@@ -481,11 +482,11 @@ function MentionAutocomplete({
               active ? "bg-surface-deep ring-1 ring-accent/40" : ""
             }`}
           >
-            <span className="w-5 h-5 rounded-full bg-accent/20 text-accent flex items-center justify-center text-xs font-bold">
-              {(m.name || "?").charAt(0).toUpperCase()}
+            <span className="w-5 h-5 shrink-0 rounded-full bg-accent/20 text-accent flex items-center justify-center text-xs font-bold">
+              {firstChars(m.name || "?").toUpperCase()}
             </span>
             <span className="flex-1 truncate">{m.name}</span>
-            <span className="text-xs text-sub font-mono">
+            <span className="min-w-0 max-w-[45%] truncate text-xs text-sub font-mono">
               @{m.name.split(/\s+/)[0]?.toLowerCase()}
             </span>
           </button>

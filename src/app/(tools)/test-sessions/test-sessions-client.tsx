@@ -34,13 +34,13 @@ import {
   hasExampleItems,
   isExampleId,
 } from "@/components/tool-frame/example-data";
+import { useToday } from "@/hooks/use-today";
 import type { CharterSuggestion } from "@/lib/ai/tasks/test-sessions.lite";
 import { generateTestSessionsPrompts } from "@/lib/ai-prompts/test-sessions";
 import { cheer } from "@/lib/celebrate/cheer";
 import { sendHandoffBatch, type HandoffLinkStore } from "@/lib/handoffs/send";
 import { TEST_SESSIONS_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
-import { todayIso } from "@/lib/sprints/series";
 import { useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
@@ -52,10 +52,12 @@ import type {
 } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import type { DockedTimer } from "@/lib/timer/dock-timer";
+import { toast } from "@/lib/utils/toast";
 import { undoable } from "@/lib/utils/undoable";
 import {
   NOTE_KIND_LABEL,
   bugLinkOf,
+  canAddNote,
   charterSentence,
   followUpFrom,
   minutesInText,
@@ -120,7 +122,7 @@ export function TestSessionsClient() {
   const { selected: sprint } = useSelectedSprint();
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   // runOut: the label of another page's timer that has run out, which the card offers to close.
   const [problem, setProblem] = useState<{ id: string; text: string; runOut?: string } | null>(
     null
@@ -254,18 +256,40 @@ export function TestSessionsClient() {
     return true;
   };
 
-  const end = (session: TestSession) => {
+  const end: SessionActions["end"] = (session, typed) => {
     const endedAt = nowIso();
-    if (!patchSession(session.id, (s) => ({ ...s, status: "done", endedAt }))) return;
+    // Typed but not added yet: people press End as time runs out. Stamped
+    // with the end, so it still falls inside the session.
+    const note = typed ? newNote(typed.kind, typed.text, `tnote_${nanoid(8)}`, endedAt) : null;
+    let added = false;
+    const ended = patchSession(session.id, (s) => {
+      added = note !== null && canAddNote(s);
+      const notes = note && added ? [...s.notes, note] : s.notes;
+      return { ...s, notes, status: "done", endedAt };
+    });
+    if (!ended) return;
     if (!isExampleId(session.id)) stopSessionTimer();
     setProblem(null);
+    if (note && added) {
+      record(session, TEST_SESSIONS_ACTIONS.NOTE_ADDED, { sessionId: session.id, kind: note.kind });
+    } else if (note) {
+      toast.warning("The session was full, so what you were typing wasn't added", {
+        description: note.text,
+        // Long enough to copy: this is the only place the words still are.
+        duration: 60_000,
+      });
+    }
     const s = findSession(session.id);
     record(session, TEST_SESSIONS_ACTIONS.SESSION_ENDED, {
       sessionId: session.id,
       minutes: s ? minutesRan(s) : null,
       notes: s?.notes.length ?? 0,
     });
-    announce(`Ended “${short(session.charter.target)}”. Debrief it below.`);
+    const typedToo =
+      note && added
+        ? ` The ${NOTE_KIND_LABEL[note.kind].toLowerCase()} you were typing is in.`
+        : "";
+    announce(`Ended “${short(session.charter.target)}”.${typedToo} Debrief it below.`);
     focusSession(session.id);
   };
 

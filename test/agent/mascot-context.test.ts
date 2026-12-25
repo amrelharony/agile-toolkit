@@ -299,6 +299,12 @@ describe("choosing a scene", () => {
   });
 });
 
+/** The same evenly spread picks on every run. */
+function seeded() {
+  let i = 0;
+  return () => (i++ * 0.6180339887) % 1;
+}
+
 describe("installContextSenses", () => {
   let acted: MascotReaction[];
   let wanted: string[][];
@@ -407,6 +413,91 @@ describe("installContextSenses", () => {
     document.documentElement.dataset.theme = "dark";
     await vi.advanceTimersByTimeAsync(700);
     expect(acted).toContain("scene:lights.dark");
+    c.dispose();
+  });
+
+  /** Every scene he'd pass the time with now, on a page with no stories of its own. */
+  function pastimes(c: ReturnType<typeof install>, played: string[]) {
+    played.length = 0;
+    for (let i = 0; i < 300; i++) c.play();
+    return new Set(played);
+  }
+
+  it("asks about the weather again in a tab left open, once per half hour, answered or not", async () => {
+    let asked = 0;
+    const c = install({
+      weather: async () => {
+        asked++;
+        return null;
+      },
+    });
+    expect(asked).toBe(1);
+    // The ticker looks every second.
+    const tick = async (minutes: number) => {
+      for (let i = 0; i < minutes * 60; i++) {
+        vi.setSystemTime(Date.now() + 1000);
+        c.check();
+      }
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    await tick(29);
+    expect(asked).toBe(1);
+    await tick(2);
+    expect(asked).toBe(2);
+    await tick(60);
+    expect(asked).toBe(4);
+    c.dispose();
+  });
+
+  it("puts yesterday's night away in a tab left open into a day of the Ramadan fast", async () => {
+    const played: string[] = [];
+    // 20 February 2027, 21:00 in Cairo: a clear night, the sun long down.
+    vi.setSystemTime(new Date("2027-02-20T19:00:00Z"));
+    let reading: WeatherNow | null = weather({ isDay: false, sunset: "2027-02-20T15:47:00.000Z" });
+    const c = install({
+      weather: async () => reading,
+      played: (scene) => void played.push(scene),
+      random: seeded(),
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    const night = pastimes(c, played);
+    expect(night).toContain("sweets");
+    expect(night).toContain("stars");
+
+    // Back at the tab at 13:00 the next day, before any new answer.
+    vi.setSystemTime(new Date("2027-02-21T11:00:00Z"));
+    const food = ["sweets", "sweets.more", "sweets.qatayef"];
+    const stale = pastimes(c, played);
+    for (const scene of [...food, "stars", "stars.scope", "stars.wish"]) {
+      expect(stale).not.toContain(scene);
+    }
+
+    // The next look asks, and the day's own weather is back in his pastimes.
+    reading = weather({ isDay: true, sunset: "2027-02-21T15:48:00.000Z" });
+    c.check();
+    await vi.advanceTimersByTimeAsync(0);
+    const day = pastimes(c, played);
+    expect(day).toContain("sun");
+    for (const scene of food) expect(day).not.toContain(scene);
+    c.dispose();
+  });
+
+  it("keeps the last reading through one question that got no answer", async () => {
+    const played: string[] = [];
+    let reading: WeatherNow | null = weather({ code: 63 });
+    const c = install({
+      weather: async () => reading,
+      played: (scene) => void played.push(scene),
+      random: seeded(),
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    reading = null;
+    vi.setSystemTime(Date.now() + 40 * 60_000);
+    c.check();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pastimes(c, played)).toContain("rain");
+    vi.setSystemTime(Date.now() + 60 * 60_000);
+    expect(pastimes(c, played)).not.toContain("rain");
     c.dispose();
   });
 

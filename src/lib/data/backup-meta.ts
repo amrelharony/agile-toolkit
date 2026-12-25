@@ -26,6 +26,15 @@ export function readLastBackupAt(): string | null {
   }
 }
 
+/** When a whole backup was last restored here (LAST_RESTORE_KEY), if one was. */
+export function readLastRestoreAt(): string | null {
+  try {
+    return window.localStorage.getItem(LAST_RESTORE_KEY);
+  } catch {
+    return null;
+  }
+}
+
 /** Fired on this window when a backup is recorded: a storage event only reaches other tabs. */
 const BACKUP_RECORDED_EVENT = "agile-toolkit:backup-recorded";
 

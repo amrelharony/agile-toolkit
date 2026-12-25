@@ -264,6 +264,33 @@ describe("the live board", () => {
     ).toBeInTheDocument();
   });
 
+  it("keeps a Going typed since when Update Going is undone", async () => {
+    const crypto = fakeVoteCrypto();
+    wrap(<LiveBoard handle={handle()} onBoardChange={() => {}} crypto={crypto} />);
+    await flush();
+    const ch = await openBoard();
+    const r = await openRound(ch);
+    await send(ch, crypto, A.id, post(r, "pid_os000001", "Flaky tests", "keyA"));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Add 1 new post to the marketplace" }));
+    });
+    await send(ch, crypto, B.id, vote(r, "pid_os000001", "keyB2"));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Update Going from the board" }));
+    });
+    const flaky = () => row().sessions.find((s) => s.text === "Flaky tests");
+    expect(flaky()?.interest).toBe(2);
+    const undo = toastSpy.mock.calls.at(-1)![1] as { action: { onClick: () => void } };
+    act(() =>
+      ws().upsertOpenSpaceEvent({
+        ...row(),
+        sessions: row().sessions.map((s) => (s.text === "Flaky tests" ? { ...s, interest: 9 } : s)),
+      })
+    );
+    act(() => undo.action.onClick());
+    expect(flaky()?.interest).toBe(9);
+  });
+
   it("tells Amr counts only, and refuses a new round while sessions came from this one", async () => {
     const crypto = fakeVoteCrypto();
     const view = wrap(<LiveBoard handle={handle()} onBoardChange={() => {}} crypto={crypto} />);
@@ -387,16 +414,72 @@ describe("the live board", () => {
     expect(row().sessions.map((s) => s.text)).toEqual(["Docs", "Ops", "Flaky tests"]);
     expect(screen.getByText("Added 1 session to the marketplace.")).toBeInTheDocument();
 
-    // An upvote since: nothing to add, so saving is all it takes.
+    // An upvote since: nothing to add, and saving counts it in Going.
     await send(ch, crypto, A.id, vote(r, "pid_os000021", "keyA2"));
     expect(onBoardChange).toHaveBeenLastCalledWith(expect.objectContaining({ unsaved: true }));
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Save round" }));
     });
-    expect(row().sessions.map((s) => s.text)).toEqual(["Docs", "Ops", "Flaky tests"]);
-    expect(screen.getByText("Every post is already in the marketplace.")).toBeInTheDocument();
+    expect(row().sessions.map((s) => [s.text, s.interest])).toEqual([
+      ["Docs", 2],
+      ["Ops", 2],
+      ["Flaky tests", 1],
+    ]);
+    expect(screen.getByText("Updated Going for 1 session.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Round saved" })).toBeDisabled();
     expect(onBoardChange).toHaveBeenLastCalledWith(expect.objectContaining({ unsaved: false }));
+  });
+
+  it("saves a round again without bringing back a session deleted or renamed since the last save", async () => {
+    const crypto = fakeVoteCrypto();
+    wrap(<LiveBoard handle={handle()} onBoardChange={() => {}} crypto={crypto} />);
+    await flush();
+    const ch = await openBoard();
+    const r = await openRound(ch);
+    await send(ch, crypto, A.id, post(r, "pid_os000041", "CI speed", "keyA"));
+    await send(ch, crypto, B.id, post(r, "pid_os000042", "Junk", "keyB"));
+    await send(ch, crypto, C.id, post(r, "pid_os000043", "On call", "keyC"));
+    const save = async () => {
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+      });
+    };
+    await save();
+    const saved = [...toastSpy.mock.calls].reverse().find((c) => c[0] === "Saved the round");
+    expect(row().sessions.map((s) => s.text)).toEqual(["Docs", "CI speed", "Junk", "On call"]);
+
+    act(() => {
+      ws().upsertOpenSpaceEvent({
+        ...row(),
+        sessions: row()
+          .sessions.filter((s) => s.text !== "Junk")
+          .map((s) => (s.text === "On call" ? { ...s, text: "On-call rota" } : s)),
+      });
+    });
+    await send(ch, crypto, B.id, vote(r, "pid_os000041", "keyB2"));
+    await send(ch, crypto, C.id, vote(r, "pid_os000041", "keyC2"));
+    // Neither counts as a new post, so the button doesn't offer them again.
+    expect(screen.getByText("Every post on the board is in the marketplace.")).toBeInTheDocument();
+    await save();
+    expect(row().sessions.map((s) => [s.text, s.interest])).toEqual([
+      ["Docs", 2],
+      ["CI speed", 3],
+      ["On-call rota", 1],
+    ]);
+    expect(screen.getByText("Updated Going for 1 session.")).toBeInTheDocument();
+
+    // The first save undone: its posts can be added again.
+    act(() => (saved![1] as { action: { onClick: () => void } }).action.onClick());
+    expect(row().sessions.map((s) => s.text)).toEqual(["Docs"]);
+    expect(
+      screen.getByRole("button", { name: "Add 3 new posts to the marketplace" })
+    ).toBeInTheDocument();
+    // A saved round holds no session back from a new one.
+    let opened = false;
+    act(() => {
+      opened = liveWall()!.openRound("Something else?", "live");
+    });
+    expect(opened).toBe(true);
   });
 
   it("refuses a save again when the marketplace is full, so a post after the save isn't lost", async () => {

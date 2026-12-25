@@ -28,6 +28,7 @@ import { OnSearchParams, dropSearchParam } from "@/components/shared/on-search-p
 import { ExampleNotice } from "@/components/tool-frame/example-data";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useClientToday } from "@/hooks/use-client-today";
+import { useKeptTabs } from "@/hooks/use-kept-tabs";
 import { generateSmGrowthPrompts } from "@/lib/ai-prompts/sm-growth";
 import { roundsFor } from "@/lib/assessments/rounds";
 import { scoreRound } from "@/lib/assessments/score";
@@ -82,6 +83,8 @@ export function SmGrowthClient() {
   const instrument = loaded.instruments[0] ?? null;
 
   const [tab, setTab] = useState<SmGrowthTab>("check");
+  // The answers given and the step being written outlive a look at another tab.
+  const kept = useKeptTabs(tab);
   const [checkId, setCheckId] = useState<string | null>(null);
   const [auditId, setAuditId] = useState<string | null>(null);
   const [stepFocus, setStepFocus] = useState<string | null>(null);
@@ -332,7 +335,7 @@ export function SmGrowthClient() {
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="check" className="min-w-0">
+        <TabsContent value="check" {...kept("check")} className="min-w-0">
           <CheckTab
             instrument={instrument}
             status={loaded.status}
@@ -351,7 +354,7 @@ export function SmGrowthClient() {
           />
         </TabsContent>
 
-        <TabsContent value="audit" className="min-w-0">
+        <TabsContent value="audit" {...kept("audit")} className="min-w-0">
           <AuditTab
             content={content}
             status={contentState}
@@ -364,7 +367,7 @@ export function SmGrowthClient() {
           />
         </TabsContent>
 
-        <TabsContent value="plan" className="min-w-0">
+        <TabsContent value="plan" {...kept("plan")} className="min-w-0">
           <PlanTab
             instrument={instrument}
             status={loaded.status}

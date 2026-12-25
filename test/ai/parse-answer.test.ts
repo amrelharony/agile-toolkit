@@ -73,6 +73,58 @@ describe("salvageArrays and parseAnswer", () => {
     expect(schema.safeParse(fixed).success).toBe(true);
   });
 
+  it("leaves out an optional field the model wrote as not given, not the whole item", () => {
+    const list = z.object({
+      items: z.array(
+        z.object({
+          text: z.string().max(60),
+          owner: z.string().max(40).optional(),
+          due: z.string().date().optional(),
+          count: z.number().default(1),
+          column: z.string().max(20).nullable(),
+        })
+      ),
+      note: z.string().max(60).optional(),
+    });
+    const answer = JSON.stringify({
+      items: [
+        { text: "Fix login", owner: null, due: null, count: null, column: null },
+        { text: "Ship it", owner: "Dev lead", due: "2026-12-1", count: 2, column: "Doing" },
+        { text: "Ask legal", owner: "Dev lead", due: "", column: null },
+        { text: null, column: null },
+      ],
+      note: null,
+    });
+    expect(parseAnswer(answer, list)).toEqual({
+      ok: true,
+      data: {
+        items: [
+          { text: "Fix login", count: 1, column: null },
+          { text: "Ship it", owner: "Dev lead", count: 2, column: "Doing" },
+          { text: "Ask legal", owner: "Dev lead", count: 1, column: null },
+        ],
+      },
+    });
+  });
+
+  it("still refuses an optional field that says something wrong", () => {
+    const flagged = z.object({
+      text: z.string().max(60),
+      size: z.number().max(13).optional(),
+      pattern: z.enum(["data", "path"]).optional(),
+      concern: z.boolean().optional(),
+    });
+    const parse = (extra: object) =>
+      parseAnswer(JSON.stringify({ text: "Talk to HR", ...extra }), flagged);
+    expect(parse({ size: 40 })).toEqual({ ok: false });
+    expect(parse({ pattern: "magic" })).toEqual({ ok: false });
+    expect(parse({ concern: "true" })).toEqual({ ok: false });
+    expect(parse({ size: null, pattern: "", concern: null })).toEqual({
+      ok: true,
+      data: { text: "Talk to HR" },
+    });
+  });
+
   it("fails when the answer has the wrong shape after salvage", () => {
     expect(parseAnswer('{"items": []}', schema)).toEqual({ ok: false });
     expect(parseAnswer("nothing", schema)).toEqual({ ok: false });

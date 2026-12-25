@@ -152,7 +152,10 @@ export function ResponseRow({
                 className="min-touch-coarse rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 aria-label={`Show only responses tagged ${t}`}
               >
-                <Badge variant="outline" className="text-xs">
+                <Badge
+                  variant="outline"
+                  className="max-w-full text-left text-xs [overflow-wrap:anywhere]"
+                >
                   {t}
                 </Badge>
               </button>

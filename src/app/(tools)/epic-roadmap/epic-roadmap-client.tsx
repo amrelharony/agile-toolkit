@@ -41,6 +41,7 @@ import { EPIC_ROADMAP_ACTIONS } from "@/lib/history/event-actions";
 import { selectEvents } from "@/lib/history/selectors";
 import { useHistoryStore } from "@/lib/history/history-store";
 import { undoable } from "@/lib/utils/undoable";
+import { stillSaved } from "@/lib/utils/still-saved";
 import { cn } from "@/lib/utils";
 import {
   EpicAddForm,
@@ -51,6 +52,7 @@ import {
   withEpicValues,
   type EpicValues,
 } from "./epic-form";
+import { useNow } from "../kanban/use-now";
 import { EpicStories } from "./epic-stories";
 import { buildExample } from "./example";
 import { toMarkdown } from "./markdown";
@@ -123,6 +125,15 @@ function setStoryEpic(storyId: string, epicId: string | undefined) {
   ws.upsertStory(next);
 }
 
+/** The Undo of a link or an unlink: only while the story is still where that put it. */
+function takeStoryBack(story: Story, put: string | undefined, before: string | undefined) {
+  const now = useWorkspaceStore.getState().stories.find((s) => s.id === story.id);
+  if (!now) return;
+  if (stillSaved(now.epicId, put, `the epic of “${short(now.title)}”`, before)) {
+    setStoryEpic(story.id, before);
+  }
+}
+
 /** Ids of the workspace stories already waiting in the Planning Poker queue. */
 function queuedStoryIds(queue: readonly PokerQueueItem[] | undefined): Set<string> {
   return new Set(
@@ -167,11 +178,7 @@ export function EpicRoadmapClient() {
 
   // "Now" moves on hourly, so a tab left open past a quarter's end (or the
   // 14-day window below) catches up without a reload.
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), 60 * 60 * 1000);
-    return () => clearInterval(id);
-  }, []);
+  const now = useNow();
 
   // Timeline or Now, Next, Later: remembered on this device, the timeline until it loads.
   const view = readRoadmapView(useRoadmapView((s) => s.view));
@@ -280,7 +287,7 @@ export function EpicRoadmapClient() {
         setStoryEpic(story.id, epic.id);
         log(EPIC_ROADMAP_ACTIONS.EPIC_UPDATED, { epicId: epic.id, fields: ["stories"] });
       },
-      revert: () => setStoryEpic(story.id, previous),
+      revert: () => takeStoryBack(story, epic.id, previous),
     });
   }
 
@@ -296,7 +303,7 @@ export function EpicRoadmapClient() {
         setStoryEpic(story.id, undefined);
         log(EPIC_ROADMAP_ACTIONS.EPIC_UPDATED, { epicId: epic.id, fields: ["stories"] });
       },
-      revert: () => setStoryEpic(story.id, epic.id),
+      revert: () => takeStoryBack(story, undefined, epic.id),
     });
   }
 
@@ -353,6 +360,11 @@ export function EpicRoadmapClient() {
         }
       },
       revert: () => {
+        // Moved again since: that move stays.
+        const now = (useWorkspaceStore.getState().epicRoadmaps ?? [])
+          .find((d) => d.id === ER_ID)
+          ?.epics.find((e) => e.id === epic.id);
+        if (now && !stillSaved(now.horizon, horizon, `the place of “${name}”`, before)) return;
         focusAfter(`horizon:${epic.id}`);
         place(before);
       },

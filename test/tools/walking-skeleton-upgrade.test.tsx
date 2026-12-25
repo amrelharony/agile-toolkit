@@ -264,6 +264,38 @@ describe("Walking Skeleton path", () => {
     expect(state().goal).toBe("Buy one item");
     expect(texts()).toHaveLength(3);
   });
+
+  it("keeps a step added since the clear when the clear is undone", () => {
+    renderSkeleton();
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Clear skeleton" })
+    );
+    const undoClear = toastSpy.mock.calls.at(-1)![1].action.onClick;
+    act(() => void state().add("Added since", "ui"));
+    act(() => undoClear());
+    expect(state().goal).toBe("Buy one item");
+    expect(texts()).toHaveLength(4);
+    expect(texts()).toContain("Added since");
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^(Kept|Not undone)/), {
+      kind: "warning",
+    });
+  });
+
+  it("keeps a goal written since the clear, and says so", () => {
+    renderSkeleton();
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Clear skeleton" })
+    );
+    act(() => useWalkingSkeletonStore.setState({ goal: "Pay an invoice" }));
+    undoLast();
+    expect(state().goal).toBe("Pay an invoice");
+    expect(texts()).toHaveLength(3);
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on the goal since.", {
+      kind: "warning",
+    });
+  });
 });
 
 describe("Walking Skeleton: send steps to the backlog", () => {

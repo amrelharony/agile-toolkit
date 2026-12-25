@@ -421,6 +421,21 @@ describe("the marketplace", () => {
     expect(stored()!.sessions.map((s) => s.id)).toEqual(["a", "b"]);
   });
 
+  it("puts a deleted session back in its place in the tray", () => {
+    // Moved to the end of the tray, though it was proposed before the next one.
+    const sessions = [
+      session("a", "Flaky tests"),
+      session("c", "Docs", { order: 2 }),
+      session("b", "Pairing", { order: 1 }),
+    ];
+    seed(event({ sessions }));
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Delete Pairing" }));
+    expect(stored()!.sessions.map((s) => s.id)).toEqual(["a", "c"]);
+    undo(/^Deleted/);
+    expect(stored()!.sessions).toEqual(sessions);
+  });
+
   it("merges two sessions: the higher Going stays, the title joins the detail, with Undo", () => {
     seed(
       event({
@@ -449,6 +464,149 @@ describe("the marketplace", () => {
       ["a", 3, undefined],
       ["b", 8, undefined],
     ]);
+  });
+
+  it("keeps what was changed on the kept session since when a merge is undone", () => {
+    seed(
+      event({
+        sessions: [
+          session("a", "Flaky tests", { interest: 3 }),
+          session("b", "Tests that fail at random", { interest: 8, order: 1 }),
+        ],
+      })
+    );
+    renderPage();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Merge Tests that fail at random into another session" })
+    );
+    fireEvent.change(screen.getByLabelText("Merge “Tests that fail at random” into"), {
+      target: { value: "a" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Merge" }));
+    act(() =>
+      useWorkspaceStore.getState().upsertOpenSpaceEvent({
+        ...stored()!,
+        sessions: stored()!.sessions.map((s) => ({ ...s, text: "Tests we can trust" })),
+      })
+    );
+    undo(/^Merged/);
+    expect(stored()!.sessions.map((s) => [s.id, s.text, s.interest])).toEqual([
+      ["a", "Tests we can trust", 3],
+      ["b", "Tests that fail at random", 8],
+    ]);
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^(Kept|Not undone)/), {
+      kind: "warning",
+    });
+  });
+
+  it("says so when the merged session's detail was written over before the merge is undone", () => {
+    seed(
+      event({
+        sessions: [
+          session("a", "Flaky tests", { interest: 3 }),
+          session("b", "Tests that fail at random", { interest: 8, order: 1 }),
+        ],
+      })
+    );
+    renderPage();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Merge Tests that fail at random into another session" })
+    );
+    fireEvent.change(screen.getByLabelText("Merge “Tests that fail at random” into"), {
+      target: { value: "a" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Merge" }));
+    act(() =>
+      useWorkspaceStore.getState().upsertOpenSpaceEvent({
+        ...stored()!,
+        sessions: stored()!.sessions.map((s) => ({ ...s, note: "Both, one after the other" })),
+      })
+    );
+    undo(/^Merged/);
+    expect(stored()!.sessions.map((s) => [s.id, s.note, s.interest])).toEqual([
+      ["a", "Both, one after the other", 3],
+      ["b", undefined, 8],
+    ]);
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on “Flaky tests” since.", {
+      kind: "warning",
+    });
+  });
+
+  describe("undoing a merge of sessions with notes and actions", () => {
+    const action = (id: string, text: string) => ({ id, text });
+    const sessions = [
+      session("a", "Flaky tests", {
+        interest: 3,
+        notes: ["Mobile"],
+        actions: [action("x", "Fix")],
+      }),
+      // Last in the tray, though it was proposed before the next one.
+      session("c", "Docs", { order: 2 }),
+      session("b", "Tests that fail at random", {
+        interest: 8,
+        order: 1,
+        notes: ["Mondays"],
+        actions: [action("y", "Log them")],
+      }),
+    ];
+    const merged = (list = sessions) => {
+      seed(event({ sessions: list }));
+      renderPage();
+      fireEvent.click(
+        screen.getByRole("button", { name: "Merge Tests that fail at random into another session" })
+      );
+      fireEvent.change(screen.getByLabelText("Merge “Tests that fail at random” into"), {
+        target: { value: "a" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Merge" }));
+      expect(stored()!.sessions[0].notes).toEqual([...(list[0].notes ?? []), "Mondays"]);
+    };
+
+    it("puts them back as they were, in their order", () => {
+      merged();
+      undo(/^Merged/);
+      expect(stored()!.sessions).toEqual(sessions);
+    });
+
+    it("keeps a note added since, and gives each session only its own", () => {
+      merged();
+      act(() =>
+        useWorkspaceStore.getState().upsertOpenSpaceEvent({
+          ...stored()!,
+          sessions: stored()!.sessions.map((s) =>
+            s.id === "a"
+              ? {
+                  ...s,
+                  notes: [...(s.notes ?? []), "Only on CI"],
+                  actions: [...(s.actions ?? []), action("z", "Ask Ops")],
+                }
+              : s
+          ),
+        })
+      );
+      undo(/^Merged/);
+      const lists = stored()!.sessions.map((s) => [s.id, s.notes, s.actions?.map((x) => x.id)]);
+      expect(lists).toEqual([
+        ["a", ["Mobile", "Only on CI"], ["x", "z"]],
+        ["c", undefined, undefined],
+        ["b", ["Mondays"], ["y"]],
+      ]);
+    });
+
+    it("does so too when the session it went into had none", () => {
+      const bare = [session("a", "Flaky tests", { interest: 3 }), ...sessions.slice(1)];
+      merged(bare);
+      act(() =>
+        useWorkspaceStore.getState().upsertOpenSpaceEvent({
+          ...stored()!,
+          sessions: stored()!.sessions.map((s) =>
+            s.id === "a" ? { ...s, notes: [...(s.notes ?? []), "Only on CI"] } : s
+          ),
+        })
+      );
+      undo(/^Merged/);
+      expect(stored()!.sessions).toEqual([{ ...bare[0], notes: ["Only on CI"] }, ...bare.slice(1)]);
+    });
   });
 
   it("keeps the merged session's convener and detail, and Undo takes them back off", () => {
@@ -720,6 +878,42 @@ describe("the proceedings", () => {
     expect(toastId("Kept the summary")).toBe("os-summary-ospace_1");
     undo("Kept the summary");
     expect(stored()!.proceedings).toBeUndefined();
+  });
+
+  it("leaves a summary written over since alone when Keep is undone", async () => {
+    seed(withNotes());
+    renderPage();
+    tab("Proceedings");
+    fireEvent.click(await screen.findByRole("button", { name: "Draft without AI" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Keep: Summary" }));
+    act(() =>
+      useWorkspaceStore
+        .getState()
+        .upsertOpenSpaceEvent({ ...stored()!, proceedings: "One session, well worth it." })
+    );
+    undo("Kept the summary");
+    expect(stored()!.proceedings).toBe("One session, well worth it.");
+    expect(toastSpy).toHaveBeenLastCalledWith("Not undone: the summary changed again since.", {
+      kind: "warning",
+    });
+  });
+
+  it("says nothing on Undo of Keep when the summary was emptied again by hand", async () => {
+    seed(withNotes());
+    renderPage();
+    tab("Proceedings");
+    fireEvent.click(await screen.findByRole("button", { name: "Draft without AI" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Keep: Summary" }));
+    act(() => {
+      const { proceedings: _text, ...rest } = stored()!;
+      void _text;
+      useWorkspaceStore.getState().upsertOpenSpaceEvent(rest);
+    });
+    undo("Kept the summary");
+    expect(stored()!.proceedings).toBeUndefined();
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^Not undone/), {
+      kind: "warning",
+    });
   });
 
   it("asks for notes before drafting", async () => {

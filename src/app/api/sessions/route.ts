@@ -211,12 +211,32 @@ export async function POST(req: NextRequest) {
         .is("revoked_at", null);
       lookup = profileId ? lookup.eq("profile_id", profileId) : lookup.is("profile_id", null);
       const { data: existing } = await lookup.maybeSingle();
-      if (existing) {
+      const now = Date.now();
+      if (existing && !(existing.expires_at && Date.parse(existing.expires_at) <= now)) {
         return Response.json({ invite: rowToInvite(existing), existed: true });
       }
-      // Recovery SELECT found nothing — the conflicting row must have
-      // been revoked between our INSERT attempt and this lookup, freeing
-      // the partial-unique slot. Retry the INSERT once; if it conflicts
+      if (existing) {
+        // The index still counts an expired invite, though the list above
+        // hides it and no guest can use it. Revoke it to free the slot. The
+        // expiry is tested again in the UPDATE, so a race can't end an
+        // invite that is still live.
+        const nowIso = new Date(now).toISOString();
+        const { error: revokeErr } = await supabase
+          .from("session_invites")
+          .update({ revoked_at: nowIso })
+          .eq("id", existing.id)
+          .eq("owner_id", user.id)
+          .is("revoked_at", null)
+          .lte("expires_at", nowIso);
+        if (revokeErr) {
+          // eslint-disable-next-line no-console
+          console.error("[sessions POST] expired invite revoke failed", revokeErr);
+          return Response.json({ error: "server_error" }, { status: 500 });
+        }
+      }
+      // The slot is free: the expired row was just revoked, or the lookup
+      // found nothing because the conflicting row was revoked between our
+      // INSERT attempt and it. Retry the INSERT once; if it conflicts
       // again something is genuinely wrong (e.g. a concurrent peer
       // inserted between the lookup and this retry, which the next
       // 23505 surfaces as 500 rather than spin-looping).

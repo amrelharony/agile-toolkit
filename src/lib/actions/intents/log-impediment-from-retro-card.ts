@@ -2,6 +2,7 @@ import { z } from "zod";
 import { nanoid } from "nanoid";
 import { registry } from "../registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { todayLocalISO } from "@/lib/utils/formatters";
 import { serverUpsertEntity } from "../server-store";
 import type { Impediment, ImpedimentSeverity } from "@/lib/stores/workspace-types";
 
@@ -11,7 +12,8 @@ import type { Impediment, ImpedimentSeverity } from "@/lib/stores/workspace-type
  * gets it directly from the user) and lands it into the impediments
  * collection so it shows up in the standup/retro reporting views.
  *
- * Defaults: severity = "medium", source = "retro", raisedAt = now.
+ * Defaults: severity = "medium", source = "retro", raisedAt = today (the
+ * person's own day in the browser, as the page saves it; now over MCP).
  * Returns the new impedimentId so the caller can navigate or link
  * the canvas object back via sourceRef.
  */
@@ -40,7 +42,7 @@ registry.register({
       id: `imp_${nanoid(8)}`,
       title: params.text,
       severity: params.severity ?? "medium",
-      raisedAt: new Date().toISOString(),
+      raisedAt: todayLocalISO(),
       source: "retro",
       owner: params.owner,
       tags: params.tags,

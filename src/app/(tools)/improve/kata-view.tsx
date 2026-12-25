@@ -28,6 +28,7 @@ import { useAnnounce } from "@/components/a11y/live-announcer";
 import { BlurTextarea } from "@/components/shared/blur-fields";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
+import { useToday } from "@/hooks/use-today";
 import { improveNextExperimentTask } from "@/lib/ai/tasks/improve.lite";
 import { experimentBlocker, experimentInput } from "@/lib/improve/ai-input";
 import {
@@ -39,8 +40,8 @@ import {
   workingObstacle,
   type StepDone,
 } from "@/lib/improve/model";
-import { todayIso } from "@/lib/sprints/series";
 import { TOOL_LIST_MAX, TOOL_TEXT_MAX, type Improvement } from "@/lib/stores/workspace-types";
+import { savedDay } from "@/lib/utils/formatters";
 import { CoachWalk } from "./coach-walk";
 import { ConditionFields, FieldLabel, ItemStatusSelect, PersonField } from "./fields";
 import { ObstacleList } from "./obstacle-list";
@@ -139,7 +140,7 @@ export function KataView({
   done: StepDone;
   actions: ItemActions;
 }) {
-  const today = todayIso();
+  const today = useToday();
   const ids = useId();
   const [coaching, setCoaching] = useState(false);
   const coachRef = useRef<HTMLButtonElement>(null);
@@ -294,7 +295,7 @@ export function KataView({
                     <span className="min-w-0 flex-1 break-words text-text">
                       {composeCondition(t) || "A target with no words"}
                     </span>
-                    <span className="text-xs text-sub">reached {t.reachedAt.slice(0, 10)}</span>
+                    <span className="text-xs text-sub">reached {savedDay(t.reachedAt)}</span>
                     <Button
                       id={`${ids}-past-${i}`}
                       type="button"

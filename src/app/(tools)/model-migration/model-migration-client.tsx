@@ -8,48 +8,17 @@ import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
 import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { BlurInput } from "@/components/shared/blur-fields";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
+import { useRequiredBoxes } from "@/hooks/use-required-boxes";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import type { Workspace, ModelMigration, ModelMigrationStep } from "@/lib/stores/workspace-types";
+import type { Workspace, ModelMigration } from "@/lib/stores/workspace-types";
+import { MIGRATION_ID, defaultMigration } from "@/lib/model-migration/default-migration";
 import { generateModelMigrationPrompts } from "@/lib/ai-prompts/model-migration";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { MODEL_MIGRATION_ACTIONS } from "@/lib/history/event-actions";
-
-const MIGRATION_ID = "modelMigration:current"; // MUST match MIGRATION_ID in model-migration.ts.
-
-const DEFAULT_STEPS = [
-  "Run baseline eval suite on current model",
-  "Run eval suite on candidate model",
-  "Compare cost-per-request",
-  "Compare latency p50/p95",
-  "Behaviour-diff golden inputs (sample 50)",
-  "Update prompt for new model conventions",
-  "Canary roll to 1% traffic",
-  "Monitor 7 days for regressions",
-  "Roll to 100% with feature flag fallback",
-  "Deprecate old model in registry",
-];
-
-// Deterministic IDs for the default step list so SSR and the first client
-// render don't produce different UUIDs (a hydration mismatch). User-added
-// steps still get a fresh `crypto.randomUUID()`.
-function defaultSteps(): ModelMigrationStep[] {
-  return DEFAULT_STEPS.map((t, i) => ({ id: `default-step-${i}`, text: t, done: false }));
-}
-
-// Stable module-level default so the UI shows the starter checklist before
-// anything is persisted, and the reference stays constant across renders (no
-// re-render loop in the prompt useMemo).
-const defaultMigration: ModelMigration = {
-  id: MIGRATION_ID,
-  fromModel: "",
-  toModel: "",
-  evalDeltaPct: "",
-  costDeltaPct: "",
-  steps: defaultSteps(),
-};
 
 // Synced workspace singleton (was isolated localStorage), so MCP migration
 // writes round-trip into the UI. The returned setters mirror the old store API.
@@ -111,6 +80,15 @@ export function ModelMigrationClient() {
   const { log } = useHistoryLogger("model-migration");
   const exportRef = useRef<HTMLDivElement>(null);
   const [newStep, setNewStep] = useState("");
+  const stepFormRef = useRef<HTMLDivElement>(null);
+  const needs = useRequiredBoxes(stepFormRef, { step: newStep }, { step: "Enter the step." });
+
+  function addNewStep() {
+    if (!needs.filled()) return;
+    addStepFn(newStep.trim());
+    log(MODEL_MIGRATION_ACTIONS.STEP_ADDED, { text: newStep.trim() });
+    setNewStep("");
+  }
 
   const done = steps.filter((s) => s.done).length;
   const pct = steps.length === 0 ? 0 : Math.round((done / steps.length) * 100);
@@ -155,7 +133,7 @@ export function ModelMigrationClient() {
   // says to export it when you're done), so the JSON is the whole migration:
   // both models, both deltas as typed and the steps in order. The CSV stays
   // the checklist and is labelled and named as one; the deltas stay out of it
-  // because the CSV formula guard would turn "-18" into "'-18".
+  // because the CSV formula guard would turn a typed "+2.1" into "'+2.1".
   const migrationJson: ModelMigration = {
     id: MIGRATION_ID,
     fromModel,
@@ -245,14 +223,16 @@ export function ModelMigrationClient() {
                     log(MODEL_MIGRATION_ACTIONS.STEP_TOGGLED, { id: s.id });
                   }}
                   aria-pressed={s.done}
-                  className="flex items-center gap-2 flex-1 text-left"
+                  className="flex min-w-0 items-center gap-2 flex-1 text-left"
                 >
                   {s.done ? (
                     <CheckCircle2 className="w-4 h-4 text-success" />
                   ) : (
                     <Circle className="w-4 h-4 text-sub" />
                   )}
-                  <span className={`text-sm ${s.done ? "text-sub line-through" : "text-text"}`}>
+                  <span
+                    className={`min-w-0 text-sm ${s.done ? "text-sub line-through" : "text-text"}`}
+                  >
                     {s.text}
                   </span>
                 </button>
@@ -268,31 +248,27 @@ export function ModelMigrationClient() {
           </ul>
           {/* Disabled until hydration: text typed earlier would be lost. */}
           <ReadyFieldset>
-            <div className="flex gap-2 mt-3">
-              <Input
-                placeholder="Add step…"
-                aria-label="New step"
-                value={newStep}
-                onChange={(e) => setNewStep(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && newStep.trim()) {
-                    addStepFn(newStep.trim());
-                    log(MODEL_MIGRATION_ACTIONS.STEP_ADDED, { text: newStep.trim() });
-                    setNewStep("");
-                  }
-                }}
-              />
-              <Button
-                onClick={() => {
-                  if (newStep.trim()) {
-                    addStepFn(newStep.trim());
-                    log(MODEL_MIGRATION_ACTIONS.STEP_ADDED, { text: newStep.trim() });
-                    setNewStep("");
-                  }
-                }}
-                aria-label="Add step"
-                className="gap-1"
+            <div ref={stepFormRef} className="flex items-start gap-2 mt-3">
+              <Field
+                label="New step"
+                hideLabel
+                error={needs.missing.step}
+                className="min-w-0 flex-1"
               >
+                {(field) => (
+                  <Input
+                    {...field}
+                    aria-required
+                    placeholder="Add step…"
+                    value={newStep}
+                    onChange={(e) => setNewStep(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") addNewStep();
+                    }}
+                  />
+                )}
+              </Field>
+              <Button onClick={addNewStep} aria-label="Add step" className="gap-1">
                 <Plus className="w-4 h-4" />
                 Add
               </Button>

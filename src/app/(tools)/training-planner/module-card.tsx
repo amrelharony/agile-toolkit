@@ -56,6 +56,9 @@ import {
 } from "@/lib/training/model";
 import { FOUR_C_LABEL, FOUR_C_MEANING } from "@/lib/training/parts";
 import { undoable } from "@/lib/utils/undoable";
+import { latinCommas } from "@/lib/utils/typed-list";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { keptNote } from "@/lib/utils/undo-note";
 import { cn } from "@/lib/utils";
 import type { PlanHandle, PlanWrite } from "./plan-handle";
 
@@ -206,7 +209,20 @@ export function ModuleCard({
       revert: () => {
         const now = storedModule();
         if (!now) return;
-        saveModule({ ...now, parts: now.parts.map((x) => before.get(x.c) ?? x) });
+        // Only what the suggestion wrote goes back: words typed over it since stay.
+        let kept = false;
+        const stays = () => {
+          kept = true;
+        };
+        saveModule({
+          ...now,
+          parts: now.parts.map((x) => {
+            const was = before.get(x.c);
+            const put = next.parts.find((n) => n.c === x.c);
+            return was && put ? putBackDoc(x, was, put, stays) : x;
+          }),
+        });
+        if (kept) keptNote(`“${short(now.title)}”`)();
       },
     });
     setProblem(why);
@@ -320,46 +336,53 @@ export function ModuleCard({
         </fieldset>
       )}
 
-      <ul className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
-        {module.parts.map((part) => (
-          <PartCard
-            key={part.c}
-            part={part}
-            moduleTitle={title}
-            moduleId={module.id}
-            onChange={(patch) => changePart(part.c, patch)}
-            onIdea={(ideaId) => {
-              const idea = ideaById(ideaId);
-              if (!idea) return null;
-              const before = part;
-              const next = withPart(module, part.c, {
-                activity: `${idea.label}${/[.?!:]$/.test(idea.label) ? " " : ". "}${idea.how}`,
-                minutes: idea.minutes,
-                tool: idea.tool,
-                structure: idea.structure,
-              });
-              if (!next.ok) return next.message;
-              const w = saveModule(next.module);
-              if (!w.ok) return w.message;
-              undoable({
-                id: `training-idea-${module.id}-${part.c}`,
-                label: `Used “${short(idea.label)}”`,
-                // Written just above.
-                apply: () => {},
-                revert: () => {
-                  const cur = handle.read()?.modules.find((m) => m.id === module.id);
-                  if (!cur) return;
-                  saveModule({
-                    ...cur,
-                    parts: cur.parts.map((x) => (x.c === part.c ? before : x)),
-                  });
-                },
-              });
-              return null;
-            }}
-          />
-        ))}
-      </ul>
+      <div className="@container">
+        <ul className="grid gap-3 @sm:grid-cols-2 @[40rem]:grid-cols-4">
+          {module.parts.map((part) => (
+            <PartCard
+              key={part.c}
+              part={part}
+              moduleTitle={title}
+              moduleId={module.id}
+              onChange={(patch) => changePart(part.c, patch)}
+              onIdea={(ideaId) => {
+                const idea = ideaById(ideaId);
+                if (!idea) return null;
+                const before = part;
+                const next = withPart(module, part.c, {
+                  activity: `${idea.label}${/[.?!:]$/.test(idea.label) ? " " : ". "}${idea.how}`,
+                  minutes: idea.minutes,
+                  tool: idea.tool,
+                  structure: idea.structure,
+                });
+                if (!next.ok) return next.message;
+                const w = saveModule(next.module);
+                if (!w.ok) return w.message;
+                undoable({
+                  id: `training-idea-${module.id}-${part.c}`,
+                  label: `Used “${short(idea.label)}”`,
+                  // Written just above.
+                  apply: () => {},
+                  revert: () => {
+                    const cur = handle.read()?.modules.find((m) => m.id === module.id);
+                    if (!cur) return;
+                    const put = next.module.parts.find((x) => x.c === part.c) ?? before;
+                    saveModule({
+                      ...cur,
+                      parts: cur.parts.map((x) =>
+                        x.c === part.c
+                          ? putBackDoc(x, before, put, keptNote(`“${short(cur.title)}”`))
+                          : x
+                      ),
+                    });
+                  },
+                });
+                return null;
+              }}
+            />
+          ))}
+        </ul>
+      </div>
 
       <p role="status" className={cn("text-sm", problem ? "text-warning" : "sr-only")}>
         {problem}
@@ -489,7 +512,7 @@ function PartCard({
     setError(onChange({ activity: next }));
   };
   const commitMaterials = () => {
-    const list = materials
+    const list = latinCommas(materials)
       .split(/[,;\n]/)
       .map((m) => m.replace(/\s+/g, " ").trim().slice(0, TRAINING_MATERIAL_MAX))
       .filter(Boolean)

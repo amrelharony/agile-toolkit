@@ -1,11 +1,17 @@
 import type { PromptDefinition } from "./types";
-import { buildPreamble, formatTable } from "./prompt-utils";
+import { buildPreamble, formatTable, latestNote, newestFirst } from "./prompt-utils";
 import type { Hallucination, Workspace } from "../stores/workspace-types";
 import { buildWorkspaceContext } from "./cross-tool-context";
+import { savedDay } from "@/lib/utils/formatters";
 
-interface Data { items: Hallucination[]; }
+interface Data {
+  items: Hallucination[];
+}
 
-export function generateHallucinationLogPrompts(data: Data, workspace?: Workspace | null): PromptDefinition[] {
+export function generateHallucinationLogPrompts(
+  data: Data,
+  workspace?: Workspace | null
+): PromptDefinition[] {
   if (data.items.length === 0) return [];
   const context = workspace ? buildWorkspaceContext(workspace) : "";
   const open = data.items.filter((x) => !x.resolvedAt);
@@ -15,17 +21,18 @@ export function generateHallucinationLogPrompts(data: Data, workspace?: Workspac
   // get the cell-level guardrail (backticks → apostrophes, delimiter
   // literals stripped, newlines collapsed). Truncation is preserved at
   // 60 chars so a single noisy log line doesn't dominate.
-  const rows = data.items
-    .slice(0, 30)
-    .map((x) => [
-      x.loggedAt.slice(0, 10),
-      x.severity,
-      x.rootCause ?? "—",
-      x.feature ?? "—",
-      x.input.slice(0, 60),
-      x.resolvedAt ? "resolved" : "open",
-    ]);
-  const table = formatTable(["Date", "Sev", "Cause", "Feature", "Input", "Status"], rows);
+  const recent = newestFirst(data.items, (x) => x.loggedAt).slice(0, 30);
+  const rows = recent.map((x) => [
+    savedDay(x.loggedAt),
+    x.severity,
+    x.rootCause ?? "—",
+    x.feature ?? "—",
+    x.input.slice(0, 60),
+    x.resolvedAt ? "resolved" : "open",
+  ]);
+  const table =
+    formatTable(["Date", "Sev", "Cause", "Feature", "Input", "Status"], rows) +
+    latestNote(recent.length, data.items.length, "incidents");
 
   return [
     {
@@ -33,7 +40,10 @@ export function generateHallucinationLogPrompts(data: Data, workspace?: Workspac
       title: "Pattern Analysis & Triage",
       description: "Find systemic causes across hallucinations and recommend prevention.",
       prompt:
-        buildPreamble("Hallucination Log", "It tracks AI quality incidents with severity and root cause.") +
+        buildPreamble(
+          "Hallucination Log",
+          "It tracks AI quality incidents with severity and root cause."
+        ) +
         `## Open Incidents: ${open.length}\n\n## Recent Log\n\n${table}\n` +
         context +
         `\n## Questions\n\n` +

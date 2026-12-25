@@ -25,6 +25,7 @@ import type { RetroBoard, RetroCard } from "@/lib/stores/workspace-types";
 import { RETRO_ARCHIVE_LIMIT, pastRetros } from "@/app/(tools)/retro/archive";
 import { cardWords, stem } from "@/app/(tools)/retro/themes";
 import { isExampleId } from "@/lib/utils/example-id";
+import { savedDay } from "@/lib/utils/formatters";
 import { isOverallRetro } from "./overall-format";
 
 /** Retros a theme has to come up in. */
@@ -299,7 +300,7 @@ export function themesInput(
   for (const { board } of cards) {
     if (numbers.has(board.id)) continue;
     numbers.set(board.id, retros.length + 1);
-    retros.push({ n: retros.length + 1, date: (board.archivedAt ?? "").slice(0, 10) });
+    retros.push({ n: retros.length + 1, date: savedDay(board.archivedAt ?? "") });
   }
   const ids = new Map<string, string>();
   const list = cards.map(({ card, board }, i) => {

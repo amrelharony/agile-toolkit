@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { ScalePicker } from "@/components/shared/scale-picker";
+import { useDraftDay } from "@/hooks/use-today";
 import { toScale } from "@/lib/risks/model";
 import { isIsoDate } from "@/lib/sprints/calendar";
 import type { TechDebtItem } from "@/lib/stores/workspace-types";
@@ -151,6 +152,7 @@ export function DebtForm({
     onSave,
   });
   const { draft, update, errors } = form;
+  useDraftDay(form, "raisedAt", today);
 
   return (
     <ItemForm

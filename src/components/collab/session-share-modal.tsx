@@ -194,7 +194,7 @@ export function SessionShareContent({ toolId, entityId }: ContentProps) {
         throw new Error(j.error ?? `Failed: ${res.status}`);
       }
       if (j.existed) {
-        toast.info("This invite already exists");
+        toast.info("This invite already exists. To change its role or expiry, revoke it first.");
       } else {
         toast.success("Invite created");
         signalGamification("invite-created", { toolId });
@@ -362,13 +362,15 @@ export function SessionShareContent({ toolId, entityId }: ContentProps) {
                     >
                       <div className="flex items-center gap-2">
                         {i.profile ? (
-                          <span className="inline-flex items-center gap-1.5">
+                          <span className="inline-flex min-w-0 items-center gap-1.5">
                             <span
-                              className="w-2 h-2 rounded-full"
+                              className="w-2 h-2 rounded-full shrink-0"
                               style={{ backgroundColor: i.profile.color }}
                               aria-hidden="true"
                             />
-                            <span className="text-text font-medium">{i.profile.displayName}</span>
+                            <span className="min-w-0 text-text font-medium">
+                              {i.profile.displayName}
+                            </span>
                           </span>
                         ) : (
                           <span className="text-text font-medium">Anyone in squad</span>
@@ -407,9 +409,9 @@ export function SessionShareContent({ toolId, entityId }: ContentProps) {
                         </button>
                       </div>
                       <div className="flex items-center gap-2 text-xs text-sub pl-0.5">
-                        <span>{squadName}</span>
+                        <span className="min-w-0">{squadName}</span>
                         <span aria-hidden="true">·</span>
-                        <span>{expiryLabel}</span>
+                        <span className="shrink-0">{expiryLabel}</span>
                       </div>
                     </li>
                   );

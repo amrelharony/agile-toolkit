@@ -21,10 +21,11 @@ import { Button } from "@/components/ui/button";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { SprintPicker } from "@/components/sprints/sprint-picker";
 import { ExampleNotice, LoadExampleButton, exampleId } from "@/components/tool-frame/example-data";
+import { useToday } from "@/hooks/use-today";
 import { generateDodBuilderPrompts } from "@/lib/ai-prompts/dod-builder";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { DOD_ACTIONS } from "@/lib/history/event-actions";
-import { pickDefaultSprint, todayIso } from "@/lib/sprints/series";
+import { pickDefaultSprint } from "@/lib/sprints/series";
 import { sprintHref, useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
@@ -48,6 +49,7 @@ import {
   requiredCriteria,
 } from "@/lib/dod/model";
 import { useDefinitionOfDone } from "@/lib/dod/use-definition-of-done";
+import { savedDay } from "@/lib/utils/formatters";
 import {
   CHART_MIN_SPRINTS,
   adherenceChartText,
@@ -116,7 +118,7 @@ export function DodBuilderClient() {
   const { sprints: workspaceSprints, selected, select } = useSelectedSprint();
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   // The example lives here only: nothing in it reaches the workspace.
   const [example, setExample] = useState<DodExample | null>(null);
   const [exampleSprintId, setExampleSprintId] = useState<string | undefined>(undefined);
@@ -132,7 +134,8 @@ export function DodBuilderClient() {
     ? (example.sprints.find((s) => s.id === exampleSprintId) ??
       pickDefaultSprint(example.sprints, null))
     : selected;
-  const resetSnapshot = useRef<DodCriterion[] | null>(null);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let resetSnapshot: DodCriterion[] | null = null;
   const addRef = useRef<HTMLDivElement>(null);
 
   // The example counts its own rows; the team's numbers never count example rows.
@@ -459,12 +462,12 @@ export function DodBuilderClient() {
                 confirmLabel="Clear criteria"
                 doneLabel="Cleared the Definition of Done"
                 onReset={() => {
-                  resetSnapshot.current = doc.items;
+                  resetSnapshot = doc.items;
                   writeStore((d) => ({ ...d, items: [] }));
                   log(DOD_ACTIONS.DOD_RESET, { criteria: doc.items.length });
                 }}
                 onUndo={() => {
-                  const items = resetSnapshot.current;
+                  const items = resetSnapshot;
                   if (items) writeStore((d) => ({ ...d, items: [...items, ...d.items] }));
                 }}
               />
@@ -598,7 +601,7 @@ export function DodBuilderClient() {
                       <td className="py-1 pr-3 text-text">
                         {h.completed} of {h.totalRequired}
                       </td>
-                      <td className="py-1 text-sub">{h.ts.slice(0, 10)}</td>
+                      <td className="py-1 text-sub">{savedDay(h.ts)}</td>
                     </tr>
                   ))}
                 </tbody>

@@ -45,7 +45,11 @@ export function BugGrid({
     >
       <span aria-hidden="true" />
       {BUG_PRIORITIES.map((p) => (
-        <span key={p} className="px-1 text-center text-xs font-medium text-sub" aria-hidden="true">
+        <span
+          key={p}
+          className="px-0.5 text-center text-xs font-medium text-sub"
+          aria-hidden="true"
+        >
           {PRIORITY_LABEL[p]}
         </span>
       ))}

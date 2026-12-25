@@ -37,6 +37,8 @@ import {
 } from "@/lib/stories/fields";
 import type { Validation } from "@/lib/utils/form";
 import { jsonBytes } from "@/lib/utils/json-bytes";
+import { putBack as putFieldsBack } from "@/lib/utils/put-back";
+import { putBackList } from "@/lib/utils/put-back-list";
 
 /** Every map id starts with this, as the workspace CRUD makes them. */
 export const EXAMPLE_MAP_ID_PREFIX = "exmap_";
@@ -822,7 +824,7 @@ export type StoryWritePlan =
       rules: number;
       /** Examples added as Given/When/Then. */
       examples: number;
-      /** Structured examples left out: already on the story, or past its 20 scenarios. */
+      /** Structured examples left out: past the story's 20 scenarios. */
       notSent: string[];
       /** Nothing new to add. */
       unchanged: boolean;
@@ -863,7 +865,8 @@ export function storyWritePlan(story: Story, map: ExampleMap): StoryWritePlan {
     if (!isStructured(e)) continue;
     const row = { given: e.given as string, when: e.when as string, then: e.then as string };
     const sentence = gwtSentence(row).toLowerCase();
-    if (sentences.has(sentence) || gwt.length + rows.length >= STORY_GWT_MAX) {
+    if (sentences.has(sentence)) continue;
+    if (gwt.length + rows.length >= STORY_GWT_MAX) {
       notSent.push(e.id);
       continue;
     }
@@ -884,6 +887,30 @@ export function storyWritePlan(story: Story, map: ExampleMap): StoryWritePlan {
     notSent,
     unchanged: newRules.length === 0 && rows.length === 0,
   };
+}
+
+/**
+ * Undo of `storyWritePlan` on the story as it is `now` (`was` before the
+ * send, `saved` after): only the rules and scenarios the map added go, so a
+ * criterion written since stays.
+ */
+export function storyWriteTakenBack(now: Story, was: Story, saved: Story): Story {
+  const next = { ...putFieldsBack(now, was, saved, ["acceptanceCriteria", "gwt"]) };
+  const lines = (s: Story) => {
+    const text = (s.acceptanceCriteria ?? "").replace(/\r\n?/g, "\n").trimEnd();
+    return text ? text.split("\n") : [];
+  };
+  const sentRules = was.acceptanceCriteria !== saved.acceptanceCriteria;
+  if (sentRules && now.acceptanceCriteria && now.acceptanceCriteria !== saved.acceptanceCriteria) {
+    const left = putBackList(lines(now), lines(was), lines(saved), (l) => l).join("\n");
+    if (left.trim()) next.acceptanceCriteria = left;
+    else delete next.acceptanceCriteria;
+  }
+  if (next.gwt && next.gwt === now.gwt) {
+    next.gwt = putBackList(next.gwt, was.gwt ?? [], saved.gwt ?? [], (g) => g.id);
+    if (next.gwt.length === 0) delete next.gwt;
+  }
+  return next;
 }
 
 /* ── Forms ───────────────────────────────────────────────────────────── */

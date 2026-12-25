@@ -8,6 +8,10 @@ import { contentSummary } from "../doc";
 const BANNER =
   "flex flex-col gap-2 rounded-lg border border-info/30 bg-info/10 p-3 text-sm text-text";
 
+/** A button that names a sprint wraps: a long name would push the page wider than a phone. */
+const NAMES_SPRINT =
+  "h-auto max-w-full whitespace-normal py-1.5 [overflow-wrap:anywhere] md-fine:h-auto";
+
 /**
  * Which review is on screen: a sprint's (picked with the shared sprint
  * picker) or the draft that isn't tied to one. A draft with content is
@@ -69,11 +73,17 @@ export function ReviewScope({
           </p>
           <div className="flex flex-wrap gap-2">
             {offer && (
-              <Button type="button" size="sm" onClick={onStartFromDraft}>
+              <Button type="button" size="sm" className={NAMES_SPRINT} onClick={onStartFromDraft}>
                 Start {selected.name}&apos;s review from it
               </Button>
             )}
-            <Button type="button" size="sm" variant="outline" onClick={onCloseDraft}>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className={NAMES_SPRINT}
+              onClick={onCloseDraft}
+            >
               Back to {selected.name}
             </Button>
           </div>

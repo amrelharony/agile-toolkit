@@ -44,6 +44,8 @@ import { sendHandoffBatch } from "@/lib/handoffs/send";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { toast } from "@/lib/utils/toast";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { keptNote } from "@/lib/utils/undo-note";
 import type { VoteRoundResult } from "@/lib/realtime/vote-room/aggregate";
 import {
   HEALTH_CHECK_ID,
@@ -61,6 +63,7 @@ import {
   healthQuestionnaire,
   normalizeHealthCheck,
   previousSavedCheck,
+  ratedKeys,
   redTopicTitle,
   revertHealthRound,
   saveDraft,
@@ -347,17 +350,22 @@ export function HealthCheckClient() {
 
   const clearLegacyExamples = () => {
     const prevDoc = peekDoc();
+    const cleared = { ...prevDoc, history: prevDoc.history.filter((h) => !isExampleId(h.id)) };
     undoable({
       label: "Cleared the example",
       apply: () => {
         write((d) => ({ ...d, history: d.history.filter((h) => !isExampleId(h.id)) }));
       },
-      revert: () => useWorkspaceStore.getState().upsertHealthCheck(prevDoc),
+      // A check saved or a light given since stays.
+      revert: () => {
+        write((d) => putBackDoc(d, prevDoc, cleared));
+      },
     });
   };
 
-  // For the reset's Undo: the doc as it was when Clear all was confirmed.
-  const beforeReset = useRef<HealthCheck | null>(null);
+  // For the reset's Undo: the doc as it was when Clear all was confirmed. Not a
+  // ref: a clear made after this one would write over it.
+  let beforeReset: HealthCheck | null = null;
 
   /* ── Exports and prompts ────────────────────────────────────────────── */
 
@@ -527,7 +535,7 @@ export function HealthCheckClient() {
           }
           contentClassName="space-y-4"
         >
-          <fieldset disabled={preview} className="space-y-4">
+          <fieldset disabled={preview} className="min-w-0 space-y-4">
             <legend className="sr-only">The check in progress</legend>
             <p className="text-xs text-sub" id="health-check-progress">
               {ratedCount} of {dims.length} dimensions rated. Health counts green 1, yellow ½ and
@@ -541,7 +549,7 @@ export function HealthCheckClient() {
 
             <div className="flex flex-wrap items-end gap-4">
               {sprints.length > 0 && (
-                <div className="flex flex-wrap items-end gap-2" data-focus-key="sprint">
+                <div className="flex min-w-0 flex-wrap items-end gap-2" data-focus-key="sprint">
                   <SprintPicker
                     sprints={sprints}
                     // "" rather than undefined keeps the picker controlled, so after
@@ -679,15 +687,15 @@ export function HealthCheckClient() {
               {archived.map((d) => (
                 <li
                   key={d.key}
-                  className="flex items-center gap-2 text-sub"
+                  className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sub"
                   data-focus-key={`restore:${d.key}`}
                 >
-                  <span>{d.name} (archived)</span>
+                  <span className="min-w-0">{d.name} (archived)</span>
                   <Button
                     type="button"
                     size="sm"
                     variant="ghost"
-                    className="h-7 gap-1 px-2 text-xs"
+                    className="h-auto max-w-full gap-1 whitespace-normal px-2 py-1 text-left text-xs [overflow-wrap:anywhere] md-fine:h-auto"
                     disabled={preview}
                     onClick={() => restoreDimension(d.key, d.name)}
                   >
@@ -741,7 +749,7 @@ export function HealthCheckClient() {
                 variant="danger-ghost"
                 onReset={() => {
                   const before = peekDoc();
-                  beforeReset.current = before;
+                  beforeReset = before;
                   write(() => ({
                     ...emptyHealthCheck(),
                     ...(before.customDimensions
@@ -751,9 +759,34 @@ export function HealthCheckClient() {
                   log(HEALTH_CHECK_ACTIONS.HEALTH_CHECK_RESET, { checks: before.history.length });
                 }}
                 onUndo={() => {
-                  if (beforeReset.current) {
-                    useWorkspaceStore.getState().upsertHealthCheck(beforeReset.current);
-                  }
+                  const before = beforeReset;
+                  if (!before) return;
+                  // A check saved or a light given since the clear stays.
+                  const empty = {
+                    ...emptyHealthCheck(),
+                    ...(before.customDimensions
+                      ? { customDimensions: before.customDimensions }
+                      : {}),
+                  };
+                  let kept = false;
+                  write((d) => {
+                    let back = putBackDoc(d, before, normalizeHealthCheck(empty), () => {
+                      kept = true;
+                    });
+                    if (back === before) return back;
+                    // An unrated dimension is stored as green too, so a green
+                    // given since looks like no change: `rated` tells them apart.
+                    for (const from of [before, d]) {
+                      for (const key of ratedKeys(from)) {
+                        const light = draftLight(from.current, key);
+                        if (light) back = withRating(back, key, light);
+                        const old = draftLight(before.current, key);
+                        if (light && old && light !== old) kept = true;
+                      }
+                    }
+                    return back;
+                  });
+                  if (kept) keptNote("the check in progress")();
                 }}
               />
             }

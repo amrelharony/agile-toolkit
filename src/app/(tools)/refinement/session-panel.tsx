@@ -75,7 +75,7 @@ export function PointsBadge({ story }: { story: Story }) {
 function TeamChip({ team }: { team: string | undefined }) {
   if (!team) return null;
   return (
-    <Badge variant="outline" className="max-w-full break-words text-xs">
+    <Badge variant="outline" className="max-w-full text-xs [overflow-wrap:anywhere]">
       <span className="sr-only">Likely team: </span>
       {team}
     </Badge>
@@ -256,7 +256,7 @@ export function StoryCheckPanel({
             <PointsBadge story={story} />
             <ReadinessBadge state={readinessState(story, criteria)} />
             {sprintName && (
-              <Badge variant="outline" className="text-xs">
+              <Badge variant="outline" className="max-w-full text-xs [overflow-wrap:anywhere]">
                 In {sprintName}
               </Badge>
             )}
@@ -544,7 +544,7 @@ export function StoryQueue({
               <span className="min-w-0 flex-1 basis-40 break-words text-sm text-text">
                 {s.title}
               </span>
-              <span className="flex flex-wrap items-center gap-1.5">
+              <span className="flex min-w-0 flex-wrap items-center gap-1.5">
                 <PointsBadge story={s} />
                 {metText && (
                   <span className="font-mono text-xs text-sub">
@@ -558,7 +558,7 @@ export function StoryQueue({
                   </Badge>
                 )}
                 <TeamChip team={teams?.get(s.id)} />
-                {sprint && <span className="text-xs text-sub">{sprint}</span>}
+                {sprint && <span className="min-w-0 text-xs text-sub">{sprint}</span>}
               </span>
             </button>
           </li>
@@ -593,7 +593,7 @@ export function ReadyList({
         return (
           <li key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
             <span className="min-w-0 flex-1 basis-40 break-words text-sm text-text">{s.title}</span>
-            <span className="flex flex-wrap items-center gap-2 text-xs text-sub">
+            <span className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-sub">
               <PointsBadge story={s} />
               {metText && <span className="font-mono">{metText}</span>}
               <TeamChip team={teams?.get(s.id)} />

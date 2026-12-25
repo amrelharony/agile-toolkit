@@ -20,6 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useDraftDay, useToday } from "@/hooks/use-today";
 import { Plus, Trash2, Target, AlertTriangle } from "lucide-react";
 import {
   budgetHistory,
@@ -28,6 +29,7 @@ import {
   minutesText,
   outlookText,
   rateText,
+  targetPercent,
   weeklyTrend,
 } from "@/lib/slo/budget";
 import { generateSloPrompts } from "@/lib/ai-prompts/slo-builder";
@@ -231,7 +233,12 @@ export function SloBuilderClient() {
   const sloErrors = sloTried ? sloDraftErrors(sloDraft) : [];
   const burnErrors = burnTried ? burnDraftErrors(burnDraft) : [];
   const { log } = useHistoryLogger("slo-builder");
-  const today = todayLocalISO();
+  const today = useToday();
+  useDraftDay(
+    { draft: burnDraft, update: (patch) => setBurnDraft((b) => ({ ...b, ...patch })) },
+    "date",
+    today
+  );
   const [allBurns, setAllBurns] = useState(false);
 
   // When the SLO list changes (or starts empty), make sure the burn-draft has
@@ -435,8 +442,8 @@ export function SloBuilderClient() {
             rows: sloRows.map(({ slo, budget, consumed, remainingPct, state: b }) => [
               slo.name,
               // E08: the percentage, as the header says, not the stored ratio
-              // (99.99 % is 0.9998999999999999). Four decimals keep 99.999.
-              Number((slo.target * 100).toFixed(4)),
+              // (99.99 % is 0.9998999999999999).
+              targetPercent(slo.target),
               slo.windowDays,
               slo.sliDescription,
               budget.toFixed(2),
@@ -677,7 +684,7 @@ export function SloBuilderClient() {
                   <div className="mt-3 grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
                     <div>
                       <div className="text-sub uppercase tracking-wider">Target</div>
-                      <div className="font-data text-text">{(slo.target * 100).toFixed(2)}%</div>
+                      <div className="font-data text-text">{targetPercent(slo.target)}%</div>
                       <div className="text-sub">{slo.windowDays}-day window</div>
                     </div>
                     <div>

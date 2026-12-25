@@ -16,6 +16,7 @@ import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useDraftDay } from "@/hooks/use-today";
 import type { MetricReading, ProductMetric } from "@/lib/stores/workspace-types";
 import { formatMetric } from "@/lib/hypotheses/model";
 import {
@@ -64,6 +65,7 @@ export function ReadingPanel({
     onSave: (values) => onAdd(values),
   });
   const { draft, update, errors } = form;
+  useDraftDay(form, "date", today);
   const recent = sortedReadings(metric).slice(-6).reverse();
 
   const ids = useId();
@@ -109,7 +111,9 @@ export function ReadingPanel({
       className="space-y-3 rounded-lg border border-border p-3"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="break-words text-sm font-medium text-text">Readings for {metric.name}</h3>
+        <h3 className="min-w-0 break-words text-sm font-medium text-text">
+          Readings for {metric.name}
+        </h3>
         <Button type="button" size="sm" variant="ghost" onClick={onClose}>
           Done
         </Button>

@@ -461,7 +461,12 @@ export function OverallPanel({
             />
           )}
         </Field>
-        <Button type="submit" variant="outline" size="sm" className="max-w-full whitespace-normal">
+        <Button
+          type="submit"
+          variant="outline"
+          size="sm"
+          className="max-w-full whitespace-normal [overflow-wrap:anywhere]"
+        >
           Add {pickedTeam}&apos;s top items
         </Button>
       </form>

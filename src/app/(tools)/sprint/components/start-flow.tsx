@@ -157,7 +157,7 @@ function TeamQuickAdd() {
           {roster.map((m, i) => (
             <li
               key={m.id}
-              className="inline-flex items-center gap-0.5 rounded-md border border-border bg-surface py-0.5 pl-2.5 pr-0.5 text-xs text-text"
+              className="inline-flex items-center gap-0.5 rounded-md border border-border bg-surface py-0.5 pl-2.5 pr-0.5 text-xs text-text [overflow-wrap:anywhere]"
             >
               {m.name}
               <IconButton

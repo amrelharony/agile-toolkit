@@ -68,7 +68,7 @@ const theme: HolidayTheme = {
     },
     interactivity: combineInteractivity(
       // Click anywhere = mini firework burst at the cursor.
-      clickBurst({ quantity: 14 }),
+      clickBurst({ quantity: 14, seconds: 1.8 }),
       hoverAttract({ distance: 120, duration: 0.3 })
     ),
   }),

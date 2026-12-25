@@ -13,6 +13,7 @@ import {
   themesInput,
 } from "@/lib/retro/recurring-themes";
 import { buildExample } from "@/app/(tools)/retro-actions/example";
+import { CAIRO_NEW_YEAR, NEW_YORK_EVENING, inZone } from "../utils/in-zone";
 
 /**
  * Recurring themes across past retros (lib/retro/recurring-themes): words
@@ -163,6 +164,16 @@ describe("what Amr reads, and his answer", () => {
     expect(input.retros.map((r) => r.n)).toEqual([1, 2, 3, 4]);
     expect(input.retros[0].date).toBe("2026-10-02");
   });
+
+  it.each([
+    ["Africa/Cairo", CAIRO_NEW_YEAR, "2027-01-01"],
+    ["America/New_York", NEW_YORK_EVENING, "2026-12-24"],
+  ])("dates a retro by the clock in %s", (zone, archivedAt, day) =>
+    inZone(zone, () => {
+      const board = { ...past("r1", "2026-12-01", [card("a", "staging down")]), archivedAt };
+      expect(themesInput([board]).input.retros).toEqual([{ n: 1, date: day }]);
+    })
+  );
 
   it("maps Amr's themes back, drops unknown ids, and keeps only three-retro themes", () => {
     const { boards } = buildExample(NOW);

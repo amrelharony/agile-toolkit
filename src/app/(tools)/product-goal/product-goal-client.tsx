@@ -30,15 +30,17 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Textarea } from "@/components/ui/textarea";
+import { useToday } from "@/hooks/use-today";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { ProductGoal, Story } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { PRODUCT_GOAL_ACTIONS } from "@/lib/history/event-actions";
 import { cheer } from "@/lib/celebrate/cheer";
+import { putBack } from "@/lib/utils/put-back";
+import { keptNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import { isExampleId } from "@/lib/utils/example-id";
-import { todayIso } from "@/lib/sprints/series";
 import { backlogForHealth } from "@/lib/backlog/health";
 import {
   EMPTY_GOAL_DRAFT,
@@ -58,6 +60,7 @@ import {
   withGoalValues,
   type GoalOutcome,
 } from "@/lib/product-goal/model";
+import { savedDay } from "@/lib/utils/formatters";
 import { EXAMPLE_STORY_TITLES, EXAMPLE_VISION, buildExample } from "./example";
 import { toMarkdown } from "./markdown";
 import { CheckList } from "./check-list";
@@ -210,7 +213,7 @@ export function GoalBoard({
   const history = goalHistory(goals, { withExamples });
   const extras = extraActiveGoals(goals).filter((g) => withExamples || !isExampleId(g.id));
   const [editing, setEditing] = useState<Editing>(null);
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   const [status, setStatus] = useState("");
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -238,6 +241,23 @@ export function GoalBoard({
     [vision, active, storyTitles]
   );
 
+  /**
+   * Undo on goals closed or made active again (`before` to `after`): takes
+   * that back on each as it is by then, so an edit saved since stays, and a
+   * goal deleted since stays deleted.
+   */
+  const takeBack = (before: readonly ProductGoal[], after: readonly ProductGoal[]) => {
+    const now = writer.all();
+    writer.put(
+      before.flatMap((was, i) => {
+        const goal = now.find((g) => g.id === was.id);
+        return goal
+          ? [putBack(goal, was, after[i], undefined, keptNote(`“${short(goal.statement)}”`))]
+          : [];
+      })
+    );
+  };
+
   /** A new goal, made active; the current one (and any extra) closed first, all with one Undo. */
   const saveNew = (values: GoalFormValues) => {
     const now = new Date().toISOString();
@@ -258,7 +278,7 @@ export function GoalBoard({
         apply,
         revert: () => {
           writer.remove(id);
-          writer.put(previous);
+          takeBack(previous, closing);
         },
       });
     }
@@ -283,10 +303,11 @@ export function GoalBoard({
 
   const close = (goal: ProductGoal, outcome: GoalOutcome, note?: string) => {
     const before = writer.all().find((g) => g.id === goal.id) ?? goal;
+    const after = closedGoal(before, outcome, new Date().toISOString(), note);
     undoable({
       label: `Marked “${short(goal.statement)}” ${outcome}`,
-      apply: () => writer.put([closedGoal(before, outcome, new Date().toISOString(), note)]),
-      revert: () => writer.put([before]),
+      apply: () => writer.put([after]),
+      revert: () => takeBack([before], [after]),
     });
     log(
       outcome === "achieved"
@@ -301,10 +322,11 @@ export function GoalBoard({
   const reopen = (goal: ProductGoal) => {
     if (active) return;
     const before = goal;
+    const after = reopenedGoal(before, new Date().toISOString());
     undoable({
       label: `“${short(goal.statement)}” is active again`,
-      apply: () => writer.put([reopenedGoal(before, new Date().toISOString())]),
-      revert: () => writer.put([before]),
+      apply: () => writer.put([after]),
+      revert: () => takeBack([before], [after]),
     });
     log(PRODUCT_GOAL_ACTIONS.GOAL_UPDATED, { goalId: goal.id, reopened: true });
     done("The goal is active again.");
@@ -326,10 +348,11 @@ export function GoalBoard({
   const keepShown = () => {
     const before = extras.map((g) => writer.all().find((x) => x.id === g.id) ?? g);
     const now = new Date().toISOString();
+    const after = before.map((g) => closedGoal(g, "abandoned", now, g.note));
     undoable({
       label: `Closed ${before.length === 1 ? "the other active goal" : `${before.length} other active goals`}`,
-      apply: () => writer.put(before.map((g) => closedGoal(g, "abandoned", now, g.note))),
-      revert: () => writer.put(before),
+      apply: () => writer.put(after),
+      revert: () => takeBack(before, after),
     });
     // The warning goes with its button: focus moves to the page's heading.
     done(`Closed ${before.length === 1 ? "the other active goal" : "the other active goals"}.`);
@@ -450,7 +473,7 @@ export function GoalBoard({
                 <div className="min-w-0 flex-1">
                   <p className="break-words text-sm text-text">{g.statement}</p>
                   <p className="text-xs text-sub">
-                    {GOAL_STATUS_LABEL[g.status]} {(g.closedAt ?? g.updatedAt).slice(0, 10)}
+                    {GOAL_STATUS_LABEL[g.status]} {savedDay(g.closedAt ?? g.updatedAt)}
                     {g.note?.trim() ? ` · ${g.note.trim()}` : ""}
                   </p>
                 </div>

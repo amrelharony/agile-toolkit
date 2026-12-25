@@ -105,6 +105,21 @@ describe("<Markdown> links", () => {
     expect(link).toHaveAttribute("rel", "noopener noreferrer");
   });
 
+  it("draws a bold link as a link, and names a table's columns by their words", () => {
+    render(
+      createElement(Markdown, {
+        source:
+          "**[Retro Board](/retro)**: run it\n\n| **[Tool](/tools)** | `Use` |\n|---|---|\n| a | b |",
+      })
+    );
+    const link = screen.getByRole("link", { name: "Retro Board" });
+    expect(link).toHaveAttribute("href", "/retro");
+    expect(link.closest("strong")).not.toBeNull();
+    expect(
+      screen.getByRole("region", { name: "Table: Tool, Use, scrolls sideways" })
+    ).toBeInTheDocument();
+  });
+
   it("renders a refused link as text", () => {
     render(createElement(Markdown, { source: "[x](//evil.com)" }));
     expect(screen.queryByRole("link")).toBeNull();
@@ -167,6 +182,75 @@ describe("tokenizeInline", () => {
   it("treats raw HTML as plain text", () => {
     expect(tokenizeInline("<script>x</script>")).toEqual([
       { type: "text", value: "<script>x</script>" },
+    ]);
+  });
+
+  it("reads links, code and emphasis inside bold, italics and a link's label", () => {
+    expect(tokenizeInline("**[Retro Board](/retro)**: run it")).toEqual([
+      {
+        type: "bold",
+        value: "Retro Board",
+        children: [{ type: "link", value: "Retro Board", href: "/retro", internal: true }],
+      },
+      { type: "text", value: ": run it" },
+    ]);
+    expect(tokenizeInline("*see [Kudos](/kudos)*")).toEqual([
+      {
+        type: "italic",
+        value: "see Kudos",
+        children: [
+          { type: "text", value: "see " },
+          { type: "link", value: "Kudos", href: "/kudos", internal: true },
+        ],
+      },
+    ]);
+    expect(tokenizeInline("**`npm test`**")).toEqual([
+      { type: "bold", value: "npm test", children: [{ type: "code", value: "npm test" }] },
+    ]);
+    expect(tokenizeInline("[**Retro**](/retro)")).toEqual([
+      {
+        type: "link",
+        value: "Retro",
+        href: "/retro",
+        internal: true,
+        children: [{ type: "bold", value: "Retro" }],
+      },
+    ]);
+    expect(tokenizeInline("***both***")).toEqual([
+      { type: "bold", value: "both", children: [{ type: "italic", value: "both" }] },
+    ]);
+  });
+
+  it("still refuses an unsafe link inside bold", () => {
+    expect(tokenizeInline("**[x](javascript:alert(1))**")).toEqual([
+      { type: "bold", value: "[x](javascript:alert(1))" },
+    ]);
+  });
+
+  it("leaves multiplication signs alone", () => {
+    expectLiteral("Capacity = people * days * focus factor");
+    expectLiteral("5 * 3 * 2 = 30");
+    expectLiteral("5*3*2 = 30");
+    expectLiteral("السرعة = ٥*٣*٢ = ٣٠");
+    expect(tokenizeInline("**a * b** is *not* 3 * 4")).toEqual([
+      { type: "bold", value: "a * b" },
+      { type: "text", value: " is " },
+      { type: "italic", value: "not" },
+      { type: "text", value: " 3 * 4" },
+    ]);
+  });
+
+  it("keeps the brackets of a link's own address", () => {
+    const href = "https://en.wikipedia.org/wiki/Scrum_(software_development)";
+    expect(tokenizeInline(`[Scrum](${href}) and ([Retro](/retro))`)).toEqual([
+      { type: "link", value: "Scrum", href },
+      { type: "text", value: " and (" },
+      { type: "link", value: "Retro", href: "/retro", internal: true },
+      { type: "text", value: ")" },
+    ]);
+    // One the model left open is still a link, up to its first closing bracket.
+    expect(tokenizeInline("[Scrum](https://example.com/Scrum_(guide)")).toEqual([
+      { type: "link", value: "Scrum", href: "https://example.com/Scrum_(guide" },
     ]);
   });
 });

@@ -14,10 +14,10 @@
  *  - Undo takes back only this person's own change: it puts back what
  *    differs from the step's snapshot, except what a teammate has changed
  *    since the step was recorded (lib/scoped-undo; their changes come
- *    from the canvas room, lib/whiteboard/remote-changes). Only what it
- *    puts back is written, one version on, so a live room keeps every
- *    teammate's later edit. Alone, the board comes back as the whole
- *    snapshot did before
+ *    from the canvas room, lib/whiteboard/remote-changes), or another tab
+ *    of this browser. Only what it puts back is written, one version on,
+ *    so a live room keeps every teammate's later edit. Alone, the board
+ *    comes back as the whole snapshot did before
  *  - Doesn't snapshot the camera or selection (the board reveals what an
  *    undo puts back off-screen, from its outcome)
  *  - Never winds a timer's clock back: it runs on as it is now (a
@@ -42,12 +42,17 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
-import { onRemoteChange } from "@/lib/whiteboard/remote-changes";
+import {
+  boardChanges,
+  onRemoteChange,
+  type RemoteObjectChange,
+} from "@/lib/whiteboard/remote-changes";
 import { withLiveClock } from "./lib/widget-use";
 import { withLivePrivacy } from "@/lib/whiteboard/private-writing";
 import { withStamps } from "@/lib/whiteboard/stamps";
 import { clockOf, sameClock, timerCarry, type TimerClock } from "./lib/timer-clock";
 import {
+  OTHER_TAB,
   describeStep,
   isLiveChange,
   restoreStep,
@@ -310,6 +315,11 @@ const PRUNE_EVERY = 100;
 export function useCanvasUndoStack(activeBoardId: string | null) {
   const undoStack = useRef<UndoEntry[]>([]);
   const redoStack = useRef<UndoEntry[]>([]);
+  // The board the stacks are for. An edit that finishes after a switch
+  // (photos read, a PDF's pages drawn, a clipboard) still calls the push
+  // of the board it began on: its step has no place among this one's, and
+  // undone here it would empty this board and write the other's again.
+  const stacksOf = useRef<string | null>(null);
   // We snapshot the *previous* state when a mutation is about to be
   // applied externally. `pushSnapshot()` is called from edit pointer-up,
   // delete, paste, etc.
@@ -336,16 +346,16 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
   useEffect(() => {
     undoStack.current = [];
     redoStack.current = [];
+    stacksOf.current = activeBoardId;
     touches.current = new Map();
     landed.current = 0;
     if (!activeBoardId) return;
     availabilityOwners.set(activeBoardId, owner);
     setAvailability(activeBoardId, NOTHING_TO_UNDO);
-    const stopHearing = onRemoteChange((change) => {
-      if (change.boardId !== activeBoardId) return;
+    const hear = (changes: readonly RemoteObjectChange[]) => {
       landed.current += 1;
       const seq = landed.current;
-      for (const c of change.changes) {
+      for (const c of changes) {
         const list = touches.current.get(c.id) ?? [];
         list.push({
           seq,
@@ -369,9 +379,29 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
         if (left.length > 0) touches.current.set(id, left);
         else touches.current.delete(id);
       });
-    });
+    };
+    const stops = [
+      onRemoteChange((change) => {
+        if (change.boardId === activeBoardId) hear(change.changes);
+      }),
+    ];
+    // What another tab of this browser saved, as this one reads it, is no
+    // step of this tab's either: undone here, it would be gone there too.
+    const here = (all: readonly WhiteboardObject[] | undefined) =>
+      (all ?? []).filter((o) => o.boardId === activeBoardId);
+    let before: readonly WhiteboardObject[] = [];
+    const { persist } = useWorkspaceStore;
+    stops.push(
+      persist.onHydrate((s) => {
+        before = here(s.whiteboardObjects);
+      }),
+      persist.onFinishHydration((s) => {
+        const changes = boardChanges(before, here(s.whiteboardObjects), () => OTHER_TAB);
+        if (changes.length > 0) hear(changes);
+      })
+    );
     return () => {
-      stopHearing();
+      stops.forEach((stop) => stop());
       if (availabilityOwners.get(activeBoardId) !== owner) return;
       availabilityOwners.delete(activeBoardId);
       setAvailability(activeBoardId, null);
@@ -414,13 +444,14 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
    * elsewhere, and `clock` the timers whose clock it sets, as it sets
    * them (UndoEntry).
    * Returns the token of the step that undoes the edit, or null when no
-   * board is open. When the board hasn't changed since the newest step
-   * was recorded, that step stands for this edit too: it is handed over
-   * with a new token, and the one it had is spent.
+   * board is open, or another one by now (stacksOf). When the board hasn't
+   * changed since the newest step was recorded, that step stands for this
+   * edit too: it is handed over with a new token, and the one it had is
+   * spent.
    */
   const pushSnapshot = useCallback(
     (effect?: CanvasUndoEffect, clock?: readonly ClockSet[]): UndoToken | null => {
-      if (!activeBoardId) return null;
+      if (!activeBoardId || stacksOf.current !== activeBoardId) return null;
       const slice = currentSlice(activeBoardId);
       const at = Date.now();
       const set = clock?.map((c): ClockMark => ({ id: c.id, clock: { ...c.clock }, at }));
@@ -458,7 +489,7 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
    */
   const pushUndoEffect = useCallback(
     (effect: CanvasUndoEffect): UndoToken | null =>
-      activeBoardId ? push({ slice: null, effect }) : null,
+      activeBoardId && stacksOf.current === activeBoardId ? push({ slice: null, effect }) : null,
     [activeBoardId, push]
   );
 

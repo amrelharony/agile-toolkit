@@ -51,7 +51,11 @@ import {
   writeMixer,
 } from "@/lib/team-mixer/store";
 import { useTeamRoster } from "@/lib/team/use-team-roster";
+import { nameKey } from "@/lib/team/names";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
+import { sameStored } from "@/lib/utils/put-back";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { keptNote, undoNote } from "@/lib/utils/undo-note";
 import { CafeCard } from "./cafe-card";
 import { buildExample } from "./example";
 import { HistoryCard } from "./history-card";
@@ -70,10 +74,28 @@ const updateRules = (fn: (list: readonly MixerRule[]) => MixerRule[]) =>
 const updateRounds = (fn: (list: readonly MixerRound[]) => MixerRound[]) =>
   updateMixer((s) => ({ ...s, rounds: fn(s.rounds) }));
 
-/** Put one round back as it was, leaving every other change since alone. */
-const restoreRound = (prior: MixerRound | undefined) => () => {
-  if (prior) updateRounds((list) => list.map((r) => (r.id === prior.id ? prior : r)));
-};
+const roundNow = (id: string) => readMixer().rounds.find((r) => r.id === id);
+const groupOf = (round: MixerRound, who: string) =>
+  round.groups.findIndex((g) => g.people.some((p) => nameKey(p) === nameKey(who)));
+
+/**
+ * Take one change to a round back (`was` before it, `saved` after). Nobody
+ * touched the round since: it is as it was. Otherwise `own` takes back only
+ * what the change did, or says it can't (false) and the round stays.
+ */
+function undoRound(
+  was: MixerRound | undefined,
+  saved: MixerRound | undefined,
+  own: (now: MixerRound, was: MixerRound, saved: MixerRound) => boolean
+) {
+  const now = was && roundNow(was.id);
+  if (!was || !saved || !now) return;
+  if (sameStored(now, saved)) {
+    updateRounds((list) => list.map((r) => (r.id === was.id ? was : r)));
+  } else if (now.groups.length !== saved.groups.length || !own(now, was, saved)) {
+    undoNote("Not undone: the groups have changed again since.");
+  }
+}
 
 /**
  * Team Mixer: random groups and pairs, balanced by role or skill, with
@@ -164,7 +186,13 @@ export function TeamMixerClient() {
       undoable({
         label: "Planned the café again",
         apply: () => writeMixer(step.state),
-        revert: () => updateMixer((s) => ({ ...s, cafe: prior })),
+        revert: () => {
+          if (readMixer().cafe?.id !== step.cafe?.id) {
+            undoNote("Not undone: the café has been planned again since.");
+            return;
+          }
+          updateMixer((s) => ({ ...s, cafe: prior }));
+        },
       });
     } else {
       writeMixer(step.state);
@@ -203,26 +231,53 @@ export function TeamMixerClient() {
     cheer("team-mixer", "result");
   };
 
-  const roundNow = (id: string) => readMixer().rounds.find((r) => r.id === id);
-
   const move = (round: MixerRound, who: string, toGroup: number) => {
     // A move that changes nothing (already there) gets no Undo and no history line.
     const current = readMixer();
     if (movePerson(current, round.id, who, toGroup, roster) === current) return;
+    const was = roundNow(round.id);
+    let saved: MixerRound | undefined;
     undoable({
       label: `Moved ${who}`,
-      apply: () => updateMixer((s) => movePerson(s, round.id, who, toGroup, roster)),
-      revert: restoreRound(roundNow(round.id)),
+      apply: () => {
+        updateMixer((s) => movePerson(s, round.id, who, toGroup, roster));
+        saved = roundNow(round.id);
+      },
+      // Someone else moved since stays where they were put.
+      revert: () =>
+        undoRound(was, saved, (now, before, after) => {
+          const from = groupOf(before, who);
+          if (from < 0 || before.groups.length !== after.groups.length) return false;
+          if (groupOf(now, who) !== groupOf(after, who)) return false;
+          updateMixer((s) => movePerson(s, round.id, who, from, roster));
+          return true;
+        }),
     });
     log(TEAM_MIXER_ACTIONS.MIX_SAVED, { edit: "moved", groups: round.groups.length });
   };
 
   const name = (round: MixerRound, names: (string | null)[]) => {
     const count = names.filter((n) => n !== null).length;
+    const was = roundNow(round.id);
+    let saved: MixerRound | undefined;
     undoable({
       label: count === 1 ? "Named a group" : `Named ${plural(count, "group")}`,
-      apply: () => updateMixer((s) => nameGroups(s, round.id, names)),
-      revert: restoreRound(roundNow(round.id)),
+      apply: () => {
+        updateMixer((s) => nameGroups(s, round.id, names));
+        saved = roundNow(round.id);
+      },
+      // A group named again since keeps that name; nobody moved since moves back.
+      revert: () =>
+        undoRound(was, saved, (now, before, after) => {
+          const back = after.groups.map((g, i) =>
+            g.name !== before.groups[i]?.name && now.groups[i].name === g.name
+              ? (before.groups[i]?.name ?? "")
+              : null
+          );
+          if (back.every((n) => n === null)) return false;
+          updateMixer((s) => nameGroups(s, round.id, back));
+          return true;
+        }),
     });
     log(TEAM_MIXER_ACTIONS.MIX_SAVED, { edit: "named", named: count });
   };
@@ -282,15 +337,36 @@ export function TeamMixerClient() {
   };
   const clearExample = () => updateMixer(withoutExample);
 
-  const beforeReset = useRef<MixerState | null>(null);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let beforeReset: MixerState | null = null;
   const resetAll = () => {
-    beforeReset.current = readMixer();
+    beforeReset = readMixer();
     writeMixer(MIXER_INITIAL);
     log(TEAM_MIXER_ACTIONS.MIXER_RESET, { what: "everything" });
   };
   const undoReset = () => {
-    if (beforeReset.current) writeMixer(beforeReset.current);
-    beforeReset.current = null;
+    const was = beforeReset;
+    if (!was) return;
+    // People added and rounds mixed since the reset stay, numbered on from
+    // the ones that come back.
+    let kept = false;
+    const stays = () => {
+      kept = true;
+    };
+    updateMixer((s) => {
+      const back = putBackDoc({ ...s, seriesSeed: 0, seriesRound: 0 }, was, MIXER_INITIAL, stays);
+      // Hosts are told apart by their table: one named since keeps the table.
+      const tables = Math.max(was.hosts.length, s.hosts.length);
+      const hosts = Array.from({ length: tables }, (_, t) => s.hosts[t] || was.hosts[t] || "");
+      if (was.hosts.some((h, t) => h !== "" && h !== hosts[t])) stays();
+      return {
+        ...back,
+        hosts,
+        seriesSeed: was.seriesSeed || s.seriesSeed,
+        seriesRound: was.seriesRound + s.seriesRound,
+      };
+    });
+    if (kept) keptNote("the settings")();
   };
 
   // ── Export and prompts ────────────────────────────────────

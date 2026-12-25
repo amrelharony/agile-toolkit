@@ -18,27 +18,34 @@ const short = (s: string, max = 40) => (s.length > max ? `${s.slice(0, max - 1).
 /**
  * One of a persona's lists in the form: its points, each with a Remove
  * button (the form offers Undo), and a line to add one. Enter in the line
- * adds the point instead of saving the form. Full at PERSONA_POINTS_MAX.
+ * adds the point instead of saving the form. The form holds what is in the
+ * line (`text`), so its Save takes a point nobody pressed Add for. Full at
+ * PERSONA_POINTS_MAX.
  */
 export function PointsField({
   list,
   items,
+  text,
+  onText,
   error,
   onAdd,
   onRemove,
 }: {
   list: PersonaList;
   items: readonly string[];
+  text: string;
+  onText: (text: string) => void;
   error?: string;
   /** Add a point; returns why it wasn't added, or null. */
   onAdd: (point: string) => string | null;
   onRemove: (index: number) => void;
 }) {
   const id = useId();
-  const [text, setText] = useState("");
   const [note, setNote] = useState<string | null>(null);
   const one = LIST_ONE[list];
-  const full = items.length >= PERSONA_POINTS_MAX;
+  // A draft can fill the list around a point being typed: the line stays, or
+  // Save would refuse words nobody can see.
+  const full = items.length >= PERSONA_POINTS_MAX && !text.trim();
 
   const add = () => {
     const point = text.replace(/\s+/g, " ").trim();
@@ -48,7 +55,7 @@ export function PointsField({
     }
     const why = onAdd(point);
     setNote(why);
-    if (!why) setText("");
+    if (!why) onText("");
   };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key !== "Enter") return;
@@ -95,7 +102,7 @@ export function PointsField({
               aria-describedby={error ? `${id}-hint ${id}-error` : `${id}-hint`}
               placeholder={`Add a ${one}`}
               onChange={(e) => {
-                setText(e.target.value);
+                onText(e.target.value);
                 setNote(null);
               }}
               onKeyDown={onKeyDown}

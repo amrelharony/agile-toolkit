@@ -32,6 +32,24 @@ let installed = false;
 let unsubscribeStore: (() => void) | null = null;
 let unsubscribeCache: (() => void) | null = null;
 
+/** After this long a guest's card is no longer news to a wall it reaches late. */
+const OLD_NEWS_MS = 60 * 60_000;
+
+/**
+ * Make a workspace change that isn't news: rows that were added elsewhere,
+ * maybe days ago. The store tells the bridge while `change` runs, so the
+ * bridge takes the new rows as its baseline and signals nothing for them.
+ */
+let quiet = false;
+export function withoutSignals(change: () => void): void {
+  quiet = true;
+  try {
+    change();
+  } finally {
+    quiet = false;
+  }
+}
+
 export function installSignalBridge(): void {
   if (installed) return;
   installed = true;
@@ -78,7 +96,7 @@ export function installSignalBridge(): void {
       prev = next;
       return;
     }
-    diffAndEmit(prev, next);
+    if (!quiet) diffAndEmit(prev, next);
     prev = next;
   });
 }
@@ -279,6 +297,7 @@ function diffAndEmit(prev: Workspace, next: Workspace): void {
             krId: kr.id,
             current: kr.current,
             target: kr.target,
+            previousTitle: b.title,
           });
         }
       }
@@ -339,6 +358,10 @@ function diffAndEmit(prev: Workspace, next: Workspace): void {
           to: after.status,
           titleChanged,
           pointsChanged,
+          // What a copy of the story (a note on the Canvas) said before, so
+          // it can tell its own old text from words the person wrote.
+          previousTitle: before.title,
+          previousPoints: before.points,
         });
       }
     },
@@ -570,9 +593,14 @@ function diffAndEmit(prev: Workspace, next: Workspace): void {
   //
   // Example kudos (Kudos' "Load an example") stay quiet: no signal means
   // no cloud POST, no XP, no sound and no beacon for data nobody sent.
+  //
+  // So does a guest's older card: one tab loads it from the kudos table
+  // (guest-cards.ts), and the owner's other tabs and devices get it from
+  // there. An owner's own always signals: that is what posts it.
   diffById(prev.kudos, next.kudos, (k) => k.id, {
     onAdded: (k) => {
       if (isExampleId(k.id)) return;
+      if (k.fromProfileId && Date.now() - Date.parse(k.sentAt) > OLD_NEWS_MS) return;
       emit("kudos.sent", "kudos", {
         id: k.id,
         toProfileId: k.toProfileId,

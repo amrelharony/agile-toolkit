@@ -225,18 +225,18 @@ export function RetroColumnPanel({
     <div className="flex flex-col min-h-0">
       {/* Column header */}
       <div
-        className="flex items-center justify-between px-3 py-2 rounded-t-lg border-t-2 border-x border-border mb-0"
+        className="flex items-center justify-between gap-2 px-3 py-2 rounded-t-lg border-t-2 border-x border-border mb-0"
         style={{ borderTopColor: themed(column.color) }}
       >
-        <div className="flex items-center gap-2">
-          <span className="text-base" aria-hidden="true">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="shrink-0 text-base" aria-hidden="true">
             {column.icon}
           </span>
-          <span className="text-sm font-bold" style={{ color: themed(column.color) }}>
+          <span className="min-w-0 text-sm font-bold" style={{ color: themed(column.color) }}>
             {column.label}
           </span>
         </div>
-        <Badge variant="outline" className="text-xs bg-cardH border-border text-sub">
+        <Badge variant="outline" className="shrink-0 text-xs bg-cardH border-border text-sub">
           {cards.length + hiddenCount}
         </Badge>
       </div>

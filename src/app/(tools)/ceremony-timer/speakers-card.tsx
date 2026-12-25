@@ -120,7 +120,7 @@ export function SpeakersCard({
       <div className="flex flex-col gap-4">
         {turns && (
           <div className="flex items-center justify-between gap-3">
-            <Label htmlFor={switchId} className="text-sm text-text">
+            <Label htmlFor={switchId} className="min-w-0 text-sm text-text">
               {turns.label}
             </Label>
             <Switch id={switchId} checked={turns.checked} onCheckedChange={turns.onChange} />

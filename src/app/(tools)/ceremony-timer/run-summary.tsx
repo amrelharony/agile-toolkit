@@ -121,7 +121,7 @@ export function RunSummary({
               const over = actual > s.plannedSeconds;
               return (
                 <li key={i} className="grid gap-1 text-xs">
-                  <div className="flex items-baseline justify-between gap-2">
+                  <div className="flex min-w-0 items-baseline justify-between gap-2">
                     <span className="min-w-0 truncate text-text">{s.label}</span>
                     <span className={cn("shrink-0 font-data", over ? "text-warning" : "text-sub")}>
                       {formatClock(actual)} / {formatClock(s.plannedSeconds)}

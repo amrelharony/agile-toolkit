@@ -160,7 +160,7 @@ export function TimerFace({
           isFullscreen && "scale-[1.4] sm:scale-[2]"
         )}
       >
-        <p className="text-center text-sm text-sub">
+        <p className="text-center text-sm text-sub [overflow-wrap:anywhere]">
           <span className="font-medium text-text">{agenda.label}</span>
           {multi && (
             <>

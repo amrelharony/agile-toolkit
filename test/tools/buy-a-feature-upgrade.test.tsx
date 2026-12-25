@@ -548,6 +548,59 @@ describe("Buy-a-Feature page: buying at the table", () => {
     ).toEqual(["a", "b", "c"]);
   });
 
+  /** Search, $50 raised of $60, repriced to `price`. */
+  const reprice = (price: string) => {
+    fireEvent.click(screen.getByRole("button", { name: "Edit Search" }));
+    const form = document.activeElement!.closest("form")!;
+    fireEvent.change(within(form).getByLabelText(/^Price/), { target: { value: price } });
+    fireEvent.submit(form);
+  };
+
+  it("puts a price back on Undo without the money refunded or the name typed since", () => {
+    useWorkspaceStore.setState({
+      prioritizations: [feature("a", "Search", 60, 50), ...ROWS().slice(1)],
+    });
+    renderPage();
+    reprice("30");
+    expect(rowsInStore().find((r) => r.id === "a")).toMatchObject({
+      fields: { price: 30, raised: 30 },
+      status: "decided",
+    });
+    undo("Repriced “Search”");
+    expect(rowsInStore().find((r) => r.id === "a")).toEqual(feature("a", "Search", 60, 50));
+
+    reprice("30");
+    fireEvent.click(screen.getByRole("button", { name: /^Refund \$.* from Search$/ }));
+    const refunded = 30 - (raisedOf("a") ?? 0);
+    expect(refunded).toBeGreaterThan(0);
+    const now = rowsInStore().find((r) => r.id === "a")!;
+    act(() => useWorkspaceStore.getState().upsertPrioritization({ ...now, title: "Find" }));
+    undo("Repriced “Search”");
+    // Back to $60, with the $20 the lower price sent back; the refund stands.
+    expect(rowsInStore().find((r) => r.id === "a")).toMatchObject({
+      title: "Find",
+      fields: { price: 60, raised: 50 - refunded },
+      score: 50 - refunded,
+      status: "open",
+    });
+  });
+
+  it("leaves a price set again since alone on Undo", () => {
+    useWorkspaceStore.setState({
+      prioritizations: [feature("a", "Search", 60, 50), ...ROWS().slice(1)],
+    });
+    renderPage();
+    reprice("30");
+    const first = toastOf("Repriced “Search”") as unknown as { action: { onClick: () => void } };
+    reprice("20");
+    act(() => first.action.onClick());
+    expect(rowsInStore().find((r) => r.id === "a")).toMatchObject({
+      fields: { price: 20, raised: 20 },
+      status: "decided",
+    });
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toBe("Not undone: “Search” was priced again since.");
+  });
+
   it("refunds the unfunded features after asking, with Undo", () => {
     useWorkspaceStore.setState({
       prioritizations: [feature("a", "Search", 60, 60), ...ROWS().slice(1)],
@@ -584,6 +637,52 @@ describe("Buy-a-Feature page: buying at the table", () => {
     expect(raisedOf("b")).toBe(10);
     expect(gameInStore()?.budgetPerPlayer).toBe(30);
     expect(roundsInStore()).toHaveLength(1);
+  });
+
+  it("gives the money back on Undo over what was changed since: a new price and title stay", () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Refund unfunded features" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Refund them" })
+    );
+    const b = rowsInStore().find((r) => r.id === "b")!;
+    act(() =>
+      useWorkspaceStore.getState().upsertPrioritization({
+        ...b,
+        title: "Exports to Excel",
+        fields: { ...b.fields, price: 50 },
+      })
+    );
+    act(() => undo("Refunded 1 unfunded feature"));
+    const after = rowsInStore().find((r) => r.id === "b")!;
+    expect(after.title).toBe("Exports to Excel");
+    expect(featureLedger(after)).toMatchObject({ price: 50, raised: 10 });
+  });
+
+  it("leaves money raised since, a deleted feature and a new budget alone when a reset is undone", () => {
+    useWorkspaceStore.setState({
+      prioritizations: [feature("a", "Search", 60, 20), ...ROWS().slice(1)],
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Reset game" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Reset game" }));
+    act(() => {
+      const ws = useWorkspaceStore.getState();
+      const a = rowsInStore().find((r) => r.id === "a")!;
+      ws.upsertPrioritization({ ...a, score: 5, fields: { ...a.fields, raised: 5 } });
+      ws.removePrioritization("b");
+      ws.upsertBuyAFeatureGame({ ...gameInStore()!, budgetPerPlayer: 25 });
+    });
+    act(() => undo("Reset the game"));
+    expect(raisedOf("a")).toBe(5);
+    expect(rowsInStore().map((r) => r.id)).not.toContain("b");
+    expect(gameInStore()?.budgetPerPlayer).toBe(25);
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toBe(
+      "Not undone for 1 feature: raised money again since."
+    );
+    expect(toastSpy).toHaveBeenCalledWith("Kept what was changed on the budget since.", {
+      kind: "warning",
+    });
   });
 
   it("shows a legacy over-funded row at its price, and a price of 0 as Not priced", () => {

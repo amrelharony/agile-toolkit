@@ -107,6 +107,7 @@ describe("medianPoints", () => {
     expect(medianPoints([5])).toBe(5);
     expect(medianPoints([3, 8, 5])).toBe(5);
     expect(medianPoints([3, 5])).toBe(4);
+    expect(medianPoints([0.7, 1.4])).toBe(1.05);
     expect(medianPoints([])).toBeNull();
   });
 });

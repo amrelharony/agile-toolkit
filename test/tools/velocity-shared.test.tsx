@@ -16,7 +16,12 @@ import { TooltipProvider } from "@/components/ui/tooltip";
  */
 
 const undo = vi.hoisted(() => ({
-  last: null as null | { label: string; apply: () => void; revert: () => void },
+  last: null as null | {
+    label: string;
+    description?: string;
+    apply: () => void;
+    revert: () => void;
+  },
 }));
 const history = vi.hoisted(() => ({ log: vi.fn() }));
 vi.mock("@/lib/utils/undoable", () => ({
@@ -145,7 +150,7 @@ beforeEach(() => {
 afterEach(() => {
   // The legacy key is package M's: Velocity never touches it.
   expect(window.localStorage.getItem(LEGACY_KEY)).toBe(LEGACY_VALUE);
-  useWorkspaceStore.setState({ sprints: [], sprintSeries: [] });
+  useWorkspaceStore.setState({ sprints: [], sprintSeries: [], stories: [] });
 });
 
 describe("Velocity rows are the shared sprints", () => {
@@ -313,6 +318,25 @@ describe("Removing a sprint", () => {
     expect(sprint("s2")).toEqual(S2);
     expect(ws().sprintSeries?.find((s) => s.id === "s2")).toEqual(S2_SERIES);
     expect(names()).toEqual(["Sprint 1", "Sprint 2", "Sprint 3", "Sprint 4"]);
+  });
+});
+
+describe("Removing a sprint with open work", () => {
+  it("says its unfinished stories went back to the backlog", () => {
+    useWorkspaceStore.setState({
+      stories: [
+        { id: "a", title: "Checkout", status: "todo", sprintId: "s2" },
+        { id: "b", title: "Refunds", status: "in_progress", sprintId: "s2" },
+        { id: "c", title: "Receipts", status: "done", sprintId: "s2" },
+      ],
+    });
+    renderVelocity();
+    fireEvent.click(screen.getByRole("button", { name: "Remove Sprint 2" }));
+    expect(undo.last?.description).toBe("2 unfinished stories went back to the backlog.");
+    expect(ws().stories.map((s) => s.status)).toEqual(["backlog", "backlog", "done"]);
+    // Nothing to say for a sprint without open work.
+    fireEvent.click(screen.getByRole("button", { name: "Remove Sprint 1" }));
+    expect(undo.last?.description).toBeUndefined();
   });
 });
 

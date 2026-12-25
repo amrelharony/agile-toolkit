@@ -113,10 +113,6 @@ function browserBoard(): KanbanBoard | null {
   return (ws().kanbanBoards ?? []).find((b) => b.id === KANBAN_BOARD_ID) ?? null;
 }
 
-function today(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
 const round1 = (n: number | null) => (n === null ? null : Math.round(n * 10) / 10);
 
 /** The team's cycle time window (the Team Dashboard's setting), as the page reads it. */
@@ -299,7 +295,9 @@ function newCard(params: {
   blocked?: boolean;
 }): KanbanCard {
   const column = params.column ?? "backlog";
-  const now = today();
+  // The full time, as the page and move_card stamp it: a day cut from it is
+  // the UTC one, and cycle time counts local days.
+  const now = new Date().toISOString();
   const assignee = params.assignee?.trim();
   return {
     id: crypto.randomUUID(),

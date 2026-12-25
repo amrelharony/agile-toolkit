@@ -304,7 +304,9 @@ function FeedbackRow({
               Not categorised
             </Badge>
           )}
-          <span className={item.stakeholder.trim() ? "text-text" : "italic"}>{who}</span>
+          <span className={cn("min-w-0", item.stakeholder.trim() ? "text-text" : "italic")}>
+            {who}
+          </span>
         </p>
         <p
           className={cn(
@@ -317,9 +319,9 @@ function FeedbackRow({
         {link && (
           <Link
             href={getHandoffRoute("backlog-story").targetHref(link.targetId)}
-            className="min-touch-coarse inline-flex items-center gap-1 py-1 text-xs text-success underline-offset-2 hover:underline"
+            className="min-touch-coarse inline-flex max-w-full items-center gap-1 py-1 text-xs text-success underline-offset-2 [overflow-wrap:anywhere] hover:underline"
           >
-            <BookCheck className="h-3.5 w-3.5" aria-hidden="true" />
+            <BookCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             {story ? `On the backlog: “${shortName(story.title, 60)}”` : "On the backlog"}
             {story &&
               story.status !== "backlog" &&

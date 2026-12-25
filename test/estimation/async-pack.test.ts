@@ -401,6 +401,23 @@ describe("adding a reply to the host's round", () => {
     expect(isReplyIn(lee, closeRound(one, LATER))).toBe(false);
   });
 
+  it("knows a reply already in when the account handed the round back with its fields in another order", () => {
+    const r = round();
+    const lee = reply(r, "Lee", ["5", null, "8"], [{ story: 2, text: "Bank API" }]);
+    const one = addReply(r, lee, "replace", opts("a"));
+    // Postgres jsonb: "card" before "storyId", "text" before "storyId".
+    const back: PokerAsyncRound = {
+      ...one,
+      replies: one.replies.map((x) => ({
+        ...x,
+        votes: x.votes.map(({ card, storyId }) => ({ card, storyId })),
+        notes: x.notes?.map(({ text, storyId }) => ({ text, storyId })),
+      })),
+    };
+    expect(back).toEqual(one);
+    expect(isReplyIn(lee, back)).toBe(true);
+  });
+
   it("holds at most 20 replies, but a replacement still goes in", () => {
     let r = round();
     for (let i = 0; i < POKER_ASYNC_MAX.replies; i++) {

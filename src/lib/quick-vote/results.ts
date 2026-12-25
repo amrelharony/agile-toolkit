@@ -19,11 +19,12 @@
 
 import type { VoteRoomTool, VoteScale } from "@/lib/realtime/vote-room/protocol";
 import type { HandoffLink, HandoffRouteId } from "@/lib/stores/workspace-types";
-import { todayLocalISO } from "@/lib/utils/formatters";
 import { cleanLine } from "./draft";
 import { gridRoundSummary, type GridLayout } from "./grid";
 import { isPresetId, presetById, type PresetId, type QuickVoteKind } from "./presets";
 import { readSheetId } from "./sheets";
+
+export { savedDay } from "@/lib/utils/formatters";
 
 // ── Shapes (the kit's, totals only) ──────────────────────────────────
 
@@ -504,6 +505,12 @@ export function choiceLeaders(r: StoredChoiceResult): { texts: string[]; total: 
   return { texts: r.options.filter((o) => o.total === top).map((o) => o.text), total: top };
 }
 
+/** The options ranked first overall: every one with the most points, so several when tied. */
+export function rankLeaders(r: StoredRankResult): string[] {
+  const top = Math.max(...r.options.map((o) => o.points));
+  return r.options.filter((o) => o.points === top).map((o) => o.text);
+}
+
 /** Value poker: the most-picked values (several when tied), as numbers. */
 export function valuePicks(r: StoredRoundResult): number[] {
   if (resultKind(r) !== "choice") return [];
@@ -551,9 +558,7 @@ export function resultSummary(saved: SavedResult): string {
         : `${head} Tied at the top: ${listAnd(texts)} (${total} ${what} each).`;
     }
     case "rank": {
-      const k = r as StoredRankResult;
-      const top = Math.max(...k.options.map((o) => o.points));
-      const leaders = k.options.filter((o) => o.points === top).map((o) => o.text);
+      const leaders = rankLeaders(r as StoredRankResult);
       return leaders.length === 1
         ? `${who}. Ranked first overall: ${leaders[0]}.`
         : `${who}. Tied first: ${listAnd(leaders)}.`;
@@ -581,12 +586,16 @@ export function resultSummary(saved: SavedResult): string {
  */
 export function guessVerdict(r: StoredNumberResult, real: number): string {
   const off = Math.abs(r.median - real);
-  const dir = r.median === real ? "" : r.median > real ? " high" : " low";
-  const pct = real !== 0 ? ` (${Math.round((off / Math.abs(real)) * 100)}%)` : "";
+  const dir = r.median > real ? " high" : " low";
+  const share = real !== 0 ? Math.round((off / Math.abs(real)) * 100) : null;
+  const pct = share === null ? "" : ` (${share === 0 ? "less than 1" : share}%)`;
+  // `withUnit` shows two decimals: a smaller miss is said in words, never as "0 high".
+  const miss = off < 0.005 ? `less than ${withUnit(0.01, r.unit)}` : withUnit(off, r.unit);
   const median =
-    off === 0
+    // Two guesses averaged can miss by a rounding error alone.
+    off < 1e-9
       ? `The real answer was ${withUnit(real, r.unit)}: the median guess was spot on.`
-      : `The real answer was ${withUnit(real, r.unit)}: the median guess was ${withUnit(round1(off), r.unit)}${dir}${pct}.`;
+      : `The real answer was ${withUnit(real, r.unit)}: the median guess was ${miss}${dir}${pct}.`;
   if (!r.spread) return median;
   const s = r.spread;
   const where =
@@ -707,16 +716,6 @@ export function showsAgreement(saved: SavedResult): boolean {
     return Boolean(up && down) && down.total === 0 && up.total * 2 > c.ballots;
   }
   return false;
-}
-
-/**
- * The day a result was saved, YYYY-MM-DD in the viewer's own time zone, as
- * the list shows it (an ISO slice would give the UTC day: yesterday, for a
- * round saved after midnight east of UTC).
- */
-export function savedDay(iso: string): string {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso.slice(0, 10) : todayLocalISO(d);
 }
 
 /** The format's name for a saved result. */

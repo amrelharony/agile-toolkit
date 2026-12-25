@@ -175,6 +175,36 @@ describe("BurndownChart", () => {
     expect(lineLabels(container)).toEqual(["Today"]);
     expect(screen.getByText("Scope change")).toBeInTheDocument();
   });
+
+  it("settles when the legend it writes changes the plot's height", () => {
+    // A real browser measures the legend, and jsdom's 0 hides what follows: the
+    // names of the bare lines make it taller, the plot shorter, and the labels
+    // are laid out again. That went round for ever, and React stopped the tool
+    // ("Maximum update depth exceeded") on every phone with a scope change.
+    const measure = HTMLElement.prototype.getBoundingClientRect;
+    const spy = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        if (!this.classList.contains("recharts-legend-wrapper")) return measure.call(this);
+        const height = this.querySelectorAll("li").length > 2 ? 48 : 24;
+        return DOMRect.fromRect({ width: 280, height });
+      });
+    try {
+      render(
+        <BurndownChart
+          data={data}
+          scopeChangeDays={[]}
+          todayDay={5}
+          scopeMoves={scopeMoves}
+          width={292}
+          height={200}
+        />
+      );
+      expect(screen.getByText("Scope added")).toBeInTheDocument();
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });
 
 describe("Burnup's scope markers (shared, outside this fix)", () => {

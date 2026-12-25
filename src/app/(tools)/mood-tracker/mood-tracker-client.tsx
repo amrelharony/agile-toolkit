@@ -29,7 +29,6 @@ import {
   type MoodTrackerDoc,
   type TeamMember,
 } from "@/lib/stores/workspace-types";
-import { trendDirection } from "@/lib/analytics/anomaly";
 import { cusum } from "@/lib/analytics/changepoint";
 import { mannKendall } from "@/lib/analytics/trend-test";
 import { MIN_SAMPLE, enoughData } from "@/lib/analytics/min-sample";
@@ -187,7 +186,6 @@ export function MoodTrackerClient() {
     [shownDaily]
   );
   const values = series.map((p) => p.avg);
-  const trend = enoughData(values.length, "trend") ? trendDirection(values) : null;
   const shifts = useMemo(
     () => (enoughData(values.length, "changePoint") ? cusum(values) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- values follows series
@@ -196,6 +194,8 @@ export function MoodTrackerClient() {
   // On the daily averages themselves. A 7-day average shares six days with the
   // next one, so testing it finds a trend in 4 of 10 steady months instead of 1 in 20.
   const mk = enoughData(values.length, "trend") ? mannKendall(values) : null;
+  // The tile, the sentence and the test under the chart give the one answer.
+  const trend = mk && (mk.trend === "none" ? "unclear" : mk.trend === "up" ? "rising" : "falling");
   const dailyText = useMemo(() => dailyMoodText(series), [series]);
   const verdict = moodVerdict(summary, streak, { days: MOOD_WINDOW_DAYS, trend });
 
@@ -316,14 +316,21 @@ export function MoodTrackerClient() {
   );
   const csvData = useMemo(() => {
     if (mode === "named") {
+      const byName = named.map((e) => [
+        e.date,
+        members.find((m) => m.id === e.memberId)?.name ?? "Former member",
+        e.score,
+        e.note ?? "",
+      ]);
+      // The page counts the pulses in this mode too: a row for each answer.
+      const byPulse = anon.flatMap((p) =>
+        MOOD_SCORES.flatMap((s) =>
+          Array.from({ length: p.counts[s] || 0 }, () => [p.date, "Anonymous", s, ""])
+        )
+      );
       return {
         headers: ["Date", "Member", "Score", "Note"],
-        rows: named.map((e) => [
-          e.date,
-          members.find((m) => m.id === e.memberId)?.name ?? "Former member",
-          e.score,
-          e.note ?? "",
-        ]),
+        rows: [...byName, ...byPulse].sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
       };
     }
     return {
@@ -332,7 +339,7 @@ export function MoodTrackerClient() {
         .filter((d) => d.n > 0)
         .map((d) => [d.date, d.average === null ? "—" : Math.round(d.average * 100) / 100, d.n]),
     };
-  }, [mode, named, members, shownDaily]);
+  }, [mode, named, anon, members, shownDaily]);
 
   const promptConfig = useMemo(
     () => ({
@@ -670,7 +677,9 @@ function RecentNotes({
             <div className="flex flex-wrap items-center gap-2 font-data text-xs text-sub">
               <span>{isMoodScore(e.score) ? `${e.score}/5` : "—"}</span>
               <span aria-hidden="true">·</span>
-              <span>{members.find((m) => m.id === e.memberId)?.name ?? "Former member"}</span>
+              <span className="min-w-0">
+                {members.find((m) => m.id === e.memberId)?.name ?? "Former member"}
+              </span>
               <span aria-hidden="true">·</span>
               <span>{shortDay(e.date.slice(0, 10))}</span>
             </div>

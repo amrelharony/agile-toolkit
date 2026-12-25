@@ -26,9 +26,11 @@ import {
 } from "@/components/ui/select";
 import { Plus, Trash2, ShieldCheck, X, Link as LinkIcon, FileCheck } from "lucide-react";
 import { generateControlMapPrompts } from "@/lib/ai-prompts/control-map";
+import { evidenceLink } from "@/lib/control-map/evidence-link";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { CONTROL_MAP_ACTIONS } from "@/lib/history/event-actions";
 import { toast } from "@/lib/utils/toast";
+import { removeWithUndo } from "@/lib/utils/undoable";
 import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
@@ -138,29 +140,20 @@ function useDraftField(
   return { draft, setDraft, onBlur };
 }
 
-/**
- * Sanitize an evidence URL. If the user types something without a scheme,
- * default to https. Reject anything that isn't http/https (especially
- * `javascript:` / `data:` / `file:`) to prevent XSS via the rendered <a href>.
- * Returns the normalized URL string, or null if invalid.
- */
-function sanitizeEvidenceUrl(raw: string): string | null {
-  const value = raw.trim();
-  if (!value) return null;
-  // Add scheme if missing — also normalize scheme-relative "//host/...".
-  const candidate = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(value)
-    ? value
-    : `https://${value.replace(/^\/\//, "")}`;
-  let parsed: URL;
-  try {
-    parsed = new URL(candidate);
-  } catch {
-    return null;
-  }
-  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-    return null;
-  }
-  return parsed.toString();
+/** A stored link, checked again (an agent can write the document whole): one that can't be opened is text. */
+function StoredLink({ url }: { url: string }) {
+  const href = evidenceLink(url);
+  if (!href) return <span className="text-sub truncate flex-1 min-w-0">{url}</span>;
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="text-accent hover:underline truncate flex-1 min-w-0"
+    >
+      {url}
+    </a>
+  );
 }
 
 /* ── Per-control row ────────────────────────────────────────────────────── */
@@ -203,7 +196,7 @@ function ControlRow({
   const addEvidence = () => {
     const trimmed = newLink.trim();
     if (!trimmed) return;
-    const safe = sanitizeEvidenceUrl(trimmed);
+    const safe = evidenceLink(trimmed);
     if (!safe) {
       toast.error("Evidence URL must be http(s) and well-formed");
       return;
@@ -229,7 +222,7 @@ function ControlRow({
           <Badge variant="outline" className="font-data text-xs">
             {FRAMEWORK_LABEL[c.framework]}
           </Badge>
-          <span className="font-data text-text text-sm">{c.controlId}</span>
+          <span className="min-w-0 font-data text-text text-sm">{c.controlId}</span>
           <span className="text-text font-medium text-sm flex-1 min-w-0 truncate">{c.title}</span>
           <Select
             value={c.status}
@@ -293,14 +286,7 @@ function ControlRow({
             <ul className="space-y-1">
               {c.evidenceLinks.map((url, i) => (
                 <li key={`${c.id}-evidence-${i}`} className="flex items-center gap-2 text-xs">
-                  <a
-                    href={url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-accent hover:underline truncate flex-1 min-w-0"
-                  >
-                    {url}
-                  </a>
+                  <StoredLink url={url} />
                   <Button
                     variant="ghost"
                     size="sm"
@@ -399,7 +385,11 @@ export function ControlMapClient() {
   };
   const remove = (id: string) => {
     const c = state.controls.find((x) => x.id === id);
-    setState((s) => ({ controls: s.controls.filter((x) => x.id !== id) }));
+    removeWithUndo<Control>({
+      label: `Removed ${c?.controlId ?? "the control"}`,
+      update: (fn) => setState((s) => ({ controls: fn(s.controls) })),
+      match: (x) => x.id === id,
+    });
     log(CONTROL_MAP_ACTIONS.CONTROL_REMOVED, {
       controlDbId: id,
       controlId: c?.controlId,
@@ -408,6 +398,18 @@ export function ControlMapClient() {
   };
 
   /* ── Aggregations ───────────────────────────────────────────────────── */
+
+  // By framework, then by control ID as the standard numbers them: CC6.2
+  // before CC6.10. The list, the CSV and the prompts all read in this order.
+  const sorted = useMemo(
+    () =>
+      [...state.controls].sort(
+        (a, b) =>
+          a.framework.localeCompare(b.framework) ||
+          a.controlId.localeCompare(b.controlId, undefined, { numeric: true })
+      ),
+    [state.controls]
+  );
 
   const totalControls = state.controls.length;
 
@@ -476,7 +478,7 @@ export function ControlMapClient() {
       toolName: "Compliance Control Map",
       prompts: generateControlMapPrompts(
         {
-          controls: state.controls.map((c) => ({
+          controls: sorted.map((c) => ({
             controlId: c.controlId,
             framework: FRAMEWORK_LABEL[c.framework],
             title: c.title,
@@ -496,7 +498,7 @@ export function ControlMapClient() {
         workspace
       ),
     }),
-    [state.controls, totalControls, pctVerified, byFramework, workspace]
+    [sorted, totalControls, pctVerified, byFramework, workspace]
   );
 
   return (
@@ -521,7 +523,7 @@ export function ControlMapClient() {
               "Evidence URLs",
               "Description",
             ],
-            rows: state.controls.map((c) => [
+            rows: sorted.map((c) => [
               c.controlId,
               FRAMEWORK_LABEL[c.framework],
               c.title,
@@ -698,25 +700,16 @@ export function ControlMapClient() {
       </SectionCard>
 
       <div className="space-y-2">
-        {state.controls
-          .slice()
-          .sort((a, b) => {
-            // Group by framework, then by control ID for natural order.
-            if (a.framework !== b.framework) {
-              return a.framework.localeCompare(b.framework);
-            }
-            return a.controlId.localeCompare(b.controlId);
-          })
-          .map((c) => (
-            <ControlRow
-              key={c.id}
-              c={c}
-              update={update}
-              logUpdate={logUpdate}
-              logEvidence={logEvidence}
-              remove={remove}
-            />
-          ))}
+        {sorted.map((c) => (
+          <ControlRow
+            key={c.id}
+            c={c}
+            update={update}
+            logUpdate={logUpdate}
+            logEvidence={logEvidence}
+            remove={remove}
+          />
+        ))}
         {state.controls.length === 0 && (
           <EmptyState icon={ShieldCheck}>
             No controls yet. Add a control above to begin mapping coverage.

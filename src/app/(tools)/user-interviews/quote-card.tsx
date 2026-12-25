@@ -209,7 +209,7 @@ export function QuoteCard({
           {(q.tags ?? []).map((t) => (
             <li
               key={t}
-              className="rounded-full border border-accent/30 bg-accent/10 px-2 py-0.5 text-xs text-accent"
+              className="rounded-full border border-accent/30 bg-accent/10 px-2 py-0.5 text-xs text-accent [overflow-wrap:anywhere]"
             >
               {t}
             </li>

@@ -206,7 +206,7 @@ export function PostMortemEditor({
                   {/* On a phone the link or button goes under the text: beside it,
                       it squeezed the text to a word a line and pushed the row sideways. */}
                   <div className="min-w-0 flex-1 sm:flex sm:items-start sm:gap-2">
-                    <span className="block text-text whitespace-pre-wrap break-words sm:flex-1">
+                    <span className="block min-w-0 text-text whitespace-pre-wrap break-words sm:flex-1">
                       {f}
                     </span>
                     {(() => {
@@ -289,7 +289,7 @@ export function PostMortemEditor({
                   <li key={a.id} className="flex flex-wrap items-center gap-x-2 text-xs">
                     <Link
                       href={a.href}
-                      className="min-touch-coarse inline-flex items-center font-medium text-accent hover:underline"
+                      className="min-touch-coarse inline-flex max-w-full items-center font-medium text-accent [overflow-wrap:anywhere] hover:underline"
                     >
                       {a.title}
                     </Link>
@@ -319,7 +319,7 @@ export function PostMortemEditor({
                   key={e.id}
                   className="text-xs border-l-2 border-accent/40 pl-2 flex items-start gap-2"
                 >
-                  <div className="flex-1">
+                  <div className="min-w-0 flex-1">
                     <span className="font-data text-sub mr-2">
                       {new Date(e.ts).toLocaleString()}
                     </span>

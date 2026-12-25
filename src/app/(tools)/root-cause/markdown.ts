@@ -6,6 +6,7 @@ import {
   categoriesOf,
   causesIn,
   paretoRows,
+  type LinkIsLive,
 } from "@/lib/root-cause/model";
 import { LOOPS_TRUNCATED_NOTE, describeLoop, findLoops, loopName } from "@/lib/root-cause/loops";
 
@@ -18,6 +19,8 @@ export interface RootCauseMarkdownOptions {
   verdict?: string;
   /** The post-mortem each analysis links to, by its id. */
   postMortemTitle?: (id: string) => string | undefined;
+  /** Whether a sent countermeasure's action is still there, as the page checks. Default: it is. */
+  isLive?: LinkIsLive;
 }
 
 /**
@@ -63,10 +66,10 @@ export function loopToMarkdown(a: RootCauseAnalysis): string[] {
 /** One analysis: the problem, its whys, its fishbone with the Pareto order, its loop, the outcome. */
 export function analysisToMarkdown(
   a: RootCauseAnalysis,
-  { postMortemTitle }: Pick<RootCauseMarkdownOptions, "postMortemTitle"> = {}
+  { postMortemTitle, isLive }: Omit<RootCauseMarkdownOptions, "verdict"> = {}
 ): string[] {
   const lines = [`## ${oneLine(a.title)}`, ""];
-  lines.push(`${ROOT_CAUSE_METHOD_LABEL[a.method]} · ${STAGE_LABEL[analysisStage(a)]}`, "");
+  lines.push(`${ROOT_CAUSE_METHOD_LABEL[a.method]} · ${STAGE_LABEL[analysisStage(a, isLive)]}`, "");
   if (a.problem.trim()) lines.push(`**Problem:** ${oneLine(a.problem)}`, "");
   const pm = a.postMortemId ? postMortemTitle?.(a.postMortemId) : undefined;
   if (pm) lines.push(`**Post-mortem:** ${oneLine(pm)}`, "");
@@ -110,7 +113,7 @@ export function analysisToMarkdown(
 /** Every analysis, newest first as the page lists them. */
 export function rootCauseToMarkdown(
   analyses: readonly RootCauseAnalysis[],
-  { verdict, postMortemTitle }: RootCauseMarkdownOptions = {}
+  { verdict, postMortemTitle, isLive }: RootCauseMarkdownOptions = {}
 ): string {
   const lines = ["# Root-cause analyses", ""];
   if (verdict) lines.push(`> ${oneLine(verdict)}`, "");
@@ -118,7 +121,7 @@ export function rootCauseToMarkdown(
     lines.push("No analysis yet.");
     return `${lines.join("\n")}\n`;
   }
-  for (const a of analyses) lines.push(...analysisToMarkdown(a, { postMortemTitle }));
+  for (const a of analyses) lines.push(...analysisToMarkdown(a, { postMortemTitle, isLive }));
   return `${lines
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")

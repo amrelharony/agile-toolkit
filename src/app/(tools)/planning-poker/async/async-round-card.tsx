@@ -31,6 +31,7 @@ import type { PokerAsyncRound } from "@/lib/stores/workspace-types";
 import { PLANNING_POKER_ACTIONS } from "@/lib/history/event-actions";
 import { POINTS_HINT, keptPointsLabel } from "@/lib/handoffs/poker-writeback";
 import { undoable } from "@/lib/utils/undoable";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
 import { cn } from "@/lib/utils";
 import type { ConsensusLevel } from "@/lib/estimation/consensus";
 import {
@@ -187,15 +188,19 @@ export function AsyncRoundCard({
     const before = roundById(round.id);
     if (!before) return;
     const estimated = before.stories.filter((s) => s.finalEstimate).length;
+    let closed: PokerAsyncRound | undefined;
     focusHeadingNext();
     undoable({
       label: `Closed “${shortTitle(before.title)}”`,
       description: "Names and notes were dropped. The cards stay.",
       apply: () => {
         saveRound(closeRound(before, new Date().toISOString()));
+        closed = roundById(before.id);
       },
+      // An estimate taken back since stays that way; a round deleted since stays deleted.
       revert: () => {
-        saveRound(before);
+        const now = roundById(before.id);
+        if (now && closed) saveRound(putBackDoc(now, before, closed));
       },
     });
     log(PLANNING_POKER_ACTIONS.ASYNC_CLOSED, { roundId: before.id, estimated });
@@ -655,7 +660,7 @@ function StoryResult({
           {votes.map((v, i) => (
             <li
               key={i}
-              className="rounded-md border border-border bg-surface-deep px-2 py-0.5 text-xs text-text"
+              className="min-w-0 rounded-md border border-border bg-surface-deep px-2 py-0.5 text-xs text-text"
             >
               {names && v.name ? <span className="text-sub">{v.name} </span> : null}
               <span className="font-data font-bold">{v.card}</span>
@@ -674,7 +679,7 @@ function StoryResult({
           {notes.map((n, i) => (
             <li key={i} className="flex items-start gap-1.5 text-xs text-sub break-words">
               <MessageSquare className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>
+              <span className="min-w-0">
                 “{n.text}”{names && n.name ? `, ${n.name}` : ""}
               </span>
             </li>

@@ -83,12 +83,14 @@ import { MemberAddForm, MemberRow } from "./member-row";
 import {
   MAX_SPRINT_DAYS,
   capacityVerdict,
+  configPutBack,
   emptyPlan,
   fmt,
   forecastSentence,
   hoursBreakdown,
   interruptionLabel,
   isUntouchedConfig,
+  membersPutBack,
   lastPlanFor,
   planAsIs,
   planFromSource,
@@ -489,7 +491,8 @@ function PlanEditor({
   const { log } = useHistoryLogger(TOOL_ID);
   const roster = useTeamRoster();
   const exportRef = useRef<HTMLDivElement>(null);
-  const resetSnapshot = useRef<CapacityPlan | null>(null);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let resetSnapshot: CapacityPlan | null = null;
   // Rows that were blank when the plan opened: an older plan's starter row,
   // which "No team yet" and the example replace. A row emptied while editing
   // isn't one, so the prompt never appears above a row being typed in and
@@ -589,7 +592,11 @@ function PlanEditor({
         remove
           ? useWorkspaceStore.getState().removeCapacityPlan(prev.id)
           : write((p) => ({ ...p, members: p.members.filter((m) => !isExampleId(m.id)) })),
-      revert: () => savePlan(prev),
+      revert: () =>
+        write((p) => ({
+          ...p,
+          members: membersPutBack(p.members, prev.members, (m) => isExampleId(m.id)),
+        })),
     });
   };
 
@@ -753,12 +760,18 @@ function PlanEditor({
             doneLabel="Reset the capacity plan"
             onReset={() => {
               holdOrder();
-              resetSnapshot.current = current();
+              resetSnapshot = current();
               savePlan(emptyPlan(sprint?.id, length.workingDays));
               log(CAPACITY_ACTIONS.CAPACITY_RESET, sprint ? { sprintId: sprint.id } : {});
             }}
             onUndo={() => {
-              if (resetSnapshot.current) savePlan(resetSnapshot.current);
+              const prev = resetSnapshot;
+              if (!prev) return;
+              write((p) => ({
+                ...prev,
+                members: membersPutBack(p.members, prev.members),
+                config: configPutBack(p.config, prev.config, length.workingDays),
+              }));
             }}
           />
         </div>
@@ -893,7 +906,7 @@ function PlanEditor({
           />
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <HoursBreakdownCard breakdown={breakdown} config={config} />
           <ForecastCard
             plan={counted}
@@ -1023,7 +1036,7 @@ function SprintLengthHint({
 }) {
   return (
     <span className="flex flex-col items-start gap-1">
-      <span>{sprintLengthText(length, sprintName)}</span>
+      <span className="max-w-full">{sprintLengthText(length, sprintName)}</span>
       {current !== length.workingDays && (
         <button
           type="button"
@@ -1140,10 +1153,10 @@ function ForecastCard({
       )}
       <Link
         href={sprintHref("/sprint-planning", sprint?.id)}
-        className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-accent hover:underline pointer-coarse:min-h-11"
+        className="mt-3 inline-flex max-w-full items-center gap-1 text-sm font-medium text-accent [overflow-wrap:anywhere] hover:underline pointer-coarse:min-h-11"
       >
         {sprint ? `Plan ${sprint.name} in Sprint Planning` : "Open Sprint Planning"}
-        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+        <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       </Link>
       <AdvancedAnalysis summary="Velocity checks" className="mt-4">
         {confidence ? (

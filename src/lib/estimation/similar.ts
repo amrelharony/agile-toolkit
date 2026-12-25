@@ -18,6 +18,7 @@
 import { cardWords, stem } from "@/app/(tools)/retro/themes";
 import type { Story } from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";
+import { tidyNumber } from "./consensus";
 
 /** Matches shown by default. */
 export const SIMILAR_LIMIT = 3;
@@ -182,7 +183,7 @@ export function medianPoints(points: readonly number[]): number | null {
   if (points.length === 0) return null;
   const sorted = [...points].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
+  return sorted.length % 2 === 0 ? tidyNumber((sorted[mid - 1] + sorted[mid]) / 2) : sorted[mid];
 }
 
 /** One reference story pinned on a card, for the fallback line. */

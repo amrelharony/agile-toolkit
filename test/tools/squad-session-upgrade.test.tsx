@@ -424,7 +424,10 @@ describe("the next step", () => {
     };
     const done = { ...card, id: "c2", done: true };
     const other = { ...card, id: "c3", sourceRef: { tool: "retro", id: "b" } };
-    const [step] = stepsFor([{ cards: [card, done, other] }, { cards: [card] }]);
+    const [step] = stepsFor([
+      { id: "retro:current", cards: [card, done, other] },
+      { id: "retro:1", archivedAt: "2026-09-24T10:00:00.000Z", cards: [card] },
+    ]);
     expect(step.href).toBe("/retro-actions");
     expect(step.detail).toBe("1 action from your squad sessions is still open.");
   });

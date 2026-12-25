@@ -40,6 +40,7 @@ import {
   mapHasExample,
   placements,
   realTeams,
+  withDoneBack,
   withStatus,
 } from "@/lib/reteaming/model";
 import { RETEAMING_CREDIT, patternOf } from "@/lib/reteaming/patterns";
@@ -52,6 +53,9 @@ import {
   type ReteamingStatus,
 } from "@/lib/stores/workspace-types";
 import { undoable } from "@/lib/utils/undoable";
+import { savedDay } from "@/lib/utils/formatters";
+import { undoNote } from "@/lib/utils/undo-note";
+import { mapChangeUndone } from "./map-undo";
 import { ChecklistCard } from "./checklist-card";
 import { DetailsForm, type DetailsValues } from "./details-form";
 import { SELECT_CLASS } from "./fields";
@@ -94,21 +98,30 @@ export function ReteamingView({
   const map = realTeams(orgTeams);
 
   /* ── Status ────────────────────────────────────────────────────── */
+  /**
+   * The change as it was done, for the day its status left Done: an arrow key
+   * pressed by mistake and pressed back finds the day it happened, and the
+   * team map stamp (or the change would ask to be applied a second time).
+   */
+  const slipped = useRef<{ was: Reteaming; left: Reteaming; day: string } | null>(null);
   const setStatus = (status: ReteamingStatus) => {
     if (status === r.status) return;
     let problem: string | null = null;
+    const was = handle.read();
     const w = write((cur) => {
       const next = withStatus(cur, status, today);
       if ("problem" in next) {
         problem = next.problem;
         return null;
       }
-      return next.reteaming;
+      const slip = status === "done" && slipped.current?.day === today ? slipped.current : null;
+      return (slip && withDoneBack(cur, slip.was, slip.left)) ?? next.reteaming;
     });
     if (!w.ok) {
       setNote(problem ?? w.message);
       return;
     }
+    if (was?.status === "done") slipped.current = { was, left: w.reteaming, day: today };
     setNote(null);
     log(RETEAMING_ACTIONS.STATUS_SET, { status });
     if (status === "done") {
@@ -159,6 +172,18 @@ export function ReteamingView({
   const mapRef = useRef<HTMLElement>(null);
   const none = NOT_IN_TEAMS.toLowerCase();
   const moveLines = moves.map((m) => `${m.person}: ${m.from ?? none} → ${m.to ?? none}`);
+  // A team with a size and no names keeps no names: say what happens to its size.
+  const mapAfter = confirming ? withPeopleMoved(map, moves).teams : null;
+  const sizeLines = map.flatMap((t, i) => {
+    const touched = moves.some((m) => [m.from, m.to].some((n) => n && teamByName([t], n)));
+    if (!mapAfter || t.members?.length || !t.size || !touched) return [];
+    const size = mapAfter[i].size ?? 0;
+    return [size === t.size ? `${t.name} stays at ${size}` : `${t.name} ${t.size} → ${size}`];
+  });
+  const sizeNote =
+    sizeLines.length > 0
+      ? ` The map has no names for some teams, so only their size changes: ${sizeLines.join(", ")}.`
+      : "";
 
   const apply = () => {
     if (applyReason) return;
@@ -185,11 +210,8 @@ export function ReteamingView({
       setNote(`${problems[0]} Nothing was changed.`);
       return;
     }
-    // Undo puts back each stored row exactly as it was, not its read copy.
+    // Undo puts back each stored row as it was, not its read copy.
     const stored = ws().orgTeams ?? [];
-    const was = changed.map(
-      (t) => stored.find((b) => b.id === t.id) ?? (before.find((b) => b.id === t.id) as OrgTeam)
-    );
     const saved = handle.read();
     if (!saved) return;
     const appliedAt = new Date().toISOString();
@@ -199,6 +221,7 @@ export function ReteamingView({
       return;
     }
     for (const t of [...changed, ...added]) ws().upsertOrgTeam(t);
+    const applied = ws().orgTeams ?? [];
     setNote(null);
     log(RETEAMING_ACTIONS.MAP_APPLIED, {
       teams: changed.length + added.length,
@@ -208,8 +231,13 @@ export function ReteamingView({
       id: `reteaming-apply-${r.id}`,
       apply: () => {},
       revert: () => {
-        for (const t of was) ws().upsertOrgTeam(t);
-        for (const t of added) ws().removeOrgTeam(t.id);
+        // What was changed on the map since stays.
+        const undone = mapChangeUndone(ws().orgTeams ?? [], stored, applied);
+        for (const t of undone.write) ws().upsertOrgTeam(t);
+        for (const id of undone.remove) ws().removeOrgTeam(id);
+        if (undone.kept) undoNote("Undone, but for the teams and people changed again since.");
+        // Nor does the mark come back with a status that slipped since.
+        if (slipped.current?.was.appliedAt === appliedAt) slipped.current = null;
         // Only the applied mark goes back; edits to the change since stay.
         write((cur) => {
           if (cur.appliedAt !== appliedAt) return null;
@@ -342,7 +370,7 @@ export function ReteamingView({
             </h3>
             {r.appliedAt ? (
               <p className="text-sm text-sub">
-                Applied to the team map on {dayLabel(r.appliedAt.slice(0, 10))}.
+                Applied to the team map on {dayLabel(savedDay(r.appliedAt))}.
               </p>
             ) : (
               <>
@@ -371,7 +399,7 @@ export function ReteamingView({
               open={confirming}
               onOpenChange={setConfirming}
               title="Apply to the team map?"
-              description={`${moveLines.join("; ")}. Undo puts every team back.`}
+              description={`${moveLines.join("; ")}.${sizeNote} Undo puts every team back.`}
               confirmLabel="Apply to the team map"
               onConfirm={apply}
               returnFocus={() => applyRef.current ?? mapRef.current}
@@ -413,7 +441,7 @@ export function ReteamingView({
                       <li key={t.id}>
                         <Link
                           href={`/team-topologies?team=${encodeURIComponent(t.id)}`}
-                          className="inline-flex min-h-11 items-center text-accent underline-offset-2 hover:underline pointer-fine:min-h-0"
+                          className="inline-flex min-h-11 max-w-full items-center text-accent underline-offset-2 [overflow-wrap:anywhere] hover:underline pointer-fine:min-h-0"
                         >
                           Check {t.name}&apos;s load
                         </Link>

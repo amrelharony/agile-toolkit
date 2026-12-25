@@ -27,7 +27,14 @@ import {
   type ItemValues,
   type TeamValues,
 } from "./forms";
-import { capacityOf, cellLoad, teamLoad, waitsOnTeam, type DependencyView } from "./load";
+import {
+  capacityOf,
+  cellLoad,
+  teamLoad,
+  tidyPoints,
+  waitsOnTeam,
+  type DependencyView,
+} from "./load";
 import type { PiItem, PiItemKind, PiState, PiTeam } from "./store";
 
 const KIND_STYLE: Record<PiItemKind, { label: string; border: string; text: string }> = {
@@ -181,7 +188,7 @@ export function TeamCard({
                 </div>
                 {cell.over && (
                   <p className="text-xs text-danger">
-                    Over capacity by {pts(cell.planned - (cell.capacity as number))}
+                    Over capacity by {pts(tidyPoints(cell.planned - (cell.capacity as number)))}
                   </p>
                 )}
                 {cell.unsized > 0 && (
@@ -355,7 +362,7 @@ function DependencyLine({
   return (
     <div className="space-y-1">
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-sub">
-        <span>Waits on {view.waitsOn}</span>
+        <span className="min-w-0">Waits on {view.waitsOn}</span>
         <DependencyStatusChip status={view.status ?? "open"} overdue={view.overdue} />
         {view.edge.due && (
           <span className={view.overdue ? "text-danger" : undefined}>

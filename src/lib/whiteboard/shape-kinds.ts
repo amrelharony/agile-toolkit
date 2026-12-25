@@ -209,6 +209,20 @@ export function shapeTextInset(
   }
 }
 
+/**
+ * A shape's text size, px, by its smaller side. Floor 16 (matches sticky
+ * body text, the smallest legible content) and ceiling 64 (matches sticky:
+ * a huge shape gets poster-sized text, not chrome-sized). Divisor 7 keeps
+ * the ramp the same shape as sticky:
+ *     80×60 thumbnail → 16 px floor
+ *     160×120 default → 17 px
+ *     400×300         → 42 px
+ *     600×500+        → 64 px ceiling
+ */
+export function shapeFontSize(w: number, h: number): number {
+  return Math.max(16, Math.min(64, Math.floor(Math.min(w, h) / 7)));
+}
+
 /** The least an object's `opacity` can be: any less and it couldn't be found again. */
 export const MIN_OPACITY = 0.1;
 

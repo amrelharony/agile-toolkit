@@ -32,6 +32,7 @@ import type { Runbook, ScoreValue, RunbookScorer } from "@/lib/stores/workspace-
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { RUNBOOK_SCORER_ACTIONS } from "@/lib/history/event-actions";
 import { generateRunbookScorerPrompts } from "@/lib/ai-prompts/runbook-scorer";
+import { removeWithUndo } from "@/lib/utils/undoable";
 
 interface RunbookState {
   runbooks: Runbook[];
@@ -186,7 +187,11 @@ export function RunbookScorerClient() {
 
   const removeRunbook = (id: string) => {
     const r = state.runbooks.find((x) => x.id === id);
-    setState((s) => ({ runbooks: s.runbooks.filter((x) => x.id !== id) }));
+    removeWithUndo<Runbook>({
+      label: `Removed “${r?.name ?? "the runbook"}”`,
+      update: (fn) => setState((s) => ({ runbooks: fn(s.runbooks) })),
+      match: (x) => x.id === id,
+    });
     log(RUNBOOK_SCORER_ACTIONS.RUNBOOK_REMOVED, {
       runbookId: id,
       name: r?.name,
@@ -433,7 +438,7 @@ export function RunbookScorerClient() {
         </EmptyState>
       ) : (
         <SectionCard title="Runbooks" icon={BookOpen} titleSize="lg" className="mb-6">
-          <div className="overflow-x-auto -mx-4 px-4">
+          <div className="relative overflow-x-auto -mx-4 px-4">
             <table className="w-full text-xs min-w-full md:min-w-[760px]">
               <thead>
                 <tr className="text-left text-sub border-b border-border">

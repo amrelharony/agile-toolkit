@@ -16,6 +16,8 @@ import { nameKey } from "@/lib/team/names";
 import { exampleId } from "@/lib/utils/example-id";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { weightedPick, type Rng } from "@/lib/utils/random";
+import { sameStored } from "@/lib/utils/put-back";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
 import { PEOPLE_MAX, PERSON_NAME_MAX, rosterNames } from "./people";
 
 // ── Limits ───────────────────────────────────────────────────────────
@@ -444,6 +446,52 @@ export function normalizePickerState(raw: unknown): PickerState {
  */
 export function withProgress(state: PickerState, progress: PickerProgress): PickerState {
   return { ...state, progress, parked: [state.progress, ...state.parked] };
+}
+
+/**
+ * A source's round before a reset, with the turns taken since counted in. One
+ * that has gone all the way round since then stays as it is.
+ */
+function withTurnsSince(was: PickerProgress | undefined, now: PickerProgress): PickerProgress {
+  if (!was || now.round > 1) return now;
+  const both = (k: "drawn" | "removed") => Array.from(new Set([...was[k], ...now[k]]));
+  return { ...was, drawn: both("drawn"), removed: both("removed"), last: now.last ?? was.last };
+}
+
+/**
+ * A reset taken back: `was` as it was before it, over what was picked, typed
+ * or saved since (`now`). The wheel comes back to its source only while nobody
+ * has spun or switched it since; if they have, it stays where it is, with the
+ * turns taken before the reset, and the other sources' rounds are parked.
+ */
+export function withResetUndone(now: PickerState, was: PickerState): PickerState {
+  const back = putBackDoc(now, was, { ...PICKER_INITIAL, utcOffset: now.utcOffset });
+  const untouched =
+    now.source === PICKER_INITIAL.source &&
+    now.parked.length === 0 &&
+    sameStored(now.progress, PICKER_INITIAL.progress);
+  const rounds = [was.progress, ...was.parked];
+  const counted = (p: PickerProgress) =>
+    withTurnsSince(
+      rounds.find((r) => r.source === p.source),
+      p
+    );
+  const wheel = untouched
+    ? { source: was.source, progress: was.progress, parked: was.parked }
+    : {
+        source: now.source,
+        progress: counted(now.progress),
+        parked: [...now.parked.map(counted), ...rounds],
+      };
+  const ids = new Set(now.recent.map((r) => r.id));
+  return {
+    ...back,
+    ...wheel,
+    // Who was away on another day isn't away today.
+    away: now.away.day && now.away.day !== was.away.day ? now.away : back.away,
+    // Newest first.
+    recent: [...now.recent, ...was.recent.filter((r) => !ids.has(r.id))],
+  };
 }
 
 /** The progress kept for `source`: the wheel's, a parked one, or a fresh one. */

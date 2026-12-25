@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useToday } from "@/hooks/use-today";
 import { useAuthOptional } from "@/lib/auth/auth-provider";
 import { useLegacyMigrationMode } from "@/lib/data/use-legacy-migration-mode";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -38,7 +39,7 @@ const idsOf = (raw: unknown): string[] =>
 export function useLegacyAdkarMove(doc: AdkarDoc | undefined): boolean {
   const [legacy] = usePersisted<unknown>(ADKAR_LEGACY_KEY, null);
   const [moved, setMoved] = usePersisted<string[]>(ADKAR_MOVED_KEY, NO_IDS);
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   const existing = doc?.initiatives;
   const plan = useMemo(
     () => planAdkarMove(legacy, existing ?? [], moved, today),

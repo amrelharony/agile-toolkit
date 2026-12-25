@@ -19,6 +19,7 @@ import { nextSprintName } from "@/components/sprints/sprint-picker";
 import { NewSprintDialog } from "@/components/sprints/new-sprint-dialog";
 import { CloseSprintDialog } from "@/components/sprints/close-sprint-dialog";
 import { LoadingSprints } from "@/components/sprints/start";
+import { useToday } from "@/hooks/use-today";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { RetroBoard, Sprint, SprintSeries, Story } from "@/lib/stores/workspace-types";
 import { targetDoneIn } from "@/lib/retro/actions";
@@ -36,9 +37,10 @@ import {
 } from "@/lib/sprints/use-selected-sprint";
 import { useSprintMigrationStatus } from "@/lib/sprints/migration-status";
 import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
-import { seriesFor, todayIso } from "@/lib/sprints/series";
+import { seriesFor } from "@/lib/sprints/series";
 import { updateSprint } from "@/lib/sprints/store";
 import { usePersistedLocal } from "@/lib/utils/use-persisted";
+import { putBack } from "@/lib/utils/put-back";
 import { undoable } from "@/lib/utils/undoable";
 import { BoardLevelTools, SprintToolCards } from "./components/tool-cards";
 import { Nudges, type SprintNudge } from "./components/nudges";
@@ -149,7 +151,7 @@ export function SprintMetricsClient() {
   const [cadence] = useCeremonyCadence();
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   const [creating, setCreating] = useState(false);
   const [example, setExample] = useState<MetricsExample | null>(null);
   const [pointsFor, setPointsFor] = useState<string | null>(null);
@@ -236,7 +238,8 @@ export function SprintMetricsClient() {
   // Points for a finished sprint that has none, with Undo; it isn't a close.
   const pointsSprint = pointsFor ? sprints.find((s) => s.id === pointsFor) : undefined;
   const addPoints = (sprint: Sprint, done: number) => {
-    const before = useWorkspaceStore.getState().sprints.find((s) => s.id === sprint.id);
+    const stored = () => useWorkspaceStore.getState().sprints.find((s) => s.id === sprint.id);
+    const before = stored();
     if (!before) return;
     const label = `Added ${points(done)} to ${sprint.name}`;
     undoable({
@@ -244,7 +247,13 @@ export function SprintMetricsClient() {
       apply: () => {
         updateSprint(sprint.id, { pointsCompleted: done });
       },
-      revert: () => useWorkspaceStore.getState().upsertSprint(before),
+      revert: () => {
+        const now = stored();
+        if (!now) return;
+        useWorkspaceStore
+          .getState()
+          .upsertSprint(putBack(now, before, { ...before, pointsCompleted: done }));
+      },
     });
     announce(label);
   };
@@ -381,7 +390,7 @@ export function SprintMetricsClient() {
       {running && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border bg-card px-4 py-3 text-sm">
           <p className="min-w-0 flex-1 text-text">
-            <span className="font-medium">{running.name}</span>{" "}
+            <span className="min-w-0 font-medium">{running.name}</span>{" "}
             {running.status === "active" ? "is running" : "is planned"} ·{" "}
             {sprintDayLine(running, today)}. Its burndown, blockers and close live in the cockpit.
           </p>
@@ -414,7 +423,9 @@ export function SprintMetricsClient() {
       )}
 
       {charts && (
-        <div className="grid gap-4 lg:grid-cols-2">
+        // grid-cols-1: a column may be narrower than an open table, which then
+        // scrolls in its own card instead of widening the page on a phone.
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <SectionCard title="Say/do by sprint" titleSize="base">
             <ChartFigure
               label="Say/do by sprint"

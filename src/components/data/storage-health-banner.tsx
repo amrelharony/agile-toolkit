@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { useStorageHealth } from "@/lib/stores/storage-health";
 import { downloadBackup } from "@/lib/data/download-backup";
 import { PAGE_SYNC_HELD, RESTORE_HELD } from "@/lib/sync/restore-account";
+import { refusedNames, useRefusedSync } from "@/lib/sync/refused";
 import { useHeldUntilReload } from "@/lib/sync/use-held-until-reload";
 
 const ROW =
@@ -30,6 +31,9 @@ const WORDS = "flex min-w-0 flex-1 basis-72 items-center gap-3";
  * (lib/sync/restore-account.ts). The Your data dialog said so once, and
  * then only when opened again: an owner who closed it and kept working lost
  * those changes on the reload, or sent them over the restore.
+ *
+ * And when the owner's account refused some of their work for good
+ * (lib/sync/refused.ts): it is saved here and nowhere else.
  */
 export function StorageHealthBanner() {
   const writeFailed = useStorageHealth((s) => s.writeFailed);
@@ -37,7 +41,9 @@ export function StorageHealthBanner() {
   const dismiss = useStorageHealth((s) => s.dismiss);
   const held = useHeldUntilReload();
   const notSaving = writeFailed && !dismissed;
-  if (!notSaving && !held) return null;
+  const refused = useRefusedSync((s) => (s.dismissed ? "" : refusedNames(s.ids)));
+  const dismissRefused = useRefusedSync((s) => s.dismiss);
+  if (!notSaving && !held && !refused) return null;
 
   const download = () => {
     downloadBackup();
@@ -90,6 +96,29 @@ export function StorageHealthBanner() {
               <X aria-hidden="true" />
             </Button>
           </div>
+        </div>
+      )}
+      {refused && (
+        <div role="alert" className={ROW}>
+          <AlertTriangle className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+          <p className="min-w-0 flex-1 break-words">
+            <span className="font-semibold">Your account refused some of your changes.</span>{" "}
+            They&apos;re saved in this browser only, so your other devices won&apos;t have them:{" "}
+            {refused}. Download a backup to keep them safe.
+          </p>
+          <Button type="button" size="sm" onClick={download} className="gap-1.5">
+            <Download aria-hidden="true" />
+            Download backup
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={dismissRefused}
+            aria-label="Dismiss account warning"
+          >
+            <X aria-hidden="true" />
+          </Button>
         </div>
       )}
     </div>

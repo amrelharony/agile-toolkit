@@ -18,6 +18,7 @@ import type { Story } from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";
 import type { Validation } from "@/lib/utils/form";
 import { createRng, shuffle } from "@/lib/utils/random";
+import { latinCommas } from "@/lib/utils/typed-list";
 import { unsizedBacklog } from "./unsized";
 import {
   SIZING_LIMITS,
@@ -81,7 +82,7 @@ export function bucketsFor(set: BucketSet, custom: readonly string[] = []): Sizi
 
 /** Custom labels typed in one line: "1, 2, 3" or "S M L". */
 export function splitLabels(text: string): string[] {
-  return text
+  return latinCommas(text)
     .split(/[,;\n]+|\s+/)
     .map((t) => t.trim())
     .filter(Boolean);

@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { Award, ClipboardList, History, Trash2, TrendingUp } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
@@ -25,6 +25,7 @@ import { ToggleGroup } from "@/components/ui/toggle-group";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
+import { useToday } from "@/hooks/use-today";
 import { generateMaturityPrompts } from "@/lib/ai-prompts/maturity";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { MATURITY_ACTIONS } from "@/lib/history/event-actions";
@@ -38,9 +39,10 @@ import type {
   Workspace,
 } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
-import { todayIso } from "@/lib/sprints/series";
 import { undoable } from "@/lib/utils/undoable";
 import { formatDate } from "@/lib/utils/formatters";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { keptNote } from "@/lib/utils/undo-note";
 import { cn } from "@/lib/utils";
 import {
   MATURITY_ID,
@@ -151,7 +153,7 @@ export function MaturityTool({ onPreviewChange }: NextStepPreviewProps = {}) {
   const boards = useWorkspaceStore((s) => s.retroBoards) ?? NO_BOARDS;
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   // The example lives here only: nothing in it reaches the workspace.
   const [example, setExample] = useState<MaturityExample | null>(null);
   const preview = example !== null;
@@ -168,7 +170,8 @@ export function MaturityTool({ onPreviewChange }: NextStepPreviewProps = {}) {
   const deltas = assessmentDeltas(previous, latest);
   const verdict = maturityVerdict(doc);
   const legacy = !preview && isLegacyDraft(stored);
-  const resetBefore = useRef<{ doc?: MaturityAssessment } | null>(null);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let resetBefore: { doc?: MaturityAssessment } | null = null;
 
   // Fixed for the render an edit starts in, so its Undo goes back to the
   // same place even if the example is loaded or cleared in between.
@@ -199,7 +202,17 @@ export function MaturityTool({ onPreviewChange }: NextStepPreviewProps = {}) {
     undoable({
       label: "Copied the last assessment into the draft",
       apply: () => write((d) => ({ ...d, scores })),
-      revert: () => write((d) => ({ ...d, scores: before })),
+      // A score given since stays.
+      revert: () => {
+        let kept = false;
+        write((d) => ({
+          ...d,
+          scores: putBackDoc(d.scores, before, scores, () => {
+            kept = true;
+          }),
+        }));
+        if (kept) keptNote("the scores")();
+      },
     });
     announce("Copied the last assessment into the draft");
   };
@@ -221,8 +234,17 @@ export function MaturityTool({ onPreviewChange }: NextStepPreviewProps = {}) {
           percentage: summarizeEntry(entry).percentage,
         });
       },
-      revert: () =>
-        write((d) => ({ ...(withoutAssessment(d, entry.id)?.doc ?? d), scores: draft })),
+      revert: () => {
+        // The draft comes back; a score given to the next one since stays.
+        let kept = false;
+        write((d) => ({
+          ...(withoutAssessment(d, entry.id)?.doc ?? d),
+          scores: putBackDoc(d.scores, draft, {}, () => {
+            kept = true;
+          }),
+        }));
+        if (kept) keptNote("the scores")();
+      },
     });
     announce(label);
   };
@@ -264,15 +286,19 @@ export function MaturityTool({ onPreviewChange }: NextStepPreviewProps = {}) {
 
   const reset = () => {
     const { maturityAssessments, upsertMaturityAssessment } = useWorkspaceStore.getState();
-    resetBefore.current = { doc: (maturityAssessments ?? []).find((d) => d.id === MATURITY_ID) };
+    resetBefore = { doc: (maturityAssessments ?? []).find((d) => d.id === MATURITY_ID) };
     upsertMaturityAssessment(emptyMaturity());
     log(MATURITY_ACTIONS.MATURITY_RESET, {});
     announce("Reset the maturity assessment");
   };
   // The level follows the doc back (useMaturityLevelSync).
   const undoReset = () => {
-    const before = resetBefore.current?.doc;
-    if (before) useWorkspaceStore.getState().upsertMaturityAssessment(before);
+    const before = resetBefore?.doc;
+    if (!before) return;
+    // What was scored or saved since the reset stays.
+    const { maturityAssessments, upsertMaturityAssessment } = useWorkspaceStore.getState();
+    const now = (maturityAssessments ?? []).find((d) => d.id === MATURITY_ID) ?? emptyMaturity();
+    upsertMaturityAssessment(putBackDoc(now, before, emptyMaturity(), keptNote("the assessment")));
   };
 
   const loadExample = () => setExample(buildExample());

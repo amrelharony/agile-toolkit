@@ -41,6 +41,10 @@ import { HYPOTHESIS_UNIT_MAX, formatMetric, isDay } from "@/lib/hypotheses/model
 import { isoDayNumber } from "@/lib/sprints/calendar";
 import { isExampleId } from "@/lib/utils/example-id";
 import { parseNumber, type FormErrors, type Validation } from "@/lib/utils/form";
+import { putBack } from "@/lib/utils/put-back";
+import { putBackList } from "@/lib/utils/put-back-list";
+import { latinCommas } from "@/lib/utils/typed-list";
+import { commaCouldBeEither, hasDecimalComma, numberText } from "@/lib/utils/typed-number";
 
 /* ── Ids and examples ───────────────────────────────────────────────── */
 
@@ -394,6 +398,41 @@ export function withoutReading(m: ProductMetric, readingId: string, now: string)
   return { ...m, readings: sortedReadings(m).filter((r) => r.id !== readingId), updatedAt: now };
 }
 
+/**
+ * `now` with one change to its readings taken back, for an Undo: `was` is
+ * the metric before the change, `saved` as it left it. The readings it took
+ * out, or wrote over, come back, and the ones it added go. A reading added
+ * since stays, and keeps its day: there is one reading a day. `onKept` hears
+ * of a reading that can't come back or go for that.
+ */
+export function withReadingsPutBack(
+  now: ProductMetric,
+  was: ProductMetric,
+  saved: ProductMetric,
+  onKept?: () => void
+): ProductMetric {
+  const here = sortedReadings(now);
+  let kept = false;
+  const back = putBackList(
+    here,
+    sortedReadings(was),
+    sortedReadings(saved),
+    (r) => r.id,
+    () => {
+      kept = true;
+    }
+  );
+  const stayed = back.filter((r) => here.some((x) => x.id === r.id));
+  const returned = back.filter(
+    (r) => !stayed.includes(r) && !stayed.some((x) => x.date === r.date)
+  );
+  if (kept || stayed.length + returned.length < back.length) onKept?.();
+  return {
+    ...putBack(now, was, saved, ["updatedAt"]),
+    readings: sortedReadings({ readings: [...stayed, ...returned] }).slice(-READINGS_MAX),
+  };
+}
+
 /** The same row with every field `undefined` left out (so a stored row never holds one). */
 export function compactMetric(m: ProductMetric): ProductMetric {
   const out: Record<string, unknown> = {};
@@ -694,7 +733,7 @@ export function validateReading(
   if (!date) errors.date = "Pick the day of the reading.";
   else if (!isDay(date)) errors.date = "Pick a date from the calendar.";
   else if (date > latest) errors.date = "A reading can't be for a day after today.";
-  const value = parseNumber(d.value);
+  const value = parseNumber(numberText(d.value));
   if (value === undefined) errors.value = "Enter the number.";
   else if (!Number.isFinite(value)) errors.value = "Enter a number.";
   const note = d.note.trim();
@@ -710,12 +749,22 @@ export interface PasteProblem {
   reason: string;
 }
 
+/** A pasted line's day and value, `ownCommas` when no comma split them, or null. */
+function readingLine(line: string): { date: string; typed: string; ownCommas: boolean } | null {
+  const plain = latinCommas(line);
+  const m = plain.match(/^(\d{4}-\d{2}-\d{2})\s*(?:[,;\t]|\s)\s*(.+)$/);
+  if (!m) return null;
+  return { date: m[1], typed: m[2].replace(/[%\u066A]/g, ""), ownCommas: /[;\t]/.test(plain) };
+}
+
 /**
  * Pasted readings, one `YYYY-MM-DD, value` per line (a tab, semicolon or
- * spaces also split them; a thousands comma inside the number is fine when
- * a tab or semicolon splits). Blank lines are skipped; at most
- * PASTE_LINES_MAX readings. A later line for the same day wins, as a
- * reading does.
+ * spaces also split them). When a tab or semicolon splits, the number may
+ * hold commas of its own (lib/utils/typed-number): "1,200" is 1200 and
+ * "2,5" is 2.5. In a paste with a decimal comma in it, "1,234" could be
+ * either, so that line is a problem to fix, never a guess. Blank lines are
+ * skipped; at most PASTE_LINES_MAX readings. A later line for the same day
+ * wins, as a reading does.
  */
 export function parseReadingsPaste(
   text: string,
@@ -724,6 +773,10 @@ export function parseReadingsPaste(
   const problems: PasteProblem[] = [];
   const byDay = new Map<string, ReadingValues>();
   const lines = text.split(/\r?\n/);
+  const decimalCommas = lines.some((l) => {
+    const m = readingLine(l.trim());
+    return m?.ownCommas && hasDecimalComma(m.typed) && Number.isFinite(+numberText(m.typed));
+  });
   let counted = 0;
   lines.forEach((raw, i) => {
     const line = raw.trim();
@@ -733,20 +786,22 @@ export function parseReadingsPaste(
       problems.push({ line: i + 1, text: line, reason: `Only ${PASTE_LINES_MAX} lines are read.` });
       return;
     }
-    const m = line.match(/^(\d{4}-\d{2}-\d{2})\s*(?:[,;\t]|\s)\s*(.+)$/);
+    const m = readingLine(line);
     if (!m) {
       problems.push({ line: i + 1, text: line, reason: "Write a day, then the number." });
       return;
     }
-    const [, date, rawValue] = m;
-    const cleaned = /[;\t]/.test(line) ? rawValue.replace(/,/g, "") : rawValue;
-    const value = Number(cleaned.replace(/[%\s]/g, ""));
+    const { date, typed, ownCommas } = m;
+    const value = ownCommas || !typed.includes(",") ? parseNumber(numberText(typed)) : NaN;
     if (!isDay(date)) {
       problems.push({ line: i + 1, text: line, reason: "That day isn't on the calendar." });
     } else if (date > latest) {
       problems.push({ line: i + 1, text: line, reason: "That day is after today." });
-    } else if (!cleaned.trim() || !Number.isFinite(value)) {
+    } else if (value === undefined || !Number.isFinite(value)) {
       problems.push({ line: i + 1, text: line, reason: "The value isn't a number." });
+    } else if (decimalCommas && commaCouldBeEither(typed)) {
+      const reason = `That could be ${value} or ${value / 1000}. Write it without the comma.`;
+      problems.push({ line: i + 1, text: line, reason });
     } else {
       byDay.set(date, { date, value });
     }
@@ -1012,7 +1067,7 @@ export function metricsVerdict(
     return `${real.length} ${real.length === 1 ? "metric" : "metrics"}, no North Star yet.`;
   const p = metricProgress(northStar);
   const stale = isStale(northStar, today);
-  const progress = p === null ? "not measured" : `${Math.round(p * 100)}% of the way to its target`;
+  const progress = p === null ? "not measured" : `${progressText(p)} of the way to its target`;
   return `The North Star, “${northStar.name}”, is ${progress}${
     stale ? `, with no reading in ${METRIC_STALE_DAYS} days` : ""
   }.`;

@@ -22,6 +22,7 @@ import {
 } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
 import { useStableOrder } from "@/hooks/use-stable-order";
+import { useDayClock } from "@/hooks/use-today";
 import type { AiSource } from "@/lib/ai/task-types";
 import { meetingAuditSuggestTask } from "@/lib/ai/tasks/meeting-audit.lite";
 import { generateMeetingAuditPrompts } from "@/lib/ai-prompts/meeting-audit";
@@ -32,6 +33,9 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { MeetingAudit, MeetingVerdict } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { undoable } from "@/lib/utils/undoable";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { putBack, sameStored } from "@/lib/utils/put-back";
+import { keptNote, undoNote } from "@/lib/utils/undo-note";
 import {
   auditSummary,
   auditVerdict,
@@ -48,6 +52,7 @@ import {
   weeklyText,
   withChange,
   withRating,
+  withoutChange,
   type MeetingChange,
   type MeetingValues,
 } from "@/lib/meeting-audit/model";
@@ -102,7 +107,7 @@ export function MeetingAuditClient() {
   const raw = useWorkspaceStore((s) => s.meetingAudits);
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
-  const [now] = useState(() => new Date());
+  const now = useDayClock();
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [ratingId, setRatingId] = useState<string | null>(null);
@@ -113,7 +118,10 @@ export function MeetingAuditClient() {
   const newRef = useRef<HTMLButtonElement>(null);
   /** Holds "Suggest changes" and its list: focus goes back to the button on Dismiss. */
   const aiRef = useRef<HTMLDivElement>(null);
-  const resetSnapshot = useRef<MeetingAudit[]>([]);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let resetSnapshot: { was: MeetingAudit; cleared: MeetingAudit }[] = [];
+  /** Each meeting's accepted changes, oldest first, with the verdict before each. */
+  const accepted = useRef(new Map<string, { verdict?: MeetingVerdict }[]>());
 
   const audits = useMemo(() => meetingAudits(raw), [raw]);
   // The costliest first; a rating or an edit doesn't move a card from under
@@ -240,6 +248,8 @@ export function MeetingAuditClient() {
       return;
     }
     const first = prevs.get(todo[0].meetingId)!;
+    const written = new Map<string, MeetingAudit>();
+    const steps = new Map(Array.from(prevs, ([id, { verdict }]) => [id, { verdict }]));
     const label =
       todo.length === 1
         ? `Added “${todo[0].change}” to ${shortName(first.meeting)}`
@@ -266,27 +276,57 @@ export function MeetingAuditClient() {
             if (!isExampleId(current.id)) verdictGiven = true;
           }
         }
+        prevs.forEach((_, id) => {
+          const saved = findAudit(id);
+          if (saved) written.set(id, saved);
+          accepted.current.set(id, [...(accepted.current.get(id) ?? []), steps.get(id)!]);
+        });
         // The last meeting may get its verdict from a change: the same cheer as setVerdict's.
         if (verdictGiven) cheerIfAllDecided();
       },
+      // Only what the changes wrote goes back: a cost, a rating or a note
+      // changed since stays, and so does a change accepted since.
       revert: () => {
-        prevs.forEach((p) => saveAudit(p));
+        let kept = false;
+        prevs.forEach((prev, id) => {
+          const now = findAudit(id);
+          const saved = written.get(id);
+          if (!now || !saved) return;
+          const list = accepted.current.get(id) ?? [];
+          const { verdict } = steps.get(id)!;
+          const at = list.indexOf(steps.get(id)!);
+          // A change accepted after this one still asks for its verdict: its
+          // own Undo then puts back the one from before both, unless one was
+          // set by hand between them.
+          const next = list[at + 1];
+          if (next && next.verdict === saved.verdict) next.verdict = verdict;
+          list.splice(at, 1);
+          const keys: (keyof MeetingAudit)[] = next ? ["updatedAt"] : ["verdict", "updatedAt"];
+          const back = putBack(now, { ...prev, verdict }, saved, keys);
+          const { notes, kept: edited } = withoutChange(now.notes, prev.notes, saved.notes);
+          if (edited || (!next && back.verdict !== verdict)) kept = true;
+          const row: MeetingAudit = { ...back, notes };
+          if (!notes) delete row.notes;
+          if (!sameStored(row, now)) saveAudit(row);
+        });
+        if (kept) undoNote("Not undone: the notes or the verdict have changed since.");
       },
     });
     announce(label);
   };
 
   const newRound = () => {
-    resetSnapshot.current = counted
-      .map((a) => findAudit(a.id))
-      .filter((a): a is MeetingAudit => Boolean(a));
     const at = nowIso();
-    for (const a of resetSnapshot.current) {
-      const next: MeetingAudit = { ...a, ratings: {}, updatedAt: at };
-      delete next.verdict;
-      saveAudit(next);
-    }
-    const own = resetSnapshot.current.filter((a) => !isExampleId(a.id)).length;
+    resetSnapshot = counted
+      .map((a) => findAudit(a.id))
+      .filter((a): a is MeetingAudit => Boolean(a))
+      .map((was) => {
+        const cleared: MeetingAudit = { ...was, ratings: {}, updatedAt: at };
+        delete cleared.verdict;
+        return { was, cleared };
+      });
+    for (const { cleared } of resetSnapshot) saveAudit(cleared);
+    const own = resetSnapshot.filter(({ was }) => !isExampleId(was.id)).length;
     if (own > 0) log(MEETING_AUDIT_ACTIONS.AUDIT_RESET, { count: own });
     setSuggestions(null);
     // "Start a new round" goes with the ratings (and its dialog with it): the
@@ -294,8 +334,13 @@ export function MeetingAuditClient() {
     focusSoon(ordered[0]?.id ?? null, newRef.current);
   };
   const undoNewRound = () => {
-    resetSnapshot.current.forEach(saveAudit);
-    resetSnapshot.current = [];
+    // A rating given in the new round stays, and a meeting deleted since stays deleted.
+    const kept: string[] = [];
+    for (const { was, cleared } of resetSnapshot) {
+      const now = findAudit(was.id);
+      if (now) saveAudit(putBackDoc(now, was, cleared, () => kept.push(`“${now.meeting}”`)));
+    }
+    if (kept.length > 0) keptNote(kept.length === 1 ? kept[0] : `${kept.length} meetings`)();
   };
 
   // Loading is offered on an empty audit only, and neither it nor its

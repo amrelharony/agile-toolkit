@@ -1,7 +1,7 @@
 import type { PromptDefinition } from "./types";
 import type { WorkflowDefinition } from "@/lib/stores/workspace-types";
 import { lastDaysText } from "@/lib/flow/cycle";
-import { buildPreamble, formatTable } from "./prompt-utils";
+import { buildPreamble, formatTable, newestFirst } from "./prompt-utils";
 
 interface KCard {
   title: string;
@@ -12,6 +12,9 @@ interface KCard {
   completedAt?: string;
   description?: string;
 }
+
+/** The card table's rows at most. */
+const MAX_CARDS = 20;
 
 export function generateKanbanPrompts(data: {
   cards: KCard[];
@@ -42,12 +45,26 @@ export function generateKanbanPrompts(data: {
       data.cards.filter((c) => c.column === col).length,
     ])
   );
-  const cardTable = formatTable(
+  // What is moving now first, then what waits, then the latest finished: a
+  // board keeps its done cards, and they would fill the table on their own.
+  const ordered = [
+    ...inFlight,
+    ...data.cards.filter((c) => c.column === "backlog"),
+    ...newestFirst(
+      data.cards.filter((c) => c.column === "done"),
+      (c) => c.completedAt
+    ),
+  ];
+  const cardNote =
+    ordered.length > MAX_CARDS
+      ? `\n(Showing ${MAX_CARDS} of ${ordered.length} cards: those in flight first, then the backlog, then the latest done)`
+      : "";
+  const cardTable = `${formatTable(
     ["Title", "Column", "Class", "Description"],
-    data.cards
-      .slice(0, 20)
+    ordered
+      .slice(0, MAX_CARDS)
       .map((c) => [c.title, c.column, c.class, (c.description ?? "—").slice(0, 80)])
-  );
+  )}${cardNote}`;
 
   const workflow = data.workflow;
   const policyTable = workflow

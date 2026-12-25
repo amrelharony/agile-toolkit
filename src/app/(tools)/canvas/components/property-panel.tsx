@@ -518,6 +518,7 @@ function BarFrame({
       data-canvas-export-ignore="true"
       // The board's wheel zoom and its gestures leave the bar alone.
       data-board-bar=""
+      data-bar-fields=""
       style={{
         position: "absolute",
         left,

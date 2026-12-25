@@ -17,6 +17,7 @@ import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
 import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -26,6 +27,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useRequiredBoxes } from "@/hooks/use-required-boxes";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { PromptVersion, Workspace } from "@/lib/stores/workspace-types";
 import { generatePromptRegistryPrompts } from "@/lib/ai-prompts/prompt-registry";
@@ -35,6 +37,7 @@ import { useActiveLlm } from "@/lib/llm/use-active-llm";
 import { toast } from "@/lib/utils/toast";
 import { themed, tint } from "@/lib/utils/theme-color";
 import {
+  compareVersionsDesc,
   nameVersionClash,
   nameVersionClashMessage,
   nameVersionCopies,
@@ -54,26 +57,6 @@ const STATUS_COLORS: Record<PromptVersion["status"], string> = {
   production: "#00ff88",
   deprecated: "#ff6b6b",
 };
-
-// R5: numeric-segment semver compare in DESC order. The previous
-// `b.version.localeCompare(a.version)` ordered `1.10.0` BEFORE `1.9.0`
-// because the lexicographic compare sees `1` < `9` at position 2. Split
-// on `.` and compare each segment as a number.
-function compareSemverDesc(a: string, b: string): number {
-  const pa = String(a ?? "")
-    .split(".")
-    .map((x) => parseInt(x, 10) || 0);
-  const pb = String(b ?? "")
-    .split(".")
-    .map((x) => parseInt(x, 10) || 0);
-  const len = Math.max(pa.length, pb.length);
-  for (let i = 0; i < len; i++) {
-    const da = pa[i] ?? 0;
-    const db = pb[i] ?? 0;
-    if (da !== db) return db - da; // descending — newest version first
-  }
-  return 0;
-}
 
 export function PromptRegistryClient() {
   const list = useWorkspaceStore((s) => s.prompts ?? []);
@@ -103,8 +86,14 @@ export function PromptRegistryClient() {
 
   const llm = useActiveLlm();
 
+  const needs = useRequiredBoxes(
+    exportRef,
+    { name, body },
+    { name: "Enter the prompt's name.", body: "Enter the prompt's body." }
+  );
+
   function add() {
-    if (!name.trim() || !body.trim()) return;
+    if (!needs.filled()) return;
     if (nameVersionClash(list, { name: name.trim(), version: draftVersion })) {
       setSaveAttempted(true);
       return;
@@ -240,7 +229,8 @@ export function PromptRegistryClient() {
       p.author ?? "",
       p.publishedAt ?? "",
       p.changeNote ?? "",
-      p.body.slice(0, 200),
+      // Whole: a cut prompt reads as complete and is missing its last rules.
+      p.body,
     ]),
   };
 
@@ -251,24 +241,31 @@ export function PromptRegistryClient() {
       description="Versioned prompt catalog with draft → review → production → deprecated lifecycle and per-version notes."
     >
       <div ref={exportRef} className="space-y-6">
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <KPI label="Total" value={String(list.length)} />
-          <KPI label="In production" value={String(inProd.length)} tone="ok" />
-          <KPI label="Drafts/Review" value={String(drafts.length)} />
-          <KPI
-            label="Deprecated"
-            value={String(list.filter((p) => p.status === "deprecated").length)}
-          />
+        <div className="@container">
+          <div className="grid grid-cols-2 @xl:grid-cols-4 gap-3">
+            <KPI label="Total" value={String(list.length)} />
+            <KPI label="In production" value={String(inProd.length)} tone="ok" />
+            <KPI label="Drafts/Review" value={String(drafts.length)} />
+            <KPI
+              label="Deprecated"
+              value={String(list.filter((p) => p.status === "deprecated").length)}
+            />
+          </div>
         </div>
 
         <SectionCard title="Draft new prompt version" icon={Plus} gateUntilHydrated>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <Input
-              placeholder="Prompt name"
-              aria-label="Prompt name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
+            <Field label="Prompt name" hideLabel error={needs.missing.name}>
+              {(field) => (
+                <Input
+                  {...field}
+                  aria-required
+                  placeholder="Prompt name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              )}
+            </Field>
             <Input
               placeholder="Version (e.g. 1.4.0)"
               aria-label="Version"
@@ -284,14 +281,19 @@ export function PromptRegistryClient() {
               onChange={(e) => setAuthor(e.target.value)}
             />
           </div>
-          <Textarea
-            placeholder="Prompt body"
-            aria-label="Prompt body"
-            value={body}
-            onChange={(e) => setBody(e.target.value)}
-            className="mt-2 font-mono text-xs"
-            rows={6}
-          />
+          <Field label="Prompt body" hideLabel error={needs.missing.body} className="mt-2">
+            {(field) => (
+              <Textarea
+                {...field}
+                aria-required
+                placeholder="Prompt body"
+                value={body}
+                onChange={(e) => setBody(e.target.value)}
+                className="font-mono text-xs"
+                rows={6}
+              />
+            )}
+          </Field>
           <Input
             placeholder="Change note (what changed vs previous?)"
             aria-label="Change note"
@@ -340,7 +342,8 @@ export function PromptRegistryClient() {
             <ul className="space-y-2">
               {[...list]
                 .sort(
-                  (a, b) => a.name.localeCompare(b.name) || compareSemverDesc(a.version, b.version)
+                  (a, b) =>
+                    a.name.localeCompare(b.name) || compareVersionsDesc(a.version, b.version)
                 )
                 .map((p) => {
                   // Defensive lookup — a corrupted persisted record could carry
@@ -359,7 +362,7 @@ export function PromptRegistryClient() {
                     <li key={p.id} className="border border-border bg-surface-deep rounded p-3">
                       <div className="flex items-center justify-between gap-2 mb-1 flex-wrap">
                         <span className="flex items-center gap-2 min-w-0 flex-wrap">
-                          <span className="font-mono text-sm text-text">
+                          <span className="min-w-0 font-mono text-sm text-text">
                             {p.name}@{p.version}
                           </span>
                           {copy && (
@@ -382,7 +385,7 @@ export function PromptRegistryClient() {
                             </span>
                           )}
                         </span>
-                        <span className="flex items-center gap-2 shrink-0">
+                        <span className="flex flex-wrap items-center gap-2">
                           {/* Test button — only meaningful when a BYOK provider is
                           configured. We keep the button visible (but disabled
                           with a tooltip) when off so the affordance is

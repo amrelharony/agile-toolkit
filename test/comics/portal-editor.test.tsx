@@ -435,6 +435,17 @@ describe("a weekly story's Field note and Try this week", () => {
     expect(patches()[1]).toHaveProperty("tryAction", "");
   });
 
+  it("sends a cast typed with the Arabic comma as separate names", async () => {
+    h.auth = owner;
+    renderEditor({ ep: 41, story: story({ tryAction: LINE }) });
+    fireEvent.change(screen.getByRole("textbox", { name: "Cast" }), {
+      target: { value: "عمرو، منى" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await screen.findByText("Saved.");
+    expect(patches()[0].castNames).toEqual(["عمرو", "منى"]);
+  });
+
   it("previews the strip with its Field note and Try line, as readers see them", () => {
     h.auth = owner;
     renderEditor({ ep: 41, story: story({ tryAction: LINE }) });
@@ -1820,6 +1831,138 @@ describe("the queue's arrows", () => {
     expect(swapPair([27, 28, 29], 29, 1)).toBeNull();
     expect(swapPair([27, 28, 29], 99, 1)).toBeNull();
     expect(swapPair([27, 40, 52], 40, 1)).toEqual([52, 40]);
+  });
+});
+
+describe("a redraw that lands late in the review queue", () => {
+  /** Holds each save until it's let through, when set. */
+  let hold: Promise<void> | null;
+  const box = () => screen.findByRole("textbox", { name: /What this panel shows/ });
+  const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  const type = async (value: string) => fireEvent.change(await box(), { target: { value } });
+  const redraw = async () => {
+    render(<ComicsPortal />);
+    fireEvent.click(await screen.findByRole("button", { name: /Review queue/ }));
+    fireEvent.change(await screen.findByLabelText("Choose the picture to redraw"), {
+      target: { files: [picture("original.png")] },
+    });
+    await waitFor(() => expect(h.jobs).toHaveLength(1));
+  };
+  const land = async () => {
+    await act(async () => h.jobs[0].resolve(art("new")));
+    await settle();
+  };
+
+  beforeEach(() => {
+    h.auth = owner;
+    hold = null;
+    listed = [
+      story({
+        ep: 7,
+        panels: [
+          panel({ alt: "first guess", needsReview: true }),
+          panel({ alt: "", needsReview: true }),
+        ],
+      }),
+    ];
+    // A server that keeps what it is sent, and moves the story's version on.
+    let saves = 0;
+    const original = workingFetch();
+    fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (init?.method !== "PATCH") return original(url, init);
+      await hold;
+      saves += 1;
+      listed = [
+        {
+          ...listed[0],
+          ...JSON.parse(String(init.body)),
+          updatedAt: `2026-11-01T0${saves}:30:00.000Z`,
+        },
+      ];
+      return respond({ story: listed[0] });
+    });
+  });
+
+  it("saves what was typed while the picture was on its way", async () => {
+    await redraw();
+    await type("Typed during the upload");
+    await land();
+    expect(screen.getByText("Credit moved.")).toBeInTheDocument();
+    expect(listed[0].panels[0]).toMatchObject({
+      pathFull: "new.full",
+      alt: "Typed during the upload",
+    });
+    press("Skip");
+    press("Previous");
+    expect(await box()).toHaveValue("Typed during the upload");
+  });
+
+  it("keeps words typed after the save had left", async () => {
+    let letGo = () => {};
+    hold = new Promise((resolve) => (letGo = resolve));
+    await redraw();
+    await type("Half a");
+    await land();
+    await type("Half a sentence, finished");
+    letGo();
+    await screen.findByText("Credit moved.");
+    expect(listed[0].panels[0].alt).toBe("Half a");
+    press("Skip");
+    press("Previous");
+    expect(await box()).toHaveValue("Half a sentence, finished");
+  });
+
+  it("leaves a panel described and marked meanwhile as it is", async () => {
+    await redraw();
+    press("Skip");
+    await type("Second panel, carefully described");
+    press("Save and mark reviewed");
+    await waitFor(() => expect(listed[0].panels[1].needsReview).toBe(false));
+    await land();
+    expect(listed[0].panels[0]).toMatchObject({ pathFull: "new.full", needsReview: true });
+    expect(listed[0].panels[1]).toMatchObject({
+      alt: "Second panel, carefully described",
+      needsReview: false,
+    });
+  });
+
+  it("reads the story again when it may have changed in another view", async () => {
+    await redraw();
+    press("Stories");
+    listed = [
+      {
+        ...listed[0],
+        panels: [listed[0].panels[0], panel({ alt: "Described in the form" })],
+        updatedAt: T1,
+      },
+    ];
+    await land();
+    expect(listed[0].panels.map((p) => p.alt)).toEqual(["first guess", "Described in the form"]);
+    expect(listed[0].panels[0].pathFull).toBe("new.full");
+  });
+
+  it("keeps the words of a panel that was skipped as a draft", async () => {
+    await redraw();
+    await type("Not finished");
+    press("Skip");
+    await land();
+    expect(listed[0].panels[0]).toMatchObject({ pathFull: "new.full", alt: "first guess" });
+    press("Previous");
+    expect(await box()).toHaveValue("Not finished");
+  });
+
+  it("holds the box while the panel is being marked, since it's about to leave", async () => {
+    let letGo = () => {};
+    hold = new Promise((resolve) => (letGo = resolve));
+    render(<ComicsPortal />);
+    fireEvent.click(await screen.findByRole("button", { name: /Review queue/ }));
+    await type("All of it");
+    press("Save and mark reviewed");
+    expect(await box()).toHaveAttribute("readonly");
+    letGo();
+    expect(await screen.findByText(/panel 2/)).toBeInTheDocument();
+    expect(await box()).not.toHaveAttribute("readonly");
+    expect(listed[0].panels[0]).toMatchObject({ alt: "All of it", needsReview: false });
   });
 });
 

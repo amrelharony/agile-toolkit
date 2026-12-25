@@ -21,6 +21,7 @@ import {
 } from "@/lib/stores/workspace-types";
 import { nameKey } from "@/lib/team/names";
 import { isExampleId } from "@/lib/utils/example-id";
+import { latinCommas } from "@/lib/utils/typed-list";
 
 /** Persona ids, as the workspace.persona CRUD mints them. */
 export const PERSONA_ID_PREFIX = "persona_";
@@ -102,7 +103,7 @@ export function cleanList(raw: unknown, max: number, itemMax: number): string[] 
 
 /** Tags typed as one line: split on commas, each cleaned, at most PERSONA_TAGS_MAX. */
 export function tagsFromText(raw: string): string[] {
-  return cleanList(raw.split(","), PERSONA_TAGS_MAX, PERSONA_TAG_MAX);
+  return cleanList(latinCommas(raw).split(","), PERSONA_TAGS_MAX, PERSONA_TAG_MAX);
 }
 
 /**

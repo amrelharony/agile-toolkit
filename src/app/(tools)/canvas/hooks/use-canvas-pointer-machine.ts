@@ -112,6 +112,7 @@ import {
 import { shapeSize } from "../lib/more-shapes";
 import { lineEndAt, straightened, withLineEnd } from "../lib/line-ends";
 import { contentRects, spacedRects } from "../lib/selection-box";
+import { drawnTurn } from "../lib/turn";
 import { snapToSpacing } from "@/lib/whiteboard/spacing";
 import { clickedTextBox } from "../lib/text-width";
 import { startCommentThread } from "../lib/comment-drafts";
@@ -1661,7 +1662,8 @@ export function useCanvasPointerMachine(params: {
       // One turned object's handles turn with it: the pull is read along
       // its own sides.
       const ids = Object.keys(initRects);
-      const turn = ids.length === 1 ? (byId.get(ids[0])?.rotation ?? 0) : 0;
+      const only = ids.length === 1 ? byId.get(ids[0]) : undefined;
+      const turn = only ? drawnTurn(only) : 0;
       if (turn) ({ x: dx, y: dy } = rotatePoint({ x: dx, y: dy }, { x: 0, y: 0 }, -turn));
       // A side never shrinks under 20, nor is it pushed up to 20 when it
       // starts thinner: a thin line or arrow pulled along by a corner
@@ -1670,11 +1672,13 @@ export function useCanvasPointerMachine(params: {
       const minH = Math.min(20, union.h);
       if (resize.handle.includes("e")) unw = Math.max(minW, union.w + dx);
       if (resize.handle.includes("s")) unh = Math.max(minH, union.h + dy);
-      if (resize.handle.includes("w")) {
+      // A level line has no height to pull, nor an upright one a width: that
+      // way it stays where it is.
+      if (resize.handle.includes("w") && union.w > 0) {
         unw = Math.max(minW, union.w - dx);
         unx = union.x + (union.w - unw);
       }
-      if (resize.handle.includes("n")) {
+      if (resize.handle.includes("n") && union.h > 0) {
         unh = Math.max(minH, union.h - dy);
         uny = union.y + (union.h - unh);
       }
@@ -1727,18 +1731,21 @@ export function useCanvasPointerMachine(params: {
         // Line/arrow store SIGNED endpoint deltas in w/h — scale them
         // with the sign preserved and WITHOUT the 20-px floor (which
         // would flip an up-left line's direction, relocating an
-        // arrowhead to the wrong end).
+        // arrowhead to the wrong end). The rest never shrink under 20, or
+        // under what they are when they're thinner, as the union above: an
+        // underline drawn with the pen jumped 20 tall, its wobble with it.
         const isDelta = obj.type === "line" || obj.type === "arrow";
-        const nw = isDelta ? ir.w * sx : Math.max(20, ir.w * sx);
-        const nh = isDelta ? ir.h * sy : Math.max(20, ir.h * sy);
+        const nw = isDelta ? ir.w * sx : Math.max(Math.min(20, ir.w), ir.w * sx);
+        const nh = isDelta ? ir.h * sy : Math.max(Math.min(20, ir.h), ir.h * sy);
         // Freehand ink is world-absolute `points`; apply the same
         // affine map the bbox gets. Anchoring on the CURRENT x/w (not
         // the initial rect) keeps points and bbox consistent across
-        // frames — each frame maps the previous frame's state.
+        // frames — each frame maps the previous frame's state. A stroke
+        // held straight has no height (or no width), and only moves that way.
         let nextPoints: number[] | undefined;
-        if (obj.type === "freehand" && obj.w > 0 && obj.h > 0) {
-          const kx = nw / obj.w;
-          const ky = nh / obj.h;
+        if (obj.type === "freehand") {
+          const kx = obj.w > 0 ? nw / obj.w : 1;
+          const ky = obj.h > 0 ? nh / obj.h : 1;
           const pts = obj.points;
           nextPoints = new Array<number>(pts.length);
           const n = (pts.length >> 1) * 2;

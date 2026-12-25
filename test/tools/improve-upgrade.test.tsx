@@ -92,6 +92,7 @@ import { isoDayNumber, isoFromDayNumber } from "@/lib/sprints/calendar";
 import { todayIso } from "@/lib/sprints/series";
 import { isExampleId } from "@/lib/utils/example-id";
 import { loadSendToMenuItems } from "@/components/handoff/send-to-menu";
+import { CAIRO_NEW_YEAR, inZone } from "../utils/in-zone";
 
 // Send to…'s items load the first time a menu shows them: load them once, so
 // every menu in these tests opens with its items.
@@ -698,6 +699,37 @@ describe("an A3", () => {
     ).toBeInTheDocument();
   });
 
+  it("reads a countermeasure done once the impediment its action went on to is resolved", () => {
+    useWorkspaceStore.setState({
+      improvements: [
+        a3({
+          steps: [
+            step("s1", {
+              text: "Automate checks",
+              sentTo: [{ route: "retro-action", targetId: "card_1", at: T0 }],
+            }),
+          ],
+        }),
+      ],
+      retroBoards: [
+        {
+          id: RETRO_BOARD_ID,
+          cards: [
+            {
+              id: "card_1",
+              isActionItem: true,
+              sentTo: [{ route: "impediment", targetId: "imp_1", at: T0 }],
+            },
+          ],
+        },
+      ] as unknown as RetroBoard[],
+      impediments: [{ id: "imp_1", title: "No runner", resolvedAt: T0 }] as never,
+    });
+    renderPage();
+    expect(screen.getByText("Done in Retro Actions")).toBeInTheDocument();
+    useWorkspaceStore.setState({ impediments: [] });
+  });
+
   it("links an analysis, uses its root cause with Undo, and offers Unlink once it is deleted", () => {
     useWorkspaceStore.setState({
       improvements: [a3()],
@@ -731,6 +763,34 @@ describe("an A3", () => {
     expect(screen.getByText("The linked analysis was deleted.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Unlink" }));
     expect(byId("improve_a3")!.rootCauseId).toBeUndefined();
+  });
+
+  it("keeps words written over the root cause since, on Undo", () => {
+    useWorkspaceStore.setState({
+      improvements: [a3({ rootCauseId: "rca_1" })],
+      rootCauseAnalyses: [analysis({ id: "rca_1", title: "Slow", rootCause: "A manual pass" })],
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Use this" }));
+    act(() =>
+      useWorkspaceStore
+        .getState()
+        .upsertImprovement({ ...byId("improve_a3")!, analysis: "A manual pass, every Friday" })
+    );
+    act(() => lastUndo().revert());
+    expect(byId("improve_a3")!.analysis).toBe("A manual pass, every Friday");
+    expect(toastSpy).toHaveBeenLastCalledWith("Not undone: why it happens changed again since.", {
+      kind: "warning",
+    });
+    // Emptied by hand: nothing left to undo, nothing to say.
+    toastSpy.mockClear();
+    act(() =>
+      useWorkspaceStore.getState().upsertImprovement({ ...byId("improve_a3")!, analysis: "" })
+    );
+    act(() => lastUndo().revert());
+    expect(toastSpy).not.toHaveBeenCalledWith(expect.stringMatching(/^Not undone/), {
+      kind: "warning",
+    });
   });
 
   it("opens a Root Cause analysis of it, linked in the same write, and one Undo clears both", () => {
@@ -1222,6 +1282,69 @@ describe("a Kata", () => {
     lastUndo().revert();
     expect(byId("improve_k")!.target).toEqual(kata().target);
     expect(byId("improve_k")!.pastTargets).toBeUndefined();
+  });
+
+  it("leaves the next target alone when Reached it is undone after it was set", () => {
+    useWorkspaceStore.setState({ improvements: [kata()] });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Reached it" }));
+    const item = byId("improve_k")!;
+    act(() =>
+      useWorkspaceStore
+        .getState()
+        .upsertImprovement({ ...item, target: { ...item.target!, text: "Within an hour" } })
+    );
+    act(() => lastUndo().revert());
+    expect(byId("improve_k")!.target?.text).toBe("Within an hour");
+    expect(byId("improve_k")!.pastTargets).toHaveLength(1);
+  });
+
+  it("takes the reached target off the past ones on Undo, also when where we are was edited since", () => {
+    useWorkspaceStore.setState({ improvements: [kata()] });
+    renderPage();
+    const target = byId("improve_k")!.target;
+    fireEvent.click(screen.getByRole("button", { name: "Reached it" }));
+    const item = byId("improve_k")!;
+    act(() =>
+      useWorkspaceStore
+        .getState()
+        .upsertImprovement({ ...item, current: { ...item.current, text: "Half of them" } })
+    );
+    act(() => lastUndo().revert());
+    expect(byId("improve_k")!.target).toEqual(target);
+    expect(byId("improve_k")!.current.text).toBe("Half of them");
+    expect(byId("improve_k")!.pastTargets).toBeUndefined();
+    expect(toastSpy).toHaveBeenLastCalledWith("Kept what was changed on “Where we are” since.", {
+      kind: "warning",
+    });
+  });
+
+  it("takes the reached target off the past ones on Undo, also when an older one was deleted since", () => {
+    const older = { text: "Two of ten", reachedAt: "2026-09-01T09:00:00.000Z" };
+    useWorkspaceStore.setState({ improvements: [{ ...kata(), pastTargets: [older] }] });
+    renderPage();
+    const before = byId("improve_k")!;
+    fireEvent.click(screen.getByRole("button", { name: "Reached it" }));
+    const undoReached = lastUndo().revert;
+    expect(byId("improve_k")!.pastTargets).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Delete the past target 1" }));
+    const undoDelete = lastUndo().revert;
+    act(() => undoReached());
+    expect(byId("improve_k")!.target).toEqual(before.target);
+    expect(byId("improve_k")!.pastTargets).toBeUndefined();
+    act(() => undoDelete());
+    expect(byId("improve_k")!.pastTargets).toEqual([older]);
+  });
+
+  // Where we are is dated by the reader's day, so the day it was reached is too.
+  it("dates a target reached after midnight by the reader's own day", async () => {
+    await inZone("Africa/Cairo", () => {
+      const item = kata({ pastTargets: [{ text: "Release weekly", reachedAt: CAIRO_NEW_YEAR }] });
+      useWorkspaceStore.setState({ improvements: [item] });
+      renderPage();
+      expect(screen.getByText("reached 2027-01-01")).toBeInTheDocument();
+      expect(improveToMarkdown([item])).toContain("- Release weekly (reached 2027-01-01)");
+    });
   });
 });
 

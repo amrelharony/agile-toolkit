@@ -68,14 +68,14 @@ function PromptCard({
 
   return (
     <div className="rounded-lg border border-border bg-surface-deep p-4 space-y-2">
-      <div className="flex items-start justify-between gap-2">
-        <div>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0 flex-1 basis-40">
           <h4 id={titleId} className="text-sm font-semibold text-text">
             {title}
           </h4>
           <p className="text-xs text-sub mt-0.5">{description}</p>
         </div>
-        <div className="flex gap-1.5 shrink-0">
+        <div className="ml-auto flex gap-1.5 shrink-0">
           {canRun && (
             <Button
               size="sm"
@@ -145,10 +145,10 @@ export default function AiPromptDrawerContent({ config }: AiPromptDrawerContentP
             discover the BYOK feature directly from the drawer. */}
         <div className="pt-1">
           {isReady ? (
-            <span className="inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider px-2 py-0.5 rounded-md border border-accent/40 bg-accent/10 text-accent">
-              <Sparkles className="w-3 h-3" />
-              AI: {providerName}
-              {model && <span className="text-sub normal-case">· {model}</span>}
+            <span className="inline-flex max-w-full items-center gap-1.5 text-xs font-mono uppercase tracking-wider px-2 py-0.5 rounded-md border border-accent/40 bg-accent/10 text-accent">
+              <Sparkles className="w-3 h-3 shrink-0" />
+              <span className="shrink-0">AI: {providerName}</span>
+              {model && <span className="min-w-0 text-sub normal-case">· {model}</span>}
             </span>
           ) : isOwner ? (
             <span className="inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider px-2 py-0.5 rounded-md border border-accent/40 bg-accent/10 text-accent">

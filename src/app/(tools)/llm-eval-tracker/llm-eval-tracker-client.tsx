@@ -31,6 +31,7 @@ import { LLM_EVAL_ACTIONS } from "@/lib/history/event-actions";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
 import { toast } from "@/lib/utils/toast";
+import { savedDay } from "@/lib/utils/formatters";
 import { rangeText, VersionCompare } from "./version-compare";
 
 // Lazy-loaded — the BYOK adapter chunks should never land in the eager
@@ -250,7 +251,7 @@ export function LLMEvalTrackerClient() {
     return sorted.map((e, i) => {
       const point: Record<string, string | number> = {
         idx: i + 1,
-        date: e.recordedAt.slice(0, 10),
+        date: savedDay(e.recordedAt),
       };
       const k = keyByName.get(e.dataset);
       if (k) point[k] = e.score;
@@ -290,7 +291,7 @@ export function LLMEvalTrackerClient() {
   const csvData = {
     headers: ["Date", "Model", "Dataset", "Prompt Version", "Score", "Test Cases"],
     rows: evals.map((e) => [
-      e.recordedAt.slice(0, 10),
+      savedDay(e.recordedAt),
       e.model,
       e.dataset,
       e.promptVersion ?? "",
@@ -313,24 +314,26 @@ export function LLMEvalTrackerClient() {
     >
       <div ref={exportRef} className="space-y-6">
         {/* KPI row */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <KPI label="Total runs" value={String(evals.length)} />
-          <KPI label="Datasets" value={String(datasetSeries.length)} />
-          <KPI
-            label="Latest score"
-            value={latest ? `${(latest.score * 100).toFixed(1)}%` : "—"}
-            note={latest?.dataset}
-          />
-          <KPI
-            label="Regressions"
-            value={checked > 0 ? String(regressionFindings.length) : "—"}
-            tone={regressionFindings.length > 0 ? "danger" : checked > 0 ? "ok" : "default"}
-            note={
-              checked > 0
-                ? undefined
-                : `Checked from ${REGRESSION_MIN_RUNS} runs of one version on a dataset`
-            }
-          />
+        <div className="@container">
+          <div className="grid grid-cols-2 @xl:grid-cols-4 gap-3">
+            <KPI label="Total runs" value={String(evals.length)} />
+            <KPI label="Datasets" value={String(datasetSeries.length)} />
+            <KPI
+              label="Latest score"
+              value={latest ? `${(latest.score * 100).toFixed(1)}%` : "—"}
+              note={latest?.dataset}
+            />
+            <KPI
+              label="Regressions"
+              value={checked > 0 ? String(regressionFindings.length) : "—"}
+              tone={regressionFindings.length > 0 ? "danger" : checked > 0 ? "ok" : "default"}
+              note={
+                checked > 0
+                  ? undefined
+                  : `Checked from ${REGRESSION_MIN_RUNS} runs of one version on a dataset`
+              }
+            />
+          </div>
         </div>
 
         {/* Regression alerts */}
@@ -440,7 +443,7 @@ export function LLMEvalTrackerClient() {
                   <Plus className="w-4 h-4" />
                   Log score for {llm.providerName ?? "active provider"}
                 </Button>
-                <span className="text-xs text-sub">
+                <span className="min-w-0 text-xs text-sub">
                   Model: <span className="font-mono">{llm.model ?? "—"}</span>
                 </span>
               </div>
@@ -560,7 +563,7 @@ export function LLMEvalTrackerClient() {
                     )
                     .map((e) => (
                       <tr key={e.id} className="border-t border-border">
-                        <td className="p-2 font-mono text-xs">{e.recordedAt.slice(0, 10)}</td>
+                        <td className="p-2 font-mono text-xs">{savedDay(e.recordedAt)}</td>
                         <td className="p-2">{e.model}</td>
                         <td className="p-2 text-sub">{e.dataset}</td>
                         <td className="p-2 font-mono text-xs">{e.promptVersion ?? "—"}</td>

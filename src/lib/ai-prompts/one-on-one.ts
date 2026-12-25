@@ -18,6 +18,9 @@ import {
   type ReportCadence,
 } from "@/app/(tools)/one-on-one/model";
 
+/** The action items table's rows at most. */
+const MAX_FOLLOW_UPS = 15;
+
 /**
  * A follow-up: an item marked Action, or a Done item that was one (it kept
  * an action, an owner or a due day). Every item can be marked Done, so a
@@ -81,19 +84,19 @@ export function generateOneOnOnePrompts(
   );
 
   // Follow-ups as the page counts them: an action carried to a later 1:1
-  // is listed once, there. Open ones first, then the done ones; a topic
-  // marked Done with no action is no follow-up.
+  // is listed once, there. Open ones first, then the done ones, the latest
+  // 1:1's first; a topic marked Done with no action is no follow-up.
   const superseded = supersededIds(meetings);
-  const followUps = meetings.flatMap((m) =>
+  const followUps = sorted.flatMap((m) =>
     m.agenda.filter((a) => isFollowUp(a) && !superseded.has(a.id)).map((a) => ({ m, a }))
   );
   followUps.sort((x, y) => Number(x.a.status === "done") - Number(y.a.status === "done"));
   const actionTable =
     followUps.length > 0
-      ? formatTable(
+      ? `${formatTable(
           ["Meeting", "Action", "Owner", "Due", "Status"],
           followUps
-            .slice(0, 15)
+            .slice(0, MAX_FOLLOW_UPS)
             .map(({ m, a }) => [
               `${m.manager} ↔ ${m.report} (${m.date || "no date"})`,
               (a.action || a.text).slice(0, 60),
@@ -101,7 +104,11 @@ export function generateOneOnOnePrompts(
               a.dueDate ?? "—",
               followUpStatus(a, today),
             ])
-        )
+        )}${
+          followUps.length > MAX_FOLLOW_UPS
+            ? `\n(Showing ${MAX_FOLLOW_UPS} of ${followUps.length} action items, the open ones first)`
+            : ""
+        }`
       : "_No action items captured yet._";
 
   const cadenceTable =

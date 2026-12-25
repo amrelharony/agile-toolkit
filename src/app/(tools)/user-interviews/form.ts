@@ -19,6 +19,8 @@ import {
   type TagRename,
 } from "@/lib/interviews/model";
 import type { FormErrors, Validation } from "@/lib/utils/form";
+import { putBack } from "@/lib/utils/put-back";
+import { latinCommas } from "@/lib/utils/typed-list";
 
 export interface InterviewDraft {
   participant: string;
@@ -155,23 +157,6 @@ export function renamePreview(
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-
-/**
- * `now` with each of `keys` that a save changed (`was` before it, `saved`
- * after) as it was before, where `now` still has it as saved; a field
- * edited since stays as it is.
- */
-function putBack<T extends object>(now: T, was: T, saved: T, keys: readonly (keyof T)[]): T {
-  const out: Partial<T> = { ...now };
-  let changed = false;
-  for (const k of keys) {
-    if (same(was[k], saved[k]) || !same(now[k], saved[k])) continue;
-    changed = true;
-    if (was[k] === undefined) delete out[k];
-    else out[k] = was[k];
-  }
-  return changed ? (out as T) : now;
-}
 
 /**
  * The log `list` with a save undone (Undo after a rename): each field the
@@ -333,7 +318,7 @@ export const quoteDraftFrom = (q: InterviewQuote): QuoteDraft => ({
 });
 
 /** "Pricing,  UX , pricing" → ["pricing", "ux"]: lower-case, each once, as an agent's tags are stored. */
-export const parseTags = (input: string): string[] => normTags(input.split(","));
+export const parseTags = (input: string): string[] => normTags(latinCommas(input).split(","));
 
 /** What an open quote editor read last: the stored quote, and every participant. */
 export interface QuoteEditorBase {

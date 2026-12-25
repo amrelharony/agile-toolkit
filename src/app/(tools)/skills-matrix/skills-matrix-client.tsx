@@ -20,6 +20,7 @@ import { StatCard } from "@/components/shared/stat-card";
 import { Button } from "@/components/ui/button";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
+import { useToday } from "@/hooks/use-today";
 import { generateSkillsMatrixPrompts } from "@/lib/ai-prompts/skills-matrix";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { SKILLS_ACTIONS } from "@/lib/history/event-actions";
@@ -31,10 +32,12 @@ import {
   type SkillsTrainingPair,
   type Workspace,
 } from "@/lib/stores/workspace-types";
+import { nameKey } from "@/lib/team/names";
 import { addToRoster, useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
-import { todayIso } from "@/lib/sprints/series";
 import { toast } from "@/lib/utils/toast";
 import { undoable } from "@/lib/utils/undoable";
+import { putBackDoc, withOldIds } from "@/lib/utils/put-back-doc";
+import { keptNote } from "@/lib/utils/undo-note";
 import {
   SKILLS_MATRIX_ID,
   coverageCounts,
@@ -139,7 +142,7 @@ export function SkillsMatrixTool({ onPreviewChange }: NextStepPreviewProps = {})
   const rosterAll = useTeamRoster();
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   // The example lives here only: nothing in it reaches the workspace.
   const [example, setExample] = useState<SkillsExample | null>(null);
   const preview = example !== null;
@@ -159,7 +162,8 @@ export function SkillsMatrixTool({ onPreviewChange }: NextStepPreviewProps = {})
   const verdict = skillsVerdict(coverage, columns);
   const missingSkills = rosterSkillsMissing(doc, roster);
   const anyRated = counts.skills * columns.length - counts.unrated > 0;
-  const resetBefore = useRef<SkillsMatrix | undefined>(undefined);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let resetBefore: SkillsMatrix | undefined = undefined;
   const gridRef = useRef<HTMLDivElement>(null);
 
   /** From the Ratings missing count to the first cell it counts, in the grid's order. */
@@ -339,14 +343,26 @@ export function SkillsMatrixTool({ onPreviewChange }: NextStepPreviewProps = {})
 
   const reset = () => {
     const { skillsMatrices, upsertSkillsMatrix } = useWorkspaceStore.getState();
-    resetBefore.current = (skillsMatrices ?? []).find((d) => d.id === SKILLS_MATRIX_ID);
+    resetBefore = (skillsMatrices ?? []).find((d) => d.id === SKILLS_MATRIX_ID);
     upsertSkillsMatrix(emptySkillsMatrix(SKILLS_MATRIX_ID));
     log(SKILLS_ACTIONS.SKILLS_RESET, {});
     announce("Reset the skills matrix");
   };
   const undoReset = () => {
-    const before = resetBefore.current;
-    if (before) useWorkspaceStore.getState().upsertSkillsMatrix(before);
+    const before = resetBefore;
+    if (!before) return;
+    // What was added since the reset stays. A skill added again is the old
+    // one: a name is on the matrix once.
+    const { skillsMatrices, upsertSkillsMatrix } = useWorkspaceStore.getState();
+    const empty = emptySkillsMatrix(SKILLS_MATRIX_ID);
+    const now = (skillsMatrices ?? []).find((d) => d.id === SKILLS_MATRIX_ID) ?? empty;
+    const again = withOldIds(
+      now,
+      before,
+      (d) => d.skills ?? [],
+      (s) => nameKey(s.name)
+    );
+    upsertSkillsMatrix(putBackDoc(again, before, empty, keptNote("the matrix")));
   };
 
   const loadExample = () => setExample(buildExample());
@@ -448,7 +464,7 @@ export function SkillsMatrixTool({ onPreviewChange }: NextStepPreviewProps = {})
         {missingSkills.length > 0 && (
           <div className="mb-3 flex flex-wrap items-center gap-2 text-sm text-sub">
             <Sparkles className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-            <span>
+            <span className="min-w-0">
               {missingSkills.length === 1
                 ? "1 skill is listed on the Team page but not here:"
                 : `${missingSkills.length} skills are listed on the Team page but not here:`}{" "}

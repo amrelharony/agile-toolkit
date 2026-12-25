@@ -507,10 +507,10 @@ export function DecisionCard({
                 <button
                   type="button"
                   onClick={() => onJump(replacedBy.id)}
-                  className="inline-flex items-center gap-1 text-accent underline-offset-2 hover:underline"
+                  className="inline-flex items-center gap-1 text-left text-accent underline-offset-2 [overflow-wrap:anywhere] hover:underline"
                 >
                   Superseded by {recordName(all, replacedBy.id)}
-                  <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                  <ArrowRight className="h-3 w-3 shrink-0" aria-hidden="true" />
                 </button>
               ) : (
                 // Its replacement was deleted since: nothing to open.
@@ -521,9 +521,9 @@ export function DecisionCard({
                   key={x.id}
                   type="button"
                   onClick={() => onJump(x.id)}
-                  className="inline-flex items-center gap-1 text-accent underline-offset-2 hover:underline"
+                  className="inline-flex items-center gap-1 text-left text-accent underline-offset-2 [overflow-wrap:anywhere] hover:underline"
                 >
-                  <History className="h-3 w-3" aria-hidden="true" />
+                  <History className="h-3 w-3 shrink-0" aria-hidden="true" />
                   Supersedes {recordName(all, x.id)}
                 </button>
               ))}

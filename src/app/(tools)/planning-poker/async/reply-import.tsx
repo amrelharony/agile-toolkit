@@ -96,7 +96,7 @@ export function ReplyImport({ code, onDone }: { code: string; onDone: () => void
     >
       <p className="flex items-start gap-2 text-sm text-text">
         <Inbox className="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-        <span role="status">
+        <span role="status" className="min-w-0">
           {done
             ? done
             : !reply

@@ -389,7 +389,6 @@ const textFields = (content: string, fontSize: number) => ({
   fontSize,
   fontWeight: 600,
   color: undefined,
-  align: "left",
   locked: true,
 });
 

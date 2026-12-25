@@ -95,4 +95,45 @@ describe("flashTitle", () => {
     window.dispatchEvent(new Event("focus"));
     expect(document.title).toBe("Facilitator Timers");
   });
+
+  it("gives the page its own title back when a second timer ends during the first's flash", () => {
+    vi.useFakeTimers();
+    document.title = "Canvas | Agile Toolkit";
+    flashTitle("Time's up · Team A");
+    vi.advanceTimersByTime(2000);
+    flashTitle("Time's up · Team B");
+    // Team A's five seconds are over, Team B's aren't.
+    vi.advanceTimersByTime(3000);
+    expect(document.title).toBe("⏰ Time's up · Team B — Agile Toolkit");
+    vi.advanceTimersByTime(2000);
+    expect(document.title).toBe("Canvas | Agile Toolkit");
+    vi.advanceTimersByTime(60_000);
+    expect(document.title).toBe("Canvas | Agile Toolkit");
+  });
+
+  it("does so too when the tab gets focus with both timers over", () => {
+    vi.useFakeTimers();
+    document.title = "Canvas | Agile Toolkit";
+    flashTitle("Time's up · Alpha");
+    vi.advanceTimersByTime(2000);
+    flashTitle("Time's up · Beta");
+    window.dispatchEvent(new Event("focus"));
+    expect(document.title).toBe("Canvas | Agile Toolkit");
+    vi.advanceTimersByTime(60_000);
+    expect(document.title).toBe("Canvas | Agile Toolkit");
+  });
+
+  it("leaves the title of a page opened during the flash alone", () => {
+    vi.useFakeTimers();
+    document.title = "Canvas | Agile Toolkit";
+    flashTitle("Time's up · Team A");
+    document.title = "Retro | Agile Toolkit";
+    flashTitle("Time's up · Team B");
+    vi.advanceTimersByTime(5000);
+    expect(document.title).toBe("Retro | Agile Toolkit");
+    flashTitle("Time's up · Team C");
+    document.title = "Kanban | Agile Toolkit";
+    vi.advanceTimersByTime(5000);
+    expect(document.title).toBe("Kanban | Agile Toolkit");
+  });
 });

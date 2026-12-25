@@ -9,6 +9,7 @@ import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
 import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -29,7 +30,7 @@ import { PROVIDER_META, findModel } from "@/lib/llm/pricing";
 import type { ProviderId } from "@/lib/llm/types";
 import { undoable } from "@/lib/utils/undoable";
 import { toast } from "@/lib/utils/toast";
-import { focusFirstInvalid, hasErrors, parseNumber } from "@/lib/utils/form";
+import { focusFirstInvalid, hasErrors, parseNumber, requiredErrors } from "@/lib/utils/form";
 import {
   MODEL_METRIC_FIELDS,
   MODEL_METRIC_LABELS,
@@ -122,8 +123,9 @@ export function ModelComparisonClient() {
   const [latencyP95, setLatencyP95] = useState("");
   const [evalScore, setEvalScore] = useState("");
   const [status, setStatus] = useState<ModelEntry["status"]>("evaluation");
-  // Failed Add attempts: from the first one, each measurement shows why it
-  // can't be saved, and the messages follow the typing.
+  // Failed Add attempts: from the first one, an empty name or vendor and
+  // each measurement show why the model can't be saved, and the messages
+  // follow the typing.
   const [attempt, setAttempt] = useState(0);
   const addFormRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -145,6 +147,11 @@ export function ModelComparisonClient() {
     evalScore: read("evalScore", evalScore),
   };
   const metricErrors: ModelMetricProblems = attempt > 0 ? modelMetricProblems(metrics) : {};
+  const missing = requiredErrors(
+    { name, vendor },
+    { name: "Enter the model's name.", vendor: "Enter the model's vendor." }
+  );
+  const shownMissing: typeof missing = attempt > 0 ? missing : {};
 
   // --- Live Compare state ---
   // Read configured providers from BYOK store. Shallow so we re-render only
@@ -204,11 +211,11 @@ export function ModelComparisonClient() {
     // workspace.model.* apply them: nothing is saved while a measurement
     // breaks one, and what was typed stays so it can be fixed. A blank field
     // is not measured, and 0 (a free model, equal percentiles) is a value.
-    if (hasErrors(modelMetricProblems(metrics))) {
+    // A model needs its name and vendor, so those can't be blank.
+    if (hasErrors(modelMetricProblems(metrics)) || hasErrors(missing)) {
       setAttempt((a) => a + 1);
       return;
     }
-    if (!name.trim() || !vendor.trim()) return;
     const fields: ModelFormFields = {
       name: name.trim(),
       vendor: vendor.trim(),
@@ -433,7 +440,7 @@ export function ModelComparisonClient() {
                   return (
                     <label
                       key={p.id}
-                      className={`inline-flex items-center gap-2 text-xs px-2.5 py-1.5 rounded border cursor-pointer transition-colors ${
+                      className={`inline-flex max-w-full items-center gap-2 text-xs px-2.5 py-1.5 rounded border cursor-pointer transition-colors ${
                         checked
                           ? "border-accent/40 bg-accent/5 text-text"
                           : "border-border bg-surface text-sub hover:text-text"
@@ -443,12 +450,14 @@ export function ModelComparisonClient() {
                         type="checkbox"
                         checked={checked}
                         onChange={() => toggleProvider(p.id)}
-                        className="accent-accent"
+                        className="shrink-0 accent-accent"
                       />
-                      <span className="font-mono uppercase tracking-wider text-xs text-accent">
+                      <span className="shrink-0 font-mono uppercase tracking-wider text-xs text-accent">
                         {PROVIDER_META[p.id].name}
                       </span>
-                      <span className="text-sub normal-case">{modelInfo?.label ?? p.model}</span>
+                      <span className="min-w-0 text-sub normal-case">
+                        {modelInfo?.label ?? p.model}
+                      </span>
                     </label>
                   );
                 })}
@@ -497,18 +506,28 @@ export function ModelComparisonClient() {
 
         <SectionCard title="Add model" icon={Plus} gateUntilHydrated>
           <div ref={addFormRef} className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2">
-            <Input
-              placeholder="Model name"
-              aria-label="Model name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-            <Input
-              placeholder="Vendor"
-              aria-label="Vendor"
-              value={vendor}
-              onChange={(e) => setVendor(e.target.value)}
-            />
+            <Field label="Model name" hideLabel error={shownMissing.name}>
+              {(field) => (
+                <Input
+                  {...field}
+                  aria-required
+                  placeholder="Model name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              )}
+            </Field>
+            <Field label="Vendor" hideLabel error={shownMissing.vendor}>
+              {(field) => (
+                <Input
+                  {...field}
+                  aria-required
+                  placeholder="Vendor"
+                  value={vendor}
+                  onChange={(e) => setVendor(e.target.value)}
+                />
+              )}
+            </Field>
             <MetricInput
               step="0.001"
               placeholder="Input $/1k tok"

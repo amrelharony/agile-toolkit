@@ -25,16 +25,18 @@ import {
   LoadExampleButton,
   isExampleId,
 } from "@/components/tool-frame/example-data";
+import { useToday } from "@/hooks/use-today";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { RELEASE_PLANNER_ACTIONS } from "@/lib/history/event-actions";
 import { STORY_MAP_ID } from "@/lib/handoffs/poker-writeback";
 import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { fmt, plural } from "@/lib/charts/chart-text";
-import { todayIso } from "@/lib/sprints/series";
 import { formatDay } from "@/lib/sprints/release-forecast";
 import { RECORD_HISTORY_WEEKS } from "@/lib/sprints/forecast-record";
 import { createForecastCache, weeklyThroughput } from "@/lib/sprints/throughput-forecast";
 import { removeWithUndo } from "@/lib/utils/undoable";
+import { putBackDoc } from "@/lib/utils/put-back-doc";
+import { keptNote } from "@/lib/utils/undo-note";
 import type { ReleasePlannerNextStepPage } from "@/lib/tools/next-steps";
 import { cn } from "@/lib/utils";
 import {
@@ -156,7 +158,7 @@ export function ReleasePlannerClient() {
     useWorkspaceStore((s) => (s.epicRoadmaps ?? []).find((d) => d.id === EPIC_ROADMAP_ID)?.epics) ??
     NO_EPICS;
   const [cadence] = useCeremonyCadence();
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   const mode: ForecastMode = config.mode === "items" ? "items" : "points";
 
   // The Story Mapper's "Plan release" links here with ?slice=<id>: plan that
@@ -176,14 +178,15 @@ export function ReleasePlannerClient() {
   /* -- Dates ---------------------------------------------------------------- */
   const activeSprint = useMemo(() => selectActiveSprint({ sprints }), [sprints]);
   const start = useMemo(
-    () => effectiveStartDate(config.startDate, activeSprint),
-    [config.startDate, activeSprint]
+    () => effectiveStartDate(config.startDate, activeSprint, today),
+    [config.startDate, activeSprint, today]
   );
   const lengthDays = config.sprintLengthDays ?? cadence.sprintLengthDays;
   const target = resolveTargetDate(config, start.date, lengthDays);
   // The forecast starts once the running sprint is over: that sprint's open
-  // stories are its own work, not the release's (see backlogScope).
-  const runningBefore = sprintEndingBefore(activeSprint, start.date);
+  // stories are its own work, not the release's (see backlogScope). One that
+  // is past its last day has no days left for them, so they count.
+  const runningBefore = sprintEndingBefore(activeSprint, start.date, today);
 
   /* -- Scope ---------------------------------------------------------------- */
   const backlog = useMemo(
@@ -394,18 +397,24 @@ export function ReleasePlannerClient() {
     setHeld(null);
   };
 
+  // Reset and Load example leave the slice a link named: a refresh must not
+  // bring it back over them, or over what is typed next. (Undo of a reset
+  // needs no link: the restored settings hold the slice.)
   const loadExample = () => {
     updateConfig(withExample(useReleasePlannerStore.getState().config));
+    syncSliceParam(null);
     restart();
   };
   const clearExample = () => {
     updateConfigRaw(clearedExample(useReleasePlannerStore.getState().config));
     restart();
   };
-  const snapshot = useRef<ReleasePlannerConfig>(EMPTY_CONFIG);
+  // Not a ref: a clear made after this one would write over what its Undo needs.
+  let snapshot: ReleasePlannerConfig = EMPTY_CONFIG;
   const reset = () => {
-    snapshot.current = useReleasePlannerStore.getState().config;
+    snapshot = useReleasePlannerStore.getState().config;
     resetRaw();
+    syncSliceParam(null);
     restart();
     log(RELEASE_PLANNER_ACTIONS.RELEASE_RESET, {});
   };
@@ -475,7 +484,13 @@ export function ReleasePlannerClient() {
             confirmLabel="Reset planner"
             doneLabel="Reset the Release Planner"
             onReset={reset}
-            onUndo={() => setConfig(snapshot.current)}
+            // A number typed since the reset stays. An example loaded since
+            // goes: its numbers would stand where the user's come back.
+            onUndo={() => {
+              const now = useReleasePlannerStore.getState().config;
+              const since = now.example ? { ...now, ...clearedExample(now) } : now;
+              setConfig(putBackDoc(since, snapshot, EMPTY_CONFIG, keptNote("the plan")));
+            }}
             disabled={isEmptyConfig(config)}
             variant="danger-ghost"
           />
@@ -500,7 +515,7 @@ export function ReleasePlannerClient() {
 
         <Fragment key={round}>
           {mode === "items" ? (
-            <div className="grid gap-6 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               <ItemsCard
                 headingRef={scopeHeading}
                 config={config}
@@ -521,7 +536,7 @@ export function ReleasePlannerClient() {
               />
             </div>
           ) : (
-            <div className="grid gap-6 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               <ScopeCard
                 headingRef={scopeHeading}
                 config={config}
@@ -558,7 +573,10 @@ export function ReleasePlannerClient() {
             {/* Disabled until hydration: text typed earlier would be lost. */}
             <ReadyFieldset>
               <div
-                className={cn("grid gap-4", mode === "items" ? "sm:grid-cols-2" : "sm:grid-cols-3")}
+                className={cn(
+                  "grid grid-cols-1 gap-4",
+                  mode === "items" ? "sm:grid-cols-2" : "sm:grid-cols-3"
+                )}
               >
                 <DateField
                   label="Start"

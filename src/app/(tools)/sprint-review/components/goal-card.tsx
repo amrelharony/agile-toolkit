@@ -16,7 +16,7 @@ const ICON: Record<SprintGoalOutcome["met"], { icon: typeof CheckCircle2; tone: 
 };
 
 const LINK =
-  "inline-flex items-center gap-1 text-sm text-accent underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded";
+  "inline-flex max-w-full items-center gap-1 text-sm text-accent underline-offset-2 [overflow-wrap:anywhere] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded";
 
 /**
  * The sprint's goal and the answer to "Did we meet the sprint goal?", both
@@ -72,7 +72,7 @@ export function GoalCard({
               : facts.goal
                 ? "Answer it in Sprint Goal"
                 : `Set ${sprint.name}'s goal in Sprint Goal`}
-            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           </Link>
         </p>
       )}

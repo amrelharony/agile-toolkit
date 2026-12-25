@@ -195,7 +195,7 @@ export function privacyRows(): PrivacyRow[] {
     {
       id: "weather",
       part: "Amr's weather",
-      when: "When Amr appears on a page",
+      when: "When Amr appears on a page, then every half hour while it is open",
       leaves: [
         {
           text: "A request with nothing in it. Amr, the character in the corner, asks this site what the weather is like where you are. The site takes the rough place Vercel works out from your IP address, rounds it to about 11 km, and asks Open-Meteo for the weather there.",

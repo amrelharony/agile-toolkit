@@ -3,6 +3,7 @@
 import { create } from "zustand";
 import { persist, createJSONStorage, type StateStorage } from "zustand/middleware";
 import type { ProviderId } from "@/lib/llm/types";
+import { otherTabsFollower } from "./follow-other-tabs";
 
 /**
  * BYOK LLM key storage.
@@ -18,9 +19,17 @@ import type { ProviderId } from "@/lib/llm/types";
  * Default is "session" — strongest privacy posture against XSS (which can
  * read both storages from this origin, but at least an attacker doesn't
  * inherit a long-lived key from a previous browsing session).
+ *
+ * Two tabs: those in "device" mode share one copy, so each takes what
+ * another saves or removes there (otherTabs) and looks again before its own
+ * change (catchUp): every change saves the whole store, and an older copy
+ * would write a removed key back. A tab in "session" mode keeps its keys to
+ * itself: it neither takes the device's copy nor writes over it.
  */
 
 const STORE_KEY = "agile-toolkit:llm";
+
+const otherTabs = otherTabsFollower(STORE_KEY);
 
 interface ProviderConfigStored {
   apiKey: string;
@@ -46,6 +55,9 @@ interface LlmActions {
    *  is preserved. */
   clearAll: () => void;
 }
+
+/** The highest the output limit goes. */
+export const MAX_OUTPUT_TOKENS = 8192;
 
 const initial: LlmState = {
   storageMode: "session",
@@ -118,6 +130,8 @@ const adaptiveStorage: StateStorage = {
   },
   setItem: (name: string, value: string) => {
     if (typeof window === "undefined") return;
+    // Another tab's save, or its removal: there is nothing to save.
+    if (otherTabs.applying) return;
     // Determine target storage from the value we're about to write.
     let mode: "session" | "device" = "session";
     try {
@@ -126,16 +140,21 @@ const adaptiveStorage: StateStorage = {
     } catch {
       /* keep default */
     }
-    const target = mode === "session" ? sessionStorage : localStorage;
-    const other = mode === "session" ? localStorage : sessionStorage;
     try {
-      target.setItem(name, value);
+      if (mode === "session") {
+        // What is on the device now is another tab's: this tab's own copy
+        // left it when the person chose "session" (setStorageMode).
+        sessionStorage.setItem(name, value);
+        return;
+      }
+      localStorage.setItem(name, value);
       // Remove from the other storage so we don't keep a stale copy that
       // would resurrect on next rehydrate if the user clears the active one.
-      other.removeItem(name);
+      sessionStorage.removeItem(name);
     } catch {
       /* quota / unavailable — silent best effort */
     }
+    if (mode === "device") otherTabs.wrote(value);
   },
   removeItem: (name: string) => {
     if (typeof window === "undefined") return;
@@ -143,6 +162,49 @@ const adaptiveStorage: StateStorage = {
     localStorage.removeItem(name);
   },
 };
+
+/** What is saved on the device now, by any tab; null when nothing is, or it can't be read. */
+function deviceCopy(): { state: LlmState } | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORE_KEY) ?? "null") as {
+      state?: Partial<LlmState>;
+    } | null;
+    const state = saved?.state;
+    if (state?.storageMode !== "device" || !state.providers) return null;
+    return saved as { state: LlmState };
+  } catch {
+    return null;
+  }
+}
+
+/** `s` without provider `id`: the next one configured (in insertion order) is active, or none. */
+function withoutProvider(
+  s: Pick<LlmState, "providers" | "activeProvider">,
+  id: ProviderId
+): Pick<LlmState, "providers" | "activeProvider"> {
+  const providers = { ...s.providers };
+  delete providers[id];
+  return {
+    providers,
+    activeProvider:
+      s.activeProvider === id
+        ? ((Object.keys(providers)[0] as ProviderId | undefined) ?? null)
+        : s.activeProvider,
+  };
+}
+
+/**
+ * Before a change here: take what another tab saved or removed on the device
+ * since this one looked. The `storage` event has usually brought it already,
+ * but a tab asleep in the background can miss one. A tab whose own last save
+ * failed keeps what it holds, which is nowhere else.
+ */
+function catchUp(): void {
+  if (useLlmStore.getState().storageMode !== "device" || !otherTabs.inStep) return;
+  if (otherTabs.stored()) otherTabs.readAgain();
+  else useLlmStore.setState({ providers: {}, activeProvider: null });
+}
 
 export const useLlmStore = create<LlmState & LlmActions>()(
   persist(
@@ -152,6 +214,9 @@ export const useLlmStore = create<LlmState & LlmActions>()(
       setStorageMode: (mode) => {
         const prev = get().storageMode;
         if (prev === mode) return;
+        catchUp();
+        // Keys another tab saved on the device stay there beside this tab's.
+        const saved = mode === "device" ? deviceCopy()?.state : undefined;
         // BUG-W15: synchronous migration. The old flow was: setState
         // (state with new mode), THEN removeItem from old, THEN persist
         // middleware async-writes to new. Between steps 2 and 3 both
@@ -174,6 +239,10 @@ export const useLlmStore = create<LlmState & LlmActions>()(
                 const parsed = JSON.parse(raw) as { state?: Record<string, unknown> };
                 if (parsed?.state) {
                   parsed.state.storageMode = mode;
+                  if (saved) {
+                    const own = parsed.state.providers as LlmState["providers"] | undefined;
+                    parsed.state.providers = { ...saved.providers, ...own };
+                  }
                   patched = JSON.stringify(parsed);
                 }
               } catch {
@@ -188,12 +257,21 @@ export const useLlmStore = create<LlmState & LlmActions>()(
           }
         }
         // Update the in-memory state so the next persist cycle aligns.
-        set({ storageMode: mode });
+        set((s) => ({
+          storageMode: mode,
+          ...(saved
+            ? {
+                providers: { ...saved.providers, ...s.providers },
+                activeProvider: s.activeProvider ?? saved.activeProvider,
+              }
+            : {}),
+        }));
       },
 
       setProvider: (id, apiKey, model) => {
         const trimmed = apiKey.trim();
         if (!trimmed) return;
+        catchUp();
         set((s) => ({
           providers: { ...s.providers, [id]: { apiKey: trimmed, model } },
           // If this is the first configured provider, auto-activate it so the
@@ -203,31 +281,33 @@ export const useLlmStore = create<LlmState & LlmActions>()(
       },
 
       removeProvider: (id) => {
-        set((s) => {
-          const nextProviders = { ...s.providers };
-          delete nextProviders[id];
-          return {
-            providers: nextProviders,
-            // If we just removed the active provider, fall back to whatever
-            // else is configured (deterministic by insertion order) or null.
-            activeProvider:
-              s.activeProvider === id
-                ? ((Object.keys(nextProviders)[0] as ProviderId | undefined) ?? null)
-                : s.activeProvider,
-          };
-        });
+        catchUp();
+        const { storageMode, providers } = get();
+        const key = providers[id]?.apiKey;
+        set((s) => withoutProvider(s, id));
+        // The same key saved on the device by another tab goes with it.
+        const saved = storageMode === "session" ? deviceCopy() : null;
+        if (!saved || !key || saved.state.providers[id]?.apiKey !== key) return;
+        try {
+          const state = { ...saved.state, ...withoutProvider(saved.state, id) };
+          localStorage.setItem(STORE_KEY, JSON.stringify({ ...saved, state }));
+        } catch {
+          /* storage unavailable: nothing was saved there by this tab */
+        }
       },
 
       setActiveProvider: (id) => {
         // Reject activating a provider the user hasn't configured — keeps
         // the run path from racing into a "no key" error.
+        catchUp();
         if (id !== null && !get().providers[id]) return;
         set({ activeProvider: id });
       },
 
       setMaxOutputTokens: (n) => {
         if (!Number.isFinite(n)) return;
-        set({ maxOutputTokens: Math.max(64, Math.min(8192, Math.floor(n))) });
+        catchUp();
+        set({ maxOutputTokens: Math.max(64, Math.min(MAX_OUTPUT_TOKENS, Math.floor(n))) });
       },
 
       clearAll: () => {
@@ -246,6 +326,17 @@ export const useLlmStore = create<LlmState & LlmActions>()(
     }
   )
 );
+
+otherTabs.follow<LlmState & LlmActions>({
+  getInitialState: () => useLlmStore.getInitialState(),
+  setState: (s) => useLlmStore.setState(s),
+  persist: {
+    // Only a tab that keeps its keys on the device shares them with others.
+    hasHydrated: () =>
+      useLlmStore.persist.hasHydrated() && useLlmStore.getState().storageMode === "device",
+    rehydrate: () => useLlmStore.persist.rehydrate(),
+  },
+});
 
 /** Convenience selector — returns the effective config for the active
  *  provider, or null if none. Used by the run panel and status chip. */

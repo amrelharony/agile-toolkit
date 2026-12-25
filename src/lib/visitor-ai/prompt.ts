@@ -25,7 +25,7 @@ import { AGILE_SCOPE_TOPICS } from "./scope";
 /** Related tools suggested per message. */
 const RELATED_TOOLS = 4;
 
-/** Today as "2026-11-09 (Monday, 9 November 2026)", by the UTC calendar (the server's). */
+/** A day as "2026-11-09 (Monday, 9 November 2026)", by the UTC calendar (the server's). */
 export function formatVisitorToday(now: Date): string {
   const iso = now.toISOString().slice(0, 10);
   const pretty = new Intl.DateTimeFormat("en-GB", {
@@ -59,12 +59,14 @@ ${REPLY_FORMAT_RULES}`;
  * The visitor system prompt for one request. `toolId` is the page's tool
  * (already checked by request.ts; checked again here), `query` the visitor's
  * latest message, used only to pick related tools and never copied into the
- * prompt. Grounding is best-effort: a guide that fails to load leaves the
- * prompt without it.
+ * prompt, `today` their own day, checked by request.ts (without it, the UTC
+ * day). Grounding is best-effort: a guide that fails to load leaves the prompt
+ * without it.
  */
 export async function buildVisitorSystemPrompt(opts: {
   toolId: string | null;
   query: string;
+  today?: string | null;
   now?: Date;
 }): Promise<string> {
   const found = opts.toolId ? getToolById(opts.toolId) : undefined;
@@ -89,7 +91,8 @@ export async function buildVisitorSystemPrompt(opts: {
     grounding = "";
   }
 
-  const parts = [PERSONA, `Today's date is ${formatVisitorToday(opts.now ?? new Date())}.`];
+  const day = opts.today ? new Date(`${opts.today}T00:00:00Z`) : (opts.now ?? new Date());
+  const parts = [PERSONA, `Today's date is ${formatVisitorToday(day)}.`];
   if (grounding) parts.push(grounding);
   return parts.join("\n\n");
 }

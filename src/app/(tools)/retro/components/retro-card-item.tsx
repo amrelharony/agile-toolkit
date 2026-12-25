@@ -243,7 +243,7 @@ export function RetroCardItem({
             type="button"
             onClick={() => onToggleDiscussing(card.id)}
             aria-pressed={isDiscussing}
-            className="flex-1 text-left text-sm leading-relaxed text-text focus-visible:outline-none after:absolute after:inset-0 after:rounded-[inherit] after:content-[''] focus-visible:after:ring-2 focus-visible:after:ring-accent"
+            className="min-w-0 flex-1 text-left text-sm leading-relaxed text-text focus-visible:outline-none after:absolute after:inset-0 after:rounded-[inherit] after:content-[''] focus-visible:after:ring-2 focus-visible:after:ring-accent"
           >
             {card.text}
           </button>
@@ -261,7 +261,7 @@ export function RetroCardItem({
           </button>
         ) : (
           <p
-            className={`flex-1 text-sm leading-relaxed ${
+            className={`min-w-0 flex-1 text-sm leading-relaxed ${
               card.isActionItem && phase === "actions" ? "text-accent" : "text-text"
             }`}
           >

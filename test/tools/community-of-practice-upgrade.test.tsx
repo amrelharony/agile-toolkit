@@ -167,6 +167,8 @@ const renderPage = () =>
   );
 
 const tab = (name: string) => fireEvent.mouseDown(screen.getByRole("tab", { name }));
+/** The add form's name; the Charter's own Name box is still there, hidden. */
+const memberName = () => screen.getByRole("combobox", { name: "Name" });
 const LOADED = { timeout: 5000 };
 
 beforeEach(() => {
@@ -330,7 +332,7 @@ describe("people and rhythm", () => {
     seed([community()]);
     renderPage();
     tab("People and rhythm");
-    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Someone Elsewhere" } });
+    fireEvent.change(memberName(), { target: { value: "Someone Elsewhere" } });
     expect(screen.queryByRole("button", { name: /Add to the team/ })).toBeNull();
     fireEvent.change(screen.getByLabelText("Team"), { target: { value: "Mobile" } });
     fireEvent.change(screen.getByLabelText("Role"), { target: { value: "core" } });
@@ -340,7 +342,7 @@ describe("people and rhythm", () => {
     ]);
     expect(logs.at(-1)).toEqual({ action: A.MEMBER_ADDED, payload: { members: 1 } });
     expect(screen.getByText("1 member: 1 core, 0 regular, 0 drop in.")).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "someone elsewhere" } });
+    fireEvent.change(memberName(), { target: { value: "someone elsewhere" } });
     fireEvent.click(screen.getByRole("button", { name: "Add member" }));
     expect(screen.getByText("someone elsewhere is already a member.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Remove Someone Elsewhere" }));
@@ -401,8 +403,17 @@ describe("topics", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add a vote to Contract tests" }));
     expect(byId("cop_1").topics![1].votes).toBe(2);
     expect(logs.at(-1)).toEqual({ action: A.VOTES_SET, payload: { topics: 1, votes: 3 } });
+    // The row stays under the pointer while it is voted on; Re-sort puts most votes first.
     const list = screen.getByRole("list", { name: "Topics of Testing guild" });
-    expect(within(list).getAllByRole("listitem")[0]).toHaveTextContent("Contract tests");
+    const titles = () =>
+      within(list)
+        .getAllByRole("listitem")
+        .map((li) => li.querySelector("p")?.textContent);
+    expect(titles()).toEqual(["Older", "Contract tests"]);
+    expect(screen.getByText(/Votes changed since the last sort/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Re-sort" }));
+    expect(titles()).toEqual(["Contract tests", "Older"]);
+    expect(screen.queryByRole("button", { name: "Re-sort" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Take a vote from Contract tests" }));
     expect(byId("cop_1").topics![1].votes).toBe(1);
     // The same title again is refused.
@@ -411,6 +422,35 @@ describe("topics", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Add topic" }));
     expect(screen.getByText("This community already has that topic.")).toBeInTheDocument();
+  });
+
+  it("keeps every vote on the topic under the pointer", () => {
+    seed([
+      community({
+        topics: ["Alpha", "Bravo", "Charlie"].map((title, i) =>
+          topic(`t${i}`, { title, votes: 0, createdAt: `2026-11-0${i + 1}T09:00:00.000Z` })
+        ),
+      }),
+    ]);
+    renderPage();
+    tab("Topics");
+    // Three presses in one place: always the third row's own +.
+    const third = () =>
+      within(
+        within(screen.getByRole("list", { name: "Topics of Testing guild" })).getAllByRole(
+          "listitem"
+        )[2]
+      ).getByRole("button", { name: /^Add a vote to/ });
+    for (let i = 0; i < 3; i++) fireEvent.click(third());
+    expect(byId("cop_1").topics!.map((t) => [t.title, t.votes])).toEqual([
+      ["Alpha", 0],
+      ["Bravo", 0],
+      ["Charlie", 3],
+    ]);
+    // Above the list, the chip would push the rows down as it shows up.
+    const chip = screen.getByRole("button", { name: "Re-sort" });
+    const list = screen.getByRole("list", { name: "Topics of Testing guild" });
+    expect(list.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("names the buttons and Training Planner in the empty backlog", () => {
@@ -671,6 +711,99 @@ describe("sessions", () => {
   });
 });
 
+describe("a look at another tab keeps what was typed", () => {
+  it("in Log a session, leaving out a ticked topic closed meanwhile", () => {
+    seed([community({ topics: [topic("t1"), topic("t2")] })]);
+    renderPage();
+    tab("Sessions");
+    fireEvent.change(screen.getByRole("textbox", { name: /^Title/ }), {
+      target: { value: "Monthly meetup" },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: "Notes" }), {
+      target: { value: "We talked for an hour." },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: /^Takeaways/ }), {
+      target: { value: "Pair across teams\nWrite the guide" },
+    });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Topic t1" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Topic t2" }));
+
+    tab("Topics");
+    expect(screen.queryByRole("textbox", { name: "Notes" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Status of Topic t2"), { target: { value: "dropped" } });
+    fireEvent.change(screen.getByRole("textbox", { name: /^Topic/ }), {
+      target: { value: "Test data" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add topic" }));
+
+    tab("Sessions");
+    expect(screen.getByRole("textbox", { name: /^Title/ })).toHaveValue("Monthly meetup");
+    expect(screen.getByRole("textbox", { name: "Notes" })).toHaveValue("We talked for an hour.");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Test data" }));
+    fireEvent.click(screen.getByRole("button", { name: "Log the session" }));
+    const added = byId("cop_1").topics!.find((t) => t.title === "Test data")!;
+    expect(sessions()[0]).toMatchObject({
+      title: "Monthly meetup",
+      topicIds: ["t1", added.id],
+      takeaways: [{ text: "Pair across teams" }, { text: "Write the guide" }],
+    });
+    expect(byId("cop_1").topics!.find((t) => t.id === "t2")?.status).toBe("dropped");
+  });
+
+  it("in a new topic, a new member and the rhythm", () => {
+    seed([community()]);
+    renderPage();
+    tab("Topics");
+    fireEvent.change(screen.getByRole("textbox", { name: /^Topic/ }), {
+      target: { value: "Contract tests" },
+    });
+    tab("People and rhythm");
+    fireEvent.change(memberName(), { target: { value: "Sam Okafor" } });
+    fireEvent.change(screen.getByLabelText("Minutes"), { target: { value: "45" } });
+    tab("Topics");
+    expect(screen.getByRole("textbox", { name: /^Topic/ })).toHaveValue("Contract tests");
+    tab("People and rhythm");
+    expect(memberName()).toHaveValue("Sam Okafor");
+    expect(screen.getByLabelText("Minutes")).toHaveValue(45);
+  });
+
+  it("in the ideas on offer", async () => {
+    seed([community()]);
+    renderPage();
+    tab("Topics");
+    fireEvent.click(screen.getByRole("button", { name: "Ideas without AI" }));
+    expect(await screen.findByTestId("ai-suggestions")).toBeVisible();
+    tab("Charter");
+    expect(screen.getByTestId("ai-suggestions")).not.toBeVisible();
+    tab("Topics");
+    expect(screen.getByTestId("ai-suggestions")).toBeVisible();
+  });
+
+  it("but shows a rhythm saved elsewhere, when none was being typed", () => {
+    seed([community()]);
+    renderPage();
+    tab("People and rhythm");
+    tab("Charter");
+    act(() =>
+      ws().upsertPracticeCommunity({
+        ...byId("cop_1"),
+        cadence: { every: "monthly", from: "2026-11-05", time: "12:30", minutes: 60 },
+      })
+    );
+    tab("People and rhythm");
+    expect(screen.getByLabelText("Minutes")).toHaveValue(60);
+    // One being typed stays.
+    fireEvent.change(screen.getByLabelText("Minutes"), { target: { value: "90" } });
+    act(() =>
+      ws().upsertPracticeCommunity({
+        ...byId("cop_1"),
+        cadence: { every: "monthly", from: "2026-11-05", time: "12:30", minutes: 75 },
+      })
+    );
+    expect(screen.getByLabelText("Minutes")).toHaveValue(90);
+  });
+});
+
 describe("a refused add keeps what was typed", () => {
   it("keeps a topic's title, detail and proposer when the community already has it", () => {
     seed([community({ topics: [topic("t1", { title: "Contract tests" })] })]);
@@ -700,15 +833,27 @@ describe("a refused add keeps what was typed", () => {
     seed([community({ members: [{ id: "m1", name: "Sam Okafor", role: "core" }] })]);
     renderPage();
     tab("People and rhythm");
-    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "sam okafor" } });
+    fireEvent.change(memberName(), { target: { value: "sam okafor" } });
     fireEvent.change(screen.getByLabelText("Team"), { target: { value: "Payments" } });
     fireEvent.change(screen.getByLabelText("Role"), { target: { value: "drop-in" } });
     fireEvent.click(screen.getByRole("button", { name: "Add member" }));
     expect(screen.getByText("sam okafor is already a member.")).toBeInTheDocument();
-    expect(screen.getByLabelText("Name")).toHaveValue("sam okafor");
+    expect(memberName()).toHaveValue("sam okafor");
     expect(screen.getByLabelText("Team")).toHaveValue("Payments");
     expect(screen.getByLabelText("Role")).toHaveValue("drop-in");
     expect(byId("cop_1").members).toHaveLength(1);
+  });
+
+  it("leaves the day box empty while a day is half typed into it", () => {
+    seed([community()]);
+    renderPage();
+    tab("Sessions");
+    const day = screen.getByLabelText<HTMLInputElement>(/^Day/);
+    expect(day.value).toBe(todayIso());
+    // The box reads empty while a part is half typed; today written back into
+    // it then put the rest of the digits in the wrong parts.
+    fireEvent.change(day, { target: { value: "" } });
+    expect(day.value).toBe("");
   });
 
   it("keeps the whole Log a session draft when the community can't take it", () => {

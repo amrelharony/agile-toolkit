@@ -25,6 +25,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { useStableOrder } from "@/hooks/use-stable-order";
+import { useToday } from "@/hooks/use-today";
 import { generateRiskRegisterPrompts } from "@/lib/ai-prompts/risk-register";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { getHandoffRoute } from "@/lib/handoffs/registry";
@@ -53,11 +54,12 @@ import {
   type RiskRecordSnapshot,
 } from "@/lib/risks/store";
 import { emit as sonify } from "@/lib/sonification/emit";
-import { todayIso } from "@/lib/sprints/series";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Risk } from "@/lib/stores/workspace-types";
 import { findRosterMember } from "@/lib/team/names";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
+import { putBack } from "@/lib/utils/put-back";
+import { keptNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import {
   CHART_MIN_WEEKS,
@@ -143,7 +145,7 @@ export function RiskRegisterClient() {
   const roster = useTeamRoster();
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
-  const [today] = useState(() => todayIso());
+  const today = useToday();
   const [formOpen, setFormOpen] = useState(false);
   const [view, setView] = useState<MatrixView>("now");
   const newRef = useRef<HTMLButtonElement>(null);
@@ -262,9 +264,15 @@ export function RiskRegisterClient() {
           to: status,
         });
       },
+      // Only the status and its day: the plan written since stays.
       revert: () => {
-        saveRisk(prev);
+        patchRisk(r.id, (x) =>
+          x.status === status ? putBack(x, prev, x, ["status", "resolvedAt"]) : x
+        );
       },
+      // Its latest status is the one that can be taken back.
+      id: `risk-status:${r.id}`,
+      chain: false,
     });
     announce(label);
   };
@@ -305,14 +313,17 @@ export function RiskRegisterClient() {
     const prev = currentRisks().find((x) => x.id === c.id);
     settleConflict(c);
     if (!prev) return;
+    const next = withBlobValue(prev, c);
     const label = `Used the old page's value on “${shortName(prev.title)}”`;
     undoable({
       label,
       apply: () => {
-        saveRisk(withBlobValue(prev, c));
+        saveRisk(next);
       },
       revert: () => {
-        saveRisk(prev);
+        patchRisk(prev.id, (x) =>
+          putBack(x, prev, next, undefined, keptNote(`“${shortName(prev.title)}”`))
+        );
       },
     });
     announce(label);

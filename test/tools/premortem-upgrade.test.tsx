@@ -423,6 +423,25 @@ describe("Premortem: vote", () => {
     );
   });
 
+  // jsdom has no layout: this pins the classes; the widths are checked on phone
+  // emulation (360 px: the cause was one letter a line in Vote).
+  it.each(["vote", "act"] as const)(
+    "gives a cause nearly a phone's whole line in %s, so the rest wraps below it",
+    (phase) => {
+      seed(pm({ phase, causes: [cause("a", "Alpha", { votes: 1 })] }));
+      renderPremortem();
+      const row = screen.getByRole("button", { name: "Edit “Alpha”" }).parentElement!;
+      expect(row.parentElement).toHaveClass("flex", "flex-wrap");
+      expect(row).toHaveClass("flex-1", "basis-[calc(100%-3rem)]", "sm:basis-0");
+      fireEvent.click(screen.getByRole("button", { name: "Edit “Alpha”" }));
+      expect(screen.getByRole("group", { name: "Edit cause “Alpha”" })).toHaveClass(
+        "flex-1",
+        "basis-[calc(100%-3rem)]",
+        "sm:basis-0"
+      );
+    }
+  );
+
   it("marks the top 3 and names a tie at the cut-off", () => {
     seed(
       pm({
@@ -463,6 +482,26 @@ describe("Premortem: vote", () => {
     expect(toastSpy.mock.calls[0][0]).toBe("Cleared the votes");
     undoLast();
     expect(storedCauses()).toEqual(voted);
+  });
+
+  it("keeps the votes given since the clear when it is undone", () => {
+    seed(
+      pm({
+        phase: "vote",
+        causes: [cause("a", "Alpha", { votes: 3 }), cause("b", "Bravo", { votes: 2 })],
+      })
+    );
+    renderPremortem();
+    fireEvent.click(screen.getByRole("button", { name: "Clear votes" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Clear votes" })
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Add a vote to “Bravo”" }));
+    undoLast();
+    expect(storedCauses().map((c) => [c.text, c.votes])).toEqual([
+      ["Alpha", 3],
+      ["Bravo", 1],
+    ]);
   });
 
   it("takes dots per person as optional guidance, against the team's size", () => {
