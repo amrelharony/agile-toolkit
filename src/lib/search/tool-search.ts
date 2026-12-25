@@ -10,6 +10,7 @@
  * that is a tool's whole name, id or alias (TOOL_ALIASES) puts that tool first.
  */
 
+import { JOBS } from "@/lib/constants/jobs";
 import type { ToolDefinition } from "@/lib/constants/tools";
 import { getVisibleTools, isShelved, isVipOnly } from "@/lib/tools/catalog";
 import { buildKbIndex, matchKb, type KbIndex } from "./kb-core";
@@ -78,7 +79,15 @@ export const TOOL_KEYWORDS: Record<string, string[]> = {
   ],
   "planning-poker": ["estimate", "estimation", "story points", "fibonacci", "t-shirt sizing"],
   "estimation-guide": ["story points", "reference stories", "calibration"],
-  "capacity-planner": ["sprint planning", "availability", "time off", "focus factor"],
+  "capacity-planner": [
+    "sprint planning",
+    "availability",
+    "time off",
+    "days off",
+    "vacation",
+    "annual leave",
+    "focus factor",
+  ],
   "sprint-goal": ["sprint planning", "goal", "objective"],
   refinement: [
     "backlog refinement",
@@ -253,14 +262,22 @@ export const TOOL_KEYWORDS: Record<string, string[]> = {
     "recurring meetings",
   ],
   "story-mapper": ["user story map", "journey", "release slices", "mvp"],
-  "release-planner": ["roadmap", "release", "forecast", "throughput", "monte carlo", "cut line"],
+  "release-planner": [
+    "roadmap",
+    "release",
+    "forecast",
+    "throughput",
+    "monte carlo",
+    "cut line",
+    "when will it be done",
+  ],
   "epic-roadmap": ["roadmap", "epics", "timeline", "now next later", "outcome roadmap"],
   "pi-planning": ["safe", "program increment", "art", "roam", "confidence vote", "predictability"],
   okrs: ["objectives", "key results", "goals"],
   raci: ["roles", "responsibilities", "accountable"],
   "stakeholder-map": ["stakeholders", "power interest"],
   "dora-scorecard": ["deployment frequency", "lead time", "change failure", "mttr"],
-  canvas: ["whiteboard", "sticky notes", "miro", "mural", "diagram"],
+  canvas: ["whiteboard", "sticky notes", "miro", "mural", "diagram", "mind map", "flowchart"],
 
   // Phase 43, the tools plan's phase 2: its new tools, then two existing
   // tools that gain their first line.
@@ -394,7 +411,7 @@ export const TOOL_KEYWORDS: Record<string, string[]> = {
     "meeting rotation",
   ],
   "release-readiness": ["release notes", "changelog", "what's new"],
-  "hypothesis-tracker": ["value validated", "did it work"],
+  "hypothesis-tracker": ["value validated", "did it work", "experiment"],
 
   // Phase 44, the tools plan's phase 3: its new tools, then existing tools
   // that gain their first line.
@@ -476,6 +493,7 @@ export const TOOL_KEYWORDS: Record<string, string[]> = {
   "scrum-guide": [
     "scrum guide",
     "scrum rules",
+    "learn scrum",
     "scrum accountabilities",
     "scrum artifacts",
     "empiricism",
@@ -664,12 +682,21 @@ export const TOOL_KEYWORDS: Record<string, string[]> = {
  * Other whole queries that name a tool outright, as its own name and id do
  * (exactToolMatch): a short form people type for the tool alone. Keep it to
  * spellings no other tool could answer to; a TOOL_KEYWORDS phrase is not one.
+ * The home page's own jobs ("Plan a sprint") are such queries too, each for its
+ * primary tool (getIndex adds them from JOBS).
  */
 export const TOOL_ALIASES: Record<string, string[]> = {
   // "A/B" ("a/b", "a b") and "AB" on their own. As words they're "ab", and
   // the matcher's part-word rule also finds "ab" inside "capable", so with
   // Show all off Agile at Work led the palette and Enter opened /comics.
-  "ab-calculator": ["A/B", "AB"],
+  "ab-calculator": ["A/B", "AB", "A/B test", "split test"],
+  // Two words to the matcher, which then finds "burn" and "down" anywhere:
+  // OKR Tracker led "burn down", and the Burndown Generator wasn't listed.
+  burndown: ["burn down", "burn down chart", "burndown chart"],
+  burnup: ["burn up", "burn up chart", "burnup chart"],
+  icebreaker: ["icebreaker", "icebreakers", "ice breakers"],
+  "sprint-planning": ["plan sprint", "plan the sprint", "sprint plan"],
+  prioritizer: ["prioritise a backlog"],
 };
 
 interface ToolSearchIndex {
@@ -726,7 +753,15 @@ function getIndex(): ToolSearchIndex {
       exact.set(key, owner === undefined || owner?.id === t.id ? t : null);
     }
   }
-  cached = { index, byId: new Map(visible.map((t) => [t.id, t])), exact };
+  // The jobs the home page offers, said the same way: each opens its own tool,
+  // unless the words are already a tool's.
+  const byId = new Map(visible.map((t) => [t.id, t]));
+  for (const job of JOBS) {
+    const key = exactKey(job.title);
+    const tool = byId.get(job.primaryToolId);
+    if (tool && !exact.has(key)) exact.set(key, tool);
+  }
+  cached = { index, byId, exact };
   return cached;
 }
 
