@@ -171,6 +171,7 @@ export function EpicRoadmapClient() {
   const { log } = useHistoryLogger("epic-roadmap");
   const exportRef = useRef<HTMLDivElement>(null);
   const focusAfter = useFocusAfter(exportRef);
+  const viewFromRef = useRef<HTMLSelectElement>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [openStories, setOpenStories] = useState<ReadonlySet<string>>(new Set());
   // The view range: fitted to the epics until the user picks quarters.
@@ -547,6 +548,7 @@ export function EpicRoadmapClient() {
                       onChange={(q) => setRange({ from: q, to })}
                       now={now}
                       also={allQuarters}
+                      selectRef={viewFromRef}
                       className="w-full sm:w-44"
                     />
                     <QuarterPicker
@@ -564,7 +566,11 @@ export function EpicRoadmapClient() {
                         variant="ghost"
                         size="sm"
                         className="self-end"
-                        onClick={() => setRange(null)}
+                        onClick={() => {
+                          setRange(null);
+                          // The button goes with the range it cleared.
+                          viewFromRef.current?.focus();
+                        }}
                       >
                         Fit to epics
                       </Button>

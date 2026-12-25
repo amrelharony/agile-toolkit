@@ -16,7 +16,7 @@ import {
 import type { DependencyStatus } from "@/lib/stores/workspace-types";
 import { roamLabel } from "@/lib/pi-planning/roam";
 import { cn } from "@/lib/utils";
-import { dayLabel } from "../dependency-map/format";
+import { dayNear } from "../dependency-map/format";
 import { DependencyStatusChip } from "../dependency-map/status-chip";
 import type { RefFor } from "@/hooks/use-return-focus";
 import {
@@ -83,6 +83,7 @@ export function TeamCard({
   team,
   state,
   views,
+  today,
   editing,
   setEditing,
   onClose,
@@ -93,6 +94,7 @@ export function TeamCard({
   state: PiState;
   /** Dependency items' live state, by item id. */
   views: ReadonlyMap<string, DependencyView>;
+  today: string;
   editing: Editing;
   setEditing: (e: Editing) => void;
   /** Close the open editor, focus back on what opened it. */
@@ -177,11 +179,11 @@ export function TeamCard({
                   cell.over ? "border-danger/40 bg-danger/5" : "border-border bg-card"
                 )}
               >
-                <div className="flex items-baseline justify-between gap-2">
-                  <h4 className="text-xs font-medium uppercase tracking-wider text-sub">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+                  <h4 className="whitespace-nowrap text-xs font-medium uppercase tracking-wider text-sub">
                     Iteration {it + 1}
                   </h4>
-                  <span className="font-mono text-xs text-text">
+                  <span className="whitespace-nowrap font-mono text-xs text-text">
                     {cell.planned}
                     {cell.capacity !== null && ` / ${cell.capacity}`} pts
                   </span>
@@ -213,6 +215,7 @@ export function TeamCard({
                           <ItemCard
                             item={item}
                             view={views.get(item.id)}
+                            today={today}
                             state={state}
                             refFor={refFor}
                             onEdit={() => setEditing({ kind: "item", id: item.id })}
@@ -258,6 +261,7 @@ export function TeamCard({
 function ItemCard({
   item,
   view,
+  today,
   state,
   refFor,
   onEdit,
@@ -265,6 +269,7 @@ function ItemCard({
 }: {
   item: PiItem;
   view: DependencyView | undefined;
+  today: string;
   state: PiState;
   refFor: RefFor;
   onEdit: () => void;
@@ -297,7 +302,7 @@ function ItemCard({
         <p className="whitespace-pre-wrap break-words text-xs text-sub">{item.description}</p>
       )}
       {item.kind === "dependency" && view && (
-        <DependencyLine item={item} view={view} actions={actions} />
+        <DependencyLine item={item} view={view} today={today} actions={actions} />
       )}
       <div className="flex flex-wrap items-center justify-end">
         <MoveMenu
@@ -329,10 +334,12 @@ function ItemCard({
 function DependencyLine({
   item,
   view,
+  today,
   actions,
 }: {
   item: PiItem;
   view: DependencyView;
+  today: string;
   actions: BoardActions;
 }) {
   const name = item.title || "dependency";
@@ -366,7 +373,7 @@ function DependencyLine({
         <DependencyStatusChip status={view.status ?? "open"} overdue={view.overdue} />
         {view.edge.due && (
           <span className={view.overdue ? "text-danger" : undefined}>
-            due {dayLabel(view.edge.due)}
+            due {dayNear(view.edge.due, today)}
           </span>
         )}
       </p>

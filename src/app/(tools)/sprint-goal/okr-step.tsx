@@ -118,7 +118,7 @@ export function OkrStep({
                   <ul className="ml-7 mt-2 space-y-1 text-xs text-sub" aria-label="Its key results">
                     {okr.keyResults.map((kr) => (
                       <li key={kr.id}>
-                        <span className="text-text">{kr.title}</span>: {krProgressText(kr)}
+                        <bdi className="text-text">{kr.title}</bdi>: {krProgressText(kr)}
                       </li>
                     ))}
                   </ul>

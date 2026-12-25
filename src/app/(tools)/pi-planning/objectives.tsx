@@ -50,14 +50,16 @@ export function ObjectivesPanel({
 }) {
   return (
     <div className="space-y-4">
-      <ObjectiveAddForm teams={teams} onAdd={onAdd} />
+      <ObjectiveAddForm teams={teams} onAdd={onAdd} teamRef={refFor("objective-add")} />
       {teams
         .map((team) => ({ team, list: objectives.filter((o) => o.teamId === team.id) }))
         .filter(({ list }) => list.length > 0)
         .map(({ team, list }) => (
           <div key={team.id} className="border-t border-border pt-3">
             <h3 className="text-sm font-semibold text-text">
-              {team.name} <span className="font-normal text-sub">· {objectiveSummary(list)}</span>
+              {/* On its own, so a number after an Arabic name isn't drawn before it. */}
+              <bdi>{team.name}</bdi>{" "}
+              <span className="font-normal text-sub">· {objectiveSummary(list)}</span>
             </h3>
             <ul className="mt-1 divide-y divide-border" aria-label={`${team.name} objectives`}>
               {list.map((o) => (

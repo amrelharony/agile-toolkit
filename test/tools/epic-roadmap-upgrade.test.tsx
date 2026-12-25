@@ -305,6 +305,16 @@ describe("Epic Roadmap stories", () => {
     });
   });
 
+  it("writes a story of one point as 1 pt", () => {
+    useWorkspaceStore.setState({
+      stories: [{ ...story("s1", "done", 1), epicId: "e1" }, story("s2", "todo", 1)],
+    });
+    renderRoadmap();
+    fireEvent.click(screen.getByRole("button", { name: /^Stories \(1\) in Onboarding/ }));
+    expect(screen.getByText("1 pt")).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /· 1 pt$/ })).toBeInTheDocument();
+  });
+
   it("links and unlinks backlog stories, rolling progress up from them", () => {
     renderRoadmap();
     expect(screen.getByText("90%", { selector: "p" })).toBeInTheDocument();
@@ -456,6 +466,8 @@ describe("Epic Roadmap view range", () => {
     fireEvent.click(screen.getByRole("button", { name: "Fit to epics" }));
     expect(screen.getByLabelText(/^View to/)).toHaveValue("2028 Q2");
     expect(screen.queryByRole("button", { name: "Fit to epics" })).not.toBeInTheDocument();
+    // The button is gone: focus stays with the pickers it reset, not on <body>.
+    expect(screen.getByLabelText("View from")).toHaveFocus();
   });
 });
 

@@ -207,8 +207,9 @@ function ClosedStep({
           {sprint.name} is closed
         </DialogTitle>
         <DialogDescription>
-          {pointsText(sprint.pointsCompleted ?? 0)} done of {fmt(sprint.pointsPlanned)} committed.
-          Velocity, Release Planner and the dashboard now count it.
+          {pointsText(sprint.pointsCompleted ?? 0)} done
+          {sprint.pointsPlanned > 0 ? ` of ${fmt(sprint.pointsPlanned)} committed` : ""}. Velocity,
+          Release Planner and the dashboard now count it.
         </DialogDescription>
       </DialogHeader>
 

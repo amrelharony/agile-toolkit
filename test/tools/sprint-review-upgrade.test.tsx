@@ -1193,9 +1193,11 @@ describe("the example, in memory", () => {
     renderReview();
     fireEvent.click(await screen.findByRole("button", { name: "See an example review" }));
     expect(screen.getByText(/Example data\./)).toBeInTheDocument();
-    expect(
-      screen.getByText("Sprint 12 met its goal: 8 of 10 stories done, 34 of 40 points.")
-    ).toBeInTheDocument();
+    const verdict = screen.getByText(
+      "Sprint 12 met its goal: 8 of 10 stories done, 34 of 40 points."
+    );
+    // The button pressed is gone: focus lands on what's on screen now, not on <body>.
+    await waitFor(() => expect(verdict).toHaveFocus());
     fireEvent.click(screen.getByRole("button", { name: "Add all 5 to the demo" }));
     expect(screen.getAllByText("In the demo")).toHaveLength(8);
     // No way out of the example: no Sprint Goal or board links, nothing to send.

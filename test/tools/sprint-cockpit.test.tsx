@@ -379,6 +379,28 @@ describe("with a sprint", () => {
     expect(logs.map((l) => l.action)).toContain("sprint_closed");
   });
 
+  it("says what was done of a sprint nothing was committed to, not 'of 0 committed'", () => {
+    seed([{ ...S2, pointsPlanned: 0 }]);
+    render(<SprintCockpit />);
+    fireEvent.click(screen.getByRole("button", { name: "Close sprint" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("radio", { name: /Back to the backlog/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: /Close sprint/ }));
+    expect(dialog).toHaveTextContent("8 points done. Velocity,");
+  });
+
+  it("tells a closed or cancelled sprint to plan the next one, never to close it", () => {
+    const ceremony = () => screen.getByRole("region", { name: "Next ceremony" });
+    seed([S1]);
+    const { unmount } = render(<SprintCockpit />);
+    expect(ceremony()).toHaveTextContent("This sprint is closed. Plan the next one.");
+    unmount();
+    seed([{ ...S2, status: "cancelled" }]);
+    render(<SprintCockpit />);
+    expect(ceremony()).toHaveTextContent("This sprint was cancelled. Plan the next one.");
+    expect(ceremony()).not.toHaveTextContent("Daily Scrum");
+  });
+
   it("exports a sprint report with every section", () => {
     render(<SprintCockpit />);
     const md = screen.getByTestId("export-markdown").textContent ?? "";

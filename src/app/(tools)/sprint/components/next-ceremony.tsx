@@ -13,6 +13,7 @@ import {
   type CeremonyCadence,
   type CeremonyOccurrence,
 } from "@/lib/sprints/cadence";
+import type { Sprint } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
 import { CadenceForm } from "@/components/sprints/cadence-form";
 
@@ -26,6 +27,7 @@ export function NextCeremony({
   occurrences,
   now,
   ended,
+  status,
   cadence,
   sprintLengthDays,
   onCadence,
@@ -35,6 +37,8 @@ export function NextCeremony({
   now: Date;
   /** The sprint's last day has passed. */
   ended: boolean;
+  /** A closed or cancelled sprint isn't told to close. */
+  status: Sprint["status"];
   cadence: CeremonyCadence;
   /** The sprint's length in days, which sets the planning, review and retro timeboxes. */
   sprintLengthDays: number;
@@ -77,9 +81,13 @@ export function NextCeremony({
               </>
             ) : (
               <p className="text-sm text-text">
-                {ended
-                  ? "This sprint is over — close it and plan the next one."
-                  : "No more ceremonies in this sprint."}
+                {status === "cancelled"
+                  ? "This sprint was cancelled. Plan the next one."
+                  : status === "completed"
+                    ? "This sprint is closed. Plan the next one."
+                    : ended
+                      ? "This sprint is over. Close it and plan the next one."
+                      : "No more ceremonies in this sprint."}
               </p>
             )}
           </div>

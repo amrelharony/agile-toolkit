@@ -50,6 +50,7 @@ import { isExampleId } from "@/lib/utils/example-id";
 import type { Validation } from "@/lib/utils/form";
 import { undoable } from "@/lib/utils/undoable";
 import { SelectField } from "../dependency-map/fields";
+import { useFocusFirst } from "./forms";
 
 type Log = (action: string, payload?: Record<string, unknown>) => void;
 type Update = (fn: (s: PiState) => PiState) => void;
@@ -138,6 +139,7 @@ function DetailsEditor({
     onSave,
     resetOnSave: false,
   });
+  useFocusFirst(form);
   const { draft, update } = form;
   return (
     <ItemForm
@@ -234,6 +236,7 @@ function RiskLogForm({
     // A send closes the form; one that didn't go keeps the ratings to try again.
     resetOnSave: false,
   });
+  useFocusFirst(form);
   // Fetched as the form opens, so the send doesn't wait on it.
   useEffect(() => {
     loadSend().catch(() => {});
@@ -310,6 +313,8 @@ export function RoamSection({
 
   const setRoam = (risk: PiItem, roam: RoamStatus | undefined) => {
     if (roam === risk.roam) return;
+    // The risk goes to another group, so its picker is a new one there.
+    returnTo(`roam:${risk.id}`, { keepPlace: true });
     patch(risk.id, (i) => withField(i, "roam", roam));
     setAnnounce(
       `“${short(risk.title)}” is ${roam ? ROAM_LABEL[roam].toLowerCase() : "back to sort"}.`
@@ -508,6 +513,7 @@ export function RoamSection({
                       className="w-full sm:w-64"
                       options={STATUS_OPTIONS}
                       value={risk.roam ?? ""}
+                      selectRef={refFor(`roam:${risk.id}`)}
                       onChange={(v) => setRoam(risk, isRoamStatus(v) ? v : undefined)}
                     />
                   </div>

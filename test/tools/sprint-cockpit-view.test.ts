@@ -9,8 +9,11 @@ import {
   gatherCockpitData,
   openImpediments,
   RETRO_CURRENT_ID,
+  upcomingCeremonies,
   type CockpitInput,
 } from "@/app/(tools)/sprint/view";
+import { cockpitVerdict } from "@/app/(tools)/sprint/verdict";
+import { DEFAULT_CADENCE } from "@/lib/sprints/cadence";
 
 const SPRINT: Sprint = {
   id: "s2",
@@ -317,5 +320,56 @@ describe("gatherCockpitData", () => {
     expect(data.retro).toEqual({ hasRetro: false, openActions: 2, overdue: 0, currentCards: 0 });
     expect(data.openActions.map((c) => c.id)).toEqual(["a1", "a2"]);
     expect(data.status.committed).toBe(30);
+  });
+});
+
+describe("upcomingCeremonies", () => {
+  const sprint: Sprint = {
+    id: "s1",
+    name: "Sprint 1",
+    startDate: "2026-10-12",
+    endDate: "2026-10-23",
+    pointsPlanned: 20,
+    status: "active",
+  };
+  const now = new Date(2026, 9, 14, 8, 0);
+  const kinds = (status: Sprint["status"]) =>
+    upcomingCeremonies({ ...sprint, status }, DEFAULT_CADENCE, now).map((o) => o.kind);
+
+  it("lists a running sprint's next two", () => {
+    expect(kinds("active")).toHaveLength(2);
+    expect(kinds("active")[0]).toBe("daily");
+  });
+
+  it("leaves a sprint closed early its review and retro, and a cancelled one nothing", () => {
+    expect(kinds("completed")).toEqual(["review", "retro"]);
+    expect(kinds("cancelled")).toEqual([]);
+  });
+});
+
+describe("cockpitVerdict", () => {
+  it("doesn't count points out of 0 when 0 is logged and nothing is committed", () => {
+    const sprint: Sprint = {
+      id: "s1",
+      name: "Sprint 1",
+      startDate: "2026-10-12",
+      endDate: "2026-10-23",
+      pointsPlanned: 0,
+      status: "active",
+    };
+    const data = gatherCockpitData({
+      sprint,
+      series: { id: "s1", days: [{ day: 0, remaining: 0 }] },
+      stories: [],
+      impediments: [],
+      standupEntries: [],
+      teamMembers: [],
+      retroBoards: [],
+      reviews: [],
+      today: "2026-10-14",
+    });
+    expect(cockpitVerdict(data, "2026-10-14")).toBe(
+      "Day 2 of 11: no points are committed or left in the log yet, and nothing is blocking the team."
+    );
   });
 });

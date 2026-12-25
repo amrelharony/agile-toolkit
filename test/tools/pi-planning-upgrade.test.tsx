@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -34,6 +34,8 @@ import {
   type PiState,
 } from "@/app/(tools)/pi-planning/store";
 import { cellLoad, overloads, teamLoad } from "@/app/(tools)/pi-planning/load";
+import { loadChartText } from "@/app/(tools)/pi-planning/load-chart";
+import { generatePiPlanningPrompts } from "@/lib/ai-prompts/pi-planning";
 import { piVerdict } from "@/app/(tools)/pi-planning/verdict";
 import { toMarkdown } from "@/app/(tools)/pi-planning/markdown";
 import { buildExample, withoutExample } from "@/app/(tools)/pi-planning/example";
@@ -232,6 +234,29 @@ describe("verdict", () => {
     expect(piVerdict(noVelocity, { nodes: [], edges: [] }, TODAY)).toBe(
       "2 teams plan 0 feature points (1 team without a velocity yet); no team is over capacity."
     );
+    const alone = board({ teams: [{ id: "t1", name: "Checkout", velocity: 10 }] });
+    expect(piVerdict(alone, { nodes: [], edges: [] }, TODAY)).toBe(
+      "1 team plans 0 feature points against a capacity of 30 (0%); no team is over capacity."
+    );
+  });
+
+  it("names no most loaded team while every team's load is the same", () => {
+    expect(loadChartText(board()).summary).toBe(
+      "2 teams have each planned 0% of their PI capacity."
+    );
+    expect(loadChartText(board({ items: [item("a", { points: 6 })] })).summary).toBe(
+      "Checkout is the most loaded at 20% of its PI capacity; Payments has the most room at 0%."
+    );
+  });
+
+  it("tells an AI prompt a velocity isn't set instead of giving it 0", () => {
+    const [balance] = generatePiPlanningPrompts({
+      teams: [{ id: "t1", name: "Checkout" }],
+      items: [],
+      iterations: 3,
+      overloads: [],
+    });
+    expect(balance.prompt).toContain("| Checkout | Not set |");
   });
 
   it("says how many features aren't sized, since the points leave them out", () => {
@@ -1010,6 +1035,39 @@ describe("PI Planning, after review", () => {
     fireEvent.click(screen.getByRole("button", { name: "Edit objective Guest checkout" }));
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.getByRole("button", { name: "Edit objective Guest checkout" })).toHaveFocus();
+  });
+
+  it("moves focus to a place still on the page when an item, objective or team is removed", async () => {
+    seedBoard(
+      board({
+        items: [item("a", { title: "Saved cards" })],
+        objectives: [
+          { id: "o1", teamId: "t1", title: "Guest checkout", committed: true },
+          { id: "o2", teamId: "t1", title: "One page", committed: true },
+        ],
+      })
+    );
+    renderBoard();
+    const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    press("Delete Saved cards");
+    expect(screen.getByRole("button", { name: "Add item to Checkout, iteration 1" })).toHaveFocus();
+    press("Delete objective Guest checkout");
+    expect(screen.getByRole("button", { name: "Edit objective One page" })).toHaveFocus();
+    press("Delete objective One page");
+    expect(screen.getByLabelText(/^Team\b(?! name)/)).toHaveFocus();
+    press("Remove team Checkout");
+    expect(screen.getByRole("button", { name: "Edit team Payments" })).toHaveFocus();
+    press("Remove team Payments");
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Load an example" })).toHaveFocus()
+    );
+  });
+
+  it("gives a due date's year when it isn't this year's", () => {
+    const { edgeId } = linkDependency({ from: "Checkout", to: "Payments", due: "2099-12-31" })!;
+    seedBoard(board({ items: [item("d", { kind: "dependency", dependsOn: "Payments", edgeId })] }));
+    renderBoard();
+    expect(screen.getByText("due 31 Dec 2099")).toBeInTheDocument();
   });
 
   it("leaves an old item titled like its own team to edit rather than drawing a self-wait", () => {

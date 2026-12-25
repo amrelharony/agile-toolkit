@@ -43,7 +43,7 @@ import { averageScore, sprintScores } from "@/lib/sprints/compare";
 import { points, sprintDayLine, type TileId } from "@/lib/sprints/hub-view";
 import { moveSprintDates } from "@/lib/sprints/move-dates";
 import { updateSeries, updateSprint } from "@/lib/sprints/store";
-import { cadenceCalendar, nextCeremonies, type CeremonyCadence } from "@/lib/sprints/cadence";
+import { cadenceCalendar, type CeremonyCadence } from "@/lib/sprints/cadence";
 import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { getHandoffRoute } from "@/lib/handoffs/registry";
 import { toast } from "@/lib/utils/toast";
@@ -54,6 +54,7 @@ import {
   daysLeftLine,
   flowCards,
   gatherCockpitData,
+  upcomingCeremonies,
   type CockpitData,
 } from "./view";
 import { cockpitVerdict } from "./verdict";
@@ -332,6 +333,10 @@ export function SprintCockpit({ compact = false, onPreviewChange }: SprintCockpi
         open={creating}
         onOpenChange={setCreating}
         onCreated={onCreated}
+        // The start flow goes with the first sprint, and its button with it.
+        fallbackFocus={() =>
+          Array.from(document.querySelectorAll<HTMLElement>('[data-cockpit] [role="combobox"]'))
+        }
         defaultName={nextSprintName(sprints)}
         defaultLengthDays={cadence.sprintLengthDays}
       />
@@ -424,7 +429,7 @@ function CockpitBody({
   );
   const verdict = useMemo(() => cockpitVerdict(data, today), [data, today]);
   const notes = useMemo(() => cockpitNotes(data), [data]);
-  const upcoming = useMemo(() => nextCeremonies(sprint, cadence, now), [sprint, cadence, now]);
+  const upcoming = useMemo(() => upcomingCeremonies(sprint, cadence, now), [sprint, cadence, now]);
   const day = dayForDate(sprint, today);
   const ended = day !== null && day > sprintLengthDays(sprint);
   const boardHref = readOnly ? "/kanban" : sprintHref("/kanban", sprint.id);
@@ -505,6 +510,7 @@ function CockpitBody({
         occurrences={upcoming}
         now={now}
         ended={ended}
+        status={sprint.status}
         cadence={cadence}
         sprintLengthDays={sprintLengthDays(sprint)}
         onCadence={compact ? undefined : onCadence}
@@ -526,7 +532,7 @@ function CockpitBody({
       <SprintTiles tiles={tiles} />
 
       {!compact && (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[3fr_2fr]">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <MiniBurndown
             key={sprint.id}
             sprint={sprint}

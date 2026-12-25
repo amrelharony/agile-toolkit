@@ -31,6 +31,8 @@ export interface NewSprintDialogProps {
   defaultLengthDays?: number;
   /** Suggested planned points, e.g. the recent velocity; empty when absent. */
   defaultPoints?: number;
+  /** Where focus goes on closing when the button that opened it went with the page's empty state. */
+  fallbackFocus?: () => readonly HTMLElement[];
 }
 
 interface Errors {
@@ -53,6 +55,7 @@ export function NewSprintDialog({
   defaultStart,
   defaultLengthDays,
   defaultPoints,
+  fallbackFocus,
 }: NewSprintDialogProps) {
   const [cadence] = useCeremonyCadence();
   const lengthDays = defaultLengthDays ?? cadence.sprintLengthDays;
@@ -111,7 +114,7 @@ export function NewSprintDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-w-md" fallbackFocus={fallbackFocus}>
         <form onSubmit={submit} noValidate className="flex flex-col gap-4">
           <DialogHeader>
             <DialogTitle>New sprint</DialogTitle>

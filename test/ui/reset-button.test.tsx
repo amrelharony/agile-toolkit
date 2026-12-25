@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ResetButton } from "@/components/shared/reset-button";
 
 /** A bulk reset asks first, then still offers Undo. */
@@ -34,5 +35,32 @@ describe("ResetButton", () => {
     expect(label).toBe("Reset the estimation guide");
     opts.action.onClick();
     expect(onUndo).toHaveBeenCalledTimes(1);
+  });
+
+  it("hands focus to the page's heading when the reset leaves the button disabled", async () => {
+    function Page() {
+      const [left, setLeft] = useState(true);
+      return (
+        <>
+          <h1>Estimation guide</h1>
+          <ResetButton
+            title="Reset the estimation guide?"
+            confirmLabel="Reset guide"
+            doneLabel="Reset the estimation guide"
+            disabled={!left}
+            onReset={() => setLeft(false)}
+            onUndo={() => setLeft(true)}
+          />
+        </>
+      );
+    }
+    render(<Page />);
+    const reset = screen.getByRole("button", { name: "Reset" });
+    reset.focus();
+    fireEvent.click(reset);
+    fireEvent.click(screen.getByRole("button", { name: "Reset guide" }));
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "Estimation guide" })).toHaveFocus()
+    );
   });
 });

@@ -110,12 +110,11 @@ export function VelocitySummaryTab({
             summary={chart.summary}
             table={chart.table}
           >
-            <ul className="space-y-2">
+            {/* One grid for the rows: with one each, the wider number took room from
+                its own bar, and the two bars were drawn to different scales. */}
+            <ul className="grid grid-cols-[5.5rem_minmax(0,1fr)_auto] items-center gap-2 text-xs">
               {bars.map((b) => (
-                <li
-                  key={b.label}
-                  className="grid grid-cols-[5.5rem_1fr_auto] items-center gap-2 text-xs"
-                >
+                <li key={b.label} className="contents">
                   <span className="text-text">{b.label}</span>
                   <span className="h-3 overflow-hidden rounded-full bg-sub/15">
                     <span
@@ -123,7 +122,7 @@ export function VelocitySummaryTab({
                       style={{ width: `${Math.round((b.value / max) * 100)}%` }}
                     />
                   </span>
-                  <span className="font-mono text-text">{fmt(b.value)}</span>
+                  <span className="text-right font-mono text-text">{fmt(b.value)}</span>
                 </li>
               ))}
             </ul>

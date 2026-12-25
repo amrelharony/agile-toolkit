@@ -460,3 +460,21 @@ export function validateNumber(
   }
   return { ok: true, value: n };
 }
+
+/**
+ * The general plan's commitment as typed: any number from 0, or blank for
+ * none. `badInput` is the field's validity: a number box gives text it can't
+ * read ("5-", "1e") as blank, which would clear the number saved.
+ */
+export function validateCommitment(
+  raw: string,
+  saved: string,
+  badInput = false
+): { ok: true; value: string } | { ok: false; error: string } {
+  const text = raw.trim();
+  const n = Number(text);
+  if (!badInput && (text === "" || (Number.isFinite(n) && n >= 0)))
+    return { ok: true, value: text };
+  const kept = saved.trim() === "" ? "Nothing is saved yet." : `Still counting ${saved.trim()}.`;
+  return { ok: false, error: `The points committed are a number, 0 or more. ${kept}` };
+}

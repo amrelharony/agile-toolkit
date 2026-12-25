@@ -22,9 +22,7 @@ import { SendToMenu } from "@/components/handoff/send-to-menu";
 import { SectionCard } from "@/components/shared/section-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
-import { Input } from "@/components/ui/input";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { SPRINT_REVIEW_ACTIONS } from "@/lib/history/event-actions";
 import { getHandoffRoute, liveLink } from "@/lib/handoffs/registry";
@@ -44,6 +42,7 @@ import { feedbackStoryTitle, isFeedbackCategory, shortName } from "../doc";
 import { byData, focusSoon } from "../focus";
 import { STORY_STATUS_LABEL, dayLabel } from "../markdown";
 import type { FeedbackItem, ReviewSource } from "../types";
+import { ReviewDateField } from "./form-fields";
 import { FeedbackAddForm, FeedbackEditor, type FeedbackValues } from "./feedback-form";
 
 const ROUTES = ["backlog-story"] as const;
@@ -150,16 +149,13 @@ export function FeedbackTab({
   return (
     <div className="space-y-6">
       <SectionCard title="Feedback" icon={MessageSquare} contentClassName="space-y-5">
-        <Field label="Review date" hint={hint} className="max-w-xs">
-          {(props) => (
-            <Input
-              {...props}
-              type="date"
-              value={doc.meetingDate}
-              onChange={(e) => setMeetingDate(e.target.value)}
-            />
-          )}
-        </Field>
+        <ReviewDateField
+          label="Review date"
+          hint={hint}
+          className="max-w-xs"
+          value={doc.meetingDate}
+          onCommit={setMeetingDate}
+        />
 
         {items.length === 0 ? (
           <p className="text-sm text-sub">
@@ -294,7 +290,7 @@ function FeedbackRow({
   return (
     <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
       <div className="min-w-0 flex-1 basis-56 space-y-1">
-        <p className="flex flex-wrap items-center gap-2 text-xs text-sub">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-sub">
           {category ? (
             <Badge className={cn("border text-xs", CATEGORY_COLORS[category])}>
               {CATEGORY_LABELS[category]}
@@ -307,7 +303,7 @@ function FeedbackRow({
           <span className={cn("min-w-0", item.stakeholder.trim() ? "text-text" : "italic")}>
             {who}
           </span>
-        </p>
+        </div>
         <p
           className={cn(
             "break-words text-sm",

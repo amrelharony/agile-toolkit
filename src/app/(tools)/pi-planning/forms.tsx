@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, type Ref } from "react";
 import { Plus } from "lucide-react";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -21,10 +21,12 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const nameKey = (s: string) => s.trim().toLowerCase();
 
 /** Focus the editor's first field when it opens, where the keyboard user was heading. */
-function useFocusFirst(form: { formRef: React.RefObject<HTMLFormElement> }) {
+export function useFocusFirst(form: { formRef: React.RefObject<HTMLFormElement> }) {
   const { formRef } = form;
   useEffect(() => {
-    formRef.current?.querySelector<HTMLElement>("input, textarea, select")?.focus();
+    formRef.current
+      ?.querySelector<HTMLElement>('input, textarea, select, [role="radio"][tabindex="0"]')
+      ?.focus();
   }, [formRef]);
 }
 
@@ -436,9 +438,11 @@ export function validateObjective(d: ObjectiveDraft): Validation<ObjectiveValues
 function ObjectiveFields({
   form,
   teams,
+  teamRef,
 }: {
   form: ItemFormState<ObjectiveDraft, ObjectiveField>;
   teams: readonly PiTeam[];
+  teamRef?: Ref<HTMLSelectElement>;
 }) {
   const { draft, update, errors } = form;
   return (
@@ -452,6 +456,7 @@ function ObjectiveFields({
           value={draft.teamId}
           onChange={(teamId) => update({ teamId })}
           error={errors.teamId}
+          selectRef={teamRef}
         />
         <Field label="Objective" error={errors.title} required>
           {(props) => (
@@ -493,9 +498,12 @@ function ObjectiveFields({
 export function ObjectiveAddForm({
   teams,
   onAdd,
+  teamRef,
 }: {
   teams: readonly PiTeam[];
   onAdd: (v: ObjectiveValues) => void;
+  /** The form's first field: focus goes there when a team's last objective is deleted. */
+  teamRef?: Ref<HTMLSelectElement>;
 }) {
   const form = useItemForm<ObjectiveDraft, ObjectiveValues, ObjectiveField>({
     initial: EMPTY_OBJECTIVE,
@@ -508,7 +516,7 @@ export function ObjectiveAddForm({
       submitLabel="Add objective"
       submitIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
     >
-      <ObjectiveFields form={form} teams={teams} />
+      <ObjectiveFields form={form} teams={teams} teamRef={teamRef} />
     </ItemForm>
   );
 }

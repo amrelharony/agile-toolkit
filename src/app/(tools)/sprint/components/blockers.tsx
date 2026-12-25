@@ -95,7 +95,7 @@ export function Blockers({
                     <span className="min-w-0 flex-1">
                       <span className="block break-words text-sm text-text">{imp.title}</span>
                       <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-sub">
-                        {meta && <span>{meta}</span>}
+                        {meta && <span className="min-w-0 [overflow-wrap:anywhere]">{meta}</span>}
                         {escalated && (
                           <span className={cn(FLAG, "border-warning/40 text-warning")}>
                             Escalated
