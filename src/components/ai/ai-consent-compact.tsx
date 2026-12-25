@@ -4,7 +4,8 @@
  * The agreement a visitor gives before a tool's first Ask Amr, compact enough
  * for a tool page. Its words are lib/site/disclosures.ts's, and the agreement
  * (lib/visitor-ai/consent.ts) covers every tool. Under them, the privacy
- * page's link. Nothing is sent until the visitor presses Agree.
+ * page's link, in a new tab: the card stands over work half typed. Nothing is
+ * sent until the visitor presses Agree.
  */
 
 import { useEffect, useId, useRef } from "react";
@@ -53,7 +54,7 @@ export function AiConsentCompact({
         ))}
       </ul>
       <div className="mt-2">
-        <FormPrivacyNote />
+        <FormPrivacyNote newTab />
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
         <Button

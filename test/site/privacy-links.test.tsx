@@ -127,10 +127,14 @@ describe("the card before a tool's first Ask Amr", () => {
     const onAgree = vi.fn();
     render(<AiConsentCompact onAgree={onAgree} onDecline={() => {}} />);
     const card = screen.getByRole("region", { name: "Before Amr's AI helps here" });
-    const link = within(card).getByRole("link", { name: PRIVACY_TITLE });
+    // In a new tab: what the tool's form holds isn't saved yet.
+    const link = within(card).getByRole("link", {
+      name: /^What leaves your browser ?\(opens in a new tab\)$/,
+    });
     expect(link).toHaveAttribute("href", PRIVACY_PATH);
+    expect(link).toHaveAttribute("target", "_blank");
     // In a sentence after the points, so it keeps the inline touch exception.
-    expect(link.closest("p")).toHaveTextContent(`More in ${PRIVACY_TITLE}.`);
+    expect(link.closest("p")).toHaveTextContent(`More in ${PRIVACY_TITLE} (opens in a new tab).`);
     const list = within(card).getByRole("list");
     expect(list).not.toContainElement(link);
     expect(list.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
