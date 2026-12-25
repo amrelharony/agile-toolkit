@@ -7,6 +7,7 @@
 
 import type { ProductGoal } from "@/lib/stores/workspace-types";
 import { exampleId } from "@/lib/utils/example-id";
+import { localDayFrom } from "@/lib/utils/local-day";
 
 export const EXAMPLE_VISION =
   "Small shop owners take payments anywhere, without a card machine, and see their money the next day.";
@@ -27,7 +28,7 @@ export const EXAMPLE_STORY_TITLES: readonly string[] = [
 /** The example goals, stamped around `now` (an ISO time). */
 export function buildExample(now: Date = new Date()): ProductGoal[] {
   const day = (offset: number) => new Date(now.getTime() + offset * 86_400_000).toISOString();
-  const isoDay = (offset: number) => day(offset).slice(0, 10);
+  const isoDay = (offset: number) => localDayFrom(now, offset);
   return [
     {
       id: exampleId("goal-tap"),
