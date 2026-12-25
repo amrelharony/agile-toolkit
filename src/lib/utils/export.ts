@@ -117,6 +117,75 @@ function exportBackground(): string {
   return THEME_COLORS.light;
 }
 
+/** What a class can paint a part of an SVG with. */
+const SVG_PAINT = [
+  "color",
+  "display",
+  "fill",
+  "fill-opacity",
+  "font-family",
+  "font-size",
+  "font-weight",
+  "opacity",
+  "stroke",
+  "stroke-dasharray",
+  "stroke-linecap",
+  "stroke-linejoin",
+  "stroke-opacity",
+  "stroke-width",
+  "visibility",
+];
+
+/**
+ * Writes the paint of every SVG part that has a class onto the part itself,
+ * and returns the way back. html-to-image copies the parts of an SVG as they
+ * stand, without their stylesheet, so a box or a line coloured by a class
+ * (the dependency map, the hand-inked drawings) came out solid black.
+ */
+function paintSvgParts(root: HTMLElement): () => void {
+  const parts = Array.from(root.querySelectorAll<SVGElement>("svg [class]")).map((part) => {
+    const computed = getComputedStyle(part);
+    return {
+      part,
+      before: part.getAttribute("style"),
+      paint: SVG_PAINT.map((name) => [name, computed.getPropertyValue(name)] as const),
+    };
+  });
+  // Every part read before any is written: a read after a write lays the page out again.
+  for (const { part, paint } of parts) {
+    for (const [name, value] of paint) if (value) part.style.setProperty(name, value);
+  }
+  return () => {
+    for (const { part, before } of parts) {
+      if (before === null) part.removeAttribute("style");
+      else part.setAttribute("style", before);
+    }
+  };
+}
+
+/**
+ * Gives every empty field its placeholder's colour as its text fill, and
+ * returns the way back. html-to-image writes a field's text fill onto the
+ * copy, where it wins over the placeholder's colour, so the examples in empty
+ * fields came out as dark as typed text and the fields looked filled in.
+ */
+function paintPlaceholders(root: HTMLElement): () => void {
+  const FILL = "-webkit-text-fill-color";
+  const fields = Array.from(
+    root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
+      "input[placeholder], textarea[placeholder]"
+    )
+  )
+    .filter((field) => field.value === "")
+    .map((field) => ({ field, colour: getComputedStyle(field, "::placeholder").color }));
+  for (const { field, colour } of fields) field.style.setProperty(FILL, colour);
+  // Taken off, not put back as it was: a second export started during the
+  // first would read the first one's colour and leave it on the page.
+  return () => {
+    for (const { field } of fields) field.style.removeProperty(FILL);
+  };
+}
+
 export async function exportToPNG(
   element: HTMLElement,
   filename: string,
@@ -149,8 +218,10 @@ export async function exportToPNG(
   // The bound takes in loading the library; a library that can't load fails
   // the export the way a failed capture does.
   const dataUrl = await Promise.race([
-    loadHtmlToImage().then(({ toPng }) =>
-      toPng(element, {
+    loadHtmlToImage().then(({ toPng }) => {
+      const unpaint = paintSvgParts(element);
+      const unpaintPlaceholders = paintPlaceholders(element);
+      return toPng(element, {
         backgroundColor: exportBackground(),
         pixelRatio,
         // A picture that can't be fetched (a kudos card's panel offline, say)
@@ -161,8 +232,11 @@ export async function exportToPNG(
         onImageErrorHandler: () => undefined,
         // A control marked EXPORT_SKIP stays on the page and out of the picture.
         filter: keepInExport,
-      })
-    ),
+      }).finally(() => {
+        unpaint();
+        unpaintPlaceholders();
+      });
+    }),
     new Promise<string>((_, reject) =>
       setTimeout(() => reject(new Error("PNG export timed out")), timeoutMs)
     ),

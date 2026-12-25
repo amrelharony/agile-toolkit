@@ -41,9 +41,10 @@ export function cell(n: number | null | undefined, digits = 1): string | number 
   return Math.round(n * f) / f;
 }
 
-/** "1 day", "3 days"; pass the plural for irregular words. */
+/** "1 day", "3 days" (1.04 prints as "1", so "1 day" too); pass the plural for irregular words. */
 export function plural(n: number, one: string, many = `${one}s`): string {
-  return `${fmt(n)} ${n === 1 ? one : many}`;
+  const shown = fmt(n);
+  return `${shown} ${shown === "1" ? one : many}`;
 }
 
 /**

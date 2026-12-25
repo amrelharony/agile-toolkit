@@ -176,6 +176,25 @@
     position: relative;
   }
 
+  /* What people type reads in its own direction, whatever the page's. A long
+     Arabic name cut off in an English row keeps its first words, not its last,
+     and a full stop ends its sentence. The line stays on the side its row puts
+     it. Text on the whiteboard has rules of its own, further down. */
+  :where(.truncate, [class*="line-clamp-"], .whitespace-pre-wrap, .whitespace-pre-line):where(
+    :not([dir], [data-canvas-object-id] *)
+  ) {
+    unicode-bidi: plaintext;
+    text-align: -webkit-match-parent;
+    text-align: match-parent;
+  }
+  :where(input, textarea, select):where(:not([dir], [data-canvas-object-id] *)) {
+    unicode-bidi: plaintext;
+    text-align: left;
+  }
+  :where(option) {
+    unicode-bidi: plaintext;
+  }
+
   /* Colour is inherited as a value, so the stage has to restate its own. */
   .board-stage {
     color: var(--text);
@@ -1203,6 +1222,9 @@ html[data-presenting="true"] {
 .recharts-cartesian-axis-tick-line {
   stroke: var(--rule);
 }
+/* The measuring span too: sized with narrower figures, the last date on an axis
+   ran past the chart's edge and was cut. */
+#recharts_measurement_span,
 .recharts-cartesian-axis-tick-value,
 .recharts-polar-angle-axis-tick-value {
   font-variant-numeric: tabular-nums;

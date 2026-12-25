@@ -108,6 +108,7 @@ export function ItemForm<D, K extends string>({
   form,
   submitLabel,
   submitIcon,
+  submitClassName,
   onCancel,
   cancelLabel = "Cancel",
   footer,
@@ -118,6 +119,8 @@ export function ItemForm<D, K extends string>({
   /** Names the action: "Add idea", "Save". Never "OK". */
   submitLabel: string;
   submitIcon?: ReactNode;
+  /** Extra classes for the save button (a label that holds a name wraps). */
+  submitClassName?: string;
   onCancel?: () => void;
   cancelLabel?: string;
   /** Extra controls after the buttons (e.g. "Import from backlog"). */
@@ -143,7 +146,7 @@ export function ItemForm<D, K extends string>({
     >
       {children}
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" className="gap-1">
+        <Button type="submit" className={cn("gap-1", submitClassName)}>
           {submitIcon}
           {submitLabel}
         </Button>

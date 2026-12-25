@@ -284,7 +284,8 @@ export function DataTable<Row>({
                       </div>
                     ) : (
                       <div className="flex items-start justify-between gap-3 text-xs">
-                        <dt className="text-sub">{col.header}</dt>
+                        {/* A long header (a column the team named) wraps, and leaves its value room. */}
+                        <dt className="max-w-[60%] text-sub">{col.header}</dt>
                         <dd className="min-w-0 text-right text-text/90">{col.cell(row, i)}</dd>
                       </div>
                     )}
