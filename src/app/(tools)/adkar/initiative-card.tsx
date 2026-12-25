@@ -227,8 +227,7 @@ function AddGroupForm({
 }
 
 export interface CardHandlers {
-  /** `opened`: the initiative as the form opened on it. */
-  onEdit: (values: NewInitiative, opened: AdkarInitiative) => void;
+  onEdit: (values: NewInitiative) => void;
   onMove: (direction: "advance" | "back", on: string) => void;
   onRemove: () => void;
   onAddGroup: (name: string) => void;
@@ -263,7 +262,6 @@ export function InitiativeCard({
   // Edit swaps the header for the form: focus goes into it, and back to Edit after.
   const edit = useInlineEdit();
   const editing = edit.editing;
-  const opened = useRef(i);
   const backRef = useRef<HTMLButtonElement>(null);
   const advanceRef = useRef<HTMLButtonElement>(null);
   const [moveOn, setMoveOn] = useDayPick(today);
@@ -304,7 +302,7 @@ export function InitiativeCard({
             autoFocus
             onCancel={() => edit.stop({ refocus: true })}
             onSave={(values) => {
-              handlers.onEdit(values, opened.current);
+              handlers.onEdit(values);
               edit.stop({ refocus: true });
             }}
           />
@@ -325,10 +323,7 @@ export function InitiativeCard({
                 type="button"
                 size="sm"
                 variant="ghost"
-                onClick={() => {
-                  opened.current = i;
-                  edit.start();
-                }}
+                onClick={() => edit.start()}
                 aria-label={`Edit ${i.name}`}
               >
                 <Pencil aria-hidden="true" />

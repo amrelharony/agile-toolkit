@@ -429,10 +429,10 @@ export function AdkarTool({ onPreviewChange }: NextStepPreviewProps = {}) {
     announce(`Added ${i.name} at Awareness`);
   };
 
-  const edit = (i: AdkarInitiative, values: NewInitiative, opened: AdkarInitiative) => {
+  const edit = (i: AdkarInitiative, values: NewInitiative) => {
     change(i.id, (x) => {
-      // Only what the form changed: one saved in another tab since it opened stays.
-      const v = editedOver(detailsOf(x), detailsOf(opened), values);
+      // Only what the form changed. The form follows `i`, so `i` is what it is compared with.
+      const v = editedOver(detailsOf(x), detailsOf(i), values);
       const next = withDetails(x, {
         name: v.name,
         owner: v.owner ?? null,
@@ -858,7 +858,7 @@ export function AdkarTool({ onPreviewChange }: NextStepPreviewProps = {}) {
                   today={today}
                   preview={preview}
                   handlers={{
-                    onEdit: (values, opened) => edit(i, values, opened),
+                    onEdit: (values) => edit(i, values),
                     onMove: (direction, on) => move(i, direction, on),
                     onRemove: () => remove(i),
                     onAddGroup: (name) => addGroup(i, name),

@@ -230,8 +230,8 @@ function StageCard({
           current={s}
           locked={locked}
           submitLabel="Save"
-          onSave={(values, opened) => {
-            const out = handle.write(plan.id, (p) => withStageChanged(p, s.id, values, opened));
+          onSave={(values) => {
+            const out = handle.write(plan.id, (p) => withStageChanged(p, s.id, values, s));
             setProblem(out);
             if (out) return;
             handle.log(plan.id, HIRING_KIT_ACTIONS.PLAN_UPDATED, { planId: plan.id });
@@ -272,15 +272,13 @@ function StageForm({
   current?: HiringStage;
   locked: boolean;
   submitLabel: string;
-  /** `opened` is the stage as the form opened on it. */
-  onSave: (values: StageValues, opened?: HiringStage) => void;
+  onSave: (values: StageValues) => void;
   onCancel: () => void;
 }) {
-  const [opened] = useState(current);
   const form = useItemForm<StageDraft, StageValues, keyof StageDraft>({
     initial: () => draftOf(current),
     validate: (d) => validateStage(d, plan),
-    onSave: (values) => onSave(values, opened),
+    onSave,
     resetOnSave: !current,
   });
   const { draft, update, errors } = form;

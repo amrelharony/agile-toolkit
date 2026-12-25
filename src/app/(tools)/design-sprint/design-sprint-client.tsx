@@ -259,14 +259,14 @@ function SprintView({
     returnTo("day-heading");
   }
 
-  function saveDetails(opened: DesignSprintPlan, values: DetailsValues) {
+  function saveDetails(values: DetailsValues) {
     setEditingDetails(false);
     returnTo("details");
-    if (sameDetails(opened, values)) return;
-    // Only what the form changed: the other details may be another tab's by now.
-    updatePlan((p) => editedOver(p, opened, withDetails(opened, values)));
+    // The form follows `plan`, so what differs from it is what was changed here.
+    if (sameDetails(plan, values)) return;
+    updatePlan((p) => editedOver(p, plan, withDetails(plan, values)));
     // A new start date moves today's day: show that one.
-    if (values.startDate !== opened.startDate) setPicked(null);
+    if (values.startDate !== plan.startDate) setPicked(null);
     announce("Saved the sprint details.");
   }
 

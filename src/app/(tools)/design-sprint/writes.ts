@@ -55,19 +55,20 @@ export function addTask(day: DesignSprintDayNumber, text: string): DesignSprintT
 
 /**
  * Save an edited task's text and owner; false when nothing changed. Only what
- * changed since the form `opened` is written: the rest may be another tab's.
+ * differs from `shown` is written: the task as the form showed it at Save, not
+ * as it opened, since the form follows another tab's change.
  */
 export function saveTask(
   day: DesignSprintDayNumber,
-  opened: DesignSprintTask,
+  shown: DesignSprintTask,
   values: { text: string; owner?: string }
 ): boolean {
-  if (opened.text === values.text && (opened.owner || undefined) === values.owner) return false;
-  const edited: DesignSprintTask = { ...opened, text: values.text };
+  if (shown.text === values.text && (shown.owner || undefined) === values.owner) return false;
+  const edited: DesignSprintTask = { ...shown, text: values.text };
   if (values.owner) edited.owner = values.owner;
   else delete edited.owner;
   updatePlan((p) =>
-    updateDay(p, day, (d) => withTaskPatch(d, opened.id, (t) => editedOver(t, opened, edited)))
+    updateDay(p, day, (d) => withTaskPatch(d, shown.id, (t) => editedOver(t, shown, edited)))
   );
   return true;
 }
@@ -103,13 +104,13 @@ export function addOutput(
 export function saveOutput(
   day: DesignSprintDayNumber,
   slot: Pick<OutputSlot, "kind" | "link">,
-  opened: DesignSprintOutput,
+  shown: DesignSprintOutput,
   values: OutputValues
 ): boolean {
-  if (sameOutputValues(slot, opened, values)) return false;
-  const edited = withOutputValues(slot, opened, values);
+  if (sameOutputValues(slot, shown, values)) return false;
+  const edited = withOutputValues(slot, shown, values);
   updatePlan((p) =>
-    updateDay(p, day, (d) => withOutputPatch(d, opened.id, (o) => editedOver(o, opened, edited)))
+    updateDay(p, day, (d) => withOutputPatch(d, shown.id, (o) => editedOver(o, shown, edited)))
   );
   return true;
 }

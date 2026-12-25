@@ -924,6 +924,52 @@ describe("the plan", () => {
     });
   });
 
+  it.each([
+    ["Edit role and summary", "textbox", /^Summary/, "A team of six", ""],
+    ["Edit Working with stakeholders", "textbox", /^Why it matters/, "Sales", ""],
+    ["Edit question 1", "textbox", /^Follow-ups/, "What happened next?", ""],
+    ["Edit Panel", "spinbutton", /^Minutes/, "25", "60"],
+  ])(
+    "saves a field set back to what it was before another tab changed it: %s",
+    async (open, role, label, now, old) => {
+      const stage: HiringStage = {
+        id: "s1",
+        name: "Panel",
+        minutes: 60,
+        interviewers: ["Sam"],
+        questionIds: ["q1"],
+      };
+      const before = plan({ stages: [stage] });
+      const after: HiringPlan = {
+        ...before,
+        summary: "A team of six",
+        competencies: before.competencies.map((c) => (c.id === "c2" ? { ...c, why: "Sales" } : c)),
+        questions: before.questions.map((q) => ({ ...q, followUps: ["What happened next?"] })),
+        stages: [{ ...stage, minutes: 25 }],
+      };
+      const put = (p: HiringPlan) => act(() => useWorkspaceStore.setState({ hiringPlans: [p] }));
+      const box = () => screen.getByRole<HTMLInputElement>(role, { name: label });
+      const edit = () => fireEvent.click(screen.getByRole("button", { name: open }));
+      const save = () => fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      put(before);
+      await renderPage();
+      edit();
+      put(after);
+      expect(box().value).toBe(now);
+      fireEvent.change(box(), { target: { value: old } });
+      save();
+      edit();
+      expect(box().value).toBe(old);
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      // Saved with nothing typed, the other tab's change stays.
+      put(before);
+      edit();
+      put(after);
+      save();
+      expect(storedPlan()).toEqual({ ...after, updatedAt: storedPlan().updatedAt });
+    }
+  );
+
   it("removes the plan with Undo", async () => {
     useWorkspaceStore.setState({ hiringPlans: [plan()] });
     await renderPage();

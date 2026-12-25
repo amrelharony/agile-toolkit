@@ -892,8 +892,8 @@ export function ImpactMapClient() {
                     <MapDetailsForm
                       key={open.id}
                       map={open}
-                      onSave={(opened, t, d) => {
-                        saveDetails(opened, t, d);
+                      onSave={(t, d) => {
+                        saveDetails(open, t, d);
                         closeDetails();
                       }}
                       onCancel={closeDetails}

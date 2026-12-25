@@ -820,6 +820,26 @@ describe("after review", () => {
     });
   });
 
+  it("saves a status set back to what it was before another tab changed it", () => {
+    const save = () => fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const edit = () =>
+      fireEvent.click(within(card("two tabs")).getByRole("button", { name: "Edit two tabs" }));
+    const drafted = hyp("two", { believe: "two tabs", status: "drafted", raisedAt: ago(5) });
+    seed(drafted);
+    renderPage();
+    edit();
+    act(() => seed({ ...drafted, status: "running", toLearn: "learned there" }));
+    expect(screen.getByLabelText("Status")).toHaveValue("running");
+    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "drafted" } });
+    save();
+    expect(one("two")).toMatchObject({ status: "drafted", toLearn: "learned there" });
+    // Saved with nothing typed, the other tab's change stays.
+    edit();
+    act(() => seed({ ...drafted, status: "running" }));
+    save();
+    expect(one("two")).toMatchObject({ status: "running" });
+  });
+
   it("keeps a day with a result and a measured number with a target, whichever tab set them", () => {
     const save = () => fireEvent.click(screen.getByRole("button", { name: "Save" }));
     seed(hyp("two", { believe: "two tabs", status: "validated", resolvedAt: ago(3) }));

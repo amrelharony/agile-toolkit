@@ -177,10 +177,10 @@ export const PlanTab = forwardRef<
         {editing && (
           <RoleForm
             plan={plan}
-            onSave={(edited, opened) => {
+            onSave={(edited) => {
               const out = handle.write(plan.id, (p) => {
-                // Only what was changed here: another tab may have saved the other one.
-                const values = editedOver(roleValues(p), opened, roleValues(edited));
+                // Only what was changed here: the form follows `plan`, so it is compared with that.
+                const values = editedOver(roleValues(p), roleValues(plan), roleValues(edited));
                 const { summary: _s, ...rest } = p;
                 void _s;
                 return {
@@ -244,15 +244,13 @@ function RoleForm({
   onCancel,
 }: {
   plan: HiringPlan;
-  /** `opened` is what the form started from. */
-  onSave: (values: PlanValues, opened: { role: string; summary: string }) => void;
+  onSave: (values: PlanValues) => void;
   onCancel: () => void;
 }) {
-  const [opened] = useState(() => roleValues(plan));
   const form = useItemForm<PlanDraft, PlanValues, keyof PlanDraft>({
     initial: () => ({ role: plan.role, template: plan.template, summary: plan.summary ?? "" }),
     validate: validateHiringPlan,
-    onSave: (values) => onSave(values, opened),
+    onSave,
     resetOnSave: false,
   });
   const { draft, update, errors } = form;

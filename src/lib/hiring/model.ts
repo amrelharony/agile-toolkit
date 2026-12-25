@@ -687,18 +687,19 @@ export function withCompetency(
  * the form gives back as it shows the stored one (the name on one line, an
  * anchor trimmed) keeps the stored text, so a locked plan, whose name,
  * weight and anchors can't change, still takes a change of why it matters
- * when a row was stored with spaces the form trims.
+ * when a row was stored with spaces the form trims. `shown` is the row the
+ * form followed: only what differs from it is written.
  */
 export function withCompetencyChanged(
   plan: HiringPlan,
   id: string,
   edited: CompetencyValues,
-  opened?: HiringCompetency
+  shown?: HiringCompetency
 ): HiringPlan | string {
   const current = plan.competencies.find((c) => c.id === id);
   if (!current) return "That competency isn't in the plan any more.";
-  const values = opened
-    ? editedOver(competencyValues(current), competencyValues(opened), edited)
+  const values = shown
+    ? editedOver(competencyValues(current), competencyValues(shown), edited)
     : edited;
   const checked = validateCompetency(
     {
@@ -905,17 +906,18 @@ export function withoutQuestionIds(plan: HiringPlan, ids: readonly string[]): Hi
  * longer the bank's; a change of case or spacing keeps it). Words and
  * look-fors the form gives back as it shows the stored ones (spaces aside)
  * keep the stored text, so a locked plan still takes a change of follow-ups.
+ * `shown` as in `withCompetencyChanged`.
  */
 export function withQuestionChanged(
   plan: HiringPlan,
   id: string,
   edited: QuestionValues,
-  opened?: HiringQuestion
+  shown?: HiringQuestion
 ): HiringPlan | string {
   const current = plan.questions.find((q) => q.id === id);
   if (!current) return "That question isn't in the plan any more.";
-  const values = opened
-    ? editedOver(questionValues(current), questionValues(opened), edited)
+  const values = shown
+    ? editedOver(questionValues(current), questionValues(shown), edited)
     : edited;
   const checked = validateQuestion({
     text: values.text,
@@ -1007,16 +1009,16 @@ export function withStage(plan: HiringPlan, values: StageValues, id: string): Hi
   return { ...plan, stages: [...plan.stages, { id, ...values }] };
 }
 
-/** The plan with one stage changed. */
+/** The plan with one stage changed; `shown` as in `withCompetencyChanged`. */
 export function withStageChanged(
   plan: HiringPlan,
   id: string,
   edited: StageValues,
-  opened?: HiringStage
+  shown?: HiringStage
 ): HiringPlan | string {
   const current = plan.stages.find((s) => s.id === id);
   if (!current) return "That stage isn't in the plan any more.";
-  const values = opened ? editedOver(stageValues(current), stageValues(opened), edited) : edited;
+  const values = shown ? editedOver(stageValues(current), stageValues(shown), edited) : edited;
   return { ...plan, stages: plan.stages.map((s) => (s.id === id ? { id, ...values } : s)) };
 }
 

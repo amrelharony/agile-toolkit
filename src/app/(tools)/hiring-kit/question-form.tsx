@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, useState, type Ref } from "react";
+import { forwardRef, type Ref } from "react";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
@@ -38,20 +38,16 @@ export const QuestionForm = forwardRef<
     current?: HiringQuestion;
     locked: boolean;
     submitLabel: string;
-    /**
-     * `opened` is the question as the form opened on it. False when the save
-     * was refused: the form keeps the draft.
-     */
-    onSave: (values: QuestionValues, opened?: HiringQuestion) => boolean | void;
+    /** False when the save was refused: the form keeps the draft. */
+    onSave: (values: QuestionValues) => boolean | void;
     onCancel?: () => void;
   }
 >(function QuestionForm({ current, locked, submitLabel, onSave, onCancel }, ref) {
-  const [opened] = useState(current);
   const form = useItemForm<QuestionDraft, QuestionValues, keyof QuestionDraft>({
     initial: current ? draftOf(current) : EMPTY,
     validate: validateQuestion,
     onSave: (values) => {
-      if (onSave(values, opened) !== false && !current) form.reset();
+      if (onSave(values) !== false && !current) form.reset();
     },
     resetOnSave: false,
   });

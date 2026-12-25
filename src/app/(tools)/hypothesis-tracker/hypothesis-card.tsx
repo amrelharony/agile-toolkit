@@ -116,8 +116,6 @@ export function HypothesisCard({
   const editRef = useRef<HTMLButtonElement>(null);
   const statusRef = useRef<HTMLSelectElement>(null);
   const refocusEdit = useRef(false);
-  /** The row as it was when its editor opened. */
-  const opened = useRef(h);
   const measureRef = useRef<HTMLButtonElement>(null);
   const refocusMeasure = useRef(false);
   /** Words typed in "What we learned" that the row's check refused, held until it passes. */
@@ -238,7 +236,6 @@ export function HypothesisCard({
   const startEditing = () => {
     heldOutcome.current = null;
     setOutcomeError(null);
-    opened.current = h;
     setEditing(true);
   };
 
@@ -253,7 +250,7 @@ export function HypothesisCard({
         hypothesis={h}
         today={today}
         onSave={(values) => {
-          onSave(opened.current, values, "edit");
+          onSave(h, values, "edit");
           refocusEdit.current = true;
           setEditing(false);
           setStatusError(null);

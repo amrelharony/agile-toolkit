@@ -1181,4 +1181,62 @@ describe("two tabs", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(stored()).toMatchObject({ title: "Grow orders", targetDate: "2027-06-30" });
   });
+
+  it("saves a part set back to what it was before another tab changed it", async () => {
+    seed([map()]);
+    renderPage();
+    const edit = async (name: string) =>
+      fireEvent.click(await screen.findByRole("button", { name: `Edit ${name}` }));
+    const save = () => fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const renamed = (goal: string) =>
+      act(() =>
+        ws().upsertStrategyMap(
+          map({
+            title: goal,
+            nodes: map().nodes.map((n) => (n.id === "g" ? { ...n, text: goal, detail: "Q1" } : n)),
+          })
+        )
+      );
+    await edit("Grow repeat orders");
+    renamed("Fewer late boxes");
+    expect(screen.getByLabelText(/^Goal/)).toHaveValue("Fewer late boxes");
+    type(screen.getByLabelText(/^Goal/), "Grow repeat orders");
+    type(screen.getByLabelText(/^Detail/), "");
+    save();
+    expect(nodeOf("g")).toMatchObject({ text: "Grow repeat orders" });
+    expect(nodeOf("g")?.detail).toBeUndefined();
+    // The map's name was the goal's text, so it goes back with it.
+    expect(stored()).toMatchObject({ title: "Grow repeat orders" });
+    // Saved with nothing typed, the other tab's change stays.
+    await edit("Grow repeat orders");
+    renamed("Fewer late boxes");
+    save();
+    expect(nodeOf("g")).toMatchObject({ text: "Fewer late boxes", detail: "Q1" });
+    expect(stored()).toMatchObject({ title: "Fewer late boxes" });
+  });
+
+  it("saves a name and a date set back to what they were before another tab changed them", async () => {
+    seed([map()]);
+    renderPage();
+    const edit = async () =>
+      fireEvent.click(await screen.findByRole("button", { name: /^Edit the map's name and date/ }));
+    const save = () => fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const changed = () =>
+      act(() =>
+        ws().upsertStrategyMap(map({ title: "Fewer late boxes", targetDate: "2027-06-30" }))
+      );
+    await edit();
+    changed();
+    expect(screen.getByLabelText(/^Due/)).toHaveValue("2027-06-30");
+    type(screen.getByLabelText(/^Name/), "Grow repeat orders");
+    type(screen.getByLabelText(/^Due/), "");
+    save();
+    expect(stored()).toMatchObject({ title: "Grow repeat orders" });
+    expect(stored()?.targetDate).toBeUndefined();
+    // Saved with nothing typed, the other tab's change stays.
+    await edit();
+    changed();
+    save();
+    expect(stored()).toMatchObject({ title: "Fewer late boxes", targetDate: "2027-06-30" });
+  });
 });

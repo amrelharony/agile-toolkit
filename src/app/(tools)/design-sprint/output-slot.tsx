@@ -68,8 +68,8 @@ export interface OutputSlotProps {
   planId: string;
   /** Returns the new output (null when it couldn't be saved). */
   onAdd: (values: OutputValues) => DesignSprintOutput | null;
-  /** The output as it was when its form opened, and what the form holds. */
-  onSave: (opened: DesignSprintOutput, values: OutputValues) => void;
+  /** The output as its form shows it, and what the form holds. */
+  onSave: (output: DesignSprintOutput, values: OutputValues) => void;
   onRemove: (output: DesignSprintOutput) => void;
   onLinksChange: (
     output: DesignSprintOutput,
@@ -127,9 +127,9 @@ export function OutputSlotSection({
                 <OutputEditor
                   slot={slot}
                   output={o}
-                  onSave={(opened, values) => {
+                  onSave={(values) => {
                     closeEditor(o);
-                    onSave(opened, values);
+                    onSave(o, values);
                   }}
                   onCancel={() => closeEditor(o)}
                 />
@@ -432,15 +432,13 @@ function OutputEditor({
 }: {
   slot: OutputSlot;
   output: DesignSprintOutput;
-  onSave: (opened: DesignSprintOutput, values: OutputValues) => void;
+  onSave: (values: OutputValues) => void;
   onCancel: () => void;
 }) {
-  // The words in the form are the ones it opened with, whatever another tab saves meanwhile.
-  const [opened] = useState(output);
   const form = useItemForm<OutputDraft, OutputValues, OutputField>({
     initial: () => outputDraftFrom(output),
     validate: (d) => validateOutput(slot, d),
-    onSave: (values) => onSave(opened, values),
+    onSave,
     resetOnSave: false,
   });
   const { formRef } = form;

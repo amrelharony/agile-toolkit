@@ -787,6 +787,33 @@ describe("the page", () => {
     });
   });
 
+  it("saves a field set back to what it was before another tab changed it", () => {
+    const inAnotherTab = (over: Partial<AdkarInitiative>) =>
+      act(() => ws().upsertAdkarDoc({ id: ADKAR_DOC_ID, initiatives: [initiative(over)] }));
+    const edit = () =>
+      fireEvent.click(screen.getByRole("button", { name: "Edit Trunk-based development" }));
+    const save = () => fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const description = () => screen.getAllByLabelText(/^Description/).at(-1)!;
+    seed([initiative({ owner: "Priya" })]);
+    renderPage();
+    edit();
+    inAnotherTab({ owner: "Omar", description: "From the other tab" });
+    expect(description()).toHaveValue("From the other tab");
+    fireEvent.change(description(), { target: { value: "" } });
+    fireEvent.change(screen.getAllByLabelText("Owner").at(-1)!, { target: { value: "Priya" } });
+    save();
+    expect(stored()?.initiatives[0]).toMatchObject({ owner: "Priya" });
+    expect(stored()?.initiatives[0].description ?? "").toBe("");
+    // Saved with nothing typed, the other tab's change stays.
+    edit();
+    inAnotherTab({ owner: "Omar", description: "From the other tab" });
+    save();
+    expect(stored()?.initiatives[0]).toMatchObject({
+      owner: "Omar",
+      description: "From the other tab",
+    });
+  });
+
   it("keeps focus when the pressed button goes: at either end of the stages, and after deletes", async () => {
     seed([
       initiative({ groups: [group("g1", "Support", {}), group("g2", "Sales", {})] }),

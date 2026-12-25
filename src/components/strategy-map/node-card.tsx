@@ -54,8 +54,8 @@ export interface NodeCardProps {
   /** An example part takes nothing new: "Clear example" would leave it orphaned. */
   example: boolean;
   validate: (draft: NodeDraft, level: number) => Validation<NodeValues, NodeField>;
-  /** `opened` is the part as it was when its form opened. */
-  onSave: (opened: StrategyMapNode, values: NodeValues) => void;
+  /** `node` is the part as its form shows it: the form follows a change made elsewhere. */
+  onSave: (node: StrategyMapNode, values: NodeValues) => void;
   onAdd: (parent: StrategyMapNode, values: NodeValues) => void;
   onDelete: (node: StrategyMapNode) => void;
   /** The page's own buttons for this part. */
@@ -105,7 +105,6 @@ export function NodeCard({
   onAddClose,
 }: NodeCardProps) {
   const [mode, setMode] = useState<Mode>("view");
-  const [opened, setOpened] = useState(node);
   const [prefill, setPrefill] = useState<{ text: string; n: number } | null>(null);
   const titleId = useId();
   const editRef = useRef<HTMLButtonElement>(null);
@@ -150,7 +149,7 @@ export function NodeCard({
         initial={() => nodeDraftFrom(node)}
         validate={(d) => validate(d, node.level)}
         onSave={(values) => {
-          onSave(opened, values);
+          onSave(node, values);
           close("edit");
         }}
         onCancel={() => close("edit")}
@@ -221,10 +220,7 @@ export function NodeCard({
               icon={<Pencil className="h-4 w-4" />}
               className="text-sub hover:text-text"
               data-node-edit={node.id}
-              onClick={() => {
-                setOpened(node);
-                setMode("edit");
-              }}
+              onClick={() => setMode("edit")}
             />
             <IconButton
               label={`Delete ${title}`}

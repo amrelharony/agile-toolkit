@@ -377,11 +377,11 @@ export function HypothesisTrackerClient() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per link, when the workspace is in
   }, [pendingMetric, hydrated, metrics]);
 
-  function save(opened: Hypothesis, values: HypothesisValues, what: CardChange) {
-    // Over the row as it is now: a status or a day set in another tab while
-    // the form was open stays, unless the form changed it too.
-    const h = current()?.hypotheses.find((x) => x.id === opened.id) ?? opened;
-    const next = editedOver(h, opened, applyHypothesisValues(opened, values));
+  function save(row: Hypothesis, values: HypothesisValues, what: CardChange) {
+    // Over the stored row, only what differs from the `row` on the card: a status
+    // or a day set in another tab stays, unless it was changed here too.
+    const h = current()?.hypotheses.find((x) => x.id === row.id) ?? row;
+    const next = editedOver(h, row, applyHypothesisValues(row, values));
     // Fields that go in pairs, whichever tab set them: a day with a result,
     // a measured number with a target. The card refuses one without the other.
     if (!isResolved(next.status)) delete next.resolvedAt;

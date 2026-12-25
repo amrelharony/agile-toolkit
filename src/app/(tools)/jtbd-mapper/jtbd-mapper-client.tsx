@@ -100,8 +100,7 @@ export function JtbdMapperClient() {
   };
   const { log } = useHistoryLogger("jtbd-mapper");
   const exportRef = useRef<HTMLDivElement>(null);
-  /** The job being edited, as it was when its editor opened. */
-  const [editing, setEditing] = useState<JobStory | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const focusAfter = useFocusAfter(exportRef);
 
   function add(v: JobValues) {
@@ -121,7 +120,7 @@ export function JtbdMapperClient() {
 
   /** Close the editor, back on the row's Edit button. */
   function closeEditor(id: string) {
-    setEditing(null);
+    setEditingId(null);
     focusAfter(`edit:${id}`);
   }
 
@@ -129,7 +128,7 @@ export function JtbdMapperClient() {
     closeEditor(job.id);
     if (sameJob(job, v)) return;
     const next = withJobValues(job, v);
-    // Only what the form changed is written: a field changed since in another tab stays.
+    // Only what the form changed. It follows `job`, so `job` is what it is compared with.
     setJobs((s) => s.map((j) => (j.id === job.id ? editedOver(j, job, next) : j)));
     log(JTBD_ACTIONS.JOB_STORY_UPDATED, { jobId: job.id, patch: v });
   }
@@ -388,11 +387,11 @@ export function JtbdMapperClient() {
     return (
       <li key={job.id} className="space-y-2">
         <div className="rounded-lg border border-l-[3px] border-border border-l-accent-3 bg-bg p-3">
-          {editing?.id === job.id ? (
+          {editingId === job.id ? (
             <JobRowEditor
               job={job}
               jobs={jobs}
-              onSave={(v) => save(editing, v)}
+              onSave={(v) => save(job, v)}
               onCancel={() => closeEditor(job.id)}
             />
           ) : (
@@ -405,7 +404,7 @@ export function JtbdMapperClient() {
               onUnlinkOpportunity={() => unlinkOpportunity(job)}
               onCreateStory={() => createStory(job)}
               onAddUnder={() => addUnder(job)}
-              onEdit={() => setEditing(job)}
+              onEdit={() => setEditingId(job.id)}
               onRemove={() => requestRemove(job.id)}
             />
           )}

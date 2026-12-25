@@ -415,6 +415,38 @@ describe("status and the catchball", () => {
     });
   });
 
+  it("saves a field set back to what it was before another tab changed it", async () => {
+    seed([hoshin()]);
+    renderPage();
+    const edit = async () => {
+      fireEvent.click(await screen.findByRole("button", { name: "Edit Make skipping easy" }));
+      return group("Edit improvement priority “Make skipping easy”");
+    };
+    const inAnotherTab = () =>
+      act(() => {
+        useWorkspaceStore.setState((s) => ({
+          strategyMaps: s.strategyMaps?.map((m) => ({
+            ...m,
+            nodes: m.nodes.map((n) => (n.id === "pri" ? { ...n, detail: "Q1" } : n)),
+          })),
+        }));
+      });
+    let form = await edit();
+    expect(within(form).getByLabelText(/^Detail/)).toHaveValue("");
+    inAnotherTab();
+    expect(within(form).getByLabelText(/^Detail/)).toHaveValue("Q1");
+    type(within(form).getByLabelText(/^Detail/), "");
+    fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+    expect(nodeOf("pri")?.detail).toBeUndefined();
+    expect(logged(STRATEGY_TREE_ACTIONS.NODE_UPDATED)).toHaveLength(1);
+    // Saved with nothing typed, the other tab's change stays, and it isn't logged as made here.
+    form = await edit();
+    inAnotherTab();
+    fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+    expect(nodeOf("pri")).toMatchObject({ detail: "Q1" });
+    expect(logged(STRATEGY_TREE_ACTIONS.NODE_UPDATED)).toHaveLength(1);
+  });
+
   it("marks the tree agreed once, on the change that agrees its last part", async () => {
     seed([lvt()]);
     renderPage();
