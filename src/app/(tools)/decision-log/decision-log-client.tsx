@@ -12,6 +12,7 @@ import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { OnSearchParams, dropSearchParam } from "@/components/shared/on-search-params";
 import { ResortChip } from "@/components/shared/resort-chip";
 import { SectionCard } from "@/components/shared/section-card";
+import { WorkspaceLoading } from "@/components/shared/workspace-loading";
 import { StatCard } from "@/components/shared/stat-card";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import {
@@ -323,12 +324,7 @@ export function DecisionLogClient({ template = "adr" }: { template?: DecisionTem
     >
       <OnSearchParams onChange={openFromUrl} />
       {!hydrated ? (
-        <p
-          role="status"
-          className="rounded-lg border border-border bg-card px-4 py-10 text-center text-sm text-sub"
-        >
-          Loading decisions…
-        </p>
+        <WorkspaceLoading>Loading decisions…</WorkspaceLoading>
       ) : (
         <div className="space-y-4">
           {template === "adr" && exercise && (
