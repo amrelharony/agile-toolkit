@@ -3,8 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { EmptyState } from "@/components/shared/empty-state";
-import { POSES, SHEET } from "@/components/agent/mascot/engine/sprite-poses";
-import { MASCOT_SPRITE_URL } from "@/components/agent/mascot/mascot-asset";
+import { MASCOT_SPRITE_URL, MASCOT_WAITING_URL } from "@/components/agent/mascot/mascot-asset";
 
 describe("EmptyState", () => {
   it("puts the call site's own words in a balloon, announced as status", () => {
@@ -14,15 +13,15 @@ describe("EmptyState", () => {
     expect(status.closest(".balloon")).not.toBeNull();
   });
 
-  it("shows Amr as a named, lazy, still crop of the existing sheet", () => {
+  it("shows the same lazy waiting frame without fetching the full animation sheet", () => {
     render(<EmptyState>Nothing here.</EmptyState>);
     const amr = screen.getByRole<HTMLImageElement>("img", { name: "Amr, waiting" });
-    expect(amr.getAttribute("src")).toBe(MASCOT_SPRITE_URL);
+    expect(amr.getAttribute("src")).toBe(MASCOT_WAITING_URL);
+    expect(amr.getAttribute("src")).not.toBe(MASCOT_SPRITE_URL);
     expect(amr).toHaveAttribute("loading", "lazy");
-    const cellH = parseFloat(amr.style.height) / SHEET.rows;
-    expect(parseFloat(amr.style.top)).toBeCloseTo(-POSES.waiting.row * cellH, 1);
-    // A crop: the sheet is wider than the window it shows through.
-    expect(parseFloat(amr.style.width)).toBeGreaterThan(amr.parentElement!.offsetWidth);
+    expect(amr).toHaveAttribute("width", "72");
+    expect(amr).toHaveAttribute("height", "78");
+    expect(amr).toHaveAttribute("decoding", "async");
   });
 
   it("keeps the action inside the balloon", () => {
