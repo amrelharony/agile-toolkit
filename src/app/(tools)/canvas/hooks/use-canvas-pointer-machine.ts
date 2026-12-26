@@ -116,12 +116,13 @@ import { drawnTurn } from "../lib/turn";
 import { snapToSpacing } from "@/lib/whiteboard/spacing";
 import { clickedTextBox } from "../lib/text-width";
 import { startCommentThread } from "../lib/comment-drafts";
+import { noClickAfterLift } from "../lib/late-click";
 import { beginTouchEdit } from "./use-edit-on-touch";
 import { useBoardPaper } from "./use-board-paper";
 import { useStraightenHold } from "./use-straighten-hold";
 import { DEFAULT_TOOL_STYLES, stickySize } from "../lib/tool-styles";
 import type { SweepGesture } from "../lib/sweep-gesture";
-import { dispatchCanvasLongPress, noClickAfterLift } from "./use-canvas-touch-gestures";
+import { dispatchCanvasLongPress } from "./use-canvas-touch-gestures";
 
 type LogFn = ReturnType<typeof useHistoryLogger>["log"];
 

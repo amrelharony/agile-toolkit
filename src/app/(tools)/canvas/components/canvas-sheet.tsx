@@ -29,6 +29,7 @@ import {
   escapeTakenAbove,
   isTextEntryTarget,
 } from "@/lib/whiteboard/keyboard";
+import { noClickAfterLift } from "../lib/late-click";
 import { BOARD_Z } from "../lib/layers";
 import { KEYBOARD_PROXY_SELECTOR } from "../hooks/use-edit-on-touch";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
@@ -502,6 +503,13 @@ export function CanvasSheet({
     // after focus has moved in, and the opener is still the one to go back to.
     if (active && contentRef.current?.contains(active)) return;
     triggerRef.current = active;
+  }, [open]);
+
+  // Opened under a finger (the Comment tool's thread, as it lands): that
+  // finger lifting is no press on the scrim or a button here, and takes no
+  // focus from the sheet. One that opened by itself leaves a tap be.
+  useIsomorphicLayoutEffect(() => {
+    if (open && optionsRef.current.autoFocus) return noClickAfterLift();
   }, [open]);
 
   // One sheet at a time, Amr's included.
