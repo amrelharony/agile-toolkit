@@ -7,6 +7,7 @@ import { ScanSearch, Plus, Trash2, CheckCircle2, Beaker, RotateCcw } from "lucid
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
+import { BlurTextarea } from "@/components/shared/blur-fields";
 import { ExportButton } from "@/components/shared/export-button";
 import { LongText } from "@/components/shared/long-text";
 import { part } from "@/components/shared/page-part";
@@ -14,6 +15,7 @@ import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
@@ -130,6 +132,15 @@ export function AIRedTeamClient() {
     upsert(rest);
     log(AI_RED_TEAM_ACTIONS.FINDING_REOPENED, { id });
     focusSoon(() => document.getElementById(resolveActionId(id)));
+  }
+
+  /** What closes the hole: the export and the agent had a place for it, the page none. */
+  function saveMitigation(id: string, text: string) {
+    const item = stored(id);
+    const mitigation = text.trim() || undefined;
+    if (!item || mitigation === item.mitigation) return;
+    upsert({ ...item, mitigation });
+    log(AI_RED_TEAM_ACTIONS.FINDING_UPDATED, { id, fields: ["mitigation"] });
   }
 
   function remove({ id, attackVector }: RedTeamFinding) {
@@ -408,6 +419,20 @@ export function AIRedTeamClient() {
                         />
                       </pre>
                     )}
+                    <div className="mt-2">
+                      <Label htmlFor={`finding-mitigation-${x.id}`} className="text-xs text-sub">
+                        Mitigation
+                      </Label>
+                      <BlurTextarea
+                        id={`finding-mitigation-${x.id}`}
+                        value={x.mitigation ?? ""}
+                        onCommit={(text) => saveMitigation(x.id, text)}
+                        rows={2}
+                        placeholder="What closes it (optional)"
+                        aria-label={`Mitigation: ${x.attackVector}`}
+                        className="resize-y border-border bg-surface text-xs"
+                      />
+                    </div>
                   </li>
                 ))}
             </ul>
