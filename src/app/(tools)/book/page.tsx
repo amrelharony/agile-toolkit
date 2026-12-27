@@ -13,7 +13,14 @@ import {
   COVER_SMALL_URL,
   COVER_URL,
 } from "@/lib/book/art";
-import { BOOK, BOOK_PATH, KINDLE_ISBN, KINDLE_URL, bookJsonLd } from "@/lib/book/book";
+import {
+  BOOK,
+  BOOK_PATH,
+  KINDLE_ISBN,
+  KINDLE_URL,
+  VOLUME_TWO_KINDLE_URL,
+  bookJsonLd,
+} from "@/lib/book/book";
 import { BOOK_EPISODES } from "@/lib/comics/book-episodes";
 import { COMICS_ROUTE, comicHref } from "@/lib/comics/entry";
 import { SITE_URL, jsonLdScript } from "@/lib/comics/rights";
@@ -171,7 +178,13 @@ export default function BookPage() {
             remembers a suggestion. Who can confirm the date? Compare notes, rewrite the summary
             together and name the person who will check it.
           </p>
-          <div className="flex flex-wrap gap-x-5 text-sm font-medium text-accent">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm font-medium text-accent">
+            <Button asChild className="min-h-11 whitespace-normal text-center md-fine:h-auto">
+              <a href={VOLUME_TWO_KINDLE_URL} data-ae-action="purchase" data-ae-content="book-2">
+                View Volume 2 on Amazon · Kindle
+                <ArrowUpRight aria-hidden="true" />
+              </a>
+            </Button>
             <a
               className="inline-flex min-h-11 items-center underline underline-offset-4"
               href={AGILE_VOLUME_TWO_URL}

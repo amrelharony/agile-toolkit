@@ -103,11 +103,16 @@ describe("/book", () => {
     expect(arabic).toHaveAttribute("dir", "rtl");
   });
 
-  it("labels the Amazon listing as the Kindle edition", () => {
+  it("links each volume to its own Kindle listing", () => {
     render(<BookPage />);
     expect(screen.getByRole("link", { name: "View on Amazon · Kindle" })).toHaveAttribute(
       "href",
       "https://www.amazon.com/dp/B0HWR9FNDK"
+    );
+    const volumeTwo = within(screen.getByRole("region", { name: "Who Invited AI to the Standup?" }));
+    expect(volumeTwo.getByRole("link", { name: /Volume 2 on Amazon · Kindle/ })).toHaveAttribute(
+      "href",
+      "https://www.amazon.com/dp/B0HXZ32QM4"
     );
   });
 
@@ -156,6 +161,7 @@ describe("/book", () => {
       "@id": "https://amrelharony.com/agile-at-work-vol-2",
       alternativeHeadline: "Who Invited AI to the Standup?",
       position: 2,
+      sameAs: "https://www.amazon.com/dp/B0HXZ32QM4",
     });
     expect(screen.getByRole("link", { name: /Explore Volume 2/ })).toHaveAttribute(
       "href",
