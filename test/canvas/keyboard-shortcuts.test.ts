@@ -98,6 +98,37 @@ describe("canvas keyboard shortcuts — Escape", () => {
   });
 });
 
+describe("canvas keyboard shortcuts — Ctrl+Y", () => {
+  it("redoes, as Ctrl+Shift+Z does, and never on Cmd+Y (a Mac browser's History)", () => {
+    const redo = vi.fn();
+    const undo = vi.fn();
+    const handler = makeShortcutHandler(defaultCanvasShortcuts({ redo, undo }));
+    // The browser's own Ctrl+Y (its history) stays out of it.
+    expect(press(handler, { key: "y", ctrlKey: true })).toBe(true);
+    expect(redo).toHaveBeenCalledTimes(1);
+    // An Arabic keyboard's Y types "غ".
+    expect(press(handler, { key: "غ", code: "KeyY", keyCode: 89, ctrlKey: true })).toBe(true);
+    expect(redo).toHaveBeenCalledTimes(2);
+    expect(press(handler, { key: "y", metaKey: true })).toBe(false);
+    expect(press(handler, { key: "y" })).toBe(false);
+    expect(redo).toHaveBeenCalledTimes(2);
+    expect(undo).not.toHaveBeenCalled();
+  });
+
+  it("is the field's own while typing in one", () => {
+    const redo = vi.fn();
+    const handler = makeShortcutHandler(defaultCanvasShortcuts({ redo }));
+    const field = document.createElement("textarea");
+    document.body.append(field);
+    field.addEventListener("keydown", handler);
+    const e = new KeyboardEvent("keydown", { key: "y", ctrlKey: true, cancelable: true });
+    field.dispatchEvent(e);
+    expect(redo).not.toHaveBeenCalled();
+    expect(e.defaultPrevented).toBe(false);
+    field.remove();
+  });
+});
+
 describe("canvas keyboard shortcuts — tool letters", () => {
   it("picks Diamond on D, Mind map on M, Timer on W and Vote on U", () => {
     const setTool = vi.fn();

@@ -46,6 +46,10 @@ describe("shortcutSections", () => {
     const all = sections.flatMap((s) => s.rows);
     expect(all).toContainEqual({ label: "Copy style", keys: [shortcutLabel("Mod+Alt+c")] });
     expect(all).toContainEqual({ label: "Zoom to selection", keys: ["Shift+2"] });
+    expect(all).toContainEqual({
+      label: "Redo",
+      keys: [shortcutLabel("Mod+Shift+z"), shortcutLabel("Ctrl+y")],
+    });
     // Alt-drag, the way a mouse moves a frame without what it holds.
     expect(all).toContainEqual({
       label: "Move a frame without its contents",
