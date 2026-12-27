@@ -37,6 +37,7 @@ describe("numberText", () => {
     expect(read("1,250,000")).toBe(1_250_000);
     expect(read("12,50,000")).toBe(1_250_000);
     expect(read("1 200")).toBe(1200);
+    expect(read("1 250 000,5")).toBe(1_250_000.5);
     expect(read("-1,200")).toBe(-1200);
   });
 
@@ -47,7 +48,7 @@ describe("numberText", () => {
   });
 
   it("doesn't guess at commas that fit neither", () => {
-    for (const raw of ["1,5,5", "2.5,0", "1,20.5", "12,00,", ",", "a,b"]) {
+    for (const raw of ["1,5,5", "2.5,0", "1,20.5", "12,00,", ",", "a,b", "1 2", "10, 20"]) {
       expect(read(raw), raw).toBeNaN();
     }
   });

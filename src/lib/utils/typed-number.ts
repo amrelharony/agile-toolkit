@@ -22,10 +22,15 @@ const GROUPED = /^[-+]?[1-9]\d{0,2}(?:,\d{2,3})*,\d{3}(?:\.\d+)?$/;
 /** One comma that can only be the decimal point: "2,5", "1250,75", "0,125", "1.250,75". */
 const DECIMAL = /^[-+]?(?:(?:\d+|[1-9]\d{0,2}(?:\.\d{3})+),\d*|,\d+)$/;
 
-/** Spaces out, and the digits, commas, decimal point (٫) and thousands mark (٬) in Latin. */
+/**
+ * The digits, commas, decimal point (٫) and thousands mark (٬) in Latin, and
+ * the spaces that group thousands out: "1 200" is 1200, "1 2" is no number.
+ */
 const latin = (raw: string) =>
   latinCommas(latinDigits(raw))
-    .replace(/[\s\u066C]/g, "")
+    .trim()
+    .replace(/(\d)\s+(?=\d{3}(?!\d))/g, "$1")
+    .replace(/\u066C/g, "")
     .replace(/\u066B/g, ".");
 
 /**
@@ -41,6 +46,9 @@ export function numberText(raw: string): string {
   if (DECIMAL.test(s)) return s.replace(/\./g, "").replace(",", ".").replace(/\.$/, "");
   return s;
 }
+
+/** `raw` as a number: NaN when it isn't one, and 0 when blank, as Number has it. */
+export const typedNumber = (raw: string): number => Number(numberText(raw));
 
 /**
  * Whether a typed number has a comma that isn't a thousands separator
