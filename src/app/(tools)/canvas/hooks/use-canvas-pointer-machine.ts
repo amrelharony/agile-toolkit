@@ -91,7 +91,12 @@ import {
   type EdgeRect,
 } from "../lib/edge-auto-pan";
 import { fingerOnlyPans, ignoresTouch, inPalmWindow, notePenOnBoard } from "../lib/palm-rejection";
-import { appendStrokeSamples, samplePressure, strokeSamples } from "../lib/freehand-sampling";
+import {
+  appendStrokeSamples,
+  finishedStroke,
+  samplePressure,
+  strokeSamples,
+} from "../lib/freehand-sampling";
 import { straightStroke } from "../lib/straight-stroke";
 import { nearestThinStroke } from "../lib/thin-stroke-hit";
 import { isStylusEraser } from "../lib/eraser";
@@ -2872,14 +2877,16 @@ export function useCanvasPointerMachine(params: {
         const isTrivial =
           drawing.type === "line" || drawing.type === "arrow"
             ? Math.hypot(drawing.w, drawing.h) < 4
-            : drawing.type === "freehand"
-              ? drawing.points.length < 6
+            : // A click or a tap leaves a dot; one the browser took is neither.
+              drawing.type === "freehand"
+              ? drawing.points.length < 6 && e.type === "pointercancel"
               : false;
         drawingPointerRef.current = null;
         if (!isTrivial && !readOnly) {
           pushSnapshot();
           // Ink drawn in a frame is in it (lib/frame-membership).
-          upsert(withFrameId(drawing, objects));
+          const made = drawing.type === "freehand" ? finishedStroke(drawing) : drawing;
+          upsert(withFrameId(made, objects));
           log(CANVAS_ACTIONS.OBJECT_ADDED, { id: drawing.id, type: drawing.type });
           // An armed Pen, Line or Arrow (touch and pen) leaves its stroke
           // unselected, so the next stroke starts on bare board.

@@ -4,7 +4,7 @@
  * coalesced samples, so a fast curve keeps its shape; a finger drops a
  * sample under 1.5 screen px from the last point kept (its contact's
  * wobble); a pen keeps every sample with its pressure; a mouse is as it
- * was, one point per move, 1 board px apart.
+ * was, one point per move, 1 board px apart. A click or a tap leaves a dot.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -24,9 +24,11 @@ import {
   FINGER_MIN_STEP_PX,
   strokeSamples,
 } from "@/app/(tools)/canvas/lib/freehand-sampling";
+import { crossesStroke } from "@/app/(tools)/canvas/lib/eraser";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardFreehand } from "@/lib/stores/workspace-types";
+import { exportSvg } from "@/lib/whiteboard/export";
 import { isValidObject } from "@/lib/whiteboard/object-validator";
 import { WIRE_CHARS } from "@/lib/whiteboard/picture-wire";
 import { freehandFixture } from "./object-fixtures";
@@ -261,5 +263,62 @@ describe("a stroke on the board", () => {
     fireEvent(board(), pointerAt("pointerup", "touch", 400, 300, second));
     fireEvent(board(), pointerAt("pointerup", "touch", 160, 100));
     expect(strokes()).toEqual([]);
+  });
+});
+
+describe("a click or a tap with the Pen", () => {
+  it.each(["mouse", "touch", "pen"])("leaves a dot as wide as the pen: %s", (pointerType) => {
+    const [dot, ...rest] = draw(pointerType, [], [100, 100]);
+    expect(rest).toEqual([]);
+    // The point twice, in a box a live room takes as it is.
+    expect(dot).toMatchObject({ points: [100, 100, 100, 100], x: 98.5, y: 98.5, w: 3, h: 3 });
+    expect(dot).not.toHaveProperty("pressures");
+    expect(isValidObject(dot)).toBe(true);
+    const path = document.querySelector(`[data-canvas-object-id="${dot.id}"] path`)!;
+    expect(path.getAttribute("d")).toBe("M1.5 1.5L1.5 1.5");
+    expect(path.getAttribute("stroke-linecap")).toBe("round");
+    // The Pen stays on for the next.
+    expect(useCanvasStore.getState()).toMatchObject({ tool: "freehand", drawing: null });
+    // One undo step, and the Eraser takes it.
+    expect(crossesStroke(dot, { x: 100, y: 90 }, { x: 100, y: 110 }, 1)).toBe(true);
+    expect(crossesStroke(dot, { x: 140, y: 90 }, { x: 140, y: 110 }, 1)).toBe(false);
+    act(() => board().focus());
+    fireEvent.keyDown(board(), { key: "z", ctrlKey: true });
+    expect(strokes()).toEqual([]);
+  });
+
+  it("is in the SVG export", () => {
+    const [dot] = draw("mouse", [], [100, 100]);
+    let href = "";
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement
+    ) {
+      href = this.href;
+    });
+    exportSvg({ id: BOARD, name: "Dots" } as never, [dot]);
+    click.mockRestore();
+    expect(decodeURIComponent(href)).toMatch(
+      /<polyline points="([\d.]+,[\d.]+) \1" [^>]*stroke-width="3" stroke-linecap="round"/
+    );
+  });
+
+  it("keeps a flick of one move, which was dropped too", () => {
+    const [ink] = draw("mouse", [pointerAt("pointermove", "mouse", 108, 100)], [108, 100]);
+    expect(ink.points).toEqual([100, 100, 108, 100]);
+  });
+
+  it("leaves none when a second finger taps with it, or the browser takes the pointer", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.getState().setTool("freehand"));
+    const second = { pointerId: 2, isPrimary: false };
+    fireEvent(board(), pointerAt("pointerdown", "touch", 100, 100));
+    fireEvent(board(), pointerAt("pointerdown", "touch", 200, 100, second));
+    fireEvent(board(), pointerAt("pointerup", "touch", 200, 100, second));
+    fireEvent(board(), pointerAt("pointerup", "touch", 100, 100));
+    expect(strokes()).toEqual([]);
+    fireEvent(board(), pointerAt("pointerdown", "touch", 300, 300));
+    fireEvent(board(), pointerAt("pointercancel", "touch", 300, 300));
+    expect(strokes()).toEqual([]);
+    expect(useCanvasStore.getState().drawing).toBeNull();
   });
 });
