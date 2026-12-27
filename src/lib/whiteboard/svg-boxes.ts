@@ -363,8 +363,8 @@ export function diagramShapeSvg(
 /**
  * A card's title, all of it, up to three lines of what it says, as the
  * board shows them, and `chips` (who has it, its points) along its foot,
- * the first on the left. A mark after an Arabic one keeps the next one's
- * number out of it.
+ * the first on the left: all in smaller letters when they'd run out of the
+ * box. A mark after an Arabic one keeps the next one's number out of it.
  */
 export function cardWordsSvg(
   o: WhiteboardCard,
@@ -374,20 +374,26 @@ export function cardWordsSvg(
   chips: readonly string[]
 ): string {
   const width = Math.max(1, o.w - 20);
-  const title = wrapLines(o.title || "Card", width, 13);
   const said = chips
     .map((chip, i) => (i < chips.length - 1 && startsRight(chip) ? `${chip}\u200e` : chip))
     .join(" · ");
-  const foot = said ? wrapWords(said, width, 10).map(fromLeft) : [];
-  const aboutTop = y + 9 + title.length * 13 * 1.3;
-  const footTop = y + o.h - 6 - foot.length * 13;
-  const room = Math.floor((footTop - aboutTop) / (11 * 1.3));
-  const most = Math.max(1, Math.min(3, room));
-  const about = o.description ? atMost(wrapLines(o.description, width, 11), most) : [];
+  const lay = (k: number) => {
+    const title = wrapLines(o.title || "Card", width, 13 * k);
+    const foot = said ? wrapWords(said, width, 10 * k).map(fromLeft) : [];
+    const aboutTop = y + 5 + (4 + title.length * 13 * 1.3) * k;
+    const footTop = y + o.h - 6 - foot.length * 13 * k;
+    return { k, title, foot, aboutTop, footTop };
+  };
+  let at = lay(1);
+  for (let size = 95; size >= 30 && at.aboutTop > at.footTop; size -= 5) at = lay(size / 100);
+  const { k, title, foot, aboutTop, footTop } = at;
+  const room = Math.floor((footTop - aboutTop) / (11 * 1.3 * k));
+  const most = Math.max(0, Math.min(3, room));
+  const about = o.description ? atMost(wrapLines(o.description, width, 11 * k), most) : [];
   const column = { x: x + 10, w: width };
   return (
-    linesSvg(title, column, y + 5, { size: 13, lineHeight: 1.3, fill: c.ink, weight: 600 }) +
-    linesSvg(about, column, aboutTop, { size: 11, lineHeight: 1.3, fill: c.soft }) +
-    linesSvg(foot, column, footTop, { size: 10, lineHeight: 1.3, fill: c.soft })
+    linesSvg(title, column, y + 5, { size: 13 * k, lineHeight: 1.3, fill: c.ink, weight: 600 }) +
+    linesSvg(about, column, aboutTop, { size: 11 * k, lineHeight: 1.3, fill: c.soft }) +
+    linesSvg(foot, column, footTop, { size: 10 * k, lineHeight: 1.3, fill: c.soft })
   );
 }
