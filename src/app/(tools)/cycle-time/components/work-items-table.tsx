@@ -8,7 +8,7 @@
  * fixed while dates are edited, with a "Re-sort" chip once it's stale.
  */
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -18,6 +18,7 @@ import { BlurInput } from "@/components/shared/blur-fields";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
 import { ResortChip } from "@/components/shared/resort-chip";
 import { useStableOrder } from "@/hooks/use-stable-order";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { inDayRange, type DayRange } from "@/lib/flow";
 import type { CycleSource, WorkItem } from "../types";
 import { SOURCE_LABEL, typedDays } from "../helpers";
@@ -50,15 +51,17 @@ function DateCell({
   onCommit: (value: string) => void;
 }) {
   const id = useId();
-  const [draft, setDraft] = useState(item[field]);
+  const saved = item[field];
+  const [draft, setDraft] = useTypedDraft(saved);
   const [error, setError] = useState<string | null>(null);
+  const box = useRef<HTMLInputElement>(null);
   // By the dates, not the item: another tab's save makes every item anew, and
   // a date refused here, with its message, would go for a change elsewhere.
-  const saved = item[field];
   useEffect(() => {
-    setDraft(saved);
+    // Refused against the other date, it goes with its message; one being picked stays.
+    if (document.activeElement !== box.current) setDraft(saved);
     setError(null);
-  }, [saved, item.startDate, item.endDate]);
+  }, [saved, item.startDate, item.endDate, setDraft]);
   const commit = () => {
     if (draft === item[field]) {
       setError(null);
@@ -72,6 +75,7 @@ function DateCell({
   return (
     <div>
       <Input
+        ref={box}
         type="date"
         max={today}
         value={draft}

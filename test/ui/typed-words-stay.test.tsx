@@ -1,14 +1,18 @@
 import type { ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { NoteInput } from "@/app/(tools)/adkar/components/note-input";
 import { NumberField } from "@/app/(tools)/capacity-planner/number-field";
 import { NameField as HealthName } from "@/app/(tools)/health-check/name-field";
 import { AmountInput } from "@/app/(tools)/hundred-dollar-test/amount-input";
+import { HypothesisCard } from "@/app/(tools)/hypothesis-tracker/hypothesis-card";
 import { PersonField, RequiredBlurInput } from "@/app/(tools)/improve/fields";
 import { WipLimitInput } from "@/app/(tools)/kanban/wip-limit-input";
 import { NameField as StepName, TargetField } from "@/app/(tools)/onboarding-tracker/fields";
 import { AgendaItemRow } from "@/app/(tools)/one-on-one/agenda-item";
 import { OwnerField } from "@/app/(tools)/premortem/components/cause-parts";
+import { NameCell } from "@/app/(tools)/prioritizer/components/name-cell";
+import { StoryList } from "@/app/(tools)/sprint-planning/story-list";
 import { NumCell } from "@/app/(tools)/sprint-review/components/form-fields";
 import { StakeholderRow } from "@/app/(tools)/stakeholder-map/stakeholder-row";
 import { FieldInPlace } from "@/app/(tools)/weighted-decision/field-in-place";
@@ -131,6 +135,53 @@ const boxes: Record<string, Case> = {
         onChange={save}
       />
     ),
+  },
+  "ADKAR: a note": {
+    label: /^Note$/,
+    show: (value, save) => <NoteInput label="Note" value={value} max={200} onCommit={save} />,
+  },
+  "Prioritizer: an item's name": {
+    label: /^Name of /,
+    show: (value, save) => <NameCell name={value} onRename={save} onDescribe={nothing} />,
+  },
+  "Hypothesis Tracker: a measured result": {
+    label: /^Measured result/,
+    show: (value, save) => (
+      <HypothesisCard
+        hypothesis={{
+          id: "h",
+          believe: "Fewer steps",
+          willDo: "Take two out",
+          toLearn: "Whether more finish",
+          successMetric: "Sign-ups finished",
+          status: "running",
+          raisedAt: "2026-11-02",
+          target: { direction: "increase", value: 10 },
+          actual: Number(value),
+        }}
+        today="2026-11-04"
+        onSave={(_h, values) => save(values.actual)}
+        onRemove={nothing}
+      />
+    ),
+    texts: ["1", "12", "3"],
+    saved: 12,
+  },
+  "Sprint Planning: a story's points": {
+    label: /^Points for /,
+    show: (value, save) => (
+      <StoryList
+        stories={[{ id: "a", title: "Refunds", status: "todo", points: Number(value) }]}
+        checked
+        onToggle={nothing}
+        onPoints={(_story, points) => save(points)}
+        onRename={nothing}
+        label="Stories"
+        listKey="in"
+      />
+    ),
+    texts: ["1", "12", "3"],
+    saved: 12,
   },
   "The sprint's goal": {
     label: /^Sprint goal$/,

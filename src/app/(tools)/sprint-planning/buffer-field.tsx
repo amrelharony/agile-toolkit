@@ -16,6 +16,7 @@ import { Shield } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useFollowedDraft } from "@/hooks/use-followed-draft";
 import type { Sprint, SprintInterruptBuffer } from "@/lib/stores/workspace-types";
 import {
   BUFFER_FORM_TEXT,
@@ -30,6 +31,7 @@ import {
   type BufferDraft,
 } from "@/lib/sprints/interrupts";
 import { sprintHref } from "@/lib/sprints/use-selected-sprint";
+import { sameStored } from "@/lib/utils/put-back";
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
@@ -69,6 +71,7 @@ export function bufferPlanLine(
     : `${kept} To fit ${target} with it, plan about ${pointsText(round1(target / (1 + pct / 100)))} of stories.`;
 }
 
+/** Key it (or what it is in) by the sprint: a number typed for one is not another's. */
 export function PlanningBuffer({
   sprint,
   plannedPoints,
@@ -87,14 +90,15 @@ export function PlanningBuffer({
   example: boolean;
   onSave: (buffer: SprintInterruptBuffer | undefined) => void;
 }) {
-  const [draft, setDraft] = useState<BufferDraft>(() => bufferDraftFor(sprint));
+  // A buffer set elsewhere shows while nothing was typed here. The number and
+  // its unit are one answer: a typed 25% must not turn into 25 points.
+  const [draft, setDraft] = useFollowedDraft<BufferDraft>(
+    () => bufferDraftFor(sprint),
+    (typed, was, now) => (sameStored(typed, was) ? now : typed)
+  );
   const [error, setError] = useState<string | undefined>();
   const key = JSON.stringify(sprint.interruptBuffer ?? null);
-  useEffect(() => {
-    setDraft(bufferDraftFor(sprint));
-    setError(undefined);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, sprint.id]);
+  useEffect(() => setError(undefined), [key]);
 
   const valueInput = useRef<HTMLInputElement>(null);
   const save = () => {
@@ -107,6 +111,8 @@ export function PlanningBuffer({
       return;
     }
     setError(undefined);
+    // The box shows what is kept: the number rounded.
+    setDraft(bufferDraftFor({ interruptBuffer: v.values }));
     if (!sameBuffer(v.values, sprint.interruptBuffer)) onSave(v.values);
   };
 

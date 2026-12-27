@@ -30,6 +30,7 @@ import type {
   Okr,
   ProductMetric,
 } from "@/lib/stores/workspace-types";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { testForHypothesis, testSummary } from "@/lib/experiments/model";
 import {
   abResultUpdate,
@@ -621,12 +622,9 @@ function ResultInput({
   onSave: (values: HypothesisValues) => void;
 }) {
   const stored = typeof h.actual === "number" && Number.isFinite(h.actual) ? String(h.actual) : "";
-  const [draft, setDraft] = useState(stored);
+  const [draft, setDraft] = useTypedDraft(stored);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    setDraft(stored);
-    setError(null);
-  }, [stored]);
+  useEffect(() => setError(null), [stored]);
   const commit = () => {
     if (draft.trim() === stored) {
       setError(null);

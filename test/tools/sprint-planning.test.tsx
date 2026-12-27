@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { BacklogItem, CapacityPlan, Sprint, Story } from "@/lib/stores/workspace-types";
@@ -156,6 +156,27 @@ describe("Sprint Planning", () => {
     expect(state().sprints.find((s) => s.id === "s2")?.goal).toBe(
       "Customers can pay with a saved card"
     );
+  });
+
+  it("keeps a goal being typed when another tab saves one, and shows that one where nobody types", () => {
+    renderPlanning();
+    const goal = screen.getByLabelText("Sprint goal");
+    const saved = () => state().sprints.find((s) => s.id === "s2")?.goal;
+    const elsewhere = (text: string) =>
+      act(() => useWorkspaceStore.setState({ sprints: [S1, { ...S2, goal: text }] }));
+    elsewhere("Written there");
+    expect(goal).toHaveValue("Written there");
+    act(() => goal.focus());
+    fireEvent.change(goal, { target: { value: "Typed here" } });
+    elsewhere("Written there again");
+    expect(goal).toHaveValue("Typed here");
+    act(() => goal.blur());
+    expect(saved()).toBe("Typed here");
+    // Left alone, the box never puts its old goal back.
+    act(() => goal.focus());
+    elsewhere("Newer");
+    act(() => goal.blur());
+    expect(saved()).toBe("Newer");
   });
 
   it("moves stories in and out of the sprint", () => {

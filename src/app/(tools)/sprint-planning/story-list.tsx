@@ -8,6 +8,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { SourceLink } from "@/components/handoff/source-link";
 import { InlineItemEditor, useInlineEdit } from "@/components/shared/inline-item-editor";
 import { StoryDetailsPanel, StoryTicket } from "@/components/stories/story-details";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { cn } from "@/lib/utils";
 import type { Story, StoryGwt } from "@/lib/stores/workspace-types";
 import { storyPoints } from "@/lib/sprints/plan";
@@ -53,13 +54,9 @@ function PointsCell({
   className?: string;
 }) {
   const shown = storyPoints(story) > 0 ? String(story.points) : "";
-  const [draft, setDraft] = useState(shown);
+  const [draft, setDraft] = useTypedDraft(shown);
   const badInput = useRef(false);
-  // A new saved value replaces the draft and whatever was wrong with it.
-  useEffect(() => {
-    setDraft(shown);
-    onError(undefined);
-  }, [shown, onError]);
+  useEffect(() => onError(undefined), [shown, onError]);
   const commit = () => {
     const checked = checkStoryPoints(draft, storyPoints(story), badInput.current);
     if (!checked.ok) {
@@ -67,6 +64,8 @@ function PointsCell({
       return;
     }
     onError(undefined);
+    // Enter keeps the cursor here: a typed 0 reads as none, as it is shown once saved.
+    setDraft(checked.points ? String(checked.points) : "");
     if (checked.points === undefined) {
       if (storyPoints(story) > 0) onChange(undefined);
       return;

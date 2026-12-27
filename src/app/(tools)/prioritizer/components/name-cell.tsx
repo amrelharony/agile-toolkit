@@ -8,10 +8,11 @@
  * drops the edit.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Textarea } from "@/components/ui/textarea";
 import { BlurTextarea, ONE_LINE_AREA, oneLineText } from "@/components/shared/blur-fields";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { cn } from "@/lib/utils";
 import { NAME_MAX } from "../hub-form";
 import { itemName } from "../method-text";
@@ -28,11 +29,10 @@ export function NameCell({
   onDescribe: (description: string | undefined) => void;
 }) {
   const announce = useAnnounce();
-  const [draft, setDraft] = useState(name);
+  const [draft, setDraft] = useTypedDraft(name);
   const [note, setNote] = useState<string | null>(null);
   // Escape blurs the field too: the blur that follows must not save.
   const cancelled = useRef(false);
-  useEffect(() => setDraft(name), [name]);
   const label = itemName(name);
 
   const commit = () => {

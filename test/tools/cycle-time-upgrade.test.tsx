@@ -582,6 +582,45 @@ describe("typed items", () => {
     expect(start).toHaveAttribute("aria-invalid", "true");
   });
 
+  it("keeps a date being picked when another tab changes the item's dates, and saves it", () => {
+    const a = { id: "a", name: "A", startDate: day(6), endDate: day(2) };
+    const save = (over: Partial<typeof a>) =>
+      act(() => useCycleTimeStore.setState({ items: [{ ...a, ...over }] }));
+    useCycleTimeStore.setState({ items: [a] });
+    renderPage();
+    const start = screen.getAllByLabelText("Start of A")[0];
+    act(() => start.focus());
+    fireEvent.change(start, { target: { value: day(5) } });
+    // Its own date, then the other one.
+    save({ startDate: day(9) });
+    expect(start).toHaveValue(day(5));
+    save({ startDate: day(9), endDate: day(3) });
+    expect(start).toHaveValue(day(5));
+    act(() => start.blur());
+    expect(useCycleTimeStore.getState().items[0].startDate).toBe(day(5));
+    // Nobody in it: it shows the other tab's, and leaving it puts nothing back.
+    act(() => start.focus());
+    save({ startDate: day(8) });
+    expect(start).toHaveValue(day(8));
+    act(() => start.blur());
+    expect(useCycleTimeStore.getState().items[0].startDate).toBe(day(8));
+  });
+
+  it("puts a refused date back once the other date has changed elsewhere", () => {
+    const a = { id: "a", name: "A", startDate: day(4), endDate: day(2) };
+    useCycleTimeStore.setState({ items: [a] });
+    renderPage();
+    const start = screen.getAllByLabelText("Start of A")[0];
+    act(() => start.focus());
+    fireEvent.change(start, { target: { value: day(1) } });
+    act(() => start.blur());
+    expect(start).toHaveAttribute("aria-invalid", "true");
+    act(() => useCycleTimeStore.setState({ items: [{ ...a, endDate: day(0) }] }));
+    // Not saved, so not left standing there without its message.
+    expect(start).toHaveValue(day(4));
+    expect(start).not.toHaveAttribute("aria-invalid");
+  });
+
   it("moves focus to the next typed item after a delete, then to the form", async () => {
     useCycleTimeStore.setState({
       items: [

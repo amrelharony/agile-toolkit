@@ -1284,6 +1284,34 @@ describe("value checks, the A/B line and the kind filter", () => {
     expect(screen.getByLabelText(/^Target/)).toHaveValue("30");
   });
 
+  it("shows a measure set in another tab in an open Measured by editor, unless one is picked here", () => {
+    useWorkspaceStore.setState({ productMetrics: [metric()] });
+    const measured = (measuredBy: Hypothesis["measuredBy"]) =>
+      hyp("e", { believe: "an experiment", measuredBy });
+    seed(measured({ kind: "words", note: "fewer calls" }));
+    renderPage();
+    const c = card("an experiment");
+    const open = () =>
+      fireEvent.click(within(c).getByRole("button", { name: /how “an experiment” is measured/ }));
+    const save = () => fireEvent.click(within(c).getByRole("button", { name: "Save measure" }));
+    open();
+    act(() => seed(measured({ kind: "metric", metricId: "m1" })));
+    expect(within(c).getByLabelText("Product metric")).toHaveValue("m1");
+    save();
+    // An untouched Save puts nothing old back.
+    expect(one("e")?.measuredBy).toEqual({ kind: "metric", metricId: "m1" });
+
+    act(() => seed(measured({ kind: "words", note: "fewer calls" })));
+    open();
+    fireEvent.change(within(c).getByLabelText("How you'll tell"), {
+      target: { value: "fewer refunds" },
+    });
+    act(() => seed(measured({ kind: "metric", metricId: "m1" })));
+    expect(within(c).getByLabelText("How you'll tell")).toHaveValue("fewer refunds");
+    save();
+    expect(one("e")?.measuredBy).toEqual({ kind: "words", note: "fewer refunds" });
+  });
+
   it("sets how any hypothesis is measured, from its card", () => {
     seed(hyp("e", { believe: "an experiment" }));
     renderPage();

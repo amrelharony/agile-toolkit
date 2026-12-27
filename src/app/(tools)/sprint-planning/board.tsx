@@ -112,6 +112,7 @@ import { placeStory, undoOfMove, type PlanningWriter } from "./writer";
 import { PlanningBuffer } from "./buffer-field";
 import { ProductGoalLine, useActiveProductGoal } from "@/components/product-goal/product-goal-line";
 import { useToday } from "@/hooks/use-today";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 
 export interface PlanningData {
   /** Every sprint, newest first. */
@@ -1328,8 +1329,7 @@ function LeftoverSection({
 
 /** The goal, edited in a draft and saved when the field loses focus. */
 function GoalEditor({ goal, onSave }: { goal: string; onSave: (value: string) => void }) {
-  const [draft, setDraft] = useState(goal);
-  useEffect(() => setDraft(goal), [goal]);
+  const [draft, setDraft] = useTypedDraft(goal);
   return (
     <Field label="Sprint goal" hint="One sentence the team can say yes or no to at the review.">
       {(control) => (

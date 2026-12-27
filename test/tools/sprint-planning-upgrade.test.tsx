@@ -2,7 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import type { CapacityPlan, Sprint, Story } from "@/lib/stores/workspace-types";
+import type {
+  CapacityPlan,
+  Sprint,
+  SprintInterruptBuffer,
+  Story,
+} from "@/lib/stores/workspace-types";
 import { resetSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { OLD_BACKLOG_DEFAULTS } from "@/lib/prioritization/defaults";
 
@@ -665,6 +670,35 @@ describe("Sprint Planning page", () => {
     expect(state().stories).toHaveLength(count + 1);
   });
 
+  it("keeps a buffer being typed when another tab saves one, the number with its unit", () => {
+    renderPlanning();
+    const buffer = () => state().sprints.find((s) => s.id === "s2")?.interruptBuffer;
+    const elsewhere = (interruptBuffer: SprintInterruptBuffer) =>
+      act(() =>
+        useWorkspaceStore.setState({
+          sprints: state().sprints.map((s) => (s.id === "s2" ? { ...s, interruptBuffer } : s)),
+        })
+      );
+    const mode = screen.getByLabelText("Keep for interrupts");
+    const save = () => fireEvent.click(screen.getByRole("button", { name: "Save the buffer" }));
+    // Untouched, it shows what the other tab saved, the unit with the number.
+    elsewhere({ points: 4 });
+    expect(mode).toHaveValue("points");
+    expect(screen.getByLabelText("Buffer points")).toHaveValue(4);
+    elsewhere({ pct: 20 });
+    fireEvent.change(screen.getByLabelText("Buffer share (%)"), { target: { value: "25.04" } });
+    elsewhere({ points: 6 });
+    expect(mode).toHaveValue("pct");
+    expect(screen.getByLabelText("Buffer share (%)")).toHaveValue(25.04);
+    save();
+    expect(buffer()).toEqual({ pct: 25 });
+    // Saved, it reads as it was kept, and follows again.
+    expect(screen.getByLabelText("Buffer share (%)")).toHaveValue(25);
+    elsewhere({ points: 6 });
+    save();
+    expect(buffer()).toEqual({ points: 6 });
+  });
+
   it("carries the left-over stories over with their status, and Undo sends them back", () => {
     renderPlanning();
     const left = screen.getByRole("region", { name: "Left over from Sprint 1" });
@@ -918,6 +952,20 @@ describe("Sprint Planning page", () => {
     fireEvent.keyDown(input, { key: "Enter" });
     expect(story("b1")?.points).toBe(8);
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("shows a 0 saved with Enter as no points, and never puts it over points set elsewhere", () => {
+    renderPlanning();
+    const input = screen.getByLabelText("Points for Remove a saved card");
+    act(() => input.focus());
+    fireEvent.change(input, { target: { value: "0" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(story("b1")?.points).toBe(0);
+    expect(input).toHaveValue(null);
+    act(() => state().upsertStory({ ...story("b1")!, points: 8 }));
+    expect(input).toHaveValue(8);
+    act(() => input.blur());
+    expect(story("b1")?.points).toBe(8);
   });
 
   it("doesn't count a blank row of an older general plan as a person", () => {
