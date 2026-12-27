@@ -183,6 +183,22 @@ describe("the buffer", () => {
     expect(ws().sprints[0].interruptBuffer).toBeUndefined();
   });
 
+  it("isn't cleared by text the number box can't read", async () => {
+    // "5-" reads as "" to the page, the same as a box left blank on purpose.
+    seed([sprint({ interruptBuffer: { pct: 20 } })]);
+    renderPage();
+    await screen.findByLabelText("Keep for interrupts");
+    const box = screen.getByLabelText("Buffer share (%)");
+    type("Buffer share (%)", "");
+    Object.defineProperty(box, "validity", { value: { badInput: true }, configurable: true });
+    fireEvent.click(screen.getByRole("button", { name: "Save the buffer" }));
+    expect(ws().sprints[0].interruptBuffer).toEqual({ pct: 20 });
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Buffer share (%): enter a number, or clear it."
+    );
+    expect(box).toHaveFocus();
+  });
+
   it("keeps a number being typed when another tab saves the buffer, with its unit", async () => {
     seed([sprint({ interruptBuffer: { pct: 20 } })]);
     renderPage();
