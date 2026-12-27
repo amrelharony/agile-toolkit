@@ -291,6 +291,23 @@ describe("Post-mortem forms", () => {
     expect(postMortems()[0].incidentDate).toBe("2026-10-12");
   });
 
+  // Its severity and impact go in here, and it only ever showed as text.
+  it("corrects the description after it was created, or adds the one left out", () => {
+    seed({ description: "SEV 3, one region" });
+    render(<PostMortemClient />);
+    const box = screen.getByLabelText("Description");
+    expect(box).toHaveValue("SEV 3, one region");
+    fireEvent.change(box, { target: { value: " SEV 1, all regions " } });
+    fireEvent.blur(box);
+    expect(postMortems()[0].description).toBe("SEV 1, all regions");
+    expect(box).toHaveValue("SEV 1, all regions");
+    fireEvent.change(box, { target: { value: "" } });
+    fireEvent.blur(box);
+    expect(postMortems()[0].description).toBeUndefined();
+    act(() => seed({ description: "From another tab" }));
+    expect(box).toHaveValue("From another tab");
+  });
+
   it("keeps a title being typed when another tab saves one, and writes back none left as it was", () => {
     render(<PostMortemClient />);
     fireEvent.click(screen.getByRole("button", { name: "Checkout outage" }));
