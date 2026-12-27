@@ -398,7 +398,9 @@ export function DecisionCard({
   const recordDecision = (input: DecideInput) => {
     const no = deciding === "reject";
     setDeciding(null);
-    move(no ? turnDown(d, input) : decide(d, input), {
+    // Decided or closed elsewhere meanwhile: as after Reopen, it isn't carried out yet.
+    const open = reopen(d, today);
+    move(no ? turnDown(open, input) : decide(open, input), {
       label: `${no ? "Turned down" : "Decided"} ${label}`,
       undo: true,
       decided: true,
@@ -651,7 +653,7 @@ export function DecisionCard({
                   {d.status === "proposed"
                     ? null
                     : d.decision.trim()
-                      ? `Decided elsewhere meanwhile: “${d.decision.trim()}” Saving here replaces it.`
+                      ? `${d.status === "rejected" ? "Turned down" : "Decided"} elsewhere meanwhile: “${d.decision.trim()}” Saving here replaces it.`
                       : "This record is no longer proposed: it was changed elsewhere. Saving here records your decision."}
                 </p>
                 <DecideForm
@@ -663,60 +665,60 @@ export function DecisionCard({
                   offerAddToRoster={!example}
                   onSave={recordDecision}
                   onCancel={() => {
-                    returnTo(deciding === "reject" ? "reject" : "decide");
+                    returnTo(
+                      d.status !== "proposed" ? "head" : deciding === "reject" ? "reject" : "decide"
+                    );
                     setDeciding(null);
                   }}
                 />
-              ) : (
-                <div className="space-y-2">
-                  {d.reopenedAt && (
-                    <div className="min-w-0 sm:max-w-44">
-                      <span className="text-xs text-sub" aria-hidden="true">
-                        Reopened on
-                      </span>
-                      <DayInput
-                        label={`Day ${label} was reopened`}
-                        value={d.reopenedAt}
-                        max={today}
-                        validate={(day) => reopenedDayError(day, d, today)}
-                        onCommit={(reopenedAt) =>
-                          save({ ...d, reopenedAt }, { label: "Changed the day it was reopened" })
-                        }
-                      />
-                    </div>
-                  )}
-                  {d.decision.trim() ? (
-                    <p className="whitespace-pre-wrap text-sm text-sub">
-                      Last decided: {d.decision}
-                    </p>
-                  ) : (
-                    <p className="text-sm text-sub">Not decided yet.</p>
-                  )}
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      ref={refFor("decide")}
-                      type="button"
-                      size="sm"
-                      className="gap-1"
-                      onClick={() => setDeciding("accept")}
-                    >
-                      <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                      Record the decision
-                    </Button>
-                    <Button
-                      ref={refFor("reject")}
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="gap-1"
-                      onClick={() => setDeciding("reject")}
-                    >
-                      <CircleX className="h-4 w-4" aria-hidden="true" />
-                      Turn it down
-                    </Button>
+              </div>
+            ) : d.status === "proposed" ? (
+              <div className="space-y-2">
+                {d.reopenedAt && (
+                  <div className="min-w-0 sm:max-w-44">
+                    <span className="text-xs text-sub" aria-hidden="true">
+                      Reopened on
+                    </span>
+                    <DayInput
+                      label={`Day ${label} was reopened`}
+                      value={d.reopenedAt}
+                      max={today}
+                      validate={(day) => reopenedDayError(day, d, today)}
+                      onCommit={(reopenedAt) =>
+                        save({ ...d, reopenedAt }, { label: "Changed the day it was reopened" })
+                      }
+                    />
                   </div>
+                )}
+                {d.decision.trim() ? (
+                  <p className="whitespace-pre-wrap text-sm text-sub">Last decided: {d.decision}</p>
+                ) : (
+                  <p className="text-sm text-sub">Not decided yet.</p>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    ref={refFor("decide")}
+                    type="button"
+                    size="sm"
+                    className="gap-1"
+                    onClick={() => setDeciding("accept")}
+                  >
+                    <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                    Record the decision
+                  </Button>
+                  <Button
+                    ref={refFor("reject")}
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="gap-1"
+                    onClick={() => setDeciding("reject")}
+                  >
+                    <CircleX className="h-4 w-4" aria-hidden="true" />
+                    Turn it down
+                  </Button>
                 </div>
-              )
+              </div>
             ) : (
               <>
                 <TextInPlace
@@ -869,7 +871,7 @@ export function DecisionCard({
                   onClick={() => {
                     const next = supersede(d, picked);
                     setReplacement("");
-                    setDeciding(false);
+                    setDeciding(null);
                     if (next) {
                       move(next, {
                         label: `${label} superseded by ${recordName(all, picked).split(" · ")[0]}`,

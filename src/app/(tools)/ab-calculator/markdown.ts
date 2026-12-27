@@ -3,6 +3,7 @@ import {
   HOW_TO_READ,
   analysisPText,
   directionSign,
+  liftDigits,
   liftText,
   percentText,
   planDigits,
@@ -14,12 +15,14 @@ import {
 import {
   DECISION_LABEL,
   STATUS_LABEL,
+  countOf,
   countText,
   isUneven,
   needText,
   splitText,
   testSummary,
 } from "@/lib/experiments/model";
+import { hypothesisLine, metricLine } from "./view";
 
 const oneLine = (s: string) => s.replace(/\s*[\r\n]+\s*/g, " ").trim();
 /** A table cell: one line, its pipes escaped. */
@@ -30,7 +33,7 @@ export function changeText(t: Pick<AbTest, "plan">): string {
   const change = directionSign(t.plan.direction) * t.plan.mde;
   return t.plan.mdeMode === "relative"
     ? `${liftText(change)} of the current rate`
-    : `${pointsText(change)} points`;
+    : `${pointsText(change, planDigits(t.plan))} points`;
 }
 
 /** "95% confidence, 80% power, two-sided", and an uneven split: "…, split 80/20". */

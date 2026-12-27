@@ -8,7 +8,7 @@
 
 import { retroFormats, type RetroFormat } from "@/lib/constants/retro-formats";
 import { retroVotes } from "@/lib/retro/board";
-import { votesWithGroup } from "@/lib/retro/cards";
+import { voteCount, votesWithGroup } from "@/lib/retro/cards";
 import { slug } from "@/lib/retro/custom-format";
 import { isCardDay, isSeismograph } from "@/lib/retro/seismograph-format";
 import { OVERALL_RETRO_FORMAT_ID, boardTeams, teamIn } from "@/lib/retro/overall-format";

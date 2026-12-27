@@ -538,7 +538,7 @@ describe("sending and exporting", () => {
     };
     // It used to read "First: Slow build" and recommend it, being typed first.
     const level = ranking([8, 8, 2]);
-    expect(level.title).toMatch(/ Tied first: Slow build, Unclear stories$/);
+    expect(level.title).toMatch(/ Tied first: Slow build and Unclear stories$/);
     expect(level.description).toContain("Tied first: Slow build and Unclear stories.");
     expect(level.decision).toEqual({ options: ["Slow build", "Unclear stories", "Late reviews"] });
     const clear = ranking([5, 9, 4]);
@@ -547,6 +547,35 @@ describe("sending and exporting", () => {
       options: ["Unclear stories", "Slow build", "Late reviews"],
       recommendation: "Unclear stories",
     });
+  });
+
+  it("says a tied ranking is a tie: the headline, the hand-off and the export", () => {
+    const ranked = (points: number[], source: "live" | "facilitator" = "live") => {
+      const round = setupOf("ranking", { optionsText: "Search\nExport\nDark mode" });
+      if (round.kind !== "rank") throw new Error("kind");
+      const result = toRankResult(
+        round.sheet,
+        points.map((p) => ({ points: p })),
+        { ...META, ballots: 4, source }
+      )!;
+      return saved({ ...result, title: "What next?" }, "ranking");
+    };
+    for (const source of ["live", "facilitator"] as const) {
+      const tie = ranked([6, 6, 0], source);
+      expect(resultSummary(tie)).toBe("4 people answered. Tied first: Search and Export.");
+      expect(resultHeadline(tie)).toBe("Tied first: Search and Export");
+      const src = resultHandoff(tie);
+      expect(src.title).toBe("What next? Tied first: Search and Export");
+      expect(src.decision).toEqual({ options: ["Search", "Export", "Dark mode"] });
+      // Level options share a place, and the next one is third.
+      const md = savedResultMarkdown(tie);
+      expect(md).toContain("| 1 | Search | 6 |");
+      expect(md).toContain("| 1 | Export | 6 |");
+      expect(md).toContain("| 3 | Dark mode | 0 |");
+    }
+    const clear = resultHandoff(ranked([5, 7, 0]));
+    expect(clear.title).toBe("What next? First: Export");
+    expect(clear.decision?.recommendation).toBe("Export");
   });
 
   it("exports the kit's own tables under the format's name, with what the host added", () => {

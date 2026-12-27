@@ -65,18 +65,6 @@ export function postWords(text: string): string[] {
   return cardWords(withoutLinks(text)).filter((w) => !WALL_STOP_WORDS.has(w));
 }
 
-/**
- * What a post says when every word of it is filler: "good", "very good" and
- * "no" are whole answers to "In one word, how is the sprint going?". Its
- * grammar words only when it has nothing else to say and is one word.
- */
-function fillerAnswer(text: string): string[] {
-  if (postWords(text).length > 0) return [];
-  const all = allWords(withoutLinks(text)).filter((w) => w.length <= 30);
-  const said = all.filter((w) => !isGrammarWord(w));
-  return said.length > 0 || all.length > 1 ? said : all;
-}
-
 /** Part of a word: a letter or mark (any script), a digit or an apostrophe. */
 const PART = "[\\p{L}\\p{M}\\p{N}']";
 /**
@@ -97,9 +85,9 @@ const WORD = new RegExp(
 /** Longest answer shown whole, as `cardWords` caps a word. */
 const LONGEST_WORD = 30;
 
-/** A post's words as typed, lower-case: common and short ones kept. */
+/** A post's words as typed, lower-case and without links: common and short ones kept. */
 function typedWords(text: string): string[] {
-  return (text.toLowerCase().replace(/’/g, "'").match(WORD) ?? [])
+  return (withoutLinks(text).toLowerCase().replace(/’/g, "'").match(WORD) ?? [])
     .map((w) => w.replace(/^'+|'+$/g, ""))
     .filter(Boolean);
 }
@@ -123,29 +111,51 @@ function turnedWords(typed: readonly string[], words: readonly string[]): string
   return out;
 }
 
-/** Whether a post has any word at all: emoji and signs alone have none to count. */
+/**
+ * A post's filler: the words `postWords` drops that say something ("good",
+ * "ok"), without the grammar around them ("very") and what a "not" turns round.
+ */
+function fillerWords(typed: readonly string[], words: readonly string[]): string[] {
+  return typed.filter(
+    (w, i) =>
+      w.length <= LONGEST_WORD &&
+      !words.includes(w) &&
+      !TURNS.test(w) &&
+      !TURNS.test(typed[i - 1] ?? "") &&
+      !allWords(w).every(isGrammarWord)
+  );
+}
+
+/** Whether a post has any word at all: emoji, signs and links alone have none to count. */
 export const hasWords = (text: string) => typedWords(text).length > 0;
 
 /**
  * What each post adds to a wall's cloud. A wall asks for a word or two
  * ("In one word, how is the sprint going?"), so a one-word post is the
- * answer, whatever the word: "good", "ok", "yes". A two-word post counts as
- * a phrase when it was posted more than once and `postWords` would drop one
- * of its words ("less wip"), unless another answer uses the word it keeps:
- * "better communication", "more communication" and "communication" have
- * that word in common, and three phrases would hide it. "Not ready" is
- * never counted as "ready", however many others are: a "not" stays with its
- * word in an answer of up to three. Any other post counts by `postWords`.
+ * answer, whatever the word: "good", "ok", "yes". Filler that is all
+ * somebody says ("good") counts in every post that uses it, so "very good"
+ * and "good pace" are two more; a grammar word ("no") only as the whole
+ * answer. A two-word post counts as a phrase when it was posted more than
+ * once and one of its words wouldn't count ("less wip"), unless another
+ * answer uses the word it keeps: "better communication", "more
+ * communication" and "communication" have that word in common, and three
+ * phrases would hide it. "Not ready" is never counted as "ready", however
+ * many others are: a "not" stays with its word in an answer of up to three.
+ * Any other post counts by `postWords`.
  */
-export function answerWords(texts: readonly string[]): string[][] {
-  const posts = texts.map((text) => {
-    const typed = typedWords(text);
-    const one = typed.length === 1;
-    const words = one
-      ? typed.filter((w) => w.length <= LONGEST_WORD)
-      : typed.length <= SHORT_ANSWER
-        ? turnedWords(typed, postWords(text))
-        : postWords(text);
+function answerWords(texts: readonly string[]): string[][] {
+  const read = texts.map((text) => ({ typed: typedWords(text), telling: postWords(text) }));
+  const said = new Set(
+    read.flatMap(({ typed, telling }) => (telling.length > 0 ? [] : fillerWords(typed, telling)))
+  );
+  const posts = read.map(({ typed, telling }) => {
+    const words =
+      typed.length === 1
+        ? typed.filter((w) => w.length <= LONGEST_WORD)
+        : [
+            ...(typed.length <= SHORT_ANSWER ? turnedWords(typed, telling) : telling),
+            ...fillerWords(typed, telling).filter((w) => said.has(w)),
+          ];
     return { answer: typed.join(" "), typed: typed.length, words };
   });
   const times = new Map<string, number>();
@@ -200,11 +210,10 @@ export interface WordCloudView {
  * The word cloud: each word with the number of posts that use it (one
  * spelling family per stem), biggest first, ties alphabetical. Words used
  * once show only when nothing is used twice: see `wordCloudView` for how
- * many are left out. A post given as a list is counted by the words in it
- * (`answerWords`), a text by `postWords`.
+ * many are left out.
  */
 export function wordCloud(
-  texts: readonly (string | readonly string[])[],
+  texts: readonly string[],
   { max = 40 }: { max?: number } = {}
 ): CloudWord[] {
   return wordCloudView(texts, { max }).words;
@@ -212,25 +221,17 @@ export function wordCloud(
 
 /**
  * The word cloud (`wordCloud`), with the count of words it leaves out. With
- * `answers` each text is somebody's answer: filler that is all one of them
- * says ("good") counts, in every post that uses it.
+ * `answers` each text is somebody's answer to a room's question, read by
+ * `answerWords`; without it each is counted by `postWords`.
  */
 export function wordCloudView(
-  texts: readonly (string | readonly string[])[],
-  { max = 40 }: { max?: number } = {}
+  texts: readonly string[],
+  { max = 40, answers = false }: { max?: number; answers?: boolean } = {}
 ): WordCloudView {
   const byStem = new Map<string, { posts: number; forms: Map<string, number> }>();
-  const said = new Set(answers ? texts.flatMap(fillerAnswer) : []);
-  // A grammar word counts only where it is the whole answer: "no" as one
-  // doesn't make "no tests" and "no docs" posts about it.
-  const wordsOf = (text: string) => {
-    if (said.size === 0) return postWords(text);
-    const filler = allWords(withoutLinks(text)).filter((w) => said.has(w) && !isGrammarWord(w));
-    return [...postWords(text), ...filler, ...fillerAnswer(text).filter(isGrammarWord)];
-  };
-  for (const text of texts) {
+  for (const words of answers ? answerWords(texts) : texts.map(postWords)) {
     const seen = new Set<string>();
-    for (const w of typeof text === "string" ? postWords(text) : text) {
+    for (const w of words) {
       const s = stem(w);
       const entry = byStem.get(s) ?? { posts: 0, forms: new Map<string, number>() };
       entry.forms.set(w, (entry.forms.get(w) ?? 0) + 1);

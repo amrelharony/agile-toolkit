@@ -64,6 +64,8 @@ import { checksPutBack, currentTests, findTest, removeTest, saveTest } from "./s
 import { TestCard, type CheckItem } from "./test-card";
 import {
   emptyDetailsDraft,
+  followStored,
+  formsFrom,
   linkedDirection,
   planForHypothesis,
   readHypothesisParam,
@@ -293,6 +295,19 @@ export function AbCalculatorClient() {
       `The rate should ${linked.direction === "decrease" ? "fall" : "rise"}, as its ${linked.from} says`
     );
   }
+
+  // The open test can change under its forms (another tab, the assistant's
+  // counts). Fields left alone follow it, so "Save changes" writes back what
+  // it holds now, never the empty counts the forms were opened with.
+  useEffect(() => {
+    if (!editing || !base.current) return;
+    const next = followStored({ plan, counts, details: details.draft }, base.current, editing);
+    base.current = next.base;
+    setPlan(next.forms.plan);
+    setCounts(next.forms.counts);
+    details.update(next.forms.details);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the stored test changes
+  }, [editing]);
 
   /* ── `?hypothesis=<id>`: a new plan for a hypothesis ─────────────── */
 

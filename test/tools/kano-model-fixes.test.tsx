@@ -33,7 +33,9 @@ vi.mock("@/lib/history/use-history-logger", () => ({
 import { KanoModelClient } from "@/app/(tools)/kano-model/kano-model-client";
 import { kanoVerdict } from "@/app/(tools)/kano-model/verdict";
 import { kanoLead } from "@/lib/prioritization/methods/kano";
-import { featureView, kanoRows, shownCoefficients } from "@/app/(tools)/kano-model/model";
+import { featureView, kanoRows, shownCoefficients, toCsv } from "@/app/(tools)/kano-model/model";
+import { toMarkdown } from "@/app/(tools)/kano-model/markdown";
+import { dotOffsets, plotSummary, plotted } from "@/app/(tools)/kano-model/results";
 import { applyKanoRound, kanoSurvey } from "@/app/(tools)/kano-model/survey";
 import "@/lib/actions/tools/kano-model";
 

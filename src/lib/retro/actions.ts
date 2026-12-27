@@ -21,6 +21,7 @@ import { isResolved } from "@/lib/impediments/model";
 import { todayIso } from "@/lib/sprints/series";
 import { isExampleId } from "@/lib/utils/example-id";
 import { RETRO_CARD_MAX, RETRO_CURRENT_ID, newestArchivedRetro } from "./board";
+import { carriedLine } from "./carried";
 import { isOverallRetro } from "./overall-format";
 
 export { RETRO_CURRENT_ID };

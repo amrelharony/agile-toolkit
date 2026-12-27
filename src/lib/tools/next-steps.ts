@@ -2419,13 +2419,13 @@ const RULES: Record<string, NextStepRule<object>> = {
       kanbanBoards: ws.kanbanBoards,
       stories: ws.stories,
     }),
-    steps: ({ boards, ...sent }, { recurringThemes }) => {
+    steps: ({ boards, ...targets }, { recurringThemes }) => {
       const steps: NextStep[] = [];
       const all = boards ?? [];
-      // Counted as the page counts them: finished where it was sent is done.
-      const targetDone = targetDoneIn(sent);
+      // Finished where it was sent on to is done, as the page counts it.
+      const targetDone = targetDoneIn(targets);
       const overdue = collectRetroActions(all, { today: todayIso(), targetDone }).filter(
-        (a) => !a.done && a.overdue
+        (a) => a.overdue
       ).length;
       if (overdue > 0) {
         steps.push({
@@ -2450,7 +2450,7 @@ const RULES: Record<string, NextStepRule<object>> = {
       }
       const back = recurringThemes(
         all.filter((b) => !isExampleId(b.id)),
-        { targetDone, targetDoneOn: targetDoneOnIn(sent) }
+        { targetDone, targetDoneOn: targetDoneOnIn(targets) }
       ).find((t) => t.cameBack);
       if (back?.cameBack) {
         steps.push({

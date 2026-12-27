@@ -219,6 +219,35 @@ describe("retro-actions", () => {
     ]);
   });
 
+  it("counts an action finished where it was sent on to as done, as the page does", () => {
+    const archived = (n: number, cards: RetroCard[]) =>
+      board(`retro:2026-0${n}-01`, cards, { archivedAt: `2026-0${n}-01T10:00:00Z` });
+    const sent = (id: string) =>
+      action(id, {
+        dueDate: "2026-10-01",
+        sentTo: [{ route: "impediment", targetId: "imp1", at: "2026-09-30T09:00:00Z" }],
+      });
+    const retroBoards = [
+      archived(7, [sent("a1")]),
+      archived(8, [sent("b1")]),
+      archived(9, [sent("c1")]),
+      // The next retro has started, so all three are rated.
+      board("retro:current", []),
+    ];
+    const impediment = {
+      id: "imp1",
+      title: "Staging down",
+      severity: "high" as const,
+      raisedAt: "2026-09-30",
+    };
+    expect(ids("retro-actions", { retroBoards, impediments: [impediment] })).toEqual([
+      "retro-actions-overdue",
+      "retro-actions-low-follow-through",
+    ]);
+    const resolved = { ...impediment, resolvedAt: "2026-10-02" };
+    expect(ids("retro-actions", { retroBoards, impediments: [resolved] })).toEqual([]);
+  });
+
   it("sends a theme that came back after its action was done to Root Cause", () => {
     const past = (day: string, cards: RetroCard[]) =>
       board(`retro:${day}`, cards, { archivedAt: `${day}T10:00:00Z` });

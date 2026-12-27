@@ -24,6 +24,7 @@ import {
   type ConversionAnalysis,
 } from "@/lib/experiments/ab";
 import { SPLIT_HELP, countText, type ResultReading } from "@/lib/experiments/model";
+import { AMR_NEED_MORE } from "@/lib/mascot/pictures/need-more";
 import { cn } from "@/lib/utils";
 
 /** A result's colour by how B did, in the plan's direction: better, worse, or no clear difference. */
@@ -45,6 +46,7 @@ export function ResultView({
   const r = reading.analysis;
   const level = percentText(r.level);
   const splitOff = reading.held === "split";
+  const tooEarly = reading.held === "early";
   const versions = [
     { name: "A (control)", v: r.a },
     { name: "B", v: r.b },
@@ -56,20 +58,24 @@ export function ResultView({
   const lift = (fraction: number) => liftText(fraction, liftDigits(r.lift));
   return (
     <div className={cn("space-y-3", className)}>
-      <p
-        className={cn(
-          "break-words text-sm font-medium",
-          reading.held ? "text-warning" : verdictTone(r)
-        )}
-        {...(live ? { role: "status" } : {})}
-      >
-        {splitOff && (
-          <AlertTriangle className="mr-1.5 inline h-4 w-4 align-text-bottom" aria-hidden="true" />
-        )}
-        {reading.verdict}
-      </p>
+      <div className="flex items-center gap-3">
+        {/* The calculator only: a saved test is a card in a list. */}
+        {live && tooEarly && <AmrStill picture={AMR_NEED_MORE} size="sm" decorative />}
+        <p
+          className={cn(
+            "min-w-0 break-words text-sm font-medium",
+            reading.held ? "text-warning" : verdictTone(r)
+          )}
+          {...(live ? { role: "status" } : {})}
+        >
+          {splitOff && (
+            <AlertTriangle className="mr-1.5 inline h-4 w-4 align-text-bottom" aria-hidden="true" />
+          )}
+          {reading.verdict}
+        </p>
+      </div>
       {splitOff && <p className="text-xs text-sub">{SPLIT_HELP}</p>}
-      {reading.held === "early" && <p className="text-xs text-sub">So far: {reading.sentence}</p>}
+      {tooEarly && <p className="text-xs text-sub">So far: {reading.sentence}</p>}
       {reading.againstPlan && <p className="text-sm text-text">{reading.againstPlan}</p>}
       {reading.note && <p className="text-xs text-sub">{reading.note}</p>}
 

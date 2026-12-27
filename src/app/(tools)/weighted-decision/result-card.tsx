@@ -79,7 +79,7 @@ export function ResultCard({
           role="status"
           className="flex items-center gap-3 rounded-md border border-warning/30 bg-warning/5 px-3 py-2 text-sm text-text"
         >
-          <Scale className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+          <AmrStill picture={AMR_TWO_CUPS} size="sm" decorative />
           Too close to call: {tieText(result)}. Scores are judgements, so treat it as a tie and talk
           it through.
         </p>

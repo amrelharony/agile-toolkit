@@ -11,7 +11,9 @@
 
 import { useMemo, useRef } from "react";
 import type { RoomTimer } from "@/lib/realtime/room-timer";
+import type { TimedBoard } from "@/lib/retro/board-timer";
 import { votesWithGroup } from "@/lib/retro/cards";
+import { isLeanCoffee, topicsByVotes } from "@/lib/retro/lean-coffee";
 import { PHASES, type BoardState, type RetroCard } from "../types";
 import type { RoomPoll } from "./protocol";
 import { shownTotals, thumbsHiddenLine, thumbsVerdict } from "./thumbs-vote-card";
@@ -97,14 +99,16 @@ export function RetroBigScreenRound({
     n: board.cards.filter((c) => c.columnKey === col.key && c.groupedWith === null).length,
   }));
   const later = board.phase === "discuss" || board.phase === "actions";
-  // As the board ranks them: a card's votes with its group's.
+  // Each card with its group's votes, as the board ranks them; a Lean Coffee's
+  // topics, as its runner orders them.
   const votesOf = votesWithGroup(board.cards);
-  const top: RetroCard[] = later
-    ? board.cards
+  const ranked: Pick<RetroCard, "id" | "text" | "votes">[] = isLeanCoffee(board)
+    ? topicsByVotes(board.cards)
+    : board.cards
         .filter((c) => c.groupedWith === null)
-        .sort((a, b) => votesOf(b) - votesOf(a))
-        .slice(0, TOP_CARDS)
-    : [];
+        .map((c) => ({ id: c.id, text: c.text, votes: votesOf(c) }))
+        .sort((a, b) => b.votes - a.votes);
+  const top = later ? ranked.slice(0, TOP_CARDS) : [];
   return (
     <div className="space-y-5">
       <h2 className="text-3xl font-bold">{phase ? `${phase.label} phase` : "Retro"}</h2>
@@ -119,7 +123,7 @@ export function RetroBigScreenRound({
             >
               <span className="min-w-0 break-words text-2xl">{c.text}</span>
               <span className="shrink-0 font-data text-2xl text-sub">
-                {votesOf(c)} {votesOf(c) === 1 ? "vote" : "votes"}
+                {c.votes} {c.votes === 1 ? "vote" : "votes"}
               </span>
             </li>
           ))}

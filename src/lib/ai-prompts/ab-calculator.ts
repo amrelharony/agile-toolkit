@@ -13,8 +13,10 @@ import {
   analysisPText,
   directionSign,
   percentText,
+  planDigits,
   pointsText,
   rateText,
+  resultDigits,
 } from "../experiments/ab";
 
 /**
@@ -55,9 +57,13 @@ export function generateAbCalculatorPrompts(tests: readonly AbTest[]): PromptDef
     shown.map((t) => {
       const s = testSummary(t);
       const r = s.result;
+      const pd = planDigits(t.plan);
+      const rd = r ? resultDigits(r.analysis) : 1;
       const size = directionSign(t.plan.direction) * t.plan.mde;
       const change =
-        (t.plan.mdeMode === "relative" ? `${pointsText(size)}%` : `${pointsText(size)} points`) +
+        (t.plan.mdeMode === "relative"
+          ? `${pointsText(size)}%`
+          : `${pointsText(size, pd)} points`) +
         (t.plan.direction === "decrease" ? " (it should fall)" : "");
       return [
         t.name,

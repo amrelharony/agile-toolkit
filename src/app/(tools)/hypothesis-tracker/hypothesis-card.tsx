@@ -30,6 +30,7 @@ import type {
   Okr,
   ProductMetric,
 } from "@/lib/stores/workspace-types";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { listAnd } from "@/lib/charts/chart-text";
 import { testsOfHypothesis } from "@/lib/experiments/tests";
 import {
@@ -385,7 +386,9 @@ export function HypothesisCard({
           <ResultInput hypothesis={h} check={check} onSave={(v) => onSave(h, v, "result")} />
           {shown && (
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              <p className={shown.met ? "text-success" : "text-danger"}>{suggestionText(h)}</p>
+              <p className={cn("min-w-0", shown.met ? "text-success" : "text-danger")}>
+                {suggestionText(h)}
+              </p>
               {markButton(shown.verdict)}
             </div>
           )}
@@ -467,7 +470,7 @@ export function HypothesisCard({
                     className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sub"
                     aria-hidden="true"
                   />
-                  <span>
+                  <span className="min-w-0">
                     A/B test: {test.name} · {abResult ? abResult.verdict : "no counts yet"}
                   </span>
                 </p>
@@ -477,7 +480,7 @@ export function HypothesisCard({
                     size="sm"
                     variant="outline"
                     aria-label={`Use the A/B result: “${title}”`}
-                    onClick={() => onValueAction(h, { kind: "use-ab", testId: test.id })}
+                    onClick={(e) => takeReading(e, { kind: "use-ab", testId: test.id })}
                   >
                     Use the A/B result
                   </Button>

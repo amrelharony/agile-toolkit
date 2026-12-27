@@ -1,6 +1,6 @@
 import type { PromptDefinition } from "./types";
 import { hasBlocker } from "@/lib/standup/entries";
-import { buildPreamble, formatTable } from "./prompt-utils";
+import { buildPreamble, formatTable, latestNote } from "./prompt-utils";
 
 interface AsyncUpdate {
   id: string;
@@ -35,7 +35,7 @@ export function generateAsyncStandupPrompts(data: { updates: AsyncUpdate[] }): P
       u.member,
       u.format === "ppp" ? "PPP" : "Classic",
       (u.today || "—").slice(0, 60),
-      (u.blockers || "—").slice(0, 60),
+      `${(u.blockers || "—").slice(0, 60)}${blocked(u) && u.blockerResolved ? " (resolved)" : ""}`,
       blocked(u) && u.blockerDri ? u.blockerDri.slice(0, 40) : "—",
     ])
   );

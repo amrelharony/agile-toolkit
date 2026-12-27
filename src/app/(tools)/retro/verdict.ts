@@ -17,12 +17,24 @@ import type { BoardState, RetroCard } from "./types";
 
 const NOBODY_VOTED = "Nobody voted, so discuss the cards in the order the team picks.";
 
-/** The top-level cards with the most votes, each with its group's (several on a tie), and that count. */
-function leaders(cards: readonly RetroCard[]): { top: RetroCard[]; votes: number } {
-  const tops = cards.filter((c) => c.groupedWith === null);
-  const votesOf = votesWithGroup(cards);
-  const votes = Math.max(0, ...tops.map(votesOf));
-  return { top: votes > 0 ? tops.filter((c) => votesOf(c) === votes) : [], votes };
+type Ranked = Pick<RetroCard, "text" | "votes">;
+
+const quote = (card: Pick<RetroCard, "text">) => `“${shortText(card.text)}”`;
+
+/**
+ * The top-level cards with the most votes, each with its group's (several on
+ * a tie), and that count. On a Lean Coffee board, its topics, as the runner
+ * below the sentence orders them.
+ */
+function leaders(state: Pick<BoardState, "cards" | "format">): { top: Ranked[]; votes: number } {
+  const votesOf = votesWithGroup(state.cards);
+  const tops: Ranked[] = isLeanCoffee(state)
+    ? topicsByVotes(state.cards)
+    : state.cards
+        .filter((c) => c.groupedWith === null)
+        .map((c) => ({ text: c.text, votes: votesOf(c) }));
+  const votes = Math.max(0, ...tops.map((c) => c.votes));
+  return { top: votes > 0 ? tops.filter((c) => c.votes === votes) : [], votes };
 }
 
 /** "“A” and “B”", or "“A”, “B” and 2 more" past three. */

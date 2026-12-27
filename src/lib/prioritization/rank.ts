@@ -200,7 +200,12 @@ export function bordaConsensus(
       const sure = ((made / (made + largest)) * (full + largest)) / full;
       return {
         itemId: item.id,
-        borda: coverage === 0 ? null : made === full ? share : 0.5 + (share - 0.5) * sure,
+        // Rounded once: two items level on their comparisons stay level, as
+        // float noise in the last digit must not split a tie into two places.
+        borda:
+          coverage === 0
+            ? null
+            : Math.round((made === full ? share : 0.5 + (share - 0.5) * sure) * 1e9) / 1e9,
         coverage,
         spread: coverage >= 2 ? Math.max(...norms) - Math.min(...norms) : null,
         perMethod,

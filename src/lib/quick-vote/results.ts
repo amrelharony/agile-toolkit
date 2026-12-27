@@ -507,7 +507,7 @@ export function choiceLeaders(r: StoredChoiceResult): { texts: string[]; total: 
   return { texts: r.options.filter((o) => o.total === top).map((o) => o.text), total: top };
 }
 
-/** A ranking's options with the most points: several when they end level. */
+/** The options ranked first overall: every one with the most points, so several when tied. */
 export function rankLeaders(r: StoredRankResult): string[] {
   const top = Math.max(...r.options.map((o) => o.points));
   return r.options.filter((o) => o.points === top).map((o) => o.text);

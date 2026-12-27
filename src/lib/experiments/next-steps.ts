@@ -20,7 +20,7 @@ import { HYPOTHESIS_TRACKER_ID } from "@/lib/hypotheses/model";
 import { addDays } from "@/lib/flow/days";
 import { abResultUpdate, testToRead } from "@/lib/hypotheses/value";
 import { isExampleId } from "@/lib/utils/example-id";
-import { abTests, countText, resultReady, testSummary } from "./model";
+import { abTests, countOf, countText, resultReady, testSummary } from "./model";
 
 /** What the rule reads from the workspace. */
 export interface AbCalculatorStepsInput {
@@ -69,7 +69,7 @@ function readyReason(t: AbTest, today: string): string | null {
     const { weeks } = s.plan.run;
     const end = addDays(t.startedOn, weeks * 7);
     if (end && end <= today) {
-      return `It started on ${t.startedOn} and has run the ${weeks} whole ${weeks === 1 ? "week" : "weeks"} the plan advises. Type the visitors and conversions to read it.`;
+      return `It started on ${t.startedOn} and has run the ${countOf(weeks, "whole week")} the plan advises. Type the visitors and conversions to read it.`;
     }
   }
   return null;

@@ -41,7 +41,7 @@ import { addDays } from "@/lib/flow/days";
 import { doneOn } from "@/lib/flow/items";
 import { epicRollup, linkedStories } from "@/lib/roadmap/rollup";
 import { EPIC_ROADMAP_ID } from "@/lib/roadmap/epic-source";
-import { gainOf, readGain } from "@/lib/experiments/ab";
+import { digitsFor, gainOf, readGain, resultDigits } from "@/lib/experiments/ab";
 import {
   testForHypothesis,
   testsOfHypothesis,
@@ -442,7 +442,11 @@ export function measuredByText(
 
 /* ── "Use the A/B result" ────────────────────────────────────────────── */
 
-const round2 = (n: number) => Math.round(n * 100) / 100;
+/** A rate or a change as a percentage: two decimals, and a low one's own (0.034%, never 0.03%), as its sentence. */
+const ratePct = (rate: number, digits: number) => {
+  const f = 10 ** Math.max(2, digits);
+  return Math.round(rate * 100 * f) / f;
+};
 const points = (n: number) => `${n} ${Math.abs(n) === 1 ? "point" : "points"}`;
 
 /**
@@ -490,11 +494,17 @@ export function abComparison(h: Pick<Hypothesis, "target">, test: AbTest): AbCom
     typeof t.baseline === "number" && Number.isFinite(t.baseline)
       ? t.baseline
       : test.plan.baseline * 100;
-  const wanted = round2(t.direction === "decrease" ? from - t.value : t.value - from);
+  const way = (t.direction === "decrease" ? from - t.value : t.value - from) / 100;
+  // One rounding for the gain and the wanted one, fine enough for both.
+  const digits = Math.max(
+    resultDigits(result.analysis),
+    digitsFor([from / 100, t.value / 100], way)
+  );
+  const wanted = ratePct(way, digits);
   if (!(wanted > 0)) return null;
   const { gain, interval } = gainOf(result.analysis, t.direction);
-  const g = round2(gain * 100);
-  const [lo, hi] = [round2(interval[0] * 100), round2(interval[1] * 100)];
+  const g = ratePct(gain, digits);
+  const [lo, hi] = [ratePct(interval[0], digits), ratePct(interval[1], digits)];
   const base = { gain: g, gainInterval: [lo, hi] as [number, number], wanted };
   switch (readGain({ gain, interval }, wanted / 100)) {
     case "met":
@@ -540,7 +550,7 @@ export const abComparisonText = (c: AbComparison) =>
   c.verdict ? `${c.reading} Suggested verdict: ${c.verdict}.` : c.reading;
 
 /** B's measured rate as a result takes it: "12.5" for 12.5%. */
-const rateOfB = (r: ResultReading) => round2(r.analysis.b.rate * 100);
+const rateOfB = ({ analysis }: ResultReading) => ratePct(analysis.b.rate, resultDigits(analysis));
 
 /**
  * Whether the measured result is the linked test's own number and the test
@@ -552,7 +562,10 @@ export function abOverrules(h: Hypothesis, test: AbTest): boolean {
   const own = suggestVerdict(h);
   if (!own || !inPercent(h)) return false;
   const result = resultFor(h, test);
-  if (!result || h.actual !== rateOfB(result)) return false;
+  // The number as "Use the A/B result" saves it, or as it once did: two decimals for any rate.
+  if (!result || ![rateOfB(result), ratePct(result.analysis.b.rate, 2)].includes(h.actual ?? NaN)) {
+    return false;
+  }
   if (result.held !== null) return true;
   const c = abComparison(h, test);
   return c !== null && c.verdict !== own.verdict;
@@ -669,8 +682,8 @@ export function abResultUpdate(h: Hypothesis, test: AbTest): AbResultUpdate {
       ? `${tooEarlyText(result.early)}. So far: ${result.sentence}`
       : result.sentence;
   const line = `A/B test “${cut(test.name, 120) || "Untitled"}”: ${reading}`;
-  const { a, b } = result.analysis;
-  const sentence = `${line} B ${formatMetric(b.rate * 100, "%")} against A ${formatMetric(a.rate * 100, "%")}.`;
+  const rateA = ratePct(result.analysis.a.rate, resultDigits(result.analysis));
+  const sentence = `${line} B ${rateOfB(result)}% against A ${rateA}%.`;
   const prev = (h.outcome ?? "").trim();
   // The line alone, as it was written before it carried the rates, counts too.
   if (prev.includes(line)) return { ok: false, reason: "already_used" };

@@ -158,8 +158,8 @@ export function resultHeadline(saved: SavedResult): string {
       return block ? `${block} · ${top}` : `${top[0].toUpperCase()}${top.slice(1)}`;
     }
     case "rank": {
-      const first = rankLeaders(r as StoredRankResult);
-      return `${first.length === 1 ? "First" : "Tied first"}: ${first.join(", ")}`;
+      const leaders = rankLeaders(r as StoredRankResult);
+      return `${leaders.length === 1 ? "First" : "Tied first"}: ${listAnd(leaders)}`;
     }
     case "number": {
       const n = r as StoredNumberResult;

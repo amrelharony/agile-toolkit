@@ -411,7 +411,9 @@ export const resultDigits = (r: Pick<ConversionAnalysis, "a" | "b" | "difference
 export const liftDigits = (lift: number | null) => digitsFor([], lift ?? 0);
 
 /** The decimals a plan's rates and its change in points are shown with. */
-export function planDigits(plan: Pick<ConversionPlan, "baseline" | "mde" | "mdeMode">): number {
+export function planDigits(
+  plan: Pick<ConversionPlan, "baseline" | "mde" | "mdeMode" | "direction">
+): number {
   const treatment = treatmentRate(plan);
   const digits = digitsFor([plan.baseline, treatment], treatment - plan.baseline);
   // A change typed as 0.25 points reads 0.25, not 0.3.
@@ -468,13 +470,14 @@ function pClause(label: string, text: string): string {
 /** "(95% interval +0.6 to +3.4 points; p = 0.0045)". */
 function detailOf(r: ConversionAnalysis): string {
   const [lo, hi] = r.differenceInterval;
+  const digits = resultDigits(r);
   const pPart = pClause(r.sided === "one" ? "one-sided p" : "p", analysisPText(r));
-  return `(${percentText(r.level)} interval ${pointsText(lo)} to ${pointsText(hi)} points; ${pPart})`;
+  return `(${percentText(r.level)} interval ${pointsText(lo, digits)} to ${pointsText(hi, digits)} points; ${pPart})`;
 }
 
 /** The difference and nothing about who won: "B − A: +2.5 points (95% interval …; p = …)." */
 export const differenceSentence = (r: ConversionAnalysis) =>
-  `B − A: ${pointsText(r.difference)} points ${detailOf(r)}.`;
+  `B − A: ${pointsText(r.difference, resultDigits(r))} points ${detailOf(r)}.`;
 
 /**
  * The result in one sentence, in fixed words. It never says how likely it
@@ -486,7 +489,9 @@ export const differenceSentence = (r: ConversionAnalysis) =>
 export function resultSentence(r: ConversionAnalysis): string {
   const detail = detailOf(r);
   const conf = percentText(r.confidence);
-  const size = Math.abs(Math.round(r.difference * 1000) / 10).toFixed(1);
+  const digits = resultDigits(r);
+  const points = (fraction: number) => pointsText(fraction, digits);
+  const size = Math.abs(toPct(r.difference, digits)).toFixed(digits);
   if (r.direction === "decrease") {
     if (r.significant && r.difference < 0) {
       return `B did better than A: its rate is ${size} points lower ${detail}, significant at ${conf} confidence.`;
@@ -495,7 +500,7 @@ export function resultSentence(r: ConversionAnalysis): string {
       return `B did worse than A: its rate is ${size} points higher ${detail}, significant at ${conf} confidence.`;
     }
     if (r.sided === "one") {
-      return `B isn't shown to do better than A: ${pointsText(r.difference)} points ${detail}, not significant at ${conf} confidence.`;
+      return `B isn't shown to do better than A: ${points(r.difference)} points ${detail}, not significant at ${conf} confidence.`;
     }
   }
   if (r.significant && r.difference > 0) {

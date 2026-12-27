@@ -32,11 +32,15 @@ import {
   analyzeConversion,
   detectableEffect,
   differenceSentence,
+  digitsFor,
   directionSign,
   gainOf,
   percentText,
+  planDigits,
   pointsText,
+  rateText,
   readGain,
+  resultDigits,
   resultSentence,
   runLength,
   sampleSizes,
@@ -501,14 +505,6 @@ export interface ResultReading {
   unevenPlan: string | null;
 }
 
-/** A wanted change with its sign: "+2.0", and "+0.04" where one decimal would lose it. */
-const wantedText = (fraction: number) => {
-  const pct = Math.abs(fraction) * 100;
-  return pct >= 0.1
-    ? pointsText(fraction)
-    : `${fraction < 0 ? "−" : "+"}${Number(pct.toPrecision(1))}`;
-};
-
 /**
  * The result against the smallest change the plan was made to find (a
  * relative one taken from A's measured rate): real but smaller, ruled out,
@@ -520,11 +516,13 @@ const wantedText = (fraction: number) => {
 export function againstPlanText(r: ConversionAnalysis, plan: AbTestPlan): string | null {
   const size = plan.mdeMode === "relative" ? r.a.rate * plan.mde : plan.mde;
   if (!(size > 0) || r.outcome === "worse") return null;
-  const of =
-    plan.mdeMode === "relative"
-      ? ` (${percentText(plan.mde)} of A's ${percentText(r.a.rate)})`
-      : "";
-  const wanted = `${wantedText(directionSign(plan.direction) * size)} points the plan looks for${of}`;
+  // The decimals the rate and the change are shown with beside it: "+2.0", and "+0.04" for a low rate.
+  const relative = plan.mdeMode === "relative";
+  const rd = resultDigits(r);
+  const digits = relative ? Math.max(rd, digitsFor([], size)) : planDigits(plan);
+  const rate = rd > 1 ? rateText(r.a.rate, rd) : percentText(r.a.rate);
+  const of = relative ? ` (${percentText(plan.mde)} of A's ${rate})` : "";
+  const wanted = `${pointsText(directionSign(plan.direction) * size, digits)} points the plan looks for${of}`;
   switch (readGain(gainOf(r), size)) {
     case "smaller":
       return `Real, but smaller than the ${wanted}.`;

@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { CheckCircle2, CircleX } from "lucide-react";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -157,8 +158,6 @@ export function DecideForm({
         {(props) => (
           <Textarea
             {...props}
-            // The button that opened this form is gone: focus would fall to the page.
-            autoFocus
             rows={3}
             maxLength={DECISION_TEXT_MAX}
             value={draft.outcome}

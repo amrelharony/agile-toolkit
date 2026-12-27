@@ -470,22 +470,23 @@ export function BlockersSection({
                             type="button"
                             variant="link"
                             size="sm"
-                            className="h-auto max-w-full whitespace-normal break-words px-1 text-left md-fine:h-auto"
+                            className="h-auto max-w-full whitespace-normal px-1 text-left [overflow-wrap:anywhere] md-fine:h-auto"
                             aria-label={`Open “${open.title}”`}
+                            data-raised={open.id}
                             onClick={() => onShowImpediment(open.id)}
                           >
                             “{open.title}”
                           </Button>
                         </span>
                       ) : open ? (
-                        <span className="text-xs text-sub">Raised as “{open.title}”</span>
+                        <span className="min-w-0 text-xs text-sub">Raised as “{open.title}”</span>
                       ) : (
                         // A long cluster name wraps inside the button: it never pushes a phone sideways.
                         <Button
                           type="button"
                           variant="outline"
                           size="sm"
-                          className="h-auto max-w-full whitespace-normal break-words py-1.5 text-left md-fine:h-auto"
+                          className="h-auto max-w-full whitespace-normal py-1.5 text-left [overflow-wrap:anywhere] md-fine:h-auto"
                           onClick={() => raise(c.cluster)}
                         >
                           <Plus aria-hidden="true" />

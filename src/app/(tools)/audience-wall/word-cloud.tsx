@@ -10,7 +10,7 @@
  */
 
 import { cn } from "@/lib/utils";
-import { answerWords, hasWords, wordCloudView, type CloudWord } from "@/lib/audience-wall/words";
+import { hasWords, wordCloudView, type CloudWord } from "@/lib/audience-wall/words";
 
 const SIZE: Record<CloudWord["weight"], string> = {
   1: "text-sm text-sub",
@@ -29,7 +29,7 @@ export function WordCloud({
   label?: string;
   max?: number;
 }) {
-  const { words, once, past } = wordCloudView(answerWords(texts), { max });
+  const { words, once, past } = wordCloudView(texts, { max, answers: true });
   if (words.length === 0) {
     return (
       <p className="text-sm text-sub">

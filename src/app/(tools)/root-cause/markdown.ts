@@ -8,6 +8,7 @@ import {
   causesIn,
   paretoRows,
   paretoSummary,
+  type LinkIsLive,
 } from "@/lib/root-cause/model";
 import { LOOPS_TRUNCATED_NOTE, describeLoop, findLoops, loopName } from "@/lib/root-cause/loops";
 
