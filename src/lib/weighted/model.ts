@@ -39,6 +39,7 @@ import { DEFAULT_WEIGHTED_MATRIX_ID, weightedMatrixIdOf } from "@/lib/stores/wor
 import type { HandoffSource } from "@/lib/handoffs/types";
 import { fmt } from "@/lib/charts/chart-text";
 import { isExampleId } from "@/lib/utils/example-id";
+import { typedNumber } from "@/lib/utils/typed-number";
 
 export { DEFAULT_WEIGHTED_MATRIX_ID };
 
@@ -141,7 +142,7 @@ export function cellOf(option: Pick<WeightedOption, "scores">, criterionId: stri
 export function scoreInputError(raw: string): string | null {
   const t = raw.trim();
   if (t === "") return null;
-  const n = Number(t);
+  const n = typedNumber(t);
   if (!Number.isFinite(n) || n < SCORE_MIN || n > SCORE_MAX) {
     return `Scores run from ${SCORE_MIN} to ${SCORE_MAX}.`;
   }
@@ -153,7 +154,7 @@ export function weightError(raw: string | number | undefined): string | null {
   if (raw === undefined || (typeof raw === "string" && raw.trim() === "")) {
     return "Give it a weight (0 or more).";
   }
-  const n = typeof raw === "number" ? raw : Number(raw);
+  const n = typeof raw === "number" ? raw : typedNumber(raw);
   if (!Number.isFinite(n) || n < 0) return "A weight is a number, 0 or more.";
   if (n > WEIGHT_MAX) return `Keep the weight to ${WEIGHT_MAX} or less.`;
   return null;

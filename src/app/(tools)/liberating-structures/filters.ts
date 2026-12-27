@@ -8,6 +8,7 @@ import {
   type LsStructure,
 } from "@/lib/liberating-structures/catalog";
 import { CEREMONY_KINDS, type CeremonyKind } from "@/lib/sprints/cadence";
+import { typedNumber } from "@/lib/utils/typed-number";
 
 /**
  * Choosing a structure: by the number of people, what the group should
@@ -102,7 +103,7 @@ export const MAX_GROUP = 10_000;
 export function validatePeople(text: string): { value: number | null; error?: string } {
   const raw = text.trim();
   if (raw === "") return { value: null };
-  const n = Number(raw);
+  const n = typedNumber(raw);
   if (!Number.isInteger(n)) {
     return { value: null, error: "Enter a whole number of people, or leave it blank." };
   }

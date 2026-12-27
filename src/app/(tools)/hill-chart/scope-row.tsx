@@ -29,6 +29,7 @@ import {
   type ScopeMismatch,
   type ScopeValues,
 } from "@/lib/hill-chart/model";
+import { typedNumber } from "@/lib/utils/typed-number";
 import { ScopeFields, type LinkOption } from "./fields";
 import {
   positionError,
@@ -113,7 +114,7 @@ function ScopeView({
       return;
     }
     setError(null);
-    const n = Number(typed.trim());
+    const n = typedNumber(typed);
     if (n !== scope.position) onMove(n);
   };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {

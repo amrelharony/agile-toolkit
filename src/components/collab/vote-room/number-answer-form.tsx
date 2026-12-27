@@ -24,6 +24,7 @@ import {
   type NumberSheet,
 } from "@/lib/realtime/vote-room/number";
 import type { VoteSubmitResult } from "@/lib/realtime/vote-room/use-vote-room";
+import { numberText, typedUpTo } from "@/lib/utils/typed-number";
 import { submitError } from "./vote-answer-form";
 
 export interface NumberAnswerFormProps {
@@ -34,13 +35,16 @@ export interface NumberAnswerFormProps {
   submitLabel?: string;
 }
 
-const NUMBER_RE = /^-?\d+(?:[.,]\d+)?$/;
+const NUMBER_RE = /^-?\d+(?:\.\d+)?$/;
 
-/** The box's number: blank is null, a readable number is the number, anything else NaN. */
-export function readNumberBox(raw: string): number | null {
-  const t = raw.trim();
-  if (t === "") return null;
-  return NUMBER_RE.test(t) ? Number(t.replace(",", ".")) : NaN;
+/**
+ * The box's number: blank is null, a readable number is the number, anything
+ * else NaN. A comma is read as everywhere on the site (lib/utils/typed-number):
+ * "3,5" is 3.5, and "1,200" is 1200 where the round goes that far.
+ */
+export function readNumberBox(raw: string, most = Infinity): number | null {
+  if (raw.trim() === "") return null;
+  return NUMBER_RE.test(numberText(raw)) ? typedUpTo(raw, most) : NaN;
 }
 
 /** `n` on the round's grid, as the box shows it. */
@@ -79,7 +83,8 @@ export function NumberAnswerForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signature]);
 
-  const current = readNumberBox(value);
+  const most = Math.max(Math.abs(sheet.min), Math.abs(sheet.max));
+  const current = readNumberBox(value, most);
 
   const nudge = (by: -1 | 1) => {
     const scale = 10 ** sheet.decimals;
@@ -95,7 +100,7 @@ export function NumberAnswerForm({
 
   const send = async () => {
     if (sending || disabledReason) return;
-    const n = readNumberBox(value);
+    const n = readNumberBox(value, most);
     const draft = { [NUMBER_DRAFT_KEY]: n === null || Number.isNaN(n) ? null : n };
     const problem = Number.isNaN(n) ? "unreadable" : numberDraftProblem(draft, sheet);
     if (problem) {

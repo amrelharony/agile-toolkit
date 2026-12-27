@@ -19,6 +19,7 @@ import { velocity, type Velocity } from "@/lib/sprints/metrics";
 import { endDateFor, hasSyntheticDates, todayIso } from "@/lib/sprints/series";
 import type { Validation } from "@/lib/utils/form";
 import { latinCommas } from "@/lib/utils/typed-list";
+import { latinDigits } from "@/lib/utils/typed-number";
 
 export type VelocitySource = "manual" | "sprints";
 
@@ -38,7 +39,7 @@ export function isStarterVelocityInput(input: string): boolean {
 
 /** The pieces of a typed list: numbers separated by commas, semicolons, spaces or lines. */
 function tokens(input: string): string[] {
-  return latinCommas(input ?? "")
+  return latinDigits(latinCommas(input ?? ""))
     .split(/[\s,;]+/)
     .map((t) => t.trim())
     .filter(Boolean);

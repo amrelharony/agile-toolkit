@@ -19,6 +19,7 @@ import {
 } from "@/lib/quality/flaky";
 import type { FlakyTest } from "@/lib/stores/workspace-types";
 import { type FormErrors, type Validation } from "@/lib/utils/form";
+import { typedNumber } from "@/lib/utils/typed-number";
 
 export interface TestDraft {
   name: string;
@@ -152,7 +153,9 @@ export function validateTest(
       name: draft.name.trim(),
       ...(opt(draft.suite) ? { suite: opt(draft.suite) } : {}),
       ...(opt(draft.owner) ? { owner: opt(draft.owner) } : {}),
-      ...(keepsLegacyRate ? {} : { failures: Number(draft.failures), runs: Number(draft.runs) }),
+      ...(keepsLegacyRate
+        ? {}
+        : { failures: typedNumber(draft.failures), runs: typedNumber(draft.runs) }),
       firstSeenAt: firstSeen || editing?.firstSeenAt || today,
       ...(dayField === "quarantinedAt" && statusDay ? { quarantinedAt: statusDay } : {}),
       ...(dayField === "fixedAt" && statusDay ? { fixedAt: statusDay } : {}),

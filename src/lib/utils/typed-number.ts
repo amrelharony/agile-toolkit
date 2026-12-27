@@ -63,3 +63,12 @@ export function hasDecimalComma(raw: string): boolean {
 /** Whether the one comma in `raw` could mark thousands or decimals: "1,234". */
 export const commaCouldBeEither = (raw: string): boolean =>
   /^[-+]?[1-9]\d{0,2},\d{3}$/.test(latin(raw));
+
+/**
+ * `raw` as a number of at most `most`: a comma that would read as thousands
+ * above it is the point, "1,200" with a most of 10.
+ */
+export function typedUpTo(raw: string, most: number): number {
+  const n = typedNumber(raw);
+  return commaCouldBeEither(raw) && Math.abs(n) > most ? Number(latin(raw).replace(",", ".")) : n;
+}

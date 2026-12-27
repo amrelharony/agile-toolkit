@@ -8,6 +8,8 @@
  * pure pieces it and hand-rolled forms share.
  */
 
+import { typedNumber } from "./typed-number";
+
 /** Field → message, for the fields that failed. */
 export type FormErrors<K extends string = string> = Partial<Record<K, string>>;
 
@@ -44,13 +46,14 @@ export function requiredErrors<K extends string>(
 /**
  * A number typed into a text or number input: undefined when blank, NaN when
  * it isn't a number. Never 0 for an empty field — that was the silent default
- * behind "clearing a field writes 0".
+ * behind "clearing a field writes 0". Commas and Arabic digits are read as
+ * everywhere on the site (./typed-number): "2,5" is 2.5 and "1,200" is 1200.
  */
 export function parseNumber(raw: string | number | null | undefined): number | undefined {
   if (raw === null || raw === undefined) return undefined;
   if (typeof raw === "number") return raw;
   if (raw.trim() === "") return undefined;
-  return Number(raw);
+  return typedNumber(raw);
 }
 
 export function hasErrors(errors: FormErrors): boolean {

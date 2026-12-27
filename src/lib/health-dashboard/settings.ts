@@ -17,6 +17,7 @@ import { DEFAULT_PREDICTABILITY_WINDOW } from "@/lib/sprints/metrics";
 import { CYCLE_WINDOW_DAYS } from "@/lib/flow/cycle";
 import { MAX_RANGE_DAYS } from "@/lib/flow/days";
 import type { FormErrors, Validation } from "@/lib/utils/form";
+import { typedNumber } from "@/lib/utils/typed-number";
 
 export { HEALTH_DASHBOARD_ID };
 
@@ -342,8 +343,7 @@ export function settingsDraft(settings: HealthSettings): SettingsDraft {
 
 /** A typed number: undefined when blank, NaN when it isn't one (never 0 for empty). */
 function typed(raw: string): number | undefined {
-  const t = raw.trim();
-  return t === "" ? undefined : Number(t);
+  return raw.trim() === "" ? undefined : typedNumber(raw);
 }
 
 /** Check the settings form: the same rules as `checkSettings`, over typed text. */

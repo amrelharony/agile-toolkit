@@ -1,4 +1,5 @@
 import type { IceBreaker } from "@/lib/constants/icebreakers";
+import { typedNumber } from "@/lib/utils/typed-number";
 
 /**
  * Team size as a headcount. The page used to filter on three buckets
@@ -53,7 +54,7 @@ export const MAX_HEADCOUNT = 200;
 export function validateHeadcount(text: string): { value: number | null; error?: string } {
   const raw = text.trim();
   if (raw === "") return { value: null };
-  const n = Number(raw);
+  const n = typedNumber(raw);
   if (!Number.isInteger(n)) {
     return { value: null, error: "Enter a whole number of people, or leave it blank." };
   }

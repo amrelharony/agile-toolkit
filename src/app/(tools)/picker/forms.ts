@@ -9,6 +9,7 @@ import type { Validation } from "@/lib/utils/form";
 import { sameStored } from "@/lib/utils/put-back";
 import { PICKER_LIMITS, type PickerList, type PickerRole } from "@/lib/picker/model";
 import { parseNames } from "@/lib/picker/people";
+import { typedNumber } from "@/lib/utils/typed-number";
 
 export interface ListDraft {
   name: string;
@@ -111,7 +112,7 @@ export function validateRoleDraft(
 export function validateCount(raw: string, max: number): Validation<number, "count"> {
   const text = raw.trim();
   if (!text) return { ok: false, errors: { count: "Enter how many names you want." } };
-  const n = Number(text);
+  const n = typedNumber(text);
   if (!Number.isInteger(n) || n < 1 || n > max) {
     return { ok: false, errors: { count: `Pick a whole number from 1 to ${max}.` } };
   }

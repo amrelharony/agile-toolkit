@@ -116,7 +116,7 @@ export function planDraftFrom(plan: AbTestPlan): PlanDraft {
 }
 
 /** A whole number as people type it: "3,841", " 10 ". */
-const typedNumber = (raw: string) => parseNumber(raw.replace(/[\s,_%]/g, ""));
+const typedNumber = (raw: string) => parseNumber(raw.replace(/[\s_%]/g, ""));
 
 /**
  * A rate or a change as people type it: "2.5", "12 %", and "2,5" from a

@@ -15,6 +15,7 @@ import { Switch } from "@/components/ui/switch";
 import { useStoredBox } from "@/hooks/use-stored-box";
 import { dayNumber } from "@/lib/flow/days";
 import type { Vulnerability } from "@/lib/stores/workspace-types";
+import { typedNumber } from "@/lib/utils/typed-number";
 
 /**
  * What a vulnerability is called in its toasts and in its row's Status, Edit
@@ -106,7 +107,7 @@ export function VulnEditor({
   const [exposed, setExposed] = useStoredBox<boolean>(vuln.exposed ?? false);
 
   const resolved = vuln.status === "resolved";
-  const days = Number(sla.trim());
+  const days = typedNumber(sla);
   const slaError =
     sla.trim() && Number.isInteger(days) && days >= 1
       ? null

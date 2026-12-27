@@ -29,6 +29,11 @@ describe("form helpers", () => {
     expect(parseNumber("4.5")).toBe(4.5);
     expect(parseNumber("0")).toBe(0);
     expect(parseNumber("abc")).toBeNaN();
+    // As people type them, in English and Arabic: never 25 for 2,5.
+    expect(parseNumber("2,5")).toBe(2.5);
+    expect(parseNumber("1,200")).toBe(1200);
+    expect(parseNumber("٢٥")).toBe(25);
+    expect(parseNumber("1,5,5")).toBeNaN();
   });
 
   it("knows when any field has an error", () => {
