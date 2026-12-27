@@ -27,6 +27,7 @@ import { CheckInForm } from "./check-in-form";
 import { dayLabel } from "./chart-text";
 import { keyResultDraft, type KeyResultValues } from "./forms";
 import { KeyResultForm } from "./key-result-form";
+import { useReportsOpen } from "./use-reports-open";
 
 /** Theme tokens per band: the word is always shown too, so colour is never the only cue. */
 export const BAND_TONE: Record<ConfidenceBand, string> = {
@@ -78,6 +79,7 @@ export function KeyResultRow({
   onDelete,
   onCheckIn,
   onRemoveCheckIn,
+  onFormOpen,
 }: {
   kr: KeyResult;
   today: string;
@@ -86,8 +88,11 @@ export function KeyResultRow({
   onDelete: () => void;
   onCheckIn: (values: Omit<KeyResultCheckIn, "id">) => void;
   onRemoveCheckIn: (checkIn: KeyResultCheckIn) => void;
+  /** The row's form opened or closed. */
+  onFormOpen: (open: boolean) => void;
 }) {
   const [mode, setMode] = useState<Mode>("view");
+  useReportsOpen(mode !== "view", onFormOpen);
   const editRef = useRef<HTMLButtonElement>(null);
   const checkInRef = useRef<HTMLButtonElement>(null);
   const historyRef = useRef<HTMLUListElement>(null);
