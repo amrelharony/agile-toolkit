@@ -203,6 +203,17 @@ describe("RFC Tracker: a comment's words and its bin", () => {
     );
   });
 
+  it("says so when the RFC went too before Undo was pressed", async () => {
+    await open();
+    press("Remove the comment by Reviewer 2");
+    await waitFor(() => expect(stored().comments).toHaveLength(2));
+    press("Remove Adopt SEE");
+    await waitFor(() => expect(stored()).toBeUndefined());
+    act(() => h.toasts[0].undo!());
+    expect(h.toasts[2].label).toBe("Not undone: the RFC was removed since.");
+    expect(stored()).toBeUndefined();
+  });
+
   it("the last comment's bin hands the focus to the comment box", async () => {
     await open({ comments: [comment(1)] });
     press("Remove the comment by Reviewer 1");

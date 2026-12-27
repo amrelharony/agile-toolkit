@@ -47,6 +47,7 @@ import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace } from "@/lib/stores/workspace-types";
 import { toast } from "@/lib/utils/toast";
+import { undoNote } from "@/lib/utils/undo-note";
 import { removeWithUndo } from "@/lib/utils/undoable";
 import { decisionLabel } from "@/lib/decisions/model";
 import { AMR_RFC } from "@/lib/mascot/pictures/rfc";
@@ -346,10 +347,16 @@ export function RfcTrackerClient() {
     log(RFC_TRACKER_ACTIONS.RFC_UPDATED, { rfcId: id, fields: ["comments"] });
   };
 
+  // An Undo pressed after the RFC itself went has nowhere to put the comment.
+  const rfcsNow = useRef(rfcs);
+  rfcsNow.current = rfcs;
   const removeComment = (id: string, comment: Comment) => {
     removeWithUndo<Comment>({
       label: `Removed a comment by ${comment.author}`,
-      update: (fn) => changeComments(id, fn),
+      update: (fn) =>
+        rfcsNow.current.some((r) => r.id === id)
+          ? changeComments(id, fn)
+          : undoNote("Not undone: the RFC was removed since."),
       match: (c) => c.id === comment.id,
     });
     log(RFC_TRACKER_ACTIONS.RFC_UPDATED, { rfcId: id, fields: ["comments"] });
