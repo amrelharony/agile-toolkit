@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useShallow } from "zustand/react/shallow";
-import { ScanSearch, Plus, Trash2, CheckCircle2, Beaker } from "lucide-react";
+import { ScanSearch, Plus, Trash2, CheckCircle2, Beaker, RotateCcw } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -30,7 +30,7 @@ import { generateAIRedTeamPrompts } from "@/lib/ai-prompts/ai-red-team";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { AI_RED_TEAM_ACTIONS } from "@/lib/history/event-actions";
 import { SEVERITY_SCALE } from "@/lib/utils/severity-color";
-import { focusPastDisabled } from "@/lib/utils/focus-soon";
+import { focusSoon } from "@/lib/utils/focus-soon";
 import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { tint } from "@/lib/utils/theme-color";
 import { emitSignal } from "@/lib/signals/signal-bus";
@@ -51,6 +51,13 @@ const AiRunPanel = dynamic(
 
 const SEVERITIES: RedTeamFinding["severity"][] = ["low", "medium", "high", "critical"];
 const COLORS: Record<RedTeamFinding["severity"], string> = SEVERITY_SCALE;
+
+/** The resolve and reopen buttons take each other's place under this id. */
+const resolveActionId = (id: string) => `finding-resolve-${id}`;
+
+/** The finding as the store has it now: another tab may have changed it since the last render. */
+const stored = (id: string) =>
+  (useWorkspaceStore.getState().redTeamFindings ?? []).find((x) => x.id === id);
 
 export function AIRedTeamClient() {
   const list = useWorkspaceStore((s) => s.redTeamFindings ?? []);
@@ -97,7 +104,7 @@ export function AIRedTeamClient() {
   }
 
   function resolve(id: string) {
-    const item = list.find((x) => x.id === id);
+    const item = stored(id);
     if (!item) return;
     const next: RedTeamFinding = { ...item, resolvedAt: new Date().toISOString() };
     upsert(next);
@@ -111,6 +118,18 @@ export function AIRedTeamClient() {
       toolId: "ai-red-team",
       payload: { id: next.id, severity: next.severity, attackVector: next.attackVector },
     });
+    focusSoon(() => document.getElementById(resolveActionId(id)));
+  }
+
+  /** Back to open, for one resolved by mistake or a hole that is back. Its mitigation stays. */
+  function reopen(id: string) {
+    const item = stored(id);
+    if (!item?.resolvedAt) return;
+    const { resolvedAt: _resolvedAt, ...rest } = item;
+    void _resolvedAt;
+    upsert(rest);
+    log(AI_RED_TEAM_ACTIONS.FINDING_REOPENED, { id });
+    focusSoon(() => document.getElementById(resolveActionId(id)));
   }
 
   function remove({ id, attackVector }: RedTeamFinding) {
@@ -340,12 +359,23 @@ export function AIRedTeamClient() {
                         </span>
                       </span>
                       <span className="flex items-center gap-2 shrink-0">
-                        {!x.resolvedAt && (
+                        {x.resolvedAt ? (
+                          <Button
+                            id={resolveActionId(x.id)}
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => reopen(x.id)}
+                            className="min-touch-coarse h-7 gap-1 px-2 text-xs text-sub hover:text-text"
+                            aria-label={`Reopen: ${x.attackVector}`}
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                            Reopen
+                          </Button>
+                        ) : (
                           <button
-                            onClick={(e) => {
-                              focusPastDisabled(e.currentTarget);
-                              resolve(x.id);
-                            }}
+                            id={resolveActionId(x.id)}
+                            onClick={() => resolve(x.id)}
                             aria-label={`Mark resolved: ${x.attackVector}`}
                             title="Mark resolved"
                             className="min-touch-coarse -m-1 p-1 text-success hover:text-success"
