@@ -24,11 +24,17 @@ export function focusBeside(
 /**
  * Call as `button` is pressed, when that may grey it out or take it away for
  * good ("Save round" becomes "Round saved"): focus then goes to the button
- * beside it. One that stays, as nothing was saved, keeps its focus.
+ * beside it, else to what `alone` returns. One that stays, as nothing was
+ * saved, keeps its focus.
  */
-export function focusPastDisabled(button: HTMLButtonElement): void {
+export function focusPastDisabled(
+  button: HTMLButtonElement,
+  alone?: () => HTMLElement | null | undefined
+): void {
   const beside = button.parentElement;
   focusSoon(() =>
-    button.disabled || !button.isConnected ? beside?.querySelector("button:enabled") : null
+    button.disabled || !button.isConnected
+      ? (beside?.querySelector<HTMLElement>("button:enabled") ?? alone?.())
+      : null
   );
 }

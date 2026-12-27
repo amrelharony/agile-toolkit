@@ -199,6 +199,7 @@ export function HostVoteRoom({
   const spreadHintId = useId();
   const openRef = useRef<HTMLDivElement>(null);
   const countedRef = useRef<HTMLParagraphElement>(null);
+  const onceRef = useRef<HTMLParagraphElement>(null);
   const { status, endReason, roundId, phase } = room;
   const result = roomResult(room);
   const live = LIVE.has(status);
@@ -490,7 +491,8 @@ export function HostVoteRoom({
               className="gap-1.5"
               onClick={(e) => {
                 save(result);
-                focusPastDisabled(e.currentTarget);
+                // A round asked once has no New round beside it.
+                focusPastDisabled(e.currentTarget, () => onceRef.current);
               }}
               disabled={!result || saved}
             >
@@ -510,7 +512,7 @@ export function HostVoteRoom({
             )}
           </div>
           {askOnce && (
-            <p className="text-xs text-sub">
+            <p ref={onceRef} tabIndex={-1} className="text-xs text-sub focus:outline-none">
               This round can be asked once. End the room when you&apos;re done.
             </p>
           )}
