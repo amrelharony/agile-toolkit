@@ -102,7 +102,7 @@ export function WhichColleagueClient({
                   <Button
                     type="button"
                     variant="outline"
-                    className="h-full min-h-11 w-full justify-start whitespace-normal text-left"
+                    className="h-full min-h-11 w-full justify-start whitespace-normal text-left md-fine:h-full"
                     onClick={() => answer(option.id)}
                   >
                     {option.text}

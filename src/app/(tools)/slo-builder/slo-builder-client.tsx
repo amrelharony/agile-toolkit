@@ -557,7 +557,7 @@ export function SloBuilderClient() {
                     windowDays: SLO_PRESET.windowDays,
                   }))
                 }
-                className="max-w-full whitespace-normal"
+                className="h-auto max-w-full whitespace-normal py-1 md-fine:h-auto"
               >
                 {PRESET_LABEL}
               </Button>
