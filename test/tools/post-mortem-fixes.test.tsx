@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
+import { renderToString } from "react-dom/server";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { insertByEventTime, sortByEventTime } from "@/app/(tools)/post-mortem/helpers";
 
@@ -266,6 +267,22 @@ describe("Post-mortem forms", () => {
     // The minute that is running is now.
     addEntry("Alert fired", "2026-10-19T12:00");
     expect(timeline()).toHaveLength(1);
+  });
+
+  // The page's HTML is built once, and its day stayed in the box as the last one to pick.
+  it("lets today be picked in a page built on an earlier day", () => {
+    // React says the date box differs from the built page's: that is the point here.
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    useWorkspaceStore.setState({ postMortemLogs: [] });
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    host.innerHTML = renderToString(<PostMortemClient />);
+    vi.setSystemTime(new Date(2026, 9, 28, 12));
+    render(<PostMortemClient />, { container: host, hydrate: true });
+    const day = screen.getByLabelText<HTMLInputElement>("Incident date");
+    expect([day.max, day.value]).toEqual(["2026-10-28", "2026-10-28"]);
+    host.remove();
+    quiet.mockRestore();
   });
 
   it("corrects the title and the incident date after it was created", () => {
