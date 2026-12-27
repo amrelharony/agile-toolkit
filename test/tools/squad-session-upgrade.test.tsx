@@ -355,6 +355,8 @@ describe("actions", () => {
         actions: normalizeActions(s.actions).map((a) => ({ ...a, owner: "Sam" })),
       }))
     );
+    // The box nobody has typed in follows it.
+    expect(within(row).getByRole("textbox", { name: /Who owns it/ })).toHaveValue("Sam");
     fireEvent.change(title, { target: { value: "Say what can wait" } });
     fireEvent.click(within(row).getByRole("button", { name: "Save" }));
     expect(normalizeActions(useSquadSessionStore.getState().actions)).toEqual([
@@ -462,6 +464,23 @@ describe("example data", () => {
     expect(screen.queryByRole("button", { name: /Send all to Retro Actions/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /Clear example/ }));
     expect(useSquadSessionStore.getState().actions).toEqual([]);
+  });
+
+  it("takes Clear example back with Undo, beside what was added since", async () => {
+    useSquadSessionStore.setState({ actions: buildExample() });
+    open(EXAMPLE_EP);
+    await screen.findByText(buildExample()[0].title);
+    fireEvent.click(screen.getByRole("button", { name: /Clear example/ }));
+    const own = { id: "own", ep: EXAMPLE_EP, title: "Ours", owner: "" };
+    act(() => useSquadSessionStore.setState({ actions: [own] }));
+    const [label, options] = toastSpy.mock.calls.at(-1) as [
+      string,
+      { action: { onClick: () => void } },
+    ];
+    expect(label).toBe("Cleared the example");
+    act(() => options.action.onClick());
+    const ids = normalizeActions(useSquadSessionStore.getState().actions).map((a) => a.id);
+    expect(ids.sort()).toEqual([...buildExample().map((a) => a.id), "own"].sort());
   });
 });
 
