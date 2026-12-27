@@ -345,6 +345,7 @@ function NewRoundForm({
         onChange={(expected) => update({ expected })}
         hint="Optional. The round shows who hasn't replied yet."
         error={errors.expected}
+        maxNameLength={POKER_ASYNC_MAX.name}
         offerAddToRoster={false}
       />
 

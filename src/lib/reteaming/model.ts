@@ -597,13 +597,26 @@ export function withPeopleAdded(
   return { reteaming: added.length > 0 ? { ...r, people } : r, added, skipped };
 }
 
-/** The map's people in the change's teams (each team's members, the team as before and after). */
-export function peopleFromMap(r: Reteaming, orgTeams: readonly OrgTeam[]): PersonDraft[] {
+/**
+ * The map's people in the change's teams (each team's members, the team as
+ * before and after), once each, named as the change keeps them: the map
+ * takes longer names, and those come with `cut`.
+ */
+export function peopleFromMap(
+  r: Reteaming,
+  orgTeams: readonly OrgTeam[]
+): (PersonDraft & { cut?: true })[] {
   const map = realTeams(orgTeams);
-  const out: PersonDraft[] = [];
+  const out: (PersonDraft & { cut?: true })[] = [];
+  const seen = new Set<string>();
   for (const team of r.teams) {
     const onMap = teamByName(map, team);
-    for (const m of onMap?.members ?? []) out.push({ label: m, from: team });
+    for (const m of onMap?.members ?? []) {
+      const label = text(m, RETEAMING_MAX.label);
+      if (!label || seen.has(teamKey(label))) continue;
+      seen.add(teamKey(label));
+      out.push({ label, from: team, ...(label.length < oneLine(m).length ? { cut: true } : {}) });
+    }
   }
   return out;
 }

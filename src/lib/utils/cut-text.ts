@@ -23,3 +23,13 @@ export function shortText(text: string, max: number): string {
   const line = text.replace(/\s+/g, " ").trim();
   return line.length > max ? `${cutText(line, max - 1).trimEnd()}…` : line;
 }
+
+/**
+ * "Keep each name to 40 characters (“Abdelrahman Mostafa Ibra…” and 2 more)."
+ * for the `names` that are longer than `max`: a list says which to shorten.
+ */
+export function longNamesMessage(names: readonly string[], max: number): string {
+  const more = names.length > 1 ? ` and ${names.length - 1} more` : "";
+  const which = names.length > 0 ? ` (“${shortText(names[0], 25)}”${more})` : "";
+  return `Keep each name to ${max} characters${which}.`;
+}

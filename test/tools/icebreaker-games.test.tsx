@@ -736,6 +736,12 @@ describe("Guess the Drawing", () => {
       fireEvent.change(input, { target: { value: name } });
       fireEvent.keyDown(input, { key: "Enter" });
     }
+    // A longer name than the game keeps is turned down with a word, not cut.
+    const players = screen.getByLabelText("Players", { selector: "input" });
+    fireEvent.change(players, { target: { value: "x".repeat(41) } });
+    fireEvent.keyDown(players, { key: "Enter" });
+    expect(screen.getByRole("alert")).toHaveTextContent("Keep each name to 40 characters");
+    fireEvent.change(players, { target: { value: "" } });
     expect(tab()?.players).toEqual(["Ana", "Ben"]);
     expect(screen.getByText(GAME_TAB_ONLY_LINE)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Play on this screen" }));

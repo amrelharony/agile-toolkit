@@ -17,11 +17,17 @@ function One() {
   return <PersonPicker label="Owner" value={name} onChange={setName} />;
 }
 
-function Many({ everyone = false }: { everyone?: boolean }) {
+function Many({ everyone = false, max }: { everyone?: boolean; max?: number }) {
   const [names, setNames] = useState<string[]>([]);
   return (
     <>
-      <PeoplePicker label="Approvers" values={names} onChange={setNames} offerEveryone={everyone} />
+      <PeoplePicker
+        label="Approvers"
+        values={names}
+        onChange={setNames}
+        offerEveryone={everyone}
+        maxNameLength={max}
+      />
       <output data-testid="names">{names.join("|")}</output>
     </>
   );
@@ -136,6 +142,37 @@ describe("PeoplePicker", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add everyone on the team (1)" }));
     expect(screen.getByTestId("names")).toHaveTextContent("Sam|Priya");
     expect(screen.queryByRole("button", { name: /Add everyone/ })).not.toBeInTheDocument();
+  });
+
+  it("turns down a name longer than the tool keeps, as it is added, and says which", () => {
+    // The Icebreaker cut such a name without a word; Planning Poker let it in
+    // and refused it at the save.
+    const long = "Abdelrahman Mostafa Ibrahim Al Sharkawy the Second";
+    useWorkspaceStore.setState({
+      teamMembers: [
+        { id: "m1", name: "Priya" },
+        { id: "m2", name: long },
+      ],
+    });
+    render(<Many everyone max={40} />);
+    const input = screen.getByLabelText("Approvers");
+    const said = "Keep each name to 40 characters (“Abdelrahman Mostafa Ibra…”).";
+    fireEvent.change(input, { target: { value: long } });
+    fireEvent.click(screen.getByRole("button", { name: "Add to Approvers" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(said);
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    // What was typed stays in the box, with the focus, to be shortened.
+    expect(input).toHaveValue(long);
+    expect(input).toHaveFocus();
+    expect(screen.getByTestId("names")).toHaveTextContent("");
+    fireEvent.change(input, { target: { value: "Abdelrahman" } });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(screen.getByTestId("names")).toHaveTextContent("Abdelrahman");
+    // Everyone else on the team still goes in.
+    fireEvent.click(screen.getByRole("button", { name: "Add everyone on the team (2)" }));
+    expect(screen.getByTestId("names")).toHaveTextContent("Abdelrahman|Priya");
+    expect(screen.getByRole("alert")).toHaveTextContent(said);
   });
 });
 

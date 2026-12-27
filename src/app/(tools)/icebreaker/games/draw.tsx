@@ -108,6 +108,7 @@ function DrawSetup({ api, lists }: { api: GameApi; lists: IcebreakerGamesState }
         onChange={setPlayers}
         hint={`They take turns to draw, in a shuffled order. Up to ${GAME_SESSION_CAPS.players}.`}
         placeholder="e.g. Ana"
+        maxNameLength={GAME_SESSION_CAPS.player}
         offerEveryone
         offerAddToRoster={false}
         hideExamples

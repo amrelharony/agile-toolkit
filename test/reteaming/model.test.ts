@@ -344,6 +344,20 @@ describe("people and lines", () => {
     ]);
   });
 
+  it("offers a long name as the change keeps it, marked, and a person in two teams once", () => {
+    // Offered under the long name, it was never found on the board: it stayed
+    // on offer after it was added.
+    const long = "x".repeat(70);
+    const map = [
+      team({ id: "t1", name: "Payments", members: [long, "Sam"] }),
+      team({ id: "t2", name: "Cards", members: ["sam"] }),
+    ];
+    expect(peopleFromMap(change(), map)).toEqual([
+      { label: "x".repeat(60), from: "Payments", cut: true },
+      { label: "Sam", from: "Payments" },
+    ]);
+  });
+
   it("adds checklist lines not there yet, and counts the ones that don't fit", () => {
     const r = change({
       checklist: [{ id: "c1", text: "Agree what each new team will own", when: "before" }],

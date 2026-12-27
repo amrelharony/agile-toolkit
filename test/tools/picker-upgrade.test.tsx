@@ -1016,7 +1016,14 @@ describe("pure parts", () => {
       errors: { names: "A wheel holds up to 40 names. Take 2 out." },
     });
     expect(validateListDraft({ name: "Long", names: `${"x".repeat(41)}\nB` }, [])).toMatchObject({
-      errors: { names: "Keep each name to 40 characters." },
+      errors: { names: `Keep each name to 40 characters (“${"x".repeat(24)}…”).` },
+    });
+    // It says which: in a pasted list of forty, the one to shorten was a hunt.
+    const long = (c: string) => c.repeat(41);
+    expect(
+      validateListDraft({ name: "Long", names: `A\n${long("y")}\nB\n${long("z")}` }, [])
+    ).toMatchObject({
+      errors: { names: `Keep each name to 40 characters (“${"y".repeat(24)}…” and 1 more).` },
     });
   });
 
