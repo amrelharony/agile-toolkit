@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -10,7 +10,8 @@ import { KpiGrid } from "@/components/shared/kpi-grid";
 import { EmptyState } from "@/components/shared/empty-state";
 import { BlurTextarea } from "@/components/shared/blur-fields";
 import { DayInput } from "@/components/shared/day-input";
-import { useItemForm } from "@/components/shared/item-form";
+import { useInlineEdit } from "@/components/shared/inline-item-editor";
+import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -28,6 +29,7 @@ import {
 import { useToday } from "@/hooks/use-today";
 import {
   Plus,
+  Pencil,
   Trash2,
   FileText,
   MessageSquare,
@@ -49,7 +51,9 @@ import { removeWithUndo } from "@/lib/utils/undoable";
 import { decisionLabel } from "@/lib/decisions/model";
 import { AMR_RFC } from "@/lib/mascot/pictures/rfc";
 import { isIsoDate } from "@/lib/sprints/calendar";
-import { focusBeside } from "@/lib/utils/focus-soon";
+import { editedOver } from "@/lib/utils/edited-over";
+import { focusBeside, focusSoon } from "@/lib/utils/focus-soon";
+import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { focusAfterRemoval } from "../sprint-goal/focus";
 import { pushRfcDecision } from "./push-decision";
 
@@ -228,6 +232,24 @@ export function RfcTrackerClient() {
     log(RFC_TRACKER_ACTIONS.RFC_REMOVED, { rfcId: id, title: rfc?.title });
   };
 
+  const [editing, setEditing] = useState<string | null>(null);
+  const closeEditor = (id: string) => {
+    setEditing(null);
+    focusSoon(() => document.getElementById(editButtonId(id)));
+  };
+  // The record in the Decision Log, if it was pushed, is a copy of its own and
+  // stays as it is; it still counts as this RFC's, which it knows by the id.
+  const saveDetails = (shown: Rfc, { title, author, description }: RfcDraft) => {
+    closeEditor(shown.id);
+    const edited: Rfc = { ...shown, title, author, description: description || undefined };
+    const fields = (["title", "author", "description"] as const).filter(
+      (k) => (edited[k] ?? "") !== (shown[k] ?? "")
+    );
+    if (fields.length === 0) return;
+    setRfcs((prev) => prev.map((r) => (r.id === shown.id ? editedOver(r, shown, edited) : r)));
+    log(RFC_TRACKER_ACTIONS.RFC_UPDATED, { rfcId: shown.id, fields });
+  };
+
   const setStatus = (id: string, status: RfcStatus) => {
     // BUG-T7-rfc-tracker-1: compute the decision BEFORE dispatching the
     // setState. The prior pattern assigned `logged = true` inside the
@@ -309,6 +331,27 @@ export function RfcTrackerClient() {
     setRfcs((prev) =>
       prev.map((r) => (r.id === id ? { ...r, comments: [...r.comments, comment] } : r))
     );
+    log(RFC_TRACKER_ACTIONS.RFC_UPDATED, { rfcId: id, fields: ["comments"] });
+  };
+
+  /** Change an RFC's comments, as they are at that moment. */
+  const changeComments = (id: string, fn: (list: readonly Comment[]) => Comment[]) =>
+    setRfcs((prev) => prev.map((r) => (r.id === id ? { ...r, comments: fn(r.comments) } : r)));
+
+  const editComment = (id: string, shown: Comment, { author, text }: CommentDraft) => {
+    if (author === shown.author && text === shown.text) return;
+    changeComments(id, (list) =>
+      list.map((c) => (c.id === shown.id ? editedOver(c, shown, { ...shown, author, text }) : c))
+    );
+    log(RFC_TRACKER_ACTIONS.RFC_UPDATED, { rfcId: id, fields: ["comments"] });
+  };
+
+  const removeComment = (id: string, comment: Comment) => {
+    removeWithUndo<Comment>({
+      label: `Removed a comment by ${comment.author}`,
+      update: (fn) => changeComments(id, fn),
+      match: (c) => c.id === comment.id,
+    });
     log(RFC_TRACKER_ACTIONS.RFC_UPDATED, { rfcId: id, fields: ["comments"] });
   };
 
@@ -516,57 +559,75 @@ export function RfcTrackerClient() {
             return (
               <Card key={r.id} className="bg-surface border-border">
                 <CardContent className="p-4 space-y-3">
-                  <div className="flex flex-col xs:flex-row xs:items-start xs:justify-between gap-2">
-                    <div className="min-w-0 flex-1">
-                      <div className="text-sm font-semibold text-text break-words">{r.title}</div>
-                      <div className="text-xs text-sub mt-0.5 break-words">
-                        by {r.author} · opened {r.openedAt} · day {ageDays}
-                        {r.decidedAt && ` · ${decidedText(r)}`}
-                      </div>
-                      {r.description && (
-                        <div className="text-xs text-sub mt-1 whitespace-pre-wrap break-words">
-                          {r.description}
+                  {editing === r.id ? (
+                    <RfcEditor
+                      rfc={r}
+                      onSave={(next) => saveDetails(r, next)}
+                      onCancel={() => closeEditor(r.id)}
+                    />
+                  ) : (
+                    <div className="flex flex-col xs:flex-row xs:items-start xs:justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-semibold text-text break-words">{r.title}</div>
+                        <div className="text-xs text-sub mt-0.5 break-words">
+                          by {r.author} · opened {r.openedAt} · day {ageDays}
+                          {r.decidedAt && ` · ${decidedText(r)}`}
                         </div>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <Select
-                        value={r.status}
-                        onValueChange={(v) => setStatus(r.id, v as RfcStatus)}
-                      >
-                        <SelectTrigger
-                          className="bg-bg border-border h-8 text-xs w-32"
-                          aria-label={`Status for ${r.title}`}
+                        {r.description && (
+                          <div className="text-xs text-sub mt-1 whitespace-pre-wrap break-words">
+                            {r.description}
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <Select
+                          value={r.status}
+                          onValueChange={(v) => setStatus(r.id, v as RfcStatus)}
                         >
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {(["draft", "in_review", "decided", "withdrawn"] as RfcStatus[]).map(
-                            (s) => (
-                              <SelectItem key={s} value={s} className="text-xs">
-                                {STATUS_LABEL[s]}
-                              </SelectItem>
-                            )
-                          )}
-                        </SelectContent>
-                      </Select>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        data-remove-rfc
-                        onClick={() => {
-                          removeRfc(r.id);
-                          focusAfterRemoval(listRef, "[data-remove-rfc]", at, () =>
-                            newRfc.formRef.current?.querySelector("input")
-                          );
-                        }}
-                        className="text-sub hover:text-danger min-touch-coarse"
-                        aria-label={`Remove ${r.title}`}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </Button>
+                          <SelectTrigger
+                            className="bg-bg border-border h-8 text-xs w-32"
+                            aria-label={`Status for ${r.title}`}
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {(["draft", "in_review", "decided", "withdrawn"] as RfcStatus[]).map(
+                              (s) => (
+                                <SelectItem key={s} value={s} className="text-xs">
+                                  {STATUS_LABEL[s]}
+                                </SelectItem>
+                              )
+                            )}
+                          </SelectContent>
+                        </Select>
+                        <Button
+                          id={editButtonId(r.id)}
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setEditing(r.id)}
+                          className="text-sub hover:text-text min-touch-coarse"
+                          aria-label={`Edit ${r.title}`}
+                        >
+                          <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          data-remove-rfc
+                          onClick={() => {
+                            removeRfc(r.id);
+                            focusAfterRemoval(listRef, "[data-remove-rfc]", at, () =>
+                              newRfc.formRef.current?.querySelector("input")
+                            );
+                          }}
+                          className="text-sub hover:text-danger min-touch-coarse"
+                          aria-label={`Remove ${r.title}`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </Button>
+                      </div>
                     </div>
-                  </div>
+                  )}
 
                   {/* Reviewers */}
                   <div data-reviewers>
@@ -605,27 +666,29 @@ export function RfcTrackerClient() {
                   </div>
 
                   {/* Comments */}
-                  <div>
+                  <div data-comments>
                     <p className="mb-2 text-xs font-medium leading-none text-sub">
                       Comments ({r.comments.length})
                     </p>
                     {r.comments.length > 0 && (
-                      <div className="space-y-1.5 mb-2 max-h-48 overflow-y-auto">
+                      // An open edit form shows whole, not in a list that scrolls.
+                      <ul className="space-y-1.5 mb-2 max-h-48 overflow-y-auto has-[form]:max-h-none">
                         {r.comments.map((c) => (
-                          <div
+                          <CommentRow
                             key={c.id}
-                            className="rounded-md border border-border bg-bg p-2 text-xs"
-                          >
-                            <div className="flex items-baseline justify-between gap-2 mb-0.5">
-                              <span className="min-w-0 font-semibold text-text">{c.author}</span>
-                              <span className="text-xs text-sub font-data">
-                                {new Date(c.ts).toLocaleString()}
-                              </span>
-                            </div>
-                            <div className="text-sub whitespace-pre-wrap break-words">{c.text}</div>
-                          </div>
+                            comment={c}
+                            onEdit={(next) => editComment(r.id, c, next)}
+                            onRemove={(button) => {
+                              const box = button.closest("[data-comments]");
+                              removeFocusedRow(
+                                button,
+                                () => removeComment(r.id, c),
+                                () => box?.querySelector("input")
+                              );
+                            }}
+                          />
                         ))}
-                      </div>
+                      </ul>
                     )}
                     <CommentForm onPost={(c) => addComment(r.id, c)} />
                   </div>
@@ -685,6 +748,181 @@ export function RfcTrackerClient() {
         </div>
       )}
     </ToolPageWrapper>
+  );
+}
+
+/** The pencil a closed edit form hands the focus back to. */
+const editButtonId = (rfcId: string) => `rfc-edit-${rfcId}`;
+
+/** What an RFC was opened with, edited in place: the boxes and checks of "New RFC". */
+function RfcEditor({
+  rfc,
+  onSave,
+  onCancel,
+}: {
+  rfc: Rfc;
+  onSave: (next: RfcDraft) => void;
+  onCancel: () => void;
+}) {
+  const form = useItemForm({
+    initial: () => ({
+      title: rfc.title,
+      author: rfc.author,
+      description: rfc.description ?? "",
+    }),
+    validate: validateRfc,
+    onSave,
+    resetOnSave: false,
+  });
+  const { draft, update, errors, formRef } = form;
+  useEffect(() => {
+    formRef.current?.querySelector("input")?.focus();
+  }, [formRef]);
+  return (
+    <div role="group" aria-label={`Edit ${rfc.title}`}>
+      <ItemForm form={form} submitLabel="Save" onCancel={onCancel}>
+        <div className="grid grid-cols-1 items-start gap-2 sm:grid-cols-[2fr_1fr]">
+          <Field label="Title" required error={errors.title}>
+            {(props) => (
+              <Input
+                {...props}
+                value={draft.title}
+                onChange={(e) => update({ title: e.target.value })}
+                className="bg-bg border-border"
+              />
+            )}
+          </Field>
+          <Field label="Author" required error={errors.author}>
+            {(props) => (
+              <Input
+                {...props}
+                value={draft.author}
+                onChange={(e) => update({ author: e.target.value })}
+                className="bg-bg border-border"
+              />
+            )}
+          </Field>
+        </div>
+        <Field label="Description (optional)">
+          {(props) => (
+            <Textarea
+              {...props}
+              rows={3}
+              value={draft.description}
+              onChange={(e) => update({ description: e.target.value })}
+              className="bg-bg border-border resize-none text-xs"
+            />
+          )}
+        </Field>
+      </ItemForm>
+    </div>
+  );
+}
+
+/** One comment, with its own words and name to correct, and a bin with Undo. */
+function CommentRow({
+  comment: c,
+  onEdit,
+  onRemove,
+}: {
+  comment: Comment;
+  onEdit: (next: CommentDraft) => void;
+  onRemove: (button: HTMLElement) => void;
+}) {
+  const edit = useInlineEdit();
+  return (
+    <li className="rounded-md border border-border bg-bg p-2 text-xs">
+      {edit.editing ? (
+        <CommentEditor
+          comment={c}
+          onSave={(next) => {
+            edit.stop({ refocus: true });
+            onEdit(next);
+          }}
+          onCancel={() => edit.stop({ refocus: true })}
+        />
+      ) : (
+        <>
+          <div className="flex items-start justify-between gap-2 mb-0.5">
+            <div className="min-w-0 flex-1 flex flex-wrap items-baseline justify-between gap-x-2">
+              <span className="min-w-0 font-semibold text-text break-words">{c.author}</span>
+              <span className="text-xs text-sub font-data">{new Date(c.ts).toLocaleString()}</span>
+            </div>
+            <div className="flex shrink-0 items-center">
+              <Button
+                ref={edit.triggerRef}
+                variant="ghost"
+                size="sm"
+                onClick={edit.start}
+                className="h-6 w-6 min-h-0 md-fine:h-6 p-0 text-sub hover:text-text min-touch-coarse"
+                aria-label={`Edit the comment by ${c.author}`}
+              >
+                <Pencil className="w-3 h-3" aria-hidden="true" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                data-remove-row
+                onClick={(e) => onRemove(e.currentTarget)}
+                className="h-6 w-6 min-h-0 md-fine:h-6 p-0 text-sub hover:text-danger min-touch-coarse"
+                aria-label={`Remove the comment by ${c.author}`}
+              >
+                <Trash2 className="w-3 h-3" aria-hidden="true" />
+              </Button>
+            </div>
+          </div>
+          <div className="text-sub whitespace-pre-wrap break-words">{c.text}</div>
+        </>
+      )}
+    </li>
+  );
+}
+
+/** A comment edited in place. When it was written stays as it is. */
+function CommentEditor({
+  comment,
+  onSave,
+  onCancel,
+}: {
+  comment: Comment;
+  onSave: (next: CommentDraft) => void;
+  onCancel: () => void;
+}) {
+  const form = useItemForm({
+    initial: () => ({ author: comment.author, text: comment.text }),
+    validate: validateComment,
+    onSave,
+    resetOnSave: false,
+  });
+  const { draft, update, errors, formRef } = form;
+  useEffect(() => {
+    formRef.current?.querySelector("textarea")?.focus();
+  }, [formRef]);
+  return (
+    <div role="group" aria-label={`Edit the comment by ${comment.author}`}>
+      <ItemForm form={form} submitLabel="Save" onCancel={onCancel}>
+        <Field label="Name" required error={errors.author}>
+          {(props) => (
+            <Input
+              {...props}
+              value={draft.author}
+              onChange={(e) => update({ author: e.target.value })}
+            />
+          )}
+        </Field>
+        <Field label="Comment" required error={errors.text}>
+          {(props) => (
+            <Textarea
+              {...props}
+              rows={3}
+              value={draft.text}
+              onChange={(e) => update({ text: e.target.value })}
+              className="resize-none"
+            />
+          )}
+        </Field>
+      </ItemForm>
+    </div>
   );
 }
 
