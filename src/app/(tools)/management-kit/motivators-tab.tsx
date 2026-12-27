@@ -83,6 +83,7 @@ import { SELECT_CLASS, uniqueNames } from "./fields";
 import type { MkLiveRoom, MkLiveRoomRef } from "./live-slot";
 import { motivatorsMarkdown } from "./markdown";
 import { MotivatorsSlot } from "./motivators-slot";
+import { useSortDraft } from "./use-sort-draft";
 
 const ws = () => useWorkspaceStore.getState();
 const nowIso = () => new Date().toISOString();
@@ -149,13 +150,10 @@ export function MotivatorsTab({
   const roster = useTeamRoster();
   const { personal, team } = useMemo(() => splitSorts(sorts), [sorts]);
   const names = useMemo(() => uniqueNames([...personal, ...team], sortName), [personal, team]);
-  const [draft, setDraft] = useState<Draft>(blankDraft);
-  /** The sort as it was when it opened here: a save writes only what was changed since. */
-  const base = useRef<Draft>(blankDraft());
-  const show = (d: Draft) => {
-    base.current = d;
-    setDraft(d);
-  };
+  const { draft, setDraft, base, show, replace, keep } = useSortDraft(blankDraft, () => {
+    setStatus(null);
+    focusLater("[data-motivator-change] input");
+  });
   const [status, setStatus] = useState<string | null>(null);
   const tabRef = useRef<HTMLDivElement>(null);
   const opened = draft.id ? sorts.find((s) => s.id === draft.id) : undefined;
@@ -183,23 +181,20 @@ export function MotivatorsTab({
 
   // An example sort open when Clear example takes it away: back to a new sort.
   useEffect(() => {
-    if (draft.id && isExampleId(draft.id) && !opened) setDraft(blankDraft());
-  }, [draft.id, opened]);
+    if (draft.id && isExampleId(draft.id) && !opened) show(blankDraft());
+  }, [draft.id, opened, show]);
 
   // A `?doc=` link opens that sort: a person's in the board, a team view in its list.
   useEffect(() => {
     if (!open) return;
     const s = readMotivatorSorts(ws().motivatorSorts).find((x) => x.id === open.id);
     if (!s) return;
-    if (s.kind === "personal") {
-      base.current = draftOf(s);
-      setDraft(base.current);
-    }
+    if (s.kind === "personal") show(draftOf(s));
     setTimeout(() => {
       const el = tabRef.current?.querySelector<HTMLElement>(`[data-sort="${s.id}"]`);
       el?.scrollIntoView?.({ block: "nearest" });
     }, 0);
-  }, [open]);
+  }, [open, show]);
 
   const focusLater = (selector: string, fallback?: string) =>
     setTimeout(() => {
@@ -238,20 +233,18 @@ export function MotivatorsTab({
       kind: "personal",
       moves: movesCount(row.moves),
     });
-    base.current = draftOf(row);
-    setDraft({ ...now, id });
+    show({ ...now, id }, draftOf(row));
     setStatus(existing ? "Saved the changes." : "Saved the sort.");
   };
 
   const newSort = () => {
-    show(blankDraft());
-    setStatus(null);
-    focusLater("[data-motivator-change] input");
+    replace(blankDraft(), "Started a new sort");
   };
 
   const removeSort = (s: MotivatorSort, list: readonly MotivatorSort[]) => {
     const go = () => {
       const at = list.findIndex((x) => x.id === s.id);
+      const typedBack = draft.id === s.id ? keep() : null;
       undoable({
         id: `mk-sort-remove-${s.id}`,
         label: s.kind === "team" ? "Deleted the team's view" : "Deleted the sort",
@@ -263,9 +256,10 @@ export function MotivatorsTab({
         },
         revert: () => {
           if (!(ws().motivatorSorts ?? []).some((x) => x?.id === s.id)) ws().upsertMotivatorSort(s);
+          typedBack?.();
         },
       });
-      if (draft.id === s.id) setDraft(blankDraft());
+      if (draft.id === s.id) show(blankDraft());
       const left = list.filter((x) => x.id !== s.id);
       const next = left[at] ?? left[at - 1];
       focusLater(next ? `[data-sort-open="${next.id}"]` : "[data-new-sort]", "[data-new-sort]");
@@ -430,11 +424,7 @@ export function MotivatorsTab({
                   size="sm"
                   data-sort-open={s.id}
                   aria-label={`Open: ${names.get(s.id)}`}
-                  onClick={() => {
-                    show(draftOf(s));
-                    setStatus(null);
-                    focusLater("[data-motivator-change] input");
-                  }}
+                  onClick={() => replace(draftOf(s), `Opened “${names.get(s.id)}”`)}
                 >
                   Open
                 </Button>

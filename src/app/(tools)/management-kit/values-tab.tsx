@@ -136,6 +136,7 @@ import type { MkLiveRoom, MkLiveRoomRef } from "./live-slot";
 import { slug, valueSetMarkdown, valuesSortMarkdown } from "./markdown";
 import { AGREEMENT_RULE_LABEL, liveSentTo } from "./send-links";
 import { useShownForm } from "./use-shown-form";
+import { useSortDraft } from "./use-sort-draft";
 import { ValuesSlot } from "./values-slot";
 
 const KIT_TOOL = "management-kit";
@@ -272,13 +273,10 @@ function MySort({
   focusLater: (selector: string, fallback?: string) => void;
 }) {
   const roster = useTeamRoster();
-  const [draft, setDraft] = useState<Draft>(blankDraft);
-  /** The sort as it was when it opened here: a save writes only what was changed since. */
-  const base = useRef<Draft>(blankDraft());
-  const show = (d: Draft) => {
-    base.current = d;
-    setDraft(d);
-  };
+  const { draft, setDraft, base, show, replace, keep } = useSortDraft(blankDraft, () => {
+    setStatus(null);
+    focusLater("[data-values-board] button");
+  });
   const [status, setStatus] = useState<string | null>(null);
   const opened = draft.id ? sorts.find((s) => s.id === draft.id) : undefined;
   // Read only while an example sort is open and still here.
@@ -312,14 +310,13 @@ function MySort({
     if (!open) return;
     const s = readValuesSorts(ws().valuesSorts).find((x) => x.id === open.id);
     if (!s) return;
-    base.current = draftOf(s);
-    setDraft(base.current);
-  }, [open]);
+    show(draftOf(s));
+  }, [open, show]);
 
   // An example sort open when Clear example takes it away: back to a new sort.
   useEffect(() => {
-    if (draft.id && isExampleId(draft.id) && !opened) setDraft(blankDraft());
-  }, [draft.id, opened]);
+    if (draft.id && isExampleId(draft.id) && !opened) show(blankDraft());
+  }, [draft.id, opened, show]);
 
   const onPiles = (next: BoardCard[]) => {
     const piles = pilesFromCards(next);
@@ -363,19 +360,17 @@ function MySort({
       kind: "personal",
       moves: sortedCount(row),
     });
-    base.current = draftOf(row);
-    setDraft({ ...now, id });
+    show({ ...now, id }, draftOf(row));
     setStatus(existing ? "Saved the changes." : "Saved the sort.");
   };
 
   const newSort = () => {
-    show(blankDraft());
-    setStatus(null);
-    focusLater("[data-values-board] button");
+    replace(blankDraft(), "Started a new sort");
   };
 
   const removeSort = (s: ValuesSort) => {
     const at = sorted.findIndex((x) => x.id === s.id);
+    const typedBack = draft.id === s.id ? keep() : null;
     undoable({
       id: `mk-values-sort-remove-${s.id}`,
       label: "Deleted the sort",
@@ -385,9 +380,10 @@ function MySort({
       },
       revert: () => {
         if (!(ws().valuesSorts ?? []).some((x) => x?.id === s.id)) ws().upsertValuesSort(s);
+        typedBack?.();
       },
     });
-    if (draft.id === s.id) setDraft(blankDraft());
+    if (draft.id === s.id) show(blankDraft());
     const left = sorted.filter((x) => x.id !== s.id);
     const next = left[at] ?? left[at - 1];
     focusLater(
@@ -502,11 +498,7 @@ function MySort({
                   size="sm"
                   data-values-open={s.id}
                   aria-label={`Open values sort: ${names.get(s.id)}`}
-                  onClick={() => {
-                    show(draftOf(s));
-                    setStatus(null);
-                    focusLater("[data-values-board] button");
-                  }}
+                  onClick={() => replace(draftOf(s), `Opened “${names.get(s.id)}”`)}
                 >
                   Open
                 </Button>
