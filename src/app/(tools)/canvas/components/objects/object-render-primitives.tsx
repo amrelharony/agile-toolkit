@@ -23,6 +23,7 @@ import React, {
 } from "react";
 import { Lock, StickyNote } from "lucide-react";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { useDraftSource } from "../../hooks/use-edit-draft";
 import { TOUCH_EDITOR_MIN_FONT_PX, editorFontFit, returnAddsLine } from "../../lib/touch-text";
 import { cn } from "@/lib/utils";
@@ -373,12 +374,9 @@ export function FramePresenterNotesAffordance({
   onCommit: (text: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState(notes);
+  // Notes changed from upstream (peer edit, undo) show, but not over words being typed.
+  const [draft, setDraft] = useTypedDraft(notes);
   const fieldId = useId();
-  // Re-sync draft when notes change from upstream (peer edit, undo).
-  useEffect(() => {
-    setDraft(notes);
-  }, [notes]);
   // A press on the board deselects the frame, and the field goes with this
   // pill before any blur: what was typed is saved as it does.
   const unsavedRef = useRef<(() => void) | null>(null);
